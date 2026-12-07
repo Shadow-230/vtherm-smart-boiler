@@ -288,6 +288,13 @@ are GitHub pre-releases.
   the boiler stops writing after a minute and hands the boiler back as far as it can. Control
   resumes by itself once the entity is back. While Home Assistant starts, nothing is blocked for
   this.
+- **An outdoor sensor that changes with the weather is no longer called stuck.** When the
+  boiler's outdoor sensor and the weather entity changed at the same moment and then both held
+  for 12 hours, the weather's old value, there for a few milliseconds, counted as a move of the
+  weather: the sensor was called stuck, the "outdoor sensor suspect" alarm came on and the curve
+  took the weather entity instead. Now a weather value held under a minute right where the sensor
+  changed is left out. A real move of the weather, 3 °C or more while the sensor holds one value
+  for 12 hours, still finds a stuck sensor.
 
 ## [0.2.3-beta.5] — 2026-12-06 — beta
 

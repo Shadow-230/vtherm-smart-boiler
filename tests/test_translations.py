@@ -131,15 +131,19 @@ def test_every_form_field_and_select_option_is_translated() -> None:
 def test_every_config_error_code_can_be_shown() -> None:
     from custom_components.vtherm_smart_boiler.core.installation import IssueCode
 
+    # The warnings are repair issues. ``unknown_circuit`` never reaches a form: a zone is read
+    # only from the circuit that lists it (``config._zones``), so no stored shape names a circuit
+    # that is not there — no step and no text are kept for it.
+    unshown = (
+        "empty_circuit",
+        "underfloor_without_max_flow",
+        "underfloor_not_answered",
+        "unknown_circuit",
+    )
     codes = {
         "missing_signal",
         "implausible_parameter",
-    } | {
-        code.value
-        for code in IssueCode
-        if code.value
-        not in ("empty_circuit", "underfloor_without_max_flow", "underfloor_not_answered")
-    }
+    } | {code.value for code in IssueCode if code.value not in unshown}
     codes |= {"invalid_control", "alarm_limits_out_of_order"}
     # X5: a stored value this version does not know, shown on its section's step (P-70); what
     # every form checks on submit (P-79, P-16, X5.19, P-64).
@@ -158,9 +162,11 @@ def test_every_config_error_code_can_be_shown() -> None:
     for section in ("config", "options"):
         errors = set(SOURCE[section]["error"])  # shown on the step that can fix them
         assert codes <= errors, sorted(codes - errors)
+        assert "unknown_circuit" not in errors
     from custom_components.vtherm_smart_boiler.config_flow import _PROBLEM_STEPS
 
     assert set(_PROBLEM_STEPS) <= set(SOURCE["options"]["error"])
+    assert "unknown_circuit" not in _PROBLEM_STEPS
     options_only = {
         "hand_back_switch_is_heating_switch",
         "gateway_not_set_up",

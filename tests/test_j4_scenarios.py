@@ -11,6 +11,7 @@ import importlib
 import shutil
 import subprocess
 import sys
+import time
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -159,6 +160,28 @@ def test_the_device_file_scenarios_run_on_the_entity_instance(j4) -> None:
     assert paths.BASE_ENTITY["connection"] == {"connection": "other_entity"}
 
 
+@pytest.mark.parametrize(
+    ("confirmation", "handed"),
+    [
+        ("confirmed", True),
+        ("unverified", True),  # one entity, written and read back: by design (L41)
+        ("waiting", False),
+        ("not_confirmed", False),
+        ("taken_by_other", False),
+        ("confirmed_by_gateway", False),  # no gateway on the entity path
+        (None, False),
+    ],
+)
+def test_n10_takes_the_hand_back_as_shown_on_one_entity(
+    j4, confirmation: str | None, handed: bool
+) -> None:
+    """L41 (J4 on qas 69ece67): N10 said "confirmed" but checked only the alarm; on one entity
+    the plugin shows the hand-back unverified (``core/hand_back.py``, ``CheckSource.SELF``). N10
+    now asks that it no longer waits, never that it is confirmed."""
+    paths = importlib.import_module("paths")
+    assert paths.hand_back_settled(confirmation) is handed
+
+
 def test_the_trim_scenario_is_registered(j4) -> None:
     """Q6, the comfort correction's trim (I13.3), beside the corrections' other scenarios."""
     run, _vt_boiler = j4
@@ -293,3 +316,273 @@ async def test_q6s_precondition_is_the_trims(j4, bath: tuple, blocked: str | Non
     else:
         assert found is not None
         assert found.startswith(blocked)
+
+
+# --- L43: the clean state waits for fresh data and nothing owed ---------------------------------
+
+
+class SettlingHA:
+    """The plugin's connection and the control state's hand-back confirmation, each read in
+    turn from its list (the last one kept), on a clock that only waits move."""
+
+    def __init__(self, connection: list[str], confirmation: list[str | None]) -> None:
+        self.connection, self.confirmation = connection, confirmation
+        self.clock = 0.0
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        if entity_id == "connection":
+            shown = self.connection.pop(0) if len(self.connection) > 1 else self.connection[0]
+            return {"state": shown, "attributes": {}}
+        if entity_id == "control_state":
+            owed = self.confirmation.pop(0) if len(self.confirmation) > 1 else self.confirmation[0]
+            return {"state": "disabled", "attributes": {"hand_back_confirmation": owed}}
+        return None
+
+    async def wait(self, seconds: float) -> None:
+        self.clock += seconds
+
+
+@pytest.fixture
+def clock() -> SettlingHA:
+    return SettlingHA(["on"], [None])
+
+
+@pytest.mark.parametrize(
+    ("connection", "confirmation", "lost", "waited"),
+    [
+        pytest.param(["on"], [None], False, 0.0, id="clean"),
+        pytest.param(["on"], ["confirmed_by_gateway"], False, 0.0, id="handed_back_before"),
+        pytest.param(["off", "off", "on"], [None], False, 20.0, id="fresh_again"),
+        pytest.param(["on"], ["not_confirmed", "waiting", None], False, 20.0, id="owed"),
+        # The link lost before the reset: fresh for the plugin's 10 min after a repeated loss.
+        pytest.param(["off", "on"], [None], True, 10.0 + 620.0, id="lost_link"),
+        pytest.param(["unknown"], [None], False, 0.0, id="no_link_mapped"),
+    ],
+)
+async def test_the_clean_state_waits_until_settled(
+    j4, clock: SettlingHA, connection, confirmation, lost: bool, waited: float
+) -> None:
+    run, _vt_boiler = j4
+    clock.connection, clock.confirmation = connection, confirmation
+    r = run.Run(clock, {})
+    assert await r.settle(lost) == []
+    assert clock.clock == waited
+
+
+async def test_the_clean_state_gives_up_at_its_bound(j4, clock: SettlingHA) -> None:
+    """Still owed, or not fresh, after ``SETTLE_LIMIT_S``: what is left, said in the notes —
+    the runner does not start the next scenario on it (``Run.start_clean``)."""
+    run, _vt_boiler = j4
+    clock.connection, clock.confirmation = ["off"], ["not_confirmed"]
+    r = run.Run(clock, {})
+    left = await r.settle(False)
+    assert left == [
+        "the boiler's data not fresh (its connection off)",
+        "a hand-back owed (not_confirmed)",
+    ]
+    assert run.SETTLE_LIMIT_S <= clock.clock < run.SETTLE_LIMIT_S + run.SETTLE_POLL_S
+    assert any(n.startswith("     not clean after") for n in r.notes), r.notes
+
+
+# --- L45: E5 waits for the plugin's hold on VT's "off" --------------------------------------------
+
+
+class StoppedHA:
+    """The instance as E5 meets it: control heating until ``off_after`` seconds after VT's
+    "Stopped", then idle with heating off — the gateway's CH command logged then —, on a clock
+    only the runner's waits move (``time.time()`` at the start, plus them)."""
+
+    def __init__(self, off_after: float | None) -> None:
+        self.start = time.time()
+        self.elapsed = 0.0
+        self.stopped_at: float | None = None
+        self.off_after = off_after
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    def _off(self) -> bool:
+        return (
+            self.stopped_at is not None
+            and self.off_after is not None
+            and self.elapsed >= self.stopped_at + self.off_after
+        )
+
+    async def call(self, domain: str, service: str, **data: Any) -> None:
+        self.calls.append((domain, service, data))
+        if (domain, data.get("option")) == ("select", "Stopped"):
+            self.stopped_at = self.elapsed
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        if entity_id == "control_state":
+            return {"state": "idle" if self._off() else "heating", "attributes": {}}
+        return None
+
+    def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
+        if not self._off() or kind not in (None, "ch"):
+            return []
+        assert self.stopped_at is not None
+        assert self.off_after is not None
+        at = self.start + self.stopped_at + self.off_after
+        return [(at, "ch", False)] if at >= t else []
+
+    async def issues(self) -> list[dict[str, Any]]:
+        return []
+
+    async def wait(self, seconds: float) -> None:
+        self.elapsed += seconds
+
+    async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
+        began = self.elapsed
+        while self.elapsed - began < within:
+            if await predicate():
+                return self.elapsed - began
+            self.elapsed += poll
+        return None
+
+
+def _e5(run: Any, ha: StoppedHA) -> Any:
+    class Switched(run.Run):
+        async def switch(self, on: bool, refusal_ok: bool = False) -> dict:
+            return {}
+
+    return Switched(ha, {})
+
+
+async def test_e5_judges_after_the_hold_on_vts_off(j4) -> None:
+    """L45 (J4 on qas 69ece67): E5 looked 50 s after "Stopped", inside the plugin's 2-min hold
+    on VT's "off" (I17.1; the owner, 2026-12-07: "Stopped" included), and failed while heating
+    rightly went on. By hand heating went off 130 s after "Stopped": E5 now waits for it."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=130.0)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    assert r.ok, r.notes
+    assert ("boiler_sim", "set_room_temperature", {"zone": "zone_living", "temperature": 4.0}) in (
+        ha.calls
+    )
+
+
+async def test_e5_fails_where_heating_stays_on_past_the_hold(j4) -> None:
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=None)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = [n for n in r.notes if n.startswith("FAIL")]
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL no heat against closed valves"), failed
+    assert ha.stopped_at is not None
+    waited = ha.elapsed - ha.stopped_at
+    assert run.VT_OFF_HOLD_S < waited <= run.VT_OFF_HOLD_S + run.E5_MARGIN_S + 5.0
+
+
+# --- L40: L1's long-burn cause against the rooms it names ---------------------------------------
+
+
+def _burn(state: str, reason: str | None, zones: list[str]) -> dict[str, Any]:
+    return {"state": state, "attributes": {"reason": reason, "zones": zones, "rooms": zones}}
+
+
+@pytest.mark.parametrize(
+    ("burn", "report"),
+    [
+        (
+            _burn("on", "room_not_warming", ["climate.zone_bath"]),
+            ("room_not_warming", ("climate.zone_bath",)),
+        ),
+        (
+            _burn("on", "water_too_cool", ["climate.zone_living", "climate.zone_bath"]),
+            ("water_too_cool", ("climate.zone_bath", "climate.zone_living")),
+        ),
+        (_burn("on", "power_limit", ["climate.zone_bath"]), None),  # another cause: not L1's
+        (_burn("off", None, []), None),
+        ({}, None),
+    ],
+)
+def test_l1_reads_the_cause_with_the_rooms_it_names(j4, burn: dict, report: tuple | None) -> None:
+    run, _vt_boiler = j4
+    assert run.long_burn_report(burn) == report
+
+
+def test_l1_checks_the_cause_against_the_rooms_named(j4) -> None:
+    """L40 (J4 on qas 5ae24ee and 69ece67): L1 kept the first report only and took either cause,
+    whatever the rooms. The plugin names one short room of the three as that room's own
+    (``room_not_warming``), more as the water's (``water_too_cool``; ``core/long_run.py``): each
+    report is now held to the rooms named with it at the same read."""
+    run, _vt_boiler = j4
+    one, two = ("climate.zone_bath",), ("climate.zone_bath", "climate.zone_living")
+    right = [(174, "room_not_warming", one), (302, "water_too_cool", two)]
+    assert run.cause_mismatches(right) == []
+    wrong = [
+        (174, "water_too_cool", one),
+        (302, "room_not_warming", two),
+        (400, "water_too_cool", ()),
+    ]
+    assert run.cause_mismatches(right + wrong) == wrong
+
+
+def test_n11_runs_on_the_entity_instance(j4) -> None:
+    """L48: N11, EMS-ESP's boiler data over MQTT, is a mode of the entity instance, as N9."""
+    run, _vt_boiler = j4
+    module = importlib.import_module("ems_esp_mqtt")
+    assert run.SCENARIOS["N11"] is module.N11
+    assert run.scenario_roles("N11") == {"entity"}
+    with pytest.raises(RuntimeError, match="taken twice"):
+        module._register()
+
+
+async def test_a_start_that_does_not_settle_stops_the_batch(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L43 (review): an instance that does not settle cost the clean state's wait twice for
+    every later scenario — at its start, then after it. At the first start that does not settle
+    the batch stops: no clean state after it, and the scenarios left read NOT RUN at once, with
+    what was left."""
+    run, _vt_boiler = j4
+    ran: list[str] = []
+    starts: list[str] = []
+    resets: list[str] = []
+    written: list[str] = []
+    left = [[], ["a hand-back owed (not_confirmed)"]]
+
+    async def start_clean(self: Any) -> None:
+        starts.append("start")
+        found = left.pop(0)
+        if found:
+            raise run.NotSettled(f"the instance did not settle (L43): {'; '.join(found)}")
+
+    async def reset(self: Any, options: bool = False) -> list[str]:
+        resets.append("reset")
+        return []
+
+    async def nothing(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    def scenario(sid: str) -> Any:
+        async def fn(r: Any) -> None:
+            ran.append(sid)
+
+        fn.__doc__ = f"stand-in {sid}"
+        return fn
+
+    monkeypatch.setattr(run.Run, "start_clean", start_clean)
+    monkeypatch.setattr(run.Run, "reset", reset)
+    monkeypatch.setattr(run.Run, "zones_enabled", nothing)
+    monkeypatch.setattr(run, "base_problem", nothing)
+    monkeypatch.setattr(run, "append_result", written.append)
+    sids = ["A91", "A92", "A93", "A94"]
+    for sid in sids:
+        monkeypatch.setitem(run.SCENARIOS, sid, scenario(sid))
+
+    class Entities:
+        async def entities(self) -> dict[str, str]:
+            return {}
+
+    await run.run_batch(Entities(), sids)
+    assert ran == ["A91"]
+    assert len(starts) == 2  # A91's, A92's; none after
+    assert len(resets) == 1  # after A91 only
+    verdicts = [text.split("\n")[1].split(" — ")[1].split(" (")[0] for text in written]
+    assert verdicts == ["PASS", "NOT RUN", "NOT RUN", "NOT RUN"]
+    for text in written[1:]:
+        assert "did not settle (L43): a hand-back owed (not_confirmed)" in text
+    for text in written[2:]:
+        assert "at A92's start; the batch stopped there" in text

@@ -209,6 +209,10 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
     evidence, and no pull request before they agree.
 - **MCP for the plugin** (the owner, 2026-12-06): planned and built on 2026-12-07 —
   [`plan-mcp.md`](plans/plan-mcp.md).
+- **The VTherm Dashboard's move into VT** (its author, 2026-12-07, discussion #211): no 1.0 is
+  planned; the dashboard may be built into Versatile Thermostat; its SDK and hooks stay the
+  standard. When it moves, check which version plugins are checked against and widen
+  `DASHBOARD_VERSIONS` (`dashboard.py`, today `>=0.3.0-0,<1.0`) before our parts disappear.
 
 ## Release plans
 

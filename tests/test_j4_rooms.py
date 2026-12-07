@@ -145,3 +145,110 @@ def test_t4s_thermostats_are_the_room_and_its_parent(j4) -> None:
     assert form(parent, "type")["underlying_entity_ids"] == children
     config = yaml.safe_load((J4.parent / "config" / "configuration.yaml").read_text())
     assert rooms.LIVING_HEATER.split(".")[1] in config["input_boolean"]
+
+
+# --- L47: T3 makes the bedroom call at VT's safety minimum before the freeze -----------------
+
+BEDROOM = "climate.zone_bedroom"
+
+
+class Frozen(Exception):
+    """T3 froze the bedroom's thermometer."""
+
+
+class BedroomHA:
+    """VT's bedroom as T3 meets it: its duty read in turn from ``duties`` (the last one kept),
+    its safety minimum 0.5 and safety off; nothing untrusted; a clock only the waits move."""
+
+    rest = None  # VT's forms: ``set_vt_fields`` stands in
+
+    def __init__(self, duties: list[float]) -> None:
+        self.duties = duties
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+        self.elapsed = 0.0
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        if entity_id == BEDROOM:
+            duty = self.duties.pop(0) if len(self.duties) > 1 else self.duties[0]
+            safety = {"safety_state": "off", "safety_min_on_percent": 0.5}
+            return {"state": "heat", "attributes": {"on_percent": duty, "safety_manager": safety}}
+        if entity_id == "control_state":
+            return {"state": "idle", "attributes": {"room_sensor_lost_zones": []}}
+        return None
+
+    async def entry(self, domain: str, title: str | None = None) -> dict[str, Any]:
+        return {"entry_id": f"{domain}-{title}"}
+
+    async def call(self, domain: str, service: str, **data: Any) -> None:
+        self.calls.append((domain, service, data))
+        if service == "freeze_room_sensor" and data.get("frozen", True):
+            raise Frozen
+
+    async def wait(self, seconds: float) -> None:
+        self.elapsed += seconds
+
+    async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
+        began = self.elapsed
+        while self.elapsed - began < within:
+            if await predicate():
+                return self.elapsed - began
+            self.elapsed += poll
+        return None
+
+
+def _t3(run: Any, rooms: Any, ha: BedroomHA, monkeypatch: pytest.MonkeyPatch) -> Any:
+    async def own_fields(*_args: Any, **_kwargs: Any) -> bool:
+        return True
+
+    async def still(_r: Any) -> None:  # the outdoor nudges: not this test's subject
+        return None
+
+    monkeypatch.setattr(rooms, "set_vt_fields", own_fields)
+    monkeypatch.setattr(rooms, "nudge_outdoor", still)
+
+    class Switched(run.Run):
+        async def switch(self, on: bool, refusal_ok: bool = False) -> dict:
+            return {}
+
+    return Switched(ha, {})
+
+
+def _cooled(ha: BedroomHA) -> int:
+    wanted = ("boiler_sim", "set_room_temperature", {"zone": "zone_bedroom", "temperature": 17.5})
+    return ha.calls.index(wanted)
+
+
+async def test_t3_freezes_only_once_the_bedroom_calls_at_vts_safety_minimum(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L47 (J4 on qas 69ece67 and codes r, s): VT enters its safety mode only while the zone
+    heats at its safety minimum or above (VT 10.6.5 ``feature_safety_manager.py``); at its target
+    the bedroom did not, and T3 found nothing. T3 now sets the bedroom 2 K under its target after
+    the clean state, waits until VT's duty reaches the minimum, checks it, and only then freezes
+    the thermometer."""
+    run, rooms = j4
+    ha = BedroomHA([0.0, 0.2, 0.45, 0.6])
+    r = _t3(run, rooms, ha, monkeypatch)
+    with pytest.raises(Frozen):
+        await rooms.T3(r)
+    frozen = next(k for k, c in enumerate(ha.calls) if c[1] == "freeze_room_sensor")
+    assert _cooled(ha) < frozen
+    assert any(n.startswith("ok   the bedroom calls at VT's safety minimum") for n in r.notes)
+
+
+async def test_t3_does_not_freeze_a_bedroom_short_of_vts_safety_minimum(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On code r the bedroom's command stayed at 0.45 through the freeze, under VT's 0.5: T3
+    now fails on its precondition, within its bound, and freezes nothing."""
+    run, rooms = j4
+    ha = BedroomHA([0.45])
+    r = _t3(run, rooms, ha, monkeypatch)
+    await rooms.T3(r)
+    assert _cooled(ha) >= 0
+    frozen = [c for c in ha.calls if c[1] == "freeze_room_sensor" and c[2].get("frozen", True)]
+    assert frozen == []
+    (failed,) = [n for n in r.notes if n.startswith("FAIL")]
+    assert failed.startswith("FAIL the bedroom calls at VT's safety minimum"), failed
+    assert "0.45" in failed
+    assert ha.elapsed <= 60 + 60 + rooms.CALLING_WITHIN_S + 15

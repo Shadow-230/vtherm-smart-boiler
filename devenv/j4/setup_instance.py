@@ -19,8 +19,12 @@ Home Assistant then restarts once — VT's central configuration made while it r
 until it has (``vt_central_boiler_active``) — and the script waits for it to go down, then to come
 back.
 
+L48: Home Assistant's MQTT entry on the bench's broker — compose.yaml's ``mqtt`` service, started
+with its profile — is made apart, with ``mqtt`` in place of the role, on the entity instance where
+N11 runs (``ems_esp_mqtt.py``; devenv/README.md); no restart follows.
+
 Usage: HA_INSTANCE=N scripts/env.sh python devenv/j4/setup_instance.py ROLE
-ROLE: gateway | starts | relay | entity | standalone
+ROLE: gateway | starts | relay | entity | standalone, or mqtt
 """
 
 from __future__ import annotations
@@ -51,6 +55,14 @@ SMARTPI = "vtherm_smartpi"
 SB = "vtherm_smart_boiler"
 GW = "opentherm_gw"
 ROLES = ("gateway", "starts", "relay", "entity", "standalone")
+# L48: the bench's broker, by its service's name in the instance's own compose network, anonymous,
+# plain TCP — the broker form's collapsed section answered as a user who leaves TLS off.
+MQTT = "mqtt"
+MQTT_BROKER = {
+    "broker": "mqtt",
+    "port": 1883,
+    "other_settings": {"set_client_cert": False, "set_ca_cert": "off", "transport": "tcp"},
+}
 VT_CENTRAL = "Central configuration"
 ZONES = ("zone_living", "zone_bedroom", "zone_bath")
 BATH_WINDOW = "binary_sensor.boiler_sim_zone_bath_window"  # W2 (devenv/j4/rooms.py)
@@ -463,6 +475,15 @@ async def set_up(rest: Rest, state: State, role: str) -> list[str]:
     return made
 
 
+async def set_up_mqtt(rest: Rest) -> list[str]:
+    """L48: Home Assistant's MQTT entry on the bench's broker, through MQTT's own flow, as a user
+    adds it — Home Assistant tries the broker before it saves; nothing where one is there."""
+    if await entries(rest, MQTT):
+        return []
+    await run_flow(rest, MQTT, [("form", "broker", MQTT_BROKER)])
+    return [f"MQTT: the broker {MQTT_BROKER['broker']}:{MQTT_BROKER['port']}"]
+
+
 async def enter_curve(page: WsCmd, role: str) -> bool:
     """I14.12: the base's curve set as the Boiler page sets it — the plugin's own command, which
     saves through the settings' form for the page — in place of the default the entry was made
@@ -509,9 +530,13 @@ async def main(argv: Sequence[str]) -> None:
     from lib import HA
     from restart import wait_running
 
-    if len(argv) != 1 or argv[0] not in ROLES:
+    if len(argv) != 1 or argv[0] not in (*ROLES, MQTT):
         raise SystemExit(__doc__)
     role = argv[0]
+    if role == MQTT:
+        async with HA() as ha:
+            print("\n".join(await set_up_mqtt(ha.rest)) or "everything was there")
+        return
     async with HA() as ha:
         made = await set_up(ha.rest, ha.state, role)
         print("\n".join(made) or "everything was there")

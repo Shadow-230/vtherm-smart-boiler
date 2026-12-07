@@ -269,6 +269,25 @@ def test_unusable_options(options: dict, code: str) -> None:
     assert err.value.code == code
 
 
+@pytest.mark.parametrize(
+    "circuits",
+    [[], [{"id": "main"}], [{"id": "main", "zones": ["c.a"]}, {"id": "floor", "zones": ["c.b"]}]],
+    ids=["none", "one", "two"],
+)
+def test_every_zone_is_on_a_circuit_that_is_there(circuits: list) -> None:
+    """A zone is read only from the circuit that lists it: a zone naming a circuit that is not
+    there (the zones' section of minor version 19, a hand edit) is not read, so the check's
+    ``unknown_circuit`` never reaches a form (no text is kept for it)."""
+    stored = [{"entity_id": "c.x", "circuit": "gone"}, {"entity_id": "c.a", "circuit": "gone"}]
+    installation = EntryConfig.from_options(
+        MINIMAL | {"circuits": circuits, "zones": stored}
+    ).installation
+    ids = {c.circuit_id for c in installation.circuits}
+    assert all(zone.circuit_id in ids for zone in installation.zones)
+    assert "c.x" not in installation.zone_ids
+    assert installation.is_valid
+
+
 def test_unknown_keys_from_a_later_version_are_ignored_and_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
