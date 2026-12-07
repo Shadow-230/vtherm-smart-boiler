@@ -5,7 +5,8 @@ Read-only, for any signed-in user: the installation as the settings describe it,
 points with the settings' own checks, the daily summaries, the monitor's burns — of its last
 analysis, or of a window of the page's own within the history (I18.1) —, the journal and
 the boiler's hot-water charges (I14.20) and the built-in "heat now" (I14.21); with the
-installation, the rooms that cannot call the boiler by themselves (I16.3).
+installation, the rooms that cannot call the boiler by themselves (I16.3); for the VTherm
+Dashboard's thermostat widget, one of VT's thermostats as the plugin sees it (VD5, ``zone``).
 Two writes, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
 level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
@@ -50,11 +51,13 @@ from .config_flow import (
 )
 from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
 from .control_config import curve_problems, lowest_above_max
+from .coordinator import ZONE_MAX_AGE_S
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.curve import curve_of, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
 from .core.daily import DAY, burn_search, summarize_window
+from .core.demand import zone_wants_heat
 from .core.hot_water import (
     MIN_CHARGES,
     Charge,
@@ -70,10 +73,12 @@ from .core.parameters import ParameterKey
 from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
+from .core.zones import SelectionStatus
 from .feature_manager import reload_needed
 from .panel import served_version
 from .sensor import burner_metrics
 from .units import system_unit
+from .vtherm_link import ThermostatRole, thermostat_of_entry
 
 if TYPE_CHECKING:
     from .coordinator import SmartBoilerCoordinator
@@ -112,6 +117,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_heat_now,
         ws_heat_now_start,
         ws_curve_save,
+        ws_zone,
     ):
         async_register_command(hass, handler)
     hass.data[_DATA] = True
@@ -660,6 +666,99 @@ def ws_journal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str,
             "max": JOURNAL_MAX,
         },
     )
+
+
+# VD5: a room's window as the thermostat widget tells it.
+WINDOW_OPEN = "open"
+WINDOW_WARMING_BACK = "warming_back"  # closed, the room still warming back (I12.10)
+WINDOW_CLOSED = "closed"
+WINDOW_STATES = (WINDOW_OPEN, WINDOW_WARMING_BACK, WINDOW_CLOSED)
+
+
+def zone_view(
+    hass: HomeAssistant, coordinator: SmartBoilerCoordinator, vt_entry_id: str
+) -> dict[str, Any]:
+    """VD5 (``plan-vtherm-dashboard.md``): one of VT's thermostats by its config entry, as the
+    VTherm Dashboard names it, from what the plugin knows — its last look for a room's values.
+    ``role``: what it is to the plugin (``vtherm_link.ThermostatRole``). For a room: whether it
+    calls for heat (``core.demand``), its circuits, each with whether the room lacks most there
+    (the critical zone, ``core.critical_zone``), ``critical`` for any of them, its shortfall in
+    kelvin — its setpoint minus its temperature, below 0 above it; none while its temperature is
+    not trusted — and its window (``WINDOW_STATES``). ``on_purpose``: one VT's central boiler does
+    not count that the user left outside the boiler in the plugin's settings (I14.8); ``children``:
+    a parent's thermostats, by name. ``None`` where not known; read only."""
+    link = coordinator.link
+    entity_id = thermostat_of_entry(hass, vt_entry_id)
+    role = ThermostatRole.UNKNOWN if entity_id is None else link.role(entity_id)
+    view: dict[str, Any] = {
+        "role": role.value,
+        "entity_id": entity_id,
+        "calling": None,
+        "circuits": [],
+        "critical": None,
+        "deficit": None,
+        "window": None,
+        "on_purpose": False,
+        "children": [],
+    }
+    if entity_id is None or role is ThermostatRole.UNKNOWN:
+        return view
+    config = coordinator.config
+    if role is ThermostatRole.OUTSIDE:
+        view["on_purpose"] = entity_id in config.installation.outside_zones
+        return view
+    if role is ThermostatRole.PARENT:
+        view["children"] = [link.thermostat_name(child) for child in link.children(entity_id)]
+        return view
+    data = coordinator.data
+    installation = config.installation.with_rooms(link.rooms())
+    circuits = []
+    for circuit_id in dict.fromkeys(
+        z.circuit_id for z in installation.zones if z.zone_id == entity_id
+    ):
+        critical = None if data is None else data.critical.get(circuit_id)
+        circuits.append(
+            {
+                "id": circuit_id,
+                "name": config.circuit_names.get(circuit_id, circuit_id),
+                "critical": None
+                if critical is None or critical.status is not SelectionStatus.OK
+                else critical.zone_id == entity_id,
+            }
+        )
+    view["circuits"] = circuits
+    lacks = [circuit["critical"] for circuit in circuits]
+    view["critical"] = True if True in lacks else (False if lacks and None not in lacks else None)
+    seen = None if data is None else data.zones.get(entity_id)
+    if seen is None:
+        return view
+    state = seen.state
+    if state.is_known(data.now, ZONE_MAX_AGE_S):
+        view["calling"] = zone_wants_heat(state)
+    if not state.room_sensor_lost and state.deficit is not None:
+        view["deficit"] = round(state.deficit, 2)
+    if state.reported_at is not None:
+        hold = coordinator.window_hold(entity_id)
+        view["window"] = (
+            WINDOW_OPEN
+            if state.window_open
+            else WINDOW_WARMING_BACK
+            if hold.closed_at is not None
+            else WINDOW_CLOSED
+        )
+    return view
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/zone", vol.Required("vt_entry_id"): str})
+@callback
+def ws_zone(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """VD5: the thermostat widget's room — one of VT's thermostats by its config entry, the
+    ``thermostatId`` the VTherm Dashboard gives (``zone_view``)."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_running(connection, msg)
+        return
+    connection.send_result(msg["id"], zone_view(hass, coordinator, msg["vt_entry_id"]))
 
 
 # What the page may change (I14.12): the curve's slope and shift, the ramp and the decision

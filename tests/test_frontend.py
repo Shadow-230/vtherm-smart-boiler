@@ -83,10 +83,11 @@ def test_the_dashboard_module_ships_with_the_plugin() -> None:
     assert f'export const MAIN_MODULE = "{PANEL_MODULE}";' in start
     assert f'"{PLUGIN_ID}"' in module
     assert PANEL_MODULE in module
-    overview = "vtherm-smart-boiler-dashboard-overview"
-    assert overview in tags
-    assert overview in module
-    assert overview in page
+    # The overview page (VD2) and the thermostat widget (VD5).
+    for tag in ("vtherm-smart-boiler-dashboard-overview", "vtherm-smart-boiler-dashboard-room"):
+        assert tag in tags
+        assert tag in module
+        assert tag in page
     assert len(module_version(DASHBOARD_MODULE)) == 12
     assert module_version(DASHBOARD_MODULE) != module_version()
 
@@ -209,3 +210,28 @@ def test_the_journal_tells_every_alarm_cause_and_end(language: str) -> None:
         assert found[f"journal.stopped_{cause.value}"].strip(), cause
     for ended in Ended:
         assert found[f"journal.ended_{ended.value}"].strip(), ended
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_thermostat_widget_tells_every_window_and_every_kind_of_thermostat(
+    language: str,
+) -> None:
+    """plan-vtherm-dashboard.md, VD5: the thermostat widget has words for every window state the
+    ``zone`` command gives, and for each thermostat it shows that is no room — one VT's central
+    boiler leaves out (naming VT's own setting), one left out on purpose, and a parent."""
+    from custom_components.vtherm_smart_boiler.vtherm_link import ThermostatRole
+    from custom_components.vtherm_smart_boiler.websocket_api import WINDOW_STATES
+
+    found = texts(language)
+    widget = "dashboard.widget.room"
+    for state in WINDOW_STATES:
+        assert found[f"{widget}.window_{state}"].strip(), state
+    for role in (ThermostatRole.OUTSIDE, ThermostatRole.PARENT):
+        assert found[f"{widget}.{role.value}"].strip(), role
+    assert found[f"{widget}.outside_on_purpose"].strip()
+    assert "{names}" in found[f"{widget}.parent"]
+    # VT's own label for the setting, the same in VT 10.4.0 to 12.0.0-beta1 and in the
+    # dashboard's own forms (English there, as the dashboard has no Polish).
+    assert "Used by central boiler" in found[f"{widget}.outside"]
+    page = (ROOT / "frontend" / "src" / "dashboard-room.ts").read_text(encoding="utf-8")
+    assert all(f'"{state}"' in page for state in WINDOW_STATES)

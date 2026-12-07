@@ -788,6 +788,27 @@
     "tab": {
       "title": "Boiler",
       "overview": "Overview"
+    },
+    "widget": {
+      "room": {
+        "title": "This room and the boiler",
+        "calling": "Calls for heat now",
+        "counted": "Counted by VT's central boiler",
+        "circuit": "Circuit",
+        "critical": "Needs heat most in its circuit",
+        "below": "Below its setpoint by",
+        "above": "Above its setpoint by",
+        "window": "Window",
+        "window_open": "Open",
+        "window_closed": "Closed",
+        "window_warming_back": "Closed, the room warming back",
+        "yes": "Yes",
+        "no": "No",
+        "unavailable": "unavailable",
+        "outside": "This room does not call the boiler: VT's central boiler does not count it. To change that, tick “Used by central boiler” in this thermostat's settings in Versatile Thermostat.",
+        "outside_on_purpose": "This room does not call the boiler: it is left outside the boiler on purpose, in its circuit in Smart Boiler's settings.",
+        "parent": "This thermostat does not call the boiler itself: the thermostats it drives call it for this room ({names})."
+      }
     }
   }
 }

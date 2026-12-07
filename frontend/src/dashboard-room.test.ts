@@ -1,0 +1,305 @@
+// @vitest-environment happy-dom
+// The thermostat widget "This room and the boiler" in the SDK's fake dashboard (docs/en/development/
+// plans/plan-vtherm-dashboard.md, VD5): drawn with only what the dashboard gives — `hass`, `narrow`
+// and the thermostat's config entry —, it asks the plugin's `zone` command for the room.
+import { createFakeHost, type FakeHost } from "@vtherm/dashboard-sdk/testing";
+import type { PlacedEntry } from "@vtherm/dashboard-sdk";
+import { describe, expect, it, vi } from "vitest";
+import {
+  NOT_RUNNING_HIDDEN_MS,
+  REFRESH_MS,
+  RoomWidget,
+  UNKNOWN_HIDDEN_MS,
+  type ZoneAnswer,
+} from "./dashboard-room";
+import { definition } from "./dashboard/definition";
+import { ROOM_WIDGET_ID } from "./dashboard/room";
+import { PLUGIN_ID, ROOM_WIDGET_TAG } from "./dashboard/tags";
+
+const ROOM: ZoneAnswer = {
+  role: "room",
+  entity_id: "climate.living",
+  calling: true,
+  circuits: [{ id: "main", name: "Radiators", critical: true }],
+  critical: true,
+  deficit: 1.0,
+  window: "closed",
+  on_purpose: false,
+  children: [],
+};
+
+let next = 0;
+/** A thermostat's config entry of its own for each test: the widget keeps its last answer by
+ * thermostat, as a dashboard that draws a widget anew needs. */
+function thermostat(): string {
+  next += 1;
+  return `vt-entry-${next}`;
+}
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+}
+
+function registered(): FakeHost {
+  const host = createFakeHost({ dashboardVersion: "0.3.0", knownPlugins: [PLUGIN_ID] });
+  host.registerPlugin(definition);
+  return host;
+}
+
+function ours(host: FakeHost): PlacedEntry {
+  const entry = host.resolved("thermostat_widget").find((found) => found.id === ROOM_WIDGET_ID);
+  expect(entry).toBeDefined();
+  return entry as PlacedEntry;
+}
+
+function context(host: FakeHost, thermostatId: string) {
+  return { hass: host.hass, thermostatId, thermostatType: "over_valve" as const, values: {}, centralValues: {} };
+}
+
+type Answer = (message: Readonly<Record<string, unknown>>) => unknown;
+
+/** The widget as the dashboard shows it on a thermostat's overview, the plugin answering with
+ * `answer`. */
+async function shown(answer: Answer, options: { language?: string; thermostatId?: string } = {}) {
+  const host = registered();
+  host.hass.setLanguage(options.language ?? "en");
+  const asked: Readonly<Record<string, unknown>>[] = [];
+  host.hass.setWebSocketHandler((message) => {
+    asked.push(message);
+    return answer(message);
+  });
+  const thermostatId = options.thermostatId ?? thermostat();
+  const element = (await host.render<"thermostat_widget">(ours(host), { thermostatId })) as RoomWidget;
+  await settle();
+  await element.updateComplete;
+  return { host, element, asked, thermostatId, root: element.shadowRoot as ShadowRoot };
+}
+
+function text(root: ShadowRoot): string {
+  return (root.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** Each line of the room as label → value. */
+function lines(root: ShadowRoot): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const row of root.querySelectorAll("dl > div")) {
+    const label = row.querySelector("dt")?.textContent?.trim() ?? "";
+    found[label] = (row.querySelector("dd")?.textContent ?? "").replace(/\s+/g, " ").trim();
+  }
+  return found;
+}
+
+describe("the thermostat widget's contribution", () => {
+  it("goes on every thermostat's overview, one column by two rows, with no issue", () => {
+    const host = registered();
+    expect(host.issues()).toEqual([]);
+    const entry = ours(host);
+    expect(entry.contribution).toMatchObject({ component: ROOM_WIDGET_TAG });
+    expect(entry.size).toEqual({ columns: 1, rows: 2 });
+    expect(host.visible([entry], context(host, thermostat()))).toHaveLength(1);
+  });
+
+  it("is defined by the page's module, once", () => {
+    expect(customElements.get(ROOM_WIDGET_TAG)).toBe(RoomWidget);
+  });
+});
+
+describe("the thermostat widget", () => {
+  it("asks the plugin for the room by the thermostat's config entry, and shows it", async () => {
+    const { asked, root, thermostatId } = await shown(() => ROOM);
+    expect(asked).toEqual([{ type: "vtherm_smart_boiler/zone", vt_entry_id: thermostatId }]);
+    expect(root.querySelector("h3")?.textContent).toBe("This room and the boiler");
+    expect(lines(root)).toEqual({
+      "Calls for heat now": "Yes",
+      "Counted by VT's central boiler": "Yes",
+      Circuit: "Radiators",
+      "Needs heat most in its circuit": "Yes",
+      "Below its setpoint by": "1.0 °C",
+      Window: "Closed",
+    });
+    expect(root.querySelector("ha-card")).toBeNull(); // the dashboard draws the card
+  });
+
+  it("tells a room that does not need heat most, above its setpoint, its window open", async () => {
+    const room = { ...ROOM, calling: false, critical: false, deficit: -0.4, window: "open" as const };
+    const { root } = await shown(() => room);
+    expect(lines(root)).toMatchObject({
+      "Calls for heat now": "No",
+      "Needs heat most in its circuit": "No",
+      "Above its setpoint by": "0.4 °C",
+      Window: "Open",
+    });
+  });
+
+  it("tells a room warming back after its window closed, on two circuits", async () => {
+    const circuits = [
+      { id: "a", name: "Radiators", critical: false },
+      { id: "b", name: "Floor", critical: true },
+    ];
+    const { root } = await shown(() => ({ ...ROOM, circuits, window: "warming_back" }));
+    expect(lines(root)).toMatchObject({ Circuit: "Radiators, Floor", Window: "Closed, the room warming back" });
+  });
+
+  it("shows a dash for what the plugin does not know, never 0, and says it is unavailable", async () => {
+    const unknown = { ...ROOM, calling: null, circuits: [], critical: null, deficit: null, window: null };
+    const { root } = await shown(() => unknown);
+    expect(lines(root)).toEqual({
+      "Calls for heat now": "—",
+      "Counted by VT's central boiler": "Yes",
+      Circuit: "—",
+      "Needs heat most in its circuit": "—",
+      "Below its setpoint by": "—",
+      Window: "—",
+    });
+    const dashes = root.querySelectorAll('dd [aria-label="unavailable"]');
+    expect(dashes).toHaveLength(5);
+  });
+
+  it("says in one grey line that a room outside VT's central boiler does not call it, and where to change that", async () => {
+    const outside = { ...ROOM, role: "outside" as const, calling: null, circuits: [], critical: null };
+    const { root } = await shown(() => outside);
+    expect(root.querySelector("dl")).toBeNull();
+    const line = root.querySelectorAll("p.note");
+    expect(line).toHaveLength(1);
+    expect(line[0].textContent).toContain("does not call the boiler");
+    expect(line[0].textContent).toContain("“Used by central boiler”");
+    expect(line[0].textContent).toContain("Versatile Thermostat");
+    expect(line[0].getAttribute("role")).toBeNull(); // information, not an alarm
+  });
+
+  it("names VT's setting in Polish, and as the dashboard shows it, in English", async () => {
+    const { root } = await shown(() => ({ ...ROOM, role: "outside" }), { language: "pl" });
+    expect(root.querySelector("h3")?.textContent).toBe("Ten pokój i kocioł");
+    const line = root.querySelector("p.note")?.textContent ?? "";
+    expect(line).toContain("„Używane przez kocioł centralny”");
+    expect(line).toContain("Used by central boiler");
+  });
+
+  it("does not tell a room left outside on purpose to be ticked in VT", async () => {
+    const { root } = await shown(() => ({ ...ROOM, role: "outside", on_purpose: true }));
+    expect(text(root)).toContain("left outside the boiler on purpose");
+    expect(text(root)).not.toContain("Used by central boiler");
+  });
+
+  it("tells a parent that the thermostats it drives call for its room", async () => {
+    const parent = { ...ROOM, role: "parent" as const, children: ["Living floor", "Living radiator"] };
+    const { root } = await shown(() => parent);
+    expect(root.querySelector("dl")).toBeNull();
+    expect(text(root)).toContain("(Living floor, Living radiator)");
+    expect(text(root)).not.toContain("Used by central boiler");
+  });
+
+  it("is hidden for an entry the plugin cannot match, and asks again only later", async () => {
+    const { host, root, thermostatId } = await shown(() => ({ ...ROOM, role: "unknown", entity_id: null }));
+    expect(text(root)).toBe("");
+    expect(RoomWidget.shownFor(thermostatId)).toBe(false);
+    expect(host.visible([ours(host)], context(host, thermostatId))).toEqual([]);
+    expect(RoomWidget.shownFor(thermostatId, Date.now() + UNKNOWN_HIDDEN_MS + 1)).toBe(true);
+  });
+
+  it("is hidden while the plugin is not running", async () => {
+    const { host, root, thermostatId } = await shown(() => {
+      throw { code: "not_running", message: "Smart Boiler is not running" };
+    });
+    expect(text(root)).toBe("");
+    expect(host.visible([ours(host)], context(host, thermostatId))).toEqual([]);
+    expect(RoomWidget.shownFor(thermostatId, Date.now() + NOT_RUNNING_HIDDEN_MS + 1)).toBe(true);
+  });
+
+  it("shows the room again once the plugin answers", async () => {
+    let running = false;
+    const { element, root, thermostatId } = await shown(() => {
+      if (!running) throw { code: "not_running" };
+      return ROOM;
+    });
+    expect(RoomWidget.shownFor(thermostatId)).toBe(false);
+    running = true;
+    element.thermostatId = "another entry";
+    await element.updateComplete;
+    element.thermostatId = thermostatId;
+    await element.updateComplete;
+    await settle();
+    await element.updateComplete;
+    expect(RoomWidget.shownFor(thermostatId)).toBe(true);
+    expect(lines(root).Circuit).toBe("Radiators");
+  });
+
+  it("tells an error as one, in its own words", async () => {
+    const { root } = await shown(() => {
+      throw { code: "unknown_error", message: "boom" };
+    });
+    const alert = root.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("boom");
+    expect(text(root)).not.toContain("[object Object]");
+  });
+
+  it("tells an incomplete answer in its own words", async () => {
+    const { root } = await shown(() => ({ role: "room" }));
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("the answer is incomplete");
+  });
+
+  it("asks once however often the dashboard hands it a new hass, and again on its own clock", async () => {
+    const ticks: (() => void)[] = [];
+    const clock = vi.spyOn(window, "setInterval").mockImplementation(((tick: () => void, ms: number) => {
+      if (ms === REFRESH_MS) ticks.push(tick);
+      return ticks.length;
+    }) as unknown as typeof window.setInterval);
+    try {
+      const { element, asked } = await shown(() => ROOM);
+      for (let i = 0; i < 5; i += 1) {
+        element.hass = { ...(element.hass as object) } as typeof element.hass;
+        await element.updateComplete;
+      }
+      await settle();
+      expect(asked).toHaveLength(1);
+      expect(ticks).toHaveLength(1);
+      ticks[0]();
+      await settle();
+      expect(asked).toHaveLength(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("keeps what it shows through a dropped connection", async () => {
+    const ticks: (() => void)[] = [];
+    const clock = vi.spyOn(window, "setInterval").mockImplementation(((tick: () => void) => {
+      ticks.push(tick);
+      return ticks.length;
+    }) as unknown as typeof window.setInterval);
+    try {
+      let dropped = false;
+      const { element, root } = await shown(() => {
+        if (dropped) throw { type: "result", success: false, error: { code: 3, message: "Connection lost" } };
+        return ROOM;
+      });
+      dropped = true;
+      ticks[0]();
+      await settle();
+      await element.updateComplete;
+      expect(lines(root).Circuit).toBe("Radiators");
+      expect(root.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("shows the last answer at once when the dashboard draws it anew", async () => {
+    const { thermostatId } = await shown(() => ROOM);
+    const { root } = await shown(() => new Promise(() => undefined), { thermostatId });
+    expect(lines(root).Circuit).toBe("Radiators");
+  });
+
+  it("follows the thermostat the dashboard hands it", async () => {
+    const other = { ...ROOM, circuits: [{ id: "b", name: "Floor", critical: false }] };
+    const { element, asked, root } = await shown((message) =>
+      message.vt_entry_id === "the other one" ? other : ROOM,
+    );
+    element.thermostatId = "the other one";
+    await element.updateComplete;
+    await settle();
+    await element.updateComplete;
+    expect(asked.map((message) => message.vt_entry_id)).toContain("the other one");
+    expect(lines(root).Circuit).toBe("Floor");
+  });
+});

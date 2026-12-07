@@ -788,6 +788,27 @@
     "tab": {
       "title": "Kocioł",
       "overview": "Przegląd"
+    },
+    "widget": {
+      "room": {
+        "title": "Ten pokój i kocioł",
+        "calling": "Woła o ciepło teraz",
+        "counted": "Liczony przez kocioł centralny VT",
+        "circuit": "Obieg",
+        "critical": "Najbardziej potrzebuje ciepła w obiegu",
+        "below": "Poniżej nastawy o",
+        "above": "Powyżej nastawy o",
+        "window": "Okno",
+        "window_open": "Otwarte",
+        "window_closed": "Zamknięte",
+        "window_warming_back": "Zamknięte, pokój się dogrzewa",
+        "yes": "Tak",
+        "no": "Nie",
+        "unavailable": "niedostępne",
+        "outside": "Ten pokój nie wzywa kotła: kocioł centralny VT go nie liczy. Aby to zmienić, zaznacz „Używane przez kocioł centralny” w ustawieniach tego termostatu w Versatile Thermostat (w panelu VTherm po angielsku: „Used by central boiler”).",
+        "outside_on_purpose": "Ten pokój nie wzywa kotła: celowo zostawiono go poza kotłem, w jego obiegu w ustawieniach Smart Boiler.",
+        "parent": "Ten termostat sam nie wzywa kotła: za ten pokój wołają termostaty, którymi steruje ({names})."
+      }
     }
   }
 }

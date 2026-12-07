@@ -9,6 +9,7 @@ import { askUntilRunning } from "./refetch";
 import "./analyses-view";
 import "./burner-view";
 import "./cards";
+import "./dashboard-room";
 import "./dashboard-views";
 import { OVERVIEW_TAG, type SmartBoilerOverview } from "./overview";
 import "./journal-view";
