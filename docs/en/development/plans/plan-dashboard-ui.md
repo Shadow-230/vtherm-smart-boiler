@@ -48,7 +48,7 @@ The test session's notes (2026-12-07, the owner's screenshots):
 | **U4** ✅ | **The Boiler page's views** (shared with the dashboard): the schematic compact — sized to its content and growing with the circuits, not the width; a compact variant for the dashboard's widget; Status and alarms in a grid without gaps, its table within its card; the Overview's tiles filling their row; VT's thresholds tile aligned; Settings framed, descriptions wrapped; compact empty states for Analyses and Use | T3's layout checks at 1280 and 390 px |
 | **U5** ✅ | **In the dashboard**: each widget a card as the dashboard's own tiles are, its size fit to its content; the tab placed before "VT add-ons" (decision 3) | T2 in the real dashboard 0.3.1 |
 | **U6** ✅ | **The real dashboard, locally** (decision 4): `scripts/bootstrap_dashboard.sh` fetches the release zip, checks its SHA-256, unpacks it into `.tools/vtherm_dashboard/0.3.1/`; a harness page runs its frontend with a fake Home Assistant and the plugin's modules | the harness shows the dashboard's Overview with the plugin's widgets |
-| **U7** | **The tests** (below), in `npm` scripts and CI | each runs green; each fails on the defect it guards |
+| **U7** ✅ | **The tests** (below), in `npm` scripts and CI | each runs green; each fails on the defect it guards |
 | **U8** ✅ | The user guide (EN, PL) where it shows the page and the dashboard; the test layers in `docs/en/development/plan.md` (EN, PL); the changelog under `[Unreleased]` | — |
 
 ## The automated tests
