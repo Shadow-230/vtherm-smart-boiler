@@ -99,6 +99,11 @@ are GitHub pre-releases.
   save, the integration disabled or enabled again, or a new version — "cause not known" where the
   plugin cannot tell. An end whose start the journal does not hold is drawn, not dropped.
   Entries an earlier version kept stay as they were.
+- **Two of the settings' errors about circuits say what is true.** The error for two circuits of
+  one internal identifier said they had "the same name", but the check never looks at names, and
+  only a hand edit of the stored settings can cause it: it now says so, and to remove one of them.
+  The error "At least one circuit is needed" is gone: with no circuit stored the plugin uses one
+  by itself, so the settings could never show it.
 
 ### Fixed
 
