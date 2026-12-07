@@ -3559,7 +3559,6 @@ _PROBLEM_STEPS = {
     "missing_signal": HEATING,
     "no_circuit": "circuit",
     "duplicate_circuit": "circuit",
-    "unknown_circuit": "circuit",
     "fixed_temperature_missing": "circuit",
     "duplicate_zone": "circuit",
     "duplicate_device": "circuit",
