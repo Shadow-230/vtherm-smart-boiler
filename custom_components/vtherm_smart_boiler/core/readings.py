@@ -110,7 +110,10 @@ class ZoneState:
     quiet thermometer (I19.5, I20.7, ``core.quiet_thermometer``); ``None`` where not read.
     ``humidity``: the room's relative humidity, %, from the humidity sensor VT names in its
     ``entry_infos`` — for the long burn's why only (I20.4); ``None`` where VT names none, its
-    humidity feature is off there, or the sensor reads no number.
+    humidity feature is off there, or the sensor reads no number. ``central_off``: VT holds the
+    zone off by its central mode (``hvac_off_reason`` ``hvac_off_central_mode``: "Stopped", or a
+    central mode the thermostat cannot follow), which VT clears once the zone heats again — only
+    to follow VT's "off" at once (the owner's decision of 2026-12-07).
     """
 
     zone_id: str
@@ -131,6 +134,7 @@ class ZoneState:
     window_since: float | None = None
     safety_delay_s: float | None = None
     humidity: float | None = None
+    central_off: bool = False
 
     @property
     def deficit(self) -> float | None:

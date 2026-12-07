@@ -433,7 +433,8 @@ actuators take 2–4 minutes to close anyway (provisional).
 
 - The plugin checks every 10 seconds, and at once when the helper changes: "on" heats at once,
   "off" stops heating once it has lasted 2 minutes. A boiler fault, a lost link, control switched
-  off and VT's decision not known are never held.
+  off and VT's decision not known are never held. Neither is VT's central mode "Stopped": with
+  every room off by it, VT's "off" stops heating at once.
 - Control is blocked without the helper, while VT's central boiler is not set up (ticked, with
   both commands), and while its commands switch anything but the helper; a repair issue then names
   what they switch. If VT switches your boiler's relay today, pick that relay in the plugin (the
