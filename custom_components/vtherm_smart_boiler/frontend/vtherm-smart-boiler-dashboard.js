@@ -1,24 +1,24 @@
 // src/dashboard/tags.ts
-var e = "vtherm_smart_boiler", t = "vtherm-smart-boiler-dashboard-overview", n = "vtherm-smart-boiler-dashboard-room", r = "vtherm-smart-boiler-dashboard-alarms", i = "vtherm-smart-boiler-dashboard-boiler-now", a = "vtherm-smart-boiler-dashboard-installation", o = "vtherm-smart-boiler-dashboard-day", s = "vtherm-smart-boiler-dashboard-burner", c = "vtherm-smart-boiler-dashboard-use", l = "vtherm-smart-boiler-dashboard-analyses", u = "vtherm-smart-boiler-dashboard-journal", d = "vtherm-smart-boiler-dashboard-status", f = "vtherm-smart-boiler-dashboard-settings", p = `${e}.widget.room`;
-function ee(e) {
+var e = "vtherm_smart_boiler", t = "vtherm-smart-boiler-dashboard-overview", n = "vtherm-smart-boiler-dashboard-room", r = "vtherm-smart-boiler-dashboard-alarms", i = "vtherm-smart-boiler-dashboard-boiler-now", a = "vtherm-smart-boiler-dashboard-day", o = "vtherm-smart-boiler-dashboard-burner", s = "vtherm-smart-boiler-dashboard-use", c = "vtherm-smart-boiler-dashboard-analyses", l = "vtherm-smart-boiler-dashboard-journal", ee = "vtherm-smart-boiler-dashboard-status", u = "vtherm-smart-boiler-dashboard-settings", d = `${e}.widget.room`;
+function f(e) {
 	if (typeof customElements > "u") return !1;
 	let t = customElements.get(n);
 	return typeof t?.shownFor == "function" && t.shownFor(e);
 }
-var te = { thermostat_widget: [{
-	id: p,
+var p = { thermostat_widget: [{
+	id: d,
 	component: n,
 	size: {
 		columns: 1,
 		rows: 2
 	},
-	visible: ({ thermostatId: e }) => ee(e)
-}] }, ne = Symbol.for("vtherm_smart_boiler.settings.status");
-function re() {
-	return globalThis[ne];
+	visible: ({ thermostatId: e }) => f(e)
+}] }, m = Symbol.for("vtherm_smart_boiler.settings.status");
+function h() {
+	return globalThis[m];
 }
 // src/dashboard/tab.ts
-var m = `${e}.tab`, h = "core_complements.top.complements", g = [
+var g = `${e}.tab`, te = "core_complements.top.complements", _ = [
 	{
 		name: "overview",
 		icon: "mdi:view-dashboard-outline",
@@ -27,62 +27,62 @@ var m = `${e}.tab`, h = "core_complements.top.complements", g = [
 	{
 		name: "burner",
 		icon: "mdi:fire",
-		component: s
+		component: o
 	},
 	{
 		name: "use",
 		icon: "mdi:chart-bar",
-		component: c
+		component: s
 	},
 	{
 		name: "analyses",
 		icon: "mdi:chart-box-outline",
-		component: l
+		component: c
 	},
 	{
 		name: "journal",
 		icon: "mdi:notebook-outline",
-		component: u
+		component: l
 	},
 	{
 		name: "status",
 		icon: "mdi:alert-circle-outline",
-		component: d
+		component: ee
 	}
-], _ = (e) => `${m}.${e}`, v = g.map((e, t) => ({
-	id: _(e.name),
-	tab: m,
+], v = (e) => `${g}.${e}`, y = _.map((e, t) => ({
+	id: v(e.name),
+	tab: g,
 	title: `tab.${e.name}`,
 	icon: e.icon,
 	component: e.component,
-	placement: t === 0 ? { first: !0 } : { after: _(g[t - 1].name) }
-})), y = {
+	placement: t === 0 ? { first: !0 } : { after: v(_[t - 1].name) }
+})), b = {
 	top_tab: [{
-		id: m,
+		id: g,
 		title: "tab.title",
 		icon: "mdi:water-boiler",
-		placement: { before: h }
+		placement: { before: te }
 	}],
-	tab_page: v
-}, b = {
+	tab_page: y
+}, x = {
 	general_config: [{
 		id: `${e}.settings`,
 		title: "config.title",
 		group: "config.group",
 		icon: "mdi:water-boiler",
-		component: f,
+		component: u,
 		save_actions: "component",
-		status: () => re()
+		status: () => h()
 	}],
 	tab_page: [{
-		id: `${m}.settings`,
-		tab: m,
+		id: `${g}.settings`,
+		tab: g,
 		title: "tab.settings",
 		icon: "mdi:cog-outline",
-		component: f,
+		component: u,
 		placement: { last: !0 }
 	}]
-}, x = [
+}, S = [
 	"top_tab",
 	"tab_page",
 	"global_page",
@@ -90,27 +90,27 @@ var m = `${e}.tab`, h = "core_complements.top.complements", g = [
 	"general_config",
 	"thermostat_config",
 	"thermostat_widget"
-], S = [
+], C = [
 	1,
 	2,
 	3,
 	"full"
-], C = [
+], w = [
 	1,
 	2,
 	3
-], w = class extends Error {
+], T = class extends Error {
 	issues;
 	constructor(e) {
 		super(`The plugin definition is not valid:\n${e.map((e) => `  ${e.path}: ${e.message}`).join("\n")}`), this.name = "UiPluginValidationError", this.issues = e;
 	}
-}, T = [
+}, E = [
 	"top_tab",
 	"tab_page",
 	"global_page",
 	"general_config",
 	"thermostat_config"
-], E = [
+], ne = [
 	"tab_page",
 	"global_page",
 	"global_widget",
@@ -209,10 +209,10 @@ function B(e, t, n, r) {
 			path: `${n}.${e}`,
 			message: `Unknown key '${e}' of 'size', expected ${z.join(" or ")}`
 		});
-		"columns" in t && !S.includes(t.columns) && r.push({
+		"columns" in t && !C.includes(t.columns) && r.push({
 			path: `${n}.columns`,
 			message: `'columns' must be 1, 2, 3 or "full", got ${j(t.columns)}`
-		}), "rows" in t && !C.includes(t.rows) && r.push({
+		}), "rows" in t && !w.includes(t.rows) && r.push({
 			path: `${n}.rows`,
 			message: `'rows' must be 1, 2 or 3, got ${j(t.rows)}`
 		});
@@ -245,7 +245,7 @@ function V(e, t, n, r, i) {
 	}), "visible" in n && typeof n.visible != "function" && i.push({
 		path: `${r}.visible`,
 		message: "'visible' must be a function"
-	}), s || (T.includes(t) && P(n, "title", r, i, "the key of the title in the translation catalog of the plugin"), E.includes(t) && P(n, "component", r, i, "the tag name of the custom element"), t === "tab_page" && P(n, "tab", r, i, "the identifier of the top tab where the entry is shown"), t === "top_tab" && "zone" in n && n.zone !== "start" && n.zone !== "end" && i.push({
+	}), s || (E.includes(t) && P(n, "title", r, i, "the key of the title in the translation catalog of the plugin"), ne.includes(t) && P(n, "component", r, i, "the tag name of the custom element"), t === "tab_page" && P(n, "tab", r, i, "the identifier of the top tab where the entry is shown"), t === "top_tab" && "zone" in n && n.zone !== "start" && n.zone !== "end" && i.push({
 		path: `${r}.zone`,
 		message: `'zone' must be "start" or "end", got ${j(n.zone)}`
 	}), "save_actions" in n && I(t, n.save_actions, `${r}.save_actions`, i), "status" in n && L(t, "status", r, i, typeof n.status == "function" ? void 0 : "'status' must be a function"), "feature" in n && L(t, "feature", r, i, A(n.feature) ? void 0 : "'feature' must be a non-empty string: the key of the value that turns the feature on"), "size" in n && B(t, n.size, `${r}.size`, i), N(n, "icon", r, i), N(n, "group", r, i)), A(o) ? o : void 0;
@@ -272,10 +272,10 @@ function H(e) {
 		message: "'contributions' is required and must be an object with the contributions by hook"
 	}), t;
 	for (let [e, r] of Object.entries(i)) {
-		if (!x.includes(e)) {
+		if (!S.includes(e)) {
 			t.push({
 				path: `contributions.${e}`,
-				message: `Unknown hook '${e}', expected one of ${x.join(", ")}`
+				message: `Unknown hook '${e}', expected one of ${S.join(", ")}`
 			});
 			continue;
 		}
@@ -302,7 +302,7 @@ function H(e) {
 }
 function U(e) {
 	let t = H(e);
-	if (t.length > 0) throw new w(t);
+	if (t.length > 0) throw new T(t);
 }
 // node_modules/@vtherm/dashboard-sdk/dist/registry.js
 var W = class extends Error {
@@ -310,13 +310,13 @@ var W = class extends Error {
 		super("The Versatile Thermostat dashboard was not found in this page: window.VThermUiPluginRegistry is missing. A plugin module must be loaded by the dashboard."), this.name = "DashboardNotFoundError";
 	}
 }, G = "VThermUiPluginRegistry";
-function ie() {
+function K() {
 	let e = globalThis[G];
 	if (e === void 0) throw new W();
 	return e;
 }
-function K(e) {
-	U(e), ie().register(e);
+function re(e) {
+	U(e), K().register(e);
 }
 // node_modules/@vtherm/dashboard-sdk/dist/translations.js
 function q(e) {
@@ -333,14 +333,14 @@ function J(e) {
 function Y(e) {
 	return typeof e == "function";
 }
-function ae(e) {
+function X(e) {
 	let t = Object.keys(e), n = e.default, r = Object.prototype.toString.call(e) === "[object Module]" && "default" in e, i = t.length === 1 && t[0] === "default" && typeof n == "object" && !!n && typeof n.other != "string";
 	return r || i ? n : e;
 }
-function oe(e, t, n) {
+function ie(e, t, n) {
 	return e[new Intl.PluralRules(t).select(n)] ?? e.other;
 }
-function se(e, t = {}) {
+function ae(e, t = {}) {
 	let n = /* @__PURE__ */ new Map([["en", e]]), r = /* @__PURE__ */ new Map();
 	for (let [e, i] of Object.entries(t)) Y(i) ? r.set(q(e), i) : n.set(q(e), i);
 	let i = [], a = /* @__PURE__ */ new Set(), o = "en", s = (e) => {
@@ -365,7 +365,7 @@ function se(e, t = {}) {
 					language: e,
 					key: t,
 					detail: "count"
-				}), c = oe(o, a, typeof n == "number" ? n : NaN);
+				}), c = ie(o, a, typeof n == "number" ? n : NaN);
 			}
 			return c.replace(/\{(\w+)\}/g, (n, i) => {
 				let a = r[i];
@@ -394,7 +394,7 @@ function se(e, t = {}) {
 			o = e, await Promise.all(J(e).filter((e) => r.has(e) && !n.has(e)).map(async (e) => {
 				try {
 					let t = await r.get(e)();
-					n.set(e, ae(t));
+					n.set(e, X(t));
 				} catch (t) {
 					r.delete(e), s({
 						code: "load_failed",
@@ -412,7 +412,7 @@ function se(e, t = {}) {
 	};
 }
 // ../custom_components/vtherm_smart_boiler/frontend/translations/en.json
-var ce = {
+var oe = {
 	tab: {
 		title: "Boiler",
 		overview: "Overview",
@@ -480,14 +480,23 @@ var ce = {
 			hot_water_on: "Heating hot water",
 			hot_water_off: "Not now",
 			control: "Control",
-			no_alarm: "No alarm or warning"
+			no_alarm: "No alarm or warning",
+			group_boiler: "Boiler",
+			group_water: "Water",
+			group_outside: "Outdoor",
+			group_outside_rooms: "Outdoor and rooms",
+			group_circuits: "Circuits",
+			rooms_calling: "Rooms calling",
+			rooms_of: "{calling} of {total}",
+			room_calls: "calls",
+			no_rooms: "No room"
 		}
 	},
 	config: {
 		title: "Boiler (Smart Boiler)",
 		group: "Plugins"
 	}
-}, X = {
+}, se = {
 	tab: {
 		title: "Kocioł",
 		overview: "Przegląd",
@@ -555,7 +564,16 @@ var ce = {
 			hot_water_on: "Grzeje ciepłą wodę",
 			hot_water_off: "Nie teraz",
 			control: "Sterowanie",
-			no_alarm: "Brak alarmów i ostrzeżeń"
+			no_alarm: "Brak alarmów i ostrzeżeń",
+			group_boiler: "Kocioł",
+			group_water: "Woda",
+			group_outside: "Na zewnątrz",
+			group_outside_rooms: "Na zewnątrz i pokoje",
+			group_circuits: "Obiegi",
+			rooms_calling: "Pokoje wołają",
+			rooms_of: "{calling} z {total}",
+			room_calls: "woła",
+			no_rooms: "Brak pokoi"
 		}
 	},
 	config: {
@@ -569,7 +587,7 @@ function Z(e, t = "") {
 	for (let [r, i] of Object.entries(e)) typeof i == "string" ? n[`${t}${r}`] = i : Object.assign(n, Z(i, `${t}${r}.`));
 	return n;
 }
-var le = se(Z(ce), { pl: Z(X) }), ue = "core_central_boiler.widget.boiler_power", Q = `${e}.widget`;
+var ce = ae(Z(oe), { pl: Z(se) }), le = "core_central_boiler.widget.boiler_power", Q = `${e}.widget`;
 function $(e) {
 	let { entities: t, states: n } = e.hass;
 	if (!t) return !1;
@@ -581,8 +599,8 @@ function $(e) {
 	return !1;
 }
 // src/dashboard/definition.ts
-var de = [
-	y,
+var ue = [
+	b,
 	{ global_widget: [
 		{
 			id: `${Q}.alarms`,
@@ -595,46 +613,39 @@ var de = [
 			id: `${Q}.boiler_now`,
 			component: i,
 			size: { columns: "full" },
-			placement: { after: ue },
-			visible: $
-		},
-		{
-			id: `${Q}.installation`,
-			component: a,
-			size: { columns: "full" },
-			placement: { after: `${Q}.boiler_now` },
+			placement: { after: le },
 			visible: $
 		},
 		{
 			id: `${Q}.last_24h`,
-			component: o,
+			component: a,
 			size: { columns: "full" },
-			placement: { after: `${Q}.installation` },
+			placement: { after: `${Q}.boiler_now` },
 			visible: $
 		}
 	] },
-	te,
-	b
+	p,
+	x
 ];
-function fe(e) {
+function de(e) {
 	let t = {};
 	for (let n of e) for (let [e, r] of Object.entries(n)) t[e] = [...t[e] ?? [], ...r];
 	return t;
 }
-var pe = {
+var fe = {
 	id: e,
-	translations: le,
-	contributions: fe(de)
-}, me = "vtherm-smart-boiler-panel.js";
-function he(e) {
-	let t = new URL(me, e), n = new URL(e).searchParams.get("panel");
+	translations: ce,
+	contributions: de(ue)
+}, pe = "vtherm-smart-boiler-panel.js";
+function me(e) {
+	let t = new URL(pe, e), n = new URL(e).searchParams.get("panel");
 	return n && t.searchParams.set("v", n), t.href;
 }
-async function ge(e, t, n) {
-	await n(he(e)), K(t);
+async function he(e, t, n) {
+	await n(me(e)), re(t);
 }
 // src/dashboard.ts
-await ge(import.meta.url, pe, (e) => import(
+await he(import.meta.url, fe, (e) => import(
 	/* @vite-ignore */
 	e
 ));

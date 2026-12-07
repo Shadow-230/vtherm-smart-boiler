@@ -694,7 +694,7 @@ wersja podrzędna 14), co właśnie robił.
   czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
   Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w
   nim, bez żadnych ustawień (`docs/en/development/plans/plan-vtherm-dashboard.md`): alarmy i
-  ostrzeżenia, kocioł teraz, instalacja i ostatnie 24 h na jego Overview, widoki strony i
+  ostrzeżenia, kocioł teraz obok rysunku instalacji oraz ostatnie 24 h na jego Overview, widoki strony i
   ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko pokazują;
   strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
 - **Ciepła woda** należy do kotła (I14.20, decyzja właściciela z 2026-11-30): kocioł grzeje ją

@@ -278,11 +278,11 @@ docs/                                     the documentation, one folder per lang
   `vtherm-smart-boiler-dashboard.js`) bundles the dashboard's SDK (`@vtherm/dashboard-sdk`) and
   the plugin's definition (`frontend/src/dashboard/`), but no Lit and nothing of the page: it
   imports the page's module by the address the cards load, so each element is defined once, then
-  calls the SDK's `registerUiPlugin`. Its contributions: four widgets on the dashboard's Overview
-  (`global_widget`: alarms and warnings, Boiler now, the installation, the last 24 h, each shown
-  while one of the plugin's entities has a state other than `unavailable`), the tab "Boiler"
-  (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a widget on
-  each VT thermostat (`thermostat_widget`) and the settings as one entry of the dashboard's
+  calls the SDK's `registerUiPlugin`. Its contributions: three widgets on the dashboard's Overview
+  (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the last
+  24 h, each shown while one of the plugin's entities has a state other than `unavailable`), the
+  tab "Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
+  widget on each VT thermostat (`thermostat_widget`) and the settings as one entry of the dashboard's
   Configuration (`general_config`). Each element is the page's own (`dashboard-views.ts`,
   `dashboard-widgets.ts`, `dashboard-room.ts`, `settings-view.ts`), with no card of its own; their
   names come from the `dashboard` section of the page's texts, English and Polish. Two commands,

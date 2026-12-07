@@ -7,7 +7,7 @@ import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { definition } from "./definition";
 import { NATIVE_IDS, NATIVE_PLUGINS } from "./fake-natives";
-import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, INSTALLATION_WIDGET_TAG, PLUGIN_ID } from "./tags";
+import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./tags";
 import { BOILER_POWER, WIDGETS, pluginRuns } from "./widgets";
 
 function placed() {
@@ -27,7 +27,7 @@ function hassWith(state: string | null, platform = PLUGIN_ID) {
 }
 
 describe("the Overview's widgets", () => {
-  it("are placed with no issue: the alarms first, then Boiler now, the installation and the last 24 h", () => {
+  it("are placed with no issue: the alarms first, then Boiler now with the installation, and the last 24 h", () => {
     const { host, issues } = placed();
     expect(issues).toEqual([]);
     expect(host.issues()).toEqual([]);
@@ -38,7 +38,6 @@ describe("the Overview's widgets", () => {
       "core_central_boiler.widget.boiler",
       BOILER_POWER,
       `${PLUGIN_ID}.widget.boiler_now`,
-      `${PLUGIN_ID}.widget.installation`,
       `${PLUGIN_ID}.widget.last_24h`,
     ]);
   });
@@ -49,7 +48,6 @@ describe("the Overview's widgets", () => {
     expect(ours.map((entry) => [entry.size, (entry.contribution as { component: string }).component])).toEqual([
       [{ columns: "full", rows: 1 }, ALARMS_WIDGET_TAG],
       [{ columns: "full", rows: 1 }, BOILER_NOW_WIDGET_TAG],
-      [{ columns: "full", rows: 1 }, INSTALLATION_WIDGET_TAG],
       [{ columns: "full", rows: 1 }, DAY_WIDGET_TAG],
     ]);
     // No least height: each as tall as what it holds, no blank space at its bottom, no half-empty
@@ -59,15 +57,14 @@ describe("the Overview's widgets", () => {
       { first: true },
       { after: BOILER_POWER },
       { after: `${PLUGIN_ID}.widget.boiler_now` },
-      { after: `${PLUGIN_ID}.widget.installation` },
     ]);
   });
 
   it("show while the plugin runs, and only then", () => {
     const { host } = placed();
     const ours = host.resolved("global_widget").filter((entry) => entry.pluginId === PLUGIN_ID);
-    expect(host.visible(ours, { hass: hassWith("on") })).toHaveLength(4);
-    expect(host.visible(ours, { hass: hassWith("off") })).toHaveLength(4);
+    expect(host.visible(ours, { hass: hassWith("on") })).toHaveLength(3);
+    expect(host.visible(ours, { hass: hassWith("off") })).toHaveLength(3);
     // Not loaded: its entities restored unavailable, or no state at all; another platform's.
     expect(host.visible(ours, { hass: hassWith("unavailable") })).toHaveLength(0);
     expect(host.visible(ours, { hass: hassWith(null) })).toHaveLength(0);

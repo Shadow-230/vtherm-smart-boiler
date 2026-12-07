@@ -38,16 +38,21 @@ export class SmartBoilerSchematic extends LitElement {
     hass: { attribute: false },
     installation: { attribute: false },
     compact: { type: Boolean, reflect: true },
+    bare: { type: Boolean, reflect: true },
   };
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
-  /** Smaller, for the dashboard's Installation widget. */
+  /** Smaller, for the dashboard's Boiler now widget. */
   declare compact: boolean;
+  /** The drawing and its legend only — no heading, no list of the circuits —, where the card
+   * around it names the circuits itself (the dashboard's Boiler now, the owner, 2026-12-07). */
+  declare bare: boolean;
 
   constructor() {
     super();
     this.compact = false;
+    this.bare = false;
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -78,7 +83,7 @@ export class SmartBoilerSchematic extends LitElement {
     const size = drawingSize(b, this.compact);
     return html`
       <section class="card">
-        <h3>${this.t("schematic.title")}</h3>
+        ${this.bare ? nothing : html`<h3>${this.t("schematic.title")}</h3>`}
         <div
           class="drawing"
           style=${`--sb-vbw: ${b.width}; --sb-vbh: ${b.height}; max-width: ${size.width}px`}
@@ -163,7 +168,7 @@ export class SmartBoilerSchematic extends LitElement {
                 >`;
           })}
         </div>
-        ${view.circuits.length
+        ${view.circuits.length && !this.bare
           ? html`<ul class="circuits">
               ${view.circuits.map(
                 (circuit) => html`<li class=${circuit.active ? "on" : ""}>

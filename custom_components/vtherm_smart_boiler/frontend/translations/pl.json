@@ -851,7 +851,16 @@
         "hot_water_on": "Grzeje ciepłą wodę",
         "hot_water_off": "Nie teraz",
         "control": "Sterowanie",
-        "no_alarm": "Brak alarmów i ostrzeżeń"
+        "no_alarm": "Brak alarmów i ostrzeżeń",
+        "group_boiler": "Kocioł",
+        "group_water": "Woda",
+        "group_outside": "Na zewnątrz",
+        "group_outside_rooms": "Na zewnątrz i pokoje",
+        "group_circuits": "Obiegi",
+        "rooms_calling": "Pokoje wołają",
+        "rooms_of": "{calling} z {total}",
+        "room_calls": "woła",
+        "no_rooms": "Brak pokoi"
       }
     },
     "config": {

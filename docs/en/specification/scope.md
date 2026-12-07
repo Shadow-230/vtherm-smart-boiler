@@ -664,7 +664,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   Control is switched in the settings, where the page leads an administrator (I11). Where VT's
   own VTherm Dashboard is installed, the plugin shows there too, with nothing to set up
   (`docs/en/development/plans/plan-vtherm-dashboard.md`): the alarms and warnings, the boiler
-  now, the installation and the last 24 h on its Overview, the page's views and the settings in
+  now beside the installation's drawing, and the last 24 h on its Overview, the page's views and the settings in
   a tab of its own, and a widget on each VT thermostat. The widgets only show; the pages and
   the settings save as the page and the settings window do, through the same checks.
 - **Hot water** is the boiler's own (I14.20, the owner's decision of 2026-11-30): the boiler
