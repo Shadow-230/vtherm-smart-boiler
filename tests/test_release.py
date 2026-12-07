@@ -331,6 +331,25 @@ def test_ci_canaries_run_weekly_on_demand_and_check_types() -> None:
     assert "workflow_dispatch" in _workflow("validate.yml")[True]
 
 
+def test_ci_canary_runs_the_page_with_the_newest_dashboard_sdk() -> None:
+    """VD7 (``plan-vtherm-dashboard.md``): the newest VTherm Dashboard SDK, beside the pinned one,
+    on the same triggers as the other canaries — a failure is a finding: the dashboard's plugin
+    API changed under the plugin. The page's packages come from the lock file first, then only
+    the SDK is raised; its tests and its build run; the build is not compared with the
+    committed bundle, which the pinned SDK makes."""
+    jobs = _workflow("tests.yml")["jobs"]
+    job = jobs["latest-dashboard-sdk"]
+    assert job["if"] == jobs["latest-vtherm-api"]["if"]
+    assert job["defaults"]["run"]["working-directory"] == "frontend"
+    runs = [step.get("run", "").strip() for step in job["steps"]]
+    assert runs.index("npm ci") < next(
+        i for i, run in enumerate(runs) if "@vtherm/dashboard-sdk@latest" in run
+    )
+    assert "npm test" in runs
+    assert "npm run build" in runs
+    assert not any("git status" in run for run in runs)
+
+
 def test_ci_fetches_upstream_by_full_commit_and_pins_actions() -> None:
     """PB-86: VT and SmartPI are fetched by the full commit, not by a tag that can move — in the
     shared test environment (`.github/actions/test-env`), which the parts and the newest-
