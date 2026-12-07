@@ -179,6 +179,15 @@ export class SmartBoilerSchematic extends LitElement {
       box-sizing: border-box;
       min-width: 0;
     }
+    /* VD3: inside a widget of the VTherm Dashboard, which draws the card itself — no box of its
+       own (the attribute "plain"). */
+    :host([plain]) .card {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+    }
     h3 {
       margin: 0 0 6px;
       font-size: 16px;

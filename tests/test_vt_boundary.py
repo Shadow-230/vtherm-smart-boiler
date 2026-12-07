@@ -113,7 +113,7 @@ READS: dict[tuple[str, str], str] = {
         "becomes the setting (minor version 32, 2026-12-05)"
     ),
     # binary_sensor.py
-    ("binary_sensor.py", "ConnectionSensor.extra_state_attributes"): _RELAY,
+    ("binary_sensor.py", "connection_problems"): _RELAY,
     # config_flow.py
     ("config_flow.py", "entity_suitable"): (
         "the device class of the entity picked in a boiler field: the user's pick — no field "

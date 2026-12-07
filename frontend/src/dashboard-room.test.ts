@@ -13,6 +13,7 @@ import {
   type ZoneAnswer,
 } from "./dashboard-room";
 import { definition } from "./dashboard/definition";
+import { NATIVE_IDS, NATIVE_PLUGINS } from "./dashboard/fake-natives";
 import { ROOM_WIDGET_ID } from "./dashboard/room";
 import { PLUGIN_ID, ROOM_WIDGET_TAG } from "./dashboard/tags";
 
@@ -40,8 +41,11 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 20; i += 1) await Promise.resolve();
 }
 
+/** The plugin registered after the dashboard's own plugins, as the dashboard loads them, so the
+ * Overview widgets' placements (VD3) find their targets. */
 function registered(): FakeHost {
-  const host = createFakeHost({ dashboardVersion: "0.3.0", knownPlugins: [PLUGIN_ID] });
+  const host = createFakeHost({ dashboardVersion: "0.3.0", knownPlugins: [...NATIVE_IDS, PLUGIN_ID] });
+  for (const native of NATIVE_PLUGINS) host.registerPlugin(native);
   host.registerPlugin(definition);
   return host;
 }

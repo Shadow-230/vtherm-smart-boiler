@@ -688,7 +688,6 @@
     "paused_by": "„Za chłodna woda” wstrzymana przez okno w",
     "humidity_rose": "Wilgotność szybko wzrosła — może to gotowanie, kąpiel, suszenie lub wietrzenie — w",
     "rule_humidity_rise": "Wilgotność wskazana, gdy w ciągu godziny wzrośnie o więcej niż",
-
     "quiet_thermometers": "Termometr bez odczytu dłużej niż opóźnienie bezpieczeństwa VT w",
     "rule_run": "Ocena po paleniu przez",
     "rule_rise": "Pokój, który się nagrzewa, zyskuje co najmniej",
@@ -709,7 +708,6 @@
     "over": "W ciągu",
     "since": "Woła od",
     "quiet": "Termometr milczy już",
-
     "last_measured": "Bez odczytu przez",
     "status": "Stan",
     "status_short_not_warming": "za zimno, nie nagrzewa się",
@@ -808,6 +806,45 @@
         "outside": "Ten pokój nie wzywa kotła: kocioł centralny VT go nie liczy. Aby to zmienić, zaznacz „Używane przez kocioł centralny” w ustawieniach tego termostatu w Versatile Thermostat (w panelu VTherm po angielsku: „Used by central boiler”).",
         "outside_on_purpose": "Ten pokój nie wzywa kotła: celowo zostawiono go poza kotłem, w jego obiegu w ustawieniach Smart Boiler.",
         "parent": "Ten termostat sam nie wzywa kotła: za ten pokój wołają termostaty, którymi steruje ({names})."
+      },
+      "alarms": {
+        "title": "Kocioł: alarmy i ostrzeżenia",
+        "summary_well": "Wszystko działa jak należy",
+        "summary_counts": "Alarmy: {alarms} · Ostrzeżenia: {warnings}",
+        "summary_attention": "Brak alarmów i ostrzeżeń — jeden z punktów kontrolnych wymaga uwagi",
+        "summary_unknown": "Brak alarmów i ostrzeżeń — części nie da się teraz sprawdzić",
+        "why": "Dlaczego?",
+        "why_none": "Wtyczka nie przechowuje dla niego więcej szczegółów.",
+        "since": "Trwa od {time}",
+        "unknown_alarms": "Nie da się teraz ocenić: {names}",
+        "checks": "Punkty kontrolne",
+        "check_link": "Łączność z kotłem",
+        "check_signals": "Sygnały",
+        "check_boiler_fault": "Usterka kotła",
+        "check_pressure": "Ciśnienie wody",
+        "check_control": "Sterowanie",
+        "check_verdict": "Diagnoza kotła",
+        "link_ok": "Jest",
+        "link_lost": "Utracona",
+        "signals_ok": "Wszystkie zgłaszane i aktualne",
+        "boiler_fault_ok": "Kocioł nie zgłasza usterki",
+        "not_set_up": "Nie skonfigurowano",
+        "state_ok": "w porządku",
+        "state_problem": "wymaga uwagi",
+        "state_unknown": "nieznane",
+        "state_off": "wyłączone",
+        "state_not_set_up": "nie skonfigurowano"
+      },
+      "boiler_now": {
+        "title": "Kocioł teraz",
+        "modulation": "Modulacja palnika",
+        "curve": "Woda z krzywej teraz",
+        "pressure": "Ciśnienie wody",
+        "hot_water": "Ciepła woda",
+        "hot_water_on": "Grzeje ciepłą wodę",
+        "hot_water_off": "Nie teraz",
+        "control": "Sterowanie",
+        "no_alarm": "Brak alarmów i ostrzeżeń"
       }
     }
   }

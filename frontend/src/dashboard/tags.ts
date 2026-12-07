@@ -12,3 +12,9 @@ export const OVERVIEW_PAGE_TAG = "vtherm-smart-boiler-dashboard-overview";
 /** The widget on each VT thermostat's overview, "This room and the boiler" (`dashboard-room.ts`,
  * VD5). */
 export const ROOM_WIDGET_TAG = "vtherm-smart-boiler-dashboard-room";
+/** The Overview's widgets (VD3): the alarms and warnings, the boiler now, the installation and
+ * the last 24 h (`dashboard-widgets.ts`). */
+export const ALARMS_WIDGET_TAG = "vtherm-smart-boiler-dashboard-alarms";
+export const BOILER_NOW_WIDGET_TAG = "vtherm-smart-boiler-dashboard-boiler-now";
+export const INSTALLATION_WIDGET_TAG = "vtherm-smart-boiler-dashboard-installation";
+export const DAY_WIDGET_TAG = "vtherm-smart-boiler-dashboard-day";

@@ -11,6 +11,7 @@ import "./burner-view";
 import "./cards";
 import "./dashboard-room";
 import "./dashboard-views";
+import "./dashboard-widgets";
 import { OVERVIEW_TAG, type SmartBoilerOverview } from "./overview";
 import "./journal-view";
 import { DEFAULT_RANGE, windowOf, type Range } from "./range";

@@ -139,6 +139,11 @@ class Journal:
     def entries(self) -> tuple[Entry, ...]:
         return tuple(self._entries)
 
+    def came_on(self, key: str) -> float | None:
+        """When the alarm ``key``, on now, came on as the journal saw it — its start, or the last
+        run's (I20.5); ``None`` where it is not known or the alarm is not on."""
+        return self._state.since.get(key)
+
     async def async_load(self) -> None:
         """Read what the last runs kept; a store that cannot be read starts an empty journal."""
         try:
