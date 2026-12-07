@@ -102,6 +102,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register the page's commands, once per run of Home Assistant."""
     if hass.data.get(_DATA):
         return
+    from .settings_ws import HANDLERS as SETTINGS_HANDLERS  # it reads the settings' forms
+
     for handler in (
         ws_installation,
         ws_curve,
@@ -112,6 +114,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_heat_now,
         ws_heat_now_start,
         ws_curve_save,
+        *SETTINGS_HANDLERS,  # the settings in the VTherm Dashboard (VD6)
     ):
         async_register_command(hass, handler)
     hass.data[_DATA] = True
