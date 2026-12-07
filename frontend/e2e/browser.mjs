@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { layoutProblems, SIDEWAYS_SCROLL_BELOW_PX } from "./checks.mjs";
+import { CARD_INSET_PX, layoutProblems, SIDEWAYS_SCROLL_BELOW_PX } from "./checks.mjs";
 import { ROOT } from "./server.mjs";
 
 const LIBS = join(ROOT, ".tools/chromium-libs/usr/lib/x86_64-linux-gnu");
@@ -56,9 +56,16 @@ export async function fit(page, width) {
   }
 }
 
-/** The layout checks (checks.mjs) at this width; `schematicMax` the bound of the schematic shown. */
-export function checkLayout(page, width, { circuits = 0, schematicMax = 0 } = {}) {
-  return page.evaluate(layoutProblems, { circuits, schematicMax, sidewaysScroll: width < SIDEWAYS_SCROLL_BELOW_PX });
+/** The layout checks (checks.mjs) at this width; `schematicMax` and `drawingMax` the bounds of the
+ * schematic shown and of its drawing. */
+export function checkLayout(page, width, { circuits = 0, schematicMax = 0, drawingMax = 0 } = {}) {
+  return page.evaluate(layoutProblems, {
+    circuits,
+    schematicMax,
+    drawingMax,
+    inset: CARD_INSET_PX,
+    sidewaysScroll: width < SIDEWAYS_SCROLL_BELOW_PX,
+  });
 }
 
 /** The screenshot of the whole view, into `.tmp/screenshots/<folder>/<name>.png`. */

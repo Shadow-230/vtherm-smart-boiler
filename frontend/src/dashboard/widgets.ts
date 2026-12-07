@@ -1,9 +1,10 @@
 // The plugin's widgets on the dashboard's Overview (docs/en/development/plans/
 // plan-vtherm-dashboard.md, "The screens", VD3), in the owner's order: the boiler's alarms and
-// warnings first, the whole width; Boiler now after VT's central-boiler power; the installation
-// and the last 24 h after it, the whole width. Each shows only while the plugin runs (decision
-// 8: no setting hides them). The host draws the card around each; the elements are the page's
-// module's (`dashboard-widgets.ts`).
+// warnings first; Boiler now after VT's central-boiler power; the installation and the last 24 h
+// after it. Each takes the whole width and is as tall as what it holds (plan-dashboard-ui.md,
+// U5): no half-empty row beside VT's two-column power widget, no blank space at a widget's
+// bottom. Each shows only while the plugin runs (decision 8: no setting hides them). The host
+// draws the card around each; the elements are the page's module's (`dashboard-widgets.ts`).
 import type { Contributions, GlobalWidgetProps } from "@vtherm/dashboard-sdk";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, INSTALLATION_WIDGET_TAG, PLUGIN_ID } from "./tags";
 
@@ -40,21 +41,21 @@ export const WIDGETS = [
   {
     id: `${WIDGET}.boiler_now`,
     component: BOILER_NOW_WIDGET_TAG,
-    size: { columns: 2, rows: 2 },
+    size: { columns: "full" },
     placement: { after: BOILER_POWER },
     visible: pluginRuns,
   },
   {
     id: `${WIDGET}.installation`,
     component: INSTALLATION_WIDGET_TAG,
-    size: { columns: "full", rows: 3 },
+    size: { columns: "full" },
     placement: { after: `${WIDGET}.boiler_now` },
     visible: pluginRuns,
   },
   {
     id: `${WIDGET}.last_24h`,
     component: DAY_WIDGET_TAG,
-    size: { columns: "full", rows: 2 },
+    size: { columns: "full" },
     placement: { after: `${WIDGET}.installation` },
     visible: pluginRuns,
   },

@@ -8,7 +8,7 @@ import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { homeZone } from "./time";
 import type { HomeAssistant, Installation } from "./types";
-import { causeBars, degreeDaysGap, shownWeek, thresholdText, weekBand, weekGap, weekScale, type WeekGap, type WeekUse } from "./use";
+import { causeBars, degreeDaysGap, shownWeek, thresholdText, weekBand, weekGap, weekLabelled, weekScale, type WeekGap, type WeekUse } from "./use";
 
 export const USE_TAG = "vtherm-smart-boiler-use";
 
@@ -173,7 +173,7 @@ export class SmartBoilerUse extends LitElement {
               })}
             </div>
             <div class="bar-labels" aria-hidden="true">
-              ${weeks.map((w, i) => html`<span>${i % 2 === weeks.length % 2 || i === weeks.length - 1 ? this.date(w.start) : ""}</span>`)}
+              ${weeks.map((w, i) => html`<span>${weekLabelled(i, weeks.length) ? this.date(w.start) : ""}</span>`)}
             </div>
             <p class="muted small hover" aria-live="polite">${this.hovered || unit}</p>
           `}
@@ -294,11 +294,13 @@ export class SmartBoilerUse extends LitElement {
       font-weight: 500;
       color: var(--secondary-text-color);
     }
+    /* The weeks and the change against yesterday side by side, equally tall (U4); one under the
+       other where the page is narrow. */
     .row {
       display: flex;
       flex-wrap: wrap;
       gap: 16px;
-      align-items: flex-start;
+      align-items: stretch;
     }
     .wide {
       flex: 999 1 560px;
@@ -363,8 +365,11 @@ export class SmartBoilerUse extends LitElement {
       outline: 2px solid var(--primary-text-color);
       outline-offset: 1px;
     }
+    /* The newest week's value over its bar, ending at its right side: on a phone, where it is
+       wider than the bar, it reaches left, never past the card's inner spacing. */
     .bar-count {
-      text-align: center;
+      align-self: flex-end;
+      white-space: nowrap;
       font-size: 12px;
       font-weight: 600;
       margin-bottom: 2px;
@@ -379,6 +384,9 @@ export class SmartBoilerUse extends LitElement {
       text-align: center;
       margin-top: 6px;
       white-space: nowrap;
+    }
+    .bar-labels span:last-child {
+      justify-self: end; /* as the newest week's value over its bar */
     }
     .hover {
       min-height: 16px;
