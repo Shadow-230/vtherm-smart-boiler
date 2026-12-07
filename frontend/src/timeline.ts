@@ -4,7 +4,7 @@
 // calling at a moment are the plugin's own count and circuits, the call its "Heat call"
 // (plan-0.2-i12.md, decision 6).
 import { numberOf } from "./format";
-import { dayOfMonth, nextMidnight, wallClock } from "./time";
+import { dayOfMonth, nextMidnight, uses12Hours, wallClock } from "./time";
 import { attributeCelsius, celsiusOf, toShown } from "./units";
 import type { HassEntity, Installation } from "./types";
 
@@ -329,9 +329,13 @@ export function hourTicks(
   return out;
 }
 
+/** A moment's time of day as Home Assistant writes it: "20:00" or "08:00" in 24 hours, "8:00 PM"
+ * in 12 — the hour's two digits only in 24 hours. ``language``: the user's locale
+ * (``time.userLocale``), which carries the profile's time format. */
 export function clock(t: number, language: string, timeZone?: string): string {
   try {
-    return new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", timeZone }).format(t);
+    const hour = uses12Hours(language) ? "numeric" : "2-digit";
+    return new Intl.DateTimeFormat(language, { hour, minute: "2-digit", timeZone }).format(t);
   } catch {
     return wallClock(t, timeZone);
   }
@@ -377,6 +381,16 @@ export function axisTicks(
     if (k % every === 0) out.push({ t, label: dayLabel(t, language, timeZone) });
   }
   return out.filter(inside);
+}
+
+/** Where a time axis's label sits, at `share` % of the axis (0–100): at its tick, moved back by
+ * the same share of its own width — centred in the middle, its start at the left end, its end at
+ * the right end —, so no label leaves the axis, whatever the hour and the width. Every time axis
+ * of the page places its labels so: one simply centred left its card when an hour fell near an
+ * end — the Journal's just after 18:00, the Burner tab's "00:00" just after 23:00 (CI, 2026-12-07). */
+export function tickStyle(share: number): string {
+  const at = Math.min(100, Math.max(0, share)).toFixed(3);
+  return `left: ${at}%; transform: translateX(-${at}%)`;
 }
 
 /** A moment of a window, as the scrubber and the cards name it: its clock time, with its day

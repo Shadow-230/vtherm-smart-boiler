@@ -1869,6 +1869,10 @@ async def K5(r: Run):
 # own reaction and the runner's poll — well inside the 2-min hold.
 E5_STOP_S = 45.0
 E5_FROST_S = 30.0  # the room at 4 °C watched this long, heating still off
+# L49 (J4 on qas 26fea48): E5 passed while the boiler had not heated before "Stopped", so it proved
+# nothing. The living room is put 2 K under its target, and heating must be on for it — VT's
+# demand and the boiler's CH enabled (``_demand``) — within this bound before "Stopped".
+E5_HEAT_S = 300.0
 
 
 async def _no_heat_since(r: Run, since: float) -> bool:
@@ -1882,9 +1886,18 @@ async def E5(r: Run):
     "off" (VT_OFF_HOLD_S), as every room is off by VT's central mode (the owner's decision of
     2026-12-07) —; then a room at 4 °C behind the valve VT keeps closed gets no heat, no
     hand-back, no repair issue — "Stopped" means nobody heats, and frost protection is VT's
-    (I12.10)"""
+    (I12.10). Heating must be on before "Stopped" (L49)"""
     await r.switch(True)
-    await r.ha.wait(60)
+    living = dict(ZONES)["zone_living"]
+    await r.sim("set_room_temperature", zone="zone_living", temperature=living - 2.0)
+    heats = await r.ha.until(lambda: _demand(r), E5_HEAT_S, 5)
+    r.check(
+        heats is not None,
+        f"heating on before Stopped, the living room calling (L49): "
+        f"{await r.s('control_state')}, {await r.attr('control_state', 'reasons')}",
+    )
+    if heats is None:
+        return
     t = time.time()
     await r.ha.call(
         "select",

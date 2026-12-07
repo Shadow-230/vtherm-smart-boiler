@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutHeating, dayFigures, histogram, minutesOf, recentBurns, tileBasis, veryShortShare, type BurnInfo } from "./burner";
+import { CUT_EDGE_S, cutCauses, dayFigures, histogram, minutesOf, recentBurns, tileBasis, veryShortShare, type BurnInfo } from "./burner";
 import { daysIn } from "./range";
 
 const burn = (start: number, minutes: number, kind: BurnInfo["kind"] = "ch"): BurnInfo => ({
@@ -62,15 +62,38 @@ describe("what the tiles count (the owner's decision 2 of 2026-12-07)", () => {
     // tiles say "—", and the lengths must not say "3 short" beside them (the owner, 2026-12-07).
     const cutOnly = [cut(0, 2, { start_seen: false }), cut(500, 1, { start_seen: false, end_seen: false }), cut(80000, 2, { end_seen: false })];
     expect(histogram(cutOnly, 5).every((b) => b.count === 0)).toBe(true);
-    expect(cutHeating(cutOnly)).toBe(3);
+    expect(cutCauses(cutOnly, 0, 86400)).toEqual({ window: 1, gap: 2 });
     expect(tileBasis({ at: 86400, burns: cutOnly }, 3).complete).toBe(0);
     // Complete burns counted, cut ones and other kinds not; a cut hot-water burn is not a heating one.
     const mixed = [...cutOnly, burn(1000, 2), burn(2000, 12), cut(3000, 1, { kind: "dhw", end_seen: false }), burn(4000, 1, "unknown")];
     const buckets = histogram(mixed, 5);
     expect(buckets.reduce((n, b) => n + b.count, 0)).toBe(2);
     expect(buckets.filter((b) => b.short).reduce((n, b) => n + b.count, 0)).toBe(1);
-    expect(cutHeating(mixed)).toBe(3);
-    expect(cutHeating([])).toBe(0);
+    expect(cutCauses(mixed, 0, 86400)).toEqual({ window: 1, gap: 2 });
+    expect(cutCauses([], 0, 86400)).toEqual({ window: 0, gap: 0 });
+  });
+
+  it("tells a burn cut by the time shown from one cut by a gap in the record (F34)", () => {
+    // J4 on qas 26fea48: 8 burns without a length, 7 of them cut by Home Assistant's restarts —
+    // the page said all 8 were cut by the time shown. The monitor cuts a burn at its window
+    // exactly; an edge not seen anywhere else is a gap, where the flame's state is not known.
+    const day = [1000, 1000 + 86400] as const;
+    const at = (start: number, minutes: number, seen: Partial<BurnInfo>) => cut(start, minutes, seen);
+    const running = at(day[0], 5, { start_seen: false }); // running as the time shown began
+    const still = at(day[1] - 300, 5, { end_seen: false }); // still running as it ended
+    const afterRestart = at(40000, 4, { start_seen: false }); // burning when Home Assistant came back
+    const beforeStop = at(50000, 3, { end_seen: false }); // burning as Home Assistant stopped
+    const both = at(60000, 2, { start_seen: false, end_seen: false }); // between two gaps
+    const nearEdge = at(day[0] + CUT_EDGE_S, 5, { start_seen: false }); // within the edge
+    const pastEdge = at(day[0] + CUT_EDGE_S + 1, 5, { start_seen: false });
+    expect(cutCauses([running, still], ...day)).toEqual({ window: 2, gap: 0 });
+    expect(cutCauses([afterRestart, beforeStop, both], ...day)).toEqual({ window: 0, gap: 3 });
+    expect(cutCauses([nearEdge, pastEdge], ...day)).toEqual({ window: 1, gap: 1 });
+    // A burn running as the time began and lost to a gap before it ended: the gap is the cause.
+    expect(cutCauses([at(day[0], 5, { start_seen: false, end_seen: false })], ...day)).toEqual({ window: 0, gap: 1 });
+    // Hot water and unknown kinds are not heating burns, complete ones have a length.
+    const others = [cut(40000, 4, { kind: "dhw", start_seen: false }), cut(40000, 4, { kind: "unknown", end_seen: false }), burn(70000, 9)];
+    expect(cutCauses(others, ...day)).toEqual({ window: 0, gap: 0 });
   });
 });
 

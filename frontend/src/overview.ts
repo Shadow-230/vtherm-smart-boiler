@@ -18,7 +18,7 @@ import "./range-picker";
 import { rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
 import { DOMAIN, entityText, type Localize } from "./status";
-import { homeZone, nextMidnight, profileZone } from "./time";
+import { homeZone, nextMidnight, profileZone, userLocale } from "./time";
 import "./curve-card";
 import "./hot-water-card";
 import { hotWaterShown } from "./hot-water";
@@ -224,7 +224,7 @@ export class SmartBoilerOverview extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private view(): LiveView | null {
@@ -233,7 +233,7 @@ export class SmartBoilerOverview extends LitElement {
     return liveView({
       installation: this.installation,
       states: hass.states,
-      language: hass.locale?.language ?? hass.language,
+      language: userLocale(hass),
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
       reasonText: (code) =>

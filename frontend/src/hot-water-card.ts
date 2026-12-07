@@ -29,7 +29,7 @@ import {
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { DOMAIN } from "./status";
-import { homeZone, profileZone } from "./time";
+import { homeZone, profileZone, userLocale } from "./time";
 import { clock } from "./timeline";
 import type {
   HassEntity,
@@ -237,7 +237,7 @@ export class SmartBoilerHotWater extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private get isAdmin(): boolean {

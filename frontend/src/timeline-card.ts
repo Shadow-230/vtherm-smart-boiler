@@ -7,7 +7,7 @@
 import { LitElement, css, html, nothing, svg } from "lit";
 import { formatTemperature } from "./format";
 import { localize } from "./localize";
-import { profileZone } from "./time";
+import { profileZone, userLocale } from "./time";
 import {
   axisTicks,
   hotWaterSeries,
@@ -20,6 +20,7 @@ import {
   temperatures,
   known,
   valueAt,
+  tickStyle,
   type History,
   type Series,
 } from "./timeline";
@@ -91,7 +92,7 @@ export class SmartBoilerTimeline extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private emit(at: number | null): void {
@@ -280,7 +281,7 @@ export class SmartBoilerTimeline extends LitElement {
           />
           <div class="xaxis" aria-hidden="true">
             ${axisTicks(from, to, this.offsetWidth < 560, lang, profileZone(this.hass)).map(
-              (tick) => html`<span style="left: ${share(tick.t)}">${tick.label}</span>`,
+              (tick) => html`<span style=${tickStyle(((tick.t - from) / (to - from)) * 100)}>${tick.label}</span>`,
             )}
           </div>
         </div>
@@ -549,7 +550,6 @@ export class SmartBoilerTimeline extends LitElement {
     }
     .xaxis span {
       position: absolute;
-      transform: translateX(-50%);
       font-size: 11px;
       color: var(--secondary-text-color);
       white-space: nowrap;

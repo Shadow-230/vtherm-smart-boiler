@@ -6,6 +6,7 @@
 // nothing is decided here. Pure.
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { DAY_MS, dayLabel, type JournalEntry } from "./journal";
+import { uses12Hours } from "./time";
 import { clock } from "./timeline";
 
 export type WhyUnit =
@@ -86,7 +87,7 @@ export function momentLabel(t: number, language: string, timeZone?: string): str
     return new Intl.DateTimeFormat(language, {
       day: "numeric",
       month: "short",
-      hour: "2-digit",
+      hour: uses12Hours(language) ? "numeric" : "2-digit",
       minute: "2-digit",
       timeZone,
     }).format(t);

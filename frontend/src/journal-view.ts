@@ -34,7 +34,7 @@ import { DEFAULT_RANGE, JOURNAL_DAYS, JOURNAL_PRESETS, sameRange, windowOf, type
 import "./range-picker";
 import { Reconnect } from "./reconnect";
 import { entityText, type Localize } from "./status";
-import { homeZone, profileZone } from "./time";
+import { homeZone, profileZone, userLocale } from "./time";
 import { clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 import {
@@ -164,7 +164,7 @@ export class SmartBoilerJournal extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   /** The time shown: the part zoomed into, else the range's window as of the last read. */

@@ -23,7 +23,7 @@ import { Reconnect } from "./reconnect";
 import { circuitFed, schematicView, viewBoxOf } from "./schematic";
 import { drawingSize, WIDGET_SCALE } from "./schematic-card";
 import { DOMAIN, entityText, type Localize } from "./status";
-import { profileZone } from "./time";
+import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { entityCelsius, followUnit } from "./units";
 import { factLabel, factValue, momentLabel, splitFacts, type WhyWords } from "./why";
@@ -250,7 +250,7 @@ export class DashboardAlarms extends LitElement {
   /** The user's language for numbers and dates. Not `language`: the dashboard sets a prop of
    * that name on the element, which a getter alone would refuse (F33). */
   private get userLanguage(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private alarmName(key: string, entityId?: string | null): string {
@@ -620,7 +620,7 @@ export class DashboardBoilerNow extends WidgetView {
   /** The user's language for numbers and dates. Not `language`: the dashboard sets a prop of
    * that name on the element, which a getter alone would refuse (F33). */
   private get userLanguage(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private entity(id: string | null | undefined): HassEntity | undefined {

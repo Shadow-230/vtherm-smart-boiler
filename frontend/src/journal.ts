@@ -2,7 +2,10 @@
 // group, the spans the heat call, control and each alarm lasted, the water's steps and the time
 // axis. The entries are the plugin's own; nothing is decided here.
 import { nextMidnight } from "./time";
-import { clock, dayLabel } from "./timeline";
+import { clock, dayLabel, tickStyle } from "./timeline";
+
+/** Where a time axis's label sits: the views' one rule (``timeline.tickStyle``). */
+export { tickStyle };
 import type { Why } from "./why";
 
 /** A day as the axes name it: kept here for the views that read it from the journal. */
@@ -227,16 +230,6 @@ export function timeTicks(
     out.push({ t, label: dayLabel(t, language, timeZone) });
   }
   return out;
-}
-
-/** Where a time axis's label sits, at `share` % of the axis (0–100): at its tick, moved back by
- * the same share of its own width — centred in the middle, its start at the left end, its end at
- * the right end —, so no label leaves the axis, whatever the hour and the width. A label simply
- * centred left the card when a tick fell near an end (CI on `qas`, 2026-12-07, a run just after
- * 18:00). */
-export function tickStyle(share: number): string {
-  const at = Math.min(100, Math.max(0, share)).toFixed(3);
-  return `left: ${at}%; transform: translateX(-${at}%)`;
 }
 
 /** The range of the water's values, rounded out to 5 K, at least 10 K wide. */

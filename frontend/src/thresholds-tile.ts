@@ -23,6 +23,7 @@ import {
   type ThresholdRow,
 } from "./thresholds";
 import type { HomeAssistant, Installation } from "./types";
+import { userLocale } from "./time";
 
 export const THRESHOLDS_TAG = "vtherm-smart-boiler-vt-thresholds";
 
@@ -61,7 +62,7 @@ export class SmartBoilerThresholds extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private get isAdmin(): boolean {
