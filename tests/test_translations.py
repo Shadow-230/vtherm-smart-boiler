@@ -181,6 +181,24 @@ def test_every_config_error_code_can_be_shown() -> None:
         assert SOURCE["options"]["error"][key], key
 
 
+def test_two_circuits_of_one_id_are_told_by_the_identifier() -> None:
+    """The owner's decision of 2026-12-07: ``duplicate_circuit`` compares the circuits' internal
+    IDs (``core.installation``), never their names, and only a hand edit of the stored settings
+    makes two share one — the forms give a new circuit a free ID. Its text says so, in both
+    flows and every language; a language without its own text has the English one."""
+    words = {
+        "en.json": ("internal identifier", "edited by hand", "name"),
+        "pl.json": ("wewnętrzny identyfikator", "ręcznej zmianie", "nazw"),
+    }
+    for language in ALL_LANGUAGES:
+        identifier, by_hand, name = words.get(language, words["en.json"])
+        for flow in ("config", "options"):
+            text = _texts(language)[flow]["error"]["duplicate_circuit"]
+            assert identifier in text, (language, flow)
+            assert by_hand in text, (language, flow)
+            assert name not in text.lower(), (language, flow)
+
+
 def test_every_control_entity_blocker_and_issue_is_translated() -> None:
     from custom_components.vtherm_smart_boiler.control import RUNTIME_BLOCKERS, ControlAlarm
     from custom_components.vtherm_smart_boiler.control_config import CONFIG_BLOCKERS
