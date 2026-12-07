@@ -787,7 +787,11 @@
   "dashboard": {
     "tab": {
       "title": "Boiler",
-      "overview": "Overview"
+      "overview": "Overview",
+      "burner": "Burner",
+      "use": "Use",
+      "analyses": "Analyses",
+      "journal": "Journal"
     }
   }
 }

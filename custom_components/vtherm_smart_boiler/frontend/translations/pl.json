@@ -787,7 +787,11 @@
   "dashboard": {
     "tab": {
       "title": "Kocioł",
-      "overview": "Przegląd"
+      "overview": "Przegląd",
+      "burner": "Palnik",
+      "use": "Zużycie",
+      "analyses": "Analizy",
+      "journal": "Dziennik"
     }
   }
 }

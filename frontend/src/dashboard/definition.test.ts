@@ -26,14 +26,14 @@ describe("the plugin's definition for the dashboard", () => {
     const tabs = host.resolved("top_tab").filter((entry) => entry.pluginId === PLUGIN_ID);
     expect(tabs.map((entry) => entry.id)).toEqual([TAB_ID]);
     const pages = host.menu(TAB_ID);
-    expect(pages.map((entry) => entry.id)).toEqual([`${TAB_ID}.overview`]);
+    expect(pages[0].id).toBe(`${TAB_ID}.overview`); // the others: tab.test.ts
     expect(pages[0].contribution).toMatchObject({ component: OVERVIEW_PAGE_TAG });
   });
 
   it("shows its tab for every user the dashboard shows it to", () => {
     const { host } = registered();
     expect(host.visible(host.resolved("top_tab"), { hass: host.hass })).toHaveLength(1);
-    expect(host.visible(host.menu(TAB_ID), { hass: host.hass })).toHaveLength(1);
+    expect(host.visible(host.menu(TAB_ID), { hass: host.hass })).toHaveLength(host.menu(TAB_ID).length);
   });
 
   it("titles each entry from its catalog, in English and in Polish", () => {
@@ -41,7 +41,7 @@ describe("the plugin's definition for the dashboard", () => {
       .flat()
       .map((entry) => (entry as { title?: string }).title)
       .filter((title): title is string => title !== undefined);
-    expect(titles).toEqual(["tab.title", "tab.overview"]);
+    expect(titles.slice(0, 2)).toEqual(["tab.title", "tab.overview"]);
     for (const title of titles) expect(translations.english[title]).toBeTruthy();
     expect(translations.resolve("en", "tab.title")).toBe("Boiler");
     expect(translations.resolve("pl", "tab.title")).toBe("Kocioł");
