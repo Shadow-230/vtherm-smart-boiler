@@ -495,10 +495,12 @@ async def held_run(r: Run) -> int:
     asked = await ask_timed(r)
     r.check(asked.refused is None, f"the run started: {asked.refused}")
     raised = await r.ha.until(lambda: shows(r, NUMBER, RAISED), RAISE_WAIT_S, 1)
+    # L42 (J4 on qas 69ece67, Z6): the tile read once — the phase judged is the phase printed.
+    phase = (await heat_now(r)).get("phase")
     r.check(
-        raised is not None and await phase_is(r, "waiting"),
+        raised is not None and phase == "waiting",
         f"raised to {RAISED} °C ({'not' if raised is None else round(raised)} s after the "
-        f"answer), waiting for the charge: {(await heat_now(r)).get('phase')}",
+        f"answer), waiting for the charge: {phase}",
     )
     await check_raise_in_time(r, asked, count)
     await r.ha.wait(5)  # the simulator has stored the raise

@@ -543,6 +543,59 @@ async def test_z7_fails_where_a_gateways_true_0_is_unknown(
 # --- without Home Assistant -----------------------------------------------------------------
 
 
+class _Waits:
+    """The runner's ``HA`` for ``held_run`` alone: what it waits for holds at once."""
+
+    async def call(self, *_args: Any, **_data: Any) -> None:
+        return None
+
+    async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
+        return 0.0 if await predicate() else None
+
+    async def wait(self, seconds: float) -> None:
+        return None
+
+
+async def test_held_run_judges_the_phase_it_prints(
+    j4: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L42 (J4 on qas 69ece67, Z6): ``held_run`` read the phase once for its check and again for
+    its message — the check saw another phase, the message "waiting" a moment later. The tile is
+    read once: the phase judged is the phase printed."""
+    run, tank, _setup = j4
+    phases = iter(["raising", "waiting", "waiting"])
+
+    async def view(_r: Any) -> dict[str, Any]:
+        return {"phase": next(phases)}
+
+    async def nothing(*_args: Any, **_data: Any) -> None:
+        return None
+
+    async def no_writes(_r: Any) -> tuple[int, list[tuple[float, float]]]:
+        return 0, []
+
+    async def asked(_r: Any) -> Any:
+        return tank.Asked(None, 0.0, 0.0, None)
+
+    async def raised(_r: Any, _entity: str, _value: float) -> bool:
+        return True
+
+    for name, stand_in in (
+        ("heat_now", view),
+        ("offered", nothing),
+        ("tank_writes", no_writes),
+        ("ask_timed", asked),
+        ("shows", raised),
+        ("check_raise_in_time", nothing),
+    ):
+        monkeypatch.setattr(tank, name, stand_in)
+    r = run.Run(_Waits(), {})
+    await tank.held_run(r)
+    (judged,) = [n for n in r.notes if "waiting for the charge" in n]
+    assert judged.startswith("FAIL raised to 56.0 °C"), judged
+    assert judged.endswith("waiting for the charge: raising"), judged
+
+
 def test_the_scenarios_run_on_the_tanks_instance(j4: Any) -> None:
     run, tank, setup = j4
     for sid in ("Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"):
