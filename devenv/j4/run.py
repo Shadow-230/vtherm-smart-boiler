@@ -1834,9 +1834,24 @@ async def K5(r: Run):
     )
 
 
+# L45 (J4 on qas 69ece67): control follows VT's "off" — "Stopped" included, the owner's decision
+# of 2026-12-07 — only once it has held ``VT_OFF_HOLD_S`` (I17.1), so E5 judges after the hold and
+# up to one control step and this margin past it (by hand on qas 69ece67: 130 s).
+E5_MARGIN_S = 60.0
+E5_ROOM_AFTER_S = 20.0  # the room set to 4 °C this long after "Stopped"
+
+
+async def _no_heat_since(r: Run, since: float) -> bool:
+    """Control idle with heating off: its last heating command since ``since`` off, or none."""
+    ch = r.cmds(since, "ch")
+    return await r.s("control_state") == "idle" and (not ch or ch[-1][1] is False)
+
+
 async def E5(r: Run):
-    """VT "Stopped" and a room at 4 °C behind the valve VT keeps closed: no heat, no hand-back,
-    no repair issue — "Stopped" means nobody heats, and frost protection is VT's (I12.10)"""
+    """VT "Stopped" and a room at 4 °C behind the valve VT keeps closed: no heat once the
+    plugin's hold on VT's "off" has passed — "Stopped" is held like any "off", 2 min
+    (VT_OFF_HOLD_S, the owner's decision of 2026-12-07) —, no hand-back, no repair issue —
+    "Stopped" means nobody heats, and frost protection is VT's (I12.10)"""
     await r.switch(True)
     await r.ha.wait(60)
     t = time.time()
@@ -1846,14 +1861,18 @@ async def E5(r: Run):
         entity_id="select.central_configuration_central_mode",
         option="Stopped",
     )
-    await r.ha.wait(20)
+    await r.ha.wait(E5_ROOM_AFTER_S)
     await r.sim("set_room_temperature", zone="zone_living", temperature=4.0)
-    await r.ha.wait(30)
+    off = await r.ha.until(
+        lambda: _no_heat_since(r, t), VT_OFF_HOLD_S + E5_MARGIN_S - E5_ROOM_AFTER_S, 5
+    )
     st = await r.st("control_state")
     ch = r.cmds(t, "ch")
+    after = "never" if off is None else f"{round(E5_ROOM_AFTER_S + off)} s"
     r.check(
-        st["state"] == "idle" and (not ch or ch[-1][1] is False),
-        f"no heat against closed valves: {st['state']}, {ch[-1:] if ch else []}",
+        off is not None,
+        f"no heat against closed valves once the hold on VT's off ({VT_OFF_HOLD_S:g} s) has "
+        f"passed: {st['state']}, {ch[-1:] if ch else []}, {after} after Stopped",
     )
     r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "no hand-back")
     issues = await r.ha.issues()

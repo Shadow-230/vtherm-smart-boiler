@@ -11,6 +11,7 @@ import importlib
 import shutil
 import subprocess
 import sys
+import time
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -381,3 +382,93 @@ async def test_the_clean_state_gives_up_at_its_bound(j4, clock: SettlingHA) -> N
     ]
     assert run.SETTLE_LIMIT_S <= clock.clock < run.SETTLE_LIMIT_S + run.SETTLE_POLL_S
     assert any(n.startswith("     not clean after") for n in r.notes), r.notes
+
+
+# --- L45: E5 waits for the plugin's hold on VT's "off" --------------------------------------------
+
+
+class StoppedHA:
+    """The instance as E5 meets it: control heating until ``off_after`` seconds after VT's
+    "Stopped", then idle with heating off — the gateway's CH command logged then —, on a clock
+    only the runner's waits move (``time.time()`` at the start, plus them)."""
+
+    def __init__(self, off_after: float | None) -> None:
+        self.start = time.time()
+        self.elapsed = 0.0
+        self.stopped_at: float | None = None
+        self.off_after = off_after
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    def _off(self) -> bool:
+        return (
+            self.stopped_at is not None
+            and self.off_after is not None
+            and self.elapsed >= self.stopped_at + self.off_after
+        )
+
+    async def call(self, domain: str, service: str, **data: Any) -> None:
+        self.calls.append((domain, service, data))
+        if (domain, data.get("option")) == ("select", "Stopped"):
+            self.stopped_at = self.elapsed
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        if entity_id == "control_state":
+            return {"state": "idle" if self._off() else "heating", "attributes": {}}
+        return None
+
+    def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
+        if not self._off() or kind not in (None, "ch"):
+            return []
+        assert self.stopped_at is not None
+        assert self.off_after is not None
+        at = self.start + self.stopped_at + self.off_after
+        return [(at, "ch", False)] if at >= t else []
+
+    async def issues(self) -> list[dict[str, Any]]:
+        return []
+
+    async def wait(self, seconds: float) -> None:
+        self.elapsed += seconds
+
+    async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
+        began = self.elapsed
+        while self.elapsed - began < within:
+            if await predicate():
+                return self.elapsed - began
+            self.elapsed += poll
+        return None
+
+
+def _e5(run: Any, ha: StoppedHA) -> Any:
+    class Switched(run.Run):
+        async def switch(self, on: bool, refusal_ok: bool = False) -> dict:
+            return {}
+
+    return Switched(ha, {})
+
+
+async def test_e5_judges_after_the_hold_on_vts_off(j4) -> None:
+    """L45 (J4 on qas 69ece67): E5 looked 50 s after "Stopped", inside the plugin's 2-min hold
+    on VT's "off" (I17.1; the owner, 2026-12-07: "Stopped" included), and failed while heating
+    rightly went on. By hand heating went off 130 s after "Stopped": E5 now waits for it."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=130.0)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    assert r.ok, r.notes
+    assert ("boiler_sim", "set_room_temperature", {"zone": "zone_living", "temperature": 4.0}) in (
+        ha.calls
+    )
+
+
+async def test_e5_fails_where_heating_stays_on_past_the_hold(j4) -> None:
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=None)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = [n for n in r.notes if n.startswith("FAIL")]
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL no heat against closed valves"), failed
+    assert ha.stopped_at is not None
+    waited = ha.elapsed - ha.stopped_at
+    assert run.VT_OFF_HOLD_S < waited <= run.VT_OFF_HOLD_S + run.E5_MARGIN_S + 5.0
