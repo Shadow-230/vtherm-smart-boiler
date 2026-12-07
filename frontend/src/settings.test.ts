@@ -10,6 +10,8 @@ import {
   groupsOf,
   itemFound,
   overallStatus,
+  seenOf,
+  seenWith,
   selectorFor,
   stopItem,
   withForm,
@@ -101,6 +103,15 @@ describe("the draft and the save", () => {
     const drafts = draftsOf(items);
     drafts.heating.heating.flow = undefined;
     expect(answersOf(items[0], drafts)).toEqual({ heating: { flow: null, return: null } });
+  });
+
+  it("names the fields the page has shown each form", () => {
+    expect(seenOf(items)).toEqual({ heating: { heating: ["flow", "return"] }, gas_power: { gas_power: ["boiler_min_power"] } });
+    const seen = seenOf(items);
+    expect(seenWith(seen, "heating", form("heating", [field("flow", "Flow"), field("needed", "Need")]))).toEqual({
+      ...seen,
+      heating: { heating: ["flow", "return", "needed"] },
+    });
   });
 
   it("puts a form the save stopped at in place of its step's, or after", () => {

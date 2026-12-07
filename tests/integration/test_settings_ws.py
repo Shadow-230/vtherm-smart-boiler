@@ -391,3 +391,76 @@ async def test_without_an_entry_there_is_nothing_to_set(
         reply = await client.ask(command, **fields)
         assert reply["success"] is False, command
         assert reply["error"]["code"] == "not_configured"
+
+
+async def test_the_advanced_level_is_saved_with_what_it_shows(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    """The switch of the advanced settings is the level of detail: the forms read at the
+    advanced level, "General" answered so and a field only that level shows, saved together."""
+    entry = controlled_entry(hass, entities)
+    client = await settings_client(hass, hass_ws_client)
+    view = await read(client, language="en", level="advanced")
+    general = item_of(view, "level")["forms"][0]
+    gas = item_of(view, "gas_power")["forms"][0]
+    assert "boiler_power" in {field["name"] for field in gas["fields"]}  # the advanced level's
+
+    power = "sensor.heater_power"
+    sections = {
+        "level": {"level": answers(general, level="advanced")},
+        "gas_power": {"gas_power": answers(gas, boiler_min_power=4.0, boiler_power=power)},
+    }
+    assert await save(client, language="en", sections=sections) == {"saved": True}
+    await hass.async_block_till_done()
+    assert entry.options["level"] == "advanced"
+    assert entry.options["parameters"]["boiler_min_power"] == 4.0
+    assert power in str(entry.options)
+    assert nothing_open(hass)
+
+
+async def test_a_warning_is_kept_only_as_the_user_keeps_it(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    """The user's decision of 2026-10-14: a circuit run by other automation with a water need
+    and underfloor rooms is warned of once — the same answer given again is saved. The warning
+    is given again by the user, never for them. On the way, the type reveals fields (A2): shown
+    first, then answered — the field the new type hides, shown before, as the form shows it."""
+    entry = controlled_entry(hass, entities)
+    client = await settings_client(hass, hass_ws_client)
+    circuit = item_of(await read(client, language="en"), "circuit_1")["forms"][0]
+    shown = [field["name"] for field in circuit["fields"]]
+    edit = answers(circuit, control="separate", underfloor=[entities["living"]])
+
+    def ask(answer: dict[str, Any], **more: Any) -> Any:
+        return save(
+            client,
+            language="en",
+            sections={"circuit_1": {"circuit": answer}},
+            seen={"circuit_1": {"circuit": shown}},
+            **more,
+        )
+
+    result = await ask(edit)
+    stop = result["stop"]
+    assert (stop["kind"], stop["item"]) == ("more", "circuit_1")  # the type's own fields
+    revealed = {field["name"] for field in stop["form"]["fields"]}
+    assert "needed_temperature" in revealed
+    assert "unmixed_underfloor" not in revealed  # the new type hides it
+    shown = sorted(set(shown) | revealed)
+    edit = answers(stop["form"], needed_temperature=40)
+
+    result = await ask(edit)
+    stop = result["stop"]
+    assert (stop["kind"], stop["item"]) == ("warning", "circuit_1")
+    assert stop["form"]["errors"] == {"base": "need_on_underfloor"}
+    before = copy.deepcopy(dict(entry.options))
+    assert (await ask(edit))["stop"]["kind"] == "warning"  # not kept: warned again
+    assert dict(entry.options) == before
+
+    keep = {stop["form"]["token"]: {}}
+    result = await ask(edit, confirm=keep)
+    assert result == {"saved": True}
+    await hass.async_block_till_done()
+    assert entry.options["circuits"][0]["control"] == "separate"
+    assert entry.options["circuits"][0]["needed_temperature"] == 40
+    assert nothing_open(hass)

@@ -184,6 +184,25 @@ export function answersOf(item: SettingsItem, drafts: Drafts): Record<string, Re
   return answers;
 }
 
+/** The fields the page has shown each form, by item then step. */
+export type Seen = Record<string, Record<string, string[]>>;
+
+/** The fields each item's forms show. */
+export function seenOf(items: readonly SettingsItem[]): Seen {
+  return Object.fromEntries(
+    items.map((item) => [item.item, Object.fromEntries(item.forms.map((form) => [form.step_id, form.fields.map((field) => field.name)]))]),
+  );
+}
+
+/** The fields shown, with those of a form a stopped save showed in `item`. An answer of the
+ * user's may hide a field the page showed before: the save then answers it as the form shows it,
+ * as Home Assistant's own form sends every field it shows. */
+export function seenWith(seen: Seen, item: string, form: SettingsForm): Seen {
+  const before = seen[item]?.[form.step_id] ?? [];
+  const names = [...before, ...form.fields.map((field) => field.name).filter((name) => !before.includes(name))];
+  return { ...seen, [item]: { ...(seen[item] ?? {}), [form.step_id]: names } };
+}
+
 /** The selector Home Assistant draws a field with: its own, or one made from a plain field's
  * type, as Home Assistant's form makes it; `undefined` for a kind it has none for. */
 export function selectorFor(field: SettingsField): Record<string, unknown> | undefined {

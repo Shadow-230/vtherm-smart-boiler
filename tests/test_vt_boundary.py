@@ -237,6 +237,8 @@ READS: dict[tuple[str, str], str] = {
         "the hot-water signals the user picks and the setpoint entity: their changes"
     ),
     ("websocket_api.py", "_meter_unit"): "the gas meter the user picks",
+    # VD6: the settings in the VTherm Dashboard open the plugin's own options flow.
+    ("settings_ws.py", "_entry"): "the plugin's own config entries",
 }
 
 # Reads of VT's data the guard finds, reported rather than hidden in READS. Empty: the one found

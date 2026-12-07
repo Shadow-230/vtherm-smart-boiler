@@ -11,8 +11,10 @@ changed item opened from the menu in the menu's order, its forms answered with w
 showed, then the flow's own "Save and finish", which stores the options and reloads the plugin
 as it does from Home Assistant's screens. It stops — nothing saved, the window closed — at the
 first form that needs the user: a refusal, fields the page has not shown, a confirmation. A
-confirmation or a warning is answered only as the user answered that very form, named by its
-token; never for them.
+field the page showed that the user's own answer has hidden since is answered as the form shows
+it, as Home Assistant's own form sends every field it shows; an answer no form shows any more is
+not dropped unseen. A confirmation or a warning is answered only as the user answered that very
+form, named by its token; never for them.
 """
 
 from __future__ import annotations
@@ -418,6 +420,10 @@ class _Drive:
     texts: Texts
     sections: Mapping[str, Mapping[str, Mapping[str, Any]]]
     confirm: Mapping[str, Mapping[str, Any]]
+    # The fields the page has shown for each form, by item then step: those an answer of the
+    # user's has hidden since are answered as the form shows them, as Home Assistant's own form
+    # sends a field it shows.
+    seen: Mapping[str, Mapping[str, list[str]]] = field(default_factory=dict)
     done: set[str] = field(default_factory=set)
 
     async def _configure(self, flow_id: str, data: dict[str, Any]) -> Any:
@@ -434,17 +440,17 @@ class _Drive:
             view["values"] = {**view["values"], **_plain(_given(answers, names))}
         return view
 
-    def _answers(self, item: str, step: str) -> Mapping[str, Any] | None:
-        """The page's answers to the form ``step`` met within ``item``: its own, or — a form the
-        flow leads to that is a menu item of its own, the mode after the connection — that
-        item's."""
-        own = (self.sections.get(item) or {}).get(step)
-        if own is not None:
-            return own
-        other = (self.sections.get(step) or {}).get(step)
-        if other is not None:
-            self.done.add(step)
-        return other
+    def _answers(self, item: str, step: str) -> tuple[Mapping[str, Any] | None, set[str]]:
+        """The page's answers to the form ``step`` met within ``item``, and the fields it has
+        shown for it: its own, or — a form the flow leads to that is a menu item of its own, the
+        mode after the connection — that item's."""
+        for owner in (item, step):
+            answers = (self.sections.get(owner) or {}).get(step)
+            if answers is not None:
+                if owner != item:
+                    self.done.add(step)
+                return answers, set((self.seen.get(owner) or {}).get(step) or ())
+        return None, set()
 
     async def run(self, flow_id: str, result: Any) -> Stop | None:
         """``None`` once saved."""
@@ -477,6 +483,7 @@ class _Drive:
         given: dict[str, Mapping[str, Any]] = {}  # each step's answers from the page
         shown: dict[str, Any] = {}  # each step's form last shown
         seen: dict[str, set[str]] = {}  # each step's fields shown
+        shown_before: dict[str, set[str]] = {}  # each step's fields the page has shown
         rounds: dict[str, int] = {}
         while result.get("type") is FlowResultType.FORM:
             step = str(result["step_id"])
@@ -489,7 +496,7 @@ class _Drive:
                 return Stop(REFUSED, REFUSALS[step], self._view(result)), result
             answers = None if step in CONFIRMATIONS else given.get(step)
             if answers is None and step not in CONFIRMATIONS:
-                answers = self._answers(item, step)
+                answers, shown_before[step] = self._answers(item, step)
             if answers is None:
                 if token not in self.confirm:
                     kind = CONFIRM if step in CONFIRMATIONS else MORE
@@ -501,11 +508,17 @@ class _Drive:
                     kind = WARNING if warning else ERRORS
                     return Stop(kind, item, self._view(result, answers)), result
                 values = last[step]  # a warning confirmed: the same answers again
-            elif names - set(answers):
+            elif (names - set(answers)) - shown_before.get(step, set()):
                 return Stop(MORE, item, self._view(result, answers)), result
             else:
+                # A field the page showed and an answer has hidden since: as the form shows it.
+                hidden = names - set(answers)
+                shows = form_values(result.get("data_schema"))
                 given[step] = answers
-                values = _given(answers, names)
+                values = {
+                    **{key: value for key, value in shows.items() if key in hidden},
+                    **_given(answers, names),
+                }
                 if last.get(step) == values and not errors:
                     return Stop(MORE, item, self._view(result, answers)), result
             rounds[step] = rounds.get(step, 0) + 1
@@ -571,6 +584,7 @@ _ANSWERS = vol.Schema({str: {str: {str: object}}})
         vol.Required("type"): f"{DOMAIN}/settings/save",
         vol.Required("sections"): dict,
         vol.Optional("confirm"): dict,
+        vol.Optional("seen"): dict,
         vol.Optional("language"): str,
     }
 )
@@ -588,6 +602,7 @@ async def ws_settings_save(
     try:
         sections = _ANSWERS(msg["sections"])
         confirm = vol.Schema({str: {str: object}})(msg.get("confirm") or {})
+        seen = vol.Schema({str: {str: [str]}})(msg.get("seen") or {})
     except vol.Invalid as err:
         connection.send_error(msg["id"], "invalid_format", str(err))
         return
@@ -596,7 +611,7 @@ async def ws_settings_save(
     menu = await manager.async_init(entry.entry_id)
     flow_id = menu.get("flow_id")
     try:
-        drive = _Drive(hass, texts, sections, confirm)
+        drive = _Drive(hass, texts, sections, confirm, seen)
         stop = await drive.run(str(flow_id), menu)
     finally:
         _close(hass, flow_id)

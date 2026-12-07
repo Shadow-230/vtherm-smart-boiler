@@ -27,11 +27,14 @@ import {
   groupsOf,
   itemFound,
   overallStatus,
+  seenOf,
+  seenWith,
   selectorFor,
   stopItem,
   withForm,
   type Drafts,
   type SaveAnswer,
+  type Seen,
   type SettingsField,
   type SettingsForm,
   type SettingsItem,
@@ -102,6 +105,8 @@ export class SmartBoilerSettings extends LitElement {
   private read: Drafts = {};
   /** Items whose form a stopped save showed: sent with the next save, changed or not. */
   private shownByStop = new Set<string>();
+  /** The fields the page has shown each form since the settings were read. */
+  private seen: Seen = {};
   /** The confirmations and warnings the user gave, by the form's token. */
   private confirmations: Record<string, Values> = {};
   private requested = false;
@@ -158,6 +163,7 @@ export class SmartBoilerSettings extends LitElement {
   private apply(view: SettingsView, keep: boolean): void {
     this.view = view;
     const fresh = draftsOf(view.items);
+    this.seen = seenOf(view.items); // at another level, only what it shows
     if (!keep) {
       this.read = fresh;
       this.drafts = draftsOf(view.items);
@@ -217,12 +223,14 @@ export class SmartBoilerSettings extends LitElement {
     }
     this.items = this.view.items;
     this.drafts = draftsOf(this.view.items);
+    this.seen = seenOf(this.view.items);
   }
 
   private discardItem(name: string): void {
     const original = this.view?.items.find((item) => item.item === name);
     this.shownByStop.delete(name);
     this.items = this.items.map((item) => (item.item === name && original ? original : item));
+    if (original) this.seen = { ...this.seen, ...seenOf([original]) };
     this.drafts = { ...this.drafts, [name]: { ...(this.read[name] ?? {}) } };
     this.note = undefined;
   }
@@ -246,10 +254,12 @@ export class SmartBoilerSettings extends LitElement {
       this.items.filter((item) => changed.includes(item.item)).map((item) => [item.item, answersOf(item, this.drafts)]),
     );
     try {
+      const seen = Object.fromEntries(Object.keys(sections).map((name) => [name, this.seen[name] ?? {}]));
       const answer = await hass.callWS<SaveAnswer>({
         type: SAVE_COMMAND,
         language: hass.language,
         sections,
+        seen,
         confirm: this.confirmations,
       });
       if (answer.saved) this.saved();
@@ -311,6 +321,7 @@ export class SmartBoilerSettings extends LitElement {
   /** A form the save stopped at, put in its item with the user's answers to it. */
   private place(name: string, form: SettingsForm): void {
     this.items = this.items.map((item) => (item.item === name ? withForm(item, form) : item));
+    this.seen = seenWith(this.seen, name, form);
     const forms = this.drafts[name] ?? {};
     this.drafts = { ...this.drafts, [name]: { ...forms, [form.step_id]: { ...form.values } } };
     this.read[name] ??= {};

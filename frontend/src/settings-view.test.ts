@@ -219,6 +219,8 @@ describe("the settings element", () => {
       gas_power: { gas_power: { boiler_min_power: 5 } },
     });
     expect(saves[0].confirm).toEqual({});
+    // The fields the page showed each form: those an answer hides are sent as the form shows them.
+    expect(saves[0].seen).toEqual({ heating: { heating: ["flow"] }, gas_power: { gas_power: ["boiler_min_power"] } });
     expect(text(root)).toContain("Saved");
     expect(text(root)).not.toContain("Changed sections");
   });
@@ -301,7 +303,7 @@ describe("the settings element", () => {
   });
 
   it("shows a form the save led to, and sends it with the next save", async () => {
-    const mode: SettingsForm = form("mode", [field("control_mode", "Control mode")], { control_mode: "full" });
+    const mode: SettingsForm = form("mode", [field("control_mode", "Control mode"), field("control_on", "Control on")], { control_mode: "full" });
     let saves = 0;
     const { root, element, asked } = await shown((message) => {
       if (message.type !== "vtherm_smart_boiler/settings/save") return reading(message);
@@ -319,6 +321,7 @@ describe("the settings element", () => {
     await redraw(element);
     const sent = asked.filter((message) => message.type === "vtherm_smart_boiler/settings/save");
     expect(sent[1].sections).toMatchObject({ connection: { connection: { connection: "read_only" } }, mode: { mode: { control_mode: "full" } } });
+    expect(sent[1].seen).toMatchObject({ mode: { mode: ["control_mode", "control_on"] } });
   });
 
   it("tells an administrator's error as one", async () => {
