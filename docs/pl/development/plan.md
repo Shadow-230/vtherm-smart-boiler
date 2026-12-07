@@ -47,9 +47,14 @@ Trzy warstwy:
    (2026-10-08). Claude łączy się tylko z tą instancją (`CLAUDE.md`).
 
 Sterowanie jest testowane tylko na symulatorze: scenariusze akceptacyjne działają najpierw w jednym procesie,
-potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J. CI pobiera VT 10.5.1 i SmartPI 0.4.0
-z ich tagów na serwerach GitHub, więc testy z prawdziwym VT działają przy każdej zmianie; nic nie jest pobierane
-lokalnie (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14).
+potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J.
+
+Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (reguła właściciela,
+2026-12-07): dziś VT 12.0.0, SmartPI 1.0.2 i `vtherm_api` 0.14.1. CI pobiera VT i SmartPI na
+serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie
+(`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
+wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie razem z testami, które
+nowe wydanie zmienia. Te same wersje trafiają na testowy HA.
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
 `docs/en/development/plans/plan-0.2-i19.md`). Te miejsca to pliki urządzeń, formularze, zapisane

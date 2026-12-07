@@ -1821,8 +1821,9 @@ Starts per hour count the hours with heating.
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.
   13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling in 0.3 is to
       be decided against principle 12.
-  14. CI fetches VT 10.6.5 (10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) and SmartPI 0.4.0
-      from their tags on GitHub's servers.
+  14. CI fetches the newest VT and SmartPI, 12.0.0 and 1.0.2 (the owner's rule of 2026-12-07:
+      always the newest; VT 10.6.5 until then, 10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13;
+      SmartPI 0.4.0 until then), by their release commits on GitHub's servers.
   15. J4 provokes an unclean restart and a lost link in the test container only.
   16. The first published version after the independent check and at K4; the content at K5.
   Also: the missing-data rule, boiler protection by the boiler's own fault, the safe hand-back,
@@ -1888,7 +1889,7 @@ control is off by default — as pre-release 0.2.2b1, then as a release. Which v
 first is decided after the independent check of 0.2.2 and at K4; whether the repository carries
 `CLAUDE.md`, the plans and the reviews, and so whether it starts from a clean history, at K5. HACS installs only from public
 repositories, so the repository is public from the first pre-release. The plugin needs Home
-Assistant 2026.10.4 or later: the newest VT (10.6.5) needs it, and the plugin is tested on it (the
+Assistant 2026.10.4 or later: the newest VT (12.0.0, as 10.6.5 before) needs it, and the plugin is tested on it (the
 user, 2026-11-17). Submission to the HACS default list and
 the VT plugin list later (HACS review takes months). Creating the repository and every
 publication need the author's consent.

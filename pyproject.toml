@@ -6,20 +6,21 @@
 #   scripts/env.sh uv pip install --group test --group ha -c <homeassistant>/package_constraints.txt
 # so shared packages (numpy, SQLAlchemy, ...) match a real Home Assistant.
 test = [
-    # VT 10.6.5's own floor (its manifest: vtherm_api>=0.9.0), the oldest the plugin supports.
-    "vtherm-api==0.9.0",
+    # The newest vtherm_api, which the newest VT needs (VT 12.0.0's manifest: vtherm_api>=0.14.1;
+    # the owner's rule of 2026-12-07: always the newest). The plugin's own floor stays 0.9.0.
+    "vtherm-api==0.14.1",
     "ruff==0.16.8",
     # Home Assistant 2026.9.3's own test pins (requirements_test.txt).
     "mypy==2.3.1",
     "pytest-cov==7.1.0",
     "pytest-xdist==3.8.0",
-    # Requirements of the vendored VT 10.6.5 manifest (vtherm_api>=0.9.0, numpy, scipy).
+    # Requirements of the vendored VT 12.0.0 manifest (vtherm_api>=0.14.1, numpy, scipy).
     "numpy==2.3.2",
     "scipy==1.18.1",
 ]
 # Home Assistant with its test harness: the version tested, and the declared minimum
-# (hacs.json), on which CI runs the tests too. The minimum follows the newest VT (10.6.5 needs
-# 2026.10.4; the user, 2026-11-17). 0.13.375 is the last of the old harness; from Home Assistant
+# (hacs.json), on which CI runs the tests too. The minimum follows the newest VT (12.0.0 needs
+# 2026.10.4, as 10.6.5 did; the user, 2026-11-17). 0.13.375 is the last of the old harness; from Home Assistant
 # 2026.11 its successor, pytest-homeassistant, versioned as Home Assistant is (the test
 # environment's move: the user, 2026-11-16 and 2026-11-26).
 # MQTT's config flow imports the Supervisor integration, whose library the new harness installs
@@ -29,7 +30,8 @@ ha-minimum = ["pytest-homeassistant-custom-component==0.13.375"]  # pins homeass
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# vendor/ holds VT 10.6.5 and SmartPI 0.4.0; vendor/custom_components links their integrations.
+# vendor/ holds the newest VT and SmartPI, 12.0.0 and 1.0.2; vendor/custom_components links their
+# integrations.
 # The tests load no SmartPI: it is there for the test bench's deploy (scripts/deploy_test.sh).
 pythonpath = [".", "vendor", "sim"]
 # Work stealing: with -n, an idle worker takes tests from a busy one, so a few long tests do not

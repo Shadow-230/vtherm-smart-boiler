@@ -47,9 +47,14 @@ Three layers:
    blocks it (2026-10-08). Claude connects only to this instance (`CLAUDE.md`).
 
 Control is tested only against the simulator: acceptance scenarios run first in-process, then in
-the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J. CI fetches VT 10.5.1 and SmartPI 0.4.0 from
-their tags on GitHub's servers, so the real-VT tests run on every change; nothing is downloaded
-locally (`docs/en/development/plans/plan-0.2.2.md`, decision 14).
+the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J.
+
+The tests run on the newest released versions of VT, SmartPI and `vtherm_api` (the owner's rule,
+2026-12-07): today VT 12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1. CI fetches VT and SmartPI on
+GitHub's servers by the commits of their releases, so the real-VT tests run on every change
+(`docs/en/development/plans/plan-0.2.2.md`, decision 14). The early warnings run the newest
+releases out: when one fails on a new release, the pins move to it, with the tests that the new
+release changes. The same versions go to the test HA.
 
 Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
 `docs/en/development/plans/plan-0.2-i19.md`). The places are the device files, the forms, the

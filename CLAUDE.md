@@ -127,7 +127,9 @@ Each topic lives only in its file; do not copy it here.
   consented 2026-09-24: `uv` from PyPI into `.tools/bootstrap/` (`docs/en/development/plans/plan-0.1.md` A1); Python
   3.14 through `uv` into `.tools/python/` (A2); packages from PyPI into `.venv/` (A3); VT 10.4.0
   and SmartPI 0.4.0 sources in `vendor/` (A5; VT 10.5.1 there since 2026-10-13, put in by the
-  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-0.2-i12.md` I12.6).
+  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-0.2-i12.md` I12.6;
+  VT 12.0.0 and SmartPI 1.0.2 fetched by Claude by their release commits, the owner's consent of
+  2026-12-07 with the rule "always the newest", below).
   Consented 2026-11-18 for the Boiler page (`plan-0.2-i10.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
@@ -150,9 +152,18 @@ Each topic lives only in its file; do not copy it here.
   and license in `research/diy/INDEX.md` — rather than left by a tool outside the project; read
   for interface facts only (the user's decision, 2026-09-24). The official license text only
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
-  10.6.5 (10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) for the real-VT tests and SmartPI 0.4.0
-  only for the test bench's deploy, both by their release commits; nothing is downloaded locally
-  (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md` I12.6, I12.9).
+  12.0.0 (10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) for the real-VT
+  tests and SmartPI 1.0.2 (0.4.0 until 2026-12-07) only for the test bench's deploy, both by their
+  release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md`
+  I12.6, I12.9).
+- **Always the newest** (the owner's rule, 2026-12-07): the tests, CI and the test Home Assistant
+  run the newest released VT, SmartPI and `vtherm_api`. When an early warning fails on a new
+  release, a pull request moves the pins to it — CI's by the release commit, `vendor/` fetched by
+  that commit into a folder of its own, `vtherm_api` from PyPI into `.venv/` — with the tests the
+  new release changes and the facts below brought up to date; what the plugin must change for it
+  is reported first. `vendor/` is shared with the main checkout, from which the test bench is
+  deployed: its links move to a new release only on the owner's word, as they change what the next
+  deploy installs.
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
   Exceptions: files and directories in the agreed layout (the "Layout" sections of
@@ -333,7 +344,12 @@ Each topic lives only in its file; do not copy it here.
   `refresh_state()` runs after the algorithm (one-cycle lag). The thermostat method
   `get_feature_manager(name)` exists from VT 10.5.0.beta1, not in 10.4.0. `get_vtherm_api`
   creates a bare API when VT has none yet — call it only once VT's instance exists. A factory is
-  picked up when a thermostat starts; a running one sees it only after VT's reload. VT loads
+  picked up when a thermostat starts; before VT 12.0.0 a running one sees it only after VT's
+  reload, while 12.0.0 attaches a factory registered later to the thermostats already running
+  (`register_feature_manager` → `async_start_new_external_managers`), so the plugin's "reload VT
+  once" notice does not come up there; 12.0.0 calls an external manager's `refresh_state` at every
+  control cycle and its power hook (`async_on_underlying_power`) only while it `is_configured`,
+  and `get_feature_manager` also finds a core manager by its `stable_name`. VT loads
   external feature managers from 10.2.0 (with `vtherm_api` 0.4.0's factory registry); VT 10.0 and
   10.1 depend on `vtherm_api` for control algorithms only, so there a registration succeeds and no
   manager is ever created (Q3.1, `research/2026-09-27-q3-1-vt-feature-manager-version.md`).
@@ -350,8 +366,14 @@ Each topic lives only in its file; do not copy it here.
   `EVENT_HOMEASSISTANT_STARTED` (at the end of an entry's setup once Home Assistant runs), while
   `hass.is_running` is already true during start-up; each VT climate has `is_ready`. Reloading the
   central entry makes the central-boiler binary sensor unavailable, then `off` until VT's boiler
-  state next changes; `select.central_mode` restores its last value (L3,
-  `research/2026-09-25-l3-device-facts.md`). VT 10.4.0's central boiler (`vendor/`,
+  state next changes (before 10.6.6, which sets it from the manager at once); `select.central_mode` restores its last value (L3,
+  `research/2026-09-25-l3-device-facts.md`). VT's central boiler manager
+  (`feature_central_boiler_manager.py`) is the same from 10.6.5 to 12.0.0; since 11.0.0 its device
+  count follows each thermostat's `specific_states.nb_device_actives`, not its underlyings' state.
+  VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
+  the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
+  that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,
+  heating failure detection, following the underlyings; not the central boiler). VT 10.4.0's central boiler (`vendor/`,
   `config_schema.py`, `const.py`, `feature_central_boiler_manager.py`): activation delay 0–600 s
   in steps of 10, default 0 — a drop during the wait does not cancel it, and demand is checked
   again at its end; repeat interval `keep_alive_boiler_delay_sec` 0–3600 s, default 0; its
