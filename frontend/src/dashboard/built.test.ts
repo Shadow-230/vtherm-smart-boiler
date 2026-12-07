@@ -6,7 +6,14 @@ import built from "../../../custom_components/vtherm_smart_boiler/frontend/vther
 import page from "../../../custom_components/vtherm_smart_boiler/frontend/vtherm-smart-boiler-panel.js?raw";
 import { describe, expect, it } from "vitest";
 import { MAIN_MODULE } from "./start";
-import { OVERVIEW_PAGE_TAG, PLUGIN_ID } from "./tags";
+import {
+  ALARMS_WIDGET_TAG,
+  BOILER_NOW_WIDGET_TAG,
+  DAY_WIDGET_TAG,
+  INSTALLATION_WIDGET_TAG,
+  OVERVIEW_PAGE_TAG,
+  PLUGIN_ID,
+} from "./tags";
 
 // What every copy of Lit sets on `globalThis` as it loads.
 const LIT_MARKS = ["litHtmlVersions", "reactiveElementVersions", "litElementVersions"];
@@ -28,8 +35,11 @@ describe("the dashboard's module", () => {
   it("names the page's module and the elements the page defines", () => {
     expect(built).toContain(MAIN_MODULE);
     expect(built).toContain(`"${PLUGIN_ID}"`);
-    expect(built).toContain(OVERVIEW_PAGE_TAG);
-    expect(page).toContain(OVERVIEW_PAGE_TAG);
+    // VD3: the Overview's widgets, named here and defined by the page's module.
+    for (const tag of [OVERVIEW_PAGE_TAG, ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, INSTALLATION_WIDGET_TAG, DAY_WIDGET_TAG]) {
+      expect(built, tag).toContain(tag);
+      expect(page, tag).toContain(tag);
+    }
   });
 
   it("stays small beside the page's", () => {

@@ -36,7 +36,7 @@ from .test_websocket import connect
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
-CHECKS = ["link", "signals", "fault", "pressure", "control", "verdict"]
+CHECKS = ["link", "signals", "boiler_fault", "pressure", "control", "verdict"]
 PRESSURE = BOILER_ENTITIES[Signal.PRESSURE]
 
 
@@ -88,7 +88,7 @@ async def test_none_active_is_all_well(rig: Rig, hass_ws_client: Any) -> None:
     assert check(result, "link")["state"] == "ok"
     assert check(result, "signals") == {"key": "signals", "state": "ok", "codes": [], "value": None}
     # Neither the pressure nor a fault of the boiler's is mapped here: not set up, not "OK".
-    assert check(result, "fault")["state"] == "not_set_up"
+    assert check(result, "boiler_fault")["state"] == "not_set_up"
     assert check(result, "pressure")["state"] == "not_set_up"
     # Control set up and switched off: off, with its mode.
     assert check(result, "control") == {
@@ -164,7 +164,9 @@ async def test_each_check_point(rig: Rig, hass_ws_client: Any) -> None:
     assert check(result, "pressure") == {
         "key": "pressure", "state": "ok", "codes": [], "value": 1.5,
     }  # fmt: skip
-    assert check(result, "fault") == {"key": "fault", "state": "ok", "codes": [], "value": None}
+    assert check(result, "boiler_fault") == {
+        "key": "boiler_fault", "state": "ok", "codes": [], "value": None,
+    }  # fmt: skip
 
     # The pressure under "add water" for five minutes, and the boiler's own fault on.
     set_pressure(rig, 0.5)
@@ -174,8 +176,8 @@ async def test_each_check_point(rig: Rig, hass_ws_client: Any) -> None:
     pressure = check(result, "pressure")
     assert (pressure["state"], pressure["value"]) == ("problem", 0.5)
     assert "alarm_pressure_low" in pressure["codes"]
-    assert check(result, "fault") == {
-        "key": "fault", "state": "problem", "codes": ["low_pressure_fault"], "value": None,
+    assert check(result, "boiler_fault") == {
+        "key": "boiler_fault", "state": "problem", "codes": ["low_pressure_fault"], "value": None,
     }  # fmt: skip
     assert "alarm_pressure_low" in [a["key"] for a in result["alarms"]]
 
@@ -199,7 +201,8 @@ async def test_unknown_data_is_unknown_never_ok(rig: Rig, hass_ws_client: Any) -
     assert check(result, "pressure") == {
         "key": "pressure", "state": "unknown", "codes": [], "value": None,
     }  # fmt: skip
-    assert check(result, "fault")["state"] == "unknown"  # unknown counts as no fault: not "OK"
+    # Unknown counts as no fault for control; here it is unknown, not "OK".
+    assert check(result, "boiler_fault")["state"] == "unknown"
     assert check(result, "verdict")["state"] == "unknown"  # no analysis to go on yet
 
     # No look at the boiler at all yet: every check from the monitor unknown, nothing raised.
@@ -208,5 +211,5 @@ async def test_unknown_data_is_unknown_never_ok(rig: Rig, hass_ws_client: Any) -
     coordinator.data = None
     result = await alarms(rig, hass_ws_client)
     assert result["alarms"] == []
-    for key in ("link", "signals", "fault", "pressure", "verdict"):
+    for key in ("link", "signals", "boiler_fault", "pressure", "verdict"):
         assert check(result, key)["state"] == "unknown", key

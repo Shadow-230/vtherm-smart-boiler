@@ -8,3 +8,10 @@ export const PLUGIN_ID = "vtherm_smart_boiler";
 
 /** The overview, as a page of the plugin's own tab (`dashboard-views.ts`). */
 export const OVERVIEW_PAGE_TAG = "vtherm-smart-boiler-dashboard-overview";
+
+/** The Overview's widgets (VD3): the alarms and warnings, the boiler now, the installation and
+ * the last 24 h (`dashboard-widgets.ts`). */
+export const ALARMS_WIDGET_TAG = "vtherm-smart-boiler-dashboard-alarms";
+export const BOILER_NOW_WIDGET_TAG = "vtherm-smart-boiler-dashboard-boiler-now";
+export const INSTALLATION_WIDGET_TAG = "vtherm-smart-boiler-dashboard-installation";
+export const DAY_WIDGET_TAG = "vtherm-smart-boiler-dashboard-day";

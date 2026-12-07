@@ -6,9 +6,10 @@ import type { Contributions, HookName, UiPluginDefinition } from "@vtherm/dashbo
 import { contributions as tab } from "./tab";
 import { PLUGIN_ID } from "./tags";
 import { translations } from "./translations";
+import { contributions as widgets } from "./widgets";
 
 /** Each part's contributions, in order. */
-export const PARTS: readonly Contributions[] = [tab];
+export const PARTS: readonly Contributions[] = [tab, widgets];
 
 /** The parts' contributions by hook, each hook's in the parts' order. */
 export function merged(parts: readonly Contributions[]): Contributions {

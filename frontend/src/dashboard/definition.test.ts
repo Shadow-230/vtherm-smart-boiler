@@ -4,12 +4,15 @@
 import { assertCompleteTranslations, createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { PARTS, definition, merged } from "./definition";
+import { NATIVE_IDS, NATIVE_PLUGINS } from "./fake-natives";
 import { TAB_ID } from "./tab";
 import { OVERVIEW_PAGE_TAG, PLUGIN_ID } from "./tags";
 import { LANGUAGES, catalogOf, translations } from "./translations";
 
+/** The plugin registered after the dashboard's own plugins, as the dashboard loads them. */
 function registered() {
-  const host = createFakeHost({ dashboardVersion: "0.3.0", knownPlugins: [PLUGIN_ID] });
+  const host = createFakeHost({ dashboardVersion: "0.3.0", knownPlugins: [...NATIVE_IDS, PLUGIN_ID] });
+  for (const native of NATIVE_PLUGINS) expect(host.registerPlugin(native)).toEqual([]);
   return { host, issues: host.registerPlugin(definition) };
 }
 

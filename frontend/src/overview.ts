@@ -57,6 +57,7 @@ export class SmartBoilerOverview extends LitElement {
     parts: { attribute: false },
     range: { attribute: false },
     picker: { attribute: false },
+    plain: { type: Boolean },
     history: { state: true },
     historyStatus: { state: true },
     at: { state: true },
@@ -71,6 +72,9 @@ export class SmartBoilerOverview extends LitElement {
   declare range: Range;
   /** I18.3: the range's picker above the modulation and the chart — on the page, not on a card. */
   declare picker: boolean;
+  /** VD3: inside a widget of the VTherm Dashboard, which draws the card itself: the schematic
+   * and the day without their box. */
+  declare plain: boolean;
   declare history: History | null;
   declare historyStatus: string;
   /** The moment shown: `null` for now. */
@@ -98,6 +102,7 @@ export class SmartBoilerOverview extends LitElement {
     this.texts = null;
     this.range = DEFAULT_RANGE;
     this.picker = false;
+    this.plain = false;
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -275,7 +280,11 @@ export class SmartBoilerOverview extends LitElement {
       ${part("status") ? this.statusPart(status, control, tiles, replay, canChange, hint) : nothing}
       ${schematic
         ? html`<div class="row single">
-            <vtherm-smart-boiler-schematic .hass=${shown} .installation=${this.installation}></vtherm-smart-boiler-schematic>
+            <vtherm-smart-boiler-schematic
+              ?plain=${this.plain}
+              .hass=${shown}
+              .installation=${this.installation}
+            ></vtherm-smart-boiler-schematic>
           </div>`
         : nothing}
       ${curve
@@ -301,6 +310,7 @@ export class SmartBoilerOverview extends LitElement {
         : nothing}
       ${part("timeline")
         ? html`<vtherm-smart-boiler-timeline
+            ?plain=${this.plain}
             .hass=${this.hass}
             .installation=${this.installation}
             .history=${this.history}

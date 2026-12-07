@@ -886,9 +886,9 @@ def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[st
     # control; here it is unknown).
     faults = [signal for signal in FAULT_SIGNALS if signal in config.signals]
     if not faults:
-        checks.append(_check("fault", NOT_SET_UP))
+        checks.append(_check("boiler_fault", NOT_SET_UP))
     elif data is None:
-        checks.append(_check("fault", UNKNOWN))
+        checks.append(_check("boiler_fault", UNKNOWN))
     else:
         flags = coordinator.fault_flags(data.snapshot)
         counting = [signal.value for signal, on in flags.items() if on]
@@ -897,7 +897,7 @@ def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[st
             for s in faults
         )
         state = PROBLEM if counting else OK if known else UNKNOWN
-        checks.append(_check("fault", state, counting))
+        checks.append(_check("boiler_fault", state, counting))
     # The water pressure, in bar as the plugin reads it, with its alarms on now.
     if Signal.PRESSURE not in config.signals:
         checks.append(_check("pressure", NOT_SET_UP))
