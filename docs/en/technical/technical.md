@@ -300,6 +300,32 @@ docs/                                     the documentation, one folder per lang
   warning, answered only as the user answered that very form (its token), never for them; a save
   that meets settings changed meanwhile aborts as any options window does (I19.7). Without the
   plugin's entry both answer `not_configured`.
+- **AI assistants (MCP)** ([`plan-mcp.md`](../development/plans/plan-mcp.md)): `llm.py` is Home
+  Assistant's LLM tools platform. Home Assistant's `llm` integration gathers
+  `async_get_tools(hass, llm_context, api_id)` from every loaded integration, lazily, each time it
+  puts a set of AI tools together — for its MCP server (`mcp_server`) and for a conversation agent
+  that uses a language model —, so the manifest needs no dependency for it. The plugin answers
+  only for the Assist set (`LLM_API_ASSIST`), and only while one of its own entities — enabled,
+  of its entry, found in the entity registry — is exposed to the assistant the context names
+  (`llm_context.assistant`), as Home Assistant decides it
+  (`exposed_entities.async_should_expose`). It returns `LLMTools`: seven `Tool`s named
+  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `heating_curve`,
+  `rooms`, `hot_water`), each with `integration` set and annotated read-only, idempotent, not
+  destructive, not open-world, and a short English prompt saying what the plugin is and that its
+  tools only read. Only the journal takes arguments (`probatio`): `hours`, 1 to 168, default 24,
+  and `limit`, 1 to 200, default 50. A call finds the running entry each time; it answers
+  `ToolResult(data=…)` from the builders the page's commands use — `websocket_api.py`'s
+  `alarms_view`, `journal_view`, `thermostat_view` and `hot_water_view`, `sensor.py`'s
+  `burner_metrics`, `verdict_attributes`, `curve_water_attributes` and `curve_water_now`, the
+  monitor sensors' own functions (`BOILER_SENSORS`), the boiler's signals as the coordinator read
+  them, by their age limits —, with each code's text in Home Assistant's language (the entities'
+  texts, and the page's texts read by `panel.page_texts`) and temperatures in Home Assistant's
+  unit. The rooms' tool reads only the VT thermostats (`VThermLink.thermostats`) whose climate is
+  exposed to the assistant; an event's evidence names only those rooms, and counts the others.
+  Wrong arguments, the plugin not running (`not_running`) or a failure (logged) give
+  `ToolResult(error=True)`, never an exception. Capability detection: without
+  `homeassistant.components.llm`, `ToolAnnotations` or `ToolResult`, the exposure check, or
+  Home Assistant's exposed entities set up, there are no tools and no error.
 
 ## 3. Component responsibilities
 
