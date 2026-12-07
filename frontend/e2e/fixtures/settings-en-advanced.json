@@ -1,0 +1,2114 @@
+{
+  "command": {
+    "type": "vtherm_smart_boiler/settings",
+    "language": "en",
+    "level": "advanced"
+  },
+  "asked_at": 1768205200.0,
+  "answer": {
+    "entry_id": "sample",
+    "title": "Boiler",
+    "running": true,
+    "level": "advanced",
+    "stored_level": "advanced",
+    "hidden_advanced": false,
+    "sections": [
+      "connection",
+      "interface",
+      "heating",
+      "hot_water",
+      "faults",
+      "gas_power",
+      "wired_thermostat",
+      "circuit",
+      "control",
+      "mode",
+      "control_curve",
+      "control_behaviour",
+      "control_alarms"
+    ],
+    "items": [
+      {
+        "item": "level",
+        "label": "General",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "level",
+            "title": "General",
+            "description": "Now: watching the boiler since 2026-01-12.\n\nThe level changes only what you see, never what the plugin does. Restoring the defaults reloads the integration at “Save and finish”.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "simple",
+                      "advanced"
+                    ],
+                    "translation_key": "level",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "level",
+                "required": true,
+                "default": "advanced",
+                "label": "Level of detail",
+                "helper": "Simple shows the main settings, advanced all of them."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "restore_defaults",
+                "required": true,
+                "default": false,
+                "label": "Restore advanced settings to their defaults",
+                "helper": "When you switch to simple: tick to reset the advanced tuning to its defaults; facts about your installation stay. Unticked, that tuning stays active, hidden."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "sidebar_page",
+                "required": true,
+                "default": true,
+                "label": "Boiler page in the sidebar",
+                "helper": "Puts the Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
+              }
+            ],
+            "values": {
+              "level": "advanced",
+              "restore_defaults": false,
+              "sidebar_page": true
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "4013f9b6d0c93c28"
+          }
+        ]
+      },
+      {
+        "item": "connection",
+        "label": "Connection and boiler type",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "connection",
+            "title": "How is the boiler connected?",
+            "description": "Now: all 7 boiler signals are current.\n\nHow Home Assistant reaches the boiler, and what kind of boiler it is. These answers switch nothing on.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "opentherm_gw",
+                      "otgw_mqtt",
+                      "esphome",
+                      "ems_esp",
+                      "relay",
+                      "other_entity",
+                      "read_only"
+                    ],
+                    "translation_key": "connection",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "connection",
+                "required": true,
+                "default": "opentherm_gw",
+                "label": "Connection",
+                "helper": "How Home Assistant talks to the boiler. It decides what control can write and what happens if Home Assistant stops. A wrong answer offers a way the boiler cannot take."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "gas",
+                      "lpg",
+                      "oil",
+                      "electric",
+                      "other"
+                    ],
+                    "translation_key": "heat_source",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "heat_source",
+                "required": true,
+                "default": "gas",
+                "label": "Heat source",
+                "helper": "It decides which fields and alarms apply, and the shortest VT cycle the plugin advises. A wrong answer brings the wrong alarms and limits."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "single",
+                      "single_tank",
+                      "combi",
+                      "combi_tank"
+                    ],
+                    "translation_key": "boiler_type",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "type",
+                "required": true,
+                "default": "combi",
+                "label": "Boiler type",
+                "helper": "Heating only or combi, with or without a tank. A wrong type counts hot water as heating, or the other way round."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "condensing",
+                      "low_temperature",
+                      "standard"
+                    ],
+                    "translation_key": "technology",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "technology",
+                "required": true,
+                "default": "condensing",
+                "label": "Boiler technology",
+                "helper": "From the data plate or the manual; condensing by default. It sets the flue-gas limits and the default lowest water temperature. Wrong: a boiler that does not condense may run too cool."
+              }
+            ],
+            "values": {
+              "connection": "opentherm_gw",
+              "heat_source": "gas",
+              "type": "combi",
+              "technology": "condensing"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "addf739c2c8070d5"
+          }
+        ]
+      },
+      {
+        "item": "interface",
+        "label": "Boiler interface",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "interface",
+            "title": "Boiler interface",
+            "description": "Now: all 7 boiler signals are current.\n\nThe device between Home Assistant and the boiler. Only what your connection uses is asked.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "gateway_standalone",
+                      "gateway_with_thermostat"
+                    ],
+                    "translation_key": "topology",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "topology",
+                "required": true,
+                "default": "gateway_with_thermostat",
+                "label": "Gateway connection",
+                "helper": "How the gateway is wired between thermostat and boiler. On hand-back a thermostat takes over; stand-alone, heating stops. Then the boiler's own maximum, not the plugin's, applies."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "opentherm",
+                      "on_off",
+                      "unknown"
+                    ],
+                    "translation_key": "thermostat_kind",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "thermostat_kind",
+                "description": {
+                  "suggested_value": "opentherm"
+                },
+                "required": false,
+                "optional": true,
+                "label": "What is wired to the gateway's thermostat terminals",
+                "helper": "What is on the gateway's thermostat terminals. With an on/off contact or “I don't know”, control is not offered: after a crash the plugin's “heating off” could block that thermostat."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor",
+                          "number"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "thermostat_setpoint_entity",
+                "required": false,
+                "optional": true,
+                "label": "Thermostat's own water setpoint",
+                "helper": "The water temperature your OpenTherm thermostat asks for (its “Control setpoint 1”). It tells the thermostat from another controller; over MQTT, without it no hand-back is confirmed."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "restart_entity",
+                "required": false,
+                "optional": true,
+                "label": "Restart indicator",
+                "helper": "A sensor that shows the device's restarts, e.g. the OTGW firmware's reboot count. Without it, a restart may look like another controller, and control steps aside."
+              }
+            ],
+            "values": {
+              "topology": "gateway_with_thermostat",
+              "thermostat_kind": "opentherm"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "3aba3be722540694"
+          }
+        ]
+      },
+      {
+        "item": "heating",
+        "label": "Heating",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "heating",
+            "title": "Heating",
+            "description": "Now: flow 35 °C, return —, flame off, modulation —.\n\nThe boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flame",
+                "description": {
+                  "suggested_value": "binary_sensor.fake_boiler_flame"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Flame",
+                "helper": "On while the burner burns. Every start and burn time comes from it: a wrong entity gives wrong figures."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow",
+                "description": {
+                  "suggested_value": "sensor.fake_boiler_flow"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Flow temperature",
+                "helper": "Water leaving the boiler. It shows whether heat reaches the rooms and tells hot water from heating; control needs it."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return",
+                "required": false,
+                "optional": true,
+                "label": "Return temperature",
+                "helper": "Water coming back to the boiler. It gives the condensing share and, with the flow, shows whether heat reaches the rooms."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "modulation",
+                "required": false,
+                "optional": true,
+                "label": "Modulation",
+                "helper": "Burner power in percent. With the boiler's power range it estimates heat and gas. A sensor not in % is refused."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor",
+                          "number",
+                          "input_number"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "ch_setpoint",
+                "description": {
+                  "suggested_value": "sensor.fake_gateway_control_setpoint"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Heating setpoint the boiler received",
+                "helper": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor",
+                          "switch",
+                          "input_boolean"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "ch_enabled",
+                "required": false,
+                "optional": true,
+                "label": "Heating on/off the boiler received",
+                "helper": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "ch_active",
+                "required": false,
+                "optional": true,
+                "label": "Heating active",
+                "helper": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "pump_running",
+                "required": false,
+                "optional": true,
+                "label": "Pump running",
+                "helper": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "outdoor",
+                "description": {
+                  "suggested_value": "sensor.fake_boiler_outdoor"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Outdoor temperature sensor",
+                "helper": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "weather"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "weather",
+                "required": false,
+                "optional": true,
+                "label": "Weather entity",
+                "helper": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 95.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "max_ch_setpoint",
+                "required": false,
+                "optional": true,
+                "label": "Maximum heating setpoint",
+                "helper": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost."
+              }
+            ],
+            "values": {
+              "flame": "binary_sensor.fake_boiler_flame",
+              "flow": "sensor.fake_boiler_flow",
+              "ch_setpoint": "sensor.fake_gateway_control_setpoint",
+              "outdoor": "sensor.fake_boiler_outdoor"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "5a263b06b7bc4bf8"
+          }
+        ]
+      },
+      {
+        "item": "hot_water",
+        "label": "Hot water",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "hot_water",
+            "title": "Hot water",
+            "description": "Now: hot water —, confirmed setpoint —, not charging.\n\nHot water's signals, your own controls for the Boiler page, and whether hot water takes heat from the rooms.",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_active",
+                "description": {
+                  "suggested_value": "binary_sensor.fake_boiler_dhw"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Hot water (DHW) active",
+                "helper": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_temperature",
+                "required": false,
+                "optional": true,
+                "label": "Hot-water temperature",
+                "helper": "The hot-water temperature: a tank's, or a combi's outlet. Shown on the Boiler page; only read."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_setpoint",
+                "required": false,
+                "optional": true,
+                "label": "Hot-water setpoint, as the boiler confirms it",
+                "helper": "The hot-water setpoint as the boiler confirms it. Shown on the Boiler page; the plugin never changes it."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "number",
+                          "input_number",
+                          "water_heater",
+                          "climate"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_setpoint_control",
+                "required": false,
+                "optional": true,
+                "label": "Your entity that changes the hot-water setpoint",
+                "helper": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_enabled",
+                "required": false,
+                "optional": true,
+                "label": "Hot water enabled",
+                "helper": "On while the thermostat or gateway lets the boiler heat hot water. The Boiler page says plainly when hot water is off."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "switch",
+                          "select",
+                          "input_boolean"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_enable_control",
+                "required": false,
+                "optional": true,
+                "label": "Your hot-water on/off",
+                "helper": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Boiler page. Left off, there is no hot water until someone notices."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "script",
+                          "button"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_heat_now",
+                "required": false,
+                "optional": true,
+                "label": "Your “heat hot water now” script or button",
+                "helper": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor",
+                          "number",
+                          "input_number"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_hysteresis",
+                "required": false,
+                "optional": true,
+                "label": "Boiler's hot-water switch-on difference",
+                "helper": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. The plugin's “heat now” raises the setpoint by it + 1 °C."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "dhw_priority",
+                "required": true,
+                "default": true,
+                "label": "Hot water has priority",
+                "helper": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
+              }
+            ],
+            "values": {
+              "dhw_active": "binary_sensor.fake_boiler_dhw",
+              "dhw_priority": true
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "438da70e689f5ae8"
+          }
+        ]
+      },
+      {
+        "item": "faults",
+        "label": "Faults and safety",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "faults",
+            "title": "Faults and safety",
+            "description": "Now: pressure 0.5 bar, alarms on 1, burner starts in the last 24 hours 0.\n\nWhat warns you of a fault: water pressure, the boiler's own faults, flue gas, ignitions and each circuit's too-hot alarm.",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "pressure"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "pressure",
+                "description": {
+                  "suggested_value": "sensor.fake_boiler_pressure"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Water pressure",
+                "helper": "The heating water's pressure. It turns on the pressure warnings and alarms."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.1,
+                    "max": 2.0,
+                    "step": 0.1,
+                    "mode": "box",
+                    "unit_of_measurement": "bar"
+                  }
+                },
+                "name": "add_water_below",
+                "description": {
+                  "suggested_value": 0.8
+                },
+                "required": false,
+                "optional": true,
+                "label": "Add water below",
+                "helper": "Below this pressure you are told to add water: the boiler's lowest working pressure, from its manual. Empty by default: no notice."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 1.5,
+                    "max": 4.0,
+                    "step": 0.1,
+                    "mode": "box",
+                    "unit_of_measurement": "bar"
+                  }
+                },
+                "name": "pressure_high_warning",
+                "description": {
+                  "suggested_value": 2.5
+                },
+                "required": false,
+                "optional": true,
+                "label": "High pressure warning",
+                "helper": "A warning above this pressure; empty by default. Keep it below the alarm and the safety valve's rating (on the valve; often 3 bar)."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 1.5,
+                    "max": 4.0,
+                    "step": 0.1,
+                    "mode": "box",
+                    "unit_of_measurement": "bar"
+                  }
+                },
+                "name": "pressure_high_alarm",
+                "description": {
+                  "suggested_value": 2.8
+                },
+                "required": false,
+                "optional": true,
+                "label": "High pressure alarm",
+                "helper": "An alarm above this pressure, and a notice after 5 minutes; empty by default. Set it below the safety valve's rating, read on the valve: too high warns only after the valve lets water out."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "low_pressure_fault",
+                "description": {
+                  "suggested_value": "binary_sensor.fake_boiler_low_water_pressure"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Boiler's low-water-pressure fault",
+                "helper": "The boiler's own low-pressure fault. On for 5 minutes, it makes control switch heating off until it clears. A wrong pick stops heating for nothing."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "boiler_lockout",
+                "required": false,
+                "optional": true,
+                "label": "Boiler lockout (a fault that stops the boiler)",
+                "helper": "A fault that stops the boiler, as its manual says — not a service flag. On for 5 minutes, it makes control switch heating off until it clears. A wrong pick stops heating for nothing."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "fault_indication",
+                "required": false,
+                "optional": true,
+                "label": "Boiler fault indication",
+                "helper": "The boiler's general fault signal. It informs; it stops nothing."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flue_gas",
+                "required": false,
+                "optional": true,
+                "label": "Flue gas temperature",
+                "helper": "The flue-gas temperature. It turns on the flue-gas alarm and an early warning of a fouled heat exchanger."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "failed_ignitions",
+                "required": false,
+                "optional": true,
+                "label": "Unsuccessful burner starts (count)",
+                "helper": "The boiler's own count of failed burner starts, where it reports one. With it, unstable ignition is judged from the boiler's count instead of short burns."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flame_losses",
+                "required": false,
+                "optional": true,
+                "label": "Flame signal too low (count)",
+                "helper": "The boiler's own count of a too-weak flame signal, where it reports one. Used like the failed starts; a reset of the count counts nothing."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.0,
+                    "max": 60.0,
+                    "step": 0.5,
+                    "mode": "box",
+                    "unit_of_measurement": "min"
+                  }
+                },
+                "name": "anti_cycling_min",
+                "required": false,
+                "optional": true,
+                "label": "Anti-cycling time",
+                "helper": "How long the boiler waits after a heating burn before it may start again, from its installer menu (often 3 min). The frequent-starts alarm follows it; a time too long gives false alarms."
+              }
+            ],
+            "values": {
+              "pressure": "sensor.fake_boiler_pressure",
+              "add_water_below": 0.8,
+              "pressure_high_warning": 2.5,
+              "pressure_high_alarm": 2.8,
+              "low_pressure_fault": "binary_sensor.fake_boiler_low_water_pressure"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "b1fba7261b5106ba"
+          }
+        ]
+      },
+      {
+        "item": "gas_power",
+        "label": "Gas and power",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "gas_power",
+            "title": "Gas and power",
+            "description": "Now: gas in the last 24 hours —.\n\nThe boiler's gas use and power, for the heat and gas figures. Leave unknown values empty.",
+            "fields": [
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "gas_use",
+                "required": true,
+                "default": false,
+                "label": "Gas use estimates",
+                "helper": "Off by default: no gas questions and no gas figures. On: gas per degree-day, from a gas meter or the boiler's gas rates. Switched off, what you entered stays, hidden."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.3,
+                    "max": 200.0,
+                    "step": 0.1,
+                    "mode": "box",
+                    "unit_of_measurement": "kW"
+                  }
+                },
+                "name": "boiler_min_power",
+                "required": false,
+                "optional": true,
+                "label": "Minimum power",
+                "helper": "The lowest heating power from the manual, in kW. A wrong value skews the boiler diagnosis."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "power"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "boiler_power",
+                "required": false,
+                "optional": true,
+                "label": "Boiler electric power",
+                "helper": "The boiler's electric power, e.g. from a smart plug; used only to prove that a relay-driven boiler heats."
+              }
+            ],
+            "values": {
+              "gas_use": false
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "fbec6a2b9ddb09d9"
+          }
+        ]
+      },
+      {
+        "item": "wired_thermostat",
+        "label": "Wired thermostat",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "wired_thermostat",
+            "title": "Wired thermostat",
+            "description": "Now: thermostat setpoint —, room —.\n\nA thermostat wired to the boiler or its interface: what it asks for and the room temperature it reads.",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "room_setpoint",
+                "required": false,
+                "optional": true,
+                "label": "Wired thermostat setpoint",
+                "helper": "The wired thermostat's own setpoint: what it keeps after a hand-back. Below 18 °C, the lowest the WHO advises indoors in winter, you are warned."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "room_temperature",
+                "required": false,
+                "optional": true,
+                "label": "Wired thermostat room temperature",
+                "helper": "The room temperature the wired thermostat sends to the boiler. Only recorded."
+              }
+            ],
+            "values": {},
+            "errors": {},
+            "error_texts": {},
+            "token": "9f51d5c7c9a5b8fd"
+          }
+        ]
+      },
+      {
+        "item": "circuit_1",
+        "label": "Circuit: Radiators",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "circuit",
+            "title": "Heating circuit: Radiators",
+            "description": "Now: 0 of 1 rooms call for heat, water 35 °C.\n\nHow this circuit's water is set, and which rooms it feeds. With one circuit, every room VT counts for its central boiler is on it.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "fake bedroom",
+                      "fake living"
+                    ],
+                    "custom_value": true,
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "sort": false
+                  }
+                },
+                "name": "name",
+                "description": {
+                  "suggested_value": "Radiators"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Name",
+                "helper": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "unmixed_shared",
+                      "through_boiler",
+                      "separate",
+                      "passive_fixed"
+                    ],
+                    "translation_key": "circuit_control",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "control",
+                "required": true,
+                "default": "unmixed_shared",
+                "label": "Circuit type",
+                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, or by a fixed mixing valve. Control allows at most one straight circuit and none mixed by the boiler."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "yes",
+                      "no",
+                      "dont_know"
+                    ],
+                    "translation_key": "unmixed_underfloor",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "unmixed_underfloor",
+                "description": {
+                  "suggested_value": "no"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Underfloor loops without their own mixer",
+                "helper": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 90.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "max_flow",
+                "required": false,
+                "optional": true,
+                "label": "Highest water temperature",
+                "helper": "The hottest water this circuit may get; 70 °C if empty. Too high overheats radiators or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's own maximum is the only one."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom",
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "zones",
+                "required": false,
+                "optional": true,
+                "default": [
+                  "climate.fake_bedroom"
+                ],
+                "label": "Rooms it feeds",
+                "helper": "The rooms this circuit heats, among the thermostats VT counts for its central boiler. A room in no circuit still counts as calling, but sets no circuit's water."
+              },
+              {
+                "selector": {
+                  "area": {
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "area",
+                "required": false,
+                "optional": true,
+                "label": "Add an area's rooms",
+                "helper": "A shortcut: this area's rooms are added to the list at the save."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "underfloor",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Of them, underfloor",
+                "helper": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "convectors",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Of them, convectors",
+                "helper": "The rooms here with convectors (fan coils); the others are radiators unless underfloor."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_vt_stand_in"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "outside_boiler",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Outside the boiler on purpose",
+                "helper": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "remove_circuit",
+                "required": true,
+                "default": false,
+                "label": "Remove this circuit",
+                "helper": "Removes this circuit and its room list at the save. The last circuit left takes every room."
+              }
+            ],
+            "values": {
+              "name": "Radiators",
+              "control": "unmixed_shared",
+              "unmixed_underfloor": "no",
+              "zones": [
+                "climate.fake_bedroom"
+              ],
+              "underfloor": [],
+              "convectors": [],
+              "outside_boiler": [],
+              "remove_circuit": false
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "d7e01c90e3e71278"
+          }
+        ]
+      },
+      {
+        "item": "circuit_2",
+        "label": "Circuit: Underfloor",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "circuit",
+            "title": "Heating circuit: Underfloor",
+            "description": "Now: 1 of 1 rooms call for heat, water 35 °C.\n\nHow this circuit's water is set, and which rooms it feeds. With one circuit, every room VT counts for its central boiler is on it.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "fake bedroom",
+                      "fake living"
+                    ],
+                    "custom_value": true,
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "sort": false
+                  }
+                },
+                "name": "name",
+                "description": {
+                  "suggested_value": "Underfloor"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Name",
+                "helper": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "unmixed_shared",
+                      "through_boiler",
+                      "separate",
+                      "passive_fixed"
+                    ],
+                    "translation_key": "circuit_control",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "control",
+                "required": true,
+                "default": "passive_fixed",
+                "label": "Circuit type",
+                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, or by a fixed mixing valve. Control allows at most one straight circuit and none mixed by the boiler."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 90.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "max_flow",
+                "description": {
+                  "suggested_value": 45
+                },
+                "required": false,
+                "optional": true,
+                "label": "Highest water temperature",
+                "helper": "The hottest water this circuit may get; 70 °C if empty. Too high overheats radiators or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's own maximum is the only one."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom",
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "zones",
+                "required": false,
+                "optional": true,
+                "default": [
+                  "climate.fake_living"
+                ],
+                "label": "Rooms it feeds",
+                "helper": "The rooms this circuit heats, among the thermostats VT counts for its central boiler. A room in no circuit still counts as calling, but sets no circuit's water."
+              },
+              {
+                "selector": {
+                  "area": {
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "area",
+                "required": false,
+                "optional": true,
+                "label": "Add an area's rooms",
+                "helper": "A shortcut: this area's rooms are added to the list at the save."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "underfloor",
+                "required": false,
+                "optional": true,
+                "default": [
+                  "climate.fake_living"
+                ],
+                "label": "Of them, underfloor",
+                "helper": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "convectors",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Of them, convectors",
+                "helper": "The rooms here with convectors (fan coils); the others are radiators unless underfloor."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_vt_stand_in"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "outside_boiler",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Outside the boiler on purpose",
+                "helper": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 70.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "fixed_temperature",
+                "description": {
+                  "suggested_value": 35
+                },
+                "required": false,
+                "optional": true,
+                "label": "Fixed temperature",
+                "helper": "The thermostatic mixing valve's setting; required for this type. It tells the rooms what water they get: the lower of the boiler's and this."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow_entity",
+                "required": false,
+                "optional": true,
+                "label": "Circuit flow sensor",
+                "helper": "This mixed circuit's own flow temperature. Without it, the heat reaching the circuit cannot be seen."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "remove_circuit",
+                "required": true,
+                "default": false,
+                "label": "Remove this circuit",
+                "helper": "Removes this circuit and its room list at the save. The last circuit left takes every room."
+              }
+            ],
+            "values": {
+              "name": "Underfloor",
+              "control": "passive_fixed",
+              "max_flow": 45,
+              "zones": [
+                "climate.fake_living"
+              ],
+              "underfloor": [
+                "climate.fake_living"
+              ],
+              "convectors": [],
+              "outside_boiler": [],
+              "fixed_temperature": 35,
+              "remove_circuit": false
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "44d55dce112c81f6"
+          }
+        ]
+      },
+      {
+        "item": "add_circuit",
+        "label": "Add circuit",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "circuit",
+            "title": "Heating circuit: 3",
+            "description": "How this circuit's water is set, and which rooms it feeds. With one circuit, every room VT counts for its central boiler is on it.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "fake bedroom",
+                      "fake living"
+                    ],
+                    "custom_value": true,
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "sort": false
+                  }
+                },
+                "name": "name",
+                "required": false,
+                "optional": true,
+                "label": "Name",
+                "helper": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "unmixed_shared",
+                      "through_boiler",
+                      "separate",
+                      "passive_fixed"
+                    ],
+                    "translation_key": "circuit_control",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "control",
+                "required": true,
+                "default": "unmixed_shared",
+                "label": "Circuit type",
+                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, or by a fixed mixing valve. Control allows at most one straight circuit and none mixed by the boiler."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "yes",
+                      "no",
+                      "dont_know"
+                    ],
+                    "translation_key": "unmixed_underfloor",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "unmixed_underfloor",
+                "required": false,
+                "optional": true,
+                "label": "Underfloor loops without their own mixer",
+                "helper": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 90.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "max_flow",
+                "required": false,
+                "optional": true,
+                "label": "Highest water temperature",
+                "helper": "The hottest water this circuit may get; 70 °C if empty. Too high overheats radiators or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's own maximum is the only one."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom",
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "zones",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Rooms it feeds",
+                "helper": "The rooms this circuit heats, among the thermostats VT counts for its central boiler. A room in no circuit still counts as calling, but sets no circuit's water."
+              },
+              {
+                "selector": {
+                  "area": {
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "area",
+                "required": false,
+                "optional": true,
+                "label": "Add an area's rooms",
+                "helper": "A shortcut: this area's rooms are added to the list at the save."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_vt_stand_in"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "outside_boiler",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Outside the boiler on purpose",
+                "helper": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten."
+              }
+            ],
+            "values": {
+              "control": "unmixed_shared",
+              "zones": [],
+              "outside_boiler": []
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "f96f36dbc2b12a2d"
+          }
+        ]
+      },
+      {
+        "item": "control",
+        "label": "Control device (experimental)",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "control",
+            "title": "Control (experimental)",
+            "description": "Now: control on.\n\nHow the plugin writes to the boiler. Until you switch control on, nothing changes; you may switch it on from the first day.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "none",
+                      "entity",
+                      "opentherm_gw",
+                      "otgw_mqtt"
+                    ],
+                    "translation_key": "write_path",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "write_path",
+                "required": true,
+                "default": "opentherm_gw",
+                "label": "Write path",
+                "helper": "Asked only for an entry made before the connection question. A wrong path: writes that fail or go nowhere."
+              }
+            ],
+            "values": {
+              "write_path": "opentherm_gw"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "6fba70a5649c7360"
+          }
+        ]
+      },
+      {
+        "item": "mode",
+        "label": "Control mode",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "mode",
+            "title": "Control mode",
+            "description": "Now: control on.\n\nWhat the plugin does with the boiler: full control, on/off, or monitoring only. Choosing a mode switches nothing on: “Control on” does, shown here once control is set up.",
+            "fields": [
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "control_on",
+                "required": true,
+                "default": true,
+                "label": "Control on",
+                "helper": "On: the plugin controls the boiler (experimental); off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "full",
+                      "on_off",
+                      "monitor"
+                    ],
+                    "translation_key": "control_mode",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "control_mode",
+                "required": true,
+                "default": "full",
+                "label": "Control mode",
+                "helper": "No default: chosen on purpose. Only the modes your connection can do are offered."
+              }
+            ],
+            "values": {
+              "control_on": true,
+              "control_mode": "full"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "d1cba06289ac046d"
+          }
+        ]
+      },
+      {
+        "item": "control_curve",
+        "label": "Lowest water and comfort correction",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "control_curve",
+            "title": "Lowest water and comfort correction",
+            "description": "Now: control on.\n\nThe lowest water temperature and the comfort correction; the heating curve itself is set on the Boiler page. The water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—).",
+            "fields": [
+              {
+                "selector": {
+                  "number": {
+                    "min": 10.0,
+                    "max": 75.0,
+                    "step": 0.5,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "hard_min",
+                "required": true,
+                "default": 25.0,
+                "label": "Lowest water temperature",
+                "helper": "The coldest water the plugin sets; its default follows the boiler technology (20 °C for condensing). Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "comfort_correction",
+                "required": true,
+                "default": false,
+                "label": "Comfort correction",
+                "helper": "Off by default. On: the water rises above the curve while a room stays cold with its valve wide open, and dips below it while all rooms are well served. It costs more gas and, with VT's TPI rooms, more starts: raise the curve first."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.5,
+                    "max": 10.0,
+                    "step": 0.5,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "comfort_correction_max_k",
+                "required": true,
+                "default": 3.0,
+                "label": "Highest comfort correction",
+                "helper": "How far above the curve the correction may raise the water. Default 3 °C, rising at most 3 °C a day; it is the only bound above the curve. Stuck at its limit: the curve is too low."
+              }
+            ],
+            "values": {
+              "hard_min": 25.0,
+              "comfort_correction": false,
+              "comfort_correction_max_k": 3.0
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "706464385c6124da"
+          }
+        ]
+      },
+      {
+        "item": "control_behaviour",
+        "label": "Link with Versatile Thermostat",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "control_behaviour",
+            "title": "Link with Versatile Thermostat",
+            "description": "Now: control on.\n\nVT's central boiler decides when the boiler heats, through a helper it switches; the plugin sets the water. Pick that helper, and VT's two thresholds to show them on the Boiler page.",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "input_boolean"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "vt_boiler_helper",
+                "required": true,
+                "default": "input_boolean.fake_vt_central_boiler",
+                "label": "Helper switched by VT's central boiler",
+                "helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "number"
+                        ],
+                        "integration": "versatile_thermostat"
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "vt_device_threshold_entity",
+                "required": false,
+                "optional": true,
+                "label": "VT's device threshold",
+                "helper": "VT's number entity for how many heating devices start the boiler. Shown on the Boiler page, where an administrator can change it; the plugin never decides by it."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "number"
+                        ],
+                        "integration": "versatile_thermostat"
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "vt_power_threshold_entity",
+                "required": false,
+                "optional": true,
+                "label": "VT's power threshold",
+                "helper": "VT's number entity for the total power that starts the boiler. Shown on the Boiler page, where an administrator can change it; the plugin never decides by it."
+              }
+            ],
+            "values": {
+              "vt_boiler_helper": "input_boolean.fake_vt_central_boiler"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "4fa3475d4b207b2b"
+          }
+        ]
+      },
+      {
+        "item": "control_alarms",
+        "label": "When the boiler does not listen or another controller drives it",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "control_alarms",
+            "title": "When the boiler does not listen or another controller drives it",
+            "description": "Now: control on.\n\nWhat control does when the boiler ignores a value, or another controller writes to it. Control never fights another controller but steps aside; other alarms only inform, and only the boiler's own fault stops heating.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "info",
+                      "hand_back"
+                    ],
+                    "translation_key": "alarm_reaction",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "write_ignored",
+                "required": true,
+                "default": "info",
+                "label": "Boiler ignores a value",
+                "helper": "Hand back: after an ignored write, control steps aside until you switch it off and on. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "return_after_outside_change",
+                "required": true,
+                "default": false,
+                "label": "Return by itself after another controller",
+                "helper": "Off (default): after another controller changed the boiler twice, control steps aside until you switch it off and on. On: it returns after an hour of quiet — if the other only paused, they take turns."
+              }
+            ],
+            "values": {
+              "write_ignored": "info",
+              "return_after_outside_change": false
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "aa843742eb3db812"
+          }
+        ]
+      }
+    ],
+    "selectors": {
+      "level.options.simple": "Simple",
+      "level.options.advanced": "Advanced",
+      "circuit_control.options.unmixed_shared": "Unmixed, straight from the boiler",
+      "circuit_control.options.through_boiler": "Mixed through the boiler",
+      "circuit_control.options.separate": "Controlled by other automation (mixer, pump)",
+      "circuit_control.options.passive_fixed": "Thermostatic mixing valve (fixed)",
+      "technology.options.condensing": "Condensing",
+      "technology.options.low_temperature": "Low-temperature (does not condense)",
+      "technology.options.standard": "Standard (does not condense)",
+      "unmixed_underfloor.options.yes": "Yes",
+      "unmixed_underfloor.options.no": "No",
+      "unmixed_underfloor.options.dont_know": "I don't know",
+      "write_path.options.none": "No control",
+      "write_path.options.entity": "Writable entity",
+      "write_path.options.opentherm_gw": "OpenTherm Gateway (OpenTherm Gateway integration)",
+      "write_path.options.otgw_mqtt": "OTGW firmware over MQTT",
+      "write_path.options.relay": "Relay (on/off boiler)",
+      "topology.options.gateway_with_thermostat": "Gateway with a thermostat",
+      "topology.options.gateway_standalone": "Gateway without a thermostat (stand-alone)",
+      "topology.options.virtual": "Virtual: a controller on the Home Assistant side",
+      "thermostat_kind.options.opentherm": "OpenTherm thermostat",
+      "thermostat_kind.options.on_off": "On/off contact (two wires)",
+      "thermostat_kind.options.unknown": "I don't know",
+      "alarm_reaction.options.info": "Information only",
+      "alarm_reaction.options.hand_back": "Hand back",
+      "connection.options.opentherm_gw": "OpenTherm Gateway (Home Assistant integration)",
+      "connection.options.otgw_mqtt": "OTGW firmware over MQTT",
+      "connection.options.esphome": "ESPHome OpenTherm",
+      "connection.options.ems_esp": "EMS-ESP",
+      "connection.options.relay": "Relay (on/off boiler)",
+      "connection.options.boiler_module": "The boiler's Wi-Fi module or the manufacturer's integration",
+      "connection.options.other_entity": "Another writable entity, such as the boiler's Wi-Fi module or the manufacturer's integration (advanced)",
+      "connection.options.read_only": "Another integration, read only",
+      "control_mode.options.full": "Full control (the curve sets the water temperature)",
+      "control_mode.options.on_off": "On/off (relay)",
+      "control_mode.options.monitor": "Monitoring only",
+      "heat_source.options.gas": "Natural gas",
+      "heat_source.options.lpg": "LPG (propane)",
+      "heat_source.options.oil": "Oil",
+      "heat_source.options.electric": "Electric",
+      "heat_source.options.other": "Other",
+      "boiler_type.options.single": "Single-function, no hot water",
+      "boiler_type.options.single_tank": "Single-function with a hot-water tank",
+      "boiler_type.options.combi": "Combi (instantaneous hot water)",
+      "boiler_type.options.combi_tank": "Combi with a built-in tank"
+    }
+  }
+}

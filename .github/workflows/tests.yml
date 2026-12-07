@@ -21,7 +21,9 @@
 # job the rulesets require gathers the parts' coverage and checks every module's floor.
 # The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
-# required jobs wait for.
+# required jobs wait for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
+# page's views (T3) and the plugin in the real VTherm Dashboard 0.3.1 (T2), fetched on GitHub's
+# servers by its SHA-256, in headless Chromium, the screenshots kept with the run.
 name: Tests
 
 on:
@@ -172,12 +174,51 @@ jobs:
             exit 1
           fi
 
+  # T2 and T3 (docs/en/development/plans/plan-dashboard-ui.md): the browser of the Playwright the
+  # lock file pins, the VTherm Dashboard's release checked against its SHA-256 (the owner's
+  # consent of 2026-12-07, decision 4); a suite that cannot run fails here (E2E_REQUIRED).
+  browser:
+    name: The Boiler page in a browser
+    needs: changes
+    if: needs.changes.outputs.only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Packages, as the lock file pins them
+        run: npm ci
+      - name: Chromium, for the pinned Playwright
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: The VTherm Dashboard's release, checked against its SHA-256
+        run: ../scripts/bootstrap_dashboard.sh
+      - name: Build
+        run: npm run build
+      - name: The page and the dashboard in the browser
+        run: E2E_REQUIRED=1 npm run e2e
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: .tmp/screenshots/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The checks the rulesets require, by their names: every part of their Home Assistant version
   # passed — a part that failed uploads no coverage — and, P-35, every module at least 95 % with
   # branches over all four parts, the config and options flows 100 %.
   tests:
     name: ${{ matrix.label }}
-    needs: [changes, parts, page]
+    needs: [changes, parts, page, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -230,10 +271,15 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
           PAGE: ${{ needs.page.result }}
+          BROWSER: ${{ needs.browser.result }}
         run: |
           missing=0
           if [ "$PAGE" != success ]; then
             echo "The Boiler page's job did not pass: $PAGE" >&2
+            missing=1
+          fi
+          if [ "$BROWSER" != success ]; then
+            echo "The Boiler page's browser tests did not pass: $BROWSER" >&2
             missing=1
           fi
           for part in core acceptance control rest; do

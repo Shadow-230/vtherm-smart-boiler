@@ -782,3 +782,18 @@ administrator i zwykły użytkownik — do `.tmp/screenshots/` i zgłasza błąd
 stronie; `scripts/bootstrap_browser.sh` umieszcza to Chromium i potrzebne mu biblioteki systemowe
 w `.tools/`.
 
+Testy w przeglądarce, w `frontend/` po zbudowaniu, sprawdzają układ w tym Chromium przy 1280
+i 390 px: nic nie wychodzi poza swoją kartę, żaden tekst nie jest ucięty bez wielokropka, żadne
+słowo nie jest rozdzielone na dwie linie, karty obok siebie mają równą wysokość, schemat mieści się
+w swojej wysokości. Najpierw sprawdzają same siebie, na stronie z celowo zrobionymi błędami.
+`../scripts/env.sh npm run e2e:page` (T3) uruchamia je na widokach strony „Kocioł”, na tych samych
+przykładowych danych. `../scripts/env.sh npm run e2e:dashboard` (T2) uruchamia je w prawdziwym
+VTherm Dashboard: jego wydany frontend (0.3.1) na tych samych danych, z zastępstwem Home Assistant
+(`frontend/e2e/harness/`); zgłasza też błąd, gdy panel nie mógł pokazać jakiejś części, i przy
+każdym błędzie na stronie. `scripts/env.sh scripts/bootstrap_dashboard.sh` umieszcza to wydanie
+w `.tools/vtherm_dashboard/0.3.1/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
+Zrzuty ekranu trafiają do `.tmp/screenshots/page/` i `.tmp/screenshots/dashboard/`. Bez Chromium
+albo bez panelu test mówi o tym i jest pomijany; z `E2E_REQUIRED=1`, jak w CI, kończy się błędem.
+Zastępstwo nie umie narysować własnych elementów Home Assistant (`ha-card`, `ha-selector`): tam
+panel i wtyczka pokazują swój prostszy wygląd i to właśnie sprawdzają te testy.
+

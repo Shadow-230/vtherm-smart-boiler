@@ -9,6 +9,7 @@ import {
   modeOf,
   ownPump,
   schematicView,
+  viewBoxOf,
 } from "./schematic";
 import type { Paths } from "./schematic";
 import type { CircuitInfo, HassEntity, Installation } from "./types";
@@ -338,8 +339,10 @@ describe("a circuit that feeds one kind of emitter", () => {
     // circuits' own names under them left out (they wrap to their share of the width since). It
     // read 1a822fa3 until the pumps followed the owner's rule (I15, decision 11), then 207a46bb
     // until a lone circuit lost its own pump (the owner, 2026-12-01); the drawing without its
-    // pumps did not change either time (below).
-    expect(fingerprint(drawn(SINGLE_LAYOUTS.filter((l) => l.circuits.length <= 3), false))).toBe("38d4581f");
+    // pumps did not change either time (below). It read 38d4581f until one or two circuits took
+    // a share of 180 each, as three do, beside the tank (U4, 2026-12-07); three to five behind a
+    // tank were checked unchanged then, drawing and labels.
+    expect(fingerprint(drawn(SINGLE_LAYOUTS.filter((l) => l.circuits.length <= 3), false))).toBe("236549f3");
   });
 
   it("is drawn and named as recorded, one to five of them", () => {
@@ -347,8 +350,9 @@ describe("a circuit that feeds one kind of emitter", () => {
     // a mixer's bypass nearer its pump, and with five its emitter moved right; and once each
     // circuit's name and how it is fed became one block wrapping to its share. Before, the whole
     // set read 33120b0b; until the pumps followed the owner's rule (I15), 1a898fbc; until a lone
-    // circuit lost its own pump (2026-12-01), 08c366b6.
-    expect(fingerprint(drawn(SINGLE_LAYOUTS))).toBe("becb0956");
+    // circuit lost its own pump (2026-12-01), 08c366b6; until one or two circuits took a share of
+    // 180 beside the tank (U4, 2026-12-07), becb0956.
+    expect(fingerprint(drawn(SINGLE_LAYOUTS))).toBe("a3b1258a");
   });
 });
 
@@ -362,7 +366,9 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
     }));
 
   it("leave every other part of the drawing as it was, one to five circuits of every kind", () => {
-    // Recorded from the drawing before the pumps followed the owner's rule, its pumps left out.
+    // Recorded from the drawing before the pumps followed the owner's rule, its pumps left out;
+    // again once one or two circuits took a share of 180 beside the tank (U4, 2026-12-07; before:
+    // fc871d18, 14cb37a5, 76576ea9).
     const withoutPumps = (layouts: Installation[]) =>
       layouts.map((layout) => {
         const all = new Set(layout.circuits.map((c) => c.id));
@@ -373,9 +379,9 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
           }),
         );
       });
-    expect(fingerprint(withoutPumps(SINGLE_LAYOUTS))).toBe("fc871d18");
-    expect(fingerprint(withoutPumps(MIXED))).toBe("14cb37a5");
-    expect(fingerprint(withoutPumps(LAYOUTS))).toBe("76576ea9");
+    expect(fingerprint(withoutPumps(SINGLE_LAYOUTS))).toBe("dd688c6e");
+    expect(fingerprint(withoutPumps(MIXED))).toBe("92179b15");
+    expect(fingerprint(withoutPumps(LAYOUTS))).toBe("e86ed6ca");
   });
 
   it("put the boiler's own pump on its supply, between the boiler and the hot-water valve", () => {
@@ -496,9 +502,9 @@ for (let n = 1; n <= 5; n++) {
   }
 }
 
-// A circuit's share of the width: its slot.
+// A circuit's share of the width: its slot — 180 for one to three, the 540 shared by four or five.
 const slotOf = (layout: Installation, cx: number) => {
-  const width = 540 / layout.circuits.length;
+  const width = Math.min(180, 540 / layout.circuits.length);
   return { from: cx - width / 2, to: cx + width / 2 };
 };
 const inSlot = (slot: { from: number; to: number }) => (b: Box) =>
@@ -1056,5 +1062,73 @@ describe("the labels", () => {
     const view = schematicView(inputs(heating, INSTALLATION, "pl"));
     const wrapping = view.labels.filter((l) => l.wrap).map((l) => l.text);
     expect(wrapping).toEqual(["pali · ogrzewanie"]);
+  });
+});
+
+describe("the drawing's box, as wide as what it holds (U4, the owner, 2026-12-07)", () => {
+  // The owner: one boiler and one radiator drawn at the edges of a box 1000 wide, the middle empty.
+  const radiators = (n: number, boiler: Installation["boiler"] = INSTALLATION.boiler): Installation => ({
+    ...INSTALLATION,
+    boiler,
+    circuits: Array.from({ length: n }, (_, k) => circuit(`c${k}`, "unmixed_shared", [["climate.a", "radiator"]])),
+  });
+  const COMBI = { type: "combi", dhw: "combi", condensing: true } as const;
+  const SINGLE = { type: "single", dhw: "none", condensing: true } as const;
+
+  it("grows with the circuits, up to the largest box: 180 wide for each of one to three", () => {
+    const widths = [0, 1, 2, 3, 4, 5].map((n) => viewBoxOf(radiators(n)).width);
+    expect(widths).toEqual([640, 640, 820, 1000, 1000, 1000]);
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect(viewBoxOf(radiators(n))).toMatchObject({ x: 0, y: 70, height: 500 });
+      expect(viewBoxOf(radiators(n, COMBI)).width).toBeLessThanOrEqual(1000);
+      expect(schematicView(inputs([], radiators(n))).box).toEqual(viewBoxOf(radiators(n)));
+    }
+  });
+
+  it("keeps the circuits next to the tank, or next to the boiler's pump without one", () => {
+    // The tank's own water ends at x 416: the one circuit's centre 114 right of it, not 294.
+    expect(drawSchematic(radiators(1), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([530]);
+    expect(drawSchematic(radiators(2), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([530, 710]);
+    // No tank: from x 320, 61 right of the boiler's pump (to x 258.75); a combi's box starts at
+    // x −60, for the words at its hot water.
+    expect(drawSchematic(radiators(1, SINGLE), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([410]);
+    expect(viewBoxOf(radiators(1, SINGLE))).toMatchObject({ x: 0, width: 520 });
+    expect(viewBoxOf(radiators(1, COMBI))).toMatchObject({ x: -60, width: 580 });
+    expect(viewBoxOf(radiators(5, COMBI))).toMatchObject({ x: -60, width: 940 });
+  });
+
+  it("holds every pipe, pump and emitter drawn, and every label's point, one to five circuits", () => {
+    const layouts = LAYOUTS.flatMap((layout) => [layout, { ...layout, boiler: COMBI }, { ...layout, boiler: SINGLE }]);
+    for (const layout of layouts) {
+      const all = new Set(layout.circuits.map((c) => c.id));
+      const box = viewBoxOf(layout);
+      const [left, right] = [box.x, box.x + box.width];
+      for (const mode of ["heat", "dhw", "idle"] as const) {
+        const { paths } = drawSchematic(layout, mode, all);
+        // The boiler's body (x 60–210) and the tank's (255–345) always lie inside.
+        const drawn = [...allBoxes(paths), ...boxes(paths.arrRed, 0), ...boxes(paths.arrBlue, 0)];
+        for (const b of drawn) {
+          expect(b.x1, `${layout.circuits.length} circuits, ${layout.boiler.type}`).toBeGreaterThanOrEqual(left);
+          expect(b.x2, `${layout.circuits.length} circuits, ${layout.boiler.type}`).toBeLessThanOrEqual(right);
+        }
+      }
+      const view = schematicView(inputs([entity("sensor.outdoor", "3.8"), entity("sensor.flow", "41")], layout));
+      for (const label of view.labels) {
+        expect(label.x).toBeGreaterThanOrEqual(left);
+        expect(label.x + (label.start || label.pipe ? (label.room ?? 0) : 0)).toBeLessThanOrEqual(right);
+        expect(label.y).toBeGreaterThanOrEqual(box.y);
+        expect(label.y).toBeLessThanOrEqual(box.y + box.height);
+      }
+      // The outdoor temperature over the last circuit, 75 in from the box's right.
+      expect(view.labels.find((l) => l.caption)?.x).toBe(right - 75);
+    }
+  });
+
+  it("names a circuit without a name of its own by its number, as \"Circuit 1\" (U2)", () => {
+    const numbered = { ...INSTALLATION, circuits: INSTALLATION.circuits.map((c, k) => ({ ...c, name: k ? c.name : "1" })) };
+    const en = schematicView(inputs([], numbered, "en"));
+    expect(en.circuits.map((c) => c.name)).toEqual(["Circuit 1", "floor"]);
+    expect(en.labels.filter((l) => l.detail != null).map((l) => l.text)).toEqual(["Circuit 1", "floor"]);
+    expect(schematicView(inputs([], numbered, "pl")).circuits[0].name).toBe("Obieg 1");
   });
 });

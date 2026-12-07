@@ -281,7 +281,26 @@ export class SmartBoilerSettings extends LitElement {
   }
 
   private label(name: string | null | undefined): string {
-    return this.items.find((item) => item.item === name)?.label ?? name ?? "";
+    const item = this.items.find((one) => one.item === name);
+    return item ? this.itemLabel(item) : (name ?? "");
+  }
+
+  /** U2 (the owner, 2026-12-07: "Circuit: 1"): a circuit named by the name its settings hold, as
+   * edited here; one without a name by its number and what it is ("Circuit 1 · Unmixed, straight
+   * from the boiler"). Any other item by the options flow's own label. */
+  private itemLabel(item: SettingsItem): string {
+    const number = /^circuit_(\d+)$/.exec(item.item)?.[1];
+    if (!number) return item.label;
+    for (const form of item.forms) {
+      const values = this.drafts[item.item]?.[form.step_id] ?? form.values;
+      const name = typeof values.name === "string" ? values.name.trim() : "";
+      if (name) return this.t("circuit_named", { name });
+      const control = form.fields.find((field) => field.name === "control");
+      if (control && values.control) {
+        return this.t("circuit_unnamed", { number, kind: this.valueText(control, values.control) });
+      }
+    }
+    return this.t("circuit_number", { number });
   }
 
   /** Where the save stopped, shown where it belongs; the draft stays. */
@@ -388,21 +407,26 @@ export class SmartBoilerSettings extends LitElement {
     return parts.length ? parts.join(" · ") : item.forms.length ? this.t("nothing_set") : this.t("asks_nothing");
   }
 
-  private text(text: string): TemplateResult {
+  /** A form's title and texts, together: closer to each other than to the fields. */
+  private text(text: string, title?: string): TemplateResult | typeof nothing {
     // The options flow's texts may hold Markdown links, "[words](address)"; the rest is text.
     const paragraphs = text.split(/\n\s*\n/).filter((part) => part.trim());
-    return html`${paragraphs.map((paragraph) => {
-      const pieces: (string | TemplateResult)[] = [];
-      let rest = paragraph;
-      for (let found = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest); found; found = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest)) {
-        pieces.push(rest.slice(0, found.index));
-        const safe = /^https?:\/\//.test(found[2]);
-        pieces.push(safe ? html`<a href=${found[2]} target="_blank" rel="noreferrer">${found[1]}</a>` : found[1]);
-        rest = rest.slice(found.index + found[0].length);
-      }
-      pieces.push(rest);
-      return html`<p class="description">${pieces}</p>`;
-    })}`;
+    if (!title && !paragraphs.length) return nothing; // no empty block, which would add a gap
+    return html`<div class="texts">
+      ${title ? html`<h4>${title}</h4>` : nothing}
+      ${paragraphs.map((paragraph) => {
+        const pieces: (string | TemplateResult)[] = [];
+        let rest = paragraph;
+        for (let found = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest); found; found = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest)) {
+          pieces.push(rest.slice(0, found.index));
+          const safe = /^https?:\/\//.test(found[2]);
+          pieces.push(safe ? html`<a href=${found[2]} target="_blank" rel="noreferrer">${found[1]}</a>` : found[1]);
+          rest = rest.slice(found.index + found[0].length);
+        }
+        pieces.push(rest);
+        return html`<p class="description">${pieces}</p>`;
+      })}
+    </div>`;
   }
 
   private field(
@@ -443,9 +467,10 @@ export class SmartBoilerSettings extends LitElement {
     const fields = fieldsFound(item, form, this.query);
     const names = new Set(form.fields.map((field) => field.name));
     const general = Object.entries(form.errors).filter(([name]) => !names.has(name));
+    // A circuit's form is titled by its circuit, which the item's head names already.
+    const titled = form.title && form.title !== item.label && !/^circuit_\d+$/.test(item.item);
     return html`<div class="form" data-step=${form.step_id}>
-      ${form.title && form.title !== item.label ? html`<h4>${form.title}</h4>` : nothing}
-      ${this.query ? nothing : this.text(form.description)}
+      ${this.text(this.query ? "" : form.description, titled ? form.title : undefined)}
       ${general.map(([name, code]) => html`<p class="error" role="alert">${form.error_texts[name] ?? code}</p>`)}
       ${fields.map((field) =>
         this.field(form, field, values, (name, value) => this.setValue(item.item, form.step_id, name, value)),
@@ -465,8 +490,7 @@ export class SmartBoilerSettings extends LitElement {
   private confirmation(pending: Pending): TemplateResult {
     const values = pending.values;
     return html`<div class="confirm" data-confirm role="alertdialog" aria-label=${pending.form.title}>
-      <h4>${pending.form.title}</h4>
-      ${this.text(pending.form.description)}
+      ${this.text(pending.form.description, pending.form.title)}
       ${pending.form.fields.map((field) =>
         this.field(pending.form, field, values, (name, value) => {
           this.pending = { ...pending, values: { ...values, [name]: value } };
@@ -494,7 +518,7 @@ export class SmartBoilerSettings extends LitElement {
     const pending = this.pending?.item === item.item ? this.pending : undefined;
     return html`<div class="item" data-item=${item.item}>
       <button class="head" aria-expanded=${open ? "true" : "false"} @click=${() => this.toggle(item.item)}>
-        <span class="title">${item.label}</span>
+        <span class="title">${this.itemLabel(item)}</span>
         ${changed.has(item.item) ? html`<span class="badge changed">${this.t("changed")}</span>` : nothing} ${badge}
         <span class="summary">${this.summary(item)}</span>
       </button>
@@ -511,7 +535,7 @@ export class SmartBoilerSettings extends LitElement {
   private toolbar(): TemplateResult {
     const advanced = this.levelShown() === ADVANCED;
     const general = this.items.some((item) => item.item === GENERAL);
-    return html`<div class="toolbar">
+    return html`<div class="toolbar card">
       <input
         type="search"
         .value=${this.query}
@@ -538,11 +562,13 @@ export class SmartBoilerSettings extends LitElement {
     </div>`;
   }
 
-  private saveBar(changed: string[]): TemplateResult {
+  private saveBar(changed: string[]): TemplateResult | typeof nothing {
     const note = this.note && !this.items.some((item) => item.item === this.note?.item) ? this.note : undefined;
     const pending = this.pending && this.pending.item === null ? this.pending : undefined;
     const names = changed.map((name) => this.label(name)).join(", ");
-    return html`<div class="save-bar">
+    // A card only with something in it: no empty frame where the fields are only shown.
+    if (!pending && !note && !changed.length && this.controls !== "loaded") return nothing;
+    return html`<div class="save-bar card">
       ${pending ? this.confirmation(pending) : nothing} ${note ? this.noteView(note) : nothing}
       ${changed.length
         ? html`<p class="changes">${this.t("changed_sections", { count: String(changed.length), names })}</p>`
@@ -565,29 +591,32 @@ export class SmartBoilerSettings extends LitElement {
   }
 
   render() {
+    // Every block a card, a notice too: nothing against the edge (the owner, 2026-12-07).
     switch (this.load.kind) {
       case "loading":
-        return html`<p class="note">${this.t("loading")}</p>`;
+        return html`<p class="card banner note">${this.t("loading")}</p>`;
       case "not_configured":
-        return html`<p class="note">${this.t("not_configured")}</p>`;
+        return html`<p class="card banner note">${this.t("not_configured")}</p>`;
       case "error":
-        return html`<p class="note error" role="alert">${this.t("error", { message: this.load.message })}</p>`;
+        return html`<p class="card banner note error" role="alert">${this.t("error", { message: this.load.message })}</p>`;
     }
     const changed = this.changed();
     const changedSet = new Set(changed);
     const query = this.query.trim();
-    const groups = groupsOf(this.items)
+    // Searched by the names shown.
+    const labelled = this.items.map((item) => ({ ...item, label: this.itemLabel(item) }));
+    const groups = groupsOf(labelled)
       .map((group) => ({ ...group, shown: query ? group.items.filter((item) => itemFound(item, query)) : group.items }))
       .filter((group) => !query || group.shown.length > 0);
     return html`
       ${this.toolbar()}
-      ${this.controls === "missing" ? html`<p class="note warning">${this.t("no_controls")}</p>` : nothing}
+      ${this.controls === "missing" ? html`<p class="card banner note warning">${this.t("no_controls")}</p>` : nothing}
       ${this.view?.hidden_advanced && this.levelShown() !== ADVANCED
-        ? html`<p class="note">${this.t("hidden_advanced")}</p>`
+        ? html`<p class="card banner note">${this.t("hidden_advanced")}</p>`
         : nothing}
-      ${query && groups.length === 0 ? html`<p class="note">${this.t("no_match", { query })}</p>` : nothing}
+      ${query && groups.length === 0 ? html`<p class="card banner note">${this.t("no_match", { query })}</p>` : nothing}
       ${groups.map(
-        (group) => html`<section class="group" data-group=${group.id} data-state=${group.state}>
+        (group) => html`<section class="group card" data-group=${group.id} data-state=${group.state}>
           <h3>
             <span>${this.t(`groups.${group.id}`)}</span>
             <span class="badge ${group.state}">${this.t(`state.${group.state}`)}</span>
@@ -600,16 +629,34 @@ export class SmartBoilerSettings extends LitElement {
   }
 
   static styles = css`
+    /* The dashboard gives a plugin's section and page the bare content area, while its own
+       sections and pages sit 16 px from its menu and the screen's edges: the same gutter here,
+       and 16 px between the cards, as on the Boiler page (overview.ts) — nothing against an edge
+       (the owner, 2026-12-07: "the settings still lack margins in places"). */
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 16px;
+      box-sizing: border-box;
       color: var(--primary-text-color);
+    }
+    /* U4 (the owner, 2026-12-07: "no frame"): the toolbar, each group, the save bar and each
+       notice are cards, as the Boiler page's, padded 16 px on all four sides. */
+    .card {
+      background: var(--card-background-color, #fff);
+      border-radius: var(--ha-card-border-radius, 12px);
+      box-shadow: var(--ha-card-box-shadow, none);
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      padding: 16px;
+      box-sizing: border-box;
+      min-width: 0;
     }
     .toolbar {
       display: flex;
       flex-wrap: wrap;
       gap: 12px 24px;
       align-items: center;
-      margin-bottom: 16px;
     }
     input[type="search"] {
       flex: 1 1 220px;
@@ -639,9 +686,6 @@ export class SmartBoilerSettings extends LitElement {
     .switch .helper {
       display: block;
     }
-    .group {
-      margin: 0 0 20px;
-    }
     .group h3 {
       display: flex;
       gap: 8px;
@@ -650,8 +694,11 @@ export class SmartBoilerSettings extends LitElement {
       margin: 0 0 8px;
       font-size: 1.05em;
     }
+    /* The sections of a group, one under the other with a line between, as the Boiler page's
+       lists: a section's head 12 px from its line, its fields ending 16 px above the next. */
     .item {
       border-top: 1px solid var(--divider-color);
+      min-width: 0;
     }
     .head {
       display: flex;
@@ -659,7 +706,7 @@ export class SmartBoilerSettings extends LitElement {
       gap: 4px 8px;
       align-items: baseline;
       width: 100%;
-      padding: 10px 0;
+      padding: 12px 0;
       text-align: start;
       font: inherit;
       color: inherit;
@@ -670,25 +717,49 @@ export class SmartBoilerSettings extends LitElement {
     .head .title {
       font-weight: 500;
     }
+    /* Wrapped as the Boiler page's lists are: whole words, a word longer than the line alone
+       broken. */
     .head .summary {
       flex-basis: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      min-width: 0;
+      overflow-wrap: break-word;
+    }
+    .item > .note {
+      margin: 0 0 12px;
     }
     .body {
-      padding: 0 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding-bottom: 16px;
+    }
+    /* The group's last section ends at the card's own 16 px, as its other sides. */
+    .item:last-child > :last-child {
+      padding-bottom: 0;
+      margin-bottom: 0;
+    }
+    /* A form: its title, its texts together, then its fields — 16 px between one and the next,
+       each field's label, value and description together, 2 px apart, as a row of the Boiler
+       page's lists (status-view.ts). */
+    .form,
+    .confirm {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
     }
     .form h4,
     .confirm h4 {
-      margin: 8px 0;
+      margin: 0;
+    }
+    .texts {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .description {
-      margin: 0 0 8px;
+      margin: 0;
       white-space: pre-line;
-    }
-    .field {
-      margin: 0 0 12px;
     }
     .readonly {
       display: flex;
@@ -715,7 +786,7 @@ export class SmartBoilerSettings extends LitElement {
       color: var(--primary-color);
     }
     .note {
-      margin: 8px 0;
+      margin: 0;
       color: var(--secondary-text-color);
       display: flex;
       flex-wrap: wrap;
@@ -724,7 +795,7 @@ export class SmartBoilerSettings extends LitElement {
     }
     .note.error,
     .error {
-      color: var(--error-color);
+      color: var(--error-color, #db4437);
     }
     .note.success {
       color: var(--success-color, var(--primary-text-color));
@@ -732,24 +803,37 @@ export class SmartBoilerSettings extends LitElement {
     .note.warning {
       color: var(--warning-color, var(--primary-text-color));
     }
+    /* A notice card that warns, or tells an error: its text in the page's colour — Home
+       Assistant's warning orange is hard to read as a whole card's text on white —, the colour
+       a bar at its start, as Home Assistant's alerts mark theirs. */
+    .banner.warning {
+      color: var(--primary-text-color);
+      border-inline-start: 4px solid var(--warning-color, #ffa600);
+    }
+    .banner.error {
+      color: var(--primary-text-color);
+      border-inline-start: 4px solid var(--error-color, #db4437);
+    }
     .error {
       margin: 4px 0 0;
     }
+    .form > .error {
+      margin: 0;
+    }
     .confirm {
-      margin: 12px 0;
-      padding: 12px;
+      padding: 16px;
       border: 1px solid var(--warning-color, var(--divider-color));
       border-radius: 8px;
     }
     .save-bar {
       position: sticky;
       bottom: 0;
-      padding: 12px 0 4px;
-      background: var(--card-background-color, var(--primary-background-color));
-      border-top: 1px solid var(--divider-color);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
     .changes {
-      margin: 0 0 8px;
+      margin: 0;
     }
     .actions {
       display: flex;

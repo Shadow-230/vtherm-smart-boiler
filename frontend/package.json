@@ -12,7 +12,10 @@
     "build": "tsc --noEmit && node scripts/build.mjs",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "e2e": "node e2e/run.mjs",
+    "e2e:dashboard": "node e2e/run.mjs dashboard",
+    "e2e:page": "node e2e/run.mjs page"
   },
   "dependencies": {
     "@vtherm/dashboard-sdk": "0.3.1",

@@ -10,8 +10,6 @@ export { dayLabel };
 
 export const HOUR_MS = 3600000;
 export const DAY_MS = 24 * HOUR_MS;
-/** The windows the tab offers, in days. */
-export const WINDOWS = [1, 3, 7, 14] as const;
 
 export type Kind =
   | "started"
@@ -231,6 +229,15 @@ export function timeTicks(
   return out;
 }
 
+/** Where a time axis's label sits, at `share` % of the axis (0–100): at its tick, moved back by
+ * the same share of its own width — centred in the middle, its start at the left end, its end at
+ * the right end —, so no label leaves the axis, whatever the hour and the width. A label simply
+ * centred left the card when a tick fell near an end (CI on `qas`, 2026-12-07, a run just after
+ * 18:00). */
+export function tickStyle(share: number): string {
+  const at = Math.min(100, Math.max(0, share)).toFixed(3);
+  return `left: ${at}%; transform: translateX(-${at}%)`;
+}
 
 /** The range of the water's values, rounded out to 5 K, at least 10 K wide. */
 export function waterRange(steps: [number, number | null][]): [number, number] {

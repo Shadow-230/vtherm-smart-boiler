@@ -2,17 +2,24 @@
 // — the last 24 h, today, yesterday, 7 days — or days of one's own, turned into a window of time.
 // Days are Home Assistant's local days, as the plugin counts them (time.ts `homeZone`), a change
 // of the clocks included; no range reaches further back than the plugin's history, nor past now.
-// The page holds one range while it is open; the Overview and the Burner tab both follow it. Pure;
-// times in milliseconds, as `Date.now()` gives them.
+// The page holds one range while it is open; the Overview and the Burner tab both follow it. The
+// Journal picks its own with the same picker, and 14 days besides, as only the journal keeps that
+// much (plan-dashboard-ui.md, the owner's decision 1). Pure; times in milliseconds, as
+// `Date.now()` gives them.
 import { dateKey, nextMidnight, startOfDay } from "./time";
 
 /** How far back the plugin keeps its history, in days (`HISTORY_DAYS`): no range reaches further. */
 export const RANGE_DAYS = 8;
+/** How far back the plugin keeps its journal, in days (`JOURNAL_DAYS`): the Journal's ranges. */
+export const JOURNAL_DAYS = 14;
 export const DAY_MS = 24 * 3600000;
 
-/** The buttons, in their order; "last_24h" is the default. */
-export const PRESETS = ["last_24h", "today", "yesterday", "days_7"] as const;
-export type Preset = (typeof PRESETS)[number];
+/** Every preset a picker offers; "last_24h" is the default. */
+export type Preset = "last_24h" | "today" | "yesterday" | "days_7" | "days_14";
+/** The Overview's and the Burner tab's buttons, in their order. */
+export const PRESETS = ["last_24h", "today", "yesterday", "days_7"] as const satisfies readonly Preset[];
+/** The Journal's: the same, then 14 days. */
+export const JOURNAL_PRESETS = [...PRESETS, "days_14"] as const satisfies readonly Preset[];
 
 /** A preset, or the days from `from` to `to`, both included — dates "YYYY-MM-DD" in Home
  * Assistant's zone (`dateKey`). */
@@ -38,13 +45,14 @@ export interface LocalDay {
   end: number;
 }
 
-/** The days a range of one's own can hold, oldest first: today and the `RANGE_DAYS - 1` before.
- * Today ends at its midnight, though only its part up to now can be shown. */
-export function pickableDays(now: number, zone?: string): LocalDay[] {
+/** The days a range of one's own can hold, oldest first: today and the `keep - 1` before — the
+ * history's `RANGE_DAYS` unless told otherwise. Today ends at its midnight, though only its part
+ * up to now can be shown. */
+export function pickableDays(now: number, zone?: string, keep: number = RANGE_DAYS): LocalDay[] {
   const days: LocalDay[] = [];
   let start = startOfDay(now, zone);
   let end = nextMidnight(now, zone);
-  for (let k = 0; k < RANGE_DAYS; k += 1) {
+  for (let k = 0; k < keep; k += 1) {
     days.unshift({ date: dateKey(start, zone), start, end });
     end = start;
     start = startOfDay(start - 1, zone);
@@ -58,21 +66,24 @@ function pickable(date: string, days: LocalDay[]): LocalDay {
 }
 
 /** A range of one's own from two dates picked in either order, kept within the pickable days. */
-export function ownRange(a: string, b: string, now: number, zone?: string): Range {
-  const days = pickableDays(now, zone);
+export function ownRange(a: string, b: string, now: number, zone?: string, keep: number = RANGE_DAYS): Range {
+  const days = pickableDays(now, zone, keep);
   const [first, last] = [pickable(a, days).date, pickable(b, days).date].sort();
   return { kind: "days", from: first, to: last };
 }
 
-/** The window a range covers at `now`, in `zone` (Home Assistant's): never before the history's
- * first moment, never past now. Today at its very first moment is an empty window. */
-export function windowOf(range: Range, now: number, zone?: string): TimeWindow {
-  const days = pickableDays(now, zone);
+/** The window a range covers at `now`, in `zone` (Home Assistant's): never before the first
+ * moment of what is kept — the history's `RANGE_DAYS` unless told otherwise —, never past now.
+ * Today at its very first moment is an empty window. */
+export function windowOf(range: Range, now: number, zone?: string, keep: number = RANGE_DAYS): TimeWindow {
+  const days = pickableDays(now, zone, keep);
   const today = days[days.length - 1];
+  /** The day `count - 1` days before today, or the first one kept. */
+  const back = (count: number) => days[Math.max(0, days.length - count)];
   if (range.kind === "days") {
     const [from, to] = [pickable(range.from, days), pickable(range.to, days)].sort((x, y) => x.start - y.start);
     const live = to === today;
-    return { start: Math.max(from.start, now - RANGE_DAYS * DAY_MS), end: live ? now : to.end, live };
+    return { start: Math.max(from.start, now - keep * DAY_MS), end: live ? now : to.end, live };
   }
   switch (range.preset) {
     case "today":
@@ -82,7 +93,9 @@ export function windowOf(range: Range, now: number, zone?: string): TimeWindow {
       return { start: yesterday.start, end: yesterday.end, live: false };
     }
     case "days_7":
-      return { start: days[days.length - 7].start, end: now, live: true };
+      return { start: back(7).start, end: now, live: true };
+    case "days_14":
+      return { start: back(14).start, end: now, live: true };
     default:
       return { start: now - DAY_MS, end: now, live: true };
   }

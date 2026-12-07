@@ -35,7 +35,8 @@ describe("the plugin's definition for the dashboard", () => {
 
   it("shows its tab for every user the dashboard shows it to", () => {
     const { host } = registered();
-    expect(host.visible(host.resolved("top_tab"), { hass: host.hass })).toHaveLength(1);
+    const ours = host.resolved("top_tab").filter((entry) => entry.pluginId === PLUGIN_ID);
+    expect(host.visible(ours, { hass: host.hass })).toHaveLength(1);
     expect(host.visible(host.menu(TAB_ID), { hass: host.hass })).toHaveLength(host.menu(TAB_ID).length);
   });
 

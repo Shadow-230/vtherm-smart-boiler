@@ -59,6 +59,20 @@ polecenia. Każde ma testy dla danych błędnych (typ, zakres, jednostka, NaN), 
 Gdy w grę wchodzi sterowanie, test sprawdza wynik przy kotle: nic złego nie jest zapisane, przychodzi
 blokada albo oddanie kotła, gdy trzeba, komunikat jest jasny, nic się nie wysypuje.
 
+Strona Kocioł i części wtyczki w VTherm Dashboard mają własne testy, w `frontend/`
+(`docs/en/development/plans/plan-dashboard-ui.md`, „The automated tests”):
+
+- testy jednostkowe (`npm test`, vitest), wśród nich każda część, którą pokazuje panel, osadzona
+  tak, jak osadza ją panel 0.3.1, ze wszystkim, co przekazuje (T1);
+- testy w przeglądarce (`npm run e2e`, Playwright, Chromium bez okna): widoki strony Kocioł (T3)
+  i wtyczka w prawdziwym VTherm Dashboard 0.3.1 — jego wydanym frontendzie, pobranym przez
+  `scripts/bootstrap_dashboard.sh` i sprawdzonym jego SHA-256 — z zastępczym Home Assistantem,
+  którego dane pochodzą z własnych poleceń wtyczki (T2). Każdy widok przy 1280 i 390 px: nic, czego
+  panel nie umie pokazać, żadnego błędu, sprawdzenie układu (karty w wierszu równej wysokości, nic
+  szerszego niż jego karta, żaden tekst ucięty, marginesy, rozmiar schematu), zrzut ekranu;
+- na testowym HA te same widoki w prawdziwym panelu, pokazane właścicielowi (T4), dla każdej
+  wersji, która dotyka panelu.
+
 ## Wydania
 
 0.1 jest publikowane razem z 0.2 — to pierwsze wydanie, beta: 0.2.3-beta.1, wydanie wstępne
@@ -300,3 +314,7 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
 - Dane kotła dla asystentów AI — `docs/en/development/plans/plan-mcp.md`: siedem narzędzi tylko do
   odczytu w zestawie „Assist” Home Assistanta, tak jak robi to VT, dostępnych, gdy któraś encja
   wtyczki jest udostępniona asystentom głosowym (decyzje właściciela z 2026-12-07)
+- Wygląd w VTherm Dashboard i na stronie „Kocioł” — `docs/en/development/plans/plan-dashboard-ui.md`:
+  dwa kafelki, które nie pokazywały się w prawdziwym panelu (F33), układ widoków, jeden wybierak
+  zakresu czasu i testy automatyczne, które renderują wtyczkę w prawdziwym panelu 0.3.1 (decyzje
+  właściciela z 2026-12-07)

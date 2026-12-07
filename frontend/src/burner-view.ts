@@ -12,6 +12,7 @@ import {
   histogram,
   minutesOf,
   recentBurns,
+  tileBasis,
   veryShortShare,
   type BurnInfo,
   type BurnsAnswer,
@@ -243,6 +244,18 @@ export class SmartBoilerBurner extends LitElement {
     });
   }
 
+  /** What the tiles count (decision 2): the heating starts and the complete heating burns, and
+   * the burns the timeline shows beside them — over several days, where no burn is drawn, the
+   * counts alone. Nothing before an analysis. */
+  private counted(answer: BurnsAnswer | null, shown: number | null) {
+    if (answer?.at == null) return nothing;
+    const basis = tileBasis(answer, shown ?? 0);
+    const values = { starts: String(basis.starts), complete: String(basis.complete), shown: String(basis.shown) };
+    return html`<p class="muted small counted">
+      ${this.t(shown == null ? "burner.counted_days" : "burner.counted", values)}
+    </p>`;
+  }
+
   private burnText(burn: BurnInfo, lang: string): string {
     return this.t("burner.burn", {
       from: clock(burn.start * 1000, lang, profileZone(this.hass)),
@@ -303,7 +316,7 @@ export class SmartBoilerBurner extends LitElement {
     const ticks = axisTicks(from * 1000, to * 1000, this.offsetWidth < 560, lang, profileZone(this.hass));
     const tiles = this.tiles(answer);
     return html`
-      ${tiles.length ? html`<section class="tiles">${tiles}</section>` : nothing}
+      ${tiles.length ? html`<section class="tiles">${tiles}</section>${this.counted(answer, burns.length)}` : nothing}
       <section class="card">
         <div class="head">
           <div>
@@ -385,8 +398,9 @@ export class SmartBoilerBurner extends LitElement {
    * as bars; a day picked opens its burns. */
   private daysPart(heading: string, current: boolean) {
     const figures = current && !this.error ? this.days : null;
-    const tiles = this.tiles(current && !this.error ? this.answer : null);
-    return html`${tiles.length ? html`<section class="tiles">${tiles}</section>` : nothing}<section class="card">
+    const answer = current && !this.error ? this.answer : null;
+    const tiles = this.tiles(answer);
+    return html`${tiles.length ? html`<section class="tiles">${tiles}</section>${this.counted(answer, null)}` : nothing}<section class="card">
       <div class="head">
         <div>
           <h3>${this.t("burner.by_day")}</h3>
@@ -474,6 +488,9 @@ export class SmartBoilerBurner extends LitElement {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 12px;
+    }
+    .counted {
+      margin: -8px 0 0; /* under the tiles it speaks of */
     }
     .tile {
       display: flex;

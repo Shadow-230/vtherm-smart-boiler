@@ -51,6 +51,14 @@ const VIEWS = [
   { name: "desktop-pl-status", width: 1280, height: 720, query: "#status", scale: 1, reset: true },
   { name: "phone-en-status-dark", width: 390, height: 844, query: "?lang=en&dark=1#status", scale: 1 },
   { name: "desktop-en-status-user", width: 1280, height: 720, query: "?lang=en&user=1#status", scale: 1 },
+  // U4: Status and alarms in columns — two on a 1000-px screen, the breaks as lines there; three
+  // on a wide one.
+  { name: "tablet-pl-status", width: 1000, height: 900, query: "#status", scale: 1 },
+  { name: "wide-en-status-dark", width: 1920, height: 1000, query: "?lang=en&dark=1#status", scale: 1 },
+  // U4: the settings as the VTherm Dashboard shows them — framed, descriptions wrapped, a circuit
+  // without a name named by its number and kind — on a desktop and on a phone in the dark.
+  { name: "desktop-en-settings", width: 1280, height: 900, query: "?lang=en&settings=1", scale: 1, settingsView: true },
+  { name: "phone-pl-settings-dark", width: 390, height: 844, query: "?dark=1&settings=1", scale: 1, settingsView: true },
   { name: "desktop-pl-between-burns", width: 1280, height: 600, query: "?flame=0", scale: 1 },
   { name: "phone-pl-dark", width: 390, height: 844, query: "?dark=1", scale: 1 },
   { name: "desktop-en-user", width: 1280, height: 600, query: "?lang=en&user=1", scale: 1 },
@@ -133,8 +141,8 @@ const VIEWS = [
   { name: "phone-en-journal-why-starts-dark", width: 390, height: 844, query: "?lang=en&dark=1#journal", scale: 2, why: "Frequent starts" },
 ];
 
-// The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
-// starts at y 70 and is 1000 wide).
+// The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box,
+// read from the drawing, starts at y 70 and is as wide as what it holds, `viewBoxOf`).
 const BOILER = { x1: 60, y1: 110, x2: 210, y2: 360 };
 const TANK = { x1: 255, y1: 195, x2: 345, y2: 415 };
 
@@ -177,8 +185,9 @@ function schematicProblems({ BOILER, TANK }) {
     const drawing = root.querySelector(".drawing");
     if (!drawing) continue;
     const d = drawing.getBoundingClientRect();
-    const s = d.width / 1000;
-    const box = (b) => ({ left: d.left + b.x1 * s, right: d.left + b.x2 * s, top: d.top + (b.y1 - 70) * s, bottom: d.top + (b.y2 - 70) * s });
+    const [vx, vy, vw] = drawing.querySelector("svg").getAttribute("viewBox").split(" ").map(Number);
+    const s = d.width / vw;
+    const box = (b) => ({ left: d.left + (b.x1 - vx) * s, right: d.left + (b.x2 - vx) * s, top: d.top + (b.y1 - vy) * s, bottom: d.top + (b.y2 - vy) * s });
     const boiler = box(BOILER);
     const obstacles = [boiler];
     if ([...root.querySelectorAll("path.coil")].some((path) => path.getAttribute("d"))) obstacles.push(box(TANK));
@@ -190,6 +199,10 @@ function schematicProblems({ BOILER, TANK }) {
         return box({ x1: cx - radius, x2: cx + radius, y1: cy - radius, y2: cy + radius });
       },
     );
+    // U4: drawn at most 0.75 px a unit (0.55 compact), never wider than its box at that scale.
+    const scale = schematic.hasAttribute("compact") ? 0.55 : 0.75;
+    if (d.height > 500 * scale + 1) problems.push(`the drawing is ${Math.round(d.height)} px high`);
+    if (d.width > vw * scale + 1) problems.push(`the drawing is ${Math.round(d.width)} px wide for a box ${vw} wide`);
     const host = schematic.getBoundingClientRect();
     const extent = (span) => {
       const words = span.classList.contains("text") || span.classList.contains("inside");
@@ -221,6 +234,67 @@ function schematicProblems({ BOILER, TANK }) {
       }
     });
   }
+  return problems;
+}
+
+// U4: Status and alarms — the breaks table within its card, nothing hidden behind a scroll, and no
+// card more than 16 px below the one above it in its column (no gap beside a taller one).
+function statusProblems() {
+  const find = (root, tag) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.localName === tag) return element;
+      const inner = element.shadowRoot && find(element.shadowRoot, tag);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const status = find(document, "vtherm-smart-boiler-status");
+  if (!status) return ["no status view"];
+  const root = status.shadowRoot;
+  const problems = [];
+  for (const scroll of root.querySelectorAll(".breaks .scroll")) {
+    if (scroll.scrollWidth > scroll.clientWidth + 1) problems.push(`the breaks table is ${scroll.scrollWidth} px in ${scroll.clientWidth}`);
+    const card = scroll.closest(".card").getBoundingClientRect();
+    for (const cell of scroll.querySelectorAll("th, td")) {
+      const r = cell.getBoundingClientRect();
+      if (r.width && (r.left < card.left - 0.5 || r.right > card.right + 0.5)) problems.push(`"${cell.textContent.trim()}" leaves its card`);
+    }
+  }
+  const cards = [...root.querySelectorAll(".grid > .card")].map((card) => card.getBoundingClientRect());
+  for (const card of cards) {
+    const above = cards.filter((other) => other !== card && Math.abs(other.left - card.left) < 1 && other.bottom <= card.top);
+    const gap = above.length ? card.top - Math.max(...above.map((other) => other.bottom)) : 0;
+    if (gap > 17) problems.push(`a card ${Math.round(gap)} px below the one above it`);
+  }
+  return problems;
+}
+
+// U4: the settings — each group a card, no text cut (wider than its box) and none leaving its card.
+function settingsProblems() {
+  const find = (root, tag) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.localName === tag) return element;
+      const inner = element.shadowRoot && find(element.shadowRoot, tag);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const settings = find(document, "vtherm-smart-boiler-dashboard-settings");
+  if (!settings) return ["no settings"];
+  const root = settings.shadowRoot;
+  const problems = [];
+  const groups = [...root.querySelectorAll("section.group")];
+  if (!groups.length) problems.push("no group");
+  for (const group of groups) {
+    const card = group.getBoundingClientRect();
+    if (getComputedStyle(group).borderTopWidth === "0px") problems.push("a group without its frame");
+    for (const text of group.querySelectorAll(".title, .summary, .description, .value")) {
+      if (text.scrollWidth > text.clientWidth + 1) problems.push(`"${text.textContent.trim()}" is cut`);
+      const r = text.getBoundingClientRect();
+      if (r.width && (r.left < card.left - 0.5 || r.right > card.right + 0.5)) problems.push(`"${text.textContent.trim()}" leaves its card`);
+    }
+  }
+  if (document.documentElement.scrollWidth > window.innerWidth) problems.push("the page is wider than the screen");
   return problems;
 }
 
@@ -369,7 +443,9 @@ const env = existsSync(libs)
   : process.env;
 const browser = await chromium.launch({ env });
 let failed = false;
-for (const view of VIEWS) {
+// SHOTS=name,name… takes only those views (each name a view's, or the start of one's).
+const only = (process.env.SHOTS ?? "").split(",").filter(Boolean);
+for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.name.startsWith(name)))) {
   const page = await browser.newPage({
     viewport: { width: view.width, height: view.height },
     deviceScaleFactor: view.scale,
@@ -398,7 +474,9 @@ for (const view of VIEWS) {
   }
   await page
     .locator(
-      view.query.includes("#burner")
+      view.settingsView
+        ? "vtherm-smart-boiler-dashboard-settings section.group[data-group=heating]"
+        : view.query.includes("#burner")
         ? "vtherm-smart-boiler-burner .tiles"
         : view.query.includes("#use")
           ? "vtherm-smart-boiler-use .tiles"
@@ -469,6 +547,17 @@ for (const view of VIEWS) {
     await page.locator("vtherm-smart-boiler-schematic-card").screenshot({ path: join(out, `${view.name}-schematic.png`) });
   }
   for (const problem of await page.evaluate(schematicProblems, { BOILER, TANK })) errors.push(`schematic: ${problem}`);
+  if (view.settingsView) {
+    for (const problem of await page.evaluate(settingsProblems)) errors.push(`settings: ${problem}`);
+    const circuits = await page.evaluate(() => {
+      const settings = document.querySelector("vtherm-smart-boiler-dashboard-settings");
+      return [...settings.shadowRoot.querySelectorAll('[data-item^="circuit_"] .title')].map((title) => title.textContent.trim());
+    });
+    console.log(`${view.name}: circuits named`, JSON.stringify(circuits));
+  }
+  if (view.query.includes("#status") && !view.drop) {
+    for (const problem of await page.evaluate(statusProblems)) errors.push(`status: ${problem}`);
+  }
   if (view.drop) {
     const shown = await page.evaluate(alertsShown);
     if (shown.alerts.length || shown.objectText) errors.push(`in red after reconnecting: ${JSON.stringify(shown)}`);
@@ -487,7 +576,8 @@ for (const view of VIEWS) {
     console.log(`${view.name}: in the card picker`, JSON.stringify(listed));
   }
   if (view.week) {
-    await page.locator("vtherm-smart-boiler-journal button.window").nth(2).click();
+    // The shared picker (plan-dashboard-ui.md, U3): 0 the last 24 h … 3 the 7 days, 4 the 14 days.
+    await page.locator("vtherm-smart-boiler-journal vtherm-smart-boiler-range button.preset").nth(3).click();
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });
     await page.locator("vtherm-smart-boiler-journal section.card").first().screenshot({ path: join(out, `${view.name}-lanes.png`) });

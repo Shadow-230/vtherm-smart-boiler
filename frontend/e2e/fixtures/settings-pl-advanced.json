@@ -1,0 +1,2114 @@
+{
+  "command": {
+    "type": "vtherm_smart_boiler/settings",
+    "language": "pl",
+    "level": "advanced"
+  },
+  "asked_at": 1768205200.0,
+  "answer": {
+    "entry_id": "sample",
+    "title": "Boiler",
+    "running": true,
+    "level": "advanced",
+    "stored_level": "advanced",
+    "hidden_advanced": false,
+    "sections": [
+      "connection",
+      "interface",
+      "heating",
+      "hot_water",
+      "faults",
+      "gas_power",
+      "wired_thermostat",
+      "circuit",
+      "control",
+      "mode",
+      "control_curve",
+      "control_behaviour",
+      "control_alarms"
+    ],
+    "items": [
+      {
+        "item": "level",
+        "label": "Ogólne",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "level",
+            "title": "Ogólne",
+            "description": "Now: watching the boiler since 2026-01-12.\n\nPoziom zmienia tylko to, co widzisz, nigdy działanie wtyczki. Przywrócenie ustawień domyślnych przeładowuje integrację przy „Zapisz i zakończ”.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "simple",
+                      "advanced"
+                    ],
+                    "translation_key": "level",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "level",
+                "required": true,
+                "default": "advanced",
+                "label": "Poziom szczegółowości",
+                "helper": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "restore_defaults",
+                "required": true,
+                "default": false,
+                "label": "Przywróć domyślne ustawienia zaawansowane",
+                "helper": "Przy przejściu na prosty: zaznacz, aby przywrócić domyślne strojenie zaawansowane; fakty o instalacji zostają. Bez zaznaczenia strojenie działa dalej, ukryte."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "sidebar_page",
+                "required": true,
+                "default": true,
+                "label": "Strona Kocioł w menu bocznym",
+                "helper": "Pokazuje stronę Kocioł w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
+              }
+            ],
+            "values": {
+              "level": "advanced",
+              "restore_defaults": false,
+              "sidebar_page": true
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "4013f9b6d0c93c28"
+          }
+        ]
+      },
+      {
+        "item": "connection",
+        "label": "Połączenie i typ kotła",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "connection",
+            "title": "Jak kocioł jest podłączony?",
+            "description": "Now: all 7 boiler signals are current.\n\nJak Home Assistant łączy się z kotłem i jaki to kocioł. Te odpowiedzi niczego nie włączają.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "opentherm_gw",
+                      "otgw_mqtt",
+                      "esphome",
+                      "ems_esp",
+                      "relay",
+                      "other_entity",
+                      "read_only"
+                    ],
+                    "translation_key": "connection",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "connection",
+                "required": true,
+                "default": "opentherm_gw",
+                "label": "Połączenie",
+                "helper": "Jak Home Assistant rozmawia z kotłem. Od tego zależy, co sterowanie może zapisać i co się dzieje, gdy Home Assistant stanie. Zła odpowiedź proponuje drogę, której kocioł nie przyjmie."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "gas",
+                      "lpg",
+                      "oil",
+                      "electric",
+                      "other"
+                    ],
+                    "translation_key": "heat_source",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "heat_source",
+                "required": true,
+                "default": "gas",
+                "label": "Źródło ciepła",
+                "helper": "Od niego zależy, które pola i alarmy mają sens, i najkrótszy cykl VT, który doradza wtyczka. Zła odpowiedź daje niewłaściwe alarmy i progi."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "single",
+                      "single_tank",
+                      "combi",
+                      "combi_tank"
+                    ],
+                    "translation_key": "boiler_type",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "type",
+                "required": true,
+                "default": "combi",
+                "label": "Rodzaj kotła",
+                "helper": "Tylko ogrzewanie albo dwufunkcyjny, z zasobnikiem lub bez. Zły rodzaj liczy ciepłą wodę jako ogrzewanie albo odwrotnie."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "condensing",
+                      "low_temperature",
+                      "standard"
+                    ],
+                    "translation_key": "technology",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "technology",
+                "required": true,
+                "default": "condensing",
+                "label": "Technologia kotła",
+                "helper": "Z tabliczki znamionowej albo instrukcji; domyślnie kondensacyjny. Ustala progi spalin i domyślną najniższą temperaturę wody. Źle podana: kocioł, który nie kondensuje, może pracować na za zimnej wodzie."
+              }
+            ],
+            "values": {
+              "connection": "opentherm_gw",
+              "heat_source": "gas",
+              "type": "combi",
+              "technology": "condensing"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "addf739c2c8070d5"
+          }
+        ]
+      },
+      {
+        "item": "interface",
+        "label": "Interfejs kotła",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "interface",
+            "title": "Interfejs kotła",
+            "description": "Now: all 7 boiler signals are current.\n\nUrządzenie między Home Assistant a kotłem. Pytamy tylko o to, czego używa Twoje połączenie.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "gateway_standalone",
+                      "gateway_with_thermostat"
+                    ],
+                    "translation_key": "topology",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "topology",
+                "required": true,
+                "default": "gateway_with_thermostat",
+                "label": "Podłączenie bramki",
+                "helper": "Jak bramka jest podłączona między termostatem a kotłem. Po oddaniu przejmuje termostat; bez niego grzanie staje. Wtedy obowiązuje maksimum kotła, nie wtyczki."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "opentherm",
+                      "on_off",
+                      "unknown"
+                    ],
+                    "translation_key": "thermostat_kind",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "thermostat_kind",
+                "description": {
+                  "suggested_value": "opentherm"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Co jest podłączone do zacisków termostatu bramki",
+                "helper": "Co jest na zaciskach termostatu bramki. Przy styku wł./wył. albo „Nie wiem” sterowanie nie jest proponowane: po awarii „wyłącz grzanie” wtyczki mogłoby zablokować ten termostat."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor",
+                          "number"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "thermostat_setpoint_entity",
+                "required": false,
+                "optional": true,
+                "label": "Nastawa wody zadana przez termostat",
+                "helper": "Temperatura wody, o którą prosi termostat OpenTherm (jego „Control setpoint 1”). Odróżnia termostat od innego sterownika; przez MQTT bez niej żadne oddanie nie jest potwierdzone."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "restart_entity",
+                "required": false,
+                "optional": true,
+                "label": "Wskaźnik restartu",
+                "helper": "Czujnik pokazujący restarty urządzenia, np. licznik restartów firmware OTGW. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
+              }
+            ],
+            "values": {
+              "topology": "gateway_with_thermostat",
+              "thermostat_kind": "opentherm"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "3aba3be722540694"
+          }
+        ]
+      },
+      {
+        "item": "heating",
+        "label": "Ogrzewanie",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "heating",
+            "title": "Ogrzewanie",
+            "description": "Now: flow 35 °C, return —, flame off, modulation —.\n\nSygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flame",
+                "description": {
+                  "suggested_value": "binary_sensor.fake_boiler_flame"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Płomień",
+                "helper": "Włączony, gdy palnik pali. Z niego pochodzi każdy start i czas palenia: zła encja da złe liczby."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow",
+                "description": {
+                  "suggested_value": "sensor.fake_boiler_flow"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Temperatura zasilania",
+                "helper": "Woda wychodząca z kotła. Pokazuje, czy ciepło dociera do pokoi, i odróżnia ciepłą wodę od ogrzewania; sterowanie jej potrzebuje."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return",
+                "required": false,
+                "optional": true,
+                "label": "Temperatura powrotu",
+                "helper": "Woda wracająca do kotła. Daje udział kondensacji i razem z zasilaniem pokazuje, czy ciepło dociera do pokoi."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "modulation",
+                "required": false,
+                "optional": true,
+                "label": "Modulacja",
+                "helper": "Moc palnika w procentach. Z zakresem mocy kotła szacuje ciepło i gaz. Czujnik w innej jednostce niż % jest odrzucany."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor",
+                          "number",
+                          "input_number"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "ch_setpoint",
+                "description": {
+                  "suggested_value": "sensor.fake_gateway_control_setpoint"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Nastawa c.o. odebrana przez kocioł",
+                "helper": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor",
+                          "switch",
+                          "input_boolean"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "ch_enabled",
+                "required": false,
+                "optional": true,
+                "label": "Włączenie grzania odebrane przez kocioł",
+                "helper": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "ch_active",
+                "required": false,
+                "optional": true,
+                "label": "C.o. aktywne",
+                "helper": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "pump_running",
+                "required": false,
+                "optional": true,
+                "label": "Pompa pracuje",
+                "helper": "Włączone, gdy pracuje pompa c.o., jeśli kocioł to podaje (wiele nie podaje). Włącza ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "outdoor",
+                "description": {
+                  "suggested_value": "sensor.fake_boiler_outdoor"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Czujnik temperatury zewnętrznej",
+                "helper": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "weather"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "weather",
+                "required": false,
+                "optional": true,
+                "label": "Encja pogody",
+                "helper": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 95.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "max_ch_setpoint",
+                "required": false,
+                "optional": true,
+                "label": "Maksymalna nastawa c.o.",
+                "helper": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie."
+              }
+            ],
+            "values": {
+              "flame": "binary_sensor.fake_boiler_flame",
+              "flow": "sensor.fake_boiler_flow",
+              "ch_setpoint": "sensor.fake_gateway_control_setpoint",
+              "outdoor": "sensor.fake_boiler_outdoor"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "5a263b06b7bc4bf8"
+          }
+        ]
+      },
+      {
+        "item": "hot_water",
+        "label": "Ciepła woda",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "hot_water",
+            "title": "Ciepła woda",
+            "description": "Now: hot water —, confirmed setpoint —, not charging.\n\nSygnały ciepłej wody, Twoje własne sterowanie dla strony Kocioł i to, czy ciepła woda zabiera ciepło pokojom.",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_active",
+                "description": {
+                  "suggested_value": "binary_sensor.fake_boiler_dhw"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Ciepła woda użytkowa (c.w.u.) aktywna",
+                "helper": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_temperature",
+                "required": false,
+                "optional": true,
+                "label": "Temperatura ciepłej wody",
+                "helper": "Temperatura ciepłej wody: w zasobniku albo na wyjściu kotła dwufunkcyjnego. Pokazywana na stronie Kocioł; tylko czytana."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_setpoint",
+                "required": false,
+                "optional": true,
+                "label": "Zadana ciepłej wody, potwierdzona przez kocioł",
+                "helper": "Zadana ciepłej wody, tak jak potwierdza ją kocioł. Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "number",
+                          "input_number",
+                          "water_heater",
+                          "climate"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_setpoint_control",
+                "required": false,
+                "optional": true,
+                "label": "Twoja encja, która zmienia zadaną ciepłej wody",
+                "helper": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Kocioł. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_enabled",
+                "required": false,
+                "optional": true,
+                "label": "Ciepła woda włączona",
+                "helper": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "switch",
+                          "select",
+                          "input_boolean"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_enable_control",
+                "required": false,
+                "optional": true,
+                "label": "Twoje włączanie ciepłej wody",
+                "helper": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Kocioł. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "script",
+                          "button"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_heat_now",
+                "required": false,
+                "optional": true,
+                "label": "Twój skrypt lub przycisk „grzej wodę teraz”",
+                "helper": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Kocioł. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor",
+                          "number",
+                          "input_number"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "dhw_hysteresis",
+                "required": false,
+                "optional": true,
+                "label": "Histereza załączania ciepłej wody w kotle",
+                "helper": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. „Grzej wodę teraz” wtyczki podnosi zadaną o nią + 1 °C."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "dhw_priority",
+                "required": true,
+                "default": true,
+                "label": "Ciepła woda ma priorytet",
+                "helper": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
+              }
+            ],
+            "values": {
+              "dhw_active": "binary_sensor.fake_boiler_dhw",
+              "dhw_priority": true
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "438da70e689f5ae8"
+          }
+        ]
+      },
+      {
+        "item": "faults",
+        "label": "Usterki i bezpieczeństwo",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "faults",
+            "title": "Usterki i bezpieczeństwo",
+            "description": "Now: pressure 0.5 bar, alarms on 1, burner starts in the last 24 hours 0.\n\nCo ostrzega przed usterką: ciśnienie wody, własne usterki kotła, spaliny, zapłony i alarm za gorącej wody każdego obiegu.",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "pressure"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "pressure",
+                "description": {
+                  "suggested_value": "sensor.fake_boiler_pressure"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Ciśnienie wody",
+                "helper": "Ciśnienie wody w instalacji. Włącza ostrzeżenia i alarmy ciśnienia."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.1,
+                    "max": 2.0,
+                    "step": 0.1,
+                    "mode": "box",
+                    "unit_of_measurement": "bar"
+                  }
+                },
+                "name": "add_water_below",
+                "description": {
+                  "suggested_value": 0.8
+                },
+                "required": false,
+                "optional": true,
+                "label": "Uzupełnij wodę poniżej",
+                "helper": "Poniżej tego ciśnienia dostajesz prośbę o dolanie wody: najniższe ciśnienie robocze kotła z instrukcji. Domyślnie puste: bez powiadomienia."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 1.5,
+                    "max": 4.0,
+                    "step": 0.1,
+                    "mode": "box",
+                    "unit_of_measurement": "bar"
+                  }
+                },
+                "name": "pressure_high_warning",
+                "description": {
+                  "suggested_value": 2.5
+                },
+                "required": false,
+                "optional": true,
+                "label": "Ostrzeżenie: wysokie ciśnienie",
+                "helper": "Ostrzeżenie powyżej tego ciśnienia; domyślnie puste. Ustaw je poniżej alarmu i ciśnienia zaworu bezpieczeństwa (na zaworze; często 3 bar)."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 1.5,
+                    "max": 4.0,
+                    "step": 0.1,
+                    "mode": "box",
+                    "unit_of_measurement": "bar"
+                  }
+                },
+                "name": "pressure_high_alarm",
+                "description": {
+                  "suggested_value": 2.8
+                },
+                "required": false,
+                "optional": true,
+                "label": "Alarm: wysokie ciśnienie",
+                "helper": "Alarm powyżej tego ciśnienia i powiadomienie po 5 minutach; domyślnie puste. Ustaw go poniżej ciśnienia zaworu bezpieczeństwa, odczytanego na zaworze: za wysoki ostrzeże dopiero, gdy zawór spuści wodę."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "low_pressure_fault",
+                "description": {
+                  "suggested_value": "binary_sensor.fake_boiler_low_water_pressure"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Usterka niskiego ciśnienia wody (z kotła)",
+                "helper": "Własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut sprawia, że sterowanie wyłącza grzanie, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "boiler_lockout",
+                "required": false,
+                "optional": true,
+                "label": "Blokada kotła (usterka, która go zatrzymuje)",
+                "helper": "Usterka, która według instrukcji zatrzymuje kocioł — nie znacznik serwisowy. Włączona przez 5 minut sprawia, że sterowanie wyłącza grzanie, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "binary_sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "fault_indication",
+                "required": false,
+                "optional": true,
+                "label": "Sygnalizacja usterki kotła",
+                "helper": "Ogólna sygnalizacja usterki kotła. Informuje; niczego nie zatrzymuje."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flue_gas",
+                "required": false,
+                "optional": true,
+                "label": "Temperatura spalin",
+                "helper": "Temperatura spalin. Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "failed_ignitions",
+                "required": false,
+                "optional": true,
+                "label": "Nieudane starty palnika (licznik)",
+                "helper": "Licznik nieudanych startów palnika podawany przez kocioł, jeśli go podaje. Z nim niestabilny zapłon jest oceniany z licznika kotła zamiast z krótkich paleń."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flame_losses",
+                "required": false,
+                "optional": true,
+                "label": "Za słaby sygnał płomienia (licznik)",
+                "helper": "Licznik za słabego sygnału płomienia podawany przez kocioł, jeśli go podaje. Działa jak nieudane starty; wyzerowanie licznika nic nie liczy."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.0,
+                    "max": 60.0,
+                    "step": 0.5,
+                    "mode": "box",
+                    "unit_of_measurement": "min"
+                  }
+                },
+                "name": "anti_cycling_min",
+                "required": false,
+                "optional": true,
+                "label": "Czas blokady taktowania",
+                "helper": "Ile kocioł czeka po paleniu na ogrzewanie, zanim znów może wystartować, z menu instalatora (często 3 min). Alarm częstych startów się do niego dopasowuje; za długi czas daje fałszywe alarmy."
+              }
+            ],
+            "values": {
+              "pressure": "sensor.fake_boiler_pressure",
+              "add_water_below": 0.8,
+              "pressure_high_warning": 2.5,
+              "pressure_high_alarm": 2.8,
+              "low_pressure_fault": "binary_sensor.fake_boiler_low_water_pressure"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "b1fba7261b5106ba"
+          }
+        ]
+      },
+      {
+        "item": "gas_power",
+        "label": "Gaz i moc",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "gas_power",
+            "title": "Gaz i moc",
+            "description": "Now: gas in the last 24 hours —.\n\nZużycie gazu i moc kotła, do wyliczeń ciepła i gazu. Nieznane wartości zostaw puste.",
+            "fields": [
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "gas_use",
+                "required": true,
+                "default": false,
+                "label": "Szacowanie zużycia gazu",
+                "helper": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: gaz na stopniodzień, z licznika gazu albo z danych zużycia kotła. Po wyłączeniu podane wartości zostają, ukryte."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.3,
+                    "max": 200.0,
+                    "step": 0.1,
+                    "mode": "box",
+                    "unit_of_measurement": "kW"
+                  }
+                },
+                "name": "boiler_min_power",
+                "required": false,
+                "optional": true,
+                "label": "Moc minimalna",
+                "helper": "Najmniejsza moc grzewcza z instrukcji, w kW. Zła wartość wypacza diagnozę kotła."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "power"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "boiler_power",
+                "required": false,
+                "optional": true,
+                "label": "Moc elektryczna kotła",
+                "helper": "Moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje."
+              }
+            ],
+            "values": {
+              "gas_use": false
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "fbec6a2b9ddb09d9"
+          }
+        ]
+      },
+      {
+        "item": "wired_thermostat",
+        "label": "Termostat przewodowy",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "wired_thermostat",
+            "title": "Termostat przewodowy",
+            "description": "Now: thermostat setpoint —, room —.\n\nTermostat podłączony przewodem do kotła lub jego interfejsu: o co prosi i jaką temperaturę pokoju odczytuje.",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "room_setpoint",
+                "required": false,
+                "optional": true,
+                "label": "Nastawa termostatu przewodowego",
+                "helper": "Nastawa termostatu przewodowego: to, co trzyma on po oddaniu. Poniżej 18 °C, najniższej temperatury, jaką WHO zaleca w domu zimą, dostaniesz ostrzeżenie."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "room_temperature",
+                "required": false,
+                "optional": true,
+                "label": "Temperatura z termostatu przewodowego",
+                "helper": "Temperatura pokoju, którą termostat przewodowy wysyła do kotła. Tylko zapisywana."
+              }
+            ],
+            "values": {},
+            "errors": {},
+            "error_texts": {},
+            "token": "9f51d5c7c9a5b8fd"
+          }
+        ]
+      },
+      {
+        "item": "circuit_1",
+        "label": "Obieg: Radiators",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "circuit",
+            "title": "Obieg grzewczy: Radiators",
+            "description": "Now: 0 of 1 rooms call for heat, water 35 °C.\n\nJak ustalana jest woda w tym obiegu i które pokoje zasila. Przy jednym obiegu są w nim wszystkie pokoje, które VT liczy dla kotła centralnego.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "fake bedroom",
+                      "fake living"
+                    ],
+                    "custom_value": true,
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "sort": false
+                  }
+                },
+                "name": "name",
+                "description": {
+                  "suggested_value": "Radiators"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Nazwa",
+                "helper": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "unmixed_shared",
+                      "through_boiler",
+                      "separate",
+                      "passive_fixed"
+                    ],
+                    "translation_key": "circuit_control",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "control",
+                "required": true,
+                "default": "unmixed_shared",
+                "label": "Typ obiegu",
+                "helper": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę albo stałym zaworem mieszającym. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "yes",
+                      "no",
+                      "dont_know"
+                    ],
+                    "translation_key": "unmixed_underfloor",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "unmixed_underfloor",
+                "description": {
+                  "suggested_value": "no"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Pętle podłogówki bez własnego mieszacza",
+                "helper": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 90.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "max_flow",
+                "required": false,
+                "optional": true,
+                "label": "Najwyższa temperatura wody",
+                "helper": "Najgorętsza woda, jaką może dostać ten obieg; 70 °C, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom",
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "zones",
+                "required": false,
+                "optional": true,
+                "default": [
+                  "climate.fake_bedroom"
+                ],
+                "label": "Zasilane pokoje",
+                "helper": "Pokoje, które ogrzewa ten obieg, spośród termostatów liczonych przez VT dla kotła centralnego. Pokój bez obiegu nadal liczy się jako wołający, ale nie ustala wody żadnego obiegu."
+              },
+              {
+                "selector": {
+                  "area": {
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "area",
+                "required": false,
+                "optional": true,
+                "label": "Dodaj pokoje z obszaru",
+                "helper": "Skrót: pokoje z tego obszaru zostaną dodane do listy przy zapisie."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "underfloor",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Z nich: podłogówka",
+                "helper": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "convectors",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Z nich: konwektory",
+                "helper": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_vt_stand_in"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "outside_boiler",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Celowo poza kotłem",
+                "helper": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "remove_circuit",
+                "required": true,
+                "default": false,
+                "label": "Usuń ten obieg",
+                "helper": "Usuwa ten obieg i jego listę pokoi przy zapisie. Ostatni pozostały obieg dostaje wszystkie pokoje."
+              }
+            ],
+            "values": {
+              "name": "Radiators",
+              "control": "unmixed_shared",
+              "unmixed_underfloor": "no",
+              "zones": [
+                "climate.fake_bedroom"
+              ],
+              "underfloor": [],
+              "convectors": [],
+              "outside_boiler": [],
+              "remove_circuit": false
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "d7e01c90e3e71278"
+          }
+        ]
+      },
+      {
+        "item": "circuit_2",
+        "label": "Obieg: Underfloor",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "circuit",
+            "title": "Obieg grzewczy: Underfloor",
+            "description": "Now: 1 of 1 rooms call for heat, water 35 °C.\n\nJak ustalana jest woda w tym obiegu i które pokoje zasila. Przy jednym obiegu są w nim wszystkie pokoje, które VT liczy dla kotła centralnego.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "fake bedroom",
+                      "fake living"
+                    ],
+                    "custom_value": true,
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "sort": false
+                  }
+                },
+                "name": "name",
+                "description": {
+                  "suggested_value": "Underfloor"
+                },
+                "required": false,
+                "optional": true,
+                "label": "Nazwa",
+                "helper": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "unmixed_shared",
+                      "through_boiler",
+                      "separate",
+                      "passive_fixed"
+                    ],
+                    "translation_key": "circuit_control",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "control",
+                "required": true,
+                "default": "passive_fixed",
+                "label": "Typ obiegu",
+                "helper": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę albo stałym zaworem mieszającym. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 90.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "max_flow",
+                "description": {
+                  "suggested_value": 45
+                },
+                "required": false,
+                "optional": true,
+                "label": "Najwyższa temperatura wody",
+                "helper": "Najgorętsza woda, jaką może dostać ten obieg; 70 °C, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom",
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "zones",
+                "required": false,
+                "optional": true,
+                "default": [
+                  "climate.fake_living"
+                ],
+                "label": "Zasilane pokoje",
+                "helper": "Pokoje, które ogrzewa ten obieg, spośród termostatów liczonych przez VT dla kotła centralnego. Pokój bez obiegu nadal liczy się jako wołający, ale nie ustala wody żadnego obiegu."
+              },
+              {
+                "selector": {
+                  "area": {
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "area",
+                "required": false,
+                "optional": true,
+                "label": "Dodaj pokoje z obszaru",
+                "helper": "Skrót: pokoje z tego obszaru zostaną dodane do listy przy zapisie."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "underfloor",
+                "required": false,
+                "optional": true,
+                "default": [
+                  "climate.fake_living"
+                ],
+                "label": "Z nich: podłogówka",
+                "helper": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "convectors",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Z nich: konwektory",
+                "helper": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_vt_stand_in"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "outside_boiler",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Celowo poza kotłem",
+                "helper": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 70.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "fixed_temperature",
+                "description": {
+                  "suggested_value": 35
+                },
+                "required": false,
+                "optional": true,
+                "label": "Temperatura stała",
+                "helper": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow_entity",
+                "required": false,
+                "optional": true,
+                "label": "Czujnik zasilania obiegu",
+                "helper": "Temperatura zasilania tego obiegu z mieszaniem. Bez niej nie widać ciepła, które do niego dociera."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "remove_circuit",
+                "required": true,
+                "default": false,
+                "label": "Usuń ten obieg",
+                "helper": "Usuwa ten obieg i jego listę pokoi przy zapisie. Ostatni pozostały obieg dostaje wszystkie pokoje."
+              }
+            ],
+            "values": {
+              "name": "Underfloor",
+              "control": "passive_fixed",
+              "max_flow": 45,
+              "zones": [
+                "climate.fake_living"
+              ],
+              "underfloor": [
+                "climate.fake_living"
+              ],
+              "convectors": [],
+              "outside_boiler": [],
+              "fixed_temperature": 35,
+              "remove_circuit": false
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "44d55dce112c81f6"
+          }
+        ]
+      },
+      {
+        "item": "add_circuit",
+        "label": "Dodaj obieg",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "circuit",
+            "title": "Obieg grzewczy: 3",
+            "description": "Jak ustalana jest woda w tym obiegu i które pokoje zasila. Przy jednym obiegu są w nim wszystkie pokoje, które VT liczy dla kotła centralnego.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "fake bedroom",
+                      "fake living"
+                    ],
+                    "custom_value": true,
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "sort": false
+                  }
+                },
+                "name": "name",
+                "required": false,
+                "optional": true,
+                "label": "Nazwa",
+                "helper": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "unmixed_shared",
+                      "through_boiler",
+                      "separate",
+                      "passive_fixed"
+                    ],
+                    "translation_key": "circuit_control",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "control",
+                "required": true,
+                "default": "unmixed_shared",
+                "label": "Typ obiegu",
+                "helper": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę albo stałym zaworem mieszającym. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "yes",
+                      "no",
+                      "dont_know"
+                    ],
+                    "translation_key": "unmixed_underfloor",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "unmixed_underfloor",
+                "required": false,
+                "optional": true,
+                "label": "Pętle podłogówki bez własnego mieszacza",
+                "helper": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 20.0,
+                    "max": 90.0,
+                    "step": 1.0,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "max_flow",
+                "required": false,
+                "optional": true,
+                "label": "Najwyższa temperatura wody",
+                "helper": "Najgorętsza woda, jaką może dostać ten obieg; 70 °C, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_bedroom",
+                      "climate.fake_living"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "zones",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Zasilane pokoje",
+                "helper": "Pokoje, które ogrzewa ten obieg, spośród termostatów liczonych przez VT dla kotła centralnego. Pokój bez obiegu nadal liczy się jako wołający, ale nie ustala wody żadnego obiegu."
+              },
+              {
+                "selector": {
+                  "area": {
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "area",
+                "required": false,
+                "optional": true,
+                "label": "Dodaj pokoje z obszaru",
+                "helper": "Skrót: pokoje z tego obszaru zostaną dodane do listy przy zapisie."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "include_entities": [
+                      "climate.fake_vt_stand_in"
+                    ],
+                    "multiple": true,
+                    "reorder": false
+                  }
+                },
+                "name": "outside_boiler",
+                "required": false,
+                "optional": true,
+                "default": [],
+                "label": "Celowo poza kotłem",
+                "helper": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane."
+              }
+            ],
+            "values": {
+              "control": "unmixed_shared",
+              "zones": [],
+              "outside_boiler": []
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "f96f36dbc2b12a2d"
+          }
+        ]
+      },
+      {
+        "item": "control",
+        "label": "Urządzenie sterujące (eksperymentalne)",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "control",
+            "title": "Sterowanie (eksperymentalne)",
+            "description": "Now: control on.\n\nJak wtyczka pisze do kotła. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "none",
+                      "entity",
+                      "opentherm_gw",
+                      "otgw_mqtt"
+                    ],
+                    "translation_key": "write_path",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "write_path",
+                "required": true,
+                "default": "opentherm_gw",
+                "label": "Ścieżka zapisu",
+                "helper": "Pytamy tylko we wpisie sprzed pytania o połączenie. Zła ścieżka: zapisy, które się nie udają albo nigdzie nie trafiają."
+              }
+            ],
+            "values": {
+              "write_path": "opentherm_gw"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "6fba70a5649c7360"
+          }
+        ]
+      },
+      {
+        "item": "mode",
+        "label": "Tryb sterowania",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "mode",
+            "title": "Tryb sterowania",
+            "description": "Now: control on.\n\nCo wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.",
+            "fields": [
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "control_on",
+                "required": true,
+                "default": true,
+                "label": "Sterowanie włączone",
+                "helper": "Włączone: wtyczka steruje kotłem (eksperymentalne); wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "full",
+                      "on_off",
+                      "monitor"
+                    ],
+                    "translation_key": "control_mode",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "control_mode",
+                "required": true,
+                "default": "full",
+                "label": "Tryb sterowania",
+                "helper": "Bez wartości domyślnej: wybierasz świadomie. Pokazane są tylko tryby, które umie Twoje połączenie."
+              }
+            ],
+            "values": {
+              "control_on": true,
+              "control_mode": "full"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "d1cba06289ac046d"
+          }
+        ]
+      },
+      {
+        "item": "control_curve",
+        "label": "Najniższa woda i korekta komfortu",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "control_curve",
+            "title": "Najniższa woda i korekta komfortu",
+            "description": "Now: control on.\n\nNajniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Kocioł. Woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—).",
+            "fields": [
+              {
+                "selector": {
+                  "number": {
+                    "min": 10.0,
+                    "max": 75.0,
+                    "step": 0.5,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "hard_min",
+                "required": true,
+                "default": 25.0,
+                "label": "Najniższa temperatura wody",
+                "helper": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła (20 °C dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "comfort_correction",
+                "required": true,
+                "default": false,
+                "label": "Korekta komfortu",
+                "helper": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój mimo otwartego zaworu zostaje chłodny, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.5,
+                    "max": 10.0,
+                    "step": 0.5,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "comfort_correction_max_k",
+                "required": true,
+                "default": 3.0,
+                "label": "Największa korekta komfortu",
+                "helper": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie 3 °C, najwyżej o 3 °C na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
+              }
+            ],
+            "values": {
+              "hard_min": 25.0,
+              "comfort_correction": false,
+              "comfort_correction_max_k": 3.0
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "706464385c6124da"
+          }
+        ]
+      },
+      {
+        "item": "control_behaviour",
+        "label": "Połączenie z Versatile Thermostat",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "control_behaviour",
+            "title": "Połączenie z Versatile Thermostat",
+            "description": "Now: control on.\n\nKocioł centralny VT decyduje, kiedy kocioł grzeje, przez pomocnika, którego przełącza; wtyczka ustala wodę. Wybierz tego pomocnika i dwa progi VT, by widzieć je na stronie Kocioł.",
+            "fields": [
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "input_boolean"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "vt_boiler_helper",
+                "required": true,
+                "default": "input_boolean.fake_vt_central_boiler",
+                "label": "Pomocnik przełączany przez kocioł centralny VT",
+                "helper": "Pomocnik włącz/wyłącz (input_boolean), którego przełącza kocioł centralny VT; sterowanie czeka, aż go wybierzesz. Nigdy nie kieruj komend VT na sam kocioł: dwa sterowniki walczyłyby ze sobą."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "number"
+                        ],
+                        "integration": "versatile_thermostat"
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "vt_device_threshold_entity",
+                "required": false,
+                "optional": true,
+                "label": "Próg liczby urządzeń VT",
+                "helper": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Kocioł, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "number"
+                        ],
+                        "integration": "versatile_thermostat"
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "vt_power_threshold_entity",
+                "required": false,
+                "optional": true,
+                "label": "Próg mocy VT",
+                "helper": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Kocioł, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+              }
+            ],
+            "values": {
+              "vt_boiler_helper": "input_boolean.fake_vt_central_boiler"
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "4fa3475d4b207b2b"
+          }
+        ]
+      },
+      {
+        "item": "control_alarms",
+        "label": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
+        "state": "ok",
+        "missing": 0,
+        "forms": [
+          {
+            "step_id": "control_alarms",
+            "title": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
+            "description": "Now: control on.\n\nCo robi sterowanie, gdy kocioł ignoruje wartość albo pisze do niego inny sterownik. Sterowanie nigdy nie walczy z innym sterownikiem, tylko ustępuje; pozostałe alarmy tylko informują, a grzanie zatrzymuje wyłącznie usterka samego kotła.",
+            "fields": [
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "info",
+                      "hand_back"
+                    ],
+                    "translation_key": "alarm_reaction",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "write_ignored",
+                "required": true,
+                "default": "info",
+                "label": "Kocioł ignoruje wartość",
+                "helper": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je wyłączysz i włączysz. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "return_after_outside_change",
+                "required": true,
+                "default": false,
+                "label": "Powrót po innym sterowniku bez udziału użytkownika",
+                "helper": "Wyłączone (domyślnie): gdy inny sterownik dwa razy zmienił kocioł, sterowanie ustępuje, aż je wyłączysz i włączysz. Włączone: wraca po godzinie spokoju — jeśli tamten tylko przerwał, sterują na zmianę."
+              }
+            ],
+            "values": {
+              "write_ignored": "info",
+              "return_after_outside_change": false
+            },
+            "errors": {},
+            "error_texts": {},
+            "token": "aa843742eb3db812"
+          }
+        ]
+      }
+    ],
+    "selectors": {
+      "level.options.simple": "Prosty",
+      "level.options.advanced": "Zaawansowany",
+      "circuit_control.options.unmixed_shared": "Bez mieszania, prosto z kotła",
+      "circuit_control.options.through_boiler": "Mieszany przez kocioł",
+      "circuit_control.options.separate": "Sterowany przez inną automatykę (mieszacz, pompa)",
+      "circuit_control.options.passive_fixed": "Termostatyczny zawór mieszający (stały)",
+      "technology.options.condensing": "Kondensacyjny",
+      "technology.options.low_temperature": "Niskotemperaturowy (nie kondensuje)",
+      "technology.options.standard": "Standardowy (nie kondensuje)",
+      "unmixed_underfloor.options.yes": "Tak",
+      "unmixed_underfloor.options.no": "Nie",
+      "unmixed_underfloor.options.dont_know": "Nie wiem",
+      "write_path.options.none": "Bez sterowania",
+      "write_path.options.entity": "Encja do zapisu",
+      "write_path.options.opentherm_gw": "OpenTherm Gateway (integracja OpenTherm Gateway)",
+      "write_path.options.otgw_mqtt": "Firmware OTGW przez MQTT",
+      "write_path.options.relay": "Przekaźnik (kocioł wł./wył.)",
+      "topology.options.gateway_with_thermostat": "Bramka z termostatem",
+      "topology.options.gateway_standalone": "Bramka bez termostatu (samodzielna)",
+      "topology.options.virtual": "Wirtualnie: sterownik po stronie Home Assistant",
+      "thermostat_kind.options.opentherm": "Termostat OpenTherm",
+      "thermostat_kind.options.on_off": "Styk wł./wył. (dwa przewody)",
+      "thermostat_kind.options.unknown": "Nie wiem",
+      "alarm_reaction.options.info": "Tylko informacja",
+      "alarm_reaction.options.hand_back": "Oddaj sterowanie",
+      "connection.options.opentherm_gw": "OpenTherm Gateway (integracja Home Assistant)",
+      "connection.options.otgw_mqtt": "Firmware OTGW przez MQTT",
+      "connection.options.esphome": "ESPHome OpenTherm",
+      "connection.options.ems_esp": "EMS-ESP",
+      "connection.options.relay": "Przekaźnik (kocioł wł./wył.)",
+      "connection.options.boiler_module": "Moduł Wi-Fi kotła lub integracja producenta",
+      "connection.options.other_entity": "Inna encja do zapisu, np. moduł Wi-Fi kotła lub integracja producenta (zaawansowane)",
+      "connection.options.read_only": "Inna integracja, tylko odczyt",
+      "control_mode.options.full": "Pełne sterowanie (krzywa ustawia temperaturę wody)",
+      "control_mode.options.on_off": "Wł./wył. (przekaźnik)",
+      "control_mode.options.monitor": "Tylko monitorowanie",
+      "heat_source.options.gas": "Gaz ziemny",
+      "heat_source.options.lpg": "LPG (propan)",
+      "heat_source.options.oil": "Olej",
+      "heat_source.options.electric": "Prąd",
+      "heat_source.options.other": "Inne",
+      "boiler_type.options.single": "Jednofunkcyjny, bez ciepłej wody",
+      "boiler_type.options.single_tank": "Jednofunkcyjny z zasobnikiem ciepłej wody",
+      "boiler_type.options.combi": "Dwufunkcyjny (ciepła woda przepływowa)",
+      "boiler_type.options.combi_tank": "Dwufunkcyjny z wbudowanym zasobnikiem"
+    }
+  }
+}

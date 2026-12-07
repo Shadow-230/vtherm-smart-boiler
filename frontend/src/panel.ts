@@ -291,7 +291,7 @@ export class SmartBoilerPanel extends LitElement {
       padding: 0 16px;
       box-sizing: border-box;
       background: var(--app-header-background-color, var(--primary-color));
-      color: var(--app-header-text-color, var(--text-primary-color));
+      color: var(--app-header-text-color, var(--text-primary-color, #fff));
     }
     h1 {
       margin: 0;
@@ -313,7 +313,7 @@ export class SmartBoilerPanel extends LitElement {
       font-weight: 500;
       padding: 0 clamp(8px, 2.5vw, 16px);
       height: 44px;
-      color: var(--app-header-text-color, var(--text-primary-color));
+      color: var(--app-header-text-color, var(--text-primary-color, #fff));
       opacity: 0.75;
       border-bottom: 2px solid transparent;
       cursor: pointer;
@@ -321,7 +321,7 @@ export class SmartBoilerPanel extends LitElement {
     }
     .tab.on {
       opacity: 1;
-      border-bottom-color: var(--app-header-text-color, var(--text-primary-color));
+      border-bottom-color: var(--app-header-text-color, var(--text-primary-color, #fff));
     }
     .tab:focus-visible {
       outline: 2px solid var(--app-header-text-color, #fff);

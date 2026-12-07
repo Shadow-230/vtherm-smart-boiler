@@ -748,3 +748,18 @@ dark, a desktop and a phone, an administrator and a user who is not — into `.t
 and fails on any error in the page; `scripts/bootstrap_browser.sh` puts that Chromium, and the
 system libraries it needs, into `.tools/`.
 
+The browser tests, in `frontend/` after the build, check the layout in that Chromium at 1280 and
+390 px: nothing reaches past its card, no text is cut without an ellipsis, no word is broken across
+two lines, cards side by side are equally tall, the schematic stays within its height. They check
+the checks first, on a page of defects made on purpose. `../scripts/env.sh npm run e2e:page` (T3)
+runs them on the Boiler page's views, on the same sample data. `../scripts/env.sh npm run
+e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released frontend (0.3.1) on the
+same sample, with a stand-in for Home Assistant (`frontend/e2e/harness/`); it also fails on a part
+the dashboard could not show and on any error in the page. `scripts/env.sh
+scripts/bootstrap_dashboard.sh` puts that release into `.tools/vtherm_dashboard/0.3.1/`, checked
+against its published SHA-256. `npm run e2e` runs both. Screenshots go to `.tmp/screenshots/page/`
+and `.tmp/screenshots/dashboard/`. Without Chromium or the dashboard a test says so and is skipped;
+with `E2E_REQUIRED=1`, as in CI, it fails instead. The stand-in cannot draw Home Assistant's own
+elements (`ha-card`, `ha-selector`): there the dashboard and the plugin show their simpler look,
+which is what these tests check.
+

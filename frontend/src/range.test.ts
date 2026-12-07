@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DAY_MS,
   DEFAULT_RANGE,
+  JOURNAL_DAYS,
+  JOURNAL_PRESETS,
   PRESETS,
   RANGE_DAYS,
   burnsFields,
@@ -17,7 +19,7 @@ import {
 
 const at = (iso: string) => Date.parse(iso);
 const HOUR_MS = 3600000;
-const preset = (name: (typeof PRESETS)[number]): Range => ({ kind: "preset", preset: name });
+const preset = (name: (typeof JOURNAL_PRESETS)[number]): Range => ({ kind: "preset", preset: name });
 const WARSAW = "Europe/Warsaw";
 
 describe("the presets", () => {
@@ -98,6 +100,32 @@ describe("the days one can pick", () => {
     for (let k = 1; k < days.length; k += 1) expect(days[k].start).toBe(days[k - 1].end);
     expect(days[5].end - days[5].start).toBe(25 * HOUR_MS); // the clocks went back that night
     expect(days[7]).toEqual({ date: "2026-10-27", start: at("2026-10-26T23:00:00Z"), end: at("2026-10-27T23:00:00Z") });
+  });
+});
+
+describe("the Journal's ranges (the owner's decision 1 of 2026-12-07)", () => {
+  const now = at("2026-12-05T10:00:00Z");
+
+  it("are the same presets and 14 days, as only the journal keeps that much", () => {
+    expect(JOURNAL_DAYS).toBe(14);
+    expect(JOURNAL_PRESETS).toEqual([...PRESETS, "days_14"]);
+  });
+
+  it("reach 14 days back: today and the 13 days before", () => {
+    const days = pickableDays(now, "UTC", JOURNAL_DAYS);
+    expect(days).toHaveLength(JOURNAL_DAYS);
+    expect([days[0].date, days[13].date]).toEqual(["2026-11-22", "2026-12-05"]);
+    expect(windowOf(preset("days_14"), now, "UTC", JOURNAL_DAYS)).toEqual({ start: at("2026-11-22T00:00:00Z"), end: now, live: true });
+    expect(ownRange("2026-11-01", "2026-11-23", now, "UTC", JOURNAL_DAYS)).toEqual({ kind: "days", from: "2026-11-22", to: "2026-11-23" });
+    expect(windowOf({ kind: "days", from: "2026-11-22", to: "2026-11-23" }, now, "UTC", JOURNAL_DAYS)).toEqual({
+      start: at("2026-11-22T00:00:00Z"),
+      end: at("2026-11-24T00:00:00Z"),
+      live: false,
+    });
+  });
+
+  it("keep within the history where it is shorter: 14 days are the 8 the plugin keeps", () => {
+    expect(windowOf(preset("days_14"), now, "UTC")).toEqual({ start: at("2026-11-28T00:00:00Z"), end: now, live: true });
   });
 });
 

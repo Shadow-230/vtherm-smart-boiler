@@ -2,12 +2,16 @@
 // presets as buttons, and days of one's own — two lists offering only the days the plugin keeps —
 // on the Overview above the burner modulation and the chart, and at the top of the Burner tab.
 // One range for both: a pick goes to the panel as a `range-changed` event with the new `Range`,
-// and both views follow it. Cards on a dashboard have no picker: they keep the last 24 h.
+// and both views follow it. Cards on a dashboard have no picker: they keep the last 24 h. The
+// same picker at the top of the Journal (plan-dashboard-ui.md, the owner's decision 1), with 14
+// days besides and days of one's own two weeks back, as only the journal keeps that much; the
+// Journal keeps its range to itself.
 import { LitElement, css, html, nothing } from "lit";
 import { localize } from "./localize";
 import {
   PRESETS,
   RANGE_DAYS,
+  type Preset,
   ownRange,
   pickableDays,
   sameRange,
@@ -52,6 +56,8 @@ export class SmartBoilerRange extends LitElement {
   static properties = {
     hass: { attribute: false },
     range: { attribute: false },
+    presets: { attribute: false },
+    keep: { attribute: false },
     open: { state: true },
     from: { state: true },
     to: { state: true },
@@ -59,6 +65,10 @@ export class SmartBoilerRange extends LitElement {
 
   declare hass?: HomeAssistant;
   declare range: Range;
+  /** The presets offered, in order: the four by default; the Journal's add 14 days. */
+  declare presets: readonly Preset[];
+  /** How many days back one can pick: the history's by default; the Journal's 14. */
+  declare keep: number;
   /** The days of one's own shown to pick from. */
   declare open: boolean;
   declare from: string;
@@ -70,6 +80,8 @@ export class SmartBoilerRange extends LitElement {
   constructor() {
     super();
     this.range = { kind: "preset", preset: "last_24h" };
+    this.presets = PRESETS;
+    this.keep = RANGE_DAYS;
     this.open = false;
     this.from = "";
     this.to = "";
@@ -95,8 +107,8 @@ export class SmartBoilerRange extends LitElement {
     if (!this.open) return;
     const zone = homeZone(this.hass);
     const now = Date.now();
-    const days = daysIn(windowOf(this.range, now, zone), zone);
-    const today = pickableDays(now, zone).at(-1) as LocalDay;
+    const days = daysIn(windowOf(this.range, now, zone, this.keep), zone);
+    const today = pickableDays(now, zone, this.keep).at(-1) as LocalDay;
     this.from = days[0]?.date ?? today.date;
     this.to = days.at(-1)?.date ?? today.date;
   }
@@ -104,15 +116,15 @@ export class SmartBoilerRange extends LitElement {
   /** "Show": the days picked, in either order, kept within the days the plugin keeps. */
   showOwn(): void {
     const zone = homeZone(this.hass);
-    this.pick(ownRange(this.from, this.to, Date.now(), zone));
+    this.pick(ownRange(this.from, this.to, Date.now(), zone, this.keep));
   }
 
   private daysNow(): { live: boolean; days: LocalDay[] } {
     const zone = homeZone(this.hass);
     const now = Date.now();
-    const key = `${JSON.stringify(this.range)}|${zone}|${Math.floor(now / 60000)}`;
+    const key = `${JSON.stringify(this.range)}|${zone}|${this.keep}|${Math.floor(now / 60000)}`;
     if (this.known.key !== key) {
-      this.known = { key, live: windowOf(this.range, now, zone).live, days: pickableDays(now, zone) };
+      this.known = { key, live: windowOf(this.range, now, zone, this.keep).live, days: pickableDays(now, zone, this.keep) };
     }
     return this.known;
   }
@@ -126,7 +138,7 @@ export class SmartBoilerRange extends LitElement {
       );
     return html`
       <div class="bar" role="group" aria-label=${this.t("range.label")}>
-        ${PRESETS.map((preset) => {
+        ${this.presets.map((preset) => {
           const on = this.range.kind === "preset" && this.range.preset === preset;
           return html`<button
             class="pill preset ${on ? "on" : ""}"
@@ -168,7 +180,7 @@ export class SmartBoilerRange extends LitElement {
               </select></label
             >
             <button type="submit" class="pill on">${this.t("range.show")}</button>
-            <span class="hint">${this.t("range.own_hint", { days: String(RANGE_DAYS) })}</span>
+            <span class="hint">${this.t("range.own_hint", { days: String(this.keep) })}</span>
           </form>`
         : nothing}
     `;

@@ -27,7 +27,9 @@ are GitHub pre-releases.
   24 h. A **Boiler** tab holds the Boiler page's views — Overview with its time range, Burner,
   Use, Analyses, Journal, Status and alarms — and the settings. Each VT thermostat gets **This
   room and the boiler**; a room VT's central boiler does not count gets one grey line saying how
-  to change that in VT. The settings, also in the dashboard's Configuration as **Boiler (Smart
+  to change that in VT. The widgets are cards like the dashboard's own, as tall as what they hold,
+  the installation drawn smaller; the tab stands before **VT add-ons** and its pages keep the
+  dashboard's margins. The settings, also in the dashboard's Configuration as **Boiler (Smart
   Boiler)**, come in five groups with a search, the advanced ones behind a switch, and one Save
   that goes through the same checks and confirmations as the settings window and reloads the
   plugin. The dashboard is for administrators; its own frame is in English, French or German,
@@ -76,6 +78,20 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **One time range picker on the Boiler page, the Journal included.** The Journal now has the
+  same buttons as the Overview and the Burner tab — the last 24 h by default, today, yesterday,
+  7 days, days of your own — with **14 days** besides, as only the journal keeps that much. Its
+  range is its own.
+- **The Burner tab says what its tiles count.** A line under them: heating burns only, the
+  typical and short burns from complete burns only — a burn cut by the start or the end of the
+  time shown has no true length —, with the heating starts, the complete heating burns and the
+  burns shown. The tiles counting fewer burns than the chart shows is no longer a puzzle.
+- **The Boiler page's views are laid out more tightly.** The installation drawing is sized to
+  its circuits, not to the window's width; Status and alarms fill their columns without gaps,
+  with no table wider than its card; the Overview's tiles fill their row; VT's thresholds line
+  up; the settings are framed, their descriptions wrapped whole; an empty Analyses or Use card
+  is one short line. A circuit left without a name shows as its number and how it takes its
+  water, such as **Circuit 1 · straight from the boiler**, not "Circuit: 1".
 - **The installation comes right under the tiles on the Overview.** The order on the Boiler page
   is now: the status, the tiles, the installation, hot water, the heating curve, then the time
   range, the burner's modulation and the chart. The **Boiler: status** card still shows the
@@ -112,6 +128,11 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **The Journal's hours stay inside its lanes.** A label of the time axis whose hour fell near
+  either end of the time shown — 18:00 a few minutes after 18:00, say — stuck out past the card.
+  Each label now moves inward near the ends, so none leaves the lanes, whatever the hour.
+- **The burner's starts by hour no longer show the energy signature's empty text.** Until a
+  whole day is over and kept, the Analyses tab says that no day is there yet.
 - **A count read once an hour is no longer a signal problem half of every hour.** The boiler's
   failed-ignition and flame-loss counts, which an automation may read hourly, were judged stale
   30 minutes after each read, so two signal problems showed from half past until the next read —

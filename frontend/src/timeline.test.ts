@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  dayLabel,
+  shortDayLabel,
   HOUR_MS,
   advanceHistory,
   axisTicks,
@@ -359,3 +361,16 @@ describe("the time axis of a range (I18.3)", () => {
   });
 });
 
+
+describe("a day's label in the starts by hour", () => {
+  const sunday = Date.UTC(2026, 10, 29, 12); // Sunday 29 November 2026
+  it("names the weekday and the day where there is room", () => {
+    expect(dayLabel(sunday, "pl", "UTC")).toBe("niedz., 29");
+  });
+
+  it('is short on a narrow screen, never longer than six characters ("29.11." in German; U4: never cut)', () => {
+    expect(shortDayLabel(sunday, "pl", "UTC")).toBe("29.11");
+    expect(shortDayLabel(sunday, "en", "UTC")).toBe("11/29");
+    for (const language of ["en", "pl", "de", "fr"]) expect(shortDayLabel(sunday, language, "UTC").length).toBeLessThanOrEqual(6);
+  });
+});

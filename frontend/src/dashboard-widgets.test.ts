@@ -270,6 +270,14 @@ describe("the Boiler now widget", () => {
     });
     expect(root.querySelector(".alarms-line")?.textContent).toContain("Alarms: 1 · Warnings: 1");
     noBoxOfItsOwn(root);
+    // The whole width, in one line: the state and the alarms' line beside the values, which
+    // wrap under it only where the widget is narrow.
+    expect(root.querySelector(".now > .state > .status")).not.toBeNull();
+    expect(root.querySelector(".now > .state > .alarms-line")).not.toBeNull();
+    expect(root.querySelector(".now > dl.values")).not.toBeNull();
+    const css = String(DashboardBoilerNow.styles);
+    expect(css).toMatch(/\.now \{[^}]*display: flex;[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/\.values \{[^}]*flex: 1 1/);
   });
 
   it("shows — for a value it cannot read, never 0, and leaves out what is not set up", async () => {
@@ -299,6 +307,7 @@ describe("the installation and the last 24 h", () => {
     };
     expect(schematic.installation).toBe(INSTALLATION);
     expect(schematic.hasAttribute("plain")).toBe(true);
+    expect(schematic.hasAttribute("compact")).toBe(true); // the schematic's variant for a widget
     noBoxOfItsOwn(installation.root);
 
     const day = await show<DashboardDay>(DAY_WIDGET_TAG, true);
@@ -315,6 +324,26 @@ describe("the installation and the last 24 h", () => {
     for (const element of [SmartBoilerSchematic, SmartBoilerTimeline]) {
       expect(String(element.styles)).toContain(":host([plain]) .card");
       expect(new element().hasAttribute("plain")).toBe(false);
+    }
+  });
+});
+
+describe("the widgets' look, as the dashboard's own tiles", () => {
+  const sheets = [DashboardAlarms, DashboardBoilerNow, DashboardInstallation, DashboardDay].map((element) =>
+    String((element as unknown as { styles: unknown }).styles),
+  );
+
+  it("draw their title and content 16 px inside the dashboard's box, which has no padding of its own", () => {
+    for (const css of sheets) {
+      expect(css).toMatch(/:host \{[^}]*padding: 16px/);
+      expect(css).toMatch(/:host \{[^}]*box-sizing: border-box/);
+      expect(css).toMatch(/h3 \{[^}]*margin: 0 0 8px;[^}]*font-size: 1rem;[^}]*font-weight: 600;[^}]*line-height: 1\.3/);
+    }
+  });
+
+  it("colour their marks with Home Assistant's theme, and its default where a theme lacks one", () => {
+    for (const css of sheets) {
+      expect(css).not.toMatch(/var\(--(error|warning|success|text-primary|state-climate-heat)-color\)/);
     }
   });
 });

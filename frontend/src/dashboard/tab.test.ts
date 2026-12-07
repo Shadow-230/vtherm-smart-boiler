@@ -2,15 +2,15 @@
 // plan-vtherm-dashboard.md, VD4): the views of the plugin's own page, in its order and under its
 // names, placed with the dashboard's own code.
 import type { TabPageContribution } from "@vtherm/dashboard-sdk";
-import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
+import { createFakeHass, createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";
 import built from "../../../custom_components/vtherm_smart_boiler/frontend/vtherm-smart-boiler-dashboard.js?raw";
 import page from "../../../custom_components/vtherm_smart_boiler/frontend/vtherm-smart-boiler-panel.js?raw";
 import { dashboard as enDashboard, tabs as enTabs } from "../../../custom_components/vtherm_smart_boiler/frontend/translations/en.json";
 import { dashboard as plDashboard, tabs as plTabs } from "../../../custom_components/vtherm_smart_boiler/frontend/translations/pl.json";
 import { definition } from "./definition";
-import { NATIVE_IDS, NATIVE_PLUGINS } from "./fake-natives";
-import { PAGES, TAB_ID } from "./tab";
+import { CORE_TABS, NATIVE_IDS, NATIVE_PLUGINS } from "./fake-natives";
+import { ADD_ONS_TAB, PAGES, TAB_ID } from "./tab";
 import {
   ANALYSES_PAGE_TAG,
   BURNER_PAGE_TAG,
@@ -31,6 +31,36 @@ function registered() {
   for (const native of NATIVE_PLUGINS) host.registerPlugin(native);
   return { host, issues: host.registerPlugin(definition) };
 }
+
+describe("the Boiler tab in the top bar", () => {
+  const ids = (host: ReturnType<typeof createFakeHost>) => host.resolved("top_tab").map((entry) => entry.id);
+
+  it("stands right before VT add-ons, after the Dashboard and the Thermostats (decision 3)", () => {
+    const { host, issues } = registered();
+    expect(issues).toEqual([]);
+    expect(ids(host)).toEqual([CORE_TABS.dashboard, CORE_TABS.thermostats, TAB_ID, ADD_ONS_TAB, CORE_TABS.configuration]);
+  });
+
+  it("follows the Thermostats for a user who is not shown VT add-ons", () => {
+    const { host } = registered();
+    const user = createFakeHass({ isAdmin: false });
+    expect(host.visible(host.resolved("top_tab"), { hass: user }).map((entry) => entry.id)).toEqual([
+      CORE_TABS.dashboard,
+      CORE_TABS.thermostats,
+      TAB_ID,
+      CORE_TABS.configuration,
+    ]);
+  });
+
+  it("goes last of the bar's start in a dashboard without VT add-ons, which notes the missing target", () => {
+    const natives = NATIVE_PLUGINS.filter((native) => native.id !== "core_complements");
+    const host = createFakeHost({ dashboardVersion: "0.3.0", knownPlugins: [...natives.map((native) => native.id), PLUGIN_ID] });
+    for (const native of natives) host.registerPlugin(native);
+    const issues = host.registerPlugin(definition);
+    expect(issues.map((issue) => [issue.level, issue.code, issue.contributionId])).toEqual([["warning", "target_missing", TAB_ID]]);
+    expect(ids(host)).toEqual([CORE_TABS.dashboard, CORE_TABS.thermostats, TAB_ID, CORE_TABS.configuration]);
+  });
+});
 
 describe("the Boiler tab's pages", () => {
   it("lists the page's views first, in the page's order, each placed without an issue", () => {

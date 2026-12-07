@@ -187,14 +187,14 @@ export class SmartBoilerThresholds extends LitElement {
     const typed = this.typed[row.key];
     const value = typed ?? (row.value != null ? String(row.value) : "");
     const ready = typed != null && valueToSet(row, typed) != null && valueToSet(row, typed) !== row.value;
+    // U4 (the owner, 2026-12-07: the boxes out of line): the label above one line — the value, its
+    // box and Set, centred on it, the value and the box one height and one font size.
     return html`<div class="row">
-      <div>
-        <div class="muted small">${label}</div>
+      <div class="muted small">${label}</div>
+      <div class="line">
         <div class="value">${this.shownValue(row)}</div>
-      </div>
-      ${this.isAdmin && row.found
-        ? html`<div class="edit">
-            <input
+        ${this.isAdmin && row.found
+          ? html`<input
               type="number"
               inputmode="decimal"
               aria-label=${this.t("vt_thresholds.new_value", { name: label })}
@@ -209,16 +209,17 @@ export class SmartBoilerThresholds extends LitElement {
             />
             <button class="set" ?disabled=${!ready || this.busy} @click=${() => this.set(row)}>
               ${this.t("vt_thresholds.set")}
-            </button>
-          </div>`
-        : nothing}
+            </button>`
+          : nothing}
+      </div>
     </div>`;
   }
 
   static styles = css`
     :host {
-      display: block;
-      grid-column: 1 / -1; /* a full row of the tiles: room for both values and their boxes */
+      display: block; /* a row of its own below the tiles: room for both values and their boxes */
+      --sb-field: 40px; /* a value and its box: one height */
+      --sb-field-font: 24px; /* and one font size */
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -243,31 +244,36 @@ export class SmartBoilerThresholds extends LitElement {
     }
     .row {
       display: flex;
-      align-items: flex-end;
-      flex-wrap: wrap;
-      gap: 8px 14px;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
     }
-    .value {
-      font-size: 26px;
-      font-weight: 600;
-      line-height: 1.1;
-      font-variant-numeric: tabular-nums;
-    }
-    .edit {
+    .line {
       display: flex;
       align-items: center;
-      gap: 6px;
+      flex-wrap: wrap;
+      gap: 8px 10px;
+    }
+    .value {
+      height: var(--sb-field);
+      line-height: var(--sb-field);
+      font-size: var(--sb-field-font);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
     input {
-      width: 88px;
-      min-height: 36px;
+      width: calc(6ch + 32px); /* six digits, the padding and the browser's arrows */
+      height: var(--sb-field);
+      font-size: var(--sb-field-font);
       box-sizing: border-box;
       padding: 0 8px;
       border-radius: 8px;
       border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.24));
       background: var(--card-background-color, #fff);
       color: var(--primary-text-color);
-      font: inherit;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
     }
     input:focus-visible {
       outline: 2px solid var(--primary-color);
@@ -277,7 +283,7 @@ export class SmartBoilerThresholds extends LitElement {
       appearance: none;
       border: 0;
       border-radius: 10px;
-      min-height: 36px;
+      height: var(--sb-field);
       padding: 0 12px;
       font: inherit;
       font-weight: 600;
