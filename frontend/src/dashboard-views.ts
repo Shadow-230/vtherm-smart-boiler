@@ -10,6 +10,7 @@ import { errorInfo, errorText, installationOf } from "./errors";
 import { localize } from "./localize";
 import "./overview";
 import { PARTS } from "./overview";
+import "./settings-view"; // the settings: the Configuration menu's entry and the tab's last page (VD6)
 import { Reconnect } from "./reconnect";
 import { askUntilRunning } from "./refetch";
 import type { HomeAssistant, Installation } from "./types";

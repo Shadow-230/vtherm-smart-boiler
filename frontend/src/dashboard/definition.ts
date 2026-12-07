@@ -3,12 +3,13 @@
 // order listed. A later step writes its contributions in a file of its own in this folder and
 // lists it in `PARTS`.
 import type { Contributions, HookName, UiPluginDefinition } from "@vtherm/dashboard-sdk";
+import { contributions as settings } from "./settings";
 import { contributions as tab } from "./tab";
 import { PLUGIN_ID } from "./tags";
 import { translations } from "./translations";
 
 /** Each part's contributions, in order. */
-export const PARTS: readonly Contributions[] = [tab];
+export const PARTS: readonly Contributions[] = [tab, settings];
 
 /** The parts' contributions by hook, each hook's in the parts' order. */
 export function merged(parts: readonly Contributions[]): Contributions {

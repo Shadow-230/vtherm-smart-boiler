@@ -8,3 +8,7 @@ export const PLUGIN_ID = "vtherm_smart_boiler";
 
 /** The overview, as a page of the plugin's own tab (`dashboard-views.ts`). */
 export const OVERVIEW_PAGE_TAG = "vtherm-smart-boiler-dashboard-overview";
+
+/** The plugin's settings, as the Configuration menu's entry and the tab's last page
+ * (`settings-view.ts`, VD6). */
+export const SETTINGS_TAG = "vtherm-smart-boiler-dashboard-settings";
