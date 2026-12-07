@@ -18,6 +18,7 @@ const EXPECTED = [
   /^vtherm-smart-boiler-inset: button "Set" 4 px from the right side of its card, under 16 px$/,
   /^vtherm-smart-boiler-placeholder: the raw placeholder \{now\} shown in p "Since \{now\}"$/,
   /^vtherm-smart-boiler-inset-cut: p "Inside a box that cuts" 4 px from the left side of its card, under 16 px$/,
+  /^vtherm-smart-boiler-placeholder: the raw placeholder \{query\} shown in input$/,
 ];
 
 /** Runs the self-test; resolves to 1 where the checks miss a defect or find one that is not. */

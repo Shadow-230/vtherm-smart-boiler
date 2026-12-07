@@ -124,10 +124,12 @@ export function layoutProblems(options) {
   for (const child of document.body.children) walk(child, false);
   const ourElements = all.filter((found) => found.ours && found.el.localName !== "svg").map((found) => found.el);
 
-  // The dashboard's boxes around the plugin's widgets: `div.widget` in its widget grid.
+  // The dashboard's boxes around the plugin's widgets in its widget grid: `ha-card.widget` once
+  // Home Assistant's elements are defined (the harness's stand-ins, the real frontend), else its
+  // fallback `div.widget`.
   const widgetBoxes = all
     .map((found) => found.el)
-    .filter((el) => el.localName === "div" && el.classList.contains("widget") && el.getRootNode().host?.localName === "vtherm-widgets")
+    .filter((el) => ["div", "ha-card"].includes(el.localName) && el.classList.contains("widget") && el.getRootNode().host?.localName === "vtherm-widgets")
     .filter((box) => all.some((found) => found.ours && box.contains(found.el.getRootNode().host ?? found.el)));
   const ourCards = ourElements.filter((el) => isCard(el) && shown(el));
 
@@ -278,6 +280,8 @@ export function layoutProblems(options) {
   // widget's box) laid out from PAGE_GUTTER_PX right of the left menu to as far from the right
   // edge of that area (the screen's, less a scroll bar), and nothing shown in it closer to either.
   const GUTTER = 16; // PAGE_GUTTER_PX
+  // An element's parent across shadow roots and slots.
+  const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host ?? null;
   const panel = document.querySelector("vtherm-dashboard-panel");
   const content = panel?.shadowRoot?.querySelector("main");
   if (panel && !content) problems.push("the dashboard's content area (main) not found: the pages' gutter not checked");
@@ -330,12 +334,13 @@ export function layoutProblems(options) {
     inside(page);
   }
 
-  // No raw placeholder: a text shown with "{name}" still in it.
+  // No raw placeholder: a text shown with "{name}" still in it — a field's value or hint too.
   for (const el of ourElements) {
     if (!shown(el)) continue;
-    for (const node of el.childNodes) {
-      if (node.nodeType !== Node.TEXT_NODE) continue;
-      for (const match of node.textContent.matchAll(/\{[a-z_][a-z0-9_]*\}/g)) {
+    const texts = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent);
+    if (el.localName === "input" || el.localName === "textarea") texts.push(el.value, el.placeholder);
+    for (const text of texts) {
+      for (const match of text.matchAll(/\{[a-z_][a-z0-9_]*\}/g)) {
         problems.push(`${owner(el)}: the raw placeholder ${match[0]} shown in ${name(el)}`);
       }
     }

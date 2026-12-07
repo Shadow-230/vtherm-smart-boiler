@@ -1,0 +1,25 @@
+{
+  "command": {
+    "type": "vtherm_smart_boiler/zone",
+    "vt_entry_id": "vt_bedroom"
+  },
+  "asked_at": 1768205200.0,
+  "answer": {
+    "role": "room",
+    "entity_id": "climate.fake_bedroom",
+    "calling": false,
+    "circuits": [
+      {
+        "id": "radiators",
+        "name": "Radiators",
+        "control": "unmixed_shared",
+        "critical": true
+      }
+    ],
+    "critical": true,
+    "deficit": 1.0,
+    "window": "closed",
+    "on_purpose": false,
+    "children": []
+  }
+}
