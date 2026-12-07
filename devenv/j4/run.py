@@ -30,6 +30,7 @@ from options import (
     CIRCUIT_ASKS_ENTITY,
     CIRCUIT_ASKS_NEED,
     GATEWAY_ITEMS,
+    LINK_BACK_REPEAT_S,
     REMOVE_CIRCUIT,
     VT_HELPER,
     VT_OFF_HOLD_S,
@@ -57,6 +58,15 @@ RESULTS = pathlib.Path(
 )
 LOWEST = 20.0
 SAFE = [("setpoint", LOWEST), ("ch", True), ("setpoint", 0)]
+# L43 (J4 on qas 69ece67): the clean state ends once the plugin's boiler data are fresh and no
+# hand-back is owed — after a link lost in the scenario, fresh for as long as the plugin waits
+# before it takes the boiler again (I13.2, two control steps more) — read every SETTLE_POLL_S, at
+# most SETTLE_LIMIT_S; what is left then is said, and no scenario starts on it.
+SETTLE_POLL_S = 10.0
+SETTLE_LIMIT_S = 900.0
+LINK_BACK_S = LINK_BACK_REPEAT_S + 20.0
+# The control state's ``hand_back_confirmation`` while a hand-back is owed (``core/hand_back.py``).
+OWED = frozenset({"waiting", "not_confirmed"})
 TRACE = 310
 ZONES = (("zone_living", 20.5), ("zone_bedroom", 19.5), ("zone_bath", 22.0))
 
@@ -216,8 +226,61 @@ class Run:
         if disabled:
             await self.ha.wait(45)
 
-    async def reset(self, options=False):
+    async def link_lost(self) -> bool:
+        """L43: whether the boiler link is lost or stale now — control's reasons name
+        ``boiler_link_stale``, its alarm is on, or the plugin's connection is off. Read before
+        control is switched off: switched off, control shows neither."""
+        reasons = await self.attr("control_state", "reasons") or []
+        return (
+            "boiler_link_stale" in reasons
+            or await self.s("alarm_boiler_link_lost") == "on"
+            or await self.s("connection") in ("off", "unavailable")
+        )
+
+    async def settle(self, link_was_lost: bool) -> list[str]:
+        """L43: wait until the plugin's boiler data are fresh — its connection on, or unknown
+        with no link signal mapped — and the control state shows no hand-back owed; after a
+        link lost in the scenario (``link_was_lost``), until they have been fresh for
+        ``LINK_BACK_S``. Read every ``SETTLE_POLL_S``, the time counted by those waits, at most
+        ``SETTLE_LIMIT_S``. Returns what is left, said in the notes; nothing once settled."""
+        waited = 0.0
+        fresh_for: float | None = None
+        while True:
+            link = await self.s("connection")
+            fresh = link not in ("off", "unavailable")
+            fresh_for = (0.0 if fresh_for is None else fresh_for) if fresh else None
+            owed = await self.attr("control_state", "hand_back_confirmation")
+            left: list[str] = []
+            if not fresh:
+                left.append(f"the boiler's data not fresh (its connection {link})")
+            elif link_was_lost and fresh_for is not None and fresh_for < LINK_BACK_S:
+                left.append(f"the boiler's data fresh for {fresh_for:g} of {LINK_BACK_S:g} s")
+            if owed in OWED:
+                left.append(f"a hand-back owed ({owed})")
+            if not left or waited >= SETTLE_LIMIT_S:
+                break
+            await self.ha.wait(SETTLE_POLL_S)
+            waited += SETTLE_POLL_S
+            if fresh_for is not None:
+                fresh_for += SETTLE_POLL_S
+        if left:
+            self.note(f"not clean after {waited:g} s (L43): {'; '.join(left)}")
+        elif waited:
+            again = f", the boiler's data fresh for {LINK_BACK_S:g} s" if link_was_lost else ""
+            self.note(f"the clean state waited {waited:g} s (L43): nothing owed{again}")
+        return left
+
+    async def start_clean(self) -> None:
+        """The clean state a scenario starts from (``reset``); not run where it did not settle."""
+        left = await self.reset()
+        if left:
+            raise NotRun(f"the instance did not settle (L43): {'; '.join(left)}")
+
+    async def reset(self, options=False) -> list[str]:
+        """Every signal and fault put back, the rooms and VT as the base has them, control off;
+        then ``settle``. Returns what did not settle."""
         ha = self.ha
+        link_was_lost = await self.link_lost()
         if await self.s("control") == "on":
             await self.switch(False)
             await ha.wait(10)
@@ -246,6 +309,7 @@ class Run:
         if options:
             await self.options()
         await ha.wait(20)
+        return await self.settle(link_was_lost)
 
 
 # --- scenarios ------------------------------------------------------------------------------
@@ -1379,7 +1443,7 @@ async def main(ids: list[str]) -> None:
             else:
                 not_run = False
                 try:
-                    await r.reset()
+                    await r.start_clean()
                     await fn(r)
                 except NotRun as reason:
                     not_run = True

@@ -315,3 +315,69 @@ async def test_q6s_precondition_is_the_trims(j4, bath: tuple, blocked: str | Non
     else:
         assert found is not None
         assert found.startswith(blocked)
+
+
+# --- L43: the clean state waits for fresh data and nothing owed ---------------------------------
+
+
+class SettlingHA:
+    """The plugin's connection and the control state's hand-back confirmation, each read in
+    turn from its list (the last one kept), on a clock that only waits move."""
+
+    def __init__(self, connection: list[str], confirmation: list[str | None]) -> None:
+        self.connection, self.confirmation = connection, confirmation
+        self.clock = 0.0
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        if entity_id == "connection":
+            shown = self.connection.pop(0) if len(self.connection) > 1 else self.connection[0]
+            return {"state": shown, "attributes": {}}
+        if entity_id == "control_state":
+            owed = self.confirmation.pop(0) if len(self.confirmation) > 1 else self.confirmation[0]
+            return {"state": "disabled", "attributes": {"hand_back_confirmation": owed}}
+        return None
+
+    async def wait(self, seconds: float) -> None:
+        self.clock += seconds
+
+
+@pytest.fixture
+def clock() -> SettlingHA:
+    return SettlingHA(["on"], [None])
+
+
+@pytest.mark.parametrize(
+    ("connection", "confirmation", "lost", "waited"),
+    [
+        pytest.param(["on"], [None], False, 0.0, id="clean"),
+        pytest.param(["on"], ["confirmed_by_gateway"], False, 0.0, id="handed_back_before"),
+        pytest.param(["off", "off", "on"], [None], False, 20.0, id="fresh_again"),
+        pytest.param(["on"], ["not_confirmed", "waiting", None], False, 20.0, id="owed"),
+        # The link lost before the reset: fresh for the plugin's 10 min after a repeated loss.
+        pytest.param(["off", "on"], [None], True, 10.0 + 620.0, id="lost_link"),
+        pytest.param(["unknown"], [None], False, 0.0, id="no_link_mapped"),
+    ],
+)
+async def test_the_clean_state_waits_until_settled(
+    j4, clock: SettlingHA, connection, confirmation, lost: bool, waited: float
+) -> None:
+    run, _vt_boiler = j4
+    clock.connection, clock.confirmation = connection, confirmation
+    r = run.Run(clock, {})
+    assert await r.settle(lost) == []
+    assert clock.clock == waited
+
+
+async def test_the_clean_state_gives_up_at_its_bound(j4, clock: SettlingHA) -> None:
+    """Still owed, or not fresh, after ``SETTLE_LIMIT_S``: what is left, said in the notes —
+    the runner does not start the next scenario on it (``Run.start_clean``)."""
+    run, _vt_boiler = j4
+    clock.connection, clock.confirmation = ["off"], ["not_confirmed"]
+    r = run.Run(clock, {})
+    left = await r.settle(False)
+    assert left == [
+        "the boiler's data not fresh (its connection off)",
+        "a hand-back owed (not_confirmed)",
+    ]
+    assert run.SETTLE_LIMIT_S <= clock.clock < run.SETTLE_LIMIT_S + run.SETTLE_POLL_S
+    assert any(n.startswith("     not clean after") for n in r.notes), r.notes

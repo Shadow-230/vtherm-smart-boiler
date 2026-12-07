@@ -61,6 +61,14 @@ def test_the_runner_times_the_plugin_s_hold_on_vt_s_off() -> None:
     assert _options().VT_OFF_HOLD_S == VT_OFF_HOLD_S == 120.0
 
 
+def test_the_runner_waits_the_plugin_s_return_after_a_repeated_loss() -> None:
+    """L43: the clean state after a lost link waits as long as the plugin before control takes
+    the boiler again (I13.2)."""
+    from custom_components.vtherm_smart_boiler.core.controller import OUTAGE_BACK_REPEAT_S
+
+    assert _options().LINK_BACK_REPEAT_S == OUTAGE_BACK_REPEAT_S == 600.0
+
+
 def test_the_gateway_configuration_switches_control_by_an_automation() -> None:
     config = _load("configuration")
     assert "j4_set_control" in config["input_boolean"]
