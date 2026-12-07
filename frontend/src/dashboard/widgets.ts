@@ -4,7 +4,8 @@
 // after it. Each takes the whole width and is as tall as what it holds (plan-dashboard-ui.md,
 // U5): no half-empty row beside VT's two-column power widget, no blank space at a widget's
 // bottom. Each shows only while the plugin runs (decision 8: no setting hides them). The host
-// draws the card around each; the elements are the page's module's (`dashboard-widgets.ts`).
+// draws the card around each, and each keeps its own inner spacing inside it, as the dashboard's
+// own tiles do; the elements are the page's module's (`dashboard-widgets.ts`).
 import type { Contributions, GlobalWidgetProps } from "@vtherm/dashboard-sdk";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, INSTALLATION_WIDGET_TAG, PLUGIN_ID } from "./tags";
 

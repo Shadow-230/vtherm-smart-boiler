@@ -307,7 +307,7 @@ describe("the installation and the last 24 h", () => {
     };
     expect(schematic.installation).toBe(INSTALLATION);
     expect(schematic.hasAttribute("plain")).toBe(true);
-    expect(schematic.hasAttribute("compact")).toBe(true); // the widget's smaller drawing
+    expect(schematic.hasAttribute("compact")).toBe(true); // the schematic's variant for a widget
     noBoxOfItsOwn(installation.root);
 
     const day = await show<DashboardDay>(DAY_WIDGET_TAG, true);

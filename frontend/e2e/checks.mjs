@@ -11,9 +11,9 @@
 // - a box that cuts what does not fit cuts text only with an ellipsis, and no word is broken
 //   across two lines;
 // - a box scrolls sideways only on a narrow screen (a table on a phone);
-// - text and controls stand at least CARD_INSET_PX inside the card that holds them — one that
+// - text and controls stand at least CARD_INSET_PX inside every card that holds them — one that
 //   draws a box (a border or a background), the dashboard's box around one of the plugin's
-//   widgets too —, on the left and on the right;
+//   widgets too —, on the left and on the right, where they show (not what a box cuts away);
 // - no raw placeholder ("{now}") is shown: every text has its values filled in;
 // - the cards side by side in a row of a grid, or of a row that wraps, are equally tall — the
 //   dashboard's widget boxes too, in a row holding one of the plugin's;
@@ -184,54 +184,83 @@ export function layoutProblems(options) {
     }
   }
 
-  // Text and controls inside their card: at least `inset` from its sides, inside its border. The
-  // card is the nearest one that draws a box — a card drawn without one ("plain", inside the
-  // dashboard's widget) leaves it to the box around it. What a box cuts or scrolls sideways is
-  // checked by that box, as a whole.
-  const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host ?? null;
-  const boxed = (el) => (isCard(el) || widgetBoxes.includes(el)) && painted(style(el));
-  const textRect = (el) => {
-    const rects = [];
-    for (const node of el.childNodes) {
-      if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      rects.push(...[...range.getClientRects()].filter((r) => r.width > 0));
-    }
-    if (!rects.length) return null;
-    return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) };
-  };
-  const CONTROLS = new Set(["button", "input", "select", "textarea"]);
+  // Text and controls inside their card: at least `inset` from its sides, inside its border — in
+  // every card holding them that draws a box (a border or a background), the dashboard's box
+  // around one of the plugin's widgets too; a card drawn without one ("plain", inside the
+  // dashboard's widget) leaves it to the box around it. A text counts where its words are; a
+  // control where its box draws a background or a border (a field always), else where its words
+  // are. What a box cuts or scrolls away is not seen: only what shows counts. Past the side is
+  // "reaches past the side of its card", above.
   if (options.inset) {
+    const FIELDS = ["input", "select", "textarea"];
+    const ROLES = ["button", "link", "switch", "slider", "checkbox", "radio", "tab", "combobox"];
+    const isControl = (el) =>
+      FIELDS.includes(el.localName) ||
+      el.localName === "button" ||
+      (el.localName === "a" && el.hasAttribute("href")) ||
+      ROLES.includes(el.getAttribute("role") ?? "");
+    // The text nodes drawn right inside an element: its shadow root's, else its own; a slot's,
+    // those assigned to it.
+    const ownTexts = (el) => {
+      const nodes =
+        el.localName === "slot" && el.assignedNodes().length
+          ? el.assignedNodes({ flatten: true })
+          : [...(el.shadowRoot ?? el).childNodes];
+      return nodes.filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    };
     const seen = new Set();
-    for (const el of ourElements) {
-      if (!shown(el)) continue;
-      let card = null;
-      let within = false; // inside a box that cuts or scrolls sideways, below the card
-      for (let e = el; e; e = parentOf(e)) {
-        if (boxed(e)) {
-          card = e;
-          break;
-        }
-        const s = style(e);
-        if (e !== el && (clips(s.overflowX) || scrolls(s.overflowX))) within = true;
-      }
-      if (!card || within) continue;
-      const control = CONTROLS.has(el.localName) || el.getAttribute("role") === "button";
-      const r = control ? el.getBoundingClientRect() : textRect(el);
-      if (!r) continue;
+    const keepsInset = (card, label) => {
       const c = card.getBoundingClientRect();
       const cs = style(card);
-      const left = r.left - (c.left + parseFloat(cs.borderLeftWidth));
-      const right = c.right - parseFloat(cs.borderRightWidth) - r.right;
-      for (const [side, gap] of [["left", left], ["right", right]]) {
-        // Past the side is "reaches past the side of its card", above.
-        if (gap < options.inset - TOLERANCE && gap >= -TOLERANCE && !seen.has(el)) {
-          seen.add(el);
-          problems.push(`${owner(el) || "the widget"}: ${name(el)} ${Math.round(gap)} px from the ${side} side of its card, under ${options.inset} px`);
+      const left = c.left + parseFloat(cs.borderLeftWidth);
+      const right = c.right - parseFloat(cs.borderRightWidth);
+      const measure = (el, rects, clip) => {
+        let worst = null;
+        for (const r of rects) {
+          const from = Math.max(r.left, clip.left);
+          const to = Math.min(r.right, clip.right);
+          if (r.width <= 0.5 || to - from <= 0.5) continue;
+          for (const [side, gap] of [["left", from - left], ["right", right - to]]) {
+            if (gap >= -TOLERANCE && gap < options.inset - TOLERANCE && (!worst || gap < worst.gap)) worst = { side, gap };
+          }
         }
-      }
+        if (!worst || seen.has(el)) return;
+        seen.add(el);
+        problems.push(`${owner(el) || label}: ${name(el)} ${Math.round(worst.gap)} px from the ${worst.side} side of its card, under ${options.inset} px`);
+      };
+      const visit = (el, clip) => {
+        const s = style(el);
+        let inner = clip;
+        if (el !== card && (clips(s.overflowX) || scrolls(s.overflowX))) {
+          const r = el.getBoundingClientRect();
+          inner = { left: Math.max(clip.left, r.left), right: Math.min(clip.right, r.right) };
+        }
+        const texts = ownTexts(el);
+        if (texts.length) {
+          const rects = texts.flatMap((node) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return [...range.getClientRects()];
+          });
+          measure(el, rects, inner);
+        }
+        for (const child of children(el)) {
+          if (!shown(child) || child.localName === "svg") continue;
+          if (isControl(child) && (FIELDS.includes(child.localName) || painted(style(child)))) {
+            measure(child, [child.getBoundingClientRect()], inner);
+            continue;
+          }
+          visit(child, inner);
+        }
+      };
+      visit(card, { left: -Infinity, right: Infinity });
+    };
+    for (const box of widgetBoxes) {
+      if (!shown(box)) continue;
+      const inside = all.find((found) => found.ours && box.contains(found.el.getRootNode().host ?? found.el) && isOurs(found.el));
+      keepsInset(box, `the widget ${inside ? inside.el.localName : ""}`.trim());
     }
+    for (const card of ourCards) if (painted(style(card))) keepsInset(card, owner(card));
   }
 
   // No raw placeholder: a text shown with "{name}" still in it.

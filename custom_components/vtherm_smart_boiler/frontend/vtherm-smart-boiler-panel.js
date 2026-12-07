@@ -12720,6 +12720,7 @@ var sl = class {
   :host {
     display: block;
     box-sizing: border-box;
+    min-width: 0;
     padding: 16px;
     color: var(--primary-text-color);
   }
@@ -12728,6 +12729,8 @@ var sl = class {
     font-size: 1rem;
     font-weight: 600;
     line-height: 1.3;
+    color: var(--primary-text-color);
+    overflow-wrap: anywhere;
   }
   .waiting {
     display: flex;
@@ -12760,7 +12763,7 @@ var sl = class {
     font-size: 12px;
     font-weight: 700;
     color: var(--text-primary-color, #fff);
-    background: var(--disabled-color, var(--secondary-text-color));
+    background: var(--disabled-color, var(--secondary-text-color, #727272));
   }
   .mark.alarm {
     background: var(--error-color, #db4437);
@@ -12772,6 +12775,9 @@ var sl = class {
   .mark.ok,
   .mark.well {
     background: var(--success-color, #43a047);
+  }
+  .error {
+    color: var(--error-color, #db4437);
   }
 `, ul = {
 	ok: "✓",
@@ -13028,9 +13034,6 @@ var sl = class {
         min-width: 0;
         overflow-wrap: anywhere;
       }
-      .error {
-        color: var(--error-color, #db4437);
-      }
     `];
 	}
 }, fl = class extends Uc {
@@ -13156,19 +13159,17 @@ var sl = class {
 	static {
 		this.styles = o`
     ${fl.styles}
-    /* The state beside the values, in one line on a desktop; the values under it on a phone. */
-    .now {
+    /* The state and the values side by side; the values under the state where the two do not fit
+       (a phone). */
+      .now {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 12px 32px;
       }
       .state {
-        flex: 0 1 280px;
+        flex: 0 1 auto;
         min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
       }
       .status {
         display: flex;
@@ -13187,7 +13188,7 @@ var sl = class {
         width: 40px;
         height: 40px;
         border-radius: 50%;
-        color: var(--disabled-color, var(--secondary-text-color));
+        color: var(--disabled-color, var(--secondary-text-color, #727272));
       }
       .flame.called,
       .flame.burning {
@@ -13204,16 +13205,20 @@ var sl = class {
       .flame.burning svg {
         fill: currentColor;
       }
+      /* One line where there is room; a label on two lines keeps its value on the line of the
+         others. */
       .values {
-        flex: 1 1 420px;
+        flex: 1 1 480px;
+        min-width: 0;
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-        align-items: end; /* the values on one line, a label on two lines or one */
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+        align-items: end;
         gap: 8px 12px;
         margin: 0;
       }
       .value-row {
         min-width: 0;
+        overflow-wrap: anywhere;
       }
       dd {
         margin: 0;
@@ -13221,11 +13226,14 @@ var sl = class {
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
+      /* Under the flame and the words: its mark centred under the flame, its words in line with
+         the state's. */
       .alarms-line {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0;
+        gap: 22px;
+        margin: 8px 0 0;
+        padding-inline-start: 10px;
       }
       .alarms-line.alarm {
         color: var(--error-color, #db4437);
@@ -13243,7 +13251,12 @@ var sl = class {
 			return this.t("schematic.title");
 		}
 		content(e) {
-			return C`<vtherm-smart-boiler-schematic plain compact .hass=${this.hass} .installation=${e}></vtherm-smart-boiler-schematic>`;
+			return C`<vtherm-smart-boiler-schematic
+      plain
+      compact
+      .hass=${this.hass}
+      .installation=${e}
+    ></vtherm-smart-boiler-schematic>`;
 		}
 	}],
 	[Qo, class extends fl {

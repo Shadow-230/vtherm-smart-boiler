@@ -5,8 +5,10 @@
 // the card around each and hands it its props — `hass`, `narrow`, `language` … (T1,
 // `dashboard/mount.test.ts`), each of which an element must accept: a widget reads what it needs
 // itself — the plugin's alarms (`vtherm_smart_boiler/alarms`) and its installation — and draws
-// no card or border of its own, "—" for a value it cannot read, and the theme's colours. Each
-// only shows; none changes anything.
+// no card or border of its own, "—" for a value it cannot read, and the theme's colours. Inside
+// the dashboard's card it keeps the inner spacing and the title of the dashboard's own tiles
+// (its `vtherm-widget-card`, 0.3.1: 16 px all round, a 1rem title in semi-bold), which the host
+// leaves to each widget. Each only shows; none changes anything.
 import { LitElement, css, html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { alarmsOf, counts, summaryOf, type AlarmNow, type AlarmsView, type CheckPoint } from "./alarms";
 import { DashboardView } from "./dashboard-views";
@@ -111,13 +113,14 @@ class AlarmsFeed implements ReactiveController {
 
 const SPINNER = html`<ha-spinner size="small" aria-hidden="true"></ha-spinner>`;
 
-/** What every widget shares: the dashboard's own tiles' inner spacing and title — its box around a
- * widget has no padding, its tiles draw 16 px themselves (`vtherm-widget-card`) —, a spinner under
- * the title while it waits, the theme's colours for the marks. */
+/** What every widget shares: the dashboard's tile spacing and title, a spinner under it while it
+ * waits, the theme's colours for the marks — each with Home Assistant's own as its fallback, so a
+ * mark shows the same where a page lacks the theme (the browser tests' fake Home Assistant). */
 const WIDGET_STYLES = css`
   :host {
     display: block;
     box-sizing: border-box;
+    min-width: 0;
     padding: 16px;
     color: var(--primary-text-color);
   }
@@ -126,6 +129,8 @@ const WIDGET_STYLES = css`
     font-size: 1rem;
     font-weight: 600;
     line-height: 1.3;
+    color: var(--primary-text-color);
+    overflow-wrap: anywhere;
   }
   .waiting {
     display: flex;
@@ -158,7 +163,7 @@ const WIDGET_STYLES = css`
     font-size: 12px;
     font-weight: 700;
     color: var(--text-primary-color, #fff);
-    background: var(--disabled-color, var(--secondary-text-color));
+    background: var(--disabled-color, var(--secondary-text-color, #727272));
   }
   .mark.alarm {
     background: var(--error-color, #db4437);
@@ -170,6 +175,9 @@ const WIDGET_STYLES = css`
   .mark.ok,
   .mark.well {
     background: var(--success-color, #43a047);
+  }
+  .error {
+    color: var(--error-color, #db4437);
   }
 `;
 
@@ -519,9 +527,6 @@ export class DashboardAlarms extends LitElement {
         min-width: 0;
         overflow-wrap: anywhere;
       }
-      .error {
-        color: var(--error-color, #db4437);
-      }
     `,
   ];
 }
@@ -551,10 +556,11 @@ class WidgetView extends DashboardView {
   `;
 }
 
-/** Boiler now, the whole width after VT's central-boiler power, in one line: whether the boiler
- * heats, control's state and the alarms' count, beside the burner, the water, the curve's water
- * now, outdoors, the pressure and hot water — the overview's own status and tiles (`live.ts`), so
- * the widget and the page say the same. The values wrap under the state where it is narrow. */
+/** Boiler now, the whole width after VT's central-boiler power and as tall as what it shows:
+ * whether the boiler heats, control's state and the alarms' count on the left; the burner, the
+ * water, the curve's water now, outdoors, the pressure and hot water in one line beside them —
+ * under them on a phone. The overview's own status and tiles (`live.ts`), so the widget and the
+ * page say the same. */
 export class DashboardBoilerNow extends WidgetView {
   private readonly feed = new AlarmsFeed(this);
 
@@ -665,19 +671,17 @@ export class DashboardBoilerNow extends WidgetView {
 
   static styles = css`
     ${WidgetView.styles}
-    /* The state beside the values, in one line on a desktop; the values under it on a phone. */
-    .now {
+    /* The state and the values side by side; the values under the state where the two do not fit
+       (a phone). */
+      .now {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 12px 32px;
       }
       .state {
-        flex: 0 1 280px;
+        flex: 0 1 auto;
         min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
       }
       .status {
         display: flex;
@@ -696,7 +700,7 @@ export class DashboardBoilerNow extends WidgetView {
         width: 40px;
         height: 40px;
         border-radius: 50%;
-        color: var(--disabled-color, var(--secondary-text-color));
+        color: var(--disabled-color, var(--secondary-text-color, #727272));
       }
       .flame.called,
       .flame.burning {
@@ -713,16 +717,20 @@ export class DashboardBoilerNow extends WidgetView {
       .flame.burning svg {
         fill: currentColor;
       }
+      /* One line where there is room; a label on two lines keeps its value on the line of the
+         others. */
       .values {
-        flex: 1 1 420px;
+        flex: 1 1 480px;
+        min-width: 0;
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-        align-items: end; /* the values on one line, a label on two lines or one */
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+        align-items: end;
         gap: 8px 12px;
         margin: 0;
       }
       .value-row {
         min-width: 0;
+        overflow-wrap: anywhere;
       }
       dd {
         margin: 0;
@@ -730,11 +738,14 @@ export class DashboardBoilerNow extends WidgetView {
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
+      /* Under the flame and the words: its mark centred under the flame, its words in line with
+         the state's. */
       .alarms-line {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0;
+        gap: 22px;
+        margin: 8px 0 0;
+        padding-inline-start: 10px;
       }
       .alarms-line.alarm {
         color: var(--error-color, #db4437);
@@ -745,14 +756,20 @@ export class DashboardBoilerNow extends WidgetView {
   `;
 }
 
-/** The installation, the whole width: the page's own schematic, without its box, compact. */
+/** The installation, the whole width: the page's own schematic, without its box, in its compact
+ * variant for a widget (U4). */
 export class DashboardInstallation extends WidgetView {
   protected waitingHeading(): string {
     return this.t("schematic.title");
   }
 
   protected content(installation: Installation) {
-    return html`<vtherm-smart-boiler-schematic plain compact .hass=${this.hass} .installation=${installation}></vtherm-smart-boiler-schematic>`;
+    return html`<vtherm-smart-boiler-schematic
+      plain
+      compact
+      .hass=${this.hass}
+      .installation=${installation}
+    ></vtherm-smart-boiler-schematic>`;
   }
 }
 
