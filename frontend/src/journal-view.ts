@@ -19,6 +19,7 @@ import {
   dayLabel,
   groupOf,
   shownEntries,
+  tickStyle,
   timeTicks,
   waterRange,
   waterSteps,
@@ -582,7 +583,7 @@ export class SmartBoilerJournal extends LitElement {
       <div></div>
       <div class="xaxis" aria-hidden="true">
         ${ticks.map(
-          (tick) => html`<span class="tick" style="left: ${this.share(tick.t, range).toFixed(3)}%">${tick.label}</span>`,
+          (tick) => html`<span class="tick" style=${tickStyle(this.share(tick.t, range))}>${tick.label}</span>`,
         )}
       </div>
     </div>`;
@@ -968,7 +969,6 @@ export class SmartBoilerJournal extends LitElement {
     }
     .tick {
       position: absolute;
-      transform: translateX(-50%);
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
