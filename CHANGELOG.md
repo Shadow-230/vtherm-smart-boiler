@@ -68,6 +68,11 @@ are GitHub pre-releases.
   beside it; the correction, the ramp and a circuit's need are not in the value. While control is
   off, "Drives the boiler" is off: the value is a preview only. "Control flow setpoint" does not
   change: it still shows only what the boiler confirmed. Not with a relay.
+- **An annotated device template, for whoever adds a boiler connection.**
+  `docs/en/specification/device-template.yaml` (Polish beside it) is a complete device file for a
+  made-up gateway, with a note above every field: what it means, its values, whether it is
+  required, its default and what the plugin does with it. A test checks it by the plugin's own
+  rules and fails when the format gains a field the example does not show.
 
 ### Changed
 
