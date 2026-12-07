@@ -2,10 +2,13 @@
 // plan-vtherm-dashboard.md, "The screens", VD3): the boiler's alarms and warnings, Boiler now,
 // the installation and the last 24 h. They live in the page's module, as the dashboard's views
 // do (`dashboard-views.ts`), each defined once behind `customElements.get`. The dashboard draws
-// the card around each and hands it `hass` and `narrow` only: a widget reads what it needs
+// the card around each and hands it its props — `hass`, `narrow`, `language` … (T1,
+// `dashboard/mount.test.ts`), each of which an element must accept: a widget reads what it needs
 // itself — the plugin's alarms (`vtherm_smart_boiler/alarms`) and its installation — and draws
-// no card or border of its own, "—" for a value it cannot read, and the theme's colours. Each
-// only shows; none changes anything.
+// no card or border of its own, "—" for a value it cannot read, and the theme's colours. Inside
+// the dashboard's card it keeps the inner spacing and the title of the dashboard's own tiles
+// (its `vtherm-widget-card`, 0.3.1: 16 px all round, a 1rem title in semi-bold), which the host
+// leaves to each widget. Each only shows; none changes anything.
 import { LitElement, css, html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { alarmsOf, counts, summaryOf, type AlarmNow, type AlarmsView, type CheckPoint } from "./alarms";
 import { DashboardView } from "./dashboard-views";
@@ -110,17 +113,24 @@ class AlarmsFeed implements ReactiveController {
 
 const SPINNER = html`<ha-spinner size="small" aria-hidden="true"></ha-spinner>`;
 
-/** What every widget shares: a heading, a spinner under it while it waits, the theme's colours
- * for the marks. */
+/** What every widget shares: the dashboard's tile spacing and title, a spinner under it while it
+ * waits, the theme's colours for the marks — each with Home Assistant's own as its fallback, so a
+ * mark shows the same where a page lacks the theme (the browser tests' fake Home Assistant). */
 const WIDGET_STYLES = css`
   :host {
     display: block;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 16px;
     color: var(--primary-text-color);
   }
   h3 {
     margin: 0 0 8px;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 600;
+    line-height: 1.3;
+    color: var(--primary-text-color);
+    overflow-wrap: anywhere;
   }
   .waiting {
     display: flex;
@@ -152,19 +162,22 @@ const WIDGET_STYLES = css`
     border-radius: 50%;
     font-size: 12px;
     font-weight: 700;
-    color: var(--text-primary-color);
-    background: var(--disabled-color, var(--secondary-text-color));
+    color: var(--text-primary-color, #fff);
+    background: var(--disabled-color, var(--secondary-text-color, #727272));
   }
   .mark.alarm {
-    background: var(--error-color);
+    background: var(--error-color, #db4437);
   }
   .mark.warning,
   .mark.problem {
-    background: var(--warning-color);
+    background: var(--warning-color, #ffa600);
   }
   .mark.ok,
   .mark.well {
-    background: var(--success-color);
+    background: var(--success-color, #43a047);
+  }
+  .error {
+    color: var(--error-color, #db4437);
   }
 `;
 
@@ -227,7 +240,9 @@ export class DashboardAlarms extends LitElement {
     return text === key ? null : text;
   }
 
-  private get language(): string {
+  /** The user's language for numbers and dates. Not `language`: the dashboard sets a prop of
+   * that name on the element, which a getter alone would refuse (F33). */
+  private get userLanguage(): string {
     return this.hass?.locale?.language ?? this.hass?.language ?? "en";
   }
 
@@ -320,12 +335,12 @@ export class DashboardAlarms extends LitElement {
       this.limitLine(alarm),
       alarm.since != null
         ? this.t("dashboard.widget.alarms.since", {
-            time: momentLabel(alarm.since * 1000, this.language, profileZone(this.hass)),
+            time: momentLabel(alarm.since * 1000, this.userLanguage, profileZone(this.hass)),
           })
         : "",
     ].filter((line): line is string => Boolean(line));
     const words: WhyWords = {
-      language: this.language,
+      language: this.userLanguage,
       timeZone: profileZone(this.hass),
       t: (k, values) => this.t(k, values),
     };
@@ -349,7 +364,7 @@ export class DashboardAlarms extends LitElement {
   private limitLine(alarm: AlarmNow): string {
     if (alarm.limit == null) return "";
     const name = entityText(this.texts, "binary_sensor", alarm.key, "state_attributes.limit.name", "");
-    return name ? `${name}: ${formatNumber(alarm.limit, this.language, alarm.limit % 1 === 0 ? 0 : 1)}` : "";
+    return name ? `${name}: ${formatNumber(alarm.limit, this.userLanguage, alarm.limit % 1 === 0 ? 0 : 1)}` : "";
   }
 
   private checkRow(check: CheckPoint): TemplateResult {
@@ -368,7 +383,7 @@ export class DashboardAlarms extends LitElement {
     const names = (list: string[]) => list.map((code) => this.signalName(code)).join(", ");
     const { key, state, codes } = check;
     if (key === "pressure" && state !== "not_set_up") {
-      const value = check.value == null ? "—" : `${formatNumber(check.value, this.language, 1)} bar`;
+      const value = check.value == null ? "—" : `${formatNumber(check.value, this.userLanguage, 1)} bar`;
       const raised = codes.map((code) => this.alarmName(code)).join(", ");
       return raised ? `${value} · ${raised}` : value;
     }
@@ -402,14 +417,14 @@ export class DashboardAlarms extends LitElement {
         font-weight: 600;
       }
       .summary.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .summary.warning,
       .summary.attention {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
       .summary.well {
-        color: var(--success-color);
+        color: var(--success-color, #43a047);
       }
       ul {
         list-style: none;
@@ -441,10 +456,10 @@ export class DashboardAlarms extends LitElement {
         white-space: nowrap;
       }
       .chip.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .chip.warning {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
       button.why {
         appearance: none;
@@ -512,9 +527,6 @@ export class DashboardAlarms extends LitElement {
         min-width: 0;
         overflow-wrap: anywhere;
       }
-      .error {
-        color: var(--error-color);
-      }
     `,
   ];
 }
@@ -544,10 +556,11 @@ class WidgetView extends DashboardView {
   `;
 }
 
-/** Boiler now, two columns by two rows after VT's central-boiler power: whether the boiler
- * heats, the burner, the water, the curve's water now, outdoors, the pressure, hot water, the
- * alarms' count and control's state — the overview's own status and tiles (`live.ts`), so the
- * widget and the page say the same. */
+/** Boiler now, the whole width after VT's central-boiler power and as tall as what it shows:
+ * whether the boiler heats, control's state and the alarms' count on the left; the burner, the
+ * water, the curve's water now, outdoors, the pressure and hot water in one line beside them —
+ * under them on a phone. The overview's own status and tiles (`live.ts`), so the widget and the
+ * page say the same. */
 export class DashboardBoilerNow extends WidgetView {
   private readonly feed = new AlarmsFeed(this);
 
@@ -555,7 +568,9 @@ export class DashboardBoilerNow extends WidgetView {
     return this.t("dashboard.widget.boiler_now.title");
   }
 
-  private get language(): string {
+  /** The user's language for numbers and dates. Not `language`: the dashboard sets a prop of
+   * that name on the element, which a getter alone would refuse (F33). */
+  private get userLanguage(): string {
     return this.hass?.locale?.language ?? this.hass?.language ?? "en";
   }
 
@@ -566,7 +581,7 @@ export class DashboardBoilerNow extends WidgetView {
   /** The values shown, each only where its entity is picked; "—" where it is not known. */
   private values(installation: Installation, tiles: ReturnType<typeof liveView>["tiles"]): [string, string, string][] {
     const t = (key: string) => this.t(key);
-    const lang = this.language;
+    const lang = this.userLanguage;
     const tile = (key: string) => tiles.find((found) => found.key === key)?.value;
     const signals = installation.signals;
     const rows: [string, string, string | undefined][] = [];
@@ -600,7 +615,7 @@ export class DashboardBoilerNow extends WidgetView {
     const value = numberOf(entity?.state);
     if (!entity || value == null) return "—";
     const unit = entity.attributes.unit_of_measurement;
-    return this.hass?.formatEntityState?.(entity) ?? `${formatNumber(value, this.language, 1)}${typeof unit === "string" ? ` ${unit}` : ""}`;
+    return this.hass?.formatEntityState?.(entity) ?? `${formatNumber(value, this.userLanguage, 1)}${typeof unit === "string" ? ` ${unit}` : ""}`;
   }
 
   private alarmsLine(): TemplateResult | typeof nothing {
@@ -623,40 +638,55 @@ export class DashboardBoilerNow extends WidgetView {
     const { status, tiles } = liveView({
       installation,
       states: hass.states,
-      language: this.language,
+      language: this.userLanguage,
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
     });
     return html`
       <h3>${this.t("dashboard.widget.boiler_now.title")}</h3>
-      <div class="status">
-        <span class="flame ${status.heat}" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d=${FLAME_PATH}></path></svg>
-        </span>
-        <span class="words">
-          <strong>${this.t(`status.heat_${status.heat}`)}</strong>
-          <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${status.title}</span>
-        </span>
+      <div class="now">
+        <div class="state">
+          <div class="status">
+            <span class="flame ${status.heat}" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d=${FLAME_PATH}></path></svg>
+            </span>
+            <span class="words">
+              <strong>${this.t(`status.heat_${status.heat}`)}</strong>
+              <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${status.title}</span>
+            </span>
+          </div>
+          ${this.alarmsLine()}
+        </div>
+        <dl class="values">
+          ${this.values(installation, tiles).map(
+            ([key, label, value]) => html`<div class="value-row" data-key=${key}>
+              <dt class="muted small">${label}</dt>
+              <dd>${value}</dd>
+            </div>`,
+          )}
+        </dl>
       </div>
-      <dl class="values">
-        ${this.values(installation, tiles).map(
-          ([key, label, value]) => html`<div class="value-row" data-key=${key}>
-            <dt class="muted small">${label}</dt>
-            <dd>${value}</dd>
-          </div>`,
-        )}
-      </dl>
-      ${this.alarmsLine()}
     `;
   }
 
   static styles = css`
     ${WidgetView.styles}
-    .status {
+    /* The state and the values side by side; the values under the state where the two do not fit
+       (a phone). */
+      .now {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 32px;
+      }
+      .state {
+        flex: 0 1 auto;
+        min-width: 0;
+      }
+      .status {
         display: flex;
         align-items: center;
         gap: 12px;
-        margin-bottom: 10px;
       }
       .words {
         display: flex;
@@ -670,11 +700,11 @@ export class DashboardBoilerNow extends WidgetView {
         width: 40px;
         height: 40px;
         border-radius: 50%;
-        color: var(--disabled-color, var(--secondary-text-color));
+        color: var(--disabled-color, var(--secondary-text-color, #727272));
       }
       .flame.called,
       .flame.burning {
-        color: var(--state-climate-heat-color);
+        color: var(--state-climate-heat-color, #ff8100);
       }
       .flame svg {
         width: 26px;
@@ -687,14 +717,20 @@ export class DashboardBoilerNow extends WidgetView {
       .flame.burning svg {
         fill: currentColor;
       }
+      /* One line where there is room; a label on two lines keeps its value on the line of the
+         others. */
       .values {
+        flex: 1 1 480px;
+        min-width: 0;
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+        align-items: end;
         gap: 8px 12px;
         margin: 0;
       }
       .value-row {
         min-width: 0;
+        overflow-wrap: anywhere;
       }
       dd {
         margin: 0;
@@ -702,29 +738,38 @@ export class DashboardBoilerNow extends WidgetView {
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
+      /* Under the flame and the words: its mark centred under the flame, its words in line with
+         the state's. */
       .alarms-line {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 10px 0 0;
+        gap: 22px;
+        margin: 8px 0 0;
+        padding-inline-start: 10px;
       }
       .alarms-line.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .alarms-line.warning {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
   `;
 }
 
-/** The installation, the whole width: the page's own schematic, without its box. */
+/** The installation, the whole width: the page's own schematic, without its box, in its compact
+ * variant for a widget (U4). */
 export class DashboardInstallation extends WidgetView {
   protected waitingHeading(): string {
     return this.t("schematic.title");
   }
 
   protected content(installation: Installation) {
-    return html`<vtherm-smart-boiler-schematic plain .hass=${this.hass} .installation=${installation}></vtherm-smart-boiler-schematic>`;
+    return html`<vtherm-smart-boiler-schematic
+      plain
+      compact
+      .hass=${this.hass}
+      .installation=${installation}
+    ></vtherm-smart-boiler-schematic>`;
   }
 }
 

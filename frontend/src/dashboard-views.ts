@@ -1,8 +1,8 @@
 // The plugin's views inside the VTherm Dashboard (docs/en/development/plans/
 // plan-vtherm-dashboard.md, VD2). They live in the page's module, which the dashboard's module
 // imports, so each element is defined once in the browser, behind `customElements.get` as the
-// others. The dashboard hands an element `hass` and `narrow` only: a view reads the installation
-// itself, as the cards do (`cards.ts`), and draws no card or border of its own — the dashboard
+// others. The dashboard hands an element its props — `hass`, `narrow`, `language` …, each of which
+// it must accept (T1, `dashboard/mount.test.ts`) —; a view reads the installation itself, as the cards do (`cards.ts`), and draws no card or border of its own — the dashboard
 // draws them. A later step adds its view here as a subclass of `DashboardView`.
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import "./analyses-view";
@@ -147,7 +147,7 @@ export class DashboardView extends LitElement {
       color: var(--secondary-text-color);
     }
     .error {
-      color: var(--error-color);
+      color: var(--error-color, #db4437);
     }
   `;
 }
@@ -220,6 +220,15 @@ export class DashboardPage extends DashboardView {
 
   static styles = css`
     ${DashboardView.styles}
+    /* The dashboard gives a plugin's page the bare content area, while its own pages pad
+       themselves 16 px from its menu and the screen's edges (its Configuration pages): the same
+       gutter on every page of the tab, as on its last, the settings (settings-view.ts), so the
+       content does not shift from one page to the next (the owner, 2026-12-07). A widget, which
+       the dashboard draws in a box of its own, has none (DashboardView). */
+    :host {
+      padding: 16px;
+      box-sizing: border-box;
+    }
     .stale {
       display: flex;
       flex-wrap: wrap;

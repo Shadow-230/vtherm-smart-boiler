@@ -1,0 +1,73 @@
+{
+  "command": {
+    "type": "vtherm_smart_boiler/alarms"
+  },
+  "asked_at": 1768205200.0,
+  "answer": {
+    "alarms": [
+      {
+        "key": "alarm_pressure_low",
+        "level": "alarm",
+        "entity_id": "binary_sensor.boiler_water_pressure_low",
+        "reason": null,
+        "finding": null,
+        "limit": 0.8,
+        "since": 1768205130.0,
+        "why": null
+      }
+    ],
+    "unknown": [
+      "alarm_frequent_starts",
+      "alarm_hysteresis_drift",
+      "alarm_pressure_falling",
+      "alarm_unstable_ignition",
+      "rooms_keep_calling"
+    ],
+    "checks": [
+      {
+        "key": "link",
+        "state": "ok",
+        "codes": [],
+        "value": null
+      },
+      {
+        "key": "signals",
+        "state": "ok",
+        "codes": [],
+        "value": null
+      },
+      {
+        "key": "boiler_fault",
+        "state": "problem",
+        "codes": [
+          "low_pressure_fault"
+        ],
+        "value": null
+      },
+      {
+        "key": "pressure",
+        "state": "problem",
+        "codes": [
+          "alarm_pressure_low"
+        ],
+        "value": 0.5
+      },
+      {
+        "key": "control",
+        "state": "ok",
+        "codes": [
+          "boiler_fault"
+        ],
+        "value": null
+      },
+      {
+        "key": "verdict",
+        "state": "unknown",
+        "codes": [
+          "not_enough_data"
+        ],
+        "value": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Put the VTherm Dashboard's released frontend into .tools/vtherm_dashboard/<version>/, to render
+# the plugin in the real dashboard locally (docs/en/development/plans/plan-dashboard-ui.md, U6; the
+# owner's consent of 2026-12-07, decision 4): its release asset `vtherm_dashboard.zip` (Apache-2.0)
+# from GitHub, checked against the SHA-256 written here — the one published with the release — so a
+# changed download is refused, then unpacked into an empty folder. Only the browser tests run its
+# files (frontend/e2e/), in the headless browser; nothing else runs them. Nothing outside the
+# project is touched; a second run with the files in place does nothing.
+#
+# Usage: scripts/env.sh scripts/bootstrap_dashboard.sh
+set -euo pipefail
+
+VERSION="0.3.1"
+SHA256="a7d8e7997a518e33acab4f50c232218632cab6cfae2f8f07dcbff58819e108f2"
+URL="https://github.com/bontiv/vtherm_dashboard/releases/download/v$VERSION/vtherm_dashboard.zip"
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEST="$ROOT/.tools/vtherm_dashboard/$VERSION"
+MARK="$DEST/.sha256" # written last: the folder is complete only with it
+
+if [ -f "$MARK" ] && [ "$(cat "$MARK")" = "$SHA256" ]; then
+    echo "The VTherm Dashboard $VERSION is already in .tools/vtherm_dashboard/$VERSION"
+    exit 0
+fi
+
+mkdir -p "$ROOT/.tmp"
+WORK="$(mktemp -d "$ROOT/.tmp/dashboard.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+curl -fsSL "$URL" -o "$WORK/vtherm_dashboard.zip"
+if command -v sha256sum >/dev/null; then
+    GOT="$(sha256sum "$WORK/vtherm_dashboard.zip" | cut -d' ' -f1)"
+else
+    GOT="$(shasum -a 256 "$WORK/vtherm_dashboard.zip" | cut -d' ' -f1)"
+fi
+if [ "$GOT" != "$SHA256" ]; then
+    echo "The download's SHA-256 is $GOT, not $SHA256: refused" >&2
+    exit 1
+fi
+
+# Unpacked into a new, empty folder, then moved into place whole; unzip keeps every file inside it.
+mkdir "$WORK/unpacked"
+unzip -q "$WORK/vtherm_dashboard.zip" -d "$WORK/unpacked"
+rm -rf "$DEST"
+mkdir -p "$(dirname "$DEST")"
+mv "$WORK/unpacked" "$DEST"
+echo "$SHA256" >"$MARK"
+echo "The VTherm Dashboard $VERSION is in .tools/vtherm_dashboard/$VERSION"

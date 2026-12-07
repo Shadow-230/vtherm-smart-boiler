@@ -2,8 +2,11 @@
 // entry's settings — the boiler's hot water, the circuits and their emitters — so it fits any
 // installation, and coloured by what Home Assistant's states say now — the boiler's signals and
 // the plugin's own entities; nothing of VT, and no rooms (plan-0.2-i12.md, decision 6). Pure: the
-// card draws the paths and labels this returns. Coordinates are in a 1000 × 500 box (x 0–1000,
-// y 70–570).
+// card draws the paths and labels this returns. Coordinates are in a box 500 high (y 70–570) and
+// as wide as what it holds (`viewBoxOf`): the boiler, the tank where there is one, then the
+// circuits — 1000 wide (x 0–1000) with a tank and four or five circuits, narrower with fewer, so
+// the parts stay close together and the drawing grows with the circuits (U4, the owner,
+// 2026-12-07: one boiler and one radiator drawn far apart, the middle empty).
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { entityCelsius } from "./units";
 import { callingCircuits, type LiveInputs } from "./live";
@@ -14,9 +17,15 @@ export type HotWater = "tank" | "instant" | "none";
 export type CircuitKind = "direct" | "fixed_valve" | "other" | "boiler_mixed";
 export type Emitter = "radiator" | "floor";
 
+/** The largest box: a tank and four or five circuits. */
 export const VIEW_BOX = { x: 0, y: 70, width: 1000, height: 500 };
-const CIRCUITS_FROM = 440; // the circuits share x 440–980
-const CIRCUITS_WIDTH = 540;
+export type ViewBox = typeof VIEW_BOX;
+const CIRCUITS_FROM = 440; // right of the tank's water: the circuits start here
+const CIRCUITS_FROM_NO_TANK = 320; // without a tank: right of the boiler's pump
+const CIRCUITS_WIDTH = 540; // the most the circuits take: four or five share it
+const SHARE_MAX = 180; // a circuit's share of the width at most: one to three take this each
+const RIGHT_MARGIN = 20; // right of the last circuit's share
+const INSTANT_MARGIN = 60; // left of the boiler: the words at a combi's hot water
 const SUPPLY_Y = 150;
 const RETURN_Y = 470;
 // The tank's own water (I14): thin pipes joined to the tank's right wall, out to x 416 — short of
@@ -161,6 +170,8 @@ export interface Schematic {
   labels: Label[];
   /** The flame is lit: heating or hot water. */
   flame: boolean;
+  /** The drawing's box, as wide as what it holds (`viewBoxOf`). */
+  box: ViewBox;
 }
 
 export function hotWaterOf(boiler: Installation["boiler"]): HotWater {
@@ -176,7 +187,7 @@ export function hotWaterOf(boiler: Installation["boiler"]): HotWater {
   return boiler.dhw === "storage" ? "tank" : boiler.dhw === "combi" ? "instant" : "none";
 }
 
-export function circuitKind(circuit: CircuitInfo): CircuitKind {
+export function circuitKind(circuit: Pick<CircuitInfo, "control">): CircuitKind {
   switch (circuit.control) {
     case "passive_fixed":
       return "fixed_valve";
@@ -187,6 +198,23 @@ export function circuitKind(circuit: CircuitInfo): CircuitKind {
     default:
       return "direct";
   }
+}
+
+/** A circuit as the user knows it (U2, the owner, 2026-12-07: "Circuit: 1"): its own name, else
+ * — named by its number in the settings ("1") — "Circuit 1" and how its water is made, in the
+ * settings' words for an unnamed circuit ("Circuit 1 · straight from the boiler"). Without its
+ * control (an older answer) "Circuit 1" alone. */
+export function circuitTitle(
+  name: string,
+  control: CircuitInfo["control"] | null | undefined,
+  t: (key: string, values?: Record<string, string>) => string,
+): string {
+  if (!/^\d+$/.test(name)) return name;
+  if (!control) return t("schematic.circuit_number", { number: name });
+  const kind = circuitKind({ control });
+  // A thermostatic valve's setting is the schematic's to show; here only what it is.
+  const fed = kind === "fixed_valve" ? t("schematic.fixed_valve", { value: "" }).trim() : t(`schematic.${kind}`);
+  return t("settings.circuit_unnamed", { number: name, kind: fed });
 }
 
 /** Whether a circuit has a pump of its own besides the boiler's (I15, decision 11; the owner,
@@ -360,6 +388,23 @@ function leftOf(
   return Math.min(supply, emitters[0] === "radiator" ? x - half - 0.5 : x - half - 3);
 }
 
+/** Where the circuits are drawn: from the tank's water, or the boiler's pump where there is no
+ * tank, each in its share of the width — 180 for one to three circuits, the 540 shared by four or
+ * five. */
+function circuitsArea(installation: Installation): { from: number; share: number; count: number } {
+  const count = Math.max(1, installation.circuits.length);
+  const from = hotWaterOf(installation.boiler) === "tank" ? CIRCUITS_FROM : CIRCUITS_FROM_NO_TANK;
+  return { from, share: Math.min(SHARE_MAX, CIRCUITS_WIDTH / count), count };
+}
+
+/** The drawing's box: from the boiler's left (with room for the words at a combi's hot water) to
+ * the last circuit's share and a margin — as wide as what it holds, never wider than VIEW_BOX. */
+export function viewBoxOf(installation: Installation): ViewBox {
+  const { from, share, count } = circuitsArea(installation);
+  const x = hotWaterOf(installation.boiler) === "instant" ? -INSTANT_MARGIN : 0;
+  return { x, y: VIEW_BOX.y, width: from + share * count + RIGHT_MARGIN - x, height: VIEW_BOX.height };
+}
+
 /** The pipes, the boiler, the tank, the valves, the pumps and the emitters for `mode`, with the
  * circuits in `active` drawn as taking heat. */
 export function drawSchematic(installation: Installation, mode: Mode, active: Set<string>): {
@@ -376,13 +421,12 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
   const hotWater = hotWaterOf(installation.boiler);
   const tank = hotWater === "tank";
   const toTank = mode === "dhw" && tank;
-  const count = Math.max(1, installation.circuits.length);
-  const width = CIRCUITS_WIDTH / count;
+  const { from, share: width } = circuitsArea(installation);
   const alone = installation.circuits.length === 1;
   const circuits: CircuitDraw[] = installation.circuits.map((circuit, k) => {
     const kind = circuitKind(circuit);
     const emitters = emittersOf(circuit);
-    const cx = CIRCUITS_FROM + width * (k + 0.5);
+    const cx = from + width * (k + 0.5);
     const branches = emitters.length > 1 ? branchesOf(kind, cx, width) : undefined;
     return {
       id: circuit.id,
@@ -517,7 +561,15 @@ export function schematicView(inputs: LiveInputs): Schematic {
   // else for it to go — also while VT has handed no rooms over and none is named (N22).
   const only = installation.circuits.length === 1 ? [installation.circuits[0].id] : [];
   const active = new Set([...callingCircuits(inputs), ...only]);
-  const { paths, circuits, hotWater } = drawSchematic(installation, mode, active);
+  const drawn = drawSchematic(installation, mode, active);
+  const { paths, hotWater } = drawn;
+  // A circuit without a name of its own is named by its number in the settings ("1"): shown as
+  // "Circuit 1", how it is fed under it (U2, the owner, 2026-12-07: "Circuit: 1").
+  const circuits = drawn.circuits.map((c) =>
+    /^\d+$/.test(c.name) ? { ...c, name: t("schematic.circuit_number", { number: c.name }) } : c,
+  );
+  const box = viewBoxOf(installation);
+  const { from, share, count } = circuitsArea(installation);
   const signal = (name: string) => states[installation.signals[name] ?? ""];
   const flame = signal("flame")?.state === "on";
   const labels: Label[] = [{ kind: "inside", x: 135, y: 132, text: t("schematic.boiler"), minor: true }];
@@ -554,14 +606,16 @@ export function schematicView(inputs: LiveInputs): Schematic {
   }
   const outdoor = entityCelsius(signal("outdoor"));
   if (outdoor != null) {
-    labels.push({ kind: "value", x: 925, y: 108, text: formatTemperature(outdoor, language), caption: t("tiles.outdoor") });
+    // Top right, over the last circuit: 75 in from the box's right.
+    const x = box.x + box.width - 75;
+    labels.push({ kind: "value", x, y: 108, text: formatTemperature(outdoor, language), caption: t("tiles.outdoor") });
   }
   if (hotWater === "tank") {
     labels.push({ kind: "text", x: 376, y: 444, text: t("schematic.tank") });
     // Each under or over its own pipe, right of the tank, away from the heating's pipes, wrapping
     // short of the first circuit (I14).
     const x = TANK_WALL + 5;
-    const first = Math.min(CIRCUITS_FROM + CIRCUITS_WIDTH, ...circuits.map((c) => c.left));
+    const first = Math.min(from + share * count, ...circuits.map((c) => c.left));
     const room = Math.max(60, first - 8 - x);
     labels.push({ kind: "text", x, y: HOT_Y + 7, text: t("schematic.tank_hot_water"), pipe: "below", room });
     labels.push({ kind: "text", x, y: COLD_Y - 7, text: t("schematic.tank_cold_water"), pipe: "above", room });
@@ -572,7 +626,6 @@ export function schematicView(inputs: LiveInputs): Schematic {
   }
   // Each circuit's share of the width: its name and how it is fed wrap to it, smaller with four or
   // five circuits (the owner, 2026-11-30: with four or five they ran into each other).
-  const share = CIRCUITS_WIDTH / Math.max(1, circuits.length);
   const crowded = circuits.length >= 4;
   for (const c of circuits) {
     const fed =
@@ -602,5 +655,5 @@ export function schematicView(inputs: LiveInputs): Schematic {
       });
     }
   }
-  return { paths, circuits, hotWater, mode, labels, flame };
+  return { paths, circuits, hotWater, mode, labels, flame, box };
 }

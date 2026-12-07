@@ -144,6 +144,24 @@ describe("the thermostat widget", () => {
     expect(lines(root)).toMatchObject({ Circuit: "Radiators, Floor", Window: "Closed, the room warming back" });
   });
 
+  it("names a circuit without a name of its own by its number and what it is, as the settings do (U2)", async () => {
+    const circuits = [
+      { id: "main", name: "1", control: "unmixed_shared", critical: true },
+      { id: "c2", name: "2", control: "through_boiler", critical: false },
+    ];
+    const { root } = await shown(() => ({ ...ROOM, circuits }));
+    expect(lines(root).Circuit).toBe("Circuit 1 · straight from the boiler, Circuit 2 · mixed by the boiler");
+    const polish = await shown(() => ({ ...ROOM, circuits: [{ id: "main", name: "1", critical: true }] }), { language: "pl" });
+    expect(lines(polish.root).Obieg).toBe("Obieg 1"); // an older answer, without how it is fed
+  });
+
+  it("keeps each value whole: a short one never breaks inside a word, beside a long label", async () => {
+    const css = String(RoomWidget.styles);
+    expect(css).toMatch(/dd \{[^}]*overflow-wrap: break-word/);
+    expect(css).not.toMatch(/dd \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/dt \{[^}]*min-width: 0/);
+  });
+
   it("shows a dash for what the plugin does not know, never 0, and says it is unavailable", async () => {
     const unknown = { ...ROOM, calling: null, circuits: [], critical: null, deficit: null, window: null };
     const { root } = await shown(() => unknown);
