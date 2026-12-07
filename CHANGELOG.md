@@ -10,6 +10,16 @@ are GitHub pre-releases.
 
 ### Added
 
+- **The boiler's data for AI assistants (MCP).** An AI assistant that uses Home Assistant's
+  **Assist** set of tools — Home Assistant's Model Context Protocol server, or a voice assistant
+  with a language model — can now ask the plugin about the boiler, through seven tools: the
+  boiler's status, the alarms, the journal (24 hours by default, at most 7 days), the burner and
+  the diagnosis, the heating curve, the rooms as the boiler sees them, and hot water. They only
+  read: none changes the boiler, control, a setting or hot water. They are offered while at least
+  one of the plugin's entities is exposed to voice assistants (Settings → Voice assistants →
+  Expose); Home Assistant exposes some of its temperature sensors by itself when "Expose new
+  entities" is on. The rooms' tool tells only the rooms whose VT thermostat is exposed. What a
+  tool answers goes to the AI provider you chose. VT's own assistant does not use them yet.
 - **The plugin in the VTherm Dashboard, where it is installed.** VT's own dashboard — since VT 11
   the place where VT is set up — now shows the plugin by itself; nothing to set up. On its
   Overview: first **Boiler: alarms and warnings** — a summary, the alarms above the warnings,

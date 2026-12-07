@@ -201,10 +201,11 @@ def test_the_diagnostic_signals() -> None:
 
 
 # Where the plugin reads a signal by its age limit: ``max_age`` (or its alias ``_max_age``), the
-# hot-water run's ``_reading``, and the limits ``freshness_limits`` gives, read as ``freshness``.
-AGE_READS = {"max_age": 0, "_max_age": 0, "_reading": 1}
+# hot-water run's ``_reading``, the AI assistants' tools' ``fresh_number`` and ``fresh_flag``
+# (``llm.py``: shown only), and the limits ``freshness_limits`` gives, read as ``freshness``.
+AGE_READS = {"max_age": 0, "_max_age": 0, "_reading": 1, "fresh_number": 0, "fresh_flag": 0}
 # The functions that pass a signal they are given on: their callers name it.
-PASS_ON = {"_max_age", "freshness_limits", "_reading"}
+PASS_ON = {"_max_age", "freshness_limits", "_reading", "fresh_number", "fresh_flag"}
 # The functions that age a signal from a loop, with the signals the loop holds.
 LOOPS = {
     "fault_flags": (*FAULT_SIGNALS, Signal.FAULT_INDICATION),

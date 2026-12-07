@@ -995,6 +995,12 @@ class VThermLink:
                 del self._known[entity_id]
         return sorted(self._known)
 
+    def thermostats(self) -> list[str]:
+        """``plan-mcp.md``, M2: each of VT's thermostats the plugin knows now — the rooms
+        (``rooms``) and every other VT holds: a parent over other thermostats, one its central
+        boiler does not count —, by entity, each once, sorted."""
+        return sorted(set(self.rooms()) | set(_marked(self._hass)))
+
     def not_counted(self, outside: Iterable[str] = ()) -> list[str]:
         """The thermostats VT holds now that its central boiler does not count, but parents
         and those ``outside`` the boiler on purpose (I14.8)."""

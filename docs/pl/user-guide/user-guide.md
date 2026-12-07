@@ -1365,6 +1365,55 @@ być przez chwilę po jej starcie źle odczytane.
 
 Przykłady w tym przewodniku są w °C.
 
+### 4.15 Asystenci AI (MCP)
+
+Asystent AI może zapytać wtyczkę o twój kocioł: „Czy kocioł grzeje?”, „Czemu stanął w nocy?”,
+„Czy nie startuje za często?”. Wtyczka dodaje do tego siedem narzędzi do zestawu narzędzi AI Home
+Assistanta o nazwie **Assist** (od Home Assistanta 2026.11 nazwanego „Device control”). Z tego
+zestawu korzystają dwa rodzaje asystentów:
+
+- własny asystent głosowy Home Assistanta, gdy używa modelu językowego (agent rozmowy AI z opcją
+  **Control Home Assistant** ustawioną na **Assist** albo **Device control**);
+- każda aplikacja AI połączona z **serwerem Model Context Protocol** Home Assistanta (integracja
+  „Model Context Protocol Server”).
+
+Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
+
+**Na co odpowiadają narzędzia:**
+
+| Narzędzie | Odpowiada |
+|---|---|
+| Stan kotła | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda oraz stan sterowania z powodami |
+| Alarmy | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, oraz sześć punktów kontroli |
+| Dziennik | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni |
+| Palnik | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami |
+| Krzywa grzewcza | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni |
+| Pokoje | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |
+| Ciepła woda | ciepła woda teraz, ostatnie ładowania i trwające „grzej teraz” |
+
+Odpowiedzi są w twoim języku i twojej jednostce (°C albo °F) tam, gdzie wtyczka ma słowa; każda
+wartość ma też swój kod.
+
+**Narzędzia tylko czytają.** Żadne nie zmienia kotła, sterowania, ustawień ani ciepłej wody. Nawet
+gdy poprosisz asystenta „podkręć ogrzewanie”, te narzędzia tego nie zrobią.
+
+**Jak je włączyć.** Narzędzia idą za ekranem **Udostępnij** Home Assistanta (Ustawienia →
+Asystenci głosowi → **Udostępnij**; po angielsku **Expose**). Są dostępne, dopóki choć jedna encja wtyczki jest tam
+udostępniona — na przykład **Stan sterowania** albo **Diagnoza**. Narzędzie **Pokoje** podaje
+tylko pokoje, których termostat VT jest udostępniony; dowody w pozostałych narzędziach też
+nazywają tylko te pokoje. Uwaga: Home Assistant sam udostępnia część nowych encji, gdy włączone
+jest **Udostępniaj nowe encje** (**Expose new entities**), co jest jego ustawieniem domyślnym. Wtedy część czujników
+temperatury wtyczki jest udostępniona i narzędzia działają. Aby je wyłączyć, cofnij udostępnienie
+wszystkich encji wtyczki.
+
+**Prywatność.** To, co odpowie narzędzie, trafia do dostawcy AI wybranego przez ciebie dla
+asystenta lub aplikacji MCP — do usługi w chmurze, chyba że uruchamiasz model sam. Są tam fakty
+o twoim domu: kiedy jest ogrzewany, temperatury, nazwy pokoi. Udostępnij encje wtyczki tylko
+wtedy, gdy się na to zgadzasz.
+
+**Własny asystent VT.** Własny asystent AI Versatile Thermostat przyjmuje stałą listę nazw
+narzędzi VT, więc na razie nie używa narzędzi wtyczki.
+
 ## 5. Podłączenie kotła
 
 Wtyczka czyta kocioł przez encje, które wybierasz w jej formularzach. Do sterowania potrzebuje
@@ -2169,6 +2218,9 @@ kopię ostatnich 8 dni kotła i zapisane prognozy trzyma we własnym magazynie H
 (`.storage`), a jej czujniki trafiają
 do rejestratora Home Assistant jak każde inne. Pobrana diagnostyka (urządzenie integracji → Pobierz diagnostykę)
 zastępuje identyfikatory encji i bramki, zanim ją komuś przekażesz.
+
+Jeden wyjątek zależy od ciebie: jeśli udostępnisz encje wtyczki asystentowi AI, to, co odpowiedzą
+jej narzędzia, trafia do wybranego przez ciebie dostawcy AI ([4.15](#415-asystenci-ai-mcp)).
 
 ## 12. Opcje i ryzyko
 

@@ -208,8 +208,8 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
     zaproponował interfejs na tym poziomie 2026-11-22. Byłaby to mała, opcjonalna umowa w
     `vtherm_api`, najpierw omówiona z autorami VT i SmartPI, z działającą wtyczką jako dowodem i bez
     pull requesta przed ich zgodą.
-- **MCP dla wtyczki** (właściciel, 2026-12-06): temat na później — co wtyczka mogłaby udostępniać
-  przez Model Context Protocol i komu. Nic nie jest jeszcze postanowione ani zaplanowane.
+- **MCP dla wtyczki** (właściciel, 2026-12-06): zaplanowane i zbudowane 2026-12-07 —
+  [`plan-mcp.md`](../../en/development/plans/plan-mcp.md).
 
 ## Plany wydań
 
@@ -293,3 +293,6 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   tam, gdzie jest zainstalowany — alarmy, kocioł teraz, instalacja i ostatnie 24 h na jego
   przeglądzie, własna zakładka, kafelek przy każdym termostacie, ustawienia — bez zmian tam, gdzie
   go nie ma; zbudowany 2026-12-06/07 (decyzje właściciela z 2026-12-06)
+- Dane kotła dla asystentów AI — `docs/en/development/plans/plan-mcp.md`: siedem narzędzi tylko do
+  odczytu w zestawie „Assist” Home Assistanta, tak jak robi to VT, dostępnych, gdy któraś encja
+  wtyczki jest udostępniona asystentom głosowym (decyzje właściciela z 2026-12-07)

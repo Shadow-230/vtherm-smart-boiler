@@ -19,6 +19,7 @@ from custom_components.vtherm_smart_boiler.panel import (
     PANEL_MODULE,
     TRANSLATIONS_DIR,
     module_version,
+    page_texts,
     sidebar_title,
 )
 
@@ -134,6 +135,26 @@ def test_an_unreadable_translation_falls_back(tmp_path: Path, monkeypatch) -> No
     assert panel.sidebar_title("fr") == FALLBACK_TITLE
     (tmp_path / "en.json").write_text('{"panel": {"title": "Boiler room"}}', encoding="utf-8")
     assert panel.sidebar_title("pl") == "Boiler room"
+
+
+def test_the_page_texts_are_read_in_home_assistants_language(tmp_path: Path, monkeypatch) -> None:
+    """``plan-mcp.md``, M2: the AI assistants' tools tell their codes in the page's own texts,
+    in Home Assistant's language — "pl-PL" as "pl", English under every language, an unknown one
+    in English; by dotted key, as the page looks them up. A text missing, blank, or in a file
+    that cannot be read is English's."""
+    from custom_components.vtherm_smart_boiler import panel
+
+    assert page_texts("pl") == texts("pl")
+    assert page_texts("pl-PL") == texts("pl")
+    assert page_texts("de") == page_texts("en") == texts("en")
+    (tmp_path / "en.json").write_text(
+        '{"panel": {"title": "Boiler", "loading": "Loading"}, "n": 1}', encoding="utf-8"
+    )
+    (tmp_path / "pl.json").write_text('{"panel": {"title": "  "}}', encoding="utf-8")
+    (tmp_path / "fr.json").write_text("{not json", encoding="utf-8")
+    monkeypatch.setattr(panel, "TRANSLATIONS_DIR", tmp_path)
+    assert panel.page_texts("pl") == {"panel.title": "Boiler", "panel.loading": "Loading"}
+    assert panel.page_texts("fr") == panel.page_texts("en")
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
