@@ -432,6 +432,14 @@ DEFAULT_MAX_DEVIATION_K = 6.0
 MIN_OVERLAP_S = 2 * HOUR
 STUCK_WINDOW_S = 12 * HOUR
 STUCK_WEATHER_RANGE_K = 3.0
+# F32 (the owner's decision of 2026-12-07): a weather value held less than this where the tail
+# starts at the sensor's change is left out of the weather's move. The sensor and the weather
+# changing at the same moment (a few milliseconds apart in J4) left the weather's old value in
+# the tail for those milliseconds, read as a 3 K move: a false "stuck". A change of both at one
+# moment is not the weather moving, and a minute is nothing against the 3 K over 12 h the check
+# looks for. Only that first stretch goes: a weather value held longer, and any later move,
+# still count.
+STUCK_SAME_MOMENT_S = 60.0
 # I14.6: the sensor within this of the weather for this share of an overlap at least this long,
 # while the weather moved this much — no real sensor tracks a forecast that closely.
 FOLLOWS_WITHIN_K = 0.05
@@ -451,7 +459,8 @@ def check_outdoor(
 
     Stuck (P-26): the sensor has held one value since its last change — a stretch without a
     value neither ends that tail nor counts toward it — for at least ``STUCK_WINDOW_S``, while
-    the weather moved at least ``STUCK_WEATHER_RANGE_K`` over that same tail. Judged on the tail,
+    the weather moved at least ``STUCK_WEATHER_RANGE_K`` over that same tail — a weather value
+    held under ``STUCK_SAME_MOMENT_S`` from the sensor's change left out (F32). Judged on the tail,
     a sensor that changed earlier in the window and then froze is caught twelve hours after it
     froze, not only once the whole window is flat. Following the weather (I14.6): the sensor
     shows the weather entity's own value — within ``FOLLOWS_WITHIN_K`` for ``FOLLOWS_SHARE`` of
@@ -492,22 +501,32 @@ def check_outdoor(
 def _stuck(sensor: Series[float], weather: Series[float], start: float, end: float) -> bool:
     """The tail since the sensor's last change, within ``[start, end)``: its value known for
     ``STUCK_WINDOW_S`` at least, and the weather over those stretches spanning
-    ``STUCK_WEATHER_RANGE_K`` or more."""
+    ``STUCK_WEATHER_RANGE_K`` or more — but for the weather's first stretch where the tail
+    starts at the sensor's change and that stretch lasts under ``STUCK_SAME_MOMENT_S`` (F32:
+    both changed at one moment). A tail cut by the window's start is no change: nothing left out.
+    """
     tail: list[tuple[float, float]] = []  # the stretches holding the tail's value
     value: float | None = None
+    changed = False  # the tail starts at the sensor's change, not at the window's start
     for segment in reversed(list(sensor.segments(start, end))):
         if segment.value is None:
             continue  # no value: neither a change nor held
         if value is not None and segment.value != value:
+            changed = True
             break  # the last change
         value = segment.value
         tail.append((segment.start, segment.end))
     if value is None or sum(stop - begin for begin, stop in tail) < STUCK_WINDOW_S:
         return False
+    first = counted = tail[-1][0]  # the tail's start: its stretches run latest first
+    if changed:
+        moment = next(weather.segments(first, first + STUCK_SAME_MOMENT_S))
+        if moment.end < first + STUCK_SAME_MOMENT_S:
+            counted = moment.end  # the weather's value of that moment left out (F32)
     moved = [
         part.value
         for begin, stop in tail
-        for part in weather.segments(begin, stop)
+        for part in weather.segments(max(begin, counted), stop)
         if part.value is not None
     ]
     return bool(moved) and max(moved) - min(moved) >= STUCK_WEATHER_RANGE_K
