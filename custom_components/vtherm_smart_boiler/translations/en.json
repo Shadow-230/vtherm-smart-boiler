@@ -2513,6 +2513,8 @@
               "low_pressure_fault": "Boiler's low-water-pressure fault",
               "boiler_lockout": "Boiler lockout (a fault that stops the boiler)",
               "fault_indication": "Boiler fault indication",
+              "failed_ignitions": "Unsuccessful burner starts (count)",
+              "flame_losses": "Flame signal too low (count)",
               "relay": "Relay"
             }
           },

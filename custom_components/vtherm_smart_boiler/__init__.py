@@ -56,6 +56,7 @@ _RUNTIME_MODULES = (
     "config",
     "coordinator",
     "control",
+    "dashboard",
     "device_template_loader",
     "feature_manager",
     "entity",
@@ -75,13 +76,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
 
     from homeassistant.util import dt as dt_util
 
-    from . import feature_manager
+    from . import dashboard, feature_manager
     from .config import ConfigError, EntryConfig
     from .control import ControlUnit
     from .coordinator import SmartBoilerCoordinator
     from .heat_now import HeatNow
     from .journal import Journal
-    from .panel import async_add_cards, async_apply_setting, async_remove_cards
+    from .panel import (
+        async_add_cards,
+        async_apply_setting,
+        async_follow_language,
+        async_remove_cards,
+    )
     from .websocket_api import async_setup_websocket
 
     try:
@@ -184,6 +190,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             await async_apply_setting(hass, entry)
         except Exception:
             logging.getLogger(__name__).exception("The Boiler page could not be put in place")
+        # Its title follows Home Assistant's language while the entry runs (2026-12-06).
+        entry.async_on_unload(async_follow_language(hass, entry))
         try:
             cards = await async_add_cards(hass)
         except Exception:
@@ -191,6 +199,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         else:
             if cards:
                 entry.async_on_unload(lambda: async_remove_cards(hass))
+        # The plugin in the VTherm Dashboard, where it is installed (plan-vtherm-dashboard.md,
+        # VD1) — a display's matter too: failing, it leaves the entry running.
+        try:
+            withdraw = await dashboard.async_start(hass)
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "The plugin could not be declared to the VTherm Dashboard"
+            )
+        else:
+            if withdraw is not None:
+                entry.async_on_unload(withdraw)
     except Exception:
         await _async_setup_failed(hass, entry, coordinator, forwarded=forwarded)
         raise

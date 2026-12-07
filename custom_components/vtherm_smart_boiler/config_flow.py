@@ -4945,6 +4945,34 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         )
 
 
+def options_to_edit(stored: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """The options a settings window edits, made from those stored, and the stored sections of
+    another shape. PB-06: such a section is edited from empty, so its step and the menu can
+    show; the save first sends the user to that step, with its reason — nothing of it is
+    dropped unseen. I8.7c: the zones are the circuits' — an entry from before is edited so (F4);
+    and the rooms are VT's (I12.11): no zones' section, the only circuit lists none."""
+    options = copy.deepcopy(dict(stored))
+    unreadable = [key for key in SECTION_CODES if not section_fits(key, options.get(key))]
+    for key in unreadable:
+        options[key] = [] if key == CIRCUITS else {}
+    if (moved := zones_on_circuits(options)) is not None:
+        options.update(moved)
+    return rooms_from_vt(options), unreadable
+
+
+def left_since_setup(options: Mapping[str, Any], confirmed: Collection[str] = ()) -> list[str]:
+    """I14.4: the sections left since the setup that the menu shows and ``confirmed`` does not
+    hold — one an earlier version named otherwise under its name now (I15.4), one it no longer
+    has not at all."""
+    stored = options.get(SETUP_LEFT)
+    named = [str(section) for section in (stored if isinstance(stored, list) else [])]
+    return [
+        section
+        for section in dict.fromkeys(_LEFT_RENAMED.get(name, name) for name in named)
+        if section in SECTIONS and section_shown(options, section) and section not in confirmed
+    ]
+
+
 class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
     """A menu of sections, each returning to it; "Save and finish" saves them together (I7)."""
 
@@ -4976,20 +5004,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
     def options(self) -> dict[str, Any]:  # type: ignore[override]
         if self._options is None:
             self._opened_with = copy.deepcopy(dict(self.config_entry.options))
-            options = copy.deepcopy(self._opened_with)
-            # PB-06: a section of another shape (a hand edit, an import) is edited from empty, so
-            # its step and the menu can show; the save first sends the user to that step, with
-            # its reason — nothing of it is dropped unseen.
-            self._unreadable = [
-                key for key in SECTION_CODES if not section_fits(key, options.get(key))
-            ]
-            for key in self._unreadable:
-                options[key] = [] if key == CIRCUITS else {}
-            # I8.7c: the zones are the circuits' — an entry from before is edited so (F4); and
-            # the rooms are VT's (I12.11): no zones' section, the only circuit lists none.
-            if (moved := zones_on_circuits(options)) is not None:
-                options.update(moved)
-            options = rooms_from_vt(options)
+            options, self._unreadable = options_to_edit(self._opened_with)
             self._options = options
             self._first = copy.deepcopy(options)
         return self._options
@@ -5241,15 +5256,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         """I14.4: the sections left since the setup, shown and not confirmed in this flow — one
         an earlier version named otherwise under its name now (I15.4), one it no longer has not
         at all."""
-        stored = self.options.get(SETUP_LEFT)
-        named = [str(section) for section in (stored if isinstance(stored, list) else [])]
-        return [
-            section
-            for section in dict.fromkeys(_LEFT_RENAMED.get(name, name) for name in named)
-            if section in SECTIONS
-            and section_shown(self.options, section)
-            and section not in self._confirmed
-        ]
+        return left_since_setup(self.options, self._confirmed)
 
     def _with_left(self) -> dict[str, Any]:
         """The options saved: the sections left since the setup that are still left; a control

@@ -3,18 +3,35 @@ what a message on the device's own MQTT topic reports (I19.4)."""
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.freshness import (
+    DIAGNOSTIC_CAP_S,
+    FRESHNESS_CAP_S,
+    FRESHNESS_FLOOR_S,
     HEARTBEATS_NEEDED,
     KEPT_GAPS,
     Rhythm,
     automatic_limit,
     observe,
+    signal_limit,
     signals_reported,
 )
+from custom_components.vtherm_smart_boiler.core.readings import BoilerSnapshot, Reading
+from custom_components.vtherm_smart_boiler.core.signal_check import (
+    FAULT_SIGNALS,
+    PROOF_SIGNALS,
+    SignalStatus,
+    check_signals,
+)
+from custom_components.vtherm_smart_boiler.core.signals import LINK_SIGNALS, SIGNAL_SPECS, Signal
 
 FLOOR, CAP = 300.0, 1800.0
+HOUR = 3600.0
+COMPONENT = Path(__file__).resolve().parents[2] / "custom_components/vtherm_smart_boiler"
 
 
 def seen(*reports: tuple) -> Rhythm:
@@ -126,6 +143,115 @@ def test_a_report_without_its_change_time_proves_nothing() -> None:
     for t in (0.0, 60.0, 120.0):
         rhythm = observe(rhythm, t, 40.0, None)
     assert rhythm.heartbeats == 0
+
+
+# The owner's decision of 2026-12-06: a signal something acts or warns on by its age keeps the
+# boiler's bounds, 10 to 30 min; a diagnostic one — only shown, aged by nothing that acts or warns
+# — earns up to 12 h, the weather's cap, so a count an automation polls hourly is not stale
+# between its polls.
+
+
+def test_a_diagnostic_count_polled_hourly_is_not_stale_between_its_polls() -> None:
+    """Failed ignitions (OpenTherm ID 113) and flame losses (ID 114) read once an hour: five
+    hourly heartbeats earn five hours. At half past, the count is fresh — under the old 30-min cap
+    it was stale from hh:31 to hh:01, two false "signal problems" every hour —; past its five
+    hours without a report, it is stale."""
+    hourly = seen(*((t * HOUR, 3.0) for t in range(5)))
+    for signal in (Signal.FAILED_IGNITIONS, Signal.FLAME_LOSSES):
+        limit = signal_limit(signal, hourly)
+        assert limit == 5 * HOUR
+        last = 4 * HOUR
+        count = {signal: Reading(3.0, last, 0.0)}
+        half_past = check_signals(BoilerSnapshot(last + 31 * 60, count), {signal: limit})
+        assert half_past[signal].status is SignalStatus.OK
+        on_the_limit = check_signals(BoilerSnapshot(last + limit, count), {signal: limit})
+        assert on_the_limit[signal].status is SignalStatus.OK
+        past = check_signals(BoilerSnapshot(last + limit + 1, count), {signal: limit})
+        assert past[signal].status is SignalStatus.STALE
+
+
+def test_a_signal_something_acts_on_keeps_the_thirty_minute_cap() -> None:
+    """The flame read hourly still earns 30 min at most: control hands back on a stale flame, so
+    a frozen one must not pass for hours. Both kinds keep the 10-min floor and earn nothing
+    before four heartbeats; a diagnostic one stops at 12 h."""
+    assert (FRESHNESS_FLOOR_S, FRESHNESS_CAP_S, DIAGNOSTIC_CAP_S) == (600.0, 1800.0, 12 * HOUR)
+    hourly = seen(*((t * HOUR, True) for t in range(5)))
+    assert signal_limit(Signal.FLAME, hourly) == 30 * 60.0
+    flame = {Signal.FLAME: Reading(True, 4 * HOUR, 0.0)}
+    half_past = check_signals(BoilerSnapshot(4 * HOUR + 31 * 60, flame), {Signal.FLAME: 1800.0})
+    assert half_past[Signal.FLAME].status is SignalStatus.STALE
+    fast = seen(*((t * 10.0, 1.0) for t in range(5)))
+    assert signal_limit(Signal.FLAME, fast) == signal_limit(Signal.FAILED_IGNITIONS, fast) == 600.0
+    four_hourly = seen(*((t * 4 * HOUR, 1.0) for t in range(5)))
+    assert signal_limit(Signal.FAILED_IGNITIONS, four_hourly) == 12 * HOUR
+    assert signal_limit(Signal.FLOW, four_hourly) == 30 * 60.0
+    unseen = seen(*((t * HOUR, 1.0) for t in range(4)))
+    assert signal_limit(Signal.FLAME, unseen) is signal_limit(Signal.FLAME_LOSSES, unseen) is None
+
+
+def test_the_diagnostic_signals() -> None:
+    """Only signals nothing that acts or warns ages are diagnostic: the boiler's two counts (the
+    unstable-ignition alarm reads their rises from the history, never their age) and a wired
+    thermostat's room temperature (only shown). Never one of the boiler link, the boiler's
+    protection or a relay's proof — each judged by its age."""
+    diagnostic = {signal for signal, spec in SIGNAL_SPECS.items() if spec.diagnostic}
+    assert diagnostic == {Signal.FAILED_IGNITIONS, Signal.FLAME_LOSSES, Signal.ROOM_TEMPERATURE}
+    judged = {*LINK_SIGNALS, *FAULT_SIGNALS, Signal.FAULT_INDICATION, *PROOF_SIGNALS}
+    assert not diagnostic & judged
+
+
+# Where the plugin reads a signal by its age limit: ``max_age`` (or its alias ``_max_age``), the
+# hot-water run's ``_reading``, the AI assistants' tools' ``fresh_number`` and ``fresh_flag``
+# (``llm.py``: shown only), and the limits ``freshness_limits`` gives, read as ``freshness``.
+AGE_READS = {"max_age": 0, "_max_age": 0, "_reading": 1, "fresh_number": 0, "fresh_flag": 0}
+# The functions that pass a signal they are given on: their callers name it.
+PASS_ON = {"_max_age", "freshness_limits", "_reading", "fresh_number", "fresh_flag"}
+# The functions that age a signal from a loop, with the signals the loop holds.
+LOOPS = {
+    "fault_flags": (*FAULT_SIGNALS, Signal.FAULT_INDICATION),
+    "_warn_stuck_draws": (Signal.DHW_ACTIVE, Signal.CH_ACTIVE),
+}
+
+
+def _aged(tree: ast.AST) -> list[tuple[str, ast.expr]]:
+    """Each signal argument the module reads by its age, with its function's name."""
+    found: list[tuple[str, ast.expr]] = []
+    for function in ast.walk(tree):
+        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        for node in ast.walk(function):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            name, owner = node.func.attr, node.func.value
+            if name in AGE_READS and len(node.args) > AGE_READS[name]:
+                found.append((function.name, node.args[AGE_READS[name]]))
+            elif name == "get" and isinstance(owner, ast.Name) and owner.id == "freshness":
+                found.append((function.name, node.args[0]))
+    return found
+
+
+def test_nothing_that_acts_or_warns_ages_a_diagnostic_signal() -> None:
+    """A diagnostic signal's limit may reach 12 h: every place that reads a signal by its age —
+    control, the boiler's protection, heat now, the alarms — reads one of the others. A new place
+    that ages a signal from a variable is listed here with the signals it may get."""
+    seen_loops: set[str] = set()
+    named: set[Signal] = set()
+    for path in sorted(COMPONENT.rglob("*.py")):
+        for function, argument in _aged(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(argument, ast.Attribute)
+                and isinstance(argument.value, ast.Name)
+                and argument.value.id == "Signal"
+            ):
+                named.add(Signal[argument.attr])
+            elif function in LOOPS:
+                seen_loops.add(function)
+            else:
+                assert function in PASS_ON, f"{path.name}: {function} ages a signal it is given"
+    assert seen_loops == set(LOOPS)
+    aged = named | {signal for signals in LOOPS.values() for signal in signals}
+    assert {Signal.FLAME, Signal.DHW_SETPOINT} <= aged  # the scan finds its readers
+    assert not {signal for signal in aged if SIGNAL_SPECS[signal].diagnostic}
 
 
 # I19.4: what one message on the device's own MQTT topic reports. A topic with one value (the

@@ -306,6 +306,15 @@ export class SmartBoilerTimeline extends LitElement {
       padding: 16px;
       box-sizing: border-box;
     }
+    /* VD3: inside a widget of the VTherm Dashboard, which draws the card itself — no box of its
+       own (the attribute "plain"). */
+    :host([plain]) .card {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+    }
     .head {
       display: flex;
       flex-wrap: wrap;

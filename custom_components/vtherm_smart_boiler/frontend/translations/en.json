@@ -688,7 +688,6 @@
     "paused_by": "“Water too cool” paused by a window in",
     "humidity_rose": "Humidity rose quickly — cooking, a bath, drying or airing may be at play — in",
     "rule_humidity_rise": "Humidity named when it rises within an hour by more than",
-
     "quiet_thermometers": "No reading for longer than the VT safety delay from the thermometer in",
     "rule_run": "Judged after burning for",
     "rule_rise": "A room warming rises at least",
@@ -709,7 +708,6 @@
     "over": "Over",
     "since": "Calling since",
     "quiet": "Thermometer quiet for",
-
     "last_measured": "No reading for",
     "status": "How it stood",
     "status_short_not_warming": "short, not warming",
@@ -783,5 +781,130 @@
     "modulation": "Modulation",
     "after": "After hot water by",
     "starts_cut": "{count} earlier starts not shown"
+  },
+  "dashboard": {
+    "tab": {
+      "title": "Boiler",
+      "overview": "Overview",
+      "burner": "Burner",
+      "use": "Use",
+      "analyses": "Analyses",
+      "journal": "Journal",
+      "status": "Status and alarms",
+      "settings": "Settings"
+    },
+    "widget": {
+      "room": {
+        "title": "This room and the boiler",
+        "calling": "Calls for heat now",
+        "counted": "Counted by VT's central boiler",
+        "circuit": "Circuit",
+        "critical": "Needs heat most in its circuit",
+        "below": "Below its setpoint by",
+        "above": "Above its setpoint by",
+        "window": "Window",
+        "window_open": "Open",
+        "window_closed": "Closed",
+        "window_warming_back": "Closed, the room warming back",
+        "yes": "Yes",
+        "no": "No",
+        "unavailable": "unavailable",
+        "outside": "This room does not call the boiler: VT's central boiler does not count it. To change that, tick “Used by central boiler” in this thermostat's settings in Versatile Thermostat.",
+        "outside_on_purpose": "This room does not call the boiler: it is left outside the boiler on purpose, in its circuit in Smart Boiler's settings.",
+        "parent": "This thermostat does not call the boiler itself: the thermostats it drives call it for this room ({names})."
+      },
+      "alarms": {
+        "title": "Boiler: alarms and warnings",
+        "summary_well": "Everything works as it should",
+        "summary_counts": "Alarms: {alarms} · Warnings: {warnings}",
+        "summary_attention": "No alarm or warning — a check point needs a look",
+        "summary_unknown": "No alarm or warning — some things cannot be checked now",
+        "why": "Why?",
+        "why_none": "The plugin keeps no more detail for it.",
+        "since": "On since {time}",
+        "unknown_alarms": "Cannot be judged now: {names}",
+        "checks": "Check points",
+        "check_link": "Boiler link",
+        "check_signals": "Signals",
+        "check_boiler_fault": "Boiler fault",
+        "check_pressure": "Water pressure",
+        "check_control": "Control",
+        "check_verdict": "Boiler diagnosis",
+        "link_ok": "Connected",
+        "link_lost": "Lost",
+        "signals_ok": "All reported and fresh",
+        "boiler_fault_ok": "None reported",
+        "not_set_up": "Not set up",
+        "state_ok": "fine",
+        "state_problem": "needs a look",
+        "state_unknown": "not known",
+        "state_off": "off",
+        "state_not_set_up": "not set up"
+      },
+      "boiler_now": {
+        "title": "Boiler now",
+        "modulation": "Burner modulation",
+        "curve": "Curve water now",
+        "pressure": "Water pressure",
+        "hot_water": "Hot water",
+        "hot_water_on": "Heating hot water",
+        "hot_water_off": "Not now",
+        "control": "Control",
+        "no_alarm": "No alarm or warning"
+      }
+    },
+    "config": {
+      "title": "Boiler (Smart Boiler)",
+      "group": "Plugins"
+    }
+  },
+  "settings": {
+    "loading": "Reading the settings…",
+    "error": "The settings could not be read: {message}",
+    "not_configured": "Smart Boiler is not set up: add it under Settings → Devices & services.",
+    "no_controls": "Home Assistant's form fields could not be loaded here, so the settings are only shown. Change them in Home Assistant: Settings → Devices & services → Smart Boiler → Configure.",
+    "search": "Search the settings",
+    "no_match": "No setting matches “{query}”.",
+    "advanced": "Advanced settings",
+    "advanced_help": "Shows every setting, as the level of detail “Advanced” in General does. Saved with your other changes.",
+    "hidden_advanced": "Some hidden advanced settings are active: they still apply.",
+    "groups": {
+      "boiler": "Boiler and connection",
+      "heating": "Heating and circuits",
+      "hot_water": "Hot water",
+      "safety": "Safety and use",
+      "control": "Control",
+      "other": "Other settings"
+    },
+    "state": {
+      "ok": "OK",
+      "missing": "Something missing",
+      "off": "Off"
+    },
+    "missing_count": "Missing: {count}",
+    "changed": "Changed",
+    "nothing_set": "Nothing set",
+    "asks_nothing": "Nothing to set here: the connection decides it.",
+    "on": "on",
+    "off": "off",
+    "changed_sections": "Changed sections: {count} ({names})",
+    "save": "Save",
+    "discard": "Discard",
+    "saved": "Saved. Smart Boiler reloads with the new settings.",
+    "stop": {
+      "errors": "Not saved: correct what is marked in “{item}”.",
+      "warning": "Not saved yet: “{item}” warns about your answer. Keep it to save anyway.",
+      "more": "Not saved yet: “{item}” has more to answer. Check it, then save again.",
+      "confirm": "Not saved yet: confirm below first.",
+      "refused": "Not saved.",
+      "not_offered": "Not saved: “{item}” no longer applies after your other changes. Discard its changes to save the rest.",
+      "aborted": "Not saved: {text}",
+      "not_saved": "Nothing was saved."
+    },
+    "keep": "Keep my answer and save",
+    "confirm": "Confirm and save",
+    "cancel": "Cancel",
+    "discard_item": "Discard this section's changes",
+    "reload": "Read the settings again"
   }
 }

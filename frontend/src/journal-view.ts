@@ -64,6 +64,7 @@ export class SmartBoilerJournal extends LitElement {
     hass: { attribute: false },
     installation: { attribute: false },
     texts: { attribute: false },
+    chart: { attribute: false },
     answer: { state: true },
     error: { state: true },
     days: { state: true },
@@ -78,6 +79,9 @@ export class SmartBoilerJournal extends LitElement {
   declare hass?: HomeAssistant;
   declare installation?: Installation;
   declare texts: Localize | null;
+  /** Whether the overview's chart is at hand for "Show on the chart": on the page; not in the
+   * VTherm Dashboard, whose pages only the dashboard switches (plan-vtherm-dashboard.md, VD4). */
+  declare chart: boolean;
   declare answer: JournalAnswer | null;
   declare error: string;
   /** The window, in days back from now. */
@@ -100,6 +104,7 @@ export class SmartBoilerJournal extends LitElement {
   constructor() {
     super();
     this.texts = null;
+    this.chart = true;
     this.answer = null;
     this.error = "";
     this.days = 1;
@@ -399,7 +404,7 @@ export class SmartBoilerJournal extends LitElement {
             </tbody>
           </table>`
         : nothing}
-      ${onChart(entry, Date.now())
+      ${this.chart && onChart(entry, Date.now())
         ? html`<button class="link to-chart" @click=${() => this.showOnChart(entry)}>${this.t("why.show_on_chart")}</button>`
         : nothing}
     </div>`;
