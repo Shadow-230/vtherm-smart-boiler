@@ -52,6 +52,16 @@ const HISTORY_PARTS: readonly Part[] = ["timeline", "modulation"];
 const FLAME_PATH =
   "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
 
+/** U4 (the owner, 2026-12-07: the tiles left the row's right empty): the tiles' columns — all in
+ * one row on a wide card, half of them a row below 960 px (three where there are three or fewer),
+ * two on a phone below 480 px — and how many columns the last tile spans in the last two, so
+ * every row is full. */
+export function tileColumns(tiles: number): { tiles: number; half: number; lastHalf: number; lastTwo: number } {
+  const half = tiles <= 3 ? Math.max(1, tiles) : Math.ceil(tiles / 2);
+  const last = (columns: number) => (tiles % columns ? columns - (tiles % columns) + 1 : 1);
+  return { tiles: Math.max(1, tiles), half, lastHalf: last(half), lastTwo: last(2) };
+}
+
 export class SmartBoilerOverview extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -388,14 +398,16 @@ export class SmartBoilerOverview extends LitElement {
 
       ${tiles.length
         ? html`<section class="tiles" aria-label=${this.t("panel.title")}>
-            ${tiles.map(
-              (tile) => html`<div class="card tile">
-                <div class="tile-label">${tile.label}</div>
-                <div class="tile-value">${tile.value}</div>
-                <div class="muted small">${tile.detail}</div>
-                ${tile.link && this.isAdmin ? this.link(tile.link) : nothing}
-              </div>`,
-            )}
+            <div class="tile-grid" style=${this.tileStyle(tiles.length)}>
+              ${tiles.map(
+                (tile) => html`<div class="card tile">
+                  <div class="tile-label">${tile.label}</div>
+                  <div class="tile-value">${tile.value}</div>
+                  <div class="muted small">${tile.detail}</div>
+                  ${tile.link && this.isAdmin ? this.link(tile.link) : nothing}
+                </div>`,
+              )}
+            </div>
             <vtherm-smart-boiler-vt-thresholds
               .hass=${this.hass}
               .installation=${this.installation}
@@ -403,6 +415,11 @@ export class SmartBoilerOverview extends LitElement {
           </section>`
         : nothing}
     `;
+  }
+
+  private tileStyle(count: number): string {
+    const { tiles, half, lastHalf, lastTwo } = tileColumns(count);
+    return `--tiles: ${tiles}; --half: ${half}; --last-half: ${lastHalf}; --last-two: ${lastTwo}`;
   }
 
   /** Hot water, where the boiler heats it and something of it is picked: part of the status
@@ -558,10 +575,34 @@ export class SmartBoilerOverview extends LitElement {
       flex: 1 1 100%;
       min-width: 0;
     }
+    /* The tiles fill every row at any width (tileColumns); VT's thresholds below them, a row of
+       their own. */
     .tiles {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      display: flex;
+      flex-direction: column;
       gap: 12px;
+      container: sb-tiles / inline-size;
+    }
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--tiles, 6), minmax(0, 1fr));
+      gap: 12px;
+    }
+    @container sb-tiles (max-width: 959px) {
+      .tile-grid {
+        grid-template-columns: repeat(var(--half, 3), minmax(0, 1fr));
+      }
+      .tile:last-child {
+        grid-column: span var(--last-half, 1);
+      }
+    }
+    @container sb-tiles (max-width: 479px) {
+      .tile-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .tile:last-child {
+        grid-column: span var(--last-two, 1);
+      }
     }
     .tile {
       display: flex;
