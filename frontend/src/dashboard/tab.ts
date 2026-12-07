@@ -2,7 +2,8 @@
 // plans/plan-vtherm-dashboard.md, "Our own tab"): VD2 gave it its Overview, VD4 the page's other
 // views, Status and alarms among them (all the plugin's views, the owner's decision 8), in the
 // page's order (`panel.ts`, `TABS`) — each page the very view the page shows under that tab, so the
-// two cannot drift apart.
+// two cannot drift apart. The tab stands right before the dashboard's "VT add-ons"
+// (plan-dashboard-ui.md, decision 3, U5).
 import type { Contributions, TabPageContribution } from "@vtherm/dashboard-sdk";
 import {
   ANALYSES_PAGE_TAG,
@@ -16,6 +17,11 @@ import {
 
 /** The tab's identifier: its pages name it. */
 export const TAB_ID = `${PLUGIN_ID}.tab`;
+
+/** "VT add-ons", the dashboard's own top tab (its native plugin `core_complements`, 0.3.1), which
+ * the plugin's tab goes right before. Where a dashboard has none, the tab goes last of the bar's
+ * start, as the dashboard places a missing target, and the dashboard notes that it is missing. */
+export const ADD_ONS_TAB = "core_complements.top.complements";
 
 /** The tab's pages in order: each one's name — its title's key under `tab.` and its id's end —,
  * icon and element. */
@@ -42,6 +48,6 @@ const tabPages: TabPageContribution[] = PAGES.map((page, at) => ({
 }));
 
 export const contributions = {
-  top_tab: [{ id: TAB_ID, title: "tab.title", icon: "mdi:water-boiler" }],
+  top_tab: [{ id: TAB_ID, title: "tab.title", icon: "mdi:water-boiler", placement: { before: ADD_ONS_TAB } }],
   tab_page: tabPages,
 } satisfies Contributions;
