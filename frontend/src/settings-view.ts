@@ -281,7 +281,26 @@ export class SmartBoilerSettings extends LitElement {
   }
 
   private label(name: string | null | undefined): string {
-    return this.items.find((item) => item.item === name)?.label ?? name ?? "";
+    const item = this.items.find((one) => one.item === name);
+    return item ? this.itemLabel(item) : (name ?? "");
+  }
+
+  /** U2 (the owner, 2026-12-07: "Circuit: 1"): a circuit named by the name its settings hold, as
+   * edited here; one without a name by its number and what it is ("Circuit 1 · Unmixed, straight
+   * from the boiler"). Any other item by the options flow's own label. */
+  private itemLabel(item: SettingsItem): string {
+    const number = /^circuit_(\d+)$/.exec(item.item)?.[1];
+    if (!number) return item.label;
+    for (const form of item.forms) {
+      const values = this.drafts[item.item]?.[form.step_id] ?? form.values;
+      const name = typeof values.name === "string" ? values.name.trim() : "";
+      if (name) return this.t("circuit_named", { name });
+      const control = form.fields.find((field) => field.name === "control");
+      if (control && values.control) {
+        return this.t("circuit_unnamed", { number, kind: this.valueText(control, values.control) });
+      }
+    }
+    return this.t("circuit_number", { number });
   }
 
   /** Where the save stopped, shown where it belongs; the draft stays. */
@@ -443,8 +462,10 @@ export class SmartBoilerSettings extends LitElement {
     const fields = fieldsFound(item, form, this.query);
     const names = new Set(form.fields.map((field) => field.name));
     const general = Object.entries(form.errors).filter(([name]) => !names.has(name));
+    // A circuit's form is titled by its circuit, which the item's head names already.
+    const titled = form.title && form.title !== item.label && !/^circuit_\d+$/.test(item.item);
     return html`<div class="form" data-step=${form.step_id}>
-      ${form.title && form.title !== item.label ? html`<h4>${form.title}</h4>` : nothing}
+      ${titled ? html`<h4>${form.title}</h4>` : nothing}
       ${this.query ? nothing : this.text(form.description)}
       ${general.map(([name, code]) => html`<p class="error" role="alert">${form.error_texts[name] ?? code}</p>`)}
       ${fields.map((field) =>
@@ -494,7 +515,7 @@ export class SmartBoilerSettings extends LitElement {
     const pending = this.pending?.item === item.item ? this.pending : undefined;
     return html`<div class="item" data-item=${item.item}>
       <button class="head" aria-expanded=${open ? "true" : "false"} @click=${() => this.toggle(item.item)}>
-        <span class="title">${item.label}</span>
+        <span class="title">${this.itemLabel(item)}</span>
         ${changed.has(item.item) ? html`<span class="badge changed">${this.t("changed")}</span>` : nothing} ${badge}
         <span class="summary">${this.summary(item)}</span>
       </button>
@@ -511,7 +532,7 @@ export class SmartBoilerSettings extends LitElement {
   private toolbar(): TemplateResult {
     const advanced = this.levelShown() === ADVANCED;
     const general = this.items.some((item) => item.item === GENERAL);
-    return html`<div class="toolbar">
+    return html`<div class="toolbar card">
       <input
         type="search"
         .value=${this.query}
@@ -538,11 +559,13 @@ export class SmartBoilerSettings extends LitElement {
     </div>`;
   }
 
-  private saveBar(changed: string[]): TemplateResult {
+  private saveBar(changed: string[]): TemplateResult | typeof nothing {
     const note = this.note && !this.items.some((item) => item.item === this.note?.item) ? this.note : undefined;
     const pending = this.pending && this.pending.item === null ? this.pending : undefined;
     const names = changed.map((name) => this.label(name)).join(", ");
-    return html`<div class="save-bar">
+    // A card only with something in it: no empty frame where the fields are only shown.
+    if (!pending && !note && !changed.length && this.controls !== "loaded") return nothing;
+    return html`<div class="save-bar card">
       ${pending ? this.confirmation(pending) : nothing} ${note ? this.noteView(note) : nothing}
       ${changed.length
         ? html`<p class="changes">${this.t("changed_sections", { count: String(changed.length), names })}</p>`
@@ -576,7 +599,9 @@ export class SmartBoilerSettings extends LitElement {
     const changed = this.changed();
     const changedSet = new Set(changed);
     const query = this.query.trim();
-    const groups = groupsOf(this.items)
+    // Searched by the names shown.
+    const labelled = this.items.map((item) => ({ ...item, label: this.itemLabel(item) }));
+    const groups = groupsOf(labelled)
       .map((group) => ({ ...group, shown: query ? group.items.filter((item) => itemFound(item, query)) : group.items }))
       .filter((group) => !query || group.shown.length > 0);
     return html`
@@ -587,7 +612,7 @@ export class SmartBoilerSettings extends LitElement {
         : nothing}
       ${query && groups.length === 0 ? html`<p class="note">${this.t("no_match", { query })}</p>` : nothing}
       ${groups.map(
-        (group) => html`<section class="group" data-group=${group.id} data-state=${group.state}>
+        (group) => html`<section class="group card" data-group=${group.id} data-state=${group.state}>
           <h3>
             <span>${this.t(`groups.${group.id}`)}</span>
             <span class="badge ${group.state}">${this.t(`state.${group.state}`)}</span>
@@ -603,6 +628,17 @@ export class SmartBoilerSettings extends LitElement {
     :host {
       display: block;
       color: var(--primary-text-color);
+    }
+    /* U4 (the owner, 2026-12-07: "no frame"): the toolbar, each group and the save bar are cards,
+       as the Boiler page's. */
+    .card {
+      background: var(--card-background-color, #fff);
+      border-radius: var(--ha-card-border-radius, 12px);
+      box-shadow: var(--ha-card-box-shadow, none);
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      padding: 16px;
+      box-sizing: border-box;
+      min-width: 0;
     }
     .toolbar {
       display: flex;
@@ -640,7 +676,8 @@ export class SmartBoilerSettings extends LitElement {
       display: block;
     }
     .group {
-      margin: 0 0 20px;
+      margin: 0 0 16px;
+      padding-bottom: 4px;
     }
     .group h3 {
       display: flex;
@@ -652,6 +689,7 @@ export class SmartBoilerSettings extends LitElement {
     }
     .item {
       border-top: 1px solid var(--divider-color);
+      min-width: 0;
     }
     .head {
       display: flex;
@@ -670,11 +708,12 @@ export class SmartBoilerSettings extends LitElement {
     .head .title {
       font-weight: 500;
     }
+    /* Wrapped as the Boiler page's lists are: whole words, a word longer than the line alone
+       broken. */
     .head .summary {
       flex-basis: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      min-width: 0;
+      overflow-wrap: break-word;
     }
     .body {
       padding: 0 0 12px;
@@ -744,9 +783,7 @@ export class SmartBoilerSettings extends LitElement {
     .save-bar {
       position: sticky;
       bottom: 0;
-      padding: 12px 0 4px;
-      background: var(--card-background-color, var(--primary-background-color));
-      border-top: 1px solid var(--divider-color);
+      padding: 12px 16px;
     }
     .changes {
       margin: 0 0 8px;

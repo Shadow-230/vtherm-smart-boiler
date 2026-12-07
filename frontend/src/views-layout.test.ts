@@ -249,3 +249,80 @@ describe("Status and alarms", () => {
     element.remove();
   });
 });
+
+describe("the settings, framed as the page's cards", () => {
+  const field = (name: string, label: string, selector: Record<string, unknown> = { text: {} }) => ({
+    name, label, helper: `${label}: what it does.`, required: false, selector,
+  });
+  const circuitItem = (number: number, values: Record<string, unknown>) => ({
+    item: `circuit_${number}`, label: `Circuit: ${values.name || number}`, state: "ok", missing: 0,
+    forms: [{
+      step_id: "circuit", title: `Heating circuit: ${values.name || number}`, description: "", errors: {}, error_texts: {},
+      token: `t${number}`, values,
+      fields: [field("name", "Name"), field("control", "Circuit type", { select: { options: [], translation_key: "circuit_control" } })],
+    }],
+  });
+  const LONG = "Water temperature sensor of the boiler's flow, as the gateway names it in Home Assistant";
+  const settingsView = {
+    entry_id: "e", title: "Boiler", running: true, level: "advanced", stored_level: "advanced", hidden_advanced: false,
+    selectors: { "circuit_control.options.unmixed_shared": "Unmixed, straight from the boiler" },
+    items: [
+      { item: "heating", label: "Heating", state: "ok", missing: 0, forms: [{
+        step_id: "heating", title: "Heating", description: "", errors: {}, error_texts: {}, token: "h", values: { flow: LONG },
+        fields: [field("flow", "Flow temperature")],
+      }] },
+      circuitItem(1, { name: "", control: "unmixed_shared" }),
+      circuitItem(2, { name: "Underfloor", control: "unmixed_shared" }),
+    ],
+  };
+  const shown = async () => {
+    const { SmartBoilerSettings } = await import("./settings-view");
+    const element = new SmartBoilerSettings();
+    element.refetchMs = 0;
+    element.hass = { ...hass(), callWS: async () => settingsView } as unknown as HomeAssistant;
+    document.body.append(element);
+    for (let i = 0; i < 30; i += 1) await Promise.resolve();
+    await element.updateComplete;
+    return element;
+  };
+
+  it("draws each group, the toolbar and the save bar as cards", async () => {
+    const element = await shown();
+    const root = element.shadowRoot as ShadowRoot;
+    expect(root.querySelectorAll("section.group.card").length).toBeGreaterThan(0);
+    expect(root.querySelector(".toolbar.card")).not.toBeNull();
+    // The save bar: no empty frame while the fields are only shown and nothing is said…
+    expect(root.querySelector(".save-bar")).toBeNull();
+    // …a card once it says something.
+    (element as unknown as { note: unknown }).note = { kind: "info", text: "Not saved." };
+    await element.updateComplete;
+    expect(root.querySelector(".save-bar.card")?.textContent).toContain("Not saved.");
+    const css = String((element.constructor as unknown as { styles: unknown }).styles);
+    expect(css).toMatch(/\.card \{[^}]*border: 1px solid var\(--divider-color/);
+    expect(css).toMatch(/\.card \{[^}]*border-radius: var\(--ha-card-border-radius, 12px\)/);
+    expect(css).toMatch(/\.card \{[^}]*background: var\(--card-background-color/);
+    element.remove();
+  });
+
+  it("wraps each item's description, never cutting it mid-word", async () => {
+    const element = await shown();
+    const css = String((element.constructor as unknown as { styles: unknown }).styles);
+    const summary = /\.head \.summary \{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(summary).not.toContain("nowrap");
+    expect(summary).not.toContain("ellipsis");
+    expect(summary).toContain("overflow-wrap: break-word");
+    const text = element.shadowRoot?.querySelector('[data-item="heating"] .summary')?.textContent ?? "";
+    expect(text).toContain(LONG);
+    element.remove();
+  });
+
+  it("names a circuit by the name its settings hold, else by its number and what it is (U2)", async () => {
+    const element = await shown();
+    const root = element.shadowRoot as ShadowRoot;
+    const title = (item: string) => root.querySelector(`[data-item="${item}"] .title`)?.textContent?.trim();
+    expect(title("circuit_1")).toBe("Circuit 1 · Unmixed, straight from the boiler");
+    expect(title("circuit_2")).toBe("Circuit: Underfloor");
+    expect(root.textContent).not.toContain("Circuit: 1");
+    element.remove();
+  });
+});

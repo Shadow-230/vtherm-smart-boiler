@@ -18,7 +18,9 @@
   same two each behind a mixer the boiler drives), ?off=1 (control switched off: the boiler sets
   its own water, a little above the curve, and the week's dots are its own setpoints),
   ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
-  themselves under VT's thresholds, with their waits; "partial": the power threshold not read).
+  themselves under VT's thresholds, with their waits; "partial": the power threshold not read),
+  ?settings=1 (the plugin's settings as the VTherm Dashboard shows them, read only here: Home
+  Assistant's fields are not loaded; a circuit without a name, a long entity name).
   The journal holds a long burn and "rooms keep calling" with their evidence (I16.2).
 -->
 <html lang="en">
@@ -723,7 +725,50 @@
     };
   }
   const panel = document.querySelector("vtherm-smart-boiler-panel");
-  if (query.get("cards")) {
+  // ?settings=1: the settings' groups as the plugin's options flow answers them (settings_ws.py).
+  const field = (name, label, selector = { text: {} }, helper = "") => ({ name, label, helper, required: false, selector });
+  const form = (step_id, title, fields, values) => ({ step_id, title, description: "", fields, values, errors: {}, error_texts: {}, token: step_id });
+  const pl = lang === "pl";
+  const circuit = (number, name, control) => ({
+    item: `circuit_${number}`, label: `${pl ? "Obieg" : "Circuit"}: ${name || number}`, state: "ok", missing: 0,
+    forms: [form("circuit", `${pl ? "Obieg grzewczy" : "Heating circuit"}: ${name || number}`, [
+      field("name", pl ? "Nazwa" : "Name"),
+      field("control", pl ? "Rodzaj obiegu" : "Circuit type", { select: { options: [], translation_key: "circuit_control" } }),
+      field("zones", pl ? "Pomieszczenia, które zasila" : "Rooms it feeds", { entity: { multiple: true } }),
+    ], { name, control, zones: zones.slice(0, 3) })],
+  });
+  const settingsView = {
+    entry_id: "e", title: "Boiler", running: true, level: "advanced", stored_level: "advanced", hidden_advanced: false,
+    selectors: {
+      "circuit_control.options.unmixed_shared": pl ? "Bez mieszania, prosto z kotła" : "Unmixed, straight from the boiler",
+      "circuit_control.options.passive_fixed": pl ? "Termostatyczny zawór mieszający (stały)" : "Thermostatic mixing valve (fixed)",
+    },
+    items: [
+      { item: "level", label: pl ? "Ogólne" : "General", state: "ok", missing: 0, forms: [form("level", "", [field("sidebar_page", pl ? "Strona Kocioł w pasku bocznym" : "Boiler page in the sidebar", { boolean: {} })], { sidebar_page: true })] },
+      { item: "connection", label: pl ? "Połączenie i typ kotła" : "Connection and boiler type", state: "ok", missing: 0, forms: [form("connection", "", [field("connection", pl ? "Połączenie" : "Connection")], { connection: "OpenTherm Gateway" })] },
+      { item: "heating", label: pl ? "Ogrzewanie" : "Heating", state: "ok", missing: 0, forms: [form("heating", "", [
+        field("flow", pl ? "Temperatura zasilania" : "Flow temperature", { entity: {} }),
+        field("return", pl ? "Temperatura powrotu" : "Return temperature", { entity: {} }),
+      ], { flow: "sensor.flow", return: "sensor.return" })] },
+      circuit(1, "", "unmixed_shared"),
+      circuit(2, pl ? "Podłogówka" : "Underfloor", "passive_fixed"),
+      { item: "hot_water", label: pl ? "Ciepła woda" : "Hot water", state: "ok", missing: 0, forms: [] },
+      { item: "mode", label: pl ? "Tryb sterowania" : "Control mode", state: "off", missing: 0, forms: [form("mode", "", [field("control_mode", pl ? "Tryb sterowania" : "Control mode")], { control_mode: pl ? "tylko obserwacja" : "monitor only" })] },
+    ],
+  };
+  if (query.get("settings")) {
+    panel.remove();
+    document.documentElement.lang = lang;
+    const page = document.createElement("div");
+    page.style.cssText = "max-width: 960px; margin: 0 auto; padding: 16px;";
+    const settings = document.createElement("vtherm-smart-boiler-dashboard-settings");
+    states["sensor.flow"].attributes = { ...states["sensor.flow"].attributes, friendly_name: pl
+      ? "Bramka OpenTherm, temperatura wody wypływającej z kotła do instalacji grzewczej"
+      : "OpenTherm Gateway, temperature of the water leaving the boiler for the heating" };
+    settings.hass = { ...hass, callWS: async (m) => (m.type === "vtherm_smart_boiler/settings" ? settingsView : hass.callWS(m)) };
+    page.append(settings);
+    document.body.append(page);
+  } else if (query.get("cards")) {
     // ?cards=1: the cards on a dashboard-like grid instead of the page.
     panel.remove();
     document.documentElement.lang = lang;

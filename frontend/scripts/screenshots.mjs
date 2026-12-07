@@ -55,6 +55,10 @@ const VIEWS = [
   // on a wide one.
   { name: "tablet-pl-status", width: 1000, height: 900, query: "#status", scale: 1 },
   { name: "wide-en-status-dark", width: 1920, height: 1000, query: "?lang=en&dark=1#status", scale: 1 },
+  // U4: the settings as the VTherm Dashboard shows them — framed, descriptions wrapped, a circuit
+  // without a name named by its number and kind — on a desktop and on a phone in the dark.
+  { name: "desktop-en-settings", width: 1280, height: 900, query: "?lang=en&settings=1", scale: 1, settingsView: true },
+  { name: "phone-pl-settings-dark", width: 390, height: 844, query: "?dark=1&settings=1", scale: 1, settingsView: true },
   { name: "desktop-pl-between-burns", width: 1280, height: 600, query: "?flame=0", scale: 1 },
   { name: "phone-pl-dark", width: 390, height: 844, query: "?dark=1", scale: 1 },
   { name: "desktop-en-user", width: 1280, height: 600, query: "?lang=en&user=1", scale: 1 },
@@ -265,6 +269,35 @@ function statusProblems() {
   return problems;
 }
 
+// U4: the settings — each group a card, no text cut (wider than its box) and none leaving its card.
+function settingsProblems() {
+  const find = (root, tag) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.localName === tag) return element;
+      const inner = element.shadowRoot && find(element.shadowRoot, tag);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const settings = find(document, "vtherm-smart-boiler-dashboard-settings");
+  if (!settings) return ["no settings"];
+  const root = settings.shadowRoot;
+  const problems = [];
+  const groups = [...root.querySelectorAll("section.group")];
+  if (!groups.length) problems.push("no group");
+  for (const group of groups) {
+    const card = group.getBoundingClientRect();
+    if (getComputedStyle(group).borderTopWidth === "0px") problems.push("a group without its frame");
+    for (const text of group.querySelectorAll(".title, .summary, .description, .value")) {
+      if (text.scrollWidth > text.clientWidth + 1) problems.push(`"${text.textContent.trim()}" is cut`);
+      const r = text.getBoundingClientRect();
+      if (r.width && (r.left < card.left - 0.5 || r.right > card.right + 0.5)) problems.push(`"${text.textContent.trim()}" leaves its card`);
+    }
+  }
+  if (document.documentElement.scrollWidth > window.innerWidth) problems.push("the page is wider than the screen");
+  return problems;
+}
+
 // I16.3: in the VT thresholds tile, each room that waited for the boiler is listed (the others
 // folded, the owner of 2026-12-04), and
 // its name, answer and wait neither overlap one another nor leave the tile.
@@ -441,7 +474,9 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
   }
   await page
     .locator(
-      view.query.includes("#burner")
+      view.settingsView
+        ? "vtherm-smart-boiler-dashboard-settings section.group[data-group=heating]"
+        : view.query.includes("#burner")
         ? "vtherm-smart-boiler-burner .tiles"
         : view.query.includes("#use")
           ? "vtherm-smart-boiler-use .tiles"
@@ -512,6 +547,14 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
     await page.locator("vtherm-smart-boiler-schematic-card").screenshot({ path: join(out, `${view.name}-schematic.png`) });
   }
   for (const problem of await page.evaluate(schematicProblems, { BOILER, TANK })) errors.push(`schematic: ${problem}`);
+  if (view.settingsView) {
+    for (const problem of await page.evaluate(settingsProblems)) errors.push(`settings: ${problem}`);
+    const circuits = await page.evaluate(() => {
+      const settings = document.querySelector("vtherm-smart-boiler-dashboard-settings");
+      return [...settings.shadowRoot.querySelectorAll('[data-item^="circuit_"] .title')].map((title) => title.textContent.trim());
+    });
+    console.log(`${view.name}: circuits named`, JSON.stringify(circuits));
+  }
   if (view.query.includes("#status") && !view.drop) {
     for (const problem of await page.evaluate(statusProblems)) errors.push(`status: ${problem}`);
   }

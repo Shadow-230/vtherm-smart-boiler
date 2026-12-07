@@ -1400,6 +1400,9 @@ var Be = {
 			on: "on",
 			off: "off",
 			changed_sections: "Changed sections: {count} ({names})",
+			circuit_named: "Circuit: {name}",
+			circuit_unnamed: "Circuit {number} · {kind}",
+			circuit_number: "Circuit {number}",
 			save: "Save",
 			discard: "Discard",
 			saved: "Saved. Smart Boiler reloads with the new settings.",
@@ -2311,6 +2314,9 @@ var Be = {
 			on: "wł.",
 			off: "wył.",
 			changed_sections: "Zmienione sekcje: {count} ({names})",
+			circuit_named: "Obieg: {name}",
+			circuit_unnamed: "Obieg {number} · {kind}",
+			circuit_number: "Obieg {number}",
 			save: "Zapisz",
 			discard: "Odrzuć",
 			saved: "Zapisano. Smart Boiler uruchamia się ponownie z nowymi ustawieniami.",
@@ -10641,7 +10647,22 @@ var yc = class extends D {
 		}, window.setTimeout(() => void this.fetch(), this.refetchMs);
 	}
 	label(e) {
-		return this.items.find((t) => t.item === e)?.label ?? e ?? "";
+		let t = this.items.find((t) => t.item === e);
+		return t ? this.itemLabel(t) : e ?? "";
+	}
+	itemLabel(e) {
+		let t = /^circuit_(\d+)$/.exec(e.item)?.[1];
+		if (!t) return e.label;
+		for (let n of e.forms) {
+			let r = this.drafts[e.item]?.[n.step_id] ?? n.values, i = typeof r.name == "string" ? r.name.trim() : "";
+			if (i) return this.t("circuit_named", { name: i });
+			let a = n.fields.find((e) => e.name === "control");
+			if (a && r.control) return this.t("circuit_unnamed", {
+				number: t,
+				kind: this.valueText(a, r.control)
+			});
+		}
+		return this.t("circuit_number", { number: t });
 	}
 	stopped(e) {
 		let t = _c(e, this.items), n = {
@@ -10781,9 +10802,9 @@ var yc = class extends D {
     </div>`;
 	}
 	form(e, t) {
-		let n = this.drafts[e.item]?.[t.step_id] ?? {}, r = oc(e, t, this.query), i = new Set(t.fields.map((e) => e.name)), a = Object.entries(t.errors).filter(([e]) => !i.has(e));
+		let n = this.drafts[e.item]?.[t.step_id] ?? {}, r = oc(e, t, this.query), i = new Set(t.fields.map((e) => e.name)), a = Object.entries(t.errors).filter(([e]) => !i.has(e)), o = t.title && t.title !== e.label && !/^circuit_\d+$/.test(e.item);
 		return w`<div class="form" data-step=${t.step_id}>
-      ${t.title && t.title !== e.label ? w`<h4>${t.title}</h4>` : E}
+      ${o ? w`<h4>${t.title}</h4>` : E}
       ${this.query ? E : this.text(t.description)}
       ${a.map(([e, n]) => w`<p class="error" role="alert">${t.error_texts[e] ?? n}</p>`)}
       ${r.map((r) => this.field(t, r, n, (n, r) => this.setValue(e.item, t.step_id, n, r)))}
@@ -10821,7 +10842,7 @@ var yc = class extends D {
           >`, i = this.note?.item === e.item ? this.note : void 0, a = this.pending?.item === e.item ? this.pending : void 0;
 		return w`<div class="item" data-item=${e.item}>
       <button class="head" aria-expanded=${n ? "true" : "false"} @click=${() => this.toggle(e.item)}>
-        <span class="title">${e.label}</span>
+        <span class="title">${this.itemLabel(e)}</span>
         ${t.has(e.item) ? w`<span class="badge changed">${this.t("changed")}</span>` : E} ${r}
         <span class="summary">${this.summary(e)}</span>
       </button>
@@ -10834,7 +10855,7 @@ var yc = class extends D {
 	}
 	toolbar() {
 		let e = this.levelShown() === $s, t = this.items.some((e) => e.item === Zs);
-		return w`<div class="toolbar">
+		return w`<div class="toolbar card">
       <input
         type="search"
         .value=${this.query}
@@ -10860,7 +10881,7 @@ var yc = class extends D {
 	}
 	saveBar(e) {
 		let t = this.note && !this.items.some((e) => e.item === this.note?.item) ? this.note : void 0, n = this.pending && this.pending.item === null ? this.pending : void 0, r = e.map((e) => this.label(e)).join(", ");
-		return w`<div class="save-bar">
+		return !n && !t && !e.length && this.controls !== "loaded" ? E : w`<div class="save-bar card">
       ${n ? this.confirmation(n) : E} ${t ? this.noteView(t) : E}
       ${e.length ? w`<p class="changes">${this.t("changed_sections", {
 			count: String(e.length),
@@ -10886,7 +10907,10 @@ var yc = class extends D {
 			case "not_configured": return w`<p class="note">${this.t("not_configured")}</p>`;
 			case "error": return w`<p class="note error" role="alert">${this.t("error", { message: this.load.message })}</p>`;
 		}
-		let e = this.changed(), t = new Set(e), n = this.query.trim(), r = ic(this.items).map((e) => ({
+		let e = this.changed(), t = new Set(e), n = this.query.trim(), r = ic(this.items.map((e) => ({
+			...e,
+			label: this.itemLabel(e)
+		}))).map((e) => ({
 			...e,
 			shown: n ? e.items.filter((e) => sc(e, n)) : e.items
 		})).filter((e) => !n || e.shown.length > 0);
@@ -10895,7 +10919,7 @@ var yc = class extends D {
       ${this.controls === "missing" ? w`<p class="note warning">${this.t("no_controls")}</p>` : E}
       ${this.view?.hidden_advanced && this.levelShown() !== "advanced" ? w`<p class="note">${this.t("hidden_advanced")}</p>` : E}
       ${n && r.length === 0 ? w`<p class="note">${this.t("no_match", { query: n })}</p>` : E}
-      ${r.map((e) => w`<section class="group" data-group=${e.id} data-state=${e.state}>
+      ${r.map((e) => w`<section class="group card" data-group=${e.id} data-state=${e.state}>
           <h3>
             <span>${this.t(`groups.${e.id}`)}</span>
             <span class="badge ${e.state}">${this.t(`state.${e.state}`)}</span>
@@ -10910,6 +10934,17 @@ var yc = class extends D {
     :host {
       display: block;
       color: var(--primary-text-color);
+    }
+    /* U4 (the owner, 2026-12-07: "no frame"): the toolbar, each group and the save bar are cards,
+       as the Boiler page's. */
+    .card {
+      background: var(--card-background-color, #fff);
+      border-radius: var(--ha-card-border-radius, 12px);
+      box-shadow: var(--ha-card-box-shadow, none);
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      padding: 16px;
+      box-sizing: border-box;
+      min-width: 0;
     }
     .toolbar {
       display: flex;
@@ -10947,7 +10982,8 @@ var yc = class extends D {
       display: block;
     }
     .group {
-      margin: 0 0 20px;
+      margin: 0 0 16px;
+      padding-bottom: 4px;
     }
     .group h3 {
       display: flex;
@@ -10959,6 +10995,7 @@ var yc = class extends D {
     }
     .item {
       border-top: 1px solid var(--divider-color);
+      min-width: 0;
     }
     .head {
       display: flex;
@@ -10977,11 +11014,12 @@ var yc = class extends D {
     .head .title {
       font-weight: 500;
     }
+    /* Wrapped as the Boiler page's lists are: whole words, a word longer than the line alone
+       broken. */
     .head .summary {
       flex-basis: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      min-width: 0;
+      overflow-wrap: break-word;
     }
     .body {
       padding: 0 0 12px;
@@ -11051,9 +11089,7 @@ var yc = class extends D {
     .save-bar {
       position: sticky;
       bottom: 0;
-      padding: 12px 0 4px;
-      background: var(--card-background-color, var(--primary-background-color));
-      border-top: 1px solid var(--divider-color);
+      padding: 12px 16px;
     }
     .changes {
       margin: 0 0 8px;
