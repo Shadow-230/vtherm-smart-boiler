@@ -148,6 +148,7 @@
     "pause": "przerwa między paleniami",
     "idle": "stoi",
     "tank": "Zasobnik",
+    "circuit_number": "Obieg {number}",
     "hot_water": "c.w.u.",
     "cold_water": "zimna",
     "tank_hot_water": "Ciepła woda (c.w.u.)",

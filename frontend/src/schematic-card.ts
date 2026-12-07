@@ -1,13 +1,27 @@
 // The installation (docs/en/development/plans/plan-0.2-i10.md, I10.3b): the schematic from
 // schematic.ts, with the circuits taking water now. No rooms list: the rooms are VT's, on its own
-// page (plan-0.2-i12.md, decision 6). It shows; it changes nothing.
+// page (plan-0.2-i12.md, decision 6). It shows; it changes nothing. The drawing is sized to what
+// it holds (U4, the owner, 2026-12-07: about 1000 px high in a 2000-px window for one boiler and
+// one radiator): its box grows with the circuits (`viewBoxOf`), drawn at most SCALE px a unit —
+// COMPACT_SCALE in the dashboard's widget (`compact`) — and centred; narrower where the card is.
 import { LitElement, css, html, nothing, svg } from "lit";
 import type { LiveInputs } from "./live";
 import { localize } from "./localize";
-import { VIEW_BOX, schematicView } from "./schematic";
+import { schematicView, type ViewBox } from "./schematic";
 import type { HomeAssistant, Installation } from "./types";
 
 export const SCHEMATIC_TAG = "vtherm-smart-boiler-schematic";
+
+/** Px a unit of the drawing at most: on the page 0.75 (375 px high), compact 0.55 (275 px). */
+export const SCALE = 0.75;
+export const COMPACT_SCALE = 0.55;
+
+/** The largest the drawing is drawn, in px: its box at its scale. A narrower card draws it
+ * narrower, keeping its proportions. */
+export function drawingSize(box: ViewBox, compact = false): { width: number; height: number } {
+  const scale = compact ? COMPACT_SCALE : SCALE;
+  return { width: box.width * scale, height: box.height * scale };
+}
 
 const FLAME_PATH =
   "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
@@ -21,10 +35,18 @@ export class SmartBoilerSchematic extends LitElement {
   static properties = {
     hass: { attribute: false },
     installation: { attribute: false },
+    compact: { type: Boolean, reflect: true },
   };
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
+  /** Smaller, for the dashboard's Installation widget. */
+  declare compact: boolean;
+
+  constructor() {
+    super();
+    this.compact = false;
+  }
 
   private t(key: string, values?: Record<string, string>): string {
     return localize(this.hass?.language, key, values);
@@ -49,12 +71,15 @@ export class SmartBoilerSchematic extends LitElement {
     const { paths } = view;
     const taking = view.circuits.filter((c) => c.active).map((c) => c.name);
     const status = view.labels[1]?.text ?? "";
-    const box = `${VIEW_BOX.x} ${VIEW_BOX.y} ${VIEW_BOX.width} ${VIEW_BOX.height}`;
+    const { box: b } = view;
+    const box = `${b.x} ${b.y} ${b.width} ${b.height}`;
+    const size = drawingSize(b, this.compact);
     return html`
       <section class="card">
         <h3>${this.t("schematic.title")}</h3>
         <div
           class="drawing"
+          style=${`--sb-vbw: ${b.width}; --sb-vbh: ${b.height}; max-width: ${size.width}px`}
           role="img"
           aria-label=${this.t("schematic.aria", {
             status,
@@ -108,13 +133,13 @@ export class SmartBoilerSchematic extends LitElement {
             class="flame ${view.flame ? "lit" : ""}"
             viewBox="0 0 24 24"
             aria-hidden="true"
-            style="left: ${percent(135, VIEW_BOX.x, VIEW_BOX.width)}; top: ${percent(185, VIEW_BOX.y, VIEW_BOX.height)}"
+            style="left: ${percent(135, b.x, b.width)}; top: ${percent(185, b.y, b.height)}; width: ${percent(40, 0, b.width)}"
           >
             <path d=${FLAME_PATH}></path>
           </svg>
           ${view.labels.map((label) => {
-            const room = label.room == null ? "" : `; max-width: ${percent(label.room, 0, VIEW_BOX.width)}`;
-            const style = `left: ${percent(label.x, VIEW_BOX.x, VIEW_BOX.width)}; top: ${percent(label.y, VIEW_BOX.y, VIEW_BOX.height)}${room}`;
+            const room = label.room == null ? "" : `; max-width: ${percent(label.room, 0, b.width)}`;
+            const style = `left: ${percent(label.x, b.x, b.width)}; top: ${percent(label.y, b.y, b.height)}${room}`;
             if (label.detail != null) {
               // A circuit's name and how it is fed; a value keeps its unit on its line.
               const detail = label.detail.replace(/ (?=°)/g, " ");
@@ -162,7 +187,7 @@ export class SmartBoilerSchematic extends LitElement {
   static styles = css`
     :host {
       display: block;
-      container-type: inline-size;
+      container: sb-card / inline-size;
       --sb-hot: #e34948;
       --sb-cold: #2a78d6;
       --sb-mix: #eb6834;
@@ -193,10 +218,16 @@ export class SmartBoilerSchematic extends LitElement {
       font-size: 16px;
       font-weight: 600;
     }
+    /* Its box's proportions, at most its size (the inline max-width), centred. Its words are
+       sized in its own units (--sb-u, a unit of the box in px), as at 1000 px for a box 1000 wide,
+       so they keep their place on the drawing at any size. */
     .drawing {
       position: relative;
       width: 100%;
-      aspect-ratio: 1000 / 500;
+      margin: 0 auto;
+      aspect-ratio: var(--sb-vbw, 1000) / var(--sb-vbh, 500);
+      container: sb-drawing / inline-size;
+      --sb-u: calc(100cqw / var(--sb-vbw, 1000));
     }
     .drawing > svg:first-child {
       position: absolute;
@@ -318,7 +349,6 @@ export class SmartBoilerSchematic extends LitElement {
     }
     .flame {
       position: absolute;
-      width: 4%;
       height: auto;
       aspect-ratio: 1;
       transform: translate(-50%, -50%);
@@ -346,7 +376,7 @@ export class SmartBoilerSchematic extends LitElement {
       transform: translate(-50%, -50%);
       white-space: nowrap;
       pointer-events: none;
-      font-size: clamp(8px, 1.55cqw, 12px);
+      font-size: clamp(8px, calc(15.5 * var(--sb-u)), 12px);
     }
     .text.end {
       transform: translate(-100%, -50%);
@@ -360,11 +390,11 @@ export class SmartBoilerSchematic extends LitElement {
     }
     /* An emitter's name under it, in a circuit feeding both. */
     .text.small {
-      font-size: clamp(7px, 1.3cqw, 10.5px);
+      font-size: clamp(7px, calc(13 * var(--sb-u)), 10.5px);
     }
     /* The boiler's state wraps inside its body (150 of the drawing's 1000 wide) at any width. */
     .inside.wrap {
-      font-size: clamp(7.5px, 1.55cqw, 12px); /* a long word still fits the boiler's body */
+      font-size: clamp(7.5px, calc(15.5 * var(--sb-u)), 12px); /* a long word still fits the boiler's body */
       white-space: normal;
       width: 13%;
       text-align: center;
@@ -427,7 +457,7 @@ export class SmartBoilerSchematic extends LitElement {
       background: #1d1d1c;
       color: #fff;
       font-weight: 600;
-      font-size: clamp(9px, 1.7cqw, 13px);
+      font-size: clamp(9px, calc(17 * var(--sb-u)), 13px);
       padding: 0.22em 0.6em;
       border-radius: 6px;
       box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
@@ -456,7 +486,7 @@ export class SmartBoilerSchematic extends LitElement {
     .circuits li.on {
       border-color: var(--sb-mix);
     }
-    @container (max-width: 480px) {
+    @container sb-card (max-width: 480px) {
       .minor {
         display: none;
       }
@@ -477,10 +507,17 @@ export class SmartBoilerSchematic extends LitElement {
     .legend {
       display: flex;
       flex-wrap: wrap;
+      justify-content: center; /* under the drawing, which is centred */
+      text-align: center;
       gap: 6px 16px;
       font-size: 12px;
       color: var(--secondary-text-color);
       padding: 12px 2px 0;
+    }
+    :host([compact]) .legend {
+      gap: 4px 12px;
+      font-size: 11px;
+      padding-top: 8px;
     }
     .legend span {
       display: inline-flex;

@@ -133,8 +133,8 @@ const VIEWS = [
   { name: "phone-en-journal-why-starts-dark", width: 390, height: 844, query: "?lang=en&dark=1#journal", scale: 2, why: "Frequent starts" },
 ];
 
-// The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
-// starts at y 70 and is 1000 wide).
+// The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box,
+// read from the drawing, starts at y 70 and is as wide as what it holds, `viewBoxOf`).
 const BOILER = { x1: 60, y1: 110, x2: 210, y2: 360 };
 const TANK = { x1: 255, y1: 195, x2: 345, y2: 415 };
 
@@ -177,8 +177,9 @@ function schematicProblems({ BOILER, TANK }) {
     const drawing = root.querySelector(".drawing");
     if (!drawing) continue;
     const d = drawing.getBoundingClientRect();
-    const s = d.width / 1000;
-    const box = (b) => ({ left: d.left + b.x1 * s, right: d.left + b.x2 * s, top: d.top + (b.y1 - 70) * s, bottom: d.top + (b.y2 - 70) * s });
+    const [vx, vy, vw] = drawing.querySelector("svg").getAttribute("viewBox").split(" ").map(Number);
+    const s = d.width / vw;
+    const box = (b) => ({ left: d.left + (b.x1 - vx) * s, right: d.left + (b.x2 - vx) * s, top: d.top + (b.y1 - vy) * s, bottom: d.top + (b.y2 - vy) * s });
     const boiler = box(BOILER);
     const obstacles = [boiler];
     if ([...root.querySelectorAll("path.coil")].some((path) => path.getAttribute("d"))) obstacles.push(box(TANK));
@@ -190,6 +191,10 @@ function schematicProblems({ BOILER, TANK }) {
         return box({ x1: cx - radius, x2: cx + radius, y1: cy - radius, y2: cy + radius });
       },
     );
+    // U4: drawn at most 0.75 px a unit (0.55 compact), never wider than its box at that scale.
+    const scale = schematic.hasAttribute("compact") ? 0.55 : 0.75;
+    if (d.height > 500 * scale + 1) problems.push(`the drawing is ${Math.round(d.height)} px high`);
+    if (d.width > vw * scale + 1) problems.push(`the drawing is ${Math.round(d.width)} px wide for a box ${vw} wide`);
     const host = schematic.getBoundingClientRect();
     const extent = (span) => {
       const words = span.classList.contains("text") || span.classList.contains("inside");
@@ -369,7 +374,9 @@ const env = existsSync(libs)
   : process.env;
 const browser = await chromium.launch({ env });
 let failed = false;
-for (const view of VIEWS) {
+// SHOTS=name,name… takes only those views (each name a view's, or the start of one's).
+const only = (process.env.SHOTS ?? "").split(",").filter(Boolean);
+for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.name.startsWith(name)))) {
   const page = await browser.newPage({
     viewport: { width: view.width, height: view.height },
     deviceScaleFactor: view.scale,

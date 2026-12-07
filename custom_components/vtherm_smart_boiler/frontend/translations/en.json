@@ -148,6 +148,7 @@
     "pause": "pause between burns",
     "idle": "idle",
     "tank": "Tank",
+    "circuit_number": "Circuit {number}",
     "hot_water": "hot water",
     "cold_water": "cold",
     "tank_hot_water": "Hot water",
