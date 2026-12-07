@@ -237,6 +237,14 @@ Each topic lives only in its file; do not copy it here.
 - Tokens (the user's rule, 2026-10-05/06): work is cut into small pieces — a subagent gets a few
   problems at a time, told to read only what it needs and to keep its report short — and every
   stop reports the tokens the subagents used.
+- Parallel agents (the owner, 2026-12-07): where the owner asks for agents, independent work runs
+  side by side — one agent per area of files, each in its own git worktree under
+  `.claude/worktrees/` on its own branch, its files named in its task as its own and the others'
+  named as not to touch. Work is never queued, item after item, on one agent: a finding that comes
+  up while agents work goes to a new agent for its files, and to the agent that owns them only
+  when it is small and inside its area. While the machine has room, a part that can be split by
+  files is split. The main session reviews each agent's work, merges the branches, rebuilds what
+  is built, and runs the full checks before one pull request.
 - Consent (the user's rule, 2026-10-07): a message that asks a question or reports a state is not
   consent to change anything. Before acting, say what will change; act only on the user's
   explicit go-ahead.
