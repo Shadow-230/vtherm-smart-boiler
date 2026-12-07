@@ -28,8 +28,9 @@ Order of precedence, checked on every tick:
 6. Otherwise heating on or off, decided at every step from VT's decision — VT's central boiler,
    with its own thresholds and activation delay, switches a helper the plugin follows (I12,
    ``ControlInputs.vt_heat``); VT's "off" is followed once it has held ``VT_OFF_HOLD_S`` (I12.23:
-   VT drops for a moment at its cycles' boundaries), and nothing else counted or timed here holds
-   heating against it; and
+   VT drops for a moment at its cycles' boundaries) — at once where VT holds every room off by
+   its central mode, "Stopped" (``stopped_by_central_mode``) —, and nothing else counted or timed
+   here holds heating against it; and
    the water temperature, decided every decision interval (and at once after any of the above
    ends): the curve on the effective outdoor temperature, limits and ramp. Without an outdoor
    temperature the last one holds an hour (``core.curve.DEFAULT_HOLD_S``); then the last day's
@@ -625,7 +626,9 @@ def decide(
         rooms=rooms,
     )
     recognition = in_recognition(watch)
-    vt_heat, off_since = follow_vt(state, inputs.vt_heat, now)
+    vt_heat, off_since = follow_vt(
+        state, inputs.vt_heat, now, stopped_by_central_mode(inputs.zones)
+    )
     state = replace(state, vt_heat_applied=vt_heat, vt_off_since=off_since)
     demand = boiler_demand(inputs.zones, now, config.zone_max_age_s, vt_heat, memory=graced(watch))
     # PB-03, I12: the zones known, and VT's decision unknown — decision 3's end state too, and
@@ -995,16 +998,28 @@ def _on_off_decision(
     )
 
 
+def stopped_by_central_mode(zones: Sequence[ZoneState]) -> bool:
+    """Whether VT holds every room it has started off by its central mode — "Stopped" —, at
+    least one: off, and for that reason (``ZoneState.central_off``). A room still let heat, off
+    for another reason or not started does not count; with one room still heating, VT's "off"
+    may be a TPI cycle's boundary."""
+    started = [z for z in zones if z.started]
+    return bool(started) and all(z.central_off and z.heating_enabled is False for z in started)
+
+
 def follow_vt(
-    state: ControlState, vt_heat: bool | None, now: float
+    state: ControlState, vt_heat: bool | None, now: float, stopped: bool = False
 ) -> tuple[bool | None, float | None]:
     """VT's decision as this step applies it, and since when its "off" is held (I12.23): an "off"
     while the last step applied "on" and heated stands as "on" until it has held
     ``VT_OFF_HOLD_S``; "on" and "not known" apply at once and end a hold, and nothing is held
     where the last step did not heat — control off, handed back, idle. A step earlier than the
-    hold's start (the clock set back, C9) counts it from that step."""
+    hold's start (the clock set back, C9) counts it from that step. ``stopped``: VT holds every
+    room off by its central mode (``stopped_by_central_mode``) — VT's "Stopped" is no TPI
+    cycle's boundary, so its "off" applies at once, a hold running ended (the owner's decision of
+    2026-12-07, after J4 asked)."""
     heated = state.mode in (ControlMode.HEATING, ControlMode.FALLBACK)
-    if vt_heat is not False or state.vt_heat_applied is not True or not heated:
+    if vt_heat is not False or state.vt_heat_applied is not True or not heated or stopped:
         return vt_heat, None
     since = now if state.vt_off_since is None else min(state.vt_off_since, now)
     if now - since < VT_OFF_HOLD_S:

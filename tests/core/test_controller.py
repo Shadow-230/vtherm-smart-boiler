@@ -54,6 +54,7 @@ from custom_components.vtherm_smart_boiler.core.controller import (
     follow_outage,
     is_short,
     reset_correction,
+    stopped_by_central_mode,
 )
 from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
 from custom_components.vtherm_smart_boiler.core.demand import zone_wants_heat
@@ -3553,6 +3554,88 @@ def test_a_clock_set_back_restarts_the_hold_from_now() -> None:
     state, decisions = run(steps)
     assert decisions[-1].mode is ControlMode.HEATING
     assert state.vt_off_since == 50.0
+
+
+def _stopped(t: float, **kw) -> ZoneState:
+    """A zone VT holds off by its central mode ("Stopped"): off, with that reason."""
+    return zone(t, heating_enabled=False, central_off=True, **kw)
+
+
+def test_vts_central_mode_stopped_ends_heating_at_once() -> None:
+    """The owner's decision of 2026-12-07 (a question of J4's on qas): VT's "Stopped" is not a
+    drop at a TPI cycle's boundary, the one the 2-minute hold bridges (I12.23, I17.1) — VT holds
+    every room off by its central mode (``hvac_off_central_mode``), and its central boiler goes
+    off. Heating goes off at the first step with VT's "off", not 2 minutes later."""
+    steps = [
+        inputs(0.0, vt_heat=True),
+        inputs(10.0, vt_heat=True),
+        inputs(20.0, vt_heat=False, zones=(_stopped(20.0),)),
+        inputs(30.0, vt_heat=False, zones=(_stopped(30.0),)),
+    ]
+    state, decisions = run(steps)
+    assert [d.mode for d in decisions] == [ControlMode.HEATING] * 2 + [ControlMode.IDLE] * 2
+    assert Reason.NO_DEMAND in decisions[2].reasons
+    assert decisions[2].command is not None
+    assert decisions[2].command.ch_enable is False
+    assert state.vt_off_since is None
+
+
+def test_stopped_during_a_hold_ends_it() -> None:
+    """A hold already running — VT's "off" at a cycle's boundary from 20 s — ends at the step
+    where every room is off by VT's central mode, 30 s into it."""
+    steps = [
+        *[inputs(t, vt_heat=t < 20.0) for t in stepped(0.0, 50.0)],
+        inputs(50.0, vt_heat=False, zones=(_stopped(50.0),)),
+    ]
+    _state, decisions = run(steps)
+    assert all(d.mode is ControlMode.HEATING for d in decisions[:-1])
+    assert decisions[-1].mode is ControlMode.IDLE
+
+
+@pytest.mark.parametrize(
+    "zones",
+    [
+        # One room stopped by VT's central mode, another still heating (it does not follow the
+        # central mode): VT's "off" may be a cycle's boundary — held as ever.
+        lambda t: (_stopped(t), replace(zone(t), zone_id="other")),
+        # The reason without the mode: a room VT still lets heat (a reason left over, mixed-up
+        # input) is not stopped.
+        lambda t: (zone(t, central_off=True),),
+        # Another reason for "off" — the user's own, a window — is not VT's central mode.
+        lambda t: (zone(t, heating_enabled=False, window_open=True),),
+        # No room VT has started: nothing tells that VT stopped them.
+        lambda t: (_stopped(t, started=False),),
+    ],
+    ids=["one_of_two", "reason_while_heating", "other_reason", "not_started"],
+)
+def test_only_every_room_stopped_by_vts_central_mode_ends_the_hold(
+    zones: Callable[[float], tuple[ZoneState, ...]],
+) -> None:
+    """Negative, mixed-up input: the hold of VT's "off" is skipped only while every room VT has
+    started is off by its central mode — at least one. Otherwise heating stays on for the 2
+    minutes, as the owner's decision of 2026-12-03 has it."""
+    steps = [
+        *[inputs(t, vt_heat=True) for t in stepped(0.0, 20.0)],
+        *[inputs(t, vt_heat=False, zones=zones(t)) for t in stepped(20.0, 20.0 + VT_OFF_HOLD_S)],
+    ]
+    _state, decisions = run(steps)
+    assert all(d.mode is ControlMode.HEATING for d in decisions)
+
+
+def test_stopped_rooms_with_vts_on_still_heat() -> None:
+    """VT's "on" applies at once whatever its rooms say: the exception only shortens the hold of
+    an "off", it never turns heating off by itself."""
+    _state, decisions = run(
+        [inputs(0.0, vt_heat=True), inputs(10.0, vt_heat=True, zones=(_stopped(10.0),))]
+    )
+    assert decisions[-1].mode is ControlMode.HEATING
+
+
+def test_stopped_by_central_mode_needs_a_started_room() -> None:
+    """No room at all, or none VT has started, tells nothing of VT's central mode."""
+    assert stopped_by_central_mode(()) is False
+    assert stopped_by_central_mode((_stopped(0.0, started=False),)) is False
+    assert stopped_by_central_mode((_stopped(0.0), _stopped(0.0, started=False))) is True
 
 
 def test_nothing_is_held_into_a_session_from_steps_without_control() -> None:

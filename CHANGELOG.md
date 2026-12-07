@@ -79,6 +79,10 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **VT's "Stopped" ends heating at once.** Control follows VT's "off" after 2 minutes, to ride
+  out the moment VT turns its central boiler off between two rooms' cycles. VT's central mode
+  "Stopped" is no such moment: where VT holds every room off by its central mode, heating now
+  goes off at once.
 - **One time range picker on the Boiler page, the Journal included.** The Journal now has the
   same buttons as the Overview and the Burner tab — the last 24 h by default, today, yesterday,
   7 days, days of your own — with **14 days** besides, as only the journal keeps that much. Its

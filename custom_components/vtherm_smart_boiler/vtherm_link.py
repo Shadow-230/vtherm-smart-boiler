@@ -123,6 +123,9 @@ VT_OLDEST_SHOWN = "10.6.5"
 VT_TESTED = "10.6.5"  # the VT version the plugin is tested with (10.5.1 until 2026-11-25)
 HVAC_OFF_REASON = "hvac_off_reason"  # a member ``vtherm_api`` declares (0.9.0 ``interfaces.py``)
 WINDOW_DETECTION = "hvac_off_window_detection"  # VT holds the zone off for a window (``const.py``)
+# VT holds the zone off by its central mode — "Stopped", or one it cannot follow — and clears the
+# reason once the zone heats again (``const.py``, ``state_manager.py``; VT 10.4.0 to 10.6.5).
+CENTRAL_MODE_OFF = "hvac_off_central_mode"
 # A thermostat's settings in its ``entry_infos`` (VT 10.6.5 ``const.py``): the user's devices VT
 # reads for a room (65, 72), its type (111; the type of a zone VT switches on and off, 113), its
 # cycle in minutes (90) and whether VT's central boiler counts it (240).
@@ -922,6 +925,8 @@ class VThermLink:
             started=kept.started,
             room_sensor_lost=not trusted,
             window_open=window,
+            # VT's "Stopped": its "off" is then followed at once (the owner, 2026-12-07).
+            central_off=raw.get(HVAC_OFF_REASON) == CENTRAL_MODE_OFF,
             # I13.3: the comfort correction's pace follows the rooms' own cycles.
             cycle_s=None if cycle is None else cycle * 60.0,
             # I16.1: since when the window sensor has read on, for the long burn's window rule.

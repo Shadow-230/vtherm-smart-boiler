@@ -384,7 +384,7 @@ async def test_the_clean_state_gives_up_at_its_bound(j4, clock: SettlingHA) -> N
     assert any(n.startswith("     not clean after") for n in r.notes), r.notes
 
 
-# --- L45: E5 waits for the plugin's hold on VT's "off" --------------------------------------------
+# --- E5: VT's "Stopped" ends heating at once (the owner, 2026-12-07; replaces L45) ---------------
 
 
 class StoppedHA:
@@ -447,31 +447,37 @@ def _e5(run: Any, ha: StoppedHA) -> Any:
     return Switched(ha, {})
 
 
-async def test_e5_judges_after_the_hold_on_vts_off(j4) -> None:
-    """L45 (J4 on qas 69ece67): E5 looked 50 s after "Stopped", inside the plugin's 2-min hold
-    on VT's "off" (I17.1; the owner, 2026-12-07: "Stopped" included), and failed while heating
-    rightly went on. By hand heating went off 130 s after "Stopped": E5 now waits for it."""
+async def test_e5_passes_where_heating_stops_at_once(j4) -> None:
+    """The owner's decision of 2026-12-07 (J4 on qas e31cbda asked; it replaces L45's of the same
+    day): VT's "Stopped" holds every room off by its central mode, and heating goes off at once —
+    a control step after it. Then the room at 4 °C gets no heat."""
     run, _vt_boiler = j4
-    ha = StoppedHA(off_after=130.0)
+    ha = StoppedHA(off_after=10.0)
     r = _e5(run, ha)
     await run.SCENARIOS["E5"](r)
     assert r.ok, r.notes
     assert ("boiler_sim", "set_room_temperature", {"zone": "zone_living", "temperature": 4.0}) in (
         ha.calls
     )
+    assert run.E5_STOP_S < run.VT_OFF_HOLD_S
 
 
-async def test_e5_fails_where_heating_stays_on_past_the_hold(j4) -> None:
+@pytest.mark.parametrize("off_after", [130.0, None], ids=["after_the_hold", "never"])
+async def test_e5_fails_where_heating_waits_for_the_hold_or_never_stops(
+    j4, off_after: float | None
+) -> None:
+    """Heating off only after the 2-min hold — the rule before the owner's decision — or never:
+    one failure, judged within ``E5_STOP_S`` of "Stopped", and no room set to 4 °C after it."""
     run, _vt_boiler = j4
-    ha = StoppedHA(off_after=None)
+    ha = StoppedHA(off_after=off_after)
     r = _e5(run, ha)
     await run.SCENARIOS["E5"](r)
     failed = [n for n in r.notes if n.startswith("FAIL")]
     assert len(failed) == 1, r.notes
-    assert failed[0].startswith("FAIL no heat against closed valves"), failed
+    assert failed[0].startswith("FAIL heating off at once after Stopped"), failed
     assert ha.stopped_at is not None
-    waited = ha.elapsed - ha.stopped_at
-    assert run.VT_OFF_HOLD_S < waited <= run.VT_OFF_HOLD_S + run.E5_MARGIN_S + 5.0
+    assert ha.elapsed - ha.stopped_at <= run.E5_STOP_S + 5.0
+    assert not any(call[1] == "set_room_temperature" for call in ha.calls)
 
 
 # --- L40: L1's long-burn cause against the rooms it names ---------------------------------------

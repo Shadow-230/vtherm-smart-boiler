@@ -463,7 +463,8 @@ siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość tymc
 
 - Wtyczka sprawdza co 10 sekund i od razu, gdy pomocnik się zmieni: „włącz” grzeje od razu,
   „wyłącz” kończy grzanie, gdy trwa 2 minuty. Usterka kotła, utrata łączności, wyłączenie
-  sterowania i nieznana decyzja VT nigdy nie są przytrzymywane.
+  sterowania i nieznana decyzja VT nigdy nie są przytrzymywane. Tryb centralny VT „Stopped” też
+  nie: gdy wyłączył każdy pokój, „wyłącz” z VT kończy grzanie od razu.
 - Sterowanie jest zablokowane bez pomocnika, dopóki kocioł centralny VT nie jest ustawiony
   (zaznaczony, z oboma poleceniami), i dopóki jego polecenia przełączają coś innego niż pomocnika;
   zgłoszenie w Naprawach podaje wtedy, co przełączają. Jeśli dziś VT przełącza przekaźnik twojego
