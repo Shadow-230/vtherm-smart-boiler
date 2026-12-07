@@ -3,12 +3,16 @@
 // (frontend/preview/index.html?dashboard=1) builds its sample `hass` and hands it here; this adds
 // what the dashboard reads and the page does not: VT's central configuration and two thermostats
 // with their states, Home Assistant's registries, the dashboard's own commands, and the plugin's
-// commands the page never sends (`alarms`, `zone`, `settings`). It then loads the dashboard's
-// module from the unpacked release and mounts its panel as Home Assistant's `panel_custom` does:
-// an element given `hass`, `narrow`, `route` and `panel`.
+// commands the page never sends (`alarms`, `zone`, `settings`), answered from what the real
+// commands answer (frontend/e2e/fixtures/). Home Assistant's own elements are stood in for first
+// (ha-stand-ins.js), so the dashboard and the plugin draw as they do in Home Assistant. It then
+// loads the dashboard's module from the unpacked release and mounts its panel as Home Assistant's
+// `panel_custom` does: an element given `hass`, `narrow`, `route` and `panel`.
 //
 // Generic sample values only — no real installation. A command nobody answers here is refused as
 // Home Assistant refuses it, and listed in `window.harness.unknown` for the tests to report.
+
+import { defineStandIns } from "./ha-stand-ins.js";
 
 const DASHBOARD_MODULE = "/vtherm_dashboard_static/vtherm-dashboard.js";
 const VT = "versatile_thermostat";
@@ -167,119 +171,47 @@ function dashboardCommands(plugins) {
   };
 }
 
-/** The `alarms` command's answer (the plugin's websocket_api.py, `alarms_view`): the sample's
- * frequent starts as a warning, every check point read. */
-function alarms(installation) {
-  const check = (key, s, codes = [], value = null) => ({ key, state: s, codes, value });
-  return {
-    alarms: [
-      {
-        key: "alarm_frequent_starts",
-        level: "warning",
-        entity_id: installation.entities.alarm_frequent_starts ?? null,
-        reason: null,
-        finding: "vt_setup",
-        limit: 3,
-        since: Math.round(Date.now() / 1000) - 2 * 3600,
-        why: null,
-      },
-    ],
-    unknown: ["alarm_flue_gas_high"],
-    checks: [
-      check("link", "ok"),
-      check("signals", "problem", ["pressure"]),
-      check("boiler_fault", "not_set_up"),
-      check("pressure", "ok", [], 1.6),
-      check("control", "ok", ["heating"]),
-      check("verdict", "problem", ["worth_a_look"]),
-    ],
-  };
-}
-
-/** The `zone` command's answer (`zone_view`) for a VT thermostat's config entry: its room, the
- * circuits that feed it as the sample's installation names them. */
-function zone(installation, entryId) {
-  const t = THERMOSTATS.find((found) => found.id === entryId);
-  if (!t) return { role: "unknown", entity_id: null, calling: null, circuits: [], critical: null, deficit: null, window: null, on_purpose: false, children: [] };
-  const circuits = installation.circuits
-    .filter((circuit) => circuit.zones.some((z) => z.entity_id === t.climate))
-    .map((circuit) => ({ id: circuit.id, name: circuit.name, critical: true }));
-  return {
-    role: "room",
-    entity_id: t.climate,
-    calling: t.action === "heating",
-    circuits,
-    critical: true,
-    deficit: Math.round((t.target - t.temperature) * 10) / 10,
-    window: "closed",
-    on_purpose: false,
-    children: [],
-  };
-}
-
-/** The `settings` command's answer (the plugin's settings_ws.py): the settings' groups, each
- * field labelled and described by the plugin's own texts (translations/<lang>.json, the options'
- * steps), so their lengths are the real ones. */
-function settings(texts, level) {
-  const steps = texts.options.step;
-  const SELECTORS = {
-    connection: { select: { options: ["opentherm_gw", "esphome", "ems_esp", "relay"], translation_key: "connection" } },
-    heat_source: { select: { options: ["gas_boiler"], translation_key: "heat_source" } },
-    level: { select: { options: ["simple", "advanced"], translation_key: "level" } },
-    sidebar_page: { boolean: {} },
-    restore_defaults: { boolean: {} },
-    control_on: { boolean: {} },
-  };
-  const VALUES = {
-    level: { level, sidebar_page: true },
-    connection: { connection: "opentherm_gw", heat_source: "gas_boiler" },
-    heating: { flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return", modulation: "sensor.modulation" },
-    hot_water: { dhw_active: "binary_sensor.dhw" },
-    gas_power: { boiler_min_power: 3.5, boiler_max_power: 28 },
-    mode: { control_on: true, control_mode: "curve" },
-  };
-  const selector = (step, name) =>
-    SELECTORS[name] ??
-    (/power|gas_at|minutes|_min$|_max$|below|above|limit/.test(name) ? { number: { min: 0, max: 100, step: 0.1, mode: "box" } } : { entity: {} });
-  const form = (step) => {
-    const data = steps[step]?.data ?? {};
-    const descriptions = steps[step]?.data_description ?? {};
-    return {
-      step_id: step,
-      title: steps[step]?.title ?? step,
-      description: steps[step]?.description ?? "",
-      fields: Object.keys(data).map((name) => ({
+/** The plugin's commands the page never sends — `settings`, `alarms`, `zone` — answered as the
+ * real commands answer them for a generic running entry (frontend/e2e/fixtures/, written and
+ * checked by tests/integration/test_e2e_fixtures.py): the settings' texts filled from the
+ * options flow's placeholders, only the items and fields it shows; an alarm the plugin raised.
+ * Each answer's times moved by as much as this clock is past the one it was asked at. A command
+ * with no fixture is left unanswered, and listed. */
+function pluginCommands(harness) {
+  const kept = new Map();
+  const fixture = (name) => {
+    if (!kept.has(name)) {
+      kept.set(
         name,
-        label: data[name],
-        helper: descriptions[name] ?? "",
-        required: name === "connection" || name === "level",
-        selector: selector(step, name),
-      })),
-      values: VALUES[step] ?? {},
-      errors: {},
-      error_texts: {},
-      token: `token-${step}`,
-    };
+        fetch(`/e2e/fixtures/${name}.json`).then((response) => (response.ok ? response.json() : undefined)),
+      );
+    }
+    return kept.get(name);
   };
-  const item = (name, label, step, itemState = "ok", missing = 0) => ({ item: name, label, state: itemState, missing, forms: [form(step)] });
-  const menu = steps.init?.menu_options ?? {};
+  const answer = async (name, type) => {
+    const found = await fixture(name);
+    if (found === undefined) {
+      harness.unknown.push(`${type} (no fixture ${name}.json)`);
+      return refuse("unknown_command", `No fixture for ${type}: ${name}`);
+    }
+    harness.fixtures.push(name);
+    return structuredClone(found);
+  };
+  const later = (found) => Date.now() / 1000 - found.asked_at;
   return {
-    entry_id: "sample",
-    title: "Boiler",
-    running: true,
-    level,
-    stored_level: "simple",
-    hidden_advanced: false,
-    selectors: { "level.options.simple": "Simple", "level.options.advanced": "Advanced" },
-    items: [
-      item("level", menu.level ?? "General", "level"),
-      item("connection", menu.connection ?? "Connection", "connection"),
-      item("heating", menu.heating ?? "Heating", "heating", "missing", 1),
-      item("hot_water", menu.hot_water ?? "Hot water", "hot_water"),
-      item("gas_power", menu.gas_power ?? "Gas and power", "gas_power"),
-      item("faults", menu.faults ?? "Faults", "faults"),
-      item("mode", menu.mode ?? "Control mode", "mode"),
-    ],
+    [`${PLUGIN}/settings`]: async (message, lang) => {
+      const language = String(message.language ?? lang);
+      // Without a level, the stored one's answer — as the test checks the command answers.
+      const level = message.level ?? (await fixture(`settings-${language}-simple`))?.answer?.stored_level ?? "simple";
+      return (await answer(`settings-${language}-${level}`, message.type)).answer;
+    },
+    [`${PLUGIN}/alarms`]: async (message) => {
+      const found = await answer("alarms", message.type);
+      const shift = later(found);
+      for (const alarm of found.answer.alarms) if (typeof alarm.since === "number") alarm.since += shift;
+      return found.answer;
+    },
+    [`${PLUGIN}/zone`]: async (message) => (await answer(`zone-${message.vt_entry_id}`, message.type)).answer,
   };
 }
 
@@ -289,20 +221,21 @@ function refuse(code, message) {
 
 /** Mounts the dashboard's panel on the page's sample `hass`. */
 export async function mount(sample, { lang }) {
-  // What the tests read: the commands asked, those nobody answers, and how many await an answer.
-  const harness = (window.harness = { unknown: [], asked: [], pending: 0 });
+  // What the tests read: the commands asked, those nobody answers, how many await an answer, the
+  // Home Assistant elements stood in for and the fixtures served.
+  const harness = (window.harness = { unknown: [], asked: [], pending: 0, standIns: [], fixtures: [] });
+  // Before anything draws: the dashboard and the plugin read once which are defined.
+  harness.standIns = defineStandIns();
   const plugins = await (await fetch("/e2e/ui-plugins.json")).json();
-  const texts = await (await fetch(`/translations/${lang}.json`)).json();
   const installation = await sample.callWS({ type: `${PLUGIN}/installation` });
   const pluginEntities = Object.values(installation.entities).filter((id) => id in sample.states);
   const own = dashboardCommands(plugins);
+  const plugin = pluginCommands(harness);
   const answer = async (message) => {
     const type = String(message.type);
     harness.asked.push(type);
     if (type in own) return own[type](message);
-    if (type === `${PLUGIN}/alarms`) return alarms(installation);
-    if (type === `${PLUGIN}/zone`) return zone(installation, String(message.vt_entry_id));
-    if (type === `${PLUGIN}/settings`) return settings(texts, String(message.level ?? "simple"));
+    if (type in plugin) return plugin[type](message, lang);
     if (SAMPLE_COMMANDS.has(type)) return sample.callWS(message);
     harness.unknown.push(type);
     return refuse("unknown_command", `Unknown command: ${type}`);

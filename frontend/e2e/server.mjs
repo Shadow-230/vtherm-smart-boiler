@@ -6,6 +6,8 @@
 //   at the address panel.py gives (`/vtherm_smart_boiler_frontend/…`);
 // - the VTherm Dashboard's released frontend, unpacked by scripts/bootstrap_dashboard.sh, at the
 //   address the dashboard's own panel.py gives (`/vtherm_dashboard_static/…`);
+// - the harness (e2e/harness/) under `/e2e/`, and under `/e2e/fixtures/` the plugin's own
+//   commands' answers the harness serves (e2e/fixtures/, tests/integration/test_e2e_fixtures.py);
 // - the page on sample data (frontend/preview/index.html) for `/` and every address under
 //   `/vtherm`, the dashboard's own path, so its router finds its page; `?dashboard=1` there hands
 //   the sample to the dashboard instead of the page (e2e/harness/dashboard-host.js);
@@ -127,6 +129,7 @@ export function serve() {
     ["/vtherm_dashboard_static/", join(DASHBOARD_DIR, "www")],
     [`${ours.staticUrl}/`, join(PLUGIN, "frontend")],
     ["/translations/", join(PLUGIN, "translations")],
+    ["/e2e/fixtures/", join(here, "fixtures")],
     ["/e2e/", join(here, "harness")],
   ];
   const server = createServer((request, response) => {
