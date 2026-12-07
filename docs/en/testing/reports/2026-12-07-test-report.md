@@ -2,12 +2,13 @@
 
 Status: history — kept as it was written, in English only. The current documents: [the documentation map](../../README.md).
 
-**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 5 to 7 December 2026, on the `qas` branch (commit 69ece67)**
+**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 5 to 7 December 2026, on the `qas` branch (commit 69ece67, then the three versions after it: b2881ce, 62aecf4 and 6f908c5)**
 
 This is the plain-language report. The detailed technical report is [`unreleased.md`](unreleased.md):
 - section 4.17 for this run, and section 5 for the starts;
 - section 3 for the tests with wrong data that you asked about;
-- the gaps in the tests, L41 to L47, in section 7.
+- the gaps in the tests, L41 to L47, in section 7;
+- section 4.18 for the three versions after it, and F32 and L48 in section 7.
 
 The report of the tests before it is [`2026-12-05-test-report.md`](2026-12-05-test-report.md).
 
@@ -105,3 +106,80 @@ The report of the tests before it is [`2026-12-05-test-report.md`](2026-12-05-te
   test that must restore the gateway, the night test that must make the wall thermostat ask, the
   "Stopped" test's wait, ranges in the page's test, and a room that must ask for heat before its
   thermometer is frozen.
+
+## The three versions after it (6 and 7 December: b2881ce, 62aecf4 and 6f908c5)
+
+### In short
+
+- **Three more versions came while the run above was finishing. We tested what each one changed,
+  not everything again.**
+  - b2881ce brings the tests with wrong, missing and mixed-up data you asked about, and the fixes
+    they found. The heating setpoint can no longer be set to the hot-water setpoint's entity. A
+    broken device file is reported, and the plugin only watches the boiler until the file is good
+    again. New warnings tell you when the flow and return sensors look swapped, or when the outdoor
+    sensor looks like it is indoors.
+  - 62aecf4 changes what the monitor tells you. The long burn keeps one explanation instead of
+    switching back and forth. A new sensor, "Curve water now", shows the water the heating curve
+    asks for right now. The journal says why the plugin started and stopped. It changes nothing in
+    what the plugin sends to the boiler.
+  - 6f908c5 only gives the heating curve card on the Overview a row of its own. We put it on test
+    installation 8 for you to look at; there is nothing for the tests to check.
+- **b2881ce: of 27 tests, 25 passed and 2 failed. Neither failure is a fault of this version.**
+  - The new test of a broken device file passed. The plugin named the file and the problem, gave the
+    boiler back, took nothing until the file was good again, and then carried on as before.
+  - The test of a room thermometer that stops updating failed twice, on the same test fault as last
+    time: the room did not ask for enough heat, so Versatile Thermostat rightly did not react. It
+    passed on the next version, on another installation.
+  - The test with US units (°F) failed because of an old fault we found (below). Its °F readings
+    worked; its alarm checks failed on that fault (F32).
+- **62aecf4: all 16 tests passed.**
+  - In a 6-hour test the long burn's explanation changed once, when a second room fell short. On
+    69ece67, it went back and forth between its two explanations.
+  - One test of the comfort correction took 6.4 hours instead of 5.5, because the correction started
+    later. It ended as before.
+  - The night test that failed last time passed in the morning, as we expected: at night the wall
+    thermostat does not ask for heat.
+- **Checked by hand:**
+  - the warning about a room thermometer that stopped updating came and went with the test on
+    b2881ce; on 62aecf4 that warning no longer appears, as planned (the plugin now names such a room in its
+    explanations; that part is shown only by the automated tests);
+  - the new warnings for swapped sensors and an indoor outdoor sensor never came falsely, on any
+    installation;
+  - "Curve water now" showed the same water the plugin sent to the boiler;
+  - the time ranges still add up.
+- **One small fault found. It is old, not from these versions (F32).** If the outdoor sensor and
+  the weather forecast change at the very same moment and then both stay still for 12 hours, the
+  plugin wrongly decides that the outdoor sensor is stuck. It warns you and heats by the forecast
+  instead. In a real home that is rare; in our simulator both change together. It has been like
+  this since September. A simple fix is proposed to the coding session.
+- **Our own slip.** Updating one test installation, our script stopped Home Assistant before
+  checking that it had the newest version, and the update was refused because a newer version had
+  just arrived. Home Assistant was down for about a minute, nothing was sent to the boiler, and the
+  test started again. The script now checks first.
+- **Not tested on the bench:** one fix makes the plugin count a gateway's MQTT message only when it
+  holds a value. The test bench has no MQTT broker, so only the automated tests cover it; a gap in
+  the test pack (L48).
+- **The burner's starts were not measured again:** nothing in these versions changes how the burner
+  switches on and off.
+
+### What we tested
+
+| Area | Result |
+|---|---|
+| b2881ce: a broken device file (new test) | works |
+| b2881ce: restarts, reloads, a lost gateway, refusals, hot water, "heat now" | works |
+| b2881ce: the relay, the boiler's own entities, EMS-ESP, ESPHome, the gateway alone with a tank | works |
+| b2881ce: US units | the °F readings work; the alarm checks failed on an old fault (F32) |
+| b2881ce: a room thermometer that stops updating | the test's own fault again; the plugin's warning came and went (by hand) |
+| 62aecf4: the journal, updates from the betas, the sidebar setting, the device-file test | works |
+| 62aecf4: the comfort correction, the long burn and its one explanation | works |
+| 62aecf4: "Curve water now", the time ranges, the retired thermometer warning | works (by hand) |
+| 6f908c5: the curve card on a row of its own | on installation 8 for your look |
+
+### What needs a decision
+
+- **These versions brought no new fault.** F32 is old and low.
+- For the coding session: F32's fix, so that a forecast change at the very moment the outdoor
+  sensor last changed no longer counts.
+- For the test pack: the frozen-thermometer test again (the room must ask for enough heat, not only
+  be cooler), and a test for MQTT messages, which needs a broker on the bench (L48).
