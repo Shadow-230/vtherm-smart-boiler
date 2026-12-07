@@ -32,7 +32,7 @@ import contextlib
 import sys
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from run import SCENARIOS, NotRun, Run, main
+from run import SCENARIOS, ZONES, NotRun, Run, main
 from setup_instance import VT, run_flow, vt_device, vt_parent
 from walk import options_shown, page_view, save_options, set_vt_fields
 
@@ -42,6 +42,14 @@ BATH_WINDOW = f"binary_sensor.boiler_sim_{BATH}_window"
 BATH_SHORT = 24.0  # the bath's setpoint while W2 runs: 2 K above its base, so it is the shortest
 SAFETY_MIN = 10  # the bedroom's own safety delay while T3 runs; the bench's zones keep 1440
 OUTDOOR = 3.0  # the simulator's outdoor temperature, nudged by 0.1 K a minute while T3 runs
+# L47 (J4 on qas 69ece67, codes r and s): VT enters its safety mode only while the zone heats at
+# its safety minimum or above (VT 10.6.5 ``feature_safety_manager.py``: the algorithm's
+# ``calculated_on_percent`` against ``safety_min_on_percent``). A bedroom at its target, or a
+# learned SmartPI at 0.45 against 0.5, gave VT nothing to do. T3 sets the bedroom this far under
+# its target after the clean state, and waits up to CALLING_WITHIN_S for VT's duty to reach the
+# minimum before it freezes the thermometer.
+COLD_K = 2.0
+CALLING_WITHIN_S = 600.0
 
 
 async def lost_rooms(r: Run) -> set[str]:
@@ -148,6 +156,24 @@ async def vt_safety(r: Run, zone: str) -> str | None:
     return (attributes.get("safety_manager") or {}).get("safety_state")
 
 
+async def zone_duty(r: Run, zone: str) -> tuple[float | None, float | None]:
+    """A VT zone's duty and its safety minimum (0–1), as its climate shows them (VT 10.6.5:
+    ``on_percent``, and ``safety_manager.safety_min_on_percent`` where safety is configured)."""
+    attributes = (await r.ha.state(f"climate.{zone}") or {}).get("attributes") or {}
+
+    def number(value: object) -> float | None:
+        return float(value) if isinstance(value, (int, float)) else None
+
+    minimum = (attributes.get("safety_manager") or {}).get("safety_min_on_percent")
+    return number(attributes.get("on_percent")), number(minimum)
+
+
+async def calls_at_safety_minimum(r: Run, zone: str) -> bool:
+    """L47: the zone's duty at VT's safety minimum or above — VT can then enter safety mode."""
+    duty, minimum = await zone_duty(r, zone)
+    return duty is not None and minimum is not None and duty >= minimum
+
+
 async def nudge_outdoor(r: Run) -> None:
     """The outdoor temperature moved by 0.1 K every minute: VT's safety rule takes a steady
     outdoor sensor for a dead one too, and T3's delay is short."""
@@ -159,11 +185,12 @@ async def nudge_outdoor(r: Run) -> None:
 
 
 async def T3(r: Run):
-    """VT's safety mode (I12.10, L25): the bedroom's thermometer frozen — still available, no
-    longer updated — with that zone's safety delay at 10 min through VT's own form: VT puts the
-    zone in safety mode, and the plugin stops trusting that room alone, its thermometer still
-    available; thawed and moved, VT leaves safety mode and the room is trusted again; the
-    zone's settings put back"""
+    """VT's safety mode (I12.10, L25): the bedroom 2 K under its target until VT's duty there
+    reaches its safety minimum (L47), then its thermometer frozen — still available, no longer
+    updated — with that zone's safety delay at 10 min through VT's own form: VT puts the zone in
+    safety mode, and the plugin stops trusting that room alone, its thermometer still available;
+    thawed and moved, VT leaves safety mode and the room is trusted again; the zone's settings
+    put back"""
     bedroom = f"climate.{BEDROOM}"
     sensor = f"sensor.boiler_sim_{BEDROOM}_temperature"
     entry = await r.ha.entry("versatile_thermostat", BEDROOM)
@@ -189,6 +216,21 @@ async def T3(r: Run):
             f"no safety mode first: {await vt_safety(r, BEDROOM)}",
         )
         before = await lost_rooms(r)
+        # L47: VT's safety needs the zone heating at its safety minimum; checked before the
+        # freeze, after the clean state, which puts every room back at its target.
+        cold = dict(ZONES)[BEDROOM] - COLD_K
+        await r.sim("set_room_temperature", zone=BEDROOM, temperature=cold)
+        calling = await r.ha.until(
+            lambda: calls_at_safety_minimum(r, BEDROOM), CALLING_WITHIN_S, 15
+        )
+        duty, minimum = await zone_duty(r, BEDROOM)
+        if not r.check(
+            calling is not None,
+            f"the bedroom calls at VT's safety minimum or above before the freeze, at "
+            f"{cold:g} °C: duty {duty}, minimum {minimum} "
+            f"({'not within ' + str(round(CALLING_WITHIN_S)) if calling is None else round(calling)} s)",
+        ):
+            return
         await r.sim("freeze_room_sensor", zone=BEDROOM)
         got = await r.ha.until(in_safety, (SAFETY_MIN + 10) * 60, 15)
         r.check(got is not None, f"VT's safety mode after {got and round(got / 60)} min")

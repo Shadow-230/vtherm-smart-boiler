@@ -68,6 +68,11 @@ are GitHub pre-releases.
   beside it; the correction, the ramp and a circuit's need are not in the value. While control is
   off, "Drives the boiler" is off: the value is a preview only. "Control flow setpoint" does not
   change: it still shows only what the boiler confirmed. Not with a relay.
+- **An annotated device template, for whoever adds a boiler connection.**
+  `docs/en/specification/device-template.yaml` (Polish beside it) is a complete device file for a
+  made-up gateway, with a note above every field: what it means, its values, whether it is
+  required, its default and what the plugin does with it. A test checks it by the plugin's own
+  rules and fails when the format gains a field the example does not show.
 
 ### Changed
 
@@ -99,6 +104,11 @@ are GitHub pre-releases.
   save, the integration disabled or enabled again, or a new version — "cause not known" where the
   plugin cannot tell. An end whose start the journal does not hold is drawn, not dropped.
   Entries an earlier version kept stay as they were.
+- **Two of the settings' errors about circuits say what is true.** The error for two circuits of
+  one internal identifier said they had "the same name", but the check never looks at names, and
+  only a hand edit of the stored settings can cause it: it now says so, and to remove one of them.
+  The error "At least one circuit is needed" is gone: with no circuit stored the plugin uses one
+  by itself, so the settings could never show it.
 
 ### Fixed
 
@@ -288,6 +298,13 @@ are GitHub pre-releases.
   the boiler stops writing after a minute and hands the boiler back as far as it can. Control
   resumes by itself once the entity is back. While Home Assistant starts, nothing is blocked for
   this.
+- **An outdoor sensor that changes with the weather is no longer called stuck.** When the
+  boiler's outdoor sensor and the weather entity changed at the same moment and then both held
+  for 12 hours, the weather's old value, there for a few milliseconds, counted as a move of the
+  weather: the sensor was called stuck, the "outdoor sensor suspect" alarm came on and the curve
+  took the weather entity instead. Now a weather value held under a minute right where the sensor
+  changed is left out. A real move of the weather, 3 °C or more while the sensor holds one value
+  for 12 hours, still finds a stuck sensor.
 
 ## [0.2.3-beta.5] — 2026-12-06 — beta
 

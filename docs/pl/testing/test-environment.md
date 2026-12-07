@@ -331,7 +331,16 @@ ESPHome: nastawa i przełącznik są trzymane do restartu urządzenia, potem nas
 grzanie przełącznikiem, a nigdy przez 0, i oddaje sterowanie wartością. Każdy ma swój test w
 jednym procesie (`tests/integration/test_j4_paths.py`). Czysty stan runnera przywraca własne
 urządzenie symulatora przed każdym scenariuszem i po nim, a sprawdzenie bazy czyta też połączenie
-wpisu: na instancji ścieżki przez encje musi to być „Inna encja do zapisu”. Po pełnym J4 na
+wpisu: na instancji ścieżki przez encje musi to być „Inna encja do zapisu”. N11 (L48, raporty
+MQTT z #369) też działa na instancji ścieżki przez encje, z brokerem MQTT obok niej: usługa `mqtt`
+z pliku compose, Eclipse Mosquitto 2.0.20, uruchamiana tylko ze swoim profilem i osiągalna tylko
+wewnątrz sieci tej instancji; `setup_instance.py mqtt` dodaje wpis MQTT Home Assistanta i czujnik
+czytający temperaturę powrotu z `ems-esp/boiler_data` (kroki są w `devenv/README.md`). Wysyła
+poprawne raporty przez 5 min, potem puste, ucięte i bez pola wiadomości, aż powrót stanie się
+nieświeży wśród problemów z sygnałami, potem jeden poprawny: za raport liczy się tylko
+wiadomość z wartością. Na końcu przywraca mapowanie i bazę. Jego test w procesie uruchamia go z
+atrapą MQTT Home Assistanta (`tests/integration/test_j4_mqtt.py`; scenariusz:
+`devenv/j4/ems_esp_mqtt.py`). Po pełnym J4 na
 `qas` 9924a54 (I17.5), każdy ze swoim testem w procesie (`tests/integration/test_j4_drops.py`,
 `test_j4_paths.py`, `test_j4_units.py`): D1 i D2 ustawiają termostat ścienny 1,5 K powyżej
 salonu, który mierzy, trzymają tę nastawę przez zmiany w jego programie, a potem przywracają

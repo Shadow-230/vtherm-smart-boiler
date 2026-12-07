@@ -27,3 +27,17 @@ services:
       # J4's test-only fault injector (sim/custom_components/j4_faults): loaded only where the
       # configuration names it, and never part of the plugin's release.
       - ./custom_components/j4_faults:/config/custom_components/j4_faults:ro
+  # L48: an MQTT broker for the entity instance's EMS-ESP scenario (J4's N11), started only with
+  # its profile (`docker compose --profile mqtt up -d mqtt`; devenv/README.md), so a deploy, which
+  # starts the others, neither pulls nor starts it. Eclipse Mosquitto 2.0.20, listening on 1883 in
+  # the instance's own compose network only — no port published: that instance's Home Assistant
+  # reaches it as `mqtt`, nothing outside the network does —, anonymous, nothing kept on disk.
+  mqtt:
+    image: eclipse-mosquitto:2.0.20
+    container_name: ${HA_CONTAINER:-ha-test}-mqtt
+    profiles: [mqtt]
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -c
+      - "printf 'listener 1883\\nallow_anonymous true\\npersistence false\\n' > /tmp/mosquitto.conf && exec mosquitto -c /tmp/mosquitto.conf"

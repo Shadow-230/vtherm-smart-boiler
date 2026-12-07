@@ -10,6 +10,10 @@ VT_HELPER = "input_boolean.j4_vt_central_boiler"
 # I12.23, I17.1: the plugin follows VT's "off" once it has held this long (``VT_OFF_HOLD_S`` in
 # ``core/controller.py``, which ``tests/test_j4_config.py`` holds equal): 2 minutes since I17.1.
 VT_OFF_HOLD_S = 120.0
+# I13.2: a boiler link lost again within the hour is back only once its data have been fresh this
+# long (``OUTAGE_BACK_REPEAT_S`` in ``core/controller.py``, which ``tests/test_j4_config.py``
+# holds equal); before, control cannot take the boiler (L43: D1 after C1 and C3).
+LINK_BACK_REPEAT_S = 600.0
 
 # The menu items instance 1's options live in, in the menu's order (I15.4: the read-backs in
 # Heating, the "off" setpoint in the control mode).

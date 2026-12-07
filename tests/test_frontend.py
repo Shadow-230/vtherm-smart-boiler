@@ -66,7 +66,7 @@ def test_the_bundled_packages_licenses_ship_with_it() -> None:
     assert "lit 3.3.3 (BSD-3-Clause)" in licenses
     assert "Redistribution and use in source and binary forms" in licenses
     # The dashboard's SDK, Apache-2.0: its license and the NOTICE it asks to keep (4(d)).
-    assert "@vtherm/dashboard-sdk 0.3.0 (Apache-2.0)" in licenses
+    assert "@vtherm/dashboard-sdk 0.3.1 (Apache-2.0)" in licenses
     assert "Apache License" in licenses
     assert "Copyright 2026 Remi BONNET" in licenses
 

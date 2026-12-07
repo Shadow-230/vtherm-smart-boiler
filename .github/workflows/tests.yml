@@ -316,7 +316,9 @@ jobs:
       - name: The newest VTherm Dashboard SDK
         run: |
           npm install --no-save @vtherm/dashboard-sdk@latest
-          npm ls @vtherm/dashboard-sdk
+          # The version installed, printed only: it differs from the pin exactly when this job
+          # matters, and a check against the pin would fail on that before the tests run.
+          node -p "'@vtherm/dashboard-sdk ' + require('./node_modules/@vtherm/dashboard-sdk/package.json').version"
       - name: Tests
         run: npm test
       - name: Build

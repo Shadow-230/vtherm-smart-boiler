@@ -353,6 +353,10 @@ def test_ci_canary_runs_the_page_with_the_newest_dashboard_sdk() -> None:
     assert "npm test" in runs
     assert "npm run build" in runs
     assert not any("git status" in run for run in runs)
+    # The newest SDK differs from the pinned one exactly when the canary matters: nothing in the
+    # job may judge the installed version against package.json's pin (``npm ls`` does, and failed
+    # on 0.3.1 before the tests ran, 2026-12-07).
+    assert not any("npm ls" in run for run in runs)
 
 
 def test_ci_fetches_upstream_by_full_commit_and_pins_actions() -> None:

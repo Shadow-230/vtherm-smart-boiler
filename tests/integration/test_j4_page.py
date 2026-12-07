@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -25,6 +27,7 @@ from .test_websocket import Client, connect
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 J4 = Path(__file__).resolve().parents[2] / "devenv" / "j4"
+DAY = 86400.0
 
 
 def _checks() -> ModuleType:
@@ -44,17 +47,31 @@ def _zones(installation: dict[str, Any]) -> list[str]:
 
 
 class OverWebSocket:
-    """The runner's ``HA``, on the plugin's real commands."""
+    """The runner's ``HA``, on the plugin's real commands — and Home Assistant's own, such as
+    ``get_config``, as they are."""
 
-    def __init__(self, client: Client) -> None:
+    def __init__(self, client: Client, advance: Any = None) -> None:
         self.client = client
+        self.advance = advance  # the test's clock moved on for the runner's waits
         self.asked: list[str] = []
+        self.answers: list[tuple[dict[str, Any], dict[str, Any]]] = []
+
+    async def wait(self, seconds: float) -> None:
+        assert self.advance is not None, "the runner waits: give the test's clock"
+        await self.advance(seconds)
 
     async def ws_cmd(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if not payload["type"].startswith(f"{DOMAIN}/"):
+            self.client.next_id += 1
+            await self.client.ws.send_json({**payload, "id": self.client.next_id})
+            own = await self.client.ws.receive_json()
+            assert own["id"] == self.client.next_id
+            return own["result"]
         fields = {k: v for k, v in payload.items() if k != "type"}
         command = payload["type"].removeprefix(f"{DOMAIN}/")
         self.asked.append(command)
         reply = await self.client.ask(command, **fields)
+        self.answers.append((payload, reply))
         if not reply.get("success"):
             raise RuntimeError(f"{command}: {reply.get('error')}")
         return reply["result"]
@@ -72,12 +89,83 @@ async def test_p2_passes_on_the_plugins_real_answers(
     monkeypatch.setattr(run, "ZONES", tuple((z.removeprefix("climate."), 20.0) for z in zones))
     assert rig.entry is not None
     stored = copy.deepcopy(dict(rig.entry.options))
-    ha = OverWebSocket(client)
+    # The rig starts at Home Assistant's local midnight: P2 waits out today's first minute.
+    ha = OverWebSocket(client, advance=rig.advance)
     r = run.Run(ha, {})
     await run.SCENARIOS["P2"](r)
     assert r.ok, r.notes
     assert set(ha.asked) == {"installation", "curve", "days", "burns", "hot_water", "heat_now"}
     assert dict(rig.entry.options) == stored
+    # L46: the last 24 h as the monitor's own, the page's windows, a reversed and a future one.
+    burns = [(p, reply) for p, reply in ha.answers if p["type"].endswith("/burns")]
+    assert [("start" in p, reply["success"]) for p, reply in burns] == [
+        (False, True),
+        *[(True, True)] * 4,
+        (True, False),
+        (True, False),
+    ]
+    assert [reply["error"]["code"] for _p, reply in burns[-2:]] == [
+        "window_reversed",
+        "window_outside",
+    ]
+
+
+# Home Assistant's time zone in the tests (``hass.config.time_zone``): local midnight at 08:00 UTC
+# in January.
+PACIFIC = ZoneInfo("US/Pacific")
+
+
+async def test_p2_adds_up_the_days_in_home_assistants_zone(
+    rig: Rig, hass_ws_client: Any, j4: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L46 (J4 on qas 69ece67): P2 asks the burns as the Burner tab asks them (I18) — today,
+    yesterday and the 7 days by Home Assistant's local days —, and today, yesterday and the days
+    before add up to the 7 days. A burn across midnight is whole and counts where it starts:
+    yesterday's start, though today's window lists it too."""
+    from aiohttp.web import WebSocketResponse
+
+    run, _corrections = j4
+    assert rig.hass.config.time_zone == "US/Pacific"
+    # Connected before the clock moves on, past the access token's half hour; no heartbeat,
+    # whose pongs no one reads while the clock jumps (as in ``test_j4_tank.py``).
+    opened = WebSocketResponse.__init__
+
+    def without_heartbeat(self: WebSocketResponse, *args: Any, **kwargs: Any) -> None:
+        opened(self, *args, **{**kwargs, "heartbeat": None})
+
+    monkeypatch.setattr(WebSocketResponse, "__init__", without_heartbeat)
+    client = await connect(rig.hass, hass_ws_client)
+    rig.freezer.move_to(datetime(2026, 1, 12, 23, 30, tzinfo=PACIFIC))
+    await start(rig)
+    for flame, minutes in ((False, 5), (True, 10), (False, 10), (True, 15), (False, 10)):
+        rig.flame = flame  # yesterday 23:35–23:45, then 23:55–00:10 across midnight
+        await rig.advance(minutes * 60)
+    for flame, minutes in ((True, 10), (False, 10)):  # today 00:20–00:30
+        rig.flame = flame
+        await rig.advance(minutes * 60)
+    zones = _zones((await client.ask("installation"))["result"])
+    monkeypatch.setattr(run, "ZONES", tuple((z.removeprefix("climate."), 20.0) for z in zones))
+    ha = OverWebSocket(client)
+    r = run.Run(ha, {})
+    await run.SCENARIOS["P2"](r)
+    assert r.ok, r.notes
+    windows = [
+        reply["result"]
+        for p, reply in ha.answers
+        if p["type"].endswith("/burns") and "start" in p and reply["success"]
+    ]
+    today, yesterday, earlier, week = windows
+    midnight = datetime(2026, 1, 13, tzinfo=PACIFIC).timestamp()
+    assert today["start"] == midnight
+    assert (yesterday["start"], yesterday["end"]) == (midnight - DAY, midnight)
+    assert week["start"] == midnight - 6 * DAY
+    assert (earlier["start"], earlier["end"]) == (midnight - 6 * DAY, midnight - DAY)
+
+    def by_start(answer: dict[str, Any]) -> int:
+        return len([b for b in answer["burns"] if answer["start"] <= b["start"] < answer["end"]])
+
+    assert [by_start(a) for a in (today, yesterday, earlier, week)] == [1, 2, 0, 3]
+    assert len(today["burns"]) == 2  # the burn across midnight is listed, not counted
 
 
 async def test_p2_fails_when_a_command_is_refused(rig: Rig, hass_ws_client: Any, j4: Any) -> None:
@@ -270,3 +358,128 @@ def test_the_heat_now_check_finds(change: dict[str, Any], found: str) -> None:
     none = {"available": False, "refusal": "no_control", "phase": "idle", "plan": None, "run": None}
     assert checks.heat_now_problems(HEAT_NOW | none) == []
     assert any(found in problem for problem in checks.heat_now_problems(HEAT_NOW | change))
+
+
+# --- L46: the Burner tab's windows (I18) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("now", "zone", "today", "yesterday_h", "week_start"),
+    [
+        pytest.param(
+            datetime(2026, 12, 6, 5, 22, tzinfo=ZoneInfo("UTC")),
+            "UTC",
+            datetime(2026, 12, 6, tzinfo=ZoneInfo("UTC")),
+            24,
+            datetime(2026, 11, 30, tzinfo=ZoneInfo("UTC")),
+            id="the_bench_in_utc",
+        ),
+        pytest.param(
+            datetime(2026, 3, 30, 12, tzinfo=ZoneInfo("Europe/Warsaw")),
+            "Europe/Warsaw",
+            datetime(2026, 3, 30, tzinfo=ZoneInfo("Europe/Warsaw")),
+            23,  # the clocks went forward on 2026-03-29
+            datetime(2026, 3, 24, tzinfo=ZoneInfo("Europe/Warsaw")),
+            id="after_the_clocks_change",
+        ),
+    ],
+)
+def test_the_windows_are_the_pages(
+    now: datetime, zone: str, today: datetime, yesterday_h: int, week_start: datetime
+) -> None:
+    """As ``frontend/src/range.ts`` builds them: today and the 7 days to now, yesterday the
+    whole local day before today, and the days before it within the 7 days."""
+    at = now.timestamp()
+    windows = checks.burn_windows(at, zone)
+    assert windows["today"] == (today.timestamp(), at)
+    start, end = windows["yesterday"]
+    assert end == today.timestamp()
+    assert end - start == yesterday_h * 3600
+    assert windows["days_7"] == (week_start.timestamp(), at)
+    assert windows["earlier"] == (week_start.timestamp(), start)
+
+
+WINDOW = (1000.0, 5000.0)
+ANSWER: dict[str, Any] = {
+    "at": 5000.0,
+    "start": 1000.0,
+    "end": 5000.0,
+    "burns": [BURN | {"start": 900.0, "end": 1100.0}, BURN | {"start": 2000.0, "end": 2600.0}],
+    "heating": {
+        "starts": 1,
+        "complete_burns": 1,
+        "short_burns": 0,
+        "very_short_burns": 0,
+        "burn_s": 600.0,
+    },
+    "metrics": {},
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "found"),
+    [
+        ({"start": 900.0}, "outside the one asked"),
+        ({"end": None}, "the window used"),
+        ({"burns": [BURN | {"start": 6000.0, "end": 6100.0}]}, "outside the window"),
+        ({"burns": [BURN | {"kind": "heat"}]}, "kind"),
+        ({"heating": {"starts": 1}}, "heating"),
+        ({"heating": None}, "heating"),
+        ({"metrics": None}, "tiles"),
+        ({"at": None}, "before any analysis"),
+    ],
+)
+def test_the_window_check_finds(change: dict[str, Any], found: str) -> None:
+    assert checks.window_problems(ANSWER, WINDOW) == []
+    problems = checks.window_problems(ANSWER | change, WINDOW)
+    assert any(found in problem for problem in problems), problems
+
+
+def _window(start: float, end: float, starts: int, burn_s: float, burns: list[float]) -> dict:
+    heating = dict(ANSWER["heating"]) | {"starts": starts, "burn_s": burn_s}
+    listed = [BURN | {"start": b, "end": b + 60.0} for b in burns]
+    return ANSWER | {"start": start, "end": end, "heating": heating, "burns": listed}
+
+
+PARTS = [
+    _window(300.0, 400.0, 1, 60.0, [350.0]),
+    _window(200.0, 300.0, 2, 120.0, [210.0, 290.0]),
+    _window(100.0, 200.0, 0, 0.0, [90.0]),  # one started before the 7 days: listed, not counted
+]
+WEEK = _window(100.0, 400.0, 3, 180.0, [90.0, 210.0, 290.0, 350.0])
+
+
+@pytest.mark.parametrize(
+    ("week", "slack_s", "found"),
+    [
+        (WEEK, 0.0, None),
+        (_window(100.0, 400.0, 4, 180.0, [90.0, 210.0, 290.0, 350.0]), 0.0, "heating starts"),
+        (_window(100.0, 400.0, 3, 180.0, [90.0, 210.0, 350.0]), 0.0, "burns"),
+        (_window(100.0, 400.0, 3, 185.0, [90.0, 210.0, 290.0, 350.0]), 1.0, "burning time"),
+        (_window(100.0, 400.0, 3, 185.0, [90.0, 210.0, 290.0, 350.0]), 6.0, None),
+        (WEEK | {"heating": None}, 0.0, "cannot be added up"),
+    ],
+)
+def test_the_sum_check_finds(week: dict, slack_s: float, found: str | None) -> None:
+    """Today, yesterday and the days before add up to the 7 days: heating starts and burns
+    counted where they start, exactly; burning time within the seconds between the asks (a
+    burn running then grows)."""
+    problems = checks.sum_problems(PARTS, week, slack_s)
+    if found is None:
+        assert problems == []
+    else:
+        assert any(found in problem for problem in problems), problems
+
+
+@pytest.mark.parametrize(
+    ("refused", "found"),
+    [
+        (None, "not refused"),
+        ("burns: {'code': 'window_outside', 'message': 'x'}", "refused otherwise"),
+    ],
+)
+def test_the_refusal_check_finds(refused: str | None, found: str) -> None:
+    error = "burns: {'code': 'window_reversed', 'message': 'The window ends before it starts'}"
+    assert checks.refusal_problems(error, "window_reversed") == []
+    problems = checks.refusal_problems(refused, "window_reversed")
+    assert any(found in problem for problem in problems), problems

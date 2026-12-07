@@ -1,0 +1,457 @@
+# Annotated device template
+#
+# A complete device file for "Example Gateway", an OpenTherm gateway made up for this example: it
+# does not exist. The file shows every field the format has. Above each field a note says what it
+# means, which values it takes, whether it is required, what it is when left out, and what the
+# plugin does with it. A real device needs fewer fields and fewer routes. The plugin never loads
+# this copy: only the files in device_templates/ are devices. A test checks it by the plugin's
+# own rules and keeps it holding every field.
+# Polish version: docs/pl/specification/device-template.yaml (the same keys and values).
+#
+# How to use it:
+#   1. Copy it into custom_components/vtherm_smart_boiler/device_templates/ and name the copy
+#      after your device's id: <id>.yaml.
+#   2. Fill it in for your device. Delete each field and route your device does not use: the
+#      notes "only with" and "not used here" tell you where a field fits.
+#   3. Add the texts the file names to every file in translations/: each route's name under
+#      selector.connection.options.<route id>, each hint, and any new known limit.
+#   4. Add the file's card to section 5 of docs/en/specification/device-connections.md and of its
+#      Polish twin: a test keeps each card equal to its file. Then update
+#      tests/test_device_templates.py, which counts and checks the shipped files.
+#   5. Run the tests: scripts/env.sh python -m pytest -q tests/test_device_templates.py
+#      At start the plugin checks the file by the same rules. A file that fails leaves its routes
+#      at monitoring only, and a repair issue in Home Assistant names it.
+#   6. Open a pull request. A file ships only with a release, after review: users cannot add
+#      their own.
+#
+# What a file may not do, and the rules the check applies: section 2 of
+# docs/en/specification/device-connections.md. All fields in tables: its section 3. How a device
+# is added: its section 8.
+#
+# Required: the check refuses a file without the field. Optional: the field may be left out, and
+# then takes the value named after "left out". Units end a field's name: _s is seconds (1 to
+# 86400), _c is °C (0 to 100). A text is a translation key, never the text itself, so it shows in
+# Home Assistant's language. A field the format does not have is refused.
+
+# ================================================================================================
+# The file
+# ================================================================================================
+
+# Required. The format's version: always 1. A file with another number is refused.
+schema_version: 1
+
+# Required. The device's name in the plugin: lower-case letters, digits and _, starting with a
+# letter. It must be the file's name without .yaml: this one goes in as example_gateway.yaml.
+id: example_gateway
+
+# Required. The translation key of the device's name, as selector.device_template.options.<id>.
+# The tests check that every language has it. The setup shows each route by its own name (see
+# id under access).
+name_key: selector.device_template.options.example_gateway
+
+# ================================================================================================
+# Layer 1: protocol (what the device uses to talk to the boiler)
+# ================================================================================================
+
+# Required. One of: opentherm, ems, ebus, bsb, on_off, proprietary, unknown. It describes the
+# device: the plugin does not act on it.
+protocol: opentherm
+
+# ================================================================================================
+# Layer 2: behaviour (what the device does, however Home Assistant reaches it)
+# ================================================================================================
+# How it keeps a setpoint, how it stops heating, how it gives the boiler back, and what it does
+# with hot water. Safety depends on this layer. Every route under access shares it.
+
+# Required. The device's behaviour.
+behaviour:
+  # Optional; left out: none. How the device can sit between Home Assistant and the boiler:
+  # gateway_standalone (a gateway with no thermostat behind it: a hand-back stops heating),
+  # gateway_with_thermostat (a thermostat behind the gateway takes over after a hand-back),
+  # virtual (a controller on Home Assistant's side). The setup asks the topology among these, and
+  # control refuses any other. A route that controls through a gateway needs gateway topologies
+  # only; through an entity, one at least; through a relay, none.
+  topologies: [gateway_standalone, gateway_with_thermostat]
+
+  # Optional. How the device keeps a flow setpoint written to it. A route that controls the
+  # water temperature needs it.
+  setpoint:
+    # Required in this section. How the device keeps a written value: expiring (it drops the
+    # value unless it is sent again), held (it keeps it until a restart or a new value), unknown
+    # (the user declares it; until then nothing is written). persistent (kept in the boiler's
+    # memory) is refused: nothing is written there. The form of an entity route starts from it.
+    write_type: expiring
+    # Optional; left out: false. true: the device fixes the write type, so the form does not ask
+    # it. Only with expiring or held.
+    fixed: true
+    # Optional. Seconds after which an expiring value lapses. With expiring it is required,
+    # together with repeat_every_s. The check uses it: the repeat must be at most half of it.
+    expires_after_s: 60
+    # Optional. How often control sends the value again, in seconds: more than 5; at most half of
+    # expires_after_s for an expiring value; at most 300 for a held one. Control repeats this
+    # often where it writes the type given here; otherwise every 30 s if the value lapses, every
+    # 5 minutes if it is held.
+    repeat_every_s: 30
+    # Optional. The lowest value, in °C, the device takes as an expiring one; at most 10, the
+    # lowest water control can hold. A gateway never gets less than 8 °C, whatever the file says:
+    # an override between 0 and 8 would never lapse.
+    min_c: 8
+    # Optional; left out: false. true: writing 0 releases the device's override. Only with an
+    # expiring setpoint and min_c. A gateway's release (hand_back.method) needs it.
+    zero_releases: true
+
+  # Optional. How heating is switched on and off. A route that controls needs it.
+  ch:
+    # Required in this section. How heating is stopped: switch (a switch the user picks),
+    # gateway_flag (the gateway's CH=0, kept until CH=1 or a gateway reset), setpoint (a low
+    # setpoint, only where the device falls back by itself: see falls_back_s), relay (a relay on
+    # an on/off boiler). Each only with the writer that has it (section 2).
+    off_method: gateway_flag
+    # Optional. How the device keeps the heating command: expiring, held or unknown, as under
+    # setpoint. A gateway's must be held.
+    write_type: held
+    # Optional; left out: false. As under setpoint.
+    fixed: true
+    # Optional. As under setpoint, for a heating command that lapses. Not used here: this gateway
+    # holds its flag. Leave it out where the heating command is held.
+    expires_after_s: 60
+    # Optional. How often control sends the heating command again, as under setpoint. A
+    # gateway's at least as often as its setpoint, so a gateway reset loses "off" for one repeat
+    # at most.
+    repeat_every_s: 30
+    # Optional. The value in °C that means "off" with off_method: setpoint; below 10. Not used
+    # here: this gateway stops heating by its flag.
+    off_setpoint_c: 0
+    # Optional. Seconds within which the device goes back to its own control by itself; at most
+    # the setpoint's expires_after_s, which must lapse. Only with it may "off" be a setpoint. Not
+    # used here: this gateway stops heating by its flag.
+    falls_back_s: 60
+
+  # Optional. How the boiler is given back when control stops.
+  hand_back:
+    # Optional. How: value (a value the user picks is written), timeout (the device's own value
+    # lapses; it needs an expiring setpoint), switch (a switch the user picks), gateway_release
+    # (CS=<lowest>, CH=1, then CS=0, in the code's order; it needs zero_releases), relay_rest
+    # (the relay's rest state). On an entity route the form starts from it and the user picks.
+    method: gateway_release
+    # Optional. How long the timeout method waits, in seconds, 60 to 3600. The form suggests it
+    # in whole minutes. Not used here: this gateway hands the boiler back by its release.
+    timeout_s: 60
+    # Required in this section. What shows the boiler was given back: separate_read_back (the
+    # gateway's own read-back), entity_read_back (the read-back of the entity the user picked),
+    # relay_state (the relay's own state), none (nothing: only on a route that does not control).
+    # Only a read-back confirms; a command's reply proves nothing.
+    confirmed_by: separate_read_back
+
+  # Optional. What happens when Home Assistant stops. It describes the device: the plugin does
+  # not act on it, and the check holds it to the setpoint's write type.
+  on_ha_stop:
+    # Required in this section. setpoint_lapses (needs an expiring setpoint), held_until_restart
+    # (needs a held one), stays, unknown.
+    effect: setpoint_lapses
+    # Optional. How soon, in seconds, by default.
+    within_s: 60
+
+  # Optional. What the user must confirm, and what the user should know.
+  safety:
+    # Optional; left out: none. Ticks the user must confirm before control; esphome_safe_start is
+    # the only one. The form asks each, never ticked for the user, and control stays off until it
+    # is ticked. Only on a route that writes through an entity.
+    must_confirm: []
+    # Optional; left out: none. What the user should know about the device: names, each with a
+    # text under selector.known_limit.options.<name> in every translation file. The Heating panel
+    # lists them under the hint. A name with no English text is refused.
+    known_limits: [read_back_is_gateway_echo]
+
+  # Required. Hot water. Apart from write, these fields describe the device: the plugin does not
+  # act on them.
+  dhw:
+    # Required. Always none: the plugin never writes hot water through a connection. Any other
+    # word is refused.
+    write: none
+    # Required. How a hot-water run is seen: status_bit, entity, inferred, none.
+    active_source: status_bit
+    # Required. Who keeps hot water allowed: thermostat, device, not_kept, unknown; or, as here,
+    # one of these per topology.
+    enable_kept_by:
+      gateway_with_thermostat: thermostat
+      gateway_standalone: not_kept
+    # Required. What the flow reading shows during a hot-water run: dhw_water, ch_water, unknown.
+    # It depends on the boiler, so a template leaves it unknown.
+    flow_during_draw: unknown
+    # Optional; left out: none. What the device can report about hot water: active, enable,
+    # setpoint, setpoint_bounds, temperature, flow_rate, burner_starts, burner_hours,
+    # pump_starts, pump_hours.
+    signals: [active, enable, setpoint, temperature]
+    # Optional; left out: unknown. Where the device keeps a hot-water setpoint written to it:
+    # gateway_eeprom, device, unknown. A gateway's EEPROM wears with writes; the limits of "heat
+    # now" stay in the code.
+    setpoint_control_stored: unknown
+
+  # Optional. When a fault's details count.
+  fault_details:
+    # Required in this section. true: a fault's details count only while the boiler's general
+    # fault indication is on. true exactly where a route tells the gateway's own entities apart
+    # (gateway_source), and it applies to theirs.
+    needs_indication: true
+
+# ================================================================================================
+# Layer 3: access (the routes from Home Assistant to the device)
+# ================================================================================================
+# Each route is one connection the setup's first panel offers. This made-up device has four, to
+# show every field: through its own integration's services, through MQTT commands, and two that
+# only read (a JSON status topic, and ESPHome). The behaviour above holds for every route, so
+# every route that writes uses the same mechanisms: here a gateway's.
+
+# Required: one route at least.
+access:
+  # ----------------------------------------------------------------------------------------------
+  # Route 1: through the device's own Home Assistant integration, by its services
+  # ----------------------------------------------------------------------------------------------
+  # Required. The connection's name, as an installation stores it: lower-case letters, digits
+  # and _, starting with a letter; new, and in one file only. Its name in the setup is a text
+  # under selector.connection.options.<id> in every translation file.
+  - id: example_gateway_service
+    # Optional; left out: any integration will do. The Home Assistant integration (domain) the
+    # route goes through. A route that controls through an integration whose manifest says it
+    # works through a cloud makes the file fail its check; listening for report times needs mqtt;
+    # the "never repeats" warning names this integration's sensors only.
+    integration: example_gateway
+    # Required. How far the route was checked: real_device (run on a real boiler), simulator (run
+    # on the test Home Assistant), documents (read from the device's documents, tested
+    # in-process), none (not checked). It describes the route; a made-up one is none.
+    verified: none
+    # Required. What the plugin can do with the boiler: flow_setpoint (it sets the water
+    # temperature), on_off (heating on and off only, through a relay), read_only, by_mode (read
+    # only, unless the user chooses full control on purpose).
+    boiler_class: flow_setpoint
+    # Required. What the user can choose: full (control sets the water temperature), on_off
+    # (through a relay), monitor (read only). monitor is always there; a route that writes
+    # nothing offers monitor alone.
+    control_modes: [full, monitor]
+    # Optional; left out: none. The fields of the interface form this route needs, among the
+    # code's four: gateway_id, mqtt_top, mqtt_node, ems_esp_base. A service route needs
+    # gateway_id; an MQTT route mqtt_top and mqtt_node. The entities the user picks are not here.
+    setup_fields: [gateway_id]
+    # Required. How commands go.
+    transport:
+      # Required. service (Home Assistant services), mqtt (MQTT commands), entity (entities the
+      # user picks), relay, none (nothing written). service and mqtt are a gateway's writers.
+      type: service
+      # Only with type service, and required there. The services' domain.
+      domain: example_gateway
+      # Only with type service or mqtt, and required there. The command that sets the flow
+      # setpoint. The service writer calls <domain>.<command> with the gateway's ID and the
+      # temperature: the data the OpenTherm Gateway integration's services take. The data is the
+      # code's, never the file's; an integration whose services take other data needs code first.
+      setpoint_command: set_flow_setpoint
+      # Only with type service or mqtt, and required there. The command for heating on and off;
+      # a service call carries the gateway's ID and ch_override, true or false.
+      ch_command: set_heating_override
+      # Optional; left out: none. read_back: a write counts as failed while the gateway's
+      # read-back is unavailable, since its commands return without proving anything. Every
+      # service and mqtt route has it, and no other route.
+      reachable_by: read_back
+    # Optional; left out: none. How the gateway's own entities are told apart: platform (by
+    # their integration, on a service route; today the code knows the OpenTherm Gateway
+    # integration's), same_device (on an mqtt route; see route 2), none (every other route).
+    # Only their 0 means "not known yet", and only their fault flags wait for the fault
+    # indication.
+    gateway_source: platform
+    # Required. How the route's readings are taken.
+    readings:
+      # Required. How the device reports: periodic, on_change, unknown.
+      report_mode: periodic
+      # Optional. Its rhythm in seconds, only with periodic, at most 900. The check reads it; the
+      # plugin does not use it: the freshness check learns each source's rhythm by itself.
+      report_every_s: 30
+      # Optional; left out: none. gateway: from the gateway's own entities, a 0 in the pressure
+      # or in a measured temperature means "not known yet", as after a reset; an outdoor 0 counts
+      # only right after a reading near 0. gateway exactly where gateway_source is not none.
+      zero_rule: gateway
+    # Optional. How the signals' forms suggest the device's entities.
+    suggest:
+      # Optional; left out: none. registry_unique_id (by the unique IDs the OpenTherm Gateway
+      # integration gives its one gateway's entities, <gateway>-boiler-<key>; it finds no other
+      # integration's), mqtt_topic (by MQTT topic: see route 2), none.
+      by: registry_unique_id
+      # Optional. Each field of the signals' forms to suggest (here flame, flow, return), with
+      # registry_unique_id as {domain, key}: the entity's domain, and the end of its unique ID.
+      # A field the form does not have is not suggested.
+      keys:
+        # The flame: a binary sensor whose unique ID ends in flame_on.
+        flame: {domain: binary_sensor, key: flame_on}
+        # The flow temperature: a sensor.
+        flow: {domain: sensor, key: flow_temperature}
+        # The return temperature: a sensor.
+        return: {domain: sensor, key: return_temperature}
+    # Optional. The route's texts.
+    texts:
+      # Optional. The hint on the signals step: a translation key of a choice,
+      # selector.<name>.options.<choice>, with a text in every translation file.
+      hint: selector.signal_hint.options.example_gateway_service
+
+  # ----------------------------------------------------------------------------------------------
+  # Route 2: through the device's firmware, by MQTT commands
+  # ----------------------------------------------------------------------------------------------
+  # Required. As in route 1.
+  - id: example_gateway_mqtt
+    # Optional. mqtt is Home Assistant's MQTT integration. Only an mqtt route may listen for
+    # report times (readings.listen).
+    integration: mqtt
+    # Optional; left out: Home Assistant tells. local or cloud, given only where Home Assistant
+    # cannot tell, as behind an MQTT bridge. A cloud route may only monitor, and writes nothing.
+    link: local
+    # Required. As in route 1.
+    verified: none
+    # Required. As in route 1.
+    boiler_class: flow_setpoint
+    # Required. As in route 1.
+    control_modes: [full, monitor]
+    # Optional. An MQTT route needs the top topic and the node.
+    setup_fields: [mqtt_top, mqtt_node]
+    # Required. As in route 1.
+    transport:
+      # Required. mqtt: the writer publishes commands through Home Assistant's MQTT.
+      type: mqtt
+      # Only with type mqtt, and required there. The command topic. It names {mqtt_top},
+      # {mqtt_node} and {command}, nothing else; {command} is setpoint_command or ch_command.
+      command_topic: "{mqtt_top}/command/{mqtt_node}/{command}"
+      # Required with mqtt. The command that sets the flow setpoint; its payload is the value.
+      setpoint_command: flow_setpoint
+      # Required with mqtt. The command for heating on and off; its payloads are ch_on, ch_off.
+      ch_command: heating
+      # Only with type mqtt, and required there. How a command's payload is written.
+      payloads:
+        # Required. The setpoint's decimals: 1 or 2 (0 is refused), so every value is written to
+        # a tenth of a degree at least.
+        setpoint_decimals: 1
+        # Required. The payload for heating on. Quote it: unquoted, YAML reads on, off, yes and
+        # no as true or false.
+        ch_on: "on"
+        # Required. The payload for heating off; it must differ from ch_on. The release's 0 is
+        # the code's.
+        ch_off: "off"
+      # As in route 1.
+      reachable_by: read_back
+    # same_device: on an mqtt route, the gateway's own entities are its MQTT entities on the Home
+    # Assistant device of the setpoint read-back.
+    gateway_source: same_device
+    # Required. As in route 1.
+    readings:
+      # on_change: the device reports a value when it changes.
+      report_mode: on_change
+      # Optional. Only with on_change: the longest gap, in seconds, the device leaves between
+      # reports of a value that did not change; at most 900. The plugin does not use it.
+      heartbeat_s: 60
+      # As in route 1.
+      zero_rule: gateway
+      # Optional; required with listen. The MQTT topic the device reports under. It names only
+      # {mqtt_top}, {mqtt_node} or {ems_esp_base}, each one listed in setup_fields.
+      listen_prefix: "{mqtt_top}/state/{mqtt_node}"
+      # Optional. The topics under the prefix the plugin listens to, to know when the device last
+      # reported: signal: topic, one value on each topic. Only with integration mqtt, with no
+      # wildcard (+, #), and with every signal the route suggests. An empty message is no report.
+      listen:
+        flame: flame
+        flow: flow_temperature
+        return: return_temperature
+        ch_setpoint: flow_setpoint
+        dhw_setpoint: dhw_setpoint
+    # As in route 1.
+    suggest:
+      # mqtt_topic: every signal in listen is suggested by its own topic, as the MQTT
+      # integration reports which entity reads it.
+      by: mqtt_topic
+      # With mqtt_topic, as field: signal: one more field, read from that signal's topic. Here
+      # the writable hot-water setpoint is suggested by the topic of dhw_setpoint.
+      keys:
+        dhw_setpoint_control: dhw_setpoint
+      # Optional. As field: domains: entities of these domains are suggested only where no other
+      # entity reads that topic.
+      last_domains:
+        dhw_setpoint_control: [climate]
+    # As in route 1.
+    texts:
+      # As in route 1.
+      hint: selector.signal_hint.options.example_gateway_mqtt
+
+  # ----------------------------------------------------------------------------------------------
+  # Route 3: read only, from the device's JSON status topic
+  # ----------------------------------------------------------------------------------------------
+  # Required. As in route 1.
+  - id: example_gateway_json
+    # As in route 2: listening needs mqtt.
+    integration: mqtt
+    # Required. As in route 1.
+    verified: none
+    # read_only: the plugin only reads.
+    boiler_class: read_only
+    # monitor alone: the route writes nothing.
+    control_modes: [monitor]
+    # The prefix below names {mqtt_top}, so the form asks it.
+    setup_fields: [mqtt_top]
+    # Required. As in route 1.
+    transport:
+      # none: nothing is written, so the route offers monitor alone.
+      type: none
+    # Required. As in route 1.
+    readings:
+      # periodic: the device reports on a rhythm, whether a value changed or not.
+      report_mode: periodic
+      # As in route 1.
+      report_every_s: 30
+      # As in route 2.
+      listen_prefix: "{mqtt_top}"
+      # "*": a list of JSON topics, each message carrying many values. A route with them has no
+      # topic of one value.
+      listen:
+        "*": [status]
+      # Only with "*" topics, and required there. As signal: field, the field at the top of a
+      # JSON message that holds each signal's value. A message counts for a signal only when it
+      # holds that field with a value: true or false, a finite number, or text that is not empty.
+      # Each field belongs to one signal; a signal without a field is never heard here.
+      fields:
+        flame: flame_on
+        flow: flow_temp
+        return: return_temp
+    # As in route 1.
+    texts:
+      # As in route 1.
+      hint: selector.signal_hint.options.example_gateway_json
+
+  # ----------------------------------------------------------------------------------------------
+  # Route 4: read only, through ESPHome
+  # ----------------------------------------------------------------------------------------------
+  # Read only: a route that writes through ESPHome's entities would need an entity's mechanisms,
+  # and one file has one behaviour, here a gateway's. Such a device gets a file of its own.
+  # Required. As in route 1.
+  - id: example_gateway_esphome
+    # esphome: the warning below names this integration's sensors.
+    integration: esphome
+    # Required. As in route 1.
+    verified: none
+    # As in route 3.
+    boiler_class: read_only
+    # As in route 3.
+    control_modes: [monitor]
+    # Required. As in route 1.
+    transport:
+      # As in route 3.
+      type: none
+    # Required. As in route 1.
+    readings:
+      # As in route 2.
+      report_mode: on_change
+      # Optional. Names to the user a sensor of this platform that does not repeat a value that
+      # did not change within after_s seconds.
+      repeat_warning:
+        # Required here. The route's own integration, one the plugin has the warning's text for:
+        # esphome only.
+        platform: esphome
+        # Required here. At least 21600 (six hours), as the warning's text says.
+        after_s: 21600
+    # As in route 1.
+    texts:
+      # As in route 1.
+      hint: selector.signal_hint.options.example_gateway_esphome

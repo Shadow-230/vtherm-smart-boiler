@@ -131,15 +131,21 @@ def test_every_form_field_and_select_option_is_translated() -> None:
 def test_every_config_error_code_can_be_shown() -> None:
     from custom_components.vtherm_smart_boiler.core.installation import IssueCode
 
+    # The warnings are repair issues. Two errors never reach a form, so no step and no text are
+    # kept for them: ``unknown_circuit`` — a zone is read only from the circuit that lists it
+    # (``config._zones``), so no stored shape names a circuit that is not there; ``no_circuit``
+    # — with none stored, the options imply one (``config._circuits``), so none gives zero.
+    never_shown = ("unknown_circuit", "no_circuit")
+    unshown = (
+        "empty_circuit",
+        "underfloor_without_max_flow",
+        "underfloor_not_answered",
+        *never_shown,
+    )
     codes = {
         "missing_signal",
         "implausible_parameter",
-    } | {
-        code.value
-        for code in IssueCode
-        if code.value
-        not in ("empty_circuit", "underfloor_without_max_flow", "underfloor_not_answered")
-    }
+    } | {code.value for code in IssueCode if code.value not in unshown}
     codes |= {"invalid_control", "alarm_limits_out_of_order"}
     # X5: a stored value this version does not know, shown on its section's step (P-70); what
     # every form checks on submit (P-79, P-16, X5.19, P-64).
@@ -158,9 +164,11 @@ def test_every_config_error_code_can_be_shown() -> None:
     for section in ("config", "options"):
         errors = set(SOURCE[section]["error"])  # shown on the step that can fix them
         assert codes <= errors, sorted(codes - errors)
+        assert not errors & set(never_shown), section
     from custom_components.vtherm_smart_boiler.config_flow import _PROBLEM_STEPS
 
     assert set(_PROBLEM_STEPS) <= set(SOURCE["options"]["error"])
+    assert not set(_PROBLEM_STEPS) & set(never_shown)
     options_only = {
         "hand_back_switch_is_heating_switch",
         "gateway_not_set_up",
@@ -173,6 +181,24 @@ def test_every_config_error_code_can_be_shown() -> None:
     assert set(PLACEHOLDER.findall(zone)) == {"zone"}  # the zones step names the zone
     for key in ("vt_helper_not_input_boolean", "vt_helper_missing"):  # I12: the helper's field
         assert SOURCE["options"]["error"][key], key
+
+
+def test_two_circuits_of_one_id_are_told_by_the_identifier() -> None:
+    """The owner's decision of 2026-12-07: ``duplicate_circuit`` compares the circuits' internal
+    IDs (``core.installation``), never their names, and only a hand edit of the stored settings
+    makes two share one — the forms give a new circuit a free ID. Its text says so, in both
+    flows and every language; a language without its own text has the English one."""
+    words = {
+        "en.json": ("internal identifier", "edited by hand", "name"),
+        "pl.json": ("wewnętrzny identyfikator", "ręcznej zmianie", "nazw"),
+    }
+    for language in ALL_LANGUAGES:
+        identifier, by_hand, name = words.get(language, words["en.json"])
+        for flow in ("config", "options"):
+            text = _texts(language)[flow]["error"]["duplicate_circuit"]
+            assert identifier in text, (language, flow)
+            assert by_hand in text, (language, flow)
+            assert name not in text.lower(), (language, flow)
 
 
 def test_every_control_entity_blocker_and_issue_is_translated() -> None:

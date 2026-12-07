@@ -15,7 +15,7 @@
     "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
-    "@vtherm/dashboard-sdk": "0.3.0",
+    "@vtherm/dashboard-sdk": "0.3.1",
     "lit": "3.3.3"
   },
   "devDependencies": {
