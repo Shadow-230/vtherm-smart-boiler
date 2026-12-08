@@ -8,6 +8,14 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The user guide's water sensor for SmartPI 1.0, by circuit.** It sent a circuit behind a mixing
+  valve without a flow sensor of its own to the boiler's flow, which is warmer than the water
+  after the valve: SmartPI would have given those rooms too little. A table now names the sensor
+  and the emitter type for each kind of circuit; a mixing valve without its own sensor leaves
+  SmartPI's **Hot-water heating** off, unless a sensor is fitted after the valve.
+
 ## [0.2.3-beta.6] — 2026-12-08 — beta
 
 The sixth beta: the plugin in the VTherm Dashboard where it is installed; the boiler's data for AI
