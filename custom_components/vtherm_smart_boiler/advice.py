@@ -123,11 +123,14 @@ def create_lasting_issue(
     """An advice issue: persistent — Home Assistant shows it from its start, before the entry
     loads —, linked to its entry where Home Assistant can."""
     if LINKS_ENTRIES and hass.config_entries.async_get_entry(entry_id) is not None:
+        # Passed through a mapping: Home Assistant 2026.10, the oldest supported, has no such
+        # parameter, and its stubs would refuse the keyword (``LINKS_ENTRIES`` guards the call).
+        link: dict[str, Any] = {"config_entry_id": entry_id}
         ir.async_create_issue(
             hass,
             DOMAIN,
             issue_id,
-            config_entry_id=entry_id,
+            **link,
             is_fixable=fixable,
             is_persistent=True,
             severity=severity,

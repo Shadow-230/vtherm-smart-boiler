@@ -352,7 +352,8 @@ async def test_an_advice_issue_is_linked_to_its_entry_where_home_assistant_can(
     monkeypatch.setattr(advice_module, "LINKS_ENTRIES", links)
     entry = await set_up(hass)
     found = await swapped(hass, entry)
-    assert found.config_entry_id == (entry.entry_id if links else None)
+    # Home Assistant 2026.10's issue entries have no ``config_entry_id`` at all.
+    assert getattr(found, "config_entry_id", None) == (entry.entry_id if links else None)
 
 
 REMOVED_KEY = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"  # a registry entry's key, the entry removed
