@@ -91,7 +91,7 @@ GATEWAY_READ_BACKS = {
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
 }
 # The role that holds the simulator's hot-water tank (devenv/config/standalone.yaml) and maps the
-# boiler's ignition counts — J4's "heat now" and counters scenarios (devenv/j4/tank.py): its
+# boiler's ignition counts — J4's hot-water request and counters scenarios (devenv/j4/tank.py): its
 # boiler a single-function one with a tank; the tank's temperature (ID 26), the setpoint the
 # boiler confirms (ID 56), hot water enabled and the counts (IDs 113, 114) as the gateway shows
 # them, the user's writable setpoint and the boiler's switch-on difference from the simulator.

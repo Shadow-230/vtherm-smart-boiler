@@ -1,6 +1,7 @@
-"""J4's scenario P2 reads the Boiler page's commands on a test Home Assistant
-(``devenv/j4/page_checks.py``): its checks hold against the plugin's real answers here, and each
-one finds what it is there to find — so a change to the commands fails here first."""
+"""J4's scenario P2 reads the Boiler page's commands on a test Home Assistant, and the boiler
+diagnosis's attributes the page shows (``devenv/j4/page_checks.py``): its checks hold against the
+plugin's real answers here, and each one finds what it is there to find — so a change to the
+commands fails here first."""
 
 # The fixtures ``rig`` and ``j4`` are imported by name: each test's parameter of that name is the
 # fixture pytest injects, not a redefinition.
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
@@ -17,6 +19,9 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.json import JSONEncoder
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from tests.test_j4_q5 import j4  # noqa: F401
@@ -46,15 +51,32 @@ def _zones(installation: dict[str, Any]) -> list[str]:
     return [z["entity_id"] for c in installation["circuits"] for z in c["zones"]]
 
 
+def _entities(hass: HomeAssistant) -> dict[str, str]:
+    """The plugin's entities by translation key, as the runner reads them before a scenario."""
+    return {
+        e.translation_key: e.entity_id
+        for e in er.async_get(hass).entities.values()
+        if e.platform == DOMAIN and e.translation_key
+    }
+
+
 class OverWebSocket:
     """The runner's ``HA``, on the plugin's real commands — and Home Assistant's own, such as
-    ``get_config``, as they are."""
+    ``get_config``, as they are; an entity's state as the REST API gives it."""
 
-    def __init__(self, client: Client, advance: Any = None) -> None:
+    def __init__(
+        self, client: Client, advance: Any = None, hass: HomeAssistant | None = None
+    ) -> None:
         self.client = client
         self.advance = advance  # the test's clock moved on for the runner's waits
+        self.hass = hass
         self.asked: list[str] = []
         self.answers: list[tuple[dict[str, Any], dict[str, Any]]] = []
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        assert self.hass is not None, "the runner reads a state: give Home Assistant"
+        found = self.hass.states.get(entity_id)
+        return None if found is None else json.loads(json.dumps(found.as_dict(), cls=JSONEncoder))
 
     async def wait(self, seconds: float) -> None:
         assert self.advance is not None, "the runner waits: give the test's clock"
@@ -90,11 +112,19 @@ async def test_p2_passes_on_the_plugins_real_answers(
     assert rig.entry is not None
     stored = copy.deepcopy(dict(rig.entry.options))
     # The rig starts at Home Assistant's local midnight: P2 waits out today's first minute.
-    ha = OverWebSocket(client, advance=rig.advance)
-    r = run.Run(ha, {})
+    ha = OverWebSocket(client, advance=rig.advance, hass=rig.hass)
+    r = run.Run(ha, _entities(rig.hass))
     await run.SCENARIOS["P2"](r)
     assert r.ok, r.notes
-    assert set(ha.asked) == {"installation", "curve", "days", "burns", "hot_water", "heat_now"}
+    assert set(ha.asked) == {
+        "installation",
+        "curve",
+        "days",
+        "burns",
+        "hot_water",
+        "hot_water_request",
+    }
+    assert any(n.startswith("ok   the diagnosis: as the page needs it") for n in r.notes)
     assert dict(rig.entry.options) == stored
     # L46: the last 24 h as the monitor's own, the page's windows, a reversed and a future one.
     burns = [(p, reply) for p, reply in ha.answers if p["type"].endswith("/burns")]
@@ -145,8 +175,8 @@ async def test_p2_adds_up_the_days_in_home_assistants_zone(
         await rig.advance(minutes * 60)
     zones = _zones((await client.ask("installation"))["result"])
     monkeypatch.setattr(run, "ZONES", tuple((z.removeprefix("climate."), 20.0) for z in zones))
-    ha = OverWebSocket(client)
-    r = run.Run(ha, {})
+    ha = OverWebSocket(client, hass=rig.hass)
+    r = run.Run(ha, _entities(rig.hass))
     await run.SCENARIOS["P2"](r)
     assert r.ok, r.notes
     windows = [
@@ -201,6 +231,7 @@ INSTALLATION: dict[str, Any] = {
         },
     },
     "vt_thresholds": {"devices": None, "power": None},
+    "boiler": {"condensing_return": 51.0},  # I22.9: the heat source's, LPG's here
 }
 
 
@@ -215,6 +246,8 @@ INSTALLATION: dict[str, Any] = {
         ({"curve": None}, "no curve"),
         ({"curve": {"slope": 1.0, "page": {"slope": {"min": 0.2}}}}, "cannot change slope"),
         ({"vt_thresholds": None}, "VT's thresholds"),
+        ({"boiler": {"condensing_return": None}}, "condensing return"),
+        ({"boiler": {"condensing_return": 75.0}}, "condensing return"),
     ],
 )
 def test_the_installation_check_finds(change: dict[str, Any], found: str) -> None:
@@ -326,38 +359,80 @@ def test_the_hot_water_check_finds(change: dict[str, Any], found: str) -> None:
     assert any(found in problem for problem in checks.hot_water_problems(HOT_WATER | change))
 
 
-HEAT_NOW = {
+REQUEST = {
     "available": True,
-    "refusal": None,
-    "phase": "waiting",
-    "runs_left": 4,
-    "runs_max": 5,
-    "difference": {"kelvin": 5.0, "source": "default"},
-    "plan": {"original": 55.0, "raised": 61.0, "unit": "°C"},
-    "run": {"original": 55.0, "raised": 61.0, "unit": "°C", "started_at": 1.0},
+    "on": True,
+    "asked_at": 1000.0,
+    "until": 1300.0,
+    "limit_s": 300.0,
+    "refusal": "already_on",
+    "last": {"asked_at": 10.0, "ended_at": 70.0, "outcome": "charge_started", "charge_at": 70.0},
 }
+REQUEST_OFF = {"on": False, "asked_at": None, "until": None, "refusal": None}
 
 
 @pytest.mark.parametrize(
     ("change", "found"),
     [
         ({"available": None}, "available"),
-        ({"available": False}, "no reason"),
-        ({"refusal": 3}, "refusal"),
-        ({"phase": "charging"}, "phase"),
-        ({"runs_left": 6}, "runs left"),
-        ({"difference": {"kelvin": 5.0, "source": "guess"}}, "difference"),
-        ({"plan": {"original": 55.0}}, "plan"),
-        ({"run": {"raised": "61"}}, "run"),
+        ({"on": "yes"}, "on:"),
+        ({"available": False}, "not available"),
+        ({"refusal": "busy"}, "refusal"),
+        ({"refusal": None}, "on, and the refusal"),
+        ({"limit_s": 0}, "limit"),
+        ({"until": 1200.0}, "not the limit after the press"),
+        ({"asked_at": None}, "on, asked at"),
+        (REQUEST_OFF | {"asked_at": 1000.0}, "off, yet asked"),
+        ({"last": {"asked_at": 10.0, "ended_at": 5.0, "outcome": "unknown"}}, "ended at"),
+        ({"last": {"asked_at": 10.0, "ended_at": 20.0, "outcome": "done"}}, "last outcome"),
+        ({"last": {"asked_at": 10.0, "ended_at": 20.0, "outcome": "charge_started"}}, "charge"),
+        (
+            {"last": {"asked_at": 10.0, "ended_at": 20.0, "outcome": "no_charge", "charge_at": 1}},
+            "beside the outcome",
+        ),
+        ({"last": "charge_started"}, "last:"),
     ],
 )
-def test_the_heat_now_check_finds(change: dict[str, Any], found: str) -> None:
-    """I14.21: the built-in "heat now" as the tile reads it; one that does not apply, with its
-    reason, is well too."""
-    assert checks.heat_now_problems(HEAT_NOW) == []
-    none = {"available": False, "refusal": "no_control", "phase": "idle", "plan": None, "run": None}
-    assert checks.heat_now_problems(HEAT_NOW | none) == []
-    assert any(found in problem for problem in checks.heat_now_problems(HEAT_NOW | change))
+def test_the_request_check_finds(change: dict[str, Any], found: str) -> None:
+    """I22: the hot-water request as the tile reads it; one off, none made yet, or not there
+    with its reason, is well too."""
+    assert checks.request_problems(REQUEST) == []
+    assert checks.request_problems(REQUEST | REQUEST_OFF | {"last": None}) == []
+    absent = REQUEST | REQUEST_OFF | {"available": False, "refusal": "no_hot_water", "last": None}
+    assert checks.request_problems(absent) == []
+    problems = checks.request_problems(REQUEST | change)
+    assert any(found in problem for problem in problems), problems
+
+
+DIAGNOSIS = {
+    "starts_method": "plain",
+    "provisional": True,
+    "provisional_cause": "days_without_bands",
+    "days_read_back": 6,
+    "reasons": [{"code": "starts", "window_days": 29.0, "triggers_days": 3.0}],
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "found"),
+    [
+        ({"starts_method": "weighted"}, "starts method"),
+        ({"provisional_cause": "soon"}, "provisional cause"),
+        ({"provisional": False}, "provisional False"),
+        ({"provisional_cause": None}, "provisional True"),
+        ({"days_read_back": -1}, "days read back"),
+        ({"days_read_back": 1.5}, "days read back"),
+        ({"reasons": [{"code": "condensing", "mean_return_days": 2.5}]}, "mean_return_days"),
+    ],
+)
+def test_the_diagnosis_check_finds(change: dict[str, Any], found: str) -> None:
+    """I22.10, I22.12, I22.14: the diagnosis's method, the cause of "provisional" exactly where
+    it is provisional, the days read back and the spans; nothing before a diagnosis is well."""
+    assert checks.diagnosis_problems(DIAGNOSIS) == []
+    before = {"starts_method": None, "provisional": None, "provisional_cause": None}
+    assert checks.diagnosis_problems(before | {"days_read_back": None, "reasons": []}) == []
+    problems = checks.diagnosis_problems(DIAGNOSIS | change)
+    assert any(found in problem for problem in problems), problems
 
 
 # --- L46: the Burner tab's windows (I18) ---------------------------------------------------------
