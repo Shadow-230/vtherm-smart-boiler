@@ -2,7 +2,7 @@
 
 Status: planned 2026-12-08 with the owner's decisions of the same day; built the same day at
 the owner's word by agents A–E side by side, then F, and the main session, in one pull request
-to `dev`. I22.16 waits until 2026-12-15 and the owner's word. History once built: only the ✅ of a finished step is added.
+to `dev`, I22.21 added the same day. I22.16 waits until 2026-12-15 and the owner's word. History once built: only the ✅ of a finished step is added.
 
 ## Before building
 
@@ -365,6 +365,27 @@ entities named only where exposed (1a); the MQTT top topic and node never shown 
     plugin's entities is exposed, the answer in the user's language and unit). Negative tests on
     its arguments and on stored options of the wrong shape.
   - The user guide's §4.15 (EN, PL), `technical.md` (EN, PL), `CHANGELOG.md` [Unreleased].
+
+## Part 5 — The comfort correction not offered (the owner, 2026-12-08)
+
+- **I22.21 ✅ The comfort correction cannot be switched on** (the owner's decision of 2026-12-08: it
+  does not work as it should). It was off by default since K4 (2026-11-17); now it is not
+  offered at all, until the analysis requested that day decides what becomes of it
+  (`research/2026-12-08-prompt-comfort-correction-analysis.md`, git-ignored). Re-enabling it is
+  the owner's decision after that analysis.
+  - One switch, `COMFORT_CORRECTION_OFFERED` in `control_config.py`, read through
+    `comfort_correction_offered()`. While it is off, the parsed control has the correction off
+    whatever is stored: no rise above the curve, no trim below it.
+  - The forms no longer ask for it or its limit, and the step's description says why.
+  - The "Reset comfort correction" button and the "correction at its limit" alarm are not created;
+    their old registry entries are removed.
+  - The page, the AI assistants' tools and the diagnostics tell it as not offered.
+  - The migration to minor version 34 turns a stored "on" off and keeps the limit; it does nothing
+    once the correction is offered again.
+  - The code stays: its tests switch it on through one fixture.
+  - J4's Q1, Q5, Q6 and E4 report "not run" while it is not offered.
+  - The user guide, `scope.md`, `technical.md`, `test-environment.md` (EN, PL) and `CHANGELOG.md`
+    [Unreleased] say so.
 
 ## Release
 
