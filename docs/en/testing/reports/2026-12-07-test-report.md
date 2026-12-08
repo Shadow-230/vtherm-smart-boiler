@@ -2,13 +2,16 @@
 
 Status: history — kept as it was written, in English only. The current documents: [the documentation map](../../README.md).
 
-**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 5 to 7 December 2026, on the `qas` branch (commit 69ece67, then the three versions after it: b2881ce, 62aecf4 and 6f908c5)**
+**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 5 to 8 December 2026, on the `qas` branch (commit 69ece67, then the versions after it: b2881ce, 62aecf4, 6f908c5, d9e10d9, e31cbda, df07f5e, b1aa879 and 7a25dcf)**
 
 This is the plain-language report. The detailed technical report is [`unreleased.md`](unreleased.md):
 - section 4.17 for this run, and section 5 for the starts;
 - section 3 for the tests with wrong data that you asked about;
 - the gaps in the tests, L41 to L47, in section 7;
-- section 4.18 for the three versions after it, and F32 and L48 in section 7.
+- section 4.18 for the three versions after it, and F32 and L48 in section 7;
+- section 4.19 for d9e10d9, e31cbda and df07f5e, and F33 in section 7;
+- section 4.20 for b1aa879 and 7a25dcf and the newest Home Assistant, VT and SmartPI, and F34 in
+  section 7.
 
 The report of the tests before it is [`2026-12-05-test-report.md`](2026-12-05-test-report.md).
 
@@ -183,3 +186,135 @@ The report of the tests before it is [`2026-12-05-test-report.md`](2026-12-05-te
   sensor last changed no longer counts.
 - For the test pack: the frozen-thermometer test again (the room must ask for enough heat, not only
   be cooler), and a test for MQTT messages, which needs a broker on the bench (L48).
+
+## The three versions of 7 December afternoon and evening: d9e10d9, e31cbda and df07f5e
+
+### In short
+
+- **What these versions brought:**
+  - d9e10d9 brings the plugin into the VTherm Dashboard: widgets, a Boiler tab and the settings.
+  - It also gives AI assistants seven read-only tools with the boiler's data, and fixes the old
+    fault F32.
+  - Its test pack gains the nine changes we asked for: eight fixes to its tests and the missing
+    test for MQTT messages.
+  - e31cbda is the dashboard's new look, after your remarks.
+  - df07f5e joins the dashboard's "Boiler now" and "Installation" into one card.
+  - At your word we tested what each changed, not everything again.
+- **d9e10d9: all 13 tests passed on their first run.**
+  - Each of the nine changes passed once. The tests that failed for their own reasons last time
+    now pass. The night case of the refused setpoint was set up by hand by day.
+  - "Stopped" in VT: the heating ended 2 minutes after VT stopped calling. This time VT had stopped
+    calling 23 seconds before "Stopped" was pressed, so the test did not show "Stopped" itself
+    starting the wait. On an earlier version, by hand, the heating ended 2 minutes after "Stopped".
+    The test must make VT call at that moment; that goes to the test pack (L49).
+  - You have since decided that "Stopped" ends the heating at once. The change is written and
+    waiting to be merged; we test it once it reaches `qas`. Until then the 2 minutes after "Stopped" are as decided before, not a fault.
+  - The new MQTT test passed. A message without the value no longer counts as a fresh reading. After
+    10 minutes of such messages the plugin says the value is too old, and one good message makes it
+    fresh again.
+  - The outdoor-sensor test passed. The situation of F32 did not arise on a fresh installation, so
+    F32's fix is shown only by the automated tests.
+- **The dashboard and the AI tools, by hand:**
+  - The dashboard loads the plugin.
+  - The seven AI tools answered, each with data and no error. We set them up on one test
+    installation, tested them and removed them, as you asked.
+  - The dashboard itself we did not look at in time. You did, and found two of the plugin's widgets
+    broken (F33) and the look poor. Both went to the coding session.
+- **e31cbda:** we looked at every view of the plugin in the real dashboard, on a wide screen and at
+  phone width.
+  - Both widgets now show (F33 is fixed).
+  - Nowhere is there an error.
+  - We checked the look against your remarks: framed cards, a smaller drawing, descriptions that wrap, "Obieg 1"
+    with what it is, one choice of time range, the plugin's tab before "VT add-ons".
+  - Two small things are left: the drawing's labels are tiny, and one tile of the Burner tab can show
+    "—" beside a chart with three short burns, with a note explaining why.
+- **df07f5e:** "Boiler now" is one card with the drawing.
+  - Side by side on a wide screen, one under the other on a phone. No error.
+  - The old "Installation" widget is gone without leaving an empty space.
+  - One thing may puzzle: "Pokoje wołają 0 z 3" can stand beside "Obieg 1 bierze ciepło" with the
+    burner on. We checked it: it happens in the 2 minutes after VT stops calling. It is right, but
+    may confuse; we pass it to the coding session.
+- **One fault found, F33: found by you, not by us, and already fixed.** From now on we look at the
+  dashboard in a browser for every version that changes it.
+- **Not tested:**
+  - the rest of the test pack (no change there);
+  - the burner's starts (nothing changes how the burner switches);
+  - F32's case live, which takes 12 hours of a still outdoor temperature.
+
+### What we tested
+
+| Area | Result |
+|---|---|
+| d9e10d9: the eight test fixes (a lost gateway, a refused setpoint by night, "Stopped", the frozen thermometer, the page's time ranges, "heat now" after a crash, ESPHome, the long burn's cause) | works, each passed once; the "Stopped" test shows a new gap (L49) |
+| d9e10d9: MQTT messages without the value (new test) | works |
+| d9e10d9: US units and the outdoor sensor (F32) | works; F32's case did not arise |
+| d9e10d9: the VTherm Dashboard and the AI tools, by hand | the tools work; two widgets broken (F33) |
+| e31cbda: every dashboard view, wide and phone width | works; F33 fixed; two small things |
+| df07f5e: "Boiler now" with the drawing | works |
+
+### What needs a decision
+
+- **These versions brought one fault, F33, already fixed.**
+- **Decided by you:** "Stopped" in VT ends the heating at once. The change is written and waiting
+  to be merged; once it reaches `qas` we repeat the three "Stopped" and VT-off tests.
+- **For the coding session:** the wording of "Pokoje wołają 0 z 3" beside "bierze ciepło" during
+  VT's 2-minute wait, and the drawing's tiny labels.
+- **For the test pack:** the "Stopped" test, the new one included, must check that VT calls and
+  the heating is on when "Stopped" is pressed (L49).
+  F32's live case can come in the next full run.
+
+## The night of 7 to 8 December: b1aa879 and 7a25dcf, and the newest Home Assistant, VT and SmartPI
+
+### In short
+
+- **"Stopped" in VT now ends the heating at once, as you decided.**
+  - We tested it by hand with the heating on: the heating ended after 8 seconds. Before, it took about 2 minutes.
+  - VT's ordinary "off" still waits 2 minutes, as it should.
+- **The automatic "Stopped" test first passed without proving anything,** because the boiler was not
+  heating when "Stopped" was pressed. The next version fixed the test: it now makes the boiler heat first, and it passed on every version.
+  It still judges "off" by the plugin's own state; we read the boiler's switch going off from the
+  records (5 to 13 seconds). A small gap in the test (L50).
+- **One small fault (F34) was found and fixed:** the Burner tab said that 8 burns were cut by the time
+  shown, when 7 were cut by restarts of Home Assistant. It now names each cause.
+- **The test installations now run the newest versions,** as you asked: Home Assistant 2026.12.1, VT
+  12.0.0 and SmartPI 1.0.2. Each change was tried on one installation first; every installation kept
+  a copy of its state.
+- **On the new versions, 22 tests ran, chosen for what touches VT, SmartPI and Home Assistant. All
+  passed:**
+  - restarts;
+  - VT's settings and "Stopped";
+  - rooms that disappear, a broken thermometer, an open window, VT's safety mode;
+  - US units;
+  - the comfort correction;
+  - 3.5 hours of control.
+  - The dashboard and the Boiler page show no error.
+- **Two things to note on the new versions (one run each, cause not looked into):**
+  - The rooms asked for heat differently: VT changed its decision 9 times in 3.5 hours, against 24
+    in the last run before.
+  - In the safety-mode test the bedroom asked for 58 % where it asked for 100 % before. Still
+    enough for the test.
+- **Not tested on the new versions (84 of the 106 tests), among them:**
+  - the relay;
+  - the gateway's faults;
+  - the hot-water tank;
+  - three corrections;
+  - the burner's starts; worth measuring on the new versions.
+
+### What we tested
+
+| Area | Result |
+|---|---|
+| b1aa879: "Stopped" at once, by hand with the burner on | works: off after 8 s |
+| b1aa879: the "Stopped" test, a room outside VT's central mode, VT's ordinary "off" | works; the "Stopped" test proved nothing (fixed next) |
+| b1aa879: the dashboard's drawing and the Burner tab | works; one wording fault (F34) |
+| 7a25dcf: the "Stopped" test fixed, F34 fixed, 12- and 24-hour times | works |
+| The newest Home Assistant, VT and SmartPI on every installation | works |
+| 7a25dcf on the new versions: 22 tests | all passed |
+
+### What needs a decision
+
+- **No fault was seen in what the plugin does with the boiler, in what was run** (22 of the 106
+  tests on the new versions). F34 was a wording fault, already fixed.
+- **For the test pack:** the "Stopped" test should read the boiler's own heating switch going off
+  (L50).
+- **Worth doing next:** the burner's starts on the new versions, and the tests not run here.
