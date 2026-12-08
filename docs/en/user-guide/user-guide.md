@@ -727,6 +727,8 @@ pump start. The plugin has no delay of its own.
 
 - While VT waits it out, the plugin shows "off" with the reason `activation_delay` and when the
   delay ends. The boiler starts when VT turns the helper on.
+- **Gives no heat** stays off meanwhile: the delay is part of every start
+  ([Gives no heat](#gives-no-heat)).
 
 ### 4.7 After a restart
 
@@ -986,12 +988,37 @@ algorithms count the outdoor temperature as well, so the weather then acts twice
 - **TPI** (VT's time-proportional algorithm) adds `tpi_coef_ext` × (target − outdoor) to each
   zone's heating time. With the plugin's curve, colder weather brings both warmer water and longer
   heating times. The term is VT's setting, per zone; the plugin does not change it.
-- **SmartPI** (checked in 0.6.7 and 1.0) learns an outdoor term of its own (`u_ff1`, a learned
-  factor × (target − outdoor)). It cannot be set or switched off; it learns with the water the
-  plugin sends.
+- **SmartPI** (checked in 0.6.7 and 1.0.2) learns an outdoor term of its own (`u_ff1` in 0.6.x;
+  in 1.0 the holding power it learns), with the water the plugin sends. In SmartPI 1.0 the option
+  **Hot-water heating** changes this (below).
 
 How a zone behaves with both depends on its room and its algorithm; the plugin describes this and
-gives no advice on these settings.
+gives no advice on TPI's settings.
+
+#### SmartPI 1.0 and the water temperature
+
+SmartPI 1.0 (checked in 1.0.2) has a per-thermostat option, **Hot-water heating**, for radiators or
+a heated floor fed with hot water. We recommend it, with a water sensor, for every SmartPI room the
+plugin's curve feeds:
+
+- In SmartPI's settings of the thermostat, tick **Hot-water heating**. On its second screen,
+  **Boiler / supply water**, pick the **Emitter type** (radiators, or a heated floor) and tick
+  **Use a water-temperature sensor**.
+- As **Water-temperature sensor**, pick the entity the plugin reads for that room's water: its
+  circuit's **Circuit flow sensor** where the circuit has one (a mixed circuit), otherwise the
+  boiler's **Flow temperature**. SmartPI wants the water before the room's own valve, the same
+  for the whole circuit.
+
+Why: the plugin moves the water — the curve, the comfort correction, a new curve. With the
+sensor, SmartPI divides its command by what the radiator gives at the measured water and learns
+the room at a fixed reference water temperature, so a change of water does not look to it like a
+change in the room. A thermostat that has already learned keeps what it learned: SmartPI converts
+it once. Limits: SmartPI uses a general radiator model (75 °C for radiators and 45 °C for a floor
+as its reference), not your radiators' own, and the rest is left to its integral; while the water
+is very cold it skips part of its learning, and while the sensor gives no value it pauses all of
+it. Without a sensor, the option switches SmartPI's outdoor term off, as for a pure heating
+curve: the plugin's own corrections then go unseen, so pick the sensor. SmartPI's changelog says
+the option needs Home Assistant 2026.11 or later.
 
 #### Gives no heat
 
@@ -1003,12 +1030,15 @@ is on:
 
 - **VT's central boiler does not call for heat** (`vt_not_calling`) — a room calls, but VT's
   helper is off: VT's thresholds are not reached, or both are 0;
-- **VT's activation delay runs** (`activation_delay`);
 - **The boiler heats hot water** (`hot_water`) — only with hot water priority;
 - **The boiler reports a fault** (`boiler_fault`);
 - **The plugin cannot vouch for heat** (`handed_back`) — it handed the boiler back (an alarm, a
   lost boiler link), control is blocked, another controller has the boiler, or VT's decision is
   unknown.
+
+VT's activation delay does not turn it on: the delay is part of every start, like the time a
+valve head takes to open, which a zone algorithm learns with the rest. **Heat call** still
+names it (`activation_delay`).
 
 It is unavailable while control is off: the plugin then does not drive the boiler and cannot
 tell. While the plugin waits for data (a boiler link stale for a moment), and while Home
@@ -1016,13 +1046,20 @@ Assistant starts, it keeps its last value. The plugin pauses no zone's learning 
 sensor as follows.
 
 - **SmartPI 1.0:** pick the sensor in SmartPI's per-thermostat setting **Heating unavailable
-  entity (optional)**, for each SmartPI thermostat. Nothing else to do: while it is on, SmartPI
-  stops learning and holds its integral; only "on" counts, so "unavailable" lets it learn.
+  entity (optional)**, for each SmartPI thermostat (checked in SmartPI 1.0.2). While it is on,
+  SmartPI stops learning and holds its integral; once it is off, the integral stays held a little
+  longer, for the radiator's dead time. A calibration is put off, not cancelled: its pulses wait
+  until the sensor is off. SmartPI also remembers when heat was missing, and starts no
+  calibration pulse at an hour when it was missing on one of the two days before. Only "on"
+  counts, so "unavailable" lets it learn. After a hand-back (`handed_back`) the integral stays
+  held for as long as the hand-back lasts; SmartPI's other terms keep the room meanwhile.
 - **SmartPI 0.6.x** has no such setting. An automation can switch its learning off while the
   sensor is on, and back on otherwise, with SmartPI's own action
   `vtherm_smartpi.set_smartpi_learning` (field `learning_enabled`; checked in SmartPI 0.6.7). Put
   your SmartPI thermostats in `entity_id`. `to: null` reacts to on and off, not to a change of
-  reason. It also switches learning back on that you switched off yourself.
+  reason. It also switches learning back on that you switched off yourself. **Remove this
+  automation when you move to SmartPI 1.0:** there, a pause by this action cancels a calibration
+  in progress and refuses new ones; pick the sensor in SmartPI's setting instead.
 
   ```yaml
   automation:
@@ -1047,6 +1084,30 @@ sensor as follows.
   delay need nothing. For hot water, a boiler fault or a hand-back VT offers no clean pause: its
   action `set_auto_tpi_mode` wipes what Auto-TPI learned by default and rewrites the thermostat's
   settings, so it is not a pause to automate.
+
+**Without control.** In monitoring only the sensor does not exist, and with control off it is
+unavailable: the plugin does not drive the boiler, and does not know whether VT's central boiler
+calls. A template binary sensor of your own can stand in for it, from VT's binary sensor
+**Central boiler** and your boiler's hot water and fault. In Home Assistant: Settings → Devices &
+services → Helpers → Create helper → Template → Template a binary sensor, with this state, your
+entities in place of the three examples:
+
+```jinja
+{% set vt = state_attr('binary_sensor.your_vt_central_boiler', 'central_boiler_manager') or {} %}
+{% set calling = vt.get('nb_active_device_for_boiler', 0) | int(0) > 0 %}
+{{ calling and (
+     (is_state('binary_sensor.your_vt_central_boiler', 'off')
+      and not vt.get('activation_scheduled', false))
+     or is_state('binary_sensor.your_boiler_hot_water', 'on')
+     or is_state('binary_sensor.your_boiler_fault', 'on')
+   ) }}
+```
+
+It is on while a device VT counts calls for heat and VT's central boiler does not call (its
+activation delay left out), the boiler heats hot water, or it reports a fault; leave the
+hot-water line out if your boiler heats the rooms and hot water together. Pick it in SmartPI 1.0
+as above. The attribute `central_boiler_manager` is VT's (checked in VT 10.6.5 and 12.0.0); the
+plugin does not read it.
 
 **When a sensor goes quiet.** VT puts a zone into its safety mode when it gets no new value from
 the room or outdoor sensor for its safety delay, 60 minutes by default, while the zone wants at

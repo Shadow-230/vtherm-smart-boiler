@@ -305,6 +305,11 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   zewnętrznej, jedna przyczyna na długie palenie, wilgotność jako podpowiedź, pełny dziennik, nowa
   nazwa dolnej granicy krzywej, cichy termometr wskazany tam, gdzie ma znaczenie (decyzje
   właściciela z 2026-12-06); wydane jako 0.2.3-beta.6
+- 0.2, krok I21 — `docs/en/development/plans/plan-0.2-i21.md`: nowe wejścia SmartPI 1.0 —
+  instrukcja zaleca jego ogrzewanie wodne z zasilaniem obiegu jako czujnikiem wody, mówi, co robi
+  z „Nie daje ciepła”, ostrzega przed automatyzacją dla 0.6.x, podaje szablon dla trybu tylko
+  monitorowania; opóźnienie włączenia VT już nie jest „Nie daje ciepła” (decyzje właściciela z
+  2026-12-08); wydane jako 0.2.3-beta.6
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej

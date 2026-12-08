@@ -35,7 +35,7 @@ import "./range-picker";
 import { Reconnect } from "./reconnect";
 import { entityText, type Localize } from "./status";
 import { homeZone, profileZone, userLocale } from "./time";
-import { clock } from "./timeline";
+import { barStyle, clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 import {
   entryKey,
@@ -431,9 +431,7 @@ export class SmartBoilerJournal extends LitElement {
   }
 
   private spanStyle(span: Span, range: [number, number]): string {
-    const left = this.share(span.start, range);
-    const width = Math.max(0.2, this.share(span.end, range) - left);
-    return `left: ${left.toFixed(3)}%; width: ${width.toFixed(3)}%`;
+    return barStyle(span.start, span.end, range[0], range[1]);
   }
 
   private marker(entry: JournalEntry, range: [number, number], cls: string): TemplateResult {

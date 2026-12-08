@@ -157,7 +157,7 @@ reaches `main` with the first release.
 | 0.2.3-beta.3: the curve, hot water, units, a lighter start, values on published evidence | a GitHub pre-release |
 | 0.2.3-beta.4: plainer settings, a boiler diagnosis, why the boiler did it, VT's off after 2 min | a GitHub pre-release |
 | 0.2.3-beta.5: device files for every connection, time ranges on the Boiler page, the page in the sidebar a setting | a GitHub pre-release |
-| 0.2.3-beta.6: the plugin in the VTherm Dashboard, the boiler's data for AI assistants, wrong input caught, plainer monitor texts | a GitHub pre-release |
+| 0.2.3-beta.6: the plugin in the VTherm Dashboard, the boiler's data for AI assistants, wrong input caught, plainer monitor texts, SmartPI 1.0's inputs | a GitHub pre-release |
 | On a real boiler | next, with the beta: the author's installation, then the testers' |
 
 # Roadmap

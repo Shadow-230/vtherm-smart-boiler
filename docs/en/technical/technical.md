@@ -93,8 +93,9 @@ is, writes that to the boiler and hands the boiler back on every exit.
 - **"Gives no heat"** (`binary_sensor`, key `no_heat`; `core/boiler_call.py`): one house-wide
   signal, on while a room VT counts calls for heat and the boiler gives none (off while no room
   calls, I13.1), with its reason — VT's central boiler
-  not calling, its activation delay, hot water, a boiler fault, or the plugin unable to vouch for
-  heat. Mapped from control's decision at each step; unavailable while control is off. The user
+  not calling, hot water, a boiler fault, or the plugin unable to vouch for heat; off during VT's
+  activation delay (I21.3). Mapped from control's decision at each step; unavailable while control
+  is off. The user
   picks it in SmartPI 1.0's "heating unavailable" setting, or uses it in an automation: the
   plugin pauses no zone's learning itself (I12.9).
 

@@ -160,7 +160,7 @@ z pierwszym wydaniem.
 | 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
 | 0.2.3-beta.4: prostsze ustawienia, diagnoza kotła, dlaczego kocioł tak zrobił, „wyłącz” z VT po 2 minutach | wydanie wstępne na GitHubie |
 | 0.2.3-beta.5: pliki urządzeń dla każdego połączenia, zakresy czasu na stronie Kocioł, strona w menu bocznym jako ustawienie | wydanie wstępne na GitHubie |
-| 0.2.3-beta.6: wtyczka w VTherm Dashboard, dane kotła dla asystentów AI, wychwytywanie błędnych danych, jaśniejsze teksty monitora | wydanie wstępne na GitHubie |
+| 0.2.3-beta.6: wtyczka w VTherm Dashboard, dane kotła dla asystentów AI, wychwytywanie błędnych danych, jaśniejsze teksty monitora, wejścia SmartPI 1.0 | wydanie wstępne na GitHubie |
 | Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
 
 # Plan rozwoju

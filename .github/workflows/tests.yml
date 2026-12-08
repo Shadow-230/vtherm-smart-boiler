@@ -17,9 +17,12 @@
 # Assistant and before a release. The tests run on every CPU
 # (pytest-xdist). Actions are pinned to full commits (PB-86); the comment names the version.
 # The tests are CPU-bound, so a run is split across jobs side by side (2026-11-18): for each
-# Home Assistant version, four parts — the lint, types and core tests; test_acceptance.py;
-# test_control.py; the rest, about a third of the Home Assistant tests' time each — then the
-# job the rulesets require gathers the parts' coverage and checks every module's floor.
+# Home Assistant version, the lint, types and core tests, and every other test dealt into four
+# equal parts — each takes every fourth test (--part K/4, tests/parts.py), so every file, a heavy
+# one too, spreads over the four and a new test needs no list (2026-12-07: the part "rest" of
+# named files had grown to twice the others) — then the job the rulesets require gathers the
+# parts' coverage and checks every module's floor. Each part lists its slowest tests. The two
+# early warnings that run every test run them in the same five parts, side by side.
 # The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
 # required jobs wait for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
@@ -37,6 +40,12 @@ on:
 
 permissions:
   contents: read
+
+# A newer commit on the same pull request cancels the run it makes outdated; pushes, the schedule
+# and manual runs are never cancelled — each is a group of its own (2026-12-07).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # A pull request that changes documentation only (Markdown, docs/, LICENSE — not CLAUDE.md,
@@ -74,7 +83,7 @@ jobs:
   # that checks the floor (P-120: the core tests without Home Assistant's pytest plugin, sockets
   # closed, as that plugin keeps them; every other test with it).
   parts:
-    name: ${{ matrix.label }} – ${{ matrix.part }}
+    name: ${{ matrix.label }} – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
     needs: changes
     if: needs.changes.outputs.only != 'true'
     runs-on: ubuntu-latest
@@ -83,7 +92,7 @@ jobs:
       fail-fast: false
       matrix:
         group: [ha, ha-minimum]
-        part: [core, acceptance, control, rest]
+        part: [core, "1", "2", "3", "4"]
         include:
           - group: ha
             label: Supported Home Assistant
@@ -112,30 +121,27 @@ jobs:
       - name: Types
         if: matrix.part == 'core'
         run: mypy
-      - name: Tests, ${{ matrix.part }}
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
         env:
           GROUP: ${{ matrix.group }}
           PART: ${{ matrix.part }}
         run: |
           set -euo pipefail
           coverage=(--cov --cov-branch --cov-report= --cov-fail-under=0)
+          slowest=(--durations=20)  # where the time goes, to make slow tests faster
           case "$PART" in
             core)
               python -m pytest -q -n auto -p no:homeassistant --disable-socket \
-                --allow-unix-socket "${coverage[@]}" tests/core ;;
-            acceptance)
-              python -m pytest -q -n auto "${coverage[@]}" tests/integration/test_acceptance.py ;;
-            control)
-              python -m pytest -q -n auto "${coverage[@]}" tests/integration/test_control.py ;;
-            rest)
-              python -m pytest -q -n auto "${coverage[@]}" --ignore=tests/core \
-                --ignore=tests/integration/test_acceptance.py \
-                --ignore=tests/integration/test_control.py ;;
+                --allow-unix-socket "${coverage[@]}" "${slowest[@]}" tests/core ;;
+            *)
+              python -m pytest -q -n auto "${coverage[@]}" "${slowest[@]}" --ignore=tests/core \
+                --part "$PART/4" ;;
           esac
           mv .tmp/coverage ".tmp/coverage.$GROUP-$PART"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-${{ matrix.group }}-${{ matrix.part }}
+          # The group last: "coverage-*-ha" cannot match the oldest version's "…-ha-minimum".
+          name: coverage-${{ matrix.part }}-${{ matrix.group }}
           path: .tmp/coverage.*
           include-hidden-files: true
           if-no-files-found: error
@@ -216,7 +222,7 @@ jobs:
 
   # The checks the rulesets require, by their names: every part of their Home Assistant version
   # passed — a part that failed uploads no coverage — and, P-35, every module at least 95 % with
-  # branches over all four parts, the config and options flows 100 %.
+  # branches over all five parts, the config and options flows 100 %.
   tests:
     name: ${{ matrix.label }}
     needs: [changes, parts, page, browser]
@@ -264,7 +270,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.gate.outputs.only != 'true'
         with:
-          pattern: coverage-${{ matrix.group }}-*
+          # Only this version's parts: "coverage-ha-*" matched "coverage-ha-minimum-*" too, so
+          # the supported version's floor counted the oldest version's coverage (2026-12-07).
+          pattern: coverage-*-${{ matrix.group }}
           merge-multiple: true
           path: .tmp
       - name: Every part passed
@@ -283,11 +291,21 @@ jobs:
             echo "The Boiler page's browser tests did not pass: $BROWSER" >&2
             missing=1
           fi
-          for part in core acceptance control rest; do
+          expected=""
+          for part in core 1 2 3 4; do
+            expected="$expected coverage.$GROUP-$part"
             if [ ! -f ".tmp/coverage.$GROUP-$part" ]; then
               echo "The part '$part' did not pass: no coverage from it." >&2
               missing=1
             fi
+          done
+          # The floor is this version's own: no other coverage may be combined into it.
+          for file in .tmp/coverage.*; do
+            [ -e "$file" ] || continue
+            case "$expected " in
+              *" ${file#.tmp/} "*) ;;
+              *) echo "Coverage not from this version's parts: $file" >&2; missing=1 ;;
+            esac
           done
           exit "$missing"
       # P-35: every module at least 95 % with branches, the config and options flows 100 %.
@@ -315,12 +333,16 @@ jobs:
   # P-109: the newest vtherm_api, beside the pinned one — a failure here is a finding: VT's API
   # changed under the plugin.
   latest-vtherm-api:
-    name: Early warning – newest vtherm_api
+    name: Early warning – newest vtherm_api – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
     if: >-
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && (github.base_ref == 'qas' || github.base_ref == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, "1", "2", "3", "4"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-env
@@ -331,12 +353,21 @@ jobs:
           uv pip install --system -U vtherm-api
           uv pip show --system vtherm-api | head -2
       - name: Types
+        if: matrix.part == 'core'
         run: mypy
-      - name: All tests
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+        env:
+          PART: ${{ matrix.part }}
         run: |
+          set -euo pipefail
           mkdir -p .tmp
-          python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket tests/core
-          python -m pytest -q -n auto --ignore=tests/core
+          case "$PART" in
+            core)
+              python -m pytest -q -n auto -p no:homeassistant --disable-socket \
+                --allow-unix-socket tests/core ;;
+            *)
+              python -m pytest -q -n auto --ignore=tests/core --part "$PART/4" ;;
+          esac
 
   # VD7 (plan-vtherm-dashboard.md): the newest VTherm Dashboard SDK, beside the pinned one — a
   # failure here is a finding: the dashboard's plugin API changed under the plugin. The build is
@@ -376,12 +407,16 @@ jobs:
   # is fetched only for the test bench's deploy test: the plugin reads nothing of it (I12.9).
   # Each release tag is resolved to its commit and fetched by that commit.
   latest-vt-smartpi:
-    name: Early warning – newest Versatile Thermostat and SmartPI
+    name: Early warning – newest Versatile Thermostat and SmartPI – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
     if: >-
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && (github.base_ref == 'qas' || github.base_ref == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, "1", "2", "3", "4"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-env
@@ -426,12 +461,20 @@ jobs:
           uv pip install --system -r .tmp/upstream-requirements.txt -c "$HA_CONSTRAINTS"
           uv pip show --system vtherm-api | head -2
       - name: Types
+        if: matrix.part == 'core'
         run: mypy
-      - name: All tests
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
         env:
           # The newest releases, not the versions the pinned tests name.
           VENDOR_VERSIONS_PINNED: "0"
+          PART: ${{ matrix.part }}
         run: |
+          set -euo pipefail
           mkdir -p .tmp
-          python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket tests/core
-          python -m pytest -q -n auto --ignore=tests/core
+          case "$PART" in
+            core)
+              python -m pytest -q -n auto -p no:homeassistant --disable-socket \
+                --allow-unix-socket tests/core ;;
+            *)
+              python -m pytest -q -n auto --ignore=tests/core --part "$PART/4" ;;
+          esac

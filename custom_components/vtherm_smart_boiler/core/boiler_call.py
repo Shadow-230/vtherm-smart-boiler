@@ -78,7 +78,6 @@ class NoHeatReason(StrEnum):
     """Why the boiler gives the rooms no heat now (I12.9)."""
 
     VT_NOT_CALLING = "vt_not_calling"  # control works; VT's central boiler does not ask for heat
-    ACTIVATION_DELAY = "activation_delay"  # VT's central boiler waits its activation delay
     HOT_WATER = "hot_water"  # the boiler heats domestic hot water, which takes the rooms' heat
     BOILER_FAULT = "boiler_fault"  # the boiler reports its own fault that stops it
     HANDED_BACK = "handed_back"  # the plugin cannot vouch for heat: handed back, blocked, unsure
@@ -126,8 +125,10 @@ def no_heat(
     or not allowed only for a start: the last value, nothing being written meanwhile — so a zone
     algorithm does not hold its integral at each start. Handed back, blocked, writes stopped, or
     VT's decision unknown: on, ``handed_back``. Then the boiler's fault; heating wanted (the
-    recognition period's kept "on" included): off, or on for hot water; heating not wanted: on,
-    for VT's activation delay or VT not calling."""
+    recognition period's kept "on" included): off, or on for hot water; VT's activation delay:
+    off — part of every start, as a valve head's own opening time, not a cut (I21.3: SmartPI 1.0
+    starts no calibration pulse in hours that held a cut on the two days before); heating not
+    wanted: on, VT not calling."""
     if mode is ControlMode.DISABLED:
         return NO_HEAT_UNKNOWN
     if mode is ControlMode.WAITING_DATA or (mode is ControlMode.NOT_ALLOWED and starting):
@@ -141,5 +142,5 @@ def no_heat(
     if mode in _HEAT_GIVEN:
         return NoHeat(True, NoHeatReason.HOT_WATER) if hot_water is True else NoHeat(False)
     if Reason.ACTIVATION_DELAY in reasons:
-        return NoHeat(True, NoHeatReason.ACTIVATION_DELAY)
+        return NoHeat(False)
     return NoHeat(True, NoHeatReason.VT_NOT_CALLING)
