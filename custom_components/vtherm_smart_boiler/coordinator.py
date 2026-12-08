@@ -717,7 +717,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._cannot_call_names: dict[str, str] = {}
         # I24.1: the advice issues — they last through reloads and restarts, and "Ignore" holds.
         self.advice = AdviceIssues(hass, entry.entry_id)
-        # G11 E: a power-limit issue the last run left, until this run's long burns judge again.
+        # G11 E: a power-limit issue the last run left — or one whose run ended with the flame
+        # unknown —, until the flame is known again and this run's long burns judge it.
         self._power_limit_carried = False
         # The monitor's refreshes of the last ten minutes, each failed or not: control hands back
         # while they fail for five (V6); and the first failure of the current streak, shown.
@@ -2241,7 +2242,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     found.value,
                     ", ".join(self.link.zone_names(self.long_run.rooms_named)),
                 )
-            self._show_power_limit(found is LongRunClass.POWER_LIMIT)
+            if found is None and flame is None and before.found is LongRunClass.POWER_LIMIT:
+                # I24.1: the flame unknown ends the run, not its issue — kept until the flame
+                # is known again, then going with its burn as a restored one does.
+                self._power_limit_carried = True
+            else:
+                self._show_power_limit(found is LongRunClass.POWER_LIMIT)
             run = self.long_run
             self._keep_why(
                 "long_burn",
@@ -2254,8 +2260,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     quiet_rooms(zones.values(), now),
                 ),
             )
-        if self._power_limit_carried and found is None and self.long_run.burning_since is None:
-            # I24.1: the burn the last run's issue named is over — no run burns now.
+        if self._power_limit_carried and found is None and flame is False:
+            # I24.1: the burn the issue named is over — the flame known off, as a power limit
+            # found in this run goes with the flame. An unknown flame changes nothing.
             self._show_power_limit(False)
         paused = self.long_run.paused_by
         if bool(paused) is not bool(before.paused_by):
