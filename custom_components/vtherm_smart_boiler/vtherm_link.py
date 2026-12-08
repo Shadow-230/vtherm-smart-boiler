@@ -25,7 +25,9 @@ is loaded (its integrations and config entries), and its entity registry — whe
 entities at all (the first installation's reload repair, ``vt_climates_registered``) and an
 entity's area (a circuit's area shortcut, ``rooms_in_area``) and the entities of VT's central
 boiler's two thresholds, suggested in the settings for the Boiler page (I14.12,
-``vt_threshold_entities``). Their states are read — the one exception to "VT's data only through
+``vt_threshold_entities``), and the climate entity of one of VT's config entries, by which the
+VTherm Dashboard names a thermostat (``plan-vtherm-dashboard.md`` VD5, ``thermostat_of_entry``).
+The thresholds' states are read — the one exception to "VT's data only through
 ``vtherm_api``" (the owner's, 2026-12-01, ``plan-0.2-i16.md`` decision 6: ``vtherm_api`` 0.13.1
 has neither) — for the analyses and the advice only, never for control: the zones that cannot
 call the boiler by themselves (I16.3, ``read_vt_thresholds``, ``VThermLink.zone_loads``).
@@ -69,6 +71,7 @@ from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, OPENTHERM_GW_DOMAIN, VT_DOMAIN
+from .core.quiet_thermometer import safety_delay_s
 from .core.readings import ZoneState
 from .core.zone_call import VtThresholds, ZoneLoad
 from .core.zones import room_trusted
@@ -117,9 +120,15 @@ HELPER_OFF = frozenset({("input_boolean", "turn_off"), ("homeassistant", "turn_o
 # up (``feature_manager``). Older VT: no registration, control blocked (``vt_too_old``).
 VT_OLDEST = "10.6.4"
 VT_OLDEST_SHOWN = "10.6.5"
-VT_TESTED = "10.6.5"  # the VT version the plugin is tested with (10.5.1 until 2026-11-25)
+# The VT version the plugin is tested with: the newest release (the owner's rule of 2026-12-07;
+# 10.6.5 until then, 10.5.1 until 2026-11-25). The oldest supported stays 10.6.5 (the owner, the
+# same day).
+VT_TESTED = "12.0.0"
 HVAC_OFF_REASON = "hvac_off_reason"  # a member ``vtherm_api`` declares (0.9.0 ``interfaces.py``)
 WINDOW_DETECTION = "hvac_off_window_detection"  # VT holds the zone off for a window (``const.py``)
+# VT holds the zone off by its central mode — "Stopped", or one it cannot follow — and clears the
+# reason once the zone heats again (``const.py``, ``state_manager.py``; VT 10.4.0 to 10.6.5).
+CENTRAL_MODE_OFF = "hvac_off_central_mode"
 # A thermostat's settings in its ``entry_infos`` (VT 10.6.5 ``const.py``): the user's devices VT
 # reads for a room (65, 72), its type (111; the type of a zone VT switches on and off, 113), its
 # cycle in minutes (90) and whether VT's central boiler counts it (240).
@@ -132,6 +141,18 @@ OVER_SWITCH = "thermostat_over_switch"
 OVER_CLIMATE = "thermostat_over_climate"
 CYCLE_MIN = "cycle_min"
 USED_BY_CENTRAL_BOILER = "used_by_controls_central_boiler"
+# I19.5: the thermostat's safety delay in minutes (VT 10.6.5 ``const.py:108``), the user's own
+# setting — its own or VT's central entry's, merged into ``entry_infos`` — which VT's safety
+# manager reads from them (``feature_safety_manager.py:54``) and compares with the age of its
+# ``last_temperature_measure`` (117). Only to name a quiet thermometer (``core.quiet_thermometer``).
+SAFETY_DELAY = "safety_delay_min"
+# I20.4: the room's humidity sensor, the user's device, and whether VT's humidity feature is on
+# for the thermostat (VT 10.6.5 ``const.py`` 66-67): VT reads none where it is off
+# (``feature_humidity_manager.py`` 66). ``vtherm_api`` 0.9.0 declares no humidity; VT's sensor
+# found by itself on the thermometer's device is not in ``entry_infos``, so the plugin does not
+# see it. For the long burn's why only.
+HUMIDITY_SENSOR = "humidity_sensor_entity_id"
+USE_HUMIDITY = "use_humidity_feature"
 # The kinds of device VT's power hook names (``vtherm_api`` 0.9.0 ``underlying_hooks.py``
 # ``UnderlyingPowerCommand.underlying_type``: "switch", "valve" or "valve_regulation"): for a
 # valve, the applied value is its opening.
@@ -344,6 +365,31 @@ def rooms_in_area(hass: HomeAssistant, area_id: str) -> list[str]:
         if area == area_id:
             found.append(room)
     return found
+
+
+class ThermostatRole(StrEnum):
+    """What one of VT's thermostats is to the plugin now (``plan-vtherm-dashboard.md``, VD5)."""
+
+    ROOM = "room"  # VT's central boiler counts it: one of the plugin's rooms (I12.11)
+    OUTSIDE = "outside"  # VT holds it, and its central boiler does not count it
+    PARENT = "parent"  # over other VT thermostats, which VT's central boiler counts (I14.8)
+    UNKNOWN = "unknown"  # VT holds no thermostat for it now, or it is none of VT's
+
+
+def thermostat_of_entry(hass: HomeAssistant, vt_entry_id: str) -> str | None:
+    """VD5: the climate entity of one of VT's config entries — a thermostat's; the VTherm
+    Dashboard names a thermostat by its entry — from Home Assistant's entity registry, Home
+    Assistant's own information (gap 19). ``None`` for VT's central configuration, which has no
+    climate, for another integration's entry, and for an entry Home Assistant does not know."""
+    registry = er.async_get(hass)
+    return next(
+        (
+            found.entity_id
+            for found in er.async_entries_for_config_entry(registry, vt_entry_id)
+            if found.domain == "climate" and found.platform == VT_DOMAIN
+        ),
+        None,
+    )
 
 
 def vt_climates_registered(hass: HomeAssistant) -> bool:
@@ -882,11 +928,34 @@ class VThermLink:
             started=kept.started,
             room_sensor_lost=not trusted,
             window_open=window,
+            # VT's "Stopped": its "off" is then followed at once (the owner, 2026-12-07).
+            central_off=raw.get(HVAC_OFF_REASON) == CENTRAL_MODE_OFF,
             # I13.3: the comfort correction's pace follows the rooms' own cycles.
             cycle_s=None if cycle is None else cycle * 60.0,
             # I16.1: since when the window sensor has read on, for the long burn's window rule.
             window_since=self._on_since(infos.get(WINDOW_SENSOR)),
+            # I19.5, I20.7: VT's own safety delay for this thermostat, only to name a quiet
+            # thermometer where the plugin judges the room — it never leaves the room out.
+            safety_delay_s=safety_delay_s(infos.get(SAFETY_DELAY)),
+            # I20.4: the room's humidity, for the long burn's why only.
+            humidity=None if infos.get(USE_HUMIDITY) is False else self._humidity(infos),
         )
+
+    def _humidity(self, infos: Mapping[str, Any]) -> float | None:
+        """The relative humidity, %, of the humidity sensor VT names for a room — the user's
+        device —, read from Home Assistant; ``None`` where VT names none or it reads no number
+        from 0 to 100 (a relative humidity cannot lie outside)."""
+        entity_id = infos.get(HUMIDITY_SENSOR)
+        if not isinstance(entity_id, str) or not entity_id:
+            return None
+        state = self._hass.states.get(entity_id)
+        if state is None:
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        return value if math.isfinite(value) and 0.0 <= value <= 100.0 else None
 
     def _on_since(self, entity_id: object) -> float | None:
         """Since when a device of the user's that VT names for a room — its window sensor —
@@ -934,10 +1003,33 @@ class VThermLink:
                 del self._known[entity_id]
         return sorted(self._known)
 
+    def thermostats(self) -> list[str]:
+        """``plan-mcp.md``, M2: each of VT's thermostats the plugin knows now — the rooms
+        (``rooms``) and every other VT holds: a parent over other thermostats, one its central
+        boiler does not count —, by entity, each once, sorted."""
+        return sorted(set(self.rooms()) | set(_marked(self._hass)))
+
     def not_counted(self, outside: Iterable[str] = ()) -> list[str]:
         """The thermostats VT holds now that its central boiler does not count, but parents
         and those ``outside`` the boiler on purpose (I14.8)."""
         return not_counted(self._hass, outside)
+
+    def role(self, entity_id: str) -> ThermostatRole:
+        """VD5: what one of VT's thermostats is to the plugin now — one of its rooms (``rooms``:
+        one it knew while VT reloads it too), a parent over other VT thermostats that VT's central
+        boiler does not count (I14.8: it counts the children), one VT holds whose central boiler
+        does not count it, or not known."""
+        if entity_id in self.rooms():
+            return ThermostatRole.ROOM
+        if entity_id in parents(self._hass):
+            return ThermostatRole.PARENT
+        if entity_id in _marked(self._hass):
+            return ThermostatRole.OUTSIDE
+        return ThermostatRole.UNKNOWN
+
+    def children(self, entity_id: str) -> list[str]:
+        """I14.8: the VT thermostats a parent drives, by entity; none for any other."""
+        return list(parents(self._hass).get(entity_id, ()))
 
     def zones(self) -> list[ZoneState]:
         """Each room as its thermostat gives it now."""

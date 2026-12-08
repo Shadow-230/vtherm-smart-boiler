@@ -10,21 +10,35 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.vtherm_smart_boiler.dashboard import PLUGIN_ID
 from custom_components.vtherm_smart_boiler.panel import (
+    DASHBOARD_MODULE,
     FALLBACK_TITLE,
     FRONTEND_DIR,
     PANEL_ELEMENT,
     PANEL_MODULE,
     TRANSLATIONS_DIR,
     module_version,
+    page_texts,
     sidebar_title,
 )
 
 ROOT = Path(__file__).parent.parent
 PACKAGE = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
 # The user's consents of 2026-11-18: these packages and what they depend on, nothing else —
-# Playwright for the page's screenshots only.
-CONSENTED = {"lit", "typescript", "vite", "vitest", "playwright"}
+# Playwright for the page's screenshots only; and of 2026-12-06 (plan-vtherm-dashboard.md,
+# decision 5): the VTherm Dashboard's SDK, and happy-dom for the tests that draw through its
+# fake dashboard.
+CONSENTED = {
+    "lit",
+    "typescript",
+    "vite",
+    "vitest",
+    "playwright",
+    "@vtherm/dashboard-sdk",
+    "happy-dom",
+}
+DASHBOARD_SOURCE = ROOT / "frontend" / "src" / "dashboard"
 
 
 def flatten(texts: dict, prefix: str = "") -> dict[str, str]:
@@ -51,6 +65,32 @@ def test_the_bundled_packages_licenses_ship_with_it() -> None:
     licenses = (FRONTEND_DIR / "THIRD_PARTY_LICENSES.txt").read_text(encoding="utf-8")
     assert "lit 3.3.3 (BSD-3-Clause)" in licenses
     assert "Redistribution and use in source and binary forms" in licenses
+    # The dashboard's SDK, Apache-2.0: its license and the NOTICE it asks to keep (4(d)).
+    assert "@vtherm/dashboard-sdk 0.3.1 (Apache-2.0)" in licenses
+    assert "Apache License" in licenses
+    assert "Copyright 2026 Remi BONNET" in licenses
+
+
+def test_the_dashboard_module_ships_with_the_plugin() -> None:
+    """plan-vtherm-dashboard.md, VD2: the module the plugin declares to the VTherm Dashboard
+    (``dashboard.py``) ships beside the page's; it registers under the plugin's identifier, names
+    the page's module — the one the cards load — and the element the page's module defines for
+    it."""
+    module = (FRONTEND_DIR / DASHBOARD_MODULE).read_text(encoding="utf-8")
+    page = (FRONTEND_DIR / PANEL_MODULE).read_text(encoding="utf-8")
+    tags = (DASHBOARD_SOURCE / "tags.ts").read_text(encoding="utf-8")
+    start = (DASHBOARD_SOURCE / "start.ts").read_text(encoding="utf-8")
+    assert f'export const PLUGIN_ID = "{PLUGIN_ID}";' in tags
+    assert f'export const MAIN_MODULE = "{PANEL_MODULE}";' in start
+    assert f'"{PLUGIN_ID}"' in module
+    assert PANEL_MODULE in module
+    # The overview page (VD2) and the thermostat widget (VD5).
+    for tag in ("vtherm-smart-boiler-dashboard-overview", "vtherm-smart-boiler-dashboard-room"):
+        assert tag in tags
+        assert tag in module
+        assert tag in page
+    assert len(module_version(DASHBOARD_MODULE)) == 12
+    assert module_version(DASHBOARD_MODULE) != module_version()
 
 
 def test_the_page_has_english_and_polish() -> None:
@@ -95,6 +135,26 @@ def test_an_unreadable_translation_falls_back(tmp_path: Path, monkeypatch) -> No
     assert panel.sidebar_title("fr") == FALLBACK_TITLE
     (tmp_path / "en.json").write_text('{"panel": {"title": "Boiler room"}}', encoding="utf-8")
     assert panel.sidebar_title("pl") == "Boiler room"
+
+
+def test_the_page_texts_are_read_in_home_assistants_language(tmp_path: Path, monkeypatch) -> None:
+    """``plan-mcp.md``, M2: the AI assistants' tools tell their codes in the page's own texts,
+    in Home Assistant's language — "pl-PL" as "pl", English under every language, an unknown one
+    in English; by dotted key, as the page looks them up. A text missing, blank, or in a file
+    that cannot be read is English's."""
+    from custom_components.vtherm_smart_boiler import panel
+
+    assert page_texts("pl") == texts("pl")
+    assert page_texts("pl-PL") == texts("pl")
+    assert page_texts("de") == page_texts("en") == texts("en")
+    (tmp_path / "en.json").write_text(
+        '{"panel": {"title": "Boiler", "loading": "Loading"}, "n": 1}', encoding="utf-8"
+    )
+    (tmp_path / "pl.json").write_text('{"panel": {"title": "  "}}', encoding="utf-8")
+    (tmp_path / "fr.json").write_text("{not json", encoding="utf-8")
+    monkeypatch.setattr(panel, "TRANSLATIONS_DIR", tmp_path)
+    assert panel.page_texts("pl") == {"panel.title": "Boiler", "panel.loading": "Loading"}
+    assert panel.page_texts("fr") == panel.page_texts("en")
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
@@ -151,3 +211,48 @@ def test_every_window_the_plugin_refuses_is_told_on_the_page(language: str) -> N
         assert found[f"range.refused.{code}"].strip(), code
     page = (ROOT / "frontend" / "src" / "range.ts").read_text(encoding="utf-8")
     assert all(f'"{code}"' in page for code in WINDOW_REFUSALS)
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_tells_every_alarm_cause_and_end(language: str) -> None:
+    """I20.5: every alarm the journal can name has its own text for a start without a finding;
+    every start's and stop's cause and every end's reason has its words."""
+    from custom_components.vtherm_smart_boiler.control import ControlAlarm
+    from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
+    from custom_components.vtherm_smart_boiler.core.journal import Cause, Ended
+
+    found = texts(language)
+    subjects = [f"alarm_{kind.value}" for kind in (*AlarmKind, *ControlAlarm)]
+    for subject in (*subjects, "long_burn", "rooms_keep_calling", "outdoor_sensor_problem"):
+        assert found[f"journal.about_{subject}"].strip(), subject
+    for cause in Cause:
+        assert found[f"journal.started_{cause.value}"].strip(), cause
+    for cause in (Cause.HOME_ASSISTANT, Cause.RELOAD, Cause.SETTINGS, Cause.DISABLED):
+        assert found[f"journal.stopped_{cause.value}"].strip(), cause
+    for ended in Ended:
+        assert found[f"journal.ended_{ended.value}"].strip(), ended
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_thermostat_widget_tells_every_window_and_every_kind_of_thermostat(
+    language: str,
+) -> None:
+    """plan-vtherm-dashboard.md, VD5: the thermostat widget has words for every window state the
+    ``zone`` command gives, and for each thermostat it shows that is no room — one VT's central
+    boiler leaves out (naming VT's own setting), one left out on purpose, and a parent."""
+    from custom_components.vtherm_smart_boiler.vtherm_link import ThermostatRole
+    from custom_components.vtherm_smart_boiler.websocket_api import WINDOW_STATES
+
+    found = texts(language)
+    widget = "dashboard.widget.room"
+    for state in WINDOW_STATES:
+        assert found[f"{widget}.window_{state}"].strip(), state
+    for role in (ThermostatRole.OUTSIDE, ThermostatRole.PARENT):
+        assert found[f"{widget}.{role.value}"].strip(), role
+    assert found[f"{widget}.outside_on_purpose"].strip()
+    assert "{names}" in found[f"{widget}.parent"]
+    # VT's own label for the setting, the same in VT 10.4.0 to 12.0.0-beta1 and in the
+    # dashboard's own forms (English there, as the dashboard has no Polish).
+    assert "Used by central boiler" in found[f"{widget}.outside"]
+    page = (ROOT / "frontend" / "src" / "dashboard-room.ts").read_text(encoding="utf-8")
+    assert all(f'"{state}"' in page for state in WINDOW_STATES)

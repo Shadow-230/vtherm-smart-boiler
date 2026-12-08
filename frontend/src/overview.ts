@@ -1,9 +1,11 @@
 // The overview (docs/en/development/plans/plan-0.2-i10.md, I10.3): the status with its reasons
-// and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the schematic
-// beside the curve, the burner's modulation, and the last 24 h, whose scrubber shows any moment of
-// the day in every part above. I18.3: on the page, the modulation and the chart follow the page's
-// time range, picked just above them — under the schematic and the curve, so it plainly governs
-// both (the owner, 2026-12-05); a card on a dashboard keeps the last 24 h.
+// and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the installation
+// right under them, hot water where shown, then the curve in a row of its own (the owner,
+// 2026-12-06), the burner's modulation, and the last 24 h, whose scrubber shows any moment of
+// the day in every part above. The status card keeps its own part: the status, the tiles and hot
+// water. I18.3: on the page, the modulation and the chart follow the page's time range, picked
+// just above them — under the installation and the curve, so it plainly governs both (the owner,
+// 2026-12-05); a card on a dashboard keeps the last 24 h.
 // Control is switched in the plugin's settings, by an administrator (plan-0.2-i11.md, the user's
 // decisions of 2026-11-22): the page shows its state and leads an administrator there. The rooms are VT's: the page counts them and leads an
 // administrator to VT's page (plan-0.2-i12.md, decision 6).
@@ -16,7 +18,7 @@ import "./range-picker";
 import { rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
 import { DOMAIN, entityText, type Localize } from "./status";
-import { homeZone, nextMidnight, profileZone } from "./time";
+import { homeZone, nextMidnight, profileZone, userLocale } from "./time";
 import "./curve-card";
 import "./hot-water-card";
 import { hotWaterShown } from "./hot-water";
@@ -50,6 +52,16 @@ const HISTORY_PARTS: readonly Part[] = ["timeline", "modulation"];
 const FLAME_PATH =
   "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
 
+/** U4 (the owner, 2026-12-07: the tiles left the row's right empty): the tiles' columns — all in
+ * one row on a wide card, half of them a row below 960 px (three where there are three or fewer),
+ * two on a phone below 480 px — and how many columns the last tile spans in the last two, so
+ * every row is full. */
+export function tileColumns(tiles: number): { tiles: number; half: number; lastHalf: number; lastTwo: number } {
+  const half = tiles <= 3 ? Math.max(1, tiles) : Math.ceil(tiles / 2);
+  const last = (columns: number) => (tiles % columns ? columns - (tiles % columns) + 1 : 1);
+  return { tiles: Math.max(1, tiles), half, lastHalf: last(half), lastTwo: last(2) };
+}
+
 export class SmartBoilerOverview extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -57,6 +69,7 @@ export class SmartBoilerOverview extends LitElement {
     parts: { attribute: false },
     range: { attribute: false },
     picker: { attribute: false },
+    plain: { type: Boolean },
     history: { state: true },
     historyStatus: { state: true },
     at: { state: true },
@@ -71,6 +84,9 @@ export class SmartBoilerOverview extends LitElement {
   declare range: Range;
   /** I18.3: the range's picker above the modulation and the chart — on the page, not on a card. */
   declare picker: boolean;
+  /** VD3: inside a widget of the VTherm Dashboard, which draws the card itself: the schematic
+   * and the day without their box. */
+  declare plain: boolean;
   declare history: History | null;
   declare historyStatus: string;
   /** The moment shown: `null` for now. */
@@ -98,6 +114,7 @@ export class SmartBoilerOverview extends LitElement {
     this.texts = null;
     this.range = DEFAULT_RANGE;
     this.picker = false;
+    this.plain = false;
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -207,7 +224,7 @@ export class SmartBoilerOverview extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private view(): LiveView | null {
@@ -216,7 +233,7 @@ export class SmartBoilerOverview extends LitElement {
     return liveView({
       installation: this.installation,
       states: hass.states,
-      language: hass.locale?.language ?? hass.language,
+      language: userLocale(hass),
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
       reasonText: (code) =>
@@ -273,22 +290,19 @@ export class SmartBoilerOverview extends LitElement {
     const heading = rangeHeading(this.range, this.language, (key, values) => this.t(key, values));
     return html`
       ${part("status") ? this.statusPart(status, control, tiles, replay, canChange, hint) : nothing}
-      ${schematic || curve
-        ? html`<div class="row ${schematic && curve ? "" : "single"}">
-            ${schematic
-              ? html`<vtherm-smart-boiler-schematic
-                  class="wide"
-                  .hass=${shown}
-                  .installation=${this.installation}
-                ></vtherm-smart-boiler-schematic>`
-              : nothing}
-            ${curve
-              ? html`<vtherm-smart-boiler-curve
-                  class="side"
-                  .hass=${shown}
-                  .installation=${this.installation}
-                ></vtherm-smart-boiler-curve>`
-              : nothing}
+      ${schematic
+        ? html`<div class="row single">
+            <vtherm-smart-boiler-schematic
+              ?plain=${this.plain}
+              .hass=${shown}
+              .installation=${this.installation}
+            ></vtherm-smart-boiler-schematic>
+          </div>`
+        : nothing}
+      ${part("status") ? this.hotWaterPart(replay) : nothing}
+      ${curve
+        ? html`<div class="row single">
+            <vtherm-smart-boiler-curve .hass=${shown} .installation=${this.installation}></vtherm-smart-boiler-curve>
           </div>`
         : nothing}
       ${this.picker && HISTORY_PARTS.some(part)
@@ -309,6 +323,7 @@ export class SmartBoilerOverview extends LitElement {
         : nothing}
       ${part("timeline")
         ? html`<vtherm-smart-boiler-timeline
+            ?plain=${this.plain}
             .hass=${this.hass}
             .installation=${this.installation}
             .history=${this.history}
@@ -383,29 +398,41 @@ export class SmartBoilerOverview extends LitElement {
 
       ${tiles.length
         ? html`<section class="tiles" aria-label=${this.t("panel.title")}>
-            ${tiles.map(
-              (tile) => html`<div class="card tile">
-                <div class="tile-label">${tile.label}</div>
-                <div class="tile-value">${tile.value}</div>
-                <div class="muted small">${tile.detail}</div>
-                ${tile.link && this.isAdmin ? this.link(tile.link) : nothing}
-              </div>`,
-            )}
+            <div class="tile-grid" style=${this.tileStyle(tiles.length)}>
+              ${tiles.map(
+                (tile) => html`<div class="card tile">
+                  <div class="tile-label">${tile.label}</div>
+                  <div class="tile-value">${tile.value}</div>
+                  <div class="muted small">${tile.detail}</div>
+                  ${tile.link && this.isAdmin ? this.link(tile.link) : nothing}
+                </div>`,
+              )}
+            </div>
             <vtherm-smart-boiler-vt-thresholds
               .hass=${this.hass}
               .installation=${this.installation}
             ></vtherm-smart-boiler-vt-thresholds>
           </section>`
         : nothing}
-      ${this.installation && hotWaterShown(this.installation)
-        ? html`<vtherm-smart-boiler-hot-water
-            .hass=${this.hass}
-            .states=${this.shown()?.states}
-            .installation=${this.installation}
-            .replay=${replay}
-          ></vtherm-smart-boiler-hot-water>`
-        : nothing}
     `;
+  }
+
+  private tileStyle(count: number): string {
+    const { tiles, half, lastHalf, lastTwo } = tileColumns(count);
+    return `--tiles: ${tiles}; --half: ${half}; --last-half: ${lastHalf}; --last-two: ${lastTwo}`;
+  }
+
+  /** Hot water, where the boiler heats it and something of it is picked: part of the status
+   * card; on the page, under the installation (the owner, 2026-12-06). */
+  private hotWaterPart(replay: boolean) {
+    return this.installation && hotWaterShown(this.installation)
+      ? html`<vtherm-smart-boiler-hot-water
+          .hass=${this.hass}
+          .states=${this.shown()?.states}
+          .installation=${this.installation}
+          .replay=${replay}
+        ></vtherm-smart-boiler-hot-water>`
+      : nothing;
   }
 
   static styles = css`
@@ -544,21 +571,38 @@ export class SmartBoilerOverview extends LitElement {
       gap: 16px;
       align-items: flex-start;
     }
-    .wide {
-      flex: 999 1 640px;
-      min-width: 0;
-    }
     .row.single > * {
       flex: 1 1 100%;
-    }
-    .side {
-      flex: 1 1 360px;
       min-width: 0;
     }
+    /* The tiles fill every row at any width (tileColumns); VT's thresholds below them, a row of
+       their own. */
     .tiles {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      display: flex;
+      flex-direction: column;
       gap: 12px;
+      container: sb-tiles / inline-size;
+    }
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--tiles, 6), minmax(0, 1fr));
+      gap: 12px;
+    }
+    @container sb-tiles (max-width: 959px) {
+      .tile-grid {
+        grid-template-columns: repeat(var(--half, 3), minmax(0, 1fr));
+      }
+      .tile:last-child {
+        grid-column: span var(--last-half, 1);
+      }
+    }
+    @container sb-tiles (max-width: 479px) {
+      .tile-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .tile:last-child {
+        grid-column: span var(--last-two, 1);
+      }
     }
     .tile {
       display: flex;

@@ -47,9 +47,36 @@ Trzy warstwy:
    (2026-10-08). Claude łączy się tylko z tą instancją (`CLAUDE.md`).
 
 Sterowanie jest testowane tylko na symulatorze: scenariusze akceptacyjne działają najpierw w jednym procesie,
-potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J. CI pobiera VT 10.5.1 i SmartPI 0.4.0
-z ich tagów na serwerach GitHub, więc testy z prawdziwym VT działają przy każdej zmianie; nic nie jest pobierane
-lokalnie (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14).
+potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J.
+
+Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (reguła właściciela,
+2026-12-07): dziś VT 12.0.0, SmartPI 1.0.2 i `vtherm_api` 0.14.1. CI pobiera VT i SmartPI na
+serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie
+(`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
+wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie razem z testami, które
+nowe wydanie zmienia. Te same wersje trafiają na testowy HA.
+
+Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
+`docs/en/development/plans/plan-0.2-i19.md`). Te miejsca to pliki urządzeń, formularze, zapisane
+ustawienia i magazyny danych, odczyty encji i wiadomości MQTT, dane VT, usługi oraz strona i jej
+polecenia. Każde ma testy dla danych błędnych (typ, zakres, jednostka, NaN), brakujących
+(nieobecne, niedostępne, puste, nieaktualne) i pomieszanych (zamienione, zdublowane, sprzeczne).
+Gdy w grę wchodzi sterowanie, test sprawdza wynik przy kotle: nic złego nie jest zapisane, przychodzi
+blokada albo oddanie kotła, gdy trzeba, komunikat jest jasny, nic się nie wysypuje.
+
+Strona Kocioł i części wtyczki w VTherm Dashboard mają własne testy, w `frontend/`
+(`docs/en/development/plans/plan-dashboard-ui.md`, „The automated tests”):
+
+- testy jednostkowe (`npm test`, vitest), wśród nich każda część, którą pokazuje panel, osadzona
+  tak, jak osadza ją panel 0.3.1, ze wszystkim, co przekazuje (T1);
+- testy w przeglądarce (`npm run e2e`, Playwright, Chromium bez okna): widoki strony Kocioł (T3)
+  i wtyczka w prawdziwym VTherm Dashboard 0.3.1 — jego wydanym frontendzie, pobranym przez
+  `scripts/bootstrap_dashboard.sh` i sprawdzonym jego SHA-256 — z zastępczym Home Assistantem,
+  którego dane pochodzą z własnych poleceń wtyczki (T2). Każdy widok przy 1280 i 390 px: nic, czego
+  panel nie umie pokazać, żadnego błędu, sprawdzenie układu (karty w wierszu równej wysokości, nic
+  szerszego niż jego karta, żaden tekst ucięty, marginesy, rozmiar schematu), zrzut ekranu;
+- na testowym HA te same widoki w prawdziwym panelu, pokazane właścicielowi (T4), dla każdej
+  wersji, która dotyka panelu.
 
 ## Wydania
 
@@ -64,7 +91,7 @@ Potem wydawać wcześnie i małymi krokami: każde wydanie zbiera dane dla nast�
 | Krok 0 | Python 3.14 i narzędzia wewnątrz projektu (`.tools/`, `.venv/`, `.tmp/`, `scripts/env.sh`), układ repozytorium; lokalny git (od 2026-09-24) | — | teraz |
 | 0.1 Monitor (tylko odczyt) — gotowe 2026-09-24, publikowane z 0.2 | jądro: wspólny format, model obiegów, model parametrów, oszacowanie obciążenia budynku, wykrywanie cykli palenia i c.w.u., metryki; config flow (prosty / zaawansowany) z polami encji — użytkownik wskazuje, która encja dostarcza każdy sygnał, jak w VT; tylko odczyt; możliwości wynikają z wypełnionych pól; dane stref przez VT; encje: metryki, łączność, dla każdej strefy dostępne c.w.u. i współczynnik mocy odbiornika ciepła, strefa krytyczna, pokój odniesienia (`docs/pl/specification/scope.md` §5), werdykt; kontrola sygnałów; obce ciepło (pokój odniesienia, encje dla stref i obce ciepło usunięte w I8); alarmy, wczesne ostrzeżenie, raport wyjaśniający zmiany; FC0; pobieranie diagnostyki HA; tłumaczenia EN + PL; minimalny symulator, importer historii, testy integracji | wszystkie testy i `ruff` przechodzą ✅ | wrzesień |
 | 0.2 Podstawa sterowania — pierwsze wydanie (0.2.3-beta.1, beta; użytkownik, 2026-11-29) | monitor z 0.1 plus sterowanie: na życzenie użytkownika, oznaczone jako eksperymentalne, dostępne od pierwszego dnia — żaden okres monitorowania go nie wstrzymuje (decyzja użytkownika z 2026-10-08), werdykt po 7 dniach danych; każda opcja z ostrożną wartością domyślną i opisem ryzyka; grzanie włącza się i wyłącza tak, jak decyduje kocioł centralny VT, przez pomocnika, za którym wtyczka idzie od razu, i nic liczonego ani odmierzanego nie wstrzymuje grzania wbrew VT (I12); stała krzywa (wpisana; jedna dla zapisywanego obiegu, osobna dla każdego obiegu z CH2); najniższa i najwyższa temperatura wody; okresy rozpoznania i karencji (wymienione wyjątki zasady 12); ochrona przed mrozem zostawiona VT (I12); korekta komfortu w twardych granicach (domyślnie włączona przy pełnym sterowaniu od G11); zapisy każdą drogą: encja wskazana przez użytkownika, wbudowany OTGW przez `opentherm_gw` albo jego firmware przez MQTT, albo przekaźnik dla kotła włącz/wyłącz (klasa 3, 0.2.2); sterowanie tylko ze znanym oddaniem sterowania; nastawa powtarzana co 30 s tam, gdzie nadpisanie wygasa (wbudowany OTGW, wskazana encja zadeklarowana jako wygasająca); wartość, którą urządzenie trzyma (zadeklarowana jako trzymana), wysyłana przy zmianie, po powrocie urządzenia i co 5 min; nic nie jest zapisywane do pamięci trwałej kotła (cel zadeklarowany jako zapisywany na stałe albo o nieznanym typie zapisu zostawia sterowanie wyłączone); żadnych zapisów bez świeżych danych; odczyt zwrotny każdego zapisu; bezpieczne oddanie sterowania przy każdym wyjściu, ponawiane do potwierdzenia; czyste przeładowanie; bezpieczna nastawa awaryjna przy awarii czujnika zewnętrznego; bit włączenia c.w.u. zostawiony taki, jaki był; strażnicy zapisu (strażnik tempa zapisu przed pętlą wymykającą się spod kontroli; zmiany widoczne w odczycie zwrotnym oceniane przez cztery klasy — zgubione polecenie, ignorowane od początku, obcięte, inny sterownik; oddanie sterowania nigdy niewstrzymywane); reakcje alarmów jak w decyzji 7; reguła braku danych; w trybie nastawy zasilania sterowanie tylko ze źródłem potwierdzonej nastawy; jeden obieg zasilany prosto z kotła, z obiegami za stałym zaworem albo sterowanymi przez inną automatykę obok niego (CH2 później); ostrzeżenie o niskim przepływie; lato i zima z VT; rampa temperatury wody; czujnik „nie daje ciepła” dla algorytmów stref (I12); topologia bramki (tryb i to, co jest podłączone do zacisków termostatu) decyduje, czy sterowanie jest dozwolone i do czego prowadzi oddanie sterowania; pole wyboru „własny sterownik pokojowy”; sterowanie w trybie nastawy zasilania (tryb podobny do termostatu w 0.3); menedżer funkcji VT jako kanał, którym VT przekazuje swoje termostaty (I12); korekta komfortu domyślnie włączona przy pełnym sterowaniu, w granicach limitu użytkownika, z ostrzeżeniem, gdy krzywa jest za niska dla pokoju; temperatura pokojowa krzywej Auto (nastawa najcieplejszej strefy) albo Ręczna; długie palenie bez ocieplenia zgłaszane użytkownikowi (krok G11, `docs/en/development/plans/plan-0.2-g11.md`); obiegi tak, jak widzi je kocioł — każdy ze swoimi strefami, swoją najwyższą temperaturą wody oraz własną krzywą i korektą, obieg sterowany przez inną automatykę prosi o ciepło i ustawia dolną granicę temperatury wody, woda kotła obsługuje najbardziej wymagający obieg, który prosi o ciepło; opcje jako pojedyncze formularze bez podmenu, każde pole widoczne tylko tam, gdzie może działać, teksty krótkie i proste (krok I8, `docs/en/development/plans/plan-0.2-i8.md`, który usuwa też to, co należy do pokoi i stref: pokój odniesienia, obsługę okien, obce ciepło, encje dla stref); strona „Kocioł” w menu bocznym i te same części jako karty — stan, kafelki, schemat hydrauliczny z obiegami, które biorą wodę, krzywa z podglądem i zapisem przez administratora, ostatnie 24 h, palnik, zużycie, analizy, dziennik decyzji, stan i alarmy (krok I10, `docs/en/development/plans/plan-0.2-i10.md`; decyzje użytkownika z 2026-11-18); pliki wydania (`LICENSE`, README, `hacs.json`, akcja HACS, Hassfest); **środowisko testowe**: testowy HA w swoim LXC, własny symulator fizyki, scenariusze akceptacyjne (najpierw w jednym procesie, potem w testowym HA) | każdy scenariusz akceptacyjny przechodzi w testowym HA; instalacja autora monitoruje przez 7 dni, potem pracuje ze sterowaniem bez błędów; użytkownik przejrzał 0.1 i 0.2; opublikowane | druga połowa listopada |
-| 0.3 Przeciwdziałanie częstym startom i tryb podobny do termostatu | sterowanie cyklem pracy — do rozstrzygnięcia w świetle zasady 12 (`docs/en/development/plans/plan-0.2.2.md` decyzja 13), razem z przerwą przed ponownym startem i histerezą wezwania do grzania (K4, 2026-11-17); korekta komfortu proporcjonalna do niedogrzania, z co najmniej dwóch pokoi przy pełnym zapotrzebowaniu, najwyżej 1–2 K; wolniejsze opadanie wody przy jej minimum, sprawdzone w symulatorze; planowanie z prognozą (FC2) odłożone — nie znaleziono dowodów; tryb podobny do termostatu — kocioł dostaje temperaturę i nastawę, albo różnicę, strefy proszącej o ciepło, której brakuje najwięcej, i sam ustala swoją wodę (ID 24 / 16 albo wskazane encje; `docs/en/development/plans/plan-0.2-i8.md` G) — domyślnie wyłączony, tylko dla kotła, o którym wiadomo, że reaguje na ID 16/24; termostat ścienny jako rezerwa na awarię Home Assistanta — jedna droga, od VT do termostatu, domyślnie wyłączona (najwcześniej; `docs/en/development/plans/plan-0.2-i8.md` I1); tryb „zastosuj” dla najniższej temperatury wody; grzejniki i podłogówka za zaworem mieszającym (jeden zapisywany obieg plus bierne obiegi stałe) | mniej startów, ten sam komfort | grudzień–styczeń |
+| 0.3 Przeciwdziałanie częstym startom i tryb podobny do termostatu | sterowanie cyklem pracy — do rozstrzygnięcia w świetle zasady 12 (`docs/en/development/plans/plan-0.2.2.md` decyzja 13), razem z przerwą przed ponownym startem i histerezą wezwania do grzania (K4, 2026-11-17); korekta komfortu proporcjonalna do niedogrzania, z co najmniej dwóch pokoi przy pełnym zapotrzebowaniu, najwyżej 1–2 K; wolniejsze opadanie wody przy jej minimum, sprawdzone w symulatorze; planowanie z prognozą (FC2) odłożone — nie znaleziono dowodów; tryb podobny do termostatu — kocioł dostaje temperaturę i nastawę, albo różnicę, strefy proszącej o ciepło, której brakuje najwięcej, i sam ustala swoją wodę (ID 24 / 16 albo wskazane encje; `docs/en/development/plans/plan-0.2-i8.md` G) — domyślnie wyłączony, tylko dla kotła, o którym wiadomo, że reaguje na ID 16/24; jako trzeci rodzaj termostat kotła wskazany przez użytkownika (encja `climate`) dostaje jako nastawę swoją temperaturę w pomieszczeniu plus niedogrzanie tej strefy, a włączanie i wyłączanie zostaje decyzją VT — postać zaproponowana dla VT w jego zgłoszeniu #2154 — domyślnie wyłączony, tylko dla termostatu, którego kocioł ustala wodę z tej nastawy (decyzja właściciela, 2026-12-06; „Przed 0.3”); termostat ścienny jako rezerwa na awarię Home Assistanta — jedna droga, od VT do termostatu, domyślnie wyłączona (najwcześniej; `docs/en/development/plans/plan-0.2-i8.md` I1); tryb „zastosuj” dla najniższej temperatury wody; grzejniki i podłogówka za zaworem mieszającym (jeden zapisywany obieg plus bierne obiegi stałe) | mniej startów, ten sam komfort | grudzień–styczeń |
 | 0.4 Nauka i strojenie | nauka po stronie wody — najpierw przesunięcie krzywej, jej nachylenie dopiero przy różnych temperaturach zewnętrznych; podpowiedzi doradcy, domyślnie „proponuj”, z pokazanym zmierzonym skutkiem każdej zmiany; pasmo strojenia (Wysokie tylko z wyraźnego wyboru); sezonowe dostrojenie zatrzymane na granicy taktowania, z czasem nagrzewania po obniżeniu jako miarą komfortu; próg grzania z regresji — każde dla obiegu, także woda, której potrzebuje obieg sterowany przez inną automatykę, gdy nie podano wartości | niższy powrót, mniej gazu na stopniodzień | styczeń–luty |
 | 0.5 Prognoza | wyprzedzanie dla wolnych odbiorników ciepła (FC3) w prostej formie: ograniczona temperatura zewnętrzna „z wyprzedzeniem” tylko dla wolnych obiegów, słońce tylko obniża wodę; czas wyprzedzenia z odpowiedzi obiegu, a zapisane prognozy mówią, na ile można im ufać; stała czasowa budynku z okresów bez grzania (K4, 2026-11-17) | lepszy komfort przy zmianach pogody bez dodatkowego gazu | późna zima albo następny sezon |
 | Później | ładowanie c.w.u.; domyślna lista Marketplace (`hacs/default`) i zgłoszenie na listę wtyczek VT; wbudowana obsługa kolejnych urządzeń; gaz szacowany z mocy kotła tam, gdzie nie podano zużycia gazu; polecenia przekaźnika poza włącznikiem i encją termostatu kotła (swobodne akcje VT), jeśli ktoś o to poprosi | — | od wiosny 2027 |
@@ -170,6 +197,16 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   oraz histereza wezwania do grzania (ASHRAE Guideline 36). Obie są sprzeczne z zasadą 12 (grzanie
   od razu za VT): decyduje użytkownik. Przerwę przed ponownym startem sprawdzono w symulatorze w
   I13.6 (2026-11-26) i jej nie zbudowano: nie zmniejszyła liczby startów (zakres, §11).
+- **Tryb podobny do termostatu przez encję termostatu kotła** (decyzja właściciela z 2026-12-06):
+  postać, o którą proszono VT w
+  [versatile_thermostat#2154](https://github.com/jmcollin78/versatile_thermostat/issues/2154), gdzie
+  dwóch użytkowników pisze, że ta sama zasada działa u nich z pompą ciepła i z kotłem
+  (`research/2026-12-06-discussion-211-vtherm-dashboard.md`). Dziś wtyczka tylko przełącza taką
+  encję między grzaniem a wyłączeniem, jak przekaźnik. Do rozstrzygnięcia przy szczegółowym planie
+  trybu, a potem do wpisania w zakresie, §5: strefa i jej niedogrzanie jak w dwóch pozostałych
+  rodzajach; nastawa w granicach i z krokiem samej encji; wysyłana tylko przy zmianie i nie za
+  często; co przywraca oddanie sterowania (pierwszy pomysł: nastawa, którą encja miała przed
+  sterowaniem); jak użytkownik widzi, czy kocioł na nią reaguje.
 - **Szablony urządzeń** (decyzje użytkownika z 2026-11-22, właściciela z 2026-11-30): to, czym
   różnią się połączenia kotła, przechodzi do jednego pliku YAML na urządzenie, w trzech warstwach:
   protokół, zachowanie i drogi do urządzenia. Po obecnych zmianach, które opierają wartości wtyczki
@@ -190,6 +227,12 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
     zaproponował interfejs na tym poziomie 2026-11-22. Byłaby to mała, opcjonalna umowa w
     `vtherm_api`, najpierw omówiona z autorami VT i SmartPI, z działającą wtyczką jako dowodem i bez
     pull requesta przed ich zgodą.
+- **MCP dla wtyczki** (właściciel, 2026-12-06): zaplanowane i zbudowane 2026-12-07 —
+  [`plan-mcp.md`](../../en/development/plans/plan-mcp.md).
+- **Przejście VTherm Dashboard do VT** (jego autor, 2026-12-07, dyskusja #211): wersja 1.0 nie
+  jest planowana; panel może zostać wbudowany w Versatile Thermostat; jego SDK i hooki zostają
+  standardem. Gdy się przeniesie, sprawdzić, z jaką wersją porównywane są wtyczki, i poszerzyć
+  `DASHBOARD_VERSIONS` (`dashboard.py`, dziś `>=0.3.0-0,<1.0`), zanim nasze części znikną.
 
 ## Plany wydań
 
@@ -252,6 +295,21 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   w Przeglądzie — ostatnie 24 h, dziś, wczoraj, 7 dni i własny zakres w obrębie 8 dni, przy kilku
   dniach słupki dzień po dniu (decyzje właściciela z 2026-12-05); wydane jako 0.2.3-beta.5 razem
   z szablonami urządzeń T3–T11
+- 0.2, krok I19 — `docs/en/development/plans/plan-0.2-i19.md`: dane błędne, brakujące i pomieszane,
+  wszędzie — zasada dla każdego wejścia do wtyczki, poprawki tam, gdzie wtyczka nie obsługuje
+  przypadku (nastawa ogrzewania będąca nastawą ciepłej wody, zablokowany sygnał ciepłej wody,
+  wiadomości MQTT, zamrożony pokój, ustawienia zapisane na zmianie z międzyczasu), testy, które
+  pilnują reszty (właściciel, 2026-12-05/06); wydane jako 0.2.3-beta.6
+- 0.2, krok I20 — `docs/en/development/plans/plan-0.2-i20.md`: co mówi monitor, po prawdziwych
+  danych właściciela — zatrzymanie to odpoczynek kotła, przerwy według przyczyny i temperatury
+  zewnętrznej, jedna przyczyna na długie palenie, wilgotność jako podpowiedź, pełny dziennik, nowa
+  nazwa dolnej granicy krzywej, cichy termometr wskazany tam, gdzie ma znaczenie (decyzje
+  właściciela z 2026-12-06); wydane jako 0.2.3-beta.6
+- 0.2, krok I21 — `docs/en/development/plans/plan-0.2-i21.md`: nowe wejścia SmartPI 1.0 —
+  instrukcja zaleca jego ogrzewanie wodne z zasilaniem obiegu jako czujnikiem wody, mówi, co robi
+  z „Nie daje ciepła”, ostrzega przed automatyzacją dla 0.6.x, podaje szablon dla trybu tylko
+  monitorowania; opóźnienie włączenia VT już nie jest „Nie daje ciepła” (decyzje właściciela z
+  2026-12-08); wydane jako 0.2.3-beta.6
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
@@ -259,3 +317,17 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   dopasowany do kodu — najpierw zapis dzisiejszego zachowania, potem pliki przejmują je krok po
   kroku, encje najpierw dla urządzeń nieznanych; ankieta wśród testerów czeka, aż będą testerzy
   (decyzje właściciela z 2026-11-30)
+- VTherm Dashboard — `docs/en/development/plans/plan-vtherm-dashboard.md`: wtyczka w panelu VT
+  tam, gdzie jest zainstalowany — alarmy, kocioł teraz, instalacja i ostatnie 24 h na jego
+  przeglądzie, własna zakładka, kafelek przy każdym termostacie, ustawienia — bez zmian tam, gdzie
+  go nie ma; zbudowany 2026-12-06/07 (decyzje właściciela z 2026-12-06); wydane jako 0.2.3-beta.6
+- Dane kotła dla asystentów AI — `docs/en/development/plans/plan-mcp.md`: siedem narzędzi tylko do
+  odczytu w zestawie „Assist” Home Assistanta, tak jak robi to VT, dostępnych, gdy któraś encja
+  wtyczki jest udostępniona asystentom głosowym (decyzje właściciela z 2026-12-07); wydane jako 0.2.3-beta.6
+- Wygląd w VTherm Dashboard i na stronie „Kocioł” — `docs/en/development/plans/plan-dashboard-ui.md`:
+  dwa kafelki, które nie pokazywały się w prawdziwym panelu (F33), układ widoków, jeden wybierak
+  zakresu czasu i testy automatyczne, które renderują wtyczkę w prawdziwym panelu 0.3.1 (decyzje
+  właściciela z 2026-12-07); wydane jako 0.2.3-beta.6
+- Kocioł teraz z rysunkiem instalacji — `docs/en/development/plans/plan-dashboard-boiler-now.md`:
+  „Kocioł teraz” i „Instalacja” w panelu jako jedna karta, rysunek obok wartości kotła i obiegi z
+  pokojami, na telefonie jedno pod drugim (decyzja właściciela z 2026-12-07); wydane jako 0.2.3-beta.6

@@ -105,7 +105,15 @@ class ZoneState:
     ``window_since``: since when that sensor has read on — its state's last change (I16.1);
     ``None`` where it does not, or VT names none. ``cycle_s``: the zone's cycle in seconds, VT's
     ``cycle_min`` in its ``entry_infos``; ``None`` where not known — the comfort correction's
-    pace then takes a cautious default (I13.3).
+    pace then takes a cautious default (I13.3). ``safety_delay_s``: the thermostat's safety delay
+    in VT, in seconds — VT's own default where its ``entry_infos`` give none —, only to name a
+    quiet thermometer (I19.5, I20.7, ``core.quiet_thermometer``); ``None`` where not read.
+    ``humidity``: the room's relative humidity, %, from the humidity sensor VT names in its
+    ``entry_infos`` — for the long burn's why only (I20.4); ``None`` where VT names none, its
+    humidity feature is off there, or the sensor reads no number. ``central_off``: VT holds the
+    zone off by its central mode (``hvac_off_reason`` ``hvac_off_central_mode``: "Stopped", or a
+    central mode the thermostat cannot follow), which VT clears once the zone heats again — only
+    to follow VT's "off" at once (the owner's decision of 2026-12-07).
     """
 
     zone_id: str
@@ -124,6 +132,9 @@ class ZoneState:
     window_open: bool = False
     cycle_s: float | None = None
     window_since: float | None = None
+    safety_delay_s: float | None = None
+    humidity: float | None = None
+    central_off: bool = False
 
     @property
     def deficit(self) -> float | None:

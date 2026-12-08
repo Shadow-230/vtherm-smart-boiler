@@ -8,13 +8,19 @@ its place here, as in ``tests/test_j4_q5.py``: nothing connects anywhere."""
 from __future__ import annotations
 
 import importlib
+import shutil
+import subprocess
 import sys
+import time
 import types
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
+
+from custom_components.vtherm_smart_boiler import device_template_loader as loader
 
 J4 = Path(__file__).resolve().parents[1] / "devenv" / "j4"
 
@@ -154,12 +160,113 @@ def test_the_device_file_scenarios_run_on_the_entity_instance(j4) -> None:
     assert paths.BASE_ENTITY["connection"] == {"connection": "other_entity"}
 
 
+@pytest.mark.parametrize(
+    ("confirmation", "handed"),
+    [
+        ("confirmed", True),
+        ("unverified", True),  # one entity, written and read back: by design (L41)
+        ("waiting", False),
+        ("not_confirmed", False),
+        ("taken_by_other", False),
+        ("confirmed_by_gateway", False),  # no gateway on the entity path
+        (None, False),
+    ],
+)
+def test_n10_takes_the_hand_back_as_shown_on_one_entity(
+    j4, confirmation: str | None, handed: bool
+) -> None:
+    """L41 (J4 on qas 69ece67): N10 said "confirmed" but checked only the alarm; on one entity
+    the plugin shows the hand-back unverified (``core/hand_back.py``, ``CheckSource.SELF``). N10
+    now asks that it no longer waits, never that it is confirmed."""
+    paths = importlib.import_module("paths")
+    assert paths.hand_back_settled(confirmation) is handed
+
+
 def test_the_trim_scenario_is_registered(j4) -> None:
     """Q6, the comfort correction's trim (I13.3), beside the corrections' other scenarios."""
     run, _vt_boiler = j4
     corrections = importlib.import_module("corrections")
     assert run.SCENARIOS["Q6"] is corrections.Q6
     assert run.scenario_roles("Q6") == {"gateway"}
+
+
+# --- X1, the broken device file (I19.12): registered, and its commands on the test machine ----
+
+
+def test_the_broken_device_file_scenario_is_registered_for_the_gateway(j4) -> None:
+    run, _vt_boiler = j4
+    device_files = importlib.import_module("device_files")
+    assert run.SCENARIOS["X1"] is device_files.X1
+    assert run.scenario_roles("X1") == {"gateway"}
+
+
+def _instance(tmp_path: Path, marker: bool = True) -> Path:
+    """A test instance's directory as the deploy leaves it: the plugin's device files, and the
+    marker that says it is the test LXC's."""
+    directory = tmp_path / "instance"
+    shutil.copytree(
+        loader.FOLDER, directory / "custom_components/vtherm_smart_boiler/device_templates"
+    )
+    if marker:
+        (directory / ".vtherm-smart-boiler-test-ha").touch()
+    return directory
+
+
+def _on_host(command: str) -> str:
+    """The command as ``lib.ssh`` sends it, in a local shell: what it printed."""
+    done = subprocess.run(["bash", "-c", command], capture_output=True, text=True, check=False)
+    return done.stdout.strip()
+
+
+def _left_beside(directory: Path, device_files: Any) -> list[str]:
+    return sorted(path.name for path in (directory / device_files.PLUGIN_DIR).iterdir())
+
+
+def test_x1s_commands_break_the_gateway_file_and_put_it_back(j4, tmp_path: Path) -> None:
+    """The broken copy is the shipped file with one line more, which the plugin's check refuses;
+    broken again — an earlier run that stopped before its restore —, the good copy is kept; the
+    restore puts the shipped file back, and again changes nothing."""
+    device_files = importlib.import_module("device_files")
+    directory = _instance(tmp_path)
+    shipped = (loader.FOLDER / "otgw.yaml").read_text(encoding="utf-8")
+    target = directory / device_files.DEVICE_FILE
+    assert _on_host(device_files.break_command(str(directory))) == "broken"
+    broken = target.read_text(encoding="utf-8")
+    assert broken == shipped.replace("    min_c: 8\n", "    min_c: 8\n    max_c: 90\n")
+    with pytest.raises(loader.TemplateError, match="max_c"):
+        loader.check_template(yaml.safe_load(broken), "otgw.yaml")
+    assert _on_host(device_files.break_command(str(directory))) == "broken"
+    assert target.read_text(encoding="utf-8") == broken
+    assert (directory / device_files.GOOD_COPY).read_text(encoding="utf-8") == shipped
+    for _again in range(2):
+        assert _on_host(device_files.restore_command(str(directory))) == "good"
+        assert target.read_text(encoding="utf-8") == shipped
+    assert _left_beside(directory, device_files) == ["device_templates"]
+
+
+def test_x1s_commands_change_nothing_outside_the_test_lxc(j4, tmp_path: Path) -> None:
+    device_files = importlib.import_module("device_files")
+    directory = _instance(tmp_path, marker=False)
+    before = (directory / device_files.DEVICE_FILE).read_bytes()
+    for command in (device_files.break_command, device_files.restore_command):
+        assert "not the test LXC" in _on_host(command(str(directory)))
+    assert (directory / device_files.DEVICE_FILE).read_bytes() == before
+    assert _left_beside(directory, device_files) == ["device_templates"]
+
+
+def test_x1s_break_leaves_a_file_without_its_line_as_it_was(j4, tmp_path: Path) -> None:
+    """A gateway file that no longer holds ``min_c: 8`` once — a later version's — is not
+    broken some other way: nothing changes, and X1 says so."""
+    device_files = importlib.import_module("device_files")
+    directory = _instance(tmp_path)
+    target = directory / device_files.DEVICE_FILE
+    target.write_text(
+        target.read_text(encoding="utf-8").replace("min_c: 8", "min_c: 9"), encoding="utf-8"
+    )
+    before = target.read_bytes()
+    assert "nothing changed" in _on_host(device_files.break_command(str(directory)))
+    assert target.read_bytes() == before
+    assert _left_beside(directory, device_files) == ["device_templates"]
 
 
 class FakeZonesHA:
@@ -209,3 +316,305 @@ async def test_q6s_precondition_is_the_trims(j4, bath: tuple, blocked: str | Non
     else:
         assert found is not None
         assert found.startswith(blocked)
+
+
+# --- L43: the clean state waits for fresh data and nothing owed ---------------------------------
+
+
+class SettlingHA:
+    """The plugin's connection and the control state's hand-back confirmation, each read in
+    turn from its list (the last one kept), on a clock that only waits move."""
+
+    def __init__(self, connection: list[str], confirmation: list[str | None]) -> None:
+        self.connection, self.confirmation = connection, confirmation
+        self.clock = 0.0
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        if entity_id == "connection":
+            shown = self.connection.pop(0) if len(self.connection) > 1 else self.connection[0]
+            return {"state": shown, "attributes": {}}
+        if entity_id == "control_state":
+            owed = self.confirmation.pop(0) if len(self.confirmation) > 1 else self.confirmation[0]
+            return {"state": "disabled", "attributes": {"hand_back_confirmation": owed}}
+        return None
+
+    async def wait(self, seconds: float) -> None:
+        self.clock += seconds
+
+
+@pytest.fixture
+def clock() -> SettlingHA:
+    return SettlingHA(["on"], [None])
+
+
+@pytest.mark.parametrize(
+    ("connection", "confirmation", "lost", "waited"),
+    [
+        pytest.param(["on"], [None], False, 0.0, id="clean"),
+        pytest.param(["on"], ["confirmed_by_gateway"], False, 0.0, id="handed_back_before"),
+        pytest.param(["off", "off", "on"], [None], False, 20.0, id="fresh_again"),
+        pytest.param(["on"], ["not_confirmed", "waiting", None], False, 20.0, id="owed"),
+        # The link lost before the reset: fresh for the plugin's 10 min after a repeated loss.
+        pytest.param(["off", "on"], [None], True, 10.0 + 620.0, id="lost_link"),
+        pytest.param(["unknown"], [None], False, 0.0, id="no_link_mapped"),
+    ],
+)
+async def test_the_clean_state_waits_until_settled(
+    j4, clock: SettlingHA, connection, confirmation, lost: bool, waited: float
+) -> None:
+    run, _vt_boiler = j4
+    clock.connection, clock.confirmation = connection, confirmation
+    r = run.Run(clock, {})
+    assert await r.settle(lost) == []
+    assert clock.clock == waited
+
+
+async def test_the_clean_state_gives_up_at_its_bound(j4, clock: SettlingHA) -> None:
+    """Still owed, or not fresh, after ``SETTLE_LIMIT_S``: what is left, said in the notes —
+    the runner does not start the next scenario on it (``Run.start_clean``)."""
+    run, _vt_boiler = j4
+    clock.connection, clock.confirmation = ["off"], ["not_confirmed"]
+    r = run.Run(clock, {})
+    left = await r.settle(False)
+    assert left == [
+        "the boiler's data not fresh (its connection off)",
+        "a hand-back owed (not_confirmed)",
+    ]
+    assert run.SETTLE_LIMIT_S <= clock.clock < run.SETTLE_LIMIT_S + run.SETTLE_POLL_S
+    assert any(n.startswith("     not clean after") for n in r.notes), r.notes
+
+
+# --- E5: VT's "Stopped" ends heating at once (the owner, 2026-12-07; replaces L45) ---------------
+
+
+class StoppedHA:
+    """The instance as E5 meets it: control heating until ``off_after`` seconds after VT's
+    "Stopped", then idle with heating off — the gateway's CH command logged then —, on a clock
+    only the runner's waits move (``time.time()`` at the start, plus them)."""
+
+    def __init__(self, off_after: float | None, heats: bool = True) -> None:
+        self.heats = heats  # L49: control heating before "Stopped"
+        self.start = time.time()
+        self.elapsed = 0.0
+        self.stopped_at: float | None = None
+        self.off_after = off_after
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    def _off(self) -> bool:
+        return (
+            self.stopped_at is not None
+            and self.off_after is not None
+            and self.elapsed >= self.stopped_at + self.off_after
+        )
+
+    async def call(self, domain: str, service: str, **data: Any) -> None:
+        self.calls.append((domain, service, data))
+        if (domain, data.get("option")) == ("select", "Stopped"):
+            self.stopped_at = self.elapsed
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        heating = self.heats and not self._off()
+        if entity_id == "control_state":
+            reasons = ["demand"] if heating else []
+            return {"state": "heating" if heating else "idle", "attributes": {"reasons": reasons}}
+        if entity_id == "binary_sensor.otgw_sim_boiler_master_ch_enabled":
+            return {"state": "on" if heating else "off", "attributes": {}}
+        return None
+
+    def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
+        if not self._off() or kind not in (None, "ch"):
+            return []
+        assert self.stopped_at is not None
+        assert self.off_after is not None
+        at = self.start + self.stopped_at + self.off_after
+        return [(at, "ch", False)] if at >= t else []
+
+    async def issues(self) -> list[dict[str, Any]]:
+        return []
+
+    async def wait(self, seconds: float) -> None:
+        self.elapsed += seconds
+
+    async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
+        began = self.elapsed
+        while self.elapsed - began < within:
+            if await predicate():
+                return self.elapsed - began
+            self.elapsed += poll
+        return None
+
+
+def _e5(run: Any, ha: StoppedHA) -> Any:
+    class Switched(run.Run):
+        async def switch(self, on: bool, refusal_ok: bool = False) -> dict:
+            return {}
+
+    return Switched(ha, {})
+
+
+async def test_e5_passes_where_heating_stops_at_once(j4) -> None:
+    """The owner's decision of 2026-12-07 (J4 on qas e31cbda asked; it replaces L45's of the same
+    day): VT's "Stopped" holds every room off by its central mode, and heating goes off at once —
+    a control step after it. Then the room at 4 °C gets no heat."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=10.0)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    assert r.ok, r.notes
+    assert ("boiler_sim", "set_room_temperature", {"zone": "zone_living", "temperature": 4.0}) in (
+        ha.calls
+    )
+    assert run.E5_STOP_S < run.VT_OFF_HOLD_S
+
+
+@pytest.mark.parametrize("off_after", [130.0, None], ids=["after_the_hold", "never"])
+async def test_e5_fails_where_heating_waits_for_the_hold_or_never_stops(
+    j4, off_after: float | None
+) -> None:
+    """Heating off only after the 2-min hold — the rule before the owner's decision — or never:
+    one failure, judged within ``E5_STOP_S`` of "Stopped", and no room set to 4 °C after it."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=off_after)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = [n for n in r.notes if n.startswith("FAIL")]
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL heating off at once after Stopped"), failed
+    assert ha.stopped_at is not None
+    assert ha.elapsed - ha.stopped_at <= run.E5_STOP_S + 5.0
+    assert not any(call[2] == {"zone": "zone_living", "temperature": 4.0} for call in ha.calls)
+
+
+async def test_e5_fails_where_heating_was_not_on_before_stopped(j4) -> None:
+    """L49 (J4 on qas 26fea48): E5 passed while the boiler had not heated before "Stopped" — it
+    proved nothing. Now heating on for the living room, put 2 K under its target, is checked
+    first: without it E5 fails on that, within ``E5_HEAT_S``, and sets VT's central mode not at
+    all."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=10.0, heats=False)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = [n for n in r.notes if n.startswith("FAIL")]
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL heating on before Stopped"), failed
+    assert ha.elapsed <= run.E5_HEAT_S + 5.0
+    assert (
+        "boiler_sim",
+        "set_room_temperature",
+        {"zone": "zone_living", "temperature": 18.5},
+    ) in ha.calls
+    assert not any(call[0] == "select" for call in ha.calls)
+
+
+# --- L40: L1's long-burn cause against the rooms it names ---------------------------------------
+
+
+def _burn(state: str, reason: str | None, zones: list[str]) -> dict[str, Any]:
+    return {"state": state, "attributes": {"reason": reason, "zones": zones, "rooms": zones}}
+
+
+@pytest.mark.parametrize(
+    ("burn", "report"),
+    [
+        (
+            _burn("on", "room_not_warming", ["climate.zone_bath"]),
+            ("room_not_warming", ("climate.zone_bath",)),
+        ),
+        (
+            _burn("on", "water_too_cool", ["climate.zone_living", "climate.zone_bath"]),
+            ("water_too_cool", ("climate.zone_bath", "climate.zone_living")),
+        ),
+        (_burn("on", "power_limit", ["climate.zone_bath"]), None),  # another cause: not L1's
+        (_burn("off", None, []), None),
+        ({}, None),
+    ],
+)
+def test_l1_reads_the_cause_with_the_rooms_it_names(j4, burn: dict, report: tuple | None) -> None:
+    run, _vt_boiler = j4
+    assert run.long_burn_report(burn) == report
+
+
+def test_l1_checks_the_cause_against_the_rooms_named(j4) -> None:
+    """L40 (J4 on qas 5ae24ee and 69ece67): L1 kept the first report only and took either cause,
+    whatever the rooms. The plugin names one short room of the three as that room's own
+    (``room_not_warming``), more as the water's (``water_too_cool``; ``core/long_run.py``): each
+    report is now held to the rooms named with it at the same read."""
+    run, _vt_boiler = j4
+    one, two = ("climate.zone_bath",), ("climate.zone_bath", "climate.zone_living")
+    right = [(174, "room_not_warming", one), (302, "water_too_cool", two)]
+    assert run.cause_mismatches(right) == []
+    wrong = [
+        (174, "water_too_cool", one),
+        (302, "room_not_warming", two),
+        (400, "water_too_cool", ()),
+    ]
+    assert run.cause_mismatches(right + wrong) == wrong
+
+
+def test_n11_runs_on_the_entity_instance(j4) -> None:
+    """L48: N11, EMS-ESP's boiler data over MQTT, is a mode of the entity instance, as N9."""
+    run, _vt_boiler = j4
+    module = importlib.import_module("ems_esp_mqtt")
+    assert run.SCENARIOS["N11"] is module.N11
+    assert run.scenario_roles("N11") == {"entity"}
+    with pytest.raises(RuntimeError, match="taken twice"):
+        module._register()
+
+
+async def test_a_start_that_does_not_settle_stops_the_batch(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L43 (review): an instance that does not settle cost the clean state's wait twice for
+    every later scenario — at its start, then after it. At the first start that does not settle
+    the batch stops: no clean state after it, and the scenarios left read NOT RUN at once, with
+    what was left."""
+    run, _vt_boiler = j4
+    ran: list[str] = []
+    starts: list[str] = []
+    resets: list[str] = []
+    written: list[str] = []
+    left = [[], ["a hand-back owed (not_confirmed)"]]
+
+    async def start_clean(self: Any) -> None:
+        starts.append("start")
+        found = left.pop(0)
+        if found:
+            raise run.NotSettled(f"the instance did not settle (L43): {'; '.join(found)}")
+
+    async def reset(self: Any, options: bool = False) -> list[str]:
+        resets.append("reset")
+        return []
+
+    async def nothing(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    def scenario(sid: str) -> Any:
+        async def fn(r: Any) -> None:
+            ran.append(sid)
+
+        fn.__doc__ = f"stand-in {sid}"
+        return fn
+
+    monkeypatch.setattr(run.Run, "start_clean", start_clean)
+    monkeypatch.setattr(run.Run, "reset", reset)
+    monkeypatch.setattr(run.Run, "zones_enabled", nothing)
+    monkeypatch.setattr(run, "base_problem", nothing)
+    monkeypatch.setattr(run, "append_result", written.append)
+    sids = ["A91", "A92", "A93", "A94"]
+    for sid in sids:
+        monkeypatch.setitem(run.SCENARIOS, sid, scenario(sid))
+
+    class Entities:
+        async def entities(self) -> dict[str, str]:
+            return {}
+
+    await run.run_batch(Entities(), sids)
+    assert ran == ["A91"]
+    assert len(starts) == 2  # A91's, A92's; none after
+    assert len(resets) == 1  # after A91 only
+    verdicts = [text.split("\n")[1].split(" — ")[1].split(" (")[0] for text in written]
+    assert verdicts == ["PASS", "NOT RUN", "NOT RUN", "NOT RUN"]
+    for text in written[1:]:
+        assert "did not settle (L43): a hand-back owed (not_confirmed)" in text
+    for text in written[2:]:
+        assert "at A92's start; the batch stopped there" in text

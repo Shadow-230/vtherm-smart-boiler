@@ -57,8 +57,10 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
   (`expires_after_s`), a to „wyłącz” jest poniżej 10 °C, poniżej każdej wody, o którą sterowanie
   prosi przy grzaniu;
 - każdy mechanizm tylko z tym zapisem, który go ma: bramka wyłącza grzanie swoją flagą, oddaje
-  kocioł swoim zwolnieniem, a potwierdza to jej własny odczyt zwrotny; encja i przekaźnik nigdy
-  nie używają mechanizmów bramki;
+  kocioł swoim zwolnieniem, a potwierdza to jej własny odczyt zwrotny; przekaźnik wyłącza grzanie
+  przekaźnikiem, oddaje kocioł stanem spoczynkowym, a potwierdza to stan przekaźnika; encja nie
+  używa mechanizmów żadnego z nich. Dotyczy to każdej drogi, która zapisuje, także takiej, która
+  tylko monitoruje, bo przez nią wychodzi należne oddanie kotła;
 - flaga bramki jako „wyłącz” wymaga zwolnienia bramki i pytania o zaciski termostatu: styk
   włącz/wyłącz na nich albo „nie wiem” blokuje sterowanie;
 - zwolnienie bramki zawsze wysyła `CH=1` przed `CS=0`. Kolejność jest w kodzie: plik nie może
@@ -89,7 +91,10 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
   każdym połączeniu, cokolwiek mówi plik;
 - wtyczka słucha czasów raportów tylko przez MQTT Home Assistanta (`integration: mqtt`), po
   jednym temacie, bez symboli wieloznacznych (`+`, `#`), i każdego sygnału, który droga
-  podpowiada. Przedrostek zawiera tylko tematy, które zapisuje instalacja;
+  podpowiada. Przedrostek zawiera tylko tematy, które zapisuje instalacja. Pusta wiadomość nie
+  jest raportem. W temacie JSON (`"*"`) każdy sygnał liczy się tylko przez własne pole
+  (`fields`), jedno pole na sygnał; droga z tematami JSON nie ma innych tematów, a droga bez nich
+  nie podaje żadnego pola;
 - rytm raportów jest taki, jaki potrafi ocenić sprawdzanie świeżości: `report_every_s` tylko przy
   `periodic`, `heartbeat_s` tylko przy `on_change`, każdy najwyżej 15 minut, połowa limitu 30
   minut;
@@ -104,15 +109,21 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
 
 Plik, który nie przejdzie sprawdzenia, zostawia to połączenie w samym monitoringu, a zgłoszenie
 naprawy w Home Assistancie wskazuje ten plik. Tak samo jest z połączeniem, którego nie daje żaden
-plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Sterowanie
-nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem powodu. Tam,
-gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej własnymi
-ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole
-tego połączenia, a zapisane wcześniej tematy zostają. Odczyty zostają takie, jak wtyczka brała je
-przed plikami: te same tematy, encje bramki rozpoznawane tak samo, to samo ostrzeżenie. Dzięki
-temu sprawdzanie świeżości i alarmy działają dalej. Trwa to, dopóki aktualizacja wtyczki nie
-przyniesie pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie
-ma połączenia i działa jak dotąd.
+plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Nieudany
+odczyt zostaje do restartu Home Assistanta: formularz otwarty później ani ponowne wczytanie wpisu
+nie czytają plików od nowa, więc instalacja uruchomiona bez nich nie spotyka ich w trakcie
+działania. Plik, który podaje ten sam klucz dwa razy, nie przechodzi sprawdzenia. Gdy w folderze nie
+ma żadnego pliku albo jest ich mniej, niż dostarcza wtyczka — na przykład aktualizacja przerwała się
+w połowie — jedno zgłoszenie naprawy podaje folder i połączenia, których żaden plik tam nie daje.
+Sterowanie nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem
+powodu. Tam, gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej własnymi
+ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole tego
+połączenia, a zapisane wcześniej tematy zostają. Odczyty zostają takie, jak wtyczka brała je przed
+plikami: te same tematy, encje bramki rozpoznawane tak samo, to samo ostrzeżenie. Dzięki temu
+sprawdzanie świeżości i alarmy działają dalej. Trwa to, dopóki aktualizacja wtyczki nie przyniesie
+pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie ma
+połączenia i działa jak dotąd.
+
 
 ## 3. Pola
 
@@ -121,6 +132,10 @@ ma połączenia i działa jak dotąd.
 rozdziale 5 pokazuje pola i wartości swojego pliku takie, jakie są, bez komentarzy pliku. Test
 (`tests/test_device_templates.py`) czyta karty w obu językach i nie przechodzi, gdy karta różni się
 od swojego pliku.
+
+Przykład do skopiowania: [szablon urządzenia z objaśnieniami](device-template.yaml), pełny plik dla
+wymyślonego urządzenia, z uwagą nad każdym polem o tym, co znaczy i jakie wartości przyjmuje. Test
+(`tests/test_device_template_example.py`) pilnuje, by był poprawny i miał każde pole.
 
 Najwyższy poziom: `schema_version` (`1`), `id` (nazwa pliku bez `.yaml`), `name_key`, `protocol`,
 `behaviour`, `access`. Jednostka jest na końcu nazwy: `_s` to sekundy (od 1 do 86400), `_c` to °C
@@ -189,7 +204,8 @@ a nie do sposobu podłączenia.
 | `readings.report_every_s`, `heartbeat_s` | liczby | jego rytm: `report_every_s` przy `periodic`, `heartbeat_s` przy `on_change`, każdy najwyżej 900 s. Wtyczka go nie używa: sprawdzanie świeżości uczy się rytmu każdego źródła z tego, co widzi |
 | `readings.zero_rule` | `gateway`, `none`; pominięte: `none` | `gateway`: z bramki 0 w ciśnieniu albo w zmierzonej temperaturze znaczy „jeszcze nieznane”, jak po resecie; 0 na zewnątrz liczy się tylko zaraz po odczycie bliskim 0. Dokładnie tam, gdzie droga rozpoznaje encje bramki |
 | `readings.listen_prefix` | tekst z `{pole}` | temat MQTT, pod którym urządzenie raportuje; zawiera tylko `mqtt_top`, `mqtt_node` albo `ems_esp_base` |
-| `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; `"*"`: jedna wiadomość zgłasza wszystkie sygnały. Tylko przy `integration: mqtt`, bez symboli wieloznacznych i z każdym sygnałem, który droga podpowiada |
+| `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało. Własny temat sygnału niesie jedną wartość: wiadomość liczy się, gdy nie jest pusta ani nie ma samych spacji. `"*"`: tematy JSON, każda wiadomość niesie wiele wartości; droga z nimi nie ma tematu z jedną wartością. Tylko przy `integration: mqtt`, bez symboli wieloznacznych i z każdym sygnałem, który droga podpowiada |
+| `readings.fields` | sygnał: pole | tylko przy tematach `"*"` i tam wymagane: pole, które trzyma wartość każdego sygnału na wierzchu wiadomości JSON. Wiadomość liczy się dla sygnału tylko wtedy, gdy jest obiektem JSON z tym polem i z wartością: prawda albo fałsz, skończona liczba albo niepusty tekst. Sygnał bez pola nie jest tam słyszany; jego wiek pochodzi tylko z Home Assistanta. Każde pole należy do jednego sygnału. Droga bez tematów `"*"` nie ma żadnego |
 | `readings.repeat_warning` | `platform`, `after_s` | czujnik tej platformy, który nie powtarza niezmienionej wartości w ciągu `after_s`, jest wskazywany użytkownikowi. Tylko własna integracja drogi, `esphome`, i co najmniej 21600 (sześć godzin, jak mówi jego tekst) |
 | `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID, które integracja OpenTherm Gateway nadaje encjom swojej jednej ustawionej bramki (`<gateway>-boiler-<key>`), albo po temacie MQTT. Pole, którego formularz sygnałów nie ma, nie jest podpowiadane |
 | `suggest.keys` | pole: `{domain, key}`; albo pole: sygnał | przy `registry_unique_id`: domena encji i końcówka unikalnego ID dla każdego pola; przy `mqtt_topic`: jeszcze jedno pole, czytane z tematu tego sygnału. Każdy sygnał z `listen` jest podpowiadany po własnym temacie |
@@ -429,14 +445,30 @@ access:
       report_every_s: 10
       listen_prefix: "{ems_esp_base}"
       listen: {"*": [boiler_data, boiler_data_dhw]}
+      fields:
+        flame: burngas
+        flow: curflowtemp
+        return: rettemp
+        modulation: curburnpow
+        pressure: syspress
+        outdoor: outdoortemp
+        flue_gas: exhausttemp
+        ch_active: heatingactive
+        dhw_active: tapwateractive
+        pump_running: heatingpump
     texts: {hint: selector.signal_hint.options.ems_esp}
 ```
 
 `selflowtemp` wygasa w ciągu około minuty, a powtarzane 0 trzyma grzanie wyłączone: to własne
 „Force Heating Off” EMS-ESP. To jedyne miejsce, gdzie „wyłącz” może być nastawą, bo kocioł sam wraca
 do swojego sterowania. Kocioł przyjmuje nastawę z magistrali tylko poniżej ustawienia na własnym
-panelu. Każda wiadomość z danymi kotła zgłasza wszystkie sygnały naraz, w formacie zagnieżdżonym i w
-formacie jednego tematu.
+panelu. Dane kotła są w JSON, w formacie zagnieżdżonym i w formacie jednego tematu. Wiadomość liczy
+się dla sygnału tylko wtedy, gdy ma pole tego sygnału. Każde pole to krótka nazwa, którą EMS-ESP
+nadaje własnej wartości kotła i publikuje na wierzchu danych kotła (jego źródła, `boiler.cpp` i
+`locale_translations.h`; jego „tips and tricks” czytają tam `curflowtemp`). Własne wartości ciepłej
+wody są zagnieżdżone pod `dhw`, a dokumenty nie mówią, gdzie leżą w formacie jednego tematu. Dlatego
+nie mają pola, tak jak nastawa wysyłana do kotła (`selflowtemp` albo `setflowtemp`, dokumenty nie
+mówią która). Ich wiek pochodzi tylko z Home Assistanta.
 
 ### Przekaźnik przy kotle włącz/wyłącz
 
@@ -588,7 +620,9 @@ tam gdzie oferują zapisywalne encje:
 Nowe urządzenie to plik i jego nazwa. Kod się nie zmienia.
 
 1. Napisz jego plik w `device_templates/`, tak jak karty powyżej. `id` pliku to jego nazwa. `id`
-   drogi jest nowe: małe litery, cyfry i `_`, na początku litera.
+   drogi jest nowe: małe litery, cyfry i `_`, na początku litera. Zacznij od
+   [szablonu urządzenia z objaśnieniami](device-template.yaml): pokazuje każde pole z uwagą, a jego
+   nagłówek wymienia te kroki razem z kartą i testami.
 2. Dodaj nazwę drogi do każdego pliku tłumaczeń, pod `selector.connection.options.<id>`. Nowa
    podpowiedź trafia pod `selector.signal_hint.options`, nowe znane ograniczenie pod
    `selector.known_limit.options`: plik, który podaje ograniczenie bez tekstu, jest odrzucany.
@@ -609,8 +643,10 @@ Wi-Fi kotła: jego miejsce zajęła „Inna zapisywalna encja”.
 Jeśli jego plik później nie przejdzie sprawdzenia albo późniejsza wersja go usunie, instalacja,
 która zapisała jego drogę, nadal startuje. Tylko monitoruje, z powodem „Brak sprawdzonego pliku
 urządzenia dla połączenia kotła”, a oddanie kotła, które wciąż jest winne, idzie ścieżką zapisu,
-którą kocioł został przejęty. Zapisane połączenie, którego nie może mieć żadna droga, pierwszy
-panel pokazuje do ponownego wyboru.
+którą kocioł został przejęty. Jej zapisany tryb sterowania czeka na plik: panel trybu pokazuje go
+obok samego monitorowania, z uwagą, więc zapis go zachowuje, a sterowanie wraca z nim, gdy plik
+znów przejdzie sprawdzenie. Inne połączenie wybrane w jej miejsce pyta o tryb od nowa. Zapisane
+połączenie, którego nie może mieć żadna droga, pierwszy panel pokazuje do ponownego wyboru.
 
 Dowodem jest test, a nie dołączone urządzenie: `tests/integration/test_device_file_alone.py`
 dodaje plik urządzenia i jego nazwę, a wtyczka proponuje je, zapisuje i uruchamia.

@@ -1,6 +1,7 @@
 """Sensors: boiler metrics, the boiler diagnosis, critical zones, the
 building model's heat loss and heating threshold, the lowest water temperature's suggestion, the
-features and what each lacks (the missing-data rule), and the state and setpoint of control.
+features and what each lacks (the missing-data rule), the state and setpoint of control, and the
+water the curve gives now (I20.9).
 
 Coded attributes stay codes, for automations; each list of codes — control's reasons, blockers
 and latch, the diagnosis's reasons — has a sibling ``<name>_text`` in Home Assistant's language
@@ -8,6 +9,7 @@ and latch, the diagnosis's reasons — has a sibling ``<name>_text`` in Home Ass
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -28,10 +30,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .control_config import WritePath
+from .control import ControlStatus, ControlUnit
+from .control_config import ControlOptions, WritePath, highest_water_temperature
 from .coordinator import MonitorData, SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.building import measured_range
 from .core.controller import ControlMode
+from .core.curve import slope_of
+from .core.curve_view import curve_water
 from .core.diagnosis import Diagnosis, Reason
 from .core.lowest_water import SuggestionState
 from .core.monitor import MonitorSummary
@@ -211,8 +216,9 @@ def _reason(reason: Reason) -> dict[str, Any]:
     10 and 3 minutes beside the start loss; the mean return and the return below which the
     boiler condenses beside the condensing share; beside the load the boiler's lowest output
     against the design load, the outdoor temperature above which the house needs less than that
-    output, the output, and the heating burn time a start on average, in minutes; beside the
-    starts their split by trigger and, where frequent or in between, their likely cause (I16.4)."""
+    output, the output, and the heating burn time a start on average, in minutes — I20.2: with
+    the days the load share and the mean burn cover; beside the starts their split by trigger
+    and, where frequent or in between, their likely cause (I16.4)."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
@@ -229,6 +235,8 @@ def _reason(reason: Reason) -> dict[str, Any]:
         "crossover": (reason.crossover, 1),
         "min_power_kw": (reason.min_power_kw, 1),
         "mean_burn_min": (None if reason.mean_burn_s is None else reason.mean_burn_s / 60.0, 1),
+        "season_days": (reason.season_days, 0),  # I20.2: the load share's span
+        "window_days": (reason.window_days, 0),  # ... and the mean burn's
     }
     if reason.detail is not None:
         shown["detail"] = reason.detail
@@ -264,6 +272,10 @@ def _diagnosis_attributes(data: MonitorData) -> dict[str, Any]:
         # Decision 13 of I15: only heating burns count; without a hot-water or heating signal
         # which burns were hot water is a guess.
         "burn_split_guessed": None if diagnosis is None else diagnosis.burn_split_guessed,
+        # I20.2: the burner's breaks of the history kept by cause and outdoor band.
+        "breaks": None
+        if diagnosis is None or diagnosis.breaks is None
+        else diagnosis.breaks.to_dict(),
         # I13.4: the boiler's lowest and highest output against the house's design load.
         "sizing": None
         if sizing is None
@@ -355,7 +367,8 @@ def _parameter_attributes(
 
 def _lowest_water(data: MonitorData) -> Value:
     """X6 (decision 2): the lowest water temperature suggested, °C — unknown without a
-    suggestion; never applied."""
+    suggestion; never applied. Named "Minimum flow temperature for mild weather" (I20.6); its
+    key, and so its entity ID, stay."""
     suggestion = data.lowest_water
     if suggestion is None or suggestion.state is not SuggestionState.SUGGESTION:
         return None
@@ -394,12 +407,14 @@ def _forecast_snapshots(data: MonitorData) -> Value:
 
 def _since_stopped(data: MonitorData) -> Value:
     """I14.15: hours since the boiler last stopped (0 while it is stopped); unknown with the
-    flame unknown."""
+    flame unknown. I20.1: a stop is the boiler resting — nothing asking for heat for longer than
+    one room-control period; unknown where the call is not known enough to judge."""
     since = data.stops.stop.since_s
     return None if since is None else round(since / 3600.0, 1)
 
 
 def _since_stopped_attributes(data: MonitorData) -> dict[str, Any]:
+    """I20.1: whether the boiler is stopped now, and whether the run is "at least" that long."""
     stop = data.stops.stop
     return {"stopped_now": stop.stopped_now, "at_least": stop.at_least}
 
@@ -494,15 +509,9 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=[d.value for d in Diagnosis],
         value_fn=_diagnosis,
-        attributes_fn=_diagnosis_attributes,
         # I15.3: the boiler diagnosis keeps the verdict's key — its unique ID, entity ID and
-        # history. Inside ``sizing``, and inside each reason.
-        attribute_units={
-            "design_outdoor": ("°C", 1),
-            "mean_return": ("°C", 1),
-            "condensing_return": ("°C", 1),
-            "crossover": ("°C", 1),
-        },
+        # history. Its attributes in Home Assistant's unit: ``verdict_attributes``.
+        attributes_fn=_diagnosis_attributes,
     ),
     BoilerSensorDescription(
         key="signal_problems",
@@ -581,6 +590,7 @@ async def async_setup_entry(
             # A relay sets no water temperature (R15).
             entities.append(ControlSetpointSensor(coordinator))
             entities.append(CurveOutdoorSensor(coordinator))  # I12.22
+            entities.append(CurveWaterNowSensor(coordinator))  # I20.9
     coordinator.expect_entities("sensor", entities)
     async_add_entities(entities)
 
@@ -594,6 +604,7 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
             "reasons",
             "reasons_text",
             "sizing",
+            "breaks",  # I20.2: the breaks by band, recounted with every analysis
             "signals",
             "temperature",
             "setpoint",
@@ -655,17 +666,11 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
         attributes_fn = self.entity_description.attributes_fn
         if attributes_fn is None:
             return None
+        if self.entity_description.key == "verdict":
+            return verdict_attributes(self.coordinator, self.coordinator.data, self.system)
         attributes = attributes_fn(self.coordinator.data)
         units = self.entity_description.attribute_units
-        if self.entity_description.key == "verdict":
-            attributes["reasons_text"] = _reasons_text(self.coordinator, attributes["reasons"])
-            if units is not None:
-                attributes["reasons"] = [
-                    in_system_units(reason, units, self.system) for reason in attributes["reasons"]
-                ]
-            if attributes["sizing"] is not None and units is not None:
-                attributes["sizing"] = in_system_units(attributes["sizing"], units, self.system)
-        elif units is not None:
+        if units is not None:
             attributes = in_system_units(attributes, units, self.system)
         if "missing" in attributes and self.entity_description.key == "lowest_water_suggestion":
             # PB-77: the missing inputs' texts, as the other coded lists have.
@@ -677,6 +682,50 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
                 attributes["missing"],
             )
         return attributes
+
+
+# The boiler diagnosis's attributes holding a temperature, by unit and decimals — inside
+# ``sizing``, and inside each reason (I14.13).
+VERDICT_UNITS: dict[str, tuple[str, int]] = {
+    "design_outdoor": ("°C", 1),
+    "mean_return": ("°C", 1),
+    "condensing_return": ("°C", 1),
+    "crossover": ("°C", 1),
+}
+
+
+def verdict_attributes(
+    coordinator: SmartBoilerCoordinator, data: MonitorData, system: str
+) -> dict[str, Any]:
+    """The boiler diagnosis's attributes as its sensor shows them: its reasons, each in Home
+    Assistant's unit ``system``, with their text (P-39), and what the diagnosis rests on. The
+    AI assistants' burner tool tells the verdict from it too (``plan-mcp.md``)."""
+    attributes = _diagnosis_attributes(data)
+    attributes["reasons_text"] = _reasons_text(coordinator, attributes["reasons"])
+    attributes["reasons"] = [
+        in_system_units(reason, VERDICT_UNITS, system) for reason in attributes["reasons"]
+    ]
+    if attributes["sizing"] is not None:
+        attributes["sizing"] = in_system_units(attributes["sizing"], VERDICT_UNITS, system)
+    if attributes["breaks"] is not None:
+        attributes["breaks"] = _breaks_in_system_units(attributes["breaks"], system)
+    return attributes
+
+
+# I20.2: the breaks' temperatures — each band's ends and the crossover — in °C.
+BREAK_UNITS: dict[str, tuple[str, int]] = {
+    "low": ("°C", 1),
+    "high": ("°C", 1),
+    "crossover": ("°C", 1),
+}
+
+
+def _breaks_in_system_units(breaks: dict[str, Any], system: str) -> dict[str, Any]:
+    """The breaks with their temperatures in Home Assistant's unit system (I14.13)."""
+    return {
+        **in_system_units(breaks, BREAK_UNITS, system),
+        "bands": [in_system_units(band, BREAK_UNITS, system) for band in breaks["bands"]],
+    }
 
 
 def _gas_unit(coordinator: SmartBoilerCoordinator) -> str | None:
@@ -988,3 +1037,102 @@ class CurveOutdoorSensor(ControlEntity, SensorEntity):
             "mean_hours": status.outdoor_mean_hours,
         }
         return in_system_units(attributes, {"mean": ("°C", 1), "now": ("°C", 1)}, self.system)
+
+
+def _finite(value: float | None) -> float | None:
+    """A number to show; ``None`` where it is not known or not a finite number."""
+    return value if value is not None and math.isfinite(value) else None
+
+
+def curve_water_now(options: ControlOptions, outdoor: float | None) -> float | None:
+    """I20.9: the water the curve gives at ``outdoor`` — the outdoor temperature control uses
+    now — between the lowest and the highest water, by ``core.curve_view.curve_water``, as the
+    Boiler page draws the curve. Without a lowest water entered, nothing holds it up (never the
+    stand-in control waits on). Unknown where control sets no water (not configured, a relay) or
+    the outdoor temperature is not known."""
+    loop = options.loop.control
+    outdoor = _finite(outdoor)
+    if not options.configured or loop.on_off or outdoor is None:
+        return None
+    return curve_water(
+        loop.curve,
+        loop.limits,
+        loop.circuit_max,
+        loop.boiler_max,
+        outdoor,
+        lowest=not options.lowest_water_stand_in,
+    )
+
+
+def curve_water_attributes(
+    options: ControlOptions, status: ControlStatus, *, drives_boiler: bool
+) -> dict[str, Any]:
+    """I20.9: what the value rests on — the curve (slope, shift, bend), its limits, the outdoor
+    temperature used and its source —, whether it drives the boiler now, and the comfort
+    correction beside it, never in it; in °C and K."""
+    loop = options.loop.control
+    curve = options.configured and not loop.on_off
+    return {
+        "slope": round(slope_of(loop.curve), 2) if curve else None,
+        "shift": round(loop.curve.offset, 1) if curve else None,
+        "exponent": loop.curve.exponent if curve else None,
+        "lowest_water": (
+            loop.limits.hard_min if curve and not options.lowest_water_stand_in else None
+        ),
+        "highest_water": highest_water_temperature(loop) if curve else None,
+        "outdoor": _round(_finite(status.outdoor_effective), 1),
+        "outdoor_source": status.outdoor_source,
+        "drives_boiler": drives_boiler,
+        "comfort_correction": _round(_finite(status.correction), 2),
+    }
+
+
+# I20.9: the attributes holding a temperature or a difference, by unit and decimals.
+CURVE_WATER_UNITS = {
+    "shift": ("K", 1),
+    "lowest_water": ("°C", 1),
+    "highest_water": ("°C", 1),
+    "outdoor": ("°C", 1),
+    "comfort_correction": ("K", 2),
+}
+
+
+class CurveWaterNowSensor(ControlEntity, SensorEntity):
+    """I20.9: the water the plugin's curve gives now, control on or off — set beside the water
+    the boiler runs on today, on one chart. With control off it is a preview only
+    (``drives_boiler`` false). Never what the boiler got ("Control flow setpoint" shows that),
+    never the comfort correction, the ramp or a circuit's need; it feeds nothing — not control,
+    not Control state's ``target``, no write.
+
+    The outdoor temperature and the comfort correction change at nearly every step: shown, not
+    recorded (P33). The curve, its limits, the source and ``drives_boiler`` change only with the
+    settings or the switch: recorded, so the history says which curve gave a value."""
+
+    _unrecorded_attributes = frozenset({"outdoor", "comfort_correction"})
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "curve_water_now")
+
+    @property
+    def native_value(self) -> float | None:
+        return _round(
+            curve_water_now(self.control.options, self.control.status.outdoor_effective), 1
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attributes = curve_water_attributes(
+            self.control.options, self.control.status, drives_boiler=curve_drives(self.control)
+        )
+        return in_system_units(attributes, CURVE_WATER_UNITS, self.system)
+
+
+def curve_drives(control: ControlUnit) -> bool:
+    """I20.9: whether the curve drives the boiler now — only while control is on and holds it,
+    not while another controller has it."""
+    status = control.status
+    return status.enabled and control.controlling and not status.writes_stopped

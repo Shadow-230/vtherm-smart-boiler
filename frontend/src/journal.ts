@@ -2,7 +2,10 @@
 // group, the spans the heat call, control and each alarm lasted, the water's steps and the time
 // axis. The entries are the plugin's own; nothing is decided here.
 import { nextMidnight } from "./time";
-import { clock, dayLabel } from "./timeline";
+import { clock, dayLabel, tickStyle } from "./timeline";
+
+/** Where a time axis's label sits: the views' one rule (``timeline.tickStyle``). */
+export { tickStyle };
 import type { Why } from "./why";
 
 /** A day as the axes name it: kept here for the views that read it from the journal. */
@@ -10,8 +13,6 @@ export { dayLabel };
 
 export const HOUR_MS = 3600000;
 export const DAY_MS = 24 * HOUR_MS;
-/** The windows the tab offers, in days. */
-export const WINDOWS = [1, 3, 7, 14] as const;
 
 export type Kind =
   | "started"
@@ -24,6 +25,7 @@ export type Kind =
   | "handed_back"
   | "took_over"
   | "alarm_on"
+  | "alarm_changed"
   | "alarm_off"
   | "settings";
 
@@ -38,6 +40,16 @@ export interface JournalEntry {
   level?: string;
   /** I16.2: an event's evidence, kept when it came on. */
   why?: Why;
+  /** I20.5: a start's or a stop's cause; an alarm's end, why it ended; "still_on" for an alarm
+   * still on after a start. Absent from entries kept before I20.5. */
+  cause?: string;
+  /** I20.5: an alarm's end, seconds since it came on. */
+  duration?: number;
+  /** I20.5: an alarm still on after a start, when it came on (seconds since the epoch). */
+  since?: number;
+  /** I20.5: an alarm changed, its level and its finding before. */
+  was_level?: string;
+  was_reason?: string;
 }
 
 export interface JournalAnswer {
@@ -60,6 +72,7 @@ const GROUP_OF: Record<Kind, Group> = {
   circuit_need: "water",
   circuit_need_end: "water",
   alarm_on: "alarm",
+  alarm_changed: "alarm",
   alarm_off: "alarm",
   settings: "settings",
 };
@@ -112,29 +125,50 @@ export function controlSpans(entries: JournalEntry[], from: number, to: number):
   return spans(entries, from, to, (e) => e.kind === "took_over", (e) => e.kind === "handed_back");
 }
 
-/** Each alarm's spans, by its entity key, with the highest level it reached in each. */
+const ALARM_KINDS = new Set<Kind>(["alarm_on", "alarm_changed", "alarm_off"]);
+
+/** Each alarm's spans, by its entity key, with the highest level it reached in each. I20.5:
+ * the plugin's stop ends an alarm on (its own end comes first, or the stop where it does not),
+ * and its "still on" start after the restart opens it again; a start that no stop came before
+ * ends it too, since nothing is known of the time between. An end whose start is not in view —
+ * an alarm on at a start before I20.5, which was not journaled — is drawn from when it came on
+ * where it says how long it lasted, else from the plugin's start before it, else from the
+ * window's start: never dropped. A change with no start in view opens it. */
 export function alarmSpans(
   entries: JournalEntry[],
   from: number,
   to: number,
 ): { subject: string; level: string; span: Span }[] {
-  const subjects = [...new Set(entries.filter((e) => e.kind === "alarm_on").map((e) => e.subject ?? ""))];
+  const subjects = [
+    ...new Set(entries.filter((e) => ALARM_KINDS.has(e.kind) && e.subject != null).map((e) => e.subject ?? "")),
+  ];
   return subjects.flatMap((subject) => {
     const out: { subject: string; level: string; span: Span }[] = [];
     let begun: number | null = null;
     let level = "warning";
+    let started: number | null = null; // the plugin's last start
+    const end = (at: number) => {
+      if (begun != null && at >= from) out.push({ subject, level, span: { start: Math.max(begun, from), end: at, open: false } });
+      begun = null;
+    };
     for (const entry of entries) {
       const at = ms(entry);
       if (at > to) break;
       const mine = entry.subject === subject;
-      if (mine && entry.kind === "alarm_on") {
+      if (entry.kind === "stopped" || entry.kind === "started") {
+        end(at);
+        if (entry.kind === "started") started = at;
+      } else if (mine && (entry.kind === "alarm_on" || entry.kind === "alarm_changed")) {
         if (begun == null) {
           begun = at;
           level = entry.level ?? "alarm";
         } else if (entry.level !== "warning") level = "alarm";
-      } else if (begun != null && ((mine && entry.kind === "alarm_off") || entry.kind === "stopped")) {
-        if (at >= from) out.push({ subject, level, span: { start: Math.max(begun, from), end: at, open: false } });
-        begun = null;
+      } else if (mine && entry.kind === "alarm_off") {
+        if (begun == null) {
+          begun = typeof entry.duration === "number" ? at - entry.duration * 1000 : (started ?? from);
+          level = entry.level ?? "warning";
+        }
+        end(at);
       }
     }
     if (begun != null) out.push({ subject, level, span: { start: Math.max(begun, from), end: to, open: true } });
@@ -197,7 +231,6 @@ export function timeTicks(
   }
   return out;
 }
-
 
 /** The range of the water's values, rounded out to 5 K, at least 10 K wide. */
 export function waterRange(steps: [number, number | null][]): [number, number] {

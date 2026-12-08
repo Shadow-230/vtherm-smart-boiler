@@ -12,6 +12,7 @@ entities, their zero rule and fault gate, the "never repeats" warning — is the
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -27,6 +28,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     CONFIRMATION_BLOCKERS,
     CONNECTION_READINGS,
     CONTROL_DEFAULTS,
+    EMS_ESP_FIELDS,
     EMS_ESP_TOPICS,
     ESPHOME_SAFE_START,
     KEEPALIVE_S,
@@ -72,9 +74,8 @@ from custom_components.vtherm_smart_boiler.control_config import (
     use_device_files,
     writing_for,
 )
-from custom_components.vtherm_smart_boiler.coordinator import FRESHNESS_CAP_S
 from custom_components.vtherm_smart_boiler.core import device_template as dt
-from custom_components.vtherm_smart_boiler.core.freshness import PAUSE_FACTOR
+from custom_components.vtherm_smart_boiler.core.freshness import FRESHNESS_CAP_S, PAUSE_FACTOR
 from custom_components.vtherm_smart_boiler.core.guards import HELD_REFRESH_S, WriteType
 from custom_components.vtherm_smart_boiler.core.hand_back import DEVICE_TIMEOUT_DEFAULT_S
 from custom_components.vtherm_smart_boiler.core.installation import (
@@ -976,8 +977,9 @@ def test_gateway_source_zero_rule_and_fault_gate(connection: str) -> None:
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_the_topics_listened_to(connection: str) -> None:
-    """The OTGW firmware's topic per signal and EMS-ESP's boiler data for all, under the
-    topics the entry stores; nothing elsewhere."""
+    """The OTGW firmware's topic per signal and EMS-ESP's boiler data for each signal it holds
+    the field of (I19.4), under the topics the entry stores; nothing elsewhere. Only EMS-ESP's
+    file gives fields, and they are the code's own list."""
     _template, route = _route(connection)
     abilities = connection_abilities(connection)
     assert abilities is not None
@@ -987,9 +989,17 @@ def test_the_topics_listened_to(connection: str) -> None:
     if connection == Connection.OTGW_MQTT:
         expected = {f"my/OTGW/value/otgw-1/{t}": frozenset({s}) for s, t in OTGW_TOPICS.items()}
     elif connection == Connection.EMS_ESP:
-        expected = {f"ems-esp/{topic}": frozenset(signals) for topic in EMS_ESP_TOPICS}
+        fielded = frozenset(EMS_ESP_FIELDS)
+        expected = {f"ems-esp/{topic}": fielded for topic in EMS_ESP_TOPICS}
+        assert route["readings"]["fields"] == {s.value: f for s, f in EMS_ESP_FIELDS.items()}
+        assert abilities.readings.message_fields == route["readings"]["fields"]
+        # Hot water's values, nested under "dhw", and the setpoint have no field: never heard.
+        assert not fielded & {Signal.DHW_TEMPERATURE, Signal.DHW_SETPOINT, Signal.CH_SETPOINT}
     else:
         assert "listen" not in route["readings"]
+    if connection != Connection.EMS_ESP:
+        assert "fields" not in route["readings"]
+        assert abilities.readings.message_fields is None
     assert report_topics(abilities.readings, setup, signals) == expected
     found = dt.listen_topics(route, setup, [signal.value for signal in signals])
     assert found == {topic: frozenset(s.value for s in got) for topic, got in expected.items()}
@@ -1084,6 +1094,17 @@ READINGS_REFUSED: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
         _at_route(1, "suggest", {"by": "registry_unique_id", "keys": {
             "pressure": {"domain": "sensor", "key": "ch_water_pressure"}}})(data),
     ), dt.LISTEN_MISSES_SUGGESTED),
+    # I19.4: on EMS-ESP's JSON topics, each signal by its own field; none on the firmware's.
+    ("ems_esp.yaml", _at_route(0, "readings.fields", None), dt.LISTEN_FIELDS_INVALID),
+    ("ems_esp.yaml", _at_route(0, "readings.fields.flow", "burngas"), dt.LISTEN_FIELDS_INVALID),
+    ("ems_esp.yaml", _at_route(0, "readings.fields.boiler", "boiltemp"),
+     dt.LISTEN_FIELDS_INVALID),
+    ("ems_esp.yaml", _at_route(0, "readings.listen.flow", "curflowtemp"),
+     dt.LISTEN_FIELDS_INVALID),
+    ("otgw.yaml", _at_route(1, "readings.fields", {"flow": "Tboiler"}), dt.FIELDS_NEED_JSON_TOPIC),
+    ("ems_esp.yaml", _at_route(0, "suggest", {"by": "registry_unique_id", "keys": {
+        "dhw_temperature": {"domain": "sensor", "key": "dhw_curtemp"}}}),
+     dt.LISTEN_MISSES_SUGGESTED),
     # A rhythm freshness can judge.
     ("ems_esp.yaml", _at_route(0, "readings.report_every_s", 3600), dt.REPORT_RHYTHM_INVALID),
     ("otgw.yaml", _at_route(1, "readings.heartbeat_s", 1200), dt.REPORT_RHYTHM_INVALID),
@@ -1095,6 +1116,26 @@ READINGS_REFUSED: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
                                {"platform": "esphome", "after_s": 21600}),
      dt.REPEAT_WARNING_INVALID),
 ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("change", "where"),
+    [
+        (_at_route(0, "readings.fields.flow", 40), "fields.flow"),
+        (_at_route(0, "readings.fields.flow", True), "fields.flow"),
+        (_at_route(0, "readings.fields.flow", ""), "fields.flow"),
+        (_at_route(0, "readings.fields.flow", ["curflowtemp"]), "fields.flow"),
+        (_at_route(0, "readings.fields.Flow", "curflowtemp"), "fields.Flow"),
+        (_at_route(0, "readings.fields", "curflowtemp"), "fields"),
+        (_at_route(0, "readings.fields", ["curflowtemp"]), "fields"),
+    ],
+)  # fmt: skip
+def test_a_field_of_the_wrong_kind_is_refused(
+    change: Callable[[dict[str, Any]], None], where: str
+) -> None:
+    """I19.4: each signal's field is a name, under a signal's key; the format takes no other."""
+    with pytest.raises(loader.TemplateError, match=re.escape(f"readings.{where}")):
+        loader.check_template(_changed("ems_esp.yaml", change), "ems_esp.yaml")
 
 
 @pytest.mark.parametrize(("name", "change", "rule"), READINGS_REFUSED)
@@ -1149,6 +1190,180 @@ def test_a_field_the_format_does_not_take_is_refused(
     node[field] = value
     with pytest.raises(loader.TemplateError):
         loader.check_template(data, "otgw.yaml")
+
+
+DROP = object()  # the field taken out of the file
+
+
+def _put(data: dict[str, Any], where: tuple[str | int, ...], value: Any) -> None:
+    """``value`` at the path ``where`` in a file's fields; ``DROP`` takes the field out."""
+    node: Any = data
+    for part in where[:-1]:
+        node = node[part]
+    if value is DROP:
+        del node[where[-1]]
+    else:
+        node[where[-1]] = value
+
+
+# I19.10 (the testing session's list, §3 item 7): shapes and words the format does not take, in
+# the shipped OTGW file (its two routes: the integration's services, the firmware over MQTT) and
+# EMS-ESP's (its "off" as a setpoint). Each one is refused: the file is left out and its
+# connections monitor only.
+SHAPES_REFUSED: list[Any] = [
+    # A list where a mapping belongs, a mapping where a list belongs.
+    pytest.param(("behaviour",), ["topologies"], id="behaviour_a_list"),
+    pytest.param(("behaviour", "setpoint"), ["expiring"], id="setpoint_a_list"),
+    pytest.param(("behaviour", "hand_back"), ["gateway_release"], id="hand_back_a_list"),
+    pytest.param(("access", 0, "transport"), ["service"], id="transport_a_list"),
+    pytest.param(("access", 0, "readings"), [], id="readings_a_list"),
+    pytest.param(("access",), {"id": "opentherm_gw"}, id="access_a_mapping"),
+    pytest.param(("access", 0, "control_modes"), "full", id="control_modes_a_word"),
+    pytest.param(("behaviour", "topologies"), "gateway_standalone", id="topologies_a_word"),
+    # No route; no control mode.
+    pytest.param(("access",), [], id="access_empty"),
+    pytest.param(("access", 0, "control_modes"), [], id="control_modes_empty"),
+    # An id that is a number, not a name.
+    pytest.param(("id",), 5, id="file_id_a_number"),
+    pytest.param(("access", 0, "id"), 5, id="route_id_a_number"),
+    # A boolean where a whole number belongs (YAML's true is 1 to Python).
+    pytest.param(("schema_version",), True, id="schema_version_a_boolean"),
+    pytest.param(
+        ("access", 1, "transport", "payloads", "setpoint_decimals"), True, id="decimals_a_boolean"
+    ),
+    pytest.param(("schema_version",), 1.5, id="schema_version_a_fraction"),
+    # Not a number: infinity and NaN, as YAML's .inf and .nan give them.
+    pytest.param(("behaviour", "setpoint", "min_c"), math.inf, id="celsius_inf"),
+    pytest.param(("behaviour", "setpoint", "min_c"), math.nan, id="celsius_nan"),
+    pytest.param(("behaviour", "setpoint", "min_c"), -math.inf, id="celsius_minus_inf"),
+    pytest.param(("behaviour", "setpoint", "expires_after_s"), math.inf, id="seconds_inf"),
+    pytest.param(("behaviour", "setpoint", "repeat_every_s"), math.nan, id="seconds_nan"),
+    pytest.param(
+        ("access", 1, "transport", "payloads", "setpoint_decimals"), math.nan, id="decimals_nan"
+    ),
+    # No time, or one before now.
+    pytest.param(("behaviour", "setpoint", "expires_after_s"), 0, id="seconds_zero"),
+    pytest.param(("behaviour", "setpoint", "repeat_every_s"), -30, id="seconds_negative"),
+    pytest.param(("behaviour", "on_ha_stop", "within_s"), 0, id="within_zero"),
+    pytest.param(("access", 1, "readings", "heartbeat_s"), -60, id="heartbeat_negative"),
+    pytest.param(("behaviour", "setpoint", "expires_after_s"), 86401, id="seconds_over_a_day"),
+    # Water over 100 °C, or below 0 °C.
+    pytest.param(("behaviour", "setpoint", "min_c"), 100.5, id="celsius_over_100"),
+    pytest.param(("behaviour", "setpoint", "min_c"), -0.5, id="celsius_below_0"),
+    # A word the format does not have.
+    pytest.param(("protocol",), "zigbee", id="protocol_unknown"),
+    pytest.param(("behaviour", "topologies"), ["cascade"], id="topology_unknown"),
+    pytest.param(("behaviour", "ch", "off_method"), "unplug", id="off_method_unknown"),
+    pytest.param(("behaviour", "hand_back", "method"), "pray", id="hand_back_unknown"),
+    pytest.param(("behaviour", "hand_back", "confirmed_by"), "eyes", id="confirmed_by_unknown"),
+    pytest.param(("behaviour", "on_ha_stop", "effect"), "explodes", id="ha_stop_unknown"),
+    pytest.param(("behaviour", "dhw", "active_source"), "guess", id="dhw_source_unknown"),
+    pytest.param(("access", 0, "transport", "type"), "wifi", id="transport_unknown"),
+    pytest.param(("access", 0, "control_modes"), ["auto"], id="control_mode_unknown"),
+    pytest.param(("access", 0, "boiler_class"), "heat_pump", id="boiler_class_unknown"),
+    pytest.param(("access", 0, "verified"), "trust_me", id="verified_unknown"),
+    pytest.param(("access", 0, "link"), "radio", id="link_unknown"),
+    pytest.param(("access", 0, "readings", "report_mode"), "sometimes", id="report_unknown"),
+    pytest.param(("access", 0, "gateway_source"), "anywhere", id="gateway_source_unknown"),
+    pytest.param(("behaviour", "setpoint", "fixed"), "yes", id="flag_a_word"),
+    pytest.param(("behaviour", "setpoint", "zero_releases"), 1, id="flag_a_number"),
+    # A known field in the wrong layer: each is a field of another layer, not of this one.
+    pytest.param(("min_c",), 8, id="setpoint_field_at_the_top"),
+    pytest.param(("behaviour", "boiler_class"), "flow_setpoint", id="route_field_in_behaviour"),
+    pytest.param(("behaviour", "transport"), {"type": "service"}, id="transport_in_behaviour"),
+    pytest.param(("access", 0, "write_type"), "expiring", id="setpoint_field_in_a_route"),
+    pytest.param(("access", 0, "protocol"), "opentherm", id="top_field_in_a_route"),
+    pytest.param(("behaviour", "setpoint", "off_method"), "gateway_flag", id="ch_in_setpoint"),
+    pytest.param(("access", 0, "transport", "report_mode"), "periodic", id="readings_in_transport"),
+    pytest.param(("access", 0, "readings", "zero_releases"), True, id="behaviour_in_readings"),
+    # A whole layer missing.
+    pytest.param(("protocol",), DROP, id="no_protocol"),
+    pytest.param(("behaviour",), DROP, id="no_behaviour"),
+    pytest.param(("access",), DROP, id="no_access"),
+    pytest.param(("behaviour", "dhw"), DROP, id="no_hot_water"),
+    pytest.param(("behaviour", "setpoint", "write_type"), DROP, id="no_setpoint_write_type"),
+    pytest.param(("behaviour", "hand_back", "confirmed_by"), DROP, id="no_confirmation"),
+    pytest.param(("access", 0, "transport"), DROP, id="no_transport"),
+    pytest.param(("access", 0, "readings"), DROP, id="no_readings"),
+    pytest.param(("access", 0, "id"), DROP, id="no_route_id"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("where", "value"), SHAPES_REFUSED)
+def test_a_shape_or_word_the_format_does_not_take_is_refused(
+    where: tuple[str | int, ...], value: Any
+) -> None:
+    """I19.10: the file's fields checked for their shape, their words and their layer, before
+    any rule reads them — none crashes the check, each is refused with its reason."""
+    data = _shipped("otgw.yaml")
+    _put(data, where, value)
+    with pytest.raises(loader.TemplateError) as err:
+        loader.check_template(data, "otgw.yaml")
+    assert str(err.value)
+
+
+@pytest.mark.parametrize(
+    ("where", "value"),
+    [
+        pytest.param(("behaviour", "ch", "off_setpoint_c"), 120, id="off_over_100"),
+        pytest.param(("behaviour", "ch", "off_setpoint_c"), math.nan, id="off_nan"),
+        pytest.param(("behaviour", "ch", "falls_back_s"), 0, id="falls_back_zero"),
+        pytest.param(("behaviour", "ch", "falls_back_s"), -math.inf, id="falls_back_minus_inf"),
+        pytest.param(("behaviour", "hand_back", "timeout_s"), math.inf, id="timeout_inf"),
+        pytest.param(("access", 0, "readings", "report_every_s"), 0, id="report_every_zero"),
+        pytest.param(("access", 0, "readings", "listen"), ["ems-esp/data"], id="listen_list"),
+        pytest.param(("access", 0, "readings", "fields"), [], id="fields_a_list"),
+    ],
+)  # fmt: skip
+def test_ems_esps_numbers_and_shapes_out_of_range_are_refused(
+    where: tuple[str | int, ...], value: Any
+) -> None:
+    """The same for the fields EMS-ESP's file has and OTGW's does not: its "off" as a setpoint,
+    the time it falls back in, its report rhythm, the topics and fields it reads."""
+    data = _shipped("ems_esp.yaml")
+    _put(data, where, value)
+    with pytest.raises(loader.TemplateError):
+        loader.check_template(data, "ems_esp.yaml")
+
+
+def test_the_same_key_twice_in_a_file_is_refused(tmp_path: Path) -> None:
+    """I19.10: a key given twice in one mapping — Home Assistant's YAML loader keeps the last and
+    only logs it — leaves which value the file meant unknown: the file is refused, its
+    connections monitor only, the others load."""
+    otgw = (loader.FOLDER / "otgw.yaml").read_text(encoding="utf-8")
+    twice = otgw.replace("    min_c: 8\n", "    min_c: 8\n    min_c: 9\n", 1)
+    assert twice != otgw
+    relay = (loader.FOLDER / "relay.yaml").read_text(encoding="utf-8")
+    top_twice = relay.replace("protocol: on_off\n", "protocol: on_off\nprotocol: on_off\n", 1)
+    assert top_twice != relay
+    folder = _folder(
+        tmp_path,
+        {
+            "otgw.yaml": twice,
+            "relay.yaml": top_twice,
+            "ems_esp.yaml": (loader.FOLDER / "ems_esp.yaml").read_text(encoding="utf-8"),
+        },
+    )
+    loaded = loader.load_templates(folder)
+    assert [t.id for t in loaded.templates] == ["ems_esp"]
+    broken = {item.name: item.problem for item in loaded.broken}
+    assert sorted(broken) == ["otgw.yaml", "relay.yaml"]
+    assert f"{loader.KEY_TWICE}: min_c" in broken["otgw.yaml"]
+    assert f"{loader.KEY_TWICE}: protocol" in broken["relay.yaml"]
+    abilities = loaded.abilities()
+    assert {"opentherm_gw", "otgw_mqtt", "relay"}.isdisjoint(abilities)  # they monitor only
+
+
+def test_the_shipped_files_give_no_key_twice() -> None:
+    """The negative: no shipped file is refused for it — the same key in two mappings is not
+    twice."""
+    for path in sorted(loader.FOLDER.glob(f"*{loader.SUFFIX}")):
+        assert loader.keys_given_twice(path.read_text(encoding="utf-8")) == [], path.name
+    assert loader.keys_given_twice("") == []
+    assert loader.keys_given_twice("a: &x {b: 1}\nc: *x\nd: [*x, *x]\n") == []  # aliases
+    assert loader.keys_given_twice("a: {b: 1, b: 2}\nb: 3\n") == ["b (line 1)"]
+    with pytest.raises(loader.TemplateError):
+        loader.keys_given_twice("id: [unclosed\n")  # not YAML: refused, never a crash
 
 
 def test_the_check_applies_the_rules() -> None:
@@ -1218,6 +1433,69 @@ def test_no_folder_is_told(tmp_path: Path) -> None:
     loaded = loader.load_templates(tmp_path / "missing")
     assert loaded.templates == ()
     assert loaded.broken == (loader.BrokenFile("missing", loader.NOT_READ),)
+
+
+def test_the_shipped_folder_misses_no_route() -> None:
+    """I19.10: the routes the plugin ships are those its English texts name — every route the
+    shipped files give, and no other; the shipped folder misses none."""
+    assert loader.shipped_routes() == set(CONNECTIONS)
+    assert LOADED.missing is None
+
+
+def test_an_empty_folder_tells_every_route_missing(tmp_path: Path) -> None:
+    """I19.10: a folder emptied — an update stopped halfway, say — gives no connection a file:
+    each monitors only, and the folder is told with every route the plugin ships."""
+    folder = _folder(tmp_path, {})
+    loaded = loader.load_templates(folder)
+    assert loaded.templates == ()
+    assert loaded.broken == ()
+    assert loaded.abilities() == {}  # every connection monitors only
+    assert loaded.missing == loader.MissingFiles(str(folder), tuple(sorted(CONNECTIONS)))
+
+
+def test_a_half_emptied_folder_tells_the_routes_without_a_file(tmp_path: Path) -> None:
+    """I19.10: the files that are there load; the routes of those that are not monitor only and
+    are told — the gateway's two routes by its one file."""
+    folder = _folder(
+        tmp_path,
+        {
+            name: (loader.FOLDER / name).read_text(encoding="utf-8")
+            for name in ("relay.yaml", "otgw.yaml")
+        },
+    )
+    loaded = loader.load_templates(folder)
+    assert sorted(t.id for t in loaded.templates) == ["otgw", "relay"]
+    assert sorted(loaded.abilities()) == ["opentherm_gw", "otgw_mqtt", "relay"]
+    assert loaded.missing is not None
+    assert loaded.missing.folder == str(folder)
+    assert loaded.missing.routes == tuple(
+        sorted(set(CONNECTIONS) - {"opentherm_gw", "otgw_mqtt", "relay"})
+    )
+
+
+def test_a_file_that_is_there_but_fails_is_not_missing(tmp_path: Path) -> None:
+    """A file that fails its check is told by its own issue: its routes are not told missing too,
+    as long as it names them."""
+    files = {path.name: path.read_text(encoding="utf-8") for path in loader.FOLDER.glob("*.yaml")}
+    files["otgw.yaml"] = files["otgw.yaml"].replace("min_c: 8", "max_c: 90")
+    loaded = loader.load_templates(_folder(tmp_path, files))
+    assert [item.name for item in loaded.broken] == ["otgw.yaml"]
+    assert "opentherm_gw" not in loaded.abilities()
+    assert loaded.missing is None
+
+
+@pytest.mark.parametrize("content", [None, "{", "[]"])
+def test_without_the_texts_no_route_can_be_told_missing(
+    tmp_path: Path, content: str | None
+) -> None:
+    """The routes the plugin ships come from its English texts: where they cannot be read, none
+    is told missing — every connection without a checked file still monitors only."""
+    texts = tmp_path / "en.json"
+    if content is not None:
+        texts.write_text(content, encoding="utf-8")
+    loaded = loader.load_templates(_folder(tmp_path, {}), texts=texts)
+    assert loaded.missing is None
+    assert loaded.abilities() == {}
 
 
 def test_two_files_that_give_one_route_are_both_left_out(tmp_path: Path) -> None:

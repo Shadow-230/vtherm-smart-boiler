@@ -861,14 +861,19 @@ async def test_the_write_goes_through_the_entitys_own_action(hass: HomeAssistant
 
 
 def test_a_stored_record_that_cannot_be_read_is_nothing_stored() -> None:
-    assert read_stored(None) == Stored([], None, None)
-    assert read_stored({"runs": [1.0, "x", None, 2.0], "pending": None}) == Stored(
+    now = START.timestamp()
+    assert read_stored(None, now) == Stored([], None, None)
+    assert read_stored({"runs": [1.0, "x", None, 2.0], "pending": None}, now) == Stored(
         [1.0, 2.0], None, None
     )
-    assert read_stored({"runs": "x", "pending": {"entity_id": CONTROL}}) == Stored([], None, None)
-    assert read_stored({"ended_at": "x"}).ended_at is None
-    assert read_stored({"ended_at": 5.0}).ended_at == 5.0
-    found = read_stored({"pending": {**RAISED_RECORD, "unit": 3}}).pending
+    assert read_stored({"runs": [float("nan"), float("inf"), "1e400", True]}, now).runs == []
+    assert read_stored({"runs": "x", "pending": {"entity_id": CONTROL}}, now) == Stored(
+        [], None, None
+    )
+    assert read_stored({"ended_at": "x"}, now).ended_at is None
+    assert read_stored({"ended_at": float("nan")}, now).ended_at is None
+    assert read_stored({"ended_at": 5.0}, now).ended_at == 5.0
+    found = read_stored({"pending": {**RAISED_RECORD, "unit": 3}}, now).pending
     assert found is not None
     assert found.unit is None
     # 0.2.3-beta.2's record has no count of tries; one that cannot be read counts none.
@@ -883,6 +888,56 @@ def test_a_stored_record_that_cannot_be_read_is_nothing_stored() -> None:
     fahrenheit = Control(CONTROL, "°F", 141.8, 104.0, 149.0, 1.0)
     assert pending.value_for(fahrenheit) == 131.0
     assert pending.value_for(None) == 55.0
+
+
+def test_stored_times_more_than_a_day_ahead_are_dropped_with_one_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """I19.9: a run's start or the last run's end stored more than a day after now — a clock
+    that ran ahead and came back — is dropped, with one warning naming them; up to a day ahead
+    is a clock set back, kept and counted. The setpoint to put back is kept as stored, its start
+    included: it must go back whatever the clock says."""
+    now, hour, day = START.timestamp(), 3600.0, 86400.0
+    far = now + 30 * day
+    pending = {**RAISED_RECORD, "started_at": far}
+    data = {
+        "runs": [now - hour, now + 2 * hour, now + day, now + day + 1, now + 400 * day],
+        "pending": pending,
+        "ended_at": far,
+    }
+    with caplog.at_level("WARNING"):
+        found = read_stored(data, now)
+    assert found.runs == [now - hour, now + 2 * hour, now + day]
+    assert found.ended_at is None
+    assert found.pending == Pending.from_stored(pending)
+    warnings = [r for r in caplog.records if "a clock that ran ahead" in r.getMessage()]
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    for at in (now + day + 1, now + 400 * day, far):
+        assert str(at) in message
+    assert str(now + day) not in message
+    # Within a day ahead: kept, and nothing is said.
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        kept = read_stored({"runs": [now + 2 * hour], "ended_at": now + 2 * hour}, now)
+    assert (kept.runs, kept.ended_at) == ([now + 2 * hour], now + 2 * hour)
+    assert not caplog.records
+
+
+async def test_a_far_future_end_from_a_clock_that_jumped_refuses_no_run(
+    hass: HomeAssistant, freezer: Any, tank: Tank, hass_storage: dict[str, Any]
+) -> None:
+    """I19.9: a clock that jumped a month ahead, ran a run, and came back left five runs and an
+    end a month away: they are dropped at load, so "heat now" is not refused until then."""
+    now = START.timestamp()
+    far = now + 30 * 86400.0
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, runs=[far] * 5, ended_at=far)
+    await set_up(hass, entry)
+    view = entry.runtime_data.heat_now.view(now)
+    assert (view["refusal"], view["runs_left"], view["possible_at"]) == (None, 5, None)
+    await ask(hass, entry)
+    assert tank.written == [61.0]
 
 
 async def test_the_difference_the_last_charges_show_is_used_without_the_boilers_own(

@@ -183,19 +183,26 @@ class ConnectionSensor(SmartBoilerEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        problems = [signal.value for signal in link_problems(self.coordinator.data.health)]
-        control = self.coordinator.config.control
-        relay = control.relay.entity if control.write_path == "relay" else None
-        if relay is not None:
-            state = self.coordinator.hass.states.get(relay)
-            if state is None or state.state in ("unavailable", "unknown"):
-                problems.append("relay")
+        problems = connection_problems(self.coordinator)
         return {
             "problems": problems,
             "problems_text": coded_text(
                 self.coordinator, "binary_sensor", "connection", "problems", problems
             ),
         }
+
+
+def connection_problems(coordinator: SmartBoilerCoordinator) -> list[str]:
+    """What breaks the boiler link now: each link signal not known and fresh, and, on the relay
+    path, the relay out of reach (``relay``)."""
+    problems = [signal.value for signal in link_problems(coordinator.data.health)]
+    control = coordinator.config.control
+    relay = control.relay.entity if control.write_path == "relay" else None
+    if relay is not None:
+        state = coordinator.hass.states.get(relay)
+        if state is None or state.state in ("unavailable", "unknown"):
+            problems.append("relay")
+    return problems
 
 
 # I14.13: the alarms whose limit is a temperature (°C) or a difference (K), shown in Home
@@ -303,10 +310,11 @@ class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
 
 
 class RoomsKeepCallingSensor(SmartBoilerEntity, BinarySensorEntity):
-    """I14.15: on while the boiler has not stopped for 6 h and the same rooms stayed short all
-    that time — below their setpoints, or at full demand (``core.stops``). Information only: the
-    rooms do not get warm, so the boiler never stops; rooms taking turns name nothing. Unknown
-    with the flame unknown."""
+    """I14.15: on while the same rooms stayed short for 6 h — below their setpoints, or at full
+    demand — and the boiler never rested meanwhile (I20.1: nothing asking for heat for longer
+    than one room-control period, ``core.stops``). Information only: the rooms do not get warm,
+    so the boiler never rests; rooms taking turns name nothing. Unknown with the flame unknown,
+    or the call not known enough to judge."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 

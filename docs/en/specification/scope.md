@@ -23,7 +23,9 @@ and the signals for them.
 Its edge over the boiler alone: it knows from VT what the rooms actually need.
 
 **What it is not:** a room controller (rooms belong to VT and its zone algorithms), valve control,
-a heat pump controller (excluded), or anything that sends data outside.
+a heat pump controller (excluded), or anything that sends data outside. An AI assistant the user
+sets up in Home Assistant can read the plugin's data through its read-only tools (§7, "Across all
+stages"), and sends what it reads to the AI provider the user chose.
 
 ## 2. Why a plugin
 
@@ -157,14 +159,16 @@ a heat pump controller (excluded), or anything that sends data outside.
     the clock because the rooms never get warm, and short cycling — some 30 starts an hour; a few
     starts an hour are fine (the owner's decision, 2026-11-29). A boiler that runs long while rooms
     take turns is fine; the same rooms calling for hours without a break is not, and the plugin
-    says so ("Rooms keep calling": the boiler without a stop for 6 h, the same rooms below their
-    setpoints by 0.5 K or more — more than a room controller's normal swing — or at VT's full
+    says so ("Rooms keep calling": a room calling for 6 h without the boiler resting, the same
+    rooms below their setpoints by 0.5 K or more — more than a room controller's normal swing — or at VT's full
     demand, all that time; the fixed-values table gives the sources). "Calling" here is
     never "a valve open": a room a PI controller holds at its setpoint opens part of the time.
     Whether the boiler stops once the rooms are warm is VT's central boiler's decision (principle
     12): VT counts a valve held part open as an active device, so with a threshold of one device
-    the boiler hardly stops — the plugin shows how long since the boiler last stopped (a pause of
-    30 min or more), and how much of the last day some room was active and VT called. VT's own
+    the boiler hardly stops — the plugin shows how long since the boiler last stopped (a rest:
+    nothing asking for heat for longer than one room-control period, I20.1; a flame-off while the
+    call stands is the boiler cycling, never a stop), and how much of the last day some room was
+    active and VT called. VT's own
     thresholds and count are not in `vtherm_api`, and the plugin never reads them: the Boiler page
     shows VT's two threshold entities, picked in the settings, and lets an administrator change
     them through Home Assistant's own `number.set_value` (I14.12, the owner's note 30).
@@ -178,7 +182,7 @@ a heat pump controller (excluded), or anything that sends data outside.
 | Control | off by default; once enabled, control runs automatically in the chosen mode; curve changes: suggestions (default) or automatic within a preset band (Low / Medium / High) | Custom band, per-parameter overrides, manual edits of learned values, reset to profile |
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
-| The Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and four cards — status, schematic, curve, the last 24 h; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
+| The Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
 | Learning | the comfort correction, so far the only learning under control, is off by default and shown at both levels (K4, the user's decision of 2026-11-17, reversing that of 2026-10-10 — an entry keeps what it stored; `docs/en/development/plans/plan-0.2-g11.md`); its limit the user's, at the advanced level; later learning on within safe bounds | pause and resume, the comfort correction, the tuning band (principle 13), learning windows |
 
 Switching advanced → simple offers "restore advanced settings to defaults" (unchecked by
@@ -527,11 +531,17 @@ takes the emitter types of its zones (S-33); the burner is shared.
 - Nothing of SmartPI or Auto-TPI is read, and the plugin pauses no zone's learning (I12.9, the
   user's decision of 2026-11-25: pausing a zone algorithm is the user's). With control set up, one
   binary sensor, **Gives no heat**, is on while the boiler gives the rooms no heat — VT's central
-  boiler not calling, its activation delay, hot water with priority, a boiler fault, or the
-  plugin unable to vouch for heat (handed back, blocked, another controller, VT's decision
-  unknown) — with its reason, and unavailable while control is off. The user picks it in
-  SmartPI 1.0's "heating unavailable" input, or uses it in an automation (the user guide gives
-  SmartPI 0.6.x's). SmartPI's "better signal" was struck by the user on 2026-10-12 (§9).
+  boiler not calling, hot water with priority, a boiler fault, or the plugin unable to vouch for
+  heat (handed back, blocked, another controller, VT's decision unknown) — with its reason, and
+  unavailable while control is off. VT's activation delay is no such time: it is part of every
+  start, and SmartPI 1.0 starts no calibration pulse at hours that held a cut on the two days
+  before (I21.3, the owner's decision of 2026-12-08). The user picks it in SmartPI 1.0's "heating
+  unavailable" input, or uses it in an automation (the user guide gives SmartPI 0.6.x's, to be
+  removed on 1.0, and a template of the user's own for monitoring only). SmartPI's "better
+  signal" was struck by the user on 2026-10-12 (§9). The user guide recommends SmartPI 1.0's
+  "Hot-water heating" with the circuit's flow as its water sensor (I21, the owner's decision of
+  2026-12-08): SmartPI then converts its command by the radiator's output at the measured water,
+  so the plugin's moves of the water do not read to it as changes in the room.
 - Per zone, the plugin judges **heat available** (named "hot water available" before 0.2.2,
   P-61), shown in the diagnostics — the boiler's heat is reaching the zone: yes while the flame burns and the flow
   is clearly above the return (above the room, by a wider margin, only where no return is
@@ -659,7 +669,19 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   are drawn on the curve before saving. The settings keep the installation's facts and the
   limits that protect it. VT's two thresholds, picked in the settings, are shown on a tile and
   changed there through Home Assistant's own `number.set_value`; the plugin never reads them.
-  Control is switched in the settings, where the page leads an administrator (I11).
+  Control is switched in the settings, where the page leads an administrator (I11). Where VT's
+  own VTherm Dashboard is installed, the plugin shows there too, with nothing to set up
+  (`docs/en/development/plans/plan-vtherm-dashboard.md`): the alarms and warnings, the boiler
+  now beside the installation's drawing, and the last 24 h on its Overview, the page's views and the settings in
+  a tab of its own, and a widget on each VT thermostat. The widgets only show; the pages and
+  the settings save as the page and the settings window do, through the same checks.
+- **AI assistants (MCP)** (`docs/en/development/plans/plan-mcp.md`): seven tools in Home
+  Assistant's **Assist** set — the boiler's status, the alarms, the journal, the burner and the
+  diagnosis, the heating curve, the rooms as the boiler sees them, hot water — for Home
+  Assistant's MCP server or a conversation agent with a language model. They only read: none
+  changes the boiler, control, a setting or hot water. They are offered while one of the plugin's
+  entities is exposed to voice assistants; the rooms' tool tells only rooms whose VT thermostat
+  is exposed. What a tool answers goes to the AI provider the user chose.
 - **Hot water** is the boiler's own (I14.20, the owner's decision of 2026-11-30): the boiler
   heats it by its own setpoint and switch-on difference. The plugin writes to hot water only in
   its built-in "heat now" (below), through the user's own setpoint entity, and puts the value
@@ -808,7 +830,10 @@ How control decides (principle 12):
   applies it to the thermostats that follow it, and its central boiler decides on what they ask.
   "Stopped" is not a hand-back (the user's decision, 2026-09-25): control goes on, and with
   nothing calling VT keeps the helper off, so heating stays off — nothing heats against frost
-  then, as frost protection is VT's (I12.10). The plugin does not read VT's central mode.
+  then, as frost protection is VT's (I12.10). The plugin does not read VT's central mode itself;
+  it reads each room's reason for being off through `vtherm_api`, and where VT holds every room
+  off by its central mode ("Stopped"), it follows VT's "off" at once, without the 2-minute hold
+  meant for VT's cycles' boundaries (the owner's decision of 2026-12-07).
 - Summer and winter come from VT: the plugin has no summer switch of its own. With VT's zones
   off nothing calls, and the boiler does not heat. The monitor keeps the building's heating
   threshold, for its degree-days.
@@ -1028,11 +1053,16 @@ the thermostat-like mode's values (0.3) and a relay:
   repeating an unchanged value (a report with nothing changed since, by its own change time) at
   least four times in the run — five times its median heartbeat gap and at least twice its
   second-largest (I13.2), 10 to 30 min for the boiler's
-  signals, 3 to 12 h for the weather; a change-only source never earns one, so a source that
+  signals that control, the boiler's protection, heat now or an alarm reads by their age, 10 min
+  to 12 h for the others — only shown, such as the boiler's failed-ignition and flame-loss counts,
+  so a count an automation reads hourly is not stale between its reads (the owner's decision of
+  2026-12-06) —, 3 to 12 h for the weather; a change-only source never earns one, so a source that
   freezes without going unavailable is not caught, and the option's description says so. On the
   OTGW firmware over MQTT and EMS-ESP the plugin listens to the device's own MQTT repeats
   (reading only) and takes them as the signals' reports, as Home Assistant writes an MQTT entity
-  only on a change. Gateway connectivity is part of freshness (its entities go
+  only on a change — a message only where it holds the signal's value: never an empty one, and on
+  EMS-ESP's JSON boiler data only one with the signal's own field (I19.4), so a value that froze in
+  messages without it goes stale. Gateway connectivity is part of freshness (its entities go
   unavailable); a silent drop of the OTGW firmware's MQTT is seen through its availability topic
   within about 90 s, while a broken link between its ESP and its PIC is not seen through Home
   Assistant at all — the option's text says so (Q3.6). A 0 from a value outside the gateway's
@@ -1385,7 +1415,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 | Relay "separate contact" tick | not ticked — control does not start without it | a setting stored in the boiler's memory would be worn by every switching (answer G) |
 | Return by itself after another controller | off | the other controller may still be there; the user checks first |
 | Return by itself after an external-control switch's hand-back | off — its own option | the switch reads "off" also when a person turned external control off on purpose (decision 10 of `docs/en/development/plans/plan-0.2.3.md`) |
-| Freshness age limit | automatic: none until the source repeats an unchanged value four times, then 5 × its rhythm and at least 2 × its second-largest gap (I13.2), 10–30 min (weather 3–12 h) (provisional, K4) | many sources report only on change; an assumed limit on such a source would stop control in steady weather |
+| Freshness age limit | automatic: none until the source repeats an unchanged value four times, then 5 × its rhythm and at least 2 × its second-largest gap (I13.2), 10–30 min (a signal only shown, such as the boiler's ignition counts, 10 min–12 h; weather 3–12 h) (provisional, K4) | many sources report only on change; an assumed limit on such a source would stop control in steady weather |
 
 Fixed values (S-37) — not options. Each row is either decided (its decision or date named) or
 provisional, K4; a row that names no decision — "existing", "reason to confirm" or a reason alone
@@ -1414,7 +1444,8 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | Frequent starts: the alarm above 12 starts in an hour — with the boiler's anti-cycling time given, above 60 ÷ (that time + 2 min), never above 12; a warning above 6 an hour over 3 h | `core/alarms.py` | 12: the ceiling of the 3-minute anti-cycling time most makers set (Bosch, Buderus, Worcester Bosch, Baxi, Navien), with 2-minute burns; 5 min on Weishaupt, 7 on Wolf, 20 on Vaillant (makers' manuals); never above 12, as a shorter time makes no more starts fine (principle 14); 6 an hour over 3 h: a convention — gas boilers' TPI design value (BRE 2017; EST 2010) and the US trade rule. The owner's decision of 2026-11-30. The limits have no field (I14.14); the anti-cycling time is an optional fact about the boiler |
 | Unstable ignition: 3 or more heating burns under a minute in one call for heat — within 15 min of the first where the call is not known — hot-water burns not counted; with the boiler's own counts of unsuccessful starts (OpenTherm ID 113) or of a flame signal too low (ID 114) mapped, instead: the alarm at a rise of 3 or more on either in a day — one lockout's tries, or the boiler's own tries where given — and a warning for a rise on 2 or more of the last 7 days | `core/alarms.py` | boilers lock out after 3 to 5 failed tries (Ideal, Worcester, Baxi, Remeha manuals; 3, then an hour's lockout, under ANSI Z21.13); a boiler logged 4 lockouts in 7 weeks before a delayed ignition blew its flue apart (Technical Safety BC 2021); a combi fires for seconds at a short tap (GASTEC 2009). Weak evidence for the burns' rule: no study names sub-minute burns as an ignition symptom; the 15 min are the plugin's choice. The owner's decision of 2026-11-30. No field since I14.14; the tries are an optional fact about the boiler |
 | The fouling warning: flue gas minus return in steady heating burns, the last day against days 4 to 8 before, compared within the band of 10 modulation points best covered in both — a rise of more than 5 K; with the modulation not known, every sample, more than 10 K | `core/alarms.py` | trend the flue gas at a constant firing rate (DOE Steam Tip Sheet #7); power alone moves flue minus return by 10–23 K (Vaillant ecoTEC plus technical data). The owner's decision of 2026-11-30; 5 K provisional, K4; the band's width the plugin's choice — within 10 points power moves the difference by at most about 2.3 K |
-| Rooms keep calling: a room short from 0.5 K below its setpoint, or at VT's full demand (95 % open), all through 6 h without a stop | `core/stops.py` | 0.5 K: room controllers swing more — a thermostat's dead band 0.5–1 °C (EST 2010), a radiator valve's hysteresis up to 1 K (EN 215), 0.9–1.8 K counted by EN 15316-2 (Seifert et al. 2015); the owner's decision of 2026-11-30. 6 h: the plugin's choice, provisional, K4 — no source gives a duration (searched: EN 12831's reheat tables, paid; Siemens and Honeywell optimum start, no limit; Heatmiser's FAQ, 3 h for most homes; EST 2010; BBRI 2022) |
+| A stop: the boiler resting — the flame off while nothing asks for heat (VT's call off, or the CH setpoint no warmer than the warmest heating room's target) for longer than one room-control period: the longest of VT's longest cycle, 10 min and the boiler's anti-cycling time where given. A flame-off while the call stands is never a stop; with the call unknown, none is judged. A long flame-off under a standing call is not named apart: with water far too cold the boiler waits for its water to cool before it relights, so its length alone cannot tell | `core/stops.py` | the boiler cycles — switches on and off — when the load is below its minimum output (DESNZ, HEM-VAL-05, 2023, p.4), and its own functions end a burn "before the heating demand has been satisfied" (Bennett, Elwell, Oreszczyn, 2019, p.15), so a flame-off under a call is not a rest. Room control (TPI) varies on and off times "within a constant cycle period" (BRE, 2017, p.15), 6 cycles an hour for gas, a 10-min period (BRE, 2017, p.34; Honeywell DT90 datasheet, p.6): while any room asks for some heat, a gap in the call is shorter than one period. Boilers lock the burner after each heating switch-off (Bennett et al., 2019, p.4), Vaillant's for 20 min by default, 2–60 (ecoTEC plus manual, §10.1). No source defines a stop or its time: derived from the TPI period, the owner's choice of 2026-12-06, K4. No source tells a long pause under a call from heat not drawn: the owner's decision of 2026-12-06 |
+| Rooms keep calling: a room short from 0.5 K below its setpoint, or at VT's full demand (95 % open), all through 6 h without the boiler resting (a stop, the row above) | `core/stops.py` | 0.5 K: room controllers swing more — a thermostat's dead band 0.5–1 °C (EST 2010), a radiator valve's hysteresis up to 1 K (EN 215), 0.9–1.8 K counted by EN 15316-2 (Seifert et al. 2015); the owner's decision of 2026-11-30. 6 h: the plugin's choice, provisional, K4 — no source gives a duration (searched: EN 12831's reheat tables, paid; Siemens and Honeywell optimum start, no limit; Heatmiser's FAQ, 3 h for most homes; EST 2010; BBRI 2022) |
 | The short burn: under 10 minutes | `core/metrics.py` | the US test standard's boiler on-time, 9.7 min at the season's mean load (ASHRAE 103, NISTIR 6913 p. 7); TPI needs at least 10 min (GASTEC for EST 2010 p. 63). Shown beside the fuel lost to starts, no longer a problem of its own (2026-11-30). No field since I14.14 |
 | The condensing return: 55 °C for natural gas or an unsaid fuel, 51 °C for LPG, 47 °C for fuel oil | `core/metrics.py` | the fuel's water dew point: 55.6 / 51.4 / 47.0 °C with no excess air (Bosch); 130 / 125 / 115 °F, 54.4 / 51.7 / 46.1 °C (Arena 2013); about 55 °C for gas (BEIS 2022 p. 15). A fuel not said takes gas's line, the cautious one: it reads an LPG boiler's share high, never low — LPG is its own heat source since 2026-11-30, and an entry that said "gas" keeps 55 °C; an electric boiler burns nothing and is stored as not condensing, so none is judged; underfloor loops change nothing — the dew point is the flue gas's, and the return judged the boiler's, every circuit mixed. No field since I14.14 |
 | The boiler diagnosis: 7 days of data first, then the latest 28 days with data, with or without control (I15.3); provisional until 21 days with heating in them | `config.py`, `core/diagnosis.py` | 7: a week of weather; 21: the government's blind trial of heat-loss meters (7 days scattered ±33 %, 21 days 15–28 %, TEST 2022 p. 92) and the three weeks of IEA EBC Annex 71 (2026-11-30); 28: the plugin's choice, four weeks — no publication sets a window (searched: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide, Landry et al. 2016, Annex 71), provisional, K4. The checks that depend on the weather are weighed by outdoor band to a reference season (the next row). No field since I14.14 |
@@ -1433,10 +1464,12 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | Rewrite window 24 h | `core/guards.py` | decided 2026-09-25 |
 | Hand-back retry 60 s | `control.py` | existing |
 | Lost link: 5 min stale within 10 min; back after 60 s fresh, after 10 min following a second loss within an hour (I13.2) | `core/controller.py` | 5 min decided 2026-09-25; window and recovery provisional, K4 |
-| VT's "off" followed once it has lasted 2 minutes; "on" at once (I12.23, I17.1) | `core/controller.py` | provisional, K4: the hold, the user's decision of 2026-11-28, from the literature; 2 minutes, the owner's decision of 2026-12-03, after J4 on `qas` 9924a54 — at VT's 15-minute cycle 75 of VT's offs lasted 30 s or more and 67 of them stopped the burner after a 30-s hold, 59 of those within 2 minutes; the rooms' thermal valve actuators take 2–4 minutes to close anyway |
+| VT's "off" followed once it has lasted 2 minutes; "on" at once (I12.23, I17.1); at once where VT holds every room off by its central mode, "Stopped" | `core/controller.py` | provisional, K4: the hold, the user's decision of 2026-11-28, from the literature; 2 minutes, the owner's decision of 2026-12-03, after J4 on `qas` 9924a54 — at VT's 15-minute cycle 75 of VT's offs lasted 30 s or more and 67 of them stopped the burner after a 30-s hold, 59 of those within 2 minutes; the rooms' thermal valve actuators take 2–4 minutes to close anyway; "Stopped" at once, the owner's decision of 2026-12-07, after J4 on `qas` e31cbda asked: it is no cycle's boundary |
 | Outdoor hold 1 h; then the mean of the last 24 h recorded, from 6 h of them; outdoor time constant 3 h, 12 h where the curve's circuit has a room with underfloor heating (I13.8) | `core/curve.py` | the hold: the owner's decision of 2026-11-30 — no maker holds a reading for hours (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 switch at once; Theben EU 1 KNX declares a bus value lost after 5–60 min); the mean: the owner's answer of I14.11, as Stiebel Eltron's EAC 5 stores a daily value; the time constants: provisional, K4 (3 h: reason to confirm, Open after 0.2.2, #27; 12 h: rooms with underfloor heating answer over 20–70 h, Kull et al. 2017, and a weather compensator's manual filters over 10–20 h for most buildings, Siemens LMS14 — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
 | The ramp works both ways: the water's fall at its rate as its rise; skipped only for installation caps (S-23) | `core/controller.py` | the plugin's choice (the owner's decision of 2026-11-30): makers limit only the rise — Siemens RVL482 against cracking noise, Danfoss ECL against load peaks, Weil-McLain NURO against the firing rate overreacting — and none gives a reason the fall must be immediate; the simulator measured 1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only (comfort correction on, daily swing at −5 °C; with the 30-s hold on VT's "off" before I17.1) |
-| Stuck sensor: one value held 12 h while the weather moves 3 K or more; deviation 6 K over at least 2 h of overlap | `core/signal_check.py` | provisional, K4 (reason to confirm) |
+| Stuck sensor: one value held 12 h while the weather moves 3 K or more — a weather value held under 1 min from the sensor's change left out (F32, the owner's decision of 2026-12-07: both changing at one moment is not the weather moving); deviation 6 K over at least 2 h of overlap | `core/signal_check.py` | provisional, K4 (reason to confirm) |
+| Flow and return swapped, a warning (I19.11): the return more than 5 K above the flow for over 1 h of the last day's heating burns, without the flow more than 5 K above it in between; a burn's first 10 min, hot water and 2 min after it not judged | `core/plausibility.py` | 5 K: beyond two boiler sensors of ±2 °C (Bennett, Elwell, Oreszczyn 2019; Buderus: ±3 % at 25 °C); 2 min: the plugin's quiet time after a draw; 10 min: its 3 min to a steady heating burn, widened for a boiler with much water; 1 h: six times that. The plugin's own choice, on the cautious side |
+| An indoor sensor picked as outdoor, a warning (I19.11): over a day known for 90 % of it, the outdoor sensor within 3 K of the rooms' mean and at or above 15.5 °C for 95 % of the time, while the house called for heat 6 h — or, with the weather entity known as long, its mean more than 6 K away | `core/plausibility.py` | 3 K: heated rooms' design temperatures 2 K either side of their span's middle (IES VE Table 12) plus the thermometers; 15.5 °C: the UK degree-day base, above which no heating is needed (Carbon Trust CTG004); 95 %: an airing of 5–10 min two or three times a day (Umweltbundesamt); 90 %: the plugin's share for a usable period; 6 K: its deviation from the weather (above); 6 h: a quarter of the day, the plugin's choice |
 | Comfort correction +3 K (the default of its limit, an option from 0.5 to 10 K since G11), 30 min per K at the fastest, 3 h at the edge, 1 K over stops the rise; satisfied below 70 %, short by 0.3 K | `core/controller.py` | decided 2026-09-25 |
 | The comfort correction's pace and trim (I13.3): a room counts as short after 2 of its VT cycles and 60 min without a break; the rise 1 K per 4 cycles of the slowest room it reads, never faster than 30 min per K; a cycle not known counts as 15 min; no rise while a room warms back after a raised setpoint (the window rule's 0.2 K in 30 min, back less than 0.3 K under it); the trim below the curve at most 3 K, 1 K per 2 h of heat at the fastest and never faster than half the rise, 3 K a day, while every room is under 70 % open; back at 1 K per 15 min | `core/comfort_rules.py`, `core/controller.py` | provisional, K4: the slow loop at least 4 times slower than the rooms' own (Skogestad 2023; Hägglund 2021); the trim from valve-driven reset (Boegli et al. 2022; ASHRAE Guideline 36) |
 | Long burn without warming: a run of 3 h, the flame's gaps up to 30 min kept; a room rising under 0.2 K is not warming; the water has reached its setpoint when the flow, at some moment of the last 30 min, is under it by at most 1 K or above it, the burner stopping or not (J4's F15: a boiler at its minimum above a setpoint too low; the user's note of 2026-11-22: the boiler's own hysteresis and delays); 90 % is high modulation, with the flame on throughout for the power limit; every room 0.3 K over for 1 h is too hot; 30-min averages | `core/long_run.py` | the gaps decided at K4 (the user, 2026-11-17, J4's F10: a boiler cycling at its minimum with the rooms short is the same case); the rest provisional (G11 E) |
@@ -1447,6 +1480,8 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | A window open longer than 10 min in any room judged pauses "water too cool"; a short airing does not | `core/long_run.py` | Umweltbundesamt's airing advice: about 5 min in cold weather, 5–10 min for a bedroom, a kitchen or a bathroom ([literature](literature.md), "Airing and windows"). The plugin's reading of it: beyond the longest, it is no ordinary airing |
 | After a window closes, the room is left out, and the pause holds, until it is back near its temperature from before — at most 1 h for a radiator room, 6 h for an underfloor room | `core/long_run.py` | the plugin's own choice from the owner's data (5–13 h for a floor after long airings), not from a publication. "Back" is less than 0.3 K under it |
 | A room that fell short while another room's window is open, or within its hold, is tagged "perhaps a neighbour's window" and does not count towards "water too cool" until that hold ends | `core/long_run.py` | the owner's decision 2 of 2026-12-01: the plugin does not know which rooms affect which. The plugin's own choice |
+| One cause per long burn (I20.3): the cause named holds for the run; another replaces it only once the rule has found it for 30 min without a break — the timer starts again whenever the cause named comes back; the first cause of a run is named at once, and the rule finding nothing, or the run's end, ends it at once (no source gives a delay before an alarm clears) | `core/long_run.py` | ASHRAE Guideline 36, addendum y, §5.21.11: a fault condition must persist 30 min by default before it is reported, "to suppress false alarms"; Siemens, ISA-18.2 white paper (2021), p. 8: an off-delay turns a chattering alarm into one ([literature](literature.md)) |
+| A room's thermometer is quiet once VT's last measurement is older than that thermostat's safety delay in VT, 60 min where none is set (I19.5); the long burn's why names it with its age, and nothing else changes (I20.7) | `core/quiet_thermometer.py` | no publication gives a time after which a steady room's sensor is suspect: the user's own VT setting, VT's own default where there is none (VT 10.6.5 `config_schema.py`) |
 | Frequent starts by trigger: a start is "VT called" when VT's call came at most 5 min before the flame, "after hot water" when hot water ran at most 5 min before it, "lit again" when the call held through the pause — while control ran and heated, VT's "off" shorter than its 2-min hold does not break the call (I17.1); with the boiler's anti-cycling time given, that time + 2 min, never under 5 min; for the rooms' call, VT's activation delay added | `core/starts.py` | 5 min: the plugin's choice — a boiler waits out its anti-cycling time after a burn (3 min with most makers, the alarm's own figure) and then needs the control's write, the fan's purge and the ignition (2 min). VT waits its activation delay before it switches its helper (VT 10.6.5 `feature_central_boiler_manager.py` 255–256). Provisional, K4 |
 | Frequent starts' cause: a call shorter than 10 min is short (the monitor's short burn); "few rooms" is 1 or 2; a trigger with more than half of the starts dominates | `core/starts.py` | 10 min: the monitor's short burn, whose source the diagnosis rows above give. "One or few" rooms are the owner's words (decision 5 of 2026-12-01); 2 and "more than half" are the plugin's own choice |
 | The zones that cannot call the boiler alone: each zone's answer ("yes", "from X %", "above X %", "never") from VT's two thresholds, its configured power and its devices; full demand is 95 % open; the wait is its time at full demand while VT's helper is off, over 24 h and 7 days | `core/zone_call.py` | VT 10.6.5's own rule (`feature_central_boiler_manager.py` 234, 514–538; `sensor.py`; `feature_power_manager.py`): it calls when the count of active devices reaches the device threshold or the summed power reaches the power threshold, each compared with `>=`, a threshold of 0 off. 95 % is the plugin's one meaning of full demand (`core/readings.py`). Information only |
@@ -1513,7 +1548,7 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | The wish's restore waited for 60 s (given back by the setup since I11) | control (V3) | provisional, K4 (reason to confirm) |
 | A write's timeout 10 s; a control step counts 60 s at most | control | provisional, K4 (reason to confirm) |
 | The "add water" threshold accepted within 0.1–2.0 bar | options (Y1) | provisional, K4 (reason to confirm) |
-| The oldest VT 10.6.5, compared as 10.6.4 — what its manifest says (10.6.5 is tested) | `vtherm_link.py` | decided 2026-11-25 (I12.6); raised when a VT change is needed |
+| The oldest VT 10.6.5, compared as 10.6.4 — what its manifest says (the newest, 12.0.0, is tested) | `vtherm_link.py` | decided 2026-11-25 (I12.6); raised when a VT change is needed |
 | A started thermostat that VT has not handed over within 15 min: the "reload VT" repair issue | `feature_manager.py` | provisional, K4 (reason to confirm) |
 | A day counts when 90 % of it is known; its degree-days need 80 % | monitor (Y2) | provisional, K4 (reason to confirm) |
 | The lowest-water-temperature suggestion never above 50 °C | monitor (X6) | provisional, K4 (reason to confirm) |
@@ -1801,8 +1836,9 @@ Starts per hour count the hours with heating.
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.
   13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling in 0.3 is to
       be decided against principle 12.
-  14. CI fetches VT 10.6.5 (10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) and SmartPI 0.4.0
-      from their tags on GitHub's servers.
+  14. CI fetches the newest VT and SmartPI, 12.0.0 and 1.0.2 (the owner's rule of 2026-12-07:
+      always the newest; VT 10.6.5 until then, 10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13;
+      SmartPI 0.4.0 until then), by their release commits on GitHub's servers.
   15. J4 provokes an unclean restart and a lost link in the test container only.
   16. The first published version after the independent check and at K4; the content at K5.
   Also: the missing-data rule, boiler protection by the boiler's own fault, the safe hand-back,
@@ -1868,7 +1904,7 @@ control is off by default — as pre-release 0.2.2b1, then as a release. Which v
 first is decided after the independent check of 0.2.2 and at K4; whether the repository carries
 `CLAUDE.md`, the plans and the reviews, and so whether it starts from a clean history, at K5. HACS installs only from public
 repositories, so the repository is public from the first pre-release. The plugin needs Home
-Assistant 2026.10.4 or later: the newest VT (10.6.5) needs it, and the plugin is tested on it (the
+Assistant 2026.10.4 or later: the newest VT (12.0.0, as 10.6.5 before) needs it, and the plugin is tested on it (the
 user, 2026-11-17). Submission to the HACS default list and
 the VT plugin list later (HACS review takes months). Creating the repository and every
 publication need the author's consent.

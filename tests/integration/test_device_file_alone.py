@@ -186,17 +186,19 @@ async def test_the_form_offers_a_new_device_by_its_file_and_its_name(
     hass.config_entries.options.async_abort(result["flow_id"])
     await hass.async_block_till_done()
 
-    # The file gone, the next run reads the files again: the route is no longer offered, and
-    # the entry that stored it is offered monitoring only, its connection asked again.
+    # The file gone, the next run reads the files again: the route is no longer offered, its
+    # connection asked again; the entry that stored it monitors only, its mode kept beside
+    # monitoring only — it waits for the file (T4).
     (folder / f"{ROUTE}.yaml").unlink()
     hass.data.pop(loader.DATA_KEY)
     result = await open_item(hass, entry_id, "connection")
     assert ROUTE not in select_options(result, "connection")
     assert form_default(result, "connection") is None  # not passed off as a known one
     hass.config_entries.options.async_abort(result["flow_id"])
-    assert flow.modes_offered(dict(entry.options)) == ["monitor"]
+    assert flow.modes_offered(dict(entry.options)) == ["full", "monitor"]
     result = await open_item(hass, entry_id, "mode")
-    assert select_options(result, "control_mode") == ["monitor"]
+    assert select_options(result, "control_mode") == ["full", "monitor"]
+    assert form_default(result, "control_mode") == "full"
     hass.config_entries.options.async_abort(result["flow_id"])
     await hass.async_block_till_done()
 

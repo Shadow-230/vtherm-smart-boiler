@@ -4,7 +4,7 @@
 // calling at a moment are the plugin's own count and circuits, the call its "Heat call"
 // (plan-0.2-i12.md, decision 6).
 import { numberOf } from "./format";
-import { dayOfMonth, nextMidnight, wallClock } from "./time";
+import { dayOfMonth, nextMidnight, uses12Hours, wallClock } from "./time";
 import { attributeCelsius, celsiusOf, toShown } from "./units";
 import type { HassEntity, Installation } from "./types";
 
@@ -329,9 +329,13 @@ export function hourTicks(
   return out;
 }
 
+/** A moment's time of day as Home Assistant writes it: "20:00" or "08:00" in 24 hours, "8:00 PM"
+ * in 12 — the hour's two digits only in 24 hours. ``language``: the user's locale
+ * (``time.userLocale``), which carries the profile's time format. */
 export function clock(t: number, language: string, timeZone?: string): string {
   try {
-    return new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", timeZone }).format(t);
+    const hour = uses12Hours(language) ? "numeric" : "2-digit";
+    return new Intl.DateTimeFormat(language, { hour, minute: "2-digit", timeZone }).format(t);
   } catch {
     return wallClock(t, timeZone);
   }
@@ -341,6 +345,16 @@ export function clock(t: number, language: string, timeZone?: string): string {
 export function dayLabel(t: number, language: string, timeZone?: string): string {
   try {
     return new Intl.DateTimeFormat(language, { weekday: "short", day: "numeric", timeZone }).format(t);
+  } catch {
+    return String(dayOfMonth(t, timeZone));
+  }
+}
+
+/** A day by its day and month ("29.11", "11/29"): where a weekday does not fit — the starts by
+ * hour on a narrow screen (U4: never cut). */
+export function shortDayLabel(t: number, language: string, timeZone?: string): string {
+  try {
+    return new Intl.DateTimeFormat(language, { day: "numeric", month: "numeric", timeZone }).format(t);
   } catch {
     return String(dayOfMonth(t, timeZone));
   }
@@ -367,6 +381,34 @@ export function axisTicks(
     if (k % every === 0) out.push({ t, label: dayLabel(t, language, timeZone) });
   }
   return out.filter(inside);
+}
+
+/** Where a time axis's label sits, at `share` % of the axis (0–100): at its tick, moved back by
+ * the same share of its own width — centred in the middle, its start at the left end, its end at
+ * the right end —, so no label leaves the axis, whatever the hour and the width. Every time axis
+ * of the page places its labels so: one simply centred left its card when an hour fell near an
+ * end — the Journal's just after 18:00, the Burner tab's "00:00" just after 23:00 (CI, 2026-12-07). */
+export function tickStyle(share: number): string {
+  const at = Math.min(100, Math.max(0, share)).toFixed(3);
+  return `left: ${at}%; transform: translateX(-${at}%)`;
+}
+
+/** The least width of a stretch's bar on a lane, % of the lane: a burn of a few seconds shows. */
+export const MIN_BAR_PERCENT = 0.25;
+
+/** Where a stretch [a, b] of a lane over [from, to] is drawn: its share of the lane, at least
+ * MIN_BAR_PERCENT wide, and never past either end — the stretch cut to the lane, and a bar at the
+ * lane's end drawn from that end back (`right: 0`), so its least width, in % or the style's own
+ * px, grows inwards. A burn begun just before the end of the time shown, at its least width, came
+ * 3 px past the card (the dashboard's last 24 h at 06:00 and 07:00, `npm run e2e:hours`, 2026-12-07). */
+export function barStyle(a: number, b: number, from: number, to: number): string {
+  const span = to - from;
+  const share = (t: number) => (span > 0 ? Math.min(100, Math.max(0, ((t - from) / span) * 100)) : 0);
+  const start = share(a);
+  const width = Math.min(100, Math.max(MIN_BAR_PERCENT, share(b) - start));
+  return start + width >= 100
+    ? `right: 0%; width: ${width.toFixed(3)}%`
+    : `left: ${start.toFixed(3)}%; width: ${width.toFixed(3)}%`;
 }
 
 /** A moment of a window, as the scrubber and the cards name it: its clock time, with its day

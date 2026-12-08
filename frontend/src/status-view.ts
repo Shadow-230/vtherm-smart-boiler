@@ -10,16 +10,20 @@ import { formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import {
   alarmList,
+  breakBand,
   buildingValue,
   diagnosisBasis,
+  diagnosisBreaks,
   diagnosisReasons,
   diagnosisSizing,
   entityText,
+  lowestWaterWhy,
   reasonCause,
   reasonFigures,
   reasonSentence,
   signalList,
   type AlarmInfo,
+  type BreakRow,
   type DiagnosisBasis,
   type Localize,
   type ReasonFormat,
@@ -28,7 +32,7 @@ import {
   type SignalStatus,
   type Sizing,
 } from "./status";
-import { profileZone } from "./time";
+import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, entityCelsius } from "./units";
 
@@ -97,7 +101,7 @@ export class SmartBoilerStatus extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private get isAdmin(): boolean {
@@ -192,8 +196,69 @@ export class SmartBoilerStatus extends LitElement {
             })}
           </ul>`
         : nothing}
-      ${this.sizingLine(sizing)}
+      ${this.breaksTable(sensor)} ${this.sizingLine(sizing)}
     </section>`;
+  }
+
+  /** I20.2: the burner's breaks of the last days by outdoor band — the flame's hours on, the
+   * rests, the boiler going out under a call, the short gaps in the call and hot water — the
+   * band holding the crossover marked; the breaks not told and across a restart below. */
+  private breaksTable(sensor: HassEntity): TemplateResult | typeof nothing {
+    const table = diagnosisBreaks(sensor);
+    if (!table) return nothing;
+    const format = this.format;
+    const count = (value: number) => this.number(value, 0);
+    const days = table.days == null ? "—" : this.number(table.days, 0);
+    const marked = table.rows.some((row) => row.crossover) && table.crossover != null;
+    // U4 (the owner, 2026-12-07: the table wider than its card): short headers, a band that may
+    // wrap between its temperatures, each kept with its unit; where the card is narrow, each band
+    // a line of values labelled by their columns' headers (the styles), the table's roles kept.
+    const kept = (text: string) => text.replace(/ /g, "\u00a0");
+    const bandOf = (row: BreakRow) => {
+      // One break only, before its upper end: "od -10 °C" over "do -5 °C".
+      if (row.low == null || row.high == null) return breakBand(row, format);
+      const low = kept(format.temperature(row.low));
+      const text = kept(this.t("checks.breaks_range", { low, high: kept(format.temperature(row.high)) }));
+      return text.replace(`${low}\u00a0`, `${low} `);
+    };
+    const headers = ["burning", "rest", "cycling_rooms_short", "cycling_at_setpoint", "short_gap", "hot_water"].map(
+      (key) => this.t(`checks.breaks_${key}`),
+    );
+    const cell = (column: number, value: string) => html`<td role="cell" data-label=${headers[column]}>${value}</td>`;
+    return html`<div class="breaks">
+      <h4>${this.t("checks.breaks_title")}</h4>
+      <p class="muted small">${this.t("checks.breaks_hint", { days })}</p>
+      <div class="scroll">
+        <table class="small value" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">${this.t("checks.breaks_band")}</th>
+              ${headers.map((header) => html`<th scope="col" role="columnheader">${header}</th>`)}
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            ${table.rows.map(
+              (row) => html`<tr role="row" class=${row.crossover ? "crossover" : ""}>
+                <th scope="row" role="rowheader">${bandOf(row)}${row.crossover ? "\u00a0◆" : ""}</th>
+                ${cell(0, this.t("checks.breaks_hours", { value: this.number(row.burnHours, 1) }))}
+                ${cell(1, count(row.rest))} ${cell(2, count(row.cyclingRoomsShort))}
+                ${cell(3, count(row.cyclingAtSetpoint))} ${cell(4, count(row.shortGap))} ${cell(5, count(row.hotWater))}
+              </tr>`,
+            )}
+          </tbody>
+        </table>
+      </div>
+      ${marked
+        ? html`<p class="muted small">
+            ${this.t("checks.breaks_crossover", { crossover: format.temperature(table.crossover as number) })}
+          </p>`
+        : nothing}
+      ${table.unknown || table.restart
+        ? html`<p class="muted small">
+            ${this.t("checks.breaks_other", { unknown: count(table.unknown), restart: count(table.restart) })}
+          </p>`
+        : nothing}
+    </div>`;
   }
 
   /** The days with heating the diagnosis rests on, the days under control among them and the
@@ -408,7 +473,7 @@ export class SmartBoilerStatus extends LitElement {
     }
   }
 
-  // -------------------------------------------------------------------- the lowest water temp
+  // ------------------------------------------ the minimum flow temperature for mild weather
 
   private lowestWaterCard(): TemplateResult | typeof nothing {
     const key = "lowest_water_suggestion";
@@ -431,10 +496,12 @@ export class SmartBoilerStatus extends LitElement {
     if (typeof a.source === "string") add("source", attr("source", a.source));
     const estimate = degrees(a.estimate_from_power, 0);
     const missing = Array.isArray(a.missing) ? a.missing.filter((m): m is string => typeof m === "string") : [];
+    // I20.6: why nothing is proposed now, where nothing is; the evidence's state otherwise.
+    const why = lowestWaterWhy(sensor);
     return html`<section class="card">
       <div class="head"><h3>${this.nameOf("sensor", key)}</h3></div>
       <div class="big">${formatTemperature(value, this.language, 0)}</div>
-      ${typeof a.state === "string" ? html`<p>${attr("state", a.state)}</p>` : nothing}
+      ${why ? html`<p>${this.t(why)}</p>` : typeof a.state === "string" ? html`<p>${attr("state", a.state)}</p>` : nothing}
       ${facts.length ? html`<p class="muted small">${facts.join(" · ")}</p>` : nothing}
       ${estimate
         ? html`<p class="muted small">${label("estimate_from_power")}: ${estimate}</p>`
@@ -483,11 +550,17 @@ export class SmartBoilerStatus extends LitElement {
       --sb-bad: #ef6a5e;
       --sb-on-mark: #111;
     }
+    /* U4 (the owner, 2026-12-07: cards of very different heights side by side left big gaps):
+       the cards flow in columns, each under the one before 16 px apart, as in a masonry — their
+       heights follow their data, so rows could never align them —; at least 440 px wide, three at
+       most, one on a phone, the diagnosis first. */
     .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-      gap: 16px;
-      align-items: start;
+      columns: 440px 3;
+      column-gap: 16px;
+    }
+    .grid > .card {
+      break-inside: avoid;
+      margin: 0 0 16px;
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -536,6 +609,76 @@ export class SmartBoilerStatus extends LitElement {
       font-weight: 600;
       line-height: 1.2;
       font-variant-numeric: tabular-nums;
+    }
+    .breaks {
+      container: sb-breaks / inline-size;
+    }
+    .breaks h4 {
+      margin: 12px 0 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .breaks .scroll {
+      overflow-x: auto;
+    }
+    .breaks table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .breaks th,
+    .breaks td {
+      padding: 4px 6px;
+      text-align: end;
+      border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    }
+    .breaks thead th {
+      font-weight: 500;
+      color: var(--secondary-text-color);
+      border-top: 0;
+      vertical-align: bottom;
+    }
+    .breaks th:first-child {
+      text-align: start;
+    }
+    .breaks tr.crossover {
+      background: var(--secondary-background-color, rgba(0, 0, 0, 0.04));
+    }
+    /* A card too narrow for the table's words (540 px holds the Polish ones): each band a line —
+       its name, then each value after its column's header. */
+    @container sb-breaks (max-width: 539px) {
+      .breaks thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .breaks table,
+      .breaks tbody {
+        display: block;
+      }
+      .breaks tr {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        padding: 6px 4px;
+        border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      }
+      .breaks th,
+      .breaks td {
+        display: inline;
+        padding: 0;
+        border: 0;
+        text-align: start;
+      }
+      .breaks th[scope="row"] {
+        flex-basis: 100%;
+      }
+      .breaks td::before {
+        content: attr(data-label) ": ";
+        color: var(--secondary-text-color);
+      }
     }
     .rows {
       list-style: none;

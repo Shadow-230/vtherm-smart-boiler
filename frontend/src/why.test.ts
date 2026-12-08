@@ -4,6 +4,7 @@
 // server build stands in for the DOM, and what it would draw is read from its templates.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { JournalAnswer, JournalEntry } from "./journal";
+import type { Range } from "./range";
 import type { HomeAssistant, Installation } from "./types";
 import { followUnit } from "./units";
 import {
@@ -85,6 +86,21 @@ describe("the evidence in words", () => {
     expect(factValue(["status", "no_such_code", "code"], pl)).toBe("no_such_code");
   });
 
+  it("names a quick humidity rise as a hint, with the rule's figure (I20.4)", () => {
+    const rose: Why["facts"][number] = ["humidity_rose", ["climate.living"], "rows"];
+    const rule: Why["facts"][number] = ["rule_humidity_rise", 6, "percent"];
+    expect(factLabel(rose, words("en"))).toBe(
+      "Humidity rose quickly — cooking, a bath, drying or airing may be at play — in",
+    );
+    expect(factLabel(rose, words("pl"))).toBe(
+      "Wilgotność szybko wzrosła — może to gotowanie, kąpiel, suszenie lub wietrzenie — w",
+    );
+    expect(factValue(rose, words("pl"), WHY.rows)).toBe("Living room");
+    expect(factLabel(rule, words("en"))).toBe("Humidity named when it rises within an hour by more than");
+    expect(factLabel(rule, words("pl"))).toBe("Wilgotność wskazana, gdy w ciągu godziny wzrośnie o więcej niż");
+    expect(factValue(rule, words("en"))).toBe("6 %");
+  });
+
   it("reads a difference under zero by its other wording", () => {
     const en = words("en");
     expect(factLabel(WHY.facts[5], en)).toBe("Flow over its setpoint, at its highest");
@@ -121,7 +137,7 @@ describe("the evidence in words", () => {
     const at = Date.UTC(2026, 11, 1, 4, 22);
     expect(momentLabel(at, "pl", "UTC")).toBe("1 gru, 04:22");
     expect(momentLabel(at, "en-GB", "UTC")).toBe("1 Dec, 04:22");
-    expect(momentLabel(at, "en", "UTC")).toMatch(/^Dec 1, 04:22/);
+    expect(momentLabel(at, "en", "UTC")).toBe("Dec 1, 4:22 AM"); // as Home Assistant writes it
     expect(factValue(["run_start", at / 1000, "moment"], words("pl"))).toBe("1 gru, 04:22");
   });
 
@@ -163,8 +179,10 @@ function drawn(value: unknown): string {
 type JournalUnderTest = {
   hass?: HomeAssistant;
   installation?: Installation;
+  texts: ((key: string) => string) | null;
+  entryText(entry: JournalEntry): { title: string; detail: string };
   answer: JournalAnswer | null;
-  days: number;
+  range: Range;
   render(): unknown;
   toggleWhy(entry: JournalEntry): void;
   showOnChart(entry: JournalEntry): void;
@@ -285,9 +303,51 @@ describe("the Journal tab", () => {
     journal.hass = { language: "en", states: {} } as unknown as HomeAssistant;
     journal.installation = { entities: {} } as unknown as Installation;
     journal.answer = { entries: [old, raised, call], days: 14, max: 2000 };
-    journal.days = 7;
+    journal.range = { kind: "preset", preset: "days_7" };
     return journal;
   }
+
+  it("says each entry in full: why the plugin started and stopped, an alarm still on, changed and ended (I20.5)", () => {
+    const journal = tab();
+    const detail = (entry: Partial<JournalEntry>) => journal.entryText({ at: now, kind: "alarm_on", ...entry }).detail;
+    expect(journal.entryText({ at: now, kind: "started", cause: "update" })).toEqual({
+      title: "The plugin started",
+      detail: "A new version",
+    });
+    expect(detail({ kind: "stopped", cause: "home_assistant" })).toBe("Home Assistant stopping");
+    expect(detail({ kind: "stopped" })).toBe(""); // kept before I20.5: as it was
+    // A start without a finding: the alarm's own text — never an empty description.
+    expect(detail({ subject: "alarm_pressure_low", level: "warning" })).toBe(
+      'Warning raised · The water pressure is below the "add water" level you set.',
+    );
+    const since = Date.UTC(2026, 11, 4, 15, 10) / 1000;
+    expect(detail({ subject: "long_burn", level: "warning", cause: "still_on", since, reasons: ["water_too_cool"] })).toMatch(
+      /^Still on after the restart, on since .+ · Water too cool for the rooms$/,
+    );
+    expect(detail({ subject: "long_burn", cause: "still_on" })).toBe(
+      "Still on after the restart · The burner ran for hours and the rooms did not warm.",
+    );
+    const changed = { kind: "alarm_changed" as const, subject: "long_burn", level: "warning", was_level: "warning" };
+    expect(detail({ ...changed, reasons: ["water_too_cool"], was_reason: "room_not_warming" })).toBe(
+      "Changed: One room not warming → Water too cool for the rooms",
+    );
+    expect(detail({ kind: "alarm_changed", subject: "alarm_pressure_low", level: "alarm", was_level: "warning" })).toBe(
+      "Changed: warning → alarm",
+    );
+    const off = { kind: "alarm_off" as const, subject: "long_burn" };
+    expect(detail({ ...off, cause: "stopped", duration: 2 * 3600 + 600, reasons: ["water_too_cool"] })).toBe(
+      "Ended: the plugin stopped · after 2 h 10 min · last found: Water too cool for the rooms",
+    );
+    expect(detail({ ...off, cause: "settings", duration: 300 })).toBe("Ended: the settings changed · after 5 min");
+    expect(detail({ ...off, cause: "cleared", duration: 90 })).toBe("Cleared · after 2 min");
+    expect(detail(off)).toBe("Cleared"); // kept before I20.5: as it was
+    // The outdoor sensor's finding in the alarm's own words.
+    journal.texts = (key) =>
+      key.endsWith("outdoor_sensor_problem.state_attributes.status.state.stuck") ? "Does not move while the weather does" : "";
+    expect(detail({ subject: "outdoor_sensor_problem", level: "warning", reasons: ["stuck"] })).toBe(
+      "Warning raised · Does not move while the weather does",
+    );
+  });
 
   it("folds the why by default, behind a button that says so", () => {
     const shown = drawn(tab().render());

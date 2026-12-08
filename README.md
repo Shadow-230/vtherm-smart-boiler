@@ -19,7 +19,7 @@ back safely.
 </b></p>
 
 > **Beta — for testing, not yet for a heating system you rely on.**
-> 0.2.3-beta.5 is the fifth public beta. Its control has run only against a simulated boiler on
+> 0.2.3-beta.6 is the sixth public beta. Its control has run only against a simulated boiler on
 > test Home Assistant instances, not yet on a real one. Monitoring only reads; control is experimental
 > and stays off until you switch it on in the plugin's settings. Please report what you see:
 > [issues][issues].
@@ -34,30 +34,43 @@ central boiler still decides when the boiler heats; the plugin adds control of t
 temperature, and always knows how to hand the boiler back to its own control.
 
 It is **not** a room controller (rooms stay with VT and its algorithms), it does not drive
-valves or heat pumps, and it sends no data outside your Home Assistant.
+valves or heat pumps, and it sends no data outside your Home Assistant itself; only an AI
+assistant you set up there can read the boiler's data, and it sends what it reads to the AI
+provider you chose.
 
 # What it does
 
 - **Monitor, and control when you choose.** It watches the boiler — burns and their length,
   condensing, hot-water draws, gas per degree-day, signal problems — and after 7 days of data
-  diagnoses it: fine, or worth a look and why. Until you switch control on, the boiler runs as
-  before; you may switch it on from the first day.
+  diagnoses it: fine, or worth a look and why. It tells why the burner stopped and why a burn ran
+  long, names a sensor that cannot be what it was picked for (a return above the flow, an outdoor
+  sensor indoors), and suggests the lowest flow temperature for mild weather. Until you switch
+  control on, the boiler runs as before; you may switch it on from the first day.
 - **Weather-compensated water temperature** on a curve you enter, bounded by the lowest and
   highest water temperature and each circuit's maximum.
 - **Heating on and off as VT decides:** VT's central boiler, with its own thresholds and
   activation delay, switches an on/off helper, and the plugin follows it. The rooms are VT's
   thermostats marked "Used by central boiler"; frost protection is VT's too.
-- **Writes through what you have:** an entity you pick, the OpenTherm Gateway (Home Assistant's
-  `opentherm_gw` or its firmware over MQTT), or a relay for an on/off boiler.
+- **Writes through what you have:** the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its
+  firmware over MQTT), ESPHome OpenTherm, EMS-ESP, a relay for an on/off boiler, or another
+  writable entity you pick — each connection described by its own device file.
 - **Safety first:** protection against short cycling, read-back of every write, never fighting
   another controller, nothing written to the boiler's permanent memory, and a safe hand-back to
-  the boiler's own control on every exit — retried until confirmed.
+  the boiler's own control on every exit — retried until confirmed. An entity picked for two
+  roles, or one Home Assistant does not have, blocks control with its reason; a hot-water signal
+  stuck on is named.
 - **A Boiler page in the sidebar, and cards.** The boiler at a glance — its status, the
   installation drawn from your settings with the circuits taking water, the heating curve with
   where it is now, the last 24 h to replay — plus the burner, gas use, analyses, a journal of what
   the plugin decided and why, and the alarms. Nothing else to install; an administrator can change the
   curve there, after confirming. Control is switched in the plugin's settings, by an
-  administrator, and by automations.
+  administrator, and by automations. Where VT's own VTherm Dashboard is installed, the plugin
+  shows there too — its alarms, the boiler now, a Boiler tab, a widget on each thermostat and its
+  settings — with nothing to set up.
+- **Ask an AI assistant about the boiler.** Seven read-only tools in Home Assistant's **Assist**
+  set — the status, the alarms, the journal, the burner and the diagnosis, the curve, the rooms,
+  hot water — offered while one of the plugin's entities is exposed to voice assistants. None
+  changes anything; what a tool answers goes to the AI provider you chose.
 - Every option has a cautious default and a text that says what it does and what it risks.
 
 # Use cases
@@ -79,10 +92,11 @@ valves or heat pumps, and it sends no data outside your Home Assistant.
 
 | Requirement | Version |
 |---|---|
-| Home Assistant | 2026.10.4 or later — the newest VT (10.6.5) needs it |
-| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. VT 10.6.5 needs Home Assistant 2026.10.4 and `vtherm_api` 0.9.0 |
+| Home Assistant | 2026.10.4 or later — the newest VT (12.0.0) needs it |
+| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.0.0, which needs Home Assistant 2026.10.4 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
-| SmartPI, Auto-TPI | optional; any VT zone algorithm works |
+| SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.0.2 |
+| VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (checked with 0.3.1) |
 
 Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the
 plugin writes through the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its firmware over
@@ -99,7 +113,7 @@ switch pre-releases on for this repository. In short:
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
    and later) or as a custom repository in HACS (2026.10 and earlier).
 2. Install it, switch on the repository's pre-release switch, then pick the version
-   `v0.2.3-beta.5`.
+   `v0.2.3-beta.6`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -143,13 +157,14 @@ reaches `main` with the first release.
 | 0.2.3-beta.3: the curve, hot water, units, a lighter start, values on published evidence | a GitHub pre-release |
 | 0.2.3-beta.4: plainer settings, a boiler diagnosis, why the boiler did it, VT's off after 2 min | a GitHub pre-release |
 | 0.2.3-beta.5: device files for every connection, time ranges on the Boiler page, the page in the sidebar a setting | a GitHub pre-release |
+| 0.2.3-beta.6: the plugin in the VTherm Dashboard, the boiler's data for AI assistants, wrong input caught, plainer monitor texts, SmartPI 1.0's inputs | a GitHub pre-release |
 | On a real boiler | next, with the beta: the author's installation, then the testers' |
 
 # Roadmap
 
 | Release | Content |
 |---|---|
-| 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, a modulation cap (opt-in) |
+| 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, the Boiler page and its place in VT's dashboard |
 | 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode, underfloor behind a mixing valve |
 | 0.4 Learning and tuning | water-side learning, suggestions, seasonal tune-up |
 | 0.5 Forecast | anticipation for slow emitters from recorded forecasts |

@@ -327,6 +327,15 @@ heating by the switch and never by 0, and hands back by value. Each has its in-p
 (`tests/integration/test_j4_paths.py`). The runner's clean state puts the simulator's own device
 back before and after every scenario, and the base check reads the entry's connection too: on the
 entity instance it must be "Another writable entity".
+N11 (L48, #369's MQTT reports) runs on the entity instance too, with an MQTT broker beside it:
+the compose file's `mqtt` service, Eclipse Mosquitto 2.0.20, started only with its profile and
+reachable inside that instance's own network only; `setup_instance.py mqtt` adds Home Assistant's
+MQTT entry and a sensor reading the return temperature from `ems-esp/boiler_data`
+(`devenv/README.md` gives the steps). It sends valid reports for 5 min, then empty, cut-off and
+field-less messages until the return reads stale among the signal problems, then a valid one: only
+a message that holds the value counts as a report. It puts the mapping and the base back at its
+end. Its in-process test runs it against Home Assistant's MQTT test double
+(`tests/integration/test_j4_mqtt.py`; the scenario: `devenv/j4/ems_esp_mqtt.py`).
 After the full J4 on `qas` 9924a54 (I17.5), each with its in-process test
 (`tests/integration/test_j4_drops.py`, `test_j4_paths.py`, `test_j4_units.py`): D1 and D2 set
 the wall thermostat 1.5 K above the living room it measures, held through its program's
@@ -380,6 +389,29 @@ passes with a 15-min one, the cycle the plugin advises. Z3
 measured the criterion holding only with the comfort correction off
 (`research/2026-10-02-z3-starts-ratio.md`). The only addresses contacted are the instances'
 `TEST_HA_URL` and `TEST_HA_URL_N`.
+
+X1 (I19.12, `devenv/j4/device_files.py`) runs on instance 1: a negative scenario for the device
+files. While control holds the boiler, it puts a broken copy of the gateway's device file in
+place and restarts Home Assistant cleanly. A restart, not a reload: the plugin reads its device
+files once per run and keeps that read until Home Assistant restarts. X1 checks the repair issue
+naming `otgw.yaml`, the connection at monitoring only (the blocker `device_file_not_checked`), the
+boiler handed back at the stop and not taken again, and that "Control mode" keeps full control,
+waiting for the file — shown beside monitoring only, with its note on the device file — while a
+save keeps it and takes nothing. Then it puts the good file back, restarts again, and checks that
+the issue is gone and that control, back as it was left with full control, can be switched off
+and on again. What it needs on
+the test machine: SSH as the deploy uses it, and the instance's `TEST_HA_DIR` in
+`devenv/local.env` (without it X1 is not run). What it does there: in that directory, and only
+where the deploy's marker file is, it copies
+`custom_components/vtherm_smart_boiler/device_templates/otgw.yaml` to
+`custom_components/vtherm_smart_boiler/.j4-otgw.yaml.good`, outside the device files' folder, and
+writes the file again with one more line, `max_c: 90` under `min_c: 8` — a water limit the format
+does not have. At its end, also when it stops half-way, it puts the good copy back and, where the
+broken file was read, restarts Home Assistant on it. A good copy an earlier run left goes back
+first; a deploy removes it with the plugin's folder. Its tests
+(`tests/integration/test_j4_device_files.py`, `tests/test_j4_scenarios.py`) run X1 in-process and
+its commands in a local shell, on a copy of the files: X1 passes on the plugin, and fails where
+the check lets the broken file through.
 
 ### The starts criterion on four instances
 

@@ -11,6 +11,8 @@ from custom_components.vtherm_smart_boiler.control_config import (
     CONFIRMATION_BLOCKERS,
     DEVICE_FILE_NOT_CHECKED,
     ESPHOME_SAFE_START,
+    PATH_SAFETY,
+    PATH_WRITING,
     ROUTE_ALIASES,
     AlarmReaction,
     Connection,
@@ -29,10 +31,14 @@ from custom_components.vtherm_smart_boiler.control_config import (
     connection_suggested_by,
     connection_topologies,
     connection_write_path,
+    control_safety,
+    control_writing,
     fixed_keys,
     form_from_file,
+    hand_back_route,
     heating_writes,
     offered_connections,
+    options_taken_with,
     parse_control,
     shown_as,
     technology_missing,
@@ -328,6 +334,8 @@ def test_every_blocker_is_listed() -> None:
         # PB-70: what the form refuses, for options that bypass it.
         (OTGW | {"thermostat_setpoint_entity": OTGW["confirmed_entity"]}, RADIATORS),
         (OTGW | {"write_path": "otgw_mqtt", "mqtt_top": "OTGW/#", "mqtt_node": "x"}, RADIATORS),
+        # I19.6: a read-back that is an entity the options name in another role.
+        (OTGW | {"restart_entity": OTGW["confirmed_entity"]}, RADIATORS),
     ]
     for data, installation in cases:
         found |= set(config_blockers(parse_control(data, RADIATORS, None), installation))
@@ -335,6 +343,11 @@ def test_every_blocker_is_listed() -> None:
 
     shared = {Signal.RETURN: Signal.FLOW}
     found |= set(config_blockers(parse_control(OTGW, RADIATORS, None), RADIATORS, shared))
+    # I19.2: an entity control writes or reads is one of the user's hot-water controls.
+    hot_water = (OTGW["confirmed_entity"],)
+    found |= set(
+        config_blockers(parse_control(OTGW, RADIATORS, None), RADIATORS, hot_water=hot_water)
+    )
     # PB-26: the lowest water temperature above the boiler's maximum.
     found |= set(
         config_blockers(parse_control(OTGW | {"hard_min": 45}, RADIATORS, 40.0), RADIATORS)
@@ -2403,6 +2416,14 @@ BLOCKER_PRECEDENCE = [
         _ALL_SIGNALS,
         ["entity_for_two_signals"],
     ),
+    (
+        "a read-back in another role, after the targets and before the topology (I19.6)",
+        OTGW | {"topology": "", "restart_entity": OTGW["confirmed_entity"]},
+        RADIATORS,
+        None,
+        _ALL_SIGNALS,
+        ["read_back_in_another_role", "no_topology"],
+    ),
     ("nothing lacking", OTGW, RADIATORS, None, (Signal.FLAME, Signal.FLOW), []),
 ]
 
@@ -3232,3 +3253,295 @@ def test_the_exponent_the_curve_ran_with_before(
     from custom_components.vtherm_smart_boiler.control_config import exponent_before
 
     assert exponent_before(circuits, zones) == expected
+
+
+# --- I19.2: an entity control writes or reads is none of the user's hot-water controls -------
+
+HOT_WATER_CLASH = "control_entity_is_hot_water_control"
+_HAND_BACK_SWITCH = {
+    "hand_back": "switch",
+    "hand_back_entity": "switch.external",
+    "hand_back_entity_write_type": "held",
+}
+
+
+@pytest.mark.parametrize(
+    ("data", "installation", "entity"),
+    [
+        (ENTITY, RADIATORS, "number.boiler_flow"),  # the heating target
+        (ENTITY | _HEATING_SWITCH, RADIATORS, "switch.heat"),  # the heating switch
+        (ENTITY | _HEATING_SWITCH | _HAND_BACK_SWITCH, RADIATORS, "switch.external"),
+        (ENTITY, RADIATORS, "sensor.boiler_flow_setpoint"),  # the setpoint's read-back
+        (OTGW | {"ch_confirmed_entity": "binary_sensor.ch"}, RADIATORS, "binary_sensor.ch"),
+        (
+            OTGW | WITH_THERMOSTAT | {"thermostat_setpoint_entity": "number.room"},
+            RADIATORS,
+            "number.room",
+        ),
+        (OTGW | {"restart_entity": "sensor.restarts"}, RADIATORS, "sensor.restarts"),
+        (ENTITY | {"modulation_cap_entity": "number.cap"}, RADIATORS, "number.cap"),
+        (RELAY, ON_OFF, "switch.boiler_relay"),
+    ],
+    ids=[
+        "heating_target",
+        "heating_switch",
+        "external_control_switch",
+        "read_back",
+        "heating_read_back",
+        "thermostat_setpoint",
+        "restart",
+        "modulation_cap",
+        "relay",
+    ],
+)
+def test_a_control_entity_that_is_a_hot_water_control_is_a_blocker(
+    data: dict, installation: Installation, entity: str
+) -> None:
+    """I19.2 (mixed up): stored options — a hand edit, or saved before the form checked both
+    ways — where an entity control writes or reads is one of the user's hot-water controls:
+    control would write heating water into hot water's setpoint, or switch hot water off. A
+    blocker of its own, whatever else the options lack, on every path. Negative: hot-water
+    controls of their own, or none, change nothing."""
+    control = parse_control(data, installation, None)
+    assert entity in control.entities
+    clean = config_blockers(control, installation)
+    assert HOT_WATER_CLASH not in clean
+    for hot_water in ((entity,), ("script.heat_now", entity), [entity, entity]):
+        found = config_blockers(control, installation, hot_water=hot_water)
+        assert found.count(HOT_WATER_CLASH) == 1
+        assert [blocker for blocker in found if blocker != HOT_WATER_CLASH] == clean
+    for hot_water in ((), ("number.dhw_setpoint", "switch.dhw", "script.heat_now"), ("",)):
+        assert config_blockers(control, installation, hot_water=hot_water) == clean
+
+
+def test_the_hot_water_blocker_comes_with_the_one_entity_rules() -> None:
+    """I19.2, P-115: the blocker stands beside "one entity, two signals" — after the class's
+    blockers, before what the path lacks. Monitoring only, or no control: the one reason, as
+    before."""
+    shared = {Signal.RETURN: Signal.FLOW}
+    control = parse_control(ENTITY, RADIATORS, None)
+    found = config_blockers(control, RADIATORS, shared, hot_water=("number.boiler_flow",))
+    assert found == ["entity_for_two_signals", HOT_WATER_CLASH, "no_heating_switch"]
+    relay = parse_control(RELAY | {"relay_is_separate_contact": False}, RADIATORS, None)
+    found = config_blockers(relay, RADIATORS, hot_water=("switch.boiler_relay",))
+    assert found == ["path_not_for_boiler_class", HOT_WATER_CLASH, "relay_contact_not_confirmed"]
+    monitor = parse_control(ENTITY, RADIATORS, None, control_mode=ControlMode.MONITOR)
+    assert config_blockers(monitor, RADIATORS, hot_water=("number.boiler_flow",)) == [
+        "control_mode_monitor"
+    ]
+    nothing = parse_control({}, RADIATORS, None)
+    assert config_blockers(nothing, RADIATORS, hot_water=("number.boiler_flow",)) == [
+        "no_write_path"
+    ]
+
+
+# --- I19.6: a read-back is no entity the options name in another role --------------------------
+
+READ_BACK_CLASH = "read_back_in_another_role"
+# The entity path's setpoint read-back, and heating on/off as the boiler gets it.
+SETPOINT_READ_BACK = ENTITY["confirmed_entity"]
+HEATING_READ_BACK = "binary_sensor.ch_echo"
+_WITH_ECHO = ENTITY | _HEATING_SWITCH | {"ch_confirmed_entity": HEATING_READ_BACK}
+_GATEWAY_ECHO = OTGW | WITH_THERMOSTAT | {"ch_confirmed_entity": HEATING_READ_BACK}
+# Each role of the control section a read-back may not share, with the read-back and the
+# section it is stored in: the setpoint's read-back as the heating switch, the external-control
+# switch, the other read-back, the restart indicator, the cap an earlier version left, VT's
+# helper; heating on/off's as the setpoint entity, the external-control switch, the other
+# read-back, the thermostat's request, the restart indicator, VT's helper. VT's thresholds come
+# with the entities beside control (``EntryConfig.entities_beside_control``, in test_config).
+_CONTROL_ROLES = [
+    ("ch_entity", SETPOINT_READ_BACK, _WITH_ECHO),
+    ("hand_back_entity", SETPOINT_READ_BACK, _WITH_ECHO | _HAND_BACK_SWITCH),
+    ("ch_confirmed_entity", SETPOINT_READ_BACK, _WITH_ECHO),
+    ("restart_entity", SETPOINT_READ_BACK, _WITH_ECHO),
+    ("modulation_cap_entity", SETPOINT_READ_BACK, _WITH_ECHO),
+    ("vt_boiler_helper", SETPOINT_READ_BACK, _WITH_ECHO),
+    ("setpoint_entity", HEATING_READ_BACK, _WITH_ECHO),
+    ("hand_back_entity", HEATING_READ_BACK, _WITH_ECHO | _HAND_BACK_SWITCH),
+    ("confirmed_entity", HEATING_READ_BACK, _WITH_ECHO),
+    ("thermostat_setpoint_entity", HEATING_READ_BACK, _GATEWAY_ECHO),
+    ("restart_entity", HEATING_READ_BACK, _GATEWAY_ECHO),
+    ("vt_boiler_helper", HEATING_READ_BACK, _GATEWAY_ECHO),
+]
+
+
+def _blockers_with(data: dict, **given: Any) -> list[str]:
+    return config_blockers(parse_control(data, RADIATORS, None), RADIATORS, **given)
+
+
+@pytest.mark.parametrize(
+    ("role", "read_back", "data"),
+    _CONTROL_ROLES,
+    ids=[
+        f"{'setpoint' if read_back == SETPOINT_READ_BACK else 'heating'}_as_{role}"
+        for role, read_back, _data in _CONTROL_ROLES
+    ],
+)
+def test_a_read_back_in_another_control_role_is_a_blocker(
+    role: str, read_back: str, data: dict
+) -> None:
+    """I19.6 (mixed up): stored options — a hand edit, or saved before the forms checked it —
+    where a read-back is also an entity of the control section in another role: control would
+    judge its writes, and a hand-back's release, by that entity's value. A blocker of its own,
+    once, whatever else the options lack. Negative: an entity of its own changes nothing."""
+    own = _blockers_with(data | {role: "sensor.own_role"})
+    assert READ_BACK_CLASH not in own
+    found = _blockers_with(data | {role: read_back})
+    assert found.count(READ_BACK_CLASH) == 1
+    assert [blocker for blocker in found if blocker != READ_BACK_CLASH] == own
+
+
+@pytest.mark.parametrize(
+    ("read_back", "signal"),
+    [
+        (SETPOINT_READ_BACK, Signal.FLOW),
+        (SETPOINT_READ_BACK, Signal.OUTDOOR),
+        (SETPOINT_READ_BACK, Signal.DHW_SETPOINT),
+        (HEATING_READ_BACK, Signal.FLAME),
+        (HEATING_READ_BACK, Signal.CH_SETPOINT),
+    ],
+    ids=[
+        "setpoint_as_flow",
+        "setpoint_as_outdoor",
+        "setpoint_as_dhw",
+        "heating_as_flame",
+        "heating_as_ch_setpoint",
+    ],
+)
+def test_a_read_back_that_is_a_mapped_signal_is_a_blocker(read_back: str, signal: Signal) -> None:
+    """I19.6: a read-back of the control section's own (a hand edit, taken first, I8.5b) that is
+    another mapped signal's entity — the flow, the outdoor, hot water's setpoint; heating on/off's
+    as the flame or the CH setpoint, which no "one entity, two signals" rule sees (heating on/off
+    is no signal). Negative: the signals' own entities change nothing."""
+    signals = {Signal.FLAME: "binary_sensor.flame", Signal.FLOW: "sensor.flow"}
+    assert READ_BACK_CLASH not in _blockers_with(_WITH_ECHO, signals=signals)
+    found = _blockers_with(_WITH_ECHO, signals=signals | {signal: read_back})
+    assert found.count(READ_BACK_CLASH) == 1
+
+
+@pytest.mark.parametrize("read_back", [SETPOINT_READ_BACK, HEATING_READ_BACK])
+def test_a_read_back_named_beside_control_is_a_blocker(read_back: str) -> None:
+    """I19.6: a read-back that is an entity the options name outside the signals and the control
+    section (``EntryConfig.entities_beside_control``: a circuit's flow, request or need entity, a
+    room or its device, the weather): a blocker, once, even named twice. Negative: other
+    entities, an empty name, none at all."""
+    clean = _blockers_with(_WITH_ECHO)
+    for named in ((read_back,), ("sensor.circuit_flow", read_back), [read_back, read_back]):
+        found = _blockers_with(_WITH_ECHO, named=named)
+        assert found.count(READ_BACK_CLASH) == 1
+        assert [blocker for blocker in found if blocker != READ_BACK_CLASH] == clean
+    for named in ((), ("sensor.circuit_flow", "weather.home"), ("",)):
+        assert _blockers_with(_WITH_ECHO, named=named) == clean
+
+
+def test_a_read_back_may_read_its_own_target_back() -> None:
+    """I19.6: what stays allowed — the setpoint entity read back itself (a number that shows what
+    it holds, as EMS-ESP's ``selflowtemp``: unverified), the heating switch its own state, the
+    read-back picked as its own signal ("CH setpoint"). No blocker."""
+    target = ENTITY["setpoint_entity"]
+    assert READ_BACK_CLASH not in _blockers_with(ENTITY | {"confirmed_entity": target})
+    switch = _HEATING_SWITCH["ch_entity"]
+    assert READ_BACK_CLASH not in _blockers_with(_WITH_ECHO | {"ch_confirmed_entity": switch})
+    signals = {Signal.FLAME: "binary_sensor.flame", Signal.CH_SETPOINT: SETPOINT_READ_BACK}
+    assert READ_BACK_CLASH not in _blockers_with(_WITH_ECHO, signals=signals)
+    # The signals given without their entities, or not at all: nothing to compare.
+    assert READ_BACK_CLASH not in _blockers_with(_WITH_ECHO, signals=(Signal.FLOW,))
+
+
+def test_a_read_back_clash_another_rule_names_is_not_named_twice() -> None:
+    """I19.6: where a more particular rule names the clash already, its blocker stands alone —
+    the thermostat's request as the setpoint's read-back (PB-70), the read-back's signal dropped
+    for another signal's (one entity, two signals: X5.2), a hot-water control (I19.2)."""
+    thermostat = OTGW | WITH_THERMOSTAT | {"thermostat_setpoint_entity": OTGW["confirmed_entity"]}
+    assert _blockers_with(thermostat) == ["thermostat_setpoint_same_as_read_back"]
+    signals = {Signal.FLAME: "binary_sensor.flame", Signal.FLOW: OTGW["confirmed_entity"]}
+    shared = {Signal.CH_SETPOINT: Signal.FLOW}
+    control = parse_control(OTGW, RADIATORS, None)
+    assert config_blockers(control, RADIATORS, shared, signals=signals) == [
+        "entity_for_two_signals"
+    ]
+    hot_water = (OTGW["confirmed_entity"],)
+    assert config_blockers(control, RADIATORS, hot_water=hot_water) == [HOT_WATER_CLASH]
+
+
+def test_the_read_back_blocker_comes_after_the_targets() -> None:
+    """I19.6, P-115: the blocker stands after what the writes go to and the confirmed setpoint,
+    before the topology's. The relay reads no read-back (its own state is its read-back): no such
+    blocker on its path. Monitoring only, or no control: the one reason, as before."""
+    shared = {Signal.RETURN: Signal.FLOW}
+    control = parse_control(ENTITY, RADIATORS, None)
+    found = config_blockers(
+        control,
+        RADIATORS,
+        shared,
+        hot_water=("number.boiler_flow",),
+        named=(SETPOINT_READ_BACK,),
+    )
+    assert found == [
+        "entity_for_two_signals",
+        HOT_WATER_CLASH,
+        "no_heating_switch",
+        READ_BACK_CLASH,
+    ]
+    no_topology = parse_control(OTGW | {"topology": ""}, RADIATORS, None)
+    found = config_blockers(no_topology, RADIATORS, named=(OTGW["confirmed_entity"],))
+    assert found == [READ_BACK_CLASH, "no_topology"]
+    relay = parse_control(RELAY | {"confirmed_entity": "sensor.left"}, ON_OFF, None)
+    assert config_blockers(relay, ON_OFF, named=("sensor.left",)) == []
+    monitor = parse_control(ENTITY, RADIATORS, None, control_mode=ControlMode.MONITOR)
+    assert config_blockers(monitor, RADIATORS, named=(SETPOINT_READ_BACK,)) == [
+        "control_mode_monitor"
+    ]
+
+
+def test_the_options_taken_with_hand_back_through_their_own_route() -> None:
+    """An owed hand-back goes through the options the boiler was taken with (``taken_with``):
+    their write path and targets as stored — the MQTT topics and the read-backs from the
+    options now only where the stored section names none —, with the connection's checked
+    device file only where its route writes through that path, else the path's own safety and
+    writing. What cannot be read, or controls nothing, gives nothing."""
+    gateway = {"boiler": {"connection": "opentherm_gw"}}
+    other = {"boiler": {"connection": "ems_esp"}, "signals": {"ch_setpoint": "sensor.now"}}
+    taken = options_taken_with(OTGW, RADIATORS, gateway)
+    assert taken is not None
+    assert taken.connection == "opentherm_gw"
+    abilities = connection_abilities("opentherm_gw")
+    assert abilities is not None
+    assert control_safety(taken) == abilities.safety
+    # Another connection now, whose file writes through another path: the gateway path's own.
+    taken = options_taken_with(OTGW, RADIATORS, other)
+    assert taken is not None
+    assert taken.connection is None
+    assert control_safety(taken) == PATH_SAFETY[WritePath.OPENTHERM_GW]
+    assert control_writing(taken) == PATH_WRITING[WritePath.OPENTHERM_GW]
+    route = (WritePath.OPENTHERM_GW, "otgw", OTGW["confirmed_entity"], None)
+    assert hand_back_route(taken) == route
+    # A read-back stored with the section is its own; none stored: the options' now.
+    bare = {key: value for key, value in OTGW.items() if key != "confirmed_entity"}
+    taken = options_taken_with(bare, RADIATORS, other)
+    assert taken is not None
+    assert taken.confirmed_entity == "sensor.now"
+    mqtt = {"write_path": "otgw_mqtt", "curve": CURVE}
+    topics = {"boiler": {"mqtt_top": "OTGW", "mqtt_node": "otgw-1"}}
+    taken = options_taken_with(mqtt, RADIATORS, topics)
+    assert taken is not None
+    assert hand_back_route(taken) == (WritePath.OTGW_MQTT, "OTGW", "otgw-1", None, None)
+    taken = options_taken_with(mqtt | {"mqtt_top": "old"}, RADIATORS, topics)
+    assert taken is not None
+    assert hand_back_route(taken)[1] == "old"
+    relay = options_taken_with(RELAY, ON_OFF, {})
+    assert relay is not None
+    assert hand_back_route(relay) == (WritePath.RELAY, "switch.boiler_relay")
+    entity = options_taken_with(ENTITY, RADIATORS, other)
+    assert entity is not None
+    assert hand_back_route(entity) == (
+        WritePath.ENTITY,
+        "number.boiler_flow",
+        None,
+        None,
+        ENTITY["confirmed_entity"],
+        None,
+    )
+    unreadable = ("not options", {}, {"write_path": "no such path"}, ENTITY | {"hard_min": ""})
+    for section in unreadable:
+        assert options_taken_with(section, RADIATORS, other) is None, section

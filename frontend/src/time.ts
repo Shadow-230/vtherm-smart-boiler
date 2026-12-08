@@ -6,6 +6,35 @@ import type { HomeAssistant } from "./types";
 const MINUTE_MS = 60000;
 const DAY_MINUTES = 24 * 60;
 
+/** Whether a locale tells the hours 12 to a day, with AM/PM ("8:00 PM"), not 24 ("20:00"). */
+export function uses12Hours(locale: string | undefined): boolean {
+  try {
+    const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
+    return cycle === "h12" || cycle === "h11";
+  } catch {
+    return false;
+  }
+}
+
+/** The user's language for numbers and times, as Home Assistant's own pages use it: the profile's
+ * language, its hours told as the profile's "Time format" asks — 12 hours ("12"), 24 ("24"), the
+ * browser's way ("system"), or the language's own (anything else) —, as the Unicode extension
+ * `-u-hc-` of its tag ("en-u-hc-h23"). The texts' language is the tag's first part
+ * (`localize.textsFor`), so it is unchanged. */
+export function userLocale(hass: HomeAssistant | undefined): string {
+  const language = hass?.locale?.language ?? hass?.language ?? "en";
+  const format = hass?.locale?.time_format;
+  const twelve =
+    format === "12" ? true : format === "24" ? false : format === "system" ? uses12Hours(undefined) : null;
+  if (twelve === null || language.includes("-u-")) return language;
+  const tag = `${language}-u-hc-${twelve ? "h12" : "h23"}`;
+  try {
+    return Intl.getCanonicalLocales(tag)[0] ?? language;
+  } catch {
+    return language;
+  }
+}
+
 /** The zone the profile asks for; `undefined` is the browser's. */
 export function profileZone(hass: HomeAssistant | undefined): string | undefined {
   return hass?.locale?.time_zone === "server" ? hass.config?.time_zone : undefined;

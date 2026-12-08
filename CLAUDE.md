@@ -29,7 +29,19 @@ burn put right, its evidence, the starts and the zones that cannot call (the own
 the full J4 on `qas` 9924a54 (the owner's decision of 2026-12-03), in
 [`plan-0.2-i17.md`][plan-0.2-i17], listed there too; step I18, time ranges on the Burner tab
 and the Overview (the owner's decisions of 2026-12-05), in [`plan-0.2-i18.md`][plan-0.2-i18],
-listed there too, built beside the device templates; the device
+listed there too, built beside the device templates; step I19, wrong, missing and mixed-up input
+everywhere (the owner, 2026-12-05/06), in [`plan-0.2-i19.md`][plan-0.2-i19], listed there too;
+step I20, what the monitor says after the owner's real data — stops, breaks by cause, the journal
+(the owner's decisions of 2026-12-06), in [`plan-0.2-i20.md`][plan-0.2-i20], listed there too;
+the plugin in the VTherm Dashboard (the owner's decisions of 2026-12-06), in
+[`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built 2026-12-06/07, listed there too; the
+boiler's data for AI assistants (MCP; the owner's decisions of 2026-12-07), in
+[`plan-mcp.md`][plan-mcp], built 2026-12-07, listed there too; the plugin's look in the VTherm
+Dashboard and on the Boiler page, with its automated tests (the owner's decisions of 2026-12-07),
+in [`plan-dashboard-ui.md`][plan-dashboard-ui], built now, listed there too; Boiler now with the
+installation's drawing in the dashboard (the owner's decision of 2026-12-07), in
+[`plan-dashboard-boiler-now.md`][plan-dashboard-boiler-now], built now, listed there too;
+the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
 [`plan-device-templates-2.md`][plan-device-templates-2] — it replaces
@@ -56,8 +68,14 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i16]: docs/en/development/plans/plan-0.2-i16.md
 [plan-0.2-i17]: docs/en/development/plans/plan-0.2-i17.md
 [plan-0.2-i18]: docs/en/development/plans/plan-0.2-i18.md
+[plan-0.2-i19]: docs/en/development/plans/plan-0.2-i19.md
+[plan-0.2-i20]: docs/en/development/plans/plan-0.2-i20.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
+[plan-vtherm-dashboard]: docs/en/development/plans/plan-vtherm-dashboard.md
+[plan-mcp]: docs/en/development/plans/plan-mcp.md
+[plan-dashboard-ui]: docs/en/development/plans/plan-dashboard-ui.md
+[plan-dashboard-boiler-now]: docs/en/development/plans/plan-dashboard-boiler-now.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
 [plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
@@ -109,14 +127,22 @@ Each topic lives only in its file; do not copy it here.
   consented 2026-09-24: `uv` from PyPI into `.tools/bootstrap/` (`docs/en/development/plans/plan-0.1.md` A1); Python
   3.14 through `uv` into `.tools/python/` (A2); packages from PyPI into `.venv/` (A3); VT 10.4.0
   and SmartPI 0.4.0 sources in `vendor/` (A5; VT 10.5.1 there since 2026-10-13, put in by the
-  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-0.2-i12.md` I12.6).
+  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-0.2-i12.md` I12.6;
+  VT 12.0.0 and SmartPI 1.0.2 fetched by Claude by their release commits, the owner's consent of
+  2026-12-07 with the rule "always the newest", below).
   Consented 2026-11-18 for the Boiler page (`plan-0.2-i10.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
   for the page's screenshots, `playwright` likewise, its Chromium into `.tools/ms-playwright/`,
   and the system libraries Chromium needs as Debian packages fetched with `apt-get download`
   (no root) and unpacked into `.tools/chromium-libs/` (`scripts/bootstrap_browser.sh`); any
-  other package needs the user's consent first. Consented 2026-11-26: useful literature is kept
+  other package needs the user's consent first. Consented 2026-12-06 for the VTherm Dashboard
+  (`plan-vtherm-dashboard.md`, decision 5): the npm packages `@vtherm/dashboard-sdk` and
+  `happy-dom` with what they depend on into `frontend/node_modules/`. Consented 2026-12-07 for the
+  dashboard's look (`plan-dashboard-ui.md`, decision 4): the VTherm Dashboard's release zip (0.3.1,
+  Apache-2.0) from its GitHub release into `.tools/vtherm_dashboard/<version>/`, checked against its
+  published SHA-256 (`scripts/bootstrap_dashboard.sh`), to render the plugin in it locally and in
+  CI. Consented 2026-11-26: useful literature is kept
   only in the git-ignored `research/literature/`, each file listed with its source and licence in
   its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
   references, in `docs/en/specification/literature.md` (the user, 2026-11-26); the SmartPI
@@ -126,9 +152,18 @@ Each topic lives only in its file; do not copy it here.
   and license in `research/diy/INDEX.md` — rather than left by a tool outside the project; read
   for interface facts only (the user's decision, 2026-09-24). The official license text only
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
-  10.6.5 (10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) for the real-VT tests and SmartPI 0.4.0
-  only for the test bench's deploy, both by their release commits; nothing is downloaded locally
-  (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md` I12.6, I12.9).
+  12.0.0 (10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) for the real-VT
+  tests and SmartPI 1.0.2 (0.4.0 until 2026-12-07) only for the test bench's deploy, both by their
+  release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md`
+  I12.6, I12.9).
+- **Always the newest** (the owner's rule, 2026-12-07): the tests, CI and the test Home Assistant
+  run the newest released VT, SmartPI and `vtherm_api`. When an early warning fails on a new
+  release, a pull request moves the pins to it — CI's by the release commit, `vendor/` fetched by
+  that commit into a folder of its own, `vtherm_api` from PyPI into `.venv/` — with the tests the
+  new release changes and the facts below brought up to date; what the plugin must change for it
+  is reported first. `vendor/` is shared with the main checkout, from which the test bench is
+  deployed: its links move to a new release only on the owner's word, as they change what the next
+  deploy installs.
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
   Exceptions: files and directories in the agreed layout (the "Layout" sections of
@@ -216,6 +251,14 @@ Each topic lives only in its file; do not copy it here.
 - Tokens (the user's rule, 2026-10-05/06): work is cut into small pieces — a subagent gets a few
   problems at a time, told to read only what it needs and to keep its report short — and every
   stop reports the tokens the subagents used.
+- Parallel agents (the owner, 2026-12-07): where the owner asks for agents, independent work runs
+  side by side — one agent per area of files, each in its own git worktree under
+  `.claude/worktrees/` on its own branch, its files named in its task as its own and the others'
+  named as not to touch. Work is never queued, item after item, on one agent: a finding that comes
+  up while agents work goes to a new agent for its files, and to the agent that owns them only
+  when it is small and inside its area. While the machine has room, a part that can be split by
+  files is split. The main session reviews each agent's work, merges the branches, rebuilds what
+  is built, and runs the full checks before one pull request.
 - Consent (the user's rule, 2026-10-07): a message that asks a question or reports a state is not
   consent to change anything. Before acting, say what will change; act only on the user's
   explicit go-ahead.
@@ -237,6 +280,13 @@ Each topic lives only in its file; do not copy it here.
 - Use the Explore subagent for repository searches.
 - Read large files in parts (offset and limit, `sed -n`): the harness saves oversized tool
   output outside the project.
+- **Negative tests at every input boundary** (the owner, 2026-12-05/06, `plan-0.2-i19.md`): every
+  place data enters the plugin — device files, the forms, stored options and stores, entity
+  readings and MQTT payloads, VT's data, the services, the page's commands and the page — has tests
+  for wrong (type, range, unit, NaN), missing (absent, unavailable, empty, stale) and mixed-up
+  (swapped, duplicated, contradictory) input. Where control is involved, each asserts the outcome
+  at control's level: nothing wrong written to the boiler, a blocker or a hand-back where needed, a
+  clear message, no crash. New code adds them with its change.
 - Once code exists: start changes in `core/` with a test; before a commit run through
   `scripts/env.sh`, as CI does: the core tests without Home Assistant
   (`python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket tests/core`),
@@ -294,7 +344,12 @@ Each topic lives only in its file; do not copy it here.
   `refresh_state()` runs after the algorithm (one-cycle lag). The thermostat method
   `get_feature_manager(name)` exists from VT 10.5.0.beta1, not in 10.4.0. `get_vtherm_api`
   creates a bare API when VT has none yet — call it only once VT's instance exists. A factory is
-  picked up when a thermostat starts; a running one sees it only after VT's reload. VT loads
+  picked up when a thermostat starts; before VT 12.0.0 a running one sees it only after VT's
+  reload, while 12.0.0 attaches a factory registered later to the thermostats already running
+  (`register_feature_manager` → `async_start_new_external_managers`), so the plugin's "reload VT
+  once" notice does not come up there; 12.0.0 calls an external manager's `refresh_state` at every
+  control cycle and its power hook (`async_on_underlying_power`) only while it `is_configured`,
+  and `get_feature_manager` also finds a core manager by its `stable_name`. VT loads
   external feature managers from 10.2.0 (with `vtherm_api` 0.4.0's factory registry); VT 10.0 and
   10.1 depend on `vtherm_api` for control algorithms only, so there a registration succeeds and no
   manager is ever created (Q3.1, `research/2026-09-27-q3-1-vt-feature-manager-version.md`).
@@ -311,8 +366,14 @@ Each topic lives only in its file; do not copy it here.
   `EVENT_HOMEASSISTANT_STARTED` (at the end of an entry's setup once Home Assistant runs), while
   `hass.is_running` is already true during start-up; each VT climate has `is_ready`. Reloading the
   central entry makes the central-boiler binary sensor unavailable, then `off` until VT's boiler
-  state next changes; `select.central_mode` restores its last value (L3,
-  `research/2026-09-25-l3-device-facts.md`). VT 10.4.0's central boiler (`vendor/`,
+  state next changes (before 10.6.6, which sets it from the manager at once); `select.central_mode` restores its last value (L3,
+  `research/2026-09-25-l3-device-facts.md`). VT's central boiler manager
+  (`feature_central_boiler_manager.py`) is the same from 10.6.5 to 12.0.0; since 11.0.0 its device
+  count follows each thermostat's `specific_states.nb_device_actives`, not its underlyings' state.
+  VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
+  the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
+  that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,
+  heating failure detection, following the underlyings; not the central boiler). VT 10.4.0's central boiler (`vendor/`,
   `config_schema.py`, `const.py`, `feature_central_boiler_manager.py`): activation delay 0–600 s
   in steps of 10, default 0 — a drop during the wait does not cancel it, and demand is checked
   again at its end; repeat interval `keep_alive_boiler_delay_sec` 0–3600 s, default 0; its
@@ -335,7 +396,7 @@ Each topic lives only in its file; do not copy it here.
   means Auto-TPI learns.
 - **Zones are modelled alone**: no VT, SmartPI or TPI model uses another zone's data; the only
   house-wide signals are power shedding and central boiler off, used only to skip learning.
-- **SmartPI**: 1R1C room model, no water/boiler input. Services `set_smartpi_learning`
+- **SmartPI** (0.x; 1.0 below): 1R1C room model, no water/boiler input. Services `set_smartpi_learning`
   (`learning_enabled`), `force_smartpi_calibration`, `reset_smartpi_learning`,
   `reset_smartpi_integral` (per thermostat). Publishes `on_percent`, `u_pi`, `u_ff`, `u_ff1`,
   `u_ff2`, `u_ff_final`, `bootstrap_state`, drift states, `deadtime_heat_s`. `u_ff1` contains
@@ -345,9 +406,18 @@ Each topic lives only in its file; do not copy it here.
   on at setpoint − 0.3 °C (`smartpi/const.py` `HYST_UPPER_C`, `HYST_LOWER_C`); its diagnostic
   sensor's state is "bootstrap_hysteresis" then, and the VT climate names that sensor in
   `specific_states.regulation_diagnostics` (`docs/en/development/plans/plan-0.2-g11.md`, Facts).
-  SmartPI 1.0 (`dev-1.0`, 2026-11-24, unreleased) takes two entities the user picks per
-  thermostat, "heating unavailable" and "disturbance" (SmartPI #29); the plugin no longer pauses
-  SmartPI nor reads it (I12).
+  SmartPI 1.0 (1.0.0 released 2026-12-03; checked in 1.0.2, `plan-0.2-i21.md`, Facts) takes per
+  thermostat a "heating unavailable" and a "disturbance" entity (`binary_sensor` or
+  `input_boolean`, only `on` counts, read at each calculation): each holds every learning;
+  "heating unavailable" also holds the integral, then for the effective dead time, puts a
+  calibration off instead of cancelling it, and goes into a log — no calibration pulse starts at
+  hours that held a cut on either of the two days before. In 1.0 a pause by
+  `set_smartpi_learning` cancels a calibration in progress and refuses new ones. Its option
+  "Hot-water heating" with a water sensor works in power at a reference water temperature (75 °C
+  radiators, 45 °C floor) and sends VT the power divided by the radiator's share at the measured
+  water; without a sensor its outdoor feed-forward is off. It calibrates by itself after an
+  upgrade or a learning stage that kept nothing. The plugin no longer pauses SmartPI nor reads it
+  (I12); the user guide recommends hot-water heating with the circuit's flow (I21).
 - **HA forecasts**: only through `weather.get_forecasts`, not in entity state — the recorder
   does not keep them. HACS inclusion has no license requirement.
 - **Home Assistant 2026.9.3**: shutdown jobs (`hass.async_add_shutdown_job`) run before

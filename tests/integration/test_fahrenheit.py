@@ -147,6 +147,22 @@ def test_a_form_in_celsius_changes_only_the_unit_of_a_difference() -> None:
     assert flow.answers_in_own_units(answer, shown, "°C") == answer
 
 
+def test_the_breaks_bands_are_shown_in_fahrenheit() -> None:
+    """I20.2: each band's ends and the crossover in °F; the row of no outdoor and the counts as
+    they are; in °C nothing changes."""
+    from custom_components.vtherm_smart_boiler.core.breaks import BandBreaks, BreakBands
+    from custom_components.vtherm_smart_boiler.sensor import _breaks_in_system_units
+
+    kept = BreakBands((BandBreaks(-5, rest=3), BandBreaks(None, unknown=1)), 3600.0, 4.0).to_dict()
+    shown = _breaks_in_system_units(kept, "°F")
+    assert shown["crossover"] == pytest.approx(39.2)
+    assert [(b["low"], b["high"], b["rest"]) for b in shown["bands"]] == [
+        (23.0, 32.0, 3),
+        (None, None, 0),
+    ]
+    assert _breaks_in_system_units(kept, "°C") == kept
+
+
 def test_every_form_with_a_temperature_converts_its_answers() -> None:
     """Each step whose form asks a temperature or a difference converts its answers before
     anything reads them — the boiler's panels (its maximum, the flue-gas limits, the circuits'

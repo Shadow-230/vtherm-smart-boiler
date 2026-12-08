@@ -269,6 +269,60 @@ def test_unusable_options(options: dict, code: str) -> None:
     assert err.value.code == code
 
 
+@pytest.mark.parametrize(
+    "circuits",
+    [[], [{"id": "main"}], [{"id": "main", "zones": ["c.a"]}, {"id": "floor", "zones": ["c.b"]}]],
+    ids=["none", "one", "two"],
+)
+def test_every_zone_is_on_a_circuit_that_is_there(circuits: list) -> None:
+    """A zone is read only from the circuit that lists it: a zone naming a circuit that is not
+    there (the zones' section of minor version 19, a hand edit) is not read, so the check's
+    ``unknown_circuit`` never reaches a form (no text is kept for it)."""
+    stored = [{"entity_id": "c.x", "circuit": "gone"}, {"entity_id": "c.a", "circuit": "gone"}]
+    installation = EntryConfig.from_options(
+        MINIMAL | {"circuits": circuits, "zones": stored}
+    ).installation
+    ids = {c.circuit_id for c in installation.circuits}
+    assert all(zone.circuit_id in ids for zone in installation.zones)
+    assert "c.x" not in installation.zone_ids
+    assert installation.is_valid
+
+
+_UNSTORED = object()
+
+
+@pytest.mark.parametrize(
+    ("circuits", "expected"),
+    [
+        (_UNSTORED, ["main"]),
+        (None, ["main"]),
+        ([], ["main"]),
+        ((), ["main"]),
+        ([{"id": "floor"}], ["floor"]),
+        ([{"id": "a"}, {"id": "b"}], ["a", "b"]),
+        ({}, "invalid_circuit"),
+        ("main", "invalid_circuit"),
+        ([None], "invalid_circuit"),
+        ([{}], "invalid_circuit"),
+    ],
+    ids=["unstored", "none", "empty", "tuple", "one", "two", "mapping", "text", "item", "no_id"],
+)
+def test_no_stored_shape_gives_zero_circuits(circuits: object, expected: list[str] | str) -> None:
+    """The owner's decision of 2026-12-07: the check's ``no_circuit`` never reaches a form. With
+    no circuit stored the options imply one, ``main`` (``config._circuits``); circuits stored in
+    another shape are ``invalid_circuit``. No stored shape gives zero circuits, so no step and no
+    text are kept for it."""
+    options = MINIMAL if circuits is _UNSTORED else MINIMAL | {"circuits": circuits}
+    if isinstance(expected, str):
+        with pytest.raises(ConfigError) as err:
+            EntryConfig.from_options(options)
+        assert err.value.code == expected
+        return
+    installation = EntryConfig.from_options(options).installation
+    assert [c.circuit_id for c in installation.circuits] == expected
+    assert installation.is_valid
+
+
 def test_unknown_keys_from_a_later_version_are_ignored_and_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -1348,3 +1402,89 @@ def test_an_entry_stored_as_not_condensing_waits_for_its_technology(
     blockers = config_blockers(config.control, config.installation)
     assert ("boiler_technology_not_answered" in blockers) is waits
     assert config.signals  # the monitor runs
+
+
+# --- I19.6: a read-back is no entity the options name in another role ---------------------------
+
+READ_BACK_CLASH = "read_back_in_another_role"
+# Two circuits, the second run by other automation — its request and need read —, a room split
+# between them by its devices, a room left outside the boiler on purpose, the weather.
+BESIDE = MINIMAL | {
+    "weather": "weather.home",
+    "boiler": {"class": "flow_setpoint"},
+    "circuits": [
+        {"id": "main", "zones": ["climate.living"], "devices": {"climate.living": ["switch.rad"]},
+         "outside_boiler": ["climate.bypass"], "unmixed_underfloor": "no"},
+        {"id": "floor", "control": "separate", "zones": ["climate.living"],
+         "devices": {"climate.living": ["switch.loop"]}, "flow_entity": "sensor.floor_flow",
+         "request_entity": "binary_sensor.floor_wants", "needed_entity": "sensor.floor_need"},
+    ],
+}  # fmt: skip
+
+
+def test_the_entities_beside_control_are_every_other_section_s() -> None:
+    """I19.6: what a read-back may not be, outside the signals and the control section — each
+    circuit's flow, request and need entities, the rooms with their devices and those left
+    outside, the weather; a request kept for a circuit of another type is read as nothing."""
+    config = EntryConfig.from_options(BESIDE)
+    assert set(config.entities_beside_control) == {
+        "sensor.floor_flow",
+        "binary_sensor.floor_wants",
+        "sensor.floor_need",
+        "climate.living",
+        "switch.rad",
+        "switch.loop",
+        "climate.bypass",
+        "weather.home",
+    }
+    kept = [dict(BESIDE["circuits"][0]) | {"request_entity": "binary_sensor.kept"}]
+    assert (
+        "binary_sensor.kept"
+        not in EntryConfig.from_options(BESIDE | {"circuits": kept}).entities_beside_control
+    )
+    assert EntryConfig.from_options(MINIMAL).entities_beside_control == ()
+
+
+def test_vts_thresholds_are_beside_control() -> None:
+    """I19.6: VT's two threshold entities, as "Link with Versatile Thermostat" stores them in the
+    control section, are among the entities beside control — read for the analyses only. A hand
+    edit of another shape — empty, not text, a section that is no mapping — names none."""
+    control = {"vt_device_threshold_entity": "number.vt_count", "vt_power_threshold_entity": ""}
+    config = EntryConfig.from_options(MINIMAL | {"control": control})
+    assert config.vt_thresholds == ("number.vt_count",)
+    assert config.entities_beside_control == ("number.vt_count",)
+    for odd in ({"vt_power_threshold_entity": 5}, {"vt_device_threshold_entity": None}, []):
+        options = MINIMAL | {"control": odd}
+        assert EntryConfig.from_options(options, strict_control=False).vt_thresholds == ()
+
+
+@pytest.mark.parametrize(
+    ("read_back", "entity"),
+    [
+        ("confirmed_entity", "sensor.floor_flow"),
+        ("confirmed_entity", "sensor.floor_need"),
+        ("confirmed_entity", "weather.home"),
+        ("confirmed_entity", "sensor.flow"),  # the flow signal
+        ("confirmed_entity", "number.vt_count"),  # VT's device-count threshold
+        ("ch_confirmed_entity", "binary_sensor.floor_wants"),
+        ("ch_confirmed_entity", "switch.loop"),
+        ("ch_confirmed_entity", "binary_sensor.flame"),  # the flame signal
+    ],
+)
+def test_stored_options_with_a_read_back_named_elsewhere_block_control(
+    read_back: str, entity: str
+) -> None:
+    """I19.6 (mixed up): stored options — a hand edit, or saved before the forms checked it —
+    whose read-back is a circuit's flow, request or need entity, a room's device, the weather,
+    one of VT's thresholds or another signal: the blocker, as the settings' save and control see
+    them. Negative: a read-back of its own."""
+    from custom_components.vtherm_smart_boiler.config_flow import options_blockers
+
+    control = OTGW_CONTROL | {
+        "vt_boiler_helper": "input_boolean.vt",
+        "vt_device_threshold_entity": "number.vt_count",
+    }
+    own = BESIDE | {"control": control | {read_back: "sensor.own_read_back"}}
+    assert READ_BACK_CLASH not in (options_blockers(own) or [])
+    clash = BESIDE | {"control": control | {read_back: entity}}
+    assert READ_BACK_CLASH in (options_blockers(clash) or [])

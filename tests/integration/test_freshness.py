@@ -13,6 +13,7 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.core.signal_check import SignalStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .harness import FakeBoiler
@@ -94,6 +95,36 @@ async def test_the_weather_earns_its_own_longer_limit(hass: HomeAssistant, freez
     assert entry.runtime_data.weather_max_age() == 3 * 3600.0
 
 
+async def test_a_count_polled_hourly_is_no_signal_problem_between_its_polls(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The owner's decision of 2026-12-06: the boiler's failed-ignition count, which an
+    automation reads once an hour, earns five hours — at half past it is no signal problem, as it
+    was from hh:31 to hh:01 under the 30-min cap; past its five hours it is stale. The flame,
+    written as rarely, keeps the 30-min cap: control hands back on a stale flame."""
+    count = "sensor.boiler_failed_ignitions"
+    boiler = FakeBoiler(hass, SIGNALS)
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 40.0})
+    hass.states.async_set(count, "3")
+    options = boiler_options(boiler)
+    options["signals"]["failed_ignitions"] = count
+    entry = await set_up(hass, options)
+    coordinator = entry.runtime_data
+    for _ in range(5):  # four heartbeats after the first look (I13.2)
+        await look(hass, entry, freezer, 3600)
+        boiler.set_many({Signal.FLAME: False, Signal.FLOW: 40.0})
+        hass.states.async_set(count, "3")  # the hourly read: written again, unchanged
+    await look(hass, entry, freezer, 1)
+    assert coordinator.max_age(Signal.FAILED_IGNITIONS) == 5 * 3600.0
+    assert coordinator.max_age(Signal.FLAME) == 30 * 60.0
+    await look(hass, entry, freezer, 31 * 60)
+    health = coordinator.data.health
+    assert health[Signal.FAILED_IGNITIONS].status is SignalStatus.OK
+    assert health[Signal.FLAME].status is SignalStatus.STALE
+    await look(hass, entry, freezer, 5 * 3600 - 31 * 60)
+    assert coordinator.data.health[Signal.FAILED_IGNITIONS].status is SignalStatus.STALE
+
+
 async def mqtt_flame(hass: HomeAssistant, topic: str, unique_id: str) -> str:
     """A flame entity made by Home Assistant's MQTT discovery, as the interface's would be."""
     config = {"name": "Flame", "state_topic": topic, "unique_id": unique_id}
@@ -139,7 +170,7 @@ async def test_the_interfaces_own_mqtt_repeats_count_as_reports(
     entry = await set_up(hass, options)
     coordinator = entry.runtime_data
     before = coordinator.transport.reading(Signal.FLAME).reported_at
-    for _ in range(4):  # four heartbeats (I13.2)
+    for _ in range(4):  # four heartbeats (I13.2); ``burngas``: the flame's field (I19.4)
         freezer.tick(60)
         async_fire_mqtt_message(hass, topic, "OFF" if "flame" in topic else '{"burngas":"off"}')
         await hass.async_block_till_done()
@@ -155,6 +186,74 @@ async def test_the_interfaces_own_mqtt_repeats_count_as_reports(
     async_fire_mqtt_message(hass, topic, "OFF")
     await hass.async_block_till_done()
     assert heard == heard_then  # no longer listening
+
+
+OTGW_PANEL = {"connection": "otgw_mqtt", "mqtt_top": "OTGW", "mqtt_node": "otgw-1"}
+EMS_ESP_PANEL = {"connection": "ems_esp", "ems_esp_base": "ems-esp"}
+FIRMWARE_FLAME = "OTGW/value/otgw-1/flame"
+BOILER_DATA = "ems-esp/boiler_data"
+
+
+@pytest.mark.usefixtures("mock_hass_config")
+@pytest.mark.parametrize(
+    ("boiler", "topic", "payload"),
+    [
+        # The firmware's topic of one value: missing — empty, whitespace only; wrong — not UTF-8.
+        (OTGW_PANEL, FIRMWARE_FLAME, ""),
+        (OTGW_PANEL, FIRMWARE_FLAME, " \n"),
+        (OTGW_PANEL, FIRMWARE_FLAME, b"\xff\xfe"),
+        # EMS-ESP's boiler data: missing — empty, whitespace, the flame's field absent, or null.
+        (EMS_ESP_PANEL, BOILER_DATA, ""),
+        (EMS_ESP_PANEL, BOILER_DATA, "   "),
+        (EMS_ESP_PANEL, BOILER_DATA, '{"curflowtemp":40.5,"rettemp":30}'),
+        (EMS_ESP_PANEL, BOILER_DATA, '{"burngas":null,"curflowtemp":40.5}'),
+        (EMS_ESP_PANEL, "ems-esp/boiler_data_dhw", '{"dhw":{"curtemp":50,"burngas":"off"}}'),
+        # Wrong: truncated, not an object, not UTF-8.
+        (EMS_ESP_PANEL, BOILER_DATA, '{"burngas":"off","curflowtemp":4'),
+        (EMS_ESP_PANEL, BOILER_DATA, '[{"burngas":"off"}]'),
+        (EMS_ESP_PANEL, BOILER_DATA, "40"),
+        (EMS_ESP_PANEL, BOILER_DATA, b'{"burngas":"of\xff"}'),
+        # Mixed up: the field twice, contradicting itself.
+        (EMS_ESP_PANEL, BOILER_DATA, '{"burngas":"on","burngas":"off"}'),
+    ],
+)
+async def test_a_message_without_the_signals_value_is_no_report(
+    hass: HomeAssistant,
+    freezer,
+    mqtt_mock_entry: Callable[[], Any],
+    boiler: dict[str, Any],
+    topic: str,
+    payload: str | bytes,
+) -> None:
+    """I19.4: a message reports the flame only where it holds its value — on the firmware's own
+    topic, one that is not empty; on EMS-ESP's boiler data, a JSON object holding ``burngas``.
+    Any other message leaves the flame's report time where the last good one put it, so its
+    age runs on."""
+    await mqtt_mock_entry()
+    flame = await mqtt_flame(hass, FIRMWARE_FLAME, "flame-1")
+    async_fire_mqtt_message(hass, FIRMWARE_FLAME, "OFF")
+    options = {
+        "signals": {"flame": flame},
+        "boiler": boiler | {"control_mode": "monitor", "heat_source": "gas", "type": "single"},
+    }
+    entry = await set_up(hass, options)
+    coordinator = entry.runtime_data
+    firmware = topic == FIRMWARE_FLAME
+    good = "OFF" if firmware else '{"burngas":"off","curflowtemp":40.5}'
+    freezer.tick(60)
+    async_fire_mqtt_message(hass, FIRMWARE_FLAME if firmware else BOILER_DATA, good)
+    await hass.async_block_till_done()
+    heard = coordinator.reports.heard[Signal.FLAME]
+    for _ in range(3):
+        freezer.tick(60)
+        async_fire_mqtt_message(hass, topic, payload)
+        await hass.async_block_till_done()
+        await coordinator.async_refresh()
+    assert coordinator.reports.heard[Signal.FLAME] == heard  # no report since the good one
+    assert coordinator.transport.reading(Signal.FLAME).reported_at == heard
+    assert coordinator.max_age(Signal.FLAME) is None  # nothing repeated: no limit earned
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
 
 
 @pytest.mark.usefixtures("mock_hass_config")

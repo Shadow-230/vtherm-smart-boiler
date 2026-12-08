@@ -27,9 +27,9 @@ from homeassistant.helpers import config_validation as cv
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/vtherm_smart_boiler"
 TRANSLATIONS = sorted((COMPONENT / "translations").glob("*.json"))
-RELEASE = "0.2.3-beta.5"  # the fifth beta (the owner, 2026-12-06); K7 moves it
-# The newest VT (10.6.5) needs Home Assistant 2026.10.4 (its hacs.json): the plugin's minimum
-# follows it (the user, 2026-11-17; 2026.9.0 from 2026-09-25).
+RELEASE = "0.2.3-beta.6"  # the sixth beta (the owner, 2026-12-08); K7 moves it
+# The newest VT (12.0.0, as 10.6.5 before) needs Home Assistant 2026.10.4 (its hacs.json): the
+# plugin's minimum follows it (the user, 2026-11-17; 2026.9.0 from 2026-09-25).
 MIN_HOME_ASSISTANT = "2026.10.4"
 
 
@@ -118,7 +118,8 @@ def test_session_summaries_are_ignored() -> None:
 
 
 def test_requires_the_vtherm_api_its_contract_was_checked_on() -> None:
-    assert MANIFEST["requirements"] == ["vtherm_api>=0.9.0"]  # VT 10.6.5's own floor
+    # VT 10.6.5's own floor: the plugin still runs with it; the newest VT needs 0.14.1, above it.
+    assert MANIFEST["requirements"] == ["vtherm_api>=0.9.0"]
 
 
 def test_manifest_links_to_the_repository() -> None:
@@ -137,6 +138,16 @@ def test_integrations_it_uses_are_set_up_before_it() -> None:
     assert used <= set(MANIFEST["after_dependencies"])
     # I12.9: nothing of SmartPI is read or called any more.
     assert "vtherm_smartpi" not in MANIFEST["after_dependencies"]
+
+
+def test_the_vtherm_dashboard_is_never_required() -> None:
+    """plan-vtherm-dashboard.md, Rules: set up first where it is installed, never needed; a
+    missing after-dependency of a custom integration stops nothing (Home Assistant's
+    ``requirements.py`` passes over its ``IntegrationNotFound``)."""
+    from custom_components.vtherm_smart_boiler.dashboard import DASHBOARD_DOMAIN
+
+    assert DASHBOARD_DOMAIN in MANIFEST["after_dependencies"]
+    assert DASHBOARD_DOMAIN not in MANIFEST["dependencies"]
 
 
 def test_gateway_integrations_stay_optional_after_dependencies() -> None:
@@ -168,9 +179,14 @@ def _imported_modules(tree: ast.AST) -> Iterator[str]:
 
 def test_imported_integrations_are_declared() -> None:
     """hassfest: code from another integration needs it among the (after) dependencies;
-    entity platforms excepted."""
+    entity platforms excepted, Home Assistant's core integrations, and an integration the plugin
+    has a platform for — its ``llm.py`` for ``llm`` (``plan-mcp.md``), which Home Assistant
+    gathers lazily, set-up order apart (hassfest's ``dependencies.py``, 2026.10.4 and
+    2026.11.3: ``CORE_INTEGRATIONS``, "These have a platform specified in this integration")."""
     allowed = (
         {platform.value for platform in Platform}
+        | {"homeassistant", "persistent_notification"}
+        | {path.stem for path in COMPONENT.glob("*.py")}
         | set(MANIFEST["dependencies"])
         | set(MANIFEST["after_dependencies"])
     )
@@ -249,16 +265,18 @@ def test_hacs_manifest() -> None:
 def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     """P-120: CI runs the core tests without Home Assistant's pytest plugin — layer 1, "no Home
     Assistant", sockets closed — and every other test with it. Since 2026-11-18 side by side in
-    parts, for each Home Assistant version: the core tests, test_acceptance.py, test_control.py
-    and the rest, which leaves out exactly those three — every test once; coverage with branches
-    in each part, no floor there, and the floor judged once, in the job the rulesets require,
-    over the four parts combined, which it checks all passed."""
+    parts, for each Home Assistant version; since 2026-12-07 the core tests and four equal parts
+    of the others, each every fourth test (``--part K/4``, ``tests/parts.py``), which leave out
+    only the core tests — every test once; coverage with branches in each part, no floor there,
+    and the floor judged once, in the job the rulesets require, over the parts combined, which it
+    checks all passed. Each part lists its slowest tests."""
     workflow = _workflow("tests.yml")
     parts = workflow["jobs"]["parts"]
     assert parts["strategy"]["matrix"]["group"] == ["ha", "ha-minimum"]
-    assert parts["strategy"]["matrix"]["part"] == ["core", "acceptance", "control", "rest"]
+    assert parts["strategy"]["matrix"]["part"] == ["core", "1", "2", "3", "4"]
     run = next(step["run"] for step in parts["steps"] if "pytest" in step.get("run", ""))
     assert "coverage=(--cov --cov-branch --cov-report= --cov-fail-under=0)" in run
+    assert "slowest=(--durations=20)" in run
 
     def part(name: str) -> str:
         begin = run.index(f"{name})")
@@ -268,30 +286,66 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     assert "-p no:homeassistant" in core
     assert "--disable-socket" in core
     assert core.rstrip().endswith("tests/core")
-    assert part("acceptance").rstrip().endswith("tests/integration/test_acceptance.py")
-    assert part("control").rstrip().endswith("tests/integration/test_control.py")
-    rest = part("rest")
-    for left_out in (
-        "tests/core",
-        "tests/integration/test_acceptance.py",
-        "tests/integration/test_control.py",
-    ):
-        assert f"--ignore={left_out}" in rest
-    for name in ("core", "acceptance", "control", "rest"):
+    others = part("*")
+    assert "--ignore=tests/core" in others
+    assert "--ignore=" not in others.replace("--ignore=tests/core", "")
+    # As many parts as the matrix has beside the core tests.
+    count = len(parts["strategy"]["matrix"]["part"]) - 1
+    assert others.rstrip().endswith(f'--part "$PART/{count}"')
+    assert f"part {{0}} of {count}" in parts["name"]
+    for name in ("core", "*"):
         assert '"${coverage[@]}"' in part(name), name
+        assert '"${slowest[@]}"' in part(name), name
         assert "-p no:homeassistant" not in part(name) or name == "core"
     required = workflow["jobs"]["tests"]
-    assert required["needs"] == ["changes", "parts", "page"]  # the Boiler page's job too (I10.1)
+    # The Boiler page's job too (I10.1), and its browser tests (plan-dashboard-ui.md, U7).
+    assert required["needs"] == ["changes", "parts", "page", "browser"]
     labels = [entry["label"] for entry in required["strategy"]["matrix"]["include"]]
     assert labels == [
         "Tests – supported Home Assistant version",
         "Tests – oldest supported Home Assistant version",
     ]
     checks = "\n".join(step.get("run", "") for step in required["steps"])
-    assert "for part in core acceptance control rest" in checks
+    assert "for part in core 1 2 3 4" in checks
+    # Each version's floor over its own parts only: the group ends the artifact's name, so the
+    # supported version's pattern cannot take the oldest version's "…-ha-minimum" (2026-12-07),
+    # and a coverage file from elsewhere fails the check.
+    upload = next(s for s in parts["steps"] if "upload-artifact" in s.get("uses", ""))
+    assert upload["with"]["name"] == "coverage-${{ matrix.part }}-${{ matrix.group }}"
+    download = next(s for s in required["steps"] if "download-artifact" in s.get("uses", ""))
+    assert download["with"]["pattern"] == "coverage-*-${{ matrix.group }}"
+    assert "Coverage not from this version's parts" in checks
     assert '"$PAGE" != success' in checks
+    assert '"$BROWSER" != success' in checks
     assert "coverage combine" in checks
     assert "floors = {" in checks
+
+
+def test_ci_runs_the_browser_tests_in_the_real_dashboard() -> None:
+    """U7 (``plan-dashboard-ui.md``): T2 and T3 in CI — the page's packages from the lock file,
+    then the browser of the Playwright it pins, the VTherm Dashboard's release through the script
+    that checks its SHA-256, the page built, and the browser tests with every suite required, so
+    a missing dashboard or browser fails the job instead of skipping; the screenshots are kept
+    even when a view fails. Skipped, as the page's job, for a documentation-only change."""
+    jobs = _workflow("tests.yml")["jobs"]
+    job = jobs["browser"]
+    assert job["needs"] == "changes"
+    assert job["if"] == jobs["page"]["if"]
+    assert job["defaults"]["run"]["working-directory"] == "frontend"
+    runs = [step.get("run", "").strip() for step in job["steps"]]
+
+    def at(text: str) -> int:
+        return next(i for i, run in enumerate(runs) if text in run)
+
+    assert runs.index("npm ci") < at("playwright install")
+    assert "--only-shell chromium" in runs[at("playwright install")]
+    assert at("scripts/bootstrap_dashboard.sh") < at("npm run e2e")
+    assert at("npm run build") < at("npm run e2e")
+    assert runs[at("npm run e2e")] == "E2E_REQUIRED=1 npm run e2e"
+    upload = next(s for s in job["steps"] if "upload-artifact" in s.get("uses", ""))
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == ".tmp/screenshots/"
+    assert upload["with"]["include-hidden-files"] is True
 
 
 def _workflow(name: str) -> dict[Any, Any]:
@@ -315,10 +369,60 @@ def test_ci_canaries_run_weekly_on_demand_and_check_types() -> None:
         runs = [step.get("run", "") for step in jobs[job]["steps"]]
         assert "mypy" in [run.strip() for run in runs]
         assert any("pytest" in run for run in runs)
+        # Since 2026-12-07 in the tests' parts, side by side: types and the core tests in the
+        # core part, every other test in four equal parts — every test once.
+        assert (
+            jobs[job]["strategy"]["matrix"]["part"] == jobs["parts"]["strategy"]["matrix"]["part"]
+        )
+        assert jobs[job]["strategy"]["fail-fast"] is False
+        mypy = next(step for step in jobs[job]["steps"] if step.get("run", "").strip() == "mypy")
+        assert mypy["if"] == "matrix.part == 'core'"
+        tests = next(run for run in runs if "pytest" in run)
+        core = tests[tests.index("core)") : tests.index(";;")]
+        assert "-p no:homeassistant" in core
+        assert core.rstrip().endswith("tests/core")
+        others = tests[tests.index("*)") :]
+        assert '--ignore=tests/core --part "$PART/4"' in others
     newest = "\n".join(step.get("run", "") for step in jobs["latest-vt-smartpi"]["steps"])
     assert "releases/latest" in newest
     assert "vtherm-api" in newest
     assert "workflow_dispatch" in _workflow("validate.yml")[True]
+
+
+def test_ci_cancels_only_an_outdated_pull_request_run() -> None:
+    """A newer commit on the same pull request cancels the run it makes outdated (2026-12-07);
+    a push to ``qas`` or ``main``, the schedule and a manual run are each a group of their own,
+    never cancelled and never waiting on another."""
+    for name in ("tests.yml", "validate.yml"):
+        concurrency = _workflow(name)["concurrency"]
+        assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+        group = concurrency["group"]
+        assert group.startswith("${{ github.workflow }}-"), name
+        assert "format('pr-{0}', github.event.pull_request.number)" in group, name
+        assert "format('run-{0}', github.run_id)" in group, name
+
+
+def test_ci_canary_runs_the_page_with_the_newest_dashboard_sdk() -> None:
+    """VD7 (``plan-vtherm-dashboard.md``): the newest VTherm Dashboard SDK, beside the pinned one,
+    on the same triggers as the other canaries — a failure is a finding: the dashboard's plugin
+    API changed under the plugin. The page's packages come from the lock file first, then only
+    the SDK is raised; its tests and its build run; the build is not compared with the
+    committed bundle, which the pinned SDK makes."""
+    jobs = _workflow("tests.yml")["jobs"]
+    job = jobs["latest-dashboard-sdk"]
+    assert job["if"] == jobs["latest-vtherm-api"]["if"]
+    assert job["defaults"]["run"]["working-directory"] == "frontend"
+    runs = [step.get("run", "").strip() for step in job["steps"]]
+    assert runs.index("npm ci") < next(
+        i for i, run in enumerate(runs) if "@vtherm/dashboard-sdk@latest" in run
+    )
+    assert "npm test" in runs
+    assert "npm run build" in runs
+    assert not any("git status" in run for run in runs)
+    # The newest SDK differs from the pinned one exactly when the canary matters: nothing in the
+    # job may judge the installed version against package.json's pin (``npm ls`` does, and failed
+    # on 0.3.1 before the tests ran, 2026-12-07).
+    assert not any("npm ls" in run for run in runs)
 
 
 def test_ci_fetches_upstream_by_full_commit_and_pins_actions() -> None:
@@ -873,7 +977,9 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     """I10.1 (``docs/en/development/plans/plan-0.2-i10.md``): CI installs the page's packages
     from the lock file, runs its tests, builds it — its types checked first — and fails where
     the files committed beside the plugin differ from what the source builds; with the Node.js
-    version ``scripts/bootstrap_node.sh`` puts on the developer's machine."""
+    version ``scripts/bootstrap_node.sh`` puts on the developer's machine. The build makes both
+    modules — the page's and the VTherm Dashboard's (plan-vtherm-dashboard.md, VD2) — and the
+    licenses of what either bundles (``frontend/scripts/build.mjs``)."""
     import re
 
     workflow = _workflow("tests.yml")
@@ -890,4 +996,4 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     assert runs[2:5] == ["npm ci", "npm test", "npm run build"]
     assert "git status --porcelain -- ../custom_components/vtherm_smart_boiler/frontend" in runs[5]
     package = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
-    assert package["scripts"]["build"] == "tsc --noEmit && vite build"
+    assert package["scripts"]["build"] == "tsc --noEmit && node scripts/build.mjs"

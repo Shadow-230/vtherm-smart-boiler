@@ -47,9 +47,36 @@ Three layers:
    blocks it (2026-10-08). Claude connects only to this instance (`CLAUDE.md`).
 
 Control is tested only against the simulator: acceptance scenarios run first in-process, then in
-the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J. CI fetches VT 10.5.1 and SmartPI 0.4.0 from
-their tags on GitHub's servers, so the real-VT tests run on every change; nothing is downloaded
-locally (`docs/en/development/plans/plan-0.2.2.md`, decision 14).
+the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J.
+
+The tests run on the newest released versions of VT, SmartPI and `vtherm_api` (the owner's rule,
+2026-12-07): today VT 12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1. CI fetches VT and SmartPI on
+GitHub's servers by the commits of their releases, so the real-VT tests run on every change
+(`docs/en/development/plans/plan-0.2.2.md`, decision 14). The early warnings run the newest
+releases out: when one fails on a new release, the pins move to it, with the tests that the new
+release changes. The same versions go to the test HA.
+
+Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
+`docs/en/development/plans/plan-0.2-i19.md`). The places are the device files, the forms, the
+stored options and stores, the entity readings and MQTT payloads, VT's data, the services, and the
+page and its commands. Each gets tests for wrong input (type, range, unit, NaN), missing input
+(absent, unavailable, empty, stale) and mixed-up input (swapped, duplicated, contradictory). Where
+control is involved, the test checks the result at the boiler: nothing wrong is written, a blocker
+or a hand-back comes where needed, the message is clear, nothing crashes.
+
+The Boiler page and the plugin's parts in the VTherm Dashboard have tests of their own, in
+`frontend/` (`docs/en/development/plans/plan-dashboard-ui.md`, "The automated tests"):
+
+- unit tests (`npm test`, vitest), among them each part the dashboard shows, mounted the way the
+  dashboard 0.3.1 mounts it, with all it passes (T1);
+- browser tests (`npm run e2e`, Playwright, headless Chromium): the Boiler page's views (T3) and
+  the plugin in the real VTherm Dashboard 0.3.1 — its released frontend, fetched by
+  `scripts/bootstrap_dashboard.sh` and checked against its SHA-256 — with a stand-in Home
+  Assistant whose data come from the plugin's own commands (T2). Each view at 1280 and 390 px:
+  nothing the dashboard cannot show, no error, layout checks (cards of a row as tall as each other,
+  nothing wider than its card, no text cut, the margins, the schematic's size), a screenshot;
+- on the test HA, the same views in the real dashboard, shown to the owner (T4), for every
+  version that touches the dashboard.
 
 ## Releases
 
@@ -64,7 +91,7 @@ After that, release early and in small steps: every release collects data for th
 | Step 0 | Python 3.14 and tools inside the project (`.tools/`, `.venv/`, `.tmp/`, `scripts/env.sh`), repo layout; local git (since 2026-09-24) | — | now |
 | 0.1 Monitor (read-only) — done 2026-09-24, published with 0.2 | core: common format, circuit model, parameter model, building load estimate, burn-cycle and DHW detection, metrics; config flow (simple / advanced) with entity fields — the user picks which entity provides each signal, as in VT; read-only; capabilities follow from the filled fields; zone data through VT; entities: metrics, connection, per-zone hot water available and emitter power factor, critical zone, reference room (`docs/en/specification/scope.md` §5), verdict; signal check; foreign heat (the reference room, the per-zone entities and foreign heat removed in I8); alarms, early warning, report explaining changes; FC0; HA diagnostics download; EN + PL translations; minimal simulator, history importer, integration tests | all tests and `ruff` pass ✅ | September |
 | 0.2 Control base — the first release (0.2.3-beta.1, a beta; the user, 2026-11-29) | the 0.1 monitor plus control: opt-in, marked experimental, available from the first day — no monitoring period holds it (the user's decision, 2026-10-08), the verdict after 7 days of data; every option with a cautious default and its risks described; heating on and off as VT's central boiler decides, through a helper the plugin follows at once, nothing counted or timed holding heating against VT (I12); fixed curve (entered; one for the written circuit, per circuit with CH2); the lowest and highest water temperature; the recognition and grace periods (principle 12's stated exceptions); frost protection left to VT (I12); comfort correction within firm bounds (on by default in full control since G11); writes through every path: a user-picked entity, built-in OTGW through `opentherm_gw` or its firmware over MQTT, or a relay for an on/off boiler (class 3, 0.2.2); control only with a known hand-back; setpoint repeated every 30 s where the override expires (built-in OTGW, a picked entity declared expiring); one the device holds (declared held) sent on a change, after the device returns and every 5 min; nothing written to the boiler's persistent memory (a target declared persistent, or of unknown write type, keeps control off); no writes without fresh data; read-back of every write; the safe hand-back on every exit, retried until confirmed; clean reload; safe fallback setpoint on outdoor-sensor failure; DHW-enable bit kept as it was; write guards (a write-rate guard against a runaway loop; changes seen in the read-back judged by four classes — lost command, ignored from the start, clipped, another controller; hand-back never held back); alarm reactions as decision 7; the missing-data rule; in flow-setpoint mode control only with a confirmed-setpoint source; one circuit fed straight from the boiler, with circuits behind a fixed valve or run by other automation beside it (CH2 later); low-flow warning; summer and winter from VT; ramp of the water temperature; a "gives no heat" sensor for zone algorithms (I12); gateway topology (mode, and what is wired to the thermostat terminals) decides whether control is allowed and what hand-back leads to; the "own room controller" tick; control in flow-setpoint mode (the thermostat-like mode in 0.3); VT feature manager as the channel VT hands its thermostats through (I12); the comfort correction on by default in full control, within the user's limit, with a warning when the curve is too low for a room; the curve's room temperature Auto (the warmest zone's setpoint) or Manual; a long burn without warming told to the user (step G11, `docs/en/development/plans/plan-0.2-g11.md`); circuits as the boiler sees them — each with its zones, its highest water temperature and its own curve and correction, a circuit run by other automation asking for heat and setting a water floor, the boiler's water serving the most demanding circuit asking; the options as single forms with no sub-menus, each field shown only where it can work, texts short and plain (step I8, `docs/en/development/plans/plan-0.2-i8.md`, which also removes what belongs to rooms and zones: the reference room, window handling, foreign heat, the per-zone entities); the Boiler page in the sidebar and the same parts as cards — status, tiles, the hydraulic schematic with the circuits taking water, the curve with its preview and saving by an administrator, the last 24 h, the burner, use, analyses, the journal of decisions, status and alarms (step I10, `docs/en/development/plans/plan-0.2-i10.md`; the user's decisions of 2026-11-18); release files (`LICENSE`, README, `hacs.json`, HACS action, Hassfest); **test environment**: test HA in its LXC, own physics simulator, acceptance scenarios (first in-process, then in the test HA) | every acceptance scenario passes in the test HA; the author's installation monitors for 7 days, then runs control without errors; the user has reviewed 0.1 and 0.2; published | second half of November |
-| 0.3 Anti-cycling and the thermostat-like mode | duty cycling — to be decided against principle 12 (`docs/en/development/plans/plan-0.2.2.md` decision 13), with the restart pause and the heat call's hysteresis (K4, 2026-11-17); the comfort correction in proportion to the shortfall, from at least two rooms at full demand, 1–2 K at most; a slower fall of the water near its floor, tested in the simulator; forecast planning (FC2) parked — no evidence found; the thermostat-like mode — the boiler gets the temperature and setpoint, or the difference, of the zone asking for heat that lacks most, and sets its own water (ID 24 / 16 or picked entities; `docs/en/development/plans/plan-0.2-i8.md` G) — off by default, only for a boiler shown to react to IDs 16/24; the wall thermostat as a fallback for Home Assistant failing — one way, VT to the thermostat, off by default (at the earliest; `docs/en/development/plans/plan-0.2-i8.md` I1); the "apply" mode of the lowest water temperature; radiators and underfloor behind a mixing valve (one written circuit plus passive fixed circuits) | fewer starts, same comfort | December–January |
+| 0.3 Anti-cycling and the thermostat-like mode | duty cycling — to be decided against principle 12 (`docs/en/development/plans/plan-0.2.2.md` decision 13), with the restart pause and the heat call's hysteresis (K4, 2026-11-17); the comfort correction in proportion to the shortfall, from at least two rooms at full demand, 1–2 K at most; a slower fall of the water near its floor, tested in the simulator; forecast planning (FC2) parked — no evidence found; the thermostat-like mode — the boiler gets the temperature and setpoint, or the difference, of the zone asking for heat that lacks most, and sets its own water (ID 24 / 16 or picked entities; `docs/en/development/plans/plan-0.2-i8.md` G) — off by default, only for a boiler shown to react to IDs 16/24; as a third kind, a boiler's thermostat the user picks (a `climate` entity) gets as its setpoint its own room temperature plus that zone's shortfall, heat and off staying VT's decision — the form proposed for VT in its issue #2154 — off by default, only for a thermostat whose boiler sets its water from that setpoint (the owner's decision, 2026-12-06; "Before 0.3"); the wall thermostat as a fallback for Home Assistant failing — one way, VT to the thermostat, off by default (at the earliest; `docs/en/development/plans/plan-0.2-i8.md` I1); the "apply" mode of the lowest water temperature; radiators and underfloor behind a mixing valve (one written circuit plus passive fixed circuits) | fewer starts, same comfort | December–January |
 | 0.4 Learning and tuning | water-side learning — the curve's shift first, its slope only once outdoor temperatures vary; advisor suggestions, "suggest" by default, the measured effect of each change shown; tuning band (High only by explicit choice); seasonal tune-up stopping at the cycling edge, heat-up time after a setback as a comfort check; the heating threshold by regression — each per circuit, also the water a circuit run by other automation needs where no value is given | lower return, less gas per degree-day | January–February |
 | 0.5 Forecast | anticipation for slow emitters (FC3) kept simple: a bounded look-ahead outdoor temperature for slow circuits only, the sun only lowering the water; the lead time from the circuit's response, the forecasts' records giving how far they can be trusted; a building time constant from heating-off periods (K4, 2026-11-17) | better comfort on weather changes without extra gas | late winter or next season |
 | Later | DHW charging; the Marketplace's default list (`hacs/default`) and VT plugin list submission; built-in support for more devices; the gas estimated from the boiler's power where no gas rates are given; relay commands beyond a switch and a boiler thermostat entity (VT's free-form actions), if asked | — | spring 2027 onward |
@@ -170,6 +197,16 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   (ASHRAE Guideline 36). Both go against principle 12 (heating follows VT at once): the user's
   decision. The restart pause was tried on the simulator at I13.6 (2026-11-26) and not built: it
   cut no start (scope §11).
+- **The thermostat-like mode through a boiler's thermostat entity** (the owner's decision of
+  2026-12-06): the form asked of VT in
+  [versatile_thermostat#2154](https://github.com/jmcollin78/versatile_thermostat/issues/2154),
+  where two users report the same rule working with a heat pump and with a boiler
+  (`research/2026-12-06-discussion-211-vtherm-dashboard.md`). Today the plugin only switches such
+  an entity between heat and off, as a relay. To decide when the mode is planned in detail, then
+  written into scope §5: the zone and its shortfall as for the other two kinds; the setpoint kept
+  within the entity's own limits and step; sent on a change only and not too often; what the
+  hand-back puts back (first idea: the setpoint the entity had before control); and how the user
+  sees whether the boiler acts on it.
 - **Device templates** (the user's decisions of 2026-11-22, the owner's of 2026-11-30): what
   differs between boiler connections moves into one YAML file per device, in three layers:
   protocol, behaviour and the routes to the device. After the current changes that rest the
@@ -189,6 +226,12 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
     an interface at this level on 2026-11-22. It would be a small optional contract in
     `vtherm_api`, talked over with VT's and SmartPI's authors first, with the working plugin as the
     evidence, and no pull request before they agree.
+- **MCP for the plugin** (the owner, 2026-12-06): planned and built on 2026-12-07 —
+  [`plan-mcp.md`](plans/plan-mcp.md).
+- **The VTherm Dashboard's move into VT** (its author, 2026-12-07, discussion #211): no 1.0 is
+  planned; the dashboard may be built into Versatile Thermostat; its SDK and hooks stay the
+  standard. When it moves, check which version plugins are checked against and widen
+  `DASHBOARD_VERSIONS` (`dashboard.py`, today `>=0.3.0-0,<1.0`) before our parts disappear.
 
 ## Release plans
 
@@ -251,6 +294,20 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   the Overview — the last 24 h, today, yesterday, 7 days and a range of one's own within 8 days,
   bars day by day over several days (the owner's decisions of 2026-12-05); released as
   0.2.3-beta.5 with the device templates T3–T11
+- 0.2, step I19 — `docs/en/development/plans/plan-0.2-i19.md`: wrong, missing and mixed-up input,
+  everywhere — the rule for every input boundary, the plugin's fixes where it does not handle a case
+  (a heating target that is the hot-water control, a stuck hot-water signal, MQTT payloads, a frozen
+  room, the options saved over a change), the tests that pin the rest (the owner, 2026-12-05/06); released as 0.2.3-beta.6
+- 0.2, step I20 — `docs/en/development/plans/plan-0.2-i20.md`: what the monitor says, after the
+  owner's real data — a stop is the boiler resting, breaks by cause and outdoor temperature, one
+  cause per long burn, humidity as a hint, a complete journal, the curve's lower limit renamed, the
+  quiet thermometer named where it matters (the owner's decisions of 2026-12-06); released as
+  0.2.3-beta.6
+- 0.2, step I21 — `docs/en/development/plans/plan-0.2-i21.md`: SmartPI 1.0's new inputs — the
+  guide recommends its hot-water heating with the circuit's flow as the water sensor, says what
+  it does with "Gives no heat", warns off the 0.6.x automation, gives a template for monitoring
+  only; VT's activation delay no longer "Gives no heat" (the owner's decisions of 2026-12-08);
+  released as 0.2.3-beta.6
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below
@@ -258,3 +315,17 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   brought up to the code — today's behaviour recorded first, then the files take over step by
   step, entities first for devices not known; the testers' survey waits until there are testers
   (the owner's decisions of 2026-11-30)
+- The VTherm Dashboard — `docs/en/development/plans/plan-vtherm-dashboard.md`: the plugin in VT's
+  dashboard where it is installed — alarms, the boiler now, the installation and the last 24 h on
+  its overview, a tab of our own, a widget on each thermostat, the settings — nothing changed where
+  it is not; built 2026-12-06/07 (the owner's decisions of 2026-12-06); released as 0.2.3-beta.6
+- The boiler's data for AI assistants — `docs/en/development/plans/plan-mcp.md`: seven read-only
+  tools in Home Assistant's "Assist" set, as VT does it, offered while one of the plugin's entities
+  is exposed to voice assistants (the owner's decisions of 2026-12-07); released as 0.2.3-beta.6
+- The look in the VTherm Dashboard and on the Boiler page — `docs/en/development/plans/plan-dashboard-ui.md`:
+  two widgets that never showed in the real dashboard (F33), the views' layout, one range picker,
+  and the automated tests that render the plugin in the real dashboard 0.3.1 (the owner's
+  decisions of 2026-12-07); released as 0.2.3-beta.6
+- Boiler now with the installation's drawing — `docs/en/development/plans/plan-dashboard-boiler-now.md`:
+  the dashboard's Boiler now and Installation as one card, the drawing beside the boiler's values
+  and the circuits with their rooms, stacked on a phone (the owner's decision of 2026-12-07); released as 0.2.3-beta.6

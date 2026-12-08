@@ -1,7 +1,9 @@
 # The test environment every test job starts from: Python 3.14, uv with its cache, the pinned test
 # environment under Home Assistant's own constraints (docs/en/development/plans/plan-0.1.md, A3),
-# and — unless a job brings its own — VT 10.6.5 and SmartPI 0.4.0 by the full commits their
-# release tags pointed at (docs/en/development/plans/plan-0.2.2.md, decision 14; PB-86). The
+# and — unless a job brings its own — the newest releases of VT and SmartPI, 12.0.0 and 1.0.2 (the
+# owner's rule of 2026-12-07: always the newest; VT 10.6.5 and SmartPI 0.4.0 before), by the full
+# commits their release tags pointed at (docs/en/development/plans/plan-0.2.2.md, decision 14;
+# PB-86); the early warnings tell of a newer one, and the pins move to it. The
 # plugin reads nothing of SmartPI (I12.9): it is here for the test bench's deploy, whose zones run
 # it (scripts/deploy_test.sh, tests/test_deploy.py). uv installs the same pins pip did, in seconds
 # instead of a minute (2026-11-18).
@@ -12,7 +14,7 @@ inputs:
     description: The dependency group with Home Assistant's test harness (pyproject.toml)
     required: true
   vendor:
-    description: "pinned: VT 10.6.5 and SmartPI 0.4.0; none: the job fetches its own"
+    description: "pinned: VT 12.0.0 and SmartPI 1.0.2; none: the job fetches its own"
     required: false
     default: pinned
 runs:
@@ -37,7 +39,7 @@ runs:
         uv pip install --system --group test --group "$GROUP" -c "$constraints"
         echo "HA_CONSTRAINTS=$constraints" >> "$GITHUB_ENV"
         mkdir -p .tmp
-    - name: VT 10.6.5 and SmartPI 0.4.0 by their release commits
+    - name: VT 12.0.0 and SmartPI 1.0.2 by their release commits
       if: inputs.vendor == 'pinned'
       shell: bash
       run: |
@@ -49,12 +51,12 @@ runs:
             | tar -xz -C "vendor/$folder" --strip-components=1
         }
         mkdir -p vendor/custom_components
-        fetch jmcollin78/versatile_thermostat a45ec370cf4aaac020f991a323733d6bceaec626 \
-          versatile_thermostat-10.6.5
-        fetch KipK/vtherm_smartpi 51db763bb0db7b74747613fe9003b4c22e696b76 vtherm_smartpi-0.4.0
-        ln -s ../versatile_thermostat-10.6.5/custom_components/versatile_thermostat \
+        fetch jmcollin78/versatile_thermostat d7c1079346af31cca49bf70a7a4699150ce27af7 \
+          versatile_thermostat-12.0.0
+        fetch KipK/vtherm_smartpi 76b0f00798bc40172262254ef55a38de07a696a0 vtherm_smartpi-1.0.2
+        ln -s ../versatile_thermostat-12.0.0/custom_components/versatile_thermostat \
           vendor/custom_components/versatile_thermostat
-        ln -s ../vtherm_smartpi-0.4.0/custom_components/vtherm_smartpi \
+        ln -s ../vtherm_smartpi-1.0.2/custom_components/vtherm_smartpi \
           vendor/custom_components/vtherm_smartpi
         test -f vendor/custom_components/versatile_thermostat/manifest.json
         test -f vendor/custom_components/vtherm_smartpi/manifest.json

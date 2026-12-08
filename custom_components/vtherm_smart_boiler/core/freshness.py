@@ -16,18 +16,44 @@ below the floor nor above the cap the caller gives. A changed value is a report,
 rhythm: a flow that moves every few seconds while the burner runs may still stand still for hours
 in summer.
 
+Its bounds depend on what reads the signal's age (the owner's decision of 2026-12-06): a signal
+something acts or warns on by its age — control, the boiler's protection, heat now, an alarm —
+keeps the boiler's, 10 to 30 min, so a frozen flame is caught soon; a diagnostic one
+(``SignalSpec.diagnostic``: only shown) may earn up to 12 h, the weather's cap, so a count an
+automation polls hourly is not stale between its polls.
+
 What is seen is kept for the run only: after a restart a source earns its limit again.
+
+A report can also be a message the device sends on its own MQTT topic (``transport.mqtt_reports``),
+heard where Home Assistant writes an MQTT entity only on a change. Such a message counts only where
+it holds the signal's value (I19.4, ``signals_reported``): an empty or unreadable message proves
+nothing, and on a JSON topic that carries many values at once, a message reports a signal only
+where it holds that signal's field. So a device that keeps sending messages without a value lets
+that value's age run, and a frozen value goes stale.
 """
 
 from __future__ import annotations
 
+import json
+import math
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from statistics import median
+from typing import Any
+
+from .signals import SIGNAL_SPECS, Signal
 
 HEARTBEATS_NEEDED = 4  # I13.2: two may come from a burst (provisional, K4)
 RHYTHM_FACTOR = 5.0
 PAUSE_FACTOR = 2.0  # I13.2 (provisional, K4)
 KEPT_GAPS = 8  # the newest heartbeat gaps the median is taken over
+# The bounds of a boiler signal's limit (I6, decision 9; provisional, K4): a hiccup is not a
+# frozen source, so never under 10 min; at most 30 min where something acts or warns on the
+# signal's age; at most 12 h for a diagnostic one, as the weather's (the owner's decision of
+# 2026-12-06).
+FRESHNESS_FLOOR_S = 10 * 60.0
+FRESHNESS_CAP_S = 30 * 60.0
+DIAGNOSTIC_CAP_S = 12 * 3600.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,3 +99,66 @@ def automatic_limit(rhythm: Rhythm, floor_s: float, cap_s: float) -> float | Non
     second_largest = sorted(rhythm.gaps)[-2]
     limit = max(RHYTHM_FACTOR * median(rhythm.gaps), PAUSE_FACTOR * second_largest)
     return min(cap_s, max(floor_s, limit))
+
+
+def signal_limit(signal: Signal, rhythm: Rhythm) -> float | None:
+    """A boiler signal's limit (``automatic_limit``): from ``FRESHNESS_FLOOR_S`` to
+    ``FRESHNESS_CAP_S``, or to ``DIAGNOSTIC_CAP_S`` for a diagnostic signal."""
+    cap = DIAGNOSTIC_CAP_S if SIGNAL_SPECS[signal].diagnostic else FRESHNESS_CAP_S
+    return automatic_limit(rhythm, FRESHNESS_FLOOR_S, cap)
+
+
+class _Unreadable(ValueError):
+    """A JSON message that holds a key twice: it contradicts itself."""
+
+
+def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise _Unreadable
+    return found
+
+
+def _holds_value(value: object) -> bool:
+    """A reading's value: a boolean, a finite number or a text with more than whitespace —
+    never null, a list, an object, NaN or infinity."""
+    if isinstance(value, bool | int):
+        return True  # a whole number is finite, however long
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return isinstance(value, str) and bool(value.strip())
+
+
+def signals_reported(
+    payload: str | bytes | bytearray,
+    signals: Iterable[str],
+    fields: Mapping[str, str] | None = None,
+) -> frozenset[str]:
+    """The ``signals`` one message on the device's own topic reports (I19.4). Without
+    ``fields``, a topic with one value (the OTGW firmware's): each of them, where the payload
+    holds more than whitespace. With ``fields`` — each signal's field — a JSON topic that
+    carries many values (EMS-ESP's boiler data): a signal only where the payload is a JSON object
+    that holds the signal's field, at its top, with a value (``_holds_value``); a signal without
+    a field never. Nothing for a payload that is not UTF-8, is empty or whitespace only, does not
+    parse, is not an object, or holds a key twice."""
+    wanted = frozenset(signals)
+    if isinstance(payload, bytes | bytearray):
+        try:
+            payload = bytes(payload).decode("utf-8")
+        except UnicodeDecodeError:
+            return frozenset()
+    if not payload.strip():
+        return frozenset()
+    if fields is None:
+        return wanted
+    try:
+        message = json.loads(payload, object_pairs_hook=_object)
+    except ValueError, RecursionError:  # not JSON, truncated, nested past reading, a key twice
+        return frozenset()
+    if not isinstance(message, dict):
+        return frozenset()
+    return frozenset(
+        signal
+        for signal in wanted
+        if signal in fields and fields[signal] in message and _holds_value(message[fields[signal]])
+    )

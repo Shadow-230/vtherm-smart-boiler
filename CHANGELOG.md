@@ -8,6 +8,397 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.6] — 2026-12-08 — beta
+
+The sixth beta: the plugin in the VTherm Dashboard where it is installed; the boiler's data for AI
+assistants through Home Assistant's **Assist**, read only; wrong, missing and mixed-up input caught
+wherever the plugin takes it; plainer texts from the monitor after the owner's real data; the
+plugin beside SmartPI 1.0's new inputs; and tests on the newest Home Assistant, Versatile
+Thermostat and SmartPI. Control is still experimental and stays off until an administrator
+switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.5
+
+- **Reload the browser page** after the update; a Boiler page left open says so itself.
+- **Where "Control on" is now refused, or control hands the boiler back,** with a reason about a
+  hot-water entity, a read-back, or a setpoint entity or heating switch Home Assistant does not
+  have, the settings hold one entity in two roles or one that is missing: pick the right one in
+  the form the reason names. Control writes nothing to such an entity meanwhile.
+- **A repair that names the hot-water signal** means it read "on" for over 2 hours: check the
+  entity picked as **Hot water (DHW) active**.
+- **With VT 12.0.0** a thermostat already running joins the plugin without a reload of VT.
+- **Where the VTherm Dashboard is installed,** the plugin shows in it by itself; nothing to set up.
+- **AI assistants:** one that uses Home Assistant's **Assist** can read the boiler's data while one
+  of the plugin's entities is exposed to voice assistants; what it reads goes to the AI provider
+  you chose. Expose none to keep it from them.
+- **"Suggested lowest water temperature"** is now **"Minimum flow temperature for mild
+  weather"**; its entity ID stays.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3, and the test bench
+  ran on 2026.11.3 and 2026.12.1.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the suite runs on VT
+  12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1, and the test bench ran on VT 10.6.5 with SmartPI
+  0.6.7 and on VT 12.0.0 with SmartPI 1.0.2.
+- The VTherm Dashboard, where you use it: 0.3.0 or later, before 1.0; checked with 0.3.1.
+
+### Added
+
+- **The boiler's data for AI assistants (MCP).** An AI assistant that uses Home Assistant's
+  **Assist** set of tools — Home Assistant's Model Context Protocol server, or a voice assistant
+  with a language model — can now ask the plugin about the boiler, through seven tools: the
+  boiler's status, the alarms, the journal (24 hours by default, at most 7 days), the burner and
+  the diagnosis, the heating curve, the rooms as the boiler sees them, and hot water. They only
+  read: none changes the boiler, control, a setting or hot water. They are offered while at least
+  one of the plugin's entities is exposed to voice assistants (Settings → Voice assistants →
+  Expose); Home Assistant exposes some of its temperature sensors by itself when "Expose new
+  entities" is on. The rooms' tool tells only the rooms whose VT thermostat is exposed. What a
+  tool answers goes to the AI provider you chose. VT's own assistant does not use them yet.
+- **The plugin in the VTherm Dashboard, where it is installed.** VT's own dashboard — since VT 11
+  the place where VT is set up — now shows the plugin by itself; nothing to set up. On its
+  Overview: first **Boiler: alarms and warnings** — a summary, the alarms above the warnings,
+  each with **Why?**, and six check points —, then **Boiler now** — the installation's drawing,
+  large enough for its words to read, beside what the boiler does now, its water, outdoors and the rooms calling, and each circuit
+  with its rooms — and the last 24 h. A **Boiler** tab holds the Boiler page's views — Overview with its time range, Burner,
+  Use, Analyses, Journal, Status and alarms — and the settings. Each VT thermostat gets **This
+  room and the boiler**; a room VT's central boiler does not count gets one grey line saying how
+  to change that in VT. The widgets are cards like the dashboard's own, as tall as what they hold;
+  the tab stands before **VT add-ons** and its pages keep the
+  dashboard's margins. The settings, also in the dashboard's Configuration as **Boiler (Smart
+  Boiler)**, come in five groups with a search, the advanced ones behind a switch, and one Save
+  that goes through the same checks and confirmations as the settings window and reloads the
+  plugin. The dashboard is for administrators; its own frame is in English, French or German,
+  the plugin's parts follow your language (English or Polish). Without the dashboard nothing
+  changes, and how the boiler is controlled does not change.
+- **Two sensors that cannot be what they were picked for are named.** A warning names the flow
+  and return entities when, while the boiler heated, the return read more than 5 °C above the
+  flow for over an hour of burning, with the flow never more than 5 °C above it in between: two
+  sensors of a boiler may differ by up to 4 °C, and while it heats its flow is never below its
+  return. The first 10 minutes of each burn, and hot water and 2 minutes after it, are not
+  judged. Another names the outdoor sensor when, over a day, it stayed nearly all the time within
+  3 °C of the rooms' temperature and at or above 15.5 °C, while the house asked for heat at least
+  6 hours — or, with a weather entity, while that read more than 6 °C away on average: it is
+  likely an indoor sensor. Each goes once its readings show otherwise. Warnings only: control does
+  not change.
+- **Device files missing:** when the plugin's folder of device files holds none, or fewer than
+  come with the plugin — an update stopped halfway, say —, a repair issue names the folder and the
+  connections no file there describes. Those connections stay at monitoring only, as before;
+  before, nothing said why. A device file that gives the same key twice is now refused too.
+- **A quick humidity rise is noted in the long burn's why.** Where VT reads a room's humidity
+  from a sensor picked in its thermostat's settings, a room the alarm names whose humidity rose by
+  more than 6 points within an hour is noted: cooking, a bath, drying or airing may be at play.
+  6 points is twice the accuracy makers give for common room sensors (±3 %). A hint only: the
+  judgement does not change.
+- **The burner's breaks by cause and outdoor temperature.** Each time the flame went out in the
+  last 8 days is classed by what ended the burn: a rest (nothing asked for heat for longer than
+  one room-control period), the boiler going out on its own while heat was asked (DESNZ 2023;
+  Bennett, Elwell, Oreszczyn 2019), a short gap in the call within one control period (BRE 2017),
+  hot water, a restart of Home Assistant, or not known. They are counted in the 5 °C outdoor bands
+  the diagnosis already uses, with the hours the flame was on in each, as field studies show them
+  (Landry et al. 2016). The band holding the temperature above which the house needs less than
+  the boiler's smallest flame is marked (ASHRAE 103's balance point). The diagnosis card on the
+  Boiler page shows them as a short table; the diagnostics download holds them too.
+- **A sensor "Curve water now".** It shows the water the plugin's curve gives now, at the outdoor
+  temperature the curve uses, held between the lowest and the highest water — with control off
+  too, so it can go on one chart beside the water the boiler runs on today. Its attributes give
+  the curve, its limits, the outdoor temperature used and its source, and the comfort correction
+  beside it; the correction, the ramp and a circuit's need are not in the value. While control is
+  off, "Drives the boiler" is off: the value is a preview only. "Control flow setpoint" does not
+  change: it still shows only what the boiler confirmed. Not with a relay.
+- **An annotated device template, for whoever adds a boiler connection.**
+  `docs/en/specification/device-template.yaml` (Polish beside it) is a complete device file for a
+  made-up gateway, with a note above every field: what it means, its values, whether it is
+  required, its default and what the plugin does with it. A test checks it by the plugin's own
+  rules and fails when the format gains a field the example does not show.
+
+### Changed
+
+- **VT's activation delay no longer counts as "Gives no heat".** The delay is part of every start,
+  like the time a valve head takes to open, which a zone algorithm learns with the rest. Shown as
+  missing heat, it could keep SmartPI 1.0 from starting a calibration at night: SmartPI starts no
+  calibration pulse at an hour when heat was missing on one of the two days before, and a boiler
+  that starts a few times a night with a delay would mark every hour. **Heat call** still names
+  the delay; the reason `activation_delay` of **Gives no heat** is gone.
+- **The user guide on SmartPI 1.0 (checked in 1.0.2).** It recommends SmartPI's **Hot-water
+  heating** with the circuit's flow as its water sensor, so the plugin's moves of the water no
+  longer read to SmartPI as changes in the room; says what SmartPI does with **Gives no heat** —
+  learning held, the integral held, a calibration put off and kept from hours that missed heat;
+  says to remove the SmartPI 0.6.x automation on 1.0, whose pause cancels a calibration there;
+  and gives a template sensor of your own for monitoring only, where **Gives no heat** does not
+  exist.
+- **Times follow your profile's time format.** The Boiler page, its cards and the plugin's parts
+  in the VTherm Dashboard write the hours as your Home Assistant profile asks — 12 hours with
+  AM/PM ("8:00 PM"), 24 hours ("20:00"), or your language's or your browser's way — as Home
+  Assistant's own pages do; before, the language alone decided, and English always read
+  "08:00 PM". The hours of every time axis also stay inside their card at any hour.
+- **Tested on the newest Versatile Thermostat, 12.0.0.** The plugin's tests now run on the newest
+  releases of VT, SmartPI and `vtherm_api`, and move to each new one. On VT 12.0.0 a thermostat
+  already running joins the plugin at once, without the reload of VT the plugin used to ask for.
+  The plugin still runs with VT 10.6.5 or later.
+- **VT's "Stopped" ends heating at once.** Control follows VT's "off" after 2 minutes, to ride
+  out the moment VT turns its central boiler off between two rooms' cycles. VT's central mode
+  "Stopped" is no such moment: where VT holds every room off by its central mode, heating now
+  goes off at once.
+- **One time range picker on the Boiler page, the Journal included.** The Journal now has the
+  same buttons as the Overview and the Burner tab — the last 24 h by default, today, yesterday,
+  7 days, days of your own — with **14 days** besides, as only the journal keeps that much. Its
+  range is its own.
+- **The Burner tab says what its tiles count.** A line under them: heating burns only, the
+  typical and short burns from complete burns only — a burn cut by the start or the end of the
+  time shown has no true length —, with the heating starts, the complete heating burns and the
+  burns shown. The tiles counting fewer burns than the chart shows is no longer a puzzle.
+- **The Boiler page's views are laid out more tightly.** The installation drawing is sized to
+  its circuits, not to the window's width; Status and alarms fill their columns without gaps,
+  with no table wider than its card; the Overview's tiles fill their row; VT's thresholds line
+  up; the settings are framed, their descriptions wrapped whole; an empty Analyses or Use card
+  is one short line. A circuit left without a name shows as its number and how it takes its
+  water, such as **Circuit 1 · straight from the boiler**, not "Circuit: 1".
+- **The installation comes right under the tiles on the Overview.** The order on the Boiler page
+  is now: the status, the tiles, the installation, hot water, the heating curve, then the time
+  range, the burner's modulation and the chart. The **Boiler: status** card still shows the
+  status, the tiles and hot water.
+- **The heating curve has a row of its own on the Overview,** under the installation, which now
+  takes the whole width. On a wide screen the curve card shows the chart and its figures side by
+  side; on a narrow one, one under the other.
+- **"Suggested lowest water temperature" is now "Minimum flow temperature for mild weather"**,
+  the makers' term. It is the flow temperature below which the radiators cannot take the boiler's
+  minimum output, so on mild days the boiler keeps stopping and starting — a value to consider for
+  the curve's lowest water temperature, never set by the plugin. Its card on the Boiler page now
+  says why it proposes nothing: too few complete heating burns counted, a signal missing, burns
+  long enough, or nothing to suggest. An existing sensor keeps its entity ID.
+
+- **The Burner tab over several days shows the burner's tiles for the whole range.** Over 7 days
+  or days of your own, the starts per hour, the typical burn, the short burns, the burner hours and
+  the condensing share now come for all of the range, above the bars day by day, worked out with the
+  monitor's own rules as for one day. Before, only the bars were shown.
+- **The journal tells each alarm from start to end.** An alarm's start says what it found, or
+  else what the alarm watches; a change of its level or of what it found while it stays on is an
+  entry of its own, old and new, not a new start; its end says how long it lasted and why it
+  ended — cleared, the plugin stopped, or the settings changed — and what it last found. At the
+  plugin's stop each alarm still on ends; after the start, one still on opens again as "still on
+  after the restart", counted from when it first came on, and the chart draws it across the
+  restart. Each start and stop says why: Home Assistant started or stopping, a reload, a settings
+  save, the integration disabled or enabled again, or a new version — "cause not known" where the
+  plugin cannot tell. An end whose start the journal does not hold is drawn, not dropped.
+  Entries an earlier version kept stay as they were.
+- **Two of the settings' errors about circuits say what is true.** The error for two circuits of
+  one internal identifier said they had "the same name", but the check never looks at names, and
+  only a hand edit of the stored settings can cause it: it now says so, and to remove one of them.
+  The error "At least one circuit is needed" is gone: with no circuit stored the plugin uses one
+  by itself, so the settings could never show it.
+
+### Fixed
+
+- **The bars of the Boiler page's lanes stay inside their lane.** A burn begun just before the end
+  of the time shown was drawn from its start at its least width, 2–3 px past the card, in the
+  last 24 h, the Burner tab and the Journal; it is now drawn back from the lane's end, and the
+  Journal's bars no longer start before their lane.
+- **The Burner tab's lengths and its tiles agree on short burns.** The chart of how long the
+  heating burns lasted, and its "short" mark, counted a burn cut by the start or the end of the
+  time shown, whose part in it passes for a short burn — "3 short" beside a "Short burns —" tile
+  that counts complete burns only. The chart now counts complete burns only too, and says how
+  many burns it left out and why: cut by the time shown, or by a gap in the boiler's record, as
+  when Home Assistant restarts.
+- **The Journal's hours stay inside its lanes.** A label of the time axis whose hour fell near
+  either end of the time shown — 18:00 a few minutes after 18:00, say — stuck out past the card.
+  Each label now moves inward near the ends, so none leaves the lanes, whatever the hour.
+- **The burner's starts by hour no longer show the energy signature's empty text.** Until a
+  whole day is over and kept, the Analyses tab says that no day is there yet.
+- **A count read once an hour is no longer a signal problem half of every hour.** The boiler's
+  failed-ignition and flame-loss counts, which an automation may read hourly, were judged stale
+  30 minutes after each read, so two signal problems showed from half past until the next read —
+  on the "Signal problems" sensor, the Signals card and the connection line in the settings. A
+  signal that is only shown — those two counts and a wired thermostat's room temperature — now
+  gets up to 12 hours from its own rhythm, 5 hours for an hourly read. Nothing that controls the
+  boiler or raises an alarm reads their age. Every other signal keeps 10 to 30 minutes.
+- **The Signals card names the two ignition counts in words.** It showed the raw keys
+  `failed_ignitions` and `flame_losses`; it now shows "Unsuccessful burner starts (count)" and
+  "Flame signal too low (count)", as the settings name them.
+- **The Boiler page's name in the sidebar follows Home Assistant's language at once.** It was
+  set only when the plugin started, so after a change of Home Assistant's language (Settings →
+  System → General) it kept the old one until a restart. It now changes at once, with no reload.
+  It follows Home Assistant's language, not each user's profile: Home Assistant shows the name an
+  integration gives its page as it is, the same for everyone. The page itself follows your
+  profile's language, as before.
+- **"Since the boiler last stopped" counts only a real rest.** A stop was any flame-off of 30
+  minutes or more, whatever its cause — a value with no source. Now a stop is the boiler resting:
+  the flame off while nothing asks for heat (VT's call off, or the heating setpoint no warmer
+  than the rooms' targets) for longer than one room-control period — the longest of VT's longest
+  cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and the boiler's anti-cycling time where
+  you give it. A flame-off while heat is still asked for is the boiler cycling, never a stop
+  (DESNZ 2023; Bennett, Elwell, Oreszczyn 2019). Where the call is not known, the figure is
+  unknown rather than guessed. "Rooms keep calling" and its journal entry follow: a room calling
+  6 h without the boiler resting, the run counted from the last rest, and a room whose
+  thermometer is quiet — VT's last measurement older than its thermostat's safety delay — named
+  with how long.
+- **"Mild days" is said only where the last days show it.** The diagnosis judged the load over
+  the whole season kept, so a frosty week read as an autumn one, and the mean burn beside it
+  covered other days. Now the load reason says it covers the days kept, and the mean burn names
+  its own days. A load often below the boiler's smallest flame says "mild days" only where most of
+  the last days' breaks were the boiler going out under a call above that temperature, the rooms
+  at their setpoint. Otherwise it names what leads: the rooms' control (rests and short gaps in
+  the call), the water warmer than the rooms take (the boiler going out under a call below that
+  temperature, the rooms at their setpoint), or the water too cold (the boiler going out under a
+  call while a room was short: at this water temperature the radiators cannot take the boiler's
+  smallest flame — see Minimum flow temperature for mild weather) — or no cause. The diagnosis's
+  table of breaks counts the two apart. A boiler too large for mild days is still named by its
+  size.
+
+- **One reason per long burn.** As rooms reached their setpoints in turn, the reason of "Long burn
+  without warming" switched back and forth within one burn — "water too cool", then "one room
+  not warming", and back —, each switch a new journal entry. Now the reason named stays for the
+  burn: another takes its place only once it has been found for 30 minutes without a break, and
+  the count starts again whenever the first comes back (ASHRAE Guideline 36: a fault must last
+  30 minutes before it is reported, against false alarms). When the rule finds nothing, or the
+  burn ends, the alarm ends at once: no source gives a delay before an alarm clears.
+- **A hand-back still owed goes back through the connection the boiler was taken with.** Where
+  the connection, the write path or the devices it writes to changed in the settings after the
+  plugin took the boiler — outside the settings form, or from a restored backup — a hand-back
+  still owed after a crash, or one not confirmed yet, went out through the new settings. The
+  device that held the boiler got nothing, and the boiler could stay held where it was taken.
+  Now the hand-back goes to that device, and control waits — **The boiler is first handed back
+  through the connection it was taken with** — until the device confirms it, or until you
+  confirm in the repair issue that the boiler runs on its own; only then does control take the
+  boiler through the new connection. Where the plugin cannot read how it took the boiler, it
+  hands back through the settings as they are now, as before, and the repair issue **The boiler
+  could not be handed back yet** stays until you confirm.
+- **A weather setting that is no entity stops the plugin with its reason.** A weather setting
+  edited by hand into a list, a mapping or a number failed the plugin's start with no reason given,
+  before it read what the last run left — a hand-back the boiler was still owed went untold. Now
+  the plugin stops with **These settings cannot be used (weather)**, as for any other setting it
+  cannot read, and the repair issue tells of a hand-back still owed.
+- **A Boiler page tab no longer fails to draw on an incomplete answer.** Where the plugin's answer
+  lacked a part a tab reads — a page and a plugin of different versions, say — the Burner and
+  Analyses tabs could not be drawn, the Journal showed an empty list, and the page or a card could
+  fail as a whole. Each now says **the answer is incomplete: the page and the plugin may be of
+  different versions; reload the page**.
+- **"Control on" switched off during a restart of the plugin is no longer skipped.** Saved in the
+  settings while the plugin was starting again — its stored state already read, a slow gateway
+  still taking the hand-back owed — the "off" went to the start after it: the plugin came back
+  with control on and took the boiler until its next restart, which then started off. The same
+  happened to an "off" that waited for a slow write of the plugin's state while a restart began
+  and ended. Either way, the run that comes up now starts off, or switches off at once with its
+  hand-back.
+- **A hot-water entity can no longer be one that control uses, whichever form comes first.** The
+  settings refused one of your hot-water entities only when **Hot water** was filled in after
+  control. In the other order, the heating setpoint, the heating switch or the external-control
+  switch could be hot water's setpoint or its on/off, and control would have written heating
+  water into hot water's setpoint, or switched hot water off. **Control device** and **Boiler
+  interface** now refuse such a pick with the same message. Options that hold one anyway —
+  edited by hand, or saved before — block control with their own reason: "Control on" is
+  refused, nothing is written to the hot-water entity, and a running control hands the boiler
+  back. A boiler type without hot water keeps hot-water entities saved before hidden and unused:
+  nothing is checked against them.
+- **A read-back can no longer be an entity with another role in the settings.** The settings
+  refused the flow sensor as the setpoint the boiler received, but not a circuit's flow, request
+  or need entity, a room's device, the weather, the external-control switch, the restart
+  indicator or VT's helper and thresholds. Control then judged its writes by that entity's value:
+  after a hand-back, a value far from the plugin's could pass for a hand-back that got through,
+  and a close one for a setpoint the boiler took. **Heating** now refuses such a read-back, and
+  the circuit's form, **Control device**, **Boiler interface** and **Link with Versatile
+  Thermostat** refuse such an entity where it is a read-back already. Options that hold one anyway
+  — edited by hand, or saved before — block control with their own reason: "Control on" is
+  refused, nothing is written to the boiler, and a running control hands the boiler back. A
+  read-back may still be the entity control writes to, which it then shows as unverified.
+- **A hot-water signal stuck on no longer blinds control.** "Hot water (DHW) active" on all the
+  time — "Hot water enabled" picked for it, or a stuck sensor — read as an endless draw: control
+  judged nothing the boiler showed, so another controller was never caught, and the comfort
+  correction never moved. Hot water read on for over 2 hours without a break — a full 200-litre
+  tank charges in about half an hour — is no longer hot water for control until it reads off, and
+  a repair issue names the signal. Where hot water is told from the flame while "Heating active"
+  reads off, a burn read so for over 2 hours is no hot water for control either, and a repair
+  issue names "Heating active". A real draw under 2 hours is not touched.
+- **A room thermometer that has gone quiet is named where it matters.** Versatile Thermostat's
+  safety mode catches a quiet thermometer only in a zone that switches its heating on and off and
+  wants at least its safety minimum; a thermometer frozen elsewhere went unnoticed. Now a room
+  whose last measurement in VT is older than that thermostat's safety delay in VT — your setting,
+  60 minutes where none is set — is named in the long burn's **Why**, with how long ago VT
+  measured it. No repair issue warns of it: a quiet thermometer matters only where the plugin
+  judges its room. The room still counts everywhere: a sensor that sends only changes reads flat
+  in a room stuck below its setpoint with its valve fully open, and that room is the one that
+  must raise the water.
+- **A circuit asking for heat for a day without a break is named.** A circuit's "Circuit asks
+  for heat" entity read on for over 24 hours without a break gives a repair issue naming the
+  circuit and the entity, until it reads off: an automation may never turn it off. Control does
+  not change: the boiler still heats for the circuit.
+- **A message from the boiler interface counts only when it holds the value.** On the OTGW
+  firmware over MQTT and on EMS-ESP, the plugin hears the device's own MQTT messages and takes them
+  as the values' reports. Any message counted before, empty or broken ones too, and on EMS-ESP
+  each boiler-data message counted for every value at once. So a value frozen in Home Assistant
+  stayed "fresh" while EMS-ESP kept sending, and control never stopped or handed back. Now an
+  empty, unreadable or non-JSON message is no report, and on EMS-ESP a message counts for a value
+  only when it holds that value's own field — `curflowtemp` for the flow, `burngas` for the
+  flame, and so on, listed in its device file. A value whose field stops coming goes stale after
+  its limit: control writes nothing more and hands back five minutes later, as for any stale
+  value. EMS-ESP's hot-water values and the setpoint it sends have no field, so Home Assistant's
+  own reports alone judge them. A device file that listens on a JSON topic must name each
+  signal's field, and one that listens on topics of one value names none.
+- **Device files that could not be read stay unread until Home Assistant restarts.** When the
+  plugin could not read its device files at start-up, every connection stayed at monitoring
+  only, with a repair issue. But a form opened later read the files again, and if that worked,
+  control could be switched on for an installation whose settings were taken without the files —
+  on EMS-ESP, "off" was then the saved value, not the file's 0 °C. Now a failed read holds for
+  the whole run: control stays off and the repair issue stays until Home Assistant restarts. A
+  failure just after the files are read now leaves the same state, never a half-set one.
+- **A device file's route that only monitors is checked like one that controls.** A route that
+  writes — through a gateway, a relay or an entity — must use its own way to stop heating and
+  hand the boiler back, even when it only monitors, because a hand-back still owed goes out
+  through it. A gateway's route with another device's hand-back is now refused, and so is a
+  relay's. The device files that come with the plugin all pass.
+- **A clock that jumped ahead no longer leaves "heat now" refused, nor false days in the
+  diagnosis.** A run stored while Home Assistant's clock was ahead — by a month, say — counted
+  until that date came: "heat now" was refused until then. The day summaries kept any number:
+  a day dated in the future, one ending before it starts, a negative or endless time or count.
+  At start, the plugin now drops a run's start or end more than a day after now, and a stored
+  day that cannot be true: dated more than a day ahead, ending before it starts, not about a day
+  long (22 to 26 hours, for clock changes), or holding a negative or endless count, time or
+  amount. A warning in the log names what was dropped and why; the rest is kept. Up to a day
+  ahead is kept, for a clock set back: those runs still count. The hot-water setpoint to put
+  back is kept as stored.
+- **"nan" saved from the Boiler page is refused by its field.** A slope, shift, ramp or decision
+  interval sent as "nan" was refused only by the save's last check, and the page then said the
+  settings needed you to finish the save — with nothing there to finish. Now the page says the
+  value is outside what the settings accept, as it does for any other value out of bounds.
+  Nothing was saved before either.
+- **A settings window no longer undoes a change made while it was open.** The window saved the
+  copy of the settings it took when it opened. So an entity's new ID the plugin had followed, a
+  repair's answer, a save on the Boiler page or another window's save, made meanwhile, was put
+  back as it was before — an entity ID that no longer exists, say. Now **Save and
+  finish** stops where the stored settings changed since the window opened, says so, and saves
+  nothing: open the settings again to make the change. **Control on** unticked in that window
+  still switches control off — switching off is never refused — while ticked it switches nothing.
+  A save on the Boiler page that meets such a change says so too and saves nothing. With no
+  change meanwhile, both save as before.
+- **A broken device file no longer costs you your control mode.** While no checked device file
+  described your connection, **Control mode** offered only "Monitoring only", with no default.
+  Opening the settings then — to switch control off, or to change anything else — meant saving
+  "Monitoring only", and it stayed after a plugin update fixed the file, so control did not come
+  back as you had it. Now **Control mode** keeps your saved mode as its default, with a note that
+  control waits for the device file, and a save keeps it. **Control on** unticked still switches
+  control off. Control stays off until the file passes its check again, then comes back as you
+  left it. A connection whose file is checked still offers only its own modes, and choosing
+  another connection that no checked file describes asks the mode again.
+- **Control no longer runs toward a setpoint entity or heating switch Home Assistant does not
+  have.** The **Control device** form took an entity ID by its domain alone, so an ID typed in that
+  Home Assistant never had was saved. With such an entity, or one removed or disabled later,
+  **Control on** was accepted: control showed "heating", turned the heating switch on again and
+  again while every setpoint write failed, and the boiler heated on its own setpoint. Now the form
+  refuses an ID Home Assistant has neither as an entity nor in its entity registry, for the
+  setpoint entity, the heating switch and the external-control switch; one in the registry that
+  has not loaded yet is taken. A setpoint entity or heating switch missing from Home Assistant
+  blocks control with its own reason: **Control on** is refused at once, and a control that holds
+  the boiler stops writing after a minute and hands the boiler back as far as it can. Control
+  resumes by itself once the entity is back. While Home Assistant starts, nothing is blocked for
+  this.
+- **An outdoor sensor that changes with the weather is no longer called stuck.** When the
+  boiler's outdoor sensor and the weather entity changed at the same moment and then both held
+  for 12 hours, the weather's old value, there for a few milliseconds, counted as a move of the
+  weather: the sensor was called stuck, the "outdoor sensor suspect" alarm came on and the curve
+  took the weather entity instead. Now a weather value held under a minute right where the sensor
+  changed is left out. A real move of the weather, 3 °C or more while the sensor holds one value
+  for 12 hours, still finds a stuck sensor.
+
 ## [0.2.3-beta.5] — 2026-12-06 — beta
 
 The fifth beta: what differs between boiler connections now lives in one device file per device —

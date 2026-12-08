@@ -23,7 +23,9 @@ i sygnałów dla nich.
 Jej przewaga nad samym kotłem: wie z VT, czego naprawdę potrzebują pokoje.
 
 **Czym nie jest:** regulatorem pokojów (pokoje należą do VT i jego algorytmów stref), sterowaniem zaworami,
-sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz.
+sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz. Asystent AI, którego
+użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narzędzia tylko do odczytu
+(§7, „We wszystkich etapach”) i wysyła to, co przeczyta, do wybranego przez użytkownika dostawcy AI.
 
 ## 2. Dlaczego wtyczka
 
@@ -158,15 +160,17 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     pokoje nigdy się nie nagrzewają, i częste starty — około 30 na godzinę; kilka startów na godzinę
     jest w porządku (decyzja właściciela, 2026-11-29). Kocioł, który długo pracuje, gdy pokoje
     wołają na zmianę, jest w porządku; te same pokoje wołające godzinami bez przerwy — nie, i
-    wtyczka to mówi („Pokoje wciąż wołają”: kocioł bez zatrzymania przez 6 h, te same pokoje przez
-    cały ten czas poniżej nastaw o 0,5 K lub więcej — więcej niż zwykłe wahanie regulatora pokoju —
-    albo przy pełnym zapotrzebowaniu w VT; źródła w tabeli stałych wartości).
+    wtyczka to mówi („Pokoje wciąż wołają”: pokój woła 6 h, a kocioł ani razu nie ma postoju, te
+    same pokoje przez cały ten czas poniżej nastaw o 0,5 K lub więcej — więcej niż zwykłe wahanie
+    regulatora pokoju — albo przy pełnym zapotrzebowaniu w VT; źródła w tabeli stałych wartości).
     „Wołanie” nie oznacza tu nigdy „otwartego zaworu”: pokój, który regulator PI trzyma w nastawie,
     otwiera zawór przez część czasu. Czy kocioł staje, gdy pokoje są ciepłe, decyduje kocioł
     centralny VT (zasada 12): VT liczy zawór trzymany częściowo otwarty jako aktywne urządzenie,
     więc przy progu jednego urządzenia kocioł prawie nie staje — wtyczka pokazuje, ile czasu minęło
-    od ostatniego zatrzymania kotła (przerwa 30 min lub dłuższa) oraz jaką część ostatniej doby
-    któryś pokój był aktywny, a VT wołał kocioł. Progów i licznika VT nie ma w `vtherm_api`, a
+    od ostatniego zatrzymania kotła (postój: nic nie prosi o ciepło dłużej niż jeden okres
+    regulacji pokoi, I20.1; płomień zgaszony przy trwającym wezwaniu to taktowanie kotła, nigdy
+    zatrzymanie) oraz jaką część ostatniej doby któryś pokój był aktywny, a VT wołał kocioł.
+    Progów i licznika VT nie ma w `vtherm_api`, a
     wtyczka nigdy ich nie czyta: strona Kocioł pokazuje dwie encje progów VT wybrane w
     ustawieniach i pozwala administratorowi je zmienić przez własne `number.set_value` Home
     Assistanta (I14.12, uwaga 30 właściciela).
@@ -180,7 +184,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
-| Strona „Kocioł” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i cztery karty — stan, schemat, krzywa, ostatnie 24 h; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
+| Strona „Kocioł” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i pięć kart — stan, schemat, krzywa, ostatnie 24 h, modulacja palnika; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
 | Nauka | korekta komfortu, dotąd jedyna nauka przy sterowaniu, jest domyślnie wyłączona i pokazana na obu poziomach (K4, decyzja użytkownika z 2026-11-17, odwracająca decyzję z 2026-10-10 — wpis zachowuje to, co zapisał; `docs/en/development/plans/plan-0.2-g11.md`); jej limit ustawia użytkownik, na poziomie zaawansowanym; późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, korekta komfortu, pasmo strojenia (zasada 13), okna nauki |
 
 Przejście z zaawansowanego na proste oferuje „przywróć ustawienia zaawansowane do wartości domyślnych” (domyślnie
@@ -552,11 +556,17 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
 - Wtyczka nie czyta niczego ze SmartPI ani z Auto-TPI i nie wstrzymuje nauki żadnej strefy (I12.9,
   decyzja użytkownika z 2026-11-25: wstrzymywanie algorytmu strefy należy do użytkownika). Przy
   ustawionym sterowaniu jeden czujnik binarny, **Nie daje ciepła**, jest włączony, gdy kocioł nie
-  daje pokojom ciepła — kocioł centralny VT nie wzywa ciepła, trwa jego opóźnienie włączenia,
-  ciepła woda z priorytetem, usterka kotła albo wtyczka nie może ręczyć za ciepło (oddała kocioł,
-  sterowanie zablokowane, inny sterownik, decyzja VT nieznana) — z powodem, a niedostępny, gdy
-  sterowanie jest wyłączone. Użytkownik wybiera go w wejściu „heating unavailable” SmartPI 1.0
-  albo używa w automatyzacji (instrukcja podaje ją dla SmartPI 0.6.x). „Lepszy sygnał” SmartPI
+  daje pokojom ciepła — kocioł centralny VT nie wzywa ciepła, ciepła woda z priorytetem, usterka
+  kotła albo wtyczka nie może ręczyć za ciepło (oddała kocioł, sterowanie zablokowane, inny
+  sterownik, decyzja VT nieznana) — z powodem, a niedostępny, gdy sterowanie jest wyłączone.
+  Opóźnienie włączenia VT nie jest takim czasem: jest częścią każdego startu, a SmartPI 1.0 nie
+  startuje impulsu kalibracji o godzinach, w których dwa poprzednie dni miały przerwę (I21.3,
+  decyzja właściciela z 2026-12-08). Użytkownik wybiera go w wejściu „heating unavailable” SmartPI
+  1.0 albo używa w automatyzacji (instrukcja podaje ją dla SmartPI 0.6.x, do usunięcia na 1.0, oraz
+  własny szablon użytkownika dla trybu tylko monitorowania). Instrukcja zaleca opcję „Hot-water
+  heating” SmartPI 1.0 z zasilaniem obiegu jako czujnikiem wody (I21, decyzja właściciela z
+  2026-12-08): SmartPI przelicza wtedy swoje polecenie przez moc grzejnika przy zmierzonej wodzie,
+  więc zmiany wody przez wtyczkę nie wyglądają dla niego jak zmiany w pomieszczeniu. „Lepszy sygnał” SmartPI
   skreślił użytkownik 2026-10-12 (§9).
 - Dla każdej strefy wtyczka ocenia **ciepło dostępne** (przed 0.2.2 nazywane „ciepła woda
   dostępna”, P-61), pokazywane w diagnostyce — ciepło kotła dociera do strefy: tak, dopóki płomień się pali, a temperatura
@@ -690,6 +700,18 @@ wersja podrzędna 14), co właśnie robił.
   o instalacji i granice, które ją chronią. Dwa progi VT, wybrane w ustawieniach, są pokazane na
   kafelku i zmieniane tam przez własne `number.set_value` Home Assistanta; wtyczka nigdy ich nie
   czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
+  Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w
+  nim, bez żadnych ustawień (`docs/en/development/plans/plan-vtherm-dashboard.md`): alarmy i
+  ostrzeżenia, kocioł teraz obok rysunku instalacji oraz ostatnie 24 h na jego Overview, widoki strony i
+  ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko pokazują;
+  strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
+- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-mcp.md`): siedem narzędzi w zestawie
+  **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, krzywa grzewcza,
+  pomieszczenia tak, jak widzi je kocioł, ciepła woda — dla serwera MCP Home Assistanta albo
+  agenta rozmowy z modelem językowym. Tylko czytają: żadne nie zmienia kotła, sterowania,
+  ustawienia ani ciepłej wody. Są dostępne, gdy któraś encja wtyczki jest udostępniona asystentom
+  głosowym; narzędzie pomieszczeń mówi tylko o pomieszczeniach, których termostat VT jest
+  udostępniony. To, co narzędzie odpowie, trafia do wybranego przez użytkownika dostawcy AI.
 - **Ciepła woda** należy do kotła (I14.20, decyzja właściciela z 2026-11-30): kocioł grzeje ją
   według własnej zadanej i własnej histerezy załączania. Do ciepłej wody wtyczka zapisuje tylko we
   wbudowanym „grzej teraz” (niżej), przez własną encję zadanej użytkownika, i przywraca wartość;
@@ -844,8 +866,10 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   stosuje go do termostatów, które za nim idą, a jego kocioł centralny decyduje według tego, o co
   proszą. „Stopped” to nie oddanie sterowania (decyzja użytkownika z 2026-09-25): sterowanie trwa,
   a gdy nic nie woła, VT trzyma pomocnika wyłączonego, więc grzanie pozostaje wyłączone — nic wtedy
-  nie grzeje przeciw mrozowi, bo ochrona przed mrozem należy do VT (I12.10). Wtyczka nie czyta
-  trybu centralnego VT.
+  nie grzeje przeciw mrozowi, bo ochrona przed mrozem należy do VT (I12.10). Wtyczka sama nie czyta
+  trybu centralnego VT; czyta przez `vtherm_api` powód wyłączenia każdego pokoju, a gdy VT trzyma
+  każdy pokój wyłączony przez tryb centralny („Stopped”), wykonuje „wyłącz” VT od razu, bez
+  2-minutowego przytrzymania przeznaczonego na granice cykli VT (decyzja właściciela z 2026-12-07).
 - Lato i zima pochodzą z VT: wtyczka nie ma własnego przełącznika lata. Gdy strefy VT są
   wyłączone, nic nie woła i kocioł nie grzeje. Monitor trzyma próg grzewczy budynku, do liczenia
   stopniodni.
@@ -1079,11 +1103,17 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   zobaczymy, że powtarza niezmienioną wartość (raport, w którym od poprzedniego nic się nie zmieniło,
   według jego własnego czasu zmiany) — pięciokrotność mediany jego odstępu między sygnałami życia i
   co najmniej dwukrotność drugiego największego odstępu (I13.2),
-  od 10 do 30 min dla sygnałów kotła, od 3 do 12 h dla pogody; źródło, które melduje tylko zmiany,
-  nigdy takiego limitu nie zdobywa, więc źródło, które zawiesza się bez przejścia w stan
+  od 10 do 30 min dla sygnałów kotła, których wiek czyta sterowanie, ochrona kotła, „grzej teraz”
+  albo alarm, od 10 min do 12 h dla pozostałych — tylko pokazywanych, jak liczniki nieudanych
+  zapłonów i zaników płomienia kotła, więc licznik, który automatyzacja czyta co godzinę, nie jest
+  nieświeży między odczytami (decyzja właściciela z 2026-12-06) —, od 3 do 12 h dla pogody; źródło,
+  które melduje tylko zmiany, nigdy takiego limitu nie zdobywa, więc źródło, które zawiesza się bez przejścia w stan
   „niedostępne”, nie zostanie wykryte, i opis opcji tak mówi. W firmware OTGW przez MQTT i w EMS-ESP
   wtyczka nasłuchuje własnych powtórzeń MQTT urządzenia (tylko odczyt) i uznaje je za raporty
-  sygnałów, bo Home Assistant zapisuje encję MQTT tylko przy zmianie. Łączność z bramką jest częścią
+  sygnałów, bo Home Assistant zapisuje encję MQTT tylko przy zmianie — wiadomość tylko wtedy, gdy
+  niesie wartość sygnału: nigdy pustą, a w danych kotła EMS-ESP w JSON tylko taką z własnym polem
+  sygnału (I19.4), więc wartość, która zamarzła w wiadomościach bez tego pola, staje się nieświeża.
+  Łączność z bramką jest częścią
   świeżości (jej encje stają się niedostępne); ciche zerwanie MQTT firmware OTGW jest widoczne przez
   jego temat dostępności w ciągu około 90 s, a zerwane połączenie między jego ESP a PIC nie jest w
   Home Assistant widoczne w ogóle — mówi o tym tekst opcji (Q3.6). Zero z wartości spoza regularnego
@@ -1468,7 +1498,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Zaznaczenie „osobny styk” przekaźnika | nie zaznaczone — sterowanie nie startuje bez niego | ustawienie zapisane w pamięci kotła zużywałoby się przy każdym przełączeniu (odpowiedź G) |
 | Samoczynny powrót po innym sterowniku | wyłączony | inny sterownik może nadal działać; użytkownik najpierw sprawdza |
 | Samoczynny powrót po oddaniu sterowania przez włącznik sterowania zewnętrznego | wyłączony — własna opcja | włącznik pokazuje „wyłączony” także wtedy, gdy człowiek celowo wyłączył sterowanie zewnętrzne (decyzja 10 z `docs/en/development/plans/plan-0.2.3.md`) |
-| Limit wieku świeżości | automatyczny: brak, dopóki źródło cztery razy nie powtórzy niezmienionej wartości, potem 5 × jego rytm i co najmniej 2 × jego drugi największy odstęp (I13.2), 10–30 min (pogoda 3–12 h) (tymczasowe, K4) | wiele źródeł raportuje tylko przy zmianie; założony limit na takim źródle zatrzymałby sterowanie przy niezmiennej pogodzie |
+| Limit wieku świeżości | automatyczny: brak, dopóki źródło cztery razy nie powtórzy niezmienionej wartości, potem 5 × jego rytm i co najmniej 2 × jego drugi największy odstęp (I13.2), 10–30 min (sygnał tylko pokazywany, jak liczniki zapłonów kotła, 10 min–12 h; pogoda 3–12 h) (tymczasowe, K4) | wiele źródeł raportuje tylko przy zmianie; założony limit na takim źródle zatrzymałby sterowanie przy niezmiennej pogodzie |
 
 Stałe wartości (S-37) — nie są opcjami. Każdy wiersz jest albo postanowiony (podana jest jego
 decyzja lub data), albo tymczasowy, K4; wiersz, który nie podaje żadnej decyzji — „istniejące”,
@@ -1498,7 +1528,8 @@ zewnętrznej do sezonu odniesienia.
 | Częste starty: alarm powyżej 12 startów w godzinie — gdy podano czas blokady taktowania kotła, powyżej 60 ÷ (ten czas + 2 min), nigdy powyżej 12; ostrzeżenie powyżej 6 na godzinę przez 3 h | `core/alarms.py` | 12: górna granica przy 3-minutowej blokadzie taktowania, którą ustawia większość producentów (Bosch, Buderus, Worcester Bosch, Baxi, Navien), przy paleniach po 2 minuty; 5 min w Weishaupt, 7 w Wolf, 20 w Vaillant (instrukcje producentów); nigdy powyżej 12, bo krótszy czas nie czyni więcej startów w porządku (zasada 14); 6 na godzinę przez 3 h: wartość umowna — projektowa wartość TPI kotłów gazowych (BRE 2017; EST 2010) i amerykańska reguła branżowa. Decyzja właściciela z 2026-11-30. Progi nie mają pola (I14.14); czas blokady taktowania to opcjonalny fakt o kotle |
 | Niestabilny zapłon: 3 lub więcej paleń na ogrzewanie krótszych niż minuta w jednym wezwaniu do grzania — w ciągu 15 min od pierwszego, gdy wezwanie nie jest znane — bez paleń na ciepłą wodę; gdy wskazano liczniki kotła nieudanych startów (OpenTherm ID 113) albo za słabego sygnału płomienia (ID 114), zamiast tego: alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — próby jednej blokady albo własna liczba prób kotła, gdy ją podano — i ostrzeżenie przy wzroście w 2 lub więcej z ostatnich 7 dni | `core/alarms.py` | kotły blokują się po 3 do 5 nieudanych próbach (instrukcje Ideal, Worcester, Baxi, Remeha; 3, potem godzina blokady, według ANSI Z21.13); kocioł zapisał 4 blokady w 7 tygodni, zanim opóźniony zapłon rozerwał mu przewód spalinowy (Technical Safety BC 2021); kocioł dwufunkcyjny pali kilka sekund przy krótkim poborze z kranu (GASTEC 2009). Słabe dowody dla reguły paleń: żadne badanie nie wskazuje paleń krótszych niż minuta jako objawu złego zapłonu; 15 min to wybór wtyczki. Decyzja właściciela z 2026-11-30. Bez pola od I14.14; liczba prób to opcjonalny fakt o kotle |
 | Ostrzeżenie o zabrudzeniu: spaliny minus powrót w ustabilizowanych paleniach na ogrzewanie, ostatnia doba wobec dni 4–8 wcześniej, porównane w paśmie 10 punktów modulacji najlepiej pokrytym w obu oknach — wzrost o ponad 5 K; gdy modulacja nie jest znana, wszystkie próbki, ponad 10 K | `core/alarms.py` | temperaturę spalin śledzi się przy stałej mocy palnika (DOE Steam Tip Sheet #7); sama moc zmienia różnicę spaliny minus powrót o 10–23 K (dane techniczne Vaillant ecoTEC plus). Decyzja właściciela z 2026-11-30; 5 K tymczasowo, K4; szerokość pasma to wybór wtyczki — w 10 punktach moc zmienia różnicę najwyżej o około 2,3 K |
-| Pokoje wciąż wołają: pokój niedogrzany od 0,5 K poniżej nastawy albo przy pełnym zapotrzebowaniu w VT (95 % otwarcia), przez całe 6 h bez zatrzymania | `core/stops.py` | 0,5 K: regulatory pokoi wahają się bardziej — strefa nieczułości termostatu 0,5–1 °C (EST 2010), histereza zaworu grzejnikowego do 1 K (EN 215), 0,9–1,8 K liczone w EN 15316-2 (Seifert i in. 2015); decyzja właściciela z 2026-11-30. 6 h: wybór wtyczki, tymczasowo, K4 — żadne źródło nie podaje czasu (szukano: tabele dogrzewania EN 12831, płatne; optymalny start Siemens i Honeywell, bez limitu; FAQ Heatmiser, 3 h dla większości domów; EST 2010; BBRI 2022) |
+| Zatrzymanie: postój kotła — płomień zgaszony, gdy nic nie prosi o ciepło (wezwanie VT wyłączone albo nastawa CO nie cieplejsza niż nastawa najcieplejszego grzejącego pokoju) dłużej niż jeden okres regulacji pokoi: najdłuższy z najdłuższego cyklu VT, 10 min i czasu blokady taktowania kotła, jeśli jest podany. Płomień zgaszony przy trwającym wezwaniu nigdy nie jest zatrzymaniem; przy nieznanym wezwaniu wtyczka nie ocenia. Długa przerwa przy trwającym wezwaniu nie ma własnej nazwy: przy wodzie dużo za zimnej kocioł czeka, aż jego woda ostygnie, zanim zapali się znowu, więc sama długość tego nie rozstrzyga | `core/stops.py` | kocioł taktuje — włącza się i wyłącza — gdy obciążenie jest poniżej jego mocy minimalnej (DESNZ, HEM-VAL-05, 2023, s. 4), a jego własne funkcje kończą palenie „before the heating demand has been satisfied” (Bennett, Elwell, Oreszczyn, 2019, s. 15), więc płomień zgaszony przy wezwaniu to nie postój. Regulacja pokoi (TPI) zmienia czasy włączenia i wyłączenia „within a constant cycle period” (BRE, 2017, s. 15), 6 cykli na godzinę dla gazu, okres 10 min (BRE, 2017, s. 34; karta katalogowa Honeywell DT90, s. 6): gdy któryś pokój prosi o choć trochę ciepła, przerwa w wezwaniu jest krótsza niż jeden okres. Kotły blokują palnik po każdym wyłączeniu grzania (Bennett i in., 2019, s. 4), Vaillant domyślnie na 20 min, 2–60 (instrukcja ecoTEC plus, §10.1). Żadne źródło nie definiuje zatrzymania ani jego czasu: wyprowadzone z okresu TPI, wybór właściciela z 2026-12-06, K4. Żadne źródło nie odróżnia długiej przerwy przy wezwaniu od ciepła nieodebranego: decyzja właściciela z 2026-12-06 |
+| Pokoje wciąż wołają: pokój niedogrzany od 0,5 K poniżej nastawy albo przy pełnym zapotrzebowaniu w VT (95 % otwarcia), przez całe 6 h bez postoju kotła (zatrzymania, wiersz wyżej) | `core/stops.py` | 0,5 K: regulatory pokoi wahają się bardziej — strefa nieczułości termostatu 0,5–1 °C (EST 2010), histereza zaworu grzejnikowego do 1 K (EN 215), 0,9–1,8 K liczone w EN 15316-2 (Seifert i in. 2015); decyzja właściciela z 2026-11-30. 6 h: wybór wtyczki, tymczasowo, K4 — żadne źródło nie podaje czasu (szukano: tabele dogrzewania EN 12831, płatne; optymalny start Siemens i Honeywell, bez limitu; FAQ Heatmiser, 3 h dla większości domów; EST 2010; BBRI 2022) |
 | Krótkie palenie: poniżej 10 minut | `core/metrics.py` | czas pracy kotła w amerykańskiej normie badań, 9,7 min przy średnim obciążeniu sezonu (ASHRAE 103, NISTIR 6913 s. 7); TPI potrzebuje co najmniej 10 min (GASTEC dla EST 2010 s. 63). Pokazywane obok paliwa traconego na startach, już nie jako osobny problem (2026-11-30). Bez pola od I14.14 |
 | Powrót dla kondensacji: 55 °C dla gazu ziemnego albo nieznanego paliwa, 51 °C dla LPG, 47 °C dla oleju opałowego | `core/metrics.py` | punkt rosy wody w spalinach: 55,6 / 51,4 / 47,0 °C bez nadmiaru powietrza (Bosch); 130 / 125 / 115 °F, 54,4 / 51,7 / 46,1 °C (Arena 2013); około 55 °C dla gazu (BEIS 2022 s. 15). Nieznane paliwo dostaje próg gazu, ostrożny: udział kotła na LPG wychodzi z nim zawyżony, nigdy zaniżony — LPG jest osobnym źródłem ciepła od 2026-11-30, a wpis z odpowiedzią „gaz” zostaje przy 55 °C; kocioł elektryczny niczego nie spala i jest zapisany jako niekondensacyjny, więc nic nie jest oceniane; pętle podłogówki niczego tu nie zmieniają — punkt rosy dotyczy spalin, a oceniany powrót jest powrotem kotła, ze wszystkich obiegów razem. Bez pola od I14.14 |
 | Diagnoza kotła: najpierw 7 dni danych, potem ostatnie 28 dni z danymi, ze sterowaniem i bez (I15.3); wstępna, dopóki nie ma w nich 21 dni z ogrzewaniem | `config.py`, `core/diagnosis.py` | 7: tydzień pogody; 21: rządowa ślepa próba mierników strat ciepła (7 dni rozrzut ±33 %, 21 dni 15–28 %, TEST 2022 s. 92) i trzy tygodnie IEA EBC Annex 71 (2026-11-30); 28: wybór wtyczki, cztery tygodnie — żadna publikacja nie podaje okna (szukano: ASHRAE Guideline 14, IPMVP, TEST, przewodnik SMETER, Landry i inni 2016, Annex 71), tymczasowo, K4. Kryteria zależne od pogody są ważone w pasmach temperatury zewnętrznej do sezonu odniesienia (następny wiersz). Bez pola od I14.14 |
@@ -1517,10 +1548,12 @@ zewnętrznej do sezonu odniesienia.
 | Okno ponownego zapisu 24 h | `core/guards.py` | postanowione 2026-09-25 |
 | Ponowienie oddania sterowania co 60 s | `control.py` | istniejące |
 | Utrata łączności: 5 min nieświeże w ciągu 10 min; powrót po 60 s świeżych, po 10 min po drugiej utracie w ciągu godziny (I13.2) | `core/controller.py` | 5 min postanowione 2026-09-25; okno i powrót tymczasowe, K4 |
-| „Wyłącz” VT wykonywane, gdy trwa 2 minuty; „włącz” od razu (I12.23, I17.1) | `core/controller.py` | tymczasowo, K4: samo przytrzymanie — decyzja użytkownika z 2026-11-28, według literatury; 2 minuty — decyzja właściciela z 2026-12-03, po J4 na `qas` 9924a54 — przy 15-minutowym cyklu VT 75 wyłączeń VT trwało 30 s lub dłużej, a 67 z nich zgasiło palnik po 30-sekundowym przytrzymaniu, 59 z tych w ciągu 2 minut; termoelektryczne siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty |
+| „Wyłącz” VT wykonywane, gdy trwa 2 minuty; „włącz” od razu (I12.23, I17.1); od razu, gdy VT trzyma każdy pokój wyłączony przez tryb centralny, „Stopped” | `core/controller.py` | tymczasowo, K4: samo przytrzymanie — decyzja użytkownika z 2026-11-28, według literatury; 2 minuty — decyzja właściciela z 2026-12-03, po J4 na `qas` 9924a54 — przy 15-minutowym cyklu VT 75 wyłączeń VT trwało 30 s lub dłużej, a 67 z nich zgasiło palnik po 30-sekundowym przytrzymaniu, 59 z tych w ciągu 2 minut; termoelektryczne siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty; „Stopped” od razu — decyzja właściciela z 2026-12-07, po pytaniu z J4 na `qas` e31cbda: to nie granica cyklu |
 | Utrzymanie temperatury zewnętrznej 1 h; potem średnia z ostatnich 24 h zapisu, od 6 h zapisu; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja właściciela z 2026-11-30 — żaden producent nie trzyma odczytu przez godziny (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 przełączają od razu; Theben EU 1 KNX uznaje wartość z magistrali za utraconą po 5–60 min); średnia: odpowiedź właściciela z I14.11, jak w EAC 5 firmy Stiebel Eltron, który zapisuje wartość dobową; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
 | Rampa działa w obie strony: spadek wody w jej tempie, tak jak wzrost; pomijana tylko dla limitów instalacji (S-23) | `core/controller.py` | wybór wtyczki (decyzja właściciela z 2026-11-30): producenci ograniczają tylko wzrost — Siemens RVL482 przeciw trzaskom, Danfoss ECL przeciw szczytom obciążenia, Weil-McLain NURO przeciw nadmiernej reakcji mocy palnika — i żaden nie podaje powodu, by spadek był natychmiastowy; symulator zmierzył 1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony wobec 1,46 razy tylko przy wzroście (korekta komfortu włączona, dobowe wahanie przy −5 °C; przy 30-sekundowym przytrzymaniu „wyłącz” VT sprzed I17.1) |
-| Zawieszony czujnik: jedna wartość trzymana 12 h, gdy pogoda zmienia się o 3 K lub więcej; odchylenie 6 K na przestrzeni co najmniej 2 h nakładających się danych | `core/signal_check.py` | tymczasowe, K4 (powód do potwierdzenia) |
+| Zawieszony czujnik: jedna wartość trzymana 12 h, gdy pogoda zmienia się o 3 K lub więcej — wartość pogody trzymana krócej niż 1 min od zmiany czujnika jest pomijana (F32, decyzja właściciela z 2026-12-07: zmiana obu w tej samej chwili to nie ruch pogody); odchylenie 6 K na przestrzeni co najmniej 2 h nakładających się danych | `core/signal_check.py` | tymczasowe, K4 (powód do potwierdzenia) |
+| Zamienione zasilanie i powrót, ostrzeżenie (I19.11): powrót o ponad 5 K wyższy od zasilania przez ponad 1 h paleń grzewczych ostatniej doby, bez zasilania o ponad 5 K wyższego w tym czasie; pierwsze 10 min palenia, ciepła woda i 2 min po niej nie są oceniane | `core/plausibility.py` | 5 K: więcej niż dwa czujniki kotła po ±2 °C (Bennett, Elwell, Oreszczyn 2019; Buderus: ±3 % przy 25 °C); 2 min: czas ciszy wtyczki po poborze; 10 min: jej 3 min do ustalonego palenia grzewczego, poszerzone dla kotła z dużą ilością wody; 1 h: sześć razy tyle. Własny wybór wtyczki, po ostrożnej stronie |
+| Czujnik wewnętrzny wybrany jako zewnętrzny, ostrzeżenie (I19.11): przez dobę znaną w 90 % czujnik zewnętrzny w granicach 3 K od średniej pokoi i nie niżej niż 15,5 °C przez 95 % czasu, gdy dom prosił o ciepło 6 h — albo, przy encji pogody znanej równie długo, jej średnia o ponad 6 K inna | `core/plausibility.py` | 3 K: temperatury projektowe ogrzewanych pokoi po 2 K w obie strony od środka ich zakresu (IES VE, tabela 12) plus termometry; 15,5 °C: podstawa brytyjskich stopniodni, powyżej której ogrzewanie nie jest potrzebne (Carbon Trust CTG004); 95 %: wietrzenie 5–10 min dwa lub trzy razy dziennie (Umweltbundesamt); 90 %: udział wtyczki dla użytecznego okresu; 6 K: jej odchylenie od pogody (wyżej); 6 h: ćwierć doby, wybór wtyczki |
 | Korekta komfortu +3 K (domyślna wartość jej limitu, opcja od 0.5 do 10 K od G11), najszybciej 30 min na K, 3 h na krawędzi, 1 K powyżej zatrzymuje wzrost; zaspokojona poniżej 70 %, brakuje 0.3 K | `core/controller.py` | postanowione 2026-09-25 |
 | Tempo i obniżenie korekty komfortu (I13.3): pokój liczy się jako niedogrzany po 2 swoich cyklach VT i 60 min bez przerwy; wzrost 1 K na 4 cykle najwolniejszego odczytywanego pokoju, nigdy szybciej niż 30 min na K; nieznany cykl liczy się jako 15 min; bez wzrostu, gdy pokój nagrzewa się po podniesieniu nastawy (0.2 K w 30 min i powrót mniej niż 0.3 K pod nastawę, z reguły okna); obniżenie pod krzywą najwyżej 3 K, najszybciej 1 K na 2 h ciepła i nigdy szybciej niż połowa wzrostu, 3 K na dobę, gdy każdy pokój jest otwarty poniżej 70 %; powrót 1 K na 15 min | `core/comfort_rules.py`, `core/controller.py` | tymczasowe, K4: wolna pętla co najmniej 4 razy wolniejsza niż pętle pokoi (Skogestad 2023; Hägglund 2021); obniżenie z resetu według zaworów (Boegli i in. 2022; ASHRAE Guideline 36) |
 | Długie palenie bez nagrzewania: przebieg 3 h, przerwy płomienia do 30 min zachowane; pokój, który rośnie o mniej niż 0.2 K, się nie nagrzewa; woda doszła do nastawy, gdy zasilanie choć raz w ostatnich 30 min jest najwyżej 1 K poniżej niej albo powyżej, czy palnik gaśnie, czy nie (F15 z J4: kocioł na minimum ponad zbyt niską nastawą; uwaga użytkownika z 2026-11-22: własna histereza i opóźnienia kotła); 90 % to wysoka modulacja, przy granicy mocy z płomieniem przez cały czas; każdy pokój o 0.3 K ponad nastawą przez 1 h to woda za ciepła; średnie z 30 min | `core/long_run.py` | przerwy postanowione w K4 (użytkownik, 2026-11-17, F10 z J4: kocioł taktujący na minimum przy niedogrzanych pokojach to ten sam przypadek); reszta tymczasowa (G11 E) |
@@ -1531,6 +1564,8 @@ zewnętrznej do sezonu odniesienia.
 | Okno otwarte dłużej niż 10 min w którymkolwiek ocenianym pokoju wstrzymuje „wodę za chłodną”; krótkie wietrzenie nie | `core/long_run.py` | porada Umweltbundesamt o wietrzeniu: około 5 min przy zimnej pogodzie, 5–10 min w sypialni, kuchni i łazience ([literatura](literature.md), „Wietrzenie i okna”). Odczytanie jej przez wtyczkę: ponad najdłuższe to już nie zwykłe wietrzenie |
 | Po zamknięciu okna pokój jest pomijany, a pauza trwa, aż wróci blisko dawnej temperatury — najwyżej 1 h dla pokoju z grzejnikiem, 6 h dla pokoju z ogrzewaniem podłogowym | `core/long_run.py` | własny wybór wtyczki z danych właściciela (5–13 h dla podłogi po długim wietrzeniu), nie z publikacji. „Z powrotem” to mniej niż 0.3 K pod nią |
 | Pokój, któremu zabrakło ciepła, gdy okno innego pokoju jest otwarte albo trwa jego wstrzymanie, dostaje znacznik „może okno sąsiada” i nie liczy się do „wody za chłodnej”, aż to wstrzymanie się skończy | `core/long_run.py` | decyzja 2 właściciela z 2026-12-01: wtyczka nie wie, które pokoje na które wpływają. Własny wybór wtyczki |
+| Jedna przyczyna na długie palenie (I20.3): wskazana przyczyna trwa do końca przebiegu; inna zastępuje ją dopiero, gdy reguła znajduje ją bez przerwy przez 30 min — licznik rusza od nowa, ilekroć wskazana przyczyna wraca; pierwsza przyczyna przebiegu jest wskazywana od razu, a gdy reguła nic nie znajduje albo przebieg się kończy, przyczyna kończy się od razu (żadne źródło nie podaje zwłoki przed końcem alarmu) | `core/long_run.py` | ASHRAE Guideline 36, dodatek y, §5.21.11: stan usterki musi trwać domyślnie 30 min, zanim zostanie zgłoszony, „by tłumić fałszywe alarmy”; Siemens, white paper o ISA-18.2 (2021), s. 8: opóźnienie wyłączenia zamienia migający alarm w jeden ([literatura](literature.md)) |
+| Termometr pokoju milczy, gdy ostatni pomiar w VT jest starszy niż opóźnienie bezpieczeństwa tego termostatu w VT, 60 min, jeśli nie jest ustawione (I19.5); uzasadnienie długiego palenia wskazuje go z wiekiem pomiaru i nic poza tym się nie zmienia (I20.7) | `core/quiet_thermometer.py` | żadna publikacja nie podaje czasu, po którym czujnik w pokoju o stałej temperaturze jest podejrzany: własne ustawienie użytkownika w VT, a gdy go nie ma, domyślne VT (VT 10.6.5 `config_schema.py`) |
 | Częste starty według wyzwalacza: start to „VT wezwał”, gdy wezwanie VT przyszło najwyżej 5 min przed płomieniem, „po ciepłej wodzie”, gdy ciepła woda pracowała najwyżej 5 min przed nim, „zapalił się znów”, gdy wezwanie trwało przez całą przerwę — gdy sterowanie działało i grzało, „wyłącz” VT krótsze niż jego 2-minutowe przytrzymanie nie przerywa wezwania (I17.1); przy podanym czasie antytaktowania kotła ten czas + 2 min, nigdy poniżej 5 min; przy wezwaniu pokoi dodaje się opóźnienie aktywacji VT | `core/starts.py` | 5 min: własny wybór wtyczki — kocioł po spalaniu odczekuje czas antytaktowania (3 min u większości producentów, liczba z alarmu), a potem potrzebuje zapisu sterowania, przedmuchu wentylatora i zapłonu (2 min). VT czeka swoje opóźnienie aktywacji, zanim przełączy pomocnika (VT 10.6.5 `feature_central_boiler_manager.py` 255–256). Tymczasowe, K4 |
 | Przyczyna częstych startów: wezwanie krótsze niż 10 min jest krótkie (krótkie palenie monitora); „kilka pokoi” to 1 lub 2; wyzwalacz z ponad połową startów dominuje | `core/starts.py` | 10 min: krótkie palenie monitora, którego źródło podają wiersze diagnozy wyżej. „Jeden lub kilka” pokoi to słowa właściciela (decyzja 5 z 2026-12-01); 2 i „ponad połowa” to własny wybór wtyczki |
 | Strefy, które same nie wezwą kotła: odpowiedź każdej strefy („tak”, „od X %”, „powyżej X %”, „nigdy”) z dwóch progów VT, jej mocy i urządzeń; pełne zapotrzebowanie to 95 % otwarcia; czekanie to jej czas przy pełnym zapotrzebowaniu, gdy pomocnik VT jest wyłączony, w ciągu 24 h i 7 dni | `core/zone_call.py` | własna reguła VT 10.6.5 (`feature_central_boiler_manager.py` 234, 514–538; `sensor.py`; `feature_power_manager.py`): wzywa, gdy liczba aktywnych urządzeń osiąga próg urządzeń albo suma mocy osiąga próg mocy, każde porównanie z `>=`, próg 0 to wyłączony. 95 % to jedno znaczenie pełnego zapotrzebowania we wtyczce (`core/readings.py`). Tylko informacja |
@@ -1597,7 +1632,7 @@ zewnętrznej do sezonu odniesienia.
 | Czekanie 60 s na odtworzenie życzenia (od I11 przywraca je start wtyczki) | sterowanie (V3) | tymczasowe, K4 (powód do potwierdzenia) |
 | Limit czasu zapisu 10 s; krok sterowania liczy najwyżej 60 s | sterowanie | tymczasowe, K4 (powód do potwierdzenia) |
 | Próg „dolej wody” przyjmowany w granicach 0.1–2.0 bar | opcje (Y1) | tymczasowe, K4 (powód do potwierdzenia) |
-| Najstarszy VT 10.6.5, porównywany jako 10.6.4 — tak podaje jego manifest (testowany jest 10.6.5) | `vtherm_link.py` | postanowione 2026-11-25 (I12.6); podnoszone, gdy potrzebna jest zmiana w VT |
+| Najstarszy VT 10.6.5, porównywany jako 10.6.4 — tak podaje jego manifest (testowany jest najnowszy, 12.0.0) | `vtherm_link.py` | postanowione 2026-11-25 (I12.6); podnoszone, gdy potrzebna jest zmiana w VT |
 | Uruchomiony termostat, którego VT nie przekazał w ciągu 15 min: zgłoszenie naprawy „przeładuj VT” | `feature_manager.py` | tymczasowe, K4 (powód do potwierdzenia) |
 | Dzień się liczy, gdy 90 % jest znane; jego stopniodni wymagają 80 % | monitor (Y2) | tymczasowe, K4 (powód do potwierdzenia) |
 | Sugestia najniższej temperatury wody nigdy powyżej 50 °C | monitor (X6) | tymczasowe, K4 (powód do potwierdzenia) |
@@ -1895,8 +1930,9 @@ było ogrzewanie.
       encji pogody.
   13. Klasa 3 wchodzi do 0.2.2 bez minimalnych czasów i bez limitu przełączeń; przeciwdziałanie
       cyklowaniu w 0.3 do rozstrzygnięcia wobec zasady 12.
-  14. CI pobiera VT 10.6.5 (10.5.1 do 2026-11-25, 10.4.0 do 2026-10-13) i SmartPI 0.4.0 z ich tagów
-      na serwerach GitHuba.
+  14. CI pobiera najnowsze VT i SmartPI, 12.0.0 i 1.0.2 (reguła właściciela z 2026-12-07: zawsze
+      najnowsze; VT 10.6.5 do tego dnia, 10.5.1 do 2026-11-25, 10.4.0 do 2026-10-13; SmartPI 0.4.0
+      do tego dnia), po commitach ich wydań na serwerach GitHuba.
   15. J4 wywołuje nagły restart i utratę łączności tylko w kontenerze testowym.
   16. Pierwsza opublikowana wersja po niezależnym sprawdzeniu i przy K4; zawartość przy K5.
   Do tego: reguła braku danych, ochrona kotła na podstawie jego własnej usterki, bezpieczne oddanie
@@ -1971,5 +2007,5 @@ wersja zostanie opublikowana pierwsza, rozstrzyga się po niezależnym sprawdzen
 czy repozytorium zawiera `CLAUDE.md`, plany i przeglądy, a więc czy startuje z czystą historią, przy
 K5. HACS instaluje tylko z publicznych repozytoriów, więc repozytorium jest publiczne od pierwszej
 wersji wstępnej. Wtyczka wymaga Home Assistanta 2026.10.4 lub nowszego: wymaga go najnowszy VT
-(10.6.5), a wtyczka jest na nim testowana (użytkownik, 2026-11-17). Zgłoszenie do domyślnej listy HACS i do listy wtyczek VT później (przegląd HACS trwa
+(12.0.0, wcześniej 10.6.5), a wtyczka jest na nim testowana (użytkownik, 2026-11-17). Zgłoszenie do domyślnej listy HACS i do listy wtyczek VT później (przegląd HACS trwa
 miesiące). Utworzenie repozytorium i każda publikacja wymagają zgody autora.

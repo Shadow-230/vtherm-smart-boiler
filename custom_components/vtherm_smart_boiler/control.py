@@ -176,9 +176,11 @@ from .control_config import (
     frost_protection_by,
     gateway_read_back_confirms,
     gateway_release_hands_back,
+    hand_back_route,
     hand_back_stops_heating,
     highest_water_temperature,
     map_control_entities,
+    options_taken_with,
     rename_in_control,
     section_as_migrated,
     vt_helper_valid,
@@ -330,6 +332,16 @@ RELEASE_TOLERANCE_K = 0.5  # a target within this of what it was given shows it
 # logs at DEBUG only: a device may report again only once it has reconnected (P-50; provisional,
 # K4; Q3.5, ESPHome). A target still away meanwhile is tried again at every step.
 START_GRACE_S = 60.0
+# I19.10: a write target of the entity path — the setpoint entity, the heating switch control
+# writes — that Home Assistant has no state for (never there, removed, disabled) blocks control
+# with this reason once Home Assistant runs. While control holds the boiler, only once it has been
+# missing for ``TARGET_MISSING_S``: an integration reloading, or one still setting up after the
+# start, brings it back within it — the same minute a device is given to report again after its
+# own restart (``START_GRACE_S``). Where the boiler holds nothing of control's, at once — after
+# that first minute of Home Assistant running, so nothing is blocked early at a start; switching
+# control on is refused at once whenever it is missing.
+TARGET_MISSING = "control_target_missing"
+TARGET_MISSING_S = START_GRACE_S
 # The stop's hand-back — its writes and a short wait for a device that reports late — ends
 # within this: Home Assistant cancels every shutdown job at 20 s (provisional, K4;
 # Q3.3). Each write at a stop is capped at 3 s (pyotgw gives each command 3 s itself), and the
@@ -373,6 +385,12 @@ STOPPED_HEATING_S = 60.0
 STORE_NOT_SAVED = "control_state_not_saved"
 STORE_RETRY_S = 60.0
 STORE_HOLD_S = 300.0
+# The last run left a hand-back owed through another route than the options give now — the
+# connection, the write path or its targets changed since the boiler was taken: it is made
+# through the options the boiler was taken with, and control does not take the boiler through
+# the new route until it is confirmed or the user settles it by hand (a blocker of this name;
+# the owed hand-back's repair issue tells of it).
+EARLIER_ROUTE = "hand_back_on_earlier_route"
 # Blockers that raise no such issue: Home Assistant starting (the minute starts once it runs),
 # an internal error (its own alarm), the monitor failing (V6's own issue), heating off or on
 # ignored from the start or a relay's "off" no longer taken (the latch issue says so), and the
@@ -386,6 +404,7 @@ _QUIET_BLOCKERS = frozenset(
         HEATING_ON_IGNORED,
         RELAY_OFF_NOT_TAKEN,
         STORE_NOT_SAVED,
+        EARLIER_ROUTE,  # the owed hand-back's own issue tells of it
     }
 )
 # The latches of a heating switch or relay that does not take a command: the plugin can no
@@ -470,9 +489,11 @@ RUNTIME_BLOCKERS = (
     "setpoint_outside_entity_range",
     "setpoint_unit_not_supported",
     "setpoint_step_too_coarse",
+    TARGET_MISSING,  # I19.10: a setpoint entity or heating switch Home Assistant does not have
     "control_error",
     "monitor_failed",
     STORE_NOT_SAVED,  # PB-16: the control store cannot be written
+    EARLIER_ROUTE,  # a hand-back owed through the route the boiler was taken with comes first
     HEATING_OFF_IGNORED,
     HEATING_ON_IGNORED,  # decision 4 of 0.2.3: "heating on" ignored from the start
     RELAY_OFF_NOT_TAKEN,  # decision 6 of 0.2.3: a relay's "off" no longer taken in the session
@@ -540,6 +561,17 @@ def _level(raw: Any) -> float:
 
 def _last(times: Sequence[float]) -> float | None:
     return max(times) if times else None
+
+
+def _must_exist(options: ControlOptions) -> tuple[str, ...]:
+    """I19.10: the entity path's write targets control needs Home Assistant to have — the
+    setpoint entity, and the heating switch where control writes it."""
+    if options.write_path is not WritePath.ENTITY:
+        return ()
+    found = [options.setpoint_entity] if options.setpoint_entity else []
+    if options.ch_entity and options.loop.ch_writes:
+        found.append(options.ch_entity)
+    return tuple(found)
 
 
 def _entity_ids(raw: Any) -> set[str]:
@@ -741,12 +773,30 @@ _EVENT_ALARM = {
 _LATCHING = (ControlAlarm.OUTSIDE_CHANGE, ControlAlarm.WRITE_IGNORED)
 # Alarms kept across a restart: they explain a latch that survives it.
 _KEPT_ALARMS = frozenset({ControlAlarm.OUTSIDE_CHANGE, ControlAlarm.CONTROL_ERROR})
+# What a hand-back owed through the route the boiler was taken with stores in place of the
+# unit's own (``ControlUnit._earlier``): the hold, the options it goes through, the debt and
+# what its release is judged against.
+_EARLIER_DEBT = (
+    "controlling",
+    "taken_with",
+    "hand_back_pending",
+    "release_from",
+    "release_baseline",
+    "taken_by_other",
+)
 
 
 # Blockers that pass on their own; control switched on waits for them instead of refusing — the
-# control store that cannot be written (PB-16) too, once it has written for a while again.
+# control store that cannot be written (PB-16) too, once it has written for a while again, and a
+# hand-back owed through the route the boiler was taken with, once it is confirmed.
 TRANSIENT_BLOCKERS = frozenset(
-    {"ha_starting", "vt_central_boiler_unknown", "monitor_failed", "control_state_not_saved"}
+    {
+        "ha_starting",
+        "vt_central_boiler_unknown",
+        "monitor_failed",
+        "control_state_not_saved",
+        EARLIER_ROUTE,
+    }
 )
 # Blockers the change of the user's wish itself clears.
 CLEARED_BY_SWITCHING = frozenset({"control_error"})
@@ -885,7 +935,10 @@ class ControlUnit:
     ``raw``: the control options as stored; kept with the state while the boiler may hold a value
     of ours, so a later start can hand back through what took the boiler even if the options
     changed. ``hand_back_only``: built from such stored options after control left the options;
-    it never controls, only makes the owed hand-back, shown as a repair issue.
+    it never controls, only makes the owed hand-back, shown as a repair issue. A unit that
+    controls builds such a unit itself where the last run left a hand-back owed through another
+    route than its options give (``_earlier``): it makes that hand-back, and the unit takes the
+    boiler only once it is done.
     """
 
     def __init__(
@@ -907,6 +960,17 @@ class ControlUnit:
         self._raw = dict(raw or {})
         self.hand_back_only = hand_back_only
         self._writer_factory = writer_factory
+        self._cap_writer_factory = cap_writer_factory
+        # A hand-back the last run left owed through another route than these options give —
+        # the connection, the write path or its targets changed since the boiler was taken —
+        # made by a unit built from the options it was taken with, which this unit runs: its
+        # steps, its stop, its stored debt. ``_for_another``: this unit is such a one.
+        self._earlier: ControlUnit | None = None
+        self._for_another = False
+        # The options the boiler was taken with could not be read while a hand-back was owed:
+        # it went through these options, and the owed hand-back's issue stays until the user
+        # confirms the boiler runs on its own — it may be held where it was taken. Stored.
+        self._route_unknown = False
         self._writer: Writer | None = None
         self.enabled = False
         self._session = _Session()
@@ -943,6 +1007,10 @@ class ControlUnit:
         self._attempt_whole = False  # the last attempt's every write went out
         self._hand_back_shown: str | None = None  # where the last hand-back stands, as shown
         self._outages: dict[str, float] = {}  # when each entity was last seen unavailable
+        # I19.10: when a step first saw each write target without a state, Home Assistant
+        # running; and when this unit first saw Home Assistant running.
+        self._missing_since: dict[str, float] = {}
+        self._running_seen: float | None = None
         self._dhw_seen_at: float | None = None  # when hot water last ran
         self._checks_unsub: CALLBACK_TYPE | None = None
         self._checks_seen: asyncio.Event | None = None  # a stop waits on it for a late report
@@ -1092,13 +1160,21 @@ class ControlUnit:
 
     @property
     def hand_back_owed(self) -> bool:
-        """A hand-back has not got through, or has not been confirmed, yet."""
-        return self._hand_back_pending
+        """A hand-back has not got through, or has not been confirmed, yet — this unit's, or
+        the one owed through the route the boiler was taken with."""
+        earlier = self._earlier
+        return self._hand_back_pending or (earlier is not None and earlier.hand_back_owed)
 
     @property
     def holding(self) -> bool:
         """The boiler may hold a value control wrote: its hand-back is still to come."""
-        return self._holding
+        earlier = self._earlier
+        return self._holding or (earlier is not None and earlier.holding)
+
+    def _earlier_owes(self) -> bool:
+        """A hand-back is owed through the route the boiler was taken with: control waits."""
+        earlier = self._earlier
+        return earlier is not None and (earlier._holding or earlier._hand_back_pending)
 
     @property
     def controlling(self) -> bool:
@@ -1135,7 +1211,12 @@ class ControlUnit:
             return entity
 
         map_control_entities(self._raw, note)
-        return {entity: tuple(fields) for entity, fields in found.items()}
+        named = {entity: tuple(fields) for entity, fields in found.items()}
+        if self._earlier is not None:
+            # The options the boiler was taken with, while their hand-back is to be made.
+            for entity, fields in self._earlier.named_entities().items():
+                named.setdefault(entity, fields)
+        return named
 
     def rename_entity(self, old: str, new: str) -> bool:
         """P-19: Home Assistant renamed an entity: what this unit keeps for it follows — the
@@ -1149,6 +1230,8 @@ class ControlUnit:
         self._taken_targets = taken
         if isinstance(self._taken_with, Mapping):
             self._taken_with = rename_in_control(self._taken_with, old, new)
+        if self._earlier is not None:
+            changed = self._earlier.rename_entity(old, new) or changed
         return changed
 
     def async_add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
@@ -1198,7 +1281,7 @@ class ControlUnit:
         # The options the boiler was taken with: for the owed hand-back, and for a last command
         # to be given again only through the same options (decision 3).
         kept = owed or command is not None
-        return {
+        state: dict[str, Any] = {
             "enabled": enabled,
             "last_command": None if command is None else command.as_dict(),
             "controlling": self._holding,
@@ -1248,7 +1331,20 @@ class ControlUnit:
             **({"modulation_cap_in_force": True} if self._cap.in_force else {}),
             # I12.22: the curve's outdoor mean, kept through a reload and a restart.
             **_stored_outdoor(session.loop.control.outdoor),
+            # The options that took the boiler could not be read: the owed hand-back's issue
+            # stays until the user confirms the boiler runs on its own.
+            **({"route_unknown": True} if self._route_unknown else {}),
         }
+        earlier = self._earlier
+        if earlier is not None:
+            # A hand-back owed through the route the boiler was taken with: its debt, and the
+            # options it goes through, until it is made — a crash meanwhile makes it again.
+            theirs = earlier.stored()
+            if self._earlier_owes():
+                state |= {key: theirs[key] for key in _EARLIER_DEBT}
+            if theirs.get("modulation_cap_in_force"):
+                state["modulation_cap_in_force"] = True
+        return state
 
     def restore(self, data: Mapping[str, Any]) -> None:
         """What the last run stored, field by field: a broken field is skipped and logged, the
@@ -1357,10 +1453,71 @@ class ControlUnit:
         self._link_issue_stored = _flag(data.get("link_lost_issue")) and not self.hand_back_only
         # I13.7: read cautiously too: what cannot be read counts as in force, and is released.
         self._cap.in_force = _flag(data.get("modulation_cap_in_force"))
+        # Read cautiously too: the issue stays until the user confirms.
+        self._route_unknown = _flag(data.get("route_unknown")) and not self.hand_back_only
+        self._carry_debt(data)
         self._plan_restore(dt_util.utcnow().timestamp())
         # From now on the stores get this unit's state: a save made before its start must not
         # write the state loaded earlier over a hand-back made since.
         self._coordinator.provide_stored_control(self.stored)
+
+    def _carry_debt(self, data: Mapping[str, Any]) -> None:
+        """A hand-back the last run left owed goes through the options the boiler was taken with
+        (``taken_with``): their write path and targets, with the device file's safety and writing
+        for that path where the connection's file writes through it, else the path's own
+        (``options_taken_with``). Where their route is not this unit's — the connection, the
+        write path or its targets changed since — a unit built from them makes it
+        (``_earlier``), with what its release is judged against and a modulation cap the boiler
+        may hold; this unit's last command, given through other options, is not given again, and
+        control waits for that hand-back (``EARLIER_ROUTE``). Where they cannot be read, the
+        hand-back goes through this unit's options, as before, and its issue says so at once
+        and stays until the user confirms the boiler runs on its own. None stored — an earlier
+        version's store, or one that could not be read, which has its own notice — leaves it to
+        this unit's options."""
+        if self.hand_back_only or not self._hand_back_pending:
+            return
+        stored = data.get("taken_with")
+        if stored is None:
+            return
+        installation = self._coordinator.config.installation
+        taken = options_taken_with(stored, installation, self._coordinator.options)
+        if taken is None:
+            _LOGGER.error(
+                "A hand-back is owed, but the options that took the boiler cannot be read: it "
+                "goes through the options as they are now — check that the boiler runs on its "
+                "own, and confirm it in the repair issue"
+            )
+            self._route_unknown = True
+            return
+        if hand_back_route(taken) == hand_back_route(self.options):
+            return
+        _LOGGER.warning(
+            "The boiler was taken through another route than the options give now: it is "
+            "handed back through that route first, and control takes it only once that is done"
+        )
+        earlier = ControlUnit(
+            self._hass,
+            self._coordinator,
+            taken,
+            self._writer_factory,
+            raw=stored,
+            hand_back_only=True,
+            cap_writer_factory=self._cap_writer_factory,
+        )
+        earlier._for_another = True
+        earlier.restore(data)
+        self._earlier = earlier
+        # The debt is the earlier unit's: this unit holds nothing, owes nothing, and gives no
+        # command again — the last one went through other options.
+        self._holding = False
+        self._hand_back_pending = False
+        self._carried_debt = False
+        self._release_from = None
+        self._release_baseline = None
+        self._taken_targets = set()
+        self._last_command = None
+        self._command_stored = None
+        self._cap.in_force = False
 
     def _plan_restore(self, now: float) -> None:
         """Decision 3 at the start: the last command is given again at once — instead of the
@@ -1433,9 +1590,12 @@ class ControlUnit:
     async def async_hand_back_owed(self, now: float) -> None:
         """At setup, before anything else can fail: one full attempt at a hand-back the last
         run left owed. A failure stays owed and is retried by the clock — shown once the start
-        grace is over — or reported for good if setup gives up. Never raises."""
+        grace is over — or reported for good if setup gives up. One owed through the route the
+        boiler was taken with is made by the unit built for it (``_carry_debt``). Never raises."""
         if not self.options.configured:
             return
+        if self._earlier is not None:
+            await self._earlier.async_hand_back_owed(now)
         async with self._lock:
             if self._stopped or self._stopping or not self._hand_back_pending:
                 return
@@ -1454,9 +1614,14 @@ class ControlUnit:
             self._coordinator.schedule_control_save()
 
     async def async_start(self) -> None:
-        """Start the control clock and hand back when Home Assistant stops."""
+        """Start the control clock and hand back when Home Assistant stops — the clock steps a
+        unit that hands back through the route the boiler was taken with too, and the stop stops
+        it."""
         if not self.options.configured:
             return
+        if self._earlier is not None:
+            # What its hand-back's targets report is followed from now on (X1, V5).
+            self._earlier._track_outages(dt_util.utcnow().timestamp())
         self._report_owed()
         self._report_latched(anew=False)  # a stored latch holds: its issue again (V7)
         self._resume_hand_back_issues()  # Y1: what the last run left of them
@@ -1516,6 +1681,11 @@ class ControlUnit:
         step = self._step_task
         if step is not None and not step.done():
             step.cancel()  # a slow step (a hanging service) must not hold up the hand-back
+        if self._earlier is not None:
+            # Its own hand-back first, within its own budget: control holds nothing while it is
+            # owed, so the two never both take long. Never raises.
+            await self._earlier.async_stop()
+            deadline = self._hass.loop.time() + STOP_BUDGET_S
         try:
             async with asyncio.timeout_at(deadline), self._lock:
                 if self._stopped:
@@ -1546,6 +1716,16 @@ class ControlUnit:
         if self._stop_unsub is not None:  # not from the shutdown job itself, which keeps it
             self._stop_unsub()
             self._stop_unsub = None
+
+    def _let_go_of_listeners(self) -> None:
+        """A unit that handed back through the route the boiler was taken with, its work done:
+        what it followed is let go, and it acts no more."""
+        self._stopped = True
+        while self._unsubs:
+            self._unsubs.pop()()
+        if self._checks_unsub is not None:
+            self._checks_unsub()
+            self._checks_unsub = None
 
     def _stop_issues(self) -> None:
         """The repair issues at the stop."""
@@ -1631,6 +1811,8 @@ class ControlUnit:
             config.shared_signals,
             signals=config.signals,
             others=config.watched_entities,
+            hot_water=config.hot_water_controls_in_use,
+            named=config.entities_beside_control,
         )
         if (missing := self._integration_missing(options)) is not None:
             found.append(missing)
@@ -1641,6 +1823,8 @@ class ControlUnit:
             found.append("entity_used_by_zone")
         found += self._vt_blockers(options, config)
         found += self._setpoint_entity_blockers(options)
+        if self._target_missing(options, now):
+            found.append(TARGET_MISSING)
         found += self._run_blockers(now)
         return tuple(found)
 
@@ -1807,6 +1991,29 @@ class ControlUnit:
                 found.append("setpoint_outside_entity_range")
         return found
 
+    def _target_missing(
+        self, options: ControlOptions, now: float, *, switching: bool = False
+    ) -> bool:
+        """I19.10: on the entity path, the setpoint entity or the heating switch control writes
+        has no state in Home Assistant — ``TARGET_MISSING``'s rule. Each target's absence counts
+        from the first check that saw it with Home Assistant running; one with a state again is
+        forgotten. While Home Assistant starts, nothing: "Home Assistant is starting" waits."""
+        if self._hass.state is not CoreState.running:
+            return False
+        self._running_seen = clock_start(self._running_seen, now)  # a clock set back (C9)
+        gone: list[float] = []
+        for entity in _must_exist(options):
+            if self._hass.states.get(entity) is not None:
+                self._missing_since.pop(entity, None)
+                continue
+            since = clock_start(self._missing_since.get(entity), now)
+            self._missing_since[entity] = since
+            gone.append(since)
+        if not gone:
+            return False
+        started = now - self._running_seen >= TARGET_MISSING_S
+        return switching or now - min(gone) >= TARGET_MISSING_S or (started and not self._holding)
+
     def _run_blockers(self, now: float) -> list[str]:
         """What this run has found: a control error, the monitor lost, the control store not
         saved, a latch."""
@@ -1821,6 +2028,10 @@ class ControlUnit:
             # control resumes on its own once the control store has written for
             # ``STORE_HOLD_S`` without a failure.
             found.append(STORE_NOT_SAVED)
+        if self._earlier_owes():
+            # The boiler is handed back through the route it was taken with first: nothing goes
+            # through this route until that is done.
+            found.append(EARLIER_ROUTE)
         control = self._session.loop.control
         for cause in _NOT_TAKEN:
             if control.latched and cause in control.latched_by:
@@ -1925,7 +2136,16 @@ class ControlUnit:
         """The blockers that refuse switching control on — in the settings, by an automation,
         by the switch: those that pass on their own are waited for instead, the change itself
         clears an internal error, and with control off, on is the second half of "off and on"."""
-        return self._refusing(self.blockers(now))
+        return self._refusing(self._on_now(self.blockers(now), self.options, now))
+
+    def _on_now(
+        self, blockers: tuple[str, ...], options: ControlOptions, now: float
+    ) -> tuple[str, ...]:
+        """These blockers, judged for switching control on with these options: a write target
+        Home Assistant does not have now refuses it at once, before its grace is over (I19.10)."""
+        if TARGET_MISSING in blockers or not self._target_missing(options, now, switching=True):
+            return blockers
+        return (*blockers, TARGET_MISSING)
 
     def _refusing(self, blockers: Sequence[str]) -> list[str]:
         """Of these blockers, those that refuse switching on (``blockers_for_on``)."""
@@ -1960,7 +2180,8 @@ class ControlUnit:
         config = entry_config_of(options)
         if config is None:
             return ["no_write_path"]  # options that cannot be read control nothing
-        refused = self._refusing(self._blockers_with(config.control, config, now))
+        blockers = self._blockers_with(config.control, config, now)
+        refused = self._refusing(self._on_now(blockers, config.control, now))
         if refused:
             return refused
         if not await self.async_keep_wish(True):
@@ -1979,6 +2200,11 @@ class ControlUnit:
             await self._coordinator.async_save_control_now()
             return True
 
+    def take_handed_wish(self, wish: bool) -> None:
+        """O1 (I17.3): a wish handed over while the setup ran, after the store was read: the
+        wish the setup gives back, as if the last run had stored it."""
+        self._stored_enabled = wish
+
     @property
     def wish(self) -> bool:
         """The user's wish as it stands: one kept for the reload's run (I11.1), else whether
@@ -1989,10 +2215,17 @@ class ControlUnit:
         """O1 (I17.3): control switched off while this run is ending — a reload or a stop under
         way, whose stop hands back what control held. The next run starts off: the wish is
         handed to it in memory — the control store's last write may land after the next run
-        has read it — and written to the store while it still takes writes."""
+        has read it — and written to the store while it still takes writes. Where the entry's
+        next run already runs — this "off" waited for the lock while the stop gave up on it and
+        the reload ended — that run takes it, as it takes any "off": never the run after it."""
         self._next_wish = False
-        self._coordinator.hand_over_wish(False)
+        running = getattr(self._coordinator.config_entry, "runtime_data", None)
+        later = None if running is self._coordinator else getattr(running, "control", None)
+        if later is None:
+            self._coordinator.hand_over_wish(False)
         await self._coordinator.async_save_control_now()
+        if later is not None:
+            await later.async_set_enabled(False)
 
     async def async_set_enabled(self, enabled: bool, now: float | None = None) -> bool:
         """Switch control on or off; switching off hands back at once. ``False`` where switching
@@ -2071,7 +2304,8 @@ class ControlUnit:
         if not self.options.configured:
             return
         try:
-            await self._async_follow_store(now)
+            if not self._for_another:  # the unit that runs it follows the store (PB-16)
+                await self._async_follow_store(now)
             await self._async_step(now)
         except Exception:
             # A lasting error is logged once with its trace, then at DEBUG (P-24).
@@ -2119,7 +2353,7 @@ class ControlUnit:
                 blockers=tuple(dict.fromkeys((*self._status.blockers, "control_error"))),
                 mode=ControlMode.NOT_ALLOWED,
                 alarms=frozenset(self._alarms()),
-                hand_back_check=self._hand_back_shown,
+                hand_back_check=self._hand_back_check(),
                 frost_protection_by=self._frost_protection_shown(),
                 no_heat=no_heat(ControlMode.NOT_ALLOWED, (), self._status.no_heat),
             )
@@ -2150,7 +2384,8 @@ class ControlUnit:
         zones = self._coordinator.link.zones()
         self._coordinator.record_rooms(zones, now)  # the rooms' history (I12.7b)
         snapshot = self._coordinator.transport.snapshot(now)
-        dhw = self._coordinator.dhw_now(snapshot)
+        # I19.3: hot water as control judges a draw — a run too long to be one is none.
+        dhw = self._coordinator.draw_now(snapshot)
         if dhw:
             self._dhw_seen_at = now  # a draw keeps a third value from being judged (W6)
         self._watch_external(now)  # another controller switching it off steps aside at once
@@ -2210,7 +2445,7 @@ class ControlUnit:
             unknown_zones=unknown,
             room_sensor_lost_zones=tuple(z.zone_id for z in zones if z.room_sensor_lost),
             writes_stopped=out.blocked,
-            hand_back_check=self._hand_back_shown,
+            hand_back_check=self._hand_back_check(),
             monitor_failed_since=self._coordinator.monitor_failed_since,
             frost_protection_by=self._frost_protection_shown(),
             ignored_targets=ignored,
@@ -2255,8 +2490,11 @@ class ControlUnit:
         """Before any decision: a hand-back the last run left owed is followed first — unless
         decision 3's restore comes first, or a relay's waits for the step's command (R9); a unit
         left only to hand back does nothing more; and until the switch restores the user's
-        choice, nothing is decided (answer K). Whether the step goes on to decide."""
+        choice, nothing is decided (answer K). A hand-back owed through the route the boiler was
+        taken with is followed first, by the unit built for it, and goes once it is done.
+        Whether the step goes on to decide."""
         self._follow_after_decision = False
+        await self._async_follow_earlier(now)
         if (
             self._hand_back_pending
             and not self._session.loop.control.controlling
@@ -2287,6 +2525,24 @@ class ControlUnit:
         if self._follow_return(now):
             await self._coordinator.async_save_control_now()  # the latch is gone
         return True
+
+    async def _async_follow_earlier(self, now: float) -> None:
+        """One step of the unit that hands back through the route the boiler was taken with, as
+        its own clock would run it; once nothing is owed there, nor a modulation cap left, it is
+        let go — what it stored with this unit's state goes with it, and control may take the
+        boiler at this very step."""
+        earlier = self._earlier
+        if earlier is None:
+            return
+        async with earlier._lock:
+            if not (earlier._stopped or earlier._stopping):
+                await earlier._async_tick_locked(now)
+        if self._earlier_owes() or earlier._cap.in_force:
+            return
+        _LOGGER.info("The hand-back through the route the boiler was taken with is done")
+        earlier._let_go_of_listeners()
+        self._earlier = None
+        await self._coordinator.async_save_control_now()
 
     def _decide(
         self,
@@ -2792,11 +3048,18 @@ class ControlUnit:
 
     def _alarms(self) -> set[ControlAlarm]:
         alarms = set(self._session.alarms)
-        if self._hand_back_failed:
+        earlier = self._earlier
+        if self._hand_back_failed or (earlier is not None and earlier._hand_back_failed):
             alarms.add(ControlAlarm.HAND_BACK_FAILED)
         if self._frost_alarm is True:
             alarms.add(ControlAlarm.HANDED_BACK_IN_FROST)
         return alarms
+
+    def _hand_back_check(self) -> str | None:
+        """Where the last hand-back stands, as shown: the one owed through the route the boiler
+        was taken with while it is."""
+        earlier = self._earlier
+        return earlier._hand_back_shown if earlier is not None else self._hand_back_shown
 
     def _unknown_alarms(self) -> frozenset[ControlAlarm]:
         """The alarms that cannot be judged now, their hour's hold over: shown unknown (S-16)."""
@@ -3344,7 +3607,7 @@ class ControlUnit:
             target_ready=self._target_ready(),
             read_back_known=self._read_back_known(),
             flame=snapshot.flag(Signal.FLAME, coordinator.max_age(Signal.FLAME)),
-            dhw=coordinator.dhw_now(snapshot),
+            dhw=coordinator.draw_now(snapshot),  # I19.3
             outdoor_sensor=sensor,
             outdoor_weather=weather,
             outdoor_day_mean=day,
@@ -3872,8 +4135,9 @@ class ControlUnit:
                 self._taken_by_other(target)
 
     def _note_hot_water(self, now: float) -> bool | None:
-        """Hot water now (``None``: unknown), and when it last ran."""
-        dhw = self._coordinator.dhw_now(self._coordinator.transport.snapshot(now))
+        """Hot water now as control judges a draw (``None``: unknown; I19.3), and when it last
+        ran."""
+        dhw = self._coordinator.draw_now(self._coordinator.transport.snapshot(now))
         if dhw:
             self._dhw_seen_at = now
         return dhw
@@ -4459,16 +4723,23 @@ class ControlUnit:
         with them once it has failed, and for good when the entry unloads with it — and lets the
         user say they returned the boiler by hand (its target gone for good, say), which nothing
         else could settle. Within the start grace the issue the last stop left stays as it was,
-        neither deleted nor raised again (P-50)."""
+        neither deleted nor raised again (P-50). One owed through the route the boiler was taken
+        with is told of by the unit that makes it, the same way. Where the options that took the
+        boiler could not be read, the issue is up at once, and stays after the hand-back too,
+        until the user confirms the boiler runs on its own."""
+        earlier = self._earlier
+        if earlier is not None and earlier._hand_back_pending and not self._hand_back_pending:
+            earlier._report_owed(persistent)
+            return
         entry_id = self._coordinator.config_entry.entry_id
-        shown = persistent or self._hand_back_failed
+        shown = persistent or self._hand_back_failed or self._route_unknown
         if (
             self._hand_back_pending
             and not shown
             and self._in_start_grace(dt_util.utcnow().timestamp())
         ):
             return
-        if self._hand_back_pending and (shown or self.hand_back_only):
+        if self._route_unknown or (self._hand_back_pending and (shown or self.hand_back_only)):
             report_owed_hand_back(self._hass, entry_id, persistent=persistent)
         else:
             ir.async_delete_issue(self._hass, DOMAIN, f"{OWED_ISSUE}_{entry_id}")
@@ -4478,10 +4749,19 @@ class ControlUnit:
         retrying stops. An attempt on its way ends first — it would set the debt again (P-51).
         Control, if on, takes the boiler afresh at its next step. A session that has taken the
         boiler again since keeps what it holds — a confirmation given late must not make a
-        crash forget it — and makes its own hand-back at the end (R6, C7)."""
+        crash forget it — and makes its own hand-back at the end (R6, C7). What is owed through
+        the route the boiler was taken with is settled with it, and so is the issue kept where
+        the options that took the boiler could not be read."""
         async with self._lock:
+            if self._earlier is not None:
+                await self._earlier.async_release_owed_hand_back()
+            settled, self._route_unknown = self._route_unknown, False
             controlling = self._session.loop.control.controlling
             if not (self._hand_back_pending or (self._holding and not controlling)):
+                if settled:
+                    _LOGGER.warning("The boiler runs on its own, as the user confirmed")
+                    self._report_owed()
+                    await self._coordinator.async_save_control_now()
                 return
             _LOGGER.warning("The owed hand-back is settled by hand, as the user confirmed")
             if not controlling:

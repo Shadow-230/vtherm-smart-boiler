@@ -48,3 +48,35 @@ describe("localize with values", () => {
     );
   });
 });
+
+describe("the alarms' own texts in the journal (the owner, 2026-12-06)", () => {
+  it("says what each alarm watches, in plain words", () => {
+    const texts: Record<string, [string, string]> = {
+      about_rooms_keep_calling: [
+        "A room called for hours and the boiler never rested.",
+        "Pokój wołał godzinami, a kocioł ani razu nie odpoczął.",
+      ],
+      about_alarm_frequent_starts: [
+        "The burner starts more often than its limit.",
+        "Palnik startuje częściej, niż pozwala granica.",
+      ],
+      about_alarm_confirmation_missing: ["The boiler does not show the setpoint back.", "Kocioł nie odsyła nastawy."],
+      about_alarm_outside_change: [
+        "Another device or automation wrote to the boiler.",
+        "Inne urządzenie lub automatyka zapisała coś do kotła.",
+      ],
+      about_alarm_hysteresis_drift: [
+        "The boiler's on/off band drifts over time.",
+        "Próg włączania i wyłączania kotła przesuwa się z czasem.",
+      ],
+      about_alarm_handed_back_in_frost: [
+        "Control does not hold the boiler and a room is near freezing.",
+        "Sterowanie nie trzyma kotła, a w pomieszczeniu grozi zamarznięcie.",
+      ],
+    };
+    for (const [key, [english, polish]] of Object.entries(texts)) {
+      expect(localize("en", `journal.${key}`), key).toBe(english);
+      expect(localize("pl", `journal.${key}`), key).toBe(polish);
+    }
+  });
+});

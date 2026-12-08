@@ -413,17 +413,16 @@
       "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
       "missing_signal": "Brakuje wymaganego sygnału.",
       "implausible_parameter": "Parametr jest poza wiarygodnym zakresem.",
-      "unknown_circuit": "Strefa wskazuje obieg, który nie istnieje.",
-      "duplicate_circuit": "Dwa obiegi mają tę samą nazwę.",
+      "duplicate_circuit": "Dwa obiegi mają ten sam wewnętrzny identyfikator. Zdarza się to tylko po ręcznej zmianie zapisanych ustawień. Usuń jeden z nich.",
       "duplicate_zone": "Strefa jest podana dwa razy: w dwóch obiegach można ją podać tylko przez jej urządzenia.",
       "duplicate_device": "Urządzenie strefy jest podane w dwóch obiegach.",
-      "no_circuit": "Potrzebny jest co najmniej jeden obieg.",
       "invalid_control": "Ustawień sterowania nie da się użyć.",
       "alarm_limits_out_of_order": "Próg alarmu musi leżeć za progiem ostrzeżenia.",
       "modulation_not_percent": "Modulacja to procent zakresu kotła: wybierz czujnik w %.",
       "temperature_without_unit": "Home Assistant działa w °F, a ten czujnik nie podaje jednostki, więc jego wartość może być w °C albo °F. Nadaj encji jednostkę albo wybierz taką, która ją ma.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
+      "entity_not_in_home_assistant": "Home Assistant nie ma encji o tym ID. Wybierz ją z listy.",
       "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
       "zone_on_boiler_thermostat": "Strefa Versatile Thermostat {zone} jest zbudowana na termostacie samego kotła albo bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj ją na czujniku pokoju i jego zaworach.",
@@ -457,6 +456,7 @@
       "hand_back_value_above_max": "Wartość oddania jest wyższa niż najwyższa temperatura wody albo maksimum obiegu: kocioł dostałby wodę gorętszą, niż wolno.",
       "off_setpoint_near_hand_back_value": "„Wyłączone” różni się o mniej niż {hand_back_gap} od wartości oddania, która oddaje kocioł jego własnemu sterowaniu: „wyłączone” oddałoby kocioł zamiast zatrzymać grzanie. Wybierz inną wartość.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
+      "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego nie może być przełącznikiem ogrzewania ani encją nastawy: oddawanie sterowania przełączałoby go bez końca.",
@@ -490,7 +490,7 @@
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
-      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
+      "dhw_control_used_by_control": "Jedna encja nie może być jednocześnie encją ciepłej wody i encją, którą sterowanie zapisuje lub czyta: sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo wyłączyło ciepłą wodę. Wybierz osobną encję dla każdej roli.",
       "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
     },
     "create_entry": {
@@ -544,7 +544,7 @@
       },
       "mode": {
         "title": "Tryb sterowania",
-        "description": "{now}Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.",
+        "description": "{now}Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.{waits}",
         "data": {
           "control_on": "Sterowanie włączone",
           "control_mode": "Tryb sterowania",
@@ -941,11 +941,9 @@
       "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest temperaturą: zapisana wartość znaczyłaby dla niej co innego. Wybierz encję nastawy zasilania kotła.",
       "missing_signal": "Brakuje wymaganego sygnału.",
       "implausible_parameter": "Parametr jest poza wiarygodnym zakresem.",
-      "unknown_circuit": "Strefa wskazuje obieg, który nie istnieje.",
-      "duplicate_circuit": "Dwa obiegi mają tę samą nazwę.",
+      "duplicate_circuit": "Dwa obiegi mają ten sam wewnętrzny identyfikator. Zdarza się to tylko po ręcznej zmianie zapisanych ustawień. Usuń jeden z nich.",
       "duplicate_zone": "Strefa jest podana dwa razy: w dwóch obiegach można ją podać tylko przez jej urządzenia.",
       "duplicate_device": "Urządzenie strefy jest podane w dwóch obiegach.",
-      "no_circuit": "Potrzebny jest co najmniej jeden obieg.",
       "invalid_control": "Ustawień sterowania nie da się użyć.",
       "alarm_limits_out_of_order": "Próg alarmu musi leżeć za progiem ostrzeżenia.",
       "confirmed_entity_missing": "Sterowanie sprawdza każdy zapis z nastawą odebraną przez kocioł: wybierz ją jako „Nastawa c.o. odebrana przez kocioł” w sekcji Ogrzewanie.",
@@ -959,10 +957,12 @@
       "hand_back_value_above_max": "Wartość oddania jest wyższa niż najwyższa temperatura wody albo maksimum obiegu: kocioł dostałby wodę gorętszą, niż wolno.",
       "off_setpoint_near_hand_back_value": "„Wyłączone” różni się o mniej niż {hand_back_gap} od wartości oddania, która oddaje kocioł jego własnemu sterowaniu: „wyłączone” oddałoby kocioł zamiast zatrzymać grzanie. Wybierz inną wartość.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
+      "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
+      "entity_not_in_home_assistant": "Home Assistant nie ma encji o tym ID. Wybierz ją z listy.",
       "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
       "zone_on_boiler_thermostat": "Strefa Versatile Thermostat {zone} jest zbudowana na termostacie samego kotła albo bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj ją na czujniku pokoju i jego zaworach.",
@@ -1004,8 +1004,13 @@
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
-      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
-      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
+      "dhw_control_used_by_control": "Jedna encja nie może być jednocześnie encją ciepłej wody i encją, którą sterowanie zapisuje lub czyta: sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo wyłączyło ciepłą wodę. Wybierz osobną encję dla każdej roli.",
+      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju.",
+      "changed_meanwhile": "Ustawienia zmieniły się w trakcie tego zapisu — na przykład przez naprawę albo encję o zmienionej nazwie. Zapisz jeszcze raz."
+    },
+    "abort": {
+      "changed_meanwhile": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Kocioł, przez naprawę albo encję o zmienionej nazwie. Nic nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie.",
+      "changed_meanwhile_switched": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Kocioł, przez naprawę albo encję o zmienionej nazwie. Sterowanie przełączono tak, jak wybrano tutaj; nic więcej nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie."
     }
   },
   "selector": {
@@ -1187,6 +1192,11 @@
         "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie."
       }
     },
+    "mode_note": {
+      "options": {
+        "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono."
+      }
+    },
     "menu_state": {
       "options": {
         "left": "Do zatwierdzenia:",
@@ -1303,6 +1313,9 @@
           "sizing": {
             "name": "Moc kotła wobec obciążenia projektowego domu"
           },
+          "breaks": {
+            "name": "Przerwy palnika według temperatury na zewnątrz"
+          },
           "reasons": {
             "name": "Powody",
             "state": {
@@ -1320,6 +1333,10 @@
               "load_often_below_min_power": "Łagodne dni: kocioł grzeje z przerwami",
               "load_below_min_fast_cycles": "Łagodne dni: krótkie palenia",
               "load_below_min_large_boiler": "Łagodne dni: kocioł za duży",
+              "load_below_min_room_control": "Przerwy: głównie sterowanie w pomieszczeniach",
+              "load_below_min_warm_water": "Przerwy: woda za ciepła dla pomieszczeń",
+              "load_below_min_cold_water": "Przerwy: woda za zimna dla niedogrzanych pomieszczeń",
+              "load_below_min_cause_unknown": "Przerwy: przyczyna nieznana",
               "load_sometimes_below_min_power": "Łagodne dni: czasem z przerwami",
               "load_rarely_below_min_power": "Łagodne dni: rzadko z przerwami",
               "load_unknown": "Łagodne dni niesprawdzone",
@@ -1428,7 +1445,7 @@
         }
       },
       "lowest_water_suggestion": {
-        "name": "Proponowana najniższa temperatura wody",
+        "name": "Minimalna temperatura zasilania na łagodne dni",
         "state_attributes": {
           "state": {
             "name": "Dowody",
@@ -1637,6 +1654,7 @@
               "mqtt_topic_invalid": "Prefiks tematu MQTT lub nazwa węzła ze spacją lub symbolem wieloznacznym (+ lub #)",
               "no_confirmed_setpoint": "Nie wybrano odczytu zwrotnego nastawy",
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
+              "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
               "one_direct_circuit_only": "Najwyżej jeden obieg wprost z kotła i żaden mieszany przez kocioł",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
@@ -1650,6 +1668,7 @@
               "off_setpoint_near_hand_back_value": "„Wyłączone” jest za blisko wartości oddania",
               "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego pełni też inną rolę",
               "entity_for_two_signals": "Jedna encja zasila dwa sygnały",
+              "control_entity_is_hot_water_control": "Encja sterowania jest też encją ciepłej wody",
               "topology_not_for_path": "Podłączenie bramki nie pasuje do ścieżki zapisu",
               "hard_min_not_below_design_flow": "Najniższa woda nie jest niższa niż woda z krzywej w najzimniejszy dzień",
               "hard_min_above_max": "Najniższa temperatura wody jest wyższa od maksimum",
@@ -1672,9 +1691,11 @@
               "setpoint_outside_entity_range": "Encja nastawy nie przyjmuje każdej wartości możliwej do zapisania przez sterowanie",
               "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest jednostką temperatury",
               "setpoint_step_too_coarse": "Krok encji nastawy jest za duży",
+              "control_target_missing": "Encji nastawy albo przełącznika grzania nie ma w Home Assistant",
               "control_error": "Zatrzymane po błędzie wewnętrznym: wyłącz i włącz sterowanie",
               "monitor_failed": "Monitor wtyczki stale zawodzi",
               "control_state_not_saved": "Wtyczka nie może zapisać swojej pamięci o kotle",
+              "hand_back_on_earlier_route": "Najpierw oddanie kotła przez połączenie użyte przy przejęciu",
               "heating_off_ignored": "Kocioł nie przyjął „wyłącz grzanie”: wyłącz i włącz sterowanie",
               "heating_on_ignored": "Kocioł nie przyjął „włącz grzanie”: wyłącz i włącz sterowanie",
               "relay_off_not_taken": "Przekaźnik przestał przyjmować „wyłącz”: wyłącz i włącz sterowanie",
@@ -1831,6 +1852,45 @@
           },
           "mean_hours": {
             "name": "Średnia z (godzin)"
+          }
+        }
+      },
+      "curve_water_now": {
+        "name": "Woda z krzywej teraz",
+        "state_attributes": {
+          "slope": {
+            "name": "Nachylenie"
+          },
+          "shift": {
+            "name": "Przesunięcie"
+          },
+          "exponent": {
+            "name": "Wygięcie (wykładnik)"
+          },
+          "lowest_water": {
+            "name": "Najniższa temperatura wody"
+          },
+          "highest_water": {
+            "name": "Najwyższa temperatura wody"
+          },
+          "outdoor": {
+            "name": "Użyta temperatura zewnętrzna"
+          },
+          "outdoor_source": {
+            "name": "Temperatura zewnętrzna z",
+            "state": {
+              "sensor": "Czujnik zewnętrzny kotła",
+              "weather": "Pogoda",
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
+              "average_24h": "Średnia z ostatniej doby (brak odczytu)",
+              "cold_day": "Wartość na mroźny dzień (brak odczytu)"
+            }
+          },
+          "drives_boiler": {
+            "name": "Steruje kotłem (wyłączone: tylko podgląd)"
+          },
+          "comfort_correction": {
+            "name": "Korekta komfortu (poza wartością)"
           }
         }
       },
@@ -2104,7 +2164,7 @@
             "name": "Alarm za gorącej wody w obiegu: czego brakuje"
           },
           "lowest_water_suggestion": {
-            "name": "Propozycja najniższej temperatury wody",
+            "name": "Minimalna temperatura zasilania na łagodne dni",
             "state": {
               "available": "Dostępna",
               "degraded": "Ograniczona: działa ze słabszych danych",
@@ -2112,10 +2172,10 @@
             }
           },
           "lowest_water_suggestion_missing": {
-            "name": "Propozycja najniższej temperatury wody: brakuje"
+            "name": "Minimalna temperatura zasilania na łagodne dni: brakuje"
           },
           "lowest_water_suggestion_missing_text": {
-            "name": "Propozycja najniższej temperatury wody: czego brakuje"
+            "name": "Minimalna temperatura zasilania na łagodne dni: czego brakuje"
           },
           "wall_thermostat_fallback": {
             "name": "Termostat ścienny po oddaniu sterowania",
@@ -2219,7 +2279,7 @@
             "name": "Zatrzymany teraz"
           },
           "at_least": {
-            "name": "Brak zatrzymania w zachowanej historii (co najmniej)"
+            "name": "Brak zatrzymania w zachowanej historii albo wezwanie nieznane (co najmniej)"
           }
         }
       },
@@ -2309,6 +2369,7 @@
               "mqtt_topic_invalid": "Prefiks tematu MQTT lub nazwa węzła ze spacją lub symbolem wieloznacznym (+ lub #)",
               "no_confirmed_setpoint": "Nie wybrano odczytu zwrotnego nastawy",
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
+              "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
               "one_direct_circuit_only": "Najwyżej jeden obieg wprost z kotła i żaden mieszany przez kocioł",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
@@ -2322,6 +2383,7 @@
               "off_setpoint_near_hand_back_value": "„Wyłączone” jest za blisko wartości oddania",
               "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego pełni też inną rolę",
               "entity_for_two_signals": "Jedna encja zasila dwa sygnały",
+              "control_entity_is_hot_water_control": "Encja sterowania jest też encją ciepłej wody",
               "topology_not_for_path": "Podłączenie bramki nie pasuje do ścieżki zapisu",
               "hard_min_not_below_design_flow": "Najniższa woda nie jest niższa niż woda z krzywej w najzimniejszy dzień",
               "hard_min_above_max": "Najniższa temperatura wody jest wyższa od maksimum",
@@ -2344,9 +2406,11 @@
               "setpoint_outside_entity_range": "Encja nastawy nie przyjmuje każdej wartości możliwej do zapisania przez sterowanie",
               "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest jednostką temperatury",
               "setpoint_step_too_coarse": "Krok encji nastawy jest za duży",
+              "control_target_missing": "Encji nastawy albo przełącznika grzania nie ma w Home Assistant",
               "control_error": "Zatrzymane po błędzie wewnętrznym: wyłącz i włącz sterowanie",
               "monitor_failed": "Monitor wtyczki stale zawodzi",
               "control_state_not_saved": "Wtyczka nie może zapisać swojej pamięci o kotle",
+              "hand_back_on_earlier_route": "Najpierw oddanie kotła przez połączenie użyte przy przejęciu",
               "heating_off_ignored": "Kocioł nie przyjął „wyłącz grzanie”: wyłącz i włącz sterowanie",
               "heating_on_ignored": "Kocioł nie przyjął „włącz grzanie”: wyłącz i włącz sterowanie",
               "relay_off_not_taken": "Przekaźnik przestał przyjmować „wyłącz”: wyłącz i włącz sterowanie",
@@ -2409,7 +2473,6 @@
             "name": "Powód",
             "state": {
               "vt_not_calling": "Kocioł centralny VT nie wzywa ciepła",
-              "activation_delay": "Trwa opóźnienie włączenia VT",
               "hot_water": "Kocioł grzeje ciepłą wodę",
               "boiler_fault": "Kocioł zgłasza usterkę",
               "handed_back": "Wtyczka nie może teraz ręczyć za ciepło (kocioł oddany albo zablokowany)"
@@ -2445,6 +2508,8 @@
               "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
               "boiler_lockout": "Blokada kotła (usterka zatrzymująca kocioł)",
               "fault_indication": "Sygnalizacja usterki kotła",
+              "failed_ignitions": "Nieudane starty palnika (licznik)",
+              "flame_losses": "Za słaby sygnał płomienia (licznik)",
               "relay": "Przekaźnik"
             }
           },
@@ -2839,7 +2904,7 @@
             "name": "Strefy"
           },
           "burning_hours": {
-            "name": "Godziny bez zatrzymania"
+            "name": "Godziny bez postoju kotła"
           }
         }
       }
@@ -2917,6 +2982,9 @@
     "blocked_monitor_failed": {
       "message": "Monitor wtyczki stale zawodzi (zobacz dziennik), więc sterowanie oddało kocioł; wraca samo, gdy monitor zadziała. Inne powody: {count}; zobacz Stan sterowania."
     },
+    "blocked_hand_back_on_earlier_route": {
+      "message": "Najpierw kocioł jest oddawany przez połączenie, przez które go przejęto, a którego ustawienia już nie używają (zobacz zgłoszenie); sterowanie przejmie kocioł przez nowe, gdy to się uda. Inne powody: {count}; zobacz Stan sterowania."
+    },
     "blocked_control_state_not_saved": {
       "message": "Wtyczka nie może zapisać swojej pamięci o kotle (zobacz zgłoszenie), więc sterowanie nie przejmuje kotła; wraca samo, gdy zapis znów działa. Inne powody: {count}; zobacz Stan sterowania."
     },
@@ -2944,6 +3012,9 @@
     "monitor_refresh_failed": {
       "message": "Monitor wtyczki nie mógł policzyć swoich danych; szczegóły są w dzienniku."
     },
+    "blocked_control_target_missing": {
+      "message": "Encji nastawy albo przełącznika grzania wybranych w „Urządzenie sterujące” nie ma w Home Assistant: usunięto ją albo wyłączono. Przywróć ją albo wybierz inną. Inne powody: {count}; zobacz Stan sterowania."
+    },
     "blocked_setpoint_step_too_coarse": {
       "message": "Encja nastawy przyjmuje wartości w krokach większych niż {step_limit}, więc odczyt zwrotny nie potwierdzi wartości: wybierz inną encję. Inne powody: {count}; zobacz Stan sterowania."
     },
@@ -2961,6 +3032,12 @@
     },
     "blocked_entity_for_two_signals": {
       "message": "Jedna encja jest wybrana dla dwóch sygnałów, więc druga nie jest używana: wybierz dla niej inną. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_read_back_in_another_role": {
+      "message": "Odczyt zwrotny — nastawa albo włączenie grzania odebrane przez kocioł — jest też inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy i oddanie kotła po złej wartości. Wybierz osobną encję dla każdej roli, w „Ogrzewanie” albo tam, gdzie wybrano tę drugą. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_control_entity_is_hot_water_control": {
+      "message": "Encja, którą sterowanie zapisuje lub czyta, jest też jedną z Twoich encji ciepłej wody: sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo wyłączyło ciepłą wodę. Wybierz osobną encję dla każdej roli, w „Urządzenie sterujące” albo „Ciepła woda”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_topology_not_for_path": {
       "message": "Podłączenie bramki nie pasuje do sposobu zapisu sterowania: wybierz inne w „Interfejs kotła”. Inne powody: {count}; zobacz Stan sterowania."
@@ -3176,7 +3253,7 @@
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat jest za stary dla wtyczki",
-      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 10.6.5)."
+      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 12.0.0)."
     },
     "vt_reload_once": {
       "title": "Przeładuj raz Versatile Thermostat",
@@ -3474,6 +3551,30 @@
       "title": "Czujniki ESPHome nie powtarzają niezmienionych wartości",
       "description": "{entity} nie wysłał niezmienionej wartości przez sześć godzin, więc stałej wartości nie da się odróżnić od zamrożonej, a te czujniki są oceniane tylko po tym, czy są dostępne. Dodaj im force_update: true w konfiguracji ESP."
     },
+    "hot_water_signal_stuck": {
+      "title": "C.w.u. aktywna jest włączona od godzin",
+      "description": "{entity} pokazuje włączenie bez przerwy od ponad {hours} godzin. Prawdziwa ciepła woda trwa dużo krócej: pełny zasobnik 200 litrów nagrzewa się w około pół godziny. To pewnie „Ciepła woda włączona” wybrana jako „Ciepła woda użytkowa (c.w.u.) aktywna” albo zawieszony czujnik. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu sprawdza, co pokazuje kocioł, a korekta komfortu znowu się zmienia. Wybierz własny sygnał kotła „c.w.u. aktywna” w ustawieniach wtyczki, w części Ciepła woda."
+    },
+    "heating_signal_stuck_off": {
+      "title": "C.o. aktywne pozostaje wyłączone, choć kocioł pali",
+      "description": "Płomień pali się bez przerwy od ponad {hours} godzin, a {entity} pokazuje wyłączenie i żaden sygnał ciepłej wody tego nie wyjaśnia. Ciepła woda nie trwa tak długo, więc kocioł pewnie grzeje pokoje: ta encja to pewnie nie „c.o. aktywne” kotła — sygnał, którego kocioł nie wysyła — albo zawieszony czujnik. Dopóki nie pokaże włączenia, sterowanie nie bierze tak długiego palenia za ciepłą wodę. Sprawdź „C.o. aktywne” w części Ogrzewanie w ustawieniach wtyczki albo je wyczyść."
+    },
+    "circuit_request_stuck": {
+      "title": "Obieg prosi o ciepło od doby bez przerwy",
+      "description": "„Obieg prosi o ciepło” pokazuje włączenie bez przerwy od ponad {hours} godzin — {circuits}. Dopóki jest włączone, kocioł grzeje dla tego obiegu bez względu na to, czego potrzebują pokoje. Obieg rzadko prosi tak długo, więc to może być automatyzacja, która nigdy nie wyłącza tej encji, albo encja, która znaczy coś innego. Wtyczka niczego nie zmienia: kocioł dalej grzeje dla tego obiegu. Sprawdź automatyzację albo wybierz inną encję w ustawieniach obiegu. To ostrzeżenie zniknie, gdy encja pokaże wyłączenie."
+    },
+    "flow_return_swapped": {
+      "title": "Temperatury zasilania i powrotu wyglądają na zamienione",
+      "description": "Gdy kocioł grzał, encja {return} pokazywała o ponad {margin} więcej niż encja {flow} przez ponad {hours} h palenia, a nigdy odwrotnie. Gdy kocioł grzeje, woda wychodząca z niego nigdy nie jest chłodniejsza od wracającej: te dwie encje są pewnie zamienione albo encja powrotu mierzy coś innego. Sprawdź „Temperatura zasilania” i „Temperatura powrotu” w części Ogrzewanie w ustawieniach wtyczki oraz to, gdzie czujniki siedzą na rurach. Wtyczka niczego nie zmienia: dalej czyta każdą encję tak, jak ją wybrano. To ostrzeżenie zniknie, gdy zasilanie pokaże o ponad {margin} więcej niż powrót, kiedy kocioł grzeje."
+    },
+    "outdoor_sensor_indoor": {
+      "title": "Czujnik zewnętrzny pokazuje temperaturę jak w pokoju",
+      "description": "Przez ostatnie {hours} godziny encja {entity}, wybrana jako czujnik temperatury zewnętrznej, trzymała się w granicach {band} od temperatury pokoi: średnio {mean}, pokoje {rooms}. W tym czasie dom prosił o ciepło przez co najmniej {called} godzin. Na zewnątrz byłoby zimniej: powyżej około {base} na dworze dom nie potrzebuje ogrzewania. To pewnie czujnik wewnętrzny. Sprawdź „Czujnik temperatury zewnętrznej” w części Ogrzewanie w ustawieniach wtyczki oraz to, czy czujnik wisi na zewnątrz, w cieniu. Wtyczka niczego nie zmienia: krzywa grzania dalej go używa. To ostrzeżenie zniknie, gdy jego odczyty wyjdą poza zakres pokoi."
+    },
+    "outdoor_sensor_indoor_weather": {
+      "title": "Czujnik zewnętrzny pokazuje temperaturę jak w pokoju, daleko od pogody",
+      "description": "Przez ostatnie {hours} godziny encja {entity}, wybrana jako czujnik temperatury zewnętrznej, trzymała się w granicach {band} od temperatury pokoi: średnio {mean}, pokoje {rooms}. Encja pogody {weather} pokazywała średnio {weather_mean}, o ponad {deviation} inaczej. To pewnie czujnik wewnętrzny albo encja pogody jest dla innego miejsca. Sprawdź „Czujnik temperatury zewnętrznej” i „Encja pogody” w części Ogrzewanie w ustawieniach wtyczki oraz to, czy czujnik wisi na zewnątrz, w cieniu. Dopóki czujnik pokazuje dużo cieplej niż encja pogody, krzywa grzania już używa w jego miejsce encji pogody; to ostrzeżenie niczego nie zmienia. Zniknie, gdy odczyty czujnika wyjdą poza zakres pokoi albo zbliżą się do pogody na mniej niż {deviation}."
+    },
     "curve_too_low": {
       "title": "Krzywa grzewcza wygląda na za niską dla: {zones}",
       "description": "Od trzech godzin większość pokoi ({zones}) zostaje poniżej nastaw przy w pełni otwartych zaworach, a korekta komfortu nie rośnie już dalej (najwyżej {limit}, a w ciągu doby może wzrosnąć o {correction_day}). Najpierw podnieś krzywą grzewczą na stronie Kocioł; potem sprawdź, czy grzejniki nie są za małe i czy pokoje nie tracą ciepła (okno, nieszczelności)."
@@ -3537,6 +3638,10 @@
     "device_template_invalid": {
       "title": "Plik urządzenia wtyczki nie przeszedł sprawdzenia",
       "description": "Plik urządzenia {file}, dostarczony z wtyczką, nie przeszedł sprawdzenia: {problem}\n\nWtyczka nie używa tego pliku. Połączenia z kotłem, które opisuje, zostają przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie. Jeśli ten komunikat zostanie, napisz do autora wtyczki."
+    },
+    "device_templates_missing": {
+      "title": "Brakuje plików urządzeń wtyczki",
+      "description": "W folderze wtyczki {folder} brakuje plików urządzeń, które są dostarczane z wtyczką: żaden plik nie opisuje tam połączeń z kotłem {connections}. Aktualizacja mogła zostać przerwana w połowie.\n\nTe połączenia zostają przy samym monitorowaniu, dopóki ich pliki nie wrócą: sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie. Jeśli ten komunikat zostanie, napisz do autora wtyczki."
     }
   },
   "services": {

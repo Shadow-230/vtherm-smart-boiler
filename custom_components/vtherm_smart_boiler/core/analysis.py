@@ -25,6 +25,7 @@ from .alarms import (
     slow_hysteresis_drift,
     trend_warning,
 )
+from .breaks import look_at_breaks
 from .building import LoadFit
 from .cycles import ClassifiedBurn
 from .daily import (
@@ -39,6 +40,7 @@ from .diagnosis import DiagnosisResult, LoadBasis, Sizing
 from .history import History
 from .monitor import MonitorOptions, MonitorSummary, summarize
 from .parameters import ParameterKey, ParameterSet
+from .plausibility import IndoorCheck, SwapCheck, check_indoor, check_swap
 from .report import ChangeReport, PeriodSummary, explain_change
 from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
@@ -69,6 +71,10 @@ class Analysis:
     # I16.4: the heating starts of the last day by their trigger, for the frequent-starts alarm
     # and its why — whose windows, up to 3 h, it judges up to a few analyses later.
     starts: tuple[Start, ...] = ()
+    # I19.11: the plausibility checks over the last day, for their warnings only — ``None``
+    # where their signals are not mapped (``core.plausibility``).
+    swap: SwapCheck | None = None
+    indoor: IndoorCheck | None = None
 
 
 def analyse(
@@ -81,6 +87,7 @@ def analyse(
     settings: str = "",
     previous: Mapping[AlarmKind, Alarm] | None = None,
     fit_since: Mapping[ParameterKey, float] | None = None,
+    down: Sequence[tuple[float, float]] = (),
 ) -> Analysis:
     """``days``: the complete local days of the history; ``kept``: the day summaries kept from
     earlier. The diagnosis covers the kept days, the history's days not kept yet and today. Only
@@ -92,7 +99,9 @@ def analyse(
     (S-16). The building fit gets the heating threshold in use with its source (P-32);
     ``fit_since``: a measured value the user reset is fitted from the days after the reset
     only (P-90). A sensor the outdoor check finds stuck is left out of every summary and
-    per-degree-day figure of the analysis, the weather alone in its place (PB-20)."""
+    per-degree-day figure of the analysis, the weather alone in its place (PB-20). I20.2: the
+    burner's breaks of the history kept by cause and outdoor band go with the diagnosis — their
+    rests as ``options.rest_s`` makes them, ``down`` the plugin's downtimes (the restarts)."""
     check = _outdoor(history, now)
     outdoor = _analysis_outdoor(history, check)
     full = summarize(history, parameters, now - HISTORY_DAYS * DAY, now, options, outdoor=outdoor)
@@ -121,6 +130,17 @@ def analyse(
     report, unit = _report(
         history, parameters, options, now, None if threshold is None else threshold.value, outdoor
     )
+    load = LoadBasis.from_parameters(parameters)
+    breaks = look_at_breaks(
+        history,
+        full.burns,
+        now - HISTORY_DAYS * DAY,
+        now,
+        options.rest_s,
+        load.crossover,
+        outdoor=outdoor,
+        down=down,
+    )
     return Analysis(
         at=now,
         day=day,
@@ -131,9 +151,10 @@ def analyse(
                 options.diagnosis,
                 options.diagnosis_window_days,
                 today,
-                load=LoadBasis.from_parameters(parameters),
+                load=load,
                 burner_signal=history.is_mapped(Signal.FLAME),
                 condensing_return=options.condensing_return,
+                breaks=breaks,
             ),
             sizing=Sizing.from_parameters(parameters, options.diagnosis.large_min_power),
             burn_split_guessed=burn_split_guessed(history, options),
@@ -159,6 +180,38 @@ def analyse(
             options.start_link_s,
             delay_s=options.vt_delay_s,
         ),
+        swap=_swap(history, day.burns, now),
+        indoor=_indoor(history, now),
+    )
+
+
+def _swap(history: History, burns: Sequence[ClassifiedBurn], now: float) -> SwapCheck | None:
+    """I19.11: the return against the flow in the last day's heating burns, with "hot water
+    active" or "heating active" where mapped; ``None`` without the flow, return and flame."""
+    if not all(history.is_mapped(s) for s in (Signal.FLOW, Signal.RETURN, Signal.FLAME)):
+        return None
+    return check_swap(
+        history.signal(Signal.FLOW),
+        history.signal(Signal.RETURN),
+        burns,
+        now,
+        dhw=history.signals.get(Signal.DHW_ACTIVE),
+        heating=history.signals.get(Signal.CH_ACTIVE),
+    )
+
+
+def _indoor(history: History, now: float) -> IndoorCheck | None:
+    """I19.11: the boiler's outdoor sensor against the rooms over the last day — against the
+    weather entity where it has data, else with the house's call for heat; ``None`` without the
+    sensor."""
+    if not history.is_mapped(Signal.OUTDOOR):
+        return None
+    return check_indoor(
+        history.signal(Signal.OUTDOOR),
+        [zone.temperature for zone in history.zones.values()],
+        now,
+        weather=history.weather if len(history.weather) else None,
+        demand=history.zone_demand(now - DAY, now),
     )
 
 

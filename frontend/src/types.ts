@@ -20,8 +20,10 @@ export interface ConnectionEvents {
 export interface HomeAssistant {
   language: string;
   connection?: ConnectionEvents;
-  /** `time_zone`: the profile's choice, the browser's ("local") or Home Assistant's ("server"). */
-  locale?: { language: string; time_zone?: "local" | "server" };
+  /** `time_zone`: the profile's choice, the browser's ("local") or Home Assistant's ("server").
+   * `time_format`: the profile's "Time format" — as its language has it ("language"), as the
+   * browser's ("system"), 12 hours with AM/PM ("12") or 24 hours ("24"). */
+  locale?: { language: string; time_zone?: "local" | "server"; time_format?: string };
   /** `unit_system.temperature`: Home Assistant's unit, °C or °F (I14.13). */
   config?: { time_zone?: string; unit_system?: { temperature?: string } };
   user?: { is_admin: boolean; name?: string };

@@ -32,12 +32,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     parse_control,
     with_default_slope,
 )
-from custom_components.vtherm_smart_boiler.coordinator import (
-    FRESHNESS_CAP_S,
-    FRESHNESS_FLOOR_S,
-    WEATHER_CAP_S,
-    WEATHER_FLOOR_S,
-)
+from custom_components.vtherm_smart_boiler.coordinator import WEATHER_CAP_S, WEATHER_FLOOR_S
 from custom_components.vtherm_smart_boiler.core.alarms import (
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
@@ -56,7 +51,13 @@ from custom_components.vtherm_smart_boiler.core.curve import (
     DEFAULT_SLOPE_UNDERFLOOR,
     slope_of,
 )
-from custom_components.vtherm_smart_boiler.core.freshness import Rhythm, automatic_limit
+from custom_components.vtherm_smart_boiler.core.freshness import (
+    DIAGNOSTIC_CAP_S,
+    FRESHNESS_CAP_S,
+    FRESHNESS_FLOOR_S,
+    Rhythm,
+    automatic_limit,
+)
 from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -393,6 +394,11 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     (
         "freshness age limit: the weather",
         lambda: automatic_limit(Rhythm(), WEATHER_FLOOR_S, WEATHER_CAP_S),
+        None,
+    ),
+    (
+        "freshness age limit: a diagnostic signal",
+        lambda: automatic_limit(Rhythm(), FRESHNESS_FLOOR_S, DIAGNOSTIC_CAP_S),
         None,
     ),
 ]

@@ -29,6 +29,7 @@ VT_NAMES = frozenset(
         "hvac_off_window_detection",
         "is_device_active",
         "last_temperature_measure",
+        "safety_delay_min",
         "target_temperature",
         "temperature_sensor_entity_id",
         "thermostat_over_switch",

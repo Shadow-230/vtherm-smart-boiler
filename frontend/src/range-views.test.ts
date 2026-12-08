@@ -4,7 +4,8 @@
 // templates.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BurnsAnswer } from "./burner";
-import type { Range } from "./range";
+import type { JournalAnswer } from "./journal";
+import { JOURNAL_DAYS, JOURNAL_PRESETS, type Range } from "./range";
 import type { HomeAssistant, Installation } from "./types";
 
 const NOW = Date.UTC(2026, 11, 5, 10); // Saturday 5 December, 10:00 in Home Assistant's zone (UTC)
@@ -13,6 +14,7 @@ const LAST_24H: Range = { kind: "preset", preset: "last_24h" };
 const TODAY: Range = { kind: "preset", preset: "today" };
 const YESTERDAY: Range = { kind: "preset", preset: "yesterday" };
 const DAYS_7: Range = { kind: "preset", preset: "days_7" };
+const DAYS_14: Range = { kind: "preset", preset: "days_14" };
 
 interface Template {
   strings: readonly string[];
@@ -71,6 +73,8 @@ function picks(element: { addEventListener(type: string, listener: (event: Event
 type PickerUnderTest = {
   hass?: HomeAssistant;
   range: Range;
+  presets: readonly string[];
+  keep: number;
   open: boolean;
   from: string;
   to: string;
@@ -110,6 +114,16 @@ type OverviewUnderTest = {
 
 type PanelUnderTest = { range: Range; showMoment(at: number): Promise<void> };
 
+type JournalUnderTest = {
+  hass?: HomeAssistant;
+  installation?: Installation;
+  answer: JournalAnswer | null;
+  range: Range;
+  zoom: [number, number] | null;
+  render(): unknown;
+  pickRange(range: Range): void;
+};
+
 type ModulationUnderTest = {
   hass?: HomeAssistant;
   installation?: Installation;
@@ -126,6 +140,7 @@ let Picker: new () => PickerUnderTest;
 let Burner: new () => BurnerUnderTest;
 let Overview: new () => OverviewUnderTest;
 let Panel: new () => PanelUnderTest;
+let Journal: new () => JournalUnderTest;
 let Modulation: new () => ModulationUnderTest;
 let rangeHeading: typeof import("./range-picker").rangeHeading;
 let dateText: typeof import("./range-picker").dateText;
@@ -141,6 +156,7 @@ beforeAll(async () => {
   Burner = (await import("./burner-view")).SmartBoilerBurner as unknown as new () => BurnerUnderTest;
   Overview = (await import("./overview")).SmartBoilerOverview as unknown as new () => OverviewUnderTest;
   Panel = (await import("./panel")).SmartBoilerPanel as unknown as new () => PanelUnderTest;
+  Journal = (await import("./journal-view")).SmartBoilerJournal as unknown as new () => JournalUnderTest;
   Modulation = (await import("./modulation-card")).SmartBoilerModulation as unknown as new () => ModulationUnderTest;
 });
 
@@ -192,6 +208,26 @@ describe("the range's picker", () => {
     expect(picker.open).toBe(false);
   });
 
+  it("offers the Journal's 14 days, and its days of one's own two weeks back", () => {
+    const picker = new Picker();
+    picker.hass = hassWith(() => null).hass;
+    picker.presets = JOURNAL_PRESETS;
+    picker.keep = JOURNAL_DAYS;
+    picker.range = DAYS_14;
+    const shown = drawn(picker.render());
+    for (const text of ["Last 24 h", "Today", "Yesterday", "7 days", "14 days", "Choose days"]) expect(shown).toContain(text);
+    expect(bindings(picker.render(), "aria-pressed")).toEqual(["false", "false", "false", "false", "true", "false"]);
+    picker.toggleOwn();
+    expect([picker.from, picker.to]).toEqual(["2026-11-22", "2026-12-05"]);
+    const days = drawn(picker.render());
+    expect(days.match(/<option/g)).toHaveLength(28); // from and to: today and the 13 days before
+    expect(days).toContain("Day by day, up to 14 days back.");
+    const told = picks(picker);
+    picker.from = "2026-11-01"; // kept within the days the journal keeps
+    picker.showOwn();
+    expect(told).toEqual([{ kind: "days", from: "2026-11-22", to: "2026-12-05" }]);
+  });
+
   it("names the range: a preset, a day, or days from–to", () => {
     const t = (key: string, values?: Record<string, string>) =>
       key === "range.heading.days" ? `${values?.from} – ${values?.to}` : key;
@@ -228,6 +264,21 @@ const WINDOW_ANSWER: BurnsAnswer = {
   },
 };
 
+/** The plugin's answer for the whole of several days: the burns and the tiles over them. */
+const RANGE_ANSWER: BurnsAnswer = {
+  at: NOW / 1000,
+  start: SECONDS("2026-11-29T00:00:00Z"),
+  end: NOW / 1000,
+  burns: [],
+  heating: { starts: 98, complete_burns: 96, short_burns: 7, very_short_burns: 0, burn_s: 96 * 1260 },
+  metrics: {
+    starts_per_hour: { value: 0.6, unit: "/h", attributes: { starts: 98, unknown_kind_starts: 0 } },
+    median_burn: { value: 21, unit: "min", attributes: {} },
+    short_burn_share: { value: 7, unit: "%", attributes: { under_3_min: 0 } },
+    burner_hours: { value: 33.6, unit: "h", attributes: {} },
+  },
+};
+
 describe("the Burner tab over a range", () => {
   function burnerWith(answer: (message: Record<string, unknown>) => unknown, range: Range) {
     const { hass, asked } = hassWith(answer, {
@@ -253,6 +304,18 @@ describe("the Burner tab over a range", () => {
       { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-04T00:00:00Z"), end: SECONDS("2026-12-05T00:00:00Z") },
       { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-05T00:00:00Z"), end: NOW / 1000 },
     ]);
+  });
+
+  it("has the shared picker at its top, with the four presets and days of one's own", () => {
+    const { burner } = burnerWith(() => WINDOW_ANSWER, YESTERDAY);
+    const shown = burner.render();
+    expect(drawn(shown).indexOf("<vtherm-smart-boiler-range")).toBeGreaterThanOrEqual(0);
+    expect(bindings(shown, ".range")).toEqual([YESTERDAY]);
+    // Neither the Journal's presets nor its days: the picker's own, the history's 8 days.
+    expect(bindings(shown, ".presets")).toEqual([]);
+    expect(bindings(shown, ".keep")).toEqual([]);
+    const picker = new Picker();
+    expect([picker.presets, picker.keep]).toEqual([["last_24h", "today", "yesterday", "days_7"], 8]);
   });
 
   it("reads a range once as it comes, and again only for another", () => {
@@ -289,6 +352,31 @@ describe("the Burner tab over a range", () => {
     expect(shown).toContain("No burns in the time shown.");
   });
 
+  it("says what the tiles count: heating starts and complete heating burns, beside the burns shown", async () => {
+    const at = NOW / 1000 - 60;
+    const burns: BurnsAnswer["burns"] = [
+      // Running as the last 24 h began: shown, but no start and no length of its own.
+      { start: at - 86400, end: at - 86400 + 600, kind: "ch", start_seen: false, end_seen: true },
+      { start: at - 7200, end: at - 6600, kind: "ch", start_seen: true, end_seen: true },
+      { start: at - 3600, end: at - 3300, kind: "dhw", start_seen: true, end_seen: true },
+      // Still running: a start, no length yet.
+      { start: at - 300, end: at, kind: "ch", start_seen: true, end_seen: false },
+    ];
+    const { burner } = burnerWith(() => ({ at, burns }), LAST_24H);
+    await burner.fetchBurns();
+    const shown = drawn(burner.render());
+    expect(shown).toContain("a burn cut by the time shown, or by a gap in the boiler's record such as a restart of Home Assistant, has no true length");
+    expect(shown).toContain("Heating starts: 2 · complete heating burns: 1 · burns shown: 4.");
+    // The lengths: the one complete heating burn (10 min), not the two cut ones — said apart.
+    // Both cut at the day's edges — running as it began, still running at the analysis.
+    expect(shown).toContain("Heating burns left out, as their length is not known: cut by the time shown: 2.");
+    expect(shown).not.toContain("short (under");
+    // A window the plugin worked out: its own counts.
+    const { burner: window } = burnerWith(() => WINDOW_ANSWER, YESTERDAY);
+    await window.fetchBurns();
+    expect(drawn(window.render())).toContain("Heating starts: 2 · complete heating burns: 2 · burns shown: 2.");
+  });
+
   it("tells a range the plugin refuses in its own words", async () => {
     const { burner } = burnerWith(() => {
       throw { code: "window_outside", message: "The window lies outside the last 8 days the plugin keeps" };
@@ -306,16 +394,18 @@ describe("the Burner tab over a range", () => {
       (message) =>
         message.type === "vtherm_smart_boiler/days"
           ? { days: [day("2026-12-02T00:00:00Z", 24, 6, 24 * 900), day("2026-12-04T00:00:00Z", 30, 3, 30 * 1200)] }
-          : { at: NOW / 1000, burns: [], heating: { starts: 5, complete_burns: 4, short_burns: 1, very_short_burns: 0, burn_s: 3000 } },
+          : message.start === SECONDS("2026-11-29T00:00:00Z")
+            ? RANGE_ANSWER
+            : { at: NOW / 1000, burns: [], heating: { starts: 5, complete_burns: 4, short_burns: 1, very_short_burns: 0, burn_s: 3000 } },
       DAYS_7,
     );
     await burner.fetchBurns();
     expect(asked).toEqual([
       { type: "vtherm_smart_boiler/days", since: SECONDS("2026-11-29T00:00:00Z") - 3600 },
       { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-05T00:00:00Z"), end: NOW / 1000 },
+      { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-11-29T00:00:00Z"), end: NOW / 1000 },
     ]);
     expect(burner.days).toHaveLength(7);
-    expect(burner.answer).toBeNull();
     const shown = drawn(burner.render());
     expect(shown).toContain("Day by day");
     expect(shown).toContain("The last 7 days");
@@ -323,13 +413,57 @@ describe("the Burner tab over a range", () => {
     expect(shown).toContain(": 5 starts, 1 short burns, mean burn 10 min. Show its burns."); // today so far
     expect(shown).toContain(": no summary kept. Show its burns.");
     expect(shown).toContain("A day without bars has no summary");
-    expect(shown).not.toContain("Typical burn"); // no tiles over several days
   });
 
-  it("reads only the summaries for days of one's own in the past", async () => {
-    const { burner, asked } = burnerWith(() => ({ days: [] }), { kind: "days", from: "2026-12-01", to: "2026-12-03" });
+  it("shows over several days the tiles the plugin worked out for the whole range, above the bars", async () => {
+    const { burner } = burnerWith(
+      (message) => (message.type === "vtherm_smart_boiler/days" ? { days: [] } : RANGE_ANSWER),
+      DAYS_7,
+    );
     await burner.fetchBurns();
-    expect(asked.map((message) => message.type)).toEqual(["vtherm_smart_boiler/days"]);
+    const shown = drawn(burner.render());
+    expect(shown).toContain("Typical burn");
+    expect(shown).toContain("21 min"); // the range's typical burn, not the sensor's 99
+    expect(shown).not.toContain("99 min");
+    expect(shown).toContain(">0.6<"); // the range's starts per hour, not the sensor's 2.5
+    expect(shown).not.toContain("2.5");
+    expect(shown).toContain("7 %");
+    expect(shown).toContain("heating, over the time shown");
+    // What they count, over the whole range: no burn is drawn to compare with.
+    expect(shown).toContain("Heating starts: 98 · complete heating burns: 96.");
+    expect(shown).not.toContain("burns shown");
+    // The tiles first, then the bars.
+    expect(shown.indexOf("Typical burn")).toBeLessThan(shown.indexOf("Day by day"));
+    // No tile for a metric whose sensor the installation does not have.
+    expect(shown).not.toContain("Burner hours");
+  });
+
+  it("keeps the bars over several days where the range's tiles cannot be read", async () => {
+    const { burner } = burnerWith((message) => {
+      if (message.type === "vtherm_smart_boiler/days") return { days: [] };
+      if (message.start === SECONDS("2026-11-29T00:00:00Z")) {
+        throw { code: "window_outside", message: "The window lies outside the last 8 days the plugin keeps" };
+      }
+      return { at: NOW / 1000, burns: [], heating: { starts: 0, complete_burns: 0, short_burns: 0, very_short_burns: 0, burn_s: 0 } };
+    }, DAYS_7);
+    await burner.fetchBurns();
+    expect(burner.error).toBe("");
+    expect(burner.days).toHaveLength(7);
+    const shown = drawn(burner.render());
+    expect(shown).toContain("Day by day");
+    expect(shown).not.toContain("Typical burn");
+  });
+
+  it("reads the summaries and the range's tiles for days of one's own in the past", async () => {
+    const { burner, asked } = burnerWith(
+      (message) => (message.type === "vtherm_smart_boiler/days" ? { days: [] } : RANGE_ANSWER),
+      { kind: "days", from: "2026-12-01", to: "2026-12-03" },
+    );
+    await burner.fetchBurns();
+    expect(asked).toEqual([
+      { type: "vtherm_smart_boiler/days", since: SECONDS("2026-12-01T00:00:00Z") - 3600 },
+      { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-01T00:00:00Z"), end: SECONDS("2026-12-04T00:00:00Z") },
+    ]);
     expect(burner.days).toHaveLength(3);
   });
 
@@ -453,8 +587,26 @@ describe("the Overview over a range", () => {
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(bindings(shown, ".range")).toEqual([YESTERDAY]);
+    // The shared picker as the Burner tab has it: its four presets and the history's 8 days.
+    expect(bindings(shown, ".presets")).toEqual([]);
+    expect(bindings(shown, ".keep")).toEqual([]);
     expect(bindings(shown, ".heading")).toEqual(["Yesterday", "Yesterday"]); // the modulation and the chart
     expect(bindings(shown, ".live")).toEqual([false, false]);
+  });
+
+  it("gives the schematic and the curve a row each (the owner, 2026-12-06)", () => {
+    const { overview } = overviewWith(LAST_24H);
+    overview.parts = ["status", "schematic", "curve", "timeline", "modulation"];
+    overview.willUpdate(new Map());
+    const page = drawn(overview.render());
+    const schematic = page.indexOf("<vtherm-smart-boiler-schematic");
+    const curve = page.indexOf("<vtherm-smart-boiler-curve");
+    const row = (at: number) => page.lastIndexOf('<div class="row single">', at);
+    expect(schematic).toBeGreaterThan(0);
+    expect(curve).toBeGreaterThan(schematic);
+    // Each in a full-width row of its own: the curve's row starts after the schematic.
+    expect(row(schematic)).toBeGreaterThanOrEqual(0);
+    expect(row(curve)).toBeGreaterThan(schematic);
   });
 
   it("gives a card on a dashboard no picker: it keeps the last 24 h", () => {
@@ -486,6 +638,51 @@ describe("the Overview over a range", () => {
     await panel.showMoment(NOW - 3600000);
     expect(panel.range).toEqual(LAST_24H);
     expect(asked).toEqual([NOW - 2 * 86400000, NOW - 3600000]);
+  });
+});
+
+describe("the Journal over a range (the owner's decision 1 of 2026-12-07)", () => {
+  const entry = (hoursAgo: number) => ({ at: NOW / 1000 - hoursAgo * 3600, kind: "call_on" as const, reasons: ["demand"] });
+  function journalWith(range?: Range) {
+    const journal = new Journal();
+    journal.hass = hassWith(() => null).hass;
+    journal.installation = { entities: {} } as unknown as Installation;
+    journal.answer = { entries: [entry(24 * 10), entry(24 * 3), entry(1)], days: 14, max: 2000 };
+    if (range) journal.pickRange(range);
+    return journal;
+  }
+  const listed = (journal: JournalUnderTest) => (drawn(journal.render()).match(/<li class="item">/g) ?? []).length;
+
+  it("has the shared picker at its top, with the four presets, 14 days and days of one's own two weeks back", () => {
+    const shown = journalWith().render();
+    const page = drawn(shown);
+    expect(page.indexOf("<vtherm-smart-boiler-range")).toBeLessThan(page.indexOf('class="card"'));
+    expect(bindings(shown, ".range")).toEqual([LAST_24H]);
+    expect(bindings(shown, ".presets")).toEqual([JOURNAL_PRESETS]);
+    expect(bindings(shown, ".keep")).toEqual([JOURNAL_DAYS]);
+    expect(page).not.toContain('class="windows"'); // its own buttons are gone
+  });
+
+  it("lists the range's entries: the last 24 h by default, 7 days, 14 days, a day of one's own", () => {
+    const journal = journalWith();
+    expect(listed(journal)).toBe(1);
+    journal.pickRange(DAYS_7);
+    expect(listed(journal)).toBe(2);
+    journal.pickRange(DAYS_14);
+    expect(listed(journal)).toBe(3);
+    journal.pickRange({ kind: "days", from: "2026-11-25", to: "2026-11-25" });
+    expect(listed(journal)).toBe(1);
+  });
+
+  it("keeps its range to itself: the Overview and the Burner tab do not follow it", () => {
+    const journal = journalWith();
+    journal.zoom = [NOW - 7200000, NOW];
+    const [handler] = bindings(journal.render(), "@range-changed") as ((event: Event) => void)[];
+    let stopped = false;
+    handler({ detail: DAYS_14, stopPropagation: () => (stopped = true) } as unknown as Event);
+    expect(stopped).toBe(true);
+    expect(journal.range).toEqual(DAYS_14);
+    expect(journal.zoom).toBeNull(); // a range picked shows the whole of it
   });
 });
 

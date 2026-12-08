@@ -47,7 +47,14 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-from .const import CONTROL, OPENTHERM_GW_DOMAIN, READ_BACK_SIGNALS, has_control_section
+from .const import (
+    BOILER,
+    CONTROL,
+    OPENTHERM_GW_DOMAIN,
+    READ_BACK_SIGNALS,
+    SIGNALS,
+    has_control_section,
+)
 from .core.circuit_requests import OtherAutomation
 from .core.controller import OUTAGE_LOST_S, ControlConfig
 from .core.curve import (
@@ -80,6 +87,7 @@ from .core.device_template import (
     SEPARATE_READ_BACK,
     SWITCH_OFF,
     TRANSPORT_PATHS,
+    listen_fields,
     listen_pairs,
     suggested_keys,
     suggested_labels,
@@ -183,6 +191,12 @@ HARD_MIN_FOR = "hard_min_for"
 # whether the boiler heats. An ``input_boolean`` the user creates; none by default.
 VT_HELPER = "vt_boiler_helper"
 VT_HELPER_DOMAIN = "input_boolean"
+# I14.12 (N30): VT's central boiler's two thresholds — the count of active heating devices and
+# their total power that start the boiler — as VT's own ``number`` entities the user picks under
+# "Link with Versatile Thermostat"; read for the Boiler page and the analyses, never for control.
+VT_DEVICE_THRESHOLD = "vt_device_threshold_entity"
+VT_POWER_THRESHOLD = "vt_power_threshold_entity"
+VT_THRESHOLD_KEYS = (VT_DEVICE_THRESHOLD, VT_POWER_THRESHOLD)
 # The plugin's own demand settings, gone with I12 (minor version 22): VT's central boiler has its
 # own thresholds and activation delay.
 VT_SETTINGS_MOVED = (
@@ -453,8 +467,9 @@ class ConnectionReadings:
     """How a connection's readings are taken (T8), as the device's checked file gives it — the
     rules in ``core.device_template`` keep it to the code's readers. The topics heard for report
     times (``transport.mqtt_reports``): under ``listen_prefix``, its setup fields as ``{field}``,
-    each signal's own topic, or ``"*"`` with a topic whose message reports every signal
-    (``listen``, in the file's order). How the gateway's own entities are told
+    each signal's own topic, or ``"*"`` with a JSON topic whose message carries many signals
+    (``listen``, in the file's order) — each signal there by its field (``fields``, I19.4; none,
+    none heard there). How the gateway's own entities are told
     (``gateway_source``): the OpenTherm Gateway integration's by their platform — which the code
     counts as the gateway's on every connection —, or the OTGW firmware's MQTT entities by the
     Home Assistant device of the setpoint read-back. Whether those read 0 as unknown, with the
@@ -471,11 +486,18 @@ class ConnectionReadings:
     fault_gate: bool = False
     repeat_platform: str | None = None
     repeat_after_s: float | None = None
+    fields: tuple[tuple[str, str], ...] = ()  # (a signal, its field on the JSON topics)
 
     @property
     def told_by_device(self) -> bool:
         """The gateway's MQTT entities are told by the read-back's Home Assistant device."""
         return self.gateway_source == SAME_DEVICE
+
+    @property
+    def message_fields(self) -> dict[str, str] | None:
+        """Each signal's field in a message on the JSON topics (I19.4); ``None`` where each
+        topic carries one value — a route with JSON topics listens on no other kind."""
+        return dict(self.fields) if any(key == EVERY_SIGNAL for key, _t in self.listen) else None
 
 
 # The code's own readings (T8), as it took them before the device files: the readings stand in
@@ -508,6 +530,27 @@ OTGW_TOPICS: Mapping[Signal, str] = MappingProxyType(
     }
 )
 EMS_ESP_TOPICS = ("boiler_data", "boiler_data_dhw")
+# I19.4: a message of EMS-ESP's boiler data reports a signal only where it holds the signal's
+# field, the one list its file's ``readings.fields`` gives too: the short name EMS-ESP gives the
+# boiler's own value (``locale_translations.h``), which it publishes at the top of its boiler
+# data (``boiler.cpp``: ``TAG_DEVICE_DATA``; its "tips and tricks": ``value_json.curflowtemp``
+# on ``boiler_data``). Its hot water's values sit nested under ``dhw``, whose place in the
+# single-topic format no document in ``research/`` gives: none of them has a field, so their
+# ages are Home Assistant's own.
+EMS_ESP_FIELDS: Mapping[Signal, str] = MappingProxyType(
+    {
+        Signal.FLAME: "burngas",  # "gas": the burner's flame
+        Signal.FLOW: "curflowtemp",  # "current flow temperature"
+        Signal.RETURN: "rettemp",  # "return temperature"
+        Signal.MODULATION: "curburnpow",  # "burner current power", in %
+        Signal.PRESSURE: "syspress",  # "system pressure"
+        Signal.OUTDOOR: "outdoortemp",  # "outside temperature"
+        Signal.FLUE_GAS: "exhausttemp",  # "exhaust temperature"
+        Signal.CH_ACTIVE: "heatingactive",  # "heating active"
+        Signal.DHW_ACTIVE: "tapwateractive",  # "tapwater active"
+        Signal.PUMP_RUNNING: "heatingpump",  # "heating pump", on or off
+    }
+)
 _GATEWAY_RULES = ConnectionReadings(zero_rule=True, fault_gate=True)
 _TOLD_BY_DEVICE = replace(_GATEWAY_RULES, gateway_source=SAME_DEVICE)
 CONNECTION_READINGS: Mapping[str, ConnectionReadings] = MappingProxyType(
@@ -521,6 +564,7 @@ CONNECTION_READINGS: Mapping[str, ConnectionReadings] = MappingProxyType(
         Connection.EMS_ESP: ConnectionReadings(
             listen_prefix="{ems_esp_base}",
             listen=tuple((EVERY_SIGNAL, topic) for topic in EMS_ESP_TOPICS),
+            fields=tuple((signal.value, name) for signal, name in EMS_ESP_FIELDS.items()),
         ),
         Connection.ESPHOME: ConnectionReadings(
             repeat_platform="esphome", repeat_after_s=REPEAT_WARNING_AFTER_S["esphome"]
@@ -585,7 +629,8 @@ def readings_from_file(
     behaviour: Mapping[str, Any], route: Mapping[str, Any]
 ) -> ConnectionReadings:
     """How a route's readings are taken, from its checked device file (T8): the route's topics
-    heard, its gateway source, zero rule and "never repeats" warning; the device's fault gate."""
+    heard and each signal's field on its JSON topics (I19.4), its gateway source, zero rule and
+    "never repeats" warning; the device's fault gate."""
     readings = route.get("readings") or {}
     warning = readings.get("repeat_warning") or {}
     return ConnectionReadings(
@@ -596,6 +641,7 @@ def readings_from_file(
         fault_gate=(behaviour.get("fault_details") or {}).get("needs_indication") is True,
         repeat_platform=_text(warning.get("platform")),
         repeat_after_s=_given(warning.get("after_s")),
+        fields=tuple(listen_fields(readings.get("fields")).items()),
     )
 
 
@@ -681,7 +727,7 @@ def form_from_file(behaviour: Mapping[str, Any], route: Mapping[str, Any]) -> Co
     hint and suggestions, the device's ticks and known limits; and, for a route that writes
     through an entity, the device's write types — fixed where the file says so — and its
     hand-back, where the form offers it (the check refuses a gateway's or a relay's own
-    hand-back on a route that controls)."""
+    hand-back on a route that writes)."""
     texts = route.get("texts") or {}
     safety = behaviour.get("safety") or {}
     found = ConnectionForm(
@@ -877,6 +923,48 @@ def control_writing(control: ControlOptions) -> ConnectionWriting:
     return writing_for(control.connection, control.write_path)
 
 
+def options_taken_with(
+    section: object, installation: Installation, options: Mapping[str, Any]
+) -> ControlOptions | None:
+    """The control options a stored session took the boiler with (``taken_with``), for the
+    hand-back it owes: the write path and its targets as stored — the MQTT topics and the
+    read-backs from the entry ``options`` only where the section names none, as for the options'
+    own section (``with_boiler_inputs``) —, with the safety and the writing of the connection's
+    checked device file where its route writes through that path, else the path's own
+    (``PATH_SAFETY``, ``PATH_WRITING``) and the write types stored. ``None`` where they cannot be
+    read or control nothing."""
+    if not isinstance(section, Mapping):
+        return None
+    boiler = options.get(BOILER)
+    connection = boiler.get("connection") if isinstance(boiler, Mapping) else None
+    path = _stored_path(section.get("write_path"))
+    if not isinstance(connection, str) or path is None or _file_through(connection, path) is None:
+        connection = None
+    try:
+        stored: Mapping[str, Any] = with_boiler_inputs(section, boiler, options.get(SIGNALS))
+        control = parse_control(stored, installation, None, connection=connection)
+    except Exception:  # whatever cannot be read: nothing is handed back through it
+        return None
+    return control if control.configured else None
+
+
+def hand_back_route(control: ControlOptions) -> tuple[object, ...]:
+    """Where a hand-back through these options goes, and where its release is read: the write
+    path with the gateway, the firmware's topics, the entities written or the relay, and the
+    read-backs. A hand-back owed goes through the options the boiler was taken with wherever
+    their route is not the route of the options now."""
+    path = control.write_path
+    if path is WritePath.RELAY:
+        return (path, control.relay.entity)
+    if path is WritePath.OPENTHERM_GW:
+        where: tuple[object, ...] = (control.gateway_id,)
+    elif path is WritePath.OTGW_MQTT:
+        where = (control.mqtt_top, control.mqtt_node)
+    else:
+        where = (control.setpoint_entity, control.ch_entity, control.hand_back_entity)
+    return (path, *where, control.confirmed_entity, control.ch_confirmed_entity)
+
+
 def _repeat_s(
     given: WriteType, every_s: float | None, used: WriteType, kind: WriteType, code_s: float
 ) -> float:
@@ -958,6 +1046,11 @@ class AlarmReaction(StrEnum):
 # T4: the connection's route is given by no checked device file — its file failed its check or
 # is missing, two files give it, or the files could not be read: monitoring only.
 DEVICE_FILE_NOT_CHECKED = "device_file_not_checked"
+# I19.2: control would write heating water into hot water's setpoint, or switch hot water off.
+HOT_WATER_CONTROL_CLASH = "control_entity_is_hot_water_control"
+# I19.6: a read-back that is also an entity the options name in another role — control would
+# judge its writes, and a hand-back's release, by another entity's value.
+READ_BACK_IN_ANOTHER_ROLE = "read_back_in_another_role"
 # Everything ``config_blockers`` may report (translation keys).
 CONFIG_BLOCKERS = (
     # I6 (decision 6): monitoring only — chosen on purpose.
@@ -982,6 +1075,8 @@ CONFIG_BLOCKERS = (
     "mqtt_topic_invalid",  # a wildcard or a space in a topic level (PB-70)
     "no_confirmed_setpoint",
     "thermostat_setpoint_same_as_read_back",  # PB-70
+    # I19.6: a read-back that is an entity the options name in another role.
+    READ_BACK_IN_ANOTHER_ROLE,
     "no_topology",
     "one_direct_circuit_only",
     "underfloor_without_max_flow",
@@ -1001,6 +1096,8 @@ CONFIG_BLOCKERS = (
     # X5: what the form refuses, for options that reach the plugin without it.
     "hand_back_switch_is_heating_switch",
     "entity_for_two_signals",
+    # I19.2: an entity control writes or reads is one of the user's hot-water controls.
+    HOT_WATER_CONTROL_CLASH,
     "topology_not_for_path",
     "hard_min_not_below_design_flow",
     # PB-26: the lowest water temperature above a maximum — the hand-back's first part.
@@ -2509,14 +2606,19 @@ def config_blockers(
     *,
     signals: Collection[Signal] | Mapping[Signal, str] | None = None,
     others: Collection[str] = (),
+    hot_water: Collection[str] = (),
+    named: Collection[str] = (),
 ) -> list[str]:
     """What the configuration still lacks for control (translation keys). ``shared_signals``:
     signals dropped because their entity feeds an earlier one (``EntryConfig.shared_signals``,
     X5.2). ``signals``: the mapped signals (``EntryConfig.signals``) — water-temperature control
     needs flame and flow among them (X8); ``None``: not given here, not checked. ``others``:
     every other entity the options name (``EntryConfig.watched_entities``), none of which may
-    be the relay (PB-70). The order is the one the table in ``tests/test_control_config.py``
-    pins (P-115)."""
+    be the relay (PB-70). ``hot_water``: the user's hot-water controls
+    (``EntryConfig.hot_water_controls``), none of which control may write or read (I19.2).
+    ``named``: every entity the options name outside the signals and the control section
+    (``EntryConfig.entities_beside_control``), none of which may be a read-back (I19.6). The
+    order is the one the table in ``tests/test_control_config.py`` pins (P-115)."""
     if control.control_mode in NO_CONTROL_MODES:
         # Chosen on purpose (decision 6): the one reason, whatever a stored section lacks.
         return [f"control_mode_{control.control_mode.value}"]
@@ -2530,6 +2632,7 @@ def config_blockers(
     found = [
         *_connection_blockers(control, abilities),
         *_class_blockers(control, installation, shared_signals),
+        *_hot_water_blockers(control, hot_water),
     ]
     if control.write_path is WritePath.RELAY:
         # The relay sets no water temperature: the setpoint, topology, read-back, curve and
@@ -2543,6 +2646,7 @@ def config_blockers(
         *found,
         *_signal_blockers(signals),
         *_target_blockers(control),
+        *_read_back_blockers(control, signals, shared_signals, named),
         *_topology_blockers(control),
         *_curve_blockers(control),
         *_circuit_blockers(installation),
@@ -2597,6 +2701,14 @@ def _class_blockers(
     return found
 
 
+def _hot_water_blockers(control: ControlOptions, hot_water: Collection[str]) -> list[str]:
+    """I19.2: an entity control writes or reads — the heating target or switch, the
+    external-control switch, a read-back, the relay … — that is also one of the user's hot-water
+    controls (a hand edit, or options saved before the form checked both ways): control would
+    write heating water into hot water's setpoint, or switch hot water off."""
+    return [HOT_WATER_CONTROL_CLASH] if set(control.entities) & set(hot_water) else []
+
+
 def _signal_blockers(signals: Collection[Signal] | Mapping[Signal, str] | None) -> list[str]:
     """Water-temperature control needs flame and flow mapped (X8); not checked without them."""
     if signals is None:
@@ -2633,6 +2745,60 @@ def _target_blockers(control: ControlOptions) -> list[str]:
         # The boiler's read-back shows the plugin's value, not the thermostat's request (PB-70).
         found.append("thermostat_setpoint_same_as_read_back")
     return found
+
+
+def _read_back_blockers(
+    control: ControlOptions,
+    signals: Collection[Signal] | Mapping[Signal, str] | None,
+    shared_signals: Mapping[Signal, Signal] | None,
+    named: Collection[str],
+) -> list[str]:
+    """I19.6: a read-back that is an entity the options name in another role."""
+    clash = read_backs_in_another_role(control, signals, shared_signals, named)
+    return [READ_BACK_IN_ANOTHER_ROLE] if clash else []
+
+
+def read_backs_in_another_role(
+    control: ControlOptions,
+    signals: Collection[Signal] | Mapping[Signal, str] | None = None,
+    shared_signals: Mapping[Signal, Signal] | None = None,
+    named: Collection[str] = (),
+) -> tuple[str, ...]:
+    """I19.6: control's read-backs (``confirmed_entity``, ``ch_confirmed_entity``) that are also
+    an entity the options name in another role — another signal (``signals`` as their
+    entities), another entity of control's, or one of ``named``
+    (``EntryConfig.entities_beside_control``: a circuit's, a room's, the weather, VT's
+    thresholds). Control would
+    judge its writes, and a hand-back's release, by that entity's value: a value away from the
+    plugin's read as a release, one near it as confirmed. A read-back may read its own
+    target back — the setpoint entity shows what it holds, the heating switch its own state
+    (both unverified, S-09). Where a more particular rule names the clash, it is left to it: the
+    thermostat's request as the setpoint's read-back (PB-70), the setpoint's read-back dropped
+    as a signal for an earlier one (one entity, two signals: X5.2), a hot-water control
+    (I19.2)."""
+    mapped = signals if isinstance(signals, Mapping) else {}
+    kept_instead = (shared_signals or {}).get(Signal.CH_SETPOINT)
+    beside = {*named, control.hand_back_entity, control.restart_entity}
+    beside |= {control.modulation_cap_entity, control.vt_boiler_helper}
+    setpoint_others = {
+        control.ch_entity,
+        control.ch_confirmed_entity,
+        *(e for s, e in mapped.items() if s not in (Signal.CH_SETPOINT, kept_instead)),
+    }
+    heating_others = {
+        control.setpoint_entity,
+        control.confirmed_entity,
+        control.thermostat_setpoint_entity,
+        *mapped.values(),
+    }
+    return tuple(
+        key
+        for key, read_back, others in (
+            ("confirmed_entity", control.confirmed_entity, setpoint_others),
+            ("ch_confirmed_entity", control.ch_confirmed_entity, heating_others),
+        )
+        if read_back and read_back in others | beside
+    )
 
 
 def mqtt_topic_valid(value: object) -> bool:

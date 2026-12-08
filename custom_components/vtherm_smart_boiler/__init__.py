@@ -25,6 +25,10 @@ PLATFORMS = ("sensor", "binary_sensor", "button")
 # Boiler page's, a setting since 2026-12-05. (Beta.2's hot-water number is left for the user to
 # delete, as its upgrade note says.)
 RETIRED_PLATFORMS = ("switch",)
+# The repair issues no version raises any more, each ``<key>_<entry>_<…>``: one an earlier version
+# left open goes as the entry starts. I20.7: a quiet thermometer is named where the plugin judges
+# its room, no longer an issue of its own (the owner's decision of 2026-12-06).
+RETIRED_ISSUES = ("thermometer_quiet",)
 # I11.2: the action an automation switches control with (the user's decisions of 2026-11-22).
 SET_CONTROL = "set_control"
 # The notice asking what is wired to the gateway's thermostat terminals (answer K, X6).
@@ -52,6 +56,7 @@ _RUNTIME_MODULES = (
     "config",
     "coordinator",
     "control",
+    "dashboard",
     "device_template_loader",
     "feature_manager",
     "entity",
@@ -71,19 +76,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
 
     from homeassistant.util import dt as dt_util
 
-    from . import feature_manager
+    from . import dashboard, feature_manager
     from .config import ConfigError, EntryConfig
     from .control import ControlUnit
     from .coordinator import SmartBoilerCoordinator
     from .heat_now import HeatNow
     from .journal import Journal
-    from .panel import async_add_cards, async_apply_setting, async_remove_cards
+    from .panel import (
+        async_add_cards,
+        async_apply_setting,
+        async_follow_language,
+        async_remove_cards,
+    )
     from .websocket_api import async_setup_websocket
 
     try:
         async_setup_websocket(hass)  # the Boiler page's commands (I10.2), once per run
     except Exception:  # the page's matter: the monitor, control and a hand-back owed go on
         logging.getLogger(__name__).exception("The Boiler page's commands could not be registered")
+    _delete_retired_issues(hass, entry)
     # The device files read and checked once per run, a broken one told (T3), before the options
     # are read: what each connection can do comes from them (T4). A connection no checked file
     # gives monitors only; the monitor, and a hand-back owed, go on.
@@ -149,6 +160,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         for unit in _units(coordinator):
             await unit.async_start()
         entry.runtime_data = coordinator
+        # O1 (I17.3): from here an "off" reaches this run; one handed over since its stores were
+        # read is taken now, before anything can wait — never left for the run after it.
+        coordinator.take_handed_wish()
         await coordinator.async_load_texts()  # the coded lists' texts (P-39)
         forwarded = True  # before: a forward that fails part-way leaves platforms set up
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -176,6 +190,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             await async_apply_setting(hass, entry)
         except Exception:
             logging.getLogger(__name__).exception("The Boiler page could not be put in place")
+        # Its title follows Home Assistant's language while the entry runs (2026-12-06).
+        entry.async_on_unload(async_follow_language(hass, entry))
         try:
             cards = await async_add_cards(hass)
         except Exception:
@@ -183,6 +199,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         else:
             if cards:
                 entry.async_on_unload(lambda: async_remove_cards(hass))
+        # The plugin in the VTherm Dashboard, where it is installed (plan-vtherm-dashboard.md,
+        # VD1) — a display's matter too: failing, it leaves the entry running.
+        try:
+            withdraw = await dashboard.async_start(hass)
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "The plugin could not be declared to the VTherm Dashboard"
+            )
+        else:
+            if withdraw is not None:
+                entry.async_on_unload(withdraw)
     except Exception:
         await _async_setup_failed(hass, entry, coordinator, forwarded=forwarded)
         raise
@@ -1125,7 +1152,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
         await coordinator.heat_now.async_stop()  # a setpoint still raised goes back; never raises
     if coordinator.journal is not None:
         try:
-            await coordinator.journal.async_stop()  # after the hand-back, which it journals
+            # After the hand-back, which it journals; the stop says why (I20.5).
+            await coordinator.journal.async_stop(disabled=entry.disabled_by is not None)
         except Exception:  # the unload goes on: the platforms, the timers, the listeners
             logging.getLogger(__name__).exception("The journal could not be written at the unload")
     feature_manager.async_detach(hass, coordinator)
@@ -1394,6 +1422,16 @@ def _report_not_heated(
     )
 
 
+def _delete_retired_issues(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The repair issues of this entry that no version raises any more (``RETIRED_ISSUES``)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    prefixes = tuple(f"{key}_{entry.entry_id}_" for key in RETIRED_ISSUES)
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(prefixes):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
 def _forget_not_heated(hass: HomeAssistant, entry: ConfigEntry) -> None:
     from homeassistant.helpers import issue_registry as ir
 
@@ -1407,23 +1445,20 @@ def _hand_back_unit(
     stored: Mapping[str, Any],
 ) -> ControlUnit | None:
     """Control is not in the options, but the last run left a hand-back owed (``stored``, the
-    control state read at setup): a unit built from the options that took the boiler makes it,
-    and does nothing else."""
+    control state read at setup): a unit built from the options that took the boiler makes it —
+    their write path and targets, with the device file's safety and writing for that path where
+    the connection's file writes through it (``options_taken_with``) — and does nothing else."""
     from homeassistant.helpers import issue_registry as ir
 
     from .control import ControlUnit
-    from .control_config import parse_control
+    from .control_config import options_taken_with
 
     if not owes_hand_back(stored):
         return None
     taken_with = stored.get("taken_with")
-    options = None
-    if isinstance(taken_with, Mapping):
-        try:
-            options = parse_control(taken_with, config.installation, None)
-        except Exception:  # whatever cannot be read: the user is asked to hand back by hand
-            options = None
-    if options is None or not options.configured:
+    # Whatever cannot be read: the user is asked to hand back by hand.
+    options = options_taken_with(taken_with, config.installation, coordinator.options)
+    if options is None:
         logging.getLogger(__name__).error(
             "A hand-back is owed, but the options that took the boiler are gone: return the "
             "boiler to its own control by hand"

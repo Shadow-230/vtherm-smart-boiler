@@ -65,9 +65,38 @@ export function veryShortShare(entity: HassEntity | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** How long the heating burns lasted, in buckets of minutes; the monitor's short-burn length
- * always an edge, so a bucket is short or not. Hot water and burns of unknown kind are left out,
- * as the monitor counts heating burns apart. */
+/** A burn with both its ends seen: the only kind with a true length. One running as the time
+ * shown began, or still running, is cut by it (the owner's decision 2 of 2026-12-07). */
+export function complete(burn: BurnInfo): boolean {
+  return burn.start_seen && burn.end_seen;
+}
+
+/** How near the time shown's start or end a burn's unseen edge is the time's own cut, s: the
+ * monitor cuts a burn at its window exactly (``core.cycles.find_burns``). */
+export const CUT_EDGE_S = 60;
+
+/** Why the heating burns without a true length have none — each drawn on the timeline and left out
+ * of the lengths: cut by the time shown (running as it began, or still running as it ended), or by
+ * a gap in the boiler's record in between, where the flame's state is not known — as while Home
+ * Assistant restarts (J4 on qas 26fea48, F34: 7 of 8 were, and the page said all 8 were cut by the
+ * time shown). ``from`` and ``to``: the window the burns were found in, s. */
+export function cutCauses(burns: BurnInfo[], from: number, to: number): { window: number; gap: number } {
+  let window = 0;
+  let gap = 0;
+  for (const burn of burns) {
+    if (burn.kind !== "ch" || complete(burn)) continue;
+    const byGap = (!burn.start_seen && burn.start > from + CUT_EDGE_S) || (!burn.end_seen && burn.end < to - CUT_EDGE_S);
+    if (byGap) gap += 1;
+    else window += 1;
+  }
+  return { window, gap };
+}
+
+/** How long the complete heating burns lasted, in buckets of minutes; the monitor's short-burn
+ * length always an edge, so a bucket is short or not. Hot water and burns of unknown kind are
+ * left out, as the monitor counts heating burns apart; so is a burn cut by the time shown, whose
+ * part in it would pass for a short burn — the tiles leave it out too, and the two must agree
+ * (the owner, 2026-12-07: "Short burns —" beside "3 short"). */
 export function histogram(burns: BurnInfo[], shortMin: number): Bucket[] {
   const edges = [...new Set([...EDGES, shortMin])].filter((e) => e >= 0).sort((a, b) => a - b);
   const buckets: Bucket[] = edges.map((from, i) => ({
@@ -77,12 +106,34 @@ export function histogram(burns: BurnInfo[], shortMin: number): Bucket[] {
     short: from < shortMin,
   }));
   for (const burn of burns) {
-    if (burn.kind !== "ch") continue;
+    if (burn.kind !== "ch" || !complete(burn)) continue;
     const minutes = (burn.end - burn.start) / 60;
     const bucket = buckets.find((b) => minutes >= b.from && minutes < b.to);
     if (bucket) bucket.count += 1;
   }
   return buckets;
+}
+
+/** What the Burner tab's tiles count (the owner's decision 2 of 2026-12-07): the heating starts
+ * seen and the complete heating burns — a burn cut by the time shown has no true length, so the
+ * typical and short burns leave it out —, beside the burns shown, of every kind. */
+export interface TileBasis {
+  starts: number;
+  complete: number;
+  shown: number;
+}
+
+/** The plugin's own counts for a window it worked out; for the monitor's last analysis, counted
+ * from its burns as the monitor counts them — each found within its window, so a burn running as
+ * the window began has no start seen. */
+export function tileBasis(answer: BurnsAnswer, shown: number): TileBasis {
+  if (answer.heating) return { starts: answer.heating.starts, complete: answer.heating.complete_burns, shown };
+  const heating = answer.burns.filter((burn) => burn.kind === "ch");
+  return {
+    starts: heating.filter((burn) => burn.start_seen).length,
+    complete: heating.filter(complete).length,
+    shown,
+  };
 }
 
 /** Minutes, rounded, at least one. */

@@ -123,14 +123,19 @@ from .control_config import (
     INTERFACE_CONTROL_KEYS,
     MODULATION_CAP_ENTITY,
     MQTT_TOPIC_KEYS,
+    NO_CONTROL_MODES,
     PATH_TOPOLOGIES,
+    READ_BACK_IN_ANOTHER_ROLE,
     READ_BACK_PATHS,
     RELAY_DEFAULTS,
     RELAY_DOMAINS,
     RELAY_KEYS,
     TARGET_KEYS,
+    VT_DEVICE_THRESHOLD,
     VT_HELPER,
     VT_HELPER_DOMAIN,
+    VT_POWER_THRESHOLD,
+    VT_THRESHOLD_KEYS,
     AlarmReaction,
     Connection,
     ConnectionForm,
@@ -144,6 +149,7 @@ from .control_config import (
     WritePath,
     boiler_class_for,
     config_blockers,
+    connection_abilities,
     connection_fixed_write_types,
     connection_form,
     connection_modes,
@@ -161,6 +167,7 @@ from .control_config import (
     offered_connections,
     own_room_controller_offered,
     parse_thermostat_kind,
+    read_backs_in_another_role,
     safety_for,
     shown_as,
     vt_helper_valid,
@@ -501,6 +508,27 @@ def entity_errors(
     return errors
 
 
+def entities_not_in_home_assistant(
+    hass: HomeAssistant, user_input: Mapping[str, Any], fields: Collection[str]
+) -> dict[str, str]:
+    """I19.10: ``entity_not_in_home_assistant`` on each field whose entity Home Assistant has
+    neither in its states nor in its entity registry — an ID typed in, or one removed since. One
+    in the registry that has not loaded yet (Home Assistant starting, its integration reloading)
+    is taken; a field left empty is no answer, never an error."""
+    registry = er.async_get(hass)
+    return {
+        key: "entity_not_in_home_assistant"
+        for key in fields
+        if any(
+            isinstance(entity, str)
+            and entity != ""
+            and hass.states.get(entity) is None
+            and registry.async_get(entity) is None
+            for entity in _listed(user_input.get(key))
+        )
+    }
+
+
 # --- schemas ----------------------------------------------------------------------------------
 
 
@@ -558,6 +586,11 @@ CONNECTION_STEP_KEYS = (CONNECTION, HEAT_SOURCE, BOILER_TYPE)
 PANEL_BOILER_KEYS = ("class", "dhw", "condensing", TECHNOLOGY)
 # What the mode panel asks (I8, decision D1): a stored value of it is fixed there.
 MODE_STEP_SUBJECTS = (CONTROL_MODE,)
+# T4: the mode panel's note where the stored mode waits for the connection's device file — its
+# placeholder, and its text in the translations' selectors.
+WAITS = "waits"
+MODE_NOTE = "mode_note"
+WAITS_FOR_DEVICE_FILE = "waits_for_device_file"
 OFF_SETPOINT = "off_setpoint"
 
 
@@ -642,19 +675,36 @@ def connection_schema(
     return vol.Schema(fields)
 
 
+def mode_waiting(options: Mapping[str, Any]) -> ControlMode | None:
+    """The stored mode that waits for the connection's device file (T4): no checked file gives
+    the stored connection — its file broken or missing until a plugin update — and the mode
+    stored with it controls. The mode panel keeps it, so a save that does not change it keeps
+    it; the blocker ``device_file_not_checked`` keeps control off until the file is checked
+    again, then control comes back as stored. ``None`` otherwise."""
+    connection = stored_connection(options)
+    if connection is None or connection_abilities(connection) is not None:
+        return None
+    mode = _known(ControlMode, _stored_boiler(options).get(CONTROL_MODE))
+    return None if mode is None or mode in NO_CONTROL_MODES else mode
+
+
 def modes_offered(options: Mapping[str, Any]) -> list[str]:
     """The control modes the stored connection can do (decision 6), as its device file says —
-    monitoring only where no checked file gives it (T4); every mode for an entry made before the
-    question."""
+    monitoring only where no checked file gives it (T4), beside the stored mode that waits for
+    the file (``mode_waiting``); every mode for an entry made before the question."""
     connection = stored_connection(options)
     modes = connection_modes(connection) if connection is not None else tuple(ControlMode)
+    waiting = mode_waiting(options)
+    if waiting is not None:
+        modes = (waiting, *modes)
     return [mode.value for mode in modes]
 
 
 def _suggested_mode(options: Mapping[str, Any], modes: list[str]) -> Any:
-    """The stored mode where the connection can do it; for an entry made before the question,
-    the one its stored control section shows — a relay switches on and off, any other path
-    sets the water; else none — chosen on purpose (decision 6)."""
+    """The stored mode where the connection can do it, or where it waits for the connection's
+    device file (T4); for an entry made before the question, the one its stored control section
+    shows — a relay switches on and off, any other path sets the water; else none — chosen on
+    purpose (decision 6)."""
     boiler = _stored_boiler(options)
     if CONTROL_MODE in boiler:
         stored = boiler[CONTROL_MODE]
@@ -669,9 +719,10 @@ def _suggested_mode(options: Mapping[str, Any], modes: list[str]) -> Any:
 
 def mode_due(options: Mapping[str, Any]) -> bool:
     """Whether the mode is asked at once after the connection (I8, decision D1): none stored,
-    or one the connection cannot do. The heat source and the boiler type no longer change what
-    the mode panel asks (I15.4: the technology is the connection's, the hot-water priority the
-    hot water's)."""
+    or one the connection cannot do — a mode that waits for the connection's device file is
+    kept (``mode_waiting``). The heat source and the boiler type no longer change what the mode
+    panel asks (I15.4: the technology is the connection's, the hot-water priority the hot
+    water's)."""
     return _stored_boiler(options).get(CONTROL_MODE) not in modes_offered(options)
 
 
@@ -744,11 +795,12 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
     """The first panel's answers; the hot-water kind follows the boiler type, so a version
     without the type reads the entry the same. Topics of a connection no longer chosen go. The
     class follows the connection where the stored mode stays one it can do (I8, decision D1);
-    otherwise the mode, asked at once, sets it. I15.4: the technology is stored with
-    "condensing" beside it, which the monitor and a version without the question read; a boiler
-    that burns nothing does not condense and has none. One without hot water keeps no hot-water
-    priority. T11: a route kept as another name stays stored where the panel's answer is the
-    route it is shown as."""
+    otherwise the mode, asked at once, sets it — a mode stored with another connection is
+    dropped first where no checked file gives the new one (T4). I15.4: the technology is stored
+    with "condensing" beside it, which the monitor and a version without the question read; a
+    boiler that burns nothing does not condense and has none. One without hot water keeps no
+    hot-water priority. T11: a route kept as another name stays stored where the panel's answer
+    is the route it is shown as."""
     boiler = dict(_stored_boiler(options))
     for key in CONNECTION_STEP_KEYS:
         boiler[key] = user_input[key]
@@ -771,6 +823,11 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
     mode = _known(ControlMode, boiler.get(CONTROL_MODE))
     if mode is not None and mode in connection_modes(connection):
         _set_class(boiler, connection, mode)
+    elif mode is not None and connection != stored and connection_abilities(connection) is None:
+        # T4: a mode waits for a device file only for the connection it was stored with
+        # (``mode_waiting``); with another connection no checked file gives, it is asked again
+        # at once, monitoring only offered — never kept for a connection it was not chosen for.
+        del boiler[CONTROL_MODE]
     form = connection_form(connection)
     if form is not None:  # T5: where no checked file gives the connection, its topics stay
         kept = _topic_fields(form.setup_fields)
@@ -1995,6 +2052,13 @@ CURVE_KEYS = ("slope", "shift")
 # stored where they were, in the control section: no migration.
 PAGE_STEP = "page"
 PAGE_START = {"source": "boiler_page"}
+# I19.7: the options stored since the window opened differ from those it opened with — a rename
+# the plugin followed, a repair, the page's save or another window's — so its save, which stores
+# its copy whole, would undo them: it stops and saves nothing. Control switched in it is the one
+# thing still applied where it was off (I11.1: off is never refused nor lost), or where the save
+# had switched it already: told apart.
+CHANGED_MEANWHILE = "changed_meanwhile"
+CHANGED_MEANWHILE_SWITCHED = "changed_meanwhile_switched"
 PACE_KEYS = ("ramp_k_per_min", "decision_interval_min")
 PAGE_KEYS = (*CURVE_KEYS, *PACE_KEYS)
 OWN_ROOM_CONTROLLER = "own_room_controller"
@@ -2144,6 +2208,88 @@ def hot_water_control_error(
             return {key: "dhw_control_used_by_control"}
         if vt_entity(hass, str(picked)):
             return {key: "dhw_control_of_vt"}
+    return {}
+
+
+def control_entity_hot_water_error(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], fields: Collection[str]
+) -> dict[str, str]:
+    """I19.2: the other order of ``hot_water_control_error`` — an entity control writes or
+    reads, answered in ``fields``, is none of the user's hot-water controls the options hold:
+    control would write heating water into hot water's setpoint, or switch hot water off. The
+    same error, on the field. Only where the boiler heats hot water: for a type without it the
+    panel is hidden, and its stored controls are used by nothing (``hot_water_controls_in_use``)."""
+    if not heats_hot_water(options):
+        return {}
+    stored = _stored_signals(options)
+    controls = {str(stored[key]) for key in HOT_WATER_CONTROLS if stored.get(key)}
+    for key in fields:
+        picked = user_input.get(key)
+        if picked and str(picked) in controls:
+            return {key: "dhw_control_used_by_control"}
+    return {}
+
+
+# I19.6: the target each read-back, by its signal, may read back itself — the setpoint entity
+# shows what it holds, the heating switch its own state (both unverified, S-09).
+READ_BACK_TARGETS: Mapping[str, str] = MappingProxyType(
+    {"ch_setpoint": "setpoint_entity", CH_ENABLED: "ch_entity"}
+)
+
+
+def read_back_role_error(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], panel: str
+) -> dict[str, str]:
+    """I19.6: with control reading its writes back, the read-backs Heating holds are no entity
+    the options name in another role — a circuit's flow, request or need entity, a room's
+    device, the weather, another entity of control's, VT's helper or thresholds: control would
+    judge its writes, and a hand-back's release, by that entity's value. The options with the
+    panel's answers are judged as control judges them (``read_backs_in_another_role``); the
+    error stands on the read-back's field, which Heating shows wherever control reads it
+    (``panel_shows``). Another signal is ``shared_signal_error``'s; options that cannot be read
+    are the other checks' to name."""
+    if panel != SIGNAL_PANEL["ch_setpoint"]:
+        return {}
+    candidate = copy.deepcopy(dict(options))
+    apply_panel(candidate, panel, user_input)
+    if not read_backs_asked(candidate):
+        return {}
+    try:
+        config = EntryConfig.from_options(candidate, strict_control=False)
+    except AttributeError, KeyError, TypeError, ValueError:
+        return {}
+    found = read_backs_in_another_role(
+        config.control, config.signals, config.shared_signals, config.entities_beside_control
+    )
+    if not found:
+        return {}
+    signal = {key: signal for signal, key in READ_BACK_SIGNALS.items()}[found[0]]
+    return {signal: READ_BACK_IN_ANOTHER_ROLE}
+
+
+def read_back_used_error(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], fields: Collection[str]
+) -> dict[str, str]:
+    """I19.6, the other order: with control reading its writes back, an entity answered in
+    ``fields`` — a circuit's, its rooms' devices, an entity control writes, the interface's, VT's
+    helper or thresholds — is none of the read-backs the options hold (Heating's, or the control
+    section's own, a hand edit), unless it is that read-back's own target. The same error, on
+    the field."""
+    if not read_backs_asked(options):
+        return {}
+    control = _mapping(options.get(CONTROL))
+    signals = _stored_signals(options)
+    for key in fields:
+        picked = user_input.get(key)
+        values = picked if isinstance(picked, list) else [picked]
+        for signal, read_back in READ_BACK_SIGNALS.items():
+            if key == READ_BACK_TARGETS[signal]:
+                continue
+            stored = {
+                str(entity) for entity in (control.get(read_back), signals.get(signal)) if entity
+            }
+            if any(value and str(value) in stored for value in values):
+                return {key: READ_BACK_IN_ANOTHER_ROLE}
     return {}
 
 
@@ -2418,9 +2564,9 @@ def vt_helper_field(control: Mapping[str, Any]) -> dict[Any, Any]:
 # Boiler page, which shows them and lets an administrator change them through Home Assistant's
 # ``number.set_value``. The plugin reads their states for the analyses and the advice only — the
 # zones that cannot call the boiler by themselves (I16.3) —, never for control.
-VT_DEVICE_THRESHOLD = "vt_device_threshold_entity"
-VT_POWER_THRESHOLD = "vt_power_threshold_entity"
 VT_THRESHOLD_FIELDS = {VT_DEVICE_THRESHOLD: "devices", VT_POWER_THRESHOLD: "power"}
+# The "Link with Versatile Thermostat" item's entities: VT's helper and its two thresholds.
+BEHAVIOUR_ENTITY_FIELDS = (VT_HELPER, *VT_THRESHOLD_KEYS)
 _VT_NUMBER = {"domain": "number", "integration": VT_DOMAIN}
 
 
@@ -3136,6 +3282,8 @@ def options_blockers(options: Mapping[str, Any]) -> list[str] | None:
         config.shared_signals,
         signals=config.signals,
         others=config.watched_entities,
+        hot_water=config.hot_water_controls_in_use,
+        named=config.entities_beside_control,
     )
 
 
@@ -3409,9 +3557,7 @@ def validate_problem(options: dict[str, Any]) -> tuple[str, str | None] | None:
 
 _PROBLEM_STEPS = {
     "missing_signal": HEATING,
-    "no_circuit": "circuit",
     "duplicate_circuit": "circuit",
-    "unknown_circuit": "circuit",
     "fixed_temperature_missing": "circuit",
     "duplicate_zone": "circuit",
     "duplicate_device": "circuit",
@@ -3756,10 +3902,7 @@ class _Steps:
             draft, self._mode_draft = self._mode_draft, dict(user_input)
             before = _fields_of(mode_schema(self.options, None, draft))
             if _fields_of(mode_schema(self.options, None, user_input)) - before:
-                return await self._async_form(
-                    step_id="mode",
-                    data_schema=mode_schema(self.options, self._control_on_shown(), user_input),
-                )
+                return await self._async_mode_form(user_input)
             errors = self._off_setpoint_errors(user_input)
             if not errors:
                 if CONTROL_ON in user_input:
@@ -3768,10 +3911,25 @@ class _Steps:
                 self._mode_due = False
                 self._mode_draft = None
                 return await self._after("mode")
+        return await self._async_mode_form(self._mode_draft, errors)
+
+    async def _async_mode_form(
+        self, answers: Mapping[str, Any] | None, errors: dict[str, str] | None = None
+    ) -> ConfigFlowResult:
+        """The mode's form with ``answers`` so far; where the stored mode waits for the
+        connection's device file (``mode_waiting``, T4), a note under its description says that
+        control waits for the file, in Home Assistant's language."""
+        note = ""
+        if mode_waiting(self.options) is not None:
+            hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+            texts = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
+            key = f"component.{DOMAIN}.selector.{MODE_NOTE}.options.{WAITS_FOR_DEVICE_FILE}"
+            note = f"\n\n{texts.get(key, '')}"
         return await self._async_form(
             step_id="mode",
-            data_schema=mode_schema(self.options, self._control_on_shown(), self._mode_draft),
+            data_schema=mode_schema(self.options, self._control_on_shown(), answers),
             errors=errors,
+            description_placeholders={WAITS: note},
         )
 
     def _off_setpoint_errors(self, user_input: Mapping[str, Any]) -> dict[str, str]:
@@ -3878,7 +4036,8 @@ class _Steps:
         """What a panel's answers need: each entity of the kind its field takes (P-79), the
         modulation in percent, the lowest output below the highest, a temperature with its unit
         in °F (I14.2), one entity for one signal (X5.2), the read-back not the thermostat's own
-        request (PB-70), a hot-water control no entity control uses nor VT's (I14.20), the
+        request (PB-70) nor an entity the options name in another role (I19.6), a hot-water
+        control no entity control uses nor VT's (I14.20), the
         limits in order, the gas meter in no other role (I14.7), a circuit's too-hot alarm above
         its maximum; and what judges a hand-back's release unchanged while one is owed or control
         holds the boiler (PB-09, I8.5b)."""
@@ -3897,6 +4056,7 @@ class _Steps:
             unitless_temperature_errors(hass, user_input)
             or shared_signal_error(self.options, user_input, panel)
             or read_back_error(self.options, user_input)
+            or read_back_role_error(self.options, user_input, panel)
             or hot_water_control_error(hass, self.options, user_input)
             or pressure_error(user_input)
             or gas_error(self.options, user_input)
@@ -4068,8 +4228,11 @@ class _Steps:
             elif not offered:  # no field for them: the devices stored are kept (I8, A3)
                 user_input = {**user_input, CIRCUIT_DEVICES: view[CIRCUIT_DEVICES]}
             # A sensor that is no temperature, a room the circuit cannot take, are refused
-            # before they reveal anything (P-79).
+            # before they reveal anything (P-79); so is one of control's read-backs, as is a room's
+            # device the form offers (I19.6).
             flow = entity_errors(self.hass, user_input, _CIRCUIT_ENTITY_FIELDS)  # type: ignore[attr-defined]
+            asked = (*_CIRCUIT_ENTITY_FIELDS, *([CIRCUIT_DEVICES] if offered else []))
+            flow = flow or read_back_used_error(self.options, user_input, asked)
             zones, zone_error, named = self._circuit_zones(
                 user_input,
                 circuits,
@@ -4275,8 +4438,11 @@ class _ControlSteps(_Steps):
                     step_id=INTERFACE,
                     data_schema=interface_schema(self.options, user_input, gateways),
                 )
-            errors = interface_error(self.options, user_input, gateways, loaded) or (
-                entity_errors(self.hass, user_input, INTERFACE_ENTITY_FIELDS)
+            errors = (
+                interface_error(self.options, user_input, gateways, loaded)
+                or entity_errors(self.hass, user_input, INTERFACE_ENTITY_FIELDS)
+                or control_entity_hot_water_error(self.options, user_input, INTERFACE_ENTITY_FIELDS)
+                or read_back_used_error(self.options, user_input, INTERFACE_ENTITY_FIELDS)
             )
             blocker = await self._async_hand_back_blocker()
             if not errors and blocker and self._changes_hand_back(user_input, shown, blocker):
@@ -4398,9 +4564,12 @@ class _ControlSteps(_Steps):
             user_input = {**user_input, **fixed_write_types(self.options)}
             grid = read_grid(self.hass, user_input["setpoint_entity"])
             found = (
-                entity_errors(self.hass, user_input, TARGET_ENTITY_FIELDS)
+                entities_not_in_home_assistant(self.hass, user_input, TARGET_ENTITY_FIELDS)
+                or entity_errors(self.hass, user_input, TARGET_ENTITY_FIELDS)
                 or targets_used_by_zone(self.hass, user_input)  # PB-54
                 or targets_through_cloud(self.hass, user_input)
+                or control_entity_hot_water_error(self.options, user_input, TARGET_ENTITY_FIELDS)
+                or read_back_used_error(self.options, user_input, TARGET_ENTITY_FIELDS)
             )
             if found:
                 errors = found
@@ -4548,8 +4717,10 @@ class _ControlSteps(_Steps):
         if user_input is not None:
             if (helper := vt_helper_error(self.hass, user_input.get(VT_HELPER))) is not None:
                 errors[VT_HELPER] = helper
-            elif thresholds := vt_threshold_errors(self.hass, user_input):
-                errors = thresholds
+            elif found := vt_threshold_errors(self.hass, user_input) or read_back_used_error(
+                self.options, user_input, BEHAVIOUR_ENTITY_FIELDS
+            ):
+                errors = found
             else:
                 apply_control_behaviour(self.options, user_input)
                 return await self._after("control_behaviour")
@@ -4772,6 +4943,34 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         )
 
 
+def options_to_edit(stored: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """The options a settings window edits, made from those stored, and the stored sections of
+    another shape. PB-06: such a section is edited from empty, so its step and the menu can
+    show; the save first sends the user to that step, with its reason — nothing of it is
+    dropped unseen. I8.7c: the zones are the circuits' — an entry from before is edited so (F4);
+    and the rooms are VT's (I12.11): no zones' section, the only circuit lists none."""
+    options = copy.deepcopy(dict(stored))
+    unreadable = [key for key in SECTION_CODES if not section_fits(key, options.get(key))]
+    for key in unreadable:
+        options[key] = [] if key == CIRCUITS else {}
+    if (moved := zones_on_circuits(options)) is not None:
+        options.update(moved)
+    return rooms_from_vt(options), unreadable
+
+
+def left_since_setup(options: Mapping[str, Any], confirmed: Collection[str] = ()) -> list[str]:
+    """I14.4: the sections left since the setup that the menu shows and ``confirmed`` does not
+    hold — one an earlier version named otherwise under its name now (I15.4), one it no longer
+    has not at all."""
+    stored = options.get(SETUP_LEFT)
+    named = [str(section) for section in (stored if isinstance(stored, list) else [])]
+    return [
+        section
+        for section in dict.fromkeys(_LEFT_RENAMED.get(name, name) for name in named)
+        if section in SECTIONS and section_shown(options, section) and section not in confirmed
+    ]
+
+
 class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
     """A menu of sections, each returning to it; "Save and finish" saves them together (I7)."""
 
@@ -4784,6 +4983,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         self._at_menu = None
         self._options: dict[str, Any] | None = None
         self._first: dict[str, Any] = {}  # the options as this flow first made them
+        self._opened_with: dict[str, Any] = {}  # the stored options it made them from (I19.7)
         self._alarms_answer: dict[str, Any] | None = None  # awaiting the return's confirmation
         # Blockers the edit would add to control, awaiting confirmation; confirmed: saved anyway.
         self._blocking: list[str] = []
@@ -4801,23 +5001,29 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
     @property
     def options(self) -> dict[str, Any]:  # type: ignore[override]
         if self._options is None:
-            options = copy.deepcopy(dict(self.config_entry.options))
-            # PB-06: a section of another shape (a hand edit, an import) is edited from empty, so
-            # its step and the menu can show; the save first sends the user to that step, with
-            # its reason — nothing of it is dropped unseen.
-            self._unreadable = [
-                key for key in SECTION_CODES if not section_fits(key, options.get(key))
-            ]
-            for key in self._unreadable:
-                options[key] = [] if key == CIRCUITS else {}
-            # I8.7c: the zones are the circuits' — an entry from before is edited so (F4); and
-            # the rooms are VT's (I12.11): no zones' section, the only circuit lists none.
-            if (moved := zones_on_circuits(options)) is not None:
-                options.update(moved)
-            options = rooms_from_vt(options)
+            self._opened_with = copy.deepcopy(dict(self.config_entry.options))
+            options, self._unreadable = options_to_edit(self._opened_with)
             self._options = options
             self._first = copy.deepcopy(options)
         return self._options
+
+    def _changed_meanwhile(self) -> bool:
+        """I19.7: whether the stored options differ from those this window opened with. Its
+        save stores its copy whole, so it would undo what was stored meanwhile — a renamed
+        entity the plugin followed, a repair's answer, the Boiler page's save or another
+        window's. The same options written again, or a change undone, are no change."""
+        _ = self.options  # made at first use, keeping what they were made from
+        return dict(self.config_entry.options) != self._opened_with
+
+    async def _async_stop_changed_meanwhile(self) -> ConfigFlowResult:
+        """I19.7: nothing of this window's copy is saved. Control switched off in it is still
+        switched off — off is never refused nor lost (I11.1, O1); on is not switched: it is
+        judged against the options a save stores, and none is."""
+        if self._wish is not False:
+            self._wish = None
+            return self.async_abort(reason=CHANGED_MEANWHILE)
+        await self._async_apply_wish()  # off: never refused
+        return self.async_abort(reason=CHANGED_MEANWHILE_SWITCHED)
 
     def _next_unreadable(self) -> str | None:
         """The next stored section of another shape not shown yet (PB-06)."""
@@ -4992,6 +5198,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         # A confirmation holds for the save right after it only: any way back to a step asks
         # again at the next save.
         confirmed, self._blocking_confirmed = self._blocking_confirmed, False
+        if self._changed_meanwhile():
+            # I19.7: first, before any check of this window's copy sends the user to a step.
+            return await self._async_stop_changed_meanwhile()
         if (key := self._next_unreadable()) is not None:
             # PB-06: a section stored in another shape is shown once, from empty, with its reason.
             return await self._back_to_problem(SECTION_CODES[key], key)
@@ -5027,8 +5236,12 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             # Open after R6 #3: an edit that would keep control from running is confirmed first.
             self._blocking = blocking
             return await self.async_step_confirm_blocking()
+        switching = self._wish is not None
         if (refused := await self._async_apply_wish()) is not None:
             return refused
+        if self._changed_meanwhile():  # stored while the save waited on control's switch
+            reason = CHANGED_MEANWHILE_SWITCHED if switching else CHANGED_MEANWHILE
+            return self.async_abort(reason=reason)
         entry = self.config_entry
         if entry.state in (ConfigEntryState.SETUP_ERROR, ConfigEntryState.SETUP_RETRY):
             # The failed setup left no update listener to reload it (H9): the new options are
@@ -5041,15 +5254,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         """I14.4: the sections left since the setup, shown and not confirmed in this flow — one
         an earlier version named otherwise under its name now (I15.4), one it no longer has not
         at all."""
-        stored = self.options.get(SETUP_LEFT)
-        named = [str(section) for section in (stored if isinstance(stored, list) else [])]
-        return [
-            section
-            for section in dict.fromkeys(_LEFT_RENAMED.get(name, name) for name in named)
-            if section in SECTIONS
-            and section_shown(self.options, section)
-            and section not in self._confirmed
-        ]
+        return left_since_setup(self.options, self._confirmed)
 
     def _with_left(self) -> dict[str, Any]:
         """The options saved: the sections left since the setup that are still left; a control
@@ -5117,6 +5322,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         await async_import_module(self.hass, f"{__package__}.coordinator")
         from .coordinator import hand_over_wish
 
+        if (unit := self._control_unit()) is not None:
+            await unit.async_set_enabled(False)  # a run became reachable while the import waited
+            return
         hand_over_wish(self.hass, self.config_entry.entry_id, False)
 
     async def async_step_control_blocked(

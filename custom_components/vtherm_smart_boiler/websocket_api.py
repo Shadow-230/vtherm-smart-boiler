@@ -5,7 +5,10 @@ Read-only, for any signed-in user: the installation as the settings describe it,
 points with the settings' own checks, the daily summaries, the monitor's burns — of its last
 analysis, or of a window of the page's own within the history (I18.1) —, the journal and
 the boiler's hot-water charges (I14.20) and the built-in "heat now" (I14.21); with the
-installation, the rooms that cannot call the boiler by themselves (I16.3).
+installation, the rooms that cannot call the boiler by themselves (I16.3); for the VTherm
+Dashboard's Overview, the alarms and warnings active now with the check points beside them
+(``plan-vtherm-dashboard.md``, VD3, ``alarms``); and for its thermostat widget, one of VT's
+thermostats as the plugin sees it (VD5, ``zone``).
 Two writes, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
 level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
@@ -13,7 +16,8 @@ check and the save itself are theirs (I10.4); and a "heat now" run started, its 
 ``core.heat_now``'s (I14.21). Each answers from the running entry; with none
 running, the error ``not_running``. The page computes no law of its own: the curve comes from
 ``core.curve_view``, the checks from ``control_config`` and the settings. The commands are
-registered once per run of Home Assistant — one cannot be taken back.
+registered once per run of Home Assistant — one cannot be taken back. The AI assistants' tools
+(``llm.py``, ``plan-mcp.md``) answer from the same builders.
 """
 
 from __future__ import annotations
@@ -38,7 +42,9 @@ from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFl
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from .binary_sensor import ALARM_LIMIT_UNITS, connection_problems
 from .config_flow import (
+    CHANGED_MEANWHILE,
     PAGE_KEYS,
     PAGE_START,
     PAGE_STEP,
@@ -49,11 +55,16 @@ from .config_flow import (
 )
 from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
 from .control_config import curve_problems, lowest_above_max
+from .coordinator import ZONE_MAX_AGE_S
+from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
+from .core.controller import ControlMode
 from .core.curve import curve_of, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
 from .core.daily import DAY, burn_search, summarize_window
+from .core.demand import zone_wants_heat
+from .core.diagnosis import Diagnosis
 from .core.hot_water import (
     MIN_CHARGES,
     Charge,
@@ -64,18 +75,24 @@ from .core.hot_water import (
     start_difference,
 )
 from .core.installation import DhwType
-from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, entry_to_stored
+from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
 from .core.parameters import ParameterKey
+from .core.signal_check import FAULT_SIGNALS, SignalStatus
 from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
+from .core.why import why_to_stored
+from .core.zones import SelectionStatus
+from .entity import in_system_units
 from .feature_manager import reload_needed
+from .journal import observed
 from .panel import served_version
 from .sensor import burner_metrics
 from .units import system_unit
+from .vtherm_link import ThermostatRole, thermostat_of_entry
 
 if TYPE_CHECKING:
-    from .coordinator import SmartBoilerCoordinator
+    from .coordinator import MonitorData, SmartBoilerCoordinator
 
 NOT_RUNNING = "not_running"
 WEEKS_SHOWN = 12
@@ -101,6 +118,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register the page's commands, once per run of Home Assistant."""
     if hass.data.get(_DATA):
         return
+    from .settings_ws import HANDLERS as SETTINGS_HANDLERS  # it reads the settings' forms
+
     for handler in (
         ws_installation,
         ws_curve,
@@ -111,13 +130,17 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_heat_now,
         ws_heat_now_start,
         ws_curve_save,
+        ws_zone,
+        ws_alarms,
+        *SETTINGS_HANDLERS,  # the settings in the VTherm Dashboard (VD6)
     ):
         async_register_command(hass, handler)
     hass.data[_DATA] = True
 
 
-def _coordinator(hass: HomeAssistant) -> SmartBoilerCoordinator | None:
-    """The running entry's coordinator; there is at most one entry."""
+def running_coordinator(hass: HomeAssistant) -> SmartBoilerCoordinator | None:
+    """The running entry's coordinator; there is at most one entry. The AI assistants' tools
+    answer from it too (``plan-mcp.md``)."""
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
             coordinator: SmartBoilerCoordinator | None = getattr(entry, "runtime_data", None)
@@ -138,16 +161,7 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
     # I12.11: the rooms VT hands over now, on their circuits as the options map them (the page's
     # rooms are I12.12's).
     installation = config.installation.with_rooms(coordinator.link.rooms())
-    registry = er.async_get(hass)
-    prefix = f"{entry.entry_id}_"
-    # The entities this run creates, by domain and unique ID: an earlier version's entry with
-    # the same key in another domain (the Control switch, I11.3) never stands for one.
-    created = coordinator.expected_entities
-    entities = {
-        found.unique_id.removeprefix(prefix): found.entity_id
-        for found in er.async_entries_for_config_entry(registry, entry.entry_id)
-        if found.unique_id.startswith(prefix) and (found.domain, found.unique_id) in created
-    }
+    entities = own_entities(hass, coordinator)
     boiler = installation.boiler
     picked = picked_vt_thresholds(entry.options)
     return {
@@ -202,6 +216,21 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         # I16.3: each room's answer — can it call the boiler by itself — against the thresholds
         # as the plugin read them now, with its wait at full demand; none without control.
         "zones_call": None if picked is None else zones_call_view(coordinator, picked),
+    }
+
+
+def own_entities(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dict[str, str]:
+    """The plugin's own entities this run creates, by key. By domain and unique ID: an earlier
+    version's entry with the same key in another domain (the Control switch, I11.3) never stands
+    for one."""
+    entry = coordinator.config_entry
+    registry = er.async_get(hass)
+    prefix = f"{entry.entry_id}_"
+    created = coordinator.expected_entities
+    return {
+        found.unique_id.removeprefix(prefix): found.entity_id
+        for found in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if found.unique_id.startswith(prefix) and (found.domain, found.unique_id) in created
     }
 
 
@@ -300,7 +329,7 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
 @websocket_command({vol.Required("type"): f"{DOMAIN}/installation"})
 @callback
 def ws_installation(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -324,7 +353,7 @@ def ws_curve(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, A
     """The curve's points for the settings in use, or for draft values given in the message —
     a preview only: nothing is saved. The problems are the settings' own checks, by their
     translation keys; ``invalid_curve`` where the values cannot make a curve at all."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -371,7 +400,7 @@ def ws_days(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
     degree-day as ``core.weekly`` reckons it, each with its band from the signature's scatter,
     and the energy signature as ``core.signature``
     fits it through the heating threshold in use (I10.7), both over every day kept."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -480,7 +509,7 @@ async def ws_burns(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     heating burns counted as a day's summary counts them and the Burner tab's tiles for it,
     each as its sensor computes it for the last 24 h (``sensor.burner_metrics``). A window the
     history cannot hold is refused with its own code (``history_window``)."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -591,7 +620,7 @@ def hot_water_view(
 def ws_hot_water(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """I14.20: the boiler's hot-water charges (``hot_water_view``); ``since``: the start of the
     page's today, a Unix time."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -605,7 +634,7 @@ def ws_hot_water(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
 def ws_heat_now(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """I14.21: the built-in "heat now" as the tile shows it — whether a run may start and why
     not, the raise it would make, the run under way, the last one's end and the runs left."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     runner = None if coordinator is None else coordinator.heat_now
     if runner is None:
         _not_running(connection, msg)
@@ -621,7 +650,7 @@ async def ws_heat_now_start(
 ) -> None:
     """I14.21: start a "heat now" run — an administrator only. ``refused``: why it did not
     start, ``None`` once it has; with the tile's view after it."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     runner = None if coordinator is None else coordinator.heat_now
     if runner is None:
         _not_running(connection, msg)
@@ -643,22 +672,132 @@ async def ws_heat_now_start(
 def ws_journal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """The journal, oldest first — from ``since`` on where it is given — with how long and how
     many entries it keeps (I10.6)."""
-    coordinator = _coordinator(hass)
-    if coordinator is None or coordinator.journal is None:
+    coordinator = running_coordinator(hass)
+    found = None if coordinator is None else journal_view(coordinator, msg.get("since"))
+    if found is None:
         _not_running(connection, msg)
         return
-    since = msg.get("since")
-    entries = coordinator.journal.entries
-    connection.send_result(
-        msg["id"],
-        {
-            "entries": [
-                entry_to_stored(entry) for entry in entries if since is None or entry.at >= since
-            ],
-            "days": JOURNAL_DAYS,
-            "max": JOURNAL_MAX,
-        },
-    )
+    connection.send_result(msg["id"], found)
+
+
+def journal_view(coordinator: SmartBoilerCoordinator, since: float | None) -> dict[str, Any] | None:
+    """The journal's entries in their stored form, oldest first — from ``since`` on where it is
+    given —, with how long and how many entries it keeps; ``None`` before the journal is set
+    up. The page's command and the AI assistants' journal tool read it (``plan-mcp.md``)."""
+    journal = coordinator.journal
+    if journal is None:
+        return None
+    return {
+        "entries": [
+            entry_to_stored(entry)
+            for entry in journal.entries
+            if since is None or entry.at >= since
+        ],
+        "days": JOURNAL_DAYS,
+        "max": JOURNAL_MAX,
+    }
+
+
+# VD5: a room's window as the thermostat widget tells it.
+WINDOW_OPEN = "open"
+WINDOW_WARMING_BACK = "warming_back"  # closed, the room still warming back (I12.10)
+WINDOW_CLOSED = "closed"
+WINDOW_STATES = (WINDOW_OPEN, WINDOW_WARMING_BACK, WINDOW_CLOSED)
+
+
+def zone_view(
+    hass: HomeAssistant, coordinator: SmartBoilerCoordinator, vt_entry_id: str
+) -> dict[str, Any]:
+    """VD5 (``plan-vtherm-dashboard.md``): one of VT's thermostats by its config entry, as the
+    VTherm Dashboard names it, from what the plugin knows — its last look for a room's values.
+    ``role``: what it is to the plugin (``vtherm_link.ThermostatRole``). For a room: whether it
+    calls for heat (``core.demand``), its circuits, each with how its water is made
+    (``CircuitControl``) and whether the room lacks most there
+    (the critical zone, ``core.critical_zone``), ``critical`` for any of them, its shortfall in
+    kelvin — its setpoint minus its temperature, below 0 above it; none while its temperature is
+    not trusted — and its window (``WINDOW_STATES``). ``on_purpose``: one VT's central boiler does
+    not count that the user left outside the boiler in the plugin's settings (I14.8); ``children``:
+    a parent's thermostats, by name. ``None`` where not known; read only."""
+    return thermostat_view(coordinator, thermostat_of_entry(hass, vt_entry_id))
+
+
+def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) -> dict[str, Any]:
+    """One of VT's thermostats by its climate entity, as ``zone_view`` tells it — the AI
+    assistants' rooms tool tells each this way (``plan-mcp.md``)."""
+    link = coordinator.link
+    role = ThermostatRole.UNKNOWN if entity_id is None else link.role(entity_id)
+    view: dict[str, Any] = {
+        "role": role.value,
+        "entity_id": entity_id,
+        "calling": None,
+        "circuits": [],
+        "critical": None,
+        "deficit": None,
+        "window": None,
+        "on_purpose": False,
+        "children": [],
+    }
+    if entity_id is None or role is ThermostatRole.UNKNOWN:
+        return view
+    config = coordinator.config
+    if role is ThermostatRole.OUTSIDE:
+        view["on_purpose"] = entity_id in config.installation.outside_zones
+        return view
+    if role is ThermostatRole.PARENT:
+        view["children"] = [link.thermostat_name(child) for child in link.children(entity_id)]
+        return view
+    data = coordinator.data
+    installation = config.installation.with_rooms(link.rooms())
+    controls = {c.circuit_id: c.control.value for c in installation.circuits}
+    circuits = []
+    for circuit_id in dict.fromkeys(
+        z.circuit_id for z in installation.zones if z.zone_id == entity_id
+    ):
+        critical = None if data is None else data.critical.get(circuit_id)
+        circuits.append(
+            {
+                "id": circuit_id,
+                "name": config.circuit_names.get(circuit_id, circuit_id),
+                # How its water is made: a circuit without a name is told by what it is (U2).
+                "control": controls.get(circuit_id),
+                "critical": None
+                if critical is None or critical.status is not SelectionStatus.OK
+                else critical.zone_id == entity_id,
+            }
+        )
+    view["circuits"] = circuits
+    lacks = [circuit["critical"] for circuit in circuits]
+    view["critical"] = True if True in lacks else (False if lacks and None not in lacks else None)
+    seen = None if data is None else data.zones.get(entity_id)
+    if seen is None:
+        return view
+    state = seen.state
+    if state.is_known(data.now, ZONE_MAX_AGE_S):
+        view["calling"] = zone_wants_heat(state)
+    if not state.room_sensor_lost and state.deficit is not None:
+        view["deficit"] = round(state.deficit, 2)
+    if state.reported_at is not None:
+        hold = coordinator.window_hold(entity_id)
+        view["window"] = (
+            WINDOW_OPEN
+            if state.window_open
+            else WINDOW_WARMING_BACK
+            if hold.closed_at is not None
+            else WINDOW_CLOSED
+        )
+    return view
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/zone", vol.Required("vt_entry_id"): str})
+@callback
+def ws_zone(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """VD5: the thermostat widget's room — one of VT's thermostats by its config entry, the
+    ``thermostatId`` the VTherm Dashboard gives (``zone_view``)."""
+    coordinator = running_coordinator(hass)
+    if coordinator is None:
+        _not_running(connection, msg)
+        return
+    connection.send_result(msg["id"], zone_view(hass, coordinator, msg["vt_entry_id"]))
 
 
 # What the page may change (I14.12): the curve's slope and shift, the ramp and the decision
@@ -701,9 +840,9 @@ async def ws_curve_save(
     reload. A value the form does not take now — the ramp at the simple level, say — cannot be
     changed; a form that refuses answers its errors by their translation keys; a save the
     settings would take the user through first (a confirmation, another section) is not made —
-    the answer names the step, for the user to finish in the settings. Nothing is changed
-    then."""
-    coordinator = _coordinator(hass)
+    the answer names the step, for the user to finish in the settings; one stored while it ran
+    is not saved over (I19.7). Nothing is changed then."""
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -716,6 +855,12 @@ async def ws_curve_save(
         offered = set() if schema is None else {str(marker) for marker in schema.schema}
         if form.get("step_id") != PAGE_STEP or schema is None or not set(changes) <= offered:
             connection.send_error(msg["id"], NOT_AVAILABLE, "this cannot be changed now")
+            return
+        # I19.10: "nan" passes a number box's bounds, and only the save's last check would stop
+        # it, as "finish in the settings" with nothing there to finish: refused by its field, as
+        # an infinite value is by the box.
+        if bad := next((key for key, value in changes.items() if not math.isfinite(value)), None):
+            connection.send_result(msg["id"], {"saved": False, "errors": {bad: "out_of_range"}})
             return
         try:
             answer = await options.async_configure(flow_id, {**_form_values(schema), **changes})
@@ -737,6 +882,12 @@ async def ws_curve_save(
             return
         if journal is not None:
             journal.forget_page_save()
+        if saved.get("reason") == CHANGED_MEANWHILE:
+            # I19.7: stored while this save ran — a rename the plugin followed, say: not saved
+            # over; saved again, the page's flow starts from it.
+            refused = {"saved": False, "errors": {"base": CHANGED_MEANWHILE}}
+            connection.send_result(msg["id"], refused)
+            return
         connection.send_result(
             msg["id"],
             {"saved": False, "errors": {"base": "needs_settings"}, "step": saved.get("step_id")},
@@ -753,3 +904,157 @@ def _saved_sections(changes: dict[str, Any]) -> list[str]:
     if {"ramp_k_per_min", "decision_interval_min"} & set(changes):
         sections.append("control")
     return sections or ["curve"]
+
+
+# --- VD3: the alarms and warnings for the VTherm Dashboard's Overview ----------------------------
+
+# The levels as the Overview orders them: alarms above warnings.
+LEVELS = ("alarm", "warning")
+# The alarms that judge the water pressure: the pressure's check point names them while active.
+PRESSURE_ALARMS = tuple(
+    f"alarm_{kind.value}"
+    for kind in (AlarmKind.PRESSURE_LOW, AlarmKind.PRESSURE_HIGH, AlarmKind.PRESSURE_FALLING)
+)
+# A check point: fine, a problem, not known, switched off, or nothing to check with.
+OK, PROBLEM, UNKNOWN, OFF, NOT_SET_UP = "ok", "problem", "unknown", "off", "not_set_up"
+_VERDICT_STATES = {
+    Diagnosis.FINE: OK,
+    Diagnosis.WORTH_A_LOOK: PROBLEM,
+    Diagnosis.NOT_ENOUGH_DATA: UNKNOWN,
+}
+
+
+def _check(
+    key: str, state: str, codes: Iterable[str] = (), value: float | None = None
+) -> dict[str, Any]:
+    return {"key": key, "state": state, "codes": list(codes), "value": value}
+
+
+def alarms_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
+    """The alarms on now as the journal sees them (``journal.observed``: the plugin's own levels
+    — a monitor alarm by its level, the long burn, "rooms keep calling" and the outdoor sensor
+    warnings, control's alarms alarms), alarms above warnings and by key within each; each with
+    its entity, why it is held or what it found, its limit in Home Assistant's unit as its entity
+    shows it, when it came on and its evidence, where known. Then the alarms that cannot be
+    judged now — each with an entity this run creates —, and the check points. Nothing is judged
+    here that the plugin does not judge already."""
+    seen = observed(coordinator)
+    entities = own_entities(hass, coordinator)
+    data: MonitorData | None = coordinator.data  # none before the first look at the boiler
+    monitor = {} if data is None else {f"alarm_{k.value}": a for k, a in data.alarms.items()}
+    system = system_unit(hass.config.units.temperature_unit)
+    journal = coordinator.journal
+    active = []
+    for key, level in seen.alarms.items():
+        if level is None:
+            continue
+        alarm = monitor.get(key)
+        limit = None if alarm is None else alarm.limit
+        unit = None if alarm is None else ALARM_LIMIT_UNITS.get(alarm.kind)
+        if limit is not None and unit is not None:
+            limit = in_system_units({"limit": limit}, {"limit": unit}, system)["limit"]
+        why = seen.whys.get(key)
+        active.append(
+            {
+                "key": key,
+                "level": level,
+                "entity_id": entities.get(key),
+                "reason": None if alarm is None else alarm.reason,
+                "finding": seen.findings.get(key),
+                "limit": limit,
+                "since": None if journal is None else journal.came_on(key),
+                "why": None if why is None else why_to_stored(why),
+            }
+        )
+    order = {level: index for index, level in enumerate(LEVELS)}
+    active.sort(key=lambda found: (order.get(str(found["level"]), len(LEVELS)), str(found["key"])))
+    return {
+        "alarms": active,
+        # Those this run has an entity for: an alarm whose feature is inactive is not one.
+        "unknown": sorted(
+            key for key, level in seen.alarms.items() if level is None and key in entities
+        ),
+        "checks": _checks(coordinator, seen),
+    }
+
+
+def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[str, Any]]:
+    """The check points, in the Overview's order, from what the plugin's entities show: the
+    boiler link ("Signals"), the signals' health ("Signal problems"), the boiler's own fault as
+    boiler protection counts it, the water pressure with its alarms, control's state with its
+    alarms, and the boiler diagnosis. Unknown — never "OK" — before the first look at the
+    boiler, and wherever an input is not known."""
+    data: MonitorData | None = coordinator.data  # none before the first look at the boiler
+    config = coordinator.config
+    checks: list[dict[str, Any]] = []
+    # The boiler link: on while every mapped link signal is fresh (X8).
+    if data is None:
+        checks.append(_check("link", UNKNOWN))
+    elif data.connected is None:
+        checks.append(_check("link", NOT_SET_UP))
+    else:
+        problems = [] if data.connected else connection_problems(coordinator)
+        checks.append(_check("link", OK if data.connected else PROBLEM, problems))
+    # The signals: each mapped one known and fresh.
+    if data is None:
+        checks.append(_check("signals", UNKNOWN))
+    else:
+        mapped = {s: h for s, h in data.health.items() if h.status is not SignalStatus.NOT_MAPPED}
+        bad = [s.value for s, h in mapped.items() if h.status is not SignalStatus.OK]
+        state = NOT_SET_UP if not mapped else PROBLEM if bad else OK
+        checks.append(_check("signals", state, bad))
+    # The boiler's own fault: a mapped fault that counts now (unknown counts as none for
+    # control; here it is unknown).
+    faults = [signal for signal in FAULT_SIGNALS if signal in config.signals]
+    if not faults:
+        checks.append(_check("boiler_fault", NOT_SET_UP))
+    elif data is None:
+        checks.append(_check("boiler_fault", UNKNOWN))
+    else:
+        flags = coordinator.fault_flags(data.snapshot)
+        counting = [signal.value for signal, on in flags.items() if on]
+        known = all(
+            data.health.get(s) is not None and data.health[s].status is SignalStatus.OK
+            for s in faults
+        )
+        state = PROBLEM if counting else OK if known else UNKNOWN
+        checks.append(_check("boiler_fault", state, counting))
+    # The water pressure, in bar as the plugin reads it, with its alarms on now.
+    if Signal.PRESSURE not in config.signals:
+        checks.append(_check("pressure", NOT_SET_UP))
+    elif data is None:
+        checks.append(_check("pressure", UNKNOWN))
+    else:
+        bar = data.snapshot.number(Signal.PRESSURE, coordinator.max_age(Signal.PRESSURE))
+        raised = [key for key in PRESSURE_ALARMS if seen.alarms.get(key)]
+        state = PROBLEM if raised else UNKNOWN if bar is None else OK
+        checks.append(_check("pressure", state, raised, None if bar is None else round(bar, 2)))
+    # Control's state: its mode; a problem while it raises an alarm of its own.
+    control = coordinator.control
+    if control is None:
+        checks.append(_check("control", NOT_SET_UP))
+    else:
+        status = control.status
+        mode = status.mode
+        state = PROBLEM if status.alarms else OFF if mode is ControlMode.DISABLED else OK
+        checks.append(_check("control", state, [mode.value]))
+    # The boiler diagnosis: fine, worth a look, or not enough data yet.
+    analysis = None if data is None else data.analysis
+    if analysis is None:
+        checks.append(_check("verdict", UNKNOWN))
+    else:
+        verdict = analysis.diagnosis.diagnosis
+        checks.append(_check("verdict", _VERDICT_STATES[verdict], [verdict.value]))
+    return checks
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/alarms"})
+@callback
+def ws_alarms(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """VD3: the alarms and warnings active now and the check points, for the VTherm Dashboard's
+    Overview — read only, for any signed-in user, as the plugin's entities are."""
+    coordinator = running_coordinator(hass)
+    if coordinator is None:
+        _not_running(connection, msg)
+        return
+    connection.send_result(msg["id"], alarms_view(hass, coordinator))

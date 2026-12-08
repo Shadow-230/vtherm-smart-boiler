@@ -131,15 +131,21 @@ def test_every_form_field_and_select_option_is_translated() -> None:
 def test_every_config_error_code_can_be_shown() -> None:
     from custom_components.vtherm_smart_boiler.core.installation import IssueCode
 
+    # The warnings are repair issues. Two errors never reach a form, so no step and no text are
+    # kept for them: ``unknown_circuit`` — a zone is read only from the circuit that lists it
+    # (``config._zones``), so no stored shape names a circuit that is not there; ``no_circuit``
+    # — with none stored, the options imply one (``config._circuits``), so none gives zero.
+    never_shown = ("unknown_circuit", "no_circuit")
+    unshown = (
+        "empty_circuit",
+        "underfloor_without_max_flow",
+        "underfloor_not_answered",
+        *never_shown,
+    )
     codes = {
         "missing_signal",
         "implausible_parameter",
-    } | {
-        code.value
-        for code in IssueCode
-        if code.value
-        not in ("empty_circuit", "underfloor_without_max_flow", "underfloor_not_answered")
-    }
+    } | {code.value for code in IssueCode if code.value not in unshown}
     codes |= {"invalid_control", "alarm_limits_out_of_order"}
     # X5: a stored value this version does not know, shown on its section's step (P-70); what
     # every form checks on submit (P-79, P-16, X5.19, P-64).
@@ -158,9 +164,11 @@ def test_every_config_error_code_can_be_shown() -> None:
     for section in ("config", "options"):
         errors = set(SOURCE[section]["error"])  # shown on the step that can fix them
         assert codes <= errors, sorted(codes - errors)
+        assert not errors & set(never_shown), section
     from custom_components.vtherm_smart_boiler.config_flow import _PROBLEM_STEPS
 
     assert set(_PROBLEM_STEPS) <= set(SOURCE["options"]["error"])
+    assert not set(_PROBLEM_STEPS) & set(never_shown)
     options_only = {
         "hand_back_switch_is_heating_switch",
         "gateway_not_set_up",
@@ -173,6 +181,24 @@ def test_every_config_error_code_can_be_shown() -> None:
     assert set(PLACEHOLDER.findall(zone)) == {"zone"}  # the zones step names the zone
     for key in ("vt_helper_not_input_boolean", "vt_helper_missing"):  # I12: the helper's field
         assert SOURCE["options"]["error"][key], key
+
+
+def test_two_circuits_of_one_id_are_told_by_the_identifier() -> None:
+    """The owner's decision of 2026-12-07: ``duplicate_circuit`` compares the circuits' internal
+    IDs (``core.installation``), never their names, and only a hand edit of the stored settings
+    makes two share one — the forms give a new circuit a free ID. Its text says so, in both
+    flows and every language; a language without its own text has the English one."""
+    words = {
+        "en.json": ("internal identifier", "edited by hand", "name"),
+        "pl.json": ("wewnętrzny identyfikator", "ręcznej zmianie", "nazw"),
+    }
+    for language in ALL_LANGUAGES:
+        identifier, by_hand, name = words.get(language, words["en.json"])
+        for flow in ("config", "options"):
+            text = _texts(language)[flow]["error"]["duplicate_circuit"]
+            assert identifier in text, (language, flow)
+            assert by_hand in text, (language, flow)
+            assert name not in text.lower(), (language, flow)
 
 
 def test_every_control_entity_blocker_and_issue_is_translated() -> None:
@@ -361,7 +387,13 @@ def test_x6_texts_are_translated() -> None:
     unknown = SOURCE["issues"]["wall_thermostat_fallback_unknown"]
     assert not PLACEHOLDER.findall(unknown["description"])
     sensor = SOURCE["entity"]["sensor"]["lowest_water_suggestion"]
-    assert sensor["name"]
+    # I20.6: named in the makers' term (Vaillant's "minimum flow temperature"); its key and
+    # entity ID stay.
+    assert sensor["name"] == "Minimum flow temperature for mild weather"
+    polish = _texts("pl.json")["entity"]["sensor"]["lowest_water_suggestion"]["name"]
+    assert polish == "Minimalna temperatura zasilania na łagodne dni"
+    feature = SOURCE["entity"]["sensor"]["features"]["state_attributes"]
+    assert feature["lowest_water_suggestion"]["name"] == sensor["name"]
     assert _values(sensor, "state") == {s.value for s in SuggestionState}
     assert _values(sensor, "source") == {s.value for s in SetpointSource}
     assert _values(sensor, "estimate_gap") == {g.value for g in EstimateGap}
@@ -861,6 +893,8 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     selectors.setdefault(flow.MENU_STATE, set()).update(
         ("left", "fix", "ready", "ready_later", "changed", "unchanged", "left_since_setup")
     )
+    # T4: "Control mode"'s note where the stored mode waits for the connection's device file.
+    selectors.setdefault(flow.MODE_NOTE, set()).add(flow.WAITS_FOR_DEVICE_FILE)
     return fields, selectors
 
 
@@ -1455,6 +1489,20 @@ def test_joined_list_texts_have_no_comma(language: str) -> None:
         if "," in text
     ]
     assert found == [], language
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_every_signal_has_its_label_among_the_signals_problems(language: str) -> None:
+    """The Boiler page's Signals card names each signal by the "Signals" sensor's problem labels:
+    every signal the plugin can map has one there, and the relay — no raw key such as
+    ``failed_ignitions`` can show (the owner's report of 2026-12-06)."""
+    from custom_components.vtherm_smart_boiler.core.signals import SIGNAL_PRECEDENCE, Signal
+
+    connection = _texts(language)["entity"]["binary_sensor"]["connection"]
+    labels = connection["state_attributes"]["problems"]["state"]
+    assert set(SIGNAL_PRECEDENCE) == set(Signal)
+    assert set(labels) == {signal.value for signal in Signal} | {"relay"}, language
+    assert all(text.strip() for text in labels.values()), language
 
 
 def test_i14_21_heat_now_texts_are_translated() -> None:

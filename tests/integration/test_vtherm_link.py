@@ -407,6 +407,34 @@ async def test_a_room_counts_only_once_vt_measured_it_after_the_plugins_start(
     stop()
 
 
+async def test_a_rooms_safety_delay_comes_from_vt_and_its_age_never_leaves_it_out(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """I19.5: each room carries its thermostat's safety delay in VT (``safety_delay_min`` in its
+    ``entry_infos``, in minutes: its own setting over the central entry's), for the quiet
+    thermometer's warning; without one VT's default of 60 minutes stands, and so for a delay of
+    another type, negative or not a number. However old VT's last measurement, the room stays
+    trusted (the owner's choice of 2026-12-06); a thermostat VT has not handed over has none."""
+    living = zones.add("living", hvac_action="idle")
+    away = zones.add("bedroom", handed_over=False, hvac_action="idle")
+    link = VThermLink(hass)
+    stop = link.start((dt_util.utcnow() - timedelta(days=2)).timestamp())
+    thermostat = zones.thermostats["living"]
+    assert "safety_delay_min" not in thermostat.entry_infos
+    assert link.zone(living).safety_delay_s == 3600.0  # VT's default
+    zones.stand_in.entry_infos["safety_delay_min"] = 20  # VT's central entry's
+    assert link.zone(living).safety_delay_s == 1200.0
+    zones.configure("living", safety_delay_min=30)  # the thermostat's own, over the central one
+    assert link.zone(living).safety_delay_s == 1800.0
+    for wrong in ("30", True, -1, float("nan"), [30]):
+        zones.configure("living", safety_delay_min=wrong)
+        assert link.zone(living).safety_delay_s == 3600.0, wrong
+    thermostat.measured = dt_util.utcnow() - timedelta(days=1)  # quiet for a day
+    assert link.zone(living).room_sensor_lost is False
+    assert link.zone(away).safety_delay_s is None
+    stop()
+
+
 @pytest.mark.parametrize("source", ["sensor", "vt_event", "vt_off_reason", "none"])
 async def test_a_rooms_window_is_open_by_vt_or_by_its_sensor(
     hass: HomeAssistant, zones: FakeZones, source: str
@@ -439,6 +467,55 @@ async def test_a_rooms_window_is_open_by_vt_or_by_its_sensor(
         zones.vt_event("living", "window_auto", start=False)
         await hass.async_block_till_done()
         assert link.zone(living).window_open is False
+    stop()
+
+
+@pytest.mark.parametrize(
+    ("reason", "central_off"),
+    [
+        ("hvac_off_central_mode", True),
+        ("hvac_off_manual", False),
+        ("hvac_off_window_detection", False),
+        (None, False),
+        (7, False),  # wrong type
+    ],
+)
+async def test_a_room_off_by_vts_central_mode(
+    hass: HomeAssistant, zones: FakeZones, reason: object, central_off: bool
+) -> None:
+    """The owner's decision of 2026-12-07: a room VT holds off by its central mode ("Stopped";
+    ``hvac_off_reason`` ``hvac_off_central_mode``, VT 10.4.0 to 10.6.5) is told apart from one off
+    for another reason, or for none, so VT's "off" is then followed at once."""
+    living = zones.add("living", hvac_action="idle")
+    link = VThermLink(hass)
+    stop = link.start(dt_util.utcnow().timestamp() - 60.0)
+    assert link.zone(living).central_off is False
+    zones.set("living", "off", hvac_action="off", specific_states={"hvac_off_reason": reason})
+    assert link.zone(living).central_off is central_off
+    stop()
+
+
+async def test_a_rooms_humidity_from_the_sensor_vt_names(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """I20.4: a room's relative humidity is the humidity sensor the thermostat's
+    ``entry_infos`` names (``humidity_sensor_entity_id``) — the user's device; ``vtherm_api``
+    declares no humidity. None where VT names none, its humidity feature is off there, or the
+    sensor reads no number."""
+    living = zones.add("living", hvac_action="idle")
+    link = VThermLink(hass)
+    stop = link.start(dt_util.utcnow().timestamp() - 60.0)
+    assert link.zone(living).humidity is None  # VT names none
+    zones.configure("living", humidity_sensor_entity_id="sensor.living_humidity")
+    assert link.zone(living).humidity is None  # no state yet
+    hass.states.async_set("sensor.living_humidity", "57.5")
+    assert link.zone(living).humidity == 57.5
+    for unreadable in ("unavailable", "unknown", "nan", "inf", "wet", "-5", "100.5", "150"):
+        hass.states.async_set("sensor.living_humidity", unreadable)
+        assert link.zone(living).humidity is None, unreadable
+    hass.states.async_set("sensor.living_humidity", "57.5")
+    zones.configure("living", use_humidity_feature=False)  # VT reads none there
+    assert link.zone(living).humidity is None
     stop()
 
 
@@ -1017,6 +1094,35 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_not_listed_as_uncounted(
     assert not_counted(hass, outside=[stairs]) == sorted([garage, zones.stand_in.entity_id])
     assert VThermLink(hass).not_counted([stairs]) == not_counted(hass, outside=[stairs])
     assert stairs not in rooms(hass)
+
+
+async def test_every_thermostat_vt_holds_is_listed_with_the_rooms(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """``plan-mcp.md``, M2: the AI assistants' rooms tool lists each of VT's thermostats as the
+    boiler sees it — the rooms (one the link knew while VT reloads it too), a parent over other
+    thermostats and one VT's central boiler does not count —, each once, sorted."""
+    living = zones.add("living")
+    floor = zones.add("floor")
+    parent = zones.add("parent")
+    zones.configure(
+        "parent",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[floor],
+    )
+    garage = zones.add("garage")
+    zones.configure("garage", used_by_controls_central_boiler=False)
+    link = VThermLink(hass)
+    er.async_get(hass).async_get_or_create(
+        "climate", VT_PLATFORM, "reloading", suggested_object_id="reloading"
+    )
+    link.expect(["climate.reloading"])  # VT reloads it: not handed over, known
+    expected = sorted(
+        {living, floor, parent, garage, zones.stand_in.entity_id, "climate.reloading"}
+    )
+    assert link.thermostats() == expected
+    assert set(link.rooms()) <= set(expected)
 
 
 async def test_what_vts_central_boiler_counts_of_each_zone(

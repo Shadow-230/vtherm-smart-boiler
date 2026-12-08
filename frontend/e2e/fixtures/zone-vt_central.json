@@ -1,0 +1,18 @@
+{
+  "command": {
+    "type": "vtherm_smart_boiler/zone",
+    "vt_entry_id": "vt_central"
+  },
+  "asked_at": 1768205200.0,
+  "answer": {
+    "role": "unknown",
+    "entity_id": null,
+    "calling": null,
+    "circuits": [],
+    "critical": null,
+    "deficit": null,
+    "window": null,
+    "on_purpose": false,
+    "children": []
+  }
+}

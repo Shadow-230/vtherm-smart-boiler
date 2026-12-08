@@ -1114,6 +1114,19 @@ async def _ch_written(r: Run, since: float, on: bool) -> bool:
     return ("ch", on) in entity_cmds(r, since)
 
 
+# L41 (J4 on qas 69ece67): where a hand-back stands once it no longer waits — confirmed by a
+# separate read-back, or unverified where the written entity is its own read-back, as on the
+# simulator's entity path (``core/hand_back.py``, ``CheckSource.SELF``): N10 never asks that it
+# is confirmed.
+HAND_BACK_SETTLED = frozenset({"confirmed", "unverified"})
+
+
+def hand_back_settled(confirmation: object) -> bool:
+    """Whether the control state's ``hand_back_confirmation`` shows the hand-back made and no
+    longer waiting on the entity path — not waiting, not failing, not taken by another."""
+    return confirmation in HAND_BACK_SETTLED
+
+
 async def _back(r: Run, entity_id: str) -> bool:
     return await r.s(entity_id) not in (None, "unavailable")
 
@@ -1123,8 +1136,9 @@ async def N10(r: Run):
     and the heating switch held until the device restarts, then back at its initial value — and
     the entry is set up as ESPHome through the forms, its safe start ticked, the hand-back by
     value. After the device's restart control writes its setpoint again — no alarm —, "off" goes
-    by the heating switch and never as 0 while control holds the boiler, and the hand-back by
-    value is confirmed"""
+    by the heating switch and never as 0 while control holds the boiler, and it is handed back
+    by value with no alarm — shown unverified, as one entity, written and read back, cannot
+    confirm it (L41)"""
     try:
         await _device_file(r, ESPHOME_FILE, initial_setpoint=ESPHOME_INITIAL)
         await _connected_as(r, "esphome", {"esphome_safe_start": True})
@@ -1177,9 +1191,11 @@ async def N10(r: Run):
             handed is not None and not await r.override(),
             f"handed back by value: {entity_cmds(r, t)}, the override {'in force' if await r.override() else 'released'}",
         )
+        shown = await r.attr("control_state", "hand_back_confirmation")
         r.check(
-            await r.s("alarm_hand_back_failed") == "off",
-            f"the hand-back confirmed: {await r.attr('control_state', 'hand_back_confirmation')}",
+            await r.s("alarm_hand_back_failed") == "off" and hand_back_settled(shown),
+            f"no hand-back alarm, the hand-back no longer waiting: {shown} (on one entity "
+            "unverified, by design: L41)",
         )
     finally:
         await _back_to_base(r)

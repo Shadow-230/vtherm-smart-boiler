@@ -9,15 +9,21 @@
     "node": ">=24.22.3"
   },
   "scripts": {
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && node scripts/build.mjs",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "e2e": "node e2e/run.mjs",
+    "e2e:dashboard": "node e2e/run.mjs dashboard",
+    "e2e:page": "node e2e/run.mjs page",
+    "e2e:hours": "node e2e/hours.mjs"
   },
   "dependencies": {
+    "@vtherm/dashboard-sdk": "0.3.1",
     "lit": "3.3.3"
   },
   "devDependencies": {
+    "happy-dom": "21.0.4",
     "playwright": "1.64.1",
     "typescript": "7.0.2",
     "vite": "8.3.7",

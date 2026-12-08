@@ -53,6 +53,7 @@ import { DOMAIN } from "./status";
 import { parseHistory, type RecordedState } from "./timeline";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
 import { temperatureUnit } from "./units";
+import { userLocale } from "./time";
 
 export const CURVE_TAG = "vtherm-smart-boiler-curve";
 
@@ -125,7 +126,7 @@ export class SmartBoilerCurve extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private get settings(): CurveSettings | null {
@@ -445,7 +446,7 @@ export class SmartBoilerCurve extends LitElement {
     const parameters = pageParameters(settings);
     const pace = parameters.filter((key) => !CURVE_PARAMETERS.includes(key));
     const changes = draft ? draftChanges(settings, draft) : {};
-    return this.frame(html`
+    return this.frame(html`<div class="cols"><div class="col">
       <div class="where">
         <div class="muted small">${this.t("curve.where")}</div>
         ${shown ? html`<div class="big">${t(shown.outdoor)} → ${t(shown.water)}</div>` : nothing}
@@ -524,6 +525,7 @@ export class SmartBoilerCurve extends LitElement {
               <span><i class="solid"></i>${this.t("curve.legend_draft")}</span>`
           : nothing}
       </div>
+      </div><div class="col">
       ${draft
         ? html`<div class="preview">
             <p class="muted small">${this.t("curve.preview_hint")}</p>
@@ -608,7 +610,7 @@ export class SmartBoilerCurve extends LitElement {
       ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
       ${this.error ? html`<p class="problem" role="alert">${this.error}</p>` : nothing}
       <a class="settings" href="/config/integrations/integration/vtherm_smart_boiler">${this.t("curve.open_settings")}</a>
-    `);
+    </div></div>`);
   }
 
   private frame(body: unknown) {
@@ -632,6 +634,9 @@ export class SmartBoilerCurve extends LitElement {
   static styles = css`
     :host {
       display: block;
+      /* A row of its own on the Overview (the owner, 2026-12-06): wide, the chart and its
+         figures side by side; narrow — a phone, a dashboard column — one under the other. */
+      container-type: inline-size;
       --sb-curve: #2a78d6;
       --sb-now: #eb6834;
       --sb-past: #9c9a93;
@@ -686,6 +691,18 @@ export class SmartBoilerCurve extends LitElement {
     .chart {
       display: flex;
       gap: 6px;
+    }
+    @container (min-width: 820px) {
+      .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+        gap: 24px;
+        align-items: start;
+      }
+      .yaxis,
+      .plot {
+        height: 340px;
+      }
     }
     .yaxis {
       position: relative;

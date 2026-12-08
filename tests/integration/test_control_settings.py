@@ -10,7 +10,9 @@ remains, on saved with other changes taken by the reload's run."""
 from __future__ import annotations
 
 import asyncio
+import shutil
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,12 +25,16 @@ from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .harness import FakeBoiler
 from .test_control import (  # the rig fixture comes with them
+    DEVICE_FILE_NOT_CHECKED,
     EXPECTED,
     HAND_BACK,
     FakeNumber,
     FakeSwitch,
     Rig,
     add_current_entry,
+    add_entry,
+    blockers,
+    gateway_entry_options,
     held_entity,
     options,
     ran_before,
@@ -39,6 +45,10 @@ from .test_control import (  # the rig fixture comes with them
 from .test_setup import entry_for, setup
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+# I19.7: a window's save after the options were saved elsewhere stores nothing of its copy; the
+# control switch it applied all the same is told.
+SWITCHED = "changed_meanwhile_switched"
 
 
 def shown(form: dict[str, Any]) -> dict[str, Any]:
@@ -464,9 +474,12 @@ def store_wish(rig: Rig) -> object:
     return rig.storage[f"vtherm_smart_boiler.{rig.entry.entry_id}.control"]["data"]["enabled"]
 
 
-async def switch_off_by(rig: Rig, by: str, form: dict[str, Any] | None = None) -> None:
+async def switch_off_by(
+    rig: Rig, by: str, form: dict[str, Any] | None = None, *, saved_since: bool = False
+) -> None:
     """Control switched off in the settings — through ``form``, the control mode's form shown
-    earlier — or by an automation."""
+    earlier — or by an automation. ``saved_since``: the options were saved since ``form``'s
+    window opened, so its save stores nothing of its copy (I19.7); off is still applied."""
     if by == "action":
         await set_control(rig, False)
         return
@@ -474,7 +487,10 @@ async def switch_off_by(rig: Rig, by: str, form: dict[str, Any] | None = None) -
     options = rig.hass.config_entries.options
     menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
     done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
-    assert done["type"] is FlowResultType.CREATE_ENTRY
+    if saved_since:
+        assert (done["type"], done["reason"]) == (FlowResultType.ABORT, SWITCHED)
+    else:
+        assert done["type"] is FlowResultType.CREATE_ENTRY
 
 
 @pytest.mark.parametrize("by", ["settings", "action"])
@@ -483,7 +499,8 @@ async def test_off_while_the_run_stops_is_kept_for_the_next_run(
 ) -> None:
     """Control holds the boiler; a save reloads the entry and the run's stop is handing back —
     the gateway slow — when control is switched off. Never refused, never lost: the stop hands
-    back, and the next run starts off and takes nothing."""
+    back, and the next run starts off and takes nothing. I19.7: in the settings, off is given in
+    a window opened before that save, which stores nothing of its copy — off still applies."""
     await started(rig)
     await set_control(rig, True)
     await rig.advance(60)
@@ -502,7 +519,7 @@ async def test_off_while_the_run_stops_is_kept_for_the_next_run(
     await turns(rig)
     assert unit.stopping
     assert rig.entry.runtime_data is running
-    switching = rig.hass.async_create_task(switch_off_by(rig, by, form))
+    switching = rig.hass.async_create_task(switch_off_by(rig, by, form, saved_since=True))
     await turns(rig)
     assert switching.done()  # never waits for the stop's hand-back
     await switching
@@ -514,6 +531,74 @@ async def test_off_while_the_run_stops_is_kept_for_the_next_run(
     await rig.advance(600)
     assert not control_on(rig)
     assert store_wish(rig) is False
+    assert rig.gateway.calls[after:] == []
+
+
+def another_save(rig: Rig) -> dict[str, Any]:
+    """The options saved elsewhere — the page, a repair, another window: one answer changed.
+    Returns what is stored."""
+    assert rig.entry is not None
+    boiler = {**rig.entry.options["boiler"], "dhw_priority": False}
+    stored = {**rig.entry.options, "boiler": boiler}
+    rig.hass.config_entries.async_update_entry(rig.entry, options=stored)
+    return stored
+
+
+async def test_on_in_a_window_opened_before_another_save_is_not_switched(rig: Rig) -> None:
+    """I19.7: "Control on" ticked in a window opened before the options were saved elsewhere:
+    the window stores nothing of its copy, and on is not switched either — it is judged against
+    the options a save stores, and none is. Control stays off, the other save stays."""
+    await started(rig)
+    assert rig.entry is not None
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    stored = another_save(rig)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    assert (done["type"], done["reason"]) == (FlowResultType.ABORT, "changed_meanwhile")
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is not True
+    assert dict(rig.entry.options) == stored
+    assert ("setpoint", EXPECTED) not in rig.gateway.calls
+
+
+async def test_a_save_elsewhere_while_off_hands_back_is_kept_and_off_too(
+    rig: Rig, gates: list[asyncio.Event]
+) -> None:
+    """I19.7: the options saved elsewhere while the window's save switches control off — its
+    hand-back under way, the gateway slow: off is applied, the window stores nothing of its copy,
+    and says so; the other save stays, and its reload's run starts off and takes nothing."""
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert rig.entry is not None
+    running = rig.entry.runtime_data
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
+    gate = asyncio.Event()
+    gates.append(gate)
+    rig.gateway.block_hand_back = gate
+    saving = rig.hass.async_create_task(
+        options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    )
+    await turns(rig)
+    assert not saving.done()  # the off's hand-back held
+    stored = another_save(rig)
+    await turns(rig)
+    gate.set()
+    done = await saving
+    assert (done["type"], done["reason"]) == (FlowResultType.ABORT, SWITCHED)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.entry.runtime_data is not running
+    after = len(rig.gateway.calls)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+    assert dict(rig.entry.options) == stored
     assert rig.gateway.calls[after:] == []
 
 
@@ -591,6 +676,141 @@ async def test_a_save_with_no_run_left(rig: Rig, wish: bool) -> None:
     await rig.advance(600)
     assert not control_on(rig)
     assert rig.gateway.calls[after:] == []
+
+
+async def test_off_saved_while_the_next_run_sets_up_is_that_runs(
+    rig: Rig, gates: list[asyncio.Event]
+) -> None:
+    """O1 (I17.3): "off" answered while a run ran, saved while the next run sets up — its
+    stores read, the hand-back the last run left owed under way with a slow gateway, the run
+    not yet reachable by the settings. That run starts off and takes nothing: the "off" skips
+    no run, and is not left for the one after it."""
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.exceptions import HomeAssistantError
+
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+    assert rig.entry is not None
+    entry = rig.entry
+    form = await mode_form(rig.hass, entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
+    # The stop's hand-back does not get through: the next run makes it first, at its setup.
+    rig.gateway.release_error = lambda: HomeAssistantError("timed out")
+    assert await rig.hass.config_entries.async_unload(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    rig.gateway.release_error = None
+    # Set up again with another slope: the last command is not given again (decision 3).
+    control = entry.options["control"]
+    curve = {**control["curve"], "slope": control["curve"]["slope"] + 0.1}
+    rig.hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "control": {**control, "curve": curve}}
+    )
+    unloaded = len(rig.gateway.calls)
+    gate = asyncio.Event()
+    gates.append(gate)
+    rig.gateway.block_hand_back = gate
+    setting_up = rig.hass.async_create_task(rig.hass.config_entries.async_setup(entry.entry_id))
+    await turns(rig)
+    assert entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+    assert rig.gateway.block_hand_back is None  # the owed hand-back waits for the gateway
+    assert getattr(entry, "runtime_data", None) is None
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    # The slope stored meanwhile: the window saves nothing of its copy, but its "off" (I19.7).
+    assert done["type"] is FlowResultType.ABORT
+    assert done["reason"] == "changed_meanwhile_switched"
+    gate.set()
+    assert await setting_up
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+    assert ("setpoint", EXPECTED) not in rig.gateway.calls[unloaded:]
+
+
+async def test_off_handed_over_reaches_a_run_set_up_while_the_flow_imported(rig: Rig) -> None:
+    """O1 (I17.3): "off" saved with no run to take it — the entry between two runs. While the
+    settings import what hands it over, the next run comes up with the stored "on": the "off"
+    goes to that run, which switches off with its hand-back, not to the run after it."""
+    from homeassistant.helpers import importlib as ha_importlib
+
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert rig.entry is not None
+    entry = rig.entry
+    form = await mode_form(rig.hass, entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
+    assert await rig.hass.config_entries.async_unload(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    real = ha_importlib.async_import_module
+    set_up: list[bool] = []
+
+    async def importing(hass: HomeAssistant, name: str) -> Any:
+        if name.endswith(".coordinator") and not set_up:
+            set_up.append(False)  # the setup's own import of it passes
+            set_up[0] = await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+            assert entry.runtime_data.control.enabled  # the stored "on"
+        return await real(hass, name)
+
+    ha_importlib.async_import_module = importing  # type: ignore[assignment]
+    try:
+        done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    finally:
+        ha_importlib.async_import_module = real  # type: ignore[assignment]
+    assert set_up == [True]
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+
+
+async def test_off_that_waited_out_the_reload_is_the_running_runs(rig: Rig) -> None:
+    """O1 (I17.3): "off" waits while a write of the control store holds the run; a reload
+    begins, its stop gives up on the write after its budget, and the next run starts with the
+    stored "on". Once the write ends, the "off" reaches the run that ended: the run now running
+    takes it, with its hand-back — it is not left for the run after it."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.vtherm_smart_boiler.control import STOP_BUDGET_S
+
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert rig.entry is not None
+    entry = rig.entry
+    unit = entry.runtime_data.control
+    async with unit._lock:  # a slow write of the control store
+        switching = rig.hass.async_create_task(unit.async_set_enabled(False))
+        await asyncio.sleep(0)
+        reloading = rig.hass.async_create_task(rig.hass.config_entries.async_reload(entry.entry_id))
+        await turns(rig)
+        assert unit.stopping
+        later = dt_util.utcnow() + timedelta(seconds=STOP_BUDGET_S)
+        async_fire_time_changed(rig.hass, later, fire_all=True)  # the stop's budget runs out
+        assert await reloading
+        assert entry.runtime_data.control is not unit
+    assert await switching is True
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    after = len(rig.gateway.calls)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+    assert ("setpoint", EXPECTED) not in rig.gateway.calls[after:]
+    # Switched on again in this run, the reload's run takes it: no "off" was left for it.
+    await set_control(rig, True)
+    assert await rig.hass.config_entries.async_reload(entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(60)
+    assert control_on(rig)
 
 
 @pytest.mark.parametrize("by", ["settings", "action"])
@@ -749,3 +969,105 @@ async def test_on_refused_for_a_setpoint_entity_out_of_range_in_the_options_bein
         in (rig.state("binary_sensor", "control").attributes["blockers"])
     )
     assert (number.writes, narrow.writes, switch.writes) == ([], [], [])
+
+
+# --- T4: the stored mode waits for a broken device file (found building J4's X1) -------------
+
+
+def device_files_copied(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """The run's device files read from a copy of the shipped ones, which the test changes as
+    an update would."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    folder = tmp_path / "device_templates"
+    shutil.copytree(loader.FOLDER, folder)
+    read = loader.load_templates
+    monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+    return folder
+
+
+async def restart(rig: Rig) -> None:
+    """Home Assistant restarted cleanly, as the plugin sees it: the entry stopped with its
+    hand-back, the run's device-file read gone, the entry started again — reading the files
+    again (I19.8)."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    assert rig.entry is not None
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    await rig.hass.async_block_till_done()
+    rig.hass.data.pop(loader.DATA_KEY, None)
+    await set_up(rig, rig.entry)
+
+
+def modes_shown(form: dict[str, Any]) -> list[str]:
+    """The modes the form's "Control mode" offers."""
+    found = (v for m, v in form["data_schema"].schema.items() if str(m) == "control_mode")
+    return list(next(found).config["options"])
+
+
+def stored_mode(rig: Rig) -> str:
+    assert rig.entry is not None
+    return str(rig.entry.options["boiler"]["control_mode"])
+
+
+async def test_a_broken_device_file_keeps_the_stored_mode(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """T4: an update broke the gateway's device file while control held the boiler. "Control
+    mode" keeps the stored mode — its default, beside monitoring only, with a note that control
+    waits for the file — so "Control on" unticked switches control off and the mode stays
+    stored, and a save of the connection's screen keeps it too; the blocker keeps control off
+    meanwhile. The good file back and Home Assistant restarted: the mode as before, no note, and
+    "Control on" takes the boiler with full control."""
+    folder = device_files_copied(monkeypatch, tmp_path)
+    good = (folder / "otgw.yaml").read_text(encoding="utf-8")
+    await set_up(rig, add_entry(rig, gateway_entry_options(rig)))
+    assert (await save_with(rig))["type"] is FlowResultType.CREATE_ENTRY  # as ``started``
+    assert (await save_with(rig, control_on=True))["type"] is FlowResultType.CREATE_ENTRY
+    await rig.advance(30)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+
+    (folder / "otgw.yaml").write_text(good.replace("min_c: 8", "max_c: 90"), encoding="utf-8")
+    await restart(rig)
+    assert rig.entry is not None
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    assert control_on(rig)  # on, waiting
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    assert modes_shown(form) == ["full", "monitor"]
+    assert shown(form) == {"control_on": True, "control_mode": "full"}
+    assert form["description_placeholders"]["waits"].startswith("\n\nControl waits for the")
+    options = rig.hass.config_entries.options
+    options.async_abort(form["flow_id"])
+    calls = len(rig.gateway.calls)
+    done = await save_with(rig, control_on=False)  # never refused
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert not control_on(rig)
+    assert stored_mode(rig) == "full"
+    # Another screen saved as it shows: the mode is not asked again, and stays.
+    menu = await options.async_init(rig.entry.entry_id)
+    form = await options.async_configure(menu["flow_id"], {"next_step_id": "connection"})
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "heat_source": "gas"})
+    assert menu["type"] is FlowResultType.MENU
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert stored_mode(rig) == "full"
+    await rig.advance(60)
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    assert rig.gateway.calls[calls:] == []  # nothing taken
+
+    (folder / "otgw.yaml").write_text(good, encoding="utf-8")
+    await restart(rig)
+    assert DEVICE_FILE_NOT_CHECKED not in blockers(rig)
+    assert not control_on(rig)  # off, as it was left
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    assert modes_shown(form) == ["full", "monitor"]
+    assert shown(form) == {"control_on": False, "control_mode": "full"}
+    assert form["description_placeholders"]["waits"] == ""
+    options.async_abort(form["flow_id"])
+    calls = len(rig.gateway.calls)
+    done = await save_with(rig, control_on=True)
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert control_on(rig)
+    await rig.advance(30)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls[calls:]

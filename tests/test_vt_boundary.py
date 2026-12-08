@@ -81,6 +81,10 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink._on_since"): (
         "the window sensor VT names in entry_infos: since when it reads on (I16.1)"
     ),
+    ("vtherm_link.py", "VThermLink._humidity"): (
+        "the humidity sensor VT names in entry_infos, the user's device: vtherm_api 0.9.0 declares "
+        "no humidity; for the long burn's why only (I20.4)"
+    ),
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),
@@ -96,6 +100,11 @@ READS: dict[tuple[str, str], str] = {
         "Home Assistant's signal of a changed entry and its component-loaded event: VT's "
         "entries' domain and state only, to register with a new API"
     ),
+    # dashboard.py (plan-vtherm-dashboard.md, VD1)
+    ("dashboard.py", "DashboardPlugin.start"): (
+        "Home Assistant's component-loaded event: the VTherm Dashboard's domain only, to declare "
+        "the plugin as the dashboard loads"
+    ),
     # __init__.py
     ("__init__.py", "_follow_renames"): _OWN_ENTRY,
     ("__init__.py", "_follow_once_set_up"): "Home Assistant's component-loaded event",
@@ -104,7 +113,7 @@ READS: dict[tuple[str, str], str] = {
         "becomes the setting (minor version 32, 2026-12-05)"
     ),
     # binary_sensor.py
-    ("binary_sensor.py", "ConnectionSensor.extra_state_attributes"): _RELAY,
+    ("binary_sensor.py", "connection_problems"): _RELAY,
     # config_flow.py
     ("config_flow.py", "entity_suitable"): (
         "the device class of the entity picked in a boiler field: the user's pick — no field "
@@ -116,6 +125,7 @@ READS: dict[tuple[str, str], str] = {
     ("config_flow.py", "gateways_set_up"): "the OpenTherm Gateway integration's entries",
     ("config_flow.py", "gateway_entities"): "the OpenTherm Gateway integration's entries",
     ("config_flow.py", "vt_helper_error"): _HELPER + ", whether it exists",
+    ("config_flow.py", "entities_not_in_home_assistant"): _WRITE + ", whether it exists (I19.10)",
     ("config_flow.py", "mqtt_set_up"): "the MQTT integration's entries",
     ("config_flow.py", "_Steps._async_panel_errors"): "the modulation entity the user picks",
     ("config_flow.py", "unitless_temperature_errors"): (
@@ -132,6 +142,7 @@ READS: dict[tuple[str, str], str] = {
         "the OpenTherm Gateway and MQTT integrations' entries"
     ),
     ("control.py", "ControlUnit._target_ready"): _WRITE,
+    ("control.py", "ControlUnit._target_missing"): _WRITE + ", whether it exists (I19.10)",
     ("control.py", "ControlUnit._note_step_aside"): _RELAY,
     ("control.py", "ControlUnit._assumed"): _WRITE,
     ("control.py", "ControlUnit._watch_targets"): _WRITE,
@@ -184,6 +195,8 @@ READS: dict[tuple[str, str], str] = {
     ("forecasts.py", "ForecastRecorder.async_take"): "the weather the user picks",
     ("journal.py", "Journal.async_follow"): "Home Assistant's stop event",
     ("modulation_cap.py", "CapUnit._read_back"): _WRITE + ": the cap's number entity (I13.7)",
+    # 2026-12-06: the sidebar's title follows Home Assistant's language.
+    ("panel.py", "async_follow_language"): "Home Assistant's core configuration update event",
     ("repairs.py", "entry_busy"): _OWN_ENTRY,
     ("repairs.py", "async_release"): _OWN_ENTRY,
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
@@ -211,7 +224,10 @@ READS: dict[tuple[str, str], str] = {
     ("transport/writers.py", "_GatewayWriter._require_connected"): "the gateway's entity",
     ("transport/writers.py", "_GatewayWriter._read_back_now"): "the gateway's read-back entity",
     ("transport/writers.py", "RelayWriter.hand_back"): _RELAY,
-    ("websocket_api.py", "_coordinator"): "the plugin's own config entries",
+    ("websocket_api.py", "running_coordinator"): "the plugin's own config entries",
+    # plan-mcp.md: the AI assistants' tools are offered while one of the plugin's own entities,
+    # found by its own config entries, is exposed.
+    ("llm.py", "_own_entity_exposed"): "the plugin's own config entries",
     # I14.21: the built-in "heat now" — the hot-water setpoint entity the user picks, which the
     # settings refuse where it is one of VT's (I14.20), and the hot-water signals.
     ("__init__.py", "_register_heat_now.heat_now"): _OWN_ENTRY,
@@ -226,6 +242,8 @@ READS: dict[tuple[str, str], str] = {
         "the hot-water signals the user picks and the setpoint entity: their changes"
     ),
     ("websocket_api.py", "_meter_unit"): "the gas meter the user picks",
+    # VD6: the settings in the VTherm Dashboard open the plugin's own options flow.
+    ("settings_ws.py", "_entry"): "the plugin's own config entries",
 }
 
 # Reads of VT's data the guard finds, reported rather than hidden in READS. Empty: the one found

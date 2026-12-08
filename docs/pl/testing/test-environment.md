@@ -331,7 +331,16 @@ ESPHome: nastawa i przełącznik są trzymane do restartu urządzenia, potem nas
 grzanie przełącznikiem, a nigdy przez 0, i oddaje sterowanie wartością. Każdy ma swój test w
 jednym procesie (`tests/integration/test_j4_paths.py`). Czysty stan runnera przywraca własne
 urządzenie symulatora przed każdym scenariuszem i po nim, a sprawdzenie bazy czyta też połączenie
-wpisu: na instancji ścieżki przez encje musi to być „Inna encja do zapisu”. Po pełnym J4 na
+wpisu: na instancji ścieżki przez encje musi to być „Inna encja do zapisu”. N11 (L48, raporty
+MQTT z #369) też działa na instancji ścieżki przez encje, z brokerem MQTT obok niej: usługa `mqtt`
+z pliku compose, Eclipse Mosquitto 2.0.20, uruchamiana tylko ze swoim profilem i osiągalna tylko
+wewnątrz sieci tej instancji; `setup_instance.py mqtt` dodaje wpis MQTT Home Assistanta i czujnik
+czytający temperaturę powrotu z `ems-esp/boiler_data` (kroki są w `devenv/README.md`). Wysyła
+poprawne raporty przez 5 min, potem puste, ucięte i bez pola wiadomości, aż powrót stanie się
+nieświeży wśród problemów z sygnałami, potem jeden poprawny: za raport liczy się tylko
+wiadomość z wartością. Na końcu przywraca mapowanie i bazę. Jego test w procesie uruchamia go z
+atrapą MQTT Home Assistanta (`tests/integration/test_j4_mqtt.py`; scenariusz:
+`devenv/j4/ems_esp_mqtt.py`). Po pełnym J4 na
 `qas` 9924a54 (I17.5), każdy ze swoim testem w procesie (`tests/integration/test_j4_drops.py`,
 `test_j4_paths.py`, `test_j4_units.py`): D1 i D2 ustawiają termostat ścienny 1,5 K powyżej
 salonu, który mierzy, trzymają tę nastawę przez zmiany w jego programie, a potem przywracają
@@ -388,6 +397,28 @@ i przechodzi przy cyklu 15-minutowym, który zaleca wtyczka. W Z3
 zmierzono, że kryterium jest spełnione tylko przy wyłączonej korekcie komfortu
 (`research/2026-10-02-z3-starts-ratio.md`). Jedyne kontaktowane adresy to `TEST_HA_URL` i
 `TEST_HA_URL_N` instancji.
+
+X1 (I19.12, `devenv/j4/device_files.py`) działa na instancji 1: to scenariusz negatywny dla
+plików urządzeń. Gdy sterowanie trzyma kocioł, wstawia zepsutą kopię pliku urządzenia bramki i
+restartuje Home Assistanta w czysty sposób. Restart, a nie przeładowanie: wtyczka czyta swoje
+pliki urządzeń raz na uruchomienie i trzyma ten odczyt do restartu Home Assistanta. X1 sprawdza
+zgłoszenie w Naprawach, które wskazuje `otgw.yaml`, połączenie w trybie tylko monitorowania
+(blokada `device_file_not_checked`), kocioł oddany przy zatrzymaniu i nieprzejęty znowu oraz to,
+że „Tryb sterowania” zachowuje pełne sterowanie, które czeka na plik — pokazane obok samego
+monitorowania, z uwagą o pliku urządzenia — a zapis go zachowuje i niczego nie przejmuje. Potem
+przywraca dobry plik, znów restartuje i sprawdza, że zgłoszenia już nie ma, a sterowanie, które
+wróciło takie, jakie je zostawiono, z pełnym sterowaniem, da się wyłączyć i znów włączyć. Czego potrzebuje na maszynie
+testowej: SSH tak, jak używa go wdrożenie, i `TEST_HA_DIR` instancji w `devenv/local.env` (bez
+niego X1 się nie uruchamia). Co tam robi: w tym katalogu, i tylko tam, gdzie jest plik znacznika
+wdrożenia, kopiuje `custom_components/vtherm_smart_boiler/device_templates/otgw.yaml` do
+`custom_components/vtherm_smart_boiler/.j4-otgw.yaml.good`, poza folder plików urządzeń, i
+zapisuje plik od nowa z jednym wierszem więcej, `max_c: 90` pod `min_c: 8` — limitem wody,
+którego format nie ma. Na końcu, także gdy zatrzyma się w połowie, przywraca dobrą kopię i, jeśli
+Home Assistant wczytał zepsuty plik, restartuje go na dobrym. Dobra kopia zostawiona przez
+wcześniejsze uruchomienie wraca najpierw; wdrożenie usuwa ją razem z folderem wtyczki. Jego testy
+(`tests/integration/test_j4_device_files.py`, `tests/test_j4_scenarios.py`) uruchamiają X1 w
+jednym procesie, a jego polecenia w lokalnej powłoce, na kopii plików: X1 przechodzi na wtyczce i
+nie przechodzi, gdy sprawdzenie przepuszcza zepsuty plik.
 
 ### Kryterium startów na czterech instancjach
 

@@ -7,7 +7,7 @@
 import { LitElement, css, html, nothing, svg } from "lit";
 import { formatTemperature } from "./format";
 import { localize } from "./localize";
-import { profileZone } from "./time";
+import { profileZone, userLocale } from "./time";
 import {
   axisTicks,
   hotWaterSeries,
@@ -20,6 +20,8 @@ import {
   temperatures,
   known,
   valueAt,
+  barStyle,
+  tickStyle,
   type History,
   type Series,
 } from "./timeline";
@@ -91,7 +93,7 @@ export class SmartBoilerTimeline extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private emit(at: number | null): void {
@@ -212,7 +214,6 @@ export class SmartBoilerTimeline extends LitElement {
     const [low, high] = rangeOf([requested, flow, ret, dhw, dhwSetpoint].map(shownSeries));
     const path = (series: Series) => stepPath(shownSeries(series), from, to, low, high, W, H);
     const share = (t: number) => `${(((t - from) / (to - from)) * 100).toFixed(3)}%`;
-    const width = (a: number, b: number) => `${Math.max(0.25, ((b - a) / (to - from)) * 100).toFixed(3)}%`;
     const grid: string[] = [];
     for (let v = low; v <= high; v += 10) grid.push(`M0 ${(((high - v) / (high - low)) * H).toFixed(1)}H${W}`);
     const cursor = share(this.at ?? to);
@@ -258,7 +259,7 @@ export class SmartBoilerTimeline extends LitElement {
               </div>
               <div class="strip" role="img" aria-label=${`${name}: ${state}`}>
                 ${lane.stretches.map(
-                  ([a, b]) => html`<span class="burn" style="left: ${share(a)}; width: ${width(a, b)}"></span>`,
+                  ([a, b]) => html`<span class="burn" style=${barStyle(a, b, from, to)}></span>`,
                 )}
                 ${cursorShown ? html`<span class="cursor" style="left: ${cursor}"></span>` : nothing}
               </div>
@@ -280,7 +281,7 @@ export class SmartBoilerTimeline extends LitElement {
           />
           <div class="xaxis" aria-hidden="true">
             ${axisTicks(from, to, this.offsetWidth < 560, lang, profileZone(this.hass)).map(
-              (tick) => html`<span style="left: ${share(tick.t)}">${tick.label}</span>`,
+              (tick) => html`<span style=${tickStyle(((tick.t - from) / (to - from)) * 100)}>${tick.label}</span>`,
             )}
           </div>
         </div>
@@ -305,6 +306,15 @@ export class SmartBoilerTimeline extends LitElement {
       border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
       padding: 16px;
       box-sizing: border-box;
+    }
+    /* VD3: inside a widget of the VTherm Dashboard, which draws the card itself — no box of its
+       own (the attribute "plain"). */
+    :host([plain]) .card {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
     }
     .head {
       display: flex;
@@ -540,7 +550,6 @@ export class SmartBoilerTimeline extends LitElement {
     }
     .xaxis span {
       position: absolute;
-      transform: translateX(-50%);
       font-size: 11px;
       color: var(--secondary-text-color);
       white-space: nowrap;

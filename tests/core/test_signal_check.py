@@ -634,6 +634,49 @@ def test_an_unknown_stretch_does_not_end_the_stuck_tail() -> None:
     assert check_outdoor(short, weather, 0, 24 * HOUR).status is not OutdoorStatus.STUCK
 
 
+@pytest.mark.parametrize(
+    ("sensor_step", "weather_step", "later_s"),
+    [((0.0, 3.0), (0.5, 3.5), 0.012), ((10.0, 3.0), (10.5, 3.5), 0.003)],
+    ids=["three_kelvin", "seven_kelvin"],
+)
+def test_a_sensor_and_weather_changing_at_one_moment_are_not_stuck(
+    sensor_step: tuple[float, float], weather_step: tuple[float, float], later_s: float
+) -> None:
+    """F32 (J4, 2026-12-07): the sensor and the weather step together — the weather a few
+    milliseconds after the sensor —, then both hold 15.6 h. The weather's old value, held those
+    milliseconds at the tail's start, is no move of the weather: not stuck."""
+    step = 10 * HOUR
+    sensor = Series([(0, sensor_step[0]), (step, sensor_step[1])])
+    weather = Series([(0, weather_step[0]), (step + later_s, weather_step[1])])
+    result = check_outdoor(sensor, weather, 0, step + 15.6 * HOUR)
+    assert result.status is OutdoorStatus.OK
+
+
+def test_the_weather_moving_over_the_tail_is_still_stuck() -> None:
+    """F32, negative: only a weather value held a moment at the tail's start is left out. The
+    weather's first value held for hours, then 3 K away: stuck — that first value counts. A
+    moment's value at the tail's start, then a real 3 K move later in the tail: stuck too. A
+    tail cut by the window's start is no change of the sensor: the weather stepping 3 K half a
+    minute into the window still counts."""
+    sensor = Series([(0, 2.0)])
+    held = Series([(0, 0.0), (5 * HOUR, 3.0)])
+    assert check_outdoor(sensor, held, 0, 13 * HOUR).status is OutdoorStatus.STUCK
+    stepped = Series([(0, 5.0), (2 * HOUR, 3.0)])
+    weather = Series([(0, 5.5), (2 * HOUR + 0.01, 3.5), (8 * HOUR, 0.5)])
+    assert check_outdoor(stepped, weather, 0, 16 * HOUR).status is OutdoorStatus.STUCK
+    edge = Series([(0, 0.0), (HOUR + 30, 3.0)])
+    assert check_outdoor(sensor, edge, HOUR, 14 * HOUR).status is OutdoorStatus.STUCK
+
+
+def test_a_weather_value_held_a_minute_at_the_tails_start_counts() -> None:
+    """F32 at its limit: a weather value held a full minute at the tail's start is the weather's,
+    and counts toward its move; just under a minute, it does not."""
+    sensor = Series([(0, 0.0), (HOUR, 3.0)])
+    for held_s, status in ((60.0, OutdoorStatus.STUCK), (59.9, OutdoorStatus.OK)):
+        weather = Series([(0, 0.5), (HOUR + held_s, 3.5)])
+        assert check_outdoor(sensor, weather, 0, 14 * HOUR).status is status, held_s
+
+
 def test_outdoor_unknown_without_overlap() -> None:
     sensor = hourly([5.0, None, None])
     weather = hourly([None, 5.0, 5.0])

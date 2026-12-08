@@ -3,12 +3,12 @@
 // monitor's report of the change against yesterday, cause by cause. Nothing is computed here.
 import { LitElement, css, html, nothing } from "lit";
 import { formatNumber, numberOf } from "./format";
-import { errorText } from "./errors";
+import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
-import { homeZone } from "./time";
+import { homeZone, userLocale } from "./time";
 import type { HomeAssistant, Installation } from "./types";
-import { causeBars, degreeDaysGap, shownWeek, thresholdText, weekBand, weekGap, weekScale, type WeekGap, type WeekUse } from "./use";
+import { causeBars, degreeDaysGap, shownWeek, thresholdText, weekBand, weekGap, weekLabelled, weekScale, type WeekGap, type WeekUse } from "./use";
 
 export const USE_TAG = "vtherm-smart-boiler-use";
 
@@ -65,7 +65,7 @@ export class SmartBoilerUse extends LitElement {
         type: "vtherm_smart_boiler/days",
         since: Date.now() / 1000,
       });
-      this.weeks = answer.weeks.map(shownWeek); // I14.13: as the sensors show theirs
+      this.weeks = listIn<WeekUse>(answer, "weeks").map(shownWeek); // I14.13: as the sensors show theirs
       this.error = "";
       this.retry.done("weeks");
     } catch (err) {
@@ -80,7 +80,7 @@ export class SmartBoilerUse extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private entity(key: string) {
@@ -130,86 +130,97 @@ export class SmartBoilerUse extends LitElement {
     const current = typeof attributes.current === "number" ? attributes.current : null;
     const reportUnit = typeof attributes.unit === "string" ? attributes.unit : "";
     const percent = numberOf(report?.state);
+    // A part with nothing to show yet: a short line under its title, not a card the whole width
+    // holding one line (plan-dashboard-ui.md, U2).
+    const weeksEmpty = this.error
+      ? null
+      : !weeks.length
+        ? this.t("use.weeks_none")
+        : !weeks.some((w) => w.per_degree_day != null)
+          ? this.t(`use.why.${weekGap(newest) ?? "other"}`)
+          : null;
+    const empty = (title: string, text: string) =>
+      html`<p class="empty"><b>${this.t(title)}</b> <span class="muted">${text.charAt(0).toUpperCase()}${text.slice(1)}</span></p>`;
+    const weeksCard = () => html`<section class="card wide">
+      <h3>${this.t("use.weeks")}</h3>
+      <p class="muted small">${this.t("use.weeks_hint")}</p>
+      ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
+      ${this.error
+        ? html`<p class="error" role="alert">${this.error}</p>`
+        : html`
+            <div class="bars" role="img" aria-label=${weeks.map((w) => this.weekText(w, unit)).join("; ")}>
+              ${weeks.map((w, i) => {
+                const value = w.per_degree_day;
+                const height = value == null ? 0 : (value / top) * 100;
+                const band = weekBand(w);
+                return html`<div
+                  class="bar-cell"
+                  @mouseenter=${() => (this.hovered = this.weekText(w, unit))}
+                  @mouseleave=${() => (this.hovered = "")}
+                >
+                  ${i === weeks.length - 1 && value != null
+                    ? html`<span class="bar-count">${formatNumber(value, lang, 2)}</span>`
+                    : nothing}
+                  <span class="bar ${i === weeks.length - 1 ? "now" : ""} ${value == null ? "none" : ""}" style="height: ${value == null ? 100 : height.toFixed(1)}%"></span>
+                  ${band
+                    ? html`<span
+                        class="band"
+                        aria-hidden="true"
+                        style="bottom: ${((band[0] / top) * 100).toFixed(1)}%; height: ${(((band[1] - band[0]) / top) * 100).toFixed(1)}%"
+                      ></span>`
+                    : nothing}
+                </div>`;
+              })}
+            </div>
+            <div class="bar-labels" aria-hidden="true">
+              ${weeks.map((w, i) => html`<span>${weekLabelled(i, weeks.length) ? this.date(w.start) : ""}</span>`)}
+            </div>
+            <p class="muted small hover" aria-live="polite">${this.hovered || unit}</p>
+          `}
+    </section>`;
+    const changeCard = (previous: number, current: number) => html`<section class="card side">
+      <h3>${this.t("use.change")}</h3>
+      <p class="big">
+        ${this.t("use.total", {
+          sign: current - previous > 0 ? "+" : current - previous < 0 ? "−" : "±",
+          value: formatNumber(Math.abs(current - previous), lang, digitsFor(current - previous)),
+          unit: reportUnit,
+          percent: percent == null ? "—" : `${percent > 0 ? "+" : ""}${formatNumber(percent, lang, 0)} %`,
+        })}
+      </p>
+      <p class="muted small">${this.t("use.change_hint")}</p>
+      <div class="sides muted small"><span>← ${this.t("use.less")}</span><span>${this.t("use.more")} →</span></div>
+      ${bars.map(
+        (bar) => html`<div class="cause">
+          <div class="cause-head">
+            <span>${this.t(`use.${bar.cause}`)}
+              ${bar.normal ? html`<span class="muted small"> · ${this.t("use.normal")}</span>` : nothing}
+              ${bar.judged ? nothing : html`<span class="muted small"> · ${this.t("use.not_judged")}</span>`}</span>
+            <b>${bar.amount == null ? "—" : `${bar.amount > 0 ? "+" : bar.amount < 0 ? "−" : "±"}${formatNumber(Math.abs(bar.amount), lang, digitsFor(bar.amount))} ${reportUnit}`}</b>
+          </div>
+          <div class="track">
+            <span class="zero"></span>
+            <span class="fill ${bar.more ? "more" : "less"}" style="width: ${(bar.width / 2).toFixed(1)}%"></span>
+          </div>
+        </div>`,
+      )}
+      <div class="legend">
+        <span><i class="more"></i>${this.t("use.more")}</span>
+        <span><i class="less"></i>${this.t("use.less")}</span>
+      </div>
+    </section>`;
+    const hasReport = report !== undefined && previous != null && current != null;
     return html`
       <section class="tiles">${tile("gas_per_degree_day", 2, weekGap(newest))}${tile("degree_days", 0, degreeDaysGap(newest))}</section>
-      <div class="row">
-        <section class="card wide">
-          <h3>${this.t("use.weeks")}</h3>
-          <p class="muted small">${this.t("use.weeks_hint")}</p>
-          ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
-          ${this.error
-            ? html`<p class="error" role="alert">${this.error}</p>`
-            : !weeks.length
-              ? html`<p class="muted">${this.t("use.weeks_none")}</p>`
-              : !weeks.some((w) => w.per_degree_day != null)
-                ? html`<p class="muted why">${this.t(`use.why.${weekGap(newest) ?? "other"}`)}</p>`
-              : html`
-                  <div class="bars" role="img" aria-label=${weeks.map((w) => this.weekText(w, unit)).join("; ")}>
-                    ${weeks.map((w, i) => {
-                      const value = w.per_degree_day;
-                      const height = value == null ? 0 : (value / top) * 100;
-                      const band = weekBand(w);
-                      return html`<div
-                        class="bar-cell"
-                        @mouseenter=${() => (this.hovered = this.weekText(w, unit))}
-                        @mouseleave=${() => (this.hovered = "")}
-                      >
-                        ${i === weeks.length - 1 && value != null
-                          ? html`<span class="bar-count">${formatNumber(value, lang, 2)}</span>`
-                          : nothing}
-                        <span class="bar ${i === weeks.length - 1 ? "now" : ""} ${value == null ? "none" : ""}" style="height: ${value == null ? 100 : height.toFixed(1)}%"></span>
-                        ${band
-                          ? html`<span
-                              class="band"
-                              aria-hidden="true"
-                              style="bottom: ${((band[0] / top) * 100).toFixed(1)}%; height: ${(((band[1] - band[0]) / top) * 100).toFixed(1)}%"
-                            ></span>`
-                          : nothing}
-                      </div>`;
-                    })}
-                  </div>
-                  <div class="bar-labels" aria-hidden="true">
-                    ${weeks.map((w, i) => html`<span>${i % 2 === weeks.length % 2 || i === weeks.length - 1 ? this.date(w.start) : ""}</span>`)}
-                  </div>
-                  <p class="muted small hover" aria-live="polite">${this.hovered || unit}</p>
-                `}
-        </section>
-        <section class="card side">
-          <h3>${this.t("use.change")}</h3>
-          ${!report || previous == null || current == null
-            ? html`<p class="muted">${this.t("use.no_report")}</p>`
-            : html`
-                <p class="big">
-                  ${this.t("use.total", {
-                    sign: current - previous > 0 ? "+" : current - previous < 0 ? "−" : "±",
-                    value: formatNumber(Math.abs(current - previous), lang, digitsFor(current - previous)),
-                    unit: reportUnit,
-                    percent: percent == null ? "—" : `${percent > 0 ? "+" : ""}${formatNumber(percent, lang, 0)} %`,
-                  })}
-                </p>
-                <p class="muted small">${this.t("use.change_hint")}</p>
-                <div class="sides muted small"><span>← ${this.t("use.less")}</span><span>${this.t("use.more")} →</span></div>
-                ${bars.map(
-                  (bar) => html`<div class="cause">
-                    <div class="cause-head">
-                      <span>${this.t(`use.${bar.cause}`)}
-                        ${bar.normal ? html`<span class="muted small"> · ${this.t("use.normal")}</span>` : nothing}
-                        ${bar.judged ? nothing : html`<span class="muted small"> · ${this.t("use.not_judged")}</span>`}</span>
-                      <b>${bar.amount == null ? "—" : `${bar.amount > 0 ? "+" : bar.amount < 0 ? "−" : "±"}${formatNumber(Math.abs(bar.amount), lang, digitsFor(bar.amount))} ${reportUnit}`}</b>
-                    </div>
-                    <div class="track">
-                      <span class="zero"></span>
-                      <span class="fill ${bar.more ? "more" : "less"}" style="width: ${(bar.width / 2).toFixed(1)}%"></span>
-                    </div>
-                  </div>`,
-                )}
-                <div class="legend">
-                  <span><i class="more"></i>${this.t("use.more")}</span>
-                  <span><i class="less"></i>${this.t("use.less")}</span>
-                </div>
-              `}
-        </section>
-      </div>
+      ${weeksEmpty == null || hasReport
+        ? html`<div class="row">
+            ${weeksEmpty == null ? weeksCard() : nothing}
+            ${hasReport ? changeCard(previous, current) : nothing}
+          </div>`
+        : nothing}
+      ${weeksEmpty != null && this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
+      ${weeksEmpty != null ? empty("use.weeks", weeksEmpty) : nothing}
+      ${hasReport ? nothing : empty("use.change", this.t("use.no_report"))}
     `;
   }
 
@@ -247,6 +258,13 @@ export class SmartBoilerUse extends LitElement {
       box-sizing: border-box;
       min-width: 0;
     }
+    .empty {
+      margin: 0;
+      font-size: 14px;
+    }
+    .empty + .empty {
+      margin-top: -10px; /* the parts with nothing yet, one under the other */
+    }
     .why::first-letter {
       text-transform: uppercase;
     }
@@ -276,11 +294,13 @@ export class SmartBoilerUse extends LitElement {
       font-weight: 500;
       color: var(--secondary-text-color);
     }
+    /* The weeks and the change against yesterday side by side, equally tall (U4); one under the
+       other where the page is narrow. */
     .row {
       display: flex;
       flex-wrap: wrap;
       gap: 16px;
-      align-items: flex-start;
+      align-items: stretch;
     }
     .wide {
       flex: 999 1 560px;
@@ -345,8 +365,11 @@ export class SmartBoilerUse extends LitElement {
       outline: 2px solid var(--primary-text-color);
       outline-offset: 1px;
     }
+    /* The newest week's value over its bar, ending at its right side: on a phone, where it is
+       wider than the bar, it reaches left, never past the card's inner spacing. */
     .bar-count {
-      text-align: center;
+      align-self: flex-end;
+      white-space: nowrap;
       font-size: 12px;
       font-weight: 600;
       margin-bottom: 2px;
@@ -361,6 +384,9 @@ export class SmartBoilerUse extends LitElement {
       text-align: center;
       margin-top: 6px;
       white-space: nowrap;
+    }
+    .bar-labels span:last-child {
+      justify-self: end; /* as the newest week's value over its bar */
     }
     .hover {
       min-height: 16px;

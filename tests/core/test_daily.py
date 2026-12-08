@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import fields, replace
+from typing import Any
 
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.building import LoadFit
 from custom_components.vtherm_smart_boiler.core.daily import (
+    KEEP_DAYS,
     DaySummary,
     diagnosis_over_days,
     fit_building,
     fit_points,
+    impossible,
     outdoor_distribution,
     settings_key,
     summarize_day,
@@ -1053,6 +1057,34 @@ def test_the_load_share_is_judged_over_the_stored_season() -> None:
     assert share.value == pytest.approx(955 / (1553 + 955))  # today's hour at 10 °C in it
 
 
+def test_the_load_reason_says_its_span_and_the_breaks_name_the_lead() -> None:
+    """I20.2: the load share covers the season kept — 29 days with outdoor temperatures — while
+    the mean burn beside it covers the window, 7 days: each says its own. The breaks of the
+    history kept go with the result, and where the rooms' control leads them the load reason
+    does not say "mild days"."""
+    from custom_components.vtherm_smart_boiler.core.breaks import BreakBands, Lead
+    from custom_components.vtherm_smart_boiler.core.building import LoadModel
+
+    basis = LoadBasis(LoadModel(0.2, 15.0), 2.5)
+    mild = [replace(day, outdoor_s=((10, DAY),)) for day in days_of(cycling(21), 21)]
+    cold = [
+        replace(day, start=day.start + 21 * DAY, end=day.end + 21 * DAY, outdoor_s=((0, DAY),))
+        for day in days_of(cycling(8), 8)
+    ]
+    result = diagnosis_over_days([*mild, *cold], WEEK, window_days=7, load=basis)
+    load = next(r for r in result.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
+    assert (load.season_days, load.window_days) == (29, 7)
+    assert result.breaks is None
+    rests = BreakBands(rooms=40, lead=Lead.ROOMS)
+    told = diagnosis_over_days([*mild, *cold], WEEK, window_days=7, load=basis, breaks=rests)
+    assert told.breaks == rests
+    codes = {r.code for r in told.reasons}
+    assert ReasonCode.LOAD_BELOW_MIN_ROOM_CONTROL in codes
+    assert ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER not in codes
+    short = diagnosis_over_days(cold[:2], WEEK, load=basis, breaks=rests)
+    assert short.breaks == rests  # not enough data: the breaks still go with it
+
+
 def test_the_diagnosis_is_provisional_until_21_days_with_heating_in_its_window() -> None:
     """The TEST trial (2022): 21 days of data, not 7, for a firm figure. A day without heating
     burns does not count. And 60 % of the season seen: days at 8 °C alone are the 5…9 °C band,
@@ -1154,3 +1186,137 @@ def test_the_houses_own_year_once_a_year_is_kept() -> None:
     assert diagnosis_over_days(days, WEEK).season_reference is SeasonReference.AVERAGE_CLIMATE
     own = diagnosis_over_days([*year, *days], WEEK, window_days=7)
     assert (own.season_reference, own.season_unseen) == (SeasonReference.OWN_YEAR, 0.0)
+
+
+# --- I19.9: a stored day that cannot be true is dropped at load, and the rest kept ---
+
+LOADED_AT = 400 * DAY  # the load's now, well past the days below
+
+
+def full_day(start: float = LOADED_AT - 3 * DAY, length: float = DAY) -> DaySummary:
+    """A stored day with every field known; the signed ones below zero, where they may be."""
+    return DaySummary(
+        start, start + length, length, 10, 9, 1, HOUR, 10 * HOUR, 0.5 * HOUR, HOUR, 7.0, 12.5,
+        outdoor_mean=-12.0, heat_kwh=40.0, settings="abc", other_gas=0.3, controlled_s=0.0,
+        outdoor_s=((-13, 0.5 * length), (-11, 0.5 * length)), hourly_starts=(0,) * 23 + (10,),
+        very_short_burns=2, dhw_gas=1.5, hysteresis_median=-0.5, full_rate_s=0.6 * HOUR,
+        return_degree_s=-45.0,
+        bands=((-15, BandFigures(10, 10 * HOUR, HOUR, 0.0, 0.0, HOUR, -5.0)),),
+        start_split=StartSplit(6, 2, 1, 1, 4),
+    )  # fmt: skip
+
+
+def test_a_stored_day_that_can_be_true_is_kept() -> None:
+    """Negative's other side: every field known, a temperature, a hysteresis or a return
+    integral below zero, an empty day, a day of 23 or 25 hours at a clock change — or 22 and 26,
+    where the clock moves 2 hours (Antarctica/Troll) —, and a day ending up to a day after now
+    (a clock set back by a day keeps the days it summarised): each can be true."""
+    assert impossible(full_day(), LOADED_AT) is None
+    assert impossible(DaySummary.empty(LOADED_AT - DAY, LOADED_AT), LOADED_AT) is None
+    for hours in (22, 23, 25, 26):
+        assert impossible(full_day(length=hours * HOUR), LOADED_AT) is None, hours
+    assert impossible(full_day(start=LOADED_AT), LOADED_AT) is None  # ends exactly a day ahead
+    assert impossible(full_day(start=LOADED_AT - KEEP_DAYS * DAY), LOADED_AT) is None
+
+
+def test_a_stored_day_dated_in_the_future_is_impossible() -> None:
+    """A day is kept once it has ended: one ending more than a day after now comes from a clock
+    that ran ahead and came back."""
+    assert impossible(full_day(start=LOADED_AT + 1), LOADED_AT) == "dated in the future"
+    assert impossible(full_day(start=LOADED_AT + 365 * DAY), LOADED_AT) == "dated in the future"
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "reason"),
+    [
+        (LOADED_AT - DAY, LOADED_AT - 2 * DAY, "ends before it starts"),
+        (LOADED_AT - DAY, LOADED_AT - DAY - 1, "ends before it starts"),
+        (LOADED_AT - DAY, LOADED_AT - DAY, "not a day long"),
+        (LOADED_AT - DAY, LOADED_AT - DAY + HOUR, "not a day long"),
+        (LOADED_AT - DAY, LOADED_AT - DAY + 22 * HOUR - 1, "not a day long"),
+        (LOADED_AT - DAY, LOADED_AT - DAY + 26 * HOUR + 1, "not a day long"),
+        (LOADED_AT - DAY, LOADED_AT + 6 * DAY, "not a day long"),
+        (math.nan, LOADED_AT, "its start or end is not a number"),
+        (LOADED_AT - DAY, math.nan, "its start or end is not a number"),
+        (-math.inf, LOADED_AT, "its start or end is not a number"),
+        (LOADED_AT - DAY, math.inf, "its start or end is not a number"),
+    ],
+)
+def test_a_stored_day_with_impossible_times_is_impossible(
+    start: float, end: float, reason: str
+) -> None:
+    day = replace(DaySummary.empty(0.0, DAY), start=start, end=end)
+    assert impossible(day, LOADED_AT) == reason
+
+
+# Every count, time and amount a day keeps: none below zero, none infinite or NaN.
+NOT_NEGATIVE = (
+    "observed_s", "burn_s", "heating_s", "condensing_s", "condensing_basis_s", "degree_days",
+    "gas", "heat_kwh", "other_gas", "controlled_s", "dhw_gas", "full_rate_s",
+)  # fmt: skip
+COUNTS = ("starts", "complete_burns", "short_burns", "very_short_burns")
+SIGNED = ("outdoor_mean", "hysteresis_median", "return_degree_s")
+
+
+@pytest.mark.parametrize("name", NOT_NEGATIVE)
+@pytest.mark.parametrize("value", [-1.0, -1e-9, math.nan, math.inf, -math.inf])
+def test_a_negative_or_endless_time_or_amount_is_impossible(name: str, value: float) -> None:
+    day = replace(full_day(), **{name: value})
+    assert impossible(day, LOADED_AT) == f"negative or not a number: {name}"
+
+
+@pytest.mark.parametrize("name", COUNTS)
+def test_a_negative_count_is_impossible(name: str) -> None:
+    day = replace(full_day(), **{name: -1})
+    assert impossible(day, LOADED_AT) == f"negative or not a number: {name}"
+
+
+@pytest.mark.parametrize("name", SIGNED)
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_an_endless_temperature_figure_is_impossible(name: str, value: float) -> None:
+    day = replace(full_day(), **{name: value})
+    assert impossible(day, LOADED_AT) == f"negative or not a number: {name}"
+
+
+@pytest.mark.parametrize(
+    ("change", "names"),
+    [
+        ({"outdoor_s": ((5, -1.0),)}, "outdoor_s"),
+        ({"outdoor_s": ((5, math.nan),)}, "outdoor_s"),
+        ({"hourly_starts": (1,) * 23 + (-1,)}, "hourly_starts"),
+        ({"bands": ((5, BandFigures(-1, 0.0, 0.0, None, 0.0, 0.0, None)),)}, "bands"),
+        ({"bands": ((5, BandFigures(1, math.inf, 0.0, None, 0.0, 0.0, None)),)}, "bands"),
+        ({"bands": ((5, BandFigures(1, 0.0, 0.0, -1.0, 0.0, 0.0, None)),)}, "bands"),
+        ({"bands": ((5, BandFigures(1, 0.0, 0.0, None, 0.0, 0.0, math.nan)),)}, "bands"),
+        ({"start_split": StartSplit(1, 0, 0, -1, 0)}, "start_split"),
+        # Two at once are named together.
+        ({"burn_s": -1.0, "start_split": StartSplit(short_calls=-2)}, "burn_s, start_split"),
+    ],
+)
+def test_a_negative_or_endless_figure_inside_a_day_is_impossible(
+    change: dict[str, Any], names: str
+) -> None:
+    day = replace(full_day(), **change)
+    assert impossible(day, LOADED_AT) == f"negative or not a number: {names}"
+
+
+BAND = BandFigures(1, 0.0, 0.0, None, 0.0, 0.0, None).to_dict()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("starts", math.inf),
+        ("observed_s", 10**400),
+        ("hourly_starts", [math.inf]),
+        ("bands", [[5, {**BAND, "starts": math.inf}]]),
+        ("start_split", {**StartSplit().to_dict(), "call": -math.inf}),
+    ],
+)
+def test_a_stored_count_of_infinity_is_broken_not_a_crash(key: str, value: object) -> None:
+    """A count of infinity, or a number beyond a float, raises ``ValueError`` as other broken
+    fields do — never ``OverflowError``, which the load does not expect."""
+    stored = full_day().to_dict() | {key: value}
+    with pytest.raises(ValueError, match=r"infinity|too large") as raised:
+        DaySummary.from_dict(stored)
+    assert isinstance(raised.value.__cause__, OverflowError)

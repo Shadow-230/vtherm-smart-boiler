@@ -570,6 +570,557 @@ async def test_a_hot_water_control_is_never_an_entity_control_sets_nor_vts(
     assert set(EntryConfig.from_options(stored).signals) == {Signal.DHW_TEMPERATURE}
 
 
+# --- I19.2: an entity control writes or reads is none of the hot-water controls, both ways ---
+
+DHW_NUMBER = "number.dhw_setpoint"
+DHW_SWITCH = "switch.dhw_on"
+READ_BACK = "sensor.boiler_setpoint_read_back"
+# The writable entity's own answers: a setpoint, a heating switch, an external-control switch.
+ENTITY_DETAILS = {
+    "setpoint_entity": "number.boiler_flow",
+    "write_type": "held",
+    "ch_entity": "switch.boiler_ch",
+    "ch_write_type": "held",
+    "hand_back": "switch",
+    "hand_back_entity": "switch.external_control",
+    "hand_back_entity_write_type": "held",
+}
+# Each of the step's entities, with the hot-water control of its kind.
+HOT_WATER_OF_KIND = {
+    "setpoint_entity": ("dhw_setpoint_control", DHW_NUMBER),
+    "ch_entity": ("dhw_enable_control", DHW_SWITCH),
+    "hand_back_entity": ("dhw_enable_control", DHW_SWITCH),
+}
+CLASH = "dhw_control_used_by_control"
+
+
+def both_kinds_of_entities(hass: HomeAssistant) -> None:
+    """The control's own entities and the user's hot-water ones, each as Home Assistant has it."""
+    hass.states.async_set(DHW_NUMBER, "50", {"unit_of_measurement": "°C"})
+    hass.states.async_set(DHW_SWITCH, "on")
+    hass.states.async_set("number.boiler_flow", "45", {"unit_of_measurement": "°C"})
+    hass.states.async_set("switch.boiler_ch", "on")
+    hass.states.async_set("switch.external_control", "off")
+    hass.states.async_set(READ_BACK, "45", {"unit_of_measurement": "°C"})
+
+
+async def to_entity_step(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
+    """The entity path, virtual, its read-back an entity of its own, up to the writable entity."""
+    result = await open_control(hass, entry_id)
+    answer = {"write_path": "entity", "topology": "virtual", "confirmed_entity": READ_BACK}
+    result = await options_step(hass, result, answer)
+    assert result["step_id"] == "control_entity"
+    return result
+
+
+async def as_combi(hass: HomeAssistant, entry_id: str) -> None:
+    """The boiler a combi, so the options ask hot water (I14.20) — the connection's answers in
+    the tests' walks make it a boiler for heating only."""
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    boiler = dict(entry.options["boiler"]) | {"type": "combi", "dhw": "combi"}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "boiler": boiler})
+    await hass.async_block_till_done()
+
+
+async def control_saved(hass: HomeAssistant, result: dict[str, Any]) -> None:
+    """The control items after the writable entity answered at their defaults, and saved."""
+    for _ in range(5):
+        if result["type"] is not FlowResultType.FORM:
+            break
+        result = await options_step(hass, result, {"hard_min": 25, "write_ignored": "info"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("field", list(HOT_WATER_OF_KIND))
+async def test_the_control_step_refuses_a_hot_water_control_picked_before(
+    hass: HomeAssistant, entities: dict[str, str], field: str
+) -> None:
+    """I19.2 (mixed up): hot water answered first, then the writable entity — the heating
+    target, the heating switch or the external-control switch picked as one of the hot-water
+    controls is refused on its field, with the hot-water panel's own error: control would write
+    heating water into hot water's setpoint, or switch hot water off. Nothing is saved.
+    Negative: entities of their own pass."""
+    both_kinds_of_entities(hass)
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    await answer_panels(hass, entry_id, "other_entity")
+    await as_combi(hass, entry_id)
+    key, picked = HOT_WATER_OF_KIND[field]
+    result = await options_panels(hass, entry_id, {key: picked})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    result = await to_entity_step(hass, entry_id)
+    result = await options_step(hass, result, ENTITY_DETAILS | {field: picked})
+    assert (result["step_id"], result["errors"]) == ("control_entity", {field: CLASH})
+    assert picked not in hass.config_entries.async_get_entry(entry_id).options["control"].values()
+    result = await options_step(hass, result, ENTITY_DETAILS)
+    assert result["step_id"] == "control_curve"
+
+
+@pytest.mark.parametrize("field", list(HOT_WATER_OF_KIND))
+async def test_the_hot_water_panel_refuses_a_control_entity_picked_before(
+    hass: HomeAssistant, entities: dict[str, str], field: str
+) -> None:
+    """I19.2: the other order — the writable entity saved first, then hot water: each of the
+    control's entities picked as the hot-water control of its kind is refused there. Negative:
+    the user's own hot-water entity is taken, and control's are kept."""
+    both_kinds_of_entities(hass)
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    result = await to_entity_step(hass, entry_id)
+    result = await options_step(hass, result, ENTITY_DETAILS)
+    await control_saved(hass, result)
+    await as_combi(hass, entry_id)
+    key, own = HOT_WATER_OF_KIND[field]
+    result = await options_panels(hass, entry_id, {key: ENTITY_DETAILS[field]})
+    assert (result["step_id"], result["errors"]) == ("hot_water", {key: CLASH})
+    result = await options_panels(hass, entry_id, {key: own})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    options = hass.config_entries.async_get_entry(entry_id).options
+    assert options["signals"][key] == own
+    assert options["control"][field] == ENTITY_DETAILS[field]
+
+
+async def test_the_setup_refuses_a_hot_water_control_as_the_heating_target(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.2, in the setup: hot water's setpoint entity picked, then the same entity as the
+    heating target — refused, as in the options. Negative: the boiler's own setpoint passes."""
+    both_kinds_of_entities(hass)
+    flow = hass.config_entries.flow
+    result = await start_setup(hass, "other_entity", "full", kind="combi")
+    result = await flow.async_configure(result["flow_id"], {"name": "Boiler", "level": "simple"})
+    for item, answer in (
+        ("interface", {"topology": "virtual"}),
+        (
+            "heating",
+            {"flame": entities["flame"], "flow": entities["flow"], "ch_setpoint": READ_BACK},
+        ),
+        ("hot_water", {"dhw_setpoint_control": DHW_NUMBER}),
+    ):
+        assert result["type"] is FlowResultType.MENU, result
+        result = await flow.async_configure(result["flow_id"], {"next_step_id": item})
+        result = await flow.async_configure(result["flow_id"], answer)
+        assert not result.get("errors"), result
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "control"})
+    assert result["step_id"] == "control_entity"
+    details = {"setpoint_entity": DHW_NUMBER, "write_type": "expiring", "hand_back": "timeout"}
+    result = await flow.async_configure(result["flow_id"], details)
+    assert result["errors"] == {"setpoint_entity": CLASH}
+    details["setpoint_entity"] = "number.boiler_flow"
+    result = await flow.async_configure(result["flow_id"], details)
+    assert not result.get("errors"), result
+
+
+async def test_the_interface_refuses_a_hot_water_control_as_the_thermostats_setpoint(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.2: the "Boiler interface" item's entities too — the thermostat's own setpoint picked
+    as hot water's setpoint entity is refused; the hot-water panel refuses the other order.
+    Negative: the thermostat's own entity passes."""
+    hass.states.async_set(DHW_NUMBER, "50", {"device_class": "temperature"})
+    hass.states.async_set("number.thermostat_setpoint", "40", {"device_class": "temperature"})
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    result = await options_panels(hass, entry_id, {"dhw_setpoint_control": DHW_NUMBER})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    result = await open_control(hass, entry_id)
+    control = MQTT_CONTROL | {"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}
+    result = await options_step(hass, result, control)
+    await control_saved(hass, result)
+    await as_combi(hass, entry_id)
+    result = await open_interface(hass, entry_id)
+    interface = {
+        "mqtt_top": "OTGW",
+        "mqtt_node": "otgw-1",
+        "topology": "gateway_with_thermostat",
+        "thermostat_kind": "opentherm",
+    }
+    result = await options_step(
+        hass, result, interface | {"thermostat_setpoint_entity": DHW_NUMBER}
+    )
+    assert result["errors"] == {"thermostat_setpoint_entity": CLASH}
+    own = {"thermostat_setpoint_entity": "number.thermostat_setpoint"}
+    result = await options_step(hass, result, interface | own)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    result = await options_panels(
+        hass, entry_id, {"dhw_setpoint_control": own["thermostat_setpoint_entity"]}
+    )
+    assert result["errors"] == {"dhw_setpoint_control": CLASH}
+
+
+@pytest.mark.parametrize(
+    ("read_back", "control"),
+    [("ch_setpoint", "dhw_setpoint_control"), ("ch_enabled", "dhw_enable_control")],
+)
+def test_a_read_back_is_never_a_hot_water_control(read_back: str, control: str) -> None:
+    """I19.2: the read-backs are boiler signals (I8.5b), picked in Heating, beside hot water's
+    controls in the same section: one entity for both is refused in either panel, whichever is
+    answered first, as one entity for two signals (X5.2). Negative: entities of their own."""
+    from custom_components.vtherm_smart_boiler.config_flow import shared_signal_error
+
+    entity = "number.both"
+    # Control reads its writes back: asked; hot water's on/off, at the advanced level.
+    writes = {"level": "advanced", "control": {"write_path": "entity"}}
+    hot_water_first = writes | {"signals": {control: entity}}
+    assert shared_signal_error(hot_water_first, {read_back: entity}, "heating") == {
+        read_back: "entity_for_two_signals"
+    }
+    heating_first = writes | {"signals": {read_back: entity}}
+    assert shared_signal_error(heating_first, {control: entity}, "hot_water") == {
+        control: "entity_for_two_signals"
+    }
+    own = writes | {"signals": {control: "number.own"}}
+    assert shared_signal_error(own, {read_back: entity}, "heating") == {}
+
+
+def test_stored_options_with_a_hot_water_control_in_control_block_it() -> None:
+    """I19.2 (mixed up): stored options — a hand edit, or saved before the form checked both
+    ways — where the read-back the heating panel holds is hot water's setpoint entity: the
+    blocker of its own, which the save's check and "Control on" both see. Negative: hot water's
+    own entity, or none, blocks nothing."""
+    from custom_components.vtherm_smart_boiler.config_flow import options_blockers
+
+    options: dict[str, Any] = {
+        "signals": {
+            "flame": "binary_sensor.flame",
+            "flow": "sensor.flow",
+            "ch_setpoint": "sensor.gw_control_setpoint",
+            "dhw_setpoint_control": "sensor.gw_control_setpoint",
+        },
+        "boiler": {"class": "flow_setpoint"},
+        "circuits": [{"id": "main", "unmixed_underfloor": "no"}],  # I14.1
+        "control": {
+            "write_path": "opentherm_gw",
+            "gateway_id": "gw",
+            "topology": "gateway_standalone",
+            "thermostat_kind": "none",
+            "curve": {"slope": 1.0},
+            "vt_boiler_helper": VT_HELPER,  # I12
+        },
+    }
+    assert options_blockers(options) == ["control_entity_is_hot_water_control"]
+    for own in ({"dhw_setpoint_control": "number.dhw"}, {}):
+        signals = {k: v for k, v in options["signals"].items() if k != "dhw_setpoint_control"}
+        assert options_blockers(options | {"signals": signals | own}) == []
+    # A boiler type with hot water, or one not known: compared. Without hot water the panel is
+    # hidden and its stored controls are used by nothing: not compared.
+    for kind, blocked in (("combi", True), ("single_tank", True), ("single", False)):
+        typed = options | {"boiler": {"class": "flow_setpoint", "type": kind}}
+        assert (options_blockers(typed) == ["control_entity_is_hot_water_control"]) is blocked
+
+
+async def test_a_hidden_hot_water_control_refuses_nothing_until_hot_water_returns(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.2: a boiler type without hot water hides the hot-water panel, and a hot-water control
+    stored from before is used by nothing — no "heat now", no hot-water writes. It is not
+    compared: the same entity as the heating target passes, and blocks nothing — the user could
+    not clear it. The type switched back to one with hot water: the blocker returns."""
+    from custom_components.vtherm_smart_boiler.config_flow import options_blockers
+
+    both_kinds_of_entities(hass)
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    await answer_panels(hass, entry_id, "other_entity")  # a boiler for heating only
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["boiler"]["type"] == "single"
+    signals = dict(entry.options["signals"]) | {"dhw_setpoint_control": DHW_NUMBER}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "signals": signals})
+    await hass.async_block_till_done()
+    result = await to_entity_step(hass, entry_id)
+    result = await options_step(hass, result, ENTITY_DETAILS | {"setpoint_entity": DHW_NUMBER})
+    assert (result["step_id"], result["errors"]) == ("control_curve", {})
+    await control_saved(hass, result)
+    options = dict(hass.config_entries.async_get_entry(entry_id).options)
+    assert options["control"]["setpoint_entity"] == DHW_NUMBER
+    assert "control_entity_is_hot_water_control" not in (options_blockers(options) or [])
+    await as_combi(hass, entry_id)
+    options = dict(hass.config_entries.async_get_entry(entry_id).options)
+    assert "control_entity_is_hot_water_control" in (options_blockers(options) or [])
+
+
+# --- I19.6: a read-back is no entity the options name in another role, both ways ---------------
+
+READ_BACK_CLASH = "read_back_in_another_role"
+# Control on the entity path, reading its writes back, with every other role a read-back could
+# be mixed up with: a circuit run by other automation — its flow, request and need entities —,
+# the weather, the heating target and switch, the external-control switch, the restart
+# indicator, VT's helper and thresholds.
+NAMED_ROLES: dict[str, Any] = {
+    "level": "advanced",
+    "weather": "weather.home",
+    "signals": {"flame": "binary_sensor.flame", "flow": "sensor.flow"},
+    "boiler": {"class": "flow_setpoint"},
+    "circuits": [
+        {"id": "main", "control": "separate", "flow_entity": "sensor.circuit_flow",
+         "request_entity": "binary_sensor.circuit_wants", "needed_entity": "sensor.circuit_need"},
+    ],
+    "control": {
+        "write_path": "entity", "topology": "virtual", "setpoint_entity": "number.boiler_flow",
+        "ch_entity": "switch.boiler_ch", "hand_back": "switch",
+        "hand_back_entity": "switch.external", "restart_entity": "sensor.restarts",
+        "vt_boiler_helper": "input_boolean.vt", "vt_device_threshold_entity": "number.vt_devices",
+        "vt_power_threshold_entity": "number.vt_power", "curve": {"slope": 1.0},
+    },
+}  # fmt: skip
+# The read-backs the Heating panel holds: the setpoint the boiler received, heating on/off.
+STORED_READ_BACKS = NAMED_ROLES | {
+    "signals": NAMED_ROLES["signals"]
+    | {"ch_setpoint": "sensor.read_back", "ch_enabled": "binary_sensor.ch_echo"}
+}
+
+
+@pytest.mark.parametrize(
+    ("signal", "entity"),
+    [
+        ("ch_setpoint", "sensor.circuit_flow"),
+        ("ch_setpoint", "sensor.circuit_need"),
+        ("ch_setpoint", "weather.home"),
+        ("ch_setpoint", "sensor.restarts"),
+        ("ch_setpoint", "number.vt_devices"),
+        ("ch_setpoint", "switch.boiler_ch"),
+        ("ch_enabled", "binary_sensor.circuit_wants"),
+        ("ch_enabled", "switch.external"),
+        ("ch_enabled", "input_boolean.vt"),
+        ("ch_enabled", "number.vt_power"),
+        ("ch_enabled", "number.boiler_flow"),
+    ],
+)
+def test_heating_refuses_a_read_back_the_options_name_elsewhere(signal: str, entity: str) -> None:
+    """I19.6 (mixed up): a read-back picked in Heating that the options already name in another
+    role — a circuit's flow, request or need entity, the weather, the restart indicator, VT's
+    helper or thresholds, a target of the other read-back's — is refused on its field: control
+    would judge its writes, and a hand-back's release, by that entity's value."""
+    from custom_components.vtherm_smart_boiler.config_flow import read_back_role_error
+
+    # The panel's whole answer, as the form sends it: the weather it shows stays picked.
+    answer = {"weather": NAMED_ROLES["weather"], signal: entity}
+    assert read_back_role_error(NAMED_ROLES, answer, "heating") == {signal: READ_BACK_CLASH}
+
+
+def test_heating_takes_a_read_back_of_its_own_or_its_own_target() -> None:
+    """I19.6, negative: an entity of its own, the setpoint entity read back itself (it shows
+    what it holds: unverified), the heating switch its own state, no read-back answered — none
+    refused. Without control reading its writes back the CH setpoint is a signal like the others;
+    options that cannot be read are the other checks' to name; another panel holds no read-back."""
+    from custom_components.vtherm_smart_boiler.config_flow import read_back_role_error
+
+    for answer in (
+        {"ch_setpoint": "sensor.own", "ch_enabled": "binary_sensor.own"},
+        {"ch_setpoint": "number.boiler_flow"},
+        {"ch_enabled": "switch.boiler_ch"},
+        {"ch_setpoint": None, "ch_enabled": ""},
+        {},
+    ):
+        assert read_back_role_error(NAMED_ROLES, answer, "heating") == {}, answer
+    clash = {"ch_setpoint": "sensor.circuit_flow"}
+    monitor = NAMED_ROLES | {"control": {"write_path": "none"}}
+    assert read_back_role_error(monitor, clash, "heating") == {}
+    broken = NAMED_ROLES | {"circuits": [{"id": "main", "control": "teleport"}]}
+    assert read_back_role_error(broken, clash, "heating") == {}
+    assert read_back_role_error(NAMED_ROLES, {"pressure": "sensor.restarts"}, "faults") == {}
+
+
+def test_heating_names_a_stored_clash_on_the_read_back_it_holds() -> None:
+    """I19.6: a clash the options hold already — a read-back of the control section's own (a
+    hand edit, taken first) that is a circuit's flow entity, or heating on/off's that is its
+    request — is named on the read-back's field, which Heating shows wherever control reads it.
+    Negative: the relay reads no read-back, so nothing is named on its path."""
+    from custom_components.vtherm_smart_boiler.config_flow import read_back_role_error
+
+    answer = {"weather": NAMED_ROLES["weather"], "flame": "binary_sensor.flame"}
+    for key, entity, field in (
+        ("confirmed_entity", "sensor.circuit_flow", "ch_setpoint"),
+        ("ch_confirmed_entity", "binary_sensor.circuit_wants", "ch_enabled"),
+    ):
+        edited = NAMED_ROLES | {"control": NAMED_ROLES["control"] | {key: entity}}
+        assert read_back_role_error(edited, answer, "heating") == {field: READ_BACK_CLASH}
+        relay = edited | {"control": edited["control"] | {"write_path": "relay"}}
+        assert read_back_role_error(relay, answer, "heating") == {}
+
+
+@pytest.mark.parametrize(
+    ("field", "entity"),
+    [
+        ("flow_entity", "sensor.read_back"),
+        ("needed_entity", "sensor.read_back"),
+        ("request_entity", "binary_sensor.ch_echo"),
+        ("devices", ["switch.radiator", "binary_sensor.ch_echo"]),
+        ("hand_back_entity", "binary_sensor.ch_echo"),
+        ("restart_entity", "sensor.read_back"),
+        ("thermostat_setpoint_entity", "binary_sensor.ch_echo"),
+        ("vt_boiler_helper", "binary_sensor.ch_echo"),
+        ("vt_device_threshold_entity", "sensor.read_back"),
+        ("vt_power_threshold_entity", "binary_sensor.ch_echo"),
+        ("setpoint_entity", "binary_sensor.ch_echo"),
+        ("ch_entity", "sensor.read_back"),
+    ],
+)
+def test_a_form_refuses_a_stored_read_back_in_another_role(field: str, entity: Any) -> None:
+    """I19.6, the other order: a circuit's entities, the external-control switch, the interface's
+    entities, VT's helper and thresholds, a target of the other read-back's — picked as one of
+    the read-backs Heating holds: refused on its field."""
+    from custom_components.vtherm_smart_boiler.config_flow import read_back_used_error
+
+    assert read_back_used_error(STORED_READ_BACKS, {field: entity}, (field,)) == {
+        field: READ_BACK_CLASH
+    }
+
+
+def test_a_form_takes_an_entity_that_is_no_read_back_or_its_own_target() -> None:
+    """I19.6, negative: the setpoint entity read back itself and the heating switch its own
+    state stay allowed; an entity of its own, an empty answer, a field not asked, or read-backs
+    control does not read (monitoring only) refuse nothing. A read-back of the control section's
+    own (a hand edit) counts as the signal's does."""
+    from custom_components.vtherm_smart_boiler.config_flow import read_back_used_error
+
+    fields = ("setpoint_entity", "ch_entity", "flow_entity", "devices")
+    for answer in (
+        {"setpoint_entity": "sensor.read_back", "ch_entity": "binary_sensor.ch_echo"},
+        {"flow_entity": "sensor.own", "devices": ["switch.radiator"]},
+        {"flow_entity": None, "devices": []},
+    ):
+        assert read_back_used_error(STORED_READ_BACKS, answer, fields) == {}, answer
+    clash = {"restart_entity": "sensor.read_back"}
+    assert read_back_used_error(STORED_READ_BACKS, clash, fields) == {}
+    monitor = STORED_READ_BACKS | {"control": {"write_path": "none"}}
+    assert read_back_used_error(monitor, clash, ("restart_entity",)) == {}
+    edited = NAMED_ROLES | {
+        "control": NAMED_ROLES["control"] | {"ch_confirmed_entity": "switch.echo"}
+    }
+    assert read_back_used_error(
+        edited, {"hand_back_entity": "switch.echo"}, ("hand_back_entity",)
+    ) == {"hand_back_entity": READ_BACK_CLASH}
+
+
+def a_temperature(hass: HomeAssistant, *entities: str) -> None:
+    for entity in entities:
+        hass.states.async_set(
+            entity, "45", {"device_class": "temperature", "unit_of_measurement": "°C"}
+        )
+
+
+async def test_a_read_back_and_a_circuits_flow_sensor_are_refused_both_ways(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.6 (mixed up), in the options: the read-back Heating holds picked as a circuit's own
+    flow sensor is refused on the circuit's form; the circuit's flow sensor picked as the
+    read-back is refused in Heating. Nothing is saved. Negative: entities of their own pass."""
+    both_kinds_of_entities(hass)
+    a_temperature(hass, READ_BACK, "sensor.mixed_flow")
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    result = await to_entity_step(hass, entry_id)
+    result = await options_step(hass, result, ENTITY_DETAILS)
+    await control_saved(hass, result)
+    result = await open_circuit(hass, entry_id)
+    answer = {"control": "separate", "add_another": False}
+    result = await options_step(hass, result, answer)  # the type reveals the sensor (I8, A2)
+    result = await options_step(hass, result, answer | {"flow_entity": READ_BACK})
+    assert (result["step_id"], result["errors"]) == ("circuit", {"flow_entity": READ_BACK_CLASH})
+    assert "flow_entity" not in circuits_of(hass, entry_id)[0]
+    result = await options_step(hass, result, answer | {"flow_entity": "sensor.mixed_flow"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+    result = await options_panels(hass, entry_id, {"ch_setpoint": "sensor.mixed_flow"})
+    assert (result["step_id"], result["errors"]) == ("heating", {"ch_setpoint": READ_BACK_CLASH})
+    options = hass.config_entries.async_get_entry(entry_id).options
+    assert options["signals"]["ch_setpoint"] == READ_BACK
+    assert circuits_of(hass, entry_id)[0]["flow_entity"] == "sensor.mixed_flow"
+
+
+async def test_heating_on_off_and_the_external_control_switch_are_refused_both_ways(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.6: heating on/off's read-back picked as the external-control switch is refused in
+    Heating; the external-control switch picked as that read-back is refused on the writable
+    entity's form. Negative: the heating switch read back as its own state passes."""
+    both_kinds_of_entities(hass)
+    hass.states.async_set("switch.ch_echo", "on")
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    result = await to_entity_step(hass, entry_id)
+    result = await options_step(hass, result, ENTITY_DETAILS)
+    await control_saved(hass, result)
+    result = await options_panels(hass, entry_id, {"ch_enabled": "switch.external_control"})
+    assert (result["step_id"], result["errors"]) == ("heating", {"ch_enabled": READ_BACK_CLASH})
+    result = await options_panels(hass, entry_id, {"ch_enabled": "switch.boiler_ch"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+    result = await options_panels(hass, entry_id, {"ch_enabled": "switch.ch_echo"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+    result = await to_entity_step(hass, entry_id)
+    result = await options_step(
+        hass, result, ENTITY_DETAILS | {"hand_back_entity": "switch.ch_echo"}
+    )
+    assert (result["step_id"], result["errors"]) == (
+        "control_entity",
+        {"hand_back_entity": READ_BACK_CLASH},
+    )
+    control = hass.config_entries.async_get_entry(entry_id).options["control"]
+    assert control["hand_back_entity"] == "switch.external_control"
+
+
+async def test_vts_helper_and_heating_on_off_are_refused_both_ways(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.6: VT's helper — VT's decision whether the boiler heats — picked as heating on/off's
+    read-back is refused in Heating; the read-back picked as VT's helper is refused under "Link
+    with Versatile Thermostat". Negative: a helper of its own passes."""
+    hass.states.async_set("input_boolean.ch_echo", "on")
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    result = await to_control_behaviour(hass, entry_id)
+    await control_saved(hass, result)
+    assert hass.config_entries.async_get_entry(entry_id).options["control"]["vt_boiler_helper"]
+    result = await options_panels(hass, entry_id, {"ch_enabled": VT_HELPER})
+    assert (result["step_id"], result["errors"]) == ("heating", {"ch_enabled": READ_BACK_CLASH})
+    result = await options_panels(hass, entry_id, {"ch_enabled": "input_boolean.ch_echo"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+    result = await to_control_behaviour(hass, entry_id)
+    result = await options_step(hass, result, {"vt_boiler_helper": "input_boolean.ch_echo"})
+    assert (result["step_id"], result["errors"]) == (
+        "control_behaviour",
+        {"vt_boiler_helper": READ_BACK_CLASH},
+    )
+    result = await options_step(hass, result, {"vt_boiler_helper": VT_HELPER})
+    assert result["step_id"] != "control_behaviour"
+
+
+async def test_the_setup_refuses_the_read_back_as_a_circuits_flow_sensor(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.6, in the setup: the read-back picked in Heating, then the same entity as a mixed
+    circuit's own flow sensor — refused, as in the options. Negative: a sensor of its own
+    passes."""
+    a_temperature(hass, READ_BACK, "sensor.mixed_flow")
+    flow = hass.config_entries.flow
+    result = await start_setup(hass, "other_entity", "full")
+    result = await flow.async_configure(result["flow_id"], {"name": "Boiler", "level": "advanced"})
+    for item, answer in (
+        ("interface", {"topology": "virtual"}),
+        (
+            "heating",
+            {"flame": entities["flame"], "flow": entities["flow"], "ch_setpoint": READ_BACK},
+        ),
+    ):
+        assert result["type"] is FlowResultType.MENU, result
+        result = await flow.async_configure(result["flow_id"], {"next_step_id": item})
+        result = await flow.async_configure(result["flow_id"], answer)
+        assert not result.get("errors"), result
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "circuit_1"})
+    answer = {"control": "separate"}
+    result = await flow.async_configure(result["flow_id"], answer)  # reveals the sensor (A2)
+    assert "flow_entity" in {str(m) for m in result["data_schema"].schema}
+    result = await flow.async_configure(result["flow_id"], answer | {"flow_entity": READ_BACK})
+    assert result["errors"] == {"flow_entity": READ_BACK_CLASH}
+    answer |= {"flow_entity": "sensor.mixed_flow"}
+    result = await flow.async_configure(result["flow_id"], answer)
+    assert not result.get("errors"), result
+
+
 async def test_an_entity_feeding_two_signals_names_the_other_field(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
@@ -1155,6 +1706,7 @@ async def test_control_with_an_entity_checks_the_hand_back(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
     hass.states.async_set("number.boiler_flow", "45", {"unit_of_measurement": "°C"})
+    hass.states.async_set("switch.heating", "on")  # I19.10: an entity Home Assistant has
     entry_id = await create_entry(hass, entities, "simple", ("living",))
     result = await open_control(hass, entry_id)
     result = await options_step(
@@ -2878,6 +3430,43 @@ async def test_a_write_target_through_a_cloud_is_refused_on_the_entity_path(
     assert result["step_id"] == "control_curve"
 
 
+@pytest.mark.parametrize("field", ["setpoint_entity", "ch_entity", "hand_back_entity"])
+async def test_a_write_target_home_assistant_does_not_have_is_refused_at_the_form(
+    hass: HomeAssistant, entities: dict[str, str], field: str
+) -> None:
+    """I19.10 (the testing session's list, §3 item 5): a setpoint entity, heating switch or
+    external-control switch typed in as an ID Home Assistant has neither in its states nor in its
+    entity registry is refused on its field — its domain alone no longer passes it; nothing is
+    saved. Negative: one in the registry that has not loaded yet (Home Assistant starting, its
+    integration reloading) is taken."""
+    from homeassistant.helpers import entity_registry as er
+
+    domain = "number" if field == "setpoint_entity" else "switch"
+    hass.states.async_set("switch.external_control", "off")
+    entry_id = await create_entry(hass, entities, "simple", ("living",))
+    result = await to_control_entity(hass, entry_id)
+    stored = copy.deepcopy(dict(hass.config_entries.async_get_entry(entry_id).options))
+    details = {
+        "setpoint_entity": BOILER_FLOW,
+        "write_type": "held",
+        "ch_entity": CH_SWITCH,
+        "ch_write_type": "held",
+        "hand_back": "switch",
+        "hand_back_entity": "switch.external_control",
+        "hand_back_entity_write_type": "held",
+    }
+    result = await options_step(hass, result, details | {field: f"{domain}.not_there"})
+    assert (result["step_id"], result["errors"]) == (
+        "control_entity",
+        {field: "entity_not_in_home_assistant"},
+    )
+    assert dict(hass.config_entries.async_get_entry(entry_id).options) == stored
+    loading = er.async_get(hass).async_get_or_create(domain, "maker", "loading").entity_id
+    assert hass.states.get(loading) is None  # in the registry, not loaded yet
+    result = await options_step(hass, result, details | {field: loading})
+    assert result["step_id"] == "control_curve"
+
+
 async def test_a_relay_through_a_cloud_is_refused(hass: HomeAssistant) -> None:
     from homeassistant.helpers import entity_registry as er
 
@@ -3167,6 +3756,44 @@ async def test_a_value_of_another_shape_inside_a_section_is_a_form_error(
     result = await options_step(hass, result, {})
     assert result["step_id"] == "heating"
     assert result["errors"] == {"base": "unreadable_options"}
+
+
+@pytest.mark.parametrize("code", ["duplicate_circuit", "duplicate_device"])
+async def test_stored_circuits_the_forms_cannot_make_are_a_form_error(
+    hass: HomeAssistant, entities: dict[str, str], code: str
+) -> None:
+    """P-70: stored circuits the forms never make — two of one internal ID, one device in two
+    circuits (a hand edit of the store) — are named on the circuit step at the save, and
+    nothing is saved; removing the circuit shown lets the next save through. The forms keep
+    them apart themselves: a circuit added takes a free ID, one edited keeps its own, and a
+    device another circuit lists is refused (``device_in_another_circuit``)."""
+    living, bedroom = entities["living"], entities["bedroom"]
+    radiator = {living: ["switch.living_radiator"]}
+    circuits = {
+        "duplicate_circuit": [
+            {"id": "main", "zones": [living]},
+            {"id": "main", "zones": [bedroom]},
+        ],
+        "duplicate_device": [
+            {"id": "main", "zones": [bedroom, living], "devices": radiator},
+            {"id": "circuit_2", "zones": [living], "devices": radiator},
+        ],
+    }[code]
+    signals = {"flame": entities["flame"], "flow": entities["flow"]}
+    options = {"level": "advanced", "signals": signals, "circuits": circuits}
+    stored = copy.deepcopy(options)
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    entry.add_to_hass(hass)
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await options_step(hass, menu, {"next_step_id": "level"})
+    result = await options_step(hass, result, {})
+    assert result["step_id"] == "circuit"
+    assert result["errors"] == {"base": code}
+    assert dict(entry.options) == stored  # nothing saved
+    answer = {"control": "unmixed_shared", "remove_circuit": True}
+    result = await options_step(hass, result, answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert len(entry.options["circuits"]) == 1
 
 
 async def test_entities_are_checked_on_the_server(
@@ -5039,8 +5666,10 @@ async def test_a_connection_no_checked_file_gives_offers_monitoring_only(
     assert boiler["class"] == "flow_setpoint"  # the class stored stays: no file says otherwise
     result = await open_item(hass, entry_id, "mode")
     assert select_options(result, "control_mode") == ["monitor"]
+    # A mode that controls, stored with the relay, waits for its file beside monitoring only
+    # (``test_a_mode_waits_for_the_device_file_of_its_connection``).
     relay = {"boiler": {"connection": "relay", "control_mode": "on_off"}}
-    assert modes_offered(relay) == ["monitor"]
+    assert modes_offered(relay) == ["on_off", "monitor"]
     assert connection_path(relay) is None
     assert paths_for_class(relay) == [NO_CONTROL]
     assert interface_topologies(relay) == offered_topologies(relay) == []
@@ -5049,6 +5678,103 @@ async def test_a_connection_no_checked_file_gives_offers_monitoring_only(
     assert modes_offered(gateway) == ["full", "monitor"]
     assert offered_topologies(gateway) == ["gateway_standalone", "gateway_with_thermostat"]
     await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("stored", "offered", "waiting"),
+    [
+        # A mode that controls waits for the file, beside monitoring only, and is the default.
+        ("on_off", ["on_off", "monitor"], "on_off"),
+        ("full", ["full", "monitor"], "full"),
+        # Monitoring only, no mode, or one no version knows: monitoring only, as before.
+        ("monitor", ["monitor"], None),
+        (None, ["monitor"], None),
+        ("telepathy", ["monitor"], None),
+    ],
+)
+def test_a_mode_waits_for_the_device_file_of_its_connection(
+    stored: str | None, offered: list[str], waiting: str | None
+) -> None:
+    """T4 (found building J4's X1): no checked file gives the stored connection — its file broke
+    in an update. The mode stored with it is kept beside monitoring only: the mode panel shows
+    it as its default, so a save that does not change it keeps it, and the connection's panel
+    does not ask it again. The blocker keeps control off until the file is checked again."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        mode_due,
+        mode_schema,
+        mode_waiting,
+        modes_offered,
+    )
+
+    _form_changed("relay", gone=True)
+    boiler = {"connection": "relay"} | ({} if stored is None else {"control_mode": stored})
+    options = {"boiler": boiler}
+    assert modes_offered(options) == offered
+    assert mode_waiting(options) == waiting
+    assert mode_due(options) is (stored not in offered)
+    shown = form_default({"data_schema": mode_schema(options)}, "control_mode")
+    assert shown == (stored if stored in offered else None)
+
+
+@pytest.mark.parametrize(
+    ("connection", "stored", "offered"),
+    [
+        ("relay", "full", ["on_off", "monitor"]),
+        ("opentherm_gw", "on_off", ["full", "monitor"]),
+    ],
+)
+def test_a_checked_connection_offers_only_its_own_modes(
+    connection: str, stored: str, offered: list[str]
+) -> None:
+    """The negative: a connection whose checked file cannot do the stored mode offers only its
+    own modes, with no default — the mode is asked again, as before."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        mode_due,
+        mode_schema,
+        mode_waiting,
+        modes_offered,
+    )
+
+    options = {"boiler": {"connection": connection, "control_mode": stored}}
+    assert modes_offered(options) == offered
+    assert mode_waiting(options) is None
+    assert mode_due(options)
+    assert form_default({"data_schema": mode_schema(options)}, "control_mode") is None
+
+
+@pytest.mark.parametrize(
+    ("before", "mode", "chosen", "kept"),
+    [
+        # The same connection, its file broken: the mode stays — it waits for the file.
+        ("relay", "on_off", "relay", True),
+        # Another connection that no checked file gives: a mode that controls is asked again.
+        ("opentherm_gw", "full", "relay", False),
+        ("otgw_mqtt", "full", "relay", False),
+        # Monitoring only stays: the connection can do it.
+        ("opentherm_gw", "monitor", "relay", True),
+        # Another connection whose checked file can do the mode: kept, as before.
+        ("otgw_mqtt", "full", "opentherm_gw", True),
+    ],
+)
+def test_a_mode_waits_only_for_the_connection_it_was_stored_with(
+    before: str, mode: str, chosen: str, kept: bool
+) -> None:
+    """T4: a mode is never kept for a connection it was not chosen for. Changed to one that no
+    checked file gives, a mode that controls is dropped and asked again at once, monitoring
+    only offered."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        apply_connection,
+        mode_due,
+        modes_offered,
+    )
+
+    _form_changed("relay", gone=True)
+    options: dict[str, Any] = {"boiler": {"connection": before, "control_mode": mode}}
+    apply_connection(options, {"connection": chosen, **_PANELS})
+    assert options["boiler"].get("control_mode") == (mode if kept else None)
+    assert mode_due(options) is not kept
+    if not kept:
+        assert modes_offered(options) == ["monitor"]
 
 
 # --- T5: what the forms ask comes from the device files ------------------------------------

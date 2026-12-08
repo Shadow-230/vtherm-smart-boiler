@@ -629,3 +629,29 @@ def test_the_analysis_classes_the_last_days_starts() -> None:
     assert all(found.trigger is Trigger.CALL for found in result.starts)
     assert all(now - DAY <= found.at < now for found in result.starts)
     assert result.starts[0].call_s == 12 * MIN
+
+
+def test_the_analysis_classes_the_breaks_with_its_rest_and_downtimes() -> None:
+    """I20.2: the burner's breaks of the history kept go with the diagnosis, by cause and band —
+    here VT's helper off through each 20-min pause: a rest at 10 min, a short gap at a 25-min
+    rest period; a break across the plugin's downtime is a restart. Without a flame mapped,
+    none."""
+    history = cycling(2)
+    history.vt_called = Series[bool]([(0, True)])
+    for k in range(96):
+        history.vt_called.append(k * 30 * MIN + 15 * MIN, False)
+        history.vt_called.append(k * 30 * MIN + 35 * MIN, True)
+    now = 2 * DAY
+    result = analyse(
+        history, POWER, MonitorOptions(), now, down=((DAY + 16 * MIN, DAY + 20 * MIN),)
+    )
+    breaks = result.diagnosis.breaks
+    assert breaks is not None
+    (band,) = (b for b in breaks.bands if b.total)
+    assert (band.band, band.rest, band.restart) == (5, 94, 1)  # the weather at 8 °C
+    assert band.burn_s == pytest.approx(96 * 10 * MIN)
+    longer = analyse(history, POWER, replace(MonitorOptions(), rest_s=25 * MIN), now)
+    assert longer.diagnosis.breaks is not None
+    assert sum(b.short_gap for b in longer.diagnosis.breaks.bands) == 95
+    history.signals.pop(Signal.FLAME)
+    assert analyse(history, POWER, MonitorOptions(), now).diagnosis.breaks is None

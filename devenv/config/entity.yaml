@@ -50,3 +50,20 @@ input_text:
   j4_role:
     name: J4 role
     initial: entity
+
+# L48: EMS-ESP's boiler data over MQTT, for J4's N11 (devenv/j4/ems_esp_mqtt.py): the return
+# temperature from the nested format's `ems-esp/boiler_data` — `rettemp`, the field the plugin's
+# device_templates/ems_esp.yaml names — as an MQTT entity, which N11 maps while it sends the
+# messages itself. A message without the field changes nothing here: the template gives an empty
+# state, which a numeric MQTT sensor ignores. Its broker: compose.yaml's `mqtt` service; Home
+# Assistant's MQTT entry on it: `setup_instance.py mqtt` (devenv/README.md). Without that entry
+# the sensor is not set up and N11 is not run.
+mqtt:
+  sensor:
+    - name: EMS-ESP return temperature
+      unique_id: j4_ems_esp_rettemp
+      state_topic: ems-esp/boiler_data
+      value_template: "{{ value_json.rettemp if value_json is defined and value_json.rettemp is defined else '' }}"
+      device_class: temperature
+      unit_of_measurement: "°C"
+      state_class: measurement

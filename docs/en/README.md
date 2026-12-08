@@ -25,6 +25,7 @@ the same place under `docs/pl/`.
 | [Technical documentation](technical/technical.md) | current | [yes](../pl/technical/technical.md) |
 | [Scope](specification/scope.md) | current | [yes](../pl/specification/scope.md) |
 | [Boiler connections and the device template](specification/device-connections.md) | current | [yes](../pl/specification/device-connections.md) |
+| [Annotated device template](specification/device-template.yaml) (YAML) | current | [yes](../pl/specification/device-template.yaml) |
 | [Reference codes](specification/references.md) | current | [yes](../pl/specification/references.md) |
 | [Literature](specification/literature.md) | current | [yes](../pl/specification/literature.md) |
 | [Development plan](development/plan.md) | current | [yes](../pl/development/plan.md) |
@@ -41,6 +42,8 @@ the same place under `docs/pl/`.
 | [Test report of 2026-11-29](testing/reports/2026-11-29-test-report.md) | history | no |
 | [Test report of 2026-11-30](testing/reports/2026-11-30-test-report.md) | history | no |
 | [Test report of 2026-12-03](testing/reports/2026-12-03-test-report.md) | history | no |
+| [Test report of 2026-12-05](testing/reports/2026-12-05-test-report.md) | history | no |
+| [Test report of 2026-12-07](testing/reports/2026-12-07-test-report.md) | history | no |
 
 **Current** documents change together with the code, in both languages in the same pull
 request. **History** is the record of how the plugin was built. It stays in English only and is

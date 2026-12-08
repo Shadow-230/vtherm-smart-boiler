@@ -1,7 +1,9 @@
 // The Journal tab (docs/en/development/plans/plan-0.2-i10.md, I10.6): what the plugin decided and
 // why, from its own journal (vtherm_smart_boiler/journal). The lanes show when control held the
-// boiler, the heat call, the water written, the alarms and the settings saved, over a day up to
-// the 14 days kept; a drag across them zooms in. The list below tells each entry with its reasons,
+// boiler, the heat call, the water written, the alarms and the settings saved, over the range
+// picked at its top — the picker of the Overview and the Burner tab, with 14 days besides, as only
+// the journal keeps that much (plan-dashboard-ui.md, the owner's decision 1) —; a drag across them
+// zooms in. The list below tells each entry with its reasons,
 // filtered by group. The reasons and names are the plugin's own texts. I16.2: an event the plugin
 // kept its evidence for unfolds, on a tap or a key, into a compact table of it, with "Show on the
 // chart" where its moment lies within the overview's last 24 h; I16.4: frequent starts with a
@@ -10,15 +12,14 @@ import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import { formatNumber, formatTemperature } from "./format";
 import { toShown } from "./units";
 import {
-  DAY_MS,
   GROUPS,
-  WINDOWS,
   alarmSpans,
   callSpans,
   controlSpans,
   dayLabel,
   groupOf,
   shownEntries,
+  tickStyle,
   timeTicks,
   waterRange,
   waterSteps,
@@ -27,18 +28,22 @@ import {
   type JournalEntry,
   type Span,
 } from "./journal";
-import { errorText } from "./errors";
+import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
+import { DEFAULT_RANGE, JOURNAL_DAYS, JOURNAL_PRESETS, sameRange, windowOf, type Range } from "./range";
+import "./range-picker";
 import { Reconnect } from "./reconnect";
 import { entityText, type Localize } from "./status";
-import { profileZone } from "./time";
-import { clock } from "./timeline";
+import { homeZone, profileZone, userLocale } from "./time";
+import { barStyle, clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 import {
   entryKey,
   factLabel,
   factValue,
+  formatDuration,
   leftOut,
+  momentLabel,
   onChart,
   rowFact,
   splitFacts,
@@ -62,9 +67,10 @@ export class SmartBoilerJournal extends LitElement {
     hass: { attribute: false },
     installation: { attribute: false },
     texts: { attribute: false },
+    chart: { attribute: false },
     answer: { state: true },
     error: { state: true },
-    days: { state: true },
+    range: { state: true },
     zoom: { state: true },
     groups: { state: true },
     hovered: { state: true },
@@ -76,10 +82,13 @@ export class SmartBoilerJournal extends LitElement {
   declare hass?: HomeAssistant;
   declare installation?: Installation;
   declare texts: Localize | null;
+  /** Whether the overview's chart is at hand for "Show on the chart": on the page; not in the
+   * VTherm Dashboard, whose pages only the dashboard switches (plan-vtherm-dashboard.md, VD4). */
+  declare chart: boolean;
   declare answer: JournalAnswer | null;
   declare error: string;
-  /** The window, in days back from now. */
-  declare days: number;
+  /** The range picked at the top: the Journal's own, the Overview and the Burner tab keep theirs. */
+  declare range: Range;
   /** A zoomed part of the window, in milliseconds; `null` for the whole window. */
   declare zoom: [number, number] | null;
   declare groups: Set<Group>;
@@ -98,9 +107,10 @@ export class SmartBoilerJournal extends LitElement {
   constructor() {
     super();
     this.texts = null;
+    this.chart = true;
     this.answer = null;
     this.error = "";
-    this.days = 1;
+    this.range = DEFAULT_RANGE;
     this.zoom = null;
     this.groups = new Set(GROUPS);
     this.hovered = "";
@@ -130,7 +140,9 @@ export class SmartBoilerJournal extends LitElement {
   private async fetchJournal(): Promise<void> {
     if (!this.hass) return;
     try {
-      this.answer = await this.hass.callWS<JournalAnswer>({ type: "vtherm_smart_boiler/journal" });
+      const answer = await this.hass.callWS<JournalAnswer>({ type: "vtherm_smart_boiler/journal" });
+      listIn(answer, "entries"); // I19.10: never an empty journal for an incomplete answer
+      this.answer = answer;
       this.now = Date.now();
       this.error = "";
       this.retry.done("journal");
@@ -145,16 +157,27 @@ export class SmartBoilerJournal extends LitElement {
     return localize(this.hass?.language, key, values);
   }
 
+  /** The text of a key the page has; `null` for one it has not. */
+  private known(key: string, values?: Record<string, string>): string | null {
+    const text = this.t(key, values);
+    return text === key ? null : text;
+  }
+
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
-  private get range(): [number, number] {
-    return this.zoom ?? [this.now - this.days * DAY_MS, this.now];
+  /** The time shown: the part zoomed into, else the range's window as of the last read. */
+  private shownWindow(): [number, number] {
+    if (this.zoom) return this.zoom;
+    const { start, end } = windowOf(this.range, this.now, homeZone(this.hass), JOURNAL_DAYS);
+    return [start, end];
   }
 
-  private choose(days: number): void {
-    this.days = days;
+  /** A range picked: the whole of it shown, from the top of the list. */
+  pickRange(range: Range): void {
+    if (sameRange(range, this.range) && !this.zoom) return;
+    this.range = range;
     this.zoom = null;
     this.limit = LIST_PAGE;
     this.now = Date.now();
@@ -182,6 +205,21 @@ export class SmartBoilerJournal extends LitElement {
     return entityText(this.texts, "binary_sensor", key, "name", typeof friendly === "string" ? friendly : key);
   }
 
+  /** What an alarm found, in words: the page's text for it, else the alarm's own text for that
+   * state (the outdoor sensor's check); `null` without a finding. */
+  private finding(subject: string | undefined, code: string | undefined): string | null {
+    if (!code) return null;
+    return (
+      this.known(`why.finding_${code}`) ??
+      (entityText(this.texts, "binary_sensor", subject ?? "", `state_attributes.status.state.${code}`, "") || code)
+    );
+  }
+
+  /** I20.5: the alarm's own text — what it watches — for a start without a finding. */
+  private about(subject: string | undefined): string | null {
+    return subject ? this.known(`journal.about_${subject}`) : null;
+  }
+
   private water(value: number | undefined): string {
     return formatTemperature(value, this.language); // I14.13: in Home Assistant's unit
   }
@@ -207,17 +245,53 @@ export class SmartBoilerJournal extends LitElement {
       case "circuit_need":
         return { title: this.t("journal.circuit_need", { value: this.water(entry.value) }), detail: this.reasons(entry.reasons) };
       case "alarm_on": {
-        const raised = this.t(entry.level === "warning" ? "journal.raised_warning" : "journal.raised_alarm");
-        // I16.2: what the event found, as its first reason (the long burn's class).
-        const finding = entry.reasons?.[0];
-        const found = finding ? this.t(`why.finding_${finding}`) : "";
+        // I20.5: still on after the restart, since when it came on; else raised, at its level.
+        const since = entry.since != null ? momentLabel(entry.since * 1000, this.language, profileZone(this.hass)) : null;
+        const raised =
+          entry.cause === "still_on"
+            ? since
+              ? this.t("journal.still_on_since", { since })
+              : this.t("journal.still_on")
+            : this.t(entry.level === "warning" ? "journal.raised_warning" : "journal.raised_alarm");
+        // I16.2: what the event found, as its first reason (the long burn's class); I20.5: else
+        // the alarm's own text — never an empty description.
+        const about = this.finding(entry.subject, entry.reasons?.[0]) ?? this.about(entry.subject);
+        return { title: this.alarmName(entry.subject), detail: [raised, about].filter(Boolean).join(" · ") };
+      }
+      case "alarm_changed": {
+        // I20.5: what changed while it stayed on, old → new: its level, what it found.
+        const level = (code: string | undefined) => this.known(`journal.level_${code ?? "alarm"}`) ?? code ?? "";
+        const parts: string[] = [];
+        if (entry.was_level !== entry.level) {
+          parts.push(this.t("journal.changed", { from: level(entry.was_level), to: level(entry.level) }));
+        }
+        const before = entry.was_reason, after = entry.reasons?.[0];
+        if (before !== after) {
+          const text = (code: string | undefined) => this.finding(entry.subject, code) ?? this.t("journal.no_finding");
+          parts.push(this.t("journal.changed", { from: text(before), to: text(after) }));
+        }
+        return { title: this.alarmName(entry.subject), detail: parts.join(" · ") || this.t("journal.changed_plain") };
+      }
+      case "alarm_off": {
+        // I20.5: why it ended, how long it lasted, what it last found. An end kept before I20.5
+        // says only that it cleared.
+        const ended = entry.cause ? this.known(`journal.ended_${entry.cause}`) : null;
+        const lasted =
+          typeof entry.duration === "number" ? this.t("journal.lasted", { duration: formatDuration(entry.duration, this.words) }) : "";
+        const found = this.finding(entry.subject, entry.reasons?.[0]);
         return {
           title: this.alarmName(entry.subject),
-          detail: found && found !== `why.finding_${finding}` ? `${raised} · ${found}` : raised,
+          detail: [ended ?? this.t("journal.cleared"), lasted, found ? this.t("journal.last_found", { finding: found }) : ""]
+            .filter(Boolean)
+            .join(" · "),
         };
       }
-      case "alarm_off":
-        return { title: this.alarmName(entry.subject), detail: this.t("journal.cleared") };
+      case "started":
+      case "stopped": {
+        // I20.5: why the plugin started or stopped; an entry kept before I20.5 has no cause.
+        const cause = entry.cause ? (this.known(`journal.${entry.kind}_${entry.cause}`) ?? "") : "";
+        return { title: this.t(`journal.${entry.kind}`), detail: cause };
+      }
       case "settings": {
         const changed = (entry.reasons ?? []).map((key) => {
           const text = this.t(`journal.section_${key}`);
@@ -338,7 +412,7 @@ export class SmartBoilerJournal extends LitElement {
             </tbody>
           </table>`
         : nothing}
-      ${onChart(entry, Date.now())
+      ${this.chart && onChart(entry, Date.now())
         ? html`<button class="link to-chart" @click=${() => this.showOnChart(entry)}>${this.t("why.show_on_chart")}</button>`
         : nothing}
     </div>`;
@@ -357,9 +431,7 @@ export class SmartBoilerJournal extends LitElement {
   }
 
   private spanStyle(span: Span, range: [number, number]): string {
-    const left = this.share(span.start, range);
-    const width = Math.max(0.2, this.share(span.end, range) - left);
-    return `left: ${left.toFixed(3)}%; width: ${width.toFixed(3)}%`;
+    return barStyle(span.start, span.end, range[0], range[1]);
   }
 
   private marker(entry: JournalEntry, range: [number, number], cls: string): TemplateResult {
@@ -509,7 +581,7 @@ export class SmartBoilerJournal extends LitElement {
       <div></div>
       <div class="xaxis" aria-hidden="true">
         ${ticks.map(
-          (tick) => html`<span class="tick" style="left: ${this.share(tick.t, range).toFixed(3)}%">${tick.label}</span>`,
+          (tick) => html`<span class="tick" style=${tickStyle(this.share(tick.t, range))}>${tick.label}</span>`,
         )}
       </div>
     </div>`;
@@ -521,7 +593,7 @@ export class SmartBoilerJournal extends LitElement {
     if (!this.hass || !this.installation) return nothing;
     const answer = this.answer;
     const entries = answer?.entries ?? [];
-    const range = this.range;
+    const range = this.shownWindow();
     const listed = shownEntries(entries, range[0], range[1], this.groups);
     const counts = new Map<Group, number>(GROUPS.map((g) => [g, 0]));
     for (const entry of entries) {
@@ -536,20 +608,19 @@ export class SmartBoilerJournal extends LitElement {
         })
       : "";
     return html`
+      <vtherm-smart-boiler-range
+        .hass=${this.hass}
+        .range=${this.range}
+        .presets=${JOURNAL_PRESETS}
+        .keep=${JOURNAL_DAYS}
+        @range-changed=${(e: CustomEvent<Range>) => {
+          e.stopPropagation(); // the Journal's own: the Overview and the Burner tab keep theirs
+          this.pickRange(e.detail);
+        }}
+      ></vtherm-smart-boiler-range>
       <section class="card">
         <div class="head">
           <h3>${this.t("journal.title")}</h3>
-          <div class="windows" role="group" aria-label=${this.t("journal.window")}>
-            ${WINDOWS.map(
-              (days) => html`<button
-                class="window ${this.days === days && !this.zoom ? "on" : ""}"
-                aria-pressed=${this.days === days && !this.zoom ? "true" : "false"}
-                @click=${() => this.choose(days)}
-              >
-                ${this.t(`journal.days_${days}`)}
-              </button>`,
-            )}
-          </div>
         </div>
         <p class="muted small">
           ${this.zoom
@@ -588,7 +659,8 @@ export class SmartBoilerJournal extends LitElement {
                 ${listed.slice(0, this.limit).map((entry, index) => {
                   const { title, detail } = this.entryText(entry);
                   const group = groupOf(entry);
-                  const level = entry.kind === "alarm_on" ? (entry.level === "warning" ? "warning" : "alarm") : "";
+                  const raised = entry.kind === "alarm_on" || entry.kind === "alarm_changed";
+                  const level = raised ? (entry.level === "warning" ? "warning" : "alarm") : "";
                   const why = entry.why;
                   const open = why != null && this.unfolded.has(entryKey(entry));
                   const id = `why-${index}`;
@@ -683,7 +755,6 @@ export class SmartBoilerJournal extends LitElement {
     .error {
       color: var(--sb-bad);
     }
-    .windows,
     .filters {
       display: flex;
       flex-wrap: wrap;
@@ -693,7 +764,6 @@ export class SmartBoilerJournal extends LitElement {
       font: inherit;
       cursor: pointer;
     }
-    .window,
     .chip {
       appearance: none;
       border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
@@ -706,11 +776,6 @@ export class SmartBoilerJournal extends LitElement {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-    }
-    .window.on {
-      background: var(--primary-color);
-      border-color: var(--primary-color);
-      color: var(--text-primary-color, #fff);
     }
     .chip:not(.on) {
       color: var(--secondary-text-color);
@@ -735,7 +800,6 @@ export class SmartBoilerJournal extends LitElement {
       font-weight: 600;
       margin-top: 10px;
     }
-    .window:focus-visible,
     .chip:focus-visible,
     .more:focus-visible,
     .link:focus-visible {
@@ -903,7 +967,6 @@ export class SmartBoilerJournal extends LitElement {
     }
     .tick {
       position: absolute;
-      transform: translateX(-50%);
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }

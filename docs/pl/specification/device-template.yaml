@@ -1,0 +1,468 @@
+# Szablon urządzenia z objaśnieniami
+#
+# Pełny plik urządzenia dla „Example Gateway”, bramki OpenTherm wymyślonej na potrzeby tego
+# przykładu: takie urządzenie nie istnieje. Plik pokazuje każde pole, jakie ma format. Nad każdym
+# polem uwaga mówi, co ono znaczy, jakie wartości przyjmuje, czy jest wymagane, jakie jest, gdy
+# się je pominie, i co wtyczka z nim robi. Prawdziwe urządzenie potrzebuje mniej pól i mniej dróg.
+# Wtyczka nigdy nie wczytuje tej kopii: urządzeniami są tylko pliki w device_templates/. Test
+# sprawdza ją regułami wtyczki i pilnuje, by miała każde pole.
+# Wersja angielska: docs/en/specification/device-template.yaml (te same klucze i wartości; test
+# tego pilnuje). Klucze i wartości są po angielsku w każdym języku.
+#
+# Jak go użyć:
+#   1. Skopiuj go do custom_components/vtherm_smart_boiler/device_templates/ i nazwij kopię
+#      według id swojego urządzenia: <id>.yaml.
+#   2. Wypełnij go dla swojego urządzenia. Usuń każde pole i każdą drogę, których urządzenie nie
+#      używa: uwagi „tylko z” i „tu nieużywane” mówią, gdzie pole pasuje.
+#   3. Dodaj teksty, które plik wskazuje, do każdego pliku w translations/: nazwę każdej drogi pod
+#      selector.connection.options.<id drogi>, każdą podpowiedź i każde nowe znane ograniczenie.
+#   4. Dodaj kartę pliku do rozdziału 5 w docs/en/specification/device-connections.md i w jego
+#      polskiej wersji: test pilnuje, by każda karta była równa swojemu plikowi. Potem popraw
+#      tests/test_device_templates.py, który liczy i sprawdza dostarczane pliki.
+#   5. Uruchom testy: scripts/env.sh python -m pytest -q tests/test_device_templates.py
+#      Przy starcie wtyczka sprawdza plik tymi samymi regułami. Plik, który nie przejdzie
+#      sprawdzenia, zostawia swoje drogi w samym monitorowaniu, a zgłoszenie naprawy w Home
+#      Assistancie go wskazuje.
+#   6. Otwórz pull request. Plik trafia do użytkowników tylko z wydaniem, po przeglądzie:
+#      użytkownicy nie mogą dodawać własnych.
+#
+# Czego plik nie może i jakie reguły stosuje sprawdzenie: rozdział 2 w
+# docs/pl/specification/device-connections.md. Wszystkie pola w tabelach: jego rozdział 3. Jak
+# dodać urządzenie: jego rozdział 8.
+#
+# Wymagane: sprawdzenie odrzuca plik bez tego pola. Opcjonalne: pole można pominąć i wtedy ma
+# wartość podaną po „pominięte”. Jednostka jest na końcu nazwy pola: _s to sekundy (od 1 do
+# 86400), _c to °C (od 0 do 100). Tekst to klucz tłumaczenia, nigdy sam tekst, więc pokazuje się w
+# języku Home Assistanta. Pole, którego format nie ma, jest odrzucane.
+
+# ================================================================================================
+# Plik
+# ================================================================================================
+
+# Wymagane. Wersja formatu: zawsze 1. Plik z inną liczbą jest odrzucany.
+schema_version: 1
+
+# Wymagane. Nazwa urządzenia we wtyczce: małe litery, cyfry i _, na początku litera. Musi być
+# nazwą pliku bez .yaml: ten trafia do folderu jako example_gateway.yaml.
+id: example_gateway
+
+# Wymagane. Klucz tłumaczenia nazwy urządzenia, jak selector.device_template.options.<id>. Testy
+# sprawdzają, że ma go każdy język. Konfiguracja pokazuje każdą drogę pod jej własną nazwą (zobacz
+# id w access).
+name_key: selector.device_template.options.example_gateway
+
+# ================================================================================================
+# Warstwa 1: protocol (czym urządzenie rozmawia z kotłem)
+# ================================================================================================
+
+# Wymagane. Jedno z: opentherm, ems, ebus, bsb, on_off, proprietary, unknown. Opisuje urządzenie:
+# wtyczka nic na tej podstawie nie robi.
+protocol: opentherm
+
+# ================================================================================================
+# Warstwa 2: behaviour (co urządzenie robi, którąkolwiek drogą dociera do niego Home Assistant)
+# ================================================================================================
+# Jak trzyma nastawę, jak wyłącza grzanie, jak oddaje kocioł i co robi z ciepłą wodą. Od tej
+# warstwy zależy bezpieczeństwo. Dzielą ją wszystkie drogi z access.
+
+# Wymagane. Zachowanie urządzenia.
+behaviour:
+  # Opcjonalne; pominięte: brak. Jak urządzenie może stać między Home Assistantem a kotłem:
+  # gateway_standalone (bramka bez termostatu za nią: oddanie kotła wyłącza grzanie),
+  # gateway_with_thermostat (termostat za bramką przejmuje po oddaniu kotła), virtual (sterownik
+  # po stronie Home Assistanta). Konfiguracja pyta o topologię spośród tych, a sterowanie odrzuca
+  # każdą inną. Droga, która steruje przez bramkę, potrzebuje tylko topologii bramki; przez
+  # encję co najmniej jednej; przez przekaźnik żadnej.
+  topologies: [gateway_standalone, gateway_with_thermostat]
+
+  # Opcjonalne. Jak urządzenie trzyma zapisaną do niego nastawę zasilania. Potrzebuje tego
+  # droga, która steruje temperaturą wody.
+  setpoint:
+    # Wymagane w tej sekcji. Jak urządzenie trzyma zapisaną wartość: expiring (porzuca ją, jeśli
+    # nie zostanie wysłana ponownie), held (trzyma ją do restartu albo nowej wartości), unknown
+    # (deklaruje to użytkownik; do tego czasu nic nie jest zapisywane). persistent (trzymane w
+    # pamięci kotła) jest odrzucane: nic tam nie trafia. Od tej wartości zaczyna formularz drogi
+    # przez encję.
+    write_type: expiring
+    # Opcjonalne; pominięte: false. true: typ zapisu ustala urządzenie, więc formularz o niego
+    # nie pyta. Tylko przy expiring albo held.
+    fixed: true
+    # Opcjonalne. Po ilu sekundach wygasa wartość expiring. Przy expiring jest wymagane, razem z
+    # repeat_every_s. Używa go sprawdzenie: powtórzenie musi być najwyżej co połowę tego czasu.
+    expires_after_s: 60
+    # Opcjonalne. Co ile sekund sterowanie wysyła wartość ponownie: więcej niż 5; najwyżej połowa
+    # expires_after_s dla wartości, która wygasa; najwyżej 300 dla trzymanej. Sterowanie powtarza
+    # tak często tam, gdzie zapisuje typ podany tutaj; w innym razie co 30 s, gdy wartość wygasa,
+    # i co 5 minut, gdy jest trzymana.
+    repeat_every_s: 30
+    # Opcjonalne. Najniższa wartość w °C, którą urządzenie traktuje jako wygasającą; najwyżej 10,
+    # najniższa woda, jaką sterowanie może utrzymać. Bramka nigdy nie dostaje mniej niż 8 °C,
+    # cokolwiek mówi plik: nadpisanie między 0 a 8 nigdy by nie wygasło.
+    min_c: 8
+    # Opcjonalne; pominięte: false. true: zapis 0 zwalnia nadpisanie w urządzeniu. Tylko przy
+    # nastawie expiring i z min_c. Potrzebuje go zwolnienie bramki (hand_back.method).
+    zero_releases: true
+
+  # Opcjonalne. Jak grzanie jest włączane i wyłączane. Potrzebuje tego droga, która steruje.
+  ch:
+    # Wymagane w tej sekcji. Jak wyłączane jest grzanie: switch (przełącznik wskazany przez
+    # użytkownika), gateway_flag (CH=0 bramki, trzymane do CH=1 albo resetu bramki), setpoint
+    # (niska nastawa, tylko gdy urządzenie samo wraca do swojego sterowania: zobacz falls_back_s),
+    # relay (przekaźnik przy kotle włącz/wyłącz). Każde tylko z tym zapisem, który je ma
+    # (rozdział 2).
+    off_method: gateway_flag
+    # Opcjonalne. Jak urządzenie trzyma polecenie grzania: expiring, held albo unknown, jak przy
+    # setpoint. U bramki musi być held.
+    write_type: held
+    # Opcjonalne; pominięte: false. Jak przy setpoint.
+    fixed: true
+    # Opcjonalne. Jak przy setpoint, dla polecenia grzania, które wygasa. Tu nieużywane: ta
+    # bramka trzyma swoją flagę. Pomiń je, gdy polecenie grzania jest trzymane.
+    expires_after_s: 60
+    # Opcjonalne. Co ile sterowanie wysyła ponownie polecenie grzania, jak przy setpoint. U bramki
+    # co najmniej tak często jak jej nastawę, więc reset bramki gubi „wyłącz” najwyżej na jedno
+    # powtórzenie.
+    repeat_every_s: 30
+    # Opcjonalne. Wartość w °C, która znaczy „wyłącz” przy off_method: setpoint; poniżej 10. Tu
+    # nieużywane: ta bramka wyłącza grzanie swoją flagą.
+    off_setpoint_c: 0
+    # Opcjonalne. W ciągu ilu sekund urządzenie samo wraca do swojego sterowania; najwyżej
+    # expires_after_s nastawy, która musi wygasać. Tylko z tym polem „wyłącz” może być nastawą.
+    # Tu nieużywane: ta bramka wyłącza grzanie swoją flagą.
+    falls_back_s: 60
+
+  # Opcjonalne. Jak kocioł jest oddawany, gdy sterowanie się kończy.
+  hand_back:
+    # Opcjonalne. Jak: value (zapisywana jest wartość wskazana przez użytkownika), timeout
+    # (wygasa własna wartość urządzenia; potrzebuje nastawy expiring), switch (przełącznik
+    # wskazany przez użytkownika), gateway_release (CS=<najniższa>, CH=1, potem CS=0, w
+    # kolejności z kodu; potrzebuje zero_releases), relay_rest (stan spoczynkowy przekaźnika). Na
+    # drodze przez encję formularz od tego zaczyna, a wybiera użytkownik.
+    method: gateway_release
+    # Opcjonalne. Jak długo czeka metoda timeout, w sekundach, od 60 do 3600. Formularz podsuwa
+    # go w pełnych minutach. Tu nieużywane: ta bramka oddaje kocioł swoim zwolnieniem.
+    timeout_s: 60
+    # Wymagane w tej sekcji. Co pokazuje, że kocioł został oddany: separate_read_back (własny
+    # odczyt zwrotny bramki), entity_read_back (odczyt zwrotny encji wskazanej przez
+    # użytkownika), relay_state (własny stan przekaźnika), none (nic: tylko na drodze, która nie
+    # steruje). Potwierdza tylko odczyt zwrotny; odpowiedź na polecenie niczego nie dowodzi.
+    confirmed_by: separate_read_back
+
+  # Opcjonalne. Co się dzieje, gdy Home Assistant stanie. Opisuje urządzenie: wtyczka nic na tej
+  # podstawie nie robi, a sprawdzenie pilnuje zgodności z typem zapisu nastawy.
+  on_ha_stop:
+    # Wymagane w tej sekcji. setpoint_lapses (potrzebuje nastawy expiring), held_until_restart
+    # (potrzebuje nastawy held), stays, unknown.
+    effect: setpoint_lapses
+    # Opcjonalne. Jak szybko, w sekundach, domyślnie.
+    within_s: 60
+
+  # Opcjonalne. Co użytkownik musi potwierdzić i co powinien wiedzieć.
+  safety:
+    # Opcjonalne; pominięte: brak. Pola do zaznaczenia, które użytkownik musi potwierdzić przed
+    # sterowaniem; jedyne to esphome_safe_start. Formularz pyta o każde, nigdy nie zaznacza go za
+    # użytkownika, a sterowanie zostaje wyłączone, dopóki nie jest zaznaczone. Tylko na drodze,
+    # która zapisuje przez encję.
+    must_confirm: []
+    # Opcjonalne; pominięte: brak. Co użytkownik powinien wiedzieć o urządzeniu: nazwy, każda z
+    # tekstem pod selector.known_limit.options.<nazwa> w każdym pliku tłumaczeń. Panel
+    # Ogrzewanie wypisuje je pod podpowiedzią. Nazwa bez tekstu po angielsku jest odrzucana.
+    known_limits: [read_back_is_gateway_echo]
+
+  # Wymagane. Ciepła woda. Poza write te pola opisują urządzenie: wtyczka nic na ich podstawie
+  # nie robi.
+  dhw:
+    # Wymagane. Zawsze none: wtyczka nigdy nie zapisuje ciepłej wody przez połączenie. Każde inne
+    # słowo jest odrzucane.
+    write: none
+    # Wymagane. Skąd wiadomo o grzaniu ciepłej wody: status_bit, entity, inferred, none.
+    active_source: status_bit
+    # Wymagane. Kto pilnuje zezwolenia na ciepłą wodę: thermostat, device, not_kept, unknown;
+    # albo, jak tutaj, jedno z nich dla każdej topologii.
+    enable_kept_by:
+      gateway_with_thermostat: thermostat
+      gateway_standalone: not_kept
+    # Wymagane. Co pokazuje temperatura zasilania podczas grzania ciepłej wody: dhw_water,
+    # ch_water, unknown. Zależy to od kotła, więc szablon zostawia unknown.
+    flow_during_draw: unknown
+    # Opcjonalne; pominięte: brak. Co urządzenie może zgłaszać o ciepłej wodzie: active, enable,
+    # setpoint, setpoint_bounds, temperature, flow_rate, burner_starts, burner_hours,
+    # pump_starts, pump_hours.
+    signals: [active, enable, setpoint, temperature]
+    # Opcjonalne; pominięte: unknown. Gdzie urządzenie trzyma zapisaną do niego zadaną ciepłej
+    # wody: gateway_eeprom, device, unknown. EEPROM bramki zużywa się od zapisów; limity „grzej
+    # teraz” zostają w kodzie.
+    setpoint_control_stored: unknown
+
+  # Opcjonalne. Kiedy liczą się szczegóły usterki.
+  fault_details:
+    # Wymagane w tej sekcji. true: szczegóły usterki liczą się tylko przy włączonym ogólnym
+    # wskaźniku usterki kotła. true dokładnie tam, gdzie droga rozpoznaje encje samej bramki
+    # (gateway_source), i dotyczy ich encji.
+    needs_indication: true
+
+# ================================================================================================
+# Warstwa 3: access (drogi z Home Assistanta do urządzenia)
+# ================================================================================================
+# Każda droga to jedno połączenie, które proponuje pierwszy panel konfiguracji. To wymyślone
+# urządzenie ma cztery, by pokazać każde pole: przez usługi własnej integracji, przez polecenia
+# MQTT i dwie tylko do odczytu (temat stanu w JSON oraz ESPHome). Zachowanie powyżej obowiązuje
+# każdą drogę, więc każda droga, która zapisuje, używa tych samych mechanizmów: tutaj bramki.
+
+# Wymagane: co najmniej jedna droga.
+access:
+  # ----------------------------------------------------------------------------------------------
+  # Droga 1: przez własną integrację urządzenia w Home Assistancie, jej usługami
+  # ----------------------------------------------------------------------------------------------
+  # Wymagane. Nazwa połączenia, taka, jak zapisuje ją instalacja: małe litery, cyfry i _, na
+  # początku litera; nowa i tylko w jednym pliku. Jej nazwa w konfiguracji to tekst pod
+  # selector.connection.options.<id> w każdym pliku tłumaczeń.
+  - id: example_gateway_service
+    # Opcjonalne; pominięte: pasuje każda integracja. Integracja Home Assistanta (domena), przez
+    # którą idzie droga. Droga, która steruje przez integrację, której manifest mówi, że działa
+    # przez chmurę, sprawia, że plik nie przechodzi sprawdzenia; słuchanie czasów raportów wymaga
+    # mqtt; ostrzeżenie „nigdy nie powtarza” wskazuje tylko czujniki tej integracji.
+    integration: example_gateway
+    # Wymagane. Na ile droga została sprawdzona: real_device (działała na prawdziwym kotle),
+    # simulator (działała na testowym Home Assistancie), documents (odczytana z dokumentacji
+    # urządzenia, przetestowana w procesie), none (niesprawdzona). Opisuje drogę; wymyślona ma
+    # none.
+    verified: none
+    # Wymagane. Co wtyczka może zrobić z kotłem: flow_setpoint (ustawia temperaturę wody), on_off
+    # (tylko włącza i wyłącza grzanie, przez przekaźnik), read_only, by_mode (tylko odczyt, chyba
+    # że użytkownik celowo wybierze pełne sterowanie).
+    boiler_class: flow_setpoint
+    # Wymagane. Co użytkownik może wybrać: full (sterowanie ustawia temperaturę wody), on_off
+    # (przez przekaźnik), monitor (tylko odczyt). monitor jest zawsze; droga, która nic nie
+    # zapisuje, proponuje sam monitor.
+    control_modes: [full, monitor]
+    # Opcjonalne; pominięte: brak. Pola formularza interfejsu, których ta droga potrzebuje,
+    # spośród czterech z kodu: gateway_id, mqtt_top, mqtt_node, ems_esp_base. Droga przez usługę
+    # potrzebuje gateway_id; droga przez MQTT mqtt_top i mqtt_node. Encji wskazywanych przez
+    # użytkownika tu nie ma.
+    setup_fields: [gateway_id]
+    # Wymagane. Którędy idą polecenia.
+    transport:
+      # Wymagane. service (usługi Home Assistanta), mqtt (polecenia MQTT), entity (encje wskazane
+      # przez użytkownika), relay, none (nic nie jest zapisywane). service i mqtt to zapisy
+      # bramki.
+      type: service
+      # Tylko przy type service i tam wymagane. Domena usług.
+      domain: example_gateway
+      # Tylko przy type service albo mqtt i tam wymagane. Polecenie, które ustawia nastawę
+      # zasilania. Zapis przez usługę wywołuje <domain>.<polecenie> z identyfikatorem bramki i
+      # temperaturą: z danymi, które przyjmują usługi integracji OpenTherm Gateway. Dane są w
+      # kodzie, nigdy w pliku; integracja, której usługi przyjmują inne dane, najpierw potrzebuje
+      # kodu.
+      setpoint_command: set_flow_setpoint
+      # Tylko przy type service albo mqtt i tam wymagane. Polecenie włączenia i wyłączenia
+      # grzania; wywołanie usługi niesie identyfikator bramki i ch_override, true albo false.
+      ch_command: set_heating_override
+      # Opcjonalne; pominięte: none. read_back: zapis uznaje się za nieudany, gdy odczyt zwrotny
+      # bramki jest niedostępny, bo jej polecenia wracają, niczego nie dowodząc. Ma to każda
+      # droga service i mqtt i żadna inna.
+      reachable_by: read_back
+    # Opcjonalne; pominięte: none. Jak rozpoznać encje samej bramki: platform (po ich
+    # integracji, na drodze przez usługę; dziś kod zna te z integracji OpenTherm Gateway),
+    # same_device (na drodze mqtt; zobacz drogę 2), none (każda inna droga). Tylko ich 0 znaczy
+    # „jeszcze nieznane” i tylko ich flagi usterek czekają na wskaźnik usterki.
+    gateway_source: platform
+    # Wymagane. Jak drogą brane są odczyty.
+    readings:
+      # Wymagane. Jak urządzenie raportuje: periodic, on_change, unknown.
+      report_mode: periodic
+      # Opcjonalne. Jego rytm w sekundach, tylko przy periodic, najwyżej 900. Czyta go
+      # sprawdzenie; wtyczka go nie używa: sprawdzanie świeżości samo uczy się rytmu źródła.
+      report_every_s: 30
+      # Opcjonalne; pominięte: none. gateway: z encji samej bramki 0 w ciśnieniu albo w zmierzonej
+      # temperaturze znaczy „jeszcze nieznane”, jak po resecie; 0 na zewnątrz liczy się tylko
+      # zaraz po odczycie bliskim 0. gateway dokładnie tam, gdzie gateway_source nie jest none.
+      zero_rule: gateway
+    # Opcjonalne. Jak formularze sygnałów podpowiadają encje urządzenia.
+    suggest:
+      # Opcjonalne; pominięte: none. registry_unique_id (po unikalnych ID, które integracja
+      # OpenTherm Gateway nadaje encjom swojej jednej bramki, <gateway>-boiler-<key>; encji innej
+      # integracji nie znajdzie), mqtt_topic (po temacie MQTT: zobacz drogę 2), none.
+      by: registry_unique_id
+      # Opcjonalne. Każde pole formularzy sygnałów do podpowiedzi (tu flame, flow, return), przy
+      # registry_unique_id jako {domain, key}: domena encji i końcówka jej unikalnego ID. Pole,
+      # którego formularz nie ma, nie jest podpowiadane.
+      keys:
+        # Płomień: czujnik binarny, którego unikalne ID kończy się na flame_on.
+        flame: {domain: binary_sensor, key: flame_on}
+        # Temperatura zasilania: czujnik.
+        flow: {domain: sensor, key: flow_temperature}
+        # Temperatura powrotu: czujnik.
+        return: {domain: sensor, key: return_temperature}
+    # Opcjonalne. Teksty drogi.
+    texts:
+      # Opcjonalne. Podpowiedź w kroku sygnałów: klucz tłumaczenia wyboru,
+      # selector.<nazwa>.options.<wybór>, z tekstem w każdym pliku tłumaczeń.
+      hint: selector.signal_hint.options.example_gateway_service
+
+  # ----------------------------------------------------------------------------------------------
+  # Droga 2: przez firmware urządzenia, poleceniami MQTT
+  # ----------------------------------------------------------------------------------------------
+  # Wymagane. Jak w drodze 1.
+  - id: example_gateway_mqtt
+    # Opcjonalne. mqtt to integracja MQTT Home Assistanta. Tylko droga mqtt może słuchać czasów
+    # raportów (readings.listen).
+    integration: mqtt
+    # Opcjonalne; pominięte: wie to Home Assistant. local albo cloud, podawane tylko tam, gdzie
+    # Home Assistant tego nie wie, na przykład za mostem MQTT. Droga cloud może tylko
+    # monitorować i nic nie zapisuje.
+    link: local
+    # Wymagane. Jak w drodze 1.
+    verified: none
+    # Wymagane. Jak w drodze 1.
+    boiler_class: flow_setpoint
+    # Wymagane. Jak w drodze 1.
+    control_modes: [full, monitor]
+    # Opcjonalne. Droga przez MQTT potrzebuje tematu głównego i węzła.
+    setup_fields: [mqtt_top, mqtt_node]
+    # Wymagane. Jak w drodze 1.
+    transport:
+      # Wymagane. mqtt: zapis publikuje polecenia przez MQTT Home Assistanta.
+      type: mqtt
+      # Tylko przy type mqtt i tam wymagane. Temat poleceń. Zawiera {mqtt_top}, {mqtt_node} i
+      # {command}, nic więcej; {command} to setpoint_command albo ch_command.
+      command_topic: "{mqtt_top}/command/{mqtt_node}/{command}"
+      # Wymagane przy mqtt. Polecenie, które ustawia nastawę zasilania; jego treść to wartość.
+      setpoint_command: flow_setpoint
+      # Wymagane przy mqtt. Polecenie włączenia i wyłączenia grzania; jego treść to ch_on, ch_off.
+      ch_command: heating
+      # Tylko przy type mqtt i tam wymagane. Jak zapisana jest treść polecenia.
+      payloads:
+        # Wymagane. Miejsca po przecinku w nastawie: 1 albo 2 (0 jest odrzucane), więc każda
+        # wartość jest zapisana co najmniej z dokładnością do dziesiątej części stopnia.
+        setpoint_decimals: 1
+        # Wymagane. Treść dla „włącz grzanie”. Ujmij ją w cudzysłów: bez niego YAML czyta on, off,
+        # yes i no jako true albo false.
+        ch_on: "on"
+        # Wymagane. Treść dla „wyłącz grzanie”; musi różnić się od ch_on. 0 przy zwolnieniu jest
+        # w kodzie.
+        ch_off: "off"
+      # Jak w drodze 1.
+      reachable_by: read_back
+    # same_device: na drodze mqtt encje samej bramki to jej encje MQTT na tym urządzeniu Home
+    # Assistanta, do którego należy odczyt zwrotny nastawy.
+    gateway_source: same_device
+    # Wymagane. Jak w drodze 1.
+    readings:
+      # on_change: urządzenie raportuje wartość, gdy się zmieni.
+      report_mode: on_change
+      # Opcjonalne. Tylko przy on_change: najdłuższa przerwa w sekundach, jaką urządzenie robi
+      # między raportami niezmienionej wartości; najwyżej 900. Wtyczka go nie używa.
+      heartbeat_s: 60
+      # Jak w drodze 1.
+      zero_rule: gateway
+      # Opcjonalne; wymagane przy listen. Temat MQTT, pod którym urządzenie raportuje. Zawiera
+      # tylko {mqtt_top}, {mqtt_node} albo {ems_esp_base}, każde wymienione w setup_fields.
+      listen_prefix: "{mqtt_top}/state/{mqtt_node}"
+      # Opcjonalne. Tematy pod przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy
+      # urządzenie ostatnio raportowało: sygnał: temat, jedna wartość w każdym temacie. Tylko przy
+      # integration mqtt, bez symboli wieloznacznych (+, #) i z każdym sygnałem, który droga
+      # podpowiada. Pusta wiadomość nie jest raportem.
+      listen:
+        flame: flame
+        flow: flow_temperature
+        return: return_temperature
+        ch_setpoint: flow_setpoint
+        dhw_setpoint: dhw_setpoint
+    # Jak w drodze 1.
+    suggest:
+      # mqtt_topic: każdy sygnał z listen jest podpowiadany po własnym temacie, bo integracja
+      # MQTT mówi, która encja go czyta.
+      by: mqtt_topic
+      # Przy mqtt_topic, jako pole: sygnał: jeszcze jedno pole, czytane z tematu tego sygnału.
+      # Tutaj zapisywalna zadana ciepłej wody jest podpowiadana po temacie dhw_setpoint.
+      keys:
+        dhw_setpoint_control: dhw_setpoint
+      # Opcjonalne. Jako pole: domeny: encje tych domen są podpowiadane tylko tam, gdzie żadna
+      # inna encja nie czyta tego tematu.
+      last_domains:
+        dhw_setpoint_control: [climate]
+    # Jak w drodze 1.
+    texts:
+      # Jak w drodze 1.
+      hint: selector.signal_hint.options.example_gateway_mqtt
+
+  # ----------------------------------------------------------------------------------------------
+  # Droga 3: tylko odczyt, z tematu stanu urządzenia w JSON
+  # ----------------------------------------------------------------------------------------------
+  # Wymagane. Jak w drodze 1.
+  - id: example_gateway_json
+    # Jak w drodze 2: słuchanie wymaga mqtt.
+    integration: mqtt
+    # Wymagane. Jak w drodze 1.
+    verified: none
+    # read_only: wtyczka tylko czyta.
+    boiler_class: read_only
+    # Sam monitor: droga nic nie zapisuje.
+    control_modes: [monitor]
+    # Przedrostek niżej zawiera {mqtt_top}, więc formularz o niego pyta.
+    setup_fields: [mqtt_top]
+    # Wymagane. Jak w drodze 1.
+    transport:
+      # none: nic nie jest zapisywane, więc droga proponuje sam monitor.
+      type: none
+    # Wymagane. Jak w drodze 1.
+    readings:
+      # periodic: urządzenie raportuje w stałym rytmie, czy wartość się zmieniła, czy nie.
+      report_mode: periodic
+      # Jak w drodze 1.
+      report_every_s: 30
+      # Jak w drodze 2.
+      listen_prefix: "{mqtt_top}"
+      # "*": lista tematów JSON, w których każda wiadomość niesie wiele wartości. Droga z nimi nie
+      # ma tematu z jedną wartością.
+      listen:
+        "*": [status]
+      # Tylko przy tematach "*" i tam wymagane. Jako sygnał: pole, pole na wierzchu wiadomości
+      # JSON, które trzyma wartość każdego sygnału. Wiadomość liczy się dla sygnału tylko wtedy,
+      # gdy ma to pole z wartością: prawda albo fałsz, skończona liczba albo niepusty tekst.
+      # Każde pole należy do jednego sygnału; sygnał bez pola nie jest tu nigdy słyszany.
+      fields:
+        flame: flame_on
+        flow: flow_temp
+        return: return_temp
+    # Jak w drodze 1.
+    texts:
+      # Jak w drodze 1.
+      hint: selector.signal_hint.options.example_gateway_json
+
+  # ----------------------------------------------------------------------------------------------
+  # Droga 4: tylko odczyt, przez ESPHome
+  # ----------------------------------------------------------------------------------------------
+  # Tylko odczyt: droga, która zapisuje przez encje ESPHome, potrzebowałaby mechanizmów encji, a
+  # jeden plik ma jedno zachowanie, tutaj bramki. Takie urządzenie dostaje własny plik.
+  # Wymagane. Jak w drodze 1.
+  - id: example_gateway_esphome
+    # esphome: ostrzeżenie niżej wskazuje czujniki tej integracji.
+    integration: esphome
+    # Wymagane. Jak w drodze 1.
+    verified: none
+    # Jak w drodze 3.
+    boiler_class: read_only
+    # Jak w drodze 3.
+    control_modes: [monitor]
+    # Wymagane. Jak w drodze 1.
+    transport:
+      # Jak w drodze 3.
+      type: none
+    # Wymagane. Jak w drodze 1.
+    readings:
+      # Jak w drodze 2.
+      report_mode: on_change
+      # Opcjonalne. Wskazuje użytkownikowi czujnik tej platformy, który nie powtarza niezmienionej
+      # wartości w ciągu after_s sekund.
+      repeat_warning:
+        # Wymagane tutaj. Własna integracja drogi, taka, dla której wtyczka ma tekst ostrzeżenia:
+        # tylko esphome.
+        platform: esphome
+        # Wymagane tutaj. Co najmniej 21600 (sześć godzin), jak mówi tekst ostrzeżenia.
+        after_s: 21600
+    # Jak w drodze 1.
+    texts:
+      # Jak w drodze 1.
+      hint: selector.signal_hint.options.example_gateway_esphome

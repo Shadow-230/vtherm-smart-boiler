@@ -6,8 +6,13 @@ Home Assistant's own YAML loader; each file's fields are checked with Home Assis
 (probatio, voluptuous's successor) — their types, their words, and no field the format does not
 have, so the water limits and the write guards can never be set from a file — then with the
 rules in ``core``, and against the integrations Home Assistant knows: a route through a cloud
-monitors only. A file that fails is not used, and a repair issue names it. Two files that give
-the same route are both left out: which one is right is not known.
+monitors only. A file that fails is not used, and a repair issue names it; so is one that gives a
+key twice, as which value it meant is not known. Two files that give the same route are both left
+out: which one is right is not known. A folder that holds no file, or fewer than the plugin ships —
+the routes its English texts name; an update stopped halfway, say — raises a repair issue that
+names the folder and the connections no file there gives (I19.10). One file kept elsewhere — the
+documentation's annotated example, ``docs/en/specification/device-template.yaml`` — is read and
+checked the same way (``load_template_file``); it is never a device.
 
 Every route a checked file gives is a connection, whether or not the code names it (T10): the
 setup's first panel offers it, an entry stores its id, and all it does comes from its file — a new
@@ -34,6 +39,7 @@ translations: a file that names a limit the English texts do not have is refused
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -67,10 +73,19 @@ TEXTS = Path(__file__).parent / "translations" / "en.json"
 SUFFIX = ".yaml"
 ISSUE = "device_template_invalid"
 DATA_KEY = f"{DOMAIN}_device_templates"
+LOCK_KEY = f"{DOMAIN}_device_templates_lock"
 PROBLEM_LENGTH = 300  # what the repair issue shows of a problem
 ID_NOT_FILE_NAME = "id_not_file_name"
 LIMIT_WITHOUT_TEXT = "known_limit_without_text"
 NOT_READ = "not_read"
+# I19.10: a key one mapping of a file gives twice — Home Assistant's YAML loader keeps the last and
+# only logs it, so which value the file meant is not known.
+KEY_TWICE = "key_given_twice"
+# I19.10: the folder holds no file, or fewer than the plugin ships — an update stopped halfway, say.
+# The routes the plugin ships are those its English texts name (T10: a device is its file and its
+# translated name).
+MISSING_ISSUE = "device_templates_missing"
+ROUTE_NAMES = "selector.connection.options"
 
 
 def _number(value: Any) -> float:
@@ -78,6 +93,13 @@ def _number(value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise vol.Invalid("expected a number")
     return float(value)
+
+
+def _whole(value: Any) -> int:
+    """A whole number as YAML gives it: never a boolean — ``true`` is 1 to Python."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise vol.Invalid("expected a whole number")
+    return value
 
 
 def _route_id(value: Any) -> str:
@@ -161,7 +183,7 @@ _TRANSPORT = {
     vol.Optional("ch_command"): _SLUG,
     vol.Optional("command_topic"): _TEXT,
     vol.Optional("payloads"): {
-        vol.Required("setpoint_decimals"): vol.All(int, vol.Range(min=0, max=2)),
+        vol.Required("setpoint_decimals"): vol.All(_whole, vol.Range(min=0, max=2)),
         vol.Required("ch_on"): _TEXT,
         vol.Required("ch_off"): _TEXT,
     },
@@ -174,6 +196,7 @@ _READINGS = {
     vol.Optional("zero_rule", default="none"): _words(dt.ZERO_RULES),
     vol.Optional("listen_prefix"): _TEXT,
     vol.Optional("listen"): {vol.Any(dt.EVERY_SIGNAL, _SLUG): vol.Any(_TEXT, [_TEXT])},
+    vol.Optional("fields"): {_SLUG: _TEXT},  # I19.4: each signal's field on a JSON topic
     vol.Optional("repeat_warning"): {
         vol.Required("platform"): _SLUG,
         vol.Required("after_s"): _SECONDS,
@@ -203,7 +226,8 @@ _ROUTE = {
 # Every field the format has; anything else — a water limit, a guard — is refused.
 TEMPLATE_SCHEMA = vol.Schema(
     {
-        vol.Required("schema_version"): vol.In([dt.SCHEMA_VERSION]),
+        # A whole number: YAML's ``true`` is 1 to ``In``, never a version (I19.10).
+        vol.Required("schema_version"): vol.All(_whole, vol.In([dt.SCHEMA_VERSION])),
         vol.Required("id"): _SLUG,
         vol.Required("name_key"): _KEY,
         vol.Required("protocol"): _words(dt.PROTOCOLS),
@@ -225,11 +249,20 @@ class BrokenFile:
 
 
 @dataclass(frozen=True, slots=True)
+class MissingFiles:
+    """The routes the plugin ships that no file in the folder gives (I19.10)."""
+
+    folder: str  # the folder read, by its path
+    routes: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class LoadedTemplates:
-    """The files that passed, and those that did not."""
+    """The files that passed, those that did not, and the routes no file there gives."""
 
     templates: tuple[dt.DeviceTemplate, ...] = ()
     broken: tuple[BrokenFile, ...] = ()
+    missing: MissingFiles | None = None
 
     def route(self, route_id: str) -> tuple[dt.DeviceTemplate, Mapping[str, Any]] | None:
         """The device and route that give a connection; ``None`` where no checked file does."""
@@ -254,19 +287,78 @@ class LoadedTemplates:
 NOTHING_READ = LoadedTemplates(broken=(BrokenFile(FOLDER.name, NOT_READ),))
 
 
-def limit_texts(texts: Path = TEXTS) -> frozenset[str]:
-    """The known limits the English texts name (``dt.LIMIT_TEXTS``), each with a text. It reads
-    the disk: for the executor. No limit where they cannot be read: every file that names one
-    is then refused."""
+def _named(texts: Path, key: str) -> frozenset[str]:
+    """The names under ``key`` in the English ``texts``, each with a text; none where they
+    cannot be read. It reads the disk: for the executor."""
     try:
         node: Any = json.loads(texts.read_text(encoding="utf-8"))
-        for part in dt.LIMIT_TEXTS.split("."):
+        for part in key.split("."):
             node = node[part]
     except OSError, ValueError, LookupError, TypeError:
         return frozenset()
     if not isinstance(node, Mapping):
         return frozenset()
     return frozenset(name for name, text in node.items() if isinstance(text, str) and text)
+
+
+def limit_texts(texts: Path = TEXTS) -> frozenset[str]:
+    """The known limits the English texts name (``dt.LIMIT_TEXTS``), each with a text. It reads
+    the disk: for the executor. No limit where they cannot be read: every file that names one
+    is then refused."""
+    return _named(texts, dt.LIMIT_TEXTS)
+
+
+def shipped_routes(texts: Path = TEXTS) -> frozenset[str]:
+    """The routes the plugin ships: each has its name in the English texts (``ROUTE_NAMES``;
+    T10). It reads the disk: for the executor. None where they cannot be read — then no file
+    can be told missing."""
+    return _named(texts, ROUTE_NAMES)
+
+
+def _routes_in(data: Mapping[str, Any]) -> set[str]:
+    """The routes a file gives by their ids, read whether or not it passes its check: a file
+    that is there but fails is told by its own issue, not as missing."""
+    access = data.get("access")
+    if not isinstance(access, list):
+        return set()
+    return {
+        route["id"]
+        for route in access
+        if isinstance(route, Mapping) and isinstance(route.get("id"), str)
+    }
+
+
+def keys_given_twice(text: str) -> list[str]:
+    """Each key that one mapping of the YAML ``text`` gives twice, with its line, in the file's
+    order (I19.10). Home Assistant's YAML loader keeps the last and only logs it; which value
+    the file meant is not known, so the file is refused. The same key in two mappings is not
+    twice. YAML that cannot be read raises ``TemplateError``."""
+    # Home Assistant's own YAML library, read for its nodes: it ships no types.
+    import yaml  # type: ignore[import-untyped]
+
+    try:
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError as err:
+        raise TemplateError(str(err)) from err
+    found: list[tuple[int, str]] = []
+    visited: set[int] = set()
+    todo: list[Any] = [root]
+    while todo:
+        node = todo.pop()
+        if node is None or id(node) in visited:
+            continue  # an empty file, or a node an alias gives again
+        visited.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            keys: set[str] = set()
+            for key, value in node.value:
+                if isinstance(key, yaml.ScalarNode):
+                    if key.value in keys:
+                        found.append((int(key.start_mark.line) + 1, str(key.value)))
+                    keys.add(key.value)
+                todo.append(value)
+        elif isinstance(node, yaml.SequenceNode):
+            todo.extend(node.value)
+    return [f"{key} (line {line})" for line, key in sorted(found)]
 
 
 def check_template(
@@ -293,7 +385,9 @@ def check_template(
 
 def load_templates(folder: Path = FOLDER, texts: Path = TEXTS) -> LoadedTemplates:
     """Every file in the folder, checked, in the order of their names — each known limit against
-    the English ``texts``. It reads the disk: for the executor."""
+    the English ``texts``; a file that gives a key twice is refused. The routes the plugin ships
+    (``shipped_routes``) that no file there gives are told missing: the folder emptied, or half
+    emptied — an update stopped halfway, say. It reads the disk: for the executor."""
     from homeassistant.exceptions import HomeAssistantError
     from homeassistant.util.yaml import load_yaml_dict
 
@@ -302,12 +396,43 @@ def load_templates(folder: Path = FOLDER, texts: Path = TEXTS) -> LoadedTemplate
     limits = limit_texts(texts)
     checked: list[dt.DeviceTemplate] = []
     broken: list[BrokenFile] = []
+    given: set[str] = set()
     for path in sorted(folder.glob(f"*{SUFFIX}")):
         try:
-            checked.append(check_template(load_yaml_dict(path), path.name, limits))
+            data = load_yaml_dict(path)
+            given |= _routes_in(data)
+            checked.append(_checked_file(path, data, path.name, limits))
         except (HomeAssistantError, OSError, TemplateError) as err:
             broken.append(BrokenFile(path.name, str(err) or NOT_READ))
-    return _without_clashes(checked, broken)
+    loaded = _without_clashes(checked, broken)
+    missing = tuple(sorted(shipped_routes(texts) - given))
+    return replace(loaded, missing=MissingFiles(str(folder), missing)) if missing else loaded
+
+
+def load_template_file(
+    path: Path, name: str | None = None, texts: Path = TEXTS
+) -> dt.DeviceTemplate:
+    """One device file, read and checked as the folder's files are: Home Assistant's YAML
+    loader, no key given twice, its fields, then the rules — each known limit against the
+    English ``texts``. ``name`` is the file's name in the folder, which its ``id`` must match: by
+    default its own; a file kept elsewhere — the documentation's annotated example — names the
+    one it would have there. A file that fails raises ``TemplateError``; one that cannot be read,
+    Home Assistant's error or the system's. It reads the disk: for the executor."""
+    from homeassistant.util.yaml import load_yaml_dict
+
+    data = load_yaml_dict(path)
+    return _checked_file(path, data, path.name if name is None else name, limit_texts(texts))
+
+
+def _checked_file(
+    path: Path, data: object, name: str, limits: Collection[str]
+) -> dt.DeviceTemplate:
+    """A file read from ``path`` as ``data``, checked under ``name``: a key given twice
+    refuses it, then ``check_template``."""
+    twice = keys_given_twice(path.read_text(encoding="utf-8"))
+    if twice:
+        raise TemplateError("; ".join(f"{KEY_TWICE}: {key}" for key in twice))
+    return check_template(data, name, limits)
 
 
 def _without_clashes(
@@ -357,23 +482,37 @@ async def _async_cloud_routes(
 
 async def async_read_device_files(hass: HomeAssistant) -> LoadedTemplates:
     """The device files for a use — the setup, the setup and options forms, an entry's
-    migration —, read once per run (``async_device_templates``). A read that fails leaves every
-    connection at monitoring only, told by the log and a repair issue; a later use reads
-    again."""
-    try:
-        return await async_device_templates(hass)
-    except Exception:  # whatever failed, no connection controls without a checked file
-        _LOGGER.exception("The device files could not be read: every connection monitors only")
-        use_device_files({})
-        for item in NOTHING_READ.broken:
-            _raise_issue(hass, item)
-        return NOTHING_READ
+    migration —, read once per run (``async_device_templates``), one use at a time: uses side
+    by side — two entries set up together — get the same result. A read that fails, or fails
+    once read, leaves every connection at monitoring only, told by the log and a repair issue,
+    and is kept for the run as well (I19.8): every later use gets "nothing read" until Home
+    Assistant restarts — an entry's reload reads nothing again. Read again in the run, the files
+    would lift a running entry's blocker while its options were taken without them; and every
+    entry sees the same files for the whole run, as with a read that succeeds."""
+    lock: asyncio.Lock = hass.data.setdefault(LOCK_KEY, asyncio.Lock())
+    async with lock:
+        try:
+            return await async_device_templates(hass)
+        except Exception:  # whatever failed, no connection controls without a checked file
+            _LOGGER.exception(
+                "The device files could not be read: every connection monitors only until Home "
+                "Assistant restarts"
+            )
+            use_device_files({})
+            # Kept before the issue is raised: "nothing read" holds for the run even where
+            # telling it fails.
+            hass.data[DATA_KEY] = NOTHING_READ
+            for item in NOTHING_READ.broken:
+                _raise_issue(hass, item)
+            return NOTHING_READ
 
 
 async def async_device_templates(hass: HomeAssistant) -> LoadedTemplates:
     """The device templates, read once per run (in an executor) and checked; what each
     connection can do put where the code looks it up; each file that fails raises a repair
-    issue for this run."""
+    issue for this run. The read is kept for the run only once all of that is done (I19.8): a
+    failure in between leaves nothing kept, for ``async_read_device_files`` to keep "nothing
+    read"."""
     loaded: LoadedTemplates | None = hass.data.get(DATA_KEY)
     if loaded is not None:
         return loaded
@@ -388,10 +527,12 @@ async def async_device_templates(hass: HomeAssistant) -> LoadedTemplates:
                 *(BrokenFile(f"{key}{SUFFIX}", problem) for key, problem in cloud.items()),
             ),
         )
-    hass.data[DATA_KEY] = loaded
     use_device_files(loaded.abilities())
     for item in loaded.broken:
         _raise_issue(hass, item)
+    if loaded.missing is not None:
+        _raise_missing_issue(hass, loaded.missing)
+    hass.data[DATA_KEY] = loaded
     return loaded
 
 
@@ -412,4 +553,28 @@ def _raise_issue(hass: HomeAssistant, item: BrokenFile) -> None:
             "file": item.name,
             "problem": item.problem[:PROBLEM_LENGTH],
         },
+    )
+
+
+def _raise_missing_issue(hass: HomeAssistant, missing: MissingFiles) -> None:
+    """The folder holds no file, or fewer than the plugin ships, told for this run: the
+    connections no file there gives monitor only (I19.10)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    connections = ", ".join(missing.routes)
+    _LOGGER.error(
+        "The folder %s lacks device files the plugin ships: no file there gives %s, which "
+        "monitor only",
+        missing.folder,
+        connections,
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        MISSING_ISSUE,
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=MISSING_ISSUE,
+        translation_placeholders={"folder": missing.folder, "connections": connections},
     )

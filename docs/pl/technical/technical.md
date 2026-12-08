@@ -48,7 +48,10 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   temperatura pokoju i czas jej pomiaru przez VT, nastawa, tryb, czy strefa grzeje i czy jej
   urządzenie pracuje oraz powód, dla którego VT trzyma ją wyłączoną (tylko okno). Z jego
   `entry_infos`: typ, cykl i urządzenia, czy liczy go centralny kocioł VT, termometr i czujnik
-  okna pokoju oraz ustawienia centralnego kotła VT. Z wywołań VT na module funkcji: strefa liczy
+  okna pokoju, jego opóźnienie bezpieczeństwa (`safety_delay_min`; pomiar starszy od niego
+  wskazuje pokój, z wiekiem pomiaru, w uzasadnieniu długiego palenia — bez zgłoszenia naprawy — i
+  nigdy nie pomija pokoju — płaski odczyt może oznaczać pokój nasycony; I19.5, I20.7,
+  `core/quiet_thermometer.py`) oraz ustawienia centralnego kotła VT. Z wywołań VT na module funkcji: strefa liczy
   się jako uruchomiona od pierwszego `refresh_state` od VT, a jej wypełnienie i otwarcie zaworu to
   to, co ostatnio podał hak mocy VT jako zastosowane. Strefa, której termostatu VT nie przekazał,
   jest nieznana; nic z encji klimatu VT jej nie zastępuje. Historia pokoi to to, co odczytał,
@@ -91,8 +94,8 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
 - **„Nie daje ciepła”** (`binary_sensor`, klucz `no_heat`; `core/boiler_call.py`): jeden sygnał
   dla całego domu, włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go nie daje
   (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł
-  centralny VT nie wzywa ciepła, trwa jego opóźnienie włączenia, ciepła woda, usterka kotła albo
-  wtyczka nie może ręczyć za ciepło. Wyliczany z decyzji sterowania w każdym kroku; niedostępny,
+  centralny VT nie wzywa ciepła, ciepła woda, usterka kotła albo wtyczka nie może ręczyć za ciepło;
+  wyłączony w czasie opóźnienia włączenia VT (I21.3). Wyliczany z decyzji sterowania w każdym kroku; niedostępny,
   gdy sterowanie jest wyłączone. Użytkownik wybiera go w ustawieniu „heating unavailable” w
   SmartPI 1.0 albo używa w automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy
   (I12.9).
@@ -107,8 +110,8 @@ custom_components/vtherm_smart_boiler/   integracja (strona HA)
 ├── core/                                 czysta logika, bez importów HA
 ├── transport/                            odczyt encji kotła i moduły zapisu
 ├── translations/                         en.json (źródło) i inne języki
-└── frontend/                             zbudowana strona „Kocioł” i karty, licencje, teksty
-frontend/                                 źródło strony „Kocioł” (TypeScript, Lit, Vite)
+└── frontend/                             zbudowane strona, karty, moduł panelu, licencje, teksty
+frontend/                                 ich źródło (TypeScript, Lit, Vite)
 tests/                                    testy: core/, integration/, sim/, tools/ i reszta
 sim/                                      symulator fizyki i jego komponenty HA tylko do testów
 tools/                                    import historii z recordera do analizy offline
@@ -132,10 +135,15 @@ docs/                                     dokumentacja, osobny katalog na każdy
   przełączanego przez kocioł centralny VT — nigdy encje klimatu VT.
 - Strona „Kocioł” ([`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md)):
   `frontend/` to jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka
-  udostępnia, do `custom_components/vtherm_smart_boiler/frontend/`, razem z licencjami pakietów w
-  nim zawartych. Te pliki są w repozytorium, więc HACS je instaluje; CI buduje je ponownie i
-  zgłasza błąd, gdy się różnią. Są tam też teksty strony (`frontend/translations/`, angielski to
-  źródło): czyta je strona, a `panel.py` bierze z nich nazwę w menu bocznym. To, co mówią już
+  udostępnia, do `custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm
+  Dashboard (niżej) —, razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w
+  repozytorium, więc HACS je instaluje; CI buduje je ponownie i zgłasza błąd, gdy się różnią.
+  Są tam też teksty strony (`frontend/translations/`, angielski to źródło): czyta je strona, a
+  `panel.py` bierze z nich nazwę w menu bocznym, w języku Home
+  Assistanta — frontend Home Assistanta pokazuje nazwę własnej strony integracji tak, jak ją
+  dostał, więc nie może ona iść za profilem każdego użytkownika; przy `core_config_updated` z
+  językiem, póki strona jest pokazana, `panel.py` rejestruje ją ponownie pod nową nazwą (słuchacz
+  znika przy wyładowaniu). To, co mówią już
   encje wtyczki — nazwy alarmów i sygnałów, powody diagnozy, skąd pochodzi wartość budynku —
   strona bierze z własnych tłumaczeń wtyczki (`translations/`), które Home Assistant podaje jej
   w języku użytkownika (`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane
@@ -152,7 +160,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `panel.py` każe
   też Home Assistantowi wczytywać ten sam moduł na każdej stronie (`frontend.add_extra_js_url`,
   zabierane przy wyładowaniu, starszy adres zastępowany po aktualizacji), więc części przeglądu
-  są w wyborze kart jako cztery karty — stan i kafelki, schemat, krzywa, ostatnie 24 h —
+  są w wyborze kart jako pięć kart — stan i kafelki, schemat, krzywa, ostatnie 24 h, modulacja
+  palnika —
   każda to własna część strony (`frontend/src/cards.ts`), bez ustawień: każda sama znajduje
   działający wpis przez `vtherm_smart_boiler/installation`. Gdy frontend Home Assistanta nie
   działa, nic nie jest rejestrowane. Strona nie czyta niczego z VT i nie pokazuje pokoi
@@ -163,9 +172,10 @@ docs/                                     dokumentacja, osobny katalog na każdy
   tego czujnika `calling_circuits` — obiegi wołających pokoi, zapisywane w recorderze, w
   przeciwieństwie do samych pokoi (`calling_zones`), więc ostatnie 24 h je odtwarzają. Ostatnie
   24 h czytają z recordera historię tylko sygnałów kotła, własnych encji wtyczki i pogody.
-  Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`. `websocket_api.py` to to, co strona czyta: sześć poleceń WebSocket tylko do
-  odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej
-  błąd `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
+  Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`. `websocket_api.py` to to,
+  co czytają strona, karty i VTherm Dashboard: dziewięć poleceń WebSocket tylko do odczytu, dla
+  każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej błąd
+  `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
   grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
   (I14.20), encje wtyczki według klucza i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
   roboczych, bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu,
@@ -205,7 +215,23 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `vtherm_smart_boiler/heat_now` (I14.21) — wbudowane „grzej teraz” tak, jak podaje je
   `heat_now.py`: czy uruchomienie może ruszyć i dlaczego nie, podniesienie, które by zrobiło,
   trwające uruchomienie z próbami przywrócenia, jak skończyło się ostatnie, ile uruchomień zostało
-  i kiedy uruchomienie znów będzie możliwe (`possible_at`); oraz dwa zapisy,
+  i kiedy uruchomienie znów będzie możliwe (`possible_at`); `vtherm_smart_boiler/alarms`
+  (Overview VTherm Dashboard, niżej) — alarmy włączone teraz tak, jak widzi je dziennik
+  (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem, dla którego jest
+  utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta, chwilą, w której się
+  włączył, i dowodami; alarmy, których nie da się teraz ocenić; oraz sześć punktów kontrolnych —
+  łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
+  kotła —, każdy `ok`, `problem`, `off`, `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś
+  wejście jest nieznane: nic nie jest tam oceniane, czego wtyczka już nie ocenia;
+  `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego
+  wpisu konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu
+  znaleziona w rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla
+  wtyczki (`room`, `outside`, `parent`, `unknown`); dla pokoju, z ostatniego spojrzenia wtyczki,
+  czy woła o ciepło, jego obiegi z tym, czy jest w nich strefą krytyczną, jego niedobór w
+  kelwinach (brak, gdy jego temperaturze się nie ufa) i jego okno (`open`, `closed` albo
+  `warming_back`, póki zasada okna go jeszcze trzyma); dla takiego, którego kocioł centralny VT
+  nie liczy, czy użytkownik celowo zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty,
+  którymi steruje; oraz dwa zapisy,
   tylko dla administratora: `vtherm_smart_boiler/heat_now/start` uruchamia je
   ([Cykl życia](#5-cykl-życia)), a
   `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej oraz, na poziomie
@@ -214,7 +240,14 @@ docs/                                     dokumentacja, osobny katalog na każdy
   zapisanymi wartościami i zmianami, potem „Zapisz i zakończ” — więc każde sprawdzenie i sam zapis
   z przeładowaniem są tych ustawień; wartość, której formularz teraz nie przyjmuje, daje
   `not_available`, odmowa wraca z polem i kluczem tłumaczenia, a zapisu, przy którym ustawienia
-  by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. Widok instalacji podaje, co strona
+  by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. „Zapisz i zakończ” każdego okna
+  opcji niczego nie zapisuje, gdy zapisane opcje różnią się od tych, z którymi okno się otworzyło
+  — zmiana nazwy, za którą wtyczka poszła, naprawa, zapis strony albo innego okna, zapisane w
+  międzyczasie, nigdy nie są cofane (I19.7): okno kończy się z `changed_meanwhile`, a zapis
+  strony odpowiada tym kluczem. Sterowanie wyłączone w tym oknie i tak zostaje wyłączone
+  (wyłączenie nigdy nie jest odrzucane ani gubione, I11.1), podobnie przełączenie, które zapis
+  zrobił, zanim zmiana nadeszła: okno kończy się wtedy z `changed_meanwhile_switched`; okno, które
+  niczego nie zapisuje, nie włącza sterowania. Widok instalacji podaje, co strona
   może zmienić, z granicami formularza, oraz dwie encje progów VT dla kafelka strony. Krzywa
   zawsze ma nachylenie: zapis, który zostawia sekcję sterowania ustawiającą wodę bez niego —
   „Utwórz” w konfiguracji, „Zapisz i zakończ” w opcjach — zapisuje wartość domyślną
@@ -230,6 +263,74 @@ docs/                                     dokumentacja, osobny katalog na każdy
   według rejestru); `switch`/`input_boolean.turn_on`/`turn_off`
   albo `select.select_option`; `script.turn_on` albo `button.press`. Backend wtyczki zapisuje do
   ciepłej wody tylko we wbudowanym „grzej teraz”.
+- **VTherm Dashboard**
+  ([`plan-vtherm-dashboard.md`](../../en/development/plans/plan-vtherm-dashboard.md)): własny
+  panel VT, w którym od VT 11.0.0 konfiguruje się VT, przyjmuje widżety, strony i ustawienia
+  innych integracji. `dashboard.py` zgłasza wtyczkę na końcu konfiguracji wpisu przez
+  `register_ui_plugin` z `vtherm_api` (od 0.11.0): pod jej domeną, z adresem modułu panelu na
+  własnej ścieżce plików wtyczki i z wersjami panelu, dla których ją zbudowano, `>=0.3.0-0,<1.0`
+  (linia 0.x od 0.3.0, razem z jej wersjami wstępnymi) — tylko gdy `vtherm_dashboard` jest wśród
+  wczytanych komponentów Home Assistanta, API VT istnieje i ma tę metodę, a frontend Home
+  Assistanta działa. Panel uruchomiony, gdy wpis działa, dostaje zgłoszenie, gdy się wczytuje
+  (`EVENT_COMPONENT_LOADED`); wyładowanie wycofuje je z API, któremu je złożono
+  (`unregister_ui_plugin`, jeśli API ją ma). Odmowa — ten sam identyfikator zgłoszony inaczej,
+  `ValueError` — albo dowolny błąd API jest zapisywany w dzienniku raz na uruchomienie, nigdy nie
+  jest zgłaszany dalej, a wpis działa dalej; bez panelu nic się nie dzieje i nic nie jest
+  zapisywane. Panel jest tylko zależnością „po” (`after_dependencies`), nigdy wymaganą; wymaganiem
+  zostaje `vtherm_api>=0.9.0`. Jego moduł (`frontend/src/dashboard.ts` →
+  `vtherm-smart-boiler-dashboard.js`) zawiera SDK panelu (`@vtherm/dashboard-sdk`) i definicję
+  wtyczki (`frontend/src/dashboard/`), ale nie Lit ani nic ze strony: importuje moduł strony pod
+  adresem, z którego wczytują go karty, więc każdy element jest definiowany raz, potem wywołuje
+  `registerUiPlugin` z SDK. Jego wkład: trzy widżety na Overview panelu (`global_widget`: alarmy
+  i ostrzeżenia, Kocioł teraz z rysunkiem instalacji, ostatnie 24 h, każdy pokazany, gdy któraś z encji
+  wtyczki ma stan inny niż `unavailable`), zakładka „Kocioł” (`top_tab`) z sześcioma widokami
+  strony i ustawieniami jako jej stronami (`tab_page`), widżet na każdym termostacie VT
+  (`thermostat_widget`) i ustawienia jako jedna pozycja w Configuration panelu (`general_config`).
+  Każdy element jest własnym elementem strony (`dashboard-views.ts`, `dashboard-widgets.ts`,
+  `dashboard-room.ts`, `settings-view.ts`), bez własnej karty; ich nazwy pochodzą z sekcji
+  `dashboard` tekstów strony, po angielsku i po polsku. Dwa polecenia, tylko dla administratora,
+  dają panelowi ustawienia wtyczki (`settings_ws.py`); okno opcji wtyczki zostaje jedynym źródłem
+  ich pól, sprawdzeń i zapisu: `vtherm_smart_boiler/settings` czyta, dla każdej pozycji menu
+  opcji, formularz, który ona otwiera — jego pola tak, jak Home Assistant zapisuje formularz okna,
+  pokazane wartości, teksty opcji w żądanym języku — na żądanym poziomie szczegółowości, ze stanem
+  każdej pozycji (`ok`; `missing`: brakujące od konfiguracji, zapisane w innej postaci albo tam,
+  dokąd odsyła ostatnie sprawdzenie ustawień; `off`: tryb sterowania, gdy sterowanie jest
+  wyłączone), każdy w oknie od razu zamykanym, więc nic nie jest zapisywane;
+  `vtherm_smart_boiler/settings/save` prowadzi jedno okno opcji odpowiedziami panelu, pozycja po
+  pozycji w kolejności menu, a potem własnym „Zapisz i zakończ” tego okna, z jego jednym
+  przeładowaniem. Zatrzymuje się — nic nie zapisane, okno zamknięte — na pierwszym formularzu,
+  który potrzebuje użytkownika: odmowie z jej błędami, formularzu albo polach jeszcze nie
+  pokazanych, potwierdzeniu albo ostrzeżeniu, na które odpowiada tylko tak, jak użytkownik
+  odpowiedział na ten właśnie formularz (jego token), nigdy za niego; zapis, który trafi na
+  ustawienia zmienione w międzyczasie, kończy się tak jak każde okno opcji (I19.7). Bez wpisu
+  wtyczki oba odpowiadają `not_configured`.
+- **Asystenci AI (MCP)** ([`plan-mcp.md`](../../en/development/plans/plan-mcp.md)): `llm.py` to
+  platforma narzędzi LLM Home Assistanta. Integracja `llm` Home Assistanta zbiera
+  `async_get_tools(hass, llm_context, api_id)` ze wszystkich wczytanych integracji, leniwie, za
+  każdym razem, gdy składa zestaw narzędzi AI — dla swojego serwera MCP (`mcp_server`) i dla
+  agenta rozmowy z modelem językowym — więc manifest nie potrzebuje do tego zależności. Wtyczka
+  odpowiada tylko dla zestawu Assist (`LLM_API_ASSIST`) i tylko wtedy, gdy jedna z jej własnych
+  encji — włączona, z jej wpisu, znaleziona w rejestrze encji — jest udostępniona asystentowi
+  wskazanemu w kontekście (`llm_context.assistant`), tak jak rozstrzyga to Home Assistant
+  (`exposed_entities.async_should_expose`). Zwraca `LLMTools`: siedem narzędzi (`Tool`) o nazwach
+  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `heating_curve`,
+  `rooms`, `hot_water`), każde z ustawionym `integration` i oznaczone jako tylko do odczytu,
+  idempotentne, nieniszczące i bez świata zewnętrznego, oraz krótki angielski tekst dla modelu:
+  czym jest wtyczka i że jej narzędzia tylko czytają. Argumenty (`probatio`) przyjmuje tylko
+  dziennik: `hours`, od 1 do 168, domyślnie 24, i `limit`, od 1 do 200, domyślnie 50. Każde
+  wywołanie znajduje działający wpis od nowa; odpowiada `ToolResult(data=…)` z tych samych funkcji,
+  których używają polecenia strony — `alarms_view`, `journal_view`, `thermostat_view` i
+  `hot_water_view` z `websocket_api.py`, `burner_metrics`, `verdict_attributes`,
+  `curve_water_attributes` i `curve_water_now` z `sensor.py`, własnych funkcji czujników
+  monitora (`BOILER_SENSORS`), sygnałów kotła tak, jak odczytał je koordynator, według ich
+  limitów wieku — z tekstem każdego kodu w języku Home Assistanta (teksty encji i teksty strony
+  czytane przez `panel.page_texts`) i temperaturami w jednostce Home Assistanta. Narzędzie pokoi
+  czyta tylko te termostaty VT (`VThermLink.thermostats`), których klimat jest udostępniony
+  asystentowi; dowody zdarzenia nazywają tylko te pokoje, a pozostałe liczą. Złe argumenty,
+  wtyczka niedziałająca (`not_running`) albo błąd (zapisany w logu) dają `ToolResult(error=True)`,
+  nigdy wyjątek. Wykrywanie możliwości: bez `homeassistant.components.llm`, `ToolAnnotations` lub
+  `ToolResult`, bez sprawdzania udostępnienia albo bez skonfigurowanych encji udostępnionych Home
+  Assistanta nie ma narzędzi i nie ma błędu.
 
 ## 3. Zadania komponentów
 
@@ -307,6 +408,14 @@ swoje grzanie w pasmach temperatury zewnętrznej co 5 K (`bands`, `BandFigures` 
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).
+`core/plausibility.py` (I19.11) ocenia ostatnią dobę analizy pod kątem dwóch ostrzeżeń, bez
+zmiany sterowania: `flow_return_swapped` — w paleniach grzewczych tej doby, po ich pierwszych
+10 min i nie podczas ciepłej wody ani 2 min po niej, powrót o ponad 5 K wyższy od zasilania (dwa
+czujniki kotła po ±2 °C) przez ponad 1 h, bez zasilania o ponad 5 K wyższego od powrotu w tym
+czasie; zostaje, dopóki takie się nie pojawi — oraz `outdoor_sensor_indoor` (`_weather`) — czujnik
+zewnętrzny w granicach 3 K od średniej pokoi i nie niżej niż 15,5 °C przez 95 % doby znanej
+w 90 %, gdy dom prosił o ciepło 6 h, albo, przy encji pogody znanej równie długo, jej średnia
+o ponad 6 K inna; zostaje, gdy doba nie pozwala ocenić (bez prośby o ciepło).
 Ostrzeżenie o histerezie daje ta kontrola, która ostrzega (`either_drift`): ostatni dzień wobec
 dni 4–8 wcześniej albo mediany dzienne z ostatniego tygodnia wobec tych z dni 21–42 wcześniej
 (`slow_hysteresis_drift`); jego atrybut `basis` mówi, która.
@@ -340,6 +449,10 @@ przez swoje strefy; encja, której nie da się odczytać, o nic nie prosi i jest
 prosi, jego potrzeba — najpierw odczyt encji, inaczej wpisana wartość — jest dolną granicą wody,
 bez żadnego dodatku (`core/limits.py`, `limit_flow`). Stały zawór żadnej granicy nie wyznacza:
 kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie nastawy lub niżej.
+Encja prośby włączona bez przerwy dłużej niż 24 h (`core/stuck_request.py`, `STUCK_REQUEST_S`;
+czas nieznany nie jest przerwą, wyłączenie ją kończy, początek z historii) daje ostrzeżenie
+z obiegiem i encją (`circuit_request_stuck`), aż encja raz pokaże wyłączenie; sterowanie się nie
+zmienia.
 
 **Pilnowanie stref (`core/zone_watch.py`, `follow_zones`).** Okres rozpoznania po starcie
 (najwyżej 10 minut), okres przejściowy każdej strefy i przypadek, gdy wszystkie strefy są
@@ -350,6 +463,14 @@ zapisane, o cokolwiek prosi sterownik: nic do trwałej pamięci kotła, ogranicz
 zapisów, powtórzenia tam, gdzie wartość wygasa. Oceniają odczyt zwrotny i przypisują zmianę,
 której wtyczka nie zrobiła, do utraconego polecenia, wartości ignorowanej od początku, wartości
 przyciętej albo innego sterownika.
+
+**Ciepła woda dla sterowania (`core/stuck_draw.py`, `judge_draw`).** Gdy ciepła woda leci,
+zabezpieczenia, obserwacja oddania i „brak oznak, że kocioł grzeje” niczego nie oceniają, a
+korekta komfortu czeka. Sterowanie czyta ciepłą wodę przez `draw_now`: jak `dhw_now` monitora —
+„c.w.u. aktywna”, a bez niej płomień przy wyłączonym „c.o. aktywne” —, ale ciąg odczytany jako
+włączony bez przerwy przez ponad 2 h (`STUCK_DRAW_S`; odcinek nieznany nie przerywa, odczyt
+„wyłączone” kończy), z początkiem z historii, nie jest poborem. Ostrzeżenie wskazuje sygnał
+(`hot_water_signal_stuck`, `heating_signal_stuck_off`), dopóki raz nie zrobi odwrotnie.
 
 **Przekaźnik (`core/relay.py`).** Kocioł wł./wył. przełączany przekaźnikiem: co jest do niego
 zapisywane, co znaczy zgłaszany przez niego stan i czy kocioł pokazuje, że grzeje.
@@ -438,6 +559,21 @@ kocioł, jeśli poprzednie uruchomienie zostawiło to jako zaległe (niepowodzen
 jest ponawiane przez zegar). Potem startują koordynator i jednostka sterowania, jednostka
 sterowania rejestruje swoje zadanie zamknięcia, a koordynator zostaje dołączony do modułu
 funkcji.
+
+**Droga zaległego oddania kotła.** Oddanie kotła, które poprzednie uruchomienie zostawiło jako
+zaległe — po awarii, niepotwierdzone, przeniesione przez przeładowanie — idzie przez opcje, z
+którymi kocioł przejęto (`taken_with`, zapisane ze stanem sterowania): ich drogę zapisu i cele, z
+zabezpieczeniami i sposobem zapisu z pliku urządzenia połączenia tam, gdzie droga tego pliku
+prowadzi przez tę drogę zapisu, a inaczej z samej drogi (`PATH_SAFETY`, `PATH_WRITING`;
+`options_taken_with`). Gdy ta droga nie jest tą, którą dają opcje teraz — od przejęcia zmieniło
+się połączenie, droga zapisu albo jej cele — jednostka sterowania buduje jednostkę, która tylko
+oddaje kocioł tą drogą (jak ta budowana, gdy sterowanie zniknęło z opcji), prowadzi ją swoim
+zegarem i zatrzymuje swoim zatrzymaniem. W tym czasie sterowanie nic nie zapisuje nową drogą:
+trzyma blokada `hand_back_on_earlier_route`, a włączenie sterowania na nią czeka. Gdy to oddanie
+zostanie potwierdzone albo użytkownik potwierdzi w jego zgłoszeniu naprawy, że kocioł pracuje
+sam, sterowanie może przejąć kocioł przez obecne opcje: nowa sesja. Gdy zapisanych opcji nie da
+się odczytać, oddanie idzie jak dotąd przez obecne opcje, a zgłoszenie naprawy zaległego oddania
+pojawia się od razu i zostaje — także po oddaniu i po restarcie — aż użytkownik je potwierdzi.
 
 **Historia przy starcie.** Gdy HA już wystartował (przy przeładowaniu od razu), koordynator
 czyta kopię historii, a potem rejestrator tylko od końca kopii (`_async_restore_history`). Gdy
@@ -530,6 +666,13 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   jest uszkodzony albo ma inny kształt), a opcje zawierają część sterowania, oddanie kotła liczy
   się jako zaległe, a kocioł jako trzymany, więc wtyczka dla bezpieczeństwa oddaje kocioł.
 
+**Podsumowania dni** w głównym magazynie są czytane po jednym: dzień, którego nie da się
+odczytać, jest pomijany, a dzień, który nie może być prawdziwy, jest odrzucany (I19.9,
+`core.daily.impossible`) — jego początek albo koniec nie jest liczbą, kończy się przed
+początkiem, nie trwa od 22 do 26 godzin, kończy się ponad dzień po teraz (do dnia naprzód to
+cofnięty zegar i taki dzień zostaje) albo ma ujemną lub nieskończoną liczbę, czas albo ilość.
+Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
+
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,
 `<domain>.<entry_id>.journal`, więc główny magazyn wpisu i jego wersja zostają bez zmian. Trzyma
 to, co wtyczka zdecydowała i dlaczego, dla strony „Kocioł”: starty i zatrzymania wtyczki,
@@ -560,9 +703,13 @@ koniec ostatniego uruchomienia (`ended_at`, dla 30 minut między uruchomieniami)
 wody, którą uruchomienie musi przywrócić, z liczbą prób przywrócenia (`tries`), zapisaną przed
 podniesieniem i przed każdą próbą, a usuwaną, gdy wartość wróci. Zapis z 0.2.3-beta.2 nie ma
 `tries` i liczy zero prób; wersja magazynu zostaje 1. To, czego nie da się odczytać, nie jest
-niczym zapisanym. Znika razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze
-jednej próbie przywrócenia, jeśli jest zaległe — żadnej, gdy próby się skończyły: wtedy
-zgłoszenie usunięcia podaje wartość.
+niczym zapisanym. Czas startu uruchomienia albo `ended_at` ponad dzień po teraz jest przy
+wczytaniu odrzucany, z ostrzeżeniem (I19.9, `core.heat_now.far_ahead`): zegar, który
+przeskoczył naprzód i wrócił, blokowałby uruchomienie aż do tej chwili. Do dnia naprzód to
+cofnięty zegar: zostaje i się liczy. Zadana do przywrócenia zostaje taka, jak zapisana. Znika
+razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze jednej próbie
+przywrócenia, jeśli jest zaległe — żadnej, gdy próby się skończyły: wtedy zgłoszenie usunięcia
+podaje wartość.
 
 **Historia pokoi** (`rooms_store` w `coordinator.py`, jej format w `core/history.py`) też ma
 własny magazyn, `<domain>.<entry_id>.rooms`: temperatura, nastawa, tryb, wezwanie, wypełnienie i
@@ -604,8 +751,8 @@ Trzy warstwy ([`docs/pl/development/plan.md`, „Test environment”](../develop
 2. **Testy integracyjne** — `pytest-homeassistant` 2026.11.3 (Home Assistant 2026.11.3), a na
    najstarszej obsługiwanej wersji jego poprzednik `pytest-homeassistant-custom-component` 0.13.375
    (Home Assistant 2026.10.4); testy importują nową nazwę, którą na najstarszej wersji obsługuje
-   stary pakiet (`tests/conftest.py`). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI) pobiera też VT 10.6.5 z jego tagu,
-   więc testy z prawdziwym VT działają przy każdej zmianie. Pobiera też SmartPI 0.4.0, tylko do
+   stary pakiet (`tests/conftest.py`). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI) pobiera też najnowsze VT, 12.0.0,
+   po commicie jego wydania, więc testy z prawdziwym VT działają przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.0.2, tylko do
    wdrożenia na testowy HA: wtyczka nie czyta niczego ze SmartPI.
 3. **Testowy HA** — osobny kontener (`devenv/`) z wtyczką, VT, SmartPI i symulatorem, w którym
    scenariusze odbiorcze są uruchamiane, zanim cokolwiek trafi do prawdziwego kotła.
@@ -634,4 +781,19 @@ Strona „Kocioł”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/
 administrator i zwykły użytkownik — do `.tmp/screenshots/` i zgłasza błąd przy każdym błędzie na
 stronie; `scripts/bootstrap_browser.sh` umieszcza to Chromium i potrzebne mu biblioteki systemowe
 w `.tools/`.
+
+Testy w przeglądarce, w `frontend/` po zbudowaniu, sprawdzają układ w tym Chromium przy 1280
+i 390 px: nic nie wychodzi poza swoją kartę, żaden tekst nie jest ucięty bez wielokropka, żadne
+słowo nie jest rozdzielone na dwie linie, karty obok siebie mają równą wysokość, schemat mieści się
+w swojej wysokości. Najpierw sprawdzają same siebie, na stronie z celowo zrobionymi błędami.
+`../scripts/env.sh npm run e2e:page` (T3) uruchamia je na widokach strony „Kocioł”, na tych samych
+przykładowych danych. `../scripts/env.sh npm run e2e:dashboard` (T2) uruchamia je w prawdziwym
+VTherm Dashboard: jego wydany frontend (0.3.1) na tych samych danych, z zastępstwem Home Assistant
+(`frontend/e2e/harness/`); zgłasza też błąd, gdy panel nie mógł pokazać jakiejś części, i przy
+każdym błędzie na stronie. `scripts/env.sh scripts/bootstrap_dashboard.sh` umieszcza to wydanie
+w `.tools/vtherm_dashboard/0.3.1/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
+Zrzuty ekranu trafiają do `.tmp/screenshots/page/` i `.tmp/screenshots/dashboard/`. Bez Chromium
+albo bez panelu test mówi o tym i jest pomijany; z `E2E_REQUIRED=1`, jak w CI, kończy się błędem.
+Zastępstwo nie umie narysować własnych elementów Home Assistant (`ha-card`, `ha-selector`): tam
+panel i wtyczka pokazują swój prostszy wygląd i to właśnie sprawdzają te testy.
 

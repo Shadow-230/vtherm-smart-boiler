@@ -118,8 +118,9 @@ async def helper_is(r: Run, state: str) -> bool:
 
 async def V3(r: Run):
     """VT's own activation delay (I12.8), set at 120 s in VT's central configuration: the rooms
-    calling wait it — the control state's reason and "Gives no heat" say ``activation_delay``,
-    VT's helper off — then the boiler heats; put back to 0"""
+    calling wait it — the control state's reason says ``activation_delay``, VT's helper off,
+    "Gives no heat" off, the delay being part of every start (I21.3) — then the boiler heats; put
+    back to 0"""
     central, _zones = await vt_entries(r)
 
     async def reasons() -> list[str]:
@@ -144,9 +145,9 @@ async def V3(r: Run):
         got = await r.ha.until(waiting, 420, 5)
         shown = await r.st("no_heat")
         r.check(got is not None, f"VT's delay shown: {await reasons()}")
-        r.check(
-            shown["state"] == "on" and shown["attributes"].get("reason") == "activation_delay",
-            f"gives no heat for VT's delay: {shown['state']} {shown['attributes'].get('reason')}",
+        r.check(  # I21.3: no cut, so SmartPI 1.0 keeps its calibration hours free
+            shown["state"] == "off",
+            f"no 'gives no heat' for VT's delay: {shown['state']} {shown['attributes'].get('reason')}",
         )
         r.check(await helper_is(r, "off"), "VT's helper off while its delay runs")
         t = time.time()

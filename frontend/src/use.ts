@@ -41,6 +41,13 @@ export type WeekGap = "no_week" | "days" | "gas" | "degree_days" | "mild";
 
 const DAYS_IN_WEEK = 7;
 
+/** Whether the date of week `i` of `count` shows under its bar: every other week, counting back
+ * from the newest, which always has its date — two dates never stand side by side, where a phone
+ * leaves each bar about 20 px (U4). */
+export function weekLabelled(i: number, count: number): boolean {
+  return (count - 1 - i) % 2 === 0;
+}
+
 /** What keeps `week` from a gas per degree-day; `null` where it has one. */
 export function weekGap(week: WeekUse | undefined): WeekGap | null {
   if (!week) return "no_week";

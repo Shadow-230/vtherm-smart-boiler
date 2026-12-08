@@ -4,7 +4,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { HomeAssistant, Installation } from "./types";
 
 const LOST = { type: "result", success: false, error: { code: 3, message: "Connection lost" } };
-const INSTALLATION = { entry_id: "abc", entities: {}, signals: {} } as unknown as Installation;
+const INSTALLATION = {
+  entry_id: "abc",
+  entities: {},
+  signals: {},
+  boiler: { type: null, dhw: "none", condensing: true },
+  circuits: [],
+} as unknown as Installation;
 
 interface Template {
   strings: readonly string[];

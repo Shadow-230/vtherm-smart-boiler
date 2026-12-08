@@ -25,6 +25,7 @@ samym miejscu pod `docs/pl/`.
 | [Dokumentacja techniczna](technical/technical.md) | aktualny | [tak](../en/technical/technical.md) |
 | [Zakres](specification/scope.md) | aktualny | [tak](../en/specification/scope.md) |
 | [Połączenia kotła i szablon urządzenia](specification/device-connections.md) | aktualny | [tak](../en/specification/device-connections.md) |
+| [Szablon urządzenia z objaśnieniami](specification/device-template.yaml) (YAML) | aktualny | [tak](../en/specification/device-template.yaml) |
 | [Kody odniesień](specification/references.md) | aktualny | [tak](../en/specification/references.md) |
 | [Literatura](specification/literature.md) | aktualny | [tak](../en/specification/literature.md) |
 | [Plan rozwoju](development/plan.md) | aktualny | [tak](../en/development/plan.md) |
