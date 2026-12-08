@@ -330,8 +330,9 @@ sekcja 6).
   ruszy albo minie limit; wbudowane dogrzewanie i pole skryptu usunięte (decyzje właściciela z
   2026-12-08); poprawki strony po sprawdzeniu na produkcji; to, co pokazało pierwsze uruchomienie
   sterowania na prawdziwym kotle — bramka bez termostatu trzyma „grzanie wyłączone” po wtyczce, a
-  droga MQTT do OTGW oznaczona jako sprawdzona na prawdziwym kotle po tygodniu; budowane na słowo
-  właściciela
+  droga MQTT do OTGW oznaczona jako sprawdzona na prawdziwym kotle po tygodniu; ustawienia widoczne
+  dla analiz — „było → jest” w dzienniku i narzędzie „Ustawienia” tylko do odczytu dla asystentów
+  AI; budowane na słowo właściciela
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
