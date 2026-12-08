@@ -1,12 +1,12 @@
 # Plan 0.2, step I22 — "Heat now" as a request, and the page's fixes after the production check
 
-Status: planned 2026-12-08 with the owner's decisions of the same day; nothing built yet. Parts 1
-to 4 are built only at the owner's word, each on its own branch with one pull request to
-`dev`. History once built: only the ✅ of a finished step is added.
+Status: planned 2026-12-08 with the owner's decisions of the same day; built the same day at
+the owner's word by agents A–E side by side, then F, and the main session, in one pull request
+to `dev`. I22.16 waits until 2026-12-15 and the owner's word. History once built: only the ✅ of a finished step is added.
 
 ## Before building
 
-- **I22.0 The tools** (the owner's decision of 2026-12-08). Parts 1, 2 and 4 rebuild the page.
+- **I22.0 ✅ The tools** (the owner's decision of 2026-12-08). Parts 1, 2 and 4 rebuild the page.
   `frontend/package.json` (`engines`), `scripts/bootstrap_node.sh` and `.github/workflows/tests.yml` pin Node 24.22.3. The main
   checkout's `.tools/node` held 24.21.0 on 2026-12-08, so `npm ci` refuses there; a worktree
   had its own 24.22.3.
@@ -139,7 +139,7 @@ shared lines it touched; the main session merges them.
 The rule: a press asks; the user's automation acts; the plugin watches what the boiler does and
 says so.
 
-- **I22.1 The request's rule** (`core/`, a pure function, test first). States: off; on, with the
+- **I22.1 ✅ The request's rule** (`core/`, a pure function, test first). States: off; on, with the
   moment it was asked; and the outcome of the last request — the charge started (when), no charge
   within the limit, or cut short by a stop. A press is refused, with its reason, where:
   - the boiler type heats no hot water;
@@ -150,7 +150,7 @@ says so.
   (the owner, 2026-12-08). Without a hot-water signal it goes off at the limit with the outcome unknown. It
   never comes back on after a restart: it comes back off, the outcome "cut short by a stop". It
   writes nothing to the boiler.
-- **I22.2 The entities and the action.**
+- **I22.2 ✅ The entities and the action.**
   - A binary sensor **Hot water: heat-now request**, on while a request is on, with attributes for
     the moment it was asked and the last outcome. Automations trigger on it.
   - A button **Heat hot water now** of the plugin's device.
@@ -158,7 +158,7 @@ says so.
 
   As today, a person needs an administrator for the action and for the button. All of these exist
   only where the boiler type heats hot water. The journal notes each request and its outcome.
-- **I22.3 The tile.** "Heat hot water now" makes a request. The tile shows it:
+- **I22.3 ✅ The tile.** "Heat hot water now" makes a request. The tile shows it:
   - "asked at 14:35";
   - "charging since 14:36";
   - "no charge within 5 minutes";
@@ -167,7 +167,7 @@ says so.
   The button is disabled while a request is on. Where the setpoint form is not shown, the tile
   says why: no entity picked to change the setpoint, the entity unavailable, or giving no range.
   The tile no longer stays silent where other actions are shown.
-- **I22.4 What goes.** The built-in run: `heat_now.py` and `core/heat_now.py`, the websocket
+- **I22.4 ✅ What goes.** The built-in run: `heat_now.py` and `core/heat_now.py`, the websocket
   commands `heat_now` and `heat_now/start`, their part of the AI assistants' **Hot water** tool (it
   tells the request instead), the option `dhw_heat_now`, the repair "heat now not returned", their
   translations and tests.
@@ -177,7 +177,7 @@ says so.
   - where the setpoint entity still shows the raised value, the stored one is written back once
     and checked against the confirmed setpoint;
   - if that fails, a repair names the value to set by hand.
-- **I22.5 Negative tests** at every boundary the change touches (`plan-0.2-i19.md`):
+- **I22.5 ✅ Negative tests** at every boundary the change touches (`plan-0.2-i19.md`):
   - the action with arguments, or called by a non-administrator;
   - a press with the hot-water signal unavailable, stale or stuck on;
   - a second press while a request is on;
@@ -186,7 +186,7 @@ says so.
   - the clock moving back during a request.
 
   Each asserts that nothing is written to the boiler and that a clear reason is given.
-- **I22.6 The documentation** (EN, PL):
+- **I22.6 ✅ The documentation** (EN, PL):
   - the user guide's §4.8 rewritten;
   - §13 with automation examples on the request: raising and restoring a setpoint through the
     user's own entity, and an interface's own one-time charge where it has one. Each is checked
@@ -194,7 +194,7 @@ says so.
   - `scope.md`, `technical.md`, `test-environment.md`;
   - `CHANGELOG.md` [Unreleased], with the upgrade note: move the script into an automation on
     the request; the option and the built-in run are gone.
-- **I22.7 J4's runner.** `devenv/j4/tank.py`: Z1–Z5 test the built-in run and are replaced. The new
+- **I22.7 ✅ J4's runner.** `devenv/j4/tank.py`: Z1–Z5 test the built-in run and are replaced. The new
   scenarios cover:
   - a request answered by an automation of the bench, then the charge, then the request off;
   - no charge, so the request off at the limit;
@@ -215,34 +215,34 @@ Before the check, the different values were read as weighting: the diagnosis wei
 against the tab's own window. The check showed that no weighting applies yet; the difference is
 the window. The texts must say which method applies, never "weighted" as a given.
 
-- **I22.8 "Burns shown".** The Burner tab's sentence begins "Heating burns only", while its count
+- **I22.8 ✅ "Burns shown".** The Burner tab's sentence begins "Heating burns only", while its count
   holds hot-water burns and burns begun before the range (`frontend/src/burner-view.ts`, the
   translations' `burner.counted`). The text and the count must say the same.
-- **I22.9 The condensing return on the page.** The tile and the Overview use a fixed 55 °C
+- **I22.9 ✅ The condensing return on the page.** The tile and the Overview use a fixed 55 °C
   (`frontend/src/burner-view.ts` `tiles()`, `frontend/src/live.ts` `CONDENSING_BELOW`). The
   backend's value for the heat source (`condensing_return_for`) is the one to use. The fixed value
   is wrong for LPG and oil.
-- **I22.10 The diagnosis says which method applies.** The starts are weighted by season only where
+- **I22.10 ✅ The diagnosis says which method applies.** The starts are weighted by season only where
   every day of the window kept its bands. A window that still holds days read back before bands
   were kept gives the plain figure. The method then changes without a word on the day those days
   leave the window. The page says which applies, for example "… starts an hour of heating over the
   last 29 days; in the last 24 h: …", both values shown. "Provisional" says its cause: a season
   not yet seen, or too few days.
-- **I22.11 The load share's rounding.** The days keep seconds per whole °C. Readings from 3.5 °C
+- **I22.11 ✅ The load share's rounding.** The days keep seconds per whole °C. Readings from 3.5 °C
   then count above a crossover at 3.95 °C, which can raise the share by about 10 points. To be
   checked in `core/`, test first; fixed by the crossover's own band or by sharing the band's
   hours.
-- **I22.12 Each figure names its time.** On the diagnosis card, the starts, short burns, start
+- **I22.12 ✅ Each figure names its time.** On the diagnosis card, the starts, short burns, start
   loss and condensing cover the diagnosis's window, while other figures cover other spans:
   - the mean return covers the days that kept it;
   - the starts by trigger cover the days that kept the split;
   - the breaks cover the history's 8 days.
 
   Each names its span.
-- **I22.13 Small ones.** "Typical burn" takes the lower middle burn of an even count: the page says
+- **I22.13 ✅ Small ones.** "Typical burn" takes the lower middle burn of an even count: the page says
   "median", so take the mean of the two middle ones, or say "about". A day's band hours count only
   the burns that started that day.
-- **I22.14 "Monitoring since" beside "days kept".** The diagnosis's header shows the day
+- **I22.14 ✅ "Monitoring since" beside "days kept".** The diagnosis's header shows the day
   monitoring began beside more days kept, because the days before it were read back from the
   recorder. The header says so.
 
@@ -252,7 +252,7 @@ From the report of the session with access to the owner's Home Assistant, on the
 switched on there (`research/2026-12-08-ha-switch-report.md`, git-ignored). The installation
 stays out of the repository; the steps are general.
 
-- **I22.15 A stand-alone gateway keeps "heating off" after the plugin** (the owner's yes,
+- **I22.15 ✅ A stand-alone gateway keeps "heating off" after the plugin** (the owner's yes,
   2026-12-08). The safe hand-back turns heating back on only where the boiler returns to a
   thermostat or its own control (`core/hand_back.py`). On a stand-alone gateway it does not, on
   purpose: without a controller the boiler could heat on its own dial with no room asking.
@@ -273,7 +273,7 @@ stays out of the repository; the steps are general.
     `dhw.enable_kept_by` for `gateway_standalone` becomes `device`, and `device-connections.md`
     (EN, PL) no longer says "Without a thermostat the gateway does not keep hot water allowed".
     The field drives no code: only the loader validates it.
-- **I22.17 Rooms that can never start the boiler alone** (the owner, 2026-12-08: the repair
+- **I22.17 ✅ Rooms that can never start the boiler alone** (the owner, 2026-12-08: the repair
   issue).
   - On the owner's installation, underfloor rooms whose power in VT stays below VT's power
     threshold can never make VT's central boiler call on their own. They get heat only while
@@ -289,7 +289,7 @@ stays out of the repository; the steps are general.
   - Negative tests: VT's thresholds unknown or 0; a room's power unknown; a room handed over
     late; both thresholds set.
   - The plugin changes nothing in VT: VT decides whether to heat (I12).
-- **I22.18 The form for an unmixed floor** (the owner's yes, 2026-12-08). A circuit fed straight
+- **I22.18 ✅ The form for an unmixed floor** (the owner's yes, 2026-12-08). A circuit fed straight
   from the boiler that feeds underfloor loops without their own mixer needs its highest water
   temperature. The form only demands a number, so a typical radiator value can end up there.
   - The field's text says what to enter: the floor's limit from its installer or manual, with
@@ -309,7 +309,7 @@ diagnostics, downloaded by hand. Two fields had to be shown on screenshots. A se
 (`core/journal.py` `settings_saved`), not the values. The owner's decisions of 2026-12-08:
 entities named only where exposed (1a); the MQTT top topic and node never shown (2a).
 
-- **I22.19 The journal says what changed** (first: small, and it serves a rollback).
+- **I22.19 ✅ The journal says what changed** (first: small, and it serves a rollback).
   - A settings save, from the settings or the Boiler page, lists each changed field as "before →
     after", with its unit.
   - The same goes into the diagnostics and the AI assistants' **Journal** tool.
@@ -331,7 +331,7 @@ entities named only where exposed (1a); the MQTT top topic and node never shown 
       seldom, and the 26–28 s it took is accepted.
     - Negative tests: the indicator unavailable, going back, jumping by more than one, or rising
       with no change in the read-back.
-- **I22.20 A read-only "Settings" tool for AI assistants.** The settings in force, grouped as
+- **I22.20 ✅ A read-only "Settings" tool for AI assistants.** The settings in force, grouped as
   the settings' menu and the Boiler page:
   - the connection and boiler type;
   - the interface (gateway connection, restart indicator);
