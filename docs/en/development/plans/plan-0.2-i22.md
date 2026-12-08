@@ -176,6 +176,21 @@ stays out of the repository; the steps are general.
   - It becomes `real_device` only once a week under control has passed on a real boiler, with
     the hand-back test and one gateway restart, at the owner's word.
   - `docs/en/specification/device-connections.md` and its Polish twin say the same.
+- **I22.17 For consideration: rooms that can never start the boiler alone** (the owner,
+  2026-12-08; what to do is decided before anything is built).
+  - On the owner's installation, underfloor rooms whose power in VT stays below VT's power
+    threshold can never make VT's central boiler call on their own. They get heat only while
+    another room calls, and their wait added up to hours in a week. The same held before the
+    switch: it is VT's configuration, not the plugin's control.
+  - The plugin already works it out (the diagnostics' `zones_call`: a room's answer "never",
+    its `waiting_s`) and the page names such rooms (the user guide §4.3, "Rooms that cannot
+    start the boiler alone").
+  - Options to weigh:
+    - nothing beyond the page;
+    - a repair issue naming the rooms, the time they waited and VT's threshold against their
+      power;
+    - a suggestion of the threshold, or of the power to declare in VT, that lets them call.
+  - The plugin changes nothing in VT: VT decides whether to heat (I12).
 
 ## Release
 
