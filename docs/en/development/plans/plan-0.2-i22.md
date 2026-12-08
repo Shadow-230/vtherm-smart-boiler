@@ -31,13 +31,83 @@ to 4 are built only at the owner's word, each on its own branch with one pull re
   - A: the hot-water request on the backend (I22.1, I22.2, I22.4), and alone `__init__.py`; the
     others send it what they need there.
   - B: the page (I22.3, and part 2's page texts: I22.8, I22.9, I22.10, I22.12, I22.14).
-  - C: the analyses (I22.10, I22.11, I22.13, and I22.19's restart cause).
+  - C1: the analyses (I22.9's backend value, I22.10, I22.11, I22.12, I22.13, I22.14).
+  - C2: a restart of the boiler's interface (I22.19's restart part).
   - D: the settings and the journal (I22.18, I22.19, I22.20), and alone `config_flow.py` and
     `llm.py`, including part 1's changes there.
   - E: the repair for rooms that cannot call (I22.17).
   - F, once the code is merged: the documentation and J4 (I22.6, I22.7, I22.15).
   - Each agent adds only its own translation keys; the main session merges the files key by key.
   - Only the main session builds the page; the agents link its tools for their tests.
+
+## Shared shapes (written before the agents start)
+
+What one agent builds and another reads. Each agent builds its side to these; the main session
+checks both sides when it merges.
+
+**The hot-water request** (A builds; B and D read).
+- `core/hot_water_request.py` holds the rule (pure). The runner is `coordinator.hot_water_request`
+  with `view(now) -> dict` and `async_request() -> str | None` (the refusal's code, or `None`
+  once a request is on).
+- The view: `available` (the boiler type heats hot water), `on`, `asked_at`, `until` (Unix
+  seconds or `null`), `limit_s` (300), `refusal` (why a press would be refused now: `null`,
+  `no_hot_water`, `already_on`, `charging`), `last` (`null`, or `asked_at`, `ended_at`,
+  `outcome` — `charge_started`, `no_charge`, `unknown`, `cut_by_stop` — and `charge_at`).
+- WebSocket: `vtherm_smart_boiler/hot_water_request` answers the view;
+  `vtherm_smart_boiler/hot_water_request/start` (an administrator) answers `refused` (a code or
+  `null`) with the view. The `heat_now` commands go. Without a running entry, both answer
+  `not_running` as the other commands do.
+- Entities: the binary sensor `hot_water_request` and the button `heat_hot_water_now` (their
+  translation keys), only where the boiler type heats hot water.
+- The action `heat_hot_water_now` takes no field; a refusal is a `ServiceValidationError` with
+  the translation key `hot_water_request_<code>`; a person needs an administrator.
+- Journal: `hot_water_request` at the press; `hot_water_request_end` with `cause` the outcome,
+  `since` the press and `duration` the seconds to the charge's start (`null` without one).
+
+**The diagnosis's method and spans** (C1 builds; B reads), on the diagnosis sensor's attributes.
+- `starts_method`: `plain` or `season`.
+- `provisional_cause`: `null`, `days_without_bands`, `season_not_seen` or `too_few_days`.
+- `days_read_back`: the kept days before `monitoring_since`.
+- In the reasons: `mean_return_days` beside `mean_return`, and `triggers_days` beside
+  `triggers`. `window_days`, `season_days` and the breaks' `span_h` stay.
+- The installation answer adds `boiler.condensing_return` (°C, the heat source's).
+
+**A restart of the boiler's interface** (C2 builds; B renders).
+- Journal kind `interface_restart`: `at` when the restart indicator rose; `duration` the seconds
+  until control sent its commands again (`null` while not controlling).
+- The breaks' bands and the starts by trigger get the cause `interface_restart`, apart from
+  Home Assistant's `restart`.
+
+**What a settings save changed** (D builds; B renders).
+- The `settings` journal entry adds `changes`: a list of `field` (`<section>.<key>`), `before`,
+  `after`, `unit` and `redacted`.
+  - Entities appear as their IDs.
+  - The MQTT top topic and node have `redacted: true`, with `before` and `after` `null`.
+- The same in the store, the page's answer and the diagnostics. The **Journal** tool names an
+  entity only where it is exposed to the assistant asking.
+
+**The "Settings" tool** (D alone), `vtherm_smart_boiler__settings`: its shape is D's. **The
+repair for rooms that cannot call** (E alone): the issue `rooms_cannot_call`, with `rooms`,
+`waited`, `threshold` and `power` in its text.
+
+**Who owns which files.**
+- A: `core/hot_water_request.py`, `hot_water_request.py` (new); `core/heat_now.py`,
+  `heat_now.py` (removed); `__init__.py`; the heat-now and request commands in
+  `websocket_api.py`; `binary_sensor.py`; `button.py`; `services.yaml`.
+- B: `frontend/src/`, `frontend/e2e/`, the page's translations. Never the built bundle: the main
+  session builds it.
+- C1: `core/daily.py`, `core/season.py`, `core/metrics.py`, `core/diagnosis.py`,
+  `core/report.py`; the diagnosis's attributes in `sensor.py`; `installation_view` in
+  `websocket_api.py`.
+- C2: `control.py` (the restart indicator), `core/breaks.py`, `core/starts.py`.
+- D: `config_flow.py`, `llm.py`, `core/journal.py`, `journal.py`, `diagnostics.py`.
+- E: `core/zone_call.py`, `repairs.py`.
+- F: the documentation, `CHANGELOG.md`, `devenv/`, `sim/`.
+
+**Shared files.** `coordinator.py`, `const.py`, `translations/*.json`, and A's and C2's journal
+kinds in `core/journal.py`. Each agent only adds, in a block of its own, and removes nothing
+another may use (`DHW_HEAT_NOW` stays in `const.py` until the merge). Each agent lists the
+shared lines it touched; the main session merges them.
 
 ## Where this comes from
 
