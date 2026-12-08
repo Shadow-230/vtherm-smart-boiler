@@ -307,6 +307,14 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     ]
     checks = "\n".join(step.get("run", "") for step in required["steps"])
     assert "for part in core 1 2 3 4" in checks
+    # Each version's floor over its own parts only: the group ends the artifact's name, so the
+    # supported version's pattern cannot take the oldest version's "…-ha-minimum" (2026-12-07),
+    # and a coverage file from elsewhere fails the check.
+    upload = next(s for s in parts["steps"] if "upload-artifact" in s.get("uses", ""))
+    assert upload["with"]["name"] == "coverage-${{ matrix.part }}-${{ matrix.group }}"
+    download = next(s for s in required["steps"] if "download-artifact" in s.get("uses", ""))
+    assert download["with"]["pattern"] == "coverage-*-${{ matrix.group }}"
+    assert "Coverage not from this version's parts" in checks
     assert '"$PAGE" != success' in checks
     assert '"$BROWSER" != success' in checks
     assert "coverage combine" in checks

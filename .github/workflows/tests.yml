@@ -140,7 +140,8 @@ jobs:
           mv .tmp/coverage ".tmp/coverage.$GROUP-$PART"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-${{ matrix.group }}-${{ matrix.part }}
+          # The group last: "coverage-*-ha" cannot match the oldest version's "…-ha-minimum".
+          name: coverage-${{ matrix.part }}-${{ matrix.group }}
           path: .tmp/coverage.*
           include-hidden-files: true
           if-no-files-found: error
@@ -269,7 +270,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.gate.outputs.only != 'true'
         with:
-          pattern: coverage-${{ matrix.group }}-*
+          # Only this version's parts: "coverage-ha-*" matched "coverage-ha-minimum-*" too, so
+          # the supported version's floor counted the oldest version's coverage (2026-12-07).
+          pattern: coverage-*-${{ matrix.group }}
           merge-multiple: true
           path: .tmp
       - name: Every part passed
@@ -288,11 +291,21 @@ jobs:
             echo "The Boiler page's browser tests did not pass: $BROWSER" >&2
             missing=1
           fi
+          expected=""
           for part in core 1 2 3 4; do
+            expected="$expected coverage.$GROUP-$part"
             if [ ! -f ".tmp/coverage.$GROUP-$part" ]; then
               echo "The part '$part' did not pass: no coverage from it." >&2
               missing=1
             fi
+          done
+          # The floor is this version's own: no other coverage may be combined into it.
+          for file in .tmp/coverage.*; do
+            [ -e "$file" ] || continue
+            case "$expected " in
+              *" ${file#.tmp/} "*) ;;
+              *) echo "Coverage not from this version's parts: $file" >&2; missing=1 ;;
+            esac
           done
           exit "$missing"
       # P-35: every module at least 95 % with branches, the config and options flows 100 %.
