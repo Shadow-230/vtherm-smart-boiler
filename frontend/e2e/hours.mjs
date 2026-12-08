@@ -7,7 +7,9 @@
 // few at a time, and prints each moment's problems. Exit code 1
 // when a moment has one. Its screenshots go to .tmp/screenshots/at-<moment>/.
 //
-// Usage: node e2e/hours.mjs [suite ...]   (E2E_HOURS_DAY=2026-12-08, E2E_HOURS_AT_ONCE=4)
+// Usage: node e2e/hours.mjs [suite ...]
+//   E2E_HOURS_DAY=2026-12-08, E2E_HOURS_AT_ONCE=4 (runs side by side; a browser each),
+//   E2E_HOURS_FROM=0 and E2E_HOURS_TO=23 (the first and last hour: a part of the day).
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,9 +17,11 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const day = process.env.E2E_HOURS_DAY ?? "2026-12-08";
 const atOnce = Number(process.env.E2E_HOURS_AT_ONCE ?? 4);
+const first = Number(process.env.E2E_HOURS_FROM ?? 0);
+const last = Number(process.env.E2E_HOURS_TO ?? 23);
 const suites = process.argv.slice(2);
 const moments = [];
-for (let hour = 0; hour < 24; hour += 1) {
+for (let hour = first; hour <= last; hour += 1) {
   const hh = String(hour).padStart(2, "0");
   moments.push(`${day}T${hh}:00:30Z`, `${day}T${hh}:59:30Z`);
 }

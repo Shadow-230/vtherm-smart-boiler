@@ -36,7 +36,7 @@ import "./range-picker";
 import { dateText, rangeEvent, rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
 import { dateKey, homeZone, profileZone, startOfDay, userLocale } from "./time";
-import { axisTicks, clock, tickStyle } from "./timeline";
+import { axisTicks, barStyle, clock, tickStyle } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
 export const BURNER_TAG = "vtherm-smart-boiler-burner";
@@ -318,8 +318,6 @@ export class SmartBoilerBurner extends LitElement {
     ];
     const shareOf = (t: number) => ((Math.min(Math.max(t, from), to) - from) / span) * 100;
     const share = (t: number) => `${shareOf(t).toFixed(3)}%`;
-    const width = (burn: BurnInfo) =>
-      `${Math.max(0.25, ((Math.min(burn.end, to) - Math.max(burn.start, from)) / span) * 100).toFixed(3)}%`;
     const count = (kind: string) => String(burns.filter((b) => b.kind === kind).length);
     const label = (from: number, to: number) =>
       to === Number.POSITIVE_INFINITY ? `${formatNumber(from, lang, 0)}+` : `${formatNumber(from, lang, 0)}–${formatNumber(to, lang, 0)}`;
@@ -356,7 +354,7 @@ export class SmartBoilerBurner extends LitElement {
                   ${burns.map(
                     (burn) => html`<span
                       class="burn ${burn.kind}"
-                      style="left: ${share(burn.start)}; width: ${width(burn)}"
+                      style=${barStyle(burn.start, burn.end, from, to)}
                       @mouseenter=${() => (this.hovered = this.burnText(burn, lang))}
                       @mouseleave=${() => (this.hovered = "")}
                     ></span>`,
