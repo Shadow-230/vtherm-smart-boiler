@@ -32,6 +32,7 @@ from custom_components.vtherm_smart_boiler.core import (
     guards,
     hand_back,
     heat,
+    hot_water_request,
     limits,
     long_run,
     lowest_water,
@@ -44,7 +45,6 @@ from custom_components.vtherm_smart_boiler.core import (
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import heat_now_return as old_heat_now
-from custom_components.vtherm_smart_boiler.core import hot_water_request
 from custom_components.vtherm_smart_boiler.core import modulation_cap as core_cap
 from custom_components.vtherm_smart_boiler.transport import writers
 

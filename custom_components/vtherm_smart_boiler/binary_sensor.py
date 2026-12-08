@@ -497,6 +497,15 @@ class HotWaterRequestSensor(SmartBoilerEntity, BinarySensorEntity):
     def _changed(self) -> None:
         self.async_write_ha_state()
 
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """The user renamed the entity's ID: Home Assistant 2026.11 onward changes it in place.
+        Nothing of the request is kept under the entity's ID, so nothing moves; older versions
+        never call it."""
+        changed = getattr(super(), "async_entity_id_changed", None)
+        if changed is not None:
+            changed(old_entity_id)
+
 
 def _moment(t: float | None) -> str | None:
     return None if t is None else dt_util.utc_from_timestamp(t).isoformat()

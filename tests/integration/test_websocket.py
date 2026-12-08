@@ -1000,11 +1000,11 @@ async def test_the_hot_water_charges_as_the_history_shows_them(
         "storage",
         dhw_temperature="sensor.tank",
         dhw_setpoint="sensor.tank_setpoint",
-        dhw_heat_now="script.heat_now",
+        dhw_enable_control="switch.dhw_enable",
     )
     client = await connect(hass, hass_ws_client)
     view = (await client.ask("installation"))["result"]
-    assert view["hot_water_controls"] == {"dhw_heat_now": "script.heat_now"}
+    assert view["hot_water_controls"] == {"dhw_enable_control": "switch.dhw_enable"}
     assert view["boiler"]["dhw_priority"] is True
     history = entry.runtime_data.history
     hour = 3600.0
