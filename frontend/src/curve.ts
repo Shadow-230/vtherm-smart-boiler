@@ -39,14 +39,6 @@ export function waterBounds(settings: CurveSettings): { lowest: number | null; h
   return { lowest, highest };
 }
 
-/** How the comfort correction is told (I22, the owner's decision of 2026-12-08): not offered in
- * this version — off, never a choice — where the plugin says so; else on or off. Only told,
- * never changed here: the settings set it. */
-export function correctionShown(settings: CurveSettings): "not_offered" | "on" | "off" {
-  if (settings.comfort_correction_offered === false) return "not_offered";
-  return settings.comfort_correction ? "on" : "off";
-}
-
 /** The chart's ranges: down past the design point's frost, up to 20 °C outdoors; the water from
  * just below the lowest to just past the highest — or the design point, where it lies above. */
 export function chartFor(settings: CurveSettings): Chart {

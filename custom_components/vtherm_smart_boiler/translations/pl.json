@@ -233,7 +233,7 @@
           "add_circuit": "Dodaj obieg",
           "control": "Urządzenie sterujące (eksperymentalne)",
           "mode": "Tryb sterowania",
-          "control_curve": "Najniższa woda i korekta komfortu",
+          "control_curve": "Najniższa temperatura wody",
           "control_behaviour": "Połączenie z Versatile Thermostat",
           "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
           "finish": "Utwórz",
@@ -351,8 +351,8 @@
         }
       },
       "control_curve": {
-        "title": "Najniższa woda i korekta komfortu",
-        "description": "Najniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}). Korekta komfortu jest w tej wersji wyłączona, bo jest przerabiana.",
+        "title": "Najniższa temperatura wody",
+        "description": "Najniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
         "data": {
           "hard_min": "Najniższa temperatura wody"
         },
@@ -515,7 +515,7 @@
           "add_circuit": "Dodaj obieg",
           "control": "Urządzenie sterujące (eksperymentalne)",
           "mode": "Tryb sterowania",
-          "control_curve": "Najniższa woda i korekta komfortu",
+          "control_curve": "Najniższa temperatura wody",
           "control_behaviour": "Połączenie z Versatile Thermostat",
           "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
           "save": "Zapisz i zakończ"
@@ -818,8 +818,8 @@
         }
       },
       "control_curve": {
-        "title": "Najniższa woda i korekta komfortu",
-        "description": "{now}Najniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}). Korekta komfortu jest w tej wersji wyłączona, bo jest przerabiana.",
+        "title": "Najniższa temperatura wody",
+        "description": "{now}Najniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
         "data": {
           "hard_min": "Najniższa temperatura wody"
         },
@@ -2260,7 +2260,7 @@
               "wall_thermostat": "Sterowanie przez bramkę z termostatem ściennym OpenTherm",
               "circuit_maximum": "Maksymalna temperatura zasilania obiegu",
               "turned_off": "Wyłączona w opcjach",
-              "not_offered": "Niedostępna w tej wersji: jest przerabiana",
+              "not_offered": "Niedostępna w tej wersji",
               "entity_for_two_signals": "ta sama encja zasila już sygnał",
               "unavailable_now": "chwilowo brak odczytu",
               "fuel_burner": "Kocioł spalający paliwo (nie elektryczny)"
@@ -3107,7 +3107,7 @@
       "message": "Najniższa temperatura wody musi być niższa niż woda z krzywej w najzimniejszy dzień: obniż ją albo podnieś krzywą. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_hard_min_above_max": {
-      "message": "Najniższa temperatura wody jest wyższa niż maksimum obiegu albo kotła: obniż ją w „Najniższa woda i korekta komfortu”. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Najniższa temperatura wody jest wyższa niż maksimum obiegu albo kotła: obniż ją w „Najniższa temperatura wody”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_thermostat_on_off": {
       "message": "Sterowanie nie jest dostępne przy styku wł./wył. na zaciskach termostatu bramki: po awarii Home Assistant „wyłącz grzanie” z bramki by go blokowało; monitor działa dalej. Inne powody: {count}; zobacz Stan sterowania."
@@ -3179,7 +3179,7 @@
       "message": "Wtyczka nie steruje teraz kotłem: sterowanie nie jest ustawione albo wtyczka nie działa."
     },
     "blocked_lowest_water_from_manual": {
-      "message": "Wpisz najniższą temperaturę wody kotła z jego instrukcji w „Najniższa woda i korekta komfortu”. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Wpisz najniższą temperaturę wody kotła z jego instrukcji w „Najniższa temperatura wody”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_boiler_technology_not_answered": {
       "message": "Podaj, czy kocioł jest niskotemperaturowy, czy standardowy, z jego najniższą temperaturą wody z instrukcji, w zgłoszeniu „Czy kocioł jest niskotemperaturowy, czy standardowy?”. Inne powody: {count}; zobacz Stan sterowania."
@@ -3407,7 +3407,7 @@
     },
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
-      "description": "W ciągu {days} dni {short} z {burns} paleń na ogrzewanie przy około {reference} skończyło się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa woda i korekta komfortu”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ciągu {days} dni {short} z {burns} paleń na ogrzewanie przy około {reference} skończyło się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
@@ -3558,7 +3558,7 @@
     },
     "hot_water_signal_stuck": {
       "title": "C.w.u. aktywna jest włączona od godzin",
-      "description": "{entity} pokazuje włączenie bez przerwy od ponad {hours} godzin. Prawdziwa ciepła woda trwa dużo krócej: pełny zasobnik 200 litrów nagrzewa się w około pół godziny. To pewnie „Ciepła woda włączona” wybrana jako „Ciepła woda użytkowa (c.w.u.) aktywna” albo zawieszony czujnik. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu sprawdza, co pokazuje kocioł, a korekta komfortu znowu się zmienia. Wybierz własny sygnał kotła „c.w.u. aktywna” w ustawieniach wtyczki, w części Ciepła woda."
+      "description": "{entity} pokazuje włączenie bez przerwy od ponad {hours} godzin. Prawdziwa ciepła woda trwa dużo krócej: pełny zasobnik 200 litrów nagrzewa się w około pół godziny. To pewnie „Ciepła woda włączona” wybrana jako „Ciepła woda użytkowa (c.w.u.) aktywna” albo zawieszony czujnik. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu sprawdza, co pokazuje kocioł. Wybierz własny sygnał kotła „c.w.u. aktywna” w ustawieniach wtyczki, w części Ciepła woda."
     },
     "heating_signal_stuck_off": {
       "title": "C.o. aktywne pozostaje wyłączone, choć kocioł pali",

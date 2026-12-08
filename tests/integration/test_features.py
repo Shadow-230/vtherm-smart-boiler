@@ -409,9 +409,9 @@ async def test_the_comfort_correction_is_not_offered(
     hass: HomeAssistant, zones: FakeZones, forecasts: FakeForecasts, stored: object
 ) -> None:
     """I22 (the owner's decision of 2026-12-08): every input given and the correction stored
-    on — or off, of the wrong type, not stored —, the "Features" sensor names it inactive as
-    "not offered", in English and Polish, never "turned off in the options"; its button and its
-    alarm are not created."""
+    on — or off, of the wrong type, not stored —, the "Features" sensor does not name it at all
+    — no state, no missing input, not counted — and "not offered" is in none of its lists; its
+    button and its alarm are not created. Control's state carries no correction."""
 
     def stores(options: dict[str, Any]) -> None:
         if stored is None:
@@ -420,14 +420,19 @@ async def test_the_comfort_correction_is_not_offered(
             options["control"]["comfort_correction"] = stored
 
     entry = await _setup(hass, zones, "water", stores)
-    attributes = features_state(hass, entry).attributes
-    assert attributes["comfort_correction"] == "inactive"
-    assert attributes["comfort_correction_missing"] == ["not_offered"]
-    assert missing_text("not_offered", "en") in attributes["comfort_correction_missing_text"]
-    assert "this version" in missing_text("not_offered", "en")
-    assert missing_text("not_offered", "pl")
+    state = features_state(hass, entry)
+    assert not [key for key in state.attributes if key.startswith("comfort_correction")]
+    assert "not_offered" not in state.attributes["missing"]
+    assert state.state == "0"  # every other feature available on the water path
     keys = created(hass, entry)
     assert not {"reset_comfort_correction", "alarm_correction_at_limit"} & keys
+    control = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_control_state"
+    )
+    assert control is not None
+    shown = hass.states.get(control)
+    assert shown is not None
+    assert "comfort_correction" not in shown.attributes
 
 
 @pytest.mark.parametrize("base", ["water", "relay"])
@@ -460,15 +465,18 @@ async def test_with_every_input_every_feature_of_the_path_is_available(
     hass: HomeAssistant, zones: FakeZones, forecasts: FakeForecasts, base: str
 ) -> None:
     """The base of the table: everything given, each feature is available — except those of
-    the other path (the correction and a gateway's wall thermostat on the relay path; the proof
-    that the boiler heats is on both since decision 2 of 0.2.3) — and the comfort correction,
-    not offered in this version (I22) — and none is counted inactive but those."""
+    the other path (a gateway's wall thermostat on the relay path; the proof that the boiler
+    heats is on both since decision 2 of 0.2.3) — and none is counted inactive but those. The
+    comfort correction, not offered in this version (I22), is not named."""
     entry = await _setup(hass, zones, base, lambda options: None)
     state = features_state(hass, entry)
-    other = {"comfort_correction"} | (set() if base == "water" else {"wall_thermostat_fallback"})
+    other = set() if base == "water" else {"wall_thermostat_fallback"}
     from custom_components.vtherm_smart_boiler.core.signal_check import Feature
 
     for feature in Feature:
+        if feature is Feature.COMFORT_CORRECTION:
+            assert feature.value not in state.attributes
+            continue
         expected = "inactive" if feature.value in other else "available"
         assert state.attributes[feature.value] == expected, feature
     assert state.state == str(len(other))

@@ -233,7 +233,7 @@
           "add_circuit": "Add circuit",
           "control": "Control device (experimental)",
           "mode": "Control mode",
-          "control_curve": "Lowest water and comfort correction",
+          "control_curve": "Lowest water temperature",
           "control_behaviour": "Link with Versatile Thermostat",
           "control_alarms": "When the boiler does not listen or another controller drives it",
           "finish": "Create",
@@ -351,8 +351,8 @@
         }
       },
       "control_curve": {
-        "title": "Lowest water and comfort correction",
-        "description": "The lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}). The comfort correction is off in this version while it is reworked.",
+        "title": "Lowest water temperature",
+        "description": "The lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
         "data": {
           "hard_min": "Lowest water temperature"
         },
@@ -515,7 +515,7 @@
           "add_circuit": "Add circuit",
           "control": "Control device (experimental)",
           "mode": "Control mode",
-          "control_curve": "Lowest water and comfort correction",
+          "control_curve": "Lowest water temperature",
           "control_behaviour": "Link with Versatile Thermostat",
           "control_alarms": "When the boiler does not listen or another controller drives it",
           "save": "Save and finish"
@@ -818,8 +818,8 @@
         }
       },
       "control_curve": {
-        "title": "Lowest water and comfort correction",
-        "description": "{now}The lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}). The comfort correction is off in this version while it is reworked.",
+        "title": "Lowest water temperature",
+        "description": "{now}The lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
         "data": {
           "hard_min": "Lowest water temperature"
         },
@@ -2260,7 +2260,7 @@
               "wall_thermostat": "Control through a gateway with an OpenTherm wall thermostat",
               "circuit_maximum": "A circuit's maximum flow temperature",
               "turned_off": "Turned off in the options",
-              "not_offered": "Not offered in this version: it is being reworked",
+              "not_offered": "Not offered in this version",
               "entity_for_two_signals": "its entity already feeds",
               "unavailable_now": "unavailable now",
               "fuel_burner": "A boiler that burns fuel (not an electric one)"
@@ -3107,7 +3107,7 @@
       "message": "The lowest water temperature must be below the curve's water on the coldest day: lower it, or raise the curve. Other reasons: {count}; see Control state."
     },
     "blocked_hard_min_above_max": {
-      "message": "The lowest water temperature is above the circuit's or the boiler's maximum: lower it under “Lowest water and comfort correction”. Other reasons: {count}; see Control state."
+      "message": "The lowest water temperature is above the circuit's or the boiler's maximum: lower it under “Lowest water temperature”. Other reasons: {count}; see Control state."
     },
     "blocked_thermostat_on_off": {
       "message": "Control is not offered with an on/off contact on the gateway's thermostat terminals: after a Home Assistant crash the gateway's “heating off” would block it; the monitor keeps running. Other reasons: {count}; see Control state."
@@ -3179,7 +3179,7 @@
       "message": "The plugin does not control a boiler now: control is not set up, or the plugin is not running."
     },
     "blocked_lowest_water_from_manual": {
-      "message": "Enter the boiler's lowest water temperature from its manual, under “Lowest water and comfort correction”. Other reasons: {count}; see Control state."
+      "message": "Enter the boiler's lowest water temperature from its manual, under “Lowest water temperature”. Other reasons: {count}; see Control state."
     },
     "blocked_boiler_technology_not_answered": {
       "message": "Say whether the boiler is low-temperature or standard, with its lowest water temperature from the manual, in the repair “Is the boiler low-temperature or standard?”. Other reasons: {count}; see Control state."
@@ -3407,7 +3407,7 @@
     },
     "lowest_water_suggestion": {
       "title": "The boiler keeps stopping at the lowest water temperature",
-      "description": "In {days} days, {short} of {burns} heating burns at about {reference} stopped within {limit} min because the water got warm enough, while rooms still wanted heat. Consider raising the lowest water temperature to about {value} under “Lowest water and comfort correction”; nothing changes until you do."
+      "description": "In {days} days, {short} of {burns} heating burns at about {reference} stopped within {limit} min because the water got warm enough, while rooms still wanted heat. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
     },
     "lowest_water_suggestion_boiler": {
       "title": "The boiler keeps stopping at its lowest water temperature",
@@ -3558,7 +3558,7 @@
     },
     "hot_water_signal_stuck": {
       "title": "Hot water active has been on for hours",
-      "description": "{entity} has read on without a break for over {hours} hours. Real hot water runs much shorter: a full 200-litre tank charges in about half an hour. It is likely “Hot water enabled” picked as “Hot water (DHW) active”, or a stuck sensor. Until it reads off, control no longer takes it for hot water: it checks again what the boiler shows, and the comfort correction moves again. Pick the boiler's own “hot water active” under Hot water in the plugin's settings."
+      "description": "{entity} has read on without a break for over {hours} hours. Real hot water runs much shorter: a full 200-litre tank charges in about half an hour. It is likely “Hot water enabled” picked as “Hot water (DHW) active”, or a stuck sensor. Until it reads off, control no longer takes it for hot water: it checks again what the boiler shows. Pick the boiler's own “hot water active” under Hot water in the plugin's settings."
     },
     "heating_signal_stuck_off": {
       "title": "Heating active stays off while the boiler burns",
