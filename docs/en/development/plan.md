@@ -326,7 +326,9 @@ section 6).
 - 0.2, step I22 — `docs/en/development/plans/plan-0.2-i22.md`: "heat now" as a request — a 1 or 0
   from the plugin, the logic in the user's automations, the plugin clearing it once the charge
   starts or a limit passes; the built-in run and the script field removed (the owner's decisions
-  of 2026-12-08); and the page's fixes after the production check; built at the owner's word
+  of 2026-12-08); the page's fixes after the production check; what control's first run on a real
+  boiler showed — a stand-alone gateway keeps "heating off" after the plugin, and the OTGW's MQTT
+  route marked as checked on a real boiler after a week; built at the owner's word
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

@@ -1,7 +1,7 @@
 # Plan 0.2, step I22 — "Heat now" as a request, and the page's fixes after the production check
 
-Status: planned 2026-12-08 with the owner's decisions of the same day; nothing built yet. Part 1
-and part 2 are built only at the owner's word, each on its own branch with one pull request to
+Status: planned 2026-12-08 with the owner's decisions of the same day; nothing built yet. Parts 1
+to 3 are built only at the owner's word, each on its own branch with one pull request to
 `dev`. History once built: only the ✅ of a finished step is added.
 
 ## Before building
@@ -153,6 +153,29 @@ the window. The texts must say which method applies, never "weighted" as a given
 - **I22.14 "Monitoring since" beside "days kept".** The diagnosis's header shows the day
   monitoring began beside more days kept, because the days before it were read back from the
   recorder. The header says so.
+
+## Part 3 — After control's first run on a real boiler
+
+From the report of the session with access to the owner's Home Assistant, on the day control was
+switched on there (`research/2026-12-08-ha-switch-report.md`, git-ignored). The installation
+stays out of the repository; the steps are general.
+
+- **I22.15 A stand-alone gateway keeps "heating off" after the plugin** (the owner's yes,
+  2026-12-08). The safe hand-back turns heating back on only where the boiler returns to a
+  thermostat or its own control (`core/hand_back.py`). On a stand-alone gateway it does not, on
+  purpose: without a controller the boiler could heat on its own dial with no room asking.
+  The gateway keeps `CH=0` through `CS=0` and the override's lapse, until `CH=1` or a reset.
+  - So after a hand-back, control switched off or the plugin removed, while heating was off, a
+    controller that sends only a setpoint gets no heat.
+  - The user guide (EN, PL) says so: §5.2 (what hand-back means), §5.3 (stand-alone), §16
+    (removal). The next controller sends "heating on" (`CH=1`; over MQTT `chenable` 1) first,
+    or the gateway is restarted; the plugin's "Heating on/off the boiler received" shows which.
+  - `CHANGELOG.md` [Unreleased].
+- **I22.16 The OTGW's MQTT route checked on a real boiler** — not before 2026-12-15 (the owner,
+  2026-12-08). The route `otgw_mqtt` of the device template `otgw` says `verified: documents`.
+  - It becomes `real_device` only once a week under control has passed on a real boiler, with
+    the hand-back test and one gateway restart, at the owner's word.
+  - `docs/en/specification/device-connections.md` and its Polish twin say the same.
 
 ## Release
 
