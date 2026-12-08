@@ -1,0 +1,137 @@
+# Plan 0.2, step I22 — "Heat now" as a request, and the page's fixes after the production check
+
+Status: planned 2026-12-08 with the owner's decisions of the same day; nothing built yet. Part 1
+and part 2 are built only at the owner's word, each on its own branch with one pull request to
+`dev`. History once built: only the ✅ of a finished step is added.
+
+## Where this comes from
+
+- **Part 1.** On 2026-12-08 the owner set up the Boiler page's **Hot water** tile on a real
+  installation. "Heat hot water now" ran the owner's own script and showed nothing after the press.
+  The plugin's built-in run (I14.21) raises the setpoint by the switch-on difference + 1 K and puts
+  it back. That fits a boiler that charges when the tank falls below its setpoint, through an
+  entity that holds a setpoint. Each interface does this its own way, and a gateway keeps every
+  write in memory that wears. The owner asked for one universal way: a 1 or 0 from the plugin,
+  the logic in the user's automations.
+- **Part 2.** A session with read access to the owner's Home Assistant recounted the Burner tab
+  and the diagnosis from the plugin's stores and raw series
+  (`research/2026-12-08-production-values-check.md`, git-ignored). Every Burner tab figure matched.
+  It found texts that say less, or other, than the figures they stand beside, and one constant that
+  is wrong for some fuels. The owner asked for them to be fixed at the owner's word.
+
+## The owner's decisions (2026-12-08)
+
+1. **The plugin clears the request**: once the boiler starts charging, or once a time limit has
+   passed without a charge. An automation never has to turn it off, and it never stays on.
+2. **The built-in "heat now" goes** (option b): one way only, and nothing written by the plugin to
+   hot water.
+3. **The field "Your 'heat hot water now' script or button" goes too**: the versions are betas, so
+   the cleanup is done at once. A script picked there is started from an automation on the request
+   instead; the upgrade note says how.
+
+## Part 1 — "Heat now" as a request
+
+The rule: a press asks; the user's automation acts; the plugin watches what the boiler does and
+says so.
+
+- **I22.1 The request's rule** (`core/`, a pure function, test first). States: off; on, with the
+  moment it was asked; and the outcome of the last request — the charge started (when), no charge
+  within the limit, or cut short by a stop. A press is refused, with its reason, where:
+  - the boiler type heats no hot water;
+  - a request is already on;
+  - the boiler already charges (**Hot water (DHW) active** on, within its 2-hour rule).
+
+  The request goes off when **Hot water (DHW) active** turns on, or after the limit: 5 minutes,
+  provisional. Without a hot-water signal it goes off at the limit with the outcome unknown. It
+  never comes back on after a restart: it comes back off, the outcome "cut short by a stop". It
+  writes nothing to the boiler.
+- **I22.2 The entities and the action.**
+  - A binary sensor **Hot water: heat-now request**, on while a request is on, with attributes for
+    the moment it was asked and the last outcome. Automations trigger on it.
+  - A button **Heat hot water now** of the plugin's device.
+  - The action `vtherm_smart_boiler.heat_hot_water_now` makes a request, with the same refusals.
+
+  As today, a person needs an administrator for the action and for the button. All of these exist
+  only where the boiler type heats hot water. The journal notes each request and its outcome.
+- **I22.3 The tile.** "Heat hot water now" makes a request. The tile shows it:
+  - "asked at 14:35";
+  - "charging since 14:36";
+  - "no charge within 5 minutes";
+  - or the refusal's reason.
+
+  The button is disabled while a request is on. Where the setpoint form is not shown, the tile
+  says why: no entity picked to change the setpoint, the entity unavailable, or giving no range.
+  The tile no longer stays silent where other actions are shown.
+- **I22.4 What goes.** The built-in run: `heat_now.py` and `core/heat_now.py`, the websocket
+  commands `heat_now` and `heat_now/start`, their part of the AI assistants' **Hot water** tool (it
+  tells the request instead), the option `dhw_heat_now`, the repair "heat now not returned", their
+  translations and tests.
+
+  The options migration drops `dhw_heat_now`. The first start of the new version finishes what the
+  old store still owes before the store is deleted, so a raised setpoint is never left behind:
+  - where the setpoint entity still shows the raised value, the stored one is written back once
+    and checked against the confirmed setpoint;
+  - if that fails, a repair names the value to set by hand.
+- **I22.5 Negative tests** at every boundary the change touches (`plan-0.2-i19.md`):
+  - the action with arguments, or called by a non-administrator;
+  - a press with the hot-water signal unavailable, stale or stuck on;
+  - a second press while a request is on;
+  - a restart and a reload during a request;
+  - an old store that is malformed, from a newer version, or owing a return whose entity is away;
+  - the clock moving back during a request.
+
+  Each asserts that nothing is written to the boiler and that a clear reason is given.
+- **I22.6 The documentation** (EN, PL):
+  - the user guide's §4.8 rewritten;
+  - §13 with automation examples on the request: raising and restoring a setpoint through the
+    user's own entity, and an interface's own one-time charge where it has one. Each is checked
+    against that interface's documentation when it is written; none names an installation;
+  - `scope.md`, `technical.md`, `test-environment.md`;
+  - `CHANGELOG.md` [Unreleased], with the upgrade note: move the script into an automation on
+    the request; the option and the built-in run are gone.
+- **I22.7 J4's runner.** `devenv/j4/tank.py`: Z1–Z5 test the built-in run and are replaced. The new
+  scenarios cover:
+  - a request answered by an automation of the bench, then the charge, then the request off;
+  - no charge, so the request off at the limit;
+  - a restart during a request;
+  - an upgrade with a return owed.
+
+  They run only when the owner starts J4.
+
+## Part 2 — The page's fixes after the production check
+
+Each is checked in the code before it is fixed; the report's figures are evidence, not values for
+the code.
+
+- **I22.8 "Burns shown".** The Burner tab's sentence begins "Heating burns only", while its count
+  holds hot-water burns and burns begun before the range (`frontend/src/burner-view.ts`, the
+  translations' `burner.counted`). The text and the count must say the same.
+- **I22.9 The condensing return on the page.** The tile and the Overview use a fixed 55 °C
+  (`frontend/src/burner-view.ts` `tiles()`, `frontend/src/live.ts` `CONDENSING_BELOW`). The
+  backend's value for the heat source (`condensing_return_for`) is the one to use. The fixed value
+  is wrong for LPG and oil.
+- **I22.10 The diagnosis says which method applies.** The starts are weighted by season only where
+  every day of the window kept its bands. A window that still holds days read back before bands
+  were kept gives the plain figure. The method then changes without a word on the day those days
+  leave the window. The page says which applies. "Provisional" says its cause: a season not yet
+  seen, or too few days.
+- **I22.11 The load share's rounding.** The days keep seconds per whole °C. Readings from 3.5 °C
+  then count above a crossover at 3.95 °C, which can raise the share by about 10 points. To be
+  checked in `core/`, test first; fixed by the crossover's own band or by sharing the band's
+  hours.
+- **I22.12 Each figure names its time.** On the diagnosis card, the starts, short burns, start
+  loss and condensing cover the diagnosis's window, while other figures cover other spans:
+  - the mean return covers the days that kept it;
+  - the starts by trigger cover the days that kept the split;
+  - the breaks cover the history's 8 days.
+
+  Each names its span.
+- **I22.13 Small ones.** "Typical burn" takes the lower middle burn of an even count: the page says
+  "median", so take the mean of the two middle ones, or say "about". A day's band hours count only
+  the burns that started that day.
+
+## J4
+
+Part 1: the tank's scenarios (I22.7). Part 2 changes the page and the diagnosis's texts: the page
+checks (P2) and the Burner tab's checks, once deployed. A pull request's "J4 impact" names only
+what the runner's code shows it can bring about.
