@@ -249,7 +249,9 @@ from .core.plausibility import (
     SWAP_MARGIN_K,
     SWAP_STRETCH_S,
     WEATHER_DEVIATION_K,
+    indoor_gone,
     indoor_warned,
+    swap_gone,
     swap_warned,
 )
 from .core.quiet_thermometer import MINUTE, quiet_rooms
@@ -3167,8 +3169,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         placeholders: dict[str, str] | None,
         state: Mapping[str, Any] | None = None,
     ) -> None:
-        """An advice issue of one per entry (I24.1): raised, brought up to date, or dropped once
-        its rule judges its cause gone. ``placeholders`` ``None``: what it shows stays — the
+        """An advice issue of one per entry (I24.1): raised, brought up to date, or dropped —
+        called with ``open_`` false only once its rule judges its cause gone, which deletes it
+        whether this run raised it or not. ``placeholders`` ``None``: what it shows stays — the
         last run's, where it was restored."""
         if not open_:
             self.advice.drop(key)
@@ -3704,7 +3707,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 "margin": format_difference(SWAP_MARGIN_K, self.system, 0),
                 "hours": f"{SWAP_STRETCH_S / HOUR:g}",
             }
-        self._show_advice(FLOW_RETURN_SWAPPED_ISSUE, self._swap_warned, swap_shown)
+        # I24.1: dropped only once the check judges the cause gone — a day that cannot tell
+        # leaves an issue as it is, one an earlier version raised included.
+        if self._swap_warned or swap_gone(swap):
+            self._show_advice(FLOW_RETURN_SWAPPED_ISSUE, self._swap_warned, swap_shown)
         indoor = analysis.indoor
         kept = indoor_warned(self._indoor_issue is not None, indoor)
         key = self._indoor_issue if kept else None
@@ -3733,7 +3739,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 }
         self._indoor_issue = key
         for issue in (OUTDOOR_INDOOR_ISSUE, OUTDOOR_INDOOR_WEATHER_ISSUE):
-            self._show_advice(issue, issue == key, indoor_shown if issue == key else None)
+            # The other wording goes while one is shown; with none shown, only once the check
+            # judges the cause gone (I24.1).
+            if issue == key or key is not None or indoor_gone(indoor):
+                self._show_advice(issue, issue == key, indoor_shown if issue == key else None)
 
     async def _async_suggest_lowest_water(self, history: History, now: float) -> None:
         """X6 (decision 2): the lowest water temperature's evidence over the history, with the

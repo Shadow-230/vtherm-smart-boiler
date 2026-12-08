@@ -35,7 +35,14 @@ from custom_components.vtherm_smart_boiler.coordinator import SmartBoilerCoordin
 from custom_components.vtherm_smart_boiler.core.advice import Advice, stored_advice
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
-from .harness import WEATHER_ENTITY, FakeBoiler, analyse_now, issues_as_loaded, restart_entry
+from .harness import (
+    WEATHER_ENTITY,
+    FakeBoiler,
+    analyse_now,
+    analysis_idle,
+    issues_as_loaded,
+    restart_entry,
+)
 from .test_plausibility import INDOOR, SWAPPED, burn, issue, judged, rooms_and_outdoor, set_up
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -252,6 +259,44 @@ async def test_an_earlier_version_s_ignored_warning_keeps_its_ignore(hass: HomeA
     assert found.is_persistent
 
 
+async def test_an_earlier_version_s_ignored_warning_goes_once_its_cause_is_judged_gone(
+    hass: HomeAssistant,
+) -> None:
+    """I24.1, finding 5 of the review: an earlier version's warning — not persistent, ignored,
+    inactive after the restart, never raised by this run — is left while the analysis cannot
+    tell; once it judges the cause gone (a break: the flow above the return) it is deleted, so
+    the cause coming back is a new issue, shown again."""
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.RETURN, Signal.DHW_ACTIVE))
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", data={}, options={"signals": boiler.mapping()}
+    )
+    entry.add_to_hass(hass)
+    old = f"{SWAPPED}_{entry.entry_id}"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        old,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=SWAPPED,
+        translation_placeholders={"flow": "-", "return": "-", "margin": "-", "hours": "-"},
+    )
+    ir.async_ignore_issue(hass, DOMAIN, old, True)
+    issues_as_loaded(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await analysis_idle(entry.runtime_data)
+    now = dt_util.utcnow().timestamp()
+    burn(entry, now, judged(90.0), flow=None)  # the flow unknown: cannot tell
+    await analyse_now(entry.runtime_data)
+    assert ignored(issue(hass, entry, SWAPPED))
+    burn(entry, now, judged(30.0), flow=55.0, back=45.0)  # the right way round: a break
+    await analyse_now(entry.runtime_data)
+    assert issue(hass, entry, SWAPPED) is None
+    found = await swapped(hass, entry)
+    assert not ignored(found)
+
+
 async def test_a_persistent_advice_issue_its_store_does_not_list_goes(hass: HomeAssistant) -> None:
     """Of this entry, persistent, of an advice kind, yet not listed — its store lost after it
     was raised: nothing would ever judge it, so it goes at the start. Another entry's stays."""
@@ -299,7 +344,11 @@ async def test_an_advice_issue_is_linked_to_its_entry_where_home_assistant_can(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, links: bool
 ) -> None:
     """Home Assistant versions that link an issue to its entry hide it while the entry is
-    disabled and delete it with the entry; older ones get it unlinked, deleted by the plugin."""
+    disabled and delete it with the entry; older ones get it unlinked, deleted by the plugin.
+    Linking is tried only where this Home Assistant takes ``config_entry_id``, by the same check
+    the plugin makes at run time (its oldest supported version may not)."""
+    if links and not advice_module._links_entries():
+        pytest.skip("this Home Assistant cannot link an issue to its entry")
     monkeypatch.setattr(advice_module, "LINKS_ENTRIES", links)
     entry = await set_up(hass)
     found = await swapped(hass, entry)

@@ -272,14 +272,15 @@ class AdviceIssues:
         self._changed(delay)
 
     def drop(self, key: str, subject: str | None = None) -> None:
-        """The issue's cause is judged gone: deleted with its "Ignore"."""
+        """The issue's cause is judged gone: deleted with its "Ignore" — also one this run did
+        not raise, as an earlier version's left inactive, so the cause coming back is shown
+        again. Its rule calls it only on that judgement, never while it cannot tell."""
         if self._stopped:
             return
         issue_id = advice_issue_id(key, self._entry_id, subject)
-        if self._raised.pop(issue_id, None) is None:
-            return
         ir.async_delete_issue(self._hass, DOMAIN, issue_id)
-        self._changed(0.0)
+        if self._raised.pop(issue_id, None) is not None:
+            self._changed(0.0)
 
     async def async_stop(self) -> None:
         """The run ends — an unload, a reload, a settings save: the list written now, and no
