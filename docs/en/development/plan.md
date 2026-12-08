@@ -331,6 +331,9 @@ section 6).
   route marked as checked on a real boiler after a week; the settings visible to the analyses — the
   journal's "before → after" and a read-only "Settings" tool for AI assistants; built at the
   owner's word
+- 0.2, step I23 — `docs/en/development/plans/plan-0.2-i23.md`: VT's activation delay while the
+  plugin heats — heating goes on through it, after a restart too, so the burner does not stop for
+  VT's wait (the owner's decision of 2026-12-08); after I22, at the owner's word
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below
