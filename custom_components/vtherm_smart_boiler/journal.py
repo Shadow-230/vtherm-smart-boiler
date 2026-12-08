@@ -38,6 +38,7 @@ from .core.journal import (
     entry_from_stored,
     entry_to_stored,
     follow,
+    interface_restarted,
     on_at_stop,
     prune,
     settings_saved,
@@ -225,6 +226,22 @@ class Journal:
             self._add([settings_saved(now, "page", page[1])])
         else:
             self._add([settings_saved(now, "settings", changed)])
+
+    def interface_restarted(self, at: float, duration: float | None) -> None:
+        """I22.19: the boiler's interface restarted at ``at`` (control's restart indicator), and
+        ``duration`` the seconds until control's commands went out again — ``None`` where they
+        did not while it held the boiler. Journaled once that is known, in its place by time
+        (oldest first); nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        entry = interface_restarted(at, duration)
+        entries = list(self._entries)
+        index = len(entries)
+        while index > 0 and entries[index - 1].at > entry.at:
+            index -= 1
+        entries.insert(index, entry)
+        self._entries = prune(entries, self._now())
+        self._store.async_delay_save(self._stored, SAVE_DELAY_S)
 
     async def async_stop(self, *, disabled: bool = False) -> None:
         """The entry unloads: the stop is journaled with its cause — Home Assistant stopping, the

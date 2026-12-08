@@ -14198,7 +14198,14 @@ async def test_the_diagnosis_reasons_come_with_their_text(
         "kind": "problem",
         "value": 4.0,
         "limit": 3.0,
-        "triggers": {"call": 60, "restart": 10, "hot_water": 5, "unknown": 5, "short_calls": 40},
+        "triggers": {
+            "call": 60,
+            "restart": 10,
+            "hot_water": 5,
+            "unknown": 5,
+            "short_calls": 40,
+            "interface_restart": 0,  # I22.19
+        },
         "cause": "vt_setup",
     }
     assert {k: attributes["reasons"][1][k] for k in ("upper", "mean_return")} == {

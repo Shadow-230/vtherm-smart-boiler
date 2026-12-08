@@ -3456,7 +3456,12 @@ async def test_home_assistants_downtime_is_unknown_after_a_restart(
 
     record = hass_storage[_alive_key(entry)]["data"]
     run = hass.data[RUN_KEY]
-    assert record == {"alive_at": pytest.approx(now + 60), "down": [[STOPPED, now]], "run": run}
+    assert record == {
+        "alive_at": pytest.approx(now + 60),
+        "down": [[STOPPED, now]],
+        "interface_restarts": [],  # I22.19: none shown
+        "run": run,
+    }
     main = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]
     assert "alive_at" not in main
     assert main["down"] == [[STOPPED, now]]

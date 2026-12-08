@@ -191,6 +191,8 @@ from .core.history_store import (
     seeded_history,
 )
 from .core.installation import CircuitControl, EmitterType, Installation, IssueCode, Severity
+from .core.interface_restart import kept as kept_restarts  # I22.19
+from .core.interface_restart import moments_from_stored  # I22.19
 from .core.long_run import (
     HOLDING_K,
     LongRun,
@@ -680,6 +682,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # rolling history: unknown time in what is read back from the recorder. The last-run
         # record keeps them, with the moment the plugin last ran; the entry's store a copy.
         self.down: list[tuple[float, float]] = []
+        # I22.19: when the boiler's interface restarted, as control's restart indicator showed
+        # it — oldest first, kept like the downtimes (as long as the rolling history, bounded):
+        # the breaks and the starts count the stop it made and the start after it as that.
+        self.interface_restarts: list[float] = []
         self._alive_store = alive_store(hass, entry.entry_id)
         # P-96: the plugin's own control-state sensor, as the registry names it; its recorded
         # states tell the days under control.
@@ -894,13 +900,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         )
         stored = _mapping(read.main)
         self.monitoring_since = self._monitoring_start(stored, now)
+        record = await _async_try_load(self._alive_store)
         self.down = _downtimes(
-            await _async_try_load(self._alive_store),
+            record,
             read.main,
             now,
             _created_at(entry),
             _run_token(self.hass),
         )
+        self.interface_restarts = _interface_restarts(record, read.main, now)  # I22.19
         self.stored_control = dict(read.state)
         handed = self.hass.data.get(WISH_HANDOVER_KEY, {}).pop(entry.entry_id, None)
         if handed is not None:
@@ -1002,6 +1010,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # A copy of the downtimes (P-95), written only with this store's own saves: what is
             # left of them should the last-run record be lost.
             "down": [[since, until] for since, until in self.down],
+            # I22.19: a copy of the interface's restarts, the same way.
+            "interface_restarts": list(self.interface_restarts),
             "measured": measured,
             "fit_since": {key.value: at for key, at in self.fit_since.items()},
             "units_seen": self._stored_units_seen(),
@@ -1779,6 +1789,28 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         elif raw:
             _LOGGER.warning("Ignoring the rooms' history: it says not when it was written")
         self._rooms_read = True
+
+    # --- I22.19: a restart of the boiler's interface ---------------------------------------
+
+    def note_interface_restart(self, at: float) -> None:
+        """The boiler's interface restarted at ``at``, as control's restart indicator showed it
+        (``core.interface_restart``): kept for the breaks and the starts — as long as the rolling
+        history, bounded — and written with the last-run record."""
+        self.interface_restarts = kept_restarts(
+            [*self.interface_restarts, at], at - HISTORY_DAYS * DAY, at
+        )
+
+    def journal_interface_restart(self, at: float, duration: float | None) -> None:
+        """The journal's entry for the interface's restart at ``at``: ``duration`` the seconds
+        until control's commands went out again, ``None`` where they did not while it held the
+        boiler. A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.interface_restarted(at, duration)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note the interface's restart")
 
     def record_rooms(self, zones: Iterable[ZoneState], now: float) -> None:
         """Rooms as just read through ``vtherm_api`` — at each refresh and control step — into
@@ -3124,9 +3156,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         now = dt_util.utcnow().timestamp()
         floor = now - HISTORY_DAYS * DAY
         self.down = [(since, until) for since, until in self.down if until >= floor]
+        self.interface_restarts = kept_restarts(self.interface_restarts, floor, now)  # I22.19
         record = {
             "alive_at": now,
             "down": [[since, until] for since, until in self.down],
+            "interface_restarts": list(self.interface_restarts),  # I22.19
             "run": _run_token(self.hass),
         }
         try:
@@ -3336,6 +3370,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # ends while this analysis runs does not make its copy whole.
             back = self._history_back
             copy = self.history.copy_window(now - HISTORY_DAYS * DAY, now)
+            # I22.19: the interface's restarts, for the breaks and the starts.
+            copy.interface_restarts = tuple(
+                kept_restarts(self.interface_restarts, now - HISTORY_DAYS * DAY, now)
+            )
             days = local_days(now - HISTORY_DAYS * DAY, now)
             since = dict(self.fit_since)
             analysis = await self.hass.async_add_executor_job(
@@ -3831,6 +3869,19 @@ def _downtimes(
     if since < now and not same_run:
         down.append((since, now))
     return sorted(down)
+
+
+def _interface_restarts(record: object, main: object, now: float) -> list[float]:
+    """I22.19: the interface's restarts still within the rolling history, as the last-run
+    record keeps them; where it keeps none it can read (missing, damaged, written before
+    I22.19), the main store's copy; else none."""
+    floor = now - HISTORY_DAYS * DAY
+    for stored in (record, main):
+        if isinstance(stored, dict):
+            found = moments_from_stored(stored.get("interface_restarts"), floor, now)
+            if found is not None:
+                return found
+    return []
 
 
 def _stated_unit(state: State | None) -> str | None:
