@@ -4,6 +4,8 @@ Status: decided and built 2026-12-07 at the owner's request, after the look of
 `plan-dashboard-ui.md` reached `qas`. One branch, one pull request to `dev`. History once built:
 only the ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-08).** 0.2.3-beta.6 is `qas` 7a25dcf with the version, then `dev`'s newest work at the owner's word (#417 the lanes' bars, #418 CI, #419 the J4 report, #421 I21): I19, I20, I21, the plugin in the VTherm Dashboard and its look, the boiler's data for AI assistants, VT's "Stopped" ending heating at once, the tests on VT 12.0.0 and SmartPI 1.0.2, with J4 on 7a25dcf (the testing session's codes t to x) and the run on that `qas`.
+
 ## Where this comes from
 
 The owner, looking at the real VTherm Dashboard on a 2000-px screen: the **Installation** widget

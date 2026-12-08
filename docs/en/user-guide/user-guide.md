@@ -4,7 +4,7 @@
 
 Status: current.
 
-> **Beta, for testing.** 0.2.3-beta.5 is the fifth public beta. Its control has run only
+> **Beta, for testing.** 0.2.3-beta.6 is the sixth public beta. Its control has run only
 > against a simulated boiler, not yet on a real one. Control is experimental and stays off until
 > you switch it on. Use it only on a heating system you can watch, and report what you see.
 
@@ -73,7 +73,7 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.5. Home Assistant offers a
+The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.6. Home Assistant offers a
 pre-release only once you switch pre-releases on for this repository. Later betas are `-beta.2`,
 `-beta.3` and so on, then the release candidates `-rc.1` and so on, then the release `0.2.3`.
 
@@ -86,7 +86,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **Marketplace** → this repository's
    device → **Pre-release**. The entity is disabled at first: enable it, then turn the switch on.
 4. On the repository's page, open the menu (three dots, upper right) → **Install another
-   version** and pick `v0.2.3-beta.5`.
+   version** and pick `v0.2.3-beta.6`.
 5. Restart Home Assistant.
 
 **Home Assistant 2026.10 and earlier (HACS)**
@@ -97,7 +97,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **HACS** → this repository's device →
    its pre-release switch. The entity is disabled at first: enable it, then turn the switch on.
 4. Open the repository again, select **Redownload**, and under **Need a different version?** pick
-   `v0.2.3-beta.5`.
+   `v0.2.3-beta.6`.
 5. Restart Home Assistant.
 
 Why install first and pick the version after: until there is a regular release, the first install
@@ -121,6 +121,17 @@ water-temperature control waits for your answer. A flue-gas warning you set your
 repair "Check your flue-gas warning: its default changed" once; one still at the old 85 °C moves
 to 90 °C by itself.
 
+**Updating from 0.2.3-beta.5:** reload the browser page after the update. Where **Control on** is
+now refused, or control hands the boiler back, with a reason about a hot-water entity, a read-back,
+or a setpoint entity or heating switch Home Assistant does not have, the settings hold one entity in
+two roles or one that is missing: pick the right one in the form the reason names. A repair that
+names the hot-water signal means it read "on" for over 2 hours: check the entity picked as **Hot
+water (DHW) active**. With VT 12.0.0 a thermostat already running joins without a reload of VT.
+Where the VTherm Dashboard is installed, the plugin shows in it by itself. An AI assistant that
+uses Home Assistant's **Assist** can read the boiler's data while one of the plugin's entities is
+exposed to voice assistants; what it reads goes to the AI provider you chose. The release's notes
+list the rest.
+
 **Updating from 0.2.3-beta.4:** reload the browser page after the update (a Boiler page left open
 says so itself). The Boiler page in the sidebar is a setting now — **General**, **Boiler page in the
 sidebar** —; your choice is kept. "The boiler's Wi-Fi module or the maker's integration" is merged
@@ -140,7 +151,7 @@ its new ones. VT's "off" is followed after 2 minutes. The release's notes list t
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.5` on
+**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.6` on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
 restart Home Assistant. Updates are then up to you.
