@@ -65,7 +65,10 @@ Every pull request runs these checks on GitHub Actions:
   the tests, as no test reads those files; anything else runs them in full.
 - An early warning tests this integration against the newest releases of the projects it works
   with. Its failure is not a fault of the pull request: it says that something upstream changed
-  and needs a look.
+  and needs a look. The two that run every test run them in the same five parts as the test
+  checks, each part a check of its own.
+- A newer commit on a pull request cancels the runs the commit before it started; pushes, the
+  weekly runs and runs started by hand are never cancelled.
 - Merging into `dev` needs both test checks green and the branch up to date with `dev`; merging
   into `qas` or `main` needs both test checks green and the repository owner's approval, and only
   the owner merges. Neither asks for the branch to be up to date: `qas` takes pull requests from

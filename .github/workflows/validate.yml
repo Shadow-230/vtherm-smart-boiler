@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# A newer commit on the same pull request cancels the run it makes outdated; pushes, the schedule
+# and manual runs are never cancelled — each is a group of its own (2026-12-07).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   hassfest:
     name: Home Assistant integration check (hassfest)

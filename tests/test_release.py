@@ -361,10 +361,37 @@ def test_ci_canaries_run_weekly_on_demand_and_check_types() -> None:
         runs = [step.get("run", "") for step in jobs[job]["steps"]]
         assert "mypy" in [run.strip() for run in runs]
         assert any("pytest" in run for run in runs)
+        # Since 2026-12-07 in the tests' parts, side by side: types and the core tests in the
+        # core part, every other test in four equal parts — every test once.
+        assert (
+            jobs[job]["strategy"]["matrix"]["part"] == jobs["parts"]["strategy"]["matrix"]["part"]
+        )
+        assert jobs[job]["strategy"]["fail-fast"] is False
+        mypy = next(step for step in jobs[job]["steps"] if step.get("run", "").strip() == "mypy")
+        assert mypy["if"] == "matrix.part == 'core'"
+        tests = next(run for run in runs if "pytest" in run)
+        core = tests[tests.index("core)") : tests.index(";;")]
+        assert "-p no:homeassistant" in core
+        assert core.rstrip().endswith("tests/core")
+        others = tests[tests.index("*)") :]
+        assert '--ignore=tests/core --part "$PART/4"' in others
     newest = "\n".join(step.get("run", "") for step in jobs["latest-vt-smartpi"]["steps"])
     assert "releases/latest" in newest
     assert "vtherm-api" in newest
     assert "workflow_dispatch" in _workflow("validate.yml")[True]
+
+
+def test_ci_cancels_only_an_outdated_pull_request_run() -> None:
+    """A newer commit on the same pull request cancels the run it makes outdated (2026-12-07);
+    a push to ``qas`` or ``main``, the schedule and a manual run are each a group of their own,
+    never cancelled and never waiting on another."""
+    for name in ("tests.yml", "validate.yml"):
+        concurrency = _workflow(name)["concurrency"]
+        assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+        group = concurrency["group"]
+        assert group.startswith("${{ github.workflow }}-"), name
+        assert "format('pr-{0}', github.event.pull_request.number)" in group, name
+        assert "format('run-{0}', github.run_id)" in group, name
 
 
 def test_ci_canary_runs_the_page_with_the_newest_dashboard_sdk() -> None:

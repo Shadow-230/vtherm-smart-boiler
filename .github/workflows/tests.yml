@@ -21,7 +21,8 @@
 # equal parts — each takes every fourth test (--part K/4, tests/parts.py), so every file, a heavy
 # one too, spreads over the four and a new test needs no list (2026-12-07: the part "rest" of
 # named files had grown to twice the others) — then the job the rulesets require gathers the
-# parts' coverage and checks every module's floor. Each part lists its slowest tests.
+# parts' coverage and checks every module's floor. Each part lists its slowest tests. The two
+# early warnings that run every test run them in the same five parts, side by side.
 # The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
 # required jobs wait for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
@@ -39,6 +40,12 @@ on:
 
 permissions:
   contents: read
+
+# A newer commit on the same pull request cancels the run it makes outdated; pushes, the schedule
+# and manual runs are never cancelled — each is a group of its own (2026-12-07).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # A pull request that changes documentation only (Markdown, docs/, LICENSE — not CLAUDE.md,
@@ -313,12 +320,16 @@ jobs:
   # P-109: the newest vtherm_api, beside the pinned one — a failure here is a finding: VT's API
   # changed under the plugin.
   latest-vtherm-api:
-    name: Early warning – newest vtherm_api
+    name: Early warning – newest vtherm_api – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
     if: >-
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && (github.base_ref == 'qas' || github.base_ref == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, "1", "2", "3", "4"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-env
@@ -329,12 +340,21 @@ jobs:
           uv pip install --system -U vtherm-api
           uv pip show --system vtherm-api | head -2
       - name: Types
+        if: matrix.part == 'core'
         run: mypy
-      - name: All tests
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+        env:
+          PART: ${{ matrix.part }}
         run: |
+          set -euo pipefail
           mkdir -p .tmp
-          python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket tests/core
-          python -m pytest -q -n auto --ignore=tests/core
+          case "$PART" in
+            core)
+              python -m pytest -q -n auto -p no:homeassistant --disable-socket \
+                --allow-unix-socket tests/core ;;
+            *)
+              python -m pytest -q -n auto --ignore=tests/core --part "$PART/4" ;;
+          esac
 
   # VD7 (plan-vtherm-dashboard.md): the newest VTherm Dashboard SDK, beside the pinned one — a
   # failure here is a finding: the dashboard's plugin API changed under the plugin. The build is
@@ -374,12 +394,16 @@ jobs:
   # is fetched only for the test bench's deploy test: the plugin reads nothing of it (I12.9).
   # Each release tag is resolved to its commit and fetched by that commit.
   latest-vt-smartpi:
-    name: Early warning – newest Versatile Thermostat and SmartPI
+    name: Early warning – newest Versatile Thermostat and SmartPI – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
     if: >-
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && (github.base_ref == 'qas' || github.base_ref == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, "1", "2", "3", "4"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-env
@@ -424,12 +448,20 @@ jobs:
           uv pip install --system -r .tmp/upstream-requirements.txt -c "$HA_CONSTRAINTS"
           uv pip show --system vtherm-api | head -2
       - name: Types
+        if: matrix.part == 'core'
         run: mypy
-      - name: All tests
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
         env:
           # The newest releases, not the versions the pinned tests name.
           VENDOR_VERSIONS_PINNED: "0"
+          PART: ${{ matrix.part }}
         run: |
+          set -euo pipefail
           mkdir -p .tmp
-          python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket tests/core
-          python -m pytest -q -n auto --ignore=tests/core
+          case "$PART" in
+            core)
+              python -m pytest -q -n auto -p no:homeassistant --disable-socket \
+                --allow-unix-socket tests/core ;;
+            *)
+              python -m pytest -q -n auto --ignore=tests/core --part "$PART/4" ;;
+          esac
