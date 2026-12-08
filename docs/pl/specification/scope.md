@@ -1808,11 +1808,11 @@ było ogrzewanie.
   (wstrzykiwanie `AA` — czy kocioł grzeje według własnej regulacji bez `CS`); wersja firmware, która
   dodała `RT` i `BS`; co przyjmują ESPHome OpenTherm i EMS-ESP (przed 0.3).
 - Zdjęcie blokady ze sterowania bez włącznika grzania („wyłączone” jako niska nastawa) oraz z
-  niskiego `CS` z decyzji 1 przy pozostawionym `CH`: tylko użytkownik, przy K4, na podstawie badania,
+  niskiego `CS` z decyzji 1 przy pozostawionym `CH`: tylko użytkownik, na podstawie badania,
   czy niska nastawa zatrzymuje i kocioł, i jego pompę — nawet jeśli badanie wypadnie dobrze
   (decyzja 11, odpowiedź K; L4 z `docs/en/development/plans/plan-0.2.1.md` zamyka decyzja 11). Już
   zdjęta dla samego EMS-ESP, którego własna nastawa 0 utrzymuje wyłączone grzanie (użytkownik,
-  2026-10-08; I6, decyzja 4).
+  2026-10-08; I6, decyzja 4). K4 zamknięty z blokadą na miejscu (właściciel, 2026-12-08).
 - Z I6 (`docs/en/development/plans/plan-0.2-i6.md`, „Open after I6”): wartości tabeli połączeń (K4);
   scalenie trzech pól najwyższej temperatury wody — kotła, obiegu i sterowania — które krzywa na
   razie podaje osobno (K4; pola obiegu i sterowania scalone w I8, decyzja F2); pelet i biomasa jako
@@ -1836,7 +1836,11 @@ było ogrzewanie.
   z konwektorami z wentylatorem (niesymulowane).
 - Tymczasowe decyzje poniżej, oznaczone (K4), użytkownik potwierdza lub zmienia na przeglądzie
   przed tym, zanim cokolwiek trafi do prawdziwego kotła (`docs/en/development/plans/plan-0.2.md`,
-  K4).
+  K4). **K4 zamknięty 2026-12-08** (właściciel), przed pierwszym uruchomieniem sterowania na
+  prawdziwym kotle: każda tymczasowa decyzja i wartość zostaje taka, jak ją zbudowano, i każdą
+  sprawdzamy ponownie na danych tego kotła; blokady zostają, w tym sterowanie bez włącznika
+  grzania; oddanie kotła, które zatrzymuje grzanie, jak przy bramce bez termostatu, przyjęte
+  tak, jak zaprojektowano.
 
 **Postanowione**
 
