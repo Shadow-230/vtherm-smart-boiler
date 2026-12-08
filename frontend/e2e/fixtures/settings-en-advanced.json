@@ -76,8 +76,8 @@
                 "name": "sidebar_page",
                 "required": true,
                 "default": true,
-                "label": "Boiler page in the sidebar",
-                "helper": "Puts the Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
+                "label": "Smart Boiler page in the sidebar",
+                "helper": "Puts the Smart Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
               }
             ],
             "values": {
@@ -590,7 +590,7 @@
           {
             "step_id": "hot_water",
             "title": "Hot water",
-            "description": "Now: hot water —, confirmed setpoint —, not charging.\n\nHot water's signals, your own controls for the Boiler page, and whether hot water takes heat from the rooms.",
+            "description": "Now: hot water —, confirmed setpoint —, not charging.\n\nHot water's signals, your own controls for the Smart Boiler page, and whether hot water takes heat from the rooms.",
             "fields": [
               {
                 "selector": {
@@ -636,7 +636,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Hot-water temperature",
-                "helper": "The hot-water temperature: a tank's, or a combi's outlet. Shown on the Boiler page; only read."
+                "helper": "The hot-water temperature: a tank's, or a combi's outlet. Shown on the Smart Boiler page; only read."
               },
               {
                 "selector": {
@@ -659,7 +659,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Hot-water setpoint, as the boiler confirms it",
-                "helper": "The hot-water setpoint as the boiler confirms it. Shown on the Boiler page; the plugin never changes it."
+                "helper": "The hot-water setpoint as the boiler confirms it. Shown on the Smart Boiler page; the plugin never changes it."
               },
               {
                 "selector": {
@@ -682,7 +682,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Your entity that changes the hot-water setpoint",
-                "helper": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory."
+                "helper": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Smart Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory."
               },
               {
                 "selector": {
@@ -702,7 +702,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Hot water enabled",
-                "helper": "On while the thermostat or gateway lets the boiler heat hot water. The Boiler page says plainly when hot water is off."
+                "helper": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off."
               },
               {
                 "selector": {
@@ -724,7 +724,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Your hot-water on/off",
-                "helper": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Boiler page. Left off, there is no hot water until someone notices."
+                "helper": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices."
               },
               {
                 "selector": {
@@ -745,7 +745,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Your “heat hot water now” script or button",
-                "helper": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”."
+                "helper": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Smart Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”."
               },
               {
                 "selector": {
@@ -1871,7 +1871,7 @@
           {
             "step_id": "control_curve",
             "title": "Lowest water and comfort correction",
-            "description": "Now: control on.\n\nThe lowest water temperature and the comfort correction; the heating curve itself is set on the Boiler page. The water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—).",
+            "description": "Now: control on.\n\nThe lowest water temperature and the comfort correction; the heating curve itself is set on the Smart Boiler page. The water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—).",
             "fields": [
               {
                 "selector": {
@@ -1936,7 +1936,7 @@
           {
             "step_id": "control_behaviour",
             "title": "Link with Versatile Thermostat",
-            "description": "Now: control on.\n\nVT's central boiler decides when the boiler heats, through a helper it switches; the plugin sets the water. Pick that helper, and VT's two thresholds to show them on the Boiler page.",
+            "description": "Now: control on.\n\nVT's central boiler decides when the boiler heats, through a helper it switches; the plugin sets the water. Pick that helper, and VT's two thresholds to show them on the Smart Boiler page.",
             "fields": [
               {
                 "selector": {
@@ -1977,7 +1977,7 @@
                 "required": false,
                 "optional": true,
                 "label": "VT's device threshold",
-                "helper": "VT's number entity for how many heating devices start the boiler. Shown on the Boiler page, where an administrator can change it; the plugin never decides by it."
+                "helper": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
               },
               {
                 "selector": {
@@ -1998,7 +1998,7 @@
                 "required": false,
                 "optional": true,
                 "label": "VT's power threshold",
-                "helper": "VT's number entity for the total power that starts the boiler. Shown on the Boiler page, where an administrator can change it; the plugin never decides by it."
+                "helper": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
               }
             ],
             "values": {

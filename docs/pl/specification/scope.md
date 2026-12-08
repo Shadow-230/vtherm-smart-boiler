@@ -171,7 +171,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     regulacji pokoi, I20.1; płomień zgaszony przy trwającym wezwaniu to taktowanie kotła, nigdy
     zatrzymanie) oraz jaką część ostatniej doby któryś pokój był aktywny, a VT wołał kocioł.
     Progów i licznika VT nie ma w `vtherm_api`, a
-    wtyczka nigdy ich nie czyta: strona Kocioł pokazuje dwie encje progów VT wybrane w
+    wtyczka nigdy ich nie czyta: strona Smart Boiler pokazuje dwie encje progów VT wybrane w
     ustawieniach i pozwala administratorowi je zmienić przez własne `number.set_value` Home
     Assistanta (I14.12, uwaga 30 właściciela).
 
@@ -179,12 +179,12 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
 
 | Obszar | Zwykły użytkownik | Zaawansowany użytkownik |
 |---|---|---|
-| Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z jego technologią — kondensacyjny, niskotemperaturowy albo standardowy (decyzja właściciela z 2026-11-30; wcześniej kondensacja tak albo nie) — i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-0.2-i6.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, najniższa woda i korekta komfortu, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H); nachylenie i przesunięcie krzywej zmienia się na stronie Kocioł, zaczynając od wartości domyślnej (I14.12) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
+| Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z jego technologią — kondensacyjny, niskotemperaturowy albo standardowy (decyzja właściciela z 2026-11-30; wcześniej kondensacja tak albo nie) — i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-0.2-i6.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, najniższa woda i korekta komfortu, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H); nachylenie i przesunięcie krzywej zmienia się na stronie Smart Boiler, zaczynając od wartości domyślnej (I14.12) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
 | Ocena | diagnoza kotła: w porządku, warto się przyjrzeć albo za mało danych, każdy powód prostymi słowami (I15.3) | wszystkie metryki, na zakres temperatury zewnętrznej, surowe dane cykli |
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
-| Strona „Kocioł” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i pięć kart — stan, schemat, krzywa, ostatnie 24 h, modulacja palnika; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
+| Strona „Smart Boiler” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i pięć kart — stan, schemat, krzywa, ostatnie 24 h, modulacja palnika; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
 | Nauka | korekta komfortu, dotąd jedyna nauka przy sterowaniu, jest domyślnie wyłączona i pokazana na obu poziomach (K4, decyzja użytkownika z 2026-11-17, odwracająca decyzję z 2026-10-10 — wpis zachowuje to, co zapisał; `docs/en/development/plans/plan-0.2-g11.md`); jej limit ustawia użytkownik, na poziomie zaawansowanym; późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, korekta komfortu, pasmo strojenia (zasada 13), okna nauki |
 
 Przejście z zaawansowanego na proste oferuje „przywróć ustawienia zaawansowane do wartości domyślnych” (domyślnie
@@ -685,7 +685,7 @@ wersja podrzędna 14), co właśnie robił.
 - **C.w.u.** jest wykrywane na każdym etapie; pod sterowaniem, z priorytetem, włącza „nie daje
   ciepła”, gdy grzanie jest potrzebne (§5), i przy każdym poborze trzyma korektę komfortu wtyczki w
   miejscu (S-61).
-- **Strona „Kocioł”** (I10, `docs/en/development/plans/plan-0.2-i10.md`) pokazuje, co wtyczka wie
+- **Strona „Smart Boiler”** (I10, `docs/en/development/plans/plan-0.2-i10.md`) pokazuje, co wtyczka wie
   i decyduje, na każdym etapie, i nic poza tym: przegląd (stan i to, czy sterowanie jest włączone, z drogą do ustawień, kafelki,
   schemat instalacji z obiegami biorącymi ciepło, krzywa z „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik,
   Zużycie, Analizy (sygnatura energetyczna, starty według godzin), Dziennik (co wtyczka
@@ -1015,7 +1015,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   krawędzi. W symulacji działa rzadko: symulowane pokoje rzadko są wszystkie otwarte poniżej 70 %,
   gdy płynie ciepło (najwyżej −0,7 K, przy głowicach termostatycznych i krzywej o 10 K za wysokiej).
 - **Krzywa grzewcza przez nachylenie i przesunięcie** (I14.11; uwagi 14, 16, 17 właściciela, po
-  przeglądzie krzywych producentów kotłów w I14.10), zmieniana na stronie Kocioł (I14.12). Od stałej temperatury odniesienia 20 °C:
+  przeglądzie krzywych producentów kotłów w I14.10), zmieniana na stronie Smart Boiler (I14.12). Od stałej temperatury odniesienia 20 °C:
   woda = 20 °C + przesunięcie + 35 K × nachylenie × ((20 °C − temperatura zewnętrzna) / 35 K)^(1/1,2)
   poniżej 20 °C na zewnątrz, 20 °C + przesunięcie powyżej — nachylenie to średni przyrost na
   stopień aż do −15 °C. Nachylenie 0,2–4,0, domyślnie 0,5, gdy każdy pokój krzywej ma
@@ -1162,12 +1162,12 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   dobę; ostatnie trzymane polecenie, także „wyłączone”, zostaje, gdy Home Assistant nie działa.
   Nie ma wyjątku: zadana ciepłej wody, jedyny wyjątek przyznany 2026-11-29 (I14.18, nigdy nie
   wydany), nie jest już zapisywana przez wtyczkę (I14.20, 2026-11-30) — kocioł trzyma własną, a
-  zmiana zrobiona ze strony Kocioł jest własną akcją użytkownika na jego własnej encji.
+  zmiana zrobiona ze strony Smart Boiler jest własną akcją użytkownika na jego własnej encji.
 - W środku temperatury są w °C, a różnice w K. Wszystko, co użytkownik widzi i wpisuje, jest w
   jednostce Home Assistanta, °C albo °F — także różnice, nigdy K (I14.13, decyzja 3 właściciela):
   formularze pokazują wartości, granice i kroki w tej jednostce (całe °F tam, gdzie °C ma połówki
   albo całe stopnie, dziesiąte tam, gdzie ma dziesiąte; granice wewnątrz własnych wtyczki) i
-  zapisują °C, a wartość zostawiona tak, jak pokazana, zostaje dokładnie; strona Kocioł, karty i
+  zapisują °C, a wartość zostawiona tak, jak pokazana, zostaje dokładnie; strona Smart Boiler, karty i
   każdy komunikat (każdy stopień w tekście to symbol zastępczy) jej używają; czujniki temperatury
   zostają w °C ze swoją klasą urządzenia, więc przelicza je Home Assistant; atrybuty z temperaturą
   albo różnicą i jednostki na kelwin (stopniodni, straty, gaz na stopniodzień) idą za jednostką
@@ -1415,10 +1415,10 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   sterowania (I12.8). Kiedy grzać — progi VT i jego opóźnienie włączenia — ustawia się w kotle
   centralnym VT, nie we wtyczce.
 - Rampa: jak szybko może się zmieniać temperatura wody, w górę i w dół, w K na minutę, przeciw
-  nagłym skokom mocy palnika i hałasowi w rurach (zaawansowane, na stronie Kocioł, I14.12).
-- Odstęp decyzji dla temperatury wody (zaawansowane, na stronie Kocioł, I14.12).
+  nagłym skokom mocy palnika i hałasowi w rurach (zaawansowane, na stronie Smart Boiler, I14.12).
+- Odstęp decyzji dla temperatury wody (zaawansowane, na stronie Smart Boiler, I14.12).
 - Dwa progi VT, opcjonalne, w **Połączeniu z Versatile Thermostat**: własne encje `number` VT, podpowiadane
-  z rejestru encji Home Assistanta, tylko dla kafelka strony Kocioł (I14.12).
+  z rejestru encji Home Assistanta, tylko dla kafelka strony Smart Boiler (I14.12).
 - Najniższa temperatura wody (decyzja 2), najwyższa temperatura wody, maksimum obiegu oraz jego
   temperatura i czas alarmu (decyzja 10) i, od 0.3, granice trybu na wzór termostatu. Limity
   wtyczki obowiązują tylko wtedy, gdy ona steruje; po oddaniu sterowania lub po awarii Home
@@ -1446,7 +1446,7 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   raportowania źródła sterowanie zatrzymuje się przy niezmiennej pogodzie).
 - Korekta komfortu włączona lub wyłączona (domyślnie wyłączona, K4); jej limit (domyślnie
   3 K, do 10 K); wzrost najwyżej 3 K dziennie, stały (zasada 13).
-- Nachylenie i przesunięcie krzywej grzewczej, na obu poziomach, na stronie Kocioł (I14.12):
+- Nachylenie i przesunięcie krzywej grzewczej, na obu poziomach, na stronie Smart Boiler (I14.12):
   nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0.
 - Reakcje, na które pozwala decyzja 7.
 - Dwa sygnały usterki kotła, „Fault indication” bramki, próg „dolej wody” oraz ostrzeżenie i alarm
@@ -1767,7 +1767,7 @@ wtyczka jest po to, żeby sterować kotłem”) to stan samego kotła, ekran dia
 jej nie czyta. Obejmuje każdy dzień z danymi, ze sterowaniem i bez — pokazuje kocioł taki, jaki
 pracuje teraz — i liczy dni pod sterowaniem. Liczą się tylko palenia na ogrzewanie
 (`core/metrics.CH_KINDS`); bez sygnału ciepłej wody albo ogrzewania podział paleń jest
-zgadywany, i diagnoza o tym mówi. Strona Kocioł opisuje każdy powód prostymi słowami z jego
+zgadywany, i diagnoza o tym mówi. Strona Smart Boiler opisuje każdy powód prostymi słowami z jego
 liczbami — temperaturą zewnętrzną, powyżej której dom potrzebuje mniej niż najniższa moc kotła,
 średnim paleniem, progiem powrotu dla kondensacji — bez kodów źródeł; źródła są tutaj i w
 instrukcji.

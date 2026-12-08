@@ -381,7 +381,7 @@ identyfikatorach encji z polecenia instalacji strony kotła, a oznaczenie obiegu
 formularza — diagnostyka ukrywa identyfikatory encji (L28) — i porównują z nimi liczby z
 diagnostyki.
 P2 czyta to, co czyta strona kotła: instalację, krzywą ze szkicem, który niczego nie zapisuje, dni
-i palenia (`devenv/j4/page_checks.py`); P3 zapisuje samo ustawienie „Strona Kocioł w menu
+i palenia (`devenv/j4/page_checks.py`); P3 zapisuje samo ustawienie „Strona Smart Boiler w menu
 bocznym”, wyłączone i znów włączone, przy włączonym sterowaniu i odczytuje wynik z listy paneli
 Home Assistanta (`devenv/j4/sidebar.py`). Ich wyniki biorą się
 ze stanów encji i liczników poleceń symulatora (atrybuty

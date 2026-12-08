@@ -70,11 +70,11 @@ opisuje [dokumentacja techniczna](../technical/technical.md).
 SmartPI i Auto-TPI z VT (samouczący się algorytm VT, sterujący proporcjonalnie do czasu) są
 opcjonalne; wtyczka działa z każdym algorytmem stref VT. Własny panel VT, VTherm Dashboard, też
 jest opcjonalny: tam, gdzie jest zainstalowany, wtyczka pokazuje się także w nim
-([4.12](#412-strona-kocioł-i-karty)).
+([4.12](#412-strona-smart-boiler-i-karty)).
 
 **Co pokazują termostaty VT.** Nic od wtyczki; tylko w VTherm Dashboard przegląd każdego
 termostatu dostaje widżet wtyczki **Ten pokój i kocioł**, który tylko pokazuje
-([4.12](#412-strona-kocioł-i-karty)). Żeby algorytm strefy nie uczył się, gdy kocioł
+([4.12](#412-strona-smart-boiler-i-karty)). Żeby algorytm strefy nie uczył się, gdy kocioł
 nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 [Obok algorytmów stref VT](#411-obok-algorytmów-stref-vt)).
 
@@ -128,7 +128,7 @@ a naprawa wskazuje obieg. Resztę zmian wymieniają informacje o wydaniu.
 temperatury projektowej starej krzywej do +15 °C na zewnątrz woda zmienia się najwyżej o około
 0,7 °C (o 1,6 °C dla krzywej prostej, z wykładnikiem 1); w zimniejsze dni, do −25 °C, nigdy nie
 jest chłodniejsza niż wcześniej. Powyżej +15 °C, gdy ciepła potrzeba mało, różnica może być
-większa. Liczby krzywej zmienia się teraz na stronie Kocioł. Encje ciepłej wody
+większa. Liczby krzywej zmienia się teraz na stronie Smart Boiler. Encje ciepłej wody
 kotła wybierz w sekcji **Ciepła woda**; encję pozostałą po nastawie ciepłej wody wtyczki można
 usunąć. Pierwszy start po aktualizacji raz czyta całą historię. Kocioł zapisany jako „nie
 kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy
@@ -147,8 +147,8 @@ wtyczka pokazuje się w nim sama. Asystent AI, który używa **Assist** Home Ass
 dane kotła, gdy któraś encja wtyczki jest udostępniona asystentom głosowym; to, co przeczyta, trafia
 do wybranego przez Ciebie dostawcy AI. Resztę zmian wymieniają informacje o wydaniu.
 
-**Aktualizacja z 0.2.3-beta.4:** po aktualizacji odśwież stronę przeglądarki (otwarta strona Kocioł
-sama o tym powie). Strona Kocioł w menu bocznym to teraz ustawienie — **Ogólne**, **Strona Kocioł w
+**Aktualizacja z 0.2.3-beta.4:** po aktualizacji odśwież stronę przeglądarki (otwarta strona Smart Boiler
+sama o tym powie). Strona Smart Boiler w menu bocznym to teraz ustawienie — **Ogólne**, **Strona Smart Boiler w
 menu bocznym** —; Twój wybór zostaje. „Moduł Wi-Fi kotła lub integracja producenta” jest połączony z
 **Inną encją do zapisu**; konfiguracja, która go wybrała, działa dalej. Typ zapisu ustalony przez
 urządzenie wygrywa z zapisanym wcześniej: konfiguracja ESPHome z oddaniem kotła po czasie jest
@@ -158,9 +158,9 @@ wymieniają informacje o wydaniu.
 **Aktualizacja z 0.2.3-beta.3:** ustawienia są ułożone na nowo — sygnały kotła w panelach
 (Ogrzewanie, Ciepła woda, Usterki i bezpieczeństwo, Gaz i moc, termostat przewodowy), poziom
 szczegółowości na początku; nic, co zapisałeś, się nie przenosi. Formularz limitów świeżości i
-ustawienia strony Kocioł w pasku bocznym zniknęły: limity ustala wtyczka, a strona ma domyślną
-nazwę i ikonę. Strona zostaje w menu bocznym: ukrywa ją ustawienie **Strona Kocioł w menu
-bocznym** w ustawieniach wtyczki, w **Ogólne**, a z kart zbudujesz własny pulpit ([4.12](#412-strona-kocioł-i-karty)). Werdykt sterowania to teraz diagnoza kotła
+ustawienia strony Smart Boiler w pasku bocznym zniknęły: limity ustala wtyczka, a strona ma domyślną
+nazwę i ikonę. Strona zostaje w menu bocznym: ukrywa ją ustawienie **Strona Smart Boiler w menu
+bocznym** w ustawieniach wtyczki, w **Ogólne**, a z kart zbudujesz własny pulpit ([4.12](#412-strona-smart-boiler-i-karty)). Werdykt sterowania to teraz diagnoza kotła
 („Diagnoza”; w porządku, warto sprawdzić, za mało danych): automatyzacja, która czytała jego
 dawne stany, potrzebuje nowych. „Wyłącz” z VT wtyczka wykonuje po 2 minutach. Resztę zmian
 wymieniają informacje o wydaniu.
@@ -192,7 +192,7 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    Versatile Thermostat**. Pierwsze ekrany pytają, jak kocioł jest podłączony i jaki to kocioł
    (źródło ciepła, rodzaj, a dla kotła spalającego paliwo także technologia), potem o tryb
    sterowania — pełne sterowanie, wł./wył. albo samo monitorowanie — a na koniec o nazwę,
-   poziom szczegółowości i to, czy strona Kocioł jest w menu bocznym (domyślnie tak). Nic
+   poziom szczegółowości i to, czy strona Smart Boiler jest w menu bocznym (domyślnie tak). Nic
    innego nie jest wybierane za ciebie i nic się nie włącza.
 3. **Przejdź przez menu.** Każda pozycja to jeden ekran; po zatwierdzeniu wracasz do menu.
    Pozycje, które nie mają zastosowania, nie są pokazane.
@@ -209,7 +209,7 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    - **Pozycje sterowania** — przy pełnym sterowaniu albo wł./wył.: urządzenie sterujące, tryb
      sterowania, najniższa woda i korekta komfortu, połączenie z VT oraz to, co się dzieje, gdy
      kocioł nie słucha ([4.2](#42-sterowanie-włączasz-sam)). Samą krzywą grzewczą ustawiasz na
-     stronie Kocioł ([4.4](#44-temperatura-wody)).
+     stronie Smart Boiler ([4.4](#44-temperatura-wody)).
 
    **Utwórz** pojawia się, gdy interfejs kotła i ekrany kotła są zatwierdzone. Obiegi i pozycje
    sterowania mogą poczekać na opcje integracji: przypomina o nich naprawa „Konfiguracja Smart
@@ -238,17 +238,17 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    urządzeniu integracji pokazuje, czy sterowanie jest włączone; niczego nie przełącza.
 
 **Późniejsze zmiany ustawień.** Opcje integracji otwierają to samo menu, z **Ogólne** (poziom
-szczegółowości i strona Kocioł w menu bocznym) na początku i **Zapisz i zakończ** na końcu. Nic
+szczegółowości i strona Smart Boiler w menu bocznym) na początku i **Zapisz i zakończ** na końcu. Nic
 nie jest zapisywane, dopóki tego nie wybierzesz: sprawdza wszystko, zapisuje i raz przeładowuje
 integrację — gdy sterowanie trzyma kocioł, oddaje go i przejmuje ponownie. Sama zmiana poziomu
 albo strony w menu bocznym niczego nie przeładowuje. Każdy ekran zaczyna się od tego, co wtyczka
 widzi teraz. Menu wymienia zmienione ekrany; zamknięcie okna je porzuca. Problem znaleziony przy
 zapisie otwiera swój ekran z powodem. Zmiana, która zatrzymałaby sterowanie, najpierw pyta. Jeśli
-ustawienia zmieniły się, gdy okno było otwarte — zapis na stronie Kocioł, naprawa, inne okno
+ustawienia zmieniły się, gdy okno było otwarte — zapis na stronie Smart Boiler, naprawa, inne okno
 ustawień albo nowy identyfikator encji, za którym wtyczka poszła — zapis się zatrzymuje i niczego
 nie zapisuje, więc nigdy nie cofa tej zmiany: zamknij okno i otwórz ustawienia ponownie. Tylko
 odznaczone tam **Sterowanie włączone** i tak wyłącza sterowanie, bo wyłączenie nigdy nie jest
-odrzucane; zaznaczone niczego nie przełącza. Zapis na stronie Kocioł, który trafi na taką zmianę,
+odrzucane; zaznaczone niczego nie przełącza. Zapis na stronie Smart Boiler, który trafi na taką zmianę,
 mówi o tym i niczego nie zapisuje: zapisz jeszcze raz.
 
 ## 4. Jak to działa
@@ -320,7 +320,7 @@ To ekran diagnostyczny: nie mówi nic o włączaniu sterowania, a sterowanie go 
 każdy dzień z danymi, ze sterowaniem i bez, więc pokazuje kocioł taki, jaki pracuje teraz, i mówi,
 ile z tych dni było pod sterowaniem. Liczą się tylko palenia na ogrzewanie; palenia na ciepłą
 wodę są pomijane. Bez sygnału ciepłej wody albo ogrzewania to, które palenia grzały ciepłą wodę,
-jest zgadywane, i ekran o tym mówi. Karta **Stan i alarmy** na stronie Kocioł opisuje każdy powód
+jest zgadywane, i ekran o tym mówi. Karta **Stan i alarmy** na stronie Smart Boiler opisuje każdy powód
 prostymi słowami, z jego liczbami.
 
 Diagnoza z mniej niż **21 dni z ogrzewaniem** jest pokazywana jako **wstępna**: w rządowej
@@ -459,7 +459,7 @@ opóźnienie włączenia i oba polecenia na pomocniku wł./wył. (`input_boolean
 nigdy na samym kotle. Co najmniej jeden próg musi być powyżej 0: oba mają domyślnie 0, a próg 0
 jest wyłączony, więc VT nigdy nie przełącza pomocnika i nic nie grzeje. Potem wybierz tego
 pomocnika w **Połączeniu z Versatile Thermostat** wtyczki. W tej samej pozycji możesz wybrać dwa progi VT:
-wtyczka podpowiada encje VT, a ty je zostawiasz albo wybierasz inne. Strona Kocioł pokazuje je
+wtyczka podpowiada encje VT, a ty je zostawiasz albo wybierasz inne. Strona Smart Boiler pokazuje je
 wtedy na kafelku **Progi VT**, gdzie administrator może je zmienić. Wtyczka nigdy nie czyta ich do
 swoich decyzji: czyta je tylko do porad i analiz (niżej). Wtyczka
 idzie za pomocnikiem: włączony — kocioł grzeje; wyłączony — nie. Dokłada temperaturę wody i swoje
@@ -539,7 +539,7 @@ nie wezwie kotła sam: grzeje tylko wtedy, gdy wołają też inne pokoje. Taki p
 w chłodzie przy pełnym zapotrzebowaniu, a kocioł stoi.
 
 Gdy oba progi są wskazane (**Powiązanie z Versatile Thermostat**), kafelek **Progi VT** na karcie
-Przegląd strony Kocioł wymienia takie pokoje, z informacją:
+Przegląd strony Smart Boiler wymienia takie pokoje, z informacją:
 
 - **nigdy samodzielnie** — nie osiąga żadnego progu;
 - **samodzielnie dopiero od X % grzania** albo **samodzielnie dopiero powyżej X % grzania** — może,
@@ -584,14 +584,14 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |
 | Tuż po ciepłej wodzie | nic do zmiany dla ogrzewania |
 
-Wpis dziennika o ostrzeżeniu albo alarmie pokazuje to pod **Dlaczego** ([4.12](#412-strona-kocioł-i-karty)),
+Wpis dziennika o ostrzeżeniu albo alarmie pokazuje to pod **Dlaczego** ([4.12](#412-strona-smart-boiler-i-karty)),
 z każdym startem i tym, jak go rozpoznano. Wiersze startów w Diagnozie kotła mówią to samo.
 
 ### 4.4 Temperatura wody
 
 Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperaturę zasilania):
 
-1. **Krzywa grzewcza** — zmienia ją administrator na stronie Kocioł, tak jak ustawiają ją
+1. **Krzywa grzewcza** — zmienia ją administrator na stronie Smart Boiler, tak jak ustawiają ją
    producenci kotłów: jej **nachylenie** i **przesunięcie** (domyślnie 0). Nie pyta o nie żaden
    formularz ustawień. Nachylenie ma wartość domyślną: 0,5, gdy każdy pokój, któremu służy krzywa, ma ogrzewanie podłogowe, a 1,2 w innych przypadkach — grzejniki, konwektory, mieszanka albo pokoje jeszcze nieznane (zwykłe wartości startowe producentów kotłów: około 0,3–0,5 dla podłogówki, 1,0–1,5 dla grzejników). Wartość domyślna jest zapisywana raz, przy pierwszym zapisie ustawień sterowania, według pokoi znanych w tej chwili, więc później sama się nie zmienia; sterowanie może na niej ruszyć. Przy 20 °C na zewnątrz woda ma
    20 °C plus przesunięcie, a im zimniej, tym jest cieplejsza. Przesunięcie przesuwa całą krzywą
@@ -620,7 +620,7 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    **Po aktualizacji** wtyczka zamienia dotychczasową krzywą na nachylenie i przesunięcie, które
    dają prawie tę samą wodę: z dokładnością do około 1 °C, w temperaturach zewnętrznych sezonu
    grzewczego. Sprawdź raz nowe
-   wartości na stronie Kocioł.
+   wartości na stronie Smart Boiler.
 2. **Najniższa temperatura wody** — krzywa nigdy nie schodzi poniżej niej. Jej wartość
    domyślna zależy od technologii kotła:
    - **kondensacyjny:** 20 °C. Taki kocioł ma pracować na chłodnej wodzie; regulator VRC 470
@@ -671,7 +671,7 @@ startował 1,27 razy częściej niż na własnej regulacji z rampą w obie stron
 tylko przy wzroście (zmierzone, gdy wtyczka szła za „wyłącz” VT po 30 sekundach). Domyślnie jest
 ustalana
 na nowo co 5 minut (odstęp decyzji). Na poziomie zaawansowanym administrator zmienia oba na
-stronie Kocioł; na poziomie prostym zostają domyślne.
+stronie Smart Boiler; na poziomie prostym zostają domyślne.
 
 Temperatura zewnętrzna, którą czyta krzywa, to niższa z bieżącej i jej średniej z ostatnich
 godzin: zimny poranek od razu podnosi wodę, łagodne popołudnie obniża ją tylko powoli. Średnia
@@ -886,7 +886,7 @@ zapisu, która czyta `TdhwSet`, a bez niej termostat „DHW Control” z samego 
 bramki nie ma encji, która zmienia zadaną: wtedy strona ją pokazuje i mówi, że zmienia się ją w
 integracji samej bramki.
 
-Kafelek **Ciepła woda** na stronie Kocioł ([4.12](#412-strona-kocioł-i-karty)) pokazuje
+Kafelek **Ciepła woda** na stronie Smart Boiler ([4.12](#412-strona-smart-boiler-i-karty)) pokazuje
 temperaturę, potwierdzoną zadaną, zakres kotła, gdy wskażesz jego histerezę, to, czy kocioł grzeje
 teraz wodę, ostatnie ładowanie — kiedy, jak długo, temperaturę zasobnika na jego początku i końcu
 — i dzisiejsze ładowania. Przy zasobniku z priorytetem ich czas to czas, w którym pokoje nie
@@ -1195,11 +1195,11 @@ wskazuje pokój z wiekiem pomiaru ([4.4](#44-temperatura-wody)), a pokój dalej 
 który wysyła tylko zmiany, przy stałej temperaturze też jest wskazywany; dłuższe opóźnienie albo
 `last_seen` tego unika.
 
-### 4.12 Strona „Kocioł” i karty
+### 4.12 Strona „Smart Boiler” i karty
 
 Dane wtyczki widzisz na dwa sposoby. Oba pokazują te same dane, z tych samych części:
 
-- **Strona Kocioł**, gotowa do użycia: wtyczka dodaje ją do menu bocznego Home Assistanta, ze
+- **Strona Smart Boiler**, gotowa do użycia: wtyczka dodaje ją do menu bocznego Home Assistanta, ze
   stałą nazwą i ikoną.
 - **Karty wtyczki** na twoim własnym pulpicie: wybierasz karty i ich kolejność, a pulpitowi
   nadajesz nazwę i ikonę.
@@ -1213,17 +1213,17 @@ polskie. Nazwy Home Assistanta w polskim interfejsie mogą brzmieć trochę inac
 
 | Co | Gdzie | Nazwa |
 |---|---|---|
-| Gotowa strona | menu boczne Home Assistanta | **Kocioł** |
-| Pokazanie albo ukrycie strony, dla wszystkich | Ustawienia → Urządzenia oraz usługi → **Smart Boiler for Versatile Thermostat** → **Konfiguruj** → **Ogólne** | ustawienie **Strona Kocioł w menu bocznym** |
+| Gotowa strona | menu boczne Home Assistanta | **Smart Boiler** |
+| Pokazanie albo ukrycie strony, dla wszystkich | Ustawienia → Urządzenia oraz usługi → **Smart Boiler for Versatile Thermostat** → **Konfiguruj** → **Ogólne** | ustawienie **Strona Smart Boiler w menu bocznym** |
 | Kolejność i ukrycie pozycji we własnym menu bocznym | twój profil (na dole menu bocznego) → zmiana kolejności i ukrywanie pozycji menu bocznego → **Edytuj**; albo przytrzymaj nagłówek menu bocznego | ustawienie Home Assistanta, osobne dla każdego użytkownika |
 | Karty | twój pulpit → edycja → **Dodaj kartę** → wyszukaj „Kocioł” | **Kocioł: stan**, **Kocioł: schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h**, **Kocioł: modulacja palnika** |
 | Własny pulpit | Ustawienia → Pulpity → **Dodaj pulpit** | nazwa i ikona, które mu nadasz |
-| Wtyczka w VTherm Dashboard, tam, gdzie jest zainstalowany | **Overview** panelu, jego zakładka **Kocioł**, każdy termostat i jego **Configuration** | zobacz [W VTherm Dashboard](#w-vtherm-dashboard) |
+| Wtyczka w VTherm Dashboard, tam, gdzie jest zainstalowany | **Overview** panelu, jego zakładka **Smart Boiler**, każdy termostat i jego **Configuration** | zobacz [W VTherm Dashboard](#w-vtherm-dashboard) |
 
 Stronę widzi każdy. Zmienić coś na niej może tylko administrator, a każda zmiana najpierw prosi
 o potwierdzenie.
 
-**Strona w menu bocznym.** Strona ma stałą nazwę i ikonę. Ustawienie **Strona Kocioł w menu
+**Strona w menu bocznym.** Strona ma stałą nazwę i ikonę. Ustawienie **Strona Smart Boiler w menu
 bocznym** (ustawienia wtyczki, **Ogólne**; domyślnie włączone) ją pokazuje albo ukrywa, od razu
 i bez przeładowania wtyczki; gdy jest wyłączone, strony nie ma, a jej adres już jej nie
 otwiera, ale karty zostają. Nie ma ustawienia nazwy, ikony ani odbiorców. Kolejność w menu
@@ -1231,10 +1231,9 @@ bocznym i to, co każdy w nim widzi, należą do Home Assistanta (tabela wyżej)
 w ustawieniach Home Assistanta (Ustawienia → Pulpity) nie może pokazać tej strony: pokazuje tylko
 pulpity, które zrobisz, nigdy strony dodanej przez integrację.
 
-**Nazwa strony w menu bocznym** idzie za językiem Home Assistanta (Ustawienia → System → Ogólne
-→ Język), nie za językiem twojego profilu. Home Assistant pokazuje nazwę, którą integracja daje
-swojej stronie, tak jak jest, taką samą dla każdego. Gdy ten język się zmieni, nazwa zmienia się
-od razu, bez przeładowania. Sama strona używa języka twojego profilu.
+**Nazwa strony w menu bocznym** to **Smart Boiler** w każdym języku: Home Assistant pokazuje
+nazwę, którą integracja daje swojej stronie, tak jak jest, taką samą dla każdego. Sama strona używa
+języka twojego profilu.
 
 **Własny pulpit z kart.** Jeśli chcesz inną nazwę, ikonę albo miejsce, zbuduj pulpit z kart
 wtyczki:
@@ -1323,8 +1322,8 @@ termostatów; są na własnej stronie VT — nazwy wołających pokoi pochodzą 
 strona nie pokazuje. Nieznana wartość to luka, nigdy ostatnia znana przeniesiona dalej. Wykres i
 modulacja na karcie Przegląd, w wybranym zakresie czasu, oraz ostatnie 7 dni krzywej pochodzą z
 recordera Home Assistanta (domyślnie 10 dni). Strona używa języka twojego profilu
-(angielski i polski; inne języki widzą angielski; jej nazwa w menu bocznym idzie za językiem Home
-Assistanta, wyżej) oraz jasnego albo ciemnego motywu i działa na
+(angielski i polski; inne języki widzą angielski; jej nazwa, Smart Boiler, jest taka sama w każdym
+języku) oraz jasnego albo ciemnego motywu i działa na
 telefonie. Godziny idą za ustawieniem strefy czasowej i formatu czasu w twoim profilu — 12 godzin z AM/PM („8:00 PM”), 24 godziny („20:00”) albo tak jak w twoim języku lub przeglądarce — tak jak na stronach samego Home Assistanta. Dni liczone przez wtyczkę
 i starty według godzin to dni w strefie czasowej Home Assistanta; gdy strefa profilu jest inna,
 zakładka **Analizy** o tym mówi.
@@ -1334,7 +1333,7 @@ schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h** i **Kocioł:
 (gdzie je znaleźć: tabela na początku tego rozdziału). Nie mają ustawień: każda sama znajduje
 wtyczkę, a zmiany podlegają tym samym zasadom. Są dostępne, póki wtyczka działa, czy strona jest w
 menu bocznym, czy nie. Po aktualizacji odśwież stronę przeglądarki, jeśli karta pokazuje jeszcze
-starą wersję. Strona Kocioł otwarta podczas aktualizacji mówi to sama, gdy Home Assistant wróci:
+starą wersję. Strona Smart Boiler otwarta podczas aktualizacji mówi to sama, gdy Home Assistant wróci:
 **Smart Boiler został zaktualizowany: ta strona to jeszcze stara wersja.**, z przyciskiem
 **Odśwież**. Gdy odpowiedzi wtyczki brakuje części, której strona potrzebuje — na przykład strona i
 wtyczka są z różnych wersji — karta lub zakładka mówi **odpowiedź jest niepełna: strona i wtyczka
@@ -1361,7 +1360,7 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
   kotła**. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
   Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
 - **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość: po lewej ten sam
-  rysunek instalacji co na stronie Kocioł, większy, żeby napisy były czytelne, z legendą; obok to, co kocioł robi teraz, w
+  rysunek instalacji co na stronie Smart Boiler, większy, żeby napisy były czytelne, z legendą; obok to, co kocioł robi teraz, w
   grupach, każda wartość tylko tam, gdzie wtyczka ją ma:
   - **Kocioł**: czy grzeje, stan sterowania, modulacja palnika, woda z krzywej teraz i wiersz z
     alarmami i ostrzeżeniami;
@@ -1371,9 +1370,9 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
     ciepło, i jego pokoje, z zaznaczeniem tych, które wołają.
 
   Na telefonie grupy są pod rysunkiem.
-- **Ostatnie 24 h**, na całą szerokość: ten sam wykres co na stronie Kocioł.
+- **Ostatnie 24 h**, na całą szerokość: ten sam wykres co na stronie Smart Boiler.
 
-**Zakładka Kocioł** na górnym pasku panelu ma jako swoje strony karty strony Kocioł: **Przegląd**
+**Zakładka Kocioł** na górnym pasku panelu ma jako swoje strony karty strony Smart Boiler: **Przegląd**
 z zakresem czasu, **Palnik**, **Zużycie**, **Analizy**, **Dziennik**, **Stan i alarmy** i na końcu
 **Ustawienia**. To własne widoki strony, bez jej nagłówka. Przegląd i strona Palnik mają jeden
 wspólny zakres czasu, jak na stronie; Dziennik ma własny. Dziennik nie ma tam **Pokaż na
@@ -1423,7 +1422,7 @@ gdy tylko wtyczka działa: panel nikomu nie pozwala ukryć ani przestawić widż
 a wtyczka nie ma do tego ustawienia.
 
 **W sterowaniu nic się nie zmienia.** Widżety i strony tylko pokazują to, co wtyczka wie. Zmiana
-zrobiona tam jest taka sama jak na stronie Kocioł albo w oknie ustawień, przez te same
+zrobiona tam jest taka sama jak na stronie Smart Boiler albo w oknie ustawień, przez te same
 sprawdzenia. Sposób, w jaki wtyczka steruje kotłem, się nie zmienia.
 
 ### 4.13 Ograniczenie modulacji (usunięte)
@@ -1446,7 +1445,7 @@ jednostek). Dotyczy to wszystkiego, co widzisz i wpisujesz:
   pola przyjmują całe stopnie. Wartość, której nie zmieniasz, zostaje dokładnie taka, jak zapisana.
 - **Różnica** — przesunięcie krzywej, limit korekty komfortu, rampa, margines — jest pokazana w tej
   samej jednostce: 1 °C różnicy to 1,8 °F. Nigdzie nie zobaczysz K.
-- **Strona Kocioł i karty** pokazują każdą temperaturę w tej jednostce, a wykres krzywej ma w niej
+- **Strona Smart Boiler i karty** pokazują każdą temperaturę w tej jednostce, a wykres krzywej ma w niej
   osie.
 - **Encje:** czujniki temperatury przelicza sam Home Assistant. Atrybuty z temperaturą (na przykład
   ustalona nastawa zasilania) wtyczka podaje w tej samej jednostce, tak jak encje klimatu i pogody
@@ -1730,7 +1729,7 @@ zapisywane. Wtyczka zostawia też zezwolenie na ciepłą wodę w kotle tak, jak 
 „grzej wodę teraz”, które uruchamiasz, zapisuje zadaną ciepłej wody dwa razy — podniesioną, potem
 przywróconą — przez Twoją własną encję, najwyżej 5 uruchomień w ciągu 24 godzin, co najmniej 30
 minut po sobie, i najwyżej 3 próby przywrócenia ([4.8](#grzej-wodę-teraz)). Zmiana, którą robisz
-z kafelka **Ciepła woda** na stronie Kocioł,
+z kafelka **Ciepła woda** na stronie Smart Boiler,
 jest Twoją własną akcją na Twojej własnej encji ([4.8](#48-ciepła-woda)).
 
 ### 5.7 ESPHome OpenTherm
@@ -2336,15 +2335,15 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   zakończ**.
 - **Przywróć domyślne ustawienia zaawansowane** — pokazane przy przejściu na prosty. Przywraca
   progi spalin, nastawę „wyłączone”, reakcje na alarmy, oba wybory „powrót bez udziału
-  użytkownika” oraz rampę i odstęp decyzji ze strony Kocioł, a przy zapisie przeładowuje
+  użytkownika” oraz rampę i odstęp decyzji ze strony Smart Boiler, a przy zapisie przeładowuje
   integrację. To, co powiedziałeś o instalacji, zostaje: sygnały, kocioł, obiegi, progi
   ciśnienia. Bez zaznaczenia ustawienia zaawansowane działają dalej, ukryte; menu pokazuje wtedy
   „Ogólne (aktywne są ukryte ustawienia zaawansowane)”.
-- **Strona Kocioł w menu bocznym** — włączona (domyślnie) albo wyłączona, dla każdego
+- **Strona Smart Boiler w menu bocznym** — włączona (domyślnie) albo wyłączona, dla każdego
   użytkownika. Wyłączona, strona znika z menu bocznego Home Assistanta, a jej adres już jej nie
   otwiera; karty zostają. Zapisana sama albo z poziomem niczego nie przeładowuje: strona
   pojawia się albo znika od razu. Jej miejsce w menu bocznym i ukrycie tylko u siebie należą do
-  Home Assistanta ([4.12](#412-strona-kocioł-i-karty)).
+  Home Assistanta ([4.12](#412-strona-smart-boiler-i-karty)).
 
 ### 12.2 Połączenie i typ kotła
 
@@ -2587,7 +2586,7 @@ za ciepła.
   kocioł grzeje, według własnych progów i opóźnienia włączenia; wtyczka idzie za pomocnikiem i
   ustala wodę.
 - **Próg liczby urządzeń VT** i **Próg mocy VT** — opcjonalne; wtyczka podpowiada własne encje
-  liczbowe VT. Tylko dla kafelka strony Kocioł. Przy progu urządzeń 1 jeden lekko uchylony zawór
+  liczbowe VT. Tylko dla kafelka strony Smart Boiler. Przy progu urządzeń 1 jeden lekko uchylony zawór
   podtrzymuje pracę kotła.
 
 ### 12.14 Gdy kocioł nie słucha albo steruje nim inny sterownik
@@ -2598,7 +2597,7 @@ za ciepła.
 - **Także po oddaniu kotła przełącznikiem sterowania zewnętrznego** — tylko na poziomie
   zaawansowanym.
 
-### 12.15 Na stronie Kocioł
+### 12.15 Na stronie Smart Boiler
 
 | Wartość | Domyślnie | Co robi i czym ryzykuje |
 |---|---|---|

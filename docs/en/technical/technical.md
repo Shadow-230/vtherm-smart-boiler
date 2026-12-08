@@ -132,22 +132,21 @@ docs/                                     the documentation, one folder per lang
 - `tools/import_history.py` turns a copy of an HA recorder database into the core's history,
   so the monitor's analysis can be checked on recorded data: the boiler's signals, the weather
   and the helper VT's central boiler switches — never VT's climates.
-- The Boiler page ([`plan-0.2-i10.md`](../development/plans/plan-0.2-i10.md)):
+- The Smart Boiler page ([`plan-0.2-i10.md`](../development/plans/plan-0.2-i10.md)):
   `frontend/` is its source; `npm run build` there writes the module the plugin serves into
   `custom_components/vtherm_smart_boiler/frontend/` — and, beside it, the VTherm Dashboard's
   module (below) —, with the licenses of the packages bundled into either. Those files are
   committed, so HACS installs them; CI builds them again and fails where they differ. The
   page's texts live there too (`frontend/translations/`, English the source): the page reads them,
-  and `panel.py` takes the sidebar title from them, in Home Assistant's
-  language — Home Assistant's frontend shows a custom page's title as given, so it cannot follow
-  each user's profile; on `core_config_updated` naming the language, while the page is shown,
-  `panel.py` registers it again under the new title (the listener goes at the unload). What the plugin's
+  and `panel.py` names the page in the sidebar **Smart Boiler** (`SIDEBAR_TITLE`), the same in
+  every language — Home Assistant's frontend shows a custom page's title as given, so a translated
+  one could not follow each user's profile (the owner, 2026-12-08). What the plugin's
   entities already say — the alarms' and the signals' names, the diagnosis's reasons, where a
   building value comes from — the page takes from the plugin's own translations
   (`translations/`), which Home Assistant hands it in the user's language
   (`hass.loadBackendTranslation("entity", …)`), so each is written once. `panel.py` serves the
   files and puts the page in the sidebar through Home Assistant's `panel_custom`; the setting
-  "Boiler page in the sidebar" (`sidebar_page` in the options' General, on by default; a
+  "Smart Boiler page in the sidebar" (`sidebar_page` in the options' General, on by default; a
   switch on the plugin's device until 2026-12-05, its choice kept by the migration to minor
   version 32) takes it away and puts it back — saved alone, at once, with no reload
   (`NOT_RELOADED`). The page stays through a reload — taken away, it would throw a user on it
@@ -282,7 +281,7 @@ docs/                                     the documentation, one folder per lang
   calls the SDK's `registerUiPlugin`. Its contributions: three widgets on the dashboard's Overview
   (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the last
   24 h, each shown while one of the plugin's entities has a state other than `unavailable`), the
-  tab "Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
+  tab "Smart Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
   widget on each VT thermostat (`thermostat_widget`) and the settings as one entry of the dashboard's
   Configuration (`general_config`). Each element is the page's own (`dashboard-views.ts`,
   `dashboard-widgets.ts`, `dashboard-room.ts`, `settings-view.ts`), with no card of its own; their
@@ -650,7 +649,7 @@ count, time or amount. One warning names the days dropped and why; the others ar
 
 **The journal** (`journal.py`, its rules in `core/journal.py`) has a store of its own too,
 `<domain>.<entry_id>.journal`, so the entry's main store and its version stay as they are. It
-keeps what the plugin decided and why, for the Boiler page: the plugin's starts and stops,
+keeps what the plugin decided and why, for the Smart Boiler page: the plugin's starts and stops,
 control taking the boiler and handing it back, the heat call on and off, the water setpoint
 written — its first value, then each change of at least 1 K from the value last journaled — a
 circuit's need holding the water, an alarm raised (or its level raised) and cleared, and each
@@ -742,7 +741,7 @@ scripts/env.sh ruff format --check .
 scripts/env.sh mypy
 ```
 
-The Boiler page, in `frontend/`: `../scripts/env.sh npm test` and `../scripts/env.sh npm run build`
+The Smart Boiler page, in `frontend/`: `../scripts/env.sh npm test` and `../scripts/env.sh npm run build`
 (types checked first); commit the built files. `../scripts/env.sh npm run screenshots` draws the
 built page on sample data (`frontend/preview/index.html`) in a headless Chromium — light and
 dark, a desktop and a phone, an administrator and a user who is not — into `.tmp/screenshots/`,
@@ -753,7 +752,7 @@ The browser tests, in `frontend/` after the build, check the layout in that Chro
 390 px: nothing reaches past its card, no text is cut without an ellipsis, no word is broken across
 two lines, cards side by side are equally tall, the schematic stays within its height. They check
 the checks first, on a page of defects made on purpose. `../scripts/env.sh npm run e2e:page` (T3)
-runs them on the Boiler page's views, on the same sample data. `../scripts/env.sh npm run
+runs them on the Smart Boiler page's views, on the same sample data. `../scripts/env.sh npm run
 e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released frontend (0.3.1) on the
 same sample, with a stand-in for Home Assistant (`frontend/e2e/harness/`); it also fails on a part
 the dashboard could not show and on any error in the page. `scripts/env.sh

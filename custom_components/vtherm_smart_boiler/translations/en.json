@@ -91,7 +91,7 @@
       },
       "hot_water": {
         "title": "Hot water",
-        "description": "Hot water's signals, your own controls for the Boiler page, and whether hot water takes heat from the rooms.",
+        "description": "Hot water's signals, your own controls for the Smart Boiler page, and whether hot water takes heat from the rooms.",
         "data": {
           "dhw_active": "Hot water (DHW) active",
           "dhw_temperature": "Hot-water temperature",
@@ -105,12 +105,12 @@
         },
         "data_description": {
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
-          "dhw_temperature": "The hot-water temperature: a tank's, or a combi's outlet. Shown on the Boiler page; only read.",
-          "dhw_setpoint": "The hot-water setpoint as the boiler confirms it. Shown on the Boiler page; the plugin never changes it.",
-          "dhw_setpoint_control": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory.",
-          "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Boiler page says plainly when hot water is off.",
-          "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Boiler page. Left off, there is no hot water until someone notices.",
-          "dhw_heat_now": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”.",
+          "dhw_temperature": "The hot-water temperature: a tank's, or a combi's outlet. Shown on the Smart Boiler page; only read.",
+          "dhw_setpoint": "The hot-water setpoint as the boiler confirms it. Shown on the Smart Boiler page; the plugin never changes it.",
+          "dhw_setpoint_control": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Smart Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory.",
+          "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
+          "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
+          "dhw_heat_now": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Smart Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”.",
           "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. The plugin's “heat now” raises the setpoint by it + {heat_now_step}.",
           "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
         }
@@ -203,16 +203,16 @@
       },
       "name": {
         "title": "Smart Boiler for Versatile Thermostat",
-        "description": "Pick a name, the level of detail and whether the Boiler page is in the sidebar. The plugin only watches the boiler until you switch control on.",
+        "description": "Pick a name, the level of detail and whether the Smart Boiler page is in the sidebar. The plugin only watches the boiler until you switch control on.",
         "data": {
           "name": "Name",
           "level": "Level of detail",
-          "sidebar_page": "Boiler page in the sidebar"
+          "sidebar_page": "Smart Boiler page in the sidebar"
         },
         "data_description": {
           "name": "Shown as the device's name.",
           "level": "Simple shows the main settings, advanced all of them. It changes only what you see, never what the plugin does.",
-          "sidebar_page": "Puts the Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
+          "sidebar_page": "Puts the Smart Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
         }
       },
       "menu": {
@@ -354,7 +354,7 @@
       },
       "control_curve": {
         "title": "Lowest water and comfort correction",
-        "description": "The lowest water temperature and the comfort correction; the heating curve itself is set on the Boiler page. The water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
+        "description": "The lowest water temperature and the comfort correction; the heating curve itself is set on the Smart Boiler page. The water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
         "data": {
           "hard_min": "Lowest water temperature",
           "comfort_correction": "Comfort correction",
@@ -368,7 +368,7 @@
       },
       "control_behaviour": {
         "title": "Link with Versatile Thermostat",
-        "description": "VT's central boiler decides when the boiler heats, through a helper it switches; the plugin sets the water. Pick that helper, and VT's two thresholds to show them on the Boiler page.",
+        "description": "VT's central boiler decides when the boiler heats, through a helper it switches; the plugin sets the water. Pick that helper, and VT's two thresholds to show them on the Smart Boiler page.",
         "data": {
           "vt_boiler_helper": "Helper switched by VT's central boiler",
           "vt_device_threshold_entity": "VT's device threshold",
@@ -376,8 +376,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Boiler page, where an administrator can change it; the plugin never decides by it.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Boiler page, where an administrator can change it; the plugin never decides by it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
         }
       },
       "control_alarms": {
@@ -618,7 +618,7 @@
       },
       "hot_water": {
         "title": "Hot water",
-        "description": "{now}Hot water's signals, your own controls for the Boiler page, and whether hot water takes heat from the rooms.",
+        "description": "{now}Hot water's signals, your own controls for the Smart Boiler page, and whether hot water takes heat from the rooms.",
         "data": {
           "dhw_active": "Hot water (DHW) active",
           "dhw_temperature": "Hot-water temperature",
@@ -632,12 +632,12 @@
         },
         "data_description": {
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
-          "dhw_temperature": "The hot-water temperature: a tank's, or a combi's outlet. Shown on the Boiler page; only read.",
-          "dhw_setpoint": "The hot-water setpoint as the boiler confirms it. Shown on the Boiler page; the plugin never changes it.",
-          "dhw_setpoint_control": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory.",
-          "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Boiler page says plainly when hot water is off.",
-          "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Boiler page. Left off, there is no hot water until someone notices.",
-          "dhw_heat_now": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”.",
+          "dhw_temperature": "The hot-water temperature: a tank's, or a combi's outlet. Shown on the Smart Boiler page; only read.",
+          "dhw_setpoint": "The hot-water setpoint as the boiler confirms it. Shown on the Smart Boiler page; the plugin never changes it.",
+          "dhw_setpoint_control": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Smart Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory.",
+          "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
+          "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
+          "dhw_heat_now": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Smart Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”.",
           "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. The plugin's “heat now” raises the setpoint by it + {heat_now_step}.",
           "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
         }
@@ -734,12 +734,12 @@
         "data": {
           "level": "Level of detail",
           "restore_defaults": "Restore advanced settings to their defaults",
-          "sidebar_page": "Boiler page in the sidebar"
+          "sidebar_page": "Smart Boiler page in the sidebar"
         },
         "data_description": {
           "level": "Simple shows the main settings, advanced all of them.",
           "restore_defaults": "When you switch to simple: tick to reset the advanced tuning to its defaults; facts about your installation stay. Unticked, that tuning stays active, hidden.",
-          "sidebar_page": "Puts the Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
+          "sidebar_page": "Puts the Smart Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
         }
       },
       "circuit": {
@@ -826,7 +826,7 @@
       },
       "control_curve": {
         "title": "Lowest water and comfort correction",
-        "description": "{now}The lowest water temperature and the comfort correction; the heating curve itself is set on the Boiler page. The water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
+        "description": "{now}The lowest water temperature and the comfort correction; the heating curve itself is set on the Smart Boiler page. The water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
         "data": {
           "hard_min": "Lowest water temperature",
           "comfort_correction": "Comfort correction",
@@ -840,7 +840,7 @@
       },
       "control_behaviour": {
         "title": "Link with Versatile Thermostat",
-        "description": "{now}VT's central boiler decides when the boiler heats, through a helper it switches; the plugin sets the water. Pick that helper, and VT's two thresholds to show them on the Boiler page.",
+        "description": "{now}VT's central boiler decides when the boiler heats, through a helper it switches; the plugin sets the water. Pick that helper, and VT's two thresholds to show them on the Smart Boiler page.",
         "data": {
           "vt_boiler_helper": "Helper switched by VT's central boiler",
           "vt_device_threshold_entity": "VT's device threshold",
@@ -848,8 +848,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Boiler page, where an administrator can change it; the plugin never decides by it.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Boiler page, where an administrator can change it; the plugin never decides by it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
         }
       },
       "control_alarms": {
@@ -1009,8 +1009,8 @@
       "changed_meanwhile": "The settings changed during this save — for example by a repair or a renamed entity. Save again."
     },
     "abort": {
-      "changed_meanwhile": "The settings changed while this window was open — for example from the Boiler page, a repair or a renamed entity. Nothing was saved: close this window and open the settings again.",
-      "changed_meanwhile_switched": "The settings changed while this window was open — for example from the Boiler page, a repair or a renamed entity. Control was switched as you chose here; nothing else was saved: close this window and open the settings again."
+      "changed_meanwhile": "The settings changed while this window was open — for example from the Smart Boiler page, a repair or a renamed entity. Nothing was saved: close this window and open the settings again.",
+      "changed_meanwhile_switched": "The settings changed while this window was open — for example from the Smart Boiler page, a repair or a renamed entity. Control was switched as you chose here; nothing else was saved: close this window and open the settings again."
     }
   },
   "selector": {
@@ -2550,8 +2550,8 @@
           "cause": {
             "name": "Likely cause",
             "state": {
-              "vt_setup": "VT's set-up: short calls from one or two rooms start the boiler. Raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle (the VT thresholds tile on the Boiler page)",
-              "vt_calls": "VT's calls: VT starts the boiler often, with more rooms or for longer. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Boiler page)",
+              "vt_setup": "VT's set-up: short calls from one or two rooms start the boiler. Raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
+              "vt_calls": "VT's calls: VT starts the boiler often, with more rooms or for longer. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
               "boiler_minimum": "The boiler restarts on its own: its smallest flame gives more than the house needs now, so it can only switch on and off. Nothing to change in VT",
               "water": "The boiler restarts on its own: the water gets warmer than the rooms take, and the burner stops by itself. The heating curve may be set too high",
               "restarts": "The boiler restarts on its own: its smallest flame is above what the house needs, or the water is warmer than the rooms take. The house's heat loss, once known, tells which",
@@ -3384,7 +3384,7 @@
           }
         },
         "error": {
-          "hard_min_not_below_design_flow": "It must stay below the curve's water at the coldest outdoor temperature: lower it, or raise the curve on the Boiler page first.",
+          "hard_min_not_below_design_flow": "It must stay below the curve's water at the coldest outdoor temperature: lower it, or raise the curve on the Smart Boiler page first.",
           "hard_min_above_max": "It is above the circuit's or the boiler's highest water temperature: lower it, or raise that maximum in the settings first."
         },
         "abort": {
@@ -3577,7 +3577,7 @@
     },
     "curve_too_low": {
       "title": "The heating curve looks too low for {zones}",
-      "description": "For three hours most rooms ({zones}) have stayed below their setpoints with valves fully open, and the comfort correction climbs no further (at most {limit}, and {correction_day} it may rise in a day). Raise the heating curve on the Boiler page first; then check for radiators too small and rooms that lose heat (a window, leaks)."
+      "description": "For three hours most rooms ({zones}) have stayed below their setpoints with valves fully open, and the comfort correction climbs no further (at most {limit}, and {correction_day} it may rise in a day). Raise the heating curve on the Smart Boiler page first; then check for radiators too small and rooms that lose heat (a window, leaks)."
     },
     "room_short_at_limit": {
       "title": "{zones} stays below its setpoint",

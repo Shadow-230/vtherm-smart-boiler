@@ -44,8 +44,8 @@ describe("the settings in the dashboard", () => {
   });
 
   it("are named in English and in Polish", () => {
-    expect(translations.resolve("en", "config.title")).toBe("Boiler (Smart Boiler)");
-    expect(translations.resolve("pl", "config.title")).toBe("Kocioł (Smart Boiler)");
+    expect(translations.resolve("en", "config.title")).toBe("Smart Boiler");
+    expect(translations.resolve("pl", "config.title")).toBe("Smart Boiler");
     expect(translations.resolve("en", "tab.settings")).toBe("Settings");
     expect(translations.resolve("pl", "tab.settings")).toBe("Ustawienia");
     expect(translations.english[contributions.general_config[0].group]).toBeTruthy();

@@ -3,18 +3,26 @@ import { LANGUAGES, keysOf, localize, textsFor } from "./localize";
 
 describe("localize", () => {
   it("gives the text in Home Assistant's language", () => {
-    expect(localize("pl", "panel.title")).toBe("Kocioł");
-    expect(localize("en", "panel.title")).toBe("Boiler");
+    expect(localize("pl", "panel.loading")).toBe("Wczytywanie…");
+    expect(localize("en", "panel.loading")).toBe("Loading…");
   });
 
   it("takes the language without its region", () => {
-    expect(localize("pl-PL", "panel.title")).toBe("Kocioł");
+    expect(localize("pl-PL", "panel.loading")).toBe("Wczytywanie…");
     expect(textsFor("PL")).toBe(LANGUAGES.pl);
   });
 
   it("falls back to English for a language it does not have", () => {
-    expect(localize("de", "panel.title")).toBe("Boiler");
-    expect(localize(undefined, "panel.title")).toBe("Boiler");
+    expect(localize("de", "panel.loading")).toBe("Loading…");
+    expect(localize(undefined, "panel.loading")).toBe("Loading…");
+  });
+
+  it("names the page Smart Boiler in every language (the owner, 2026-12-08)", () => {
+    for (const language of ["en", "pl", "de", undefined]) {
+      expect(localize(language, "panel.title")).toBe("Smart Boiler");
+      expect(localize(language, "dashboard.tab.title")).toBe("Smart Boiler");
+      expect(localize(language, "dashboard.config.title")).toBe("Smart Boiler");
+    }
   });
 
   it("shows the key itself for a text that does not exist", () => {

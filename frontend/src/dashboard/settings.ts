@@ -1,5 +1,5 @@
 // The plugin's settings in the dashboard (docs/en/development/plans/plan-vtherm-dashboard.md,
-// VD6): one entry of the Configuration menu, "Boiler (Smart Boiler)", and the same element as the
+// VD6): one entry of the Configuration menu, "Smart Boiler", and the same element as the
 // last page of the plugin's own tab. The element saves through the plugin's own commands — the
 // options flow —, so it draws its own save actions; the menu shows the state it last read.
 import type { Contributions } from "@vtherm/dashboard-sdk";

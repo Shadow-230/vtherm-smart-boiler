@@ -511,7 +511,7 @@ Ve?.({ LitElement: T }), (Be.litElementVersions ??= []).push("4.2.2");
 var He = {
 	en: {
 		panel: {
-			title: "Boiler",
+			title: "Smart Boiler",
 			loading: "Loading…",
 			not_running: "Smart Boiler is not running: check it under Settings → Devices & services.",
 			error: "The page could not read Smart Boiler's data: {message}",
@@ -1299,7 +1299,7 @@ var He = {
 		},
 		dashboard: {
 			tab: {
-				title: "Boiler",
+				title: "Smart Boiler",
 				overview: "Overview",
 				burner: "Burner",
 				use: "Use",
@@ -1378,7 +1378,7 @@ var He = {
 				}
 			},
 			config: {
-				title: "Boiler (Smart Boiler)",
+				title: "Smart Boiler",
 				group: "Plugins"
 			}
 		},
@@ -1437,7 +1437,7 @@ var He = {
 	},
 	pl: {
 		panel: {
-			title: "Kocioł",
+			title: "Smart Boiler",
 			loading: "Wczytywanie…",
 			not_running: "Smart Boiler nie działa: sprawdź go w Ustawienia → Urządzenia oraz usługi.",
 			error: "Strona nie mogła odczytać danych Smart Boiler: {message}",
@@ -2225,7 +2225,7 @@ var He = {
 		},
 		dashboard: {
 			tab: {
-				title: "Kocioł",
+				title: "Smart Boiler",
 				overview: "Przegląd",
 				burner: "Palnik",
 				use: "Zużycie",
@@ -2304,7 +2304,7 @@ var He = {
 				}
 			},
 			config: {
-				title: "Kocioł (Smart Boiler)",
+				title: "Smart Boiler",
 				group: "Wtyczki"
 			}
 		},

@@ -62,7 +62,7 @@ wybranego przez ciebie dostawcy AI.
   i bezpieczne oddanie kotła jego własnemu sterowaniu przy każdym wyjściu — ponawiane aż do
   potwierdzenia. Encja wybrana do dwóch ról albo taka, której Home Assistant nie ma, blokuje
   sterowanie z podaniem powodu; sygnał ciepłej wody, który utknął na „włączony”, jest wskazany.
-- **Strona „Kocioł” w menu bocznym i karty.** Kocioł w jednym miejscu — jego stan, instalacja
+- **Strona „Smart Boiler” w menu bocznym i karty.** Kocioł w jednym miejscu — jego stan, instalacja
   narysowana z twoich ustawień z obiegami, które biorą wodę, krzywa grzewcza z tym, gdzie jest
   teraz, ostatnie 24 h do odtworzenia — oraz palnik, zużycie gazu, analizy, dziennik tego, co
   wtyczka zdecydowała i dlaczego, i alarmy. Nic więcej do instalowania; administrator może tam zmienić krzywą, po
@@ -159,7 +159,7 @@ z pierwszym wydaniem.
 | 0.2.3-beta.2: poprawki po pierwszej konfiguracji u właściciela | wydanie wstępne na GitHubie |
 | 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
 | 0.2.3-beta.4: prostsze ustawienia, diagnoza kotła, dlaczego kocioł tak zrobił, „wyłącz” z VT po 2 minutach | wydanie wstępne na GitHubie |
-| 0.2.3-beta.5: pliki urządzeń dla każdego połączenia, zakresy czasu na stronie Kocioł, strona w menu bocznym jako ustawienie | wydanie wstępne na GitHubie |
+| 0.2.3-beta.5: pliki urządzeń dla każdego połączenia, zakresy czasu na stronie Smart Boiler, strona w menu bocznym jako ustawienie | wydanie wstępne na GitHubie |
 | 0.2.3-beta.6: wtyczka w VTherm Dashboard, dane kotła dla asystentów AI, wychwytywanie błędnych danych, jaśniejsze teksty monitora, wejścia SmartPI 1.0 | wydanie wstępne na GitHubie |
 | Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
 
@@ -167,7 +167,7 @@ z pierwszym wydaniem.
 
 | Wydanie | Zawartość |
 |---|---|
-| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, strona „Kocioł” i jej miejsce w panelu VT |
+| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, strona „Smart Boiler” i jej miejsce w panelu VT |
 | 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat, podłogówka za zaworem mieszającym |
 | 0.4 Uczenie i strojenie | uczenie po stronie wody, propozycje, sezonowe dostrojenie |
 | 0.5 Prognoza | wyprzedzanie dla wolnych grzejników na podstawie zapisanych prognoz |

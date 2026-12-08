@@ -1,6 +1,6 @@
 {
   "panel": {
-    "title": "Boiler",
+    "title": "Smart Boiler",
     "loading": "Loading…",
     "not_running": "Smart Boiler is not running: check it under Settings → Devices & services.",
     "error": "The page could not read Smart Boiler's data: {message}",
@@ -788,7 +788,7 @@
   },
   "dashboard": {
     "tab": {
-      "title": "Boiler",
+      "title": "Smart Boiler",
       "overview": "Overview",
       "burner": "Burner",
       "use": "Use",
@@ -867,7 +867,7 @@
       }
     },
     "config": {
-      "title": "Boiler (Smart Boiler)",
+      "title": "Smart Boiler",
       "group": "Plugins"
     }
   },

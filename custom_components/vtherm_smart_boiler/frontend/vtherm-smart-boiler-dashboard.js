@@ -414,7 +414,7 @@ function ae(e, t = {}) {
 // ../custom_components/vtherm_smart_boiler/frontend/translations/en.json
 var oe = {
 	tab: {
-		title: "Boiler",
+		title: "Smart Boiler",
 		overview: "Overview",
 		burner: "Burner",
 		use: "Use",
@@ -493,12 +493,12 @@ var oe = {
 		}
 	},
 	config: {
-		title: "Boiler (Smart Boiler)",
+		title: "Smart Boiler",
 		group: "Plugins"
 	}
 }, se = {
 	tab: {
-		title: "Kocioł",
+		title: "Smart Boiler",
 		overview: "Przegląd",
 		burner: "Palnik",
 		use: "Zużycie",
@@ -577,7 +577,7 @@ var oe = {
 		}
 	},
 	config: {
-		title: "Kocioł (Smart Boiler)",
+		title: "Smart Boiler",
 		group: "Wtyczki"
 	}
 };

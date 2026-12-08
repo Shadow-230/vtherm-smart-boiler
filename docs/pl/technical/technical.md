@@ -133,23 +133,22 @@ docs/                                     dokumentacja, osobny katalog na każdy
 - `tools/import_history.py` zamienia kopię bazy recordera HA na historię rdzenia, żeby analizę
   monitora można było sprawdzić na zapisanych danych: sygnały kotła, pogodę i pomocnika
   przełączanego przez kocioł centralny VT — nigdy encje klimatu VT.
-- Strona „Kocioł” ([`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md)):
+- Strona „Smart Boiler” ([`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md)):
   `frontend/` to jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka
   udostępnia, do `custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm
   Dashboard (niżej) —, razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w
   repozytorium, więc HACS je instaluje; CI buduje je ponownie i zgłasza błąd, gdy się różnią.
   Są tam też teksty strony (`frontend/translations/`, angielski to źródło): czyta je strona, a
-  `panel.py` bierze z nich nazwę w menu bocznym, w języku Home
-  Assistanta — frontend Home Assistanta pokazuje nazwę własnej strony integracji tak, jak ją
-  dostał, więc nie może ona iść za profilem każdego użytkownika; przy `core_config_updated` z
-  językiem, póki strona jest pokazana, `panel.py` rejestruje ją ponownie pod nową nazwą (słuchacz
-  znika przy wyładowaniu). To, co mówią już
+  `panel.py` nazywa stronę w menu bocznym **Smart Boiler** (`SIDEBAR_TITLE`), tak samo w każdym
+  języku — frontend Home Assistanta pokazuje nazwę własnej strony integracji tak, jak ją dostał,
+  więc przetłumaczona nie mogłaby iść za profilem każdego użytkownika (właściciel, 2026-12-08). To,
+  co mówią już
   encje wtyczki — nazwy alarmów i sygnałów, powody diagnozy, skąd pochodzi wartość budynku —
   strona bierze z własnych tłumaczeń wtyczki (`translations/`), które Home Assistant podaje jej
   w języku użytkownika (`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane
   raz. `panel.py`
   udostępnia pliki i dodaje stronę do menu bocznego przez `panel_custom` Home Assistanta;
-  ustawienie „Strona Kocioł w menu bocznym” (`sidebar_page` w Ogólne opcji, domyślnie
+  ustawienie „Strona Smart Boiler w menu bocznym” (`sidebar_page` w Ogólne opcji, domyślnie
   włączone; do 2026-12-05 przełącznik na urządzeniu wtyczki, którego wybór przenosi migracja
   do wersji pomocniczej 32) ją zabiera i przywraca — zapisane samo, od razu, bez przeładowania
   (`NOT_RELOADED`). Strona zostaje na czas przeładowania — zabrana, wyrzuciłaby oglądającego
@@ -283,7 +282,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   adresem, z którego wczytują go karty, więc każdy element jest definiowany raz, potem wywołuje
   `registerUiPlugin` z SDK. Jego wkład: trzy widżety na Overview panelu (`global_widget`: alarmy
   i ostrzeżenia, Kocioł teraz z rysunkiem instalacji, ostatnie 24 h, każdy pokazany, gdy któraś z encji
-  wtyczki ma stan inny niż `unavailable`), zakładka „Kocioł” (`top_tab`) z sześcioma widokami
+  wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z sześcioma widokami
   strony i ustawieniami jako jej stronami (`tab_page`), widżet na każdym termostacie VT
   (`thermostat_widget`) i ustawienia jako jedna pozycja w Configuration panelu (`general_config`).
   Każdy element jest własnym elementem strony (`dashboard-views.ts`, `dashboard-widgets.ts`,
@@ -675,7 +674,7 @@ Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
 
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,
 `<domain>.<entry_id>.journal`, więc główny magazyn wpisu i jego wersja zostają bez zmian. Trzyma
-to, co wtyczka zdecydowała i dlaczego, dla strony „Kocioł”: starty i zatrzymania wtyczki,
+to, co wtyczka zdecydowała i dlaczego, dla strony „Smart Boiler”: starty i zatrzymania wtyczki,
 przejęcie kotła przez sterowanie i jego oddanie, włączenie i wyłączenie wezwania ciepła,
 zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
 ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, alarm podniesiony (albo z
@@ -774,7 +773,7 @@ scripts/env.sh ruff format --check .
 scripts/env.sh mypy
 ```
 
-Strona „Kocioł”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
+Strona „Smart Boiler”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
 (najpierw sprawdzenie typów); zbudowane pliki trafiają do repozytorium.
 `../scripts/env.sh npm run screenshots` rysuje zbudowaną stronę na przykładowych danych
 (`frontend/preview/index.html`) w Chromium bez okna — jasny i ciemny motyw, komputer i telefon,
@@ -786,7 +785,7 @@ Testy w przeglądarce, w `frontend/` po zbudowaniu, sprawdzają układ w tym Chr
 i 390 px: nic nie wychodzi poza swoją kartę, żaden tekst nie jest ucięty bez wielokropka, żadne
 słowo nie jest rozdzielone na dwie linie, karty obok siebie mają równą wysokość, schemat mieści się
 w swojej wysokości. Najpierw sprawdzają same siebie, na stronie z celowo zrobionymi błędami.
-`../scripts/env.sh npm run e2e:page` (T3) uruchamia je na widokach strony „Kocioł”, na tych samych
+`../scripts/env.sh npm run e2e:page` (T3) uruchamia je na widokach strony „Smart Boiler”, na tych samych
 przykładowych danych. `../scripts/env.sh npm run e2e:dashboard` (T2) uruchamia je w prawdziwym
 VTherm Dashboard: jego wydany frontend (0.3.1) na tych samych danych, z zastępstwem Home Assistant
 (`frontend/e2e/harness/`); zgłasza też błąd, gdy panel nie mógł pokazać jakiejś części, i przy
