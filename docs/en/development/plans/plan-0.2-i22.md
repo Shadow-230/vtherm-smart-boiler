@@ -1,7 +1,7 @@
 # Plan 0.2, step I22 — "Heat now" as a request, and the page's fixes after the production check
 
 Status: planned 2026-12-08 with the owner's decisions of the same day; nothing built yet. Parts 1
-to 3 are built only at the owner's word, each on its own branch with one pull request to
+to 4 are built only at the owner's word, each on its own branch with one pull request to
 `dev`. History once built: only the ✅ of a finished step is added.
 
 ## Before building
@@ -206,6 +206,61 @@ stays out of the repository; the steps are general.
     is kept: the floor is the user's to judge, and the plugin's limit cuts nothing.
   - Negative tests: the field empty, out of range or not a number; the confirmation not given;
     an older entry holding a high value saved again.
+
+## Part 4 — The settings visible to the analyses
+
+From the session with access to the owner's Home Assistant, 2026-12-08. It could not read the
+plugin's settings: they are only in `core.config_entries`, which it must not read, and in the
+diagnostics, downloaded by hand. Two fields had to be shown on screenshots. A settings save at
+16:52:57 could not be told from Home Assistant: the journal names only the sections that changed
+(`core/journal.py` `settings_saved`), not the values. The owner's decisions of 2026-12-08:
+entities named only where exposed (1a); the MQTT top topic and node never shown (2a).
+
+- **I22.19 The journal says what changed** (first: small, and it serves a rollback).
+  - A settings save, from the settings or the Boiler page, lists each changed field as "before →
+    after", with its unit.
+  - The same goes into the diagnostics and the AI assistants' **Journal** tool.
+  - An entity is named in the tool only where it is exposed to the assistant asking. Otherwise
+    it is "an entity, not exposed", as the **Rooms** tool does.
+  - The MQTT top topic and node say only "changed", never their values, as the diagnostics
+    redact them.
+  - Test first (`core/journal.py`). Negative tests: a save that changes nothing; a field added or
+    removed by a migration; a value of the wrong type in the stored options; an entity renamed
+    between the two.
+- **I22.20 A read-only "Settings" tool for AI assistants.** The settings in force, grouped as
+  the settings' menu and the Boiler page:
+  - the connection and boiler type;
+  - the interface (gateway connection, restart indicator);
+  - the signals, role → entity with the signal's state;
+  - hot water, faults and safety;
+  - the circuits;
+  - the control mode and "Control on";
+  - the control device and hand-back;
+  - return by itself, and the alarm reactions;
+  - the curve, the lowest and highest water, the ramp, the decision interval and the comfort
+    correction;
+  - the link with VT;
+  - the building's values.
+
+  Each value comes with its unit, its default and whether it differs from it. Its source is
+  "yours", "default" or "measured" (the building's values): a value carried over by a migration is
+  not tracked, so it is not told apart. The tool adds the plugin's version and the stored options'
+  version.
+
+  Values the plugin reads or works out, not settings, are told with where they come from:
+  - VT's thresholds and activation delay, as VT has them;
+  - the outdoor time constant, from the circuit's emitters;
+  - the curve's bend, a constant;
+  - the setpoint used without an outdoor reading;
+  - the rooms not counted by VT's central boiler.
+  - **Entities:** named only where exposed to the assistant asking (1a); else "set, not exposed".
+    The boiler's sensors are read only, so exposing them gives an assistant no control.
+  - **The MQTT top topic and node:** only "set" or "empty", and whether the mapped signals'
+    entities use the same topics (2a), never the values.
+  - It reads only: no tool writes. It follows the other tools' rules (offered while one of the
+    plugin's entities is exposed, the answer in the user's language and unit). Negative tests on
+    its arguments and on stored options of the wrong shape.
+  - The user guide's §4.15 (EN, PL), `technical.md` (EN, PL), `CHANGELOG.md` [Unreleased].
 
 ## Release
 
