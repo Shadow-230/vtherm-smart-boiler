@@ -1374,6 +1374,24 @@
               "unknown": "przyczyna nieznana",
               "mixed": "brak jednej przyczyny"
             }
+          },
+          "starts_method": {
+            "name": "Jak oceniono starty",
+            "state": {
+              "plain": "Tak, jak policzono w pokazanych dniach",
+              "season": "Ważone do sezonu grzewczego według temperatury na zewnątrz"
+            }
+          },
+          "provisional_cause": {
+            "name": "Dlaczego wstępna",
+            "state": {
+              "too_few_days": "Na razie za mało dni z ogrzewaniem",
+              "days_without_bands": "Część dni zapisano, zanim przy paleniach zapisywano temperaturę na zewnątrz",
+              "season_not_seen": "Na razie widziano za małą część sezonu grzewczego"
+            }
+          },
+          "days_read_back": {
+            "name": "Dni odczytane sprzed początku monitorowania"
           }
         }
       },
