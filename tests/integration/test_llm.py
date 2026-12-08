@@ -1037,6 +1037,110 @@ async def test_the_settings_tell_the_comfort_correction_as_not_offered(
         assert (limit["value"], limit["offered"], limit["source"]) == (99.0, False, "yours")
 
 
+@pytest.mark.parametrize(
+    ("connection", "control", "minutes"),
+    [
+        ("ems_esp", {}, 1.0),  # its device file: the timeout method, 60 s — told in minutes
+        ("other_entity", {"hand_back": "timeout"}, 1.0),  # no file timeout: the code's 1 min
+        ("other_entity", {"hand_back": "timeout", "hand_back_timeout_min": 12.0}, 12.0),
+    ],
+    ids=["device_file", "code_default", "stored"],
+)
+async def test_the_settings_tell_the_hand_back_timeout_on_the_entity_path(
+    rig: Rig, connection: str, control: dict[str, Any], minutes: float
+) -> None:
+    """A writable entity handed back by the device's own timeout: the timeout is told in
+    minutes, as the form suggests it — the connection's device file's, else the code's
+    cautious default —, or the user's where stored."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    options = {
+        "boiler": {"connection": connection},
+        "control": {"setpoint_entity": "number.flow_setpoint", **control},
+    }
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    found = told["control.hand_back_timeout_min"]
+    assert (found["value"], found["unit"], found["group"]) == (minutes, "min", "control")
+    assert found["source"] == ("yours" if "hand_back_timeout_min" in control else "default")
+    assert found["default"] == 1.0
+    assert found["differs"] is (minutes != 1.0)
+
+
+@pytest.mark.parametrize(
+    ("connection", "control", "in_force"),
+    [
+        ("other_entity", {"hand_back": "value", "hand_back_value": 10.0}, set()),
+        ("other_entity", {"hand_back": "switch"}, set()),
+        ("esphome", {}, {"control.esphome_safe_start"}),  # its file: the value; its tick asked
+        (
+            "other_entity",
+            {"hand_back": "value", "write_path": "entity", "topology": "virtual"},
+            {"control.own_room_controller"},
+        ),
+    ],
+    ids=["by_value", "by_switch", "esphome", "own_room_controller_offered"],
+)
+async def test_the_settings_tell_in_force_only_what_the_entity_form_shows(
+    rig: Rig, connection: str, control: dict[str, Any], in_force: set[str]
+) -> None:
+    """A field not stored is told in force at its default only where the writable entity's
+    form shows it: the timeout only with the timeout hand-back, ESPHome's safe-start tick only
+    for ESPHome, the own-room-controller tick only where it is offered — never a timeout told
+    for a hand-back by value or by a switch."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    options = {
+        "boiler": {"connection": connection},
+        "control": {"setpoint_entity": "number.flow_setpoint", **control},
+    }
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    ticks_and_timeout = {
+        "control.hand_back_timeout_min",
+        "control.esphome_safe_start",
+        "control.own_room_controller",
+    }
+    by_default = {name for name in told if told[name].get("source") == "default"}
+    assert by_default & ticks_and_timeout == in_force
+    assert told["control.setpoint_entity"]["source"] == "yours"
+
+
+async def test_a_default_rule_that_cannot_read_the_options_tells_no_default(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A field's default worked out from the options by a rule that fails on options it cannot
+    read: the field is told without a default, never as differing from one, and the rest is
+    told as ever — never an exception. No stored options make today's rules fail, so the rule
+    behind the lowest water temperature is made to."""
+    from custom_components.vtherm_smart_boiler import config_flow
+
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+
+    def unreadable(_options: Any) -> Any:
+        raise KeyError("a section of a later shape")
+
+    monkeypatch.setattr(config_flow, "lowest_water_rule", unreadable)
+    control = {**coordinator.config_entry.options["control"], "hard_min": 30.0}
+    options = {**coordinator.config_entry.options, "control": control}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    lowest = told["control.hard_min"]
+    assert (lowest["value"], lowest["source"]) == (30.0, "yours")
+    assert (lowest["default"], lowest["differs"]) == (None, None)
+    shift = told["control.curve.shift"]  # another field's default, told as ever
+    assert (shift["default"], shift["source"]) == (0.0, "default")
+    # Not stored, a field whose default cannot be worked out is not told as in force.
+    control.pop("hard_min")
+    assert "control.hard_min" not in settings_of(
+        {"groups": plugin_llm._setting_groups(ask, options)}
+    )
+
+
 async def test_the_settings_of_wrong_shapes_and_the_mqtt_topics_never_told(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:

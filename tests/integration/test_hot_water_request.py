@@ -390,6 +390,63 @@ async def test_the_button_makes_a_request_for_an_administrator_only(
     assert tank.foreign == []
 
 
+async def test_the_button_refuses_a_user_who_may_control_entities_but_is_no_administrator(
+    hass: HomeAssistant, tank: Tank, hass_admin_user: Any
+) -> None:
+    """A user of Home Assistant's "Users" group may press any button — Home Assistant lets the
+    press through —, but the request is an administrator's: the button refuses it itself, as
+    the action does. No request, nothing journaled, nothing written."""
+    from homeassistant.auth.const import GROUP_ID_USER
+    from pytest_homeassistant.common import MockUser
+
+    user = MockUser(groups=[await hass.auth.async_get_group(GROUP_ID_USER)]).add_to_hass(hass)
+    assert not user.is_admin
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    button = entity(hass, entry, "button", "heat_hot_water_now")
+    assert button is not None
+    press = {"entity_id": button}
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            "button", "press", press, blocking=True, context=Context(user_id=user.id)
+        )
+    await settle(hass)
+    assert sensor_state(hass, entry).state == "off"
+    assert entry.runtime_data.hot_water_request.state.asked_at is None
+    assert journal(entry) == []
+    assert tank.foreign == []
+
+
+async def test_the_button_refuses_a_press_by_a_user_not_known(
+    hass: HomeAssistant, tank: Tank, hass_admin_user: Any
+) -> None:
+    """A press whose user Home Assistant does not know — one removed since: Home Assistant's
+    own press refuses it before the button sees it, and the button, pressed with that context
+    all the same, refuses it too. No request, nothing journaled, nothing written."""
+    from homeassistant.exceptions import UnknownUser
+    from homeassistant.helpers.entity_component import DATA_INSTANCES
+
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    button = entity(hass, entry, "button", "heat_hot_water_now")
+    assert button is not None
+    stranger = Context(user_id="a-user-not-known")
+    with pytest.raises(UnknownUser):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": button}, blocking=True, context=stranger
+        )
+    pressed = hass.data[DATA_INSTANCES]["button"].get_entity(button)
+    assert pressed is not None
+    pressed.async_set_context(stranger)
+    with pytest.raises(UnknownUser):
+        await pressed.async_press()
+    await settle(hass)
+    assert sensor_state(hass, entry).state == "off"
+    assert entry.runtime_data.hot_water_request.state.asked_at is None
+    assert journal(entry) == []
+    assert tank.foreign == []
+
+
 async def test_the_action_is_an_administrators_or_an_automations(
     hass: HomeAssistant, tank: Tank, hass_read_only_user: Any
 ) -> None:

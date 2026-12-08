@@ -48,6 +48,7 @@ from .config_flow import (
     SETTINGS,
     Setting,
     control_alarms_schema,
+    control_entity_schema,
     control_path,
     interface_fields,
     off_setpoint_shown,
@@ -1198,7 +1199,12 @@ def _applies(options: Mapping[str, Any], setting: Setting) -> bool:
         if group == "mode":
             return key != OFF_SETPOINT or off_setpoint_shown(options)
         if setting.step == "control_entity":
-            return control_path(options) == WritePath.ENTITY
+            # The form's own fields: a hand-back method's only once it is the method, a tick
+            # only where the device file or the topology asks it.
+            if control_path(options) != WritePath.ENTITY:
+                return False
+            shown = {str(marker) for marker in control_entity_schema(dict(options)).schema}
+            return key in shown
         if setting.step == "control_relay":
             return control_path(options) == WritePath.RELAY
         if group == "control_alarms":
