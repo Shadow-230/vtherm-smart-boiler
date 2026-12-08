@@ -10,11 +10,14 @@ from dataclasses import replace
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.journal import (
+    CHANGES_MAX,
     JOURNAL_DAYS,
     JOURNAL_MAX,
     STILL_ON,
+    TEXT_MAX,
     WHY_MAX,
     Cause,
+    Change,
     Ended,
     Entry,
     JournalState,
@@ -24,6 +27,7 @@ from custom_components.vtherm_smart_boiler.core.journal import (
     entry_to_stored,
     follow,
     on_at_stop,
+    option_changes,
     prune,
     settings_saved,
     start_cause,
@@ -446,3 +450,179 @@ def test_a_start_says_its_cause(
         entries, home_assistant_starting=starting, kept_version=kept, version=version
     )
     assert found is cause
+
+
+# --- I22.19: what a settings save changed, field by field ------------------------------------
+
+UNITS = {
+    "control.hard_min": "°C",
+    "control.curve.shift": "K",
+    "control.ramp_k_per_min": "K/min",
+    "circuits.max_flow": "°C",
+    "monitor.add_water_below": "bar",
+}
+HIDDEN = frozenset({"mqtt_top", "mqtt_node"})
+BEFORE: dict[str, object] = {
+    "level": "simple",
+    "signals": {"flow": "sensor.flow_old", "return": "sensor.return"},
+    "boiler": {"connection": "otgw_mqtt", "mqtt_top": "OTGW", "mqtt_node": "node-1"},
+    "control": {"hard_min": 25.0, "curve": {"slope": 1.0, "shift": 0.0}, "ramp_k_per_min": 1.0},
+    "circuits": [
+        {"id": "main", "control": "unmixed_shared", "max_flow": 45.0, "zones": ["climate.a"]},
+        {"id": "c2", "control": "mixed"},
+    ],
+}
+
+
+def changes_of(before: object, after: object) -> dict[str, Change]:
+    found = option_changes(before, after, units=UNITS, redacted=HIDDEN)
+    assert len({change.field for change in found}) == len(found)
+    return {change.field: change for change in found}
+
+
+def test_a_save_lists_each_changed_field_before_and_after_with_its_unit() -> None:
+    after = {
+        **BEFORE,
+        "signals": {"flow": "sensor.flow_new", "return": "sensor.return"},
+        "control": {"hard_min": 30.0, "curve": {"slope": 1.0, "shift": 1.5}, "ramp_k_per_min": 1.0},
+        "circuits": [
+            {"id": "main", "control": "unmixed_shared", "max_flow": 40.0, "zones": ["climate.a"]},
+            {"id": "c2", "control": "mixed"},
+        ],
+    }
+    found = changes_of(BEFORE, after)
+    assert found == {
+        # Entities as their IDs.
+        "signals.flow": Change("signals.flow", "sensor.flow_old", "sensor.flow_new"),
+        "control.hard_min": Change("control.hard_min", 25.0, 30.0, "°C"),
+        "control.curve.shift": Change("control.curve.shift", 0.0, 1.5, "K"),
+        # A circuit by its place in the list, its unit by its key.
+        "circuits.1.max_flow": Change("circuits.1.max_flow", 45.0, 40.0, "°C"),
+    }
+
+
+def test_a_save_that_changes_nothing_lists_nothing() -> None:
+    assert option_changes(BEFORE, dict(BEFORE), units=UNITS, redacted=HIDDEN) == ()
+    assert option_changes({}, {}, units=UNITS, redacted=HIDDEN) == ()
+    # An integer and the same float are the same value; a flag and a number are not.
+    assert changes_of({"control": {"hard_min": 25}}, {"control": {"hard_min": 25.0}}) == {}
+    assert set(changes_of({"boiler": {"bypass": True}}, {"boiler": {"bypass": 1}})) == {
+        "boiler.bypass"
+    }
+
+
+def test_the_mqtt_top_topic_and_node_say_only_that_they_changed() -> None:
+    after = {**BEFORE, "boiler": {"connection": "otgw_mqtt", "mqtt_top": "GW", "mqtt_node": "n"}}
+    found = changes_of(BEFORE, after)
+    assert found == {
+        "boiler.mqtt_top": Change("boiler.mqtt_top", None, None, redacted=True),
+        "boiler.mqtt_node": Change("boiler.mqtt_node", None, None, redacted=True),
+    }
+    # Set where there was none, and gone: told alike, never the value.
+    assert changes_of({}, {"boiler": {"mqtt_top": "GW"}}) == {
+        "boiler.mqtt_top": Change("boiler.mqtt_top", None, None, redacted=True)
+    }
+    assert changes_of({"control": {"mqtt_node": "n"}}, {}) == {
+        "control.mqtt_node": Change("control.mqtt_node", None, None, redacted=True)
+    }
+
+
+def test_a_field_added_or_removed_by_a_migration_reads_as_none_on_its_other_side() -> None:
+    before = {"control": {"hard_min": 25.0, "frost_limit": 5.0}}
+    after = {"control": {"hard_min": 25.0, "hard_min_for": "condensing"}}
+    assert changes_of(before, after) == {
+        "control.frost_limit": Change("control.frost_limit", 5.0, None),
+        "control.hard_min_for": Change("control.hard_min_for", None, "condensing"),
+    }
+    # A circuit added and one taken out, each field by its place.
+    two = {"circuits": [{"id": "main", "control": "mixed"}, {"id": "c2", "control": "fixed"}]}
+    one = {"circuits": [{"id": "main", "control": "mixed"}]}
+    assert set(changes_of(one, two)) == {"circuits.2.id", "circuits.2.control"}
+    assert changes_of(two, one)["circuits.2.control"] == Change("circuits.2.control", "fixed", None)
+
+
+def test_values_of_the_wrong_type_are_told_as_they_are_and_never_break_the_save() -> None:
+    nan = float("nan")
+    wrong: dict[object, object] = {
+        "signals": ["sensor.flow"],  # a section of another shape
+        "control": {"hard_min": "warm", "ramp_k_per_min": nan, "curve": 3},
+        "circuits": {"id": "main"},
+        "monitor": {"add_water_below": object()},
+        5: "a key that is no text",
+    }
+    found = changes_of(BEFORE, wrong)
+    assert found["signals"].after == ("sensor.flow",)
+    assert found["signals.flow"].before == "sensor.flow_old"
+    assert found["control.hard_min"] == Change("control.hard_min", 25.0, "warm", "°C")
+    assert found["control.ramp_k_per_min"].after == "nan"  # kept readable, never NaN in a store
+    assert found["control.curve"].after == 3
+    assert isinstance(found["monitor.add_water_below"].after, str)
+    assert found["5"].after == "a key that is no text"
+    # Options that are no mapping at all: every field gone, nothing raised.
+    assert changes_of(BEFORE, None)["control.hard_min"].after is None
+    assert changes_of("garbage", BEFORE)["control.hard_min"].before is None
+    # A long text is cut; a save of many fields keeps the first ``CHANGES_MAX``.
+    long = changes_of({}, {"boiler": {"name": "x" * 1000}})["boiler.name"]
+    assert isinstance(long.after, str)
+    assert len(long.after) <= TEXT_MAX
+    many = option_changes(
+        {}, {"signals": {f"s{k}": k for k in range(500)}}, units=UNITS, redacted=HIDDEN
+    )
+    assert len(many) == CHANGES_MAX
+
+
+def test_an_entity_renamed_between_the_two_is_before_and_after() -> None:
+    renamed = {**BEFORE, "circuits": [
+        {"id": "main", "control": "unmixed_shared", "max_flow": 45.0, "zones": ["climate.b"]},
+        {"id": "c2", "control": "mixed"},
+    ]}  # fmt: skip
+    assert changes_of(BEFORE, renamed) == {
+        "circuits.1.zones": Change("circuits.1.zones", ("climate.a",), ("climate.b",))
+    }
+
+
+def test_a_settings_save_with_its_changes_kept_and_read_back() -> None:
+    changes = (
+        Change("control.hard_min", 25.0, 30.0, "°C"),
+        Change("circuits.1.zones", ("climate.a",), ("climate.b",)),
+        Change("boiler.mqtt_top", None, None, redacted=True),
+    )
+    entry = settings_saved(100.0, "settings", ("control",), changes)
+    assert entry.changes == changes
+    stored = entry_to_stored(entry)
+    assert stored["changes"][0] == {
+        "field": "control.hard_min",
+        "before": 25.0,
+        "after": 30.0,
+        "unit": "°C",
+        "redacted": False,
+    }
+    assert stored["changes"][1]["after"] == ["climate.b"]
+    assert entry_from_stored(stored) == entry
+    # Kept before I22.19: no changes, read as it was.
+    assert entry_from_stored({"at": 1.0, "kind": "settings", "reasons": ["control"]}) == Entry(
+        1.0, Kind.SETTINGS, ("control",)
+    )
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "control.hard_min",
+        {"before": 1.0, "after": 2.0},
+        {"field": 3, "before": 1.0, "after": 2.0},
+        {"field": "control.hard_min", "before": {"a": 1}, "after": 2.0},
+        {"field": "control.hard_min", "before": 1.0, "after": 2.0, "unit": 5},
+        {"field": "control.hard_min", "before": 1.0, "after": 2.0, "redacted": "no"},
+        {"field": "control.hard_min", "before": [1.0, [2.0]], "after": 2.0},
+    ],
+)
+def test_a_change_that_cannot_be_read_is_left_out_and_the_entry_stays(raw: object) -> None:
+    kept = {"field": "control.hard_min", "before": 1.0, "after": 2.0, "unit": "°C"}
+    entry = entry_from_stored(
+        {"at": 1.0, "kind": "settings", "reasons": ["control"], "changes": [raw, kept]}
+    )
+    assert entry is not None
+    assert entry.changes == (Change("control.hard_min", 1.0, 2.0, "°C"),)
+    whole = entry_from_stored({"at": 1.0, "kind": "settings", "changes": "everything"})
+    assert whole == Entry(1.0, Kind.SETTINGS)

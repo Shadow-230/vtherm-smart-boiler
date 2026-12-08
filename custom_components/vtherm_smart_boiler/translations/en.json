@@ -99,7 +99,6 @@
           "dhw_setpoint_control": "Your entity that changes the hot-water setpoint",
           "dhw_enabled": "Hot water enabled",
           "dhw_enable_control": "Your hot-water on/off",
-          "dhw_heat_now": "Your “heat hot water now” script or button",
           "dhw_hysteresis": "Boiler's hot-water switch-on difference",
           "dhw_priority": "Hot water has priority"
         },
@@ -110,8 +109,7 @@
           "dhw_setpoint_control": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Smart Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory.",
           "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
           "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
-          "dhw_heat_now": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Smart Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”.",
-          "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. The plugin's “heat now” raises the setpoint by it + {heat_now_step}.",
+          "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. Shown on the Smart Boiler page beside the hot water; only read.",
           "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
         }
       },
@@ -273,7 +271,7 @@
           "underfloor": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean.",
           "convectors": "The rooms here with convectors (fan coils); the others are radiators unless underfloor.",
           "outside_boiler": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten.",
-          "max_flow": "The hottest water this circuit may get; {max_flow_default} if empty. Too high overheats radiators or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's own maximum is the only one.",
+          "max_flow": "{max_flow_default} if empty; too low: rooms stay cold. Unmixed floor: its limit from its installer or manual (EN 1264: a {floor_surface} surface at about {floor_supply} water). After a hand-back the boiler's own maximum is the only one.",
           "fixed_temperature": "The thermostatic mixing valve's setting; required for this type. It tells the rooms what water they get: the lower of the boiler's and this.",
           "request_entity": "An entity that is on while this circuit's own controller wants heat; the boiler then heats for it as for a room. If it cannot be read, it asks for nothing.",
           "needed_temperature": "Only for a circuit that always needs water hotter than the curve, e.g. a fan heater or a tank: while it asks, the water stays at least this. Leave empty for a floor behind a mixer.",
@@ -411,6 +409,7 @@
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
       "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
       "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to this temperature. A floor behind a mixer needs none — leave it empty. Submit again to keep it.",
+      "max_flow_hot_floor": "Above {hot_floor}, floor loops without their own mixer risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
       "missing_signal": "A required signal is missing.",
       "implausible_parameter": "A parameter is outside its plausible range.",
       "duplicate_circuit": "Two circuits share the same internal identifier. This only happens after the stored settings were edited by hand. Remove one of them.",
@@ -626,7 +625,6 @@
           "dhw_setpoint_control": "Your entity that changes the hot-water setpoint",
           "dhw_enabled": "Hot water enabled",
           "dhw_enable_control": "Your hot-water on/off",
-          "dhw_heat_now": "Your “heat hot water now” script or button",
           "dhw_hysteresis": "Boiler's hot-water switch-on difference",
           "dhw_priority": "Hot water has priority"
         },
@@ -637,8 +635,7 @@
           "dhw_setpoint_control": "Your own entity that sets the boiler's hot-water temperature, never one of VT's; an administrator can change it on the Smart Boiler page. Too high scalds at the tap, and many writes may wear the boiler's memory.",
           "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
           "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
-          "dhw_heat_now": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Smart Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”.",
-          "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. The plugin's “heat now” raises the setpoint by it + {heat_now_step}.",
+          "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. Shown on the Smart Boiler page beside the hot water; only read.",
           "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
         }
       },
@@ -773,7 +770,7 @@
           "underfloor": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean.",
           "convectors": "The rooms here with convectors (fan coils); the others are radiators unless underfloor.",
           "outside_boiler": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten.",
-          "max_flow": "The hottest water this circuit may get; {max_flow_default} if empty. Too high overheats radiators or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's own maximum is the only one.",
+          "max_flow": "{max_flow_default} if empty; too low: rooms stay cold. Unmixed floor: its limit from its installer or manual (EN 1264: a {floor_surface} surface at about {floor_supply} water). After a hand-back the boiler's own maximum is the only one.",
           "fixed_temperature": "The thermostatic mixing valve's setting; required for this type. It tells the rooms what water they get: the lower of the boiler's and this.",
           "request_entity": "An entity that is on while this circuit's own controller wants heat; the boiler then heats for it as for a room. If it cannot be read, it asks for nothing.",
           "needed_temperature": "Only for a circuit that always needs water hotter than the curve, e.g. a fan heater or a tank: while it asks, the water stays at least this. Leave empty for a floor behind a mixer.",
@@ -925,6 +922,7 @@
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
       "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
       "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to this temperature. A floor behind a mixer needs none — leave it empty. Submit again to keep it.",
+      "max_flow_hot_floor": "Above {hot_floor}, floor loops without their own mixer risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
       "hand_back_value_missing": "The value method needs a hand-back value.",
       "hand_back_entity_missing": "The switch method needs the external control switch.",
       "hand_back_timeout_not_expiring": "The device's timeout hands back only with expiring writes; choose a value or a switch.",
