@@ -384,8 +384,12 @@ entities named only where exposed (1a); the MQTT top topic and node never shown 
     once the correction is offered again.
   - The code stays: its tests switch it on through one fixture.
   - J4's Q1, Q5, Q6 and E4 report "not run" while it is not offered.
-  - The user guide, `scope.md`, `technical.md`, `test-environment.md` (EN, PL) and `CHANGELOG.md`
-    [Unreleased] say so.
+  - **Gone from every description** (the owner, the same day: it does not meet its aims and may be
+    removed or replaced by something else). The user guide, the forms (the step is now "Lowest
+    water temperature"), the page and the AI assistants' tools no longer mention it; `scope.md` and
+    `technical.md` (EN, PL) keep one note for developers that it is not offered and its code inert;
+    `CHANGELOG.md` [Unreleased] says that an entry with it on has it off and that it is no longer
+    offered. The diagnostics still tell it, for analyses.
 
 ## Release
 
