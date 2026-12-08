@@ -308,6 +308,10 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   it does with "Gives no heat", warns off the 0.6.x automation, gives a template for monitoring
   only; VT's activation delay no longer "Gives no heat" (the owner's decisions of 2026-12-08);
   released as 0.2.3-beta.6
+- 0.2, step I22 — `docs/en/development/plans/plan-0.2-i22.md`: "heat now" as a request — a 1 or 0
+  from the plugin, the logic in the user's automations, the plugin clearing it once the charge
+  starts or a limit passes; the built-in run and the script field removed (the owner's decisions
+  of 2026-12-08); and the page's fixes after the production check; built at the owner's word
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

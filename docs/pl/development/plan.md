@@ -310,6 +310,10 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   z „Nie daje ciepła”, ostrzega przed automatyzacją dla 0.6.x, podaje szablon dla trybu tylko
   monitorowania; opóźnienie włączenia VT już nie jest „Nie daje ciepła” (decyzje właściciela z
   2026-12-08); wydane jako 0.2.3-beta.6
+- 0.2, krok I22 — `docs/en/development/plans/plan-0.2-i22.md`: „grzej wodę teraz” jako żądanie —
+  1 lub 0 od wtyczki, logika w automatyzacjach użytkownika, wtyczka zeruje je, gdy ładowanie
+  ruszy albo minie limit; wbudowane dogrzewanie i pole skryptu usunięte (decyzje właściciela z
+  2026-12-08); oraz poprawki strony po sprawdzeniu na produkcji; budowane na słowo właściciela
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
