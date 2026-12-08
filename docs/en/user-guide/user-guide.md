@@ -504,9 +504,11 @@ actuators take 2–4 minutes to close anyway (provisional).
   Buderus) or 20 (Vaillant). So set VT's cycle to at least 10 minutes for a gas boiler and 20 for
   an oil boiler, and VT's **minimal activation** time to at least 60 seconds for gas, 240 seconds
   for oil. In the simulation a 10–15 minute cycle cut a gas boiler's starts by a third to a half
-  in mild weather, with the rooms as warm. While control is set up, the plugin names the rooms VT
-  switches in shorter cycles ("Short cycles in Versatile Thermostat"), by the heat source you chose: under 10
-  minutes for gas and any other source, under 20 for oil. It changes nothing in VT itself.
+  in mild weather, with the rooms as warm. While control is set up, the plugin raises a repair
+  issue for each room VT switches in shorter cycles ("Short cycles in Versatile Thermostat"), by
+  the heat source you chose: under 10 minutes for gas and any other source, under 20 for oil. Each
+  room has its own issue, so ignoring one room's does not hide another's. It changes nothing in VT
+  itself.
 - A circuit controlled by other automation asks for heat while its **Circuit asks for heat**
   entity is on, or one of its zones calls: heating goes on for it, whatever VT's central boiler
   says — its mixer needs the water. If that entity is unavailable or unknown, the
@@ -555,12 +557,16 @@ What to change is in VT: lower the threshold (or set it to 1 device), or leave s
 with the others. The plugin reads each room's power, power unit and devices from VT's own
 settings for it; where VT's duty cap is set in its YAML, it is not seen.
 
-**A repair names them too.** Once such a room has waited 3 hours at full demand over the last 7
-days, VT's activation delay left out, the repair **Rooms that can never start the boiler alone**
-([7.3](#73-zones)) names the rooms, how long each waited, VT's two thresholds and each room's power
-and devices in VT. It needs both thresholds picked: with one, "never" cannot be told. It goes
-once the rooms can start the boiler alone. The 3 hours are the plugin's choice, provisional: a
-lower threshold in VT means more starts, so the notice waits for more than one cold morning.
+**A repair for each room.** Once such a room has waited 3 hours at full demand over the last 7
+days, VT's activation delay left out, it gets its own repair issue, **… can never start the boiler
+alone** ([7.3](#73-zones)). The issue names the room, how long it waited, VT's two thresholds and
+the room's power and devices in VT. It needs both thresholds picked: with one, "never" cannot be
+told. It goes once the room can start the boiler alone, once you untick or remove the room in VT,
+or once you no longer pick one of the thresholds. It stays through a reload and a restart of Home
+Assistant. If you choose **Ignore**, it stays ignored for that room only: another room that comes
+to wait gets its own issue. Renaming the room keeps its issue. The 3 hours are the plugin's choice,
+provisional: a lower threshold in VT means more starts, so the notice waits for more than one cold
+morning.
 
 #### Frequent starts, and what started them
 
@@ -1945,6 +1951,26 @@ The plugin tells you about problems in two ways:
 - **Repair issues** appear in Home Assistant under Settings → System → Repairs. Each says what
   happened and what to do, and closes by itself when its cause is gone.
 
+**Which repair issues last.** An issue that is advice — from an analysis of the boiler's data, or
+from a check of your settings — lasts. It stays through a reload, a settings save and a restart
+of Home Assistant, and shows from Home Assistant's start. If you choose **Ignore**, it stays
+ignored. It goes only when the plugin finds its cause gone, when you no longer pick the input it
+rests on in the settings, or when you remove the integration. If the cause comes back after that,
+it is a new issue, and it shows again. An input that is unavailable for a while changes nothing.
+These issues are advice: the rooms that can never start the boiler alone, short cycles in
+Versatile Thermostat, the thermostats VT's central boiler leaves out, the lowest water
+temperature's suggestion, the boiler at its power limit (it goes when that burn ends), hot water
+and heating told apart wrongly, flow and return swapped, the outdoor sensor reading like a room,
+ESPHome sensors that do not repeat, a heating circuit with no rooms, the setup left unfinished,
+and the review of a changed default.
+
+The other issues tell what happens now: a hand-back owed, a blocker, a signal stuck now. Each
+follows its own rule. Some go at a reload and come back at once while the cause holds.
+
+**One issue per room.** The rooms that can never start the boiler alone and the short cycles in
+VT have one issue for each room. Ignoring one room's issue does not hide another room's. Renaming
+a room keeps its issue.
+
 An alarm whose input is unknown keeps its last state for 60 minutes, then shows "unknown". An
 unknown value never raises an alarm. Some alarms exist only when the signals they need are
 mapped. The names below are the ones shown in Home Assistant in English.
@@ -2057,11 +2083,11 @@ until you pick a separate entity for each.
 | A heating circuit has no rooms | with several circuits: the plugin cannot tell when it needs heat, and shows no critical room for it. Add its rooms, or remove the circuit |
 | Underfloor heating without a water limit | an unmixed floor with no highest water temperature: control stays off. Enter the floor's limit from its installer or manual ([4.10](#410-circuits-and-zones)); it only caps what the plugin sends, so fit a separate temperature limiter on the floor's supply |
 | Underfloor heating without a mixer: not answered | a circuit straight from the boiler whose settings do not say whether it feeds underfloor loops without their own mixer: control stays off. Answer "Yes" or "No" in each circuit's settings; with "Yes", enter its highest water temperature |
-| Short cycles in Versatile Thermostat: many boiler starts | set those rooms' cycle in VT to at least the minutes it names (10 for gas, 20 for oil), and VT's minimal activation to at least the seconds it names (60, 240) — why: [4.3](#43-when-heating-goes-on-and-off). The plugin changes nothing in VT |
+| Short cycles in Versatile Thermostat for …: many boiler starts | one issue per room: set the room's cycle in VT to at least the minutes it names (10 for gas, 20 for oil), and VT's minimal activation to at least the seconds it names (60, 240) — why: [4.3](#43-when-heating-goes-on-and-off). The plugin changes nothing in VT |
 | Versatile Thermostat is too old for the plugin | older than the oldest version the plugin supports, or it cannot load the plugin's feature manager: VT cannot hand its thermostats over. Update VT; control is blocked meanwhile |
 | Reload Versatile Thermostat once | at a first installation while VT runs: restart Home Assistant or reload VT's entries; until then the plugin knows no room. Its "Submit" checks again; the issue also goes by itself as soon as a thermostat comes |
 | Versatile Thermostat's central boiler leaves out some thermostats | they never make the boiler heat. Tick "Used by central boiler" in VT for each one whose room this boiler heats; one left out on purpose (a bypass) is marked with **Fix**, or in its circuit's form (§4.10): it gets its circuit's water, never asks for heat and is named no more, and the circuit's settings undo it. A parent over other VT thermostats is never named |
-| Rooms that can never start the boiler alone | VT's central boiler never starts the boiler for these rooms on their own: they get heat only while another room calls. It names the rooms, how long each waited at full demand over the last 7 days while the boiler was not called (VT's activation delay left out), VT's two thresholds and each room's power and devices in VT. It comes once a room has waited 3 hours in that week, only with both of VT's thresholds picked, and goes once the rooms can start the boiler alone. The plugin changes nothing in VT: lower a threshold there, or leave the rooms to heat with the others ([4.3](#rooms-that-cannot-start-the-boiler-alone)) |
+| … can never start the boiler alone | one issue per room: VT's central boiler never starts the boiler for this room on its own: it gets heat only while another room calls. It names the room and its entity, how long it waited at full demand over the last 7 days while the boiler was not called (VT's activation delay left out), VT's two thresholds and the room's power and devices in VT. It comes once the room has waited 3 hours in that week, only with both of VT's thresholds picked, and goes once the room can start the boiler alone. The plugin changes nothing in VT: lower a threshold there, or leave the room to heat with the others ([4.3](#rooms-that-cannot-start-the-boiler-alone)) |
 | A circuit has asked for heat for a day without a break | a circuit's **Circuit asks for heat** entity read on for over 24 hours without a break; a stretch unavailable is no break. The issue names each such circuit and its entity. The boiler still heats for it: the plugin changes nothing. Likely an automation that never turns the entity off, or an entity that means something else: check the automation, or pick another entity in the circuit's settings. The issue goes once the entity reads off |
 
 "3 variants": the boiler does not heat, or it is back on its own control (its thermostat or its

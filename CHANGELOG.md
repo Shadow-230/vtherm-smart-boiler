@@ -22,6 +22,9 @@ are GitHub pre-releases.
 - **The comfort correction is off after the update**, also where you had switched it on: it is
   not offered in this version. The water follows your curve; where a room stays cold, raise the
   curve. Its limit stays stored, and the button **Reset comfort correction** goes.
+- **Short cycles in Versatile Thermostat have one repair per room now.** The one repair for all
+  rooms goes at the first start; if you had ignored it, ignore again the rooms' repairs you mean
+  to.
 
 ### Added
 
@@ -33,11 +36,12 @@ are GitHub pre-releases.
   request is on, or the boiler already heats hot water. The plugin writes nothing to the boiler for
   it. The tile shows "asked at", "heating hot water since" or "did not start within 5 minutes",
   and says why the setpoint form is missing where it is; the journal notes each request.
-- **A repair for rooms that can never start the boiler alone.** It names the rooms Versatile
-  Thermostat's central boiler never calls for on their own, how long they waited at full demand
-  over the last week, VT's thresholds and the rooms' power. It comes after 3 hours of waiting in a
-  week, needs both of VT's thresholds picked, and goes once the rooms can call. The plugin changes
-  nothing in VT.
+- **A repair for each room that can never start the boiler alone.** It names a room Versatile
+  Thermostat's central boiler never calls for on its own, how long it waited at full demand over
+  the last week, VT's thresholds and the room's power. It comes after 3 hours of waiting in a
+  week, needs both of VT's thresholds picked, and goes once the room can call, is unticked or
+  removed in VT. One repair per room: ignoring one room's does not hide another's, and renaming
+  the room keeps it. The plugin changes nothing in VT.
 - **The journal says what a settings save changed:** each field, before and after, with its unit,
   also in the diagnostics and the AI assistants' **Journal** tool. The MQTT top topic and node say
   only "changed"; the tool names an entity only where it is exposed to the assistant.
@@ -54,6 +58,15 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **Repairs that are advice last, and "Ignore" holds.** A repair from an analysis or a check of
+  the settings — the rooms that cannot start the boiler alone, short cycles in VT, thermostats VT
+  leaves out, the lowest water's suggestion, the boiler at its power limit, the hot-water split,
+  flow and return swapped, the outdoor sensor indoors, ESPHome sensors that do not repeat, a
+  circuit without rooms, the setup left unfinished and a changed default's review — is no longer
+  deleted at a reload, a settings save or a restart. It shows from Home Assistant's start, and
+  one you ignored stays ignored. It goes once its cause is gone, once its input is no longer
+  picked, or with the integration. The repairs about what happens now — a hand-back owed, a
+  blocker, a signal stuck now — keep their rules.
 - **The settings item "Lowest water and comfort correction" is now "Lowest water temperature".**
   It asks only the lowest water temperature.
 - **The boiler diagnosis says which method applies, and over which days.** The starts are weighted
