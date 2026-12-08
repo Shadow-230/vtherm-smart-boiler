@@ -336,6 +336,9 @@ sekcja 6).
 - 0.2, krok I23 — `docs/en/development/plans/plan-0.2-i23.md`: opóźnienie włączenia VT w trakcie
   grzania przez wtyczkę — grzanie trwa przez nie, także po restarcie, więc palnik nie staje na
   czas oczekiwania VT (decyzja właściciela z 2026-12-08); po I22, na słowo właściciela
+- 0.2, krok I24 — `docs/en/development/plans/plan-0.2-i24.md`: ostrzeżenia, które trwają —
+  porady przetrwają przeładowanie i restart, a „Ignoruj” zostaje; osobne ostrzeżenie dla każdego
+  pokoju, który nie może sam uruchomić kotła (decyzje właściciela z 2026-12-08)
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej

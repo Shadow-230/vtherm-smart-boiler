@@ -4,6 +4,8 @@ waited long enough at full demand over the last week, kept until they can call."
 
 from __future__ import annotations
 
+import pytest
+
 from custom_components.vtherm_smart_boiler.core.zone_call import (
     CANNOT_CALL_WAIT_S,
     WEEK_S,
@@ -12,6 +14,7 @@ from custom_components.vtherm_smart_boiler.core.zone_call import (
     Wait,
     ZoneCallView,
     ZoneLoad,
+    cannot_call_room,
     rooms_cannot_call,
     zone_call,
 )
@@ -228,4 +231,40 @@ def test_a_view_without_its_room_and_a_room_twice() -> None:
     twice = [view(FLOOR, BOTH, 5 * H), view(FLOOR, BOTH, 6 * H)]
     assert rooms_cannot_call(BOTH, [FLOOR, FLOOR], twice) == (
         CannotCallRoom("climate.floor", 5 * H, 300.0, 1),
+    )
+
+
+def test_a_named_room_comes_back_from_its_stored_state() -> None:
+    """I24.1: a room the issue names is kept in the advice store — its wait, power and devices —
+    and comes back from it as it was, under the room it is now (``zone_id``: its entity, which a
+    rename may have changed)."""
+    room = CannotCallRoom("climate.bath", 3.5 * H, 300.0, 1)
+    assert cannot_call_room("climate.bath", room.to_state()) == room
+    assert cannot_call_room("climate.bath_new", room.to_state()) == CannotCallRoom(
+        "climate.bath_new", 3.5 * H, 300.0, 1
+    )
+    unknown = CannotCallRoom("climate.bath", 3 * H, None, None)
+    assert cannot_call_room("climate.bath", unknown.to_state()) == unknown
+
+
+@pytest.mark.parametrize("waiting", [None, "3", True, float("nan"), float("inf"), -1.0], ids=repr)
+def test_a_stored_room_without_a_wait_it_could_have_is_none(waiting: object) -> None:
+    """Wrong or missing: a wait that is no finite number of seconds, 0 or more, brings nothing
+    back — the analyses decide again."""
+    state = {"waiting_s": waiting, "power_w": 300.0, "devices": 1}
+    assert cannot_call_room("climate.bath", state) is None
+    assert cannot_call_room("climate.bath", {}) is None
+
+
+@pytest.mark.parametrize(
+    ("power", "devices"),
+    [("300", "1"), (float("nan"), True), (-5.0, -1), (float("inf"), 1.5), (None, None)],
+    ids=repr,
+)
+def test_a_stored_room_s_wrong_figures_read_as_not_known(power: object, devices: object) -> None:
+    """A power or a count of devices that is not one VT could give is not known ("—" in the
+    text), the room still named by its wait."""
+    state = {"waiting_s": 4 * H, "power_w": power, "devices": devices}
+    assert cannot_call_room("climate.bath", state) == CannotCallRoom(
+        "climate.bath", 4 * H, None, None
     )

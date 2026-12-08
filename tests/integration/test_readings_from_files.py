@@ -221,8 +221,12 @@ def _esphome(hass: HomeAssistant) -> Any:
 
 
 def _warned(hass: HomeAssistant, coordinator: Any) -> bool:
-    issue = f"esphome_no_repeats_{coordinator.config_entry.entry_id}"
-    return ir.async_get(hass).async_get_issue(DOMAIN, issue) is not None
+    """One issue per sensor (review of I24, finding 1): any of the entry's."""
+    prefix = f"esphome_no_repeats_{coordinator.config_entry.entry_id}_"
+    return any(
+        domain == DOMAIN and issue_id.startswith(prefix)
+        for domain, issue_id in ir.async_get(hass).issues
+    )
 
 
 async def test_the_repeat_warning_waits_as_its_file_says(hass: HomeAssistant) -> None:

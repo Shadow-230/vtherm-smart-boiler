@@ -38,9 +38,9 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   `vtherm_api` (zasada użytkownika, 2026-11-24/25; I12.7). Pokoje to termostaty przekazane przez
   VT modułowi funkcji wtyczki, których `entry_infos` mówią, że liczy je kocioł centralny VT
   (`used_by_controls_central_boiler`; I12.11); wtyczka nie prowadzi własnej listy. Termostat
-  przekazany, a nieliczony, nie jest pokojem, i wymienia go jedno informacyjne zgłoszenie w
-  Naprawach. Gdy VT nie trzyma termostatu pokoju, który wtyczka znała — VT go przeładowuje albo
-  po ponownym starcie jeszcze go nie uruchomił (pokoje zapisane we własnym magazynie wtyczki) —
+  przekazany, a nieliczony, nie jest pokojem, i wymienia go jego własne informacyjne zgłoszenie
+  w Naprawach. Gdy VT nie trzyma termostatu pokoju, który wtyczka znała — VT go przeładowuje
+  albo po ponownym starcie jeszcze go nie uruchomił (pokoje zapisane we własnym magazynie wtyczki) —
   pokój zostaje, jako nieznany, więc okres rozpoznania i okres karencji z decyzji 3 nadal
   działają; znika, gdy VT przekaże go jako nieliczony albo gdy rejestr Home Assistanta nie zna
   już jego encji. Strefę rozpoznaje się po zadeklarowanym `entity_id`, a nazywa zadeklarowanym
@@ -533,12 +533,13 @@ w części — jego urządzenia (`devices`, według pokoju; formularz przypisuje
 pokoju przez `vtherm_link.room_devices`); tylko tak pokój może być w dwóch obiegach.
 `config._zones` czyta to przypisanie, a `Installation.with_rooms` łączy je z pokojami, które VT
 przekazuje, przy każdym odświeżeniu i kroku sterowania. `repairs.py` zawiera przepływy napraw (na przykład potwierdzenie oddania kotła
-zrobionego ręcznie) oraz zgłoszenie `rooms_cannot_call` (I22.17,
-`core/zone_call.rooms_cannot_call`): pokoje, dla których kocioł centralny VT nigdy sam nie wzywa
-kotła przy żadnym z jego progów, gdy któryś czekał 3 godziny przy pełnym zapotrzebowaniu w
-ostatnim tygodniu, bez opóźnienia aktywacji VT (`CANNOT_CALL_WAIT_S`, tymczasowo), z czasem
-czekania, progami VT oraz mocą i urządzeniami pokoi; zostaje bez zmian, gdy któryś próg jest
-nieznany, i znika, gdy pokoje mogą wezwać kocioł. Wtyczka niczego nie zmienia w VT.
+zrobionego ręcznie) oraz zgłoszenie `room_cannot_call` (I22.17,
+`core/zone_call.rooms_cannot_call`; I24.3: jedno na pokój): pokój, dla którego kocioł centralny VT
+nigdy sam nie wzywa kotła przy żadnym z jego progów, gdy czekał 3 godziny przy pełnym
+zapotrzebowaniu w ostatnim tygodniu, bez opóźnienia aktywacji VT (`CANNOT_CALL_WAIT_S`,
+tymczasowo), z czasem czekania, progami VT oraz mocą i urządzeniami pokoju; zostaje bez zmian, gdy
+któryś próg jest nieznany albo VT nie przekazał jeszcze pokoju, i znika, gdy pokój może wezwać
+kocioł, zostanie odznaczony albo usunięty. Wtyczka niczego nie zmienia w VT.
 
 **Korekta komfortu jest niedostępna** (decyzja właściciela z 2026-12-08): ograniczona nauka ponad
 krzywą z zasady 13, z obniżeniem pod krzywą. Jej kod jest nieaktywny za przełącznikiem
@@ -690,10 +691,13 @@ nadal ważna, a następny start czyta rejestrator od jej końca.
 
 **Wyładowanie.** `async_unload_entry` najpierw zatrzymuje jednostkę sterowania (oddaje ona
 kocioł), odłącza moduł funkcji, wyładowuje platformy, a na końcu zatrzymuje koordynator.
+Zatrzymanie koordynatora usuwa zgłoszenia stanu bieżącego, które zgłosił, a zostawia zgłoszenia
+z radą i zapisuje ich magazyn (I24.1; [6](#6-stan-trwały)).
 
 **Usunięcie.** Jeśli przy usuwaniu wpisu oddanie kotła wciąż jest zaległe, nie da się go już
 ponowić: zgłoszenie w Naprawach, które przetrwa wpis, mówi użytkownikowi, żeby oddał kocioł
-ręcznie.
+ręcznie. Każde zgłoszenie z radą tego wpisu znika, bez względu na to, co mówi jego magazyn, razem
+z magazynem (`advice.delete_entry_advice`).
 
 ## 6. Stan trwały
 
@@ -792,6 +796,74 @@ przejmują od kopii próg każdej serii i regułę zera bramki. Zapisywana tylko
 jest pełna: po pełnym odczycie, co godzinę (około 1 MB na 90 000 próbek), przy wyładowaniu i przy
 zatrzymaniu HA; nigdy ponad 400 000 próbek (raz w logu). Znika razem z innymi magazynami wpisu, gdy
 wpis jest usuwany.
+
+**Zgłoszenia z radą** (I24, decyzje właściciela z 2026-12-08; `advice.py`, sprawdzenia magazynu w
+`core/advice.py`). Każde zgłoszenie w Naprawach jest jednego z dwóch rodzajów, zapisanego obok
+jego nazwy w kodzie (tabela niżej). **Rada** — z analizy albo ze sprawdzenia ustawień — zostaje:
+jest tworzona jako trwała, więc Home Assistant pokazuje ją od swojego startu, i powiązana z
+wpisem, gdzie Home Assistant to potrafi (`config_entry_id`: ukryta, gdy wpis jest wyłączony).
+Jest wpisana do `<domain>.<entry_id>.advice` (wersja 1) z kluczem tłumaczenia, wartościami do
+tekstu i tym, czego potrzebuje jej reguła, by działać dalej (`state`: liczby pokoju, wymieniony
+termostat albo czujnik); koordynator czyta tę listę w `async_load`, zanim ruszy jakakolwiek
+analiza, i tworzy każde zgłoszenie od nowa — oprócz takiego, którego dane wejściowe nie są już
+wskazane (`_advice_applies`: oba progi VT dla zgłoszenia pokoju, sterowanie dla krótkich cykli,
+sygnały, które czyta każda analiza, encja pogody, czujnik ESPHome wciąż przypisany; wymieniony
+pokój, termostat albo czujnik wciąż w rejestrze Home Assistant i włączony), które znika, i
+zgłoszenia z naprawą, którego Home Assistant już nie ma (zakończył je jego przepływ naprawy). Trwałe zgłoszenie z radą tego wpisu, którego
+lista nie ma — magazyn zgubiony — znika; zgłoszenie wcześniejszej wersji, które nie jest trwałe,
+zostaje nieaktywne i zachowuje swoje „Ignoruj”, gdy jego reguła zgłosi je znowu pod tym samym
+ID — i jest usuwane, jak zgłoszone w tym uruchomieniu, gdy jego reguła uzna, że przyczyny nie
+ma. Nic nie jest usuwane przy wyładowaniu, przeładowaniu, zapisie ustawień ani zatrzymaniu Home
+Assistant; zgłoszenie znika, gdy jego reguła uzna, że przyczyny nie ma, gdy jego dane wejściowe
+nie są już wskazane, albo razem z wpisem. Home Assistant zachowuje „Ignoruj” użytkownika
+(`dismissed_version`) dla zgłoszenia tworzonego znowu pod tym samym ID — także z nowym
+brzmieniem, zmienionym na miejscu — i gubi je przy usunięciu, więc zgłoszenie, którego przyczyna
+wróciła, jest znowu widoczne. Dane niedostępne przez jakiś czas niczego nie zmieniają: każda
+reguła trzyma zgłoszenie, dopóki nie umie ocenić, i usuwa je tylko wtedy, gdy uzna, że przyczyny
+nie ma. Magazyn,
+którego brak, którego nie da się odczytać, z nowszej wersji, albo z wpisami nieznanego rodzaju,
+z tekstem nie tego rodzaju albo z wartością, która nie jest tekstem, nie daje żadnego z nich:
+analizy decydują od nowa. Lista jest zapisywana od razu, gdy zmienia się to, co zgłoszenie
+pokazuje, w ciągu 10 minut przy samym stanie reguły, i przy zatrzymaniu. Gdzie zgłoszenie
+wymieniałoby kilka pokoi, termostatów, czujników albo obiegów, jest jedno na każdy
+(`room_cannot_call`, `zone_cycle_short`, `vt_thermostats_not_counted`, `esphome_no_repeats`,
+`installation_empty_circuit`), a jego ID kończy się kluczem — wpisem encji w rejestrze, który
+zostaje po zmianie nazwy encji (`advice.room_key`), albo wewnętrznym ID obiegu — więc „Ignoruj”
+działa dla każdego osobno, a dodany później dostaje własne, widoczne zgłoszenie; jedno zgłoszenie
+dla wszystkich z wcześniejszej wersji (`rooms_cannot_call_<entry>` i `<rodzaj>_<entry>` każdego z
+tych rodzajów) jest usuwane przy starcie. Pokój albo termostat, którego wtyczka teraz nie zna —
+VT go jeszcze znowu nie przekazał — zachowuje zgłoszenie bez zmian; ten, który VT trzyma, ale
+nie liczy, albo którego rejestr już nie ma lub ma jako wyłączony, traci je. Przepływ naprawy
+nieliczonego termostatu czyta wpis i klucz termostatu z danych zgłoszenia i proponuje tylko ten
+termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną regułę.
+
+| Zgłoszenie (początek jego ID) | Rodzaj | Dlaczego |
+|---|---|---|
+| `room_cannot_call` (jedno na pokój) | rada | spojrzenie na czekanie każdego pokoju wobec progów VT (I22.17) |
+| `zone_cycle_short` (jedno na pokój) | rada | sprawdzenie ustawień VT dla każdego pokoju (K4) |
+| `vt_thermostats_not_counted` (jedno na termostat) | rada | sprawdzenie ustawień VT; z naprawą: jej przepływ oznacza ten termostat jako celowo poza kotłem |
+| `lowest_water_suggestion` (jedno zgłoszenie; teksty `lowest_water_suggestion`, `…_boiler`) | rada | analiza tygodnia (X6): jego brzmienie idzie za tym, kto ustawia wodę — sterowanie ustawione i włączone, a nie to, czy trzyma kocioł w tej chwili — i zmienia się na miejscu; zostaje bez zmian, gdy nie da się nic ocenić (samodzielna bramka z wyłączonym sterowaniem, własny odczyt zwrotny sterowania niedostępny przy wyłączonym sterowaniu); znika, gdy dość spaleń nie jest w większości krótkich, gdy zostało ich za mało, gdy żadne podniesienie nie mieści się pod limitami albo gdy sygnał, który czyta, nie jest przypisany |
+| `boiler_power_limit` | rada | analiza długiego spalania; znika, gdy płomień jest znany jako zgaszony, jak znalezione w trakcie spalania; nieznany płomień niczego nie zmienia (G11 E) |
+| `dhw_split_suspect` | rada | analiza zachowanych dni (I13.5) |
+| `flow_return_swapped`, `outdoor_sensor_indoor`, `…_weather` | rada | analiza wiarygodności ostatniej doby (I19.11) |
+| `esphome_no_repeats` (jedno na czujnik) | rada | sprawdzenie ustawień ESP w pierwszych godzinach pracy (I6) |
+| `installation_empty_circuit` (jedno na obieg) | rada | sprawdzenie ustawień, zgłaszane z opcji przy każdym uruchomieniu |
+| `setup_unfinished`, `changed_default_…` | rada | sprawdzenie ustawień, zgłaszane z opcji przy każdym uruchomieniu |
+| `installation_underfloor_…` (dwa) | stan bieżący | blokady sterowania, dopóki ustawienia je mają |
+| `thermostat_kind_missing`, `boiler_technology_missing`, `control_options_invalid` | stan bieżący | blokady sterowania |
+| `no_zone_known_…`, `vt_decision_unknown_…` | stan bieżący | co robi sterowanie, gdy teraz nie jest znany żaden pokój albo decyzja VT |
+| `wall_thermostat_fallback`, `…_unknown` | stan bieżący | sygnał nastawy termostatu ściennego teraz |
+| `hot_water_signal_stuck`, `heating_signal_stuck_off` | stan bieżący | sygnał, który teraz utknął; sterowanie nie bierze go wtedy za pobór |
+| `circuit_request_stuck` | stan bieżący | sygnał, który teraz utknął; znika, gdy tylko odczyta wyłączenie, po restarcie oceniany znów z zachowanej historii |
+| `add_water`, `pressure_high`, `flue_gas_high`, `pressure_falling`, `boiler_fault` | stan bieżący | sygnały kotła teraz; przetrwają przeładowanie, jak dotąd (Y1) |
+| `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | stan bieżący | zaległe oddanie sterowania albo zatrzask |
+| `control_stopped_heating`, `control_state_not_saved`, `monitor_failed`, `read_back_waiting`, `outdoor_lost_…`, `write_ignored_no_heat`, `setpoint_not_shown`, `no_sign_boiler_heats`, `relay_…`, `vt_command_not_helper` | stan bieżący | co sterowanie robi albo widzi w tej sesji; następne uruchomienie powie znowu |
+| `curve_too_low`, `room_short_at_limit` | stan bieżący | korekta sterowania trzymana teraz na granicy; znika z wyłączeniem sterowania |
+| `vt_feature_manager_unsupported`, `vt_reload_once` | stan bieżący | VT tak, jak działa teraz |
+| `entity_removed_…` | stan bieżący | dane wejściowe, których teraz nie ma; już trwałe, znika, gdy wrócą albo nie są już wskazane |
+| `device_template_invalid_…`, `device_templates_missing` | stan bieżący | pliki urządzeń tak, jak odczytane w tym uruchomieniu |
+| `heat_now_return_owed`, `…_after_removal`, `setup_failed_not_heated` | stan bieżący | nastawa wciąż do oddania; nieudane uruchomienie |
+| `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | informacja o aktualizacji | mówiona raz przy aktualizacji, już trwała, zostaje do usunięcia wpisu; żadna z reguł jej nie zmienia |
 
 ## 7. Testowanie
 

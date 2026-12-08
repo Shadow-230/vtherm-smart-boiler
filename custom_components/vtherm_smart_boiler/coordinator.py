@@ -84,6 +84,26 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from . import const, feature_manager
+from .advice import (
+    DHW_SPLIT,
+    EMPTY_CIRCUIT,
+    ESPHOME_REPEATS,
+    FLOW_RETURN_SWAPPED,
+    LOWEST_WATER,
+    NOT_COUNTED,
+    OUTDOOR_INDOOR,
+    OUTDOOR_INDOOR_WEATHER,
+    POWER_LIMIT,
+    ROOM_CANNOT_CALL,
+    ZONE_CYCLE_SHORT,
+    AdviceIssues,
+    create_lasting_issue,
+    empty_circuit_issue_id,
+    empty_circuit_issue_ids,
+    in_registry,
+    room_key,
+    room_of_key,
+)
 from .config import EntryConfig
 from .config_flow import picked_vt_thresholds
 from .const import (
@@ -121,6 +141,7 @@ from .control_config import (
     wall_thermostat_applies,
     with_rooms_curve,
 )
+from .core.advice import Advice
 from .core.alarms import (
     CIRCUIT_NOT_MEASURED,
     HELD,
@@ -206,16 +227,17 @@ from .core.long_run import (
 )
 from .core.lowest_water import (
     WALL_THERMOSTAT_LOW,
+    IssueOutcome,
     LowestWaterSuggestion,
     SetpointSource,
     SuggestionContext,
-    SuggestionState,
     WallFallback,
     WallWarning,
     WaterSetBy,
     design_load_kw,
     entered_min_power,
     estimate_from_power,
+    issue_outcome,
     suggest_lowest_water,
     wall_issue_due,
     wall_thermostat_fallback,
@@ -232,7 +254,9 @@ from .core.plausibility import (
     SWAP_MARGIN_K,
     SWAP_STRETCH_S,
     WEATHER_DEVIATION_K,
+    indoor_gone,
     indoor_warned,
+    swap_gone,
     swap_warned,
 )
 from .core.quiet_thermometer import MINUTE, quiet_rooms
@@ -268,6 +292,8 @@ from .core.zone_call import (
     CannotCallRoom,
     VtThresholds,
     ZoneCallView,
+    ZoneLoad,
+    cannot_call_room,
     rooms_cannot_call,
     zone_call,
 )
@@ -293,6 +319,7 @@ from .units import (
     to_shown,
 )
 from .vtherm_link import (
+    ThermostatRole,
     VtCapabilities,
     VThermLink,
     ZoneAlgorithm,
@@ -311,19 +338,22 @@ HOUR = 3600.0
 DAY = 86400.0
 # Decision 3: every configured zone unknown for ten minutes — a repair issue in every mode, the
 # monitor only included; its text follows what control does then (translation keys
-# ``no_zone_known_off``, ``_handed_back``, ``_monitor``).
+# ``no_zone_known_off``, ``_handed_back``, ``_monitor``). I24.2, live state: what control does
+# while no zone answers now.
 NO_ZONE_KNOWN_ISSUE = "no_zone_known"
 # X6: the wall thermostat on a gateway would keep the house cool after a hand-back (``_unknown``:
 # it reports no setpoint); the lowest water temperature's suggestion (``_boiler``: worded for the
-# device that sets the water). Warnings, not fixable.
+# device that sets the water). Warnings, not fixable. I24.2, live state: the wall thermostat's
+# setpoint signal as it reads now.
 WALL_ISSUE = "wall_thermostat_fallback"
 # I6 (decision 9): an ESPHome sensor never seen repeating an unchanged value in the run's first
 # six hours — its force_update is likely off, so a steady value cannot be told from a frozen one.
 # T8: the platform and the six hours come from the connection's readings (its device file's
-# ``readings.repeat_warning``).
-ESPHOME_REPEATS_ISSUE = "esphome_no_repeats"
-# G11 E: the boiler at its power limit in a long burn without warming.
-POWER_LIMIT_ISSUE = "boiler_power_limit"
+# ``readings.repeat_warning``). I24.2, advice: a check of the device's set-up; it lasts.
+ESPHOME_REPEATS_ISSUE = ESPHOME_REPEATS
+# G11 E: the boiler at its power limit in a long burn without warming. I24.2, advice: from the
+# long-burn analysis; it lasts through a reload or a restart, and goes with the burn's class.
+POWER_LIMIT_ISSUE = POWER_LIMIT
 # The signals an ESP's sensors can repeat with force_update (its binary sensors cannot).
 REPEATABLE_SIGNALS = frozenset(
     {
@@ -336,41 +366,46 @@ REPEATABLE_SIGNALS = frozenset(
         Signal.CH_SETPOINT,
     }
 )
-LOWEST_WATER_ISSUE = "lowest_water_suggestion"
+# I24.2, advice: from the week's analysis; it lasts.
+LOWEST_WATER_ISSUE = LOWEST_WATER
 # I19.3: a draw read for longer than ``STUCK_DRAW_S`` without a break — "hot water active" stuck
 # on, or the flame on while "heating active" reads off — is no draw for control; a warning, not
-# fixable, names the signal until it does the other thing once (``core.stuck_draw``).
+# fixable, names the signal until it does the other thing once (``core.stuck_draw``). I24.2, live
+# state: a signal stuck now, and control no longer takes it for a draw meanwhile.
 DHW_STUCK_ISSUE = "hot_water_signal_stuck"
 HEATING_STUCK_ISSUE = "heating_signal_stuck_off"
 # I19.5: a circuit's request entity read on for longer than ``STUCK_REQUEST_S`` without a break; a
 # warning, not fixable, names the circuits and their entities until each reads off once; control
-# is not changed (``core.stuck_request``).
+# is not changed (``core.stuck_request``). I24.2, live state: an entity stuck on now, gone the
+# moment it reads off, and judged again from the kept history within a look after a restart.
 REQUEST_STUCK_ISSUE = "circuit_request_stuck"
 # I19.11: the plausibility warnings, from each analysis' last day (``core.plausibility``); not
 # fixable, never a change to control. Flow and return swapped: kept until the flow reads above
 # the return by the margin while the boiler heats. An indoor sensor picked as outdoor: worded
 # for the weather entity that decided, or for the house's call for heat; kept while it cannot
-# tell, gone once it does not hold.
-FLOW_RETURN_SWAPPED_ISSUE = "flow_return_swapped"
-OUTDOOR_INDOOR_ISSUE = "outdoor_sensor_indoor"
-OUTDOOR_INDOOR_WEATHER_ISSUE = "outdoor_sensor_indoor_weather"
+# tell, gone once it does not hold. I24.2, advice: from the plausibility analysis; they last.
+FLOW_RETURN_SWAPPED_ISSUE = FLOW_RETURN_SWAPPED
+OUTDOOR_INDOOR_ISSUE = OUTDOOR_INDOOR
+OUTDOOR_INDOOR_WEATHER_ISSUE = OUTDOOR_INDOOR_WEATHER
 # I13.5: the hot-water self-check's information issue, while the gas classed as hot water follows
-# the outdoor temperature (``core.dhw_check``).
-DHW_SPLIT_ISSUE = "dhw_split_suspect"
+# the outdoor temperature (``core.dhw_check``). I24.2, advice: from the kept days; it lasts.
+DHW_SPLIT_ISSUE = DHW_SPLIT
 # K4 (the user's decision of 2026-11-17): VT zones that switch their heating on and off — VT's
 # "over_switch" — in cycles shorter than the boiler's fuel allows, while the plugin controls the
 # boiler, are named in a warning: each gap between their pulses stops the burner. 10 min for gas,
 # 20 min for oil (the owner's decision of 2026-11-30, ``core.metrics.cycle_advice_for``: Honeywell
 # DT90, BRE 2017); in the simulation 10–15 min cut the plugin's starts by a third to a half in
-# mild weather, the rooms as warm (research, 2026-11-17).
-ZONE_CYCLE_ISSUE = "zone_cycle_short"
+# mild weather, the rooms as warm (research, 2026-11-17). I24.2, advice: a check of VT's settings;
+# I24.3: one issue per room, which lasts.
+ZONE_CYCLE_ISSUE = ZONE_CYCLE_SHORT
 # I12.11: the thermostats VT hands over that its central boiler does not count — no rooms of the
-# plugin's — in one information issue.
-NOT_COUNTED_ISSUE = "vt_thermostats_not_counted"
+# plugin's — in one information issue. I24.2, advice: a check of VT's settings, which lasts; one
+# issue for all, as its fix flow takes each thermostat apart.
+NOT_COUNTED_ISSUE = NOT_COUNTED
 ZONE_MAX_AGE_S: float | None = None  # one freshness rule: a steady room is not a stale one
 # Y1's notifications: repair issues the plugin raises itself — warnings, not fixable
 # (provisional, K4) — one per cause per entry, each saying what to do. They stay through a reload;
-# the entry's removal takes them.
+# the entry's removal takes them. I24.2, live state: each follows its signal now, as it did.
 ADD_WATER_ISSUE = "add_water"
 PRESSURE_HIGH_ISSUE = "pressure_high"
 FLUE_GAS_HIGH_ISSUE = "flue_gas_high"
@@ -392,7 +427,6 @@ _NOTICE_DEFAULTS: dict[str, dict[str, str]] = {
     FLUE_GAS_HIGH_ISSUE: {"value": "-", "limit": "-"},
     PRESSURE_FALLING_ISSUE: {"change": "-"},
     BOILER_FAULT_ISSUE: {"entity": "-"},
-    ESPHOME_REPEATS_ISSUE: {"entity": "-"},
     FLOW_RETURN_SWAPPED_ISSUE: {"flow": "-", "return": "-", "margin": "-", "hours": "-"},
     OUTDOOR_INDOOR_ISSUE: {
         "entity": "-",
@@ -416,9 +450,13 @@ _NOTICE_DEFAULTS: dict[str, dict[str, str]] = {
 }
 SAVE_DELAY_S = 120
 # P-94: the installation's warnings, each a warning repair issue ``installation_<code>_<entry>``
-# naming the circuits concerned, raised at every setup while the options hold it.
+# naming the circuits concerned, raised at every setup while the options hold it. I24.2: a circuit
+# without rooms is advice, a check of the settings — persistent, raised again from the options at
+# every setup (the options are its list), gone once they no longer hold it; the two underfloor
+# warnings are live state, control's blockers while the options hold them.
 INSTALLATION_ISSUE = "installation"
-# I14.4: a warning repair issue while the setup's sections left for later are not confirmed.
+# I14.4: a warning repair issue while the setup's sections left for later are not confirmed. I24.2,
+# advice: a check of the settings, as the installation's warnings.
 SETUP_LEFT_ISSUE = "setup_unfinished"
 INSTALLATION_WARNINGS = (
     IssueCode.EMPTY_CIRCUIT,
@@ -666,7 +704,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # I19.3 and I19.5: the stuck signals' and circuit requests' warnings shown (live only: a
         # restart judges afresh, the runs' starts from the history).
         self._stuck_warned: dict[str, bool] = {}
-        # I19.11: the plausibility warnings shown (live only: the next analysis judges afresh).
+        # I19.11: the plausibility warnings shown — taken back from the advice issues at a start
+        # (I24.1), so each goes on by its rule.
         self._swap_warned = False
         self._indoor_issue: str | None = None
         self._analysing = False
@@ -674,13 +713,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._failing: set[str] = set()
         self._alive_stop_unsub: CALLBACK_TYPE | None = None
         self._zone_algorithms: dict[str, ZoneAlgorithm] = {}  # the last read of each (PB-47)
-        # I12.11: the thermostats VT's central boiler does not count, as the issue last named.
-        self._not_counted: tuple[str, ...] | None = None
-        # I22.17: the rooms VT's central boiler can never call for alone, as the issue last named
-        # them, and the issue as written (live only: a restart judges afresh from the history).
-        self._cannot_call: tuple[CannotCallRoom, ...] = ()
+        # I22.17: each room's name as an issue of a room that cannot call last gave it, by its
+        # entity — the rooms named and their figures are the advice issues' own (I24.3).
         self._cannot_call_names: dict[str, str] = {}
-        self._cannot_call_issue: tuple[str, dict[str, str]] | None = None
+        # I24.1: the advice issues — they last through reloads and restarts, and "Ignore" holds.
+        self.advice = AdviceIssues(hass, entry.entry_id)
+        # G11 E: a power-limit issue the last run left — or one whose run ended with the flame
+        # unknown —, until the flame is known again and this run's long burns judge it.
+        self._power_limit_carried = False
         # The monitor's refreshes of the last ten minutes, each failed or not: control hands back
         # while they fail for five (V6); and the first failure of the current streak, shown.
         self._refreshes = OutageWindow()
@@ -737,7 +777,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.lowest_water: LowestWaterSuggestion | None = None
         self._wall_since: float | None = None
         self._wall_issue: tuple[str, dict[str, str]] | None = None
-        self._lowest_water_issue: tuple[str, dict[str, str]] | None = None
         # P-39: the integration's entity texts in Home Assistant's language, loaded once at
         # setup (English where the language has none): what the coded lists are shown with.
         self.texts: dict[str, str] = {}
@@ -764,8 +803,72 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     async def async_load(self) -> None:
         """Read both stores — first in setup, so a hand-back the last run left owed is known
-        (and made) before anything else can fail."""
+        (and made) before anything else can fail —, then the advice issues the last run raised,
+        created again before any analysis runs (I24.1)."""
         await self._async_load_store(dt_util.utcnow().timestamp())
+        await self._async_restore_advice()
+
+    async def _async_restore_advice(self) -> None:
+        """I24.1: the advice issues the last run raised, created again — each whose input is
+        still picked (``_advice_applies``) — and what their rules need taken back. A store that
+        cannot be read gives none: the analyses decide again. Never fails the setup."""
+        try:
+            found = await self.advice.async_load()
+            kept = self.advice.restore(found, self._advice_applies)
+        except Exception:  # advice only: the monitor and control go on
+            _LOGGER.exception("Could not restore the advice issues; the analyses decide again")
+            return
+        for advice in kept:
+            self._take_advice_state(advice)
+
+    def _advice_applies(self, advice: Advice) -> bool:
+        """Whether the input an advice issue rests on is still picked in the settings (I24.1):
+        VT's two thresholds for a room that cannot call; control for VT's short cycles; the
+        signals each analysis reads; the entity an issue per room, thermostat or sensor names
+        still in Home Assistant's registry, enabled — and the sensor still mapped, on a
+        connection that checks repeats. An input unavailable for a while is still picked."""
+        signals = self.config.signals
+        key = advice.key
+        entity = None if advice.subject is None else room_of_key(self.hass, advice.subject)
+        if key in (ROOM_CANNOT_CALL, ZONE_CYCLE_SHORT, NOT_COUNTED, ESPHOME_REPEATS) and (
+            entity is None
+        ):
+            return False
+        if key == ROOM_CANNOT_CALL:
+            picked = picked_vt_thresholds(self.config_entry.options) or {}
+            return all(picked.get(name) for name in ("devices", "power"))
+        if key == ZONE_CYCLE_SHORT:
+            return self.config.control.configured
+        needs = {
+            LOWEST_WATER: (Signal.FLAME,),
+            DHW_SPLIT: (Signal.FLAME,),
+            POWER_LIMIT: (Signal.FLAME, Signal.FLOW, Signal.MODULATION),
+            FLOW_RETURN_SWAPPED: (Signal.FLOW, Signal.RETURN, Signal.FLAME),
+            OUTDOOR_INDOOR: (Signal.OUTDOOR,),
+            OUTDOOR_INDOOR_WEATHER: (Signal.OUTDOOR,),
+        }.get(key, ())
+        if not all(signal in signals for signal in needs):
+            return False
+        if key == OUTDOOR_INDOOR_WEATHER:
+            return bool(self.config.weather)
+        if key == ESPHOME_REPEATS:
+            return self.readings.repeat_platform is not None and entity in signals.values()
+        return True
+
+    def _take_advice_state(self, advice: Advice) -> None:
+        """What a restored advice issue's rule needs to go on (I24.1)."""
+        key = advice.key
+        if key == ROOM_CANNOT_CALL:
+            zone = room_of_key(self.hass, advice.subject or "")
+            name = advice.placeholders.get("room")
+            if zone is not None and name:
+                self._cannot_call_names[zone] = name
+        elif key == POWER_LIMIT:
+            self._power_limit_carried = True
+        elif key == FLOW_RETURN_SWAPPED:
+            self._swap_warned = True
+        elif key in (OUTDOOR_INDOOR, OUTDOOR_INDOOR_WEATHER):
+            self._indoor_issue = key
 
     async def async_start(self) -> None:
         """Find VT, rebuild the history and start following the entities (after
@@ -862,29 +965,19 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if self._alive_stop_unsub is not None:  # not from the shutdown job, which keeps it
             self._alive_stop_unsub()
             self._alive_stop_unsub = None
+        # I24.2: the live state's issues go with the run, the next run telling again; the advice
+        # issues stay, written to their store (I24.1).
         for key in (
-            ZONE_CYCLE_ISSUE,
-            NOT_COUNTED_ISSUE,
             NO_ZONE_KNOWN_ISSUE,
             WALL_ISSUE,
-            LOWEST_WATER_ISSUE,
-            ESPHOME_REPEATS_ISSUE,
-            POWER_LIMIT_ISSUE,
-            DHW_SPLIT_ISSUE,
             DHW_STUCK_ISSUE,
             HEATING_STUCK_ISSUE,
             REQUEST_STUCK_ISSUE,
-            FLOW_RETURN_SWAPPED_ISSUE,
-            OUTDOOR_INDOOR_ISSUE,
-            OUTDOOR_INDOOR_WEATHER_ISSUE,
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
         self._no_zone_issue = None
-        self._not_counted = None
-        self._wall_issue = self._lowest_water_issue = None
-        # I22.17: the rooms that cannot call alone, judged afresh by the next setup.
-        ir.async_delete_issue(self.hass, DOMAIN, f"rooms_cannot_call_{self.config_entry.entry_id}")
-        self._cannot_call, self._cannot_call_names, self._cannot_call_issue = (), {}, None
+        self._wall_issue = None
+        await self.advice.async_stop()
         await self.async_shutdown()
         if self._loaded:
             await self._control_store.async_save(self._stored_control())
@@ -2143,7 +2236,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     found.value,
                     ", ".join(self.link.zone_names(self.long_run.rooms_named)),
                 )
-            self._show_power_limit(found is LongRunClass.POWER_LIMIT)
+            if found is None and flame is None and before.found is LongRunClass.POWER_LIMIT:
+                # I24.1: the flame unknown ends the run, not its issue — kept until the flame
+                # is known again, then going with its burn as a restored one does.
+                self._power_limit_carried = True
+            else:
+                self._show_power_limit(found is LongRunClass.POWER_LIMIT)
             run = self.long_run
             self._keep_why(
                 "long_burn",
@@ -2156,6 +2254,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     quiet_rooms(zones.values(), now),
                 ),
             )
+        if self._power_limit_carried and found is None and flame is False:
+            # I24.1: the burn the issue named is over — the flame known off, as a power limit
+            # found in this run goes with the flame. An unknown flame changes nothing.
+            self._show_power_limit(False)
         paused = self.long_run.paused_by
         if bool(paused) is not bool(before.paused_by):
             if paused:
@@ -2301,26 +2403,24 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def _show_power_limit(self, shown: bool) -> None:
         """G11 E: the boiler at its power limit — a warning repair issue naming the rooms; it
-        goes with the class."""
-        issue_id = f"{POWER_LIMIT_ISSUE}_{self.config_entry.entry_id}"
+        goes with the class. I24.1: advice, which lasts through a reload or a restart."""
+        self._power_limit_carried = False
         if not shown:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            self.advice.drop(POWER_LIMIT_ISSUE)
             return
         named = self.long_run.rooms_named
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=False,
-            is_persistent=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=POWER_LIMIT_ISSUE,
-            translation_placeholders={
-                "zones": ", ".join(self.link.zone_names(named)),
-                "entities": ", ".join(named),
-                # I14.13: how far below its setpoint the water stays, in Home Assistant's unit.
-                "gap": format_difference(HOLDING_K, self.system),
-            },
+        self.advice.show(
+            Advice(
+                POWER_LIMIT_ISSUE,
+                POWER_LIMIT_ISSUE,
+                {
+                    "zones": ", ".join(self.link.zone_names(named)),
+                    "entities": ", ".join(named),
+                    # I14.13: how far below its setpoint the water stays, in Home Assistant's
+                    # unit.
+                    "gap": format_difference(HOLDING_K, self.system),
+                },
+            )
         )
 
     def _compute(self, now: float) -> MonitorData:
@@ -3064,6 +3164,26 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         )
         self._notice_shown[key] = placeholders
 
+    def _show_advice(
+        self,
+        key: str,
+        open_: bool,
+        placeholders: dict[str, str] | None,
+        state: Mapping[str, Any] | None = None,
+    ) -> None:
+        """An advice issue of one per entry (I24.1): raised, brought up to date, or dropped —
+        called with ``open_`` false only once its rule judges its cause gone, which deletes it
+        whether this run raised it or not. ``placeholders`` ``None``: what it shows stays — the
+        last run's, where it was restored."""
+        if not open_:
+            self.advice.drop(key)
+            return
+        if placeholders is None:
+            if self.advice.get(key) is not None:
+                return
+            placeholders = _NOTICE_DEFAULTS[key]
+        self.advice.show(Advice(key, key, placeholders, state=dict(state or {})))
+
     def _circuit_too_hot(self, snapshot: BoilerSnapshot, now: float) -> Alarm | None:
         """Decision 10: a circuit's water above its alarm temperature for its time — information
         only, for circuits with a maximum; ``None`` without one. The flow is the circuit's own
@@ -3116,34 +3236,81 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     # --- I22.17: the rooms VT's central boiler can never call for alone ----------------------
 
     def check_rooms_cannot_call(self, now: float) -> None:
-        """I22.17 (the owner, 2026-12-08): a warning repair issue naming the rooms VT's central
-        boiler can never call for on their own, the time each waited at full demand over the
-        last week (VT's activation delay left out) and VT's thresholds against their power and
-        devices — raised once one has waited ``CANNOT_CALL_WAIT_S``, gone once they can call
-        (``core.zone_call.rooms_cannot_call``). While VT's two thresholds are not both known it
-        is left as it is. Information only: the plugin changes nothing in VT, and control does
-        not read it. A failure leaves the issue as it is and never stops the analysis."""
-        from .repairs import CANNOT_CALL_ISSUE, room_labels, rooms_cannot_call_issue
+        """I22.17 (the owner, 2026-12-08): a warning repair issue for each room VT's central
+        boiler can never call for on its own (I24.3: one per room, so "Ignore" holds for each),
+        with the time it waited at full demand over the last week (VT's activation delay left
+        out) and VT's thresholds against its power and devices — raised once it has waited
+        ``CANNOT_CALL_WAIT_S``, gone once it can call, is unticked in VT or removed
+        (``core.zone_call.rooms_cannot_call``). While VT's two thresholds are not both known the
+        issues are left as they are; a room named that VT has not handed over yet keeps its
+        issue as it is. Information only: the plugin changes nothing in VT, and control does
+        not read it. A failure leaves the issues as they are and never stops the analysis."""
+        from .repairs import room_labels
 
         try:
             picked = picked_vt_thresholds(self.config_entry.options) or {}
             thresholds, views = self.zones_call(picked, now)
             loads = self.link.zone_loads()
-            found = rooms_cannot_call(thresholds, loads, views, self._cannot_call)
+            named = self._cannot_call_named()
+            given = {load.zone_id for load in loads}
+            # I24.4: a room named that the plugin does not know now — not handed over again yet
+            # after a start — is not judged: kept as it was.
+            away = [
+                ZoneLoad(room.zone_id)
+                for room in named
+                if room.zone_id not in given and self._may_come_back(room.zone_id)
+            ]
+            not_judged = [
+                ZoneCallView(load.zone_id, zone_call(load, thresholds), None, None) for load in away
+            ]
+            found = rooms_cannot_call(thresholds, [*loads, *away], [*views, *not_judged], named)
             if found is not None:
-                self._cannot_call = found
                 handed_over = {load.zone_id for load in loads if load.known}
                 self._cannot_call_names = room_labels(
                     self.link, found, handed_over, self._cannot_call_names
                 )
-                wanted = rooms_cannot_call_issue(found, thresholds, self._cannot_call_names)
-                self._cannot_call_issue = self._set_issue(
-                    CANNOT_CALL_ISSUE, self._cannot_call_issue, wanted
-                )
+                self._report_cannot_call(found, thresholds)
         except Exception:
             self._job_failed(CANNOT_CALL_JOB)
             return
         self._job_works(CANNOT_CALL_JOB)
+
+    def _cannot_call_named(self) -> list[CannotCallRoom]:
+        """The rooms the issues name now, each under the entity its key names now (a renamed
+        entity keeps its issue), with the figures it was last named with."""
+        rooms: list[CannotCallRoom] = []
+        for subject, advice in self.advice.raised(ROOM_CANNOT_CALL).items():
+            zone = None if subject is None else room_of_key(self.hass, subject)
+            room = None if zone is None else cannot_call_room(zone, advice.state)
+            if room is not None:
+                rooms.append(room)
+        return rooms
+
+    def _may_come_back(self, entity_id: str) -> bool:
+        """A room the plugin does not know now that may still be one: VT holds no thermostat
+        for it — not handed over yet, or VT reloading it — and Home Assistant's registry still
+        lists it, enabled. One VT holds but does not count, or the registry dropped or lists
+        disabled, is gone."""
+        return self.link.role(entity_id) is ThermostatRole.UNKNOWN and in_registry(
+            self.hass, entity_id
+        )
+
+    def _report_cannot_call(
+        self, found: Sequence[CannotCallRoom], thresholds: VtThresholds
+    ) -> None:
+        """Each room's issue as ``found`` names it; a room no longer named loses its issue."""
+        from .repairs import room_cannot_call_issue
+
+        wanted = {}
+        for room in found:
+            key = room_key(self.hass, room.zone_id)
+            name = self._cannot_call_names.get(room.zone_id, room.zone_id)
+            wanted[key] = room_cannot_call_issue(room, thresholds, name, key)
+        for subject in self.advice.raised(ROOM_CANNOT_CALL):
+            if subject not in wanted:
+                self.advice.drop(ROOM_CANNOT_CALL, subject)
+        for advice in wanted.values():
+            self.advice.show(advice)
 
     def _check_repeats(self, now: float) -> None:
         """I6 (decision 9): on ESPHome, a numeric sensor that has reported in this run but never
@@ -3158,18 +3325,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if now - self._started_at < after_s:
             return
         registry = er.async_get(self.hass)
-        silent: list[str] = []
+        wanted: dict[str, Advice] = {}
         for signal, entity_id in self.config.signals.items():
             registered = registry.async_get(entity_id)
             if signal not in REPEATABLE_SIGNALS or registered is None:
                 continue
             rhythm = self._rhythms.get(signal.value, Rhythm())
             if registered.platform == platform and rhythm.reported_at and not rhythm.heartbeats:
-                silent.append(entity_id)
-        names = ", ".join(self._entity_name(entity) for entity in silent)
-        self._show_notice(
-            ESPHOME_REPEATS_ISSUE, bool(silent), {"entity": names} if silent else None
-        )
+                wanted[registered.id] = Advice(
+                    ESPHOME_REPEATS_ISSUE,
+                    ESPHOME_REPEATS_ISSUE,
+                    {"entity": self._entity_name(entity_id)},
+                    subject=registered.id,
+                    state={"entity": entity_id},
+                )
+        # Review of I24, finding 1: one issue per sensor, so "Ignore" holds for each and another
+        # sensor found later gets its own; one that repeats, or is no longer mapped, loses it.
+        for subject in self.advice.raised(ESPHOME_REPEATS_ISSUE):
+            if subject is not None and subject not in wanted:
+                self.advice.drop(ESPHOME_REPEATS_ISSUE, subject)
+        for found in wanted.values():
+            self.advice.show(found)
 
     async def _async_quick_tick(self, _now: datetime) -> None:
         """The monitor's quick path every ``TICK_SECONDS`` whatever listens, so its alarms and
@@ -3225,41 +3401,61 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             _LOGGER.warning("Could not write when the plugin last ran", exc_info=True)
 
     def check_zone_cycles(self) -> None:
-        """With control configured, warn about the rooms VT switches on and off in cycles under
+        """With control configured, warn about each room VT switches on and off in cycles under
         the shortest the boiler's fuel allows (K4; ``core.metrics.cycle_advice_for``): their gaps
-        stop the burner. The warning names that cycle and VT's minimal activation to set. A room
-        whose thermostat VT holds
-        no longer — VT reloading it — keeps its last answer (PB-47), so an issue the user ignored
-        is not deleted and raised anew; one that is no room any more — unticked in VT, or
-        removed — goes (I12.11)."""
+        stop the burner. The warning names that cycle and VT's minimal activation to set. I24.3:
+        one issue per room, so "Ignore" holds for each. A room whose thermostat VT holds no
+        longer — VT reloading it — keeps its last answer (PB-47), and one VT has not handed over
+        yet keeps its issue as it is, so an issue the user ignored is not deleted and raised
+        anew; one that is no room any more — unticked in VT, or removed — goes (I12.11)."""
         control = self.config.control
         source = self.config.panel.heat_source
         advice = cycle_advice_for(None if source is None else source.value)
-        short_cycles: list[str] = []
         rooms = self.link.rooms()
         for zone_id in [z for z in self._zone_algorithms if z not in rooms]:
             del self._zone_algorithms[zone_id]
+        wanted: dict[str, Advice] = {}
+        not_known: set[str] = set()
         for zone_id in rooms:
             algorithm = self.link.zone_algorithm(zone_id)
             if algorithm.known:
                 self._zone_algorithms[zone_id] = algorithm
             elif (last := self._zone_algorithms.get(zone_id)) is not None:
                 algorithm = last
+            else:
+                not_known.add(zone_id)
+                continue
             if (
                 control.configured
                 and algorithm.switches_on_off
                 and algorithm.cycle_min is not None
                 and algorithm.cycle_min < advice.shortest_cycle_min
             ):
-                short_cycles.append(f"{self.link.zone_name(zone_id)} ({algorithm.cycle_min:g} min)")
-        self._issue(
-            ZONE_CYCLE_ISSUE,
-            short_cycles,
-            placeholders={
-                "shortest": f"{advice.shortest_cycle_min:g}",
-                "min_on": f"{advice.min_on_s:g}",
-            },
-        )
+                key = room_key(self.hass, zone_id)
+                wanted[key] = Advice(
+                    ZONE_CYCLE_ISSUE,
+                    ZONE_CYCLE_ISSUE,
+                    {
+                        "zone": self.link.zone_name(zone_id),
+                        "entity": zone_id,
+                        "cycle": f"{algorithm.cycle_min:g}",
+                        "shortest": f"{advice.shortest_cycle_min:g}",
+                        "min_on": f"{advice.min_on_s:g}",
+                    },
+                    subject=key,
+                    state={"zone": zone_id},
+                )
+        for subject in self.advice.raised(ZONE_CYCLE_ISSUE):
+            if subject in wanted or subject is None:
+                continue
+            zone = room_of_key(self.hass, subject)
+            waiting = zone is not None and (
+                zone in not_known or (zone not in rooms and self._may_come_back(zone))
+            )
+            if not (control.configured and waiting):
+                self.advice.drop(ZONE_CYCLE_ISSUE, subject)
+        for found in wanted.values():
+            self.advice.show(found)
 
     def report_no_zone_known(self, kind: str | None) -> None:
         """Decision 3's repair issue: ``kind`` — "off", "handed_back" or "monitor" — while every
@@ -3307,46 +3503,38 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         )
 
     def check_rooms(self) -> None:
-        """I12.11: one information issue naming the thermostats VT hands over that its central
-        boiler does not count — no rooms of the plugin's, nor counted by VT's decision whether to
-        heat (a circuit that lists one included); it goes once there is none. While VT holds no
-        thermostat at all (it reloads them) it is left as it is, so an issue the user ignored is
-        not raised anew."""
+        """I12.11: an information issue for each thermostat VT hands over that its central
+        boiler does not count — no room of the plugin's, nor counted by VT's decision whether to
+        heat (a circuit that lists one included); it goes once VT counts it, it is marked
+        outside the boiler, or it is removed. One per thermostat (review of I24, finding 1), its
+        ID ending in the thermostat's registry key, so "Ignore" holds for each and a thermostat
+        left out later gets its own. While VT holds no thermostat at all (it reloads them) they
+        are left as they are; one VT does not hold now — not handed over again yet — keeps its
+        issue (I24.4). Fixable: its repair flow, which reads the entry's ID and the thermostat's
+        key from the issue's data, marks it left out on purpose (I14.8)."""
         if not holds_thermostats(self.hass):
             return
-        found = tuple(self.link.not_counted(self.config.installation.outside_zones))
-        if found == self._not_counted:
-            return
-        self._not_counted = found
-        self._issue(
-            NOT_COUNTED_ISSUE, [self.link.zone_name(entity) for entity in found], fixable=True
-        )
-
-    def _issue(
-        self,
-        key: str,
-        zones: list[str],
-        *,
-        fixable: bool = False,
-        placeholders: Mapping[str, str] | None = None,
-    ) -> None:
-        """A warning issue naming ``zones``, gone without any; ``fixable``: with a repair flow,
-        which reads the entry's ID from the issue's data (I14.8); ``placeholders``: its text's
-        others."""
-        issue_id = f"{key}_{self.config_entry.entry_id}"
-        if zones:
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=fixable,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key=key,
-                translation_placeholders={"zones": ", ".join(zones), **(placeholders or {})},
-                data={"entry_id": self.config_entry.entry_id} if fixable else None,
+        outside = self.config.installation.outside_zones
+        wanted: dict[str, Advice] = {}
+        for entity in self.link.not_counted(outside):
+            key = room_key(self.hass, entity)
+            wanted[key] = Advice(
+                NOT_COUNTED_ISSUE,
+                NOT_COUNTED_ISSUE,
+                {"zone": self.link.zone_name(entity), "entity": entity},
+                subject=key,
+                state={"thermostat": entity},
+                fixable=True,
             )
-        else:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        for subject in self.advice.raised(NOT_COUNTED_ISSUE):
+            if subject is None or subject in wanted:
+                continue
+            named = room_of_key(self.hass, subject)
+            if named is not None and named not in outside and self._may_come_back(named):
+                continue  # not handed over again yet: kept as it is
+            self.advice.drop(NOT_COUNTED_ISSUE, subject)
+        for found in wanted.values():
+            self.advice.show(found)
 
     async def async_reset_measured(self, key: ParameterKey) -> None:
         """P-90 (review question 11): the user's reset of a measured building value — the heat
@@ -3371,20 +3559,30 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def report_installation(self) -> None:
         """P-94: each warning of the installation — a circuit without zones, underfloor heating
         on an unmixed circuit without a maximum — as a warning repair issue naming its circuits;
-        one the options no longer hold goes. Not fixable here: the options fix it."""
+        one the options no longer hold goes. Not fixable here: the options fix it. A circuit
+        without zones has an issue of its own (review of I24, finding 1), its ID ending in the
+        circuit's internal ID, so "Ignore" holds for each and a circuit added later gets its
+        own; the one issue for all an earlier version raised goes."""
         found: dict[IssueCode, list[str]] = {}
+        empty: dict[str, str] = {}
         names = self.config.circuit_names  # as the user knows them, never the internal IDs
         for issue in self.config.installation.issues():
             if issue.severity is Severity.WARNING:
                 subject = issue.subject or "-"
                 found.setdefault(issue.code, []).append(names.get(subject, subject))
+                if issue.code is IssueCode.EMPTY_CIRCUIT:
+                    empty[subject] = names.get(subject, subject)
         entry_id = self.config_entry.entry_id
+        self._report_empty_circuits(empty)
         for code in INSTALLATION_WARNINGS:
+            if code is IssueCode.EMPTY_CIRCUIT:
+                continue
             issue_id = f"{INSTALLATION_ISSUE}_{code.value}_{entry_id}"
             circuits = found.get(code)
             if not circuits:
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
                 continue
+            # I24.2, live state: control's blockers while the settings hold them, as before.
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
@@ -3397,22 +3595,35 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             )
         self._report_setup_left()
 
+    def _report_empty_circuits(self, empty: Mapping[str, str]) -> None:
+        """I24.2, advice: one lasting issue per circuit without zones (``empty``: each internal
+        ID with its name), raised again from the options at every setup — they are its list —
+        and gone once they no longer hold it."""
+        entry_id = self.config_entry.entry_id
+        wanted = {
+            empty_circuit_issue_id(entry_id, circuit): name for circuit, name in empty.items()
+        }
+        for issue_id in empty_circuit_issue_ids(self.hass, entry_id):
+            if issue_id not in wanted:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        for issue_id, name in wanted.items():
+            create_lasting_issue(
+                self.hass,
+                entry_id,
+                issue_id,
+                translation_key=EMPTY_CIRCUIT,
+                placeholders={"circuit": name},
+            )
+
     def _report_setup_left(self) -> None:
         """I14.4: the setup made the entry with sections left for later — a warning repair issue
         while any is left; the options' menu names them, and confirming them there ends it."""
-        issue_id = f"{SETUP_LEFT_ISSUE}_{self.config_entry.entry_id}"
+        entry_id = self.config_entry.entry_id
+        issue_id = f"{SETUP_LEFT_ISSUE}_{entry_id}"
         if not self.config_entry.options.get(SETUP_LEFT):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=False,
-            is_persistent=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=SETUP_LEFT_ISSUE,
-        )
+        create_lasting_issue(self.hass, entry_id, issue_id, translation_key=SETUP_LEFT_ISSUE)
 
     async def async_run_analysis(self) -> None:
         """The periodic analysis, on a copy of the history in an executor thread."""
@@ -3488,23 +3699,19 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         outdoor temperature over the kept days — the hot-water/heating split looks wrong; it goes
         once it does not, or the days cannot tell. Nothing changes in control."""
         check = check_dhw_split(self.daily.values())
-        issue_id = f"{DHW_SPLIT_ISSUE}_{self.config_entry.entry_id}"
         if check is None or not check.suspect:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            self.advice.drop(DHW_SPLIT_ISSUE)
             return
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=False,
-            is_persistent=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=DHW_SPLIT_ISSUE,
-            translation_placeholders={
-                # I14.13: per degree of Home Assistant's unit — per °F, five ninths of per °C.
-                "change": f"{to_shown(check.slope_share, '/K', self.system) * 100:+.1f}",
-                "days": str(check.days),
-            },
+        self.advice.show(
+            Advice(
+                DHW_SPLIT_ISSUE,
+                DHW_SPLIT_ISSUE,
+                {
+                    # I14.13: per degree of Home Assistant's unit — per °F, five ninths of per °C.
+                    "change": f"{to_shown(check.slope_share, '/K', self.system) * 100:+.1f}",
+                    "days": str(check.days),
+                },
+            )
         )
 
     def _warn_plausibility(self, analysis: Analysis) -> None:
@@ -3527,7 +3734,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 "margin": format_difference(SWAP_MARGIN_K, self.system, 0),
                 "hours": f"{SWAP_STRETCH_S / HOUR:g}",
             }
-        self._show_notice(FLOW_RETURN_SWAPPED_ISSUE, self._swap_warned, swap_shown)
+        # I24.1: dropped only once the check judges the cause gone — a day that cannot tell
+        # leaves an issue as it is, one an earlier version raised included.
+        if self._swap_warned or swap_gone(swap):
+            self._show_advice(FLOW_RETURN_SWAPPED_ISSUE, self._swap_warned, swap_shown)
         indoor = analysis.indoor
         kept = indoor_warned(self._indoor_issue is not None, indoor)
         key = self._indoor_issue if kept else None
@@ -3556,7 +3766,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 }
         self._indoor_issue = key
         for issue in (OUTDOOR_INDOOR_ISSUE, OUTDOOR_INDOOR_WEATHER_ISSUE):
-            self._show_notice(issue, issue == key, indoor_shown if issue == key else None)
+            # The other wording goes while one is shown; with none shown, only once the check
+            # judges the cause gone (I24.1).
+            if issue == key or key is not None or indoor_gone(indoor):
+                self._show_advice(issue, issue == key, indoor_shown if issue == key else None)
 
     async def _async_suggest_lowest_water(self, history: History, now: float) -> None:
         """X6 (decision 2): the lowest water temperature's evidence over the history, with the
@@ -3581,18 +3794,26 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if self._stopped:
             return
         self.lowest_water = suggestion
-        self._report_lowest_water(suggestion)
+        self._report_lowest_water(suggestion, context)
+
+    def _sets_the_water(self) -> bool:
+        """The plugin sets the water as the settings stand: control set up and switched on
+        (``set_control``, the settings' switch). Not whether it holds the boiler this moment —
+        a hand-back for a lost link, VT reloading or a blocker is for a while, and the lowest
+        water temperature's suggestion stays the option's through it (review of I24, finding
+        2)."""
+        unit = self.control
+        return unit is not None and not unit.hand_back_only and unit.enabled
 
     def _lowest_water_context(self) -> tuple[SetpointSource | None, SuggestionContext]:
-        """Who sets the water now and what the evidence is judged against: under control the
-        lowest water temperature set, with the CH setpoint signal or, without it, the control's
-        read-back as the source; otherwise the boiler's own curve or its thermostat, with the
-        CH setpoint signal only. The caps known, and whether nothing heats (a stand-alone
-        gateway handed back)."""
+        """Who sets the water and what the evidence is judged against: with control switched
+        on (``_sets_the_water``) the lowest water temperature set, with the CH setpoint signal
+        or, without it, the control's read-back as the source; otherwise the boiler's own curve
+        or its thermostat, with the CH setpoint signal only. The caps known, and whether nothing
+        heats (a stand-alone gateway with control off)."""
         config = self.config
         control = config.control
-        unit = self.control
-        plugin = unit is not None and not unit.hand_back_only and unit.controlling
+        plugin = self._sets_the_water()
         if Signal.CH_SETPOINT in config.signals:
             source: SetpointSource | None = SetpointSource.CH_SETPOINT
         elif plugin and config.setpoint_read_back:
@@ -3625,20 +3846,36 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         )
         return source, context
 
-    def _report_lowest_water(self, suggestion: LowestWaterSuggestion) -> None:
+    def _report_lowest_water(
+        self, suggestion: LowestWaterSuggestion, context: SuggestionContext
+    ) -> None:
         """The suggestion's repair issue while it suggests a value: worded for the plugin's
-        option where the plugin sets the water, else for the device that sets it."""
-        wanted: tuple[str, dict[str, str]] | None = None
+        option where the plugin sets the water, else for the device that sets it. I24.1: one
+        issue whatever its wording, changed in place, so "Ignore" holds; left as it is while
+        nothing can be judged, dropped only for a lasting reason (``core.lowest_water.
+        issue_outcome``)."""
+        config = self.config
+        # The control's own read-back is the only source, away while control is switched off.
+        source_away = (
+            Signal.CH_SETPOINT not in config.signals
+            and config.setpoint_read_back is not None
+            and self.control is not None
+            and not self.control.hand_back_only
+            and not self._sets_the_water()
+        )
+        outcome = issue_outcome(suggestion, context, source_away=source_away)
+        if outcome is IssueOutcome.KEEP:
+            return
         value, reference = suggestion.value, suggestion.reference
-        if (
-            suggestion.state is SuggestionState.SUGGESTION
-            and value is not None
-            and reference is not None
-        ):
-            key = LOWEST_WATER_ISSUE
-            if suggestion.set_by is WaterSetBy.DEVICE:
-                key = f"{LOWEST_WATER_ISSUE}_boiler"
-            wanted = (
+        if outcome is IssueOutcome.DROP or value is None or reference is None:
+            self.advice.drop(LOWEST_WATER_ISSUE)
+            return
+        key = LOWEST_WATER_ISSUE
+        if suggestion.set_by is WaterSetBy.DEVICE:
+            key = f"{LOWEST_WATER_ISSUE}_boiler"
+        self.advice.show(
+            Advice(
+                LOWEST_WATER_ISSUE,
                 key,
                 {
                     "days": str(suggestion.window_days),
@@ -3649,8 +3886,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     "value": format_temperature(value, self.system),
                 },
             )
-        self._lowest_water_issue = self._set_issue(
-            LOWEST_WATER_ISSUE, self._lowest_water_issue, wanted
         )
 
     async def _async_forecast_tick(self, _now: datetime | None) -> None:

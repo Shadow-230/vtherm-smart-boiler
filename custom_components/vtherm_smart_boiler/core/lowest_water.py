@@ -82,7 +82,7 @@ class SuggestionState(StrEnum):
     GOOD_ENOUGH = "good_enough"  # enough burns counted, not mostly short
     NO_DATA = "no_data"  # too few burns counted
     INACTIVE = "inactive"  # a signal it needs is missing: named in ``missing``
-    # Nothing heats (a stand-alone gateway handed back), or no raise fits under the caps.
+    # Nothing heats (a stand-alone gateway with control off), or no raise fits under the caps.
     NOT_APPLICABLE = "not_applicable"
 
 
@@ -121,7 +121,7 @@ class SuggestionContext:
     """What the evidence is judged against: who sets the water now; the lowest water
     temperature set (needed where the plugin sets it); the caps known — the highest water
     temperature, the circuit's and the boiler's maximum; whether nothing heats (a stand-alone
-    gateway handed back); the estimate carried beside the suggestion."""
+    gateway with control off); the estimate carried beside the suggestion."""
 
     set_by: WaterSetBy = WaterSetBy.DEVICE
     lowest: float | None = None
@@ -276,6 +276,42 @@ def suggest_lowest_water(
     if value is None:
         return found  # no raise fits under the caps
     return _with(found, state=SuggestionState.SUGGESTION, value=value)
+
+
+class IssueOutcome(StrEnum):
+    """I24.1: what the suggestion's repair issue does after an analysis. One issue, whoever sets
+    the water: its wording follows ``set_by`` in place, so the user's "Ignore" holds."""
+
+    SHOW = "show"  # a value suggested: raised, or brought up to date — its wording included
+    KEEP = "keep"  # nothing to judge now: left as it is
+    DROP = "drop"  # judged gone for a lasting reason
+
+
+def issue_outcome(
+    suggestion: LowestWaterSuggestion, context: SuggestionContext, *, source_away: bool = False
+) -> IssueOutcome:
+    """The issue after ``suggestion`` (I24.1, review of I24 finding 2). Shown while it suggests
+    a value. Left as it is while nothing can be judged: nothing heats (a stand-alone gateway
+    with control off), or the setpoint's only source is away for now (``source_away``: the
+    control's own read-back, which counts only while control sets the water, with control
+    switched off). Dropped for a lasting reason: enough burns not mostly short, too few burns at
+    the reference, no raise under the caps, a flame or flow not mapped, no setpoint source."""
+    state = suggestion.state
+    if (
+        state is SuggestionState.SUGGESTION
+        and suggestion.value is not None
+        and suggestion.reference is not None
+    ):
+        return IssueOutcome.SHOW
+    if state is SuggestionState.NOT_APPLICABLE and context.nothing_heats:
+        return IssueOutcome.KEEP
+    if (
+        state is SuggestionState.INACTIVE
+        and source_away
+        and set(suggestion.missing) == {Signal.CH_SETPOINT.value}
+    ):
+        return IssueOutcome.KEEP
+    return IssueOutcome.DROP
 
 
 def _at_end(series: Series[float], end: float) -> float | None:

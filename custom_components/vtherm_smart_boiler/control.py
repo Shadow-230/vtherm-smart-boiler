@@ -359,6 +359,8 @@ TARGET_MISSING_S = START_GRACE_S
 STOP_BUDGET_S = 15.0
 STOP_WRITE_TIMEOUT_S = 3.0
 STOP_REPORT_WAIT_S = 5.0
+# I24.2: every repair issue of control is live state — a hand-back owed, a latch, a blocker,
+# what control does or sees now — each kept by its own rule below, as before.
 OWED_ISSUE = "hand_back_owed"  # a repair issue, fixable by saying the boiler was returned
 TAKEN_ISSUE = "hand_back_taken_by_other"  # after the hand-back another controller holds a target
 # Held value targets whose steady third value is watched at the retry checks: one held at the
