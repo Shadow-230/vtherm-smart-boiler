@@ -31,22 +31,29 @@ RETIRED_PLATFORMS = ("switch",)
 RETIRED_ISSUES = ("thermometer_quiet",)
 # I11.2: the action an automation switches control with (the user's decisions of 2026-11-22).
 SET_CONTROL = "set_control"
-# The notice asking what is wired to the gateway's thermostat terminals (answer K, X6).
+# The notice asking what is wired to the gateway's thermostat terminals (answer K, X6). I24.2, live
+# state: control's blocker until the answer is stored.
 KIND_ISSUE = "thermostat_kind_missing"
 # An entity the options name that Home Assistant removed: one repair issue per entity (P-19).
+# I24.2, live state: the input is gone now; persistent already, it goes once it is back or no
+# longer named.
 REMOVED_ISSUE = "entity_removed"
 # Y1's migration: stored alarm reactions decision 7 no longer offers were removed (a warning).
+# I24.2: a notice of an update — persistent already, told once, kept until the entry goes; neither
+# kind's rule changes it.
 REACTIONS_REMOVED_ISSUE = "reactions_removed"
 # I12's migration: demand settings VT's central boiler must be given now were set (a warning).
+# I24.2: a notice of an update, as above.
 VT_SETTINGS_ISSUE = "vt_settings_moved"
 # I12.10: the plugin's frost protection gone at migration 24, told once where control was set up.
+# I24.2: a notice of an update, as above.
 FROST_ISSUE = "frost_moved_to_vt"
 # The issues a control unit raises for a hand-back without a latch (decision 7, Y1).
 HAND_BACK_ISSUES = ("hand_back_boiler_link_lost", "hand_back_control_error")
 # I22.2: "heat hot water now" as a request, for automations and administrators.
 HEAT_HOT_WATER_NOW = "heat_hot_water_now"
 # SB-10 (decision 12): a setup that failed where the house goes unheated — one issue per entry,
-# its translation key saying whether that is known or only possible.
+# its translation key saying whether that is known or only possible. I24.2, live state.
 NOT_HEATED_ISSUE = "setup_failed_not_heated"
 
 
@@ -1215,10 +1222,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_import_module(hass, f"{__package__}.journal")
     await async_import_module(hass, f"{__package__}.heat_now_return")
     await async_import_module(hass, f"{__package__}.hot_water_request")
+    from .advice import advice_store, delete_entry_advice
     from .changed_defaults import CHANGED_DEFAULTS
     from .coordinator import (
         INSTALLATION_ISSUE,
         INSTALLATION_WARNINGS,
+        SETUP_LEFT_ISSUE,
         alive_store,
         async_read_control_state,
         control_store,
@@ -1234,6 +1243,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     async_hide_panel(hass)  # the page goes with the entry (a reload keeps it: F17)
     _delete_removed_issues(hass, entry.entry_id)
+    # I24.1: the advice issues outlive reloads and restarts, not the entry.
+    delete_entry_advice(hass, entry.entry_id)
     for key in (
         "hand_back_owed",
         "hand_back_taken_by_other",
@@ -1261,8 +1272,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         REACTIONS_REMOVED_ISSUE,
         VT_SETTINGS_ISSUE,
         FROST_ISSUE,
-        # P-94: the installation's warnings (Y3).
+        # P-94: the installation's warnings (Y3), and the setup left unfinished (I14.4).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
+        SETUP_LEFT_ISSUE,
         # The reviews of a changed default (2026-11-30).
         *(change.translation_key for change in CHANGED_DEFAULTS),
     ):
@@ -1296,6 +1308,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await control.async_remove()
     await alive_store(hass, entry.entry_id).async_remove()
     await journal_store(hass, entry.entry_id).async_remove()
+    await advice_store(hass, entry.entry_id).async_remove()
     await rooms_store(hass, entry.entry_id).async_remove()
     await history_store(hass, entry.entry_id).async_remove()
     await store.async_remove()
@@ -1305,6 +1318,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 def _report_control_problem(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """The control options cannot be used, so control is off — I24.2, live state: raised at each
+    setup while they cannot be used."""
     from homeassistant.helpers import issue_registry as ir
 
     issue_id = f"control_options_invalid_{entry.entry_id}"
@@ -1380,6 +1395,7 @@ def _report_changed_defaults(hass: HomeAssistant, entry: ConfigEntry) -> None:
     entry up again)."""
     from homeassistant.helpers import issue_registry as ir
 
+    from .advice import create_lasting_issue
     from .changed_defaults import CHANGED_DEFAULTS, pending, placeholders
     from .units import format_difference, format_temperature, system_unit
 
@@ -1397,14 +1413,15 @@ def _report_changed_defaults(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if value is None:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
             continue
-        ir.async_create_issue(
+        # I24.2, advice: a check of the settings — persistent, raised again from the options
+        # at every setup (the options are its list).
+        create_lasting_issue(
             hass,
-            DOMAIN,
+            entry.entry_id,
             issue_id,
-            is_fixable=True,
-            severity=ir.IssueSeverity.WARNING,
             translation_key=change.translation_key,
-            translation_placeholders=placeholders(change, value, shown),
+            placeholders=placeholders(change, value, shown),
+            fixable=True,
             data={"entry_id": entry.entry_id, "review": change.key},
         )
 

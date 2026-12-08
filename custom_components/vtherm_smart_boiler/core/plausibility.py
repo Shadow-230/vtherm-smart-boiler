@@ -182,6 +182,13 @@ def swap_warned(shown: bool, check: SwapCheck | None) -> bool:
     return check.swapped or (shown and not check.broken)
 
 
+def swap_gone(check: SwapCheck | None) -> bool:
+    """I24.1: the check judges the warning's cause gone — a break, or a signal no longer mapped.
+    A day that cannot tell judges nothing: a warning left as it is (one an earlier version raised
+    included)."""
+    return check is None or (check.broken and not check.swapped)
+
+
 # --- an indoor sensor picked as outdoor -----------------------------------------------------
 
 
@@ -254,3 +261,9 @@ def indoor_warned(shown: bool, check: IndoorCheck | None) -> bool:
     if check is None:
         return False
     return check.indoor is True or (shown and check.indoor is None)
+
+
+def indoor_gone(check: IndoorCheck | None) -> bool:
+    """I24.1: the check judges the warning's cause gone — the sensor reads outdoors, or it is no
+    longer mapped. A day that cannot tell judges nothing."""
+    return check is None or check.indoor is False

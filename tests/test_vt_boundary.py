@@ -74,6 +74,8 @@ _DHW = "the hot-water setpoint entity the user picks, never one of VT's (I14.20,
 
 # (module, function) -> whose entity or entry the function reads.
 READS: dict[tuple[str, str], str] = {
+    # advice.py: an advice issue linked to the plugin's own entry while it exists (I24.1).
+    ("advice.py", "create_lasting_issue"): _OWN_ENTRY,
     # vtherm_link.py: VT's devices of the user's, VT loaded, VT's events (decision 8).
     ("vtherm_link.py", "VThermLink._device_state"): (
         "the room thermometer and window sensor VT names in entry_infos: the user's devices"

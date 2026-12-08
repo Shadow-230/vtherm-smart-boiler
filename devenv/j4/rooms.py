@@ -319,8 +319,20 @@ async def outside_boiler(rest, issue_id: str, zones: list[str]) -> dict:
     return d
 
 
-async def not_counted_issue(r: Run) -> dict | None:
-    return next((i for i in await r.ha.issues() if i["issue_id"].startswith(NOT_COUNTED)), None)
+async def not_counted_issue(r: Run, entity: str | None = None) -> dict | None:
+    """An issue "not counted" — one per thermostat: the one naming ``entity`` where given, else
+    the first."""
+    return next(
+        (
+            i
+            for i in await r.ha.issues()
+            if i["issue_id"].startswith(NOT_COUNTED)
+            and (
+                entity is None or (i.get("translation_placeholders") or {}).get("entity") == entity
+            )
+        ),
+        None,
+    )
 
 
 async def diagnostics(r: Run) -> dict:
@@ -356,10 +368,14 @@ async def marked_outside(r: Run, entry_id: str) -> list[str] | None:
 
 
 async def named_not_counted(r: Run) -> str:
-    """The thermostats the issue "not counted" names (their names, as the user reads them);
-    empty without the issue."""
-    issue = await not_counted_issue(r)
-    return ((issue or {}).get("translation_placeholders") or {}).get("zones", "")
+    """The thermostats the issues "not counted" name — one issue each — by their names, as the
+    user reads them; empty without any."""
+    names = [
+        (i.get("translation_placeholders") or {}).get("zone") or ""
+        for i in await r.ha.issues()
+        if i["issue_id"].startswith(NOT_COUNTED)
+    ]
+    return ", ".join(sorted(name for name in names if name))
 
 
 async def check_parent(r: Run, before: list[str], not_counted_before: int) -> None:
@@ -495,7 +511,7 @@ async def T5(r: Run):
 
         got = await r.ha.until(named, 600, 15)
         r.check(got is not None, f"the repair names the bath ({got and round(got)} s)")
-        issue = await not_counted_issue(r)
+        issue = await not_counted_issue(r, bath)
         if issue is None:
             return
         done = await outside_boiler(r.ha.rest, issue["issue_id"], [bath])
@@ -504,7 +520,7 @@ async def T5(r: Run):
         r.ent.update(await r.ha.entities())
 
         async def gone() -> bool:
-            return await not_counted_issue(r) is None
+            return await not_counted_issue(r, bath) is None
 
         r.check(await r.ha.until(gone, 300, 15) is not None, "the issue goes")
         await check_outside(r, entry_id, before)

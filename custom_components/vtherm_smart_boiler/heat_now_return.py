@@ -51,6 +51,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# I24.2, live state: a setpoint still owed now; the removal's outlives the entry.
 ISSUE = "heat_now_return_owed"
 REMOVAL_ISSUE = "heat_now_return_owed_after_removal"
 # An earlier version's issues, replaced by this version's.

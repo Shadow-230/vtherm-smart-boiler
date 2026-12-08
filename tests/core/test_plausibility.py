@@ -27,7 +27,9 @@ from custom_components.vtherm_smart_boiler.core.plausibility import (
     SwapCheck,
     check_indoor,
     check_swap,
+    indoor_gone,
     indoor_warned,
+    swap_gone,
     swap_warned,
 )
 from custom_components.vtherm_smart_boiler.core.series import Series
@@ -264,6 +266,17 @@ def test_the_swap_warning_stays_until_a_break() -> None:
     assert not swap_warned(True, None)  # no longer mapped
 
 
+def test_the_swap_is_judged_gone_only_by_a_break_or_its_signals_unmapped() -> None:
+    """I24.1: the warning goes only once the check judges it gone — a break, or a signal no
+    longer mapped; a day that cannot tell judges nothing, so a warning an earlier version left is
+    not deleted by it."""
+    assert swap_gone(None)
+    assert swap_gone(SwapCheck(0.0, broken=True))
+    assert not swap_gone(SwapCheck(0.0))  # nothing judged: cannot tell
+    assert not swap_gone(SwapCheck(SWAP_STRETCH_S + 1.0))
+    assert not swap_gone(SwapCheck(SWAP_STRETCH_S + 1.0, broken=True))  # swapped again after it
+
+
 # --- an indoor sensor picked as outdoor -----------------------------------------------------
 
 DAY_START = NOW - INDOOR_WINDOW_S
@@ -435,3 +448,12 @@ def test_the_indoor_warning_stays_while_unknown() -> None:
     assert indoor_warned(True, IndoorCheck(None))
     assert not indoor_warned(True, IndoorCheck(False))
     assert not indoor_warned(True, None)
+
+
+def test_the_indoor_sensor_is_judged_gone_only_once_it_reads_outdoors() -> None:
+    """I24.1: gone once the check finds the sensor outdoors, or it is no longer mapped; a day
+    that cannot tell judges nothing."""
+    assert indoor_gone(None)
+    assert indoor_gone(IndoorCheck(False))
+    assert not indoor_gone(IndoorCheck(None))
+    assert not indoor_gone(IndoorCheck(True))

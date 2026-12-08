@@ -249,11 +249,12 @@ def test_every_control_entity_blocker_and_issue_is_translated() -> None:
     assert reload["fix_flow"]["step"]["done"]["description"]
     assert reload["fix_flow"]["error"]["no_thermostats_yet"]
     assert "vt_reload_needed" not in SOURCE["issues"]
-    # I14.8: fixable — its text is the repair's form's, the thermostats named by the flow.
+    # I14.8: fixable — its text is the repair's form's, the thermostat named by the flow; one
+    # issue per thermostat, named in its title too (review of I24, finding 1).
     counted = SOURCE["issues"]["vt_thermostats_not_counted"]
-    assert counted["title"]
+    assert set(PLACEHOLDER.findall(counted["title"])) == {"zone"}
     choose = counted["fix_flow"]["step"]["choose"]
-    assert set(PLACEHOLDER.findall(choose["description"])) == {"zones"}
+    assert set(PLACEHOLDER.findall(choose["description"])) == {"zone", "entity"}
     assert "Used by central boiler" in choose["description"]  # VT's own label
     assert counted["fix_flow"]["error"]["nothing_picked"]
     assert "reload" in SOURCE["config"]["create_entry"]["reload_vt"]  # I14.4: after "Create"
@@ -624,13 +625,16 @@ def test_y3_texts_are_translated() -> None:
         for key in ("reset_heating_threshold", "reset_loss_coefficient"):
             assert texts["entity"]["button"][key]["name"], (language, key)
         for key in (
-            "installation_empty_circuit",
             "installation_underfloor_without_max_flow",
             "installation_underfloor_not_answered",
         ):
             issue = texts["issues"][key]
             assert issue["title"], (language, key)
             assert set(PLACEHOLDER.findall(issue["description"])) == {"circuits"}, key
+        # Review of I24, finding 1: one issue per circuit without rooms, named in its title.
+        empty = texts["issues"]["installation_empty_circuit"]
+        assert set(PLACEHOLDER.findall(empty["title"])) == {"circuit"}, language
+        assert set(PLACEHOLDER.findall(empty["description"])) == {"circuit"}, language
     # PB-75: no version or file the user does not have, no nested parentheses (the detail is
     # shown inside parentheses after the reason).
     for language in ALL_LANGUAGES:

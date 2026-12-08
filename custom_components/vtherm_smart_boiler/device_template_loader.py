@@ -71,6 +71,7 @@ FOLDER = Path(__file__).parent / "device_templates"
 # is looked up there.
 TEXTS = Path(__file__).parent / "translations" / "en.json"
 SUFFIX = ".yaml"
+# I24.2, live state: the device files as read in this run; told again at each start.
 ISSUE = "device_template_invalid"
 DATA_KEY = f"{DOMAIN}_device_templates"
 LOCK_KEY = f"{DOMAIN}_device_templates_lock"

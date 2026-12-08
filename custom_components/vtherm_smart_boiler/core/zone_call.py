@@ -41,7 +41,7 @@ enough wait — until they can call (``rooms_cannot_call``). No Home Assistant i
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -296,6 +296,34 @@ class CannotCallRoom:
     waiting_s: float
     power_w: float | None
     devices: int | None
+
+    def to_state(self) -> dict[str, float | int | None]:
+        """I24.1: what the advice store keeps of it, for its rule to go on after a restart."""
+        return {"waiting_s": self.waiting_s, "power_w": self.power_w, "devices": self.devices}
+
+
+def _amount(value: object) -> float | None:
+    """A finite number, 0 or more; ``None`` for anything else (a text, true or false, NaN)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def cannot_call_room(zone_id: str, state: Mapping[str, Any]) -> CannotCallRoom | None:
+    """I24.1: a room the issue named, back from the advice store (``CannotCallRoom.to_state``)
+    as the room ``zone_id`` is now; ``None`` without a wait that is a finite number of seconds,
+    0 or more. A power or a count of devices VT could not give reads as not known."""
+    waiting = _amount(state.get("waiting_s"))
+    if waiting is None:
+        return None
+    devices = state.get("devices")
+    count = devices if isinstance(devices, int) and not isinstance(devices, bool) else None
+    return CannotCallRoom(
+        zone_id,
+        waiting,
+        _amount(state.get("power_w")),
+        count if count is not None and count >= 0 else None,
+    )
 
 
 def _known_thresholds(thresholds: VtThresholds) -> bool:
