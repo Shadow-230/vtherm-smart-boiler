@@ -23,7 +23,9 @@ and the signals for them.
 Its edge over the boiler alone: it knows from VT what the rooms actually need.
 
 **What it is not:** a room controller (rooms belong to VT and its zone algorithms), valve control,
-a heat pump controller (excluded), or anything that sends data outside.
+a heat pump controller (excluded), or anything that sends data outside. An AI assistant the user
+sets up in Home Assistant can read the plugin's data through its read-only tools (§7, "Across all
+stages"), and sends what it reads to the AI provider the user chose.
 
 ## 2. Why a plugin
 
@@ -673,6 +675,13 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   now beside the installation's drawing, and the last 24 h on its Overview, the page's views and the settings in
   a tab of its own, and a widget on each VT thermostat. The widgets only show; the pages and
   the settings save as the page and the settings window do, through the same checks.
+- **AI assistants (MCP)** (`docs/en/development/plans/plan-mcp.md`): seven tools in Home
+  Assistant's **Assist** set — the boiler's status, the alarms, the journal, the burner and the
+  diagnosis, the heating curve, the rooms as the boiler sees them, hot water — for Home
+  Assistant's MCP server or a conversation agent with a language model. They only read: none
+  changes the boiler, control, a setting or hot water. They are offered while one of the plugin's
+  entities is exposed to voice assistants; the rooms' tool tells only rooms whose VT thermostat
+  is exposed. What a tool answers goes to the AI provider the user chose.
 - **Hot water** is the boiler's own (I14.20, the owner's decision of 2026-11-30): the boiler
   heats it by its own setpoint and switch-on difference. The plugin writes to hot water only in
   its built-in "heat now" (below), through the user's own setpoint entity, and puts the value
