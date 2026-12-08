@@ -28,6 +28,7 @@ from custom_components.vtherm_smart_boiler.core.journal import (
     follow,
     on_at_stop,
     option_changes,
+    option_fields,
     prune,
     settings_saved,
     start_cause,
@@ -569,6 +570,17 @@ def test_values_of_the_wrong_type_are_told_as_they_are_and_never_break_the_save(
         {}, {"signals": {f"s{k}": k for k in range(500)}}, units=UNITS, redacted=HIDDEN
     )
     assert len(many) == CHANGES_MAX
+
+
+def test_every_field_the_options_store_by_its_name() -> None:
+    """I22.20: the fields as the changes name them — the Settings tool reads them so."""
+    fields = option_fields(BEFORE)
+    assert fields["control.curve.slope"] == 1.0
+    assert fields["circuits.2.control"] == "mixed"
+    assert fields["circuits.1.zones"] == ("climate.a",)
+    assert fields["boiler.mqtt_top"] == "OTGW"  # the tool tells it only as set
+    assert option_fields(None) == option_fields(["a"]) == {}
+    assert option_fields({"monitor": {}}) == {"monitor": None}
 
 
 def test_an_entity_renamed_between_the_two_is_before_and_after() -> None:

@@ -22,7 +22,7 @@ from .config_flow import picked_vt_thresholds
 from .coordinator import SmartBoilerCoordinator, async_read_control_state
 from .core.guards import REWRITE_WINDOW_S
 from .core.history import history_size
-from .core.journal import Kind
+from .core.journal import Kind, entry_to_stored
 from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
@@ -168,6 +168,38 @@ def _whys(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     return found
 
 
+def _settings_saves(coordinator: SmartBoilerCoordinator) -> list[dict[str, Any]]:
+    """I22.19: each settings save the journal keeps, oldest first, with each field it changed
+    before → after — entities replaced as everywhere here (a renamed one's old ID too), the
+    gateway's identifiers hidden; the MQTT top topic and node are never kept."""
+    journal = coordinator.journal
+    saves: list[dict[str, Any]] = []
+    for entry in journal.entries if journal is not None else ():
+        if entry.kind is not Kind.SETTINGS:
+            continue
+        stored = entry_to_stored(entry)
+        for change in stored.get("changes", ()):
+            if change["field"].rsplit(".", 1)[-1] not in REDACTED_KEYS:
+                continue
+            for side in ("before", "after"):
+                if change[side] is not None:
+                    change[side] = "**redacted**"
+        saves.append(stored)
+    return saves
+
+
+def _changed_entities(saves: list[dict[str, Any]]) -> frozenset[str]:
+    """Every entity ID the saves' values name, also one renamed or removed since — never a
+    field's name, which only looks like one."""
+    values = [
+        change[side]
+        for save in saves
+        for change in save.get("changes", ())
+        for side in ("before", "after")
+    ]
+    return _named_entities(values)
+
+
 def _parameters(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key in ParameterKey:
@@ -197,7 +229,11 @@ async def async_get_config_entry_diagnostics(
     # options the boiler was taken with — also one that is away now (P-30).
     unit = coordinator.control or coordinator.hand_back_unit
     stored = unit.stored() if unit is not None else coordinator.stored_control
-    redact = _Redactor(hass, _named_entities(entry.options) | _named_entities(stored))
+    saves = _settings_saves(coordinator)  # I22.19
+    redact = _Redactor(
+        hass,
+        _named_entities(entry.options) | _named_entities(stored) | _changed_entities(saves),
+    )
     analysis = data.analysis
     summary: dict[str, Any] | None = None
     if analysis is not None:
@@ -286,6 +322,8 @@ async def async_get_config_entry_diagnostics(
             },
             # I16.2: the last evidence of each kind of event the journal keeps.
             "why": _whys(coordinator),
+            # I22.19: each settings save the journal keeps, with what it changed.
+            "settings_saves": saves,
             # I16.4: while frequent starts are raised, the starts of their window by trigger.
             "frequent_starts": _starts(data.starts),
             # P-90: where the user reset a measured building value, the moment it happened.

@@ -468,6 +468,12 @@ def _aligned(before: object, after: object) -> object:
     return placed + [item for key, item in zip(old, before, strict=True) if key not in new]
 
 
+def option_fields(options: object) -> dict[str, Value]:
+    """I22.20: every field ``options`` stores, by its dotted name as ``option_changes`` names
+    it, its value made storable; none where the options are no mapping."""
+    return _flat(options)
+
+
 def _flat(options: object) -> dict[str, Value]:
     """Every field of ``options`` by its dotted name (``option_changes``)."""
     flat: dict[str, Value] = {}

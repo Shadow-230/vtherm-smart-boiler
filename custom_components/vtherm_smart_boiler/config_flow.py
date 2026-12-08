@@ -5521,6 +5521,11 @@ def _alarm_default_of(circuit: Mapping[str, Any]) -> Any:
     return None if maximum is None else maximum + CIRCUIT_ALARM_RISE_K
 
 
+def _alarm_minutes_of(circuit: Mapping[str, Any]) -> Any:
+    """Its minutes where none are entered: 10 min — with a maximum; without one, no alarm."""
+    return None if _plain_number(circuit.get("max_flow")) is None else CIRCUIT_ALARM_MIN
+
+
 # The menu items, in the menu's order, with the Boiler page's own fields after the curve's.
 SETTING_GROUPS = (
     "connection",
@@ -5588,7 +5593,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{CIRCUITS}.{UNMIXED_UNDERFLOOR}", "circuit", "circuit"),
     Setting(f"{CIRCUITS}.max_flow", "circuit", "circuit", "°C", FlowLimits().hard_max),
     Setting(f"{CIRCUITS}.{MAX_FLOW_ALARM}", FAULTS, FAULTS, "°C", default_of=_alarm_default_of),
-    Setting(f"{CIRCUITS}.{MAX_FLOW_ALARM_MIN}", FAULTS, FAULTS, "min", CIRCUIT_ALARM_MIN),
+    Setting(
+        f"{CIRCUITS}.{MAX_FLOW_ALARM_MIN}", FAULTS, FAULTS, "min", default_of=_alarm_minutes_of
+    ),
     Setting(f"{CIRCUITS}.fixed_temperature", "circuit", "circuit", "°C"),
     Setting(f"{CIRCUITS}.{CIRCUIT_ZONES}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.{CIRCUIT_DEVICES}", "circuit", "circuit", entity=True),

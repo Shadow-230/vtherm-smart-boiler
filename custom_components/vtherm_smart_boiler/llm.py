@@ -2,10 +2,14 @@
 
 Home Assistant's LLM tools platform: Home Assistant gathers ``async_get_tools`` from every loaded
 integration whenever it puts a set of AI tools together — for its MCP server and for a voice
-assistant that uses a language model. The plugin adds seven tools to "Assist" (the owner's
+assistant that uses a language model. The plugin adds eight tools to "Assist" (the owner's
 decision 1), and only while at least one of its own entities is exposed to the assistant asking,
 as Home Assistant decides exposure for Assist; the rooms' tool tells only the rooms whose VT
 thermostat is exposed. The plugin needs no MCP code: Home Assistant serves the tools.
+
+I22.19, I22.20 (the owner's decisions 1a and 2a of 2026-12-08): the journal tells what a settings
+save changed, and the "Settings" tool the settings in force — an entity named only where it is
+exposed to the assistant asking, the MQTT top topic and node never by their values.
 
 Every tool only reads (decision 3): nothing changes control, a setting or hot water. Each answers
 from what the plugin already computes for its page and its entities (``websocket_api``,
@@ -20,8 +24,10 @@ What a tool returns goes to the AI provider the user chose (decision 4, the user
 from __future__ import annotations
 
 import logging
+import math
+import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import probatio
@@ -31,8 +37,33 @@ from homeassistant.helpers import llm as ha_llm
 from homeassistant.util import dt as dt_util
 
 from .binary_sensor import ALARM_LIMIT_UNITS
-from .const import DOMAIN
+from .config_flow import (
+    INTERFACE,
+    OFF_SETPOINT,
+    PAGE_STEP,
+    PANELS,
+    REDACTED_SETTINGS,
+    SETTING_BY_FIELD,
+    SETTING_GROUPS,
+    SETTINGS,
+    Setting,
+    control_alarms_schema,
+    control_path,
+    interface_fields,
+    off_setpoint_shown,
+    page_fields,
+    panel_fields,
+    picked_vt_thresholds,
+    section_shown,
+    stored_curve,
+)
+from .const import BOILER, CIRCUITS, CONTROL, DOMAIN, SIGNALS
+from .control_config import MQTT_TOPIC_KEYS, WritePath
+from .core.controller import fallback_setpoint
+from .core.curve import CURVE_BEND
 from .core.installation import DhwType
+from .core.journal import option_fields
+from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
 from .entity import code_text, feature_configured, in_system_units
 from .panel import page_texts
@@ -45,7 +76,8 @@ from .sensor import (
     curve_water_now,
     verdict_attributes,
 )
-from .units import shown_unit, system_unit, to_shown
+from .units import shown_kind, shown_unit, system_unit, to_shown
+from .vtherm_link import read_vt_thresholds
 from .websocket_api import (
     NOT_RUNNING,
     PRESSURE_ALARMS,
@@ -67,9 +99,9 @@ PROMPT = (
     "Smart Boiler for Versatile Thermostat watches the home's boiler for Versatile Thermostat "
     "and, where the user switched its control on, sets the boiler's water temperature. Its "
     f"tools ({DOMAIN}__…) tell the boiler's state, its alarms, what the plugin noted and why, "
-    "the burner's starts, the heating curve, the rooms as the boiler sees them and hot water. "
-    "They only read: none of them changes the boiler, a setting or hot water. Temperatures are "
-    "in the unit each answer names."
+    "the burner's starts, the heating curve, the rooms as the boiler sees them, hot water and "
+    "the plugin's settings. They only read: none of them changes the boiler, a setting or hot "
+    "water. Temperatures are in the unit each answer names."
 )
 INVALID_ARGUMENTS = "invalid_arguments"
 FAILED = "failed"
@@ -140,7 +172,7 @@ def _own_entity_exposed(hass: HomeAssistant, assistant: str) -> bool:
 def async_get_tools(
     hass: HomeAssistant, llm_context: ha_llm.LLMContext, api_id: str
 ) -> LLMTools | None:
-    """The seven tools and the prompt for Assist, while one of the plugin's entities is exposed
+    """The eight tools and the prompt for Assist, while one of the plugin's entities is exposed
     to the assistant asking; nothing for another set, or where Home Assistant lacks a piece."""
     tools_class = _LLM_TOOLS
     if tools_class is None or not all(
@@ -171,6 +203,9 @@ class Ask:
     page: Mapping[str, str]
     system: str
     assistant: str
+    # I22.19, I22.20: the settings' own texts (their forms' labels, the menu's items) in Home
+    # Assistant's language; none where they could not be read — the codes stand then.
+    settings: Mapping[str, str] = field(default_factory=dict)
 
     def temperature(self, value: float | None, digits: int = 1) -> float | None:
         """A temperature in °C in Home Assistant's unit."""
@@ -321,6 +356,7 @@ class ReadTool(ha_llm.Tool):
     texts read; an error — never an exception — where any of it fails."""
 
     integration = DOMAIN
+    settings_texts = False  # I22.19, I22.20: whether the answer names the settings' fields
 
     def __init__(self, annotations: Any) -> None:
         self.annotations = annotations
@@ -343,6 +379,7 @@ class ReadTool(ha_llm.Tool):
                 page,
                 system_unit(hass.config.units.temperature_unit),
                 llm_context.assistant,
+                await _settings_texts(hass) if self.settings_texts else {},
             )
             data = self.answer(ask, args)
         except Exception:
@@ -359,6 +396,81 @@ class ReadTool(ha_llm.Tool):
 
 def _error(code: str, message: str) -> ha_llm.ToolResult:
     return ha_llm.ToolResult(data={"error": code, "message": message}, error=True)
+
+
+async def _settings_texts(hass: HomeAssistant) -> dict[str, str]:
+    """The settings' texts in Home Assistant's language; none where they cannot be read."""
+    from homeassistant.helpers.translation import async_get_translations
+
+    try:
+        return await async_get_translations(hass, hass.config.language, "options", {DOMAIN})
+    except Exception:  # the codes are told instead
+        _LOGGER.exception("The settings' texts could not be read; their codes are told instead")
+        return {}
+
+
+# --- I22.19, I22.20: a setting told ------------------------------------------------------------
+
+ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+# The owner's decision 1a: an entity is named only where it is exposed to the assistant asking.
+NOT_EXPOSED = "an entity, not exposed"
+SET_NOT_EXPOSED = "set, not exposed"
+# The owner's decision 2a: the MQTT top topic and node only as set, empty or changed. The
+# OpenTherm Gateway integration's gateway too, here: a device's identifier the diagnostics hide
+# as well, and the tools' answers go to the AI provider (the cautious side).
+TOLD_ONLY_AS_SET = frozenset({*REDACTED_SETTINGS, "gateway_id"})
+
+
+def _setting_of(name: str) -> Setting | None:
+    """The catalogue's setting of a field: a circuit's by its key without its place."""
+    return SETTING_BY_FIELD.get(".".join(part for part in name.split(".") if not part.isdigit()))
+
+
+def _label(ask: Ask, name: str) -> str | None:
+    """A field's label as its form shows it, in Home Assistant's language; ``None`` without."""
+    setting = _setting_of(name)
+    if setting is None:
+        return None
+    key = name.rsplit(".", 1)[-1]
+    return ask.settings.get(f"component.{DOMAIN}.options.step.{setting.step}.data.{key}")
+
+
+def _entity_told(ask: Ask, value: str, hidden: str = NOT_EXPOSED) -> str:
+    """An entity's ID where it is exposed to the assistant asking; else ``hidden``."""
+    return value if _exposed(ask.hass, ask.assistant, value) else hidden
+
+
+def _value_told(ask: Ask, value: Any, unit: str | None, hidden: str = NOT_EXPOSED) -> Any:
+    """A stored value told: a temperature or a difference in Home Assistant's unit; anything
+    that looks like an entity's ID named only where exposed (a list item by item)."""
+    if isinstance(value, list | tuple):
+        return [_value_told(ask, item, unit, hidden) for item in value]
+    if isinstance(value, str) and ENTITY_ID.match(value):
+        return _entity_told(ask, value, hidden)
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    if number and unit is not None and shown_kind(unit):
+        return round(to_shown(float(value), unit, ask.system), 2)
+    return value
+
+
+def _unit_told(ask: Ask, unit: str | None) -> str | None:
+    return None if unit is None else shown_unit(unit, ask.system)
+
+
+def _change(ask: Ask, change: Mapping[str, Any]) -> dict[str, Any]:
+    """I22.19: one field a settings save changed, before → after: its label, a temperature in
+    Home Assistant's unit, an entity named only where exposed, the MQTT top topic and node only
+    as changed."""
+    name, unit = str(change.get("field")), change.get("unit")
+    unit = unit if isinstance(unit, str) else None
+    told: dict[str, Any] = {"field": name, "name": _label(ask, name)}
+    if change.get("redacted") is True or name.rsplit(".", 1)[-1] in TOLD_ONLY_AS_SET:
+        return told | {"redacted": True, "changed": True}
+    return told | {
+        "before": _value_told(ask, change.get("before"), unit),
+        "after": _value_told(ask, change.get("after"), unit),
+        "unit": _unit_told(ask, unit),
+    }
 
 
 # --- the seven tools ------------------------------------------------------------------------
@@ -524,11 +636,14 @@ class JournalTool(ReadTool):
         "What Smart Boiler for Versatile Thermostat noted and why, newest first: the plugin's "
         "starts and stops with their cause, heat calls and why they ended, the water temperature "
         "control set, control taking or handing back the boiler, alarms raised, changed and "
-        "cleared with their evidence, settings saved. Use it for 'why did the boiler stop?', "
-        "'what happened last night?'. Give hours to look back (default 24, at most 168) and a "
-        "limit on the entries told (default 50, at most 200); left_out counts the older ones "
-        "in the window not told. Temperatures in temperature_unit."
+        "cleared with their evidence, settings saved with each field they changed, before and "
+        "after (an entity named only where it is exposed to this assistant; the MQTT topics "
+        "only as changed). Use it for 'why did the boiler stop?', 'what happened last night?', "
+        "'what did the last settings save change?'. Give hours to look back (default 24, at "
+        "most 168) and a limit on the entries told (default 50, at most 200); left_out counts "
+        "the older ones in the window not told. Temperatures in temperature_unit."
     )
+    settings_texts = True
     parameters = probatio.Schema(
         {
             probatio.Optional(
@@ -629,6 +744,9 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
         told["was_reason_text"] = _finding_text(ask, subject, stored["was_reason"])
     if stored.get("why") is not None:
         told["why"] = _why(ask, stored["why"])
+    changes = stored.get("changes")
+    if isinstance(changes, list) and changes:  # I22.19: what a settings save changed
+        told["changes"] = [_change(ask, change) for change in changes if isinstance(change, dict)]
     return told
 
 
@@ -816,9 +934,12 @@ class HotWaterTool(ReadTool):
         "Hot water as Smart Boiler for Versatile Thermostat reads it from the boiler: whether it "
         "heats hot water now, the hot-water temperature and setpoint, the last charge (a tank's "
         "heating, or a combi boiler's hot-water run) and one running, today's charges, and the "
-        "built-in 'heat now' — whether it can run, a run under way, the runs left today. Use it "
-        "for 'is the hot water heating?', 'when did the tank last heat?'. This tool starts "
-        "nothing. Temperatures in temperature_unit."
+        "'heat hot water now' request — a 1 or 0 the user's own automations act on: whether one "
+        "is on, since and until when, why a press would be refused now (no_hot_water, "
+        "already_on, charging), and the last one's outcome (charge_started, no_charge, unknown, "
+        "cut_by_stop). The plugin itself writes nothing to hot water. Use it for 'is the hot "
+        "water heating?', 'when did the tank last heat?'. This tool asks for nothing. "
+        "Temperatures in temperature_unit."
     )
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
@@ -843,7 +964,7 @@ class HotWaterTool(ReadTool):
             "start_difference": None
             if difference is None
             else {"value": ask.difference(difference["kelvin"]), "charges": difference["charges"]},
-            "heat_now": _heat_now(coordinator, now),
+            "heat_now_request": _request(coordinator, now),
         }
 
 
@@ -859,30 +980,379 @@ def _charge(ask: Ask, charge: Mapping[str, Any] | None) -> dict[str, Any] | None
     }
 
 
-def _heat_now(coordinator: SmartBoilerCoordinator, now: float) -> dict[str, Any] | None:
-    """The built-in "heat now" as the page's tile shows it — read, never started here."""
-    runner = coordinator.heat_now
+def _moment(value: object) -> str | None:
+    """A Unix time from a view, as ISO 8601; anything that is no finite number as unknown."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return None
+    return _time(float(value))
+
+
+def _request(coordinator: SmartBoilerCoordinator, now: float) -> dict[str, Any] | None:
+    """I22.4: the "heat hot water now" request as the page's tile shows it — the plugin's 1 or
+    0 the user's automations act on (``coordinator.hot_water_request``): whether one is on,
+    since and until when, why a press would be refused now, and the last one's outcome. Read,
+    never made here; ``None`` before the request runs."""
+    runner = getattr(coordinator, "hot_water_request", None)
     if runner is None:
         return None
     view = runner.view(now)
-    run = view["run"]
-    return {
-        "available": view["available"],
-        "phase": view["phase"],
-        "refusal": view["refusal"],
-        "runs_left": view["runs_left"],
-        "runs_max": view["runs_max"],
-        "possible_at": _time(view["possible_at"]),
-        "run": None
-        if run is None
-        else {
-            "from": run["original"],
-            "to": run["raised"],
-            "unit": run["unit"],
-            "started_at": _time(run["started_at"]),
-        },
-        "outcome": view["outcome"],
+    if not isinstance(view, Mapping):
+        return None
+    last = view.get("last")
+    limit = view.get("limit_s")
+    told: dict[str, Any] = {
+        "available": view.get("available") is True,
+        "on": view.get("on") is True,
+        "asked_at": _moment(view.get("asked_at")),
+        "until": _moment(view.get("until")),
+        "limit_minutes": None
+        if isinstance(limit, bool) or not isinstance(limit, int | float) or not math.isfinite(limit)
+        else round(limit / 60.0, 1),
+        "refusal": view.get("refusal"),
+        "last": None,
     }
+    if isinstance(last, Mapping):
+        told["last"] = {
+            "asked_at": _moment(last.get("asked_at")),
+            "ended_at": _moment(last.get("ended_at")),
+            "outcome": last.get("outcome"),
+            "charge_started_at": _moment(last.get("charge_at")),
+        }
+    return told
+
+
+GROUP_OTHER = "other"  # a stored field the catalogue does not list
+GROUP_BUILDING = "building"
+GROUP_WORKED_OUT = "worked_out"
+
+
+class SettingsTool(ReadTool):
+    """I22.20: the settings in force, read only, grouped as the settings' menu."""
+
+    name = f"{DOMAIN}__settings"
+    title = "Boiler settings"
+    description = (
+        "Smart Boiler for Versatile Thermostat's settings in force, read only, grouped as its "
+        "settings' menu: connection and boiler type, the boiler interface, the boiler's signals "
+        "(each role with its entity and the signal's state), hot water, faults and safety, gas "
+        "and power, the heating circuits, the control mode and whether control is on, the "
+        "control device and its hand-back, the return by itself and the alarm reactions, the "
+        "heating curve, lowest water, ramp and decision interval, the link with Versatile "
+        "Thermostat. Each value with its unit, its default and whether it differs; source: "
+        "yours (stored), default, or measured (the building's values). worked_out: values the "
+        "plugin reads or works out, each with where it comes from (vt: Versatile Thermostat's "
+        "own settings). An entity is named only where it is exposed to this assistant; the MQTT "
+        "top topic and node say only set or empty. Use it for 'how is the boiler set up?', "
+        "'what is the lowest water temperature?'. Give group to tell one group only. "
+        "Temperatures in temperature_unit."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Optional(
+                "group", description="One group only, by its code (as the answer names it)."
+            ): probatio.All(
+                str, probatio.In([*SETTING_GROUPS, GROUP_OTHER, GROUP_BUILDING, GROUP_WORKED_OUT])
+            ),
+        }
+    )
+    settings_texts = True
+
+    def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
+        from .coordinator import _plugin_version
+
+        entry = ask.coordinator.config_entry
+        options = entry.options if isinstance(entry.options, Mapping) else {}
+        wanted = args.get("group")
+        told: dict[str, Any] = {
+            "temperature_unit": ask.system,
+            "plugin_version": _plugin_version(ask.hass),
+            "options_version": f"{entry.version}.{entry.minor_version}",
+        }
+        groups = _setting_groups(ask, options)
+        told["groups"] = [g for g in groups if wanted in (None, g["group"])]
+        if wanted in (None, GROUP_BUILDING):
+            told["building"] = _building(ask)
+        if wanted in (None, GROUP_WORKED_OUT):
+            told["worked_out"] = _worked_out(ask, options)
+        if wanted in (None, INTERFACE):
+            told["mqtt"] = _mqtt(ask, options)
+        return told
+
+
+# The building's values (P-90): measured from the history where they can be, the user's where
+# entered; the boiler's own values are settings of "Heating" and "Gas and power".
+BUILDING_KEYS = (
+    ParameterKey.LOSS_COEFFICIENT,
+    ParameterKey.HEATING_THRESHOLD,
+    ParameterKey.DESIGN_OUTDOOR,
+    ParameterKey.INDOOR_REFERENCE,
+    ParameterKey.WATER_VOLUME,
+    ParameterKey.CH_HYSTERESIS,
+)
+_SOURCES = {
+    Source.ENTERED: "yours",
+    Source.DEFAULT: "default",
+    Source.MEASURED: "measured",
+    Source.LEARNED: "measured",
+    Source.SUGGESTED: "measured",  # read from the boiler's integration, not confirmed yet
+}
+
+
+def _place(name: str) -> int:
+    """A circuit field's place in the list; 0 for any other field."""
+    return next((int(part) for part in name.split(".") if part.isdigit()), 0)
+
+
+def _differs(value: Any, default: Any) -> bool | None:
+    """Whether a value differs from its default; ``None`` without a default."""
+    if default is None:
+        return None
+    if isinstance(value, bool) or isinstance(default, bool):
+        return value is not default
+    if isinstance(value, list | tuple) or isinstance(default, list | tuple):
+        return list(value) != list(default) if isinstance(value, list | tuple) else True
+    return bool(value != default)
+
+
+def _setting_told(
+    ask: Ask, name: str, value: Any, setting: Setting | None, scope: Mapping[str, Any], source: str
+) -> dict[str, Any]:
+    """One setting told: its field and label, its value, unit and default in Home Assistant's
+    unit, whether it differs, and its source; an entity named only where exposed; the MQTT top
+    topic and node only as set or empty."""
+    key = name.rsplit(".", 1)[-1]
+    told: dict[str, Any] = {"field": name, "name": _label(ask, name)}
+    if key in TOLD_ONLY_AS_SET:
+        return told | {"value": "set" if value not in (None, "") else "empty", "redacted": True}
+    unit = None if setting is None else setting.unit
+    default = None if setting is None else setting.default_for(scope)
+    told |= {
+        "value": _value_told(ask, value, unit, SET_NOT_EXPOSED),
+        "unit": _unit_told(ask, unit),
+        "default": _value_told(ask, default, unit),
+        "differs": _differs(value, default),
+        "source": source,
+    }
+    signal = name.removeprefix(f"{SIGNALS}.")
+    data = ask.data
+    if name.startswith(f"{SIGNALS}.") and data is not None and signal in Signal:
+        health = data.health.get(Signal(signal))
+        told["state"] = None if health is None else health.status.value
+    return told
+
+
+def _applies(options: Mapping[str, Any], setting: Setting) -> bool:
+    """Whether a setting not stored is in force at its default: its form would show it."""
+    key = setting.field.rsplit(".", 1)[-1]
+    group = setting.group
+    try:
+        if group == "level":
+            return True
+        if not section_shown(options, group):
+            return False
+        if group in PANELS:
+            return key in panel_fields(options, group)
+        if group == INTERFACE:
+            return key in interface_fields(options)
+        if group == "mode":
+            return key != OFF_SETPOINT or off_setpoint_shown(options)
+        if setting.step == "control_entity":
+            return control_path(options) == WritePath.ENTITY
+        if setting.step == "control_relay":
+            return control_path(options) == WritePath.RELAY
+        if group == "control_alarms":
+            shown = {str(marker) for marker in control_alarms_schema(dict(options)).schema}
+            return key in shown
+        if setting.step == PAGE_STEP:
+            return key in page_fields(options)
+    except Exception:  # options of a shape the forms do not read: nothing assumed
+        return False
+    return True
+
+
+def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Every field stored, each under its menu item, then each default in force — a circuit's
+    for each circuit stored; a field the catalogue does not list under "other"."""
+    stored = option_fields(options)
+    found: dict[str, list[tuple[tuple[int, int, str], dict[str, Any]]]] = {}
+    order = {setting.field: k for k, setting in enumerate(SETTINGS)}
+    # The circuits' defaults only where the circuits are stored as such: in a list of another
+    # shape, told as it is, no default is in force.
+    circuits = options.get(CIRCUITS)
+    shaped = isinstance(circuits, list) and all(isinstance(c, Mapping) for c in circuits)
+    listed: list[Mapping[str, Any]] = list(circuits) if shaped and circuits else []
+
+    def add(name: str, setting: Setting | None, value: Any, scope: Any, source: str) -> None:
+        group = GROUP_OTHER if setting is None else setting.group
+        where = (
+            _place(name),
+            order.get(setting.field, len(order)) if setting else len(order),
+            name,
+        )
+        found.setdefault(group, []).append(
+            (where, _setting_told(ask, name, value, setting, scope, source))
+        )
+
+    for name, value in stored.items():
+        setting = _setting_of(name)
+        place = _place(name)
+        scope = listed[place - 1] if place and place <= len(listed) else options
+        add(name, setting, value, scope, "yours")
+    for setting in SETTINGS:
+        if setting.field.startswith(f"{CIRCUITS}."):
+            key = setting.field.removeprefix(f"{CIRCUITS}.")
+            for place, circuit in enumerate(listed, start=1):
+                name = f"{CIRCUITS}.{place}.{key}"
+                default = setting.default_for(circuit)
+                if name not in stored and default is not None:
+                    add(name, setting, default, circuit, "default")
+        elif setting.field not in stored and _applies(options, setting):
+            default = setting.default_for(options)
+            if default is not None:
+                add(setting.field, setting, default, options, "default")
+    control = ask.coordinator.control
+    if control is not None:  # "Control on": the switch's state, kept in the plugin's store
+        on = {
+            "field": "control_on",
+            "name": ask.settings.get(f"component.{DOMAIN}.options.step.mode.data.control_on"),
+            "value": control.enabled,
+            "default": False,
+            "differs": control.enabled is not False,
+            "source": "yours",
+        }
+        found.setdefault("mode", []).append(((0, -1, "control_on"), on))
+    menu = f"component.{DOMAIN}.options.step.init.menu_options"
+    return [
+        {
+            "group": group,
+            "name": ask.settings.get(f"{menu}.{group}"),
+            "settings": [told for _where, told in sorted(found[group], key=lambda i: i[0])],
+        }
+        for group in (*SETTING_GROUPS, GROUP_OTHER)
+        if found.get(group)
+    ]
+
+
+def _building(ask: Ask) -> list[dict[str, Any]]:
+    """The building's values in force, each with its source — yours, measured or default."""
+    told = []
+    for key in BUILDING_KEYS:
+        definition = PARAMETER_DEFS[key]
+        effective = ask.coordinator.parameters.get(key).effective()
+        value = None if effective is None else effective.value
+        unit = definition.unit
+        source = None if effective is None else _SOURCES.get(effective.source, "measured")
+        if value is None and definition.default is not None:
+            value, source = definition.default, "default"
+        told.append(
+            {
+                "key": key.value,
+                "value": _value_told(ask, value, unit),
+                "unit": _unit_told(ask, unit),
+                "default": _value_told(ask, definition.default, unit),
+                "differs": None if value is None else _differs(value, definition.default),
+                "source": source,
+            }
+        )
+    return told
+
+
+def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Values the plugin reads or works out, not settings — each with where it comes from. One
+    that cannot be read now is unknown."""
+    coordinator = ask.coordinator
+    told: list[dict[str, Any]] = []
+
+    def add(key: str, value: Any, unit: str | None, source: str) -> None:
+        told.append(
+            {
+                "key": key,
+                "value": _value_told(ask, value, unit),
+                "unit": _unit_told(ask, unit),
+                "from": source,
+            }
+        )
+
+    picked = picked_vt_thresholds(options) or {}
+    try:
+        thresholds = read_vt_thresholds(ask.hass, picked.get("devices"), picked.get("power"))
+        devices, power = thresholds.devices, thresholds.power_w
+    except Exception:  # VT's entities of a shape the plugin cannot read: unknown
+        devices = power = None
+    add("vt_device_threshold", devices, None, "vt")
+    add("vt_power_threshold", power, "W", "vt")
+    add("vt_activation_delay", coordinator.link.activation_delay(), "s", "vt")
+    try:
+        loop = coordinator.control_now().loop.control
+        constant: float | None = loop.outdoor_time_constant_s / 3600.0
+        fallback = fallback_setpoint(loop) if stored_curve(options) is not None else None
+    except Exception:  # control's options of a shape it cannot read: unknown
+        constant = fallback = None
+    add("outdoor_time_constant", constant, "h", "circuit_emitters")
+    add("curve_bend", CURVE_BEND, None, "constant")
+    add("setpoint_without_outdoor", fallback, "°C", "curve_design_point")
+    rooms = coordinator.link.not_counted()
+    add("rooms_not_counted_by_vt", rooms, None, "vt")
+    return told
+
+
+def _mqtt(ask: Ask, options: Mapping[str, Any]) -> dict[str, Any]:
+    """The owner's decision 2a: the MQTT top topic and node only set or empty — never their
+    values — and whether the signals' MQTT entities listen under them (``None``: no such
+    entity, or Home Assistant's MQTT integration does not tell)."""
+    control = options.get(CONTROL)
+    boiler = options.get(BOILER)
+    found: dict[str, str | None] = {}
+    for key in MQTT_TOPIC_KEYS:
+        value = None
+        for section in (control, boiler):  # a control section's own topics are the writes'
+            if isinstance(section, Mapping) and isinstance(section.get(key), str):
+                value = value or section[key].strip() or None
+        found[key] = value
+    signals = options.get(SIGNALS)
+    return {
+        "top_topic": "set" if found["mqtt_top"] else "empty",
+        "node": "set" if found["mqtt_node"] else "empty",
+        "signals_under_these_topics": _under_topics(
+            ask.hass,
+            signals if isinstance(signals, Mapping) else {},
+            found["mqtt_top"],
+            found["mqtt_node"],
+        ),
+    }
+
+
+def _under_topics(
+    hass: HomeAssistant, signals: Mapping[str, Any], top: str | None, node: str | None
+) -> bool | None:
+    """Whether each mapped signal's MQTT entity subscribes under ``top`` and ``node`` — read
+    from the MQTT integration's debug data, the only place Home Assistant keeps an entity's
+    topics (not a public interface: anything unexpected there is unknown)."""
+    if not top or not node:
+        return None
+    registry = er.async_get(hass)
+    entities = [
+        entity
+        for entity in signals.values()
+        if isinstance(entity, str)
+        and (found := registry.async_get(entity)) is not None
+        and found.platform == "mqtt"
+    ]
+    if not entities:
+        return None
+    try:
+        info = hass.data["mqtt"].debug_info_entities
+        subscribed = [set(info[e]["subscriptions"]) for e in entities if e in info]
+    except Exception:
+        return None
+    if not subscribed:
+        return None
+    prefix = f"{top.strip('/')}/"
+
+    def under(topic: object) -> bool:
+        return isinstance(topic, str) and topic.startswith(prefix) and node in topic.split("/")
+
+    return all(any(under(topic) for topic in topics) for topics in subscribed)
 
 
 TOOLS: tuple[Callable[[Any], ReadTool], ...] = (
@@ -893,4 +1363,5 @@ TOOLS: tuple[Callable[[Any], ReadTool], ...] = (
     HeatingCurveTool,
     RoomsTool,
     HotWaterTool,
+    SettingsTool,
 )

@@ -208,6 +208,52 @@ async def test_diagnostics_redact_an_entity_that_is_away(
     assert result["options"]["signals"]["pressure"].startswith("entity_")
 
 
+async def test_diagnostics_list_the_settings_saves_with_what_they_changed_redacted(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """I22.19: each settings save the journal keeps, with each field before → after — an
+    entity as a placeholder, also one renamed since (its old ID in no state, no registry, no
+    option); the gateway's identifier hidden; the MQTT top topic and node never there."""
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 40.0})
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", options={"signals": boiler.mapping()})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    journal = entry.runtime_data.journal
+    before = {
+        "signals": {"flow": "sensor.flow_renamed_since"},
+        "control": {"gateway_id": "my_gateway", "hard_min": 25.0},
+        "boiler": {"mqtt_top": "HOME_GW", "mqtt_node": "node-aa-bb"},
+    }
+    after = {
+        "signals": {"flow": boiler.mapping()["flow"]},
+        "control": {"gateway_id": "other_gateway", "hard_min": 30.0},
+        "boiler": {"mqtt_top": "HOME_GW2", "mqtt_node": "node-cc"},
+    }
+    journal.settings_saved(["signals", "control", "boiler"], before, after)
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    text = json.dumps(result)
+    for secret in ("sensor.flow_renamed_since", boiler.mapping()["flow"], "my_gateway"):
+        assert secret not in text, secret
+    for secret in ("other_gateway", "HOME_GW", "node-aa-bb", "node-cc"):
+        assert secret not in text, secret
+    (save,) = result["settings_saves"]
+    found = {change["field"]: change for change in save["changes"]}
+    assert found["signals.flow"]["before"].startswith("entity_")
+    assert found["signals.flow"]["after"].startswith("entity_")
+    assert found["control.gateway_id"]["after"] == "**redacted**"
+    assert found["control.hard_min"] | {} == {
+        "field": "control.hard_min",
+        "before": 25.0,
+        "after": 30.0,
+        "unit": "°C",
+        "redacted": False,
+    }
+    assert found["boiler.mqtt_top"]["redacted"] is True
+    assert found["boiler.mqtt_top"]["before"] is None
+
+
 async def test_diagnostics_work_for_an_entry_in_setup_error(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
