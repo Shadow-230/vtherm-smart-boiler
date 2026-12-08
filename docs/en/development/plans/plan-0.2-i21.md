@@ -1,8 +1,8 @@
 # Plan 0.2, step I21 — SmartPI 1.0's new inputs and the plugin
 
 Status: planned 2026-12-08 at the owner's request, with the owner's decisions of the same day; I21.1 to
-I21.3 built the same day on one branch, one pull request to `dev`; I21.5 after the release; I21.4
-open. History once built: only the ✅ of a finished step is added.
+I21.3 built the same day on one branch, one pull request to `dev`; I21.5 and I21.4 after the
+release. History once built: only the ✅ of a finished step is added.
 
 **Release (the owner, 2026-12-08).** 0.2.3-beta.6 is `qas` 7a25dcf with the version, then `dev`'s newest work at the owner's word (#417 the lanes' bars, #418 CI, #419 the J4 report, #421 I21): I19, I20, I21, the plugin in the VTherm Dashboard and its look, the boiler's data for AI assistants, VT's "Stopped" ending heating at once, the tests on VT 12.0.0 and SmartPI 1.0.2, with J4 on 7a25dcf (the testing session's codes t to x) and the run on that `qas`.
 
@@ -65,11 +65,15 @@ SmartPI's tag 1.0.2, is in `research/2026-12-08-smartpi-1-0-2-options.md` (git-i
   delay, the reason `activation_delay` of "Gives no heat" removed with its translations; **Heat
   call** keeps its own. Test first: `tests/core/test_boiler_call.py`
   (`test_vt_activation_delay_is_no_cut`).
-- **I21.4 A start under a real VT.** With VT's delay 0, a room starting to call may be seen before
+- **I21.4 ✅ A start under a real VT.** With VT's delay 0, a room starting to call may be seen before
   VT turns its helper on, and "Gives no heat" show `vt_not_calling` for a moment. SmartPI reads the
   entity only at a calculation, so a short blink is rarely seen, but a longer one would act as the
   delay did. A test with the real VT (CI only: VT is fetched there) records the sensor's states as
-  a room starts to call; a fix only if it shows a gap.
+  a room starts to call; a fix only if it shows a gap. Built: `tests/integration/test_vendor.py`
+  (`test_gives_no_heat_does_not_blink_as_a_real_vt_starts_and_stops_the_boiler`) records every
+  state the sensor is written as the room starts and stops calling: it stays off throughout, on
+  VT 12.0.0 and 10.6.5 — no fix. The test fails when a hot-water draw turns the sensor on inside
+  the window, so it would see a blink.
 
 - **I21.5 ✅ The water sensor by circuit** (decision 7): the user guide (EN, PL) gives a table —
   radiators or underfloor without a mixing valve: the boiler's flow; a mixing valve with its own
