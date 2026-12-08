@@ -501,10 +501,14 @@ idzie dopiero, gdy trwa ono 2 minuty: między swoimi cyklami VT wyłącza pomocn
 zawór jednego pokoju zamyka się tuż przed otwarciem zaworu drugiego — na kilka sekund przy
 5-minutowym cyklu VT, często na minutę lub dwie przy 15 minutach — a pójście za tym gasiło palnik
 bez potrzeby. Koszt: do 2 minut grzania po tym, jak pokoje przestaną wołać, a termoelektryczne
-siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość tymczasowa).
+siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość tymczasowa). Jeśli w tych
+2 minutach pokoje znów zawołają, VT najpierw odlicza opóźnienie włączenia, zanim włączy
+pomocnika. Wtyczka grzeje też przez to odliczanie, więc palnik nie gaśnie i nie startuje znowu
+(zobacz [Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)).
 
 - Wtyczka sprawdza co 10 sekund i od razu, gdy pomocnik się zmieni: „włącz” grzeje od razu,
-  „wyłącz” kończy grzanie, gdy trwa 2 minuty. Usterka kotła, utrata łączności, wyłączenie
+  „wyłącz” kończy grzanie, gdy trwa 2 minuty, a jeśli VT w tym czasie zacznie odliczać
+  opóźnienie włączenia — gdy to opóźnienie minie. Usterka kotła, utrata łączności, wyłączenie
   sterowania i nieznana decyzja VT nigdy nie są przytrzymywane. Tryb centralny VT „Stopped” też
   nie: gdy wyłączył każdy pokój, „wyłącz” z VT kończy grzanie od razu.
 - Sterowanie jest zablokowane bez pomocnika, dopóki kocioł centralny VT nie jest ustawiony
@@ -555,8 +559,8 @@ siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość tymc
     przed mrozem VT, gdy VT o nią woła); wyłączone, gdy steruje kotłem i go nie wzywa, z powodem:
     nic nie woła, pokoje wołają, a kocioł centralny VT nie, kocioł centralny VT czeka na opóźnienie włączenia, kocioł zgłasza
     usterkę; nieznane, gdy nie steruje kotłem (sterowanie wyłączone, zablokowane, kocioł oddany)
-    albo jeszcze nie wie. Jego atrybuty pokazują wołające pokoje i to, kiedy kończy się
-    opóźnienie włączenia VT.
+    albo jeszcze nie wie. Zostaje włączone, gdy grzanie trwa przez opóźnienie włączenia VT. Jego
+    atrybuty pokazują wołające pokoje i to, kiedy kończy się opóźnienie włączenia VT.
   - **Wołające o ciepło** — pokoje wołające teraz, które to są i na jakich obiegach.
   - Zdarzenie `vtherm_smart_boiler_boiler_call`, wysyłane przy zmianie wezwania i gdy kocioł
     centralny VT zaczyna czekać na opóźnienie włączenia, do twoich automatyzacji (`boiler_called`,
@@ -776,10 +780,24 @@ Opóźnienie włączenia ustawia się w kotle centralnym VT (od 0 do 600 sekund)
 zaworów (na przykład głowic termoelektrycznych w ogrzewaniu podłogowym), żeby otworzyły się
 przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
 
-- Gdy VT odlicza opóźnienie, wtyczka pokazuje „wyłączone” z powodem `activation_delay` i to, kiedy
-  opóźnienie się kończy. Kocioł startuje, gdy VT włączy pomocnika.
+- Gdy VT odlicza opóźnienie, a kocioł nie grzeje, wtyczka pokazuje „wyłączone” z powodem
+  `activation_delay` i to, kiedy opóźnienie się kończy. Kocioł startuje, gdy VT włączy pomocnika.
 - **Nie daje ciepła** zostaje wtedy wyłączony: opóźnienie jest częścią każdego startu
   ([Nie daje ciepła](#nie-daje-ciepła)).
+- **Jeśli kocioł już grzeje**, gdy VT zaczyna odliczać, wtyczka grzeje dalej, aż VT włączy
+  pomocnika. Zawory są już otwarte, więc czekanie nic nie daje, a zatrzymanie kosztowałoby
+  dodatkowy start palnika. Zdarza się to na końcu cykli VT: VT na chwilę wyłącza pomocnika, a gdy
+  pokoje znów zawołają, odlicza opóźnienie. Wtyczka trzyma grzanie przez obie części, bez przerwy
+  między nimi. Zdarza się to też po ponownym uruchomieniu
+  ([Po ponownym uruchomieniu](#47-po-ponownym-uruchomieniu)).
+  - Stan sterowania pokazuje powód `activation_delay_held`. **Wezwanie do grzania** zostaje
+    włączone. Dziennik mówi „Grzanie podtrzymane przez opóźnienie włączenia VT”.
+  - Podtrzymanie trwa najwyżej tyle, co opóźnienie VT i 30 sekund, licząc od chwili, gdy VT
+    ogłosił odliczanie (wartość tymczasowa). Jeśli VT do tego czasu nie włączy pomocnika, wtyczka
+    idzie za „wyłącz” z VT.
+  - Nigdy nie trzyma grzania wbrew trybowi centralnemu VT „Stopped”, usterce kotła, wyłączeniu
+    sterowania, oddaniu kotła ani pomocnikowi, który nie jest ani włączony, ani wyłączony. Gdy
+    opóźnienie VT wynosi 0 albo nie jest jeszcze znane, nic nie jest podtrzymywane.
 
 ### 4.7 Po ponownym uruchomieniu
 
@@ -794,6 +812,15 @@ przekazuje swoje termostaty dopiero wtedy, gdy je uruchamia. W tym czasie nie po
 ponownym uruchomieniem sterowała kotłem i nic się nie zmieniło, co by tego zabraniało,
 zachowuje albo od razu przywraca swoje ostatnie polecenie. Jeśli coś
 się zmieniło, najpierw oddaje kocioł.
+
+**Opóźnienie VT po ponownym uruchomieniu.** VT przy starcie może trzymać pomocnika wyłączonego i
+odliczać opóźnienie włączenia, zanim go włączy. Jeśli ostatnie polecenie wtyczki brzmiało
+„grzej”, grzeje ona dalej przez okres rozpoznania, a potem przez resztę opóźnienia VT.
+Opóźnienie VT nie dodaje więc po ponownym uruchomieniu dodatkowego startu palnika. Jeśli VT nie
+włączy pomocnika w ciągu swojego opóźnienia i 30 sekund, grzanie się kończy
+([Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)). Wymaga to, żeby VT ogłosił
+odliczanie przed końcem okresu rozpoznania. Jeśli ogłosi je później, grzanie kończy się z końcem
+okresu rozpoznania i zaczyna znowu, gdy VT włączy pomocnika.
 
 **Okres przejściowy.** Jeśli strefa staje się nieznana, gdy VT działa, jej ostatnia odpowiedź
 jest zachowywana przez 10 minut. Potem strefa wypada, a decydują pozostałe. **Stan sterowania**

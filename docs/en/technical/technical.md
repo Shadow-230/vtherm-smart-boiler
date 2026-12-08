@@ -70,7 +70,8 @@ is, writes that to the boiler and hands the boiler back on every exit.
   delay (`minimal_activation_delay`) and, from the central entry's part of it, the central
   boiler's activation delay (`central_boiler_activation_delay_sec`). They give each room's load
   and its place in VT's rule (`ZoneLoad`, `core/zone_call.py`) and the wait VT adds before a
-  call (`core/starts.py`). The window of a room is read from VT holding the zone off
+  call (`core/starts.py`). The activation delay also bounds one thing in control: how long
+  heating the plugin applied goes on while VT waits that delay (I23, `core/controller.py`). The window of a room is read from VT holding the zone off
   (`hvac_off_reason`), from VT's automatic window detection (its event) and from the window sensor
   its `entry_infos` names — the user's own device, whose state is read from Home Assistant, as
   its last change tells since when it is open. **The exception:** VT's two central-boiler

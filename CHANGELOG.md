@@ -73,6 +73,15 @@ are GitHub pre-releases.
   the sidebar's following Home Assistant's language. The settings and the user guide call it the
   Smart Boiler page; the setting is **Smart Boiler page in the sidebar**. The entry's own name,
   and so its entity IDs, stay as they are. Reload the browser page after the update.
+- **Heating goes on through VT's activation delay while the boiler already heats.** Before, a
+  restart of Home Assistant while the boiler heated gave an extra burner start: VT, starting,
+  waits its delay, and the plugin followed VT's "off" meanwhile. The same could happen at the end
+  of VT's cycles, as a gap between two calls is never shorter than VT's delay. Now the plugin
+  keeps heating until VT turns its helper on — at most VT's delay and 30 seconds. VT's "off" at
+  the end of a cycle, then its delay, is held as one, with no break. The control state shows the
+  reason `activation_delay_held`, **Heat call** stays on, and the journal says so. Nothing is held
+  against VT's "Stopped", a boiler fault, control switched off, a hand-back or VT's helper
+  unknown; where the boiler was not heating, VT's delay works as before, so the valves open first.
 
 ### Removed
 
