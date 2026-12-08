@@ -6,12 +6,17 @@ to 3 are built only at the owner's word, each on its own branch with one pull re
 
 ## Before building
 
-- **I22.0 The shared Node.** Both parts rebuild the page. `frontend/package.json` (`engines`),
+- **I22.0 The tools** (the owner's decision of 2026-12-08). Both parts rebuild the page. `frontend/package.json` (`engines`),
   `scripts/bootstrap_node.sh` and `.github/workflows/tests.yml` pin Node 24.22.3. The main
   checkout's `.tools/node` held 24.21.0 on 2026-12-08, so `npm ci` refuses there; a worktree
   had its own 24.22.3.
-  - Bringing the shared one up is `scripts/bootstrap_node.sh` (consented 2026-11-18). Ask the
-    owner first: other sessions use these tools.
+  - The building session sets up Node 24.22.3 and the Python environment in its own worktree
+    (`scripts/bootstrap_node.sh` and the project's other bootstrap steps, consented 2026-09-24
+    and 2026-11-18). The shared `.tools/` in the main checkout stays as it is: other sessions
+    use it.
+  - Each pull request built so says it in a section for the testing session: the tools it was
+    built with; that the main checkout's `.tools/node` is older, so `npm ci` refuses there; that
+    a deploy takes the page's bundle from the repository and needs no Node.
   - Pass `npm_config_logs_dir` inside the project (`.tmp/`): an `npm` that fails early writes
     its log to `~/.npm/_logs`, outside it.
   - Build the page only where `frontend/node_modules` is a real folder: a linked one breaks CI's
@@ -191,6 +196,16 @@ stays out of the repository; the steps are general.
       power;
     - a suggestion of the threshold, or of the power to declare in VT, that lets them call.
   - The plugin changes nothing in VT: VT decides whether to heat (I12).
+- **I22.18 The form for an unmixed floor** (the owner's yes, 2026-12-08). A circuit fed straight
+  from the boiler that feeds underfloor loops without their own mixer needs its highest water
+  temperature. The form only demands a number, so a typical radiator value can end up there.
+  - The field's text says what to enter: the floor's limit from its installer or manual, with
+    the user guide's §4.10 evidence (EN 1264's surface limits, a typical floor passing 29 °C
+    above a supply of about 54 °C).
+  - A value above 55 °C (provisional) asks for a confirmation that names the risk. Confirmed, it
+    is kept: the floor is the user's to judge, and the plugin's limit cuts nothing.
+  - Negative tests: the field empty, out of range or not a number; the confirmation not given;
+    an older entry holding a high value saved again.
 
 ## Release
 
@@ -200,9 +215,10 @@ The next beta comes only at the owner's word. It holds what `dev` has after 0.2.
 - #426: I21.4, the real-VT test;
 - #427: the page named **Smart Boiler**;
 - #428: K4 closed;
-- #429: this plan.
+- #429 and the pull requests after it: this plan and its notes (documentation only).
 
-Whether it waits for part 1 or part 2 is the owner's choice. J4 to repeat once deployed:
+The owner decides when; ideally after I22, to close the version's scope (the owner,
+2026-12-08). J4 to repeat once deployed:
 
 - for #427, **P3** (`devenv/j4/sidebar.py`, which checks the title), and **by hand (T4)** the
   page's heading and the VTherm Dashboard's tab and Configuration entry, in English and Polish;
