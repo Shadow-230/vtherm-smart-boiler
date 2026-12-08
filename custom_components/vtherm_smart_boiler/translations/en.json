@@ -3275,24 +3275,24 @@
       }
     },
     "vt_thermostats_not_counted": {
-      "title": "Versatile Thermostat's central boiler leaves out some thermostats",
+      "title": "Versatile Thermostat's central boiler leaves out {zone}",
       "fix_flow": {
         "step": {
           "choose": {
             "title": "Left out of the central boiler on purpose?",
-            "description": "{zones}: VT's central boiler does not count these thermostats, so they never make the boiler heat.\n\n- Forgotten: tick “Used by central boiler” in each one's settings in VT. This notice then goes by itself.\n- On purpose (a radiator left open as a bypass, say): pick them here. They get their circuit's water and never ask for heat.",
+            "description": "{zone} ({entity}): VT's central boiler does not count this thermostat, so it never makes the boiler heat.\n\n- Forgotten: tick “Used by central boiler” in its settings in VT. This notice then goes by itself.\n- On purpose (a radiator left open as a bypass, say): pick it here. It gets its circuit's water and never asks for heat.\n\nEach thermostat left out has its own notice.",
             "data": {
               "outside_boiler": "Outside the boiler on purpose",
-              "circuit": "Their circuit"
+              "circuit": "Its circuit"
             },
             "data_description": {
-              "outside_boiler": "Only those VT should not count; a room the boiler must heat is ticked in VT instead.",
-              "circuit": "The circuit whose water they get."
+              "outside_boiler": "Only if VT should not count it; a room the boiler must heat is ticked in VT instead.",
+              "circuit": "The circuit whose water it gets."
             }
           }
         },
         "error": {
-          "nothing_picked": "Pick at least one, or close this window and tick them in VT."
+          "nothing_picked": "Pick it, or close this window and tick it in VT."
         },
         "abort": {
           "not_running": "The plugin is not running now: try again once it runs."
@@ -3541,8 +3541,8 @@
       "description": "These alarms now only inform: {alarms}. The plugin stops heating only while the boiler itself reports a fault that stops it; nothing to do here."
     },
     "installation_empty_circuit": {
-      "title": "A heating circuit has no rooms",
-      "description": "No room is assigned to these circuits, so the plugin cannot tell when they need heat: {circuits}. Add their rooms in each circuit's settings, or remove the circuits."
+      "title": "The heating circuit {circuit} has no rooms",
+      "description": "No room is assigned to the circuit {circuit}, so the plugin cannot tell when it needs heat. Add its rooms in the circuit's settings, or remove the circuit."
     },
     "installation_underfloor_without_max_flow": {
       "title": "Underfloor heating without a water limit",
@@ -3553,8 +3553,8 @@
       "description": "These circuits get water straight from the boiler, and it is not said whether they feed underfloor loops without a mixer; water too hot can damage a floor, so control stays off: {circuits}. Answer in each circuit's settings, and with “Yes” enter its highest water temperature."
     },
     "esphome_no_repeats": {
-      "title": "ESPHome sensors do not repeat unchanged values",
-      "description": "{entity} sent no unchanged value in six hours, so a steady value cannot be told from a frozen one, and these sensors are judged only by whether they are available. Add force_update: true to them in the ESP's configuration."
+      "title": "The ESPHome sensor {entity} does not repeat unchanged values",
+      "description": "{entity} sent no unchanged value in six hours, so a steady value cannot be told from a frozen one, and this sensor is judged only by whether it is available. Add force_update: true to it in the ESP's configuration."
     },
     "hot_water_signal_stuck": {
       "title": "Hot water active has been on for hours",

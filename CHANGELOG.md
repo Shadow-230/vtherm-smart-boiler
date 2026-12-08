@@ -22,9 +22,11 @@ are GitHub pre-releases.
 - **The comfort correction is off after the update**, also where you had switched it on: it is
   not offered in this version. The water follows your curve; where a room stays cold, raise the
   curve. Its limit stays stored, and the button **Reset comfort correction** goes.
-- **Short cycles in Versatile Thermostat have one repair per room now.** The one repair for all
-  rooms goes at the first start; if you had ignored it, ignore again the rooms' repairs you mean
-  to.
+- **Some repairs are one per room, thermostat, sensor or circuit now:** short cycles in Versatile
+  Thermostat (per room), the thermostats VT's central boiler leaves out (per thermostat, each with
+  its own **Fix**), ESPHome sensors that do not repeat (per sensor) and a heating circuit with no
+  rooms (per circuit). The one repair for all goes at the first start; if you had ignored it,
+  ignore again the repairs you mean to.
 
 ### Added
 
@@ -65,8 +67,14 @@ are GitHub pre-releases.
   circuit without rooms, the setup left unfinished and a changed default's review — is no longer
   deleted at a reload, a settings save or a restart. It shows from Home Assistant's start, and
   one you ignored stays ignored. It goes once its cause is gone, once its input is no longer
-  picked, or with the integration. The repairs about what happens now — a hand-back owed, a
-  blocker, a signal stuck now — keep their rules.
+  picked, or with the integration; a room or thermostat removed or disabled in Home Assistant
+  takes its repair with it. Where one repair would name several rooms, thermostats, sensors or
+  circuits, each has its own, so ignoring one does not hide another added later. The lowest
+  water's suggestion is one repair whose text follows who sets the water, so a hand-back or
+  switching control off and on keeps your **Ignore**; while nothing can be judged it stays as it
+  is. The boiler at its power limit stays while the flame is unknown and goes once the flame is
+  seen off. The repairs about what happens now — a hand-back owed, a blocker, a signal stuck now
+  — keep their rules.
 - **The settings item "Lowest water and comfort correction" is now "Lowest water temperature".**
   It asks only the lowest water temperature.
 - **The boiler diagnosis says which method applies, and over which days.** The starts are weighted

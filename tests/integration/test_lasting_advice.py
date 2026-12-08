@@ -355,6 +355,7 @@ async def test_an_advice_issue_is_linked_to_its_entry_where_home_assistant_can(
     assert found.config_entry_id == (entry.entry_id if links else None)
 
 
+REMOVED_KEY = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"  # a registry entry's key, the entry removed
 SIGNAL_SETS = {
     "all": (Signal.FLAME, Signal.FLOW, Signal.RETURN, Signal.MODULATION, Signal.OUTDOOR),
     "flame_only": (Signal.FLAME,),
@@ -373,8 +374,10 @@ SIGNAL_SETS = {
         (Advice(OUTDOOR_INDOOR, OUTDOOR_INDOOR), "all", True),
         (Advice(OUTDOOR_INDOOR, OUTDOOR_INDOOR), "flame_only", False),
         (Advice(OUTDOOR_INDOOR_WEATHER, OUTDOOR_INDOOR_WEATHER), "all", False),  # no weather
-        (Advice(NOT_COUNTED, NOT_COUNTED), "flame_only", True),
-        (Advice(ESPHOME_REPEATS, ESPHOME_REPEATS, state={"entities": []}), "all", False),
+        (Advice(NOT_COUNTED, NOT_COUNTED, subject=REMOVED_KEY), "flame_only", False),
+        (Advice(NOT_COUNTED, NOT_COUNTED), "flame_only", False),  # no thermostat: mixed up
+        (Advice(ESPHOME_REPEATS, ESPHOME_REPEATS, subject="sensor.gone"), "all", False),
+        (Advice(ESPHOME_REPEATS, ESPHOME_REPEATS), "all", False),  # no sensor: mixed up
         (Advice(ROOM_CANNOT_CALL, ROOM_CANNOT_CALL, subject="climate.gone"), "all", False),
         (Advice(ROOM_CANNOT_CALL, ROOM_CANNOT_CALL), "all", False),  # no room: mixed up
         (Advice(ZONE_CYCLE_SHORT, ZONE_CYCLE_SHORT, subject="climate.gone"), "all", False),
@@ -386,7 +389,8 @@ async def test_each_kind_rests_on_its_input(
 ) -> None:
     """I24.1: what each advice kind rests on — the signals its analysis reads, the weather
     entity, VT's thresholds and the room for a room's issue, control for the short cycles, the
-    ESPHome sensors it named. ``climate.gone`` is in no registry and no state: removed."""
+    thermostat or the ESPHome sensor it names. ``climate.gone`` and ``sensor.gone`` are in no
+    registry and no state: removed; ``REMOVED_KEY`` is the registry key of an entry removed."""
     boiler = FakeBoiler(hass, SIGNAL_SETS[signals])
     entry = MockConfigEntry(
         domain=DOMAIN, title="Boiler", data={}, options={"signals": boiler.mapping()}
@@ -411,7 +415,13 @@ async def test_a_listed_issue_whose_input_went_while_home_assistant_was_down_goe
     entry.add_to_hass(hass)
     listed = [
         Advice(POWER_LIMIT, POWER_LIMIT, {"zones": "Bath", "entities": "x", "gap": "2 °C"}),
-        Advice(ESPHOME_REPEATS, ESPHOME_REPEATS, {"entity": "x"}, state={"entities": ["x"]}),
+        Advice(
+            ESPHOME_REPEATS,
+            ESPHOME_REPEATS,
+            {"entity": "sensor.x"},
+            subject="sensor.x",
+            state={"entity": "sensor.x"},
+        ),
         Advice(LOWEST_WATER, LOWEST_WATER, {"value": "40 °C"}),
     ]
     for found in listed:
@@ -431,7 +441,7 @@ async def test_a_listed_issue_whose_input_went_while_home_assistant_was_down_goe
     await hass.async_block_till_done()
     registry = ir.async_get(hass)
     assert registry.async_get_issue(DOMAIN, f"{POWER_LIMIT}_{entry.entry_id}") is None
-    assert registry.async_get_issue(DOMAIN, f"{ESPHOME_REPEATS}_{entry.entry_id}") is None
+    assert registry.async_get_issue(DOMAIN, listed[1].issue_id(entry.entry_id)) is None
     assert registry.async_get_issue(DOMAIN, f"{LOWEST_WATER}_{entry.entry_id}") is not None
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -512,7 +522,7 @@ async def test_a_store_that_cannot_be_written_is_logged_and_the_stop_goes_on(
 async def test_a_fixable_issue_its_fix_flow_ended_is_not_raised_again_from_the_store(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
-    """The store lists the uncounted thermostats' issue, but Home Assistant no longer holds it:
+    """The store lists an uncounted thermostat's issue, but Home Assistant no longer holds it:
     its fix flow ended it. The start does not raise it again; its rule decides."""
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     entry = MockConfigEntry(
@@ -520,7 +530,11 @@ async def test_a_fixable_issue_its_fix_flow_ended_is_not_raised_again_from_the_s
     )
     entry.add_to_hass(hass)
     listed = Advice(
-        NOT_COUNTED, NOT_COUNTED, {"zones": "Bath"}, state={"thermostats": ["climate.bath"]}
+        NOT_COUNTED,
+        NOT_COUNTED,
+        {"zone": "Bath", "entity": "climate.bath"},
+        subject="climate.bath",
+        state={"thermostat": "climate.bath"},
     )
     hass_storage[store_key(entry)] = {
         "version": 1,
@@ -530,7 +544,7 @@ async def test_a_fixable_issue_its_fix_flow_ended_is_not_raised_again_from_the_s
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert ir.async_get(hass).async_get_issue(DOMAIN, listed.issue_id(entry.entry_id)) is None
-    assert entry.runtime_data.advice.get(NOT_COUNTED) is None
+    assert entry.runtime_data.advice.get(NOT_COUNTED, "climate.bath") is None
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert hass_storage[store_key(entry)]["data"]["issues"] == []

@@ -1027,9 +1027,9 @@ pętla podłogówki z drugiego — trafia do każdego przez swoje urządzenia (*
 pokoju**, poziom zaawansowany); pozostaje jednym pokojem, liczonym raz. Pokój poza obiegami
 liczy się do tego, ile pokoi woła o ciepło, ale nie do wody żadnego obiegu.
 
-Termostaty VT, których jego kocioł centralny nie liczy, wymienia naprawa: zaznacz je w VT, gdy
-kocioł grzeje ich pokój i mają prosić o ciepło. Dwa rodzaje są pominięte celowo i wtyczka je
-rozróżnia:
+Termostaty VT, których jego kocioł centralny nie liczy, wymieniają naprawy, osobna dla każdego
+termostatu: zaznacz je w VT, gdy kocioł grzeje ich pokój i mają prosić o ciepło. Dwa rodzaje są
+pominięte celowo i wtyczka je rozróżnia:
 
 - **Termostat nadrzędny nad innymi termostatami VT.** Pokój z dwoma rodzajami urządzeń — pętlą
   podłogówki na przekaźniku i głowicą grzejnika — ma po jednym termostacie VT na rodzaj, a nad
@@ -1795,9 +1795,9 @@ ogranicznika.
 `force_update: true` ma znaczenie dla świeżości danych: Home Assistant zapisuje wartość czujnika
 ESPHome tylko wtedy, gdy się zmienia, chyba że ESP wysyła ją z `force_update`. Bez tego wtyczka nie
 odróżni wartości stałej od zamrożonej. Jeśli czujnik liczbowy przez pierwsze sześć godzin nie
-powtórzył niezmienionej wartości, zgłoszenie „Czujniki ESPHome nie powtarzają niezmienionych
-wartości” wymienia go z nazwy. Czujniki binarne (płomień) nie mogą powtarzać wartości; liczy się
-dla nich dostępność.
+powtórzył niezmienionej wartości, dostaje własne zgłoszenie „Czujnik ESPHome … nie powtarza
+niezmienionych wartości”. Czujniki binarne (płomień) nie mogą powtarzać wartości; liczy się dla
+nich dostępność.
 
 ### 5.8 EMS-ESP
 
@@ -2044,18 +2044,29 @@ danych, na których się opiera, albo gdy usuniesz integrację. Jeśli przyczyna
 nowe zgłoszenie i znów będzie widoczne. Dane niedostępne przez jakiś czas niczego nie zmieniają.
 Radami są: pokoje, które nigdy same nie wezwą kotła, krótkie cykle w Versatile Thermostat,
 termostaty pominięte przez kocioł centralny VT, propozycja najniższej temperatury wody, kocioł na
-granicy mocy (znika, gdy kończy się to spalanie), źle rozdzielona ciepła woda i grzanie,
-zamienione zasilanie i powrót, czujnik zewnętrzny czytający jak pokój, czujniki ESPHome, które
-nie powtarzają wartości, obieg grzewczy bez pokoi, niedokończona konfiguracja i przegląd zmienionej
-wartości domyślnej.
+granicy mocy (znika, gdy kończy się to spalanie: gdy widać, że płomień zgasł; gdy stan płomienia
+jest nieznany, zostaje), źle rozdzielona ciepła woda i grzanie, zamienione zasilanie i powrót,
+czujnik zewnętrzny czytający jak pokój, czujniki ESPHome, które nie powtarzają wartości, obieg
+grzewczy bez pokoi, niedokończona konfiguracja i przegląd zmienionej wartości domyślnej.
+
+Propozycja najniższej temperatury wody to jedno zgłoszenie. Jego tekst zależy od tego, kto
+ustawia wodę: wtyczka, gdy sterowanie jest włączone, a inaczej kocioł albo jego termostat. Tekst
+zmienia się na miejscu, więc **Ignoruj** działa dalej. Krótkie oddanie sterowania, utracone
+połączenie albo przeładowanie Versatile Thermostat niczego nie zmieniają. Gdy nie da się nic
+ocenić, na przykład przy wyłączonym sterowaniu na samodzielnej bramce, zgłoszenie zostaje bez
+zmian.
 
 Pozostałe zgłoszenia mówią o tym, co dzieje się teraz: zaległe oddanie sterowania, blokada,
 sygnał, który teraz utknął. Każde ma własną regułę. Niektóre znikają przy przeładowaniu i wracają
 od razu, jeśli przyczyna trwa.
 
-**Jedno zgłoszenie na pokój.** Pokoje, które nigdy same nie wezwą kotła, i krótkie cykle w VT mają
-osobne zgłoszenie dla każdego pokoju. Zignorowanie zgłoszenia jednego pokoju nie ukrywa zgłoszenia
-innego. Zmiana nazwy pokoju zachowuje jego zgłoszenie.
+**Jedno zgłoszenie na pokój, termostat, czujnik albo obieg.** Pokoje, które nigdy same nie wezwą
+kotła, i krótkie cykle w VT mają osobne zgłoszenie dla każdego pokoju. Termostaty pominięte przez
+kocioł centralny VT mają osobne dla każdego termostatu, czujniki ESPHome, które nie powtarzają
+wartości, osobne dla każdego czujnika, a obiegi grzewcze bez pokoi osobne dla każdego obiegu.
+Zignorowanie jednego zgłoszenia nie ukrywa innego: dodany później dostaje własne zgłoszenie i jest
+ono widoczne. Zmiana nazwy pokoju zachowuje jego zgłoszenie. Pokój albo termostat, który usuniesz
+albo wyłączysz w Home Assistant, traci swoje zgłoszenie.
 
 Alarm, którego dane wejściowe są nieznane, zachowuje swój ostatni stan przez 60 minut, a potem
 pokazuje „nieznany”. Nieznana wartość nigdy nie wywołuje alarmu. Niektóre alarmy istnieją tylko
@@ -2169,13 +2180,13 @@ zostaje wyłączone, dopóki nie wybierzesz osobnej encji dla każdej roli.
 | Kocioł centralny Versatile Thermostat przełącza coś innego niż pomocnika | jego polecenia mają przełączać tylko pomocnika wybranego we wtyczce: polecenie włączenia go włącza, polecenie wyłączenia go wyłącza. Kotłem nigdy nie mogą sterować dwa sterowniki, więc sterowanie czeka. Jeśli to, co przełącza, jest przekaźnikiem kotła, wybierz go jako przekaźnik w ustawieniach sterowania wtyczki |
 | Ustaw progi wezwania ciepła w Versatile Thermostat | po aktualizacji: własne ustawienia wtyczki do wezwania ciepła zniknęły, a zgłoszenie podaje twoje. Ustaw w VT próg liczby urządzeń, próg mocy i opóźnienie włączenia; VT nie ma progu otwarcia zaworu |
 | Ochrona przed mrozem należy teraz tylko do Versatile Thermostat | po aktualizacji: daj każdemu termostatowi preset ochrony przed mrozem w VT albo użyj trybu centralnego VT „Frost protection” i zostaw oba polecenia kotła centralnego VT na pomocniku. „Stopped” w VT nie grzeje niczego, nawet przeciw mrozowi |
-| Obieg grzewczy nie ma pomieszczeń | przy kilku obiegach: wtyczka nie wie, kiedy potrzebuje ciepła, i nie pokazuje dla niego pomieszczenia krytycznego. Dodaj jego pomieszczenia albo usuń obieg |
+| Obieg grzewczy … nie ma pomieszczeń | jedno zgłoszenie na obieg, przy kilku obiegach: wtyczka nie wie, kiedy potrzebuje ciepła, i nie pokazuje dla niego pomieszczenia krytycznego. Dodaj jego pomieszczenia albo usuń obieg |
 | Ogrzewanie podłogowe bez limitu temperatury wody | podłogówka bez mieszacza bez najwyższej temperatury wody: sterowanie zostaje wyłączone. Wpisz limit podłogi od instalatora albo z jej instrukcji ([4.10](#410-obiegi-i-strefy)); ogranicza on tylko to, co wysyła wtyczka, więc załóż osobny ogranicznik temperatury na zasilaniu podłogi |
 | Podłogówka bez mieszacza: brak odpowiedzi | obieg wprost z kotła, którego ustawienia nie mówią, czy zasila pętle podłogowe bez własnego mieszacza: sterowanie zostaje wyłączone. Odpowiedz „Tak” albo „Nie” w ustawieniach każdego obiegu; przy „Tak” wpisz jego najwyższą temperaturę wody |
 | Krótkie cykle w Versatile Thermostat dla …: dużo startów kotła | jedno zgłoszenie na pokój: ustaw w VT cykl pokoju na co najmniej podaną liczbę minut (10 dla gazu, 20 dla oleju), a minimalny czas włączenia w VT na co najmniej podaną liczbę sekund (60, 240) — dlaczego: [4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza). Wtyczka niczego w VT nie zmienia |
 | Versatile Thermostat jest za stary dla wtyczki | starszy niż najstarsza wersja obsługiwana przez wtyczkę albo nie może załadować jej menedżera funkcji: VT nie może przekazać swoich termostatów. Zaktualizuj VT; do tego czasu sterowanie jest zablokowane |
 | Przeładuj raz Versatile Thermostat | przy pierwszej instalacji, gdy VT działa: uruchom ponownie Home Assistant albo przeładuj wpisy VT; do tego czasu wtyczka nie zna żadnego pokoju. Jego „Zatwierdź” sprawdza ponownie; zgłoszenie znika też samo, gdy tylko przyjdzie pierwszy termostat |
-| Kocioł centralny Versatile Thermostat pomija część termostatów | nigdy nie włączą kotła. Zaznacz w VT „Używane przez kocioł centralny” dla każdego, którego pokój grzeje ten kocioł; pominięty celowo (obejście) oznacz przez **Napraw** albo w formularzu jego obiegu (§4.10): dostaje wodę swojego obiegu, nigdy nie prosi o ciepło i nie jest już wymieniany, a ustawienia obiegu pozwalają to cofnąć. Termostat nadrzędny nad innymi termostatami VT nigdy nie jest wymieniany |
+| Kocioł centralny Versatile Thermostat pomija … | jedno zgłoszenie na termostat: nigdy nie włączy kotła. Zaznacz w VT „Używane przez kocioł centralny”, jeśli ten kocioł grzeje jego pokój; pominięty celowo (obejście) oznacz przez **Napraw** w jego zgłoszeniu albo w formularzu jego obiegu (§4.10): dostaje wodę swojego obiegu, nigdy nie prosi o ciepło i nie jest już wymieniany, a ustawienia obiegu pozwalają to cofnąć. Termostat nadrzędny nad innymi termostatami VT nigdy nie jest wymieniany |
 | Pokój … nigdy sam nie wezwie kotła | jedno zgłoszenie na pokój: kocioł centralny VT nigdy nie wzywa kotła dla samego tego pokoju: dostaje on ciepło tylko wtedy, gdy woła inny pokój. Zgłoszenie podaje pokój i jego encję, czas, przez jaki czekał przy pełnym zapotrzebowaniu w ostatnich 7 dniach, gdy kocioł nie był wzywany (bez opóźnienia aktywacji VT), oba progi VT oraz moc i urządzenia pokoju w VT. Pojawia się, gdy pokój czekał 3 godziny w tym tygodniu, tylko przy obu wskazanych progach VT, i znika, gdy pokój może sam wezwać kocioł. Wtyczka niczego nie zmienia w VT: obniż tam próg albo pozwól temu pokojowi grzać razem z innymi ([4.3](#pokoje-które-same-nie-wezwą-kotła)) |
 | Obieg prosi o ciepło od doby bez przerwy | encja **Obieg prosi o ciepło** jakiegoś obiegu pokazuje włączenie bez przerwy od ponad 24 godzin; czas, gdy była niedostępna, nie jest przerwą. Zgłoszenie wymienia każdy taki obieg i jego encję. Kocioł dalej grzeje dla tego obiegu: wtyczka niczego nie zmienia. To pewnie automatyzacja, która nigdy nie wyłącza tej encji, albo encja, która znaczy coś innego: sprawdź automatyzację albo wybierz inną encję w ustawieniach obiegu. Zgłoszenie znika, gdy encja pokaże wyłączenie |
 
@@ -2210,7 +2221,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Termostat ścienny utrzymałby w domu chłód po oddaniu sterowania | jego ustawienie jest poniżej 18 °C, najniższej temperatury, jaką WHO zaleca w domu w sezonie grzewczym: podnieś je |
 | Termostat ścienny nie podaje nastawy | sprawdź jego ustawienie i program oraz to, czy jego nastawa, wybrana w **Termostat przewodowy**, raportuje |
 | Encja używana przez wtyczkę zniknęła | wybierz inną w ustawieniach; do tego czasu wtyczka działa bez niej |
-| Czujniki ESPHome nie powtarzają niezmienionych wartości | Home Assistant zapisuje czujnik ESPHome tylko przy zmianie, chyba że ESP wysyła go z `force_update: true`; bez tego stałej wartości nie da się odróżnić od zamrożonej, a te czujniki są oceniane tylko po dostępności. Dodaj im `force_update: true` w ESP |
+| Czujnik ESPHome … nie powtarza niezmienionych wartości | jedno zgłoszenie na czujnik. Home Assistant zapisuje czujnik ESPHome tylko przy zmianie, chyba że ESP wysyła go z `force_update: true`; bez tego stałej wartości nie da się odróżnić od zamrożonej, a czujnik jest oceniany tylko po dostępności. Dodaj mu `force_update: true` w ESP |
 | C.w.u. aktywna jest włączona od godzin | **Ciepła woda użytkowa (c.w.u.) aktywna** pokazuje włączenie bez przerwy przez ponad 2 godziny, dłużej niż jakikolwiek prawdziwy pobór: pewnie wybrano dla niej **Ciepłą wodę włączoną** albo czujnik się zawiesił. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu ocenia odczyt zwrotny kotła ([4.8](#48-ciepła-woda)). Wybierz własny sygnał kotła „c.w.u. aktywna” |
 | C.o. aktywne pozostaje wyłączone, choć kocioł pali | płomień palił się bez przerwy przez ponad 2 godziny, gdy **C.o. aktywne** pokazywało wyłączenie, a żaden sygnał ciepłej wody tego nie wyjaśniał: pewnie encja, której kocioł nigdy nie ustawia, albo zawieszony czujnik. Sterowanie nie bierze takiego palenia za ciepłą wodę; zgłoszenie znika, gdy c.o. aktywne pokaże włączenie. Sprawdź je albo je wyczyść |
 | Temperatury zasilania i powrotu wyglądają na zamienione | gdy kocioł grzał, powrót pokazywał o ponad 5 °C więcej niż zasilanie przez ponad godzinę palenia w ostatniej dobie, a zasilanie w tym czasie nigdy nie było o ponad 5 °C wyżej. Gdy kocioł grzeje, woda wychodząca z niego nigdy nie jest chłodniejsza od wracającej; własne czujniki kotła mogą się różnić o najwyżej 4 °C (producent podaje ±2 °C dla każdego). Pierwsze 10 minut każdego palenia, ciepła woda i 2 minuty po niej nie są oceniane. Te dwie encje są pewnie zamienione albo encja powrotu mierzy coś innego: sprawdź **Temperatura zasilania** i **Temperatura powrotu** w części **Ogrzewanie** oraz to, gdzie siedzą czujniki. Wtyczka niczego nie zmienia; zgłoszenie znika, gdy zasilanie pokaże o ponad 5 °C więcej niż powrót, kiedy kocioł grzeje |

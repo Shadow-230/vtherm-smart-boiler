@@ -2716,6 +2716,31 @@ def issue(rig: Rig, key: str) -> ir.IssueEntry | None:
     return ir.async_get(rig.hass).async_get_issue(DOMAIN, f"{key}_{rig.entry.entry_id}")
 
 
+NOT_COUNTED = "vt_thermostats_not_counted"
+
+
+def not_counted_issue(rig: Rig, entity: str) -> ir.IssueEntry | None:
+    """The issue of one thermostat VT's central boiler does not count — one each (I24, review
+    finding 1), its ID ending in the thermostat's registry key."""
+    from custom_components.vtherm_smart_boiler.advice import room_key
+    from custom_components.vtherm_smart_boiler.core.advice import advice_issue_id
+
+    assert rig.entry is not None
+    issue_id = advice_issue_id(NOT_COUNTED, rig.entry.entry_id, room_key(rig.hass, entity))
+    return ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id)
+
+
+def not_counted_issues(rig: Rig) -> dict[str, ir.IssueEntry]:
+    """Every issue of a thermostat not counted, of the entry, by its ID."""
+    assert rig.entry is not None
+    prefix = f"{NOT_COUNTED}_{rig.entry.entry_id}"
+    return {
+        found.issue_id: found
+        for (domain, _id), found in ir.async_get(rig.hass).issues.items()
+        if domain == DOMAIN and found.issue_id.startswith(prefix)
+    }
+
+
 async def owe_a_hand_back(rig: Rig) -> FakeNumber:
     """Control through a held entity has the boiler; then the entity goes away."""
     number = FakeNumber(rig.hass)
@@ -10879,23 +10904,27 @@ async def test_no_room_vt_counts_raises_the_information_issue_and_heats_nothing(
     assert no_zone_issue(rig) is None
     assert rig.state("sensor", "control_state").attributes["reasons"] == ["zones_unknown"]
     assert ("ch", True) not in rig.gateway.calls
-    counted = issue(rig, "vt_thermostats_not_counted")
+    living = rig.zones.entities["living"]
+    counted = not_counted_issue(rig, living)
     assert counted is not None
-    assert counted.translation_key == "vt_thermostats_not_counted"
-    assert "fake living" in counted.translation_placeholders["zones"]
+    assert counted.translation_key == NOT_COUNTED
+    assert counted.translation_placeholders == {"zone": "fake living", "entity": living}
     for zone_id in rig.zones.entities:
         rig.zones.configure(zone_id, used_by_controls_central_boiler=True)
     rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
     await rig.advance(60, step=30.0)
-    assert issue(rig, "vt_thermostats_not_counted") is None
+    assert not_counted_issues(rig) == {}
     assert "demand" in rig.state("sensor", "control_state").attributes["reasons"]
 
 
 async def test_a_thermostat_left_out_on_purpose_is_marked_through_the_repair(rig: Rig) -> None:
-    """I14.8 (N28): the uncounted thermostats' repair is fixable. A parent over other VT
-    thermostats is never named; a zone left out of VT's boiler on purpose (a bypass) is marked
-    in the repair, kept on the circuit and named no more — the circuit's form undoes it — while
-    one the user does not pick stays named, to be ticked in VT. Picking none says so."""
+    """I14.8 (N28): each uncounted thermostat's repair is fixable (I24, review finding 1: one
+    issue per thermostat, each with its own fix flow). A parent over other VT thermostats is
+    never named; a zone left out of VT's boiler on purpose (a bypass) is marked in its repair,
+    kept on the circuit and named no more — the circuit's form undoes it — while another the
+    user does not mark keeps its issue, to be ticked in VT. Picking none says so; a thermostat
+    its flow does not offer is not marked by it."""
+    from custom_components.vtherm_smart_boiler.advice import room_key
     from custom_components.vtherm_smart_boiler.repairs import (
         OutsideBoilerFlow,
         async_create_fix_flow,
@@ -10904,7 +10933,7 @@ async def test_a_thermostat_left_out_on_purpose_is_marked_through_the_repair(rig
     rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
     living = rig.zones.entities["living"]
     stairs = rig.zones.add("stairs", hvac_action="heating", valve_open_percent=60)
-    rig.zones.add("garage")
+    garage = rig.zones.add("garage")
     kitchen = rig.zones.add("kitchen")
     for zone_id in ("stairs", "garage"):
         rig.zones.configure(zone_id, used_by_controls_central_boiler=False)
@@ -10916,39 +10945,80 @@ async def test_a_thermostat_left_out_on_purpose_is_marked_through_the_repair(rig
     )
     await start(rig)
     await rig.advance(60)
-    found = issue(rig, "vt_thermostats_not_counted")
+    found = not_counted_issue(rig, stairs)
     assert found is not None
     assert found.is_fixable
-    assert found.data == {"entry_id": rig.entry.entry_id}
-    named = found.translation_placeholders["zones"]
-    assert "fake stairs" in named
-    assert "fake garage" in named
-    assert "fake kitchen" not in named  # a parent
+    assert found.data == {"entry_id": rig.entry.entry_id, "subject": room_key(rig.hass, stairs)}
+    assert found.translation_placeholders == {"zone": "fake stairs", "entity": stairs}
+    assert not_counted_issue(rig, garage) is not None
+    assert not_counted_issue(rig, kitchen) is None  # a parent
+    assert len(not_counted_issues(rig)) == 2
     flow = await async_create_fix_flow(rig.hass, found.issue_id, found.data)
     assert isinstance(flow, OutsideBoilerFlow)
     flow.hass = rig.hass
     shown = await flow.async_step_init()
     assert shown["step_id"] == "choose"
+    assert shown["description_placeholders"] == {"zone": "fake stairs", "entity": stairs}
     refused = await flow.async_step_choose({"outside_boiler": []})
     assert refused["errors"] == {"base": "nothing_picked"}
-    done = await flow.async_step_choose({"outside_boiler": [stairs]})
+    done = await flow.async_step_choose({"outside_boiler": [stairs, garage]})
     assert done["type"] == "create_entry"
     await rig.hass.async_block_till_done()
     await rig.advance(60)
     assert rig.entry.options["circuits"][0]["outside_boiler"] == [stairs]
-    left = issue(rig, "vt_thermostats_not_counted")
+    assert not_counted_issue(rig, stairs) is None
+    left = not_counted_issue(rig, garage)
     assert left is not None
-    assert left.translation_placeholders["zones"] == "fake garage"
+    assert left.translation_placeholders == {"zone": "fake garage", "entity": garage}
     assert kitchen not in rig.entry.runtime_data.link.rooms()
 
 
+async def test_a_thermostat_left_out_later_gets_an_issue_of_its_own(rig: Rig) -> None:
+    """Review of I24, finding 1: one issue per thermostat — one ignored stays ignored, and
+    another left out later gets its own, shown. The one issue for all an earlier version raised
+    is deleted at the update."""
+    rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
+    stairs = rig.zones.add("stairs", hvac_action="heating", valve_open_percent=60)
+    garage = rig.zones.add("garage")
+    rig.zones.configure("stairs", used_by_controls_central_boiler=False)
+    entry = add_entry(rig, options(rig.zones))
+    old = f"{NOT_COUNTED}_{entry.entry_id}"
+    ir.async_create_issue(
+        rig.hass,
+        DOMAIN,
+        old,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=NOT_COUNTED,
+        data={"entry_id": entry.entry_id},
+    )
+    ir.async_ignore_issue(rig.hass, DOMAIN, old, True)
+    await set_up(rig, entry)
+    await rig.advance(60)
+    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, old) is None
+    first = not_counted_issue(rig, stairs)
+    assert first is not None
+    assert first.dismissed_version is None
+    ir.async_ignore_issue(rig.hass, DOMAIN, first.issue_id, True)
+    rig.zones.configure("garage", used_by_controls_central_boiler=False)
+    await rig.advance(60)
+    second = not_counted_issue(rig, garage)
+    assert second is not None
+    assert second.dismissed_version is None
+    still = not_counted_issue(rig, stairs)
+    assert still is not None
+    assert still.dismissed_version is not None
+
+
 async def test_the_uncounted_thermostats_issue_lasts_and_its_fix_flow_ends_it(rig: Rig) -> None:
-    """I24.1: the uncounted thermostats' issue is advice that lasts — ignored, it stays ignored
-    through a restart, a thermostat VT has not handed over again yet still named; the repair's
-    fix flow, ended through Home Assistant's repairs, deletes it, and the start after the save
-    does not raise it again from the advice store."""
+    """I24.1: an uncounted thermostat's issue is advice that lasts — ignored, it stays ignored
+    through a restart, a thermostat VT has not handed over again yet keeping its issue; the
+    repair's fix flow, ended through Home Assistant's repairs, deletes it, and the start after
+    the save does not raise it again from the advice store."""
     from homeassistant.components.repairs import DOMAIN as REPAIRS
     from homeassistant.setup import async_setup_component
+
+    from custom_components.vtherm_smart_boiler.advice import room_key
 
     from .harness import restart_entry
 
@@ -10959,22 +11029,21 @@ async def test_the_uncounted_thermostats_issue_lasts_and_its_fix_flow_ends_it(ri
     await rig.advance(60)
     entry = rig.entry
     assert entry is not None
-    found = issue(rig, "vt_thermostats_not_counted")
+    found = not_counted_issue(rig, stairs)
     assert found is not None
     assert found.is_persistent
     ir.async_ignore_issue(rig.hass, DOMAIN, found.issue_id, True)
     rig.zones.stop("stairs")  # VT has not handed it over again at the next start
     await restart_entry(rig.hass, entry)
     await rig.advance(60)
-    found = issue(rig, "vt_thermostats_not_counted")
+    found = not_counted_issue(rig, stairs)
     assert found is not None
     assert found.dismissed_version is not None
-    assert (
-        stairs in entry.runtime_data.advice.get("vt_thermostats_not_counted").state["thermostats"]
-    )
+    key = room_key(rig.hass, stairs)
+    assert entry.runtime_data.advice.get(NOT_COUNTED, key).state["thermostat"] == stairs
     rig.zones.hand("stairs")
     await rig.advance(60)
-    assert issue(rig, "vt_thermostats_not_counted") is not None
+    assert not_counted_issue(rig, stairs) is not None
     # The fix flow through Home Assistant's repairs: it ends with the issue deleted.
     assert await async_setup_component(rig.hass, REPAIRS, {})
     manager = rig.hass.data[REPAIRS]["flow_manager"]
@@ -10983,8 +11052,8 @@ async def test_the_uncounted_thermostats_issue_lasts_and_its_fix_flow_ends_it(ri
     assert done["type"] == "create_entry"
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     await rig.advance(60)
-    assert issue(rig, "vt_thermostats_not_counted") is None
-    assert entry.runtime_data.advice.get("vt_thermostats_not_counted") is None
+    assert not_counted_issue(rig, stairs) is None
+    assert entry.runtime_data.advice.get(NOT_COUNTED, key) is None
 
 
 async def test_the_outside_boiler_repair_at_its_edges(rig: Rig) -> None:

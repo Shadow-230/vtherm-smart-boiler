@@ -69,14 +69,17 @@ class ReloadVtFlow(RepairsFlow):
 
 
 class OutsideBoilerFlow(RepairsFlow):
-    """I14.8 (N28): the thermostats VT hands over that its central boiler does not count. A
-    forgotten tick is fixed in VT; a zone left out on purpose — a radiator left open as the
-    circuit's bypass, say — is marked here, per thermostat, and kept in its circuit's options
-    (``outside_boiler``), where its form undoes it. Saving reloads the entry, which names the
-    thermostats still left, if any. Picking none says how the others are fixed."""
+    """I14.8 (N28): a thermostat VT hands over that its central boiler does not count — one
+    issue per thermostat (review of I24, finding 1), ``subject`` its registry key. A forgotten
+    tick is fixed in VT; a zone left out on purpose — a radiator left open as the circuit's
+    bypass, say — is marked here and kept in its circuit's options (``outside_boiler``), where
+    its form undoes it. Saving reloads the entry; the other thermostats keep their own issues.
+    Picking none says how it is fixed. Without ``subject`` — the one issue for all an earlier
+    version raised, until the start deletes it — every thermostat left out is offered."""
 
-    def __init__(self, entry_id: str) -> None:
+    def __init__(self, entry_id: str, subject: str | None = None) -> None:
         self._entry_id = entry_id
+        self._subject = subject
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
         return await self.async_step_choose()
@@ -86,6 +89,7 @@ class OutsideBoilerFlow(RepairsFlow):
     ) -> RepairsFlowResult:
         from homeassistant.helpers import selector
 
+        from .advice import room_of_key
         from .config import OUTSIDE_BOILER, circuit_label
 
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
@@ -94,6 +98,9 @@ class OutsideBoilerFlow(RepairsFlow):
             return self.async_abort(reason="not_running")
         link = coordinator.link
         offered = link.not_counted(coordinator.config.installation.outside_zones)
+        if self._subject is not None:
+            own = room_of_key(self.hass, self._subject)
+            offered = [entity for entity in offered if entity == own]
         if not offered:
             return self.async_create_entry(data={})  # ticked in VT meanwhile: nothing left
         circuits = [dict(c) for c in entry.options.get("circuits") or [{"id": "main"}]]
@@ -136,7 +143,10 @@ class OutsideBoilerFlow(RepairsFlow):
             step_id="choose",
             data_schema=vol.Schema(fields),
             errors=errors,
-            description_placeholders={"zones": ", ".join(link.zone_names(offered))},
+            description_placeholders={
+                "zone": ", ".join(link.zone_name(entity) for entity in offered),
+                "entity": ", ".join(offered),
+            },
         )
 
 
@@ -447,7 +457,8 @@ async def async_create_fix_flow(
     if issue_id.startswith("vt_reload_once_"):
         return ReloadVtFlow()
     if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):
-        return OutsideBoilerFlow(entry_id)
+        subject = (data or {}).get("subject")
+        return OutsideBoilerFlow(entry_id, subject if isinstance(subject, str) else None)
     if issue_id.startswith(f"{TECHNOLOGY_ISSUE}_") and isinstance(entry_id, str):
         return BoilerTechnologyFlow(entry_id)
     review = (data or {}).get("review")

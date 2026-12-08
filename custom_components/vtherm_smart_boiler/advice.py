@@ -51,8 +51,9 @@ ROOM_CANNOT_CALL = "room_cannot_call"
 # K4: a room VT switches in cycles shorter than the boiler's fuel allows — advice from a check of
 # VT's settings for each room; one issue per room: each is set apart in VT.
 ZONE_CYCLE_SHORT = "zone_cycle_short"
-# I12.11: thermostats VT's central boiler does not count — advice from a check of VT's settings;
-# one issue, fixable: its fix flow takes each thermostat apart ("outside the boiler on purpose").
+# I12.11: a thermostat VT's central boiler does not count — advice from a check of VT's settings;
+# one issue per thermostat (review of I24, finding 1), fixable: its fix flow marks that one
+# "outside the boiler on purpose".
 NOT_COUNTED = "vt_thermostats_not_counted"
 # X6: the lowest water temperature's suggestion — advice from the week's analysis.
 LOWEST_WATER = "lowest_water_suggestion"
@@ -66,24 +67,29 @@ DHW_SPLIT = "dhw_split_suspect"
 FLOW_RETURN_SWAPPED = "flow_return_swapped"
 OUTDOOR_INDOOR = "outdoor_sensor_indoor"
 OUTDOOR_INDOOR_WEATHER = "outdoor_sensor_indoor_weather"
-# I6: ESPHome sensors that never repeat an unchanged value — advice from a check of the device's
-# set-up (``force_update``) in a run's first hours.
+# I6: an ESPHome sensor that never repeats an unchanged value — advice from a check of the
+# device's set-up (``force_update``) in a run's first hours; one issue per sensor.
 ESPHOME_REPEATS = "esphome_no_repeats"
+# P-94: a heating circuit without rooms — advice from a check of the settings, raised again from
+# the options at every setup (they are its list, so it is not in the store); one issue per
+# circuit, its ID ending in the circuit's internal ID (``empty_circuit_issue_id``).
+EMPTY_CIRCUIT = "installation_empty_circuit"
 
 ADVICE_KINDS: dict[str, AdviceKind] = {
     ROOM_CANNOT_CALL: AdviceKind(frozenset({ROOM_CANNOT_CALL}), subjects=True),
     ZONE_CYCLE_SHORT: AdviceKind(frozenset({ZONE_CYCLE_SHORT}), subjects=True),
-    NOT_COUNTED: AdviceKind(frozenset({NOT_COUNTED}), fixable=True),
+    NOT_COUNTED: AdviceKind(frozenset({NOT_COUNTED}), subjects=True, fixable=True),
     LOWEST_WATER: AdviceKind(frozenset({LOWEST_WATER, f"{LOWEST_WATER}_boiler"})),
     POWER_LIMIT: AdviceKind(frozenset({POWER_LIMIT})),
     DHW_SPLIT: AdviceKind(frozenset({DHW_SPLIT})),
     FLOW_RETURN_SWAPPED: AdviceKind(frozenset({FLOW_RETURN_SWAPPED})),
     OUTDOOR_INDOOR: AdviceKind(frozenset({OUTDOOR_INDOOR})),
     OUTDOOR_INDOOR_WEATHER: AdviceKind(frozenset({OUTDOOR_INDOOR_WEATHER})),
-    ESPHOME_REPEATS: AdviceKind(frozenset({ESPHOME_REPEATS})),
+    ESPHOME_REPEATS: AdviceKind(frozenset({ESPHOME_REPEATS}), subjects=True),
 }
 # I24.3: the one issue for all rooms an earlier version raised, deleted once at the update
-# (``core.advice.retired_issue_ids``: with the short cycles' one issue for all).
+# (``core.advice.retired_issue_ids``: with the one issue for all of each kind now raised per
+# room, thermostat or sensor).
 OLD_KEYS = ("rooms_cannot_call",)
 # A change of state alone (a room's wait, say) is written within this; a change of what the
 # issues show, at once.
@@ -171,6 +177,23 @@ def in_registry(hass: HomeAssistant, entity_id: str) -> bool:
     return found is not None and not found.disabled
 
 
+def empty_circuit_issue_id(entry_id: str, circuit: str) -> str:
+    """The issue of one circuit without rooms: ``installation_empty_circuit_<entry>_<circuit>``,
+    by the circuit's internal ID — never its name."""
+    return advice_issue_id(EMPTY_CIRCUIT, entry_id, circuit)
+
+
+def empty_circuit_issue_ids(hass: HomeAssistant, entry_id: str) -> list[str]:
+    """Every issue of a circuit without rooms the registry holds for the entry, the one for all
+    an earlier version raised (``installation_empty_circuit_<entry>``) included."""
+    base = advice_issue_id(EMPTY_CIRCUIT, entry_id)
+    return [
+        issue_id
+        for domain, issue_id in list(ir.async_get(hass).issues)
+        if domain == DOMAIN and (issue_id == base or issue_id.startswith(f"{base}_"))
+    ]
+
+
 def delete_entry_advice(hass: HomeAssistant, entry_id: str) -> None:
     """The entry is removed: every advice issue of it goes, whatever its store says."""
     for domain, issue_id in list(ir.async_get(hass).issues):
@@ -179,6 +202,8 @@ def delete_entry_advice(hass: HomeAssistant, entry_id: str) -> None:
             or issue_id in retired_issue_ids(entry_id, ADVICE_KINDS, OLD_KEYS)
         ):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
+    for issue_id in empty_circuit_issue_ids(hass, entry_id):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 class AdviceIssues:
@@ -303,9 +328,12 @@ class AdviceIssues:
             _LOGGER.warning("Could not write the advice issues raised", exc_info=True)
 
     def _create(self, issue_id: str, advice: Advice) -> None:
-        data: dict[str, str | int | float | None] | None = (
-            {"entry_id": self._entry_id} if advice.fixable else None
-        )
+        # A fix flow reads the entry, and the one room, thermostat or sensor, from the data.
+        data: dict[str, str | int | float | None] | None = None
+        if advice.fixable:
+            data = {"entry_id": self._entry_id}
+            if advice.subject is not None:
+                data["subject"] = advice.subject
         create_lasting_issue(
             self._hass,
             self._entry_id,

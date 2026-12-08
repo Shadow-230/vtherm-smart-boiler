@@ -3275,24 +3275,24 @@
       }
     },
     "vt_thermostats_not_counted": {
-      "title": "Kocioł centralny Versatile Thermostat pomija część termostatów",
+      "title": "Kocioł centralny Versatile Thermostat pomija {zone}",
       "fix_flow": {
         "step": {
           "choose": {
             "title": "Celowo poza kotłem centralnym?",
-            "description": "{zones}: kocioł centralny VT nie liczy tych termostatów, więc nigdy nie włączą kotła.\n\n- Zapomniane: zaznacz w VT w ustawieniach każdego z nich „Używane przez kocioł centralny”. To zgłoszenie zniknie wtedy samo.\n- Celowo (na przykład grzejnik zostawiony otwarty jako obejście): wybierz je tutaj. Dostają wodę swojego obiegu i nigdy nie proszą o ciepło.",
+            "description": "{zone} ({entity}): kocioł centralny VT nie liczy tego termostatu, więc nigdy nie włączy on kotła.\n\n- Zapomniany: zaznacz w VT w jego ustawieniach „Używane przez kocioł centralny”. To zgłoszenie zniknie wtedy samo.\n- Celowo (na przykład grzejnik zostawiony otwarty jako obejście): wybierz go tutaj. Dostaje wodę swojego obiegu i nigdy nie prosi o ciepło.\n\nKażdy pominięty termostat ma własne zgłoszenie.",
             "data": {
               "outside_boiler": "Celowo poza kotłem",
-              "circuit": "Ich obieg"
+              "circuit": "Jego obieg"
             },
             "data_description": {
-              "outside_boiler": "Tylko te, których VT ma nie liczyć; pokój, który kocioł ma grzać, zaznacz zamiast tego w VT.",
-              "circuit": "Obieg, z którego dostają wodę."
+              "outside_boiler": "Tylko jeśli VT ma go nie liczyć; pokój, który kocioł ma grzać, zaznacz zamiast tego w VT.",
+              "circuit": "Obieg, z którego dostaje wodę."
             }
           }
         },
         "error": {
-          "nothing_picked": "Wybierz co najmniej jeden albo zamknij to okno i zaznacz je w VT."
+          "nothing_picked": "Wybierz go albo zamknij to okno i zaznacz go w VT."
         },
         "abort": {
           "not_running": "Wtyczka teraz nie działa: spróbuj ponownie, gdy zacznie."
@@ -3541,8 +3541,8 @@
       "description": "Te alarmy teraz tylko informują: {alarms}. Wtyczka wyłącza grzanie tylko wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje; nic tu nie trzeba robić."
     },
     "installation_empty_circuit": {
-      "title": "Obieg grzewczy nie ma pomieszczeń",
-      "description": "Do tych obiegów nie przypisano żadnego pokoju, więc wtyczka nie wie, kiedy potrzebują ciepła: {circuits}. Dodaj ich pokoje w ustawieniach każdego obiegu albo usuń obiegi."
+      "title": "Obieg grzewczy {circuit} nie ma pomieszczeń",
+      "description": "Do obiegu {circuit} nie przypisano żadnego pokoju, więc wtyczka nie wie, kiedy potrzebuje ciepła. Dodaj jego pokoje w ustawieniach obiegu albo usuń obieg."
     },
     "installation_underfloor_without_max_flow": {
       "title": "Ogrzewanie podłogowe bez limitu temperatury wody",
@@ -3553,8 +3553,8 @@
       "description": "Te obiegi dostają wodę wprost z kotła i nie podano, czy zasilają pętle podłogowe bez mieszacza; za gorąca woda może zniszczyć podłogę, więc sterowanie zostaje wyłączone: {circuits}. Odpowiedz w ustawieniach każdego obiegu, a przy „Tak” wpisz jego najwyższą temperaturę wody."
     },
     "esphome_no_repeats": {
-      "title": "Czujniki ESPHome nie powtarzają niezmienionych wartości",
-      "description": "{entity} nie wysłał niezmienionej wartości przez sześć godzin, więc stałej wartości nie da się odróżnić od zamrożonej, a te czujniki są oceniane tylko po tym, czy są dostępne. Dodaj im force_update: true w konfiguracji ESP."
+      "title": "Czujnik ESPHome {entity} nie powtarza niezmienionych wartości",
+      "description": "{entity} nie wysłał niezmienionej wartości przez sześć godzin, więc stałej wartości nie da się odróżnić od zamrożonej, a ten czujnik jest oceniany tylko po tym, czy jest dostępny. Dodaj mu force_update: true w konfiguracji ESP."
     },
     "hot_water_signal_stuck": {
       "title": "C.w.u. aktywna jest włączona od godzin",

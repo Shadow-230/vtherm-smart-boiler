@@ -86,6 +86,7 @@ from homeassistant.util import dt as dt_util
 from . import const, feature_manager
 from .advice import (
     DHW_SPLIT,
+    EMPTY_CIRCUIT,
     ESPHOME_REPEATS,
     FLOW_RETURN_SWAPPED,
     LOWEST_WATER,
@@ -97,6 +98,8 @@ from .advice import (
     ZONE_CYCLE_SHORT,
     AdviceIssues,
     create_lasting_issue,
+    empty_circuit_issue_id,
+    empty_circuit_issue_ids,
     in_registry,
     room_key,
     room_of_key,
@@ -424,7 +427,6 @@ _NOTICE_DEFAULTS: dict[str, dict[str, str]] = {
     FLUE_GAS_HIGH_ISSUE: {"value": "-", "limit": "-"},
     PRESSURE_FALLING_ISSUE: {"change": "-"},
     BOILER_FAULT_ISSUE: {"entity": "-"},
-    ESPHOME_REPEATS_ISSUE: {"entity": "-"},
     FLOW_RETURN_SWAPPED_ISSUE: {"flow": "-", "return": "-", "margin": "-", "hours": "-"},
     OUTDOOR_INDOOR_ISSUE: {
         "entity": "-",
@@ -711,8 +713,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._failing: set[str] = set()
         self._alive_stop_unsub: CALLBACK_TYPE | None = None
         self._zone_algorithms: dict[str, ZoneAlgorithm] = {}  # the last read of each (PB-47)
-        # I12.11: the thermostats VT's central boiler does not count, as the issue last named.
-        self._not_counted: tuple[str, ...] | None = None
         # I22.17: each room's name as an issue of a room that cannot call last gave it, by its
         # entity — the rooms named and their figures are the advice issues' own (I24.3).
         self._cannot_call_names: dict[str, str] = {}
@@ -824,12 +824,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def _advice_applies(self, advice: Advice) -> bool:
         """Whether the input an advice issue rests on is still picked in the settings (I24.1):
         VT's two thresholds for a room that cannot call; control for VT's short cycles; the
-        signals each analysis reads; a room's entity still in Home Assistant's registry. An
-        input unavailable for a while is still picked."""
+        signals each analysis reads; the entity an issue per room, thermostat or sensor names
+        still in Home Assistant's registry, enabled — and the sensor still mapped, on a
+        connection that checks repeats. An input unavailable for a while is still picked."""
         signals = self.config.signals
         key = advice.key
-        rooms = key in (ROOM_CANNOT_CALL, ZONE_CYCLE_SHORT)
-        if rooms and (advice.subject is None or room_of_key(self.hass, advice.subject) is None):
+        entity = None if advice.subject is None else room_of_key(self.hass, advice.subject)
+        if key in (ROOM_CANNOT_CALL, ZONE_CYCLE_SHORT, NOT_COUNTED, ESPHOME_REPEATS) and (
+            entity is None
+        ):
             return False
         if key == ROOM_CANNOT_CALL:
             picked = picked_vt_thresholds(self.config_entry.options) or {}
@@ -849,13 +852,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if key == OUTDOOR_INDOOR_WEATHER:
             return bool(self.config.weather)
         if key == ESPHOME_REPEATS:
-            named = advice.state.get("entities")
-            mapped = set(signals.values())
-            return (
-                self.readings.repeat_platform is not None
-                and isinstance(named, list)
-                and any(entity in mapped for entity in named)
-            )
+            return self.readings.repeat_platform is not None and entity in signals.values()
         return True
 
     def _take_advice_state(self, advice: Advice) -> None:
@@ -866,10 +863,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             name = advice.placeholders.get("room")
             if zone is not None and name:
                 self._cannot_call_names[zone] = name
-        elif key == NOT_COUNTED:
-            named = advice.state.get("thermostats")
-            if isinstance(named, list):
-                self._not_counted = tuple(sorted(e for e in named if isinstance(e, str)))
         elif key == POWER_LIMIT:
             self._power_limit_carried = True
         elif key == FLOW_RETURN_SWAPPED:
@@ -3332,21 +3325,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if now - self._started_at < after_s:
             return
         registry = er.async_get(self.hass)
-        silent: list[str] = []
+        wanted: dict[str, Advice] = {}
         for signal, entity_id in self.config.signals.items():
             registered = registry.async_get(entity_id)
             if signal not in REPEATABLE_SIGNALS or registered is None:
                 continue
             rhythm = self._rhythms.get(signal.value, Rhythm())
             if registered.platform == platform and rhythm.reported_at and not rhythm.heartbeats:
-                silent.append(entity_id)
-        names = ", ".join(self._entity_name(entity) for entity in silent)
-        self._show_advice(
-            ESPHOME_REPEATS_ISSUE,
-            bool(silent),
-            {"entity": names} if silent else None,
-            {"entities": silent},
-        )
+                wanted[registered.id] = Advice(
+                    ESPHOME_REPEATS_ISSUE,
+                    ESPHOME_REPEATS_ISSUE,
+                    {"entity": self._entity_name(entity_id)},
+                    subject=registered.id,
+                    state={"entity": entity_id},
+                )
+        # Review of I24, finding 1: one issue per sensor, so "Ignore" holds for each and another
+        # sensor found later gets its own; one that repeats, or is no longer mapped, loses it.
+        for subject in self.advice.raised(ESPHOME_REPEATS_ISSUE):
+            if subject is not None and subject not in wanted:
+                self.advice.drop(ESPHOME_REPEATS_ISSUE, subject)
+        for found in wanted.values():
+            self.advice.show(found)
 
     async def _async_quick_tick(self, _now: datetime) -> None:
         """The monitor's quick path every ``TICK_SECONDS`` whatever listens, so its alarms and
@@ -3504,38 +3503,38 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         )
 
     def check_rooms(self) -> None:
-        """I12.11: one information issue naming the thermostats VT hands over that its central
-        boiler does not count — no rooms of the plugin's, nor counted by VT's decision whether to
-        heat (a circuit that lists one included); it goes once there is none. While VT holds no
-        thermostat at all (it reloads them) it is left as it is, so an issue the user ignored is
-        not raised anew; a thermostat it named that VT does not hold now — not handed over again
-        yet — stays named (I24.4). Fixable: its repair flow, which reads the entry's ID from the
-        issue's data, marks each one left out on purpose (I14.8)."""
+        """I12.11: an information issue for each thermostat VT hands over that its central
+        boiler does not count — no room of the plugin's, nor counted by VT's decision whether to
+        heat (a circuit that lists one included); it goes once VT counts it, it is marked
+        outside the boiler, or it is removed. One per thermostat (review of I24, finding 1), its
+        ID ending in the thermostat's registry key, so "Ignore" holds for each and a thermostat
+        left out later gets its own. While VT holds no thermostat at all (it reloads them) they
+        are left as they are; one VT does not hold now — not handed over again yet — keeps its
+        issue (I24.4). Fixable: its repair flow, which reads the entry's ID and the thermostat's
+        key from the issue's data, marks it left out on purpose (I14.8)."""
         if not holds_thermostats(self.hass):
             return
         outside = self.config.installation.outside_zones
-        found = set(self.link.not_counted(outside))
-        found |= {
-            entity
-            for entity in self._not_counted or ()
-            if entity not in outside and self._may_come_back(entity)
-        }
-        named = tuple(sorted(found))
-        if named == self._not_counted:
-            return
-        self._not_counted = named
-        if not named:
-            self.advice.drop(NOT_COUNTED_ISSUE)
-            return
-        self.advice.show(
-            Advice(
+        wanted: dict[str, Advice] = {}
+        for entity in self.link.not_counted(outside):
+            key = room_key(self.hass, entity)
+            wanted[key] = Advice(
                 NOT_COUNTED_ISSUE,
                 NOT_COUNTED_ISSUE,
-                {"zones": ", ".join(self.link.zone_name(entity) for entity in named)},
-                state={"thermostats": list(named)},
+                {"zone": self.link.zone_name(entity), "entity": entity},
+                subject=key,
+                state={"thermostat": entity},
                 fixable=True,
             )
-        )
+        for subject in self.advice.raised(NOT_COUNTED_ISSUE):
+            if subject is None or subject in wanted:
+                continue
+            named = room_of_key(self.hass, subject)
+            if named is not None and named not in outside and self._may_come_back(named):
+                continue  # not handed over again yet: kept as it is
+            self.advice.drop(NOT_COUNTED_ISSUE, subject)
+        for found in wanted.values():
+            self.advice.show(found)
 
     async def async_reset_measured(self, key: ParameterKey) -> None:
         """P-90 (review question 11): the user's reset of a measured building value — the heat
@@ -3560,29 +3559,28 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def report_installation(self) -> None:
         """P-94: each warning of the installation — a circuit without zones, underfloor heating
         on an unmixed circuit without a maximum — as a warning repair issue naming its circuits;
-        one the options no longer hold goes. Not fixable here: the options fix it."""
+        one the options no longer hold goes. Not fixable here: the options fix it. A circuit
+        without zones has an issue of its own (review of I24, finding 1), its ID ending in the
+        circuit's internal ID, so "Ignore" holds for each and a circuit added later gets its
+        own; the one issue for all an earlier version raised goes."""
         found: dict[IssueCode, list[str]] = {}
+        empty: dict[str, str] = {}
         names = self.config.circuit_names  # as the user knows them, never the internal IDs
         for issue in self.config.installation.issues():
             if issue.severity is Severity.WARNING:
                 subject = issue.subject or "-"
                 found.setdefault(issue.code, []).append(names.get(subject, subject))
+                if issue.code is IssueCode.EMPTY_CIRCUIT:
+                    empty[subject] = names.get(subject, subject)
         entry_id = self.config_entry.entry_id
+        self._report_empty_circuits(empty)
         for code in INSTALLATION_WARNINGS:
+            if code is IssueCode.EMPTY_CIRCUIT:
+                continue
             issue_id = f"{INSTALLATION_ISSUE}_{code.value}_{entry_id}"
             circuits = found.get(code)
             if not circuits:
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
-                continue
-            placeholders = {"circuits": ", ".join(circuits)}
-            if code is IssueCode.EMPTY_CIRCUIT:  # I24.2, advice: it lasts
-                create_lasting_issue(
-                    self.hass,
-                    entry_id,
-                    issue_id,
-                    translation_key=f"{INSTALLATION_ISSUE}_{code.value}",
-                    placeholders=placeholders,
-                )
                 continue
             # I24.2, live state: control's blockers while the settings hold them, as before.
             ir.async_create_issue(
@@ -3593,9 +3591,29 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 is_persistent=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=f"{INSTALLATION_ISSUE}_{code.value}",
-                translation_placeholders=placeholders,
+                translation_placeholders={"circuits": ", ".join(circuits)},
             )
         self._report_setup_left()
+
+    def _report_empty_circuits(self, empty: Mapping[str, str]) -> None:
+        """I24.2, advice: one lasting issue per circuit without zones (``empty``: each internal
+        ID with its name), raised again from the options at every setup — they are its list —
+        and gone once they no longer hold it."""
+        entry_id = self.config_entry.entry_id
+        wanted = {
+            empty_circuit_issue_id(entry_id, circuit): name for circuit, name in empty.items()
+        }
+        for issue_id in empty_circuit_issue_ids(self.hass, entry_id):
+            if issue_id not in wanted:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        for issue_id, name in wanted.items():
+            create_lasting_issue(
+                self.hass,
+                entry_id,
+                issue_id,
+                translation_key=EMPTY_CIRCUIT,
+                placeholders={"circuit": name},
+            )
 
     def _report_setup_left(self) -> None:
         """I14.4: the setup made the entry with sections left for later — a warning repair issue

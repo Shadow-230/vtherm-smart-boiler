@@ -38,9 +38,9 @@ is, writes that to the boiler and hands the boiler back on every exit.
   `vtherm_api` (the user's rule, 2026-11-24/25; I12.7). The rooms are the thermostats VT hands
   to the plugin's feature manager whose `entry_infos` say VT's central boiler counts them
   (`used_by_controls_central_boiler`; I12.11); the plugin keeps no list of its own. One handed
-  over and not counted is no room, and one information repair issue names it. While VT holds
-  no thermostat for a room the plugin knew — VT reloading it, or not started yet after a
-  restart (the rooms its own store kept) — the room stays, not known, so decision 3's
+  over and not counted is no room, and an information repair issue of its own names it. While
+  VT holds no thermostat for a room the plugin knew — VT reloading it, or not started yet after
+  a restart (the rooms its own store kept) — the room stays, not known, so decision 3's
   recognition period and grace still apply; it goes once VT hands it over not counted, or once
   Home Assistant's registry no longer lists its entity. A zone is matched by its declared
   `entity_id` and named by its declared `name`. From the thermostat: the room
@@ -771,42 +771,49 @@ in `core/advice.py`). Each repair issue is one of two kinds, written beside its 
 persistent, so Home Assistant shows it from its start, and linked to its entry where Home
 Assistant can (`config_entry_id`: hidden while the entry is disabled). It is listed in
 `<domain>.<entry_id>.advice` (version 1) with its translation key, its placeholders and what its
-rule needs to go on (`state`: a room's figures, the thermostats named, the sensors named); the
+rule needs to go on (`state`: a room's figures, the thermostat or the sensor named); the
 coordinator reads that list in `async_load`, before any analysis runs, and creates each issue
-again — but one whose input is no longer picked (`_advice_applies`: VT's two thresholds and the
-room still in Home Assistant's registry for a room's issue, control for the short cycles, the
-signals each analysis reads, the weather entity, the ESPHome sensors named), which goes, and a
-fixable one Home Assistant no longer holds (its fix flow ended it). An advice issue of the entry
+again — but one whose input is no longer picked (`_advice_applies`: VT's two thresholds for a
+room's issue, control for the short cycles, the signals each analysis reads, the weather entity,
+the ESPHome sensor still mapped; the room, thermostat or sensor named still in Home Assistant's
+registry, enabled), which goes, and a fixable one Home Assistant no longer holds (its fix flow
+ended it). An advice issue of the entry
 that is persistent and not listed — the store lost — goes; an earlier version's issue that is not
 persistent is left, inactive, and keeps its "Ignore" when its rule raises it again under the same
-ID. Nothing is deleted at an unload, a reload, a settings save or Home Assistant's stop; an issue
-goes when its rule judges its cause gone, when its input is unpicked, or with the entry. Home
-Assistant keeps the user's "Ignore" (`dismissed_version`) for an issue created again under the
-same ID and drops it with a delete, so an issue whose cause came back is shown again. An input
-unavailable for a while changes nothing: each rule keeps its issue while it cannot tell. A store
+ID — and is deleted, as one this run raised, once its rule judges the cause gone. Nothing is
+deleted at an unload, a reload, a settings save or Home Assistant's stop; an issue goes when its
+rule judges its cause gone, when its input is unpicked, or with the entry. Home Assistant keeps
+the user's "Ignore" (`dismissed_version`) for an issue created again under the same ID — a new
+wording included, changed in place — and drops it with a delete, so an issue whose cause came
+back is shown again. An input unavailable for a while changes nothing: each rule keeps its issue
+while it cannot tell, and calls for a delete only on its judgement that the cause is gone. A store
 that is missing, cannot be read, is of a newer version, or holds records of a kind not known, a
 text not of its kind or a placeholder that is not text gives none of them: the analyses decide
 again. The list is written at once when what an issue shows changes, within 10 minutes for a
-rule's state alone, and at the stop. Where an issue would name several rooms it is one per room
-(`room_cannot_call`, `zone_cycle_short`), its ID ending in the room's key — its entity's registry
-entry, which stays when the entity is renamed (`advice.room_key`) — so "Ignore" holds for each
-room; the one issue for all rooms an earlier version raised (`rooms_cannot_call_<entry>`,
-`zone_cycle_short_<entry>`) is deleted at the start. A room the plugin does not know now — VT has
-not handed it over again — keeps its issue as it is; one VT holds without counting it, or one the
-registry no longer lists, loses it. **The live state** of control or of a signal keeps its own
-rule, as before.
+rule's state alone, and at the stop. Where an issue would name several rooms, thermostats,
+sensors or circuits it is one for each (`room_cannot_call`, `zone_cycle_short`,
+`vt_thermostats_not_counted`, `esphome_no_repeats`, `installation_empty_circuit`), its ID ending
+in the subject's key — an entity's registry entry, which stays when the entity is renamed
+(`advice.room_key`), or a circuit's internal ID — so "Ignore" holds for each, and one added later
+gets an issue of its own, shown; the one issue for all an earlier version raised
+(`rooms_cannot_call_<entry>`, and `<kind>_<entry>` of each of these kinds) is deleted at the
+start. A room or thermostat the plugin does not know now — VT has not handed it over again —
+keeps its issue as it is; one VT holds without counting it, or one the registry no longer lists
+or lists disabled, loses it. The uncounted thermostat's fix flow reads the entry and the
+thermostat's key from the issue's data and offers that thermostat only. **The live state** of
+control or of a signal keeps its own rule, as before.
 
 | Issue (start of its ID) | Kind | Why |
 |---|---|---|
 | `room_cannot_call` (one per room) | advice | the look at each room's wait against VT's thresholds (I22.17) |
 | `zone_cycle_short` (one per room) | advice | a check of VT's settings for each room (K4) |
-| `vt_thermostats_not_counted` | advice | a check of VT's settings; one issue, fixable: its fix flow takes each thermostat apart |
-| `lowest_water_suggestion`, `…_boiler` | advice | the week's analysis (X6) |
-| `boiler_power_limit` | advice | the long-burn analysis; goes when its burn ends, as before (G11 E) |
+| `vt_thermostats_not_counted` (one per thermostat) | advice | a check of VT's settings; fixable: its fix flow marks that thermostat outside the boiler on purpose |
+| `lowest_water_suggestion` (one issue; texts `lowest_water_suggestion`, `…_boiler`) | advice | the week's analysis (X6): its wording follows who sets the water — control set up and switched on, not whether it holds the boiler this moment — and changes in place; left as it is while nothing can be judged (a stand-alone gateway with control off, the control's own read-back away while control is off); dropped once enough burns are not mostly short, too few are left, no raise fits under the caps, or a signal it reads is unmapped |
+| `boiler_power_limit` | advice | the long-burn analysis; goes when the flame is known off, as one found in the run; an unknown flame changes nothing (G11 E) |
 | `dhw_split_suspect` | advice | the kept days' analysis (I13.5) |
 | `flow_return_swapped`, `outdoor_sensor_indoor`, `…_weather` | advice | the last day's plausibility analysis (I19.11) |
-| `esphome_no_repeats` | advice | a check of the ESP's set-up in a run's first hours (I6) |
-| `installation_empty_circuit` | advice | a check of the settings, raised from the options at every setup |
+| `esphome_no_repeats` (one per sensor) | advice | a check of the ESP's set-up in a run's first hours (I6) |
+| `installation_empty_circuit` (one per circuit) | advice | a check of the settings, raised from the options at every setup |
 | `setup_unfinished`, `changed_default_…` | advice | a check of the settings, raised from the options at every setup |
 | `installation_underfloor_…` (two) | live state | control's blockers while the settings hold them |
 | `thermostat_kind_missing`, `boiler_technology_missing`, `control_options_invalid` | live state | control's blockers |
