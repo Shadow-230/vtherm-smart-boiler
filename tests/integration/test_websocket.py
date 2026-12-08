@@ -103,7 +103,10 @@ async def test_the_installation_of_a_monitor_only_entry(
     }
     assert view["entities"]["connection"] == entity_id(hass, entry, "binary_sensor", "connection")
     assert "sidebar_page" not in view["entities"]  # a setting since 2026-12-05, no switch
-    assert set(view["boiler"]) == {"type", "dhw", "condensing", "dhw_priority"}
+    assert set(view["boiler"]) == {
+        "type", "dhw", "condensing", "dhw_priority", "condensing_return",
+    }  # fmt: skip
+    assert view["boiler"]["condensing_return"] == 55.0  # I22.9: no fuel said, natural gas's
     assert view["hot_water_controls"] == {}  # I14.20: none picked
     assert view["curve"] is None  # monitoring only: control sets no water
     assert view["heat_demand"] is None  # no helper picked without control (I14.16)
@@ -119,6 +122,27 @@ async def test_the_installation_of_a_monitor_only_entry(
     reply = await client.ask("curve")
     assert reply["success"] is False
     assert reply["error"]["code"] == "no_curve"
+
+
+@pytest.mark.parametrize(
+    ("heat_source", "condensing_return"),
+    [("gas", 55.0), ("lpg", 51.0), ("oil", 47.0), ("other", 55.0), ("electric", 55.0)],
+)
+async def test_the_installation_sends_the_heat_sources_condensing_return(
+    hass: HomeAssistant, hass_ws_client: Any, heat_source: str, condensing_return: float
+) -> None:
+    """I22.9: the page draws the condensing line at the heat source's own return — LPG's and
+    oil's dew points lie below natural gas's 55 °C, which the page once used for every fuel; a
+    fuel not said, "other" or electric keep gas's, as the monitor does."""
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    stored = {**entry_for(boiler).options, "boiler": {"heat_source": heat_source}}
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=stored)
+    await setup(hass, entry)
+    client = await connect(hass, hass_ws_client)
+    view = (await client.ask("installation"))["result"]
+    assert view["boiler"]["condensing_return"] == condensing_return
+    assert entry.runtime_data.config.monitor.monitor.condensing_return == condensing_return
 
 
 async def test_the_days_oldest_first_and_from_a_moment(

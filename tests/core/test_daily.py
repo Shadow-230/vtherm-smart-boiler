@@ -26,7 +26,9 @@ from custom_components.vtherm_smart_boiler.core.diagnosis import (
     Diagnosis,
     DiagnosisOptions,
     LoadBasis,
+    ProvisionalCause,
     ReasonCode,
+    StartsMethod,
 )
 from custom_components.vtherm_smart_boiler.core.history import History
 from custom_components.vtherm_smart_boiler.core.parameters import (
@@ -1159,6 +1161,43 @@ def test_a_day_keeps_its_heating_by_outdoor_band() -> None:
     assert summarize_day(history, PARAMETERS, 0, DAY).bands is None
 
 
+def test_a_burn_from_the_day_before_counts_in_the_bands_of_the_day_it_runs_into() -> None:
+    """I22.13: a burn from 23:50 to 00:20 starts in the first day, its 10 minutes there; its 20
+    minutes after midnight and the hour they hold are the next day's, as that day's own heating
+    time and burn time count them — so in that day's bands too, in the band of the outdoor
+    temperature at the burn's start, with no start. Each day's bands then add up to the day."""
+    history = midnight_burn()
+    first = summarize_day(history, POWER, 0, DAY, known_until=2 * DAY)
+    second = summarize_day(history, POWER, DAY, 2 * DAY, known_until=2 * DAY)
+    for day in (first, second):
+        assert day.bands is not None
+        [(band, figures)] = day.bands
+        assert band == band_of(8.0)
+        assert (figures.starts, figures.heating_s, figures.burn_s) == (
+            day.starts,
+            day.heating_s,
+            pytest.approx(day.burn_s),
+        )
+        assert figures.full_rate_s == pytest.approx(day.full_rate_s)
+        assert figures.condensing_basis_s == pytest.approx(day.condensing_basis_s)
+        assert figures.return_degree_s == pytest.approx(day.return_degree_s)
+    [(_, carried)] = second.bands
+    assert (carried.starts, carried.heating_s, carried.burn_s) == (0, HOUR, pytest.approx(20 * MIN))
+
+
+def test_a_carried_burn_without_its_temperature_takes_the_one_at_midnight() -> None:
+    """I22.13, missing input: where the outdoor temperature at the burn's start is not known, its
+    part in the next day goes to the band at that day's start; where neither is known, the
+    next day keeps no bands, as for a burn of its own."""
+    history = midnight_burn()
+    history.weather = Series([(0, None), (DAY, 3.0)])
+    second = summarize_day(history, POWER, DAY, 2 * DAY, known_until=2 * DAY)
+    assert second.bands is not None
+    assert [band for band, _ in second.bands] == [band_of(3.0)]
+    history.weather = Series([(0, None), (DAY + HOUR, 3.0)])
+    assert summarize_day(history, POWER, DAY, 2 * DAY, known_until=2 * DAY).bands is None
+
+
 def test_the_diagnosis_weighs_each_band_to_the_season() -> None:
     """Two days at 0 °C with a start an hour and five at 10 °C with four: as measured, 3.1
     starts an hour — "frequent"; over the average season, where 0…4 °C holds 1,553 hours and
@@ -1186,6 +1225,75 @@ def test_the_houses_own_year_once_a_year_is_kept() -> None:
     assert diagnosis_over_days(days, WEEK).season_reference is SeasonReference.AVERAGE_CLIMATE
     own = diagnosis_over_days([*year, *days], WEEK, window_days=7)
     assert (own.season_reference, own.season_unseen) == (SeasonReference.OWN_YEAR, 0.0)
+
+
+# --- I22.10, I22.12, I22.14: the method, the cause, each figure's span ---------------------------
+
+
+def test_days_read_back_without_bands_keep_the_plain_method_until_they_leave_the_window() -> None:
+    """I22.10: 7 days read back before bands were kept, then 21 with them. A window of 28 holds
+    the 7: the starts are judged as measured, "plain", provisional for the days without bands. A
+    window of the last 21 holds none of them: weighed to the season — the method says so, so the
+    change is never silent. Today, with its bands, changes nothing."""
+    old = [replace(band_day(i, 0, 1), bands=None) for i in range(7)]
+    new = [band_day(i, 5, 1) for i in range(7, 28)]
+    holding = diagnosis_over_days([*old, *new], WEEK, window_days=28)
+    assert (holding.starts_method, holding.provisional) == (StartsMethod.PLAIN, True)
+    assert holding.provisional_cause is ProvisionalCause.DAYS_WITHOUT_BANDS
+    left = diagnosis_over_days([*old, *new], WEEK, window_days=21)
+    assert left.starts_method is StartsMethod.SEASON
+    assert left.provisional_cause is ProvisionalCause.SEASON_NOT_SEEN  # one band of the season
+    today = band_day(28, 5, 1)
+    assert diagnosis_over_days([*old, *new], WEEK, 21, today).starts_method is StartsMethod.SEASON
+    unbanded = replace(today, bands=None)  # today without bands: plain too
+    assert diagnosis_over_days([*old, *new], WEEK, 21, unbanded).starts_method is StartsMethod.PLAIN
+
+
+def test_too_few_days_is_named_before_the_bands() -> None:
+    """I22.10: 7 days with bands, a week: too few days with heating, whatever the season."""
+    days = [band_day(i, 5, 1) for i in range(7)]
+    result = diagnosis_over_days(days, WEEK)
+    assert result.provisional_cause is ProvisionalCause.TOO_FEW_DAYS
+
+
+def test_the_mean_return_and_the_triggers_say_the_days_they_cover() -> None:
+    """I22.12: of a 10-day window — kept before bands, so judged as measured — 6 days kept the
+    return's integral and 4 the split of starts by trigger: the rows say so beside the window's
+    own span; with none kept, no span."""
+    days = [replace(day, bands=None) for day in days_of(cycling(10), 10)]
+    kept = [
+        replace(
+            day,
+            return_degree_s=day.return_degree_s if i >= 4 else None,
+            start_split=StartSplit(call=40) if i >= 6 else None,
+        )
+        for i, day in enumerate(days)
+    ]
+    result = diagnosis_over_days(kept, WEEK)
+    starts = next(r for r in result.reasons if r.code.value.endswith("starts"))
+    assert (starts.triggers, starts.triggers_days) == (StartSplit(call=160), 4)
+    condensing = next(r for r in result.reasons if r.code is ReasonCode.GOOD_CONDENSING)
+    assert (condensing.mean_return, condensing.mean_return_days) == (pytest.approx(45.0), 6)
+    bare = [replace(day, return_degree_s=None, start_split=None) for day in days]
+    none = diagnosis_over_days(bare, WEEK)
+    starts = next(r for r in none.reasons if r.code.value.endswith("starts"))
+    assert (starts.triggers, starts.triggers_days) == (None, None)
+    condensing = next(r for r in none.reasons if r.code is ReasonCode.GOOD_CONDENSING)
+    assert (condensing.mean_return, condensing.mean_return_days) == (None, None)
+
+
+def test_the_diagnosis_keeps_the_end_of_each_kept_day_to_tell_the_days_read_back() -> None:
+    """I22.14: every kept day with data — before the window too, as the load's season counts
+    them — not today, not a day without data; monitoring begun on day 4 at noon: days 0 to 3
+    were read back."""
+    days = days_of(cycling(10), 10)
+    empty = DaySummary.empty(-DAY, 0.0)
+    today = replace(days[0], start=10 * DAY, end=10 * DAY + HOUR)
+    result = diagnosis_over_days([empty, *days], WEEK, window_days=7, current=today)
+    assert result.kept_day_ends == tuple((i + 1) * DAY for i in range(10))
+    assert result.days_read_back(4.5 * DAY) == 4
+    blind = diagnosis_over_days(days, WEEK, burner_signal=False)
+    assert blind.days_read_back(4.5 * DAY) == 4
 
 
 # --- I19.9: a stored day that cannot be true is dropped at load, and the rest kept ---

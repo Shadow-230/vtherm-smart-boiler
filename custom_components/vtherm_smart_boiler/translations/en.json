@@ -1374,6 +1374,24 @@
               "unknown": "cause not told",
               "mixed": "no one cause"
             }
+          },
+          "starts_method": {
+            "name": "How the starts are judged",
+            "state": {
+              "plain": "As counted over the days shown",
+              "season": "Weighed to the heating season by outdoor temperature"
+            }
+          },
+          "provisional_cause": {
+            "name": "Why provisional",
+            "state": {
+              "too_few_days": "Too few days with heating so far",
+              "days_without_bands": "Some days were kept before outdoor temperatures were kept with the burns",
+              "season_not_seen": "Too little of the heating season seen so far"
+            }
+          },
+          "days_read_back": {
+            "name": "Days read back from before monitoring began"
           }
         }
       },

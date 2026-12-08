@@ -218,7 +218,8 @@ def _reason(reason: Reason) -> dict[str, Any]:
     against the design load, the outdoor temperature above which the house needs less than that
     output, the output, and the heating burn time a start on average, in minutes — I20.2: with
     the days the load share and the mean burn cover; beside the starts their split by trigger
-    and, where frequent or in between, their likely cause (I16.4)."""
+    and, where frequent or in between, their likely cause (I16.4); I22.12: the days the mean
+    return and the split cover."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
@@ -237,6 +238,8 @@ def _reason(reason: Reason) -> dict[str, Any]:
         "mean_burn_min": (None if reason.mean_burn_s is None else reason.mean_burn_s / 60.0, 1),
         "season_days": (reason.season_days, 0),  # I20.2: the load share's span
         "window_days": (reason.window_days, 0),  # ... and the mean burn's
+        "mean_return_days": (reason.mean_return_days, 0),  # I22.12: the mean return's span
+        "triggers_days": (reason.triggers_days, 0),  # ... and the split's
     }
     if reason.detail is not None:
         shown["detail"] = reason.detail
@@ -272,6 +275,18 @@ def _diagnosis_attributes(data: MonitorData) -> dict[str, Any]:
         # Decision 13 of I15: only heating burns count; without a hot-water or heating signal
         # which burns were hot water is a guess.
         "burn_split_guessed": None if diagnosis is None else diagnosis.burn_split_guessed,
+        # I22.10: how the starts were judged — weighed to the season, or as measured where a day
+        # of the window kept no bands — and why the diagnosis is provisional.
+        "starts_method": None
+        if diagnosis is None or diagnosis.starts_method is None
+        else diagnosis.starts_method.value,
+        "provisional_cause": None
+        if diagnosis is None or diagnosis.provisional_cause is None
+        else diagnosis.provisional_cause.value,
+        # I22.14: the kept days read back from the recorder before monitoring began.
+        "days_read_back": None
+        if diagnosis is None
+        else diagnosis.days_read_back(data.monitoring_since),
         # I20.2: the burner's breaks of the history kept by cause and outdoor band.
         "breaks": None
         if diagnosis is None or diagnosis.breaks is None

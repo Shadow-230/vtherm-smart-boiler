@@ -43,10 +43,17 @@ their trigger (``core.starts``), over the days that kept it; where the starts ar
 between, their likely cause — the burner's own restarts read against the load share: often
 below the boiler's lowest output points to that output, rarely to the water, in between or
 unknown both.
+
+I22 (the production check of 2026-12-08): the diagnosis says which method its starts were judged
+by — weighed to the season, or as measured where a day of the window kept no bands — and why it
+is provisional; the mean return and the starts by trigger say the days they cover, and the
+result keeps each kept day's end, so the days read back from the recorder before monitoring
+began are told apart.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
@@ -129,6 +136,22 @@ class ReasonCode(StrEnum):
     LOAD_UNKNOWN = "load_unknown"
 
 
+class StartsMethod(StrEnum):
+    """I22.10: how the starts — with the start loss, the condensing share and the mean return —
+    were judged."""
+
+    PLAIN = "plain"  # as measured over the window: one of its days kept no bands
+    SEASON = "season"  # weighed by outdoor band to the reference season (``core.season``)
+
+
+class ProvisionalCause(StrEnum):
+    """I22.10: why a diagnosis is provisional — the first that applies, in this order."""
+
+    TOO_FEW_DAYS = "too_few_days"  # fewer than ``FIRM_HEATING_DAYS`` with heating, or not counted
+    DAYS_WITHOUT_BANDS = "days_without_bands"  # a day of the window kept no bands: no season
+    SEASON_NOT_SEEN = "season_not_seen"  # less than ``FIRM_SEASON_SEEN`` of the season seen
+
+
 class ReasonKind(StrEnum):
     PROBLEM = "problem"  # a problem found: the boiler is worth a look
     INFO = "info"  # a finding to know, not a problem
@@ -171,6 +194,10 @@ class Reason:
     # where they are frequent or in between, their likely cause.
     triggers: StartSplit | None = None
     cause: Cause | None = None
+    # I22.12: the days the mean return covers (those that kept its integral) and the days the
+    # starts by trigger cover (those that kept the split), each where its figure is known.
+    mean_return_days: int | None = None
+    triggers_days: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +304,20 @@ class DiagnosisResult:
     burn_split_guessed: bool = False
     # I20.2: the breaks of the history kept by cause and outdoor band, where looked at.
     breaks: BreakBands | None = None
+    # I22.10: how the starts were judged (``None`` without a flame signal), and why the
+    # diagnosis is provisional (``None`` where it is not).
+    starts_method: StartsMethod | None = None
+    provisional_cause: ProvisionalCause | None = None
+    # I22.14: the end of each kept day with data, oldest first — today's left out.
+    kept_day_ends: tuple[float, ...] = ()
+
+    def days_read_back(self, monitoring_since: float | None) -> int | None:
+        """I22.14: the kept days that ended by ``monitoring_since`` — read back from the
+        recorder before monitoring began; a day under way then counts as monitored. ``None``
+        without that moment."""
+        if monitoring_since is None or not math.isfinite(monitoring_since):
+            return None
+        return sum(1 for end in self.kept_day_ends if end <= monitoring_since)
 
 
 def load_below_min_share(
@@ -351,6 +392,8 @@ def assess(
     breaks: BreakBands | None = None,
     season_days: int | None = None,
     window_days: int | None = None,
+    mean_return_days: int | None = None,
+    triggers_days: int | None = None,
 ) -> DiagnosisResult:
     """The diagnosis from the monitoring period's metrics.
 
@@ -369,11 +412,15 @@ def assess(
     without it, or that has seen less than ``FIRM_SEASON_SEEN`` of the season, is provisional.
     ``breaks``: the breaks of the history kept by cause (I20.2) — a load often below the lowest
     output names what leads; ``None``: not looked at, the load judged as before.
-    ``season_days`` and ``window_days``: the days the load share and the mean burn cover.
+    ``season_days`` and ``window_days``: the days the load share and the mean burn cover;
+    ``mean_return_days`` and ``triggers_days`` the days the mean return and ``start_split`` cover
+    (I22.12). The result says which method the starts were judged by and why it is provisional
+    (I22.10).
     """
     opts = options or DiagnosisOptions()
     unseen = None if season is None else season.unseen
     reference = None if season is None else season.reference
+    method = StartsMethod.PLAIN if season is None else StartsMethod.SEASON
     if not burner_signal:
         return DiagnosisResult(
             Diagnosis.NOT_ENOUGH_DATA, (Reason(ReasonCode.NO_BURNER_SIGNAL, ReasonKind.DATA),)
@@ -394,6 +441,7 @@ def assess(
             heating_days=heating_days,
             season_unseen=unseen,
             season_reference=reference,
+            starts_method=method,
         )
 
     if condensing is not None and condensing.basis_s < MIN_CONDENSING_BASIS_S:
@@ -411,7 +459,11 @@ def assess(
             condensing = Share(season.condensing, condensing.basis_s)
 
     starts_made, starts = _starts_check(
-        starts_per_hour, opts, start_split, _minimum_above_load(load_below_min, opts)
+        starts_per_hour,
+        opts,
+        start_split,
+        _minimum_above_load(load_below_min, opts),
+        triggers_days,
     )
     burns_made, burns = _burns_check(loss, heating, opts)
     # HEM-VAL-05: below the minimum the cost is large only where the boiler cycles fast — the
@@ -428,24 +480,21 @@ def assess(
         window_days,
     )
     for counted, found in (
-        _condensing_check(condensing, opts, mean_return, condensing_return),
+        _condensing_check(condensing, opts, mean_return, condensing_return, mean_return_days),
         _load_check(load_below_min, opts, load_estimate_only, beside_load, fast, breaks),
     ):
         made += counted
         reasons += found
-    provisional = (
-        heating_days is None
-        or heating_days < FIRM_HEATING_DAYS
-        or unseen is None
-        or 1.0 - unseen < FIRM_SEASON_SEEN
-    )
+    cause = _provisional_cause(heating_days, unseen)
     result = DiagnosisResult(
         Diagnosis.FINE,
         tuple(reasons),
-        provisional=provisional,
+        provisional=cause is not None,
         heating_days=heating_days,
         season_unseen=unseen,
         season_reference=reference,
+        starts_method=method,
+        provisional_cause=cause,
     )
     if any(r.kind is ReasonKind.PROBLEM for r in reasons):
         return replace(result, diagnosis=Diagnosis.WORTH_A_LOOK)
@@ -457,8 +506,22 @@ def assess(
             diagnosis=Diagnosis.NOT_ENOUGH_DATA,
             reasons=(counted_reason, *reasons),
             provisional=False,
+            provisional_cause=None,
         )
     return result
+
+
+def _provisional_cause(heating_days: int | None, unseen: float | None) -> ProvisionalCause | None:
+    """I22.10: why a diagnosis is provisional, the first that applies — fewer than
+    ``FIRM_HEATING_DAYS`` with heating (or not counted), no season (a day of the window without
+    bands), less than ``FIRM_SEASON_SEEN`` of the season seen; ``None``: it is firm."""
+    if heating_days is None or heating_days < FIRM_HEATING_DAYS:
+        return ProvisionalCause.TOO_FEW_DAYS
+    if unseen is None:
+        return ProvisionalCause.DAYS_WITHOUT_BANDS
+    if 1.0 - unseen < FIRM_SEASON_SEEN:
+        return ProvisionalCause.SEASON_NOT_SEEN
+    return None
 
 
 def _starts_check(
@@ -466,13 +529,16 @@ def _starts_check(
     opts: DiagnosisOptions,
     split: StartSplit | None = None,
     minimum_above_load: bool | None = None,
+    split_days: int | None = None,
 ) -> tuple[int, list[Reason]]:
     """Heating starts per hour: checked when known; frequent is a problem, few is fine, in
-    between information with both limits. Each with the starts by trigger (``split``), and
-    beside frequent or in-between starts their likely cause (I16.4)."""
+    between information with both limits. Each with the starts by trigger (``split``) and the
+    days they cover (I22.12), and beside frequent or in-between starts their likely cause
+    (I16.4)."""
     if starts is None:
         return 0, []
     cause = None if split is None else starts_cause(split, minimum_above_load)
+    split_days = None if split is None else split_days
     if starts > opts.frequent_starts_per_hour:
         problem = Reason(
             ReasonCode.FREQUENT_STARTS,
@@ -481,11 +547,17 @@ def _starts_check(
             opts.frequent_starts_per_hour,
             triggers=split,
             cause=cause,
+            triggers_days=split_days,
         )
         return 1, [problem]
     if starts <= opts.few_starts_per_hour:
         fine = Reason(
-            ReasonCode.FEW_STARTS, ReasonKind.FINE, starts, opts.few_starts_per_hour, triggers=split
+            ReasonCode.FEW_STARTS,
+            ReasonKind.FINE,
+            starts,
+            opts.few_starts_per_hour,
+            triggers=split,
+            triggers_days=split_days,
         )
         return 1, [fine]
     between = Reason(
@@ -496,6 +568,7 @@ def _starts_check(
         upper=opts.frequent_starts_per_hour,
         triggers=split,
         cause=cause,
+        triggers_days=split_days,
     )
     return 1, [between]
 
@@ -537,10 +610,12 @@ def _condensing_check(
     opts: DiagnosisOptions,
     mean_return: float | None,
     condensing_return: float,
+    mean_return_days: int | None = None,
 ) -> tuple[int, list[Reason]]:
     """The condensing share, for a boiler built to condense only: unknown is named; low is a
     problem; from the fuel's "good" share on it is fine, in between information with both
-    limits — the mean return and the condensing return beside each."""
+    limits — the mean return, with the days it covers (I22.12), and the condensing return
+    beside each."""
     if not opts.condensing_boiler:  # a boiler not built to condense is not judged on it
         return 0, []
     if condensing is None or condensing.value is None:
@@ -566,6 +641,7 @@ def _condensing_check(
         upper=upper,
         mean_return=mean_return,
         condensing_return=condensing_return,
+        mean_return_days=None if mean_return is None else mean_return_days,
     )
     return 1, [found]
 

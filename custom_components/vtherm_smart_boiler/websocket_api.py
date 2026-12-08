@@ -77,6 +77,7 @@ from .core.hot_water import (
 )
 from .core.installation import DhwType
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
+from .core.metrics import condensing_return_for
 from .core.parameters import ParameterKey
 from .core.signal_check import FAULT_SIGNALS, SignalStatus
 from .core.signals import Signal
@@ -176,6 +177,9 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
             "condensing": boiler.condensing,
             # I14.20: hot water takes the rooms' heat while it runs (the setup's answer).
             "dhw_priority": config.panel.dhw_priority,
+            # I22.9: the return below which the flue gas condenses, the heat source's (°C) — the
+            # tile and the Overview draw it, never a fixed 55 °C (LPG's and oil's are lower).
+            "condensing_return": condensing_return_for(config.panel.heat_source),
         },
         "circuits": [
             {
