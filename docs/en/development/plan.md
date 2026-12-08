@@ -297,11 +297,11 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
 - 0.2, step I19 — `docs/en/development/plans/plan-0.2-i19.md`: wrong, missing and mixed-up input,
   everywhere — the rule for every input boundary, the plugin's fixes where it does not handle a case
   (a heating target that is the hot-water control, a stuck hot-water signal, MQTT payloads, a frozen
-  room, the options saved over a change), the tests that pin the rest (the owner, 2026-12-05/06)
+  room, the options saved over a change), the tests that pin the rest (the owner, 2026-12-05/06); released as 0.2.3-beta.6
 - 0.2, step I20 — `docs/en/development/plans/plan-0.2-i20.md`: what the monitor says, after the
   owner's real data — a stop is the boiler resting, breaks by cause and outdoor temperature, one
   cause per long burn, humidity as a hint, a complete journal, the curve's lower limit renamed, the
-  quiet thermometer named where it matters (the owner's decisions of 2026-12-06)
+  quiet thermometer named where it matters (the owner's decisions of 2026-12-06); released as 0.2.3-beta.6
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below
@@ -312,14 +312,14 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
 - The VTherm Dashboard — `docs/en/development/plans/plan-vtherm-dashboard.md`: the plugin in VT's
   dashboard where it is installed — alarms, the boiler now, the installation and the last 24 h on
   its overview, a tab of our own, a widget on each thermostat, the settings — nothing changed where
-  it is not; built 2026-12-06/07 (the owner's decisions of 2026-12-06)
+  it is not; built 2026-12-06/07 (the owner's decisions of 2026-12-06); released as 0.2.3-beta.6
 - The boiler's data for AI assistants — `docs/en/development/plans/plan-mcp.md`: seven read-only
   tools in Home Assistant's "Assist" set, as VT does it, offered while one of the plugin's entities
-  is exposed to voice assistants (the owner's decisions of 2026-12-07)
+  is exposed to voice assistants (the owner's decisions of 2026-12-07); released as 0.2.3-beta.6
 - The look in the VTherm Dashboard and on the Boiler page — `docs/en/development/plans/plan-dashboard-ui.md`:
   two widgets that never showed in the real dashboard (F33), the views' layout, one range picker,
   and the automated tests that render the plugin in the real dashboard 0.3.1 (the owner's
-  decisions of 2026-12-07)
+  decisions of 2026-12-07); released as 0.2.3-beta.6
 - Boiler now with the installation's drawing — `docs/en/development/plans/plan-dashboard-boiler-now.md`:
   the dashboard's Boiler now and Installation as one card, the drawing beside the boiler's values
-  and the circuits with their rooms, stacked on a phone (the owner's decision of 2026-12-07)
+  and the circuits with their rooms, stacked on a phone (the owner's decision of 2026-12-07); released as 0.2.3-beta.6

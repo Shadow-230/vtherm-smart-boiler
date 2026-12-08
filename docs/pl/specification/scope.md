@@ -23,7 +23,9 @@ i sygnałów dla nich.
 Jej przewaga nad samym kotłem: wie z VT, czego naprawdę potrzebują pokoje.
 
 **Czym nie jest:** regulatorem pokojów (pokoje należą do VT i jego algorytmów stref), sterowaniem zaworami,
-sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz.
+sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz. Asystent AI, którego
+użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narzędzia tylko do odczytu
+(§7, „We wszystkich etapach”) i wysyła to, co przeczyta, do wybranego przez użytkownika dostawcy AI.
 
 ## 2. Dlaczego wtyczka
 
@@ -697,6 +699,13 @@ wersja podrzędna 14), co właśnie robił.
   ostrzeżenia, kocioł teraz obok rysunku instalacji oraz ostatnie 24 h na jego Overview, widoki strony i
   ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko pokazują;
   strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
+- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-mcp.md`): siedem narzędzi w zestawie
+  **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, krzywa grzewcza,
+  pomieszczenia tak, jak widzi je kocioł, ciepła woda — dla serwera MCP Home Assistanta albo
+  agenta rozmowy z modelem językowym. Tylko czytają: żadne nie zmienia kotła, sterowania,
+  ustawienia ani ciepłej wody. Są dostępne, gdy któraś encja wtyczki jest udostępniona asystentom
+  głosowym; narzędzie pomieszczeń mówi tylko o pomieszczeniach, których termostat VT jest
+  udostępniony. To, co narzędzie odpowie, trafia do wybranego przez użytkownika dostawcy AI.
 - **Ciepła woda** należy do kotła (I14.20, decyzja właściciela z 2026-11-30): kocioł grzeje ją
   według własnej zadanej i własnej histerezy załączania. Do ciepłej wody wtyczka zapisuje tylko we
   wbudowanym „grzej teraz” (niżej), przez własną encję zadanej użytkownika, i przywraca wartość;

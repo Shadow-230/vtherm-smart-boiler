@@ -8,6 +8,40 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.6] — 2026-12-08 — beta
+
+The sixth beta: the plugin in the VTherm Dashboard where it is installed; the boiler's data for AI
+assistants through Home Assistant's **Assist**, read only; wrong, missing and mixed-up input caught
+wherever the plugin takes it; plainer texts from the monitor after the owner's real data; and
+tests on the newest Home Assistant, Versatile Thermostat and SmartPI. Control is still
+experimental and stays off until an administrator switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.5
+
+- **Reload the browser page** after the update; a Boiler page left open says so itself.
+- **Where "Control on" is now refused, or control hands the boiler back,** with a reason about a
+  hot-water entity, a read-back, or a setpoint entity or heating switch Home Assistant does not
+  have, the settings hold one entity in two roles or one that is missing: pick the right one in
+  the form the reason names. Control writes nothing to such an entity meanwhile.
+- **A repair that names the hot-water signal** means it read "on" for over 2 hours: check the
+  entity picked as **Hot water (DHW) active**.
+- **With VT 12.0.0** a thermostat already running joins the plugin without a reload of VT.
+- **Where the VTherm Dashboard is installed,** the plugin shows in it by itself; nothing to set up.
+- **AI assistants:** one that uses Home Assistant's **Assist** can read the boiler's data while one
+  of the plugin's entities is exposed to voice assistants; what it reads goes to the AI provider
+  you chose. Expose none to keep it from them.
+- **"Suggested lowest water temperature"** is now **"Minimum flow temperature for mild
+  weather"**; its entity ID stays.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3, and the test bench
+  ran on 2026.11.3 and 2026.12.1.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the suite runs on VT
+  12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1, and the test bench ran on VT 10.6.5 with SmartPI
+  0.6.7 and on VT 12.0.0 with SmartPI 1.0.2.
+- The VTherm Dashboard, where you use it: 0.3.0 or later, before 1.0; checked with 0.3.1.
+
 ### Added
 
 - **The boiler's data for AI assistants (MCP).** An AI assistant that uses Home Assistant's
