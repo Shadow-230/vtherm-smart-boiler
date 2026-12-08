@@ -265,16 +265,18 @@ def test_hacs_manifest() -> None:
 def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     """P-120: CI runs the core tests without Home Assistant's pytest plugin — layer 1, "no Home
     Assistant", sockets closed — and every other test with it. Since 2026-11-18 side by side in
-    parts, for each Home Assistant version: the core tests, test_acceptance.py, test_control.py
-    and the rest, which leaves out exactly those three — every test once; coverage with branches
-    in each part, no floor there, and the floor judged once, in the job the rulesets require,
-    over the four parts combined, which it checks all passed."""
+    parts, for each Home Assistant version; since 2026-12-07 the core tests and four equal parts
+    of the others, each every fourth test (``--part K/4``, ``tests/parts.py``), which leave out
+    only the core tests — every test once; coverage with branches in each part, no floor there,
+    and the floor judged once, in the job the rulesets require, over the parts combined, which it
+    checks all passed. Each part lists its slowest tests."""
     workflow = _workflow("tests.yml")
     parts = workflow["jobs"]["parts"]
     assert parts["strategy"]["matrix"]["group"] == ["ha", "ha-minimum"]
-    assert parts["strategy"]["matrix"]["part"] == ["core", "acceptance", "control", "rest"]
+    assert parts["strategy"]["matrix"]["part"] == ["core", "1", "2", "3", "4"]
     run = next(step["run"] for step in parts["steps"] if "pytest" in step.get("run", ""))
     assert "coverage=(--cov --cov-branch --cov-report= --cov-fail-under=0)" in run
+    assert "slowest=(--durations=20)" in run
 
     def part(name: str) -> str:
         begin = run.index(f"{name})")
@@ -284,17 +286,16 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     assert "-p no:homeassistant" in core
     assert "--disable-socket" in core
     assert core.rstrip().endswith("tests/core")
-    assert part("acceptance").rstrip().endswith("tests/integration/test_acceptance.py")
-    assert part("control").rstrip().endswith("tests/integration/test_control.py")
-    rest = part("rest")
-    for left_out in (
-        "tests/core",
-        "tests/integration/test_acceptance.py",
-        "tests/integration/test_control.py",
-    ):
-        assert f"--ignore={left_out}" in rest
-    for name in ("core", "acceptance", "control", "rest"):
+    others = part("*")
+    assert "--ignore=tests/core" in others
+    assert "--ignore=" not in others.replace("--ignore=tests/core", "")
+    # As many parts as the matrix has beside the core tests.
+    count = len(parts["strategy"]["matrix"]["part"]) - 1
+    assert others.rstrip().endswith(f'--part "$PART/{count}"')
+    assert f"part {{0}} of {count}" in parts["name"]
+    for name in ("core", "*"):
         assert '"${coverage[@]}"' in part(name), name
+        assert '"${slowest[@]}"' in part(name), name
         assert "-p no:homeassistant" not in part(name) or name == "core"
     required = workflow["jobs"]["tests"]
     # The Boiler page's job too (I10.1), and its browser tests (plan-dashboard-ui.md, U7).
@@ -305,7 +306,7 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
         "Tests – oldest supported Home Assistant version",
     ]
     checks = "\n".join(step.get("run", "") for step in required["steps"])
-    assert "for part in core acceptance control rest" in checks
+    assert "for part in core 1 2 3 4" in checks
     assert '"$PAGE" != success' in checks
     assert '"$BROWSER" != success' in checks
     assert "coverage combine" in checks

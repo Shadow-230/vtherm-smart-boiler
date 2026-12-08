@@ -17,9 +17,11 @@
 # Assistant and before a release. The tests run on every CPU
 # (pytest-xdist). Actions are pinned to full commits (PB-86); the comment names the version.
 # The tests are CPU-bound, so a run is split across jobs side by side (2026-11-18): for each
-# Home Assistant version, four parts — the lint, types and core tests; test_acceptance.py;
-# test_control.py; the rest, about a third of the Home Assistant tests' time each — then the
-# job the rulesets require gathers the parts' coverage and checks every module's floor.
+# Home Assistant version, the lint, types and core tests, and every other test dealt into four
+# equal parts — each takes every fourth test (--part K/4, tests/parts.py), so every file, a heavy
+# one too, spreads over the four and a new test needs no list (2026-12-07: the part "rest" of
+# named files had grown to twice the others) — then the job the rulesets require gathers the
+# parts' coverage and checks every module's floor. Each part lists its slowest tests.
 # The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
 # required jobs wait for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
@@ -74,7 +76,7 @@ jobs:
   # that checks the floor (P-120: the core tests without Home Assistant's pytest plugin, sockets
   # closed, as that plugin keeps them; every other test with it).
   parts:
-    name: ${{ matrix.label }} – ${{ matrix.part }}
+    name: ${{ matrix.label }} – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
     needs: changes
     if: needs.changes.outputs.only != 'true'
     runs-on: ubuntu-latest
@@ -83,7 +85,7 @@ jobs:
       fail-fast: false
       matrix:
         group: [ha, ha-minimum]
-        part: [core, acceptance, control, rest]
+        part: [core, "1", "2", "3", "4"]
         include:
           - group: ha
             label: Supported Home Assistant
@@ -112,25 +114,21 @@ jobs:
       - name: Types
         if: matrix.part == 'core'
         run: mypy
-      - name: Tests, ${{ matrix.part }}
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
         env:
           GROUP: ${{ matrix.group }}
           PART: ${{ matrix.part }}
         run: |
           set -euo pipefail
           coverage=(--cov --cov-branch --cov-report= --cov-fail-under=0)
+          slowest=(--durations=20)  # where the time goes, to make slow tests faster
           case "$PART" in
             core)
               python -m pytest -q -n auto -p no:homeassistant --disable-socket \
-                --allow-unix-socket "${coverage[@]}" tests/core ;;
-            acceptance)
-              python -m pytest -q -n auto "${coverage[@]}" tests/integration/test_acceptance.py ;;
-            control)
-              python -m pytest -q -n auto "${coverage[@]}" tests/integration/test_control.py ;;
-            rest)
-              python -m pytest -q -n auto "${coverage[@]}" --ignore=tests/core \
-                --ignore=tests/integration/test_acceptance.py \
-                --ignore=tests/integration/test_control.py ;;
+                --allow-unix-socket "${coverage[@]}" "${slowest[@]}" tests/core ;;
+            *)
+              python -m pytest -q -n auto "${coverage[@]}" "${slowest[@]}" --ignore=tests/core \
+                --part "$PART/4" ;;
           esac
           mv .tmp/coverage ".tmp/coverage.$GROUP-$PART"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -216,7 +214,7 @@ jobs:
 
   # The checks the rulesets require, by their names: every part of their Home Assistant version
   # passed — a part that failed uploads no coverage — and, P-35, every module at least 95 % with
-  # branches over all four parts, the config and options flows 100 %.
+  # branches over all five parts, the config and options flows 100 %.
   tests:
     name: ${{ matrix.label }}
     needs: [changes, parts, page, browser]
@@ -283,7 +281,7 @@ jobs:
             echo "The Boiler page's browser tests did not pass: $BROWSER" >&2
             missing=1
           fi
-          for part in core acceptance control rest; do
+          for part in core 1 2 3 4; do
             if [ ! -f ".tmp/coverage.$GROUP-$part" ]; then
               echo "The part '$part' did not pass: no coverage from it." >&2
               missing=1

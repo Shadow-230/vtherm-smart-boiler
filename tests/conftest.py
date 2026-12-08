@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 import custom_components
+from tests.parts import parse_part, split_part
 
 # The test harness: pytest-homeassistant from Home Assistant 2026.11 (pyproject's group ``ha``),
 # its predecessor pytest-homeassistant-custom-component on the declared minimum (``ha-minimum``).
@@ -55,6 +56,25 @@ assert getattr(custom_components, "__file__", None) is None, (
 
 
 _CORE_TESTS = Path(__file__).resolve().parent / "core"
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--part",
+        metavar="K/N",
+        help="run only part K of N: every N-th test from the K-th (CI's parts, tests/parts.py)",
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """``--part K/N``: this run keeps its part of the collection; the others are deselected."""
+    spec = config.getoption("--part")
+    if spec is None:
+        return
+    kept, left = split_part(items, *parse_part(spec))
+    if left:
+        config.hook.pytest_deselected(items=left)
+    items[:] = kept
 
 
 @functools.cache

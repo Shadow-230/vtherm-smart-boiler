@@ -53,12 +53,12 @@ Every pull request runs these checks on GitHub Actions:
 | Early warning – newest vtherm_api | weekly, on demand, pull requests into `qas` and `main` | no |
 | Early warning – newest Versatile Thermostat and SmartPI | same | no |
 
-- The two test checks gather four parts run side by side for their Home Assistant version — lint
-  (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant;
-  `test_acceptance.py`; `test_control.py`; the other tests — and pass only when all four did.
-  Then they check the coverage floor over the four: every module at least 95 % with branches,
-  the config and options flows 100 %. The Home Assistant version tested is in each part's
-  summary.
+- The two test checks gather five parts run side by side for their Home Assistant version — lint
+  (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant; then the other
+  tests in four equal parts, each taking every fourth test (`--part 1/4` … `--part 4/4`, in
+  `tests/parts.py`) — and pass only when all five did. Then they check the coverage floor over
+  the five: every module at least 95 % with branches, the config and options flows 100 %. The
+  Home Assistant version tested is in each part's summary, its slowest tests in its log.
 - The Boiler page has its own job, "The Boiler page": its tests, its types, and its built files
   checked against its source. The two test checks pass only when it did.
 - A pull request that changes documentation only (Markdown files, `docs/`, `LICENSE`; not `CLAUDE.md`, nothing under `.github/`) passes the two test checks without running
