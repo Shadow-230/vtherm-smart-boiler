@@ -104,3 +104,20 @@ A read-only check of the owner's history by the session with access to it
   - Decided by the owner before anything is built: it changes the safe hand-back's "every
     exit". Negative tests: a reload that fails, one that changes the write path or the
     connection, one that switches control off, one during a hand-back owed.
+
+## For consideration — the figures the analyses need, kept a year (the owner, 2026-12-08)
+
+- **I23.6.** The plugin keeps its raw series 8 days (`HISTORY_DAYS`) and its daily summaries a
+  year (`core/daily.py` `KEEP_DAYS`). An analysis of a longer span needs Home Assistant's
+  recorder, which many users keep only 10 days.
+  - The raw series stay at 8 days: a longer copy would be rewritten every hour and repeat the
+    recorder.
+  - Instead, the day's summary keeps, as small counts, what the analyses ask again and again:
+    - VT's call gaps by length (up to the hold, up to the hold plus VT's delay, longer), and the
+      burner starts each length caused (I23's gain, measured before and after);
+    - per room, the hours it was fully open and short of its setpoint, how many rooms at once,
+      and the water against its setpoint meanwhile (the comfort correction's analysis).
+  - Their exact shape is set after the comfort correction's analysis (requested 2026-12-08), so
+    that it keeps what that analysis found it needs.
+  - Negative tests: a day cut by a restart; a room handed over late; VT's delay changed during a
+    day; a summary from an older version without the new counts.
