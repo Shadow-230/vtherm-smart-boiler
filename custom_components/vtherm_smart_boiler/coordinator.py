@@ -263,7 +263,13 @@ from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, st
 from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
 from .core.why import Why
-from .core.zone_call import VtThresholds, ZoneCallView, zone_call
+from .core.zone_call import (
+    CannotCallRoom,
+    VtThresholds,
+    ZoneCallView,
+    rooms_cannot_call,
+    zone_call,
+)
 from .core.zone_call import zones_call as judge_zones
 from .core.zone_watch import every_zone_unknown_since, issue_due
 from .forecasts import ForecastRecorder
@@ -491,6 +497,8 @@ SLOW_SAVE_DELAY_S = 15 * 60
 WEATHER_FLOOR_S, WEATHER_CAP_S = 3 * 3600.0, 12 * 3600.0
 WEATHER_RHYTHM = "weather"
 MONITOR_REFRESH = "The monitor refresh"  # the quick path, as its failure and recovery are logged
+# I22.17: the check of the rooms that cannot call the boiler alone, as its failure is logged.
+CANNOT_CALL_JOB = "The check of the rooms that cannot start the boiler alone"
 
 
 @dataclass(frozen=True, slots=True)
@@ -667,6 +675,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._zone_algorithms: dict[str, ZoneAlgorithm] = {}  # the last read of each (PB-47)
         # I12.11: the thermostats VT's central boiler does not count, as the issue last named.
         self._not_counted: tuple[str, ...] | None = None
+        # I22.17: the rooms VT's central boiler can never call for alone, as the issue last named
+        # them, and the issue as written (live only: a restart judges afresh from the history).
+        self._cannot_call: tuple[CannotCallRoom, ...] = ()
+        self._cannot_call_names: dict[str, str] = {}
+        self._cannot_call_issue: tuple[str, dict[str, str]] | None = None
         # The monitor's refreshes of the last ten minutes, each failed or not: control hands back
         # while they fail for five (V6); and the first failure of the current streak, shown.
         self._refreshes = OutageWindow()
@@ -871,6 +884,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._no_zone_issue = None
         self._not_counted = None
         self._wall_issue = self._lowest_water_issue = None
+        # I22.17: the rooms that cannot call alone, judged afresh by the next setup.
+        ir.async_delete_issue(self.hass, DOMAIN, f"rooms_cannot_call_{self.config_entry.entry_id}")
+        self._cannot_call, self._cannot_call_names, self._cannot_call_issue = (), {}, None
         await self.async_shutdown()
         if self._loaded:
             await self._control_store.async_save(self._stored_control())
@@ -3094,7 +3110,40 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     async def _async_analysis_tick(self, _now: datetime) -> None:
         self.check_zone_cycles()
         self._check_repeats(dt_util.utcnow().timestamp())
+        self.check_rooms_cannot_call(dt_util.utcnow().timestamp())  # I22.17
         await self.async_run_analysis()
+
+    # --- I22.17: the rooms VT's central boiler can never call for alone ----------------------
+
+    def check_rooms_cannot_call(self, now: float) -> None:
+        """I22.17 (the owner, 2026-12-08): a warning repair issue naming the rooms VT's central
+        boiler can never call for on their own, the time each waited at full demand over the
+        last week (VT's activation delay left out) and VT's thresholds against their power and
+        devices — raised once one has waited ``CANNOT_CALL_WAIT_S``, gone once they can call
+        (``core.zone_call.rooms_cannot_call``). While VT's two thresholds are not both known it
+        is left as it is. Information only: the plugin changes nothing in VT, and control does
+        not read it. A failure leaves the issue as it is and never stops the analysis."""
+        from .repairs import CANNOT_CALL_ISSUE, room_labels, rooms_cannot_call_issue
+
+        try:
+            picked = picked_vt_thresholds(self.config_entry.options) or {}
+            thresholds, views = self.zones_call(picked, now)
+            loads = self.link.zone_loads()
+            found = rooms_cannot_call(thresholds, loads, views, self._cannot_call)
+            if found is not None:
+                self._cannot_call = found
+                handed_over = {load.zone_id for load in loads if load.known}
+                self._cannot_call_names = room_labels(
+                    self.link, found, handed_over, self._cannot_call_names
+                )
+                wanted = rooms_cannot_call_issue(found, thresholds, self._cannot_call_names)
+                self._cannot_call_issue = self._set_issue(
+                    CANNOT_CALL_ISSUE, self._cannot_call_issue, wanted
+                )
+        except Exception:
+            self._job_failed(CANNOT_CALL_JOB)
+            return
+        self._job_works(CANNOT_CALL_JOB)
 
     def _check_repeats(self, now: float) -> None:
         """I6 (decision 9): on ESPHome, a numeric sensor that has reported in this run but never

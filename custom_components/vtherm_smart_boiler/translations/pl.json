@@ -3261,6 +3261,10 @@
       "title": "Krótkie cykle w Versatile Thermostat: dużo startów kotła",
       "description": "{zones}: VT przełącza te pokoje w cyklach krótszych niż {shortest} minut, więc kocioł często startuje, co marnuje gaz i zużywa palnik. Ustaw w VT ich cykl na co najmniej {shortest} minut, a minimalny czas włączenia na co najmniej {min_on} sekund."
     },
+    "rooms_cannot_call": {
+      "title": "Pokoje, które nigdy same nie wezwą kotła",
+      "description": "{rooms}: centralny kocioł Versatile Thermostat nigdy nie wzywa kotła dla samych tych pokoi. Dostają ciepło tylko wtedy, gdy woła inny pokój. W ostatnich 7 dniach czekały przy pełnym zapotrzebowaniu, a kocioł nie był wzywany: {waited} (w tej samej kolejności, bez opóźnienia aktywacji VT).\n\nVT wzywa kocioł, gdy liczba włączonych urządzeń grzejących osiąga {device_threshold} albo ich moc osiąga {threshold}. Próg 0 to wyłączony. W VT te pokoje mają moc {power} i urządzenia grzejące: {devices} (w tej samej kolejności).\n\nWtyczka niczego nie zmienia w VT. Co zmienić, jest w centralnej konfiguracji VT: obniżyć próg albo pozwolić tym pokojom grzać razem z innymi. Niższy próg to więcej startów kotła: przy progu urządzeń równym 1 jeden lekko uchylony zawór trzyma kocioł w pracy. Kafelek Progi VT na stronie Smart Boiler pokazuje czekanie każdego pokoju. To ostrzeżenie zniknie, gdy te pokoje będą mogły same wezwać kocioł."
+    },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat jest za stary dla wtyczki",
       "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 12.0.0)."
