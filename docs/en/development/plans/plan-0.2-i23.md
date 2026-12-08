@@ -1,6 +1,6 @@
 # Plan 0.2, step I23 — VT's activation delay while the plugin heats
 
-Status: planned 2026-12-08 with the owner's decision of the same day; nothing built. Built after
+Status: planned 2026-12-08 with the owner's decisions of the same day; nothing built. Built after
 I22, at the owner's word, on its own branch with one pull request to `dev`. History once built:
 only the ✅ of a finished step is added.
 
@@ -43,6 +43,11 @@ after a start.
 - **I23.1 The rule** (`core/`, test first). A "heat" the last step applied, or that the
   recognition period keeps, goes on while VT says it waits its activation delay (`vt_delay`, its
   helper off). Then the plugin follows VT.
+  - **Chained with the hold of VT's "off"** (the owner, 2026-12-08). A gap at a cycle's
+    boundary has two parts: first VT "off" with no demand, which `VT_OFF_HOLD_S` holds; then,
+    once the rooms call again, VT's wait. Heating stays on through both, with no step between
+    them where the burner could stop: the hold of VT's "off" ends only into the hold through
+    the delay, never into an "off" while VT already waits.
   - The hold lasts at most VT's delay as configured (the plugin reads it) and a margin.
   - It holds nothing against:
     - VT's "Stopped";
@@ -70,11 +75,32 @@ after a start.
   `devenv/j4/paths.py`), and a restart while heating with VT's delay above 0. A pull request's
   "J4 impact" names only what the runner's code can bring about; where none can, it says so.
 
-## Evidence to gather first
+## The evidence (2026-12-08)
 
-The read-only check of the owner's history, by the session with access to it:
-- how often VT's helper was off for more than 120 s between two heating periods;
-- how many of those gaps stopped and restarted the burner, under the plugin's control and before
-  it.
+A read-only check of the owner's history by the session with access to it
+(`research/2026-12-08-ha-switch-report.md`, git-ignored, holds the figures):
 
-It sizes the gain in normal running, beside the restarts.
+- VT turns its helper on only once its activation delay has passed after the rooms call again,
+  so a gap between two calls is never shorter than the delay.
+- With a delay of 120 s, the plugin's hold of VT's "off" (`VT_OFF_HOLD_S`, 120 s) almost never
+  covers one.
+- In the eight days before the plugin took the owner's boiler, gaps a little longer than the
+  delay stopped and relit the burner a few times a day: about one heating start in eight.
+- Under the plugin the first hours, in mild weather, held no such gap. A Home Assistant restart
+  gave the one extra start above.
+
+## For consideration — a settings save without a hand-back (the owner, 2026-12-08)
+
+- **I23.5.** Every settings save reloads the plugin, and a reload hands the boiler back (the
+  review's question 10, kept as built at K4; Z4-08).
+  - On a stand-alone gateway a hand-back stops heating: the owner's first day under control
+    had three saves and three extra burner starts.
+  - To weigh: no hand-back at a reload where the write path lapses by itself (an expiring
+    setpoint: the OTGW, EMS-ESP) and the saved settings keep control allowed. If the plugin does
+    not come back, the boiler returns to its own control within the lapse, as when Home
+    Assistant stops.
+  - Where the device holds the last value (ESPHome, a held entity, a relay), the hand-back
+    stays.
+  - Decided by the owner before anything is built: it changes the safe hand-back's "every
+    exit". Negative tests: a reload that fails, one that changes the write path or the
+    connection, one that switches control off, one during a hand-back owed.
