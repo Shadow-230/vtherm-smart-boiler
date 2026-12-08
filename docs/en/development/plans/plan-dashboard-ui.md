@@ -5,6 +5,8 @@ the real VTherm Dashboard 0.3.1 (test instance 4, qas d9e10d9) with the owner. B
 branch, one pull request to `dev`, before `qas`'s J4 (#403 not merged yet). History once built:
 only the ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-08).** 0.2.3-beta.6 is `qas` 7a25dcf with only the version changed: I19, I20, the plugin in the VTherm Dashboard and its look, the boiler's data for AI assistants, VT's "Stopped" ending heating at once, the tests on VT 12.0.0 and SmartPI 1.0.2, with J4 on that code (the testing session's codes t to x, #419). `dev`'s later work (#417, #418) is not in it.
+
 ## Where this comes from
 
 The test session's notes (2026-12-07, the owner's screenshots):

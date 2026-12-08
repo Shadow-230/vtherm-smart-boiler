@@ -4,6 +4,8 @@ Status: planned 2026-12-06; the owner's decisions of the same day, settled by th
 (the owner's rule); built on one local branch, one pull request at the end (the owner). History once built: only the ✅
 of a finished step is added.
 
+**Release (the owner, 2026-12-08).** 0.2.3-beta.6 is `qas` 7a25dcf with only the version changed: I19, I20, the plugin in the VTherm Dashboard and its look, the boiler's data for AI assistants, VT's "Stopped" ending heating at once, the tests on VT 12.0.0 and SmartPI 1.0.2, with J4 on that code (the testing session's codes t to x, #419). `dev`'s later work (#417, #418) is not in it.
+
 ## Where this comes from
 
 The owner's installation runs 0.2.3-beta.5 in monitoring mode. On 2026-12-06 a session with access

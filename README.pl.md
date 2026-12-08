@@ -19,7 +19,7 @@ bezpiecznie go oddaje.
 </b></p>
 
 > **Beta — do testów, jeszcze nie do ogrzewania, na którym polegasz.**
-> 0.2.3-beta.5 to piąta publiczna beta. Jej sterowanie pracowało tylko z symulowanym kotłem na
+> 0.2.3-beta.6 to szósta publiczna beta. Jej sterowanie pracowało tylko z symulowanym kotłem na
 > testowych instancjach Home Assistant, jeszcze nie z prawdziwym. Monitor tylko czyta; sterowanie jest
 > eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go w ustawieniach wtyczki. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
@@ -35,26 +35,33 @@ O tym, kiedy kocioł grzeje, nadal decyduje kocioł centralny VT; wtyczka dokła
 temperaturą wody w kotle i zawsze wie, jak oddać kocioł jego własnemu sterowaniu.
 
 To **nie** jest regulator pomieszczeń (pomieszczenia zostają przy VT i jego algorytmach), nie
-steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Home Assistant.
+steruje zaworami ani pompami ciepła i sama nie wysyła żadnych danych poza twój Home Assistant;
+tylko asystent AI, którego tam ustawisz, może czytać dane kotła i wysyła to, co przeczyta, do
+wybranego przez ciebie dostawcy AI.
 
 # Co robi
 
 - **Monitorowanie, a sterowanie, kiedy zechcesz.** Obserwuje kocioł — cykle pracy palnika i ich
   długość, kondensację, pobory ciepłej wody, gaz na stopniodzień, problemy z sygnałami — a po
-  7 dniach danych stawia mu diagnozę: w porządku albo warto się przyjrzeć i dlaczego. Dopóki nie
-  włączysz sterowania, kocioł pracuje jak dotąd; włączyć je możesz od pierwszego dnia.
+  7 dniach danych stawia mu diagnozę: w porządku albo warto się przyjrzeć i dlaczego. Mówi, czemu
+  palnik się zatrzymał i czemu palił długo, wskazuje czujnik, który nie może być tym, do czego go
+  wybrano (powrót cieplejszy od zasilania, czujnik zewnętrzny w domu), i proponuje najniższą
+  temperaturę zasilania na łagodne dni. Dopóki nie włączysz sterowania, kocioł pracuje jak dotąd;
+  włączyć je możesz od pierwszego dnia.
 - **Temperatura wody zależna od pogody** według krzywej, którą wpisujesz, ograniczona najniższą
   i najwyższą temperaturą wody oraz maksimum każdego obiegu.
 - **Grzanie włącza się i wyłącza tak, jak decyduje VT:** kocioł centralny VT, z własnymi progami
   i opóźnieniem włączenia, przełącza pomocnika wł./wył., a wtyczka idzie za nim. Pomieszczenia to
   termostaty VT z zaznaczonym „Używane przez kocioł centralny”; ochrona przed mrozem też należy
   do VT.
-- **Zapisuje przez to, co masz:** wybraną encję, OpenTherm Gateway (`opentherm_gw` z Home
-  Assistant albo jego firmware przez MQTT) albo przekaźnik dla kotła wł./wył.
+- **Zapisuje przez to, co masz:** OpenTherm Gateway (`opentherm_gw` z Home Assistant albo jego
+  firmware przez MQTT), ESPHome OpenTherm, EMS-ESP, przekaźnik dla kotła wł./wył. albo inną
+  wybraną encję do zapisu — każde połączenie opisane własnym plikiem urządzenia.
 - **Najpierw bezpieczeństwo:** ochrona przed częstym taktowaniem, odczyt zwrotny każdego
   zapisu, nigdy walka z innym sterownikiem, nic zapisywanego do trwałej pamięci kotła
   i bezpieczne oddanie kotła jego własnemu sterowaniu przy każdym wyjściu — ponawiane aż do
-  potwierdzenia.
+  potwierdzenia. Encja wybrana do dwóch ról albo taka, której Home Assistant nie ma, blokuje
+  sterowanie z podaniem powodu; sygnał ciepłej wody, który utknął na „włączony”, jest wskazany.
 - **Strona „Kocioł” w menu bocznym i karty.** Kocioł w jednym miejscu — jego stan, instalacja
   narysowana z twoich ustawień z obiegami, które biorą wodę, krzywa grzewcza z tym, gdzie jest
   teraz, ostatnie 24 h do odtworzenia — oraz palnik, zużycie gazu, analizy, dziennik tego, co
@@ -63,6 +70,10 @@ steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Ho
   Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w nim
   — jej alarmy, kocioł teraz, zakładka Kocioł, widżet na każdym termostacie i jej ustawienia — i
   niczego nie trzeba ustawiać.
+- **Zapytaj asystenta AI o kocioł.** Siedem narzędzi tylko do odczytu w zestawie **Assist** Home
+  Assistanta — stan, alarmy, dziennik, palnik i diagnoza, krzywa, pomieszczenia, ciepła woda —
+  dostępnych, gdy któraś encja wtyczki jest udostępniona asystentom głosowym. Żadne niczego nie
+  zmienia; to, co narzędzie odpowie, trafia do wybranego przez ciebie dostawcy AI.
 - Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje.
 
 # Do czego się przydaje
@@ -87,7 +98,8 @@ steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Ho
 | Home Assistant | 2026.10.4 lub nowszy — wymaga go najnowszy VT (12.0.0) |
 | Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 12.0.0, który wymaga Home Assistanta 2026.10.4 i `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
-| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT |
+| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.0.2 |
+| VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (sprawdzony z 0.3.1) |
 
 Monitorować można każdy kocioł, którego sygnały Home Assistant pokazuje jako encje. Do
 sterowania wtyczka zapisuje przez OpenTherm Gateway (integrację `opentherm_gw` z Home Assistant
@@ -104,7 +116,7 @@ ją dopiero, gdy włączysz wydania wstępne dla tego repozytorium. W skrócie:
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy).
 2. Zainstaluj, włącz przełącznik wydań wstępnych tego repozytorium, potem wybierz wersję
-   `v0.2.3-beta.5`.
+   `v0.2.3-beta.6`.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -148,13 +160,14 @@ z pierwszym wydaniem.
 | 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
 | 0.2.3-beta.4: prostsze ustawienia, diagnoza kotła, dlaczego kocioł tak zrobił, „wyłącz” z VT po 2 minutach | wydanie wstępne na GitHubie |
 | 0.2.3-beta.5: pliki urządzeń dla każdego połączenia, zakresy czasu na stronie Kocioł, strona w menu bocznym jako ustawienie | wydanie wstępne na GitHubie |
+| 0.2.3-beta.6: wtyczka w VTherm Dashboard, dane kotła dla asystentów AI, wychwytywanie błędnych danych, jaśniejsze teksty monitora | wydanie wstępne na GitHubie |
 | Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
 
 # Plan rozwoju
 
 | Wydanie | Zawartość |
 |---|---|
-| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, limit modulacji (na życzenie) |
+| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, strona „Kocioł” i jej miejsce w panelu VT |
 | 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat, podłogówka za zaworem mieszającym |
 | 0.4 Uczenie i strojenie | uczenie po stronie wody, propozycje, sezonowe dostrojenie |
 | 0.5 Prognoza | wyprzedzanie dla wolnych grzejników na podstawie zapisanych prognoz |

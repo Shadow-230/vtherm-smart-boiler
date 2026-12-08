@@ -299,12 +299,12 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   wszędzie — zasada dla każdego wejścia do wtyczki, poprawki tam, gdzie wtyczka nie obsługuje
   przypadku (nastawa ogrzewania będąca nastawą ciepłej wody, zablokowany sygnał ciepłej wody,
   wiadomości MQTT, zamrożony pokój, ustawienia zapisane na zmianie z międzyczasu), testy, które
-  pilnują reszty (właściciel, 2026-12-05/06)
+  pilnują reszty (właściciel, 2026-12-05/06); wydane jako 0.2.3-beta.6
 - 0.2, krok I20 — `docs/en/development/plans/plan-0.2-i20.md`: co mówi monitor, po prawdziwych
   danych właściciela — zatrzymanie to odpoczynek kotła, przerwy według przyczyny i temperatury
   zewnętrznej, jedna przyczyna na długie palenie, wilgotność jako podpowiedź, pełny dziennik, nowa
   nazwa dolnej granicy krzywej, cichy termometr wskazany tam, gdzie ma znaczenie (decyzje
-  właściciela z 2026-12-06)
+  właściciela z 2026-12-06); wydane jako 0.2.3-beta.6
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
@@ -315,14 +315,14 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
 - VTherm Dashboard — `docs/en/development/plans/plan-vtherm-dashboard.md`: wtyczka w panelu VT
   tam, gdzie jest zainstalowany — alarmy, kocioł teraz, instalacja i ostatnie 24 h na jego
   przeglądzie, własna zakładka, kafelek przy każdym termostacie, ustawienia — bez zmian tam, gdzie
-  go nie ma; zbudowany 2026-12-06/07 (decyzje właściciela z 2026-12-06)
+  go nie ma; zbudowany 2026-12-06/07 (decyzje właściciela z 2026-12-06); wydane jako 0.2.3-beta.6
 - Dane kotła dla asystentów AI — `docs/en/development/plans/plan-mcp.md`: siedem narzędzi tylko do
   odczytu w zestawie „Assist” Home Assistanta, tak jak robi to VT, dostępnych, gdy któraś encja
-  wtyczki jest udostępniona asystentom głosowym (decyzje właściciela z 2026-12-07)
+  wtyczki jest udostępniona asystentom głosowym (decyzje właściciela z 2026-12-07); wydane jako 0.2.3-beta.6
 - Wygląd w VTherm Dashboard i na stronie „Kocioł” — `docs/en/development/plans/plan-dashboard-ui.md`:
   dwa kafelki, które nie pokazywały się w prawdziwym panelu (F33), układ widoków, jeden wybierak
   zakresu czasu i testy automatyczne, które renderują wtyczkę w prawdziwym panelu 0.3.1 (decyzje
-  właściciela z 2026-12-07)
+  właściciela z 2026-12-07); wydane jako 0.2.3-beta.6
 - Kocioł teraz z rysunkiem instalacji — `docs/en/development/plans/plan-dashboard-boiler-now.md`:
   „Kocioł teraz” i „Instalacja” w panelu jako jedna karta, rysunek obok wartości kotła i obiegi z
-  pokojami, na telefonie jedno pod drugim (decyzja właściciela z 2026-12-07)
+  pokojami, na telefonie jedno pod drugim (decyzja właściciela z 2026-12-07); wydane jako 0.2.3-beta.6
