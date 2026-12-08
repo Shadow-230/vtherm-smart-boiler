@@ -3251,6 +3251,10 @@
       "title": "Short cycles in Versatile Thermostat: many boiler starts",
       "description": "{zones}: VT switches these rooms in cycles shorter than {shortest} minutes, so the boiler starts often, which wastes gas and wears the burner. In VT, set their cycle to at least {shortest} minutes and the minimal activation time to at least {min_on} seconds."
     },
+    "rooms_cannot_call": {
+      "title": "Rooms that can never start the boiler alone",
+      "description": "{rooms}: Versatile Thermostat's central boiler never starts the boiler for these rooms on their own. They get heat only while another room calls for it. Over the last 7 days they waited at full demand while the boiler was not called: {waited} (in the same order, VT's activation delay left out).\n\nVT starts the boiler when its heating devices that are on reach {device_threshold}, or their power reaches {threshold}. A threshold of 0 is off. In VT, these rooms have a power of {power} and heating devices: {devices} (in the same order).\n\nThe plugin changes nothing in VT. What to change is in VT's central configuration: lower a threshold, or leave these rooms to heat with the others. A lower threshold means more boiler starts: with a device threshold of 1, a single valve held slightly open keeps the boiler running. The VT thresholds tile on the Smart Boiler page shows each room's wait. This warning goes once these rooms can start the boiler alone."
+    },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat is too old for the plugin",
       "description": "The plugin cannot get the rooms from it, so control stays off. Update Versatile Thermostat to {version} or newer (the plugin is tested with VT 12.0.0)."
