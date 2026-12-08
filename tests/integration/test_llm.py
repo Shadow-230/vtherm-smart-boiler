@@ -30,9 +30,10 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from custom_components.vtherm_smart_boiler import llm as plugin_llm
+from custom_components.vtherm_smart_boiler.config_flow import SETTING_GROUPS
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.alarms import Alarm, AlarmKind, Level
-from custom_components.vtherm_smart_boiler.core.journal import Entry, Kind
+from custom_components.vtherm_smart_boiler.core.journal import Change, Entry, Kind
 from custom_components.vtherm_smart_boiler.core.why import Fact, Row, Unit, Why
 from custom_components.vtherm_smart_boiler.panel import page_texts
 from custom_components.vtherm_smart_boiler.websocket_api import own_entities
@@ -61,6 +62,7 @@ NAMES = [
         "heating_curve",
         "rooms",
         "hot_water",
+        "settings",  # I22.20
     )
 ]
 
@@ -234,7 +236,8 @@ async def test_home_assistants_own_gathering_finds_them(
 async def test_every_tool_is_named_tagged_described_and_read_only(rig: Rig) -> None:
     """Every name ``vtherm_smart_boiler__…``, ``integration`` set, read-only, not destructive,
     idempotent, not open-world; a title and a description for the model; parameters Home
-    Assistant's MCP server can turn into a JSON schema — only the journal takes any."""
+    Assistant's MCP server can turn into a JSON schema — only the journal and the settings
+    (I22.20: one group) take any."""
     await exposed_rig(rig)
     found = tools(rig.hass)
     assert list(found) == NAMES
@@ -250,7 +253,10 @@ async def test_every_tool_is_named_tagged_described_and_read_only(rig: Rig) -> N
         schema = probatio.to_openapi(
             tool.parameters, custom_serializer=llm.selector_serializer, openapi_version="3.1.0"
         )
-        expected = {"hours", "limit"} if tool.name.endswith("journal") else set()
+        expected = {
+            f"{DOMAIN}__journal": {"hours", "limit"},
+            f"{DOMAIN}__settings": {"group"},
+        }.get(tool.name, set())
         assert set(schema["properties"]) == expected
         assert not schema.get("required")
 
@@ -281,7 +287,8 @@ async def test_wrong_arguments_answer_an_error_never_an_exception(rig: Rig) -> N
     range, not a number, true or false — an error result naming the problem."""
     await exposed_rig(rig)
     hass = rig.hass
-    for name in ("boiler_status", "alarms", "burner", "heating_curve", "rooms", "hot_water"):
+    names = ("boiler_status", "alarms", "burner", "heating_curve", "rooms", "hot_water", "settings")
+    for name in names:
         result = await call(hass, name, anything=1)
         assert result.error is True
         assert result.data["error"] == "invalid_arguments"
@@ -584,7 +591,7 @@ async def test_rooms_only_those_whose_thermostat_is_exposed(rig: Rig) -> None:
     assert "bedroom" not in str(found).lower()
 
 
-async def test_hot_water_its_charges_and_heat_now(rig: Rig) -> None:
+async def test_hot_water_its_charges_and_the_heat_now_request(rig: Rig) -> None:
     await exposed_rig(rig)
     rig.dhw = True
     await rig.advance(300)
@@ -598,9 +605,10 @@ async def test_hot_water_its_charges_and_heat_now(rig: Rig) -> None:
     assert last is not None
     assert last["minutes"] >= 4.0
     assert found["today"]["charges"] >= 1
-    heat_now = found["heat_now"]
-    assert heat_now is not None
-    assert heat_now["available"] is False  # a combi: no tank to heat
+    # I22.4: the built-in run went; the request is told instead, once it runs (``None`` before).
+    assert "heat_now" not in found
+    request = found["heat_now_request"]
+    assert request is None or request["on"] is False
 
 
 async def test_hot_water_without_its_signal(hass: HomeAssistant) -> None:
@@ -738,17 +746,317 @@ async def test_evidence_and_entries_are_told_field_by_field(
         plugin_llm.ReadTool(None).answer(ask, {})
 
 
-async def test_without_a_journal_or_heat_now_yet(rig: Rig) -> None:
-    """An entry running before its journal or its "heat now" are set up: the journal says the
-    plugin is not running, hot water tells no "heat now"."""
+async def test_without_a_journal_or_a_hot_water_request_yet(rig: Rig) -> None:
+    """An entry running before its journal or its hot-water request are set up: the journal
+    says the plugin is not running, hot water tells no request."""
     await exposed_rig(rig)
     coordinator = rig.entry.runtime_data if rig.entry else None
     assert coordinator is not None
-    journal, runner = coordinator.journal, coordinator.heat_now
-    coordinator.journal, coordinator.heat_now = None, None
+    journal = coordinator.journal
+    runner = getattr(coordinator, "hot_water_request", None)
+    coordinator.journal = None
+    setattr(coordinator, "hot_water_request", None)  # noqa: B010 — agent A's runner
     try:
         result = await call(rig.hass, "journal")
         assert (result.error, result.data["error"]) == (True, "not_running")
-        assert (await answer(rig.hass, "hot_water"))["heat_now"] is None
+        assert (await answer(rig.hass, "hot_water"))["heat_now_request"] is None
     finally:
-        coordinator.journal, coordinator.heat_now = journal, runner
+        coordinator.journal = journal
+        setattr(coordinator, "hot_water_request", runner)  # noqa: B010
+
+
+# --- I22.4: the "heat hot water now" request, as the Hot water tool tells it -------------------
+
+
+class FakeRequest:
+    """The request's runner as agent A builds it (``plan-0.2-i22.md``, "Shared shapes"): only
+    its view is read here."""
+
+    def __init__(self, view: Any) -> None:
+        self.shown = view
+        self.asked: list[float] = []
+
+    def view(self, now: float) -> Any:
+        self.asked.append(now)
+        return self.shown
+
+    async def async_request(self) -> str | None:  # never called by a tool: they only read
+        raise AssertionError("a tool made a request")
+
+
+async def test_hot_water_tells_the_request_and_never_makes_one(rig: Rig) -> None:
+    """The request on, with when it was asked and until when; the last one's outcome; why a
+    press would be refused — read from the runner's view, in Home Assistant's time, nothing
+    started or written."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    asked = 1_768_204_800.0
+    fake = FakeRequest(
+        {
+            "available": True,
+            "on": True,
+            "asked_at": asked,
+            "until": asked + 300,
+            "limit_s": 300,
+            "refusal": "already_on",
+            "last": {
+                "asked_at": asked - 3600,
+                "ended_at": asked - 3540,
+                "outcome": "charge_started",
+                "charge_at": asked - 3540,
+            },
+        }
+    )
+    setattr(coordinator, "hot_water_request", fake)  # noqa: B010 — agent A's runner
+    before = list(rig.services)
+    request = (await answer(rig.hass, "hot_water"))["heat_now_request"]
+    assert fake.asked
+    assert (request["available"], request["on"], request["refusal"]) == (True, True, "already_on")
+    assert request["asked_at"].startswith("2026-01-1")
+    assert request["until"] > request["asked_at"]
+    assert request["limit_minutes"] == 5.0
+    assert request["last"]["outcome"] == "charge_started"
+    assert request["last"]["charge_started_at"] == request["last"]["ended_at"]
+    assert rig.services == before  # nothing called: the tool only reads
+
+
+@pytest.mark.parametrize(
+    "view",
+    [
+        None,
+        "on",
+        {},
+        {"on": "yes", "asked_at": "noon", "until": True, "limit_s": "five", "last": "x"},
+        {"on": True, "asked_at": float("nan"), "last": {"outcome": None, "charge_at": []}},
+    ],
+)
+async def test_a_request_view_of_another_shape_is_told_as_unknown(rig: Rig, view: Any) -> None:
+    """Negative input from the runner: a view missing, empty, of the wrong types — told as
+    unknown or off, never an exception and never "on" unless it says so plainly."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    setattr(coordinator, "hot_water_request", FakeRequest(view))  # noqa: B010
+    request = (await answer(rig.hass, "hot_water"))["heat_now_request"]
+    if not isinstance(view, dict):
+        assert request is None
+        return
+    assert request["on"] is (view.get("on") is True)
+    assert request["available"] is False
+    assert request["until"] is None
+    assert request["limit_minutes"] is None
+    last = request["last"]
+    assert last is None or last["charge_started_at"] is None
+
+
+# --- I22.19: what a settings save changed, in the journal tool -------------------------------
+
+
+async def test_the_journal_tells_what_a_save_changed_naming_only_exposed_entities(
+    rig: Rig,
+) -> None:
+    """Each field before → after with its label, a temperature in Home Assistant's unit; an
+    entity named only where it is exposed to the assistant asking (the owner's decision 1a);
+    the MQTT top topic and node only as changed (2a)."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    assert coordinator.journal is not None
+    expose(rig.hass, "sensor.flow_new")
+    expose(rig.hass, "climate.a")
+    coordinator.journal._entries.append(
+        Entry(
+            coordinator.data.now,
+            Kind.SETTINGS,
+            ("control", "signals"),
+            subject="settings",
+            changes=(
+                Change("control.hard_min", 25.0, 30.0, "°C"),
+                Change("signals.flow", "sensor.flow_old", "sensor.flow_new"),
+                Change("circuits.1.zones", ("climate.a", "climate.hidden"), ("climate.a",)),
+                Change("boiler.mqtt_top", None, None, redacted=True),
+                Change("control.curve.shift", 0.0, 1.0, "K"),
+                Change("control.gateway_id", "gateway_one", "gateway_two"),
+            ),
+        )
+    )
+    rig.hass.config.units = US_CUSTOMARY_SYSTEM
+    found = await answer(rig.hass, "journal", hours=1, limit=1)
+    (saved,) = found["entries"]
+    changes = {change["field"]: change for change in saved["changes"]}
+    lowest = changes["control.hard_min"]
+    assert (lowest["before"], lowest["after"], lowest["unit"]) == (77.0, 86.0, "°F")
+    assert lowest["name"] == "Lowest water temperature"
+    assert changes["control.curve.shift"]["after"] == 1.8
+    flow = changes["signals.flow"]
+    assert (flow["before"], flow["after"]) == ("an entity, not exposed", "sensor.flow_new")
+    assert changes["circuits.1.zones"]["before"] == ["climate.a", "an entity, not exposed"]
+    top = changes["boiler.mqtt_top"]
+    assert set(top) == {"field", "name", "redacted", "changed"}  # never a value
+    assert (top["redacted"], top["changed"]) == (True, True)
+    assert top["name"]  # its label, as the "Boiler interface" form shows it
+    # The gateway's identifier, kept in the journal's own store, goes to no AI provider either.
+    assert changes["control.gateway_id"]["redacted"] is True
+    for hidden in ("sensor.flow_old", "climate.hidden", "gateway_one", "gateway_two"):
+        assert hidden not in str(found), hidden
+
+
+# --- I22.20: the read-only "Settings" tool ---------------------------------------------------
+
+
+def settings_of(found: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {s["field"]: s | {"group": g["group"]} for g in found["groups"] for s in g["settings"]}
+
+
+async def test_the_settings_in_force_grouped_with_unit_default_and_source(rig: Rig) -> None:
+    """The settings as the menu groups them, each with its label, unit, default, whether it
+    differs and its source — yours where stored, default where not; the plugin's and the
+    stored options' versions; the values read or worked out, each with where it comes from;
+    the building's values with theirs. Read only: nothing is called or written."""
+    await exposed_rig(rig)
+    entry = rig.entry
+    assert entry is not None
+    before = list(rig.services)
+    found = await answer(rig.hass, "settings")
+    assert rig.services == before
+    assert found["temperature_unit"] == "°C"
+    assert found["options_version"] == f"{entry.version}.{entry.minor_version}"
+    assert found["plugin_version"]  # the manifest's
+    settings = settings_of(found)
+    groups = [g["group"] for g in found["groups"]]
+    assert groups == sorted(groups, key=[*SETTING_GROUPS, "other"].index)
+    slope = settings["control.curve.slope"]
+    assert (slope["value"], slope["source"], slope["group"]) == (1.0, "yours", "control_curve")
+    shift = settings["control.curve.shift"]  # not stored: in force at its default
+    assert (shift["value"], shift["default"], shift["differs"], shift["source"]) == (
+        0.0,
+        0.0,
+        False,
+        "default",
+    )
+    assert shift["unit"] == "°C"  # a difference, in Home Assistant's degrees
+    # Entities: named only where exposed — none of the boiler's signals is, here.
+    flame = settings["signals.flame"]
+    assert (flame["value"], flame["group"], flame["source"]) == (
+        "set, not exposed",
+        "heating",
+        "yours",
+    )
+    assert "state" in flame
+    assert found["mqtt"] == {
+        "top_topic": "empty",
+        "node": "empty",
+        "signals_under_these_topics": None,
+    }
+    gateway = settings["control.gateway_id"]
+    assert (gateway["value"], gateway["redacted"], gateway["group"]) == ("set", True, "interface")
+    on = settings["control_on"]
+    assert (on["value"], on["group"]) == (False, "mode")
+    worked = {item["key"]: item for item in found["worked_out"]}
+    assert (worked["curve_bend"]["value"], worked["curve_bend"]["from"]) == (1.2, "constant")
+    assert worked["setpoint_without_outdoor"]["unit"] == "°C"
+    assert worked["outdoor_time_constant"]["value"] in (3.0, 12.0)
+    assert worked["vt_device_threshold"]["from"] == "vt"
+    building = {item["key"]: item for item in found["building"]}
+    assert building["design_outdoor"]["default"] == -15.0
+    assert building["design_outdoor"]["source"] in ("default", "yours", "measured")
+
+    # Exposed, a signal's entity is named; in °F the temperatures and differences follow.
+    expose(rig.hass, entry.options["signals"]["flame"])
+    rig.hass.config.units = US_CUSTOMARY_SYSTEM
+    found = await answer(rig.hass, "settings")
+    settings = settings_of(found)
+    assert settings["signals.flame"]["value"] == entry.options["signals"]["flame"]
+    assert settings["control.curve.shift"]["unit"] == "°F"
+    assert {item["key"]: item for item in found["worked_out"]}["setpoint_without_outdoor"][
+        "unit"
+    ] == "°F"
+
+
+async def test_the_settings_one_group_and_wrong_arguments(rig: Rig) -> None:
+    """``group`` tells one group only; an unknown group, a value of another type, an argument
+    the tool does not take — an error naming it, never an exception."""
+    await exposed_rig(rig)
+    found = await answer(rig.hass, "settings", group="control_curve")
+    assert [g["group"] for g in found["groups"]] == ["control_curve"]
+    assert "building" not in found
+    assert "worked_out" not in found
+    only = await answer(rig.hass, "settings", group="building")
+    assert (only["groups"], len(only["building"])) == ([], 6)
+    for wrong in ("nothing", 5, None, True, ["control_curve"]):
+        result = await call(rig.hass, "settings", group=wrong)
+        assert (result.error, result.data["error"]) == (True, "invalid_arguments"), wrong
+
+
+async def test_the_settings_of_wrong_shapes_and_the_mqtt_topics_never_told(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stored options of the wrong shape are told as they are, never an exception; the MQTT
+    top topic and node only set or empty — and whether the signals' MQTT entities listen under
+    them, read from the MQTT integration's debug data, unknown where that cannot be read."""
+    from types import SimpleNamespace
+
+    from homeassistant.helpers import entity_registry as er_helper
+
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    flow = (
+        er_helper.async_get(rig.hass)
+        .async_get_or_create("sensor", "mqtt", "otgw-node-1-flow")
+        .entity_id
+    )
+    options: dict[str, Any] = {
+        "boiler": {"connection": "otgw_mqtt", "mqtt_top": "HOME_TOP", "mqtt_node": "node-1"},
+        "signals": {"flow": flow, "flame": 5},
+        "control": "not a section",
+        "circuits": [{"id": "main", "max_flow": "hot"}],
+        "monitor": {"add_water_below": float("nan")},
+        7: "a key that is no text",
+    }
+    groups = plugin_llm._setting_groups(ask, options)
+    told = settings_of({"groups": groups})
+    assert told["boiler.mqtt_top"] == {
+        "field": "boiler.mqtt_top",
+        "name": None,
+        "value": "set",
+        "redacted": True,
+        "group": "interface",
+    }
+    hot = told["circuits.1.max_flow"]
+    assert (hot["value"], hot["default"], hot["source"]) == ("hot", 70.0, "yours")
+    # Its too-hot alarm follows a maximum that is a number: none is claimed for this one.
+    assert "circuits.1.max_flow_alarm" not in told
+    assert "circuits.1.max_flow_alarm_min" not in told
+    assert told["control"]["group"] == "other"
+    assert told["monitor.add_water_below"]["value"] == "nan"
+    assert "HOME_TOP" not in str(groups)
+    assert "node-1" not in str(groups)
+    # Circuits of another shape are told as they are, with no default claimed for them.
+    mixed = {"circuits": [{"id": "main", "max_flow": 45}, "not a circuit"]}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, mixed)})
+    assert told["circuits"]["group"] == "other"
+    assert not [name for name in told if name.startswith("circuits.")]
+
+    monkeypatch.setitem(
+        rig.hass.data,
+        "mqtt",
+        SimpleNamespace(
+            debug_info_entities={flow: {"subscriptions": {"HOME_TOP/value/node-1/Tboiler": {}}}}
+        ),
+    )
+    mqtt = plugin_llm._mqtt(ask, options)
+    assert mqtt == {"top_topic": "set", "node": "set", "signals_under_these_topics": True}
+    other = {**options, "boiler": {"mqtt_top": "OTHER", "mqtt_node": "node-1"}}
+    assert plugin_llm._mqtt(ask, other)["signals_under_these_topics"] is False
+    monkeypatch.setitem(rig.hass.data, "mqtt", SimpleNamespace())  # another version's shape
+    assert plugin_llm._mqtt(ask, options)["signals_under_these_topics"] is None
+    assert plugin_llm._mqtt(ask, {"boiler": {"mqtt_top": "", "mqtt_node": 3}}) == {
+        "top_topic": "empty",
+        "node": "empty",
+        "signals_under_these_topics": None,
+    }
+    worked = plugin_llm._worked_out(ask, {"control": {"vt_device_threshold_entity": 4}})
+    assert {item["key"] for item in worked} >= {"vt_device_threshold", "curve_bend"}

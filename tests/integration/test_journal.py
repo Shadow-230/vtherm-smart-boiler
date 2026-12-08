@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.core.journal import entry_to_stored
 
 from .test_control import (  # the rig fixture comes with them
     EXPECTED,
@@ -316,6 +317,92 @@ async def test_the_settings_saved_from_the_page_then_from_the_settings(
     rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "level": level})
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     assert len(await journal(client)) == len(entries)
+
+
+# --- I22.19: what a settings save changed, field by field ------------------------------------
+
+
+def change(field: str, before: Any, after: Any, unit: str | None = None) -> dict[str, Any]:
+    return {"field": field, "before": before, "after": after, "unit": unit, "redacted": False}
+
+
+async def test_a_save_from_the_page_and_from_the_settings_says_before_and_after(
+    rig: Rig, hass_ws_client: Any
+) -> None:
+    """I22.19: each save lists each field it changed, before → after with its unit — the page's
+    save, which goes through the settings' own form, as the settings' — in the store, and so in
+    the page's answer; read back by the run the save started."""
+    await start(rig)
+    client = await connect(rig.hass, hass_ws_client)
+    entry = rig.entry
+    assert entry is not None
+
+    reply = await client.ask("curve/save", slope=1.1, shift=1.5)
+    assert reply["result"]["saved"] is True
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    saved = [e for e in await journal(client) if e["kind"] == "settings"]
+    assert saved[-1]["subject"] == "page"
+    assert change("control.curve.slope", 1.0, 1.1) in saved[-1]["changes"]
+    assert change("control.curve.shift", None, 1.5, "K") in saved[-1]["changes"]
+
+    control = dict(entry.options["control"])
+    control["curve"] = {**control["curve"], "slope": 1.05}
+    flow = entry.options["signals"]["flow"]
+    signals = {**entry.options["signals"], "flow": "sensor.another_flow"}
+    options = {**entry.options, "control": control, "signals": signals}
+    rig.hass.config_entries.async_update_entry(entry, options=options)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    saved = [e for e in await journal(client) if e["kind"] == "settings"]
+    assert saved[-1]["subject"] == "settings"
+    # Only what changed — and an entity as its ID: the store is the user's own; the AI
+    # assistants' journal and the diagnostics hide it.
+    assert saved[-1]["changes"] == [
+        change("signals.flow", flow, "sensor.another_flow"),
+        change("control.curve.slope", 1.1, 1.05),
+    ]
+
+
+async def test_the_mqtt_topics_are_journaled_only_as_changed(rig: Rig) -> None:
+    """I22.19 (the owner's decision 2a): the MQTT top topic and node say only that they changed,
+    wherever they are stored — never their values, in the store or anywhere it is read."""
+    await start(rig)
+    entry = rig.entry
+    assert entry is not None
+    journal_now = entry.runtime_data.journal
+    before = {"boiler": {"connection": "otgw_mqtt", "mqtt_top": "OTGW", "mqtt_node": "otgw-1"}}
+    after = {"boiler": {"connection": "otgw_mqtt", "mqtt_top": "GW2", "mqtt_node": "otgw-2"}}
+    journal_now.settings_saved(["boiler"], before, after)
+    saved = journal_now.entries[-1]
+    assert [(c.field, c.before, c.after, c.redacted) for c in saved.changes] == [
+        ("boiler.mqtt_top", None, None, True),
+        ("boiler.mqtt_node", None, None, True),
+    ]
+    written = str(entry_to_stored(saved))  # what the store writes and the page reads
+    assert not any(value in written for value in ("OTGW", "GW2", "otgw-1", "otgw-2"))
+
+
+async def test_a_save_whose_changes_cannot_be_worked_out_is_journaled_without_them(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Options of a shape nothing reads, or a failure working out the changes: the save is
+    journaled all the same, its sections named, its changes left out — and logged."""
+    from custom_components.vtherm_smart_boiler import journal as journal_module
+
+    await start(rig)
+    entry = rig.entry
+    assert entry is not None
+    journal_now = entry.runtime_data.journal
+    journal_now.settings_saved(["control"], {"control": "not a section"}, {"control": [1, 2]})
+    assert journal_now.entries[-1].changes[0].field == "control"
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("cannot compare")
+
+    monkeypatch.setattr(journal_module, "option_changes", fail)
+    journal_now.settings_saved(["control"])
+    saved = journal_now.entries[-1]
+    assert (saved.reasons, saved.changes) == (("control",), ())
+    assert "could not work out what the settings save changed" in caplog.text
 
 
 async def test_kept_in_its_own_store_and_removed_with_the_entry(

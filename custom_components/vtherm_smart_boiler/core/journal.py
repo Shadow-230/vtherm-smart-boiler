@@ -29,12 +29,17 @@ records and the time in alarm is counted — ISA-18.2, through Siemens' 2021 whi
 - ``STARTED`` says why the plugin started (``start_cause``).
 
 Entries kept before I20.5 stay as they are: their new fields are absent, nothing is migrated.
+
+I22.19 (the owner, 2026-12-08: a save must be told apart, and serve a rollback): a settings save
+lists each field it changed, before → after with its unit (``Change``, ``option_changes``) —
+entities as their IDs, the MQTT top topic and node only as changed, never their values. Entries
+kept before it have no changes: they read as they were.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, TypeGuard
@@ -107,6 +112,29 @@ class Ended(StrEnum):
     SETTINGS = "settings"
 
 
+type Scalar = str | int | float | bool | None
+type Value = Scalar | tuple[Scalar, ...]
+
+# I22.19: the changes one save keeps, and the length of a text value kept (provisional, K4) — a
+# save changes a few fields; a damaged or hand-edited entry must not fill the journal's store.
+CHANGES_MAX = 200
+TEXT_MAX = 200
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    """I22.19: one field a settings save changed — ``<section>.<key>``, a nested key dotted on
+    (``control.curve.shift``), a circuit's by its place (``circuits.2.max_flow``) —, its value
+    before and after (``None`` where it was not stored), and its unit. ``redacted``: a field
+    told only as changed (the MQTT top topic and node), both values ``None``."""
+
+    field: str
+    before: Value
+    after: Value
+    unit: str | None = None
+    redacted: bool = False
+
+
 @dataclass(frozen=True, slots=True)
 class Entry:
     at: float
@@ -124,6 +152,7 @@ class Entry:
     since: float | None = None  # I20.5: an alarm still on after a start: when it came on
     was_level: str | None = None  # I20.5: an alarm changed: its level before
     was_reason: str | None = None  # I20.5: an alarm changed: what it found before
+    changes: tuple[Change, ...] = ()  # I22.19: a settings save's fields, before → after
 
 
 @dataclass(frozen=True, slots=True)
@@ -371,9 +400,138 @@ def _findings(
     return found
 
 
-def settings_saved(at: float, source: str, changed: Iterable[str]) -> Entry:
-    """The settings saved from ``source`` ("page" or "settings"), naming what changed."""
-    return Entry(at, Kind.SETTINGS, tuple(changed), subject=source)
+def settings_saved(
+    at: float, source: str, changed: Iterable[str], changes: Iterable[Change] = ()
+) -> Entry:
+    """The settings saved from ``source`` ("page" or "settings"), naming the sections that
+    changed and, I22.19, each field before → after (``option_changes``)."""
+    return Entry(
+        at, Kind.SETTINGS, tuple(changed), subject=source, changes=tuple(changes)[:CHANGES_MAX]
+    )
+
+
+def option_changes(
+    before: object,
+    after: object,
+    *,
+    units: Mapping[str, str],
+    redacted: Collection[str] = frozenset(),
+) -> tuple[Change, ...]:
+    """I22.19: each field that differs between two sets of options, in the order the new ones
+    keep them, then those only the old ones had — ``CHANGES_MAX`` at most. A field absent on one
+    side is ``None`` there (one a migration added or removed). A nested mapping is followed key
+    by key; a list of mappings (the circuits) item by item, an item matched by its ``id`` and
+    named by its place in the new list (one gone, after the new list's); any other list is one
+    value. A value of the wrong type is told as it is, made storable: a text or a number kept, a
+    number that is not finite as its text, anything else as its text, a text cut to
+    ``TEXT_MAX``. ``units``: each field's unit by its key without a place
+    (``circuits.max_flow``). ``redacted``: the keys told only as changed, never their values.
+    Options that are no mapping hold no field."""
+    old, new = _flat(_aligned(before, after)), _flat(after)
+    changes: list[Change] = []
+    for name in dict.fromkeys([*new, *old]):
+        was, now = old.get(name), new.get(name)
+        if _same(was, now):
+            continue
+        path = name.split(".")
+        hidden = path[-1] in redacted
+        unit = units.get(".".join(part for part in path if not part.isdigit()))
+        changes.append(
+            Change(name, None if hidden else was, None if hidden else now, unit, redacted=hidden)
+        )
+        if len(changes) == CHANGES_MAX:
+            break
+    return tuple(changes)
+
+
+def _records(value: object) -> TypeGuard[Sequence[Mapping[Any, Any]]]:
+    """A list of mappings, as the circuits are stored."""
+    return (
+        isinstance(value, list | tuple)
+        and bool(value)
+        and all(isinstance(item, Mapping) for item in value)
+    )
+
+
+def _ids(items: Sequence[Mapping[Any, Any]]) -> list[str] | None:
+    """Each item's ``id``; ``None`` where one has none, or two share one: matched by place."""
+    ids = [item.get("id") for item in items]
+    if not all(isinstance(i, str) and i for i in ids) or len(set(ids)) < len(ids):
+        return None
+    return [str(i) for i in ids]
+
+
+def _aligned(before: object, after: object) -> object:
+    """``before`` with each list of mappings in ``after``'s order by ``id``: an item the new list
+    does not have is put after its items, and the place of one the old list did not have holds
+    nothing — so each field is named by its place in the new list."""
+    if isinstance(before, Mapping) and isinstance(after, Mapping):
+        return {key: _aligned(value, after.get(key)) for key, value in before.items()}
+    if not (_records(before) and _records(after)):
+        return before
+    old, new = _ids(before), _ids(after)
+    if old is None or new is None:
+        return [_aligned(item, other) for item, other in zip(before, after, strict=False)] + list(
+            before[len(after) :]
+        )
+    by_id = dict(zip(old, before, strict=True))
+    placed = [_aligned(by_id.get(key, {}), item) for key, item in zip(new, after, strict=True)]
+    return placed + [item for key, item in zip(old, before, strict=True) if key not in new]
+
+
+def option_fields(options: object) -> dict[str, Value]:
+    """I22.20: every field ``options`` stores, by its dotted name as ``option_changes`` names
+    it, its value made storable; none where the options are no mapping."""
+    return _flat(options)
+
+
+def _flat(options: object) -> dict[str, Value]:
+    """Every field of ``options`` by its dotted name (``option_changes``)."""
+    flat: dict[str, Value] = {}
+    if isinstance(options, Mapping):
+        _walk(options, "", flat)
+    return flat
+
+
+def _walk(value: object, name: str, flat: dict[str, Value]) -> None:
+    if isinstance(value, Mapping):
+        if not value and name:
+            flat[name] = None  # an empty section, or a circuit's place that holds nothing
+        for key, item in value.items():
+            _walk(item, f"{name}.{key}" if name else str(key), flat)
+    elif _records(value):
+        for place, item in enumerate(value, start=1):
+            _walk(item, f"{name}.{place}", flat)
+    else:
+        flat[name] = _storable(value)
+
+
+def _storable(value: object) -> Value:
+    """A value as the journal keeps it: a flag, a finite number, a text cut to ``TEXT_MAX`` or
+    nothing; a list of them; anything else as its text."""
+    if isinstance(value, list | tuple):
+        return tuple(_scalar(item) for item in value)
+    return _scalar(value)
+
+
+def _scalar(value: object) -> Scalar:
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int | float):
+        return value if math.isfinite(value) else str(value)
+    text = value if isinstance(value, str) else repr(value)
+    return text[:TEXT_MAX]
+
+
+def _same(a: Value, b: Value) -> bool:
+    """Two values are the same where equal and alike: 25 and 25.0 are, True and 1 are not."""
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, tuple) or isinstance(b, tuple):
+        return False
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    return a == b
 
 
 # -- I22.2 (agent A): the hot-water request's entries -------------------------------------------
@@ -441,7 +599,52 @@ def entry_to_stored(entry: Entry) -> dict[str, Any]:
         stored["was_level"] = entry.was_level
     if entry.was_reason is not None:
         stored["was_reason"] = entry.was_reason
+    if entry.changes:
+        stored["changes"] = [change_to_stored(change) for change in entry.changes]
     return stored
+
+
+def change_to_stored(change: Change) -> dict[str, Any]:
+    """I22.19: a change as the store, the page and the diagnostics have it — every key present."""
+
+    def stored(value: Value) -> Any:
+        return list(value) if isinstance(value, tuple) else value
+
+    return {
+        "field": change.field,
+        "before": stored(change.before),
+        "after": stored(change.after),
+        "unit": change.unit,
+        "redacted": change.redacted,
+    }
+
+
+def change_from_stored(raw: object) -> Change | None:
+    """A change as stored; ``None`` for one that cannot be read, which is left out."""
+    if not isinstance(raw, Mapping):
+        return None
+    name, unit, redacted = raw.get("field"), raw.get("unit"), raw.get("redacted", False)
+    if not isinstance(name, str) or not isinstance(redacted, bool):
+        return None
+    if unit is not None and not isinstance(unit, str):
+        return None
+    try:
+        before, after = _value_read(raw.get("before")), _value_read(raw.get("after"))
+    except ValueError:
+        return None
+    return Change(name, before, after, unit, redacted)
+
+
+def _value_read(raw: object) -> Value:
+    if isinstance(raw, list):
+        return tuple(_scalar_read(item) for item in raw)
+    return _scalar_read(raw)
+
+
+def _scalar_read(raw: object) -> Scalar:
+    if raw is None or isinstance(raw, str | bool | int | float):
+        return raw
+    raise ValueError(raw)
 
 
 def entry_from_stored(raw: object) -> Entry | None:
@@ -462,6 +665,10 @@ def entry_from_stored(raw: object) -> Entry | None:
         was_reason = _optional_text(raw.get("was_reason"))
     except ValueError:
         return None
+    # I22.19: a change that cannot be read is left out; the entry stays.
+    listed = raw.get("changes")
+    read = (change_from_stored(item) for item in listed) if isinstance(listed, list) else ()
+    changes = tuple(change for change in read if change is not None)[:CHANGES_MAX]
     return Entry(
         float(at),
         Kind(kind),
@@ -477,6 +684,7 @@ def entry_from_stored(raw: object) -> Entry | None:
         since=since,
         was_level=was_level,
         was_reason=was_reason,
+        changes=changes,
     )
 
 

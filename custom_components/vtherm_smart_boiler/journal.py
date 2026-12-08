@@ -13,12 +13,16 @@ unload; any other unload while Home Assistant runs is a reload. An update is a s
 version — the manifest's — differs from the one the store kept at the last run (kept from I20.5
 on: the first start after it cannot tell). At the stop each alarm still on is ended; at the
 start, each still on is journaled again (``core.journal.on_at_stop``).
+
+I22.19: a settings save — from the settings or the Boiler page, whose save goes through the
+settings' own form — lists each field it changed, before → after with its unit, from the options
+this run started with to those just stored; the MQTT top topic and node only as changed.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +36,7 @@ from .core.controller import ControlMode
 from .core.hot_water_request import Last
 from .core.journal import (
     Cause,
+    Change,
     Entry,
     JournalState,
     Kind,
@@ -43,6 +48,7 @@ from .core.journal import (
     hot_water_requested,
     interface_restarted,
     on_at_stop,
+    option_changes,
     prune,
     settings_saved,
     start_cause,
@@ -218,17 +224,46 @@ class Journal:
     def forget_page_save(self) -> None:
         self._page_save = None
 
-    def settings_saved(self, changed: Iterable[str]) -> None:
+    def settings_saved(
+        self,
+        changed: Iterable[str],
+        before: Mapping[str, Any] | None = None,
+        after: Mapping[str, Any] | None = None,
+    ) -> None:
         """The settings were saved — from the page when it noted a save just before, naming
         what it changed, else from the settings, naming the sections that changed. I20.5: the
-        reload that follows is the settings' — the stop says so."""
+        reload that follows is the settings' — the stop says so. I22.19: with each field it
+        changed, before → after (``_changes``)."""
         now = self._now()
         self._settings_saved = True
         page, self._page_save = self._page_save, None
+        changes = self._changes(before, after)
         if page is not None and now - page[0] <= PAGE_SAVE_S:
-            self._add([settings_saved(now, "page", page[1])])
+            self._add([settings_saved(now, "page", page[1], changes)])
         else:
-            self._add([settings_saved(now, "settings", changed)])
+            self._add([settings_saved(now, "settings", changed, changes)])
+
+    def _changes(
+        self, before: Mapping[str, Any] | None, after: Mapping[str, Any] | None
+    ) -> tuple[Change, ...]:
+        """I22.19: each field a save changed — ``before`` the options this run started with,
+        ``after`` those just stored, each the entry's own where not given (the options listener
+        runs before the reload replaces this run) —, with its unit, the MQTT top topic and node
+        only as changed. A failure to work them out journals the save without them."""
+        from .config_flow import REDACTED_SETTINGS, SETTING_UNITS
+
+        coordinator = self._coordinator
+        try:
+            if before is None and coordinator is not None:
+                before = coordinator.options
+            if after is None and coordinator is not None:
+                after = coordinator.config_entry.options
+            if before is None or after is None:
+                return ()
+            return option_changes(before, after, units=SETTING_UNITS, redacted=REDACTED_SETTINGS)
+        except Exception:  # the save is journaled all the same
+            _LOGGER.exception("The journal could not work out what the settings save changed")
+            return ()
 
     # -- I22.2 (agent A): the hot-water request ------------------------------------------------
 

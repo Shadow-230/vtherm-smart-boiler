@@ -3276,6 +3276,151 @@ async def test_the_circuit_alarm_is_pre_filled_and_must_be_above_the_maximum(
     assert circuits_of(hass, entry_id)[0] == {"id": "main", "control": "unmixed_shared"}
 
 
+# --- I22.18: the highest water of an unmixed floor -------------------------------------------
+
+UNMIXED_FLOOR = {"control": "unmixed_shared", "unmixed_underfloor": "yes"}
+HOT_FLOOR = {"max_flow": "max_flow_hot_floor"}
+
+
+async def test_an_unmixed_floor_above_55_is_confirmed_naming_the_risk_and_then_kept(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I22.18 (the owner, 2026-12-08): on floor loops without their own mixer, a highest water
+    above 55 °C is asked to be confirmed, the risk named; the same answer again confirms it, and
+    it is kept with the value confirmed — a later save of it is not asked again; a new value
+    above 55 °C is. The field's text says what to enter, its degrees in Home Assistant's unit."""
+    entry_id = await create_entry(hass, entities, "advanced")
+    result = await open_circuit(hass, entry_id)
+    placeholders = result["description_placeholders"]
+    assert (placeholders["hot_floor"], placeholders["floor_supply"]) == ("55 °C", "54 °C")
+    assert placeholders["floor_surface"] == "29 °C"
+
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 60})
+    assert result["errors"] == HOT_FLOOR
+    assert "max_flow_confirmed" not in circuits_of(hass, entry_id)[0]  # nothing saved yet
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 60})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    circuit = circuits_of(hass, entry_id)[0]
+    assert (circuit["max_flow"], circuit["max_flow_confirmed"]) == (60, 60)
+
+    # Saved again as it is: kept, not asked; a new value above 55 °C is asked again.
+    result = await open_circuit(hass, entry_id)
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 60})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    result = await open_circuit(hass, entry_id)
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 62})
+    assert result["errors"] == HOT_FLOOR
+    # At 55 °C or below nothing is asked, and the confirmation goes with the value.
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 55})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert "max_flow_confirmed" not in circuits_of(hass, entry_id)[0]
+
+
+async def test_a_hot_floor_not_confirmed_is_not_saved(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The confirmation not given — another value sent instead, or the form left: nothing is
+    saved, and a value changed after the question is asked about afresh."""
+    entry_id = await create_entry(hass, entities, "advanced")
+    result = await open_circuit(hass, entry_id)
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 60})
+    assert result["errors"] == HOT_FLOOR
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 65})
+    assert result["errors"] == HOT_FLOOR  # another value: asked again, not taken
+    hass.config_entries.options.async_abort(result["flow_id"])  # the form left
+    assert "max_flow" not in circuits_of(hass, entry_id)[0]
+    # A new form asks again: the question asked in a flow left behind confirms nothing.
+    result = await open_circuit(hass, entry_id)
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 65})
+    assert result["errors"] == HOT_FLOOR
+
+
+async def test_the_highest_water_empty_out_of_range_or_not_a_number(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The field empty on an unmixed floor is refused as before; out of its range or not a
+    number, the form refuses it before anything is judged — nothing is saved either way."""
+    entry_id = await create_entry(hass, entities, "advanced")
+    result = await open_circuit(hass, entry_id)
+    result = await options_step(hass, result, UNMIXED_FLOOR)
+    assert result["errors"] == {"max_flow": "max_flow_needed_for_underfloor"}
+    for wrong in (200, -5, "warm"):
+        with pytest.raises(InvalidData):
+            await hass.config_entries.options.async_configure(
+                result["flow_id"], UNMIXED_FLOOR | {"max_flow": wrong}
+            )
+    assert "max_flow" not in circuits_of(hass, entry_id)[0]
+
+
+async def test_an_older_entry_holding_a_hot_floor_is_asked_once_when_its_circuit_is_saved(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """An entry stored before I22.18 with 65 °C on an unmixed floor: nothing changes by
+    itself and another section saves as before; the circuit's own save asks once, and keeps the
+    value once confirmed."""
+    entry_id = await create_entry(hass, entities, "advanced")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    circuits = [{**circuits_of(hass, entry_id)[0], **UNMIXED_FLOOR, "max_flow": 65}]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "circuits": circuits})
+    await hass.async_block_till_done()
+    result = await open_item(hass, entry_id, "faults")
+    result = await options_step(hass, result, {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert circuits_of(hass, entry_id)[0]["max_flow"] == 65
+
+    result = await open_circuit(hass, entry_id)
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 65})
+    assert result["errors"] == HOT_FLOOR
+    result = await options_step(hass, result, UNMIXED_FLOOR | {"max_flow": 65})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert circuits_of(hass, entry_id)[0]["max_flow_confirmed"] == 65
+
+
+def test_which_circuits_ask_for_the_confirmation() -> None:
+    """Only a circuit fed straight from the boiler with unmixed floor loops — the user's "yes",
+    or a room on it marked underfloor (the cautious reading) — above 55 °C; never radiators, a
+    mixed circuit, or a value that is no number. A confirmation for another value counts for
+    nothing; one stored for a floor no longer hot goes."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        hot_floor,
+        hot_floor_to_confirm,
+        with_hot_floor_confirmed,
+    )
+
+    floor = {"id": "main", **UNMIXED_FLOOR, "max_flow": 60}
+    assert hot_floor_to_confirm(floor)
+    assert not hot_floor_to_confirm(floor | {"max_flow_confirmed": 60.0})
+    assert hot_floor_to_confirm(floor | {"max_flow_confirmed": 58})
+    assert hot_floor_to_confirm(
+        {"control": "unmixed_shared", "unmixed_underfloor": "dont_know", "max_flow": 60,
+         "underfloor": ["climate.bathroom"]}
+    )  # fmt: skip
+    for cool in (
+        floor | {"max_flow": 55},
+        floor | {"unmixed_underfloor": "no"},
+        floor | {"control": "mixed"},
+        floor | {"max_flow": "60"},
+        floor | {"max_flow": True},
+        floor | {"max_flow": float("nan")},
+        {"id": "main", "unmixed_underfloor": "yes", "max_flow": 60},  # no type: not straight
+    ):
+        assert not hot_floor(cool), cool
+        assert not hot_floor_to_confirm(cool), cool
+    stored = floor | {"max_flow_confirmed": 60}
+    assert with_hot_floor_confirmed(floor, stored)["max_flow_confirmed"] == 60
+    assert "max_flow_confirmed" not in with_hot_floor_confirmed(floor | {"max_flow": 61}, stored)
+    assert "max_flow_confirmed" not in with_hot_floor_confirmed(floor | {"max_flow": 50}, stored)
+    assert "max_flow_confirmed" not in with_hot_floor_confirmed(
+        floor, {"max_flow_confirmed": "sixty"}
+    )
+
+
 def test_the_too_hot_alarm_is_asked_only_of_a_circuit_whose_water_is_read() -> None:
     """I15.4 (the owner's decision 3): "Faults and safety" asks a circuit's too-hot alarm at the
     advanced level only where its water is read — its own sensor, or the boiler's flow for a

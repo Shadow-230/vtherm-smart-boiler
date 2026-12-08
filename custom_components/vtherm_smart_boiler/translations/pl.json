@@ -99,7 +99,6 @@
           "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
           "dhw_enabled": "Ciepła woda włączona",
           "dhw_enable_control": "Twoje włączanie ciepłej wody",
-          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
           "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
           "dhw_priority": "Ciepła woda ma priorytet"
         },
@@ -110,8 +109,7 @@
           "dhw_setpoint_control": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Smart Boiler. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła.",
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
-          "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Smart Boiler. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
-          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi.",
+          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana.",
           "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
         }
       },
@@ -273,7 +271,7 @@
           "underfloor": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej.",
           "convectors": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka.",
           "outside_boiler": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane.",
-          "max_flow": "Najgorętsza woda, jaką może dostać ten obieg; {max_flow_default}, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła.",
+          "max_flow": "{max_flow_default}, gdy puste; za niska: pokoje marzną. Podłogówka bez mieszacza: jej granica od instalatora albo z instrukcji (EN 1264: powierzchnia {floor_surface} przy wodzie około {floor_supply}). Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
           "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
@@ -411,6 +409,7 @@
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
       "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
+      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
       "missing_signal": "Brakuje wymaganego sygnału.",
       "implausible_parameter": "Parametr jest poza wiarygodnym zakresem.",
       "duplicate_circuit": "Dwa obiegi mają ten sam wewnętrzny identyfikator. Zdarza się to tylko po ręcznej zmianie zapisanych ustawień. Usuń jeden z nich.",
@@ -626,7 +625,6 @@
           "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
           "dhw_enabled": "Ciepła woda włączona",
           "dhw_enable_control": "Twoje włączanie ciepłej wody",
-          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
           "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
           "dhw_priority": "Ciepła woda ma priorytet"
         },
@@ -637,8 +635,7 @@
           "dhw_setpoint_control": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Smart Boiler. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła.",
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
-          "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Smart Boiler. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
-          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi.",
+          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana.",
           "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
         }
       },
@@ -773,7 +770,7 @@
           "underfloor": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej.",
           "convectors": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka.",
           "outside_boiler": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane.",
-          "max_flow": "Najgorętsza woda, jaką może dostać ten obieg; {max_flow_default}, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła.",
+          "max_flow": "{max_flow_default}, gdy puste; za niska: pokoje marzną. Podłogówka bez mieszacza: jej granica od instalatora albo z instrukcji (EN 1264: powierzchnia {floor_surface} przy wodzie około {floor_supply}). Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
           "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
@@ -925,6 +922,7 @@
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
       "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
+      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
       "hand_back_value_missing": "Sposób „wartość” wymaga wartości oddania.",
       "hand_back_entity_missing": "Sposób „przełącznik” wymaga przełącznika sterowania zewnętrznego.",
       "hand_back_timeout_not_expiring": "Limit czasu urządzenia oddaje sterowanie tylko przy zapisach wygasających; wybierz wartość albo przełącznik.",

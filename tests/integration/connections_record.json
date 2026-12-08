@@ -2158,7 +2158,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -2532,7 +2531,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -2815,7 +2813,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3038,7 +3035,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3407,7 +3403,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3653,7 +3648,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3871,7 +3865,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -4137,7 +4130,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -4412,7 +4404,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, "binary_sensor.gw_boiler_master_dhw_enabled", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -4881,7 +4872,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, "binary_sensor.gw_boiler_master_dhw_enabled", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -5247,7 +5237,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, "binary_sensor.gw_boiler_master_dhw_enabled", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -5599,7 +5588,6 @@
             ],
             ["dhw_enabled", "optional", null, "binary_sensor.otgw_dhw_enable", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -6087,7 +6075,6 @@
             ],
             ["dhw_enabled", "optional", null, "binary_sensor.otgw_dhw_enable", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -6477,7 +6464,6 @@
             ],
             ["dhw_enabled", "optional", null, "binary_sensor.otgw_dhw_enable", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -6793,7 +6779,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -7167,7 +7152,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -7450,7 +7434,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -7673,7 +7656,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -7957,7 +7939,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
