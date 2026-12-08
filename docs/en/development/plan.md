@@ -187,6 +187,21 @@ temperature, the most demanding circuit setting the water, short burns counted u
 anti-cycling (FC2), ignition and flue-gas limits, the tuning band's 3 / 8 / 15 %, and whether real
 boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
 
+**K4 closed on 2026-12-08** (the owner), before control's first run on a real boiler: every
+provisional decision and value stays as built, and each is checked again on that boiler's data;
+the blocks stay; a hand-back that stops heating, as on a stand-alone gateway, is accepted as
+designed (`docs/en/specification/scope.md` §11).
+
+**Control's first run on a real boiler**, the owner's installation, from 2026-12-08. A session
+with access to that Home Assistant reports to `research/`: the conflicts it found, the
+diagnostics, a hand-back and a gateway restart. Each finding is checked in the code before it
+becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md`.
+
+**Deferred by the owner (2026-12-08):** an issue to SmartPI's author. SmartPI 1.0 reads its water
+sensor as a plain number with its constants in °C (`smartpi/water_curve.py`, `water_value`), so a
+Home Assistant in °F gets a wrong factor (`research/2026-12-08-smartpi-1-0-2-options.md`,
+section 6).
+
 ## Before 0.3
 
 - Decision gate after 2–4 weeks of heating data from 0.2: full scope, slimmed scope, or
