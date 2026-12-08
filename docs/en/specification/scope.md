@@ -1722,11 +1722,11 @@ Starts per hour count the hours with heating.
   one (`AA` injection — does the boiler heat on its own regulation without `CS`); firmware
   version that added `RT` and `BS`; what ESPHome OpenTherm and EMS-ESP take (before 0.3).
 - Lifting the block on control without a heating switch ("off" as a low setpoint) and on
-  decision 1's low `CS` with `CH` left alone: only the user, at K4, on the research of whether a
+  decision 1's low `CS` with `CH` left alone: only the user, on the research of whether a
   low setpoint stops both the boiler and its pump — even if that research is favourable
   (decision 11, answer K; L4 of `docs/en/development/plans/plan-0.2.1.md` is closed by decision 11). Lifted already
   for EMS-ESP alone, whose own setpoint 0 keeps heating off (the user, 2026-10-08; I6,
-  decision 4).
+  decision 4). K4 closed with the block in place (the owner, 2026-12-08).
 - From I6 (`docs/en/development/plans/plan-0.2-i6.md`, "Open after I6"): the connection table's values (K4); merging
   the three highest-water-temperature fields — the boiler's, the circuit's, control's — which
   the curve names meanwhile (K4; the circuit's and control's merged in I8, decision F2);
@@ -1750,6 +1750,10 @@ Starts per hour count the hours with heating.
   "heating off", and rooms with fan convectors (not simulated).
 - The provisional decisions below, marked (K4), are confirmed or changed by the user at the
   review before anything reaches a real boiler (`docs/en/development/plans/plan-0.2.md`, K4).
+  **K4 closed on 2026-12-08** (the owner), before control's first run on a real boiler: every
+  provisional decision and value is kept as built, and each is checked again on that boiler's
+  data; the blocks stay, control without a heating switch among them; a hand-back that stops
+  heating, as on a stand-alone gateway, is accepted as designed.
 
 **Decided**
 
