@@ -4,6 +4,19 @@ Status: planned 2026-12-08 with the owner's decisions of the same day; nothing b
 and part 2 are built only at the owner's word, each on its own branch with one pull request to
 `dev`. History once built: only the ✅ of a finished step is added.
 
+## Before building
+
+- **I22.0 The shared Node.** Both parts rebuild the page. `frontend/package.json` (`engines`),
+  `scripts/bootstrap_node.sh` and `.github/workflows/tests.yml` pin Node 24.22.3. The main
+  checkout's `.tools/node` held 24.21.0 on 2026-12-08, so `npm ci` refuses there; a worktree
+  had its own 24.22.3.
+  - Bringing the shared one up is `scripts/bootstrap_node.sh` (consented 2026-11-18). Ask the
+    owner first: other sessions use these tools.
+  - Pass `npm_config_logs_dir` inside the project (`.tmp/`): an `npm` that fails early writes
+    its log to `~/.npm/_logs`, outside it.
+  - Build the page only where `frontend/node_modules` is a real folder: a linked one breaks CI's
+    bundle check.
+
 ## Where this comes from
 
 - **Part 1.** On 2026-12-08 the owner set up the Boiler page's **Hot water** tile on a real
@@ -101,7 +114,14 @@ says so.
 ## Part 2 — The page's fixes after the production check
 
 Each is checked in the code before it is fixed; the report's figures are evidence, not values for
-the code.
+the code. Where a value is wrong by the plugin's own rules, it is a bug: a test first, then the
+fix. The texts and their translations change in EN and PL (`frontend/translations/`, and the
+plugin's `translations/` where a sensor's attribute says the same), with the user guide (EN, PL)
+and `CHANGELOG.md` [Unreleased].
+
+Before the check, the different values were read as weighting: the diagnosis weighted to a season
+against the tab's own window. The check showed that no weighting applies yet; the difference is
+the window. The texts must say which method applies, never "weighted" as a given.
 
 - **I22.8 "Burns shown".** The Burner tab's sentence begins "Heating burns only", while its count
   holds hot-water burns and burns begun before the range (`frontend/src/burner-view.ts`, the
@@ -113,8 +133,9 @@ the code.
 - **I22.10 The diagnosis says which method applies.** The starts are weighted by season only where
   every day of the window kept its bands. A window that still holds days read back before bands
   were kept gives the plain figure. The method then changes without a word on the day those days
-  leave the window. The page says which applies. "Provisional" says its cause: a season not yet
-  seen, or too few days.
+  leave the window. The page says which applies, for example "… starts an hour of heating over the
+  last 29 days; in the last 24 h: …", both values shown. "Provisional" says its cause: a season
+  not yet seen, or too few days.
 - **I22.11 The load share's rounding.** The days keep seconds per whole °C. Readings from 3.5 °C
   then count above a crossover at 3.95 °C, which can raise the share by about 10 points. To be
   checked in `core/`, test first; fixed by the crossover's own band or by sharing the band's
@@ -129,6 +150,27 @@ the code.
 - **I22.13 Small ones.** "Typical burn" takes the lower middle burn of an even count: the page says
   "median", so take the mean of the two middle ones, or say "about". A day's band hours count only
   the burns that started that day.
+- **I22.14 "Monitoring since" beside "days kept".** The diagnosis's header shows the day
+  monitoring began beside more days kept, because the days before it were read back from the
+  recorder. The header says so.
+
+## Release
+
+The next beta comes only at the owner's word. It holds what `dev` has after 0.2.3-beta.6:
+
+- #425: I21.5, the water sensor by circuit;
+- #426: I21.4, the real-VT test;
+- #427: the page named **Smart Boiler**;
+- #428: K4 closed;
+- #429: this plan.
+
+Whether it waits for part 1 or part 2 is the owner's choice. J4 to repeat once deployed:
+
+- for #427, **P3** (`devenv/j4/sidebar.py`, which checks the title), and **by hand (T4)** the
+  page's heading and the VTherm Dashboard's tab and Configuration entry, in English and Polish;
+- I22's scenarios, once built.
+
+The steps are `CLAUDE.md`'s "How a release is made".
 
 ## J4
 

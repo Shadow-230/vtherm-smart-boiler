@@ -187,6 +187,21 @@ woda rozpoznawana z sygnałów samego kotła. Nie mówią nic o: zapobieganiu ta
 prognozy (FC2), progach zapłonu i spalin, paśmie strojenia 3 / 8 / 15 % ani o tym, czy prawdziwe
 kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
 
+**K4 zamknięty 2026-12-08** (właściciel), przed pierwszym uruchomieniem sterowania na prawdziwym
+kotle: każda tymczasowa decyzja i wartość zostaje taka, jak ją zbudowano, i każdą sprawdzamy
+ponownie na danych tego kotła; blokady zostają; oddanie kotła, które zatrzymuje grzanie, jak przy
+bramce bez termostatu, przyjęte tak, jak zaprojektowano (`docs/en/specification/scope.md` §11).
+
+**Pierwsze uruchomienie sterowania na prawdziwym kotle**, w instalacji właściciela, od 2026-12-08.
+Sesja z dostępem do tego Home Assistanta zapisuje raporty w `research/`: znalezione konflikty,
+diagnostykę, oddanie kotła i restart bramki. Każde ustalenie sprawdzamy w kodzie, zanim stanie się
+krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
+
+**Odłożone przez właściciela (2026-12-08):** zgłoszenie do autora SmartPI. SmartPI 1.0 czyta swój
+czujnik wody jako zwykłą liczbę ze stałymi w °C (`smartpi/water_curve.py`, `water_value`), więc
+Home Assistant w °F dostaje zły współczynnik (`research/2026-12-08-smartpi-1-0-2-options.md`,
+sekcja 6).
+
 ## Przed 0.3
 
 - Punkt decyzyjny po 2–4 tygodniach danych grzewczych z 0.2: pełny zakres, odchudzony zakres albo
