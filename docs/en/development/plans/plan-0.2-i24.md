@@ -1,7 +1,7 @@
 # Plan 0.2, step I24 — Repair issues that last, and an "Ignore" that holds
 
-Status: planned 2026-12-08 with the owner's decisions of the same day and built at the owner's word,
-on one branch with one pull request to `dev`. History once built: only the ✅ of a finished step
+Status: planned 2026-12-08 with the owner's decisions of the same day; built the same day at the
+owner's word, reviewed independently and corrected, on one branch with one pull request to `dev`. History once built: only the ✅ of a finished step
 is added.
 
 ## Where this comes from
@@ -33,7 +33,7 @@ So today an ignored issue comes back after every save, and an issue whose rule n
 
 ## Steps
 
-- **I24.1 The rule.** An issue that is advice from an analysis or a check of the settings:
+- **I24.1 ✅ The rule.** An issue that is advice from an analysis or a check of the settings:
   - is created as persistent;
   - is listed in the plugin's own store, with what its text needs, and created again from that
     list at the start, before any analysis runs;
@@ -44,7 +44,7 @@ So today an ignored issue comes back after every save, and an issue whose rule n
   An input unavailable for a while (VT reloading, an entity away) changes nothing. Home Assistant
   then keeps "Ignore" by itself. An issue that comes back after its cause was gone is a new one,
   and is shown again.
-- **I24.2 Which issues.** Each of today's issues sorted into one of two kinds, the sorting written
+- **I24.2 ✅ Which issues.** Each of today's issues sorted into one of two kinds, the sorting written
   in the code beside the issue's name and in `technical.md`:
   - **advice:** I24.1 applies (for example the rooms that cannot call, the short VT cycles, the
     suggestion for the lowest water temperature, the boiler at its power limit, flow and return
@@ -55,11 +55,11 @@ So today an ignored issue comes back after every save, and an issue whose rule n
   Where one issue names several rooms or circuits and "Ignore" should hold for each, it becomes
   one issue per room or circuit. A room's issue goes when that room no longer has the cause, is
   unticked in VT, or is removed.
-- **I24.3 Rooms that cannot call, per room** (decision 1). The issue ID carries the room. The text
+- **I24.3 ✅ Rooms that cannot call, per room** (decision 1). The issue ID carries the room. The text
   names the room, its wait over the week, VT's thresholds and the room's power and devices.
   Raised after 3 h at full demand within a week (I22.17, provisional); gone once the room can call.
   An issue from the old shape, one for all rooms, is deleted once at the update.
-- **I24.4 Negative tests**, at the boundaries the change touches:
+- **I24.4 ✅ Negative tests**, at the boundaries the change touches:
   - a store that is missing, malformed or from a newer version: nothing raised from it, no crash,
     and the analyses decide again;
   - a room renamed, removed or handed over late;
@@ -69,8 +69,28 @@ So today an ignored issue comes back after every save, and an issue whose rule n
   - the entry removed: every issue deleted;
   - an issue ignored, then a reload, a save and a restart: still ignored;
   - its cause gone then back: shown again.
-- **I24.5 The documentation (EN, PL).** The user guide's §7 (alarms and repair issues: which last
+- **I24.5 ✅ The documentation (EN, PL).** The user guide's §7 (alarms and repair issues: which last
   and how "Ignore" holds) and §4.3; `technical.md`; `CHANGELOG.md` [Unreleased].
+
+## After the independent review (2026-12-08)
+
+The review found no defect in what control or safety depends on, and five places where "Ignore" or
+the lasting did not hold as decided; all are fixed with a test first:
+- one issue per thermostat left out of VT's count, per ESPHome sensor without repeats and per
+  circuit without rooms, so a new one is never hidden behind an old "Ignore";
+- the suggestion for the lowest water keeps one ID whoever sets the water, so a hand-back or
+  control switched off and on keeps its "Ignore";
+- an unknown flame leaves the power-limit issue as it is;
+- a thermostat whose registry entry is disabled counts as gone;
+- an issue its rule judges gone is deleted even where this run did not raise it (an "Ignore" left
+  by 0.2.3-beta.6 included).
+
+## For later (the owner, 2026-12-08)
+
+- **The power-limit issue's "Ignore" across burns.** It is advice, but it ends with its burn, so
+  "Ignore" holds within one burn only. To hold longer it needs a rule for when the boiler's power
+  is judged enough, for example a week of cold days without such a burn. Not now: it is for houses
+  whose boiler is sized close to their need.
 
 ## J4
 
