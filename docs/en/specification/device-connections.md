@@ -96,9 +96,8 @@ These rules stay in the code and apply whatever a file says:
   the plugin has the text for (ESPHome), and never sooner than its text says (six hours);
 - the water temperature limits and the write guards are not parameters;
 - **nothing is written through a cloud service** ([section 6](#6-wi-fi-and-the-cloud));
-- the plugin never writes hot water through a connection (`dhw.write` is always `none`): its
-  built-in "heat now" writes only the user's own setpoint entity, and puts the value back
-  (I14.21).
+- the plugin never writes hot water through a connection (`dhw.write` is always `none`): "heat
+  hot water now" is a request the user's own automation acts on (I22).
 
 A file that fails its check leaves that connection at monitoring only, and a repair issue in Home
 Assistant names the file. So does a connection no file gives, or two files give, and a start where
@@ -157,7 +156,7 @@ value after "left out:" in a table is the one a field takes when the file does n
 | `dhw.enable_kept_by` | `thermostat`, `device`, `not_kept`, `unknown`, or one per topology | who keeps hot water allowed |
 | `dhw.flow_during_draw` | `dhw_water`, `ch_water`, `unknown` | what the flow reading shows during a run; it depends on the boiler, so a template leaves it `unknown` |
 | `dhw.signals` | `active`, `enable`, `setpoint`, `setpoint_bounds`, `temperature`, `flow_rate`, `burner_starts`, `burner_hours`, `pump_starts`, `pump_hours`; left out: none | what the device can report |
-| `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; left out: `unknown` | where the device keeps a hot-water setpoint written to it, as "heat now" does through the user's own entity. A gateway's EEPROM wears with writes; the limits of "heat now" stay in the code |
+| `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; left out: `unknown` | where the device keeps a hot-water setpoint written to it, as the user's own automation on the "heat hot water now" request may write it through the user's own entity. A gateway's EEPROM wears with writes |
 | `fault_details.needs_indication` | `true`, `false` | a fault's details count only with the boiler's general fault indication on. `true` exactly where a route tells the gateway's own entities apart; it applies to theirs |
 | `safety.must_confirm` | `esphome_safe_start`; left out: none | what the user must confirm before control. The writable entity's form asks each as a tick, never ticked for the user, and control stays off until it is ticked. Only on a route that writes through an entity |
 | `safety.known_limits` | names; left out: none | what the user should know about the device. Each name is a text under `selector.known_limit.options.<name>` in the translations; the Heating panel lists the picked connection's under its hint. A file that names a limit with no English text is refused |

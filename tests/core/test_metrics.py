@@ -71,6 +71,18 @@ def test_cycle_stats_for_dhw_and_empty() -> None:
     assert empty.short_burn_share is None
 
 
+def test_the_median_burn_of_an_even_count_is_the_mean_of_the_two_middle_ones() -> None:
+    """I22.13: the page calls it the median — of 4, 6, 10 and 20 minutes that is 8, not the
+    lower middle 6; of an odd count the middle burn itself; one burn, that burn. The 10th and
+    90th percentiles stay the nearest rank."""
+    even = cycle_stats([ch(0, 4), ch(10, 16), ch(20, 30), ch(40, 60)], observed_s=2 * HOUR)
+    assert even.median_burn_s == 8 * MIN
+    assert (even.p10_burn_s, even.p90_burn_s) == (4 * MIN, 20 * MIN)
+    odd = cycle_stats([ch(0, 4), ch(10, 16), ch(20, 30)], observed_s=HOUR)
+    assert odd.median_burn_s == 6 * MIN
+    assert cycle_stats([ch(0, 7)], observed_s=HOUR).median_burn_s == 7 * MIN
+
+
 def test_burns_of_unknown_kind_are_counted_apart() -> None:
     """W2: a burn that may have heated hot water does not count as a heating start."""
     unknown = ClassifiedBurn(Burn(0, 20 * MIN, True, True), BurnKind.UNKNOWN, 0.0)

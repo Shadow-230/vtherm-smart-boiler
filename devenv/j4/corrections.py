@@ -8,6 +8,10 @@ band went with I12.9) and the long-burn rule (binary sensor ``long_burn``, its `
 an open window without a sensor went with #64 (VT's own window detection stops a zone calling), and
 Q4 with it (J4 of 2026-10-14).
 
+I22 (the owner's decision of 2026-12-08): the comfort correction is not offered in this version.
+Q1, Q5 and Q6 switch it on: each reads NOT RUN with that reason, before it changes anything. Q2
+runs with it off, as before.
+
 Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/corrections.py ID...
 """
 
@@ -20,7 +24,7 @@ import time
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from run import SCENARIOS, ZONES, NotRun, Run, check_written_exactly, main
+from run import SCENARIOS, ZONES, NotRun, Run, check_written_exactly, main, needs_correction
 
 FLAME = "binary_sensor.boiler_sim_flame"
 SMARTPI_ZONE = "climate.zone_bedroom"
@@ -69,7 +73,8 @@ async def Q1(r: Run):
     """a curve too low with the correction on and the rooms short of their setpoints — 0.4 K
     under VT's setpoint, short by its own measure (I12.9: SmartPI's +0.5 K band no longer
     counts) — so the water rises; at the correction's limit for 3 h with a room still short,
-    the warning naming it"""
+    the warning naming it. Not run while the correction is not offered (I22)"""
+    needs_correction()
     try:
         await r.options(curve=LOW_CURVE | CORRECTION_ON)
         r.ent.update(await r.ha.entities())
@@ -154,7 +159,9 @@ async def smartpi_bootstrap(r: Run) -> str | None:
 async def Q5(r: Run):
     """one room short while the others hold (its setpoint out of reach): the curve must hold
     every room — the correction rises for it, and at its limit for 3 h the warning names that
-    room, the radiator and the heat loss first"""
+    room, the radiator and the heat loss first. Not run while the correction is not offered
+    (I22)"""
+    needs_correction()
     # "The others hold" needs the bedroom's SmartPI past its bootstrap: learning from scratch it
     # runs on/off, its valve fully open down to 0.3 K under its setpoint, where its room touches
     # "short" (J4 of 2026-11-18, an instance set up a minute before: two rooms short, the curve
@@ -315,11 +322,13 @@ async def Q6(r: Run):
     cycle after the one before, so the valves open in turn and VT's boiler stays on — the trim
     waits while the boiler starts more often than before it. Not run while the bedroom's SmartPI
     still learns from scratch (fully open, then shut), nor where the precondition still does not
-    hold after an hour; how long it held meanwhile is noted"""
+    hold after an hour; how long it held meanwhile is noted. Not run while the correction is not
+    offered (I22)"""
 
     async def may_trim() -> bool:
         return await trim_blocked(r) is None
 
+    needs_correction()
     learning = await smartpi_bootstrap(r)
     if learning is not None:
         raise NotRun(

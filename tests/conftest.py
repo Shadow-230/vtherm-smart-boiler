@@ -8,12 +8,14 @@ the module is not loaded yet, and that directory holds a regular package that wo
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import importlib
 import importlib.abc
 import importlib.machinery
 import importlib.util
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -84,6 +86,25 @@ def _shipped_abilities() -> Any:
     from custom_components.vtherm_smart_boiler.device_template_loader import load_templates
 
     return load_templates().abilities()
+
+
+@contextlib.contextmanager
+def correction_offered() -> Iterator[None]:
+    """I22 (the owner's decision of 2026-12-08): the comfort correction cannot be switched on in
+    this version, yet its code stays for a later re-enable. Its own tests switch it on here, the
+    one place (``control_config.COMFORT_CORRECTION_OFFERED``), and keep its logic tested."""
+    from custom_components.vtherm_smart_boiler import control_config
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(control_config, "COMFORT_CORRECTION_OFFERED", True)
+        yield
+
+
+@pytest.fixture
+def comfort_correction_offered() -> Iterator[None]:
+    """The comfort correction offered for one test (``correction_offered``)."""
+    with correction_offered():
+        yield
 
 
 @pytest.fixture(autouse=True)

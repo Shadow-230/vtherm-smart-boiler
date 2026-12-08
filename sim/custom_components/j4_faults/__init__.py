@@ -10,10 +10,11 @@ in a real Home Assistant, so J4 can run those scenarios there too
   with ``options`` and ``minor_version``, the entry as an earlier version stored it, so Home
   Assistant runs the plugin's migrations at the start, and with ``leftovers`` the entities such
   a version left in the entity registry (J4's upgrade scenarios, ``devenv/j4/upgrade.py``); the
-  "heat now" store too, so that J4's heat-now scenarios start from no run of an earlier one,
-  and the limit's from runs already made (``devenv/j4/tank.py``); the history's copy removed,
-  so that the start reads the recorder in full, as an options save that changes what the
-  history is read from does (T1, F29);
+  hot-water request's store too, so that J4's request scenarios start from no request of an
+  earlier one, and the removed built-in "heat now" store, so that a start finds the return an
+  earlier version still owed (``devenv/j4/tank.py``); the history's copy removed, so that the
+  start reads the recorder in full, as an options save that changes what the history is read
+  from does (T1, F29);
 - ``restore_entry``: the options and minor version the entry had before the first such start,
   the leftovers made then removed, and started again;
 - ``stored_entry``: the entry's version, minor version and options, as a response, read only;
@@ -43,9 +44,16 @@ from homeassistant.helpers.typing import ConfigType
 DOMAIN = "j4_faults"
 PLUGIN = "vtherm_smart_boiler"
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
-# The stores of the plugin's entry, by name: the entry store, the control store, the "heat now"
-# store (I14.21) and the history's copy (I14.23).
-STORES = {"main": "", "control": ".control", "heat_now": ".heat_now", "history": ".history"}
+# The stores of the plugin's entry, by name: the entry store, the control store, the store of
+# the removed built-in "heat now" (I14.21; read once by a start since I22.4), the history's copy
+# (I14.23) and the hot-water request's (I22.2).
+STORES = {
+    "main": "",
+    "control": ".control",
+    "heat_now": ".heat_now",
+    "history": ".history",
+    "hot_water_request": ".hot_water_request",
+}
 _LOGGER = logging.getLogger(__name__)
 
 

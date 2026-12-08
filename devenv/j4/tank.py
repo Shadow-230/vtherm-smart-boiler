@@ -1,26 +1,33 @@
-"""J4's scenarios for the built-in "heat now" (I14.21) and the boiler's ignition counts (I14.14,
+"""J4's scenarios for the hot-water request (I22) and the boiler's ignition counts (I14.14,
 #301), on the stand-alone gateway's instance: its simulator has a hot-water tank
 (``devenv/config/standalone.yaml``) and its plugin entry maps it (``setup_instance.py``,
 ``TANK_SIGNALS``).
 
-The tank rests at 47 °C under the boiler's setpoint of 50 °C and switch-on difference of 5 K,
-which the simulator shows as EMS-ESP does ("hysteresis on", −5 K): a run raises the setpoint to
-56 °C through ``number.boiler_sim_dhw_setpoint``, the boiler confirms it on the gateway's "Hot water
-setpoint" (ID 56) and charges at once, and the run puts 50 °C back. The simulator keeps the
-setpoint as a gateway keeps ``SW=`` — stored at each write, so it comes back through a restart
-and a crash —, and counts and logs each write (``sensor.boiler_sim_persistent_writes``'s
-``dhw_setpoint_writes`` and ``dhw_setpoint_log``): the scenarios count the plugin's writes there,
-through a restart too.
+"Heat hot water now" asks; the user's own automation acts; the plugin watches "hot water active"
+and turns the request off once the boiler charges, or after 5 minutes, writing nothing to the
+boiler. The bench's own automation (``standalone.yaml``, ``j4_hot_water_request``) stands for the
+user's: while the runner switches it on (``input_boolean.j4_answer_request``), it raises the
+tank's setpoint to 56 °C through ``number.boiler_sim_dhw_setpoint`` when the request turns on and
+puts 50 °C back when it turns off. The tank rests at 47 °C under the boiler's setpoint of 50 °C
+and switch-on difference of 5 K, so the raise makes the boiler charge at once, unless the
+simulator holds the charge off (the boiler's hot-water timer outside its program). The simulator
+keeps the setpoint as a gateway keeps ``SW=`` and counts and logs each write
+(``sensor.boiler_sim_persistent_writes``): the scenarios count the writes there, through a
+restart too.
 
-Each heat-now scenario starts from the tank's base and the plugin's heat-now store holding no run
-(``j4_faults.restart_with_stores``), so the day's limit and the cooldown of an earlier scenario
-hold none back; Z3 starts from four runs already made. Z5 restarts Home Assistant cleanly, Z6
-kills it (decision 15) — both while a run waits for a charge the simulator holds off. Z1, Z4, Z5
-and Z6 time the raise (L29): the runner reads it for up to 90 s, and checks apart that it was
-written within the plugin's write timeout of the ask, naming the delay. Z7 and Z8
-read the unstable-ignition alarm's count from the plugin's diagnostics, and the counts' recorded
-history for their preconditions: Z8, the week's warning, needs Z7's rises 1 to 7 days old — run
-it a day after Z7.
+- Z1: a request answered by the automation, the charge, the request off; Z2: no answer, so the
+  request off at the limit, nothing written; Z3 and Z4: a clean restart and a crash (decision 15)
+  during a request.
+- Z5 and Z6: an upgrade from a version with the built-in "heat now" (I14.21), its store still
+  owing the setpoint it raised — put back once, or, where the boiler does not confirm it, a
+  repair naming the value.
+- Z7 and Z8 read the unstable-ignition alarm's count from the plugin's diagnostics, and the
+  counts' recorded history for their preconditions: Z8, the week's warning, needs Z7's rises 1
+  to 7 days old — run it a day after Z7.
+
+Each request scenario starts from the tank's base and the plugin's request and old "heat now"
+stores emptied (``j4_faults.restart_with_stores``), so no request or outcome of an earlier one
+is left.
 
 Usage: HA_INSTANCE=N scripts/env.sh python devenv/j4/tank.py ID... (N: a stand-alone instance)
 """
@@ -29,22 +36,23 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import datetime as dt
 import shlex
 import sys
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
-from zoneinfo import ZoneInfo
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import lib
+import upgrade_stores as stores
 from run import DIAGNOSIS_LINES, SCENARIOS, NotRun, Run, history, main
 
 PLUGIN = "vtherm_smart_boiler"
+FAULTS = "j4_faults"
 SERVICE = "heat_hot_water_now"
+REQUEST = "hot_water_request"  # the binary sensor's translation key
+BUTTON = "heat_hot_water_now"  # the button's
 NUMBER = "number.boiler_sim_dhw_setpoint"
 CONFIRMED = "sensor.otgw_sim_boiler_dhw_setpoint"  # ID 56, as the gateway shows it
 TEMPERATURE = "sensor.otgw_sim_boiler_dhw_temp"  # ID 26
@@ -52,40 +60,36 @@ ACTIVE = "binary_sensor.boiler_sim_dhw_active"
 FAILED = "sensor.otgw_sim_boiler_unsuccessful_burner_starts"  # ID 113
 LOSSES = "sensor.otgw_sim_boiler_flame_signal_too_low"  # ID 114
 COUNTS = "sensor.boiler_sim_persistent_writes"
-ISSUE = "heat_now_not_returned"
+# The bench's automation (standalone.yaml): its switch, and where it reads the request's entity.
+ANSWER = "input_boolean.j4_answer_request"
+REQUEST_ENTITY = "input_text.j4_hot_water_request"
 # The tank's base: the boiler's own setpoint and switch-on difference, and the tank below the
-# setpoint but above its start point (45 °C), so no charge runs and a run may start.
+# setpoint but above its start point (45 °C), so no charge runs until the setpoint is raised.
 SETPOINT = 50.0
 DIFFERENCE = 5.0
 RESTING = 47.0
-RAISED = SETPOINT + DIFFERENCE + 1.0  # the owner's raise: + the difference + 1 K, on a 1 K grid
-# The plugin's own numbers (``core.heat_now``; tests/integration/test_j4_tank.py holds them to
-# it): 5 runs in 24 hours, 30 min after the last one ended, a charge awaited 3 min and 15 s more,
-# a return tried 3 times 3 min apart, each confirmed within 2 min.
-RUNS_PER_DAY = 5
-DAY = 24 * 3600.0
-COOLDOWN_S = 1800.0
-WAIT_FOR_CHARGE_S = 180.0
-PAUSE_S = 15.0
-RETURN_TRIES = 3
-RETURN_DELAY_S = 180.0
+# The automation's raise (standalone.yaml; tests/integration/test_j4_tank.py holds it there):
+# past the tank plus the difference, so the boiler charges at once.
+RAISED = SETPOINT + DIFFERENCE + 1.0
+# The plugin's own numbers (``core.hot_water_request``, ``core.heat_now_return``; the in-process
+# test holds them to it): the request goes off after 5 min without a charge; the old run's return
+# is confirmed within 2 min, else a repair names the value.
+LIMIT_S = 300.0
 CONFIRM_WAIT_S = 120.0
-# A start's return waits up to one delay where the setpoint entity was not there yet.
-START_RETURN_S = RETURN_DELAY_S + CONFIRM_WAIT_S + 60.0
-# L29 (J4 on qas 65d4f8d, Z6): the runner reads the raise on the entity for up to 90 s — its wait
-# is no finding —, and the raise's write must come within 10 s of the ask, its delay a finding of
-# its own. The 10 s are the plugin's write timeout (``transport/writers.py`` WRITE_TIMEOUT_S, which
-# ``heat_now.async_write`` uses): the run's first step is the write, at once, and a write still
-# unanswered after 10 s counts as failed — the run never reads "waiting" then. A raise written
-# later is not the run's write going through in time. The plugin's "Heat now:" log lines are kept
-# in a failed heat-now scenario's diagnosis, to the millisecond.
-RAISE_WAIT_S = 90.0
-RAISE_WITHIN_S = 10.0
-HEAT_NOW_LOG = "Heat now:|heat-now run"
+SEEN_S = 60.0  # the automation's write, the boiler's charge and the plugin's look, at most
+START_S = 120.0  # the entry runs again, and its first look is made, within this after its start
+OWED_ISSUE = "heat_now_return_owed_"  # the repair that names the value to set by hand
+HEAT_NOW_SIGNAL = stores.HEAT_NOW_SIGNAL  # the retired "heat now" script or button (minor 33)
+OLD_MINOR = 32  # the last options version with that field (33 took it away)
+OLD_SCRIPT = "script.j4_heat_now"  # what an earlier version's entry held there; never run
+# The plugin's lines a failed scenario's diagnosis keeps: the request on and off, and the old
+# run's return, to the millisecond.
+REQUEST_LOG = "Hot water: heat-now request|heat now is gone|Putting .* back to|is back at"
 # The ignition counts: more than 2 rises on either in a day is the alarm; rises on 2 or more of
 # the last 7 days, the warning (``core.alarms``, I14.14); the gateway shows them 0 from its reset
 # for its own 10 s and its poll's 60 s.
 COUNTER_LIMIT = 2
+DAY = 24 * 3600.0
 WEEK_DAYS = 7
 GATEWAY_BACK_S = 10.0 + 60.0 + 30.0
 JUDGED_S = 120.0  # the plugin's alarms judged again
@@ -94,106 +98,46 @@ JUDGED_S = 120.0  # the plugin's alarms judged again
 # --- what the scenarios read ------------------------------------------------------------------
 
 
-async def heat_now(r: Run) -> dict[str, Any]:
-    """The Boiler page's "heat now" tile (``vtherm_smart_boiler/heat_now``)."""
-    return dict(await r.ha.ws_cmd({"type": f"{PLUGIN}/heat_now"}) or {})
+def _number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
-async def start_on_page(r: Run) -> dict[str, Any]:
-    """A run asked as the Boiler page asks it, an administrator's: why not, with the tile."""
-    return dict(await r.ha.ws_cmd({"type": f"{PLUGIN}/heat_now/start"}) or {})
+def _near(value: Any, target: Any, within: float = 1.0) -> bool:
+    return _number(value) and _number(target) and abs(value - target) <= within
+
+
+async def request(r: Run) -> dict[str, Any]:
+    """The Boiler page's hot-water tile (``vtherm_smart_boiler/hot_water_request``)."""
+    return dict(await r.ha.ws_cmd({"type": f"{PLUGIN}/hot_water_request"}) or {})
+
+
+async def press_on_page(r: Run) -> dict[str, Any]:
+    """A press as the Boiler page makes it, an administrator's: why refused, with the tile."""
+    return dict(await r.ha.ws_cmd({"type": f"{PLUGIN}/hot_water_request/start"}) or {})
 
 
 async def act(r: Run, domain: str, service: str, **data: Any) -> str | None:
     """An action called: ``None`` once it went through — Home Assistant answers with its
-    context —, else its error, with the translation key and placeholders it named."""
+    context —, else its error, with the translation key it named."""
     answer = await r.ha.call(domain, service, **data)
     error = (answer or {}).get("error")
     return None if error is None else str(error)
 
 
 async def ask(r: Run) -> str | None:
-    """A run asked through the action, as an automation asks it: ``None`` once it has started,
-    else its refusal."""
-    entry = await r.ha.entry(PLUGIN)
-    return await act(r, PLUGIN, SERVICE, config_entry_id=entry["entry_id"])
+    """A press through the action, as an automation makes it — no field: ``None`` once the
+    request is on, else its refusal."""
+    return await act(r, PLUGIN, SERVICE)
 
 
-@dataclass(frozen=True)
-class Asked:
-    """A run asked through the action, timed (L29): ``sent`` and ``answered`` on the runner's
-    clock; ``accepted``, when the plugin took the run, on the instance's — the tile's
-    ``run.started_at``, ``None`` where no run is pending."""
-
-    refused: str | None
-    sent: float
-    answered: float
-    accepted: float | None
+async def press_button(r: Run) -> str | None:
+    """A press of the plugin's button "Heat hot water now", as a person or an automation makes
+    it."""
+    return await act(r, "button", "press", entity_id=r.ent[BUTTON])
 
 
-async def ask_timed(r: Run) -> Asked:
-    """``ask``, with when it was sent and answered, and when the plugin took the run."""
-    entry = await r.ha.entry(PLUGIN)
-    sent = time.time()
-    refused = await act(r, PLUGIN, SERVICE, config_entry_id=entry["entry_id"])
-    answered = time.time()
-    accepted = ((await heat_now(r)).get("run") or {}).get("started_at")
-    return Asked(
-        refused, sent, answered, float(accepted) if isinstance(accepted, int | float) else None
-    )
-
-
-def called(r: Run, since: float, domain: str, service: str, **data: Any) -> float | None:
-    """When Home Assistant fired the first call of ``domain.service`` with ``data`` since
-    ``since``, as the runner's subscription to its calls saw it (the runner's clock)."""
-    return next(
-        (
-            at
-            for at, d, s, given in r.ha.calls
-            if at >= since
-            and (d, s) == (domain, service)
-            and all(given.get(k) == v for k, v in data.items())
-        ),
-        None,
-    )
-
-
-def _is_raise(value: float) -> bool:
-    return abs(value - RAISED) < 0.05
-
-
-async def check_raise_in_time(r: Run, asked: Asked, count: int) -> None:
-    """L29: the raise written within ``RAISE_WITHIN_S`` of the ask — as the simulator logged it
-    after the plugin took the run (the instance's clock), and as Home Assistant fired its call
-    after the runner's ask (the runner's clock) —, apart from the runner's wait: a late raise
-    fails here, with its delay and when the action was dispatched, the raise called and the ask
-    answered. The raise is looked for in the simulator's log for up to ``RAISE_WAIT_S``."""
-
-    async def logged() -> bool:
-        return any(_is_raise(v) for _t, v in await writes_after(r, count))
-
-    await r.ha.until(logged, RAISE_WAIT_S, 1)
-    written = next((t for t, v in await writes_after(r, count) if _is_raise(v)), None)
-    taken = None if written is None or asked.accepted is None else written - asked.accepted
-    dispatched = called(r, asked.sent, PLUGIN, SERVICE)
-    raised = called(r, asked.sent, "number", "set_value", entity_id=NUMBER, value=RAISED)
-
-    def after_ask(at: float | None) -> str:
-        return "not seen" if at is None else f"+{at - asked.sent:.1f} s"
-
-    delays = [d for d in (taken, None if raised is None else raised - asked.sent) if d is not None]
-    r.check(
-        bool(delays) and max(delays) <= RAISE_WITHIN_S,
-        f"the raise written in time (at most {RAISE_WITHIN_S:g} s): "
-        f"{'not logged' if taken is None else f'{taken:.1f} s'} after the plugin took the run "
-        f"(the simulator's log {written}, taken at {asked.accepted}); after the ask, the action "
-        f"dispatched {after_ask(dispatched)}, the raise called {after_ask(raised)}, the ask "
-        f"answered {after_ask(asked.answered)}",
-    )
-
-
-async def phase_is(r: Run, phase: str) -> bool:
-    return (await heat_now(r)).get("phase") == phase
+async def request_off(r: Run) -> bool:
+    return (await request(r)).get("on") is False
 
 
 async def shows(r: Run, entity_id: str, value: float) -> bool:
@@ -222,348 +166,442 @@ async def writes_after(r: Run, count: int) -> list[tuple[float, float]]:
     return log[-(now - count) :] if now > count else []
 
 
-async def hhmm(r: Run, at: float) -> str:
-    """``at`` as the plugin names it in a refusal: HH:MM in Home Assistant's time zone."""
-    _status, config = await r.ha.rest("GET", "/api/config")
-    zone = ZoneInfo(str((config or {}).get("time_zone") or "UTC"))
-    return dt.datetime.fromtimestamp(at, zone).strftime("%H:%M")
+async def written(r: Run, count: int) -> list[float]:
+    return [v for _t, v in await writes_after(r, count)]
 
 
-async def issue_ids(r: Run) -> list[str]:
-    return [i["issue_id"] for i in await r.ha.issues()]
+async def journal(r: Run, since: float) -> list[dict[str, Any]]:
+    """The plugin's journal from ``since`` (the instance's clock), oldest first."""
+    found = await r.ha.ws_cmd({"type": f"{PLUGIN}/journal", "since": since})
+    return list((found or {}).get("entries") or [])
 
 
-async def wait_until(r: Run, at: float) -> None:
-    await r.ha.wait(max(0.0, at - time.time()))
+def request_entries(entries: Sequence[dict[str, Any]], asked: float) -> tuple[Any, Any]:
+    """The journal's entry for the press at ``asked`` and the one for its end."""
+    pressed = next(
+        (e for e in entries if e.get("kind") == "hot_water_request" and _near(e.get("at"), asked)),
+        None,
+    )
+    ended = next(
+        (
+            e
+            for e in entries
+            if e.get("kind") == "hot_water_request_end" and _near(e.get("since"), asked)
+        ),
+        None,
+    )
+    return pressed, ended
 
 
-# --- the tank's base, and one run --------------------------------------------------------------
+async def owed_issue(r: Run) -> dict[str, Any] | None:
+    """The repair that names the hot-water setpoint to set by hand, while it is raised."""
+    return next(
+        (i for i in await r.ha.issues() if str(i.get("issue_id", "")).startswith(OWED_ISSUE)),
+        None,
+    )
 
 
-async def tank_base(r: Run, runs: Sequence[float] = (), ended_at: float | None = None) -> None:
-    """The tank at its base — no charge held, the confirmation following, the boiler's setpoint
-    and difference its own, the tank resting — and the plugin's heat-now store holding ``runs``
-    and no run to finish, the entry started again on it (j4_faults). NOT RUN without the tank."""
+async def no_owed_issue(r: Run) -> bool:
+    return await owed_issue(r) is None
+
+
+async def stored_entry(r: Run) -> dict[str, Any]:
+    """The plugin's entry as stored now: version, minor version, options (``j4_faults``)."""
+    d = await r.ha.ws_cmd(
+        {
+            "type": "call_service",
+            "domain": FAULTS,
+            "service": "stored_entry",
+            "return_response": True,
+        }
+    )
+    return (d or {}).get("response") or {}
+
+
+async def answering(r: Run, on: bool) -> None:
+    """The bench's automation answers the request, or not."""
+    await act(r, "input_boolean", "turn_on" if on else "turn_off", entity_id=ANSWER)
+
+
+# --- the tank's base ---------------------------------------------------------------------------
+
+
+async def tank_base(r: Run, *, held: bool) -> None:
+    """The tank at its base — the charge ``held`` or not, the confirmation following, the
+    boiler's setpoint and difference its own, the tank resting —, the bench's automation not
+    answering, and the plugin's request and old "heat now" stores emptied, the entry started
+    again on them (j4_faults). NOT RUN without the tank or this commit's configuration."""
     if await r.ha.state(NUMBER) is None:
         raise NotRun(
             f"no {NUMBER}: deploy the instance with this commit's standalone configuration"
         )
-    await r.sim("hold_dhw_charge", held=False)
+    if await r.ha.state(ANSWER) is None or await r.ha.state(REQUEST_ENTITY) is None:
+        raise NotRun(
+            f"no {ANSWER} or {REQUEST_ENTITY}: deploy the instance with this commit's standalone "
+            "configuration"
+        )
+    await answering(r, False)
+    await r.sim("hold_dhw_charge", held=held)
     await r.sim("freeze_dhw_setpoint", frozen=False)
     await r.sim("set_tank", setpoint=SETPOINT, difference=DIFFERENCE, temperature=RESTING)
-    stored = {"runs": list(runs), "pending": None, "ended_at": ended_at}
-    failed = await act(r, "j4_faults", "restart_with_stores", heat_now=stored)
+    failed = await act(
+        r, FAULTS, "restart_with_stores", hot_water_request_removed=True, heat_now_removed=True
+    )
     if failed is not None:
-        raise NotRun(f"the heat-now store could not be set (j4_faults): {failed}")
+        raise NotRun(f"the plugin's stores could not be emptied (j4_faults): {failed}")
     await r.ha.wait(30)  # the entry starts again
     r.ent.update(await r.ha.entities())
-    view = await heat_now(r)
-    if not view.get("available"):
-        raise NotRun(f'"heat now" is not available on this instance: {view.get("refusal")}')
+
+
+async def request_base(r: Run, *, held: bool) -> float:
+    """``tank_base``, and the request there and off, with no outcome kept; the bench's
+    automation told the request's entity. NOT RUN where this version of the plugin has no
+    request. Returns the simulator's write count."""
+    await tank_base(r, held=held)
+    try:
+        view = await request(r)
+    except RuntimeError as err:
+        raise NotRun(f"the plugin has no hot-water request: deploy this commit ({err})") from err
+    if not view.get("available") or REQUEST not in r.ent or BUTTON not in r.ent:
+        raise NotRun(f"the hot-water request is not there on this instance: {view}")
+    r.check(
+        view.get("on") is False and view.get("last") is None and view.get("refusal") is None,
+        f"no request at the start, a press taken: {view}",
+    )
+    await act(r, "input_text", "set_value", entity_id=REQUEST_ENTITY, value=r.ent[REQUEST])
+    count, _log = await tank_writes(r)
+    return count
 
 
 async def tank_after(r: Run) -> None:
     """The scenario's changes undone, also when it stopped half-way."""
     with contextlib.suppress(Exception):
+        await answering(r, False)
         await r.sim("hold_dhw_charge", held=False)
         await r.sim("freeze_dhw_setpoint", frozen=False)
         await r.sim("set_tank", setpoint=SETPOINT, difference=DIFFERENCE, temperature=RESTING)
 
 
-async def offered(r: Run) -> dict[str, Any]:
-    """The tile before a run: offered, with the owner's raise from the boiler's own difference."""
-    view = await heat_now(r)
-    plan = view.get("plan") or {}
+async def pressed(r: Run, how: str) -> float | None:
+    """A press — by the button or the action — taken at once: the request on, the sensor on
+    with when it was asked, until the limit after the press. When it was asked (the instance's
+    clock), or ``None``."""
+    refused = await (press_button(r) if how == "button" else ask(r))
+    view = await request(r)
+    asked = view.get("asked_at")
+    shown = await r.st(REQUEST)
     r.check(
-        view.get("refusal") is None
-        and plan.get("original") == SETPOINT
-        and plan.get("raised") == RAISED
-        and view.get("difference") == {"kelvin": DIFFERENCE, "source": "entity"},
-        f"offered: refusal {view.get('refusal')}, plan {plan}, difference {view.get('difference')}",
+        refused is None
+        and view.get("on") is True
+        and _number(asked)
+        and _near(view.get("until"), (asked or 0) + LIMIT_S)
+        and shown["state"] == "on"
+        and shown["attributes"].get("asked_at") is not None,
+        f"the {how} made the request at once: {refused}, {view}, the sensor {shown['state']}",
     )
-    return view
+    return float(asked) if _number(asked) else None
 
 
-async def one_run(r: Run) -> None:
-    """A run started through the action and followed to its end; the charge it started ends."""
-    refused = await ask(r)
-    r.check(refused is None, f"the run started: {refused}")
-    done = await r.ha.until(lambda: phase_is(r, "done"), WAIT_FOR_CHARGE_S + 240, 5)
-    view = await heat_now(r)
-    r.check(done is not None, f"the run ended: {view.get('phase')}, {view.get('outcome')}")
-    await r.ha.until(lambda: is_state(r, ACTIVE, "off"), 900, 10)
+async def ended_as(r: Run, asked: float, outcome: str) -> dict[str, Any]:
+    """The last request — the one asked at ``asked`` — ended with ``outcome``, the sensor off
+    and saying so; how it ended."""
+    view = await request(r)
+    last = view.get("last") or {}
+    shown = await r.st(REQUEST)
+    r.check(
+        view.get("on") is False
+        and last.get("outcome") == outcome
+        and _near(last.get("asked_at"), asked, 0.01)
+        and shown["state"] == "off"
+        and shown["attributes"].get("last_outcome") == outcome,
+        f"the request off, {outcome}: {view}, the sensor {shown['state']} "
+        f"{shown['attributes'].get('last_outcome')}",
+    )
+    return last
 
 
-# --- heat now ----------------------------------------------------------------------------------
+# --- the hot-water request -----------------------------------------------------------------------
 
 
 async def Z1(r: Run):
-    """heat now, a normal run (I14.21): the setpoint raised by the boiler's switch-on difference +
-    1 K through the user's entity, confirmed, the charge started at once; the setpoint put back
-    within the 15 s after it and confirmed; the charge on to the original setpoint only; two
-    writes and no more, one run counted, hot water's on/off never written, no issue"""
+    """the hot-water request answered by the bench's automation (I22): the button turns it on at
+    once, the sensor on with when it was asked and until 5 min after; a second press refused,
+    already on; the automation raises the tank's setpoint; once the boiler may charge it does, and
+    the plugin turns the request off at the charge's start, "charge started"; a press while it
+    charges refused; the automation puts the setpoint back and the charge stops there; only the
+    automation's two writes; the press and its end journaled; no repair issue"""
     try:
-        await tank_base(r)
-        await offered(r)
-        count, _log = await tank_writes(r)
-        enable_writes = (await r.st(COUNTS))["attributes"].get("dhw_enable_writes")
-        asked = await ask_timed(r)
-        r.check(asked.refused is None, f"the action started the run: {asked.refused}")
-        raised = await r.ha.until(lambda: shows(r, CONFIRMED, RAISED), RAISE_WAIT_S, 1)
+        count = await request_base(r, held=True)  # the boiler's timer holds the charge first
+        await answering(r, True)
+        asked = await pressed(r, "button")
+        if asked is None:
+            return
+        error = str(await ask(r))
+        r.check("hot_water_request_already_on" in error, f"a second press refused: {error}")
+        raised = await r.ha.until(lambda: shows(r, NUMBER, RAISED), SEEN_S, 1)
         r.check(
-            raised is not None,
-            f"the boiler confirmed the raise to {RAISED} °C "
-            f"({'not' if raised is None else round(raised)} s after the answer)",
+            raised is not None and (await request(r)).get("on") is True,
+            f"the automation raised the setpoint to {RAISED} °C, the request still on",
         )
-        await check_raise_in_time(r, asked, count)
-        charging = await r.ha.until(lambda: is_state(r, ACTIVE, "on"), 60, 1)
-        r.check(charging is not None, "the charge started")
-        back = await r.ha.until(lambda: shows(r, CONFIRMED, SETPOINT), CONFIRM_WAIT_S, 2)
-        r.check(back is not None, f"the setpoint back at {SETPOINT} °C, confirmed")
-        done = await r.ha.until(lambda: phase_is(r, "done"), 60, 2)
-        view = await heat_now(r)
-        outcome = view.get("outcome") or {}
+        await r.sim("hold_dhw_charge", held=False)  # the boiler may charge now
+        charging = await r.ha.until(lambda: is_state(r, ACTIVE, "on"), SEEN_S, 1)
+        r.check(charging is not None, "the boiler charges")
+        off = await r.ha.until(lambda: request_off(r), SEEN_S, 1)
+        r.check(off is not None, "the plugin turned the request off at the charge")
+        last = await ended_as(r, asked, "charge_started")
+        charge = last.get("charge_at")
         r.check(
-            done is not None
-            and outcome.get("started") is True
-            and outcome.get("raise_confirmed") is True
-            and outcome.get("left") is False
-            and outcome.get("recovered") is False
-            and outcome.get("original") == SETPOINT,
-            f"ended: {view.get('phase')}, {outcome}",
+            _number(charge) and asked <= charge <= asked + LIMIT_S,
+            f"the charge's start named: {charge}",
         )
-        r.check(view.get("runs_left") == RUNS_PER_DAY - 1, f"runs left: {view.get('runs_left')}")
+        if await is_state(r, ACTIVE, "on"):
+            page = await press_on_page(r)
+            r.check(page.get("refused") == "charging", f"a press while it charges: {page}")
+        back = await r.ha.until(lambda: shows(r, CONFIRMED, SETPOINT), SEEN_S, 1)
+        r.check(back is not None, f"the automation put {SETPOINT} °C back, confirmed")
         ended = await r.ha.until(lambda: is_state(r, ACTIVE, "off"), 900, 10)
         temperature = float(await r.s(TEMPERATURE) or "nan")
         r.check(
             ended is not None and SETPOINT - 0.5 <= temperature < SETPOINT + 1.0,
-            f"charged on to the original setpoint only: {temperature} °C",
+            f"charged to the setpoint put back only: {temperature} °C",
         )
-        writes = await writes_after(r, count)
         r.check(
-            [v for _t, v in writes] == [RAISED, SETPOINT],
-            f"two writes, the raise and its return: {writes}",
+            await written(r, count) == [RAISED, SETPOINT],
+            f"the automation's two writes and no other: {await writes_after(r, count)}",
         )
-        if len(writes) == 2:
-            gap = writes[1][0] - writes[0][0]
-            r.check(PAUSE_S <= gap <= PAUSE_S + 45, f"put back {round(gap)} s after the raise")
+        press, end = request_entries(await journal(r, asked - 1), asked)
+        duration = None if not _number(charge) else round(charge - asked)
         r.check(
-            (await r.st(COUNTS))["attributes"].get("dhw_enable_writes") == enable_writes,
-            "hot water's on/off never written",
+            press is not None
+            and end is not None
+            and end.get("cause") == "charge_started"
+            and end.get("duration") == duration,
+            f"journaled: the press {press}, its end {end}",
         )
-        r.check(not any(i.startswith(ISSUE) for i in await issue_ids(r)), "no repair issue")
+        r.check(await owed_issue(r) is None, "no repair issue")
     finally:
         await tank_after(r)
 
 
 async def Z2(r: Run):
-    """heat now's cooldown: a second run within 30 min of the last one's end is refused — by
-    the action and by the Boiler page — naming when it is possible again, the end + 30 min, and
-    writing nothing; a minute before that still refused; after it, a run starts"""
+    """the hot-water request with no automation answering it (I22): an old automation's call
+    with the entry's ID refused, nothing asked; the action turns it on; a press on the page
+    refused, already on; nothing is written to the tank and the boiler never charges; 5 min
+    after the press the plugin turns it off, "no charge"; journaled without a time to the
+    charge; a press is taken again"""
     try:
-        await tank_base(r)
-        await offered(r)
-        await one_run(r)
-        view = await heat_now(r)
-        ended = (view.get("outcome") or {}).get("at")
-        possible = view.get("possible_at")
+        count = await request_base(r, held=False)
+        entry = await r.ha.entry(PLUGIN)
+        error = str(await act(r, PLUGIN, SERVICE, config_entry_id=entry["entry_id"]))
         r.check(
-            isinstance(ended, int | float)
-            and isinstance(possible, int | float)
-            and abs(possible - ended - COOLDOWN_S) < 1,
-            f"possible again at the end + 30 min: ended {ended}, possible {possible}",
+            "config_entry_id" in error and (await request(r)).get("on") is False,
+            f"an old automation's call with the entry's ID refused, nothing asked: {error}",
         )
-        if not isinstance(possible, int | float):
+        asked = await pressed(r, "action")
+        if asked is None:
             return
-        await r.sim("set_tank", temperature=RESTING)  # below the setpoint again
-        count, _log = await tank_writes(r)
-        error = str(await ask(r))
-        at = await hhmm(r, possible)
+        page = await press_on_page(r)
         r.check(
-            "heat_now_cooldown" in error and "'minutes': '30'" in error and at in error,
-            f"the action refused it, possible again at {at}: {error}",
+            page.get("refused") == "already_on" and page.get("on") is True,
+            f"a press on the page refused, already on: {page.get('refused')}",
         )
-        page = await start_on_page(r)
+        off = await r.ha.until(lambda: request_off(r), LIMIT_S + 60, 5)
+        r.check(off is not None, f"the request off within {LIMIT_S + 60:g} s")
+        last = await ended_as(r, asked, "no_charge")
+        ended = last.get("ended_at")
         r.check(
-            page.get("refused") == "cooldown" and page.get("possible_at") == possible,
-            f"the page refused it: {page.get('refused')}, {page.get('possible_at')}",
+            _number(ended) and LIMIT_S - 1 <= ended - asked <= LIMIT_S + 15,
+            f"off at the limit, {LIMIT_S:g} s after the press: "
+            f"{None if not _number(ended) else round(ended - asked)} s",
         )
-        await wait_until(r, possible - 60)
-        error = str(await ask(r))
-        r.check("heat_now_cooldown" in error, f"a minute before, still refused: {error}")
-        r.check(await writes_after(r, count) == [], "nothing written while refused")
-        await wait_until(r, possible + 15)
-        await r.sim("set_tank", temperature=RESTING)
-        await one_run(r)
-        view = await heat_now(r)
+        r.check(last.get("charge_at") is None, f"no charge named: {last.get('charge_at')}")
+        states = [state for when, state in await history(r, ACTIVE, asked) if when >= asked]
+        r.check("on" not in states, f"the boiler never charged: {states}")
+        r.check(await written(r, count) == [], "nothing written to the tank")
+        _press, end = request_entries(await journal(r, asked - 1), asked)
         r.check(
-            view.get("runs_left") == RUNS_PER_DAY - 2,
-            f"after the cooldown a second run: {view.get('runs_left')} left",
+            end is not None and end.get("cause") == "no_charge" and "duration" not in end,
+            f"its end journaled, no time to a charge: {end}",
         )
+        r.check((await request(r)).get("refusal") is None, "a press is taken again")
     finally:
         await tank_after(r)
 
 
+async def cut_short(r: Run, restart) -> None:
+    """A request on — answered, its charge held off — when Home Assistant restarts by
+    ``restart``: it comes back off, cut short by a stop that came by the limit at the latest,
+    journaled; it does not come on again; the automation puts the setpoint back."""
+    await request_base(r, held=True)
+    await answering(r, True)
+    asked = await pressed(r, "button")
+    if asked is None:
+        return
+    raised = await r.ha.until(lambda: shows(r, NUMBER, RAISED), SEEN_S, 1)
+    r.check(
+        raised is not None and (await request(r)).get("on") is True,
+        f"the automation raised the setpoint to {RAISED} °C, the charge held, the request on",
+    )
+    await restart(r)
+    last = await ended_as(r, asked, "cut_by_stop")
+    ended = last.get("ended_at")
+    r.check(
+        _number(ended) and asked <= ended <= asked + LIMIT_S and last.get("charge_at") is None,
+        f"cut short by the stop, by the limit at the latest: "
+        f"{None if not _number(ended) else round(ended - asked)} s after the press",
+    )
+    _press, end = request_entries(await journal(r, asked - 1), asked)
+    r.check(end is not None and end.get("cause") == "cut_by_stop", f"journaled: {end}")
+    back = await r.ha.until(lambda: shows(r, NUMBER, SETPOINT), START_S, 5)
+    r.check(back is not None, f"the automation put {SETPOINT} °C back once the request was off")
+    await r.ha.wait(60)
+    r.check((await request(r)).get("on") is False, "the request does not come on again")
+
+
 async def Z3(r: Run):
-    """heat now's limit: four runs in the last 24 h and their cooldown over — a fifth runs; the
-    sixth is refused by the action and the page, naming the limit and when a run is possible
-    again, the oldest run + 24 h, and writing nothing"""
-    now = time.time()
-    runs = [now - hours * 3600 for hours in (4.0, 3.0, 2.0, 1.0)]
+    """a clean restart of Home Assistant during a request (I22): the stop ends it, cut short,
+    journaled; after the start it is off, "cut short by a stop", and stays off; the automation
+    puts the setpoint back"""
     try:
-        await tank_base(r, runs, ended_at=now - 3000)
-        view = await offered(r)
-        r.check(view.get("runs_left") == 1, f"one run left: {view.get('runs_left')}")
-        await one_run(r)
-        await r.sim("set_tank", temperature=RESTING)
-        count, _log = await tank_writes(r)
-        view = await heat_now(r)
-        possible = runs[0] + DAY
-        r.check(
-            view.get("runs_left") == 0
-            and view.get("refusal") == "limit"
-            and abs(float(view.get("possible_at") or 0) - possible) < 1,
-            f"none left: {view.get('runs_left')}, {view.get('refusal')}, {view.get('possible_at')}",
-        )
-        error = str(await ask(r))
-        at = await hhmm(r, possible)
-        r.check(
-            "heat_now_limit" in error and f"'limit': '{RUNS_PER_DAY}'" in error and at in error,
-            f"the action refused the sixth, possible again at {at}: {error}",
-        )
-        page = await start_on_page(r)
-        r.check(page.get("refused") == "limit", f"the page refused it: {page.get('refused')}")
-        await r.ha.wait(30)
-        r.check(await writes_after(r, count) == [], "nothing written for the sixth")
+        await cut_short(r, restart_clean)
     finally:
         await tank_after(r)
 
 
 async def Z4(r: Run):
-    """heat now with the boiler's confirmation frozen after the raise (ID 56 no longer
-    following): the return tried 3 times, 3 min apart, then nothing more written — no fourth
-    write; the repair issue names the value; the tile "not returned" and a new run refused "not
-    back"; once the boiler confirms the value again, the run ends and the issue goes"""
+    """a crash (docker kill, decision 15) during a request (I22): no stop, so the store keeps
+    it on; the start turns it off, cut short by a stop that came by the limit at the latest,
+    journaled after the start; it stays off; the automation puts the setpoint back"""
+    if not can_kill():
+        raise NotRun("TEST_HA_DIR for this instance is not in devenv/local.env")
     try:
-        await tank_base(r)
-        await offered(r)
-        count, _log = await tank_writes(r)
-        await r.sim("freeze_dhw_setpoint", after_writes=1)  # the raise confirmed, then frozen
-        asked = await ask_timed(r)
-        r.check(asked.refused is None, f"the run started: {asked.refused}")
-        await check_raise_in_time(r, asked, count)
-        limit = RETURN_TRIES * RETURN_DELAY_S + CONFIRM_WAIT_S + 120
-        gave_up = await r.ha.until(lambda: phase_is(r, "not_returned"), limit, 10)
-        writes = await writes_after(r, count)
-        r.check(
-            gave_up is not None and [v for _t, v in writes] == [RAISED] + [SETPOINT] * 3,
-            f"the raise and three returns, then given up: {writes}",
-        )
-        gaps = [round(b[0] - a[0]) for a, b in pairwise(writes[1:])]
-        r.check(
-            len(gaps) == RETURN_TRIES - 1 and all(abs(g - RETURN_DELAY_S) <= 15 for g in gaps),
-            f"the tries 3 min apart: {gaps} s",
-        )
-        r.check(any(i.startswith(ISSUE) for i in await issue_ids(r)), "the repair issue")
-        error = str(await ask(r))
-        r.check("heat_now_not_back" in error, f"a new run refused, not back: {error}")
-        page = await start_on_page(r)
-        r.check(page.get("refused") == "not_back", f"the page: {page.get('refused')}")
-        made, _log = await tank_writes(r)
-        await r.ha.wait(RETURN_DELAY_S + CONFIRM_WAIT_S + 60)
-        r.check((await tank_writes(r))[0] == made, "no fourth write")
-        await r.sim("freeze_dhw_setpoint", frozen=False)  # the boiler confirms 50 °C again
-        seen = await r.ha.until(lambda: phase_is(r, "done"), 60, 2)
-        outcome = (await heat_now(r)).get("outcome") or {}
-        r.check(
-            seen is not None and outcome.get("seen_back") is True,
-            f"seen back, the run ended: {outcome}",
-        )
-        r.check(not any(i.startswith(ISSUE) for i in await issue_ids(r)), "the issue gone")
-        r.check((await tank_writes(r))[0] == made, "still nothing written")
+        await cut_short(r, restart_killed)
     finally:
         await tank_after(r)
 
 
-async def held_run(r: Run) -> int:
-    """A run that waits for a charge the boiler holds off: the setpoint raised and left so for
-    up to 3 min; the writes counted before it. The entity read for up to ``RAISE_WAIT_S``, the
-    raise's own delay checked apart (L29)."""
-    await offered(r)
+# --- what the removed built-in "heat now" still owed -------------------------------------------
+
+
+def owed_store() -> dict[str, Any]:
+    """The old "heat now" store (I14.21) as a run cut off left it: the tank's setpoint raised
+    from 50 °C to 56 °C through the user's entity, its return not made."""
+    return {
+        "runs": [time.time() - 60.0],
+        "pending": {
+            "entity_id": NUMBER,
+            "original": SETPOINT,
+            "raised": RAISED,
+            "original_c": SETPOINT,
+            "raised_c": RAISED,
+            "unit": "°C",
+            "tries": 0,
+        },
+        "ended_at": None,
+    }
+
+
+async def raised_by_old_run(r: Run) -> int:
+    """The tank's setpoint at the old run's raise, confirmed by the boiler; the simulator's write
+    count before it."""
     count, _log = await tank_writes(r)
-    await r.sim("hold_dhw_charge", held=True)
-    asked = await ask_timed(r)
-    r.check(asked.refused is None, f"the run started: {asked.refused}")
-    raised = await r.ha.until(lambda: shows(r, NUMBER, RAISED), RAISE_WAIT_S, 1)
-    # L42 (J4 on qas 69ece67, Z6): the simulator shows the raise before it stores it, and the
-    # plugin turns to "waiting" only once its write has returned — the raise can show while the
-    # phase is still "raising". The charge held, "waiting" lasts: awaited a few seconds at most,
-    # then the tile read once — the phase judged is the phase printed.
-    if raised is not None:
-        await r.ha.until(lambda: phase_is(r, "waiting"), RAISE_WITHIN_S, 1)
-    phase = (await heat_now(r)).get("phase")
-    r.check(
-        raised is not None and phase == "waiting",
-        f"raised to {RAISED} °C ({'not' if raised is None else round(raised)} s after the "
-        f"answer), waiting for the charge: {phase}",
-    )
-    await check_raise_in_time(r, asked, count)
-    await r.ha.wait(5)  # the simulator has stored the raise
+    await act(r, "number", "set_value", entity_id=NUMBER, value=RAISED)
+    raised = await r.ha.until(lambda: shows(r, CONFIRMED, RAISED), SEEN_S, 2)
+    r.check(raised is not None, f"the setpoint at the old run's raise, {RAISED} °C, confirmed")
     return count
 
 
-async def recovered(r: Run, count: int, expected: list[float]) -> None:
-    """After the restart: the run cut short ended as recovered, the setpoint at the original,
-    confirmed, only the ``expected`` writes since ``count`` — nothing more a while later — and
-    no issue."""
-    done = await r.ha.until(lambda: phase_is(r, "done"), START_RETURN_S, 5)
-    view = await heat_now(r)
-    outcome = view.get("outcome") or {}
-    r.check(
-        done is not None and outcome.get("recovered") is True,
-        f"the run ended at the start: {view.get('phase')}, {outcome}",
-    )
-    r.check(
-        await shows(r, NUMBER, SETPOINT) and await shows(r, CONFIRMED, SETPOINT),
-        f"the setpoint back at {SETPOINT} °C and confirmed: {await r.s(NUMBER)}, "
-        f"{await r.s(CONFIRMED)}",
-    )
-    await r.ha.wait(60)
-    writes = await writes_after(r, count)
-    r.check([v for _t, v in writes] == expected, f"the writes: {writes}, expected {expected}")
-    r.check(not any(i.startswith(ISSUE) for i in await issue_ids(r)), "no repair issue")
-
-
 async def Z5(r: Run):
-    """heat now cut short by a clean restart of Home Assistant while it waits for the charge:
-    the stop's job puts the setpoint back before Home Assistant goes, the gateway keeps it, and
-    the start finds it back — nothing more written —, the run ended as recovered, no issue"""
+    """an upgrade from a version with the built-in "heat now" (I22.4): the entry started as
+    options minor 32 with a "heat now" script among its signals, the old store owing 50 °C and
+    the setpoint still at the raise; the migration drops the script's field; the start writes 50
+    °C back once, the boiler confirms it, and nothing more is written; no repair issue, no
+    request made"""
     try:
-        await tank_base(r)
-        count = await held_run(r)
-        await restart_clean(r)
-        restored = (await r.st(COUNTS))["attributes"].get("dhw_setpoint_restored")
-        r.check(restored == SETPOINT, f"the gateway came back with the original: {restored}")
-        await recovered(r, count, [RAISED, SETPOINT])
+        await tank_base(r, held=True)
+        options = dict((await stored_entry(r)).get("options") or {})
+        if not options:
+            raise NotRun("j4_faults offers no stored_entry: deploy this commit's")
+        options["signals"] = {**(options.get("signals") or {}), HEAT_NOW_SIGNAL: OLD_SCRIPT}
+        count = await raised_by_old_run(r)
+        failed = await act(
+            r,
+            FAULTS,
+            "restart_with_stores",
+            options=options,
+            minor_version=OLD_MINOR,
+            heat_now=owed_store(),
+            hot_water_request_removed=True,
+        )
+        if failed is not None:
+            raise NotRun(f"the entry could not be started as stored before (j4_faults): {failed}")
+        back = await r.ha.until(lambda: shows(r, CONFIRMED, SETPOINT), START_S, 5)
+        r.check(back is not None, f"the start put {SETPOINT} °C back, confirmed")
+        await r.ha.wait(60)
+        r.check(
+            await written(r, count) == [RAISED, SETPOINT],
+            f"the old run's raise, then one write back and no more: {await writes_after(r, count)}",
+        )
+        stored = await stored_entry(r)
+        signals = (stored.get("options") or {}).get("signals") or {}
+        r.check(
+            stored.get("minor_version") == stores.CURRENT_MINOR and HEAT_NOW_SIGNAL not in signals,
+            f"migrated to minor {stores.CURRENT_MINOR} without the script's field: "
+            f"{stored.get('minor_version')}, {signals.get(HEAT_NOW_SIGNAL)}",
+        )
+        r.check(await owed_issue(r) is None, "no repair issue")
+        r.ent.update(await r.ha.entities())
+        view = await request(r)
+        r.check(view.get("on") is False and view.get("last") is None, f"no request: {view}")
     finally:
+        with contextlib.suppress(Exception):
+            await act(r, FAULTS, "restore_entry")
+            await r.ha.wait(30)
         await tank_after(r)
 
 
 async def Z6(r: Run):
-    """heat now cut short by a crash (docker kill, decision 15) while it waits for the charge:
-    no stop, so the gateway keeps the raise through it; the start's write puts the setpoint back
-    and the boiler confirms it — one write —, the run ended as recovered, no issue"""
-    if not can_kill():
-        raise NotRun("TEST_HA_DIR for this instance is not in devenv/local.env")
+    """an upgrade with the old "heat now" store owing 50 °C while the boiler keeps confirming
+    the raise (ID 56 frozen): the start writes 50 °C back once; unconfirmed within 2 min, a
+    repair names the value to set by hand; nothing more is written; once the boiler confirms 50
+    °C, the repair goes, still with one write"""
     try:
-        await tank_base(r)
-        count = await held_run(r)
-        await restart_killed(r)
-        restored = (await r.st(COUNTS))["attributes"].get("dhw_setpoint_restored")
-        r.check(restored == RAISED, f"the gateway came back with the raise kept: {restored}")
-        await recovered(r, count, [RAISED, SETPOINT])
+        await tank_base(r, held=True)
+        count = await raised_by_old_run(r)
+        await r.sim("freeze_dhw_setpoint")  # the boiler keeps confirming the raise
+        failed = await act(
+            r, FAULTS, "restart_with_stores", heat_now=owed_store(), hot_water_request_removed=True
+        )
+        if failed is not None:
+            raise NotRun(f"the old store could not be set (j4_faults): {failed}")
+
+        async def put_back() -> bool:
+            return SETPOINT in await written(r, count)
+
+        wrote = await r.ha.until(put_back, START_S, 5)
+        r.check(wrote is not None, f"the start wrote {SETPOINT} °C back")
+        await r.ha.until(lambda: owed_issue_there(r), CONFIRM_WAIT_S + 60, 10)
+        issue = await owed_issue(r) or {}
+        named = issue.get("translation_placeholders") or {}
+        r.check(
+            named.get("value") == f"{SETPOINT:g} °C" and bool(named.get("entity")),
+            f"the repair names the value to set by hand: {issue.get('issue_id')}, {named}",
+        )
+        await r.ha.wait(180)
+        r.check(
+            await written(r, count) == [RAISED, SETPOINT],
+            f"one write back and no more: {await writes_after(r, count)}",
+        )
+        await r.sim("freeze_dhw_setpoint", frozen=False)  # the boiler confirms 50 °C now
+        gone = await r.ha.until(lambda: no_owed_issue(r), SEEN_S, 5)
+        r.check(gone is not None, "seen back: the repair gone")
+        r.check(await written(r, count) == [RAISED, SETPOINT], "still one write back")
     finally:
         await tank_after(r)
+
+
+async def owed_issue_there(r: Run) -> bool:
+    return await owed_issue(r) is not None
 
 
 # --- restarts (replaced in-process: tests/integration/test_j4_tank.py) -------------------------
@@ -766,8 +804,8 @@ async def Z8(r: Run):
 
 
 SCENARIOS.update({f.__name__: f for f in (Z1, Z2, Z3, Z4, Z5, Z6, Z7, Z8)})
-# L29: the scenarios that wait for the raise keep the plugin's heat-now lines on a failure.
-DIAGNOSIS_LINES.update({f.__name__: HEAT_NOW_LOG for f in (Z1, Z4, Z5, Z6)})
+# L29: the request's scenarios keep the plugin's own lines on a failure.
+DIAGNOSIS_LINES.update({f.__name__: REQUEST_LOG for f in (Z1, Z2, Z3, Z4, Z5, Z6)})
 
 
 if __name__ == "__main__":

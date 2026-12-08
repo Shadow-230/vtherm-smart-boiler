@@ -1,12 +1,12 @@
 # Plan 0.2, step I22 — "Heat now" as a request, and the page's fixes after the production check
 
-Status: planned 2026-12-08 with the owner's decisions of the same day; nothing built yet. Parts 1
-to 4 are built only at the owner's word, each on its own branch with one pull request to
-`dev`. History once built: only the ✅ of a finished step is added.
+Status: planned 2026-12-08 with the owner's decisions of the same day; built the same day at
+the owner's word by agents A–E side by side, then F, and the main session, in one pull request
+to `dev`, I22.21 added the same day. I22.16 waits until 2026-12-15 and the owner's word. History once built: only the ✅ of a finished step is added.
 
 ## Before building
 
-- **I22.0 The tools** (the owner's decision of 2026-12-08). Parts 1, 2 and 4 rebuild the page.
+- **I22.0 ✅ The tools** (the owner's decision of 2026-12-08). Parts 1, 2 and 4 rebuild the page.
   `frontend/package.json` (`engines`), `scripts/bootstrap_node.sh` and `.github/workflows/tests.yml` pin Node 24.22.3. The main
   checkout's `.tools/node` held 24.21.0 on 2026-12-08, so `npm ci` refuses there; a worktree
   had its own 24.22.3.
@@ -31,13 +31,83 @@ to 4 are built only at the owner's word, each on its own branch with one pull re
   - A: the hot-water request on the backend (I22.1, I22.2, I22.4), and alone `__init__.py`; the
     others send it what they need there.
   - B: the page (I22.3, and part 2's page texts: I22.8, I22.9, I22.10, I22.12, I22.14).
-  - C: the analyses (I22.10, I22.11, I22.13, and I22.19's restart cause).
+  - C1: the analyses (I22.9's backend value, I22.10, I22.11, I22.12, I22.13, I22.14).
+  - C2: a restart of the boiler's interface (I22.19's restart part).
   - D: the settings and the journal (I22.18, I22.19, I22.20), and alone `config_flow.py` and
     `llm.py`, including part 1's changes there.
   - E: the repair for rooms that cannot call (I22.17).
   - F, once the code is merged: the documentation and J4 (I22.6, I22.7, I22.15).
   - Each agent adds only its own translation keys; the main session merges the files key by key.
   - Only the main session builds the page; the agents link its tools for their tests.
+
+## Shared shapes (written before the agents start)
+
+What one agent builds and another reads. Each agent builds its side to these; the main session
+checks both sides when it merges.
+
+**The hot-water request** (A builds; B and D read).
+- `core/hot_water_request.py` holds the rule (pure). The runner is `coordinator.hot_water_request`
+  with `view(now) -> dict` and `async_request() -> str | None` (the refusal's code, or `None`
+  once a request is on).
+- The view: `available` (the boiler type heats hot water), `on`, `asked_at`, `until` (Unix
+  seconds or `null`), `limit_s` (300), `refusal` (why a press would be refused now: `null`,
+  `no_hot_water`, `already_on`, `charging`), `last` (`null`, or `asked_at`, `ended_at`,
+  `outcome` — `charge_started`, `no_charge`, `unknown`, `cut_by_stop` — and `charge_at`).
+- WebSocket: `vtherm_smart_boiler/hot_water_request` answers the view;
+  `vtherm_smart_boiler/hot_water_request/start` (an administrator) answers `refused` (a code or
+  `null`) with the view. The `heat_now` commands go. Without a running entry, both answer
+  `not_running` as the other commands do.
+- Entities: the binary sensor `hot_water_request` and the button `heat_hot_water_now` (their
+  translation keys), only where the boiler type heats hot water.
+- The action `heat_hot_water_now` takes no field; a refusal is a `ServiceValidationError` with
+  the translation key `hot_water_request_<code>`; a person needs an administrator.
+- Journal: `hot_water_request` at the press; `hot_water_request_end` with `cause` the outcome,
+  `since` the press and `duration` the seconds to the charge's start (`null` without one).
+
+**The diagnosis's method and spans** (C1 builds; B reads), on the diagnosis sensor's attributes.
+- `starts_method`: `plain` or `season`.
+- `provisional_cause`: `null`, `days_without_bands`, `season_not_seen` or `too_few_days`.
+- `days_read_back`: the kept days before `monitoring_since`.
+- In the reasons: `mean_return_days` beside `mean_return`, and `triggers_days` beside
+  `triggers`. `window_days`, `season_days` and the breaks' `span_h` stay.
+- The installation answer adds `boiler.condensing_return` (°C, the heat source's).
+
+**A restart of the boiler's interface** (C2 builds; B renders).
+- Journal kind `interface_restart`: `at` when the restart indicator rose; `duration` the seconds
+  until control sent its commands again (`null` while not controlling).
+- The breaks' bands and the starts by trigger get the cause `interface_restart`, apart from
+  Home Assistant's `restart`.
+
+**What a settings save changed** (D builds; B renders).
+- The `settings` journal entry adds `changes`: a list of `field` (`<section>.<key>`), `before`,
+  `after`, `unit` and `redacted`.
+  - Entities appear as their IDs.
+  - The MQTT top topic and node have `redacted: true`, with `before` and `after` `null`.
+- The same in the store, the page's answer and the diagnostics. The **Journal** tool names an
+  entity only where it is exposed to the assistant asking.
+
+**The "Settings" tool** (D alone), `vtherm_smart_boiler__settings`: its shape is D's. **The
+repair for rooms that cannot call** (E alone): the issue `rooms_cannot_call`, with `rooms`,
+`waited`, `threshold` and `power` in its text.
+
+**Who owns which files.**
+- A: `core/hot_water_request.py`, `hot_water_request.py` (new); `core/heat_now.py`,
+  `heat_now.py` (removed); `__init__.py`; the heat-now and request commands in
+  `websocket_api.py`; `binary_sensor.py`; `button.py`; `services.yaml`.
+- B: `frontend/src/`, `frontend/e2e/`, the page's translations. Never the built bundle: the main
+  session builds it.
+- C1: `core/daily.py`, `core/season.py`, `core/metrics.py`, `core/diagnosis.py`,
+  `core/report.py`; the diagnosis's attributes in `sensor.py`; `installation_view` in
+  `websocket_api.py`.
+- C2: `control.py` (the restart indicator), `core/breaks.py`, `core/starts.py`.
+- D: `config_flow.py`, `llm.py`, `core/journal.py`, `journal.py`, `diagnostics.py`.
+- E: `core/zone_call.py`, `repairs.py`.
+- F: the documentation, `CHANGELOG.md`, `devenv/`, `sim/`.
+
+**Shared files.** `coordinator.py`, `const.py`, `translations/*.json`, and A's and C2's journal
+kinds in `core/journal.py`. Each agent only adds, in a block of its own, and removes nothing
+another may use (`DHW_HEAT_NOW` stays in `const.py` until the merge). Each agent lists the
+shared lines it touched; the main session merges them.
 
 ## Where this comes from
 
@@ -69,7 +139,7 @@ to 4 are built only at the owner's word, each on its own branch with one pull re
 The rule: a press asks; the user's automation acts; the plugin watches what the boiler does and
 says so.
 
-- **I22.1 The request's rule** (`core/`, a pure function, test first). States: off; on, with the
+- **I22.1 ✅ The request's rule** (`core/`, a pure function, test first). States: off; on, with the
   moment it was asked; and the outcome of the last request — the charge started (when), no charge
   within the limit, or cut short by a stop. A press is refused, with its reason, where:
   - the boiler type heats no hot water;
@@ -80,7 +150,7 @@ says so.
   (the owner, 2026-12-08). Without a hot-water signal it goes off at the limit with the outcome unknown. It
   never comes back on after a restart: it comes back off, the outcome "cut short by a stop". It
   writes nothing to the boiler.
-- **I22.2 The entities and the action.**
+- **I22.2 ✅ The entities and the action.**
   - A binary sensor **Hot water: heat-now request**, on while a request is on, with attributes for
     the moment it was asked and the last outcome. Automations trigger on it.
   - A button **Heat hot water now** of the plugin's device.
@@ -88,7 +158,7 @@ says so.
 
   As today, a person needs an administrator for the action and for the button. All of these exist
   only where the boiler type heats hot water. The journal notes each request and its outcome.
-- **I22.3 The tile.** "Heat hot water now" makes a request. The tile shows it:
+- **I22.3 ✅ The tile.** "Heat hot water now" makes a request. The tile shows it:
   - "asked at 14:35";
   - "charging since 14:36";
   - "no charge within 5 minutes";
@@ -97,7 +167,7 @@ says so.
   The button is disabled while a request is on. Where the setpoint form is not shown, the tile
   says why: no entity picked to change the setpoint, the entity unavailable, or giving no range.
   The tile no longer stays silent where other actions are shown.
-- **I22.4 What goes.** The built-in run: `heat_now.py` and `core/heat_now.py`, the websocket
+- **I22.4 ✅ What goes.** The built-in run: `heat_now.py` and `core/heat_now.py`, the websocket
   commands `heat_now` and `heat_now/start`, their part of the AI assistants' **Hot water** tool (it
   tells the request instead), the option `dhw_heat_now`, the repair "heat now not returned", their
   translations and tests.
@@ -107,7 +177,7 @@ says so.
   - where the setpoint entity still shows the raised value, the stored one is written back once
     and checked against the confirmed setpoint;
   - if that fails, a repair names the value to set by hand.
-- **I22.5 Negative tests** at every boundary the change touches (`plan-0.2-i19.md`):
+- **I22.5 ✅ Negative tests** at every boundary the change touches (`plan-0.2-i19.md`):
   - the action with arguments, or called by a non-administrator;
   - a press with the hot-water signal unavailable, stale or stuck on;
   - a second press while a request is on;
@@ -116,7 +186,7 @@ says so.
   - the clock moving back during a request.
 
   Each asserts that nothing is written to the boiler and that a clear reason is given.
-- **I22.6 The documentation** (EN, PL):
+- **I22.6 ✅ The documentation** (EN, PL):
   - the user guide's §4.8 rewritten;
   - §13 with automation examples on the request: raising and restoring a setpoint through the
     user's own entity, and an interface's own one-time charge where it has one. Each is checked
@@ -124,7 +194,7 @@ says so.
   - `scope.md`, `technical.md`, `test-environment.md`;
   - `CHANGELOG.md` [Unreleased], with the upgrade note: move the script into an automation on
     the request; the option and the built-in run are gone.
-- **I22.7 J4's runner.** `devenv/j4/tank.py`: Z1–Z5 test the built-in run and are replaced. The new
+- **I22.7 ✅ J4's runner.** `devenv/j4/tank.py`: Z1–Z5 test the built-in run and are replaced. The new
   scenarios cover:
   - a request answered by an automation of the bench, then the charge, then the request off;
   - no charge, so the request off at the limit;
@@ -145,34 +215,34 @@ Before the check, the different values were read as weighting: the diagnosis wei
 against the tab's own window. The check showed that no weighting applies yet; the difference is
 the window. The texts must say which method applies, never "weighted" as a given.
 
-- **I22.8 "Burns shown".** The Burner tab's sentence begins "Heating burns only", while its count
+- **I22.8 ✅ "Burns shown".** The Burner tab's sentence begins "Heating burns only", while its count
   holds hot-water burns and burns begun before the range (`frontend/src/burner-view.ts`, the
   translations' `burner.counted`). The text and the count must say the same.
-- **I22.9 The condensing return on the page.** The tile and the Overview use a fixed 55 °C
+- **I22.9 ✅ The condensing return on the page.** The tile and the Overview use a fixed 55 °C
   (`frontend/src/burner-view.ts` `tiles()`, `frontend/src/live.ts` `CONDENSING_BELOW`). The
   backend's value for the heat source (`condensing_return_for`) is the one to use. The fixed value
   is wrong for LPG and oil.
-- **I22.10 The diagnosis says which method applies.** The starts are weighted by season only where
+- **I22.10 ✅ The diagnosis says which method applies.** The starts are weighted by season only where
   every day of the window kept its bands. A window that still holds days read back before bands
   were kept gives the plain figure. The method then changes without a word on the day those days
   leave the window. The page says which applies, for example "… starts an hour of heating over the
   last 29 days; in the last 24 h: …", both values shown. "Provisional" says its cause: a season
   not yet seen, or too few days.
-- **I22.11 The load share's rounding.** The days keep seconds per whole °C. Readings from 3.5 °C
+- **I22.11 ✅ The load share's rounding.** The days keep seconds per whole °C. Readings from 3.5 °C
   then count above a crossover at 3.95 °C, which can raise the share by about 10 points. To be
   checked in `core/`, test first; fixed by the crossover's own band or by sharing the band's
   hours.
-- **I22.12 Each figure names its time.** On the diagnosis card, the starts, short burns, start
+- **I22.12 ✅ Each figure names its time.** On the diagnosis card, the starts, short burns, start
   loss and condensing cover the diagnosis's window, while other figures cover other spans:
   - the mean return covers the days that kept it;
   - the starts by trigger cover the days that kept the split;
   - the breaks cover the history's 8 days.
 
   Each names its span.
-- **I22.13 Small ones.** "Typical burn" takes the lower middle burn of an even count: the page says
+- **I22.13 ✅ Small ones.** "Typical burn" takes the lower middle burn of an even count: the page says
   "median", so take the mean of the two middle ones, or say "about". A day's band hours count only
   the burns that started that day.
-- **I22.14 "Monitoring since" beside "days kept".** The diagnosis's header shows the day
+- **I22.14 ✅ "Monitoring since" beside "days kept".** The diagnosis's header shows the day
   monitoring began beside more days kept, because the days before it were read back from the
   recorder. The header says so.
 
@@ -182,7 +252,7 @@ From the report of the session with access to the owner's Home Assistant, on the
 switched on there (`research/2026-12-08-ha-switch-report.md`, git-ignored). The installation
 stays out of the repository; the steps are general.
 
-- **I22.15 A stand-alone gateway keeps "heating off" after the plugin** (the owner's yes,
+- **I22.15 ✅ A stand-alone gateway keeps "heating off" after the plugin** (the owner's yes,
   2026-12-08). The safe hand-back turns heating back on only where the boiler returns to a
   thermostat or its own control (`core/hand_back.py`). On a stand-alone gateway it does not, on
   purpose: without a controller the boiler could heat on its own dial with no room asking.
@@ -203,7 +273,7 @@ stays out of the repository; the steps are general.
     `dhw.enable_kept_by` for `gateway_standalone` becomes `device`, and `device-connections.md`
     (EN, PL) no longer says "Without a thermostat the gateway does not keep hot water allowed".
     The field drives no code: only the loader validates it.
-- **I22.17 Rooms that can never start the boiler alone** (the owner, 2026-12-08: the repair
+- **I22.17 ✅ Rooms that can never start the boiler alone** (the owner, 2026-12-08: the repair
   issue).
   - On the owner's installation, underfloor rooms whose power in VT stays below VT's power
     threshold can never make VT's central boiler call on their own. They get heat only while
@@ -219,7 +289,7 @@ stays out of the repository; the steps are general.
   - Negative tests: VT's thresholds unknown or 0; a room's power unknown; a room handed over
     late; both thresholds set.
   - The plugin changes nothing in VT: VT decides whether to heat (I12).
-- **I22.18 The form for an unmixed floor** (the owner's yes, 2026-12-08). A circuit fed straight
+- **I22.18 ✅ The form for an unmixed floor** (the owner's yes, 2026-12-08). A circuit fed straight
   from the boiler that feeds underfloor loops without their own mixer needs its highest water
   temperature. The form only demands a number, so a typical radiator value can end up there.
   - The field's text says what to enter: the floor's limit from its installer or manual, with
@@ -239,7 +309,7 @@ diagnostics, downloaded by hand. Two fields had to be shown on screenshots. A se
 (`core/journal.py` `settings_saved`), not the values. The owner's decisions of 2026-12-08:
 entities named only where exposed (1a); the MQTT top topic and node never shown (2a).
 
-- **I22.19 The journal says what changed** (first: small, and it serves a rollback).
+- **I22.19 ✅ The journal says what changed** (first: small, and it serves a rollback).
   - A settings save, from the settings or the Boiler page, lists each changed field as "before →
     after", with its unit.
   - The same goes into the diagnostics and the AI assistants' **Journal** tool.
@@ -261,7 +331,7 @@ entities named only where exposed (1a); the MQTT top topic and node never shown 
       seldom, and the 26–28 s it took is accepted.
     - Negative tests: the indicator unavailable, going back, jumping by more than one, or rising
       with no change in the read-back.
-- **I22.20 A read-only "Settings" tool for AI assistants.** The settings in force, grouped as
+- **I22.20 ✅ A read-only "Settings" tool for AI assistants.** The settings in force, grouped as
   the settings' menu and the Boiler page:
   - the connection and boiler type;
   - the interface (gateway connection, restart indicator);
@@ -295,6 +365,31 @@ entities named only where exposed (1a); the MQTT top topic and node never shown 
     plugin's entities is exposed, the answer in the user's language and unit). Negative tests on
     its arguments and on stored options of the wrong shape.
   - The user guide's §4.15 (EN, PL), `technical.md` (EN, PL), `CHANGELOG.md` [Unreleased].
+
+## Part 5 — The comfort correction not offered (the owner, 2026-12-08)
+
+- **I22.21 ✅ The comfort correction cannot be switched on** (the owner's decision of 2026-12-08: it
+  does not work as it should). It was off by default since K4 (2026-11-17); now it is not
+  offered at all, until the analysis requested that day decides what becomes of it
+  (`research/2026-12-08-prompt-comfort-correction-analysis.md`, git-ignored). Re-enabling it is
+  the owner's decision after that analysis.
+  - One switch, `COMFORT_CORRECTION_OFFERED` in `control_config.py`, read through
+    `comfort_correction_offered()`. While it is off, the parsed control has the correction off
+    whatever is stored: no rise above the curve, no trim below it.
+  - The forms no longer ask for it or its limit, and the step's description says why.
+  - The "Reset comfort correction" button and the "correction at its limit" alarm are not created;
+    their old registry entries are removed.
+  - The page, the AI assistants' tools and the diagnostics tell it as not offered.
+  - The migration to minor version 34 turns a stored "on" off and keeps the limit; it does nothing
+    once the correction is offered again.
+  - The code stays: its tests switch it on through one fixture.
+  - J4's Q1, Q5, Q6 and E4 report "not run" while it is not offered.
+  - **Gone from every description** (the owner, the same day: it does not meet its aims and may be
+    removed or replaced by something else). The user guide, the forms (the step is now "Lowest
+    water temperature"), the page and the AI assistants' tools no longer mention it; `scope.md` and
+    `technical.md` (EN, PL) keep one note for developers that it is not offered and its code inert;
+    `CHANGELOG.md` [Unreleased] says that an entry with it on has it off and that it is no longer
+    offered. The diagnostics still tell it, for analyses.
 
 ## Release
 

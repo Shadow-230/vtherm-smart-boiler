@@ -4307,6 +4307,7 @@ async def test_a_room_whose_temperature_is_not_trusted_is_listed_without_an_alar
         assert found is None, key
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: the correction's own test
 async def test_a_room_in_vts_safety_mode_does_not_raise_the_correction(rig: Rig) -> None:
     """I12, decision 8: a short room VT runs in safety mode — its temperature a frozen one —
     does not make the comfort correction rise; once VT's safety mode ends it does."""
@@ -4324,6 +4325,7 @@ async def test_a_room_in_vts_safety_mode_does_not_raise_the_correction(rig: Rig)
     assert correction(rig) > 0.0
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: the correction's own test
 async def test_a_saturated_room_reading_flat_still_counts_past_its_safety_delay(rig: Rig) -> None:
     """I19.5, the owner's choice of 2026-12-06: a room flat below its setpoint on a fully open
     valve — the water too cold for it — reads just like a frozen thermometer: a sensor that sends
@@ -8139,6 +8141,7 @@ def local_minute(t: float) -> str:
     return dt_util.as_local(dt_util.utc_from_timestamp(t)).strftime("%Y-%m-%d %H:%M")
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: its button among control's entities
 @pytest.mark.parametrize("where", ["compute", "feature_manager"])
 async def test_control_switch_stays_usable_when_the_monitor_refresh_fails(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, where: str
@@ -8166,6 +8169,7 @@ async def test_control_switch_stays_usable_when_the_monitor_refresh_fails(
         assert rig.state(domain, key).state != "unavailable", key
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: its button among control's entities
 async def test_control_entities_go_unavailable_only_once_control_stops(rig: Rig) -> None:
     """Negative for T-15: control's entities follow the control unit — unavailable once it stops
     (an unload, Home Assistant stopping), and not before."""
@@ -11164,6 +11168,7 @@ def correction(rig: Rig) -> float:
     return float(rig.state("sensor", "control_state").attributes["comfort_correction"])
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: the correction's own test
 async def test_the_comfort_correction_is_published(rig: Rig) -> None:
     """P-38: the correction shows as the attribute ``comfort_correction`` of the control state,
     and in diagnostics."""
@@ -11197,6 +11202,7 @@ async def press_reset(rig: Rig) -> None:
     await rig.hass.async_block_till_done()
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: the correction's own test
 async def test_the_reset_button_resets_the_comfort_correction(rig: Rig) -> None:
     """P-38, answer J: correction 2 K → press → 0 at once in the running control unit, shown at
     once; no hand-back, no reload, no option saved. The rise may start again under its rules —
@@ -11225,6 +11231,7 @@ async def test_the_reset_button_resets_the_comfort_correction(rig: Rig) -> None:
     assert 0.5 <= correction(rig) <= 1.5  # rising again, within the day's 3 K
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: the correction's own test
 async def test_one_room_short_at_the_limit_is_named_with_its_radiator_and_heat_loss_first(
     rig: Rig,
 ) -> None:
@@ -11250,6 +11257,7 @@ async def test_one_room_short_at_the_limit_is_named_with_its_radiator_and_heat_l
     assert found.translation_placeholders["entities"] == rig.zones.entities["living"]
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: the correction's own test
 async def test_a_curve_too_low_for_a_room_is_named_at_the_correction_limit(rig: Rig) -> None:
     """G11 B: the correction at the user's limit (1 K here) for three hours with the room still
     short — the information alarm, and a warning repair issue naming the room: the curve is too
@@ -11369,6 +11377,73 @@ async def test_the_reset_button_exists_only_with_control_configured(rig: Rig) ->
     await rig.hass.async_block_till_done()
 
 
+async def test_the_reset_button_and_its_alarm_go_while_the_correction_is_not_offered(
+    rig: Rig,
+) -> None:
+    """I22 (the owner's decision of 2026-12-08): the comfort correction is not offered in this
+    version. Stored on, its button and its alarm are not created, and the registry entries an
+    earlier version left go — no orphan stays."""
+    entry = add_entry(rig, options(rig.zones, comfort_correction=True))
+    registry = er.async_get(rig.hass)
+    left = {
+        ("button", "reset_comfort_correction"),
+        ("binary_sensor", "alarm_correction_at_limit"),
+    }
+    for platform, key in left:
+        registry.async_get_or_create(
+            platform, DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry
+        )
+    await set_up(rig, entry)
+    for platform, key in left:
+        assert registry.async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}") is None
+    assert rig.state("binary_sensor", "control").state == "off"  # control is set up
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"comfort_correction": True},
+        {"comfort_correction": True, "comfort_correction_max_k": 99.0},  # out of range
+        {"comfort_correction": "yes", "comfort_correction_max_k": "three"},  # wrong types
+    ],
+    ids=["on", "limit_out_of_range", "wrong_types"],
+)
+async def test_a_stored_correction_writes_nothing_for_it(rig: Rig, stored: dict[str, Any]) -> None:
+    """I22: hand-edited options with the correction on, of the wrong type or with a limit out
+    of range — control starts, no blocker for it; a room held short for three hours raises
+    nothing above the curve: every setpoint written is the curve's, the reason never shown, no
+    "curve too low" issue. Control state carries no correction (not described while it is not
+    offered); the diagnostics keep it, at 0."""
+    from homeassistant.helpers import issue_registry as ir
+
+    short_room(rig)
+    await start(rig, **stored)
+    await rig.advance(3600, step=60)  # an hour of outdoor readings first (rule 5)
+    await rig.switch(True)
+    assert rig.state("binary_sensor", "control").state == "on"
+    await rig.advance(3 * 3600, step=60)
+    state = rig.state("sensor", "control_state")
+    assert "comfort_correction" not in state.attributes
+    assert "comfort_correction" not in state.attributes["reasons"]
+    written = set(rig.gateway.setpoints())
+    assert len(written) == 1, written  # the curve's, at a steady outdoor temperature
+    assert written == {float(state.attributes["target"])}
+    assert not [
+        issue
+        for (domain, issue), _found in ir.async_get(rig.hass).issues.items()
+        if domain == DOMAIN and issue.startswith("curve_too_low")
+    ]
+    from custom_components.vtherm_smart_boiler.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    assert rig.entry is not None
+    result = (await async_get_config_entry_diagnostics(rig.hass, rig.entry))["control"]
+    assert (result["comfort_correction_offered"], result["comfort_correction_on"]) == (False, False)
+    assert result["comfort_correction"] == 0.0
+
+
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: the correction's own test
 async def test_a_press_with_control_off_changes_nothing(rig: Rig) -> None:
     await start(rig, comfort_correction=True)  # off by default since K4.1
     await press_reset(rig)
@@ -11612,6 +11687,7 @@ async def test_a_circuit_asking_while_control_runs_rises_to_its_need_exactly(rig
     assert rig.gateway.setpoints()[-1] == 50.0
 
 
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: the correction's own test
 async def test_a_reset_once_the_unit_stops_does_nothing(rig: Rig) -> None:
     short_room(rig)
     await start(rig, comfort_correction=True)  # off by default since K4.1
@@ -14198,7 +14274,14 @@ async def test_the_diagnosis_reasons_come_with_their_text(
         "kind": "problem",
         "value": 4.0,
         "limit": 3.0,
-        "triggers": {"call": 60, "restart": 10, "hot_water": 5, "unknown": 5, "short_calls": 40},
+        "triggers": {
+            "call": 60,
+            "restart": 10,
+            "hot_water": 5,
+            "unknown": 5,
+            "short_calls": 40,
+            "interface_restart": 0,  # I22.19
+        },
         "cause": "vt_setup",
     }
     assert {k: attributes["reasons"][1][k] for k in ("upper", "mean_return")} == {

@@ -491,7 +491,7 @@ async def test_the_switchs_choice_is_kept_at_the_update(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
 
-    assert entry.minor_version == 32
+    assert entry.minor_version == 34
     assert entry.options["sidebar_page"] is on
     assert registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_sidebar_page") is None
     assert frontend.register.await_count == (1 if on else 0)
@@ -520,4 +520,7 @@ async def test_the_switchs_last_state_as_home_assistant_2026_10_keeps_it(
         restore_state, "async_get", lambda _hass: SimpleNamespace(last_states={SWITCH_ID: last})
     )
     assert await async_migrate_entry(hass, entry)
-    assert (entry.minor_version, entry.options["sidebar_page"]) == (32, False)
+    assert (entry.minor_version, entry.options["sidebar_page"]) == (
+        SmartBoilerConfigFlow.MINOR_VERSION,
+        False,
+    )

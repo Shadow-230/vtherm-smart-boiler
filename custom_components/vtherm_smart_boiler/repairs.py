@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from typing import Any
+import math
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any, Protocol
 
 # Home Assistant validates with probatio, voluptuous's successor, and types its flows with it
 # (2026.10; the developer blog of 2026-09-30): imported by its own name, as core does.
@@ -15,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from .const import CONTROL_STORE_MARKER, CONTROL_STORE_VERSION, DOMAIN, UNREADABLE_ISSUE
+from .core.zone_call import CannotCallRoom, VtThresholds
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -341,6 +343,89 @@ async def _async_release_stored(hass: HomeAssistant, entry_id: str) -> None:
         await main.async_save(
             {**read.main, "control": state, CONTROL_STORE_MARKER: CONTROL_STORE_VERSION}
         )
+
+
+# I22.17 (the owner, 2026-12-08): the rooms VT's central boiler can never call for on their own,
+# raised by the coordinator after its look at them (``check_rooms_cannot_call``). A warning, not
+# fixable: what to change is in VT, and the plugin changes nothing there.
+CANNOT_CALL_ISSUE = "rooms_cannot_call"
+_NOT_KNOWN = "—"
+
+
+class RoomNames(Protocol):
+    """What names a room: ``VThermLink``'s room and thermostat names."""
+
+    def zone_name(self, entity_id: str) -> str: ...
+
+    def thermostat_name(self, entity_id: str) -> str: ...
+
+
+def room_label(link: RoomNames, zone_id: str) -> str:
+    """A room as the Boiler page names it: its room's name, and a thermostat under a parent by
+    both (I14.8)."""
+    room, own = link.zone_name(zone_id), link.thermostat_name(zone_id)
+    return room if own in (room, zone_id) else f"{room} ({own})"
+
+
+def room_labels(
+    link: RoomNames,
+    rooms: Sequence[CannotCallRoom],
+    handed_over: Collection[str],
+    last: Mapping[str, str],
+) -> dict[str, str]:
+    """Each named room's name: as the link gives it while VT holds its thermostat
+    (``handed_over``), else the name it had — so VT reloading its thermostats leaves the issue's
+    text as it is —, else what the link gives."""
+    return {
+        room.zone_id: last[room.zone_id]
+        if room.zone_id not in handed_over and room.zone_id in last
+        else room_label(link, room.zone_id)
+        for room in rooms
+    }
+
+
+def rooms_cannot_call_issue(
+    rooms: Sequence[CannotCallRoom], thresholds: VtThresholds, names: Mapping[str, str]
+) -> tuple[str, dict[str, str]] | None:
+    """The issue's translation key and placeholders for ``rooms``, in their order: ``rooms``
+    their names (``names``, else the entity), ``waited`` each one's wait over the last week in
+    hours (to the half hour, so the text changes at most every 30 minutes), ``power`` and
+    ``devices`` each one's power and heating devices in VT, ``threshold`` and
+    ``device_threshold`` VT's power and device thresholds; "—" where not known. ``None`` without
+    any room: the issue goes."""
+    if not rooms:
+        return None
+    return CANNOT_CALL_ISSUE, {
+        "rooms": ", ".join(names.get(room.zone_id, room.zone_id) for room in rooms),
+        "waited": ", ".join(_hours(room.waiting_s) for room in rooms),
+        "power": ", ".join(_watts(room.power_w) for room in rooms),
+        "devices": ", ".join(_count(room.devices) for room in rooms),
+        "threshold": _watts(thresholds.power_w),
+        "device_threshold": _count(thresholds.devices),
+    }
+
+
+def _finite(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def _hours(seconds: object) -> str:
+    """Seconds as hours to the half hour: ``"3.5 h"``."""
+    found = _finite(seconds)
+    return _NOT_KNOWN if found is None else f"{round(found / 1800) / 2:g} h"
+
+
+def _watts(value: object) -> str:
+    """Watts, whole: ``"800 W"``."""
+    found = _finite(value)
+    return _NOT_KNOWN if found is None else f"{round(found)} W"
+
+
+def _count(value: object) -> str:
+    found = _finite(value)
+    return _NOT_KNOWN if found is None else str(int(found))
 
 
 async def async_create_fix_flow(

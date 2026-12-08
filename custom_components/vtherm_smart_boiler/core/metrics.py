@@ -91,6 +91,15 @@ def _percentile(sorted_values: Sequence[float], fraction: float) -> float:
     return sorted_values[rank - 1]
 
 
+def _median(sorted_values: Sequence[float]) -> float:
+    """I22.13: the median of already sorted values — of an even count, the mean of the two
+    middle ones, as the Boiler page names it, not the lower one."""
+    middle = len(sorted_values) // 2
+    if len(sorted_values) % 2:
+        return sorted_values[middle]
+    return (sorted_values[middle - 1] + sorted_values[middle]) / 2
+
+
 @dataclass(frozen=True, slots=True)
 class CycleStats:
     """Starts and burn times over ``observed_s`` seconds of known flame state; ``active_s`` is
@@ -165,7 +174,7 @@ def cycle_stats(
         starts=sum(1 for b in own if b.start_seen),
         complete_burns=len(durations),
         burn_s=sum(max(0.0, min(b.end, high) - max(b.start, low)) for b in selected),
-        median_burn_s=_percentile(durations, 0.5) if durations else None,
+        median_burn_s=_median(durations) if durations else None,
         p10_burn_s=_percentile(durations, 0.1) if durations else None,
         p90_burn_s=_percentile(durations, 0.9) if durations else None,
         short_burns=sum(1 for d in durations if d < short_burn_s),

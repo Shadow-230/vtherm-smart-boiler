@@ -27,7 +27,22 @@ export type Kind =
   | "alarm_on"
   | "alarm_changed"
   | "alarm_off"
-  | "settings";
+  | "settings"
+  // I22: "Heat hot water now" asked, and how the request ended; a restart of the boiler's interface.
+  | "hot_water_request"
+  | "hot_water_request_end"
+  | "interface_restart";
+
+/** I22.19: one field a settings save changed — `<section>.<key>`, its value before and after (an
+ * entity as its ID), its unit, and whether its values are withheld (the MQTT top topic and node:
+ * only "changed" is told). */
+export interface SettingChange {
+  field: string;
+  before: unknown;
+  after: unknown;
+  unit: string | null;
+  redacted: boolean;
+}
 
 export interface JournalEntry {
   /** Seconds since the epoch, as the plugin keeps them. */
@@ -41,15 +56,22 @@ export interface JournalEntry {
   /** I16.2: an event's evidence, kept when it came on. */
   why?: Why;
   /** I20.5: a start's or a stop's cause; an alarm's end, why it ended; "still_on" for an alarm
-   * still on after a start. Absent from entries kept before I20.5. */
+   * still on after a start. Absent from entries kept before I20.5. I22: a hot-water request's
+   * end, its outcome. */
   cause?: string;
-  /** I20.5: an alarm's end, seconds since it came on. */
-  duration?: number;
-  /** I20.5: an alarm still on after a start, when it came on (seconds since the epoch). */
+  /** I20.5: an alarm's end, seconds since it came on. I22: a hot-water request's end, the seconds
+   * from the press to the charge's start; a restart of the boiler's interface, the seconds until
+   * control sent its commands again — `null` without one. */
+  duration?: number | null;
+  /** I20.5: an alarm still on after a start, when it came on (seconds since the epoch). I22: a
+   * hot-water request's end, when it was asked. */
   since?: number;
   /** I20.5: an alarm changed, its level and its finding before. */
   was_level?: string;
   was_reason?: string;
+  /** I22.19: a settings save, what it changed; absent from an entry kept before. Read through
+   * `settingChanges`. */
+  changes?: unknown;
 }
 
 export interface JournalAnswer {
@@ -75,10 +97,102 @@ const GROUP_OF: Record<Kind, Group> = {
   alarm_changed: "alarm",
   alarm_off: "alarm",
   settings: "settings",
+  // I22: a hot-water request asks the boiler for heat, as VT's call does; a restart of the
+  // boiler's interface is control's link to the boiler.
+  hot_water_request: "call",
+  hot_water_request_end: "call",
+  interface_restart: "control",
 };
 
 export function groupOf(entry: JournalEntry): Group {
   return GROUP_OF[entry.kind] ?? "control";
+}
+
+/** The fields whose values are never shown, whatever an entry holds: the MQTT top topic and
+ * node (I22.19, the owner's decision 2a of 2026-12-08), as the diagnostics withhold them. */
+const WITHHELD = new Set(["mqtt_top", "mqtt_node"]);
+
+/** I22.19: what a settings entry says it changed, each change checked: one without a field name
+ * is left out; a value withheld — or of a withheld field — is never kept; a unit only where it is
+ * a text. `null` where the entry lists none (one kept before I22.19, or a list of another type). */
+export function settingChanges(entry: JournalEntry): SettingChange[] | null {
+  const raw = entry.changes;
+  if (!Array.isArray(raw)) return null;
+  return raw.flatMap((item): SettingChange[] => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return [];
+    const change = item as Record<string, unknown>;
+    const field = change.field;
+    if (typeof field !== "string" || !field.trim()) return [];
+    const redacted = change.redacted === true || WITHHELD.has(field.split(".").pop() ?? "");
+    return [
+      {
+        field,
+        before: redacted ? null : change.before,
+        after: redacted ? null : change.after,
+        unit: typeof change.unit === "string" && change.unit.trim() ? change.unit : null,
+        redacted,
+      },
+    ];
+  });
+}
+
+/** How a changed value reads: "not set" for none, on or off for a yes or no, a number in the
+ * user's language with its unit, a text (an entity's ID) as it is, a list item by item; anything
+ * else cut short. `words`: the page's texts and the user's language. */
+export function changeValue(
+  value: unknown,
+  unit: string | null,
+  words: { t: (key: string) => string; language: string },
+): string {
+  if (value == null || value === "") return words.t("journal.value_none");
+  if (typeof value === "boolean") return words.t(value ? "journal.value_on" : "journal.value_off");
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return "—";
+    const number = new Intl.NumberFormat(words.language, { maximumFractionDigits: 3 }).format(value);
+    return unit ? `${number} ${unit}` : number;
+  }
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    return value.length ? value.map((item) => changeValue(item, null, words)).join(", ") : words.t("journal.value_none");
+  }
+  const text = JSON.stringify(value) ?? "—";
+  return text.length > 80 ? `${text.slice(0, 79)}…` : text;
+}
+
+/** The option flow's steps, where a field's label is looked up by its key (`translations/*.json`,
+ * `options.step.<step>.data.<key>`). */
+export const OPTION_STEPS = [
+  "connection",
+  "mode",
+  "interface",
+  "heating",
+  "hot_water",
+  "faults",
+  "gas_power",
+  "wired_thermostat",
+  "level",
+  "circuit",
+  "control",
+  "control_entity",
+  "control_curve",
+  "control_behaviour",
+  "control_alarms",
+  "control_relay",
+] as const;
+
+/** A changed field's name: its section's — the journal's own text where it has one —, any part
+ * between, and its key's label in the settings (`label(key)`, empty where none), else the key
+ * itself, its underscores as spaces. */
+export function fieldName(
+  field: string,
+  section: (key: string) => string | null,
+  label: (key: string) => string,
+): string {
+  const parts = field.split(".").filter(Boolean);
+  const key = parts.pop() ?? field;
+  const own = label(key) || key.replace(/_/g, " ");
+  const before = parts.map((part, i) => (i === 0 ? (section(part) ?? part) : part));
+  return [...before, own].join(" · ");
 }
 
 /** A stretch of time, in milliseconds; `open` while it has not ended by `to`. */

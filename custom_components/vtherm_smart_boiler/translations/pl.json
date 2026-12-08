@@ -99,7 +99,6 @@
           "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
           "dhw_enabled": "Ciepła woda włączona",
           "dhw_enable_control": "Twoje włączanie ciepłej wody",
-          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
           "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
           "dhw_priority": "Ciepła woda ma priorytet"
         },
@@ -110,8 +109,7 @@
           "dhw_setpoint_control": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Smart Boiler. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła.",
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
-          "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Smart Boiler. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
-          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. „Grzej wodę teraz” wtyczki podnosi zadaną o nią + {heat_now_step}.",
+          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana.",
           "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
         }
       },
@@ -235,7 +233,7 @@
           "add_circuit": "Dodaj obieg",
           "control": "Urządzenie sterujące (eksperymentalne)",
           "mode": "Tryb sterowania",
-          "control_curve": "Najniższa woda i korekta komfortu",
+          "control_curve": "Najniższa temperatura wody",
           "control_behaviour": "Połączenie z Versatile Thermostat",
           "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
           "finish": "Utwórz",
@@ -273,7 +271,7 @@
           "underfloor": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej.",
           "convectors": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka.",
           "outside_boiler": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane.",
-          "max_flow": "Najgorętsza woda, jaką może dostać ten obieg; {max_flow_default}, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła.",
+          "max_flow": "{max_flow_default}, gdy puste; za niska: pokoje marzną. Podłogówka bez mieszacza: jej granica od instalatora albo z instrukcji (EN 1264: powierzchnia {floor_surface} przy wodzie około {floor_supply}). Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
           "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
@@ -353,17 +351,13 @@
         }
       },
       "control_curve": {
-        "title": "Najniższa woda i korekta komfortu",
-        "description": "Najniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Smart Boiler. Woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
+        "title": "Najniższa temperatura wody",
+        "description": "Najniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
         "data": {
-          "hard_min": "Najniższa temperatura wody",
-          "comfort_correction": "Korekta komfortu",
-          "comfort_correction_max_k": "Największa korekta komfortu"
+          "hard_min": "Najniższa temperatura wody"
         },
         "data_description": {
-          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
-          "comfort_correction": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój mimo otwartego zaworu zostaje chłodny, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą.",
-          "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}, najwyżej o {correction_day} na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
+          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie."
         }
       },
       "control_behaviour": {
@@ -411,6 +405,7 @@
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
       "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
+      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
       "missing_signal": "Brakuje wymaganego sygnału.",
       "implausible_parameter": "Parametr jest poza wiarygodnym zakresem.",
       "duplicate_circuit": "Dwa obiegi mają ten sam wewnętrzny identyfikator. Zdarza się to tylko po ręcznej zmianie zapisanych ustawień. Usuń jeden z nich.",
@@ -520,7 +515,7 @@
           "add_circuit": "Dodaj obieg",
           "control": "Urządzenie sterujące (eksperymentalne)",
           "mode": "Tryb sterowania",
-          "control_curve": "Najniższa woda i korekta komfortu",
+          "control_curve": "Najniższa temperatura wody",
           "control_behaviour": "Połączenie z Versatile Thermostat",
           "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
           "save": "Zapisz i zakończ"
@@ -626,7 +621,6 @@
           "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
           "dhw_enabled": "Ciepła woda włączona",
           "dhw_enable_control": "Twoje włączanie ciepłej wody",
-          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
           "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
           "dhw_priority": "Ciepła woda ma priorytet"
         },
@@ -637,8 +631,7 @@
           "dhw_setpoint_control": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Smart Boiler. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła.",
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
-          "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Smart Boiler. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
-          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. „Grzej wodę teraz” wtyczki podnosi zadaną o nią + {heat_now_step}.",
+          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana.",
           "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
         }
       },
@@ -773,7 +766,7 @@
           "underfloor": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej.",
           "convectors": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka.",
           "outside_boiler": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane.",
-          "max_flow": "Najgorętsza woda, jaką może dostać ten obieg; {max_flow_default}, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła.",
+          "max_flow": "{max_flow_default}, gdy puste; za niska: pokoje marzną. Podłogówka bez mieszacza: jej granica od instalatora albo z instrukcji (EN 1264: powierzchnia {floor_surface} przy wodzie około {floor_supply}). Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
           "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
@@ -825,17 +818,13 @@
         }
       },
       "control_curve": {
-        "title": "Najniższa woda i korekta komfortu",
-        "description": "{now}Najniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Smart Boiler. Woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
+        "title": "Najniższa temperatura wody",
+        "description": "{now}Najniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
         "data": {
-          "hard_min": "Najniższa temperatura wody",
-          "comfort_correction": "Korekta komfortu",
-          "comfort_correction_max_k": "Największa korekta komfortu"
+          "hard_min": "Najniższa temperatura wody"
         },
         "data_description": {
-          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
-          "comfort_correction": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój mimo otwartego zaworu zostaje chłodny, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą.",
-          "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}, najwyżej o {correction_day} na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
+          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie."
         }
       },
       "control_behaviour": {
@@ -925,6 +914,7 @@
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
       "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
+      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
       "hand_back_value_missing": "Sposób „wartość” wymaga wartości oddania.",
       "hand_back_entity_missing": "Sposób „przełącznik” wymaga przełącznika sterowania zewnętrznego.",
       "hand_back_timeout_not_expiring": "Limit czasu urządzenia oddaje sterowanie tylko przy zapisach wygasających; wybierz wartość albo przełącznik.",
@@ -1372,8 +1362,27 @@
               "restarts": "prawdopodobnie samodzielne starty kotła",
               "hot_water": "głównie zaraz po ciepłej wodzie",
               "unknown": "przyczyna nieznana",
-              "mixed": "brak jednej przyczyny"
+              "mixed": "brak jednej przyczyny",
+              "interface_restarts": "głównie zaraz po restartach interfejsu kotła"
             }
+          },
+          "starts_method": {
+            "name": "Jak oceniono starty",
+            "state": {
+              "plain": "Tak, jak policzono w pokazanych dniach",
+              "season": "Ważone do sezonu grzewczego według temperatury na zewnątrz"
+            }
+          },
+          "provisional_cause": {
+            "name": "Dlaczego wstępna",
+            "state": {
+              "too_few_days": "Na razie za mało dni z ogrzewaniem",
+              "days_without_bands": "Część dni zapisano, zanim przy paleniach zapisywano temperaturę na zewnątrz",
+              "season_not_seen": "Na razie widziano za małą część sezonu grzewczego"
+            }
+          },
+          "days_read_back": {
+            "name": "Dni odczytane sprzed początku monitorowania"
           }
         }
       },
@@ -2251,6 +2260,7 @@
               "wall_thermostat": "Sterowanie przez bramkę z termostatem ściennym OpenTherm",
               "circuit_maximum": "Maksymalna temperatura zasilania obiegu",
               "turned_off": "Wyłączona w opcjach",
+              "not_offered": "Niedostępna w tej wersji",
               "entity_for_two_signals": "ta sama encja zasila już sygnał",
               "unavailable_now": "chwilowo brak odczytu",
               "fuel_burner": "Kocioł spalający paliwo (nie elektryczny)"
@@ -2557,7 +2567,8 @@
               "restarts": "Kocioł sam startuje ponownie: jego najmniejszy płomień przewyższa potrzeby domu albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane",
               "hot_water": "Ciepła woda: starty przychodzą zaraz po ładowaniu zasobnika albo poborze wody. Dla ogrzewania nie ma czego zmieniać",
               "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
-              "mixed": "Brak jednej przyczyny: starty dzielą się między wezwania VT, samodzielne starty kotła i ciepłą wodę"
+              "mixed": "Brak jednej przyczyny: starty dzielą się między wezwania VT, samodzielne starty kotła i ciepłą wodę",
+              "interface_restarts": "Interfejs kotła się restartuje: starty przychodzą zaraz po jego restarcie (wskaźnik restartu). W VT ani w kotle nie ma czego zmieniać; sprawdź zasilanie i połączenie interfejsu"
             }
           }
         }
@@ -2907,6 +2918,35 @@
             "name": "Godziny bez postoju kotła"
           }
         }
+      },
+      "hot_water_request": {
+        "name": "Ciepła woda: prośba o grzanie teraz",
+        "state_attributes": {
+          "asked_at": {
+            "name": "Poproszono o"
+          },
+          "until": {
+            "name": "Kończy się najpóźniej o"
+          },
+          "last_outcome": {
+            "name": "Ostatnia prośba",
+            "state": {
+              "charge_started": "Kocioł zaczął grzać ciepłą wodę",
+              "no_charge": "Bez grzania w wyznaczonym czasie",
+              "unknown": "Nie wiadomo",
+              "cut_by_stop": "Przerwana przez zatrzymanie"
+            }
+          },
+          "last_asked_at": {
+            "name": "Ostatnio poproszono o"
+          },
+          "last_ended_at": {
+            "name": "Ostatnia zakończona o"
+          },
+          "last_charge_at": {
+            "name": "Ostatnie grzanie ruszyło o"
+          }
+        }
       }
     },
     "button": {
@@ -2918,6 +2958,9 @@
       },
       "reset_heating_threshold": {
         "name": "Wyzeruj zmierzony próg grzania"
+      },
+      "heat_hot_water_now": {
+        "name": "Grzej wodę teraz"
       }
     }
   },
@@ -3064,7 +3107,7 @@
       "message": "Najniższa temperatura wody musi być niższa niż woda z krzywej w najzimniejszy dzień: obniż ją albo podnieś krzywą. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_hard_min_above_max": {
-      "message": "Najniższa temperatura wody jest wyższa niż maksimum obiegu albo kotła: obniż ją w „Najniższa woda i korekta komfortu”. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Najniższa temperatura wody jest wyższa niż maksimum obiegu albo kotła: obniż ją w „Najniższa temperatura wody”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_thermostat_on_off": {
       "message": "Sterowanie nie jest dostępne przy styku wł./wył. na zaciskach termostatu bramki: po awarii Home Assistant „wyłącz grzanie” z bramki by go blokowało; monitor działa dalej. Inne powody: {count}; zobacz Stan sterowania."
@@ -3136,7 +3179,7 @@
       "message": "Wtyczka nie steruje teraz kotłem: sterowanie nie jest ustawione albo wtyczka nie działa."
     },
     "blocked_lowest_water_from_manual": {
-      "message": "Wpisz najniższą temperaturę wody kotła z jego instrukcji w „Najniższa woda i korekta komfortu”. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Wpisz najniższą temperaturę wody kotła z jego instrukcji w „Najniższa temperatura wody”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_boiler_technology_not_answered": {
       "message": "Podaj, czy kocioł jest niskotemperaturowy, czy standardowy, z jego najniższą temperaturą wody z instrukcji, w zgłoszeniu „Czy kocioł jest niskotemperaturowy, czy standardowy?”. Inne powody: {count}; zobacz Stan sterowania."
@@ -3153,59 +3196,17 @@
     "blocked_vt_command_not_helper": {
       "message": "Kocioł centralny Versatile Thermostat przełącza coś innego niż pomocnika wybranego tutaj, więc kotłem sterowałyby dwa sterowniki: skieruj oba jego polecenia na pomocnika. Inne powody: {count}; zobacz Stan sterowania."
     },
-    "heat_now_not_running": {
-      "message": "Smart Boiler nie działa, więc nie może teraz grzać ciepłej wody."
+    "hot_water_request_not_running": {
+      "message": "Smart Boiler nie działa, więc nie może teraz poprosić o ciepłą wodę."
     },
-    "heat_now_no_tank": {
-      "message": "„Grzej wodę teraz” działa tylko z kotłem z zasobnikiem ciepłej wody."
+    "hot_water_request_no_hot_water": {
+      "message": "Typ kotła ustawiony w Smart Boiler nie grzeje ciepłej wody."
     },
-    "heat_now_no_control": {
-      "message": "„Grzej wodę teraz” potrzebuje twojej encji, która zmienia zadaną ciepłej wody: wybierz ją w „Ciepła woda”."
+    "hot_water_request_already_on": {
+      "message": "Prośba „grzej wodę teraz” jest już włączona: kończy się sama, gdy kocioł zacznie grzać ciepłą wodę albo gdy minie jej czas."
     },
-    "heat_now_busy": {
-      "message": "„Grzej wodę teraz” już działa albo ostatnie uruchomienie wciąż przywraca zadaną."
-    },
-    "heat_now_not_back": {
-      "message": "„Grzej wodę teraz” nie mogło przywrócić zadanej ciepłej wody po ostatnim uruchomieniu: najpierw przywróć ją sam (zgłoszenie podaje wartość)."
-    },
-    "heat_now_limit": {
-      "message": "„Grzej wodę teraz” działało {limit} razy w ciągu ostatnich 24 godzin, tyle, ile wolno: spróbuj znowu o {time}."
-    },
-    "heat_now_cooldown": {
-      "message": "„Grzej wodę teraz” działało mniej niż {minutes} minut temu: spróbuj znowu o {time}."
-    },
-    "heat_now_control_unavailable": {
-      "message": "Twoja encja, która zmienia zadaną ciepłej wody, jest niedostępna albo nie wiadomo, jaką ma wartość, zakres lub jednostkę."
-    },
-    "heat_now_setpoint_unknown": {
-      "message": "Nie wiadomo teraz, jaką zadaną ciepłej wody potwierdza kocioł: połączenie z kotłem mogło się zerwać."
-    },
-    "heat_now_temperature_unknown": {
-      "message": "Nie wiadomo teraz, jaką temperaturę ma zasobnik: połączenie z kotłem mogło się zerwać."
-    },
-    "heat_now_charge_unknown": {
-      "message": "Nie wiadomo, czy kocioł grzeje teraz ciepłą wodę: połączenie z kotłem mogło się zerwać."
-    },
-    "heat_now_enabled_unknown": {
-      "message": "Nie wiadomo, czy ciepła woda jest włączona w kotle: połączenie z kotłem mogło się zerwać."
-    },
-    "heat_now_hot_water_off": {
-      "message": "Ciepła woda jest wyłączona w kotle albo w bramce."
-    },
-    "heat_now_not_confirmed": {
-      "message": "Kocioł nie potwierdził jeszcze ostatniej zmiany zadanej ciepłej wody. Poczekaj chwilę albo sprawdź zadaną."
-    },
-    "heat_now_charging": {
+    "hot_water_request_charging": {
       "message": "Kocioł już grzeje ciepłą wodę."
-    },
-    "heat_now_tank_warm": {
-      "message": "Woda w zasobniku ma już zadaną temperaturę."
-    },
-    "heat_now_no_room": {
-      "message": "Maksimum Twojej encji nie pozwala podnieść zadanej na tyle, żeby kocioł ruszył."
-    },
-    "heat_now_not_saved": {
-      "message": "Wtyczka nie mogła zapisać zadanej do przywrócenia, więc jej nie podniosła."
     }
   },
   "issues": {
@@ -3250,6 +3251,10 @@
     "zone_cycle_short": {
       "title": "Krótkie cykle w Versatile Thermostat: dużo startów kotła",
       "description": "{zones}: VT przełącza te pokoje w cyklach krótszych niż {shortest} minut, więc kocioł często startuje, co marnuje gaz i zużywa palnik. Ustaw w VT ich cykl na co najmniej {shortest} minut, a minimalny czas włączenia na co najmniej {min_on} sekund."
+    },
+    "rooms_cannot_call": {
+      "title": "Pokoje, które nigdy same nie wezwą kotła",
+      "description": "{rooms}: centralny kocioł Versatile Thermostat nigdy nie wzywa kotła dla samych tych pokoi. Dostają ciepło tylko wtedy, gdy woła inny pokój. W ostatnich 7 dniach czekały przy pełnym zapotrzebowaniu, a kocioł nie był wzywany: {waited} (w tej samej kolejności, bez opóźnienia aktywacji VT).\n\nVT wzywa kocioł, gdy liczba włączonych urządzeń grzejących osiąga {device_threshold} albo ich moc osiąga {threshold}. Próg 0 to wyłączony. W VT te pokoje mają moc {power} i urządzenia grzejące: {devices} (w tej samej kolejności).\n\nWtyczka niczego nie zmienia w VT. Co zmienić, jest w centralnej konfiguracji VT: obniżyć próg albo pozwolić tym pokojom grzać razem z innymi. Niższy próg to więcej startów kotła: przy progu urządzeń równym 1 jeden lekko uchylony zawór trzyma kocioł w pracy. Kafelek Progi VT na stronie Smart Boiler pokazuje czekanie każdego pokoju. To ostrzeżenie zniknie, gdy te pokoje będą mogły same wezwać kocioł."
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat jest za stary dla wtyczki",
@@ -3402,7 +3407,7 @@
     },
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
-      "description": "W ciągu {days} dni {short} z {burns} paleń na ogrzewanie przy około {reference} skończyło się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa woda i korekta komfortu”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ciągu {days} dni {short} z {burns} paleń na ogrzewanie przy około {reference} skończyło się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
@@ -3553,7 +3558,7 @@
     },
     "hot_water_signal_stuck": {
       "title": "C.w.u. aktywna jest włączona od godzin",
-      "description": "{entity} pokazuje włączenie bez przerwy od ponad {hours} godzin. Prawdziwa ciepła woda trwa dużo krócej: pełny zasobnik 200 litrów nagrzewa się w około pół godziny. To pewnie „Ciepła woda włączona” wybrana jako „Ciepła woda użytkowa (c.w.u.) aktywna” albo zawieszony czujnik. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu sprawdza, co pokazuje kocioł, a korekta komfortu znowu się zmienia. Wybierz własny sygnał kotła „c.w.u. aktywna” w ustawieniach wtyczki, w części Ciepła woda."
+      "description": "{entity} pokazuje włączenie bez przerwy od ponad {hours} godzin. Prawdziwa ciepła woda trwa dużo krócej: pełny zasobnik 200 litrów nagrzewa się w około pół godziny. To pewnie „Ciepła woda włączona” wybrana jako „Ciepła woda użytkowa (c.w.u.) aktywna” albo zawieszony czujnik. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu sprawdza, co pokazuje kocioł. Wybierz własny sygnał kotła „c.w.u. aktywna” w ustawieniach wtyczki, w części Ciepła woda."
     },
     "heating_signal_stuck_off": {
       "title": "C.o. aktywne pozostaje wyłączone, choć kocioł pali",
@@ -3627,13 +3632,13 @@
       "title": "Brak temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
       "description": "Ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, a zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci."
     },
-    "heat_now_not_returned": {
+    "heat_now_return_owed": {
       "title": "Zadana ciepłej wody nie wróciła jeszcze do swojej wartości",
-      "description": "„Grzej wodę teraz” podniosło zadaną ciepłej wody przez {entity} i nie mogło jej przywrócić do {value}, więc zasobnik może zostać cieplejszy, niż ustawiłeś. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle; to zgłoszenie zniknie, gdy wartość wróci."
+      "description": "Dawne wbudowane „grzej wodę teraz” wtyczki podniosło zadaną ciepłej wody przez {entity} i nie udało się jej przywrócić do {value}, więc zasobnik może zostać cieplejszy, niż ustawiłeś. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle; to zgłoszenie zniknie, gdy wartość wróci."
     },
-    "heat_now_not_returned_after_removal": {
+    "heat_now_return_owed_after_removal": {
       "title": "Zadana ciepłej wody może być nadal podniesiona",
-      "description": "Wtyczkę usunięto, zanim „grzej wodę teraz” przywróciło zadaną ciepłej wody. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle, a potem zignoruj to zgłoszenie."
+      "description": "Wtyczkę usunięto, zanim zadana ciepłej wody, podniesiona przez dawne wbudowane „grzej wodę teraz”, wróciła do swojej wartości. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle, a potem zignoruj to zgłoszenie."
     },
     "device_template_invalid": {
       "title": "Plik urządzenia wtyczki nie przeszedł sprawdzenia",
@@ -3657,13 +3662,7 @@
     },
     "heat_hot_water_now": {
       "name": "Grzej wodę teraz",
-      "description": "Każe kotłu nagrzać zasobnik ciepłej wody teraz: na chwilę podnosi zadaną, potem ją przywraca. Najwyżej 5 razy na dobę, co 30 minut; dla automatyzacji i administratorów.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Smart Boiler",
-          "description": "Wpis Smart Boiler, którego kocioł grzeje wodę."
-        }
-      }
+      "description": "Prosi o ciepłą wodę teraz: włącza czujnik „Ciepła woda: prośba o grzanie teraz”, na który reaguje Twoja własna automatyzacja. Wtyczka wyłącza go, gdy kocioł zacznie grzać ciepłą wodę, albo po 5 minutach; niczego nie zapisuje do kotła. Dla automatyzacji i administratorów."
     }
   }
 }

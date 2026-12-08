@@ -172,7 +172,7 @@ describe("the cards that read an answer of their own are drawn whatever it lacks
 
     it(`hot water, given ${what}, is drawn`, async () => {
       const made = await view("./hot-water-card", "SmartBoilerHotWater", answer);
-      await shown(made, "askCharges", "askHeatNow", "startHeatNow");
+      await shown(made, "askCharges", "askRequest", "askHotWater");
     });
   }
 });

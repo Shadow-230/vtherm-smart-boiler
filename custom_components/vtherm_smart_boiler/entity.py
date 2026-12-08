@@ -114,12 +114,15 @@ def in_system_units(
     """I14.13: each attribute ``units`` names — by its own unit (°C a temperature, K a
     difference, kW/K per difference) and its decimals — in Home Assistant's unit ``system``, as
     Home Assistant's climate and weather entities give theirs; a list converted item by item.
-    Home Assistant converts a sensor's state, never its attributes. In °C they stay as they are."""
+    Home Assistant converts a sensor's state, never its attributes. In °C they stay as they are;
+    an attribute not given stays out in °F too."""
     if system != FAHRENHEIT:
         return attributes
     shown = dict(attributes)
     for key, (unit, digits) in units.items():
-        value = shown.get(key)
+        if key not in shown:
+            continue
+        value = shown[key]
         if isinstance(value, list):
             shown[key] = [_in_system_unit(item, unit, system, digits) for item in value]
         else:

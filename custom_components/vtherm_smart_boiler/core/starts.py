@@ -21,9 +21,15 @@ over elsewhere: ``History.zone_calling``) and each room's demand — each heatin
 - **not told** (``UNKNOWN``): none of these — the call or its start not known, a start without a
   call (the boiler's own frost protection, say), or a call that came longer before its first start
   than ``link_s``: the boiler waited for a reason of its own the plugin does not see.
+- **after the interface's restart** (``INTERFACE_RESTART``, I22.19): the burn before was stopped
+  by a restart of the boiler's interface, as control's restart indicator showed it
+  (``core.interface_restart.made_the_stop``) — and VT's call did not come after it: the start
+  that ends the stop it made, once control's commands went out again, whatever else would have
+  been told. Kept: the pause. Home Assistant's own restarts are not looked at here.
 
 Hot water is looked at first: a combi's heating start after a draw comes with the call held all
-along, and the draw is what stopped the burner.
+along, and the draw is what stopped the burner. The interface's restart is looked at last: only
+VT's call, coming after the stop it made, keeps the start its own.
 
 While control ran and heated (its recorded state ``heating`` or ``fallback``), VT's "off" shorter
 than the hold control gives it (``core.controller.VT_OFF_HOLD_S``, I12.23, I17.1) did not end
@@ -56,6 +62,8 @@ none — ``MIXED``.
   come down to the load, so the water gets above what the rooms take; ``RESTARTS`` where the load
   is not known: both.
 - Hot water dominating: ``HOT_WATER`` — nothing to change for heating. Not told: ``UNKNOWN``.
+- The interface's restarts dominating (I22.19): ``INTERFACE_RESTARTS`` — the boiler's interface
+  restarting again and again; nothing to change in VT or the boiler.
 
 **The why** (I16.2): when the frequent-starts warning or alarm comes on, ``starts_why`` keeps the
 window's starts with their triggers, the split and the cause, and what is known of it — for VT's
@@ -77,6 +85,7 @@ from .alarms import HOUR, SUSTAINED_S, Level
 from .controller import VT_OFF_HOLD_S, ControlMode
 from .cycles import ClassifiedBurn
 from .history import History
+from .interface_restart import made_the_stop
 from .metrics import CH_KINDS, DEFAULT_SHORT_BURN_S, DHW_KINDS
 from .series import Series
 from .signals import Signal
@@ -116,6 +125,7 @@ class Trigger(StrEnum):
     RESTART = "restart"  # the burner lit again while VT kept calling
     HOT_WATER = "hot_water"  # right after hot water
     UNKNOWN = "unknown"  # not told
+    INTERFACE_RESTART = "interface_restart"  # I22.19: after the boiler's interface restarted
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,7 +145,7 @@ class Start:
     call_at: float | None = None  # CALL: when the call came
     call_s: float | None = None  # CALL: how long it lasted; ``None`` while it lasts, or not known
     rooms: tuple[RoomAtCall, ...] = ()  # CALL: the rooms calling as it came
-    pause_s: float | None = None  # RESTART: the pause since the burn before
+    pause_s: float | None = None  # RESTART, INTERFACE_RESTART: the pause since the burn before
     flow_over_k: float | None = None  # RESTART: the flow over its setpoint as that burn stopped
     modulation: float | None = None  # RESTART: the modulation as it stopped, %
     hot_water_at: float | None = None  # HOT_WATER: when hot water ended
@@ -219,6 +229,17 @@ class _Context:
 
     def start(self, index: int, t: float) -> Start:
         before = self.burns[index - 1] if index > 0 else None
+        told = self._told(t, before)
+        if (
+            told.trigger is not Trigger.CALL
+            and before is not None
+            and made_the_stop(self.history.interface_restarts, before.burn.end)
+        ):
+            # I22.19: the start that ends the stop the interface's restart made.
+            return Start(t, Trigger.INTERFACE_RESTART, pause_s=t - before.burn.end)
+        return told
+
+    def _told(self, t: float, before: ClassifiedBurn | None) -> Start:
         pause_from = None if before is None else before.burn.end
         hot = self._hot_water_end(t)
         call = self.call
@@ -372,10 +393,11 @@ class StartSplit:
     hot_water: int = 0
     unknown: int = 0
     short_calls: int = 0
+    interface_restart: int = 0  # I22.19: last, so a split built in order reads as before
 
     @property
     def total(self) -> int:
-        return self.call + self.restart + self.hot_water + self.unknown
+        return self.call + self.restart + self.hot_water + self.unknown + self.interface_restart
 
     def __add__(self, other: StartSplit) -> StartSplit:
         return StartSplit(
@@ -384,6 +406,7 @@ class StartSplit:
             self.hot_water + other.hot_water,
             self.unknown + other.unknown,
             self.short_calls + other.short_calls,
+            self.interface_restart + other.interface_restart,
         )
 
     def to_dict(self) -> dict[str, int]:
@@ -391,13 +414,15 @@ class StartSplit:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> StartSplit:
-        """A kept split; raises ``KeyError``, ``TypeError`` or ``ValueError`` when broken."""
+        """A kept split; raises ``KeyError``, ``TypeError`` or ``ValueError`` when broken. One
+        kept before I22.19 has no interface restarts: none."""
         return cls(
             int(data["call"]),
             int(data["restart"]),
             int(data["hot_water"]),
             int(data["unknown"]),
             int(data["short_calls"]),
+            int(data.get("interface_restart", 0)),
         )
 
 
@@ -415,6 +440,7 @@ def split_starts(
         counts[Trigger.HOT_WATER],
         counts[Trigger.UNKNOWN],
         short,
+        counts[Trigger.INTERFACE_RESTART],
     )
 
 
@@ -427,6 +453,7 @@ class Cause(StrEnum):
     HOT_WATER = "hot_water"  # hot water: nothing to change for heating
     UNKNOWN = "unknown"  # the triggers not told
     MIXED = "mixed"  # no trigger dominates
+    INTERFACE_RESTARTS = "interface_restarts"  # I22.19: the boiler's interface restarting
 
 
 def starts_cause(split: StartSplit, minimum_above_load: bool | None) -> Cause | None:
@@ -450,6 +477,8 @@ def starts_cause(split: StartSplit, minimum_above_load: bool | None) -> Cause | 
         return Cause.HOT_WATER
     if dominates(split.unknown):
         return Cause.UNKNOWN
+    if dominates(split.interface_restart):
+        return Cause.INTERFACE_RESTARTS
     return Cause.MIXED
 
 
@@ -536,6 +565,7 @@ def starts_why(
         Fact("by_restart", float(split.restart), Unit.COUNT),
         Fact("by_hot_water", float(split.hot_water), Unit.COUNT),
         Fact("by_unknown", float(split.unknown), Unit.COUNT),
+        Fact("by_interface_restart", float(split.interface_restart), Unit.COUNT),
         Fact("short_calls", float(split.short_calls), Unit.COUNT),
     ]
     rows: tuple[Row, ...] = ()
@@ -634,6 +664,7 @@ _START_FACTS: Mapping[Trigger, Callable[[Start], tuple[Fact, ...]]] = {
         Fact("after", None if s.hot_water_at is None else s.at - s.hot_water_at, Unit.DURATION),
     ),
     Trigger.UNKNOWN: lambda s: (),
+    Trigger.INTERFACE_RESTART: lambda s: (Fact("pause", s.pause_s, Unit.DURATION),),
 }
 
 

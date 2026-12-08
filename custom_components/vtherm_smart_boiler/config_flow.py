@@ -89,10 +89,8 @@ from .const import (
     CONTROL,
     CONTROL_RESTARTING,
     DHW_ENABLE_CONTROL,
-    DHW_HEAT_NOW,
     DHW_SETPOINT_CONTROL,
     DOMAIN,
-    HOT_WATER_CONTROLS,
     LEVEL,
     LEVEL_ADVANCED,
     LEVEL_SIMPLE,
@@ -111,6 +109,7 @@ from .const import (
     sidebar_page_on,
 )
 from .control_config import (
+    COMFORT_CORRECTION_KEYS,
     CONFIRMATION_BLOCKERS,
     CONTROL_BOUNDS,
     CONTROL_DEFAULTS,
@@ -148,6 +147,7 @@ from .control_config import (
     ValueEffect,
     WritePath,
     boiler_class_for,
+    comfort_correction_offered,
     config_blockers,
     connection_abilities,
     connection_fixed_write_types,
@@ -196,6 +196,7 @@ from .core.installation import (
     CircuitControl,
     HeatSource,
 )
+from .core.limits import FlowLimits
 from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
@@ -250,9 +251,10 @@ SIGNAL_FIELDS: dict[str, tuple[dict[str, Any], bool]] = {
     "dhw_active": (_BINARY, True),
     # I14.20: hot water as the boiler runs it, only shown — its temperature (ID 26), the setpoint
     # the boiler confirms (ID 56) and the user's own entity that changes it, hot water enabled by
-    # the master; at the advanced level the user's hot-water on/off, a "heat now" script or
-    # button, and the boiler's own switch-on difference (EMS-ESP's "hysteresis on"). Each only
-    # where the boiler heats hot water.
+    # the master; at the advanced level the user's hot-water on/off and the boiler's own
+    # switch-on difference (EMS-ESP's "hysteresis on"). Each only where the boiler heats hot
+    # water. I22.4 (the owner's decision 3 of 2026-12-08): the "heat now" script or button went
+    # with the built-in run — a press is a request the user's automation acts on.
     "dhw_temperature": (_TEMPERATURE, True),
     "dhw_setpoint": (_TEMPERATURE, True),
     # The setpoint's own entity may be a climate too (the owner, 2026-11-30: hot water has no VT
@@ -263,7 +265,6 @@ SIGNAL_FIELDS: dict[str, tuple[dict[str, Any], bool]] = {
     ),
     "dhw_enabled": (_BINARY, True),
     DHW_ENABLE_CONTROL: ({"domain": ["switch", "select", "input_boolean"]}, False),
-    DHW_HEAT_NOW: ({"domain": ["script", "button"]}, False),
     "dhw_hysteresis": ({"domain": ["sensor", "number", "input_number"]}, False),
     "pressure": ({"domain": "sensor", "device_class": "pressure"}, True),
     "outdoor": (_TEMPERATURE, True),
@@ -1249,7 +1250,7 @@ PANEL_SIGNALS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         ),
         HOT_WATER: (
             "dhw_active", "dhw_temperature", "dhw_setpoint", DHW_SETPOINT_CONTROL, "dhw_enabled",
-            DHW_ENABLE_CONTROL, DHW_HEAT_NOW, "dhw_hysteresis",
+            DHW_ENABLE_CONTROL, "dhw_hysteresis",
         ),
         FAULTS: (
             "pressure", "low_pressure_fault", "boiler_lockout", "fault_indication", "flue_gas",
@@ -1989,6 +1990,61 @@ def circuit_underfloor_error(circuit: Mapping[str, Any]) -> dict[str, str]:
     return {"max_flow": "max_flow_needed_for_underfloor"}
 
 
+# I22.18 (the owner, 2026-12-08): on underfloor loops without their own mixer, a highest water
+# above 55 °C is asked to be confirmed, naming the risk; confirmed, it is kept, and the value
+# confirmed is stored with the circuit, so a later save does not ask again. The user guide's
+# §4.10 evidence the field's text names: EN 1264's 29 °C floor surface in living areas, which a
+# typical floor passes above a supply of about 54 °C. The plugin's limit cuts nothing.
+HOT_FLOOR_ABOVE_C = 55.0
+FLOOR_SURFACE_MAX_C = 29.0
+FLOOR_SUPPLY_TYPICAL_C = 54.0
+MAX_FLOW_CONFIRMED = "max_flow_confirmed"
+HOT_FLOOR = "max_flow_hot_floor"
+
+
+def _feeds_unmixed_floor(circuit: Mapping[str, Any]) -> bool:
+    """Fed straight from the boiler, it feeds underfloor loops without their own mixer: the
+    user said so, or a room on it is marked underfloor — the more cautious reading, as
+    ``Installation.unmixed_underfloor`` takes it."""
+    if circuit.get("control") != CircuitControl.UNMIXED_SHARED:
+        return False
+    return circuit.get(UNMIXED_UNDERFLOOR) == "yes" or bool(_listed(circuit.get(EMITTER_LISTS[0])))
+
+
+def hot_floor(circuit: Mapping[str, Any]) -> bool:
+    """I22.18: an unmixed floor's highest water above ``HOT_FLOOR_ABOVE_C``."""
+    maximum = _plain_number(circuit.get("max_flow"))
+    return maximum is not None and maximum > HOT_FLOOR_ABOVE_C and _feeds_unmixed_floor(circuit)
+
+
+def with_hot_floor_confirmed(
+    circuit: Mapping[str, Any], stored: Mapping[str, Any]
+) -> dict[str, Any]:
+    """``circuit`` as saved, with the confirmation ``stored`` holds where it is for this very
+    maximum on a floor that still needs one; else without: a new value is asked again."""
+    found = {key: value for key, value in circuit.items() if key != MAX_FLOW_CONFIRMED}
+    confirmed = _plain_number(stored.get(MAX_FLOW_CONFIRMED))
+    if hot_floor(found) and confirmed is not None and confirmed == found["max_flow"]:
+        found[MAX_FLOW_CONFIRMED] = confirmed
+    return found
+
+
+def hot_floor_to_confirm(circuit: Mapping[str, Any]) -> bool:
+    """An unmixed floor's highest water above 55 °C that has not been confirmed."""
+    return hot_floor(circuit) and _plain_number(circuit.get(MAX_FLOW_CONFIRMED)) != _plain_number(
+        circuit.get("max_flow")
+    )
+
+
+def hot_floor_placeholders(system: str) -> dict[str, str]:
+    """The degrees the highest water's texts name (I14.13), in Home Assistant's unit."""
+    return {
+        "hot_floor": _degrees(HOT_FLOOR_ABOVE_C, system),
+        "floor_surface": _degrees(FLOOR_SURFACE_MAX_C, system),
+        "floor_supply": _degrees(FLOOR_SUPPLY_TYPICAL_C, system),
+    }
+
+
 def circuit_alarm_error(circuit: Mapping[str, Any]) -> dict[str, str]:
     """The too-hot alarm must lie above the circuit's maximum (decision 10). The circuit's form
     does not show the alarm — "Faults and safety" does (I15.4) —: the maximum's field says it."""
@@ -2192,6 +2248,11 @@ def heats_hot_water(options: Mapping[str, Any]) -> bool:
     return kind is None or kind.heats_hot_water
 
 
+# The user's own hot-water controls the forms ask (I14.20): the setpoint's entity and hot
+# water's on/off. I22.4: the "heat now" script or button went with the built-in run.
+USER_HOT_WATER_CONTROLS = (DHW_SETPOINT_CONTROL, DHW_ENABLE_CONTROL)
+
+
 def hot_water_control_error(
     hass: HomeAssistant, options: Mapping[str, Any], user_input: Mapping[str, Any]
 ) -> dict[str, str]:
@@ -2200,7 +2261,7 @@ def hot_water_control_error(
     and a room's climate would be set to the hot water's temperature (the owner, 2026-11-30)."""
     control = _mapping(options.get(CONTROL))
     targets = {str(control[key]) for key in CONTROL_ENTITY_KEYS if control.get(key)}
-    for key in HOT_WATER_CONTROLS:
+    for key in USER_HOT_WATER_CONTROLS:
         picked = user_input.get(key)
         if not picked:
             continue
@@ -2222,7 +2283,7 @@ def control_entity_hot_water_error(
     if not heats_hot_water(options):
         return {}
     stored = _stored_signals(options)
-    controls = {str(stored[key]) for key in HOT_WATER_CONTROLS if stored.get(key)}
+    controls = {str(stored[key]) for key in USER_HOT_WATER_CONTROLS if stored.get(key)}
     for key in fields:
         picked = user_input.get(key)
         if picked and str(picked) in controls:
@@ -2635,7 +2696,9 @@ def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
     the boiler's technology (``lowest_water_default``) —, and the comfort correction and its
     limit together; all at both levels. The curve's slope and shift are the Boiler page's
     (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is asked (I14.11,
-    the owner's notes 14, 16, 17)."""
+    the owner's notes 14, 16, 17). I22 (the owner's decision of 2026-12-08): the comfort
+    correction is not offered in this version — neither it nor its limit is asked, and the
+    step's description says so."""
     control = options.get(CONTROL, {})
 
     def default(key: str) -> Any:
@@ -2646,14 +2709,17 @@ def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
             *CONTROL_BOUNDS["hard_min"], 0.5, "°C"
         ),
         # I8 (decision F2): the highest water temperature is the circuit's.
-        # G11 B, I8 (H2): on by default; with its limit, in one place at both levels.
-        vol.Required("comfort_correction", default=default("comfort_correction")): (
-            selector.BooleanSelector()
-        ),
-        vol.Required("comfort_correction_max_k", default=default("comfort_correction_max_k")): (
-            _number(*CONTROL_BOUNDS["comfort_correction_max_k"], 0.5, "K")
-        ),
     }
+    if comfort_correction_offered():
+        # G11 B, I8 (H2): with its limit, in one place at both levels.
+        fields |= {
+            vol.Required("comfort_correction", default=default("comfort_correction")): (
+                selector.BooleanSelector()
+            ),
+            vol.Required(
+                "comfort_correction_max_k", default=default("comfort_correction_max_k")
+            ): _number(*CONTROL_BOUNDS["comfort_correction_max_k"], 0.5, "K"),
+        }
     return vol.Schema(fields)
 
 
@@ -3020,9 +3086,10 @@ def _degrees(value: object, system: str) -> str:
 
 def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The "Heating curve" item's answers: the lowest water temperature and the comfort
-    correction. The curve's own slope and shift stay as stored — the Boiler page's (I14.12)."""
+    correction. The curve's own slope and shift stay as stored — the Boiler page's (I14.12).
+    I22: the comfort correction not offered, what is stored for it stays as stored."""
     control = dict(options.get(CONTROL, {}))
-    keys = ("hard_min", "comfort_correction", "comfort_correction_max_k")
+    keys = ("hard_min", *(COMFORT_CORRECTION_KEYS if comfort_correction_offered() else ()))
     _set_or_drop(control, user_input, keys)
     # The owner's decision of 2026-11-30: the technology the lowest was entered for, so a
     # low-temperature or standard boiler runs only on a value entered for it.
@@ -3742,6 +3809,8 @@ class _Steps:
     _shared_with: str | None = None  # I14.6: the other field of a pair sharing an entity
     _circuit_draft: dict[str, Any] | None = None  # the circuit form's answers so far (A2)
     _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
+    # I22.18: the circuit last asked to confirm its hot floor, as answered.
+    _hot_floor_asked: dict[str, Any] | None = None
     _entity_draft: dict[str, Any] | None = None  # the writable entity's answers so far (A2)
     _relay_draft: dict[str, Any] | None = None  # the relay's answers so far (A2)
     # I14.13: the temperatures and differences the form last shown had in °F, by key.
@@ -4177,7 +4246,7 @@ class _Steps:
     async def _open_circuit(self, index: int) -> ConfigFlowResult:
         """A circuit's menu item (I8, decision F1): its form, the circuit kept in the flow."""
         self._circuit_index = index
-        self._circuit_draft = self._circuit_warned = None
+        self._circuit_draft = self._circuit_warned = self._hot_floor_asked = None
         return await self.async_step_circuit()
 
     async def async_step_circuit(
@@ -4188,7 +4257,9 @@ class _Steps:
         list, or adds it; its tick removes it, never the only one (P-64). The rooms are VT's
         (I12.11): the only circuit takes every room and asks for none; with several, each lists
         its own — the first circuit's list starts as every room the new one does not take, as
-        the rooms were all its; one left alone again lists none."""
+        the rooms were all its; one left alone again lists none. I22.18: an unmixed floor's
+        highest water above 55 °C is asked to be confirmed, naming the risk — the same answer
+        submitted again confirms it, and it is kept with the value confirmed."""
         user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         circuits = _circuit_list(self.options)
@@ -4199,7 +4270,11 @@ class _Steps:
         removable = not new and len(circuits) > 1
         every_room = len(circuits) + (1 if new else 0) <= 1
         names = self._circuit_names()
-        placeholders = {"name": circuit_label(current, index), "zone": "-"}
+        placeholders = {
+            "name": circuit_label(current, index),
+            "zone": "-",
+            **hot_floor_placeholders(self._system_unit()),
+        }
         hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
         found_rooms = rooms(hass)
         outside = outside_offered(hass, circuits, index, current)  # I14.8
@@ -4275,6 +4350,7 @@ class _Steps:
             circuit_id = current.get("id") or _new_circuit_id(circuits)
             circuit = circuit_from_input(user_input, str(circuit_id), current, shown)
             circuit |= zones
+            circuit = with_hot_floor_confirmed(circuit, current)  # I22.18
             if flow:
                 errors = flow
             elif zone_error:
@@ -4293,7 +4369,13 @@ class _Steps:
                 # A warning, not a refusal: the same answer submitted again is saved.
                 self._circuit_warned = circuit
                 errors = warning
+            elif hot_floor_to_confirm(circuit) and self._hot_floor_asked != circuit:
+                # I22.18: asked once, naming the risk; the same answer again confirms it.
+                self._hot_floor_asked = dict(circuit)
+                errors = {"max_flow": HOT_FLOOR}
             else:
+                if hot_floor_to_confirm(circuit):  # confirmed: kept, with the value confirmed
+                    circuit[MAX_FLOW_CONFIRMED] = circuit["max_flow"]
                 if new:
                     if len(circuits) == 1 and isinstance(circuits[0], Mapping):
                         circuits[0] = _first_takes_the_rest(circuits[0], circuit, found_rooms)
@@ -4301,7 +4383,7 @@ class _Steps:
                 else:
                     circuits[index] = circuit
                 self.options[CIRCUITS] = circuits
-                self._circuit_index = self._circuit_draft = None
+                self._circuit_index = self._circuit_draft = self._hot_floor_asked = None
                 return await self._after("circuit")
         return await self._async_form(
             step_id="circuit",
@@ -4810,7 +4892,9 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 30: each default the evidence changed moves where the entry kept the old one.
     # 31: the freshness limits and the Boiler page's sidebar settings go (I15.4).
     # 32: the Boiler page's switch is the setting "Boiler page in the sidebar", its choice kept.
-    MINOR_VERSION = 32
+    # 33: the option "your heat hot water now script or button" goes (I22.4, agent A).
+    # 34: the comfort correction, not offered in this version, is stored off (I22, agent G).
+    MINOR_VERSION = 34
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -5394,3 +5478,231 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             return text
         start = text.rfind(". ", 0, at)
         return text[: start + 1] if start >= 0 else text.replace("{count}", "-")
+
+
+# --- I22.19, I22.20: the settings as the menu groups them --------------------------------------
+# What a settings save changed (the journal) and the settings in force (the AI assistants'
+# "Settings" tool) read each field here: the menu item it is set in, the form whose label names
+# it, its unit as the options store it, its default and whether it names an entity. A field not
+# listed is still told, under its section, without a unit or a default.
+
+
+@dataclass(frozen=True, slots=True)
+class Setting:
+    """One setting: its field in the options (``<section>.<key>``, a circuit's
+    ``circuits.<key>``), the menu item it is set in, the form whose label names it, its unit as
+    stored, its default — ``default``, or ``default_of`` worked out from the options (a
+    circuit's from the circuit); ``None``: none, the user's to enter or nothing without it — and
+    whether it names an entity."""
+
+    field: str
+    group: str
+    step: str
+    unit: str | None = None
+    default: Any = None
+    default_of: Callable[[Mapping[str, Any]], Any] | None = None
+    entity: bool = False
+
+    def default_for(self, scope: Mapping[str, Any]) -> Any:
+        """The default where ``scope`` holds the options (a circuit's field: the circuit)."""
+        if self.default_of is not None:
+            try:
+                return self.default_of(scope)
+            except Exception:  # options of another shape: no default to tell
+                return None
+        return self.default
+
+
+def _lowest_water_default_of(options: Mapping[str, Any]) -> Any:
+    return lowest_water_rule(options).default
+
+
+def _hand_back_timeout_default_of(options: Mapping[str, Any]) -> Any:
+    return _hand_back_timeout_default(_entity_form(options))
+
+
+def _flue_gas_default_of(key: str) -> Callable[[Mapping[str, Any]], Any]:
+    return lambda _options: getattr(FLUE_GAS_CONDENSING_BAND, key.removeprefix("flue_gas_"))
+
+
+def _alarm_default_of(circuit: Mapping[str, Any]) -> Any:
+    """A circuit's too-hot alarm where none is entered: its maximum + 5 K (decision 10)."""
+    maximum = _plain_number(circuit.get("max_flow"))
+    return None if maximum is None else maximum + CIRCUIT_ALARM_RISE_K
+
+
+def _alarm_minutes_of(circuit: Mapping[str, Any]) -> Any:
+    """Its minutes where none are entered: 10 min — with a maximum; without one, no alarm."""
+    return None if _plain_number(circuit.get("max_flow")) is None else CIRCUIT_ALARM_MIN
+
+
+# The menu items, in the menu's order, with the Boiler page's own fields after the curve's.
+SETTING_GROUPS = (
+    "connection",
+    INTERFACE,
+    HEATING,
+    HOT_WATER,
+    FAULTS,
+    GAS_POWER,
+    WIRED_THERMOSTAT,
+    "circuit",
+    "mode",
+    "control",
+    "control_alarms",
+    "control_curve",
+    "control_behaviour",
+    "level",
+)
+_SIGNAL_SETTINGS = tuple(
+    Setting(f"{SIGNALS}.{key}", panel, panel, entity=True)
+    for panel, keys in PANEL_SIGNALS.items()
+    for key in keys
+)
+SETTINGS: tuple[Setting, ...] = (
+    Setting(f"{BOILER}.{CONNECTION}", "connection", "connection"),
+    Setting(f"{BOILER}.{HEAT_SOURCE}", "connection", "connection"),
+    Setting(f"{BOILER}.{BOILER_TYPE}", "connection", "connection"),
+    Setting(f"{BOILER}.{TECHNOLOGY}", "connection", "connection"),
+    Setting(f"{BOILER}.mqtt_top", INTERFACE, INTERFACE, default="OTGW"),
+    Setting(f"{BOILER}.mqtt_node", INTERFACE, INTERFACE),
+    Setting(f"{BOILER}.{EMS_ESP_BASE}", INTERFACE, INTERFACE, default="ems-esp"),
+    Setting(f"{CONTROL}.{GATEWAY_ID}", INTERFACE, INTERFACE),
+    Setting(f"{CONTROL}.topology", INTERFACE, INTERFACE),
+    Setting(f"{CONTROL}.{THERMOSTAT_KIND}", INTERFACE, INTERFACE),
+    Setting(f"{CONTROL}.thermostat_setpoint_entity", INTERFACE, INTERFACE, entity=True),
+    Setting(f"{CONTROL}.restart_entity", INTERFACE, INTERFACE, entity=True),
+    Setting(f"{BOILER}.{RELAY_READS}", HEATING, HEATING),
+    *(s for s in _SIGNAL_SETTINGS if s.group == HEATING),
+    Setting(WEATHER, HEATING, HEATING, entity=True),
+    Setting(f"{BOILER}.modulation_scale", HEATING, HEATING, default=ModulationScale.RANGE.value),
+    Setting(f"{PARAMETERS}.max_ch_setpoint", HEATING, HEATING, unit="°C"),
+    Setting(f"{BOILER}.bypass", HEATING, HEATING, default=False),
+    *(s for s in _SIGNAL_SETTINGS if s.group == HOT_WATER),
+    Setting(f"{BOILER}.{DHW_PRIORITY}", HOT_WATER, HOT_WATER, default=True),
+    *(s for s in _SIGNAL_SETTINGS if s.group == FAULTS),
+    Setting(f"{MONITOR}.add_water_below", FAULTS, FAULTS, unit="bar"),
+    Setting(f"{MONITOR}.pressure_high_warning", FAULTS, FAULTS, unit="bar"),
+    Setting(f"{MONITOR}.pressure_high_alarm", FAULTS, FAULTS, unit="bar"),
+    *(
+        Setting(f"{MONITOR}.{key}", FAULTS, FAULTS, "°C", default_of=_flue_gas_default_of(key))
+        for key in FLUE_GAS_LIMITS
+    ),
+    Setting(f"{BOILER}.{IGNITION_TRIES}", FAULTS, FAULTS),
+    Setting(f"{BOILER}.{ANTI_CYCLING}", FAULTS, FAULTS, unit="min"),
+    Setting(f"{BOILER}.{GAS_USE}", GAS_POWER, GAS_POWER, default=False),
+    *(s for s in _SIGNAL_SETTINGS if s.group == GAS_POWER),
+    Setting(f"{PARAMETERS}.gas_at_min_power", GAS_POWER, GAS_POWER, unit="m³/h"),
+    Setting(f"{PARAMETERS}.gas_at_max_power", GAS_POWER, GAS_POWER, unit="m³/h"),
+    Setting(f"{PARAMETERS}.boiler_min_power", GAS_POWER, GAS_POWER, unit="kW"),
+    Setting(f"{PARAMETERS}.boiler_max_power", GAS_POWER, GAS_POWER, unit="kW"),
+    *(s for s in _SIGNAL_SETTINGS if s.group == WIRED_THERMOSTAT),
+    Setting(f"{CIRCUITS}.{CIRCUIT_NAME}", "circuit", "circuit"),
+    Setting(
+        f"{CIRCUITS}.control", "circuit", "circuit", default=CircuitControl.UNMIXED_SHARED.value
+    ),
+    Setting(f"{CIRCUITS}.{UNMIXED_UNDERFLOOR}", "circuit", "circuit"),
+    Setting(f"{CIRCUITS}.max_flow", "circuit", "circuit", "°C", FlowLimits().hard_max),
+    Setting(f"{CIRCUITS}.{MAX_FLOW_ALARM}", FAULTS, FAULTS, "°C", default_of=_alarm_default_of),
+    Setting(
+        f"{CIRCUITS}.{MAX_FLOW_ALARM_MIN}", FAULTS, FAULTS, "min", default_of=_alarm_minutes_of
+    ),
+    Setting(f"{CIRCUITS}.fixed_temperature", "circuit", "circuit", "°C"),
+    Setting(f"{CIRCUITS}.{CIRCUIT_ZONES}", "circuit", "circuit", entity=True),
+    Setting(f"{CIRCUITS}.{CIRCUIT_DEVICES}", "circuit", "circuit", entity=True),
+    *(Setting(f"{CIRCUITS}.{key}", "circuit", "circuit", entity=True) for key in EMITTER_LISTS),
+    Setting(f"{CIRCUITS}.{OUTSIDE_BOILER}", "circuit", "circuit", entity=True),
+    Setting(f"{CIRCUITS}.{REQUEST_ENTITY}", "circuit", "circuit", entity=True),
+    Setting(f"{CIRCUITS}.{NEEDED_TEMPERATURE}", "circuit", "circuit", "°C"),
+    Setting(f"{CIRCUITS}.{NEEDED_ENTITY}", "circuit", "circuit", entity=True),
+    Setting(f"{CIRCUITS}.flow_entity", "circuit", "circuit", entity=True),
+    Setting(f"{CIRCUITS}.{MAX_FLOW_CONFIRMED}", "circuit", "circuit", "°C"),
+    Setting(f"{BOILER}.{CONTROL_MODE}", "mode", "mode"),
+    Setting(f"{CONTROL}.{OFF_SETPOINT}", "mode", "mode", "°C", CONTROL_DEFAULTS[OFF_SETPOINT]),
+    Setting(f"{CONTROL}.write_path", "control", "control"),
+    Setting(f"{CONTROL}.setpoint_entity", "control", "control_entity", entity=True),
+    Setting(f"{CONTROL}.write_type", "control", "control_entity"),
+    Setting(f"{CONTROL}.ch_entity", "control", "control_entity", entity=True),
+    Setting(f"{CONTROL}.ch_write_type", "control", "control_entity"),
+    Setting(f"{CONTROL}.confirmed_entity", "control", HEATING, entity=True),
+    Setting(f"{CONTROL}.ch_confirmed_entity", "control", HEATING, entity=True),
+    Setting(f"{CONTROL}.hand_back", "control", "control_entity"),
+    Setting(f"{CONTROL}.hand_back_value", "control", "control_entity", "°C"),
+    Setting(f"{CONTROL}.hand_back_value_effect", "control", "control_entity"),
+    Setting(f"{CONTROL}.hand_back_entity", "control", "control_entity", entity=True),
+    Setting(f"{CONTROL}.hand_back_entity_write_type", "control", "control_entity"),
+    Setting(
+        f"{CONTROL}.{HAND_BACK_TIMEOUT}",
+        "control",
+        "control_entity",
+        "min",
+        default_of=_hand_back_timeout_default_of,
+    ),
+    Setting(
+        f"{CONTROL}.{OWN_ROOM_CONTROLLER}",
+        "control",
+        "control_entity",
+        default=CONTROL_DEFAULTS[OWN_ROOM_CONTROLLER],
+    ),
+    Setting(f"{CONTROL}.esphome_safe_start", "control", "control_entity", default=False),
+    Setting(f"{CONTROL}.{RELAY_ENTITY}", "control", "control_relay", entity=True),
+    *(
+        Setting(f"{CONTROL}.{key}", "control", "control_relay", default=default)
+        for key, default in RELAY_DEFAULTS.items()
+    ),
+    Setting(f"{CONTROL}.{RELAY_TIMER_MIN}", "control", "control_relay", "min"),
+    Setting(f"{CONTROL}.relay_repeat_s", "control", "control_relay", "s"),
+    Setting(f"{CONTROL}.{HEATS_ABOVE}", "control", "control_relay", "W"),
+    *(
+        Setting(
+            f"{CONTROL}.alarm_reactions.{alarm}",
+            "control_alarms",
+            "control_alarms",
+            default=AlarmReaction.INFO.value,
+        )
+        for alarm in REACTION_ALARMS
+    ),
+    Setting(f"{CONTROL}.{RETURN_KEY}", "control_alarms", "control_alarms", default=False),
+    Setting(f"{CONTROL}.{RETURN_SWITCH_KEY}", "control_alarms", "control_alarms", default=False),
+    Setting(f"{CONTROL}.curve.slope", "control_curve", PAGE_STEP),
+    Setting(f"{CONTROL}.curve.shift", "control_curve", PAGE_STEP, "K", CURVE_DEFAULTS["shift"]),
+    Setting(
+        f"{CONTROL}.hard_min",
+        "control_curve",
+        "control_curve",
+        "°C",
+        default_of=_lowest_water_default_of,
+    ),
+    Setting(f"{CONTROL}.{HARD_MIN_FOR}", "control_curve", "control_curve"),
+    Setting(f"{CONTROL}.hard_max", "control_curve", "control_curve", "°C"),
+    *(
+        Setting(f"{CONTROL}.{key}", "control_curve", PAGE_STEP, unit, CONTROL_DEFAULTS[key])
+        for key, unit in (("ramp_k_per_min", "K/min"), ("decision_interval_min", "min"))
+    ),
+    Setting(
+        f"{CONTROL}.comfort_correction",
+        "control_curve",
+        "control_curve",
+        default=CONTROL_DEFAULTS["comfort_correction"],
+    ),
+    Setting(
+        f"{CONTROL}.comfort_correction_max_k",
+        "control_curve",
+        "control_curve",
+        "K",
+        CONTROL_DEFAULTS["comfort_correction_max_k"],
+    ),
+    *(
+        Setting(f"{CONTROL}.{key}", "control_behaviour", "control_behaviour", entity=True)
+        for key in BEHAVIOUR_ENTITY_FIELDS
+    ),
+    Setting(LEVEL, "level", "level", default=LEVEL_SIMPLE),
+    Setting(SIDEBAR_PAGE, "level", "level", default=True),
+)
+SETTING_BY_FIELD: Mapping[str, Setting] = MappingProxyType({s.field: s for s in SETTINGS})
+# The journal's units by field, as ``core.journal.option_changes`` reads them.
+SETTING_UNITS: Mapping[str, str] = MappingProxyType(
+    {s.field: s.unit for s in SETTINGS if s.unit is not None}
+)
+# I22.19, I22.20 (the owner's decision 2a): the MQTT top topic and node are told only as
+# changed, or set — never their values, as the diagnostics redact them.
+REDACTED_SETTINGS = frozenset(MQTT_TOPIC_KEYS)

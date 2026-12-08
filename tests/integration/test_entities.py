@@ -27,7 +27,8 @@ pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 # Each platform's limit on parallel updates: the coordinator's readers none, an action at a time.
 PARALLEL = {"sensor": 0, "binary_sensor": 0, "switch": 1, "button": 1}
 DIAGNOSTIC = ("connection", "features", "signal_problems", "forecast_snapshots")
-CONFIG = ("reset_comfort_correction",)
+# I22: the building model's resets — the comfort correction's is not created in this version.
+CONFIG = ("reset_loss_coefficient", "reset_heating_threshold")
 DEVICE_CLASSES = {
     "connection": BinarySensorDeviceClass.CONNECTIVITY,
     "alarm_flue_gas_high": BinarySensorDeviceClass.PROBLEM,
@@ -96,7 +97,8 @@ async def test_one_service_device_holds_every_entity(
 ) -> None:
     """TB-23: one device per entry, identified by the entry, a service named by the entry's
     title; the diagnostic entities in the diagnostic category, the reset button among the
-    configuration ones, and the device classes as designed."""
+    configuration ones, and the device classes as designed. I22: no comfort correction reset —
+    the correction is not offered in this version."""
     entry = await _setup(hass, zones, "water", lambda options: None)
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert len(devices) == 1
@@ -114,6 +116,7 @@ async def test_one_service_device_holds_every_entity(
         assert entities[key].entity_category is EntityCategory.DIAGNOSTIC, key
     for key in CONFIG:
         assert entities[key].entity_category is EntityCategory.CONFIG, key
+    assert "reset_comfort_correction" not in entities
     for key, device_class in DEVICE_CLASSES.items():
         assert entities[key].original_device_class == device_class, key
     for key, entity in entities.items():

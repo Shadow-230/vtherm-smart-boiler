@@ -132,7 +132,7 @@ async def test_instance_1_base_is_asked_and_saved(
     assert control["hard_min"] == 20.0
     # I14.12: the base's ramp and interval are the defaults the page shows: nothing to save.
     assert (await walk.save_page(page, base)) == {"type": "unchanged"}
-    assert control["comfort_correction"] is False
+    assert not control.get("comfort_correction")  # I22: not offered, so no form asks it
     assert control["vt_boiler_helper"] == j4_options.VT_HELPER
     assert "activation_delay_s" not in control
     assert not {"frost_limit", "frost_release", "frost_zone"} & set(control)  # I12.10: VT's

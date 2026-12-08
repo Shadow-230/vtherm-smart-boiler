@@ -8,11 +8,12 @@
   65 °C below the circuit's 70 °C), ?circuits=4|5 (that many circuits, two of them feeding
   radiators and underfloor, one taking heat), ?nomod=1 (no modulation signal mapped),
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
-  fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?heatnow=1|waiting|
-  done|limit|retrying|not_returned (the plugin's built-in "heat now" in place of the user's script:
-  ready, a run waiting for the charge, the last run done 25 minutes ago and the next waiting the
-  30 minutes between runs, the runs of the day used, a failed return waiting for its next try, the
-  return's three tries spent), ?f=1 (Home Assistant in °F: its
+  fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?request=on|charging|
+  started|no_charge|unknown|stopped|refused (I22.3, "Heat hot water now" as a request: one on since
+  2 minutes ago, the charge it brought running, that charge over, no charge within the 5 minutes,
+  no hot-water signal to tell, cut short by a stop, a press refused as the boiler charges; none:
+  ready, and a press turns one on), ?setpoint=none|unavailable|norange (I22.3: no entity picked to
+  change the hot-water setpoint, the entity unavailable, or giving no range), ?f=1 (Home Assistant in °F: its
   converted states and the plugin's attributes in °F, the boiler's own sensors in their °C),
   ?separate=1 (radiators and underfloor on two circuits straight from the boiler), ?mixed=1 (the
   same two each behind a mixer the boiler drives), ?off=1 (control switched off: the boiler sets
@@ -101,14 +102,19 @@
     entity("sensor.pressure", "1.6", { unit_of_measurement: "bar", device_class: "pressure" }),
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
     entity("sensor.modulation", "34"),
-    entity("binary_sensor.dhw", query.get("dhw") ? "on" : "off"),
-    // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values.
+    entity("binary_sensor.dhw", query.get("dhw") || query.get("request") === "charging" ? "on" : "off"),
+    // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values;
+    // I22.3: ?setpoint=unavailable|norange, the setpoint's entity unavailable or giving no range.
     entity("sensor.dhw_temperature", query.get("dhw") ? "50.8" : "52.4", { unit_of_measurement: "°C" }),
     entity("sensor.dhw_setpoint", "55", { unit_of_measurement: "°C" }),
-    entity("number.dhw_setpoint", "55", { min: 40, max: 65, step: 1, unit_of_measurement: "°C", friendly_name: lang === "pl" ? "Zadana c.w.u." : "Hot-water setpoint" }),
+    entity("number.dhw_setpoint", query.get("setpoint") === "unavailable" ? "unavailable" : "55", {
+      ...(query.get("setpoint") === "norange" ? {} : { min: 40, max: 65, step: 1 }),
+      unit_of_measurement: "°C", friendly_name: lang === "pl" ? "Zadana c.w.u." : "Hot-water setpoint",
+    }),
     entity("binary_sensor.dhw_enabled", "on"),
     entity("switch.dhw_enable", "on", { friendly_name: lang === "pl" ? "C.w.u. włącz" : "Hot water on" }),
-    entity("script.heat_now", "off", { friendly_name: lang === "pl" ? "skrypt „Grzej wodę”" : "“Heat water” script" }),
+    // I22.2: the plugin's own request, on while one is.
+    entity("binary_sensor.hot_water_request", query.get("request") === "on" ? "on" : "off"),
     entity("sensor.calling", "2", {
       calling_zones: [zones[0], zones[1]],
       // ?circuits=4|5: the ground floor's rooms call too.
@@ -129,6 +135,8 @@
     entity("sensor.verdict", "worth_a_look", {
       monitoring_since: "2026-10-02T06:00:00+00:00", days_under_control: 3, provisional: true, heating_days: 12,
       season_unseen: 0.48, season_reference: "average_climate", burn_split_guessed: false,
+      // I22.10, I22.14: why it is provisional, how the starts are taken, the days read back.
+      provisional_cause: "season_not_seen", starts_method: "season", days_read_back: 6,
       reasons: [
         {
           code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01,
@@ -136,16 +144,18 @@
         },
         {
           code: "load_often_below_min_power", kind: "info", value: 0.54, limit: 0.3, min_to_design: 0.35,
-          crossover: f ? 39 : 4, min_power_kw: 3.5, mean_burn_min: 19.2,
+          crossover: f ? 39 : 4, min_power_kw: 3.5, mean_burn_min: 19.2, season_days: 40, window_days: 29,
         },
-        // I16.4: the starts by trigger, and their likely cause.
+        // I16.4: the starts by trigger, and their likely cause; I22.12, I22.19: over their own
+        // days, a restart of the boiler's interface among them.
         {
           code: "some_starts", kind: "info", value: 2.4, limit: 1.5, upper: 3,
-          triggers: { call: 41, restart: 9, hot_water: 4, unknown: 2, short_calls: 30 }, cause: "vt_setup",
+          triggers: { call: 41, restart: 9, hot_water: 4, interface_restart: 1, unknown: 2, short_calls: 30 },
+          triggers_days: 8, cause: "vt_setup",
         },
         {
           code: "good_condensing", kind: "fine", value: 0.96, limit: 0.9, mean_return: f ? 106 : 41,
-          condensing_return: f ? 131 : 55,
+          mean_return_days: 12, condensing_return: f ? 131 : 55,
         },
       ],
       sizing: {
@@ -162,6 +172,7 @@
         ].map(([low, high, burn_h, rest, cycling_rooms_short, cycling_at_setpoint, short_gap, hot_water, restart, unknown, crossover]) => ({
           low: low == null ? null : T(low), high: high == null ? null : T(high), burn_h, rest, cycling_rooms_short,
           cycling_at_setpoint, short_gap, hot_water, restart, unknown, crossover: crossover === true,
+          interface_restart: low === -5 ? 1 : 0, // I22.19: one across a restart of the boiler's interface
         })),
       },
     }),
@@ -211,14 +222,20 @@
     ...extra,
   });
   const fresh = query.get("fresh");
-  const heatnow = query.get("heatnow");
+  // I22.3: "Heat hot water now" as a request; the hot-water setpoint's form not shown.
+  const request = query.get("request");
+  const setpointWhy = query.get("setpoint");
   // I15 (the pumps): ?separate=1, radiators and underfloor on two circuits straight from the
   // boiler; ?mixed=1, the same two each behind a mixer the boiler drives.
   const separate = query.get("separate");
   const mixed = query.get("mixed");
+  // I22.9: the return below which the heat source condenses, by its fuel (natural gas's here).
+  const condensing_return = 55;
   const installation = {
     entry_id: "sample", title: "Boiler",
-    boiler: combi ? { type: "combi", dhw: "combi", condensing: true, dhw_priority: true } : { type: "single_tank", dhw: "storage", condensing: true, dhw_priority: true },
+    boiler: combi
+      ? { type: "combi", dhw: "combi", condensing: true, dhw_priority: true, condensing_return }
+      : { type: "single_tank", dhw: "storage", condensing: true, dhw_priority: true, condensing_return },
     circuits: [
       {
         id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: mixed ? "through_boiler" : "unmixed_shared",
@@ -249,12 +266,13 @@
       ...(off ? { ch_setpoint: "sensor.ch_setpoint" } : {}),
     },
     hot_water_controls: {
-      dhw_setpoint_control: "number.dhw_setpoint", dhw_enable_control: "switch.dhw_enable",
-      ...(heatnow ? {} : { dhw_heat_now: "script.heat_now" }),
+      ...(setpointWhy === "none" ? {} : { dhw_setpoint_control: "number.dhw_setpoint" }),
+      dhw_enable_control: "switch.dhw_enable",
     },
     weather: null,
     heat_demand: "input_boolean.vt_boiler",
     entities: {
+      hot_water_request: "binary_sensor.hot_water_request",
       control: "switch.control", control_state: "sensor.control_state",
       control_setpoint: "sensor.control_setpoint", demand_count: "sensor.calling",
       boiler_called: "binary_sensor.boiler_called",
@@ -277,7 +295,7 @@
       slope: fresh ? 1.2 : 0.95, shift: fresh ? 0 : 1.5, design_outdoor: -15,
       design_flow: fresh ? 62 : 54.75, room: 20,
       hard_min: query.get("nolowest") ? null : 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null,
-      comfort_correction: false, correction_max_k: 3, advanced: true,
+      advanced: true,
       ramp_k_per_min: 1, decision_interval_min: 5,
       // I14.13: as the settings' form shows them, in Home Assistant's unit.
       page: {
@@ -555,10 +573,25 @@
     }
     add(now - 5.2 * 86400, "alarm_on", { subject: "alarm_frequent_starts", level: "warning" });
     add(now - 4.9 * 86400, "alarm_off", { subject: "alarm_frequent_starts" });
-    add(now - 2.1 * 86400, "settings", { subject: "page", reasons: ["curve"] });
+    // I22.19: what each save changed, before → after; the MQTT top topic only "changed".
+    add(now - 2.1 * 86400, "settings", {
+      subject: "page", reasons: ["curve"],
+      changes: [{ field: "curve.slope", before: 1.2, after: 1.4, unit: null, redacted: false }],
+    });
     add(now - 2.1 * 86400 + 5, "stopped"); add(now - 2.1 * 86400 + 20, "started");
     add(now - 2.1 * 86400 + 25, "took_over", { reasons: ["no_demand"] });
-    add(now - 6.5 * 86400, "settings", { subject: "settings", reasons: ["signals", "monitor"] });
+    add(now - 6.5 * 86400, "settings", {
+      subject: "settings", reasons: ["signals", "monitor"],
+      changes: [
+        { field: "signals.flow", before: "sensor.boiler_flow", after: "sensor.flow", unit: null, redacted: false },
+        { field: "monitor.short_burn_min", before: 10, after: 8, unit: "min", redacted: false },
+        { field: "interface.mqtt_top", before: null, after: null, unit: null, redacted: true },
+      ],
+    });
+    // I22: "Heat hot water now" asked and answered; a restart of the boiler's interface.
+    add(now - 3.2 * 3600, "hot_water_request");
+    add(now - 3.2 * 3600 + 70, "hot_water_request_end", { cause: "charge_started", since: now - 3.2 * 3600, duration: 70 });
+    add(now - 26 * 3600, "interface_restart", { duration: 27 });
     add(now - 9 * 3600, "circuit_need", { value: 52, reasons: ["circuit_asks", "limit_circuit_need"] });
     add(now - 8 * 3600, "circuit_need_end", { value: 44, reasons: ["demand"] });
     // I16.2: the long burn and "rooms keep calling" with the evidence kept as they came on — one
@@ -655,34 +688,30 @@
     return {
       mapped: true, since: m.since, min_charges: 3,
       last: charge(now - 4.2 * 3600, 14, combi ? 38.0 : 49.5, combi ? 52.0 : 55.4),
-      ongoing: query.get("dhw") ? charge(now - 12 * 60, null, combi ? 39.0 : 49.8, null) : null,
+      ongoing: query.get("dhw")
+        ? charge(now - 12 * 60, null, combi ? 39.0 : 49.8, null)
+        : request === "charging" ? charge(now - 3 * 60, null, combi ? 39.0 : 49.8, null) : null,
       count: combi ? 6 : 2, seconds: combi ? 21 * 60 : 31 * 60,
       start_difference: combi ? null : { kelvin: 5.4, charges: 9 },
     };
   };
-  // The plugin's built-in "heat now" as its command answers it (I14.21) — sample values.
-  const sampleHeatNow = (phase = heatnow) => {
+  // "Heat hot water now" as a request (I22.3), as the plugin's command answers it — sample
+  // values: asked 4 minutes ago, the charge it brought begun a minute later; a press turns one on.
+  const sampleRequest = (phase = request) => {
     const now = Date.now() / 1000;
-    const busy = ["waiting", "retrying"].includes(phase);
-    const running = busy || phase === "not_returned";
+    const asked = now - (phase === "on" ? 2 * 60 : 4 * 60);
+    const outcomes = { charging: "charge_started", started: "charge_started", no_charge: "no_charge", unknown: "unknown", stopped: "cut_by_stop" };
+    const outcome = outcomes[phase];
     return {
-      available: true, runs_max: 5, wait_s: 180, pause_s: 15, failed_since: phase === "retrying" ? now - 60 : null,
-      cooldown_s: 1800, tries_max: 3, retry_s: 180,
-      difference: { kelvin: 5.4, source: "observed" },
-      phase: running || phase === "done" ? phase : "idle",
-      refusal: busy ? "busy" : phase === "not_returned" ? "not_back" : phase === "limit" ? "limit"
-        : phase === "done" ? "cooldown" : null,
-      runs_left: phase === "limit" ? 0 : running || phase === "done" ? 3 : 4,
-      // The run done 25 minutes ago: possible again 30 minutes after it; the oldest of the day's
-      // five runs drops out in 3 hours.
-      possible_at: phase === "done" ? now + 5 * 60 : phase === "limit" ? now + 3 * 3600 : null,
-      plan: { original: 55, raised: 62, unit: "°C" },
-      run: running
-        ? { original: 55, raised: 62, unit: "°C", started_at: now - 40, tries: { waiting: 0, retrying: 1 }[phase] ?? 3 }
-        : null,
-      next_try_at: phase === "retrying" ? now + 100 : null,
-      outcome: phase === "done"
-        ? { at: now - 25 * 60, started: true, raise_confirmed: true, left: false, recovered: false, seen_back: false, original: 55, unit: "°C" }
+      available: true, on: phase === "on", limit_s: 300,
+      asked_at: phase === "on" ? asked : null, until: phase === "on" ? asked + 300 : null,
+      refusal: phase === "on" ? "already_on" : phase === "charging" || phase === "refused" ? "charging" : null,
+      last: outcome
+        ? {
+            asked_at: asked, outcome,
+            ended_at: outcome === "charge_started" ? asked + 60 : asked + 300,
+            charge_at: outcome === "charge_started" ? (phase === "started" ? asked + 60 : now - 3 * 60) : null,
+          }
         : null,
     };
   };
@@ -700,9 +729,12 @@
       : m.type === "vtherm_smart_boiler/curve/save" ? ((window.lastSave = m), { saved: true, errors: {} })
       : m.type === "vtherm_smart_boiler/curve" ? sampleCurve(m)
       : m.type === "vtherm_smart_boiler/hot_water" ? sampleHotWater(m)
-      : m.type === "vtherm_smart_boiler/heat_now" ? sampleHeatNow()
-      : m.type === "vtherm_smart_boiler/heat_now/start"
-        ? ((window.lastStart = m), { ...sampleHeatNow("waiting"), refused: null })
+      : m.type === "vtherm_smart_boiler/hot_water_request" ? sampleRequest()
+      : m.type === "vtherm_smart_boiler/hot_water_request/start"
+        ? ((window.lastStart = m),
+          sampleRequest().refusal
+            ? { refused: sampleRequest().refusal, ...sampleRequest() }
+            : { refused: null, ...sampleRequest("on") })
       : m.type === "history/history_during_period"
         // The overview's range — it reads the flow —, or the curve's week.
         ? (m.entity_ids.includes("sensor.flow") ? sampleDay(m) : sampleWeek(m))

@@ -116,7 +116,7 @@ describe("the page's parts in °F", () => {
     const settings: CurveSettings = {
       slope: 1, shift: 2.37, room: 20, design_outdoor: -15, design_flow: 57,
       hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null,
-      comfort_correction: false, correction_max_k: 3, advanced: true, ramp_k_per_min: 1,
+      advanced: true, ramp_k_per_min: 1,
       page: {
         slope: { min: 0.2, max: 4, step: 0.05, unit: null, value: 1 },
         shift: { min: -27, max: 27, step: 1, unit: "°F", value: 4 },

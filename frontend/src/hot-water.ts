@@ -1,12 +1,13 @@
 // Hot water as the boiler runs it (docs/en/development/plans/plan-0.2-i14.md, I14.20; the owner's
 // decision of 2026-11-30): the boiler heats hot water by its own setpoint and switch-on
 // difference. The page shows how the boiler behaves and lets an administrator use the user's own
-// entities through Home Assistant's own actions — as a dashboard card would — or start the
-// plugin's built-in "heat now" (I14.21), which the plugin runs itself. Pure: what the tile shows,
-// and which action a change calls.
+// entities through Home Assistant's own actions — as a dashboard card would — or ask for hot
+// water now (plan-0.2-i22.md, I22.3): the plugin turns its request on, the user's own automation
+// acts on it, and the plugin tells what the boiler did; it writes nothing to the boiler. Pure:
+// what the tile shows, and which action a change calls.
 import { numberOf } from "./format";
 import { startOfDay } from "./time";
-import type { HassEntity, HeatNowView, Installation } from "./types";
+import type { HassEntity, HotWaterRequestView, Installation, RequestOutcome } from "./types";
 import { attributeCelsius, entityCelsius, temperatureUnit } from "./units";
 
 /** A change not matched by the boiler's confirmed setpoint within this long is "not
@@ -190,78 +191,123 @@ export function enableAction(
   return null;
 }
 
-/** Which "heat now" the tile's button runs (I14.21): the user's own script or button where one
- * is picked; else, for a tank with the setpoint's writable entity, the plugin's built-in one;
- * `null`: none. */
-export function heatNowKind(installation: Installation): "script" | "builtin" | null {
-  const controls = installation.hot_water_controls ?? {};
-  if (controls.dhw_heat_now) return "script";
-  if (installation.boiler.dhw === "storage" && controls.dhw_setpoint_control) return "builtin";
-  return null;
+/** Why the setpoint's form is not shown (I22.3): no entity picked to change it, the entity
+ * unavailable or not in Home Assistant, or giving no range — bounds not known, or a water heater
+ * or climate without a target temperature; `null` where the form is shown. */
+export type SetpointMissing = "no_entity" | "unavailable" | "no_range";
+
+export function setpointMissing(
+  installation: Installation,
+  states: Record<string, HassEntity>,
+): SetpointMissing | null {
+  const id = installation.hot_water_controls?.dhw_setpoint_control;
+  if (!id) return "no_entity";
+  const entity = states[id];
+  if (!entity || entity.state === "unavailable") return "unavailable";
+  return setpointControl(entity) ? null : "no_range";
 }
 
-const BUSY = new Set(["raising", "waiting", "started", "returning", "retrying"]);
+// ------------------------------------------------------------------- the hot-water request (I22)
 
-/** Whether a built-in run is under way — its setpoint not back yet: the tile asks again every
- * few seconds, and the setpoint's own form waits. */
-export function heatNowBusy(view: HeatNowView | null): boolean {
-  return view != null && BUSY.has(view.phase);
+/** How long a request waits for the boiler to start charging where the plugin's answer does
+ * not say (the owner, 2026-12-08: 5 minutes). */
+export const REQUEST_LIMIT_S = 300;
+/** The last request's outcome is told for a day after it ended; then the tile says nothing. */
+export const REQUEST_SHOWN_S = 86400;
+/** A charge running now is the request's own where it began within this long of the charge the
+ * plugin saw start for it. */
+export const CHARGE_MATCH_S = 180;
+
+const OUTCOMES: readonly RequestOutcome[] = ["charge_started", "no_charge", "unknown", "cut_by_stop"];
+
+function record(raw: unknown): Record<string, unknown> | null {
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
 }
 
-/** The plugin's return tries when its answer does not say (the owner's limit of 2026-11-30). */
-const TRIES_MAX = 3;
+/** A moment in Unix seconds: a finite number above 0; else `null`. */
+function moment(raw: unknown): number | null {
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : null;
+}
 
-/** What the tile says of the built-in run: a key under `hot_water.heat_now_state`, the value it
- * names (the original setpoint, in the entity's unit), when the last run ended — or, while a
- * failed return waits, when it is tried again —, and the return's tries `left` of `max`; `alert`
- * where the setpoint is not back yet after a failed return, or its tries are spent. `null`:
- * nothing to say (no run yet). */
-export function heatNowStatus(view: HeatNowView | null): {
-  key: string;
-  value: number | null;
-  unit: string | null;
-  at: number | null;
-  alert: boolean;
-  left: number | null;
-  max: number;
-} | null {
+/** A code: a text that is not empty; else `null`. */
+function code(raw: unknown): string | null {
+  return typeof raw === "string" && raw.trim() !== "" ? raw : null;
+}
+
+/** The plugin's `hot_water_request` answer as the tile reads it — the view itself, or in an
+ * answer to a press the view beside `refused` (flat, or under `view`); `null` where it is no view
+ * at all. Each part is checked (I19): a part of the wrong type, or missing, reads as nothing there
+ * — the button not offered, no time —, a limit that is not a length as the plugin's 5 minutes, an
+ * outcome the page does not know as not known; never a crash. */
+export function requestView(raw: unknown): HotWaterRequestView | null {
+  const outer = record(raw);
+  if (!outer) return null;
+  const view = record(outer.view) ?? outer;
+  const limit = view.limit_s;
+  const lastRaw = record(view.last);
+  const askedLast = lastRaw ? moment(lastRaw.asked_at) : null;
+  const outcome = lastRaw?.outcome;
+  return {
+    available: view.available === true,
+    on: view.on === true,
+    asked_at: moment(view.asked_at),
+    until: moment(view.until),
+    limit_s: typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? limit : REQUEST_LIMIT_S,
+    refusal: code(view.refusal),
+    last:
+      lastRaw && askedLast != null
+        ? {
+            asked_at: askedLast,
+            ended_at: moment(lastRaw.ended_at),
+            outcome: OUTCOMES.includes(outcome as RequestOutcome) ? (outcome as RequestOutcome) : "unknown",
+            charge_at: moment(lastRaw.charge_at),
+          }
+        : null,
+  };
+}
+
+/** Why a press was refused, from the plugin's answer to it: its `refused` code; `null` where it
+ * was not refused. */
+export function requestRefused(raw: unknown): string | null {
+  return code(record(raw)?.refused);
+}
+
+/** What the tile says of the request (I22.3): a key under `hot_water.request_state`, when it was
+ * asked and when its charge began (s), and the limit in whole minutes. "asked" while it is on;
+ * after it, how the last one ended, for a day: "charging" while the charge it brought runs,
+ * "charge_started" once that charge is over, "no_charge" within the limit, "unknown" without a
+ * hot-water signal, "cut_by_stop" cut short by a stop of Home Assistant or the plugin. */
+export interface RequestStatus {
+  key: "asked" | "charging" | RequestOutcome;
+  asked: number | null;
+  charge: number | null;
+  minutes: number;
+}
+
+/** `chargingSince`: the start of the charge running now (s), `null` where none runs; `now` in s.
+ * `null`: nothing to say. */
+export function requestStatus(
+  view: HotWaterRequestView | null,
+  chargingSince: number | null,
+  now: number,
+): RequestStatus | null {
   if (!view) return null;
-  const run = view.run;
-  const max = view.tries_max ?? TRIES_MAX;
-  if (BUSY.has(view.phase) || view.phase === "not_returned") {
-    const retrying = view.phase === "retrying";
-    return {
-      key: view.phase,
-      value: run?.original ?? null,
-      unit: run?.unit ?? null,
-      at: retrying ? (view.next_try_at ?? null) : null,
-      alert: retrying || view.phase === "not_returned",
-      left: run ? Math.max(0, max - (run.tries ?? 0)) : null,
-      max,
-    };
-  }
-  const outcome = view.outcome;
-  if (view.phase !== "done" || !outcome) return null;
-  const key = outcome.left
-    ? "done_left"
-    : outcome.seen_back
-      ? "done_seen_back"
-      : outcome.recovered
-        ? "done_recovered"
-        : outcome.started
-          ? "done_started"
-          : outcome.raise_confirmed === false
-            ? "done_not_taken"
-            : "done_no_charge";
-  return { key, value: outcome.original, unit: outcome.unit, at: outcome.at, alert: false, left: null, max };
+  const minutes = Math.max(1, Math.round(view.limit_s / 60));
+  if (view.on) return { key: "asked", asked: view.asked_at, charge: null, minutes };
+  const last = view.last;
+  if (!last) return null;
+  const ended = last.ended_at ?? last.asked_at;
+  if (now - ended > REQUEST_SHOWN_S) return null;
+  if (last.outcome !== "charge_started") return { key: last.outcome, asked: last.asked_at, charge: null, minutes };
+  const charge = last.charge_at ?? last.ended_at;
+  const running = chargingSince != null && charge != null && Math.abs(chargingSince - charge) <= CHARGE_MATCH_S;
+  return { key: running ? "charging" : "charge_started", asked: last.asked_at, charge, minutes };
 }
 
-/** Home Assistant's own action that runs the user's "heat now" script or presses its button. */
-export function heatNowAction(entityId: string): { domain: string; service: string; data: Record<string, unknown> } | null {
-  const domain = entityId.split(".", 1)[0];
-  if (domain === "script") return { domain, service: "turn_on", data: { entity_id: entityId } };
-  if (domain === "button") return { domain, service: "press", data: { entity_id: entityId } };
-  return null;
+/** Whether the tile's button may ask now: the plugin offers it, no request is on, none is being
+ * asked from this page, and the plugin names no reason to refuse it. */
+export function requestOffered(view: HotWaterRequestView | null, asking: boolean): boolean {
+  return view != null && view.available && !view.on && !asking && view.refusal == null;
 }
 
 /** The boiler's band: from `setpoint − |difference|` (EMS-ESP gives it negative) to the

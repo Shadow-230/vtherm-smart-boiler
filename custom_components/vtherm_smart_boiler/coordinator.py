@@ -116,6 +116,7 @@ from .control_config import (
     ControlOptions,
     Topology,
     WritePath,
+    comfort_correction_offered,
     readings_for,
     wall_thermostat_applies,
     with_rooms_curve,
@@ -191,6 +192,8 @@ from .core.history_store import (
     seeded_history,
 )
 from .core.installation import CircuitControl, EmitterType, Installation, IssueCode, Severity
+from .core.interface_restart import kept as kept_restarts  # I22.19
+from .core.interface_restart import moments_from_stored  # I22.19
 from .core.long_run import (
     HOLDING_K,
     LongRun,
@@ -261,7 +264,13 @@ from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, st
 from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
 from .core.why import Why
-from .core.zone_call import VtThresholds, ZoneCallView, zone_call
+from .core.zone_call import (
+    CannotCallRoom,
+    VtThresholds,
+    ZoneCallView,
+    rooms_cannot_call,
+    zone_call,
+)
 from .core.zone_call import zones_call as judge_zones
 from .core.zone_watch import every_zone_unknown_since, issue_due
 from .forecasts import ForecastRecorder
@@ -293,7 +302,8 @@ from .vtherm_link import (
 
 if TYPE_CHECKING:
     from .control import ControlUnit
-    from .heat_now import HeatNow
+    from .heat_now_return import HeatNowReturn
+    from .hot_water_request import HotWaterRequest
     from .journal import Journal
 
 _LOGGER = logging.getLogger(__name__)
@@ -488,6 +498,8 @@ SLOW_SAVE_DELAY_S = 15 * 60
 WEATHER_FLOOR_S, WEATHER_CAP_S = 3 * 3600.0, 12 * 3600.0
 WEATHER_RHYTHM = "weather"
 MONITOR_REFRESH = "The monitor refresh"  # the quick path, as its failure and recovery are logged
+# I22.17: the check of the rooms that cannot call the boiler alone, as its failure is logged.
+CANNOT_CALL_JOB = "The check of the rooms that cannot start the boiler alone"
 
 
 @dataclass(frozen=True, slots=True)
@@ -664,6 +676,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._zone_algorithms: dict[str, ZoneAlgorithm] = {}  # the last read of each (PB-47)
         # I12.11: the thermostats VT's central boiler does not count, as the issue last named.
         self._not_counted: tuple[str, ...] | None = None
+        # I22.17: the rooms VT's central boiler can never call for alone, as the issue last named
+        # them, and the issue as written (live only: a restart judges afresh from the history).
+        self._cannot_call: tuple[CannotCallRoom, ...] = ()
+        self._cannot_call_names: dict[str, str] = {}
+        self._cannot_call_issue: tuple[str, dict[str, str]] | None = None
         # The monitor's refreshes of the last ten minutes, each failed or not: control hands back
         # while they fail for five (V6); and the first failure of the current streak, shown.
         self._refreshes = OutageWindow()
@@ -680,6 +697,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # rolling history: unknown time in what is read back from the recorder. The last-run
         # record keeps them, with the moment the plugin last ran; the entry's store a copy.
         self.down: list[tuple[float, float]] = []
+        # I22.19: when the boiler's interface restarted, as control's restart indicator showed
+        # it — oldest first, kept like the downtimes (as long as the rolling history, bounded):
+        # the breaks and the starts count the stop it made and the start after it as that.
+        self.interface_restarts: list[float] = []
         self._alive_store = alive_store(hass, entry.entry_id)
         # P-96: the plugin's own control-state sensor, as the registry names it; its recorded
         # states tell the days under control.
@@ -695,8 +716,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.control: ControlUnit | None = None
         # What the plugin decided and why, for the Boiler page (I10.6); set at setup.
         self.journal: Journal | None = None
-        # The built-in "heat now" for hot water (I14.21); set at setup.
-        self.heat_now: HeatNow | None = None
+        # -- I22 (agent A): the hot-water request, and what the removed built-in "heat now"
+        # still owes; set at setup.
+        self.hot_water_request: HotWaterRequest | None = None
+        self.heat_now_return: HeatNowReturn | None = None
+        # -- end of I22's attributes
         # Control left the options while a hand-back was still owed: this unit only hands back.
         self.hand_back_unit: ControlUnit | None = None
         self.stored_control: dict[str, Any] = {}
@@ -858,6 +882,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._no_zone_issue = None
         self._not_counted = None
         self._wall_issue = self._lowest_water_issue = None
+        # I22.17: the rooms that cannot call alone, judged afresh by the next setup.
+        ir.async_delete_issue(self.hass, DOMAIN, f"rooms_cannot_call_{self.config_entry.entry_id}")
+        self._cannot_call, self._cannot_call_names, self._cannot_call_issue = (), {}, None
         await self.async_shutdown()
         if self._loaded:
             await self._control_store.async_save(self._stored_control())
@@ -894,13 +921,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         )
         stored = _mapping(read.main)
         self.monitoring_since = self._monitoring_start(stored, now)
+        record = await _async_try_load(self._alive_store)
         self.down = _downtimes(
-            await _async_try_load(self._alive_store),
+            record,
             read.main,
             now,
             _created_at(entry),
             _run_token(self.hass),
         )
+        self.interface_restarts = _interface_restarts(record, read.main, now)  # I22.19
         self.stored_control = dict(read.state)
         handed = self.hass.data.get(WISH_HANDOVER_KEY, {}).pop(entry.entry_id, None)
         if handed is not None:
@@ -1002,6 +1031,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # A copy of the downtimes (P-95), written only with this store's own saves: what is
             # left of them should the last-run record be lost.
             "down": [[since, until] for since, until in self.down],
+            # I22.19: a copy of the interface's restarts, the same way.
+            "interface_restarts": list(self.interface_restarts),
             "measured": measured,
             "fit_since": {key.value: at for key, at in self.fit_since.items()},
             "units_seen": self._stored_units_seen(),
@@ -1780,6 +1811,28 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             _LOGGER.warning("Ignoring the rooms' history: it says not when it was written")
         self._rooms_read = True
 
+    # --- I22.19: a restart of the boiler's interface ---------------------------------------
+
+    def note_interface_restart(self, at: float) -> None:
+        """The boiler's interface restarted at ``at``, as control's restart indicator showed it
+        (``core.interface_restart``): kept for the breaks and the starts — as long as the rolling
+        history, bounded — and written with the last-run record."""
+        self.interface_restarts = kept_restarts(
+            [*self.interface_restarts, at], at - HISTORY_DAYS * DAY, at
+        )
+
+    def journal_interface_restart(self, at: float, duration: float | None) -> None:
+        """The journal's entry for the interface's restart at ``at``: ``duration`` the seconds
+        until control's commands went out again, ``None`` where they did not while it held the
+        boiler. A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.interface_restarted(at, duration)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note the interface's restart")
+
     def record_rooms(self, zones: Iterable[ZoneState], now: float) -> None:
         """Rooms as just read through ``vtherm_api`` — at each refresh and control step — into
         the rolling history, changes only; the rooms' store is written a while after a change
@@ -2490,6 +2543,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # control, not by the option.
             comfort_correction=kind is not ControlKind.WATER
             or control.loop.control.comfort_correction,
+            # I22: not offered in this version — told so, never as an option turned off.
+            comfort_offered=comfort_correction_offered(),
             circuit_maximum=any(c.max_flow is not None for c in circuits),
             circuit_flow=bool(config.circuit_flow_entities),
             circuit_maximum_unmixed=not capped
@@ -3055,7 +3110,40 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     async def _async_analysis_tick(self, _now: datetime) -> None:
         self.check_zone_cycles()
         self._check_repeats(dt_util.utcnow().timestamp())
+        self.check_rooms_cannot_call(dt_util.utcnow().timestamp())  # I22.17
         await self.async_run_analysis()
+
+    # --- I22.17: the rooms VT's central boiler can never call for alone ----------------------
+
+    def check_rooms_cannot_call(self, now: float) -> None:
+        """I22.17 (the owner, 2026-12-08): a warning repair issue naming the rooms VT's central
+        boiler can never call for on their own, the time each waited at full demand over the
+        last week (VT's activation delay left out) and VT's thresholds against their power and
+        devices — raised once one has waited ``CANNOT_CALL_WAIT_S``, gone once they can call
+        (``core.zone_call.rooms_cannot_call``). While VT's two thresholds are not both known it
+        is left as it is. Information only: the plugin changes nothing in VT, and control does
+        not read it. A failure leaves the issue as it is and never stops the analysis."""
+        from .repairs import CANNOT_CALL_ISSUE, room_labels, rooms_cannot_call_issue
+
+        try:
+            picked = picked_vt_thresholds(self.config_entry.options) or {}
+            thresholds, views = self.zones_call(picked, now)
+            loads = self.link.zone_loads()
+            found = rooms_cannot_call(thresholds, loads, views, self._cannot_call)
+            if found is not None:
+                self._cannot_call = found
+                handed_over = {load.zone_id for load in loads if load.known}
+                self._cannot_call_names = room_labels(
+                    self.link, found, handed_over, self._cannot_call_names
+                )
+                wanted = rooms_cannot_call_issue(found, thresholds, self._cannot_call_names)
+                self._cannot_call_issue = self._set_issue(
+                    CANNOT_CALL_ISSUE, self._cannot_call_issue, wanted
+                )
+        except Exception:
+            self._job_failed(CANNOT_CALL_JOB)
+            return
+        self._job_works(CANNOT_CALL_JOB)
 
     def _check_repeats(self, now: float) -> None:
         """I6 (decision 9): on ESPHome, a numeric sensor that has reported in this run but never
@@ -3124,9 +3212,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         now = dt_util.utcnow().timestamp()
         floor = now - HISTORY_DAYS * DAY
         self.down = [(since, until) for since, until in self.down if until >= floor]
+        self.interface_restarts = kept_restarts(self.interface_restarts, floor, now)  # I22.19
         record = {
             "alive_at": now,
             "down": [[since, until] for since, until in self.down],
+            "interface_restarts": list(self.interface_restarts),  # I22.19
             "run": _run_token(self.hass),
         }
         try:
@@ -3336,6 +3426,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # ends while this analysis runs does not make its copy whole.
             back = self._history_back
             copy = self.history.copy_window(now - HISTORY_DAYS * DAY, now)
+            # I22.19: the interface's restarts, for the breaks and the starts.
+            copy.interface_restarts = tuple(
+                kept_restarts(self.interface_restarts, now - HISTORY_DAYS * DAY, now)
+            )
             days = local_days(now - HISTORY_DAYS * DAY, now)
             since = dict(self.fit_since)
             analysis = await self.hass.async_add_executor_job(
@@ -3831,6 +3925,19 @@ def _downtimes(
     if since < now and not same_run:
         down.append((since, now))
     return sorted(down)
+
+
+def _interface_restarts(record: object, main: object, now: float) -> list[float]:
+    """I22.19: the interface's restarts still within the rolling history, as the last-run
+    record keeps them; where it keeps none it can read (missing, damaged, written before
+    I22.19), the main store's copy; else none."""
+    floor = now - HISTORY_DAYS * DAY
+    for stored in (record, main):
+        if isinstance(stored, dict):
+            found = moments_from_stored(stored.get("interface_restarts"), floor, now)
+            if found is not None:
+                return found
+    return []
 
 
 def _stated_unit(state: State | None) -> str | None:

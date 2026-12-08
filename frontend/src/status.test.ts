@@ -3,7 +3,9 @@ import { localize } from "./localize";
 import {
   alarmList,
   breakBand,
+  breaksOther,
   buildingValue,
+  daysReadBack,
   diagnosisBasis,
   diagnosisBreaks,
   diagnosisReasons,
@@ -14,6 +16,7 @@ import {
   reasonFigures,
   reasonSentence,
   signalList,
+  windowDays,
   type ReasonFormat,
   type ReasonInfo,
 } from "./status";
@@ -110,6 +113,9 @@ describe("the boiler diagnosis's reasons", () => {
       reference: "average_climate",
       underControl: 3,
       splitGuessed: true,
+      provisionalCause: null,
+      startsMethod: null,
+      daysReadBack: null,
     });
     expect(diagnosisBasis(entity("sensor.verdict", "fine", { provisional: false, heating_days: 25 }))).toEqual({
       provisional: false,
@@ -118,6 +124,9 @@ describe("the boiler diagnosis's reasons", () => {
       reference: null,
       underControl: null,
       splitGuessed: false,
+      provisionalCause: null,
+      startsMethod: null,
+      daysReadBack: null,
     });
     expect(diagnosisBasis(entity("sensor.verdict", "fine", { burn_split_guessed: true }))?.splitGuessed).toBe(true);
     expect(diagnosisBasis(entity("sensor.verdict", "fine", { provisional: false }))).toBeNull();
@@ -133,9 +142,69 @@ describe("the boiler diagnosis's reasons", () => {
       ],
     });
     expect(diagnosisReasons(diagnosis)).toEqual([
-      { code: "some_starts", kind: "info", value: 2.4, limit: 1.5, upper: 3, triggers: split, cause: "vt_setup" },
+      {
+        code: "some_starts",
+        kind: "info",
+        value: 2.4,
+        limit: 1.5,
+        upper: 3,
+        triggers: { ...split, interface_restart: 0 }, // an older plugin's split: none counted
+        cause: "vt_setup",
+      },
       { code: "few_starts", kind: "fine", value: 1, limit: 1.5 },
     ]);
+  });
+
+  it("keeps a restart of the boiler's interface among the triggers, and each figure's days (I22.12, I22.19)", () => {
+    const split = { call: 41, restart: 9, hot_water: 4, interface_restart: 2, unknown: 2, short_calls: 30 };
+    const diagnosis = entity("sensor.verdict", "fine", {
+      reasons: [
+        { code: "some_starts", kind: "info", value: 2.4, limit: 1.5, triggers: split, triggers_days: 8, window_days: 29 },
+        { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.2, mean_return_days: 12 },
+        // Wrong: a count of another type or below 0 — the split dropped, or the interface's read as none.
+        { code: "few_starts", kind: "fine", value: 1, limit: 1.5, triggers: { ...split, call: -1 } },
+        { code: "frequent_starts", kind: "problem", value: 9, limit: 3, triggers: { ...split, interface_restart: "2" } },
+      ],
+    });
+    const [frequent, some, good, few] = diagnosisReasons(diagnosis);
+    expect(some).toMatchObject({ triggers: split, triggers_days: 8, window_days: 29 });
+    expect(good).toMatchObject({ mean_return: 41.2, mean_return_days: 12 });
+    expect(few.triggers).toBeUndefined();
+    expect(frequent.triggers?.interface_restart).toBe(0);
+  });
+
+  it("says why it is provisional, how the starts are taken and the days read back (I22.10, I22.14)", () => {
+    const attributes = {
+      provisional: true,
+      heating_days: 30,
+      provisional_cause: "days_without_bands",
+      starts_method: "plain",
+      days_read_back: 6,
+    };
+    expect(diagnosisBasis(entity("sensor.verdict", "fine", attributes))).toMatchObject({
+      provisionalCause: "days_without_bands",
+      startsMethod: "plain",
+      daysReadBack: 6,
+    });
+    for (const cause of ["season_not_seen", "too_few_days"]) {
+      const basis = diagnosisBasis(entity("sensor.verdict", "fine", { ...attributes, provisional_cause: cause }));
+      expect(basis?.provisionalCause).toBe(cause);
+    }
+    expect(diagnosisBasis(entity("sensor.verdict", "fine", { ...attributes, starts_method: "season" }))?.startsMethod).toBe(
+      "season",
+    );
+    // Wrong or unknown: read as not said — the page then names no method and the general text.
+    const wrong = { ...attributes, provisional_cause: "moon", starts_method: 1, days_read_back: -2 };
+    expect(diagnosisBasis(entity("sensor.verdict", "fine", wrong))).toMatchObject({
+      provisionalCause: null,
+      startsMethod: null,
+      daysReadBack: null,
+    });
+    expect(daysReadBack(entity("sensor.verdict", "fine", { days_read_back: 6 }))).toBe(6);
+    expect(daysReadBack(entity("sensor.verdict", "fine", { days_read_back: 0 }))).toBeNull();
+    expect(daysReadBack(entity("sensor.verdict", "fine", { days_read_back: "6" }))).toBeNull();
+    expect(daysReadBack(entity("sensor.verdict", "fine", {}))).toBeNull();
+    expect(daysReadBack(undefined)).toBeNull();
   });
 
   it("has none without the sensor or its reasons", () => {
@@ -251,7 +320,7 @@ describe("what each figure means (I15.3)", () => {
       value: 2.4,
       limit: 1.5,
       upper: 3,
-      triggers: { call: 41, restart: 9, hot_water: 4, unknown: 2, short_calls: 30 },
+      triggers: { call: 41, restart: 9, hot_water: 4, interface_restart: 0, unknown: 2, short_calls: 30 },
       cause: "vt_setup",
     };
     expect(reasonFigures(some, EN)).toEqual(["VT called 41 · lit again 9 · after hot water 4 · not told 2"]);
@@ -260,9 +329,64 @@ describe("what each figure means (I15.3)", () => {
         "its activation delay, or lengthen the rooms' cycle — see the VT thresholds tile on the Overview tab.",
     );
     expect(reasonCause(some, PL)).toContain("kafelek „Progi VT” w zakładce Przegląd");
-    const none = { ...some, triggers: { call: 0, restart: 0, hot_water: 0, unknown: 0, short_calls: 0 } };
+    const zero = { call: 0, restart: 0, hot_water: 0, interface_restart: 0, unknown: 0, short_calls: 0 };
+    const none = { ...some, triggers: zero };
     expect(reasonFigures({ ...none, cause: undefined }, EN)).toEqual([]);
     expect(reasonCause({ ...none, cause: undefined }, EN)).toBe("");
+    // I22.19: a start after a restart of the boiler's interface, apart from the burner's own.
+    const interfaceOnly = { ...some, triggers: { ...zero, interface_restart: 1 } };
+    expect(reasonFigures(interfaceOnly, EN)).toEqual([
+      "VT called 0 · lit again 0 · after hot water 0 · after the boiler's interface restarted 1 · not told 0",
+    ]);
+    expect(reasonFigures(interfaceOnly, PL)[0]).toContain("po restarcie interfejsu kotła 1");
+  });
+
+  it("names each figure's span and how the starts are taken, with the last 24 h's (I22.10, I22.12)", () => {
+    const frequent: ReasonInfo = {
+      code: "frequent_starts",
+      kind: "problem",
+      value: 4.2,
+      limit: 3,
+      triggers: { call: 41, restart: 9, hot_water: 4, interface_restart: 0, unknown: 2, short_calls: 30 },
+      triggers_days: 8,
+    };
+    const season = { window: 29, method: "season" as const, day: 2.1 };
+    expect(reasonSentence(frequent, null, EN, season)).toBe(
+      "4.2 starts an hour of heating over the last 29 days: frequent above 3.0. Each start costs a little fuel " +
+        "and wears the boiler. Weighted to a whole heating season by the outdoor temperature.",
+    );
+    expect(reasonSentence(frequent, null, EN, { ...season, method: "plain" })).toContain(
+      "over the last 29 days: frequent above 3.0. Each start costs a little fuel and wears the boiler. Not weighted to a season:",
+    );
+    // An older plugin names no method: none is said — never "weighted" as a given.
+    const older = reasonSentence(frequent, null, EN, { ...season, method: null });
+    expect(older).not.toMatch(/weighted/i);
+    expect(reasonFigures(frequent, EN, season)).toEqual([
+      "in the last 24 h: 2.1 an hour",
+      "over 8 days: VT called 41 · lit again 9 · after hot water 4 · not told 2",
+    ]);
+    // The window not known: the sentence as before, without a span.
+    expect(reasonSentence(frequent, null, EN, { window: null, method: null, day: null })).toBe(
+      "4.2 starts an hour of heating: frequent above 3.0. Each start costs a little fuel and wears the boiler.",
+    );
+    const good: ReasonInfo = { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.2, mean_return_days: 12 };
+    expect(reasonSentence(good, null, EN, season)).toContain("for 95 % of the burn time over the last 29 days: good from");
+    expect(reasonSentence(good, null, EN, season)).not.toMatch(/weighted/i); // the method is the starts' only
+    expect(reasonFigures(good, EN, season)).toEqual(["mean return 41 °C over 12 days"]);
+    const loss: ReasonInfo = { code: "start_loss_low", kind: "fine", value: 0.0018, limit: 0.01 };
+    expect(reasonSentence(loss, null, PL, season)).toContain("w ostatnich 29 dniach");
+    // A reason not over the window names none, and has no 24 h figure.
+    const days: ReasonInfo = { code: "monitored_days", kind: "data", value: 5, limit: 7 };
+    expect(reasonSentence(days, null, EN, season)).not.toContain("29");
+    expect(reasonFigures(days, EN, season)).toEqual([]);
+  });
+
+  it("takes the diagnosis's window from the reason, else from another reason over it", () => {
+    const starts: ReasonInfo = { code: "few_starts", kind: "fine", value: 1, limit: 1.5 };
+    const load: ReasonInfo = { code: "load_rarely_below_min_power", kind: "fine", value: 0.05, limit: 0.1, window_days: 29 };
+    expect(windowDays(starts, [starts, load])).toBe(29);
+    expect(windowDays({ ...starts, window_days: 30 }, [starts, load])).toBe(30);
+    expect(windowDays(starts, [starts])).toBeNull();
   });
 
   it("says below which return the boiler condenses, and the mean return beside", () => {
@@ -377,6 +501,36 @@ describe("the breaks by outdoor band (I20.2)", () => {
     expect(breakBand(rows[0], EN)).toBe("-10 °C to -5 °C");
     expect(breakBand(rows[0], PL)).toBe("od -10 °C do -5 °C");
     expect(breakBand(rows[2], EN)).toBe("not known");
+  });
+
+  it("counts a restart of the boiler's interface apart from Home Assistant's, and words the others (I22.19)", () => {
+    const diagnosis = entity("sensor.verdict", "fine", {
+      breaks: {
+        span_h: 192,
+        bands: [
+          band(-5, { burn_h: 10, restart: 1, interface_restart: 2 }),
+          band(0, { burn_h: 5, interface_restart: 1, unknown: 1 }),
+          // Wrong: of another type, or below 0 — the interface's read as none; a band count below 0 drops the band.
+          band(5, { burn_h: 2, interface_restart: "3" }),
+          band(10, { burn_h: 2, rest: -1 }),
+        ],
+      },
+    });
+    const table = diagnosisBreaks(diagnosis);
+    expect(table?.rows.map((row) => row.interfaceRestart)).toEqual([2, 1, 0]);
+    expect([table?.restart, table?.interfaceRestart, table?.unknown]).toEqual([1, 3, 1]);
+    expect(breaksOther(table!, EN)).toBe(
+      "Not told: 1 · across a restart of Home Assistant: 1 · across a restart of the boiler's interface: 3",
+    );
+    expect(breaksOther(table!, PL)).toContain("przez restart interfejsu kotła: 3");
+    // An older plugin's bands, without the interface's count: none counted.
+    const older = diagnosisBreaks(entity("sensor.verdict", "fine", { breaks: { span_h: 24, bands: [band(0, { burn_h: 1 })] } }));
+    expect(older?.interfaceRestart).toBe(0);
+    expect(breaksOther(older!, EN)).toBe("");
+    // A band of nothing but interface restarts still makes a table.
+    const only = diagnosisBreaks(entity("sensor.verdict", "fine", { breaks: { bands: [band(0, { interface_restart: 1 })] } }));
+    expect(only?.interfaceRestart).toBe(1);
+    expect(only?.days).toBeNull();
   });
 
   it("has none without the sensor, its breaks, or a band with anything in it", () => {

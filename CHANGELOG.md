@@ -8,8 +8,65 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Upgrading
+
+- **Reload the browser page** after the update.
+- **"Heat hot water now" is a request now.** The plugin no longer raises the hot-water setpoint
+  itself: your own automation acts on the new sensor **Hot water: heat-now request** (the user
+  guide's §13 has examples). If you picked a script or a button in **Your "heat hot water now"
+  script or button**, start it from an automation on the request instead; the field is gone.
+- **An automation that calls `vtherm_smart_boiler.heat_hot_water_now` with `config_entry_id`** is
+  refused now: the action takes no field.
+- **A hot-water setpoint the old run left raised** is put back once at the first start; if that
+  fails, a repair names the value to set by hand.
+- **The comfort correction is off after the update**, also where you had switched it on: it is
+  not offered in this version. The water follows your curve; where a room stays cold, raise the
+  curve. Its limit stays stored, and the button **Reset comfort correction** goes.
+
+### Added
+
+- **"Heat hot water now" as a request.** A press — the **Hot water** tile, the new button **Heat
+  hot water now** or the action — turns on the binary sensor **Hot water: heat-now request**, and
+  your automation heats the water the way your boiler needs. The plugin turns it off once the
+  boiler starts heating hot water, or after 5 minutes, and says how it ended; after a restart it
+  comes back off. A press is refused, with its reason, where the boiler heats no hot water, a
+  request is on, or the boiler already heats hot water. The plugin writes nothing to the boiler for
+  it. The tile shows "asked at", "heating hot water since" or "did not start within 5 minutes",
+  and says why the setpoint form is missing where it is; the journal notes each request.
+- **A repair for rooms that can never start the boiler alone.** It names the rooms Versatile
+  Thermostat's central boiler never calls for on their own, how long they waited at full demand
+  over the last week, VT's thresholds and the rooms' power. It comes after 3 hours of waiting in a
+  week, needs both of VT's thresholds picked, and goes once the rooms can call. The plugin changes
+  nothing in VT.
+- **The journal says what a settings save changed:** each field, before and after, with its unit,
+  also in the diagnostics and the AI assistants' **Journal** tool. The MQTT top topic and node say
+  only "changed"; the tool names an entity only where it is exposed to the assistant.
+- **A restart of the boiler's interface leaves a trace.** Where you picked a restart indicator,
+  the journal notes the restart and how long control took to send its commands again. The breaks
+  and the starts by trigger count the stop it made and the start after it as that restart, no
+  longer as another cause.
+- **A "Settings" tool for AI assistants**, read only: the settings in force with their units,
+  defaults and whether they differ, and the values the plugin reads or works out, with where they
+  come from.
+- **An unmixed floor's highest water is confirmed above 55 °C.** The field says what to enter —
+  the floor's limit from its installer or manual —, and a higher value asks once for a
+  confirmation that names the risk.
+
 ### Changed
 
+- **The settings item "Lowest water and comfort correction" is now "Lowest water temperature".**
+  It asks only the lowest water temperature.
+- **The boiler diagnosis says which method applies, and over which days.** The starts are weighted
+  to a season only where every day of the window kept its hours by outdoor band; otherwise they
+  are the plain figures, and the diagnosis says so, with the last 24 h beside them. "Provisional"
+  says why; each figure names the days it covers; the header says how many days were read back
+  from before monitoring began. The AI assistants' **Burner** tool tells the same.
+- **The Burner tab's line says what the tiles and the timeline count:** heating burns for the
+  tiles, burns of every kind on the timeline, with those begun before the time shown.
+- **The user guide says what a stand-alone gateway keeps after the plugin.** If heating was off
+  when the plugin let go — a hand-back, control switched off, the plugin removed —, the gateway
+  keeps "heating off" until a "heating on" or its own restart; the next controller sends "heating
+  on" first. **Heating on/off the boiler received** shows which.
 - **The page is named Smart Boiler, in every language.** Its name in Home Assistant's sidebar,
   its heading, its tab in the VTherm Dashboard and its entry in the dashboard's Configuration are
   **Smart Boiler** whatever the language — before, "Boiler" in English and "Kocioł" in Polish,
@@ -17,8 +74,28 @@ are GitHub pre-releases.
   Smart Boiler page; the setting is **Smart Boiler page in the sidebar**. The entry's own name,
   and so its entity IDs, stay as they are. Reload the browser page after the update.
 
+### Removed
+
+- **The built-in "heat now"**, which raised the hot-water setpoint through your entity and put it
+  back, with its 5 runs a day and 30 minutes between runs, and the field **Your "heat hot water
+  now" script or button**. Hot water is never written by the plugin now.
+- **The comfort correction** is no longer offered and no longer described: not in the settings,
+  on the Smart Boiler page, in the AI assistants' tools, on **Control state**, **Curve water now**
+  and **Features**, or in the user guide. It did not meet its aims. Its button, its alarm and its
+  repairs no longer come up.
+
 ### Fixed
 
+- **The condensing line on the page follows the fuel.** The Overview's return tile and the Burner
+  tab used 55 °C for every boiler; LPG's is 51 °C and oil's 47 °C, as the diagnosis already had
+  them.
+- **The load below the boiler's lowest output read up to about 10 points high.** Readings half a
+  degree below the temperature where the house needs less than the boiler's smallest flame were
+  counted above it.
+- **The typical burn** of an even count of burns is the mean of the two middle ones, as "median"
+  says, no longer the lower one.
+- **A burn that runs past midnight** counts in the next day's hours by outdoor band for its part
+  in it, for days summarised after the update.
 - **The user guide's water sensor for SmartPI 1.0, by circuit.** It sent a circuit behind a mixing
   valve without a flow sensor of its own to the boiler's flow, which is warmer than the water
   after the valve: SmartPI would have given those rooms too little. A table now names the sensor

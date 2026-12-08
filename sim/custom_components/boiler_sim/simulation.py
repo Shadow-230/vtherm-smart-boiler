@@ -621,7 +621,7 @@ class Simulation:
     def start_dhw(self, now: float, minutes: float) -> None:
         self.dhw_until = now + minutes * 60.0
 
-    # --- the tank and the ignition counts (J4's "heat now" and counters scenarios) ----------
+    # --- the tank and the ignition counts (J4's hot-water request and counters scenarios) ---
 
     def _tank(self) -> Tank:
         if self.tank is None:

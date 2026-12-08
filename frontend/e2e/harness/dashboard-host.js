@@ -26,8 +26,8 @@ const SAMPLE_COMMANDS = new Set([
   `${PLUGIN}/days`,
   `${PLUGIN}/burns`,
   `${PLUGIN}/hot_water`,
-  `${PLUGIN}/heat_now`,
-  `${PLUGIN}/heat_now/start`,
+  `${PLUGIN}/hot_water_request`,
+  `${PLUGIN}/hot_water_request/start`,
   `${PLUGIN}/journal`,
   "history/history_during_period",
 ]);

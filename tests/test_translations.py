@@ -1153,18 +1153,16 @@ def test_entity_names_do_not_repeat_the_device(language: str) -> None:
 
 
 def test_y4_texts_are_translated() -> None:
-    """Y4: the correction's limit says it is the only bound above the curve (P-66; I8 B6, the
-    "correction range" gone); every freshness
-    field has its own description (P-103) — in every language."""
+    """Y4: the "correction range" is gone from the curve's step (P-66; I8 B6). I22: so are the
+    comfort correction's own fields, not offered in this version; its limit's default stays a
+    text value, in Home Assistant's unit, for a later re-enable."""
     from custom_components.vtherm_smart_boiler.core.controller import CORRECTION_MAX_K
 
-    curve = SOURCE["options"]["step"]["control_curve"]  # with the correction (I8, H2)
-    limit = curve["data_description"]["comfort_correction_max_k"]
-    assert "Default {correction_default}" in limit  # I14.13: in Home Assistant's unit
     assert TEXT_VALUES["correction_default"] == ("K", CORRECTION_MAX_K)
-    assert "the only bound above the curve" in limit
-    assert "ceiling" not in limit
-    assert "ceiling_band" not in SOURCE["options"]["step"]["control_curve"]["data"]
+    for section in ("config", "options"):
+        curve = SOURCE[section]["step"]["control_curve"]
+        for part in ("data", "data_description"):
+            assert set(curve[part]) == {"hard_min"}, (section, part)
 
 
 def test_the_unknown_relay_timer_says_what_it_costs() -> None:
@@ -1324,28 +1322,45 @@ def test_the_no_sign_the_boiler_heats_issue_is_translated() -> None:
     assert alarm == "Control: no sign the boiler heats"
 
 
-def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
-    """K4 (2026-11-17): the comfort correction's description says it is off by default, what it
-    costs — more gas, more starts — and the risk with VT's TPI zones, so a cold room's first
-    step is the curve — in the curve step, its one place at both levels (I8, decision H2) —, in
-    every language; its limit and the "curve too low" issue have their texts. I15.5 (the
-    owner's decision 9): the figures — about 1.3 times the starts for under 0.15 K of comfort in
-    the simulation, the wait of an hour, the trim below the curve while every room is under
-    70 % open — are the user guide's (12.12); the form keeps the risk and the advice."""
-    for step in ("control_curve",):
-        text = SOURCE["options"]["step"][step]["data_description"]["comfort_correction"]
-        assert text.startswith("Off by default."), step
-        assert "more gas" in text, step
-        assert "TPI" in text, step
-        assert "more starts" in text, step
-        assert "raise the curve first" in text, step
-        assert "SmartPI" not in text, step  # I12.9: no learning band any more (G11 C removed)
-        for language in LANGUAGES:
-            translated = _texts(language)["options"]["step"][step]["data_description"]
-            assert "TPI" in translated["comfort_correction"], (language, step)
-            assert "podnieś krzywą" in translated["comfort_correction"], (language, step)
-    curve = SOURCE["options"]["step"]["control_curve"]["data_description"]
-    assert "{correction_day} a day" in curve["comfort_correction_max_k"]
+def test_the_comfort_correction_is_not_described() -> None:
+    """I22 (the owner's decision of 2026-12-08): the comfort correction is not offered, and no
+    text a user reads describes it. The curve's step — at the setup and in the options — and its
+    menu item are named for the lowest water alone, in every language; the step says nothing of
+    the correction and asks neither it nor its limit; the texts that name the step use its new
+    name, and none says the correction is reworked. The hot-water issue no longer names it. The
+    texts of what is not created while it is not offered — its button, its alarm, the "curve too
+    low" issues — stay, for a later re-enable."""
+    named = {"en.json": "Lowest water temperature", "pl.json": "Najniższa temperatura wody"}
+    old = {
+        "en.json": "Lowest water and comfort correction",
+        "pl.json": "Najniższa woda i korekta komfortu",
+    }
+    correction = {"en.json": "comfort correction", "pl.json": "korekt"}
+    reworked = {"en.json": "rework", "pl.json": "przerab"}
+    assert set(named) == set(ALL_LANGUAGES)
+    for language in ALL_LANGUAGES:
+        texts = _texts(language)
+        menus = {
+            "config": texts["config"]["step"]["menu"]["menu_options"],
+            "options": texts["options"]["step"]["init"]["menu_options"],
+        }
+        for section, menu in menus.items():
+            curve = texts[section]["step"]["control_curve"]
+            assert curve["title"] == menu["control_curve"] == named[language], (language, section)
+            assert correction[language] not in curve["description"].lower(), (language, section)
+            assert "comfort_correction" not in curve["data"], (language, section)
+        for key in ("blocked_hard_min_above_max", "blocked_lowest_water_from_manual"):
+            assert named[language] in texts["exceptions"][key]["message"], (language, key)
+        assert named[language] in texts["issues"]["lowest_water_suggestion"]["description"]
+        stuck = texts["issues"]["hot_water_signal_stuck"]["description"].lower()
+        assert correction[language] not in stuck, language
+        everything = json.dumps(texts, ensure_ascii=False)
+        assert old[language] not in everything, language
+        assert reworked[language] not in everything.lower(), language
+        missing = texts["entity"]["sensor"]["features"]["state_attributes"]["missing"]["state"]
+        assert missing["not_offered"], language
+    features = SOURCE["entity"]["sensor"]["features"]["state_attributes"]
+    assert features["missing"]["state"]["not_offered"] == "Not offered in this version"
     for key in ("curve_too_low", "room_short_at_limit"):  # additions 2 and 3: the causes
         issue = SOURCE["issues"][key]
         assert set(PLACEHOLDER.findall(issue["title"] + issue["description"])) == {
@@ -1458,8 +1473,6 @@ def test_the_text_values_are_degrees() -> None:
     assert (celsius["step_limit"], fahrenheit["step_limit"]) == ("1 °C", "1.8 °F")
     assert (celsius["cold_day_outdoor"], fahrenheit["cold_day_outdoor"]) == ("−15 °C", "5 °F")
     assert fahrenheit["hand_back_gap"] == "0.9 °F"
-    # I14.21's raise: the switch-on difference + 1 K — a difference.
-    assert fahrenheit["heat_now_step"] == "1.8 °F"
     assert set(celsius) == set(fahrenheit) == set(TEXT_VALUES)
 
 
@@ -1505,25 +1518,29 @@ def test_every_signal_has_its_label_among_the_signals_problems(language: str) ->
     assert all(text.strip() for text in labels.values()), language
 
 
-def test_i14_21_heat_now_texts_are_translated() -> None:
-    """I14.21: every reason a "heat now" run is refused, the two issues naming the entity and
-    the value to set by hand, and the action targeting the entry."""
-    from custom_components.vtherm_smart_boiler.core.heat_now import Refusal
+@pytest.mark.parametrize("language", ["en.json", *LANGUAGES])
+def test_i22_hot_water_request_texts_are_translated(language: str) -> None:
+    """I22: every reason a press is refused and the entry not running, the request's sensor
+    with each outcome, the button, the action without a field, and the two issues naming the
+    entity and the value to set by hand that the removed built-in "heat now" may leave."""
+    from custom_components.vtherm_smart_boiler.core.hot_water_request import Outcome, Refusal
 
-    exceptions = SOURCE["exceptions"]
-    for refusal in Refusal:
-        assert exceptions[f"heat_now_{refusal.value}"]["message"], refusal
-    assert exceptions["heat_now_not_running"]["message"]
-    assert PLACEHOLDER.findall(exceptions["heat_now_limit"]["message"]) == ["limit", "time"]
-    # The owner's limits of 2026-11-30: when a run is possible again, on Home Assistant's clock.
-    assert PLACEHOLDER.findall(exceptions["heat_now_cooldown"]["message"]) == ["minutes", "time"]
-    assert PLACEHOLDER.findall(exceptions["heat_now_not_back"]["message"]) == []
-    for key in ("heat_now_not_returned", "heat_now_not_returned_after_removal"):
-        assert set(PLACEHOLDER.findall(SOURCE["issues"][key]["description"])) == {
+    texts = _texts(language)
+    exceptions = texts["exceptions"]
+    for code in (*(refusal.value for refusal in Refusal), "not_running"):
+        assert exceptions[f"hot_water_request_{code}"]["message"].strip(), code
+    sensor = texts["entity"]["binary_sensor"]["hot_water_request"]
+    outcomes = sensor["state_attributes"]["last_outcome"]["state"]
+    assert set(outcomes) == {outcome.value for outcome in Outcome}
+    assert texts["entity"]["button"]["heat_hot_water_now"]["name"].strip()
+    assert "fields" not in texts["services"]["heat_hot_water_now"]
+    for key in ("heat_now_return_owed", "heat_now_return_owed_after_removal"):
+        assert set(PLACEHOLDER.findall(texts["issues"][key]["description"])) == {
             "entity",
             "value",
         }
-    assert set(SOURCE["services"]["heat_hot_water_now"]["fields"]) == {"config_entry_id"}
+    # The built-in run's texts are gone with it.
+    assert not [key for key in exceptions if key.startswith("heat_now_")]
 
 
 @pytest.mark.parametrize("language", ["en.json", *LANGUAGES])

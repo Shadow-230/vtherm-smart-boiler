@@ -249,6 +249,14 @@ from .core.hand_back import (
     watch_foreign,
 )
 from .core.heat_sign import HeatSignSeen, HeatSignState, follow_heat_sign
+from .core.interface_restart import (  # I22.19
+    Restarted,
+    RestartWatch,
+    commands_sent,
+    let_go,
+    waiting_for_commands,
+)
+from .core.interface_restart import shown as restart_shown  # I22.19
 from .core.limits import Grid, handed_back_in_frost, within_write_bounds, write_bounds
 from .core.loop import (
     HEATING,
@@ -1064,6 +1072,9 @@ class ControlUnit:
         # hour before control returns by itself.
         self._restart_at: float | None = None
         self._restart_value: float | None = None
+        # I22.19: the interface's restarts the indicator showed — the last one, and those
+        # waiting for control's commands to go out again, for the journal.
+        self._restarts = RestartWatch()
         self._targets_down: dict[str, bool] = {}
         self._external_seen_on = False
         self._external_renew = False
@@ -1708,6 +1719,9 @@ class ControlUnit:
             if self._checks_unsub is not None:
                 self._checks_unsub()
                 self._checks_unsub = None
+            # I22.19: a restart still waiting for control's commands gets none now.
+            self._restarts, done = let_go(self._restarts)
+            self._journal_restarts(done)
         try:
             self._stop_issues()
         except Exception:  # the issue registry failing must not stop the unload (TB-02)
@@ -2367,6 +2381,9 @@ class ControlUnit:
                     )
                 else:
                     _LOGGER.info("The control step works again")
+        # I22.19: a restart waiting while control no longer holds the boiler — after a step, a
+        # failed one and its hand-back included — gets no duration.
+        self._follow_interface_restarts()
 
     async def _async_step(self, now: float) -> None:
         """One control step, in this order (the table in ``tests/integration/test_control.py``
@@ -3872,6 +3889,9 @@ class ControlUnit:
             self._taken_issue = False
         if action.kind is not WriteKind.KEEPALIVE:  # a repeat changes nothing
             self._last_change_at = now
+        # I22.19: control's commands went out again after the interface's restart.
+        self._restarts, done = commands_sent(self._restarts, dt_util.utcnow().timestamp())
+        self._journal_restarts(done)
         return True
 
     # --- hand-back ------------------------------------------------------------------------
@@ -4692,7 +4712,40 @@ class ControlUnit:
             if value is not None:
                 if restart_seen(self._restart_value, value, kind):
                     self._restart_at = now
+                    self._interface_restarted(now)  # I22.19
                 self._restart_value = value
+
+    # --- I22.19: a restart of the boiler's interface ---------------------------------------
+
+    def _interface_restarted(self, now: float) -> None:
+        """The indicator showed the interface restarting (``core.interface_restart``): a new
+        restart is kept for the breaks and the starts and journaled — at once while control does
+        not hold the boiler, else once its commands went out again. Nothing is sent because of
+        it (not chosen, 2026-12-08): the next write comes as it would have. Only the unit that
+        runs control tells it: one handing back through an earlier route sees the same
+        indicator."""
+        if self._for_another or self.hand_back_only:
+            return
+        self._restarts, new = restart_shown(self._restarts, now)
+        if not new:
+            return  # the same restart: a jump, a value back, an indicator that keeps changing
+        self._coordinator.note_interface_restart(now)
+        if self._session.loop.control.controlling and not (self._stopped or self._stopping):
+            self._restarts, over = waiting_for_commands(self._restarts, now)
+            self._journal_restarts(over)
+        else:
+            self._journal_restarts((Restarted(now, None),))
+
+    def _follow_interface_restarts(self) -> None:
+        """After each step: a restart still waiting while control no longer holds the boiler —
+        handed back, switched off, stopped by a blocker or an error — gets no duration."""
+        if self._restarts.waiting and not self._session.loop.control.controlling:
+            self._restarts, done = let_go(self._restarts)
+            self._journal_restarts(done)
+
+    def _journal_restarts(self, done: Sequence[Restarted]) -> None:
+        for restarted in done:
+            self._coordinator.journal_interface_restart(restarted.at, restarted.duration)
 
     def _in_start_grace(self, now: float) -> bool:
         """Within a minute of this unit's start, while it still owes what the last run left: a
