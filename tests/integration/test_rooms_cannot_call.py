@@ -372,6 +372,33 @@ async def test_a_room_removed_or_unticked_loses_its_issue(rig: Rig) -> None:
     assert ir.async_get(rig.hass).async_get_issue(DOMAIN, bath) is None
 
 
+async def test_a_room_whose_entity_is_disabled_loses_its_issue(rig: Rig) -> None:
+    """A room whose thermostat's registry entry is disabled is gone, as a removed one: VT holds
+    it no more, and it does not come back while disabled — its issue goes at the next look, and
+    at a start (review of I24, finding 4)."""
+    await raised(rig)
+    small_room(rig, "bath")
+    await rig.advance(3.5 * H, step=300)
+    bath = issue_id(rig, "bath")
+    assert issue(rig, "bath") is not None
+    registry = er.async_get(rig.hass)
+    rig.zones.stop("floor")
+    registry.async_update_entity(
+        rig.zones.entities["floor"], disabled_by=er.RegistryEntryDisabler.USER
+    )
+    check(rig)
+    assert issue(rig) is None
+    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, bath) is not None
+    entry = rig.entry
+    assert entry is not None
+    rig.zones.stop("bath")
+    registry.async_update_entity(
+        rig.zones.entities["bath"], disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await restart_entry(rig.hass, entry)
+    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, bath) is None
+
+
 async def test_two_rooms_of_one_name_have_an_issue_each(rig: Rig) -> None:
     """Mixed up: two rooms named alike are two rooms: an issue each, told apart by their
     entities."""

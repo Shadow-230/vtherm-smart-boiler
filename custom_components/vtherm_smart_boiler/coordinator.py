@@ -97,6 +97,7 @@ from .advice import (
     ZONE_CYCLE_SHORT,
     AdviceIssues,
     create_lasting_issue,
+    in_registry,
     room_key,
     room_of_key,
 )
@@ -3287,10 +3288,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def _may_come_back(self, entity_id: str) -> bool:
         """A room the plugin does not know now that may still be one: VT holds no thermostat
         for it — not handed over yet, or VT reloading it — and Home Assistant's registry still
-        lists it. One VT holds but does not count, or the registry dropped, is gone."""
-        return (
-            self.link.role(entity_id) is ThermostatRole.UNKNOWN
-            and er.async_get(self.hass).async_get(entity_id) is not None
+        lists it, enabled. One VT holds but does not count, or the registry dropped or lists
+        disabled, is gone."""
+        return self.link.role(entity_id) is ThermostatRole.UNKNOWN and in_registry(
+            self.hass, entity_id
         )
 
     def _report_cannot_call(

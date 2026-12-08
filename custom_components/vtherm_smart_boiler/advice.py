@@ -149,18 +149,26 @@ def advice_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 
 
 def room_key(hass: HomeAssistant, entity_id: str) -> str:
-    """I24.3: a room's stable key in its issue's ID — its entity's registry entry, which stays
-    when the entity is renamed; the entity ID for one outside the registry. Never a name."""
+    """I24.3: a room's — or a thermostat's, a sensor's — stable key in its issue's ID: its
+    entity's registry entry, which stays when the entity is renamed; the entity ID for one
+    outside the registry. Never a name."""
     found = er.async_get(hass).async_get(entity_id)
     return found.id if found is not None else entity_id
 
 
 def room_of_key(hass: HomeAssistant, key: str) -> str | None:
-    """The entity a room's key names now; ``None`` where the registry no longer lists it."""
+    """The entity a key names now; ``None`` where the registry no longer lists it, or lists it
+    disabled — gone as a removed one, as Home Assistant runs no disabled entity."""
     found = er.async_get(hass).async_get(key)
     if found is not None:
-        return found.entity_id
+        return None if found.disabled else found.entity_id
     return key if valid_entity_id(key) else None
+
+
+def in_registry(hass: HomeAssistant, entity_id: str) -> bool:
+    """Whether Home Assistant's registry lists the entity, enabled: one that may come back."""
+    found = er.async_get(hass).async_get(entity_id)
+    return found is not None and not found.disabled
 
 
 def delete_entry_advice(hass: HomeAssistant, entry_id: str) -> None:
