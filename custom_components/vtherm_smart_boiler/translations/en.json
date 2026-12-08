@@ -1372,7 +1372,8 @@
               "restarts": "likely the boiler's own restarts",
               "hot_water": "mostly right after hot water",
               "unknown": "cause not told",
-              "mixed": "no one cause"
+              "mixed": "no one cause",
+              "interface_restarts": "mostly right after the boiler interface's restarts"
             }
           },
           "starts_method": {
@@ -2575,7 +2576,8 @@
               "restarts": "The boiler restarts on its own: its smallest flame is above what the house needs, or the water is warmer than the rooms take. The house's heat loss, once known, tells which",
               "hot_water": "Hot water: the starts come right after a tank charge or a draw. Nothing to change for heating",
               "unknown": "Not told: VT's call or hot water was not seen around most starts",
-              "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts"
+              "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts",
+              "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection"
             }
           }
         }

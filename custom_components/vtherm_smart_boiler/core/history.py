@@ -112,6 +112,10 @@ class History:
     # The plugin's own control state (its control-state sensor's states): the time under
     # control each day is told from it (P-96). Empty where control never ran.
     control_state: Series[str] = field(default_factory=Series)
+    # I22.19: when the boiler's interface restarted, as control's restart indicator showed it
+    # (``core.interface_restart``), oldest first: the breaks and the starts count the stop it
+    # made and the start after it as that restart. Empty without the indicator.
+    interface_restarts: tuple[float, ...] = ()
 
     def signal(self, signal: Signal) -> Series[Any]:
         """The series of a signal; empty (always unknown) when not mapped."""
@@ -212,6 +216,7 @@ class History:
             },
             setpoint_read_back=self.setpoint_read_back.window(start, end),
             control_state=self.control_state.window(start, end),
+            interface_restarts=tuple(t for t in self.interface_restarts if start <= t <= end),
         )
 
     def prepend(self, older: History) -> None:
@@ -231,6 +236,9 @@ class History:
             self.circuits_asking.setdefault(entity, Series()).prepend(earlier)
         self.setpoint_read_back.prepend(older.setpoint_read_back)
         self.control_state.prepend(older.control_state)
+        self.interface_restarts = tuple(
+            sorted({*older.interface_restarts, *self.interface_restarts})
+        )
 
     def drop_before(self, t: float) -> None:
         for series in self.signals.values():
@@ -244,6 +252,7 @@ class History:
             series.drop_before(t)
         self.setpoint_read_back.drop_before(t)
         self.control_state.drop_before(t)
+        self.interface_restarts = tuple(m for m in self.interface_restarts if m >= t)
 
 
 def with_downtime[X](
