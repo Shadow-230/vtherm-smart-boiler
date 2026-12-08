@@ -369,11 +369,16 @@ async def test_the_role_maps_the_tank_and_the_counts(bench: Bench, j4: Any) -> N
 
 
 def _writes(bench: Bench) -> list[float]:
-    """The values written to the tank's setpoint entity, by anyone, in order."""
+    """The values written to the tank's setpoint entity, by anyone, in order — an automation's
+    call names its target as a list, the plugin's and the runner's as the entity alone."""
+
+    def targets(entity: Any) -> list[str]:
+        return [entity] if isinstance(entity, str) else list(entity or [])
+
     return [
         c[3]["value"]
         for c in bench.ha.calls
-        if c[1:3] == ("number", "set_value") and c[3].get("entity_id") == bench.tank.NUMBER
+        if c[1:3] == ("number", "set_value") and bench.tank.NUMBER in targets(c[3].get("entity_id"))
     ]
 
 
