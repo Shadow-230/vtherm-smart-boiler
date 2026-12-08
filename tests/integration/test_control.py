@@ -12458,22 +12458,26 @@ async def test_no_wall_thermostat_is_shown_without_an_opentherm_one(
 SUGGESTION_ISSUE = "lowest_water_suggestion"
 
 
-def short_burns(coordinator: Any, now: float, setpoint: float, *, read_back: bool) -> None:
-    """Thirty 3-minute heating burns at ``setpoint`` over the last hours, each ended because the
-    water was warm enough while the room still called — put into the coordinator's history."""
+def short_burns(
+    coordinator: Any, now: float, setpoint: float, *, read_back: bool, length_s: float = 180.0
+) -> None:
+    """Thirty heating burns at ``setpoint`` over the last hours — 3 minutes each, or
+    ``length_s`` —, each ended because the water was warm enough while the room still called —
+    put into the coordinator's history."""
     from custom_components.vtherm_smart_boiler.core.series import Series
 
     history = coordinator.history
-    flame: Series[bool] = Series([(now - 7 * 3600.0, False)])
-    flow: Series[float] = Series([(now - 7 * 3600.0, setpoint - 8.0)])
-    setpoints: Series[float] = Series([(now - 7 * 3600.0, setpoint)])
-    t = now - 6 * 3600.0
+    step = max(600.0, length_s + 420.0)
+    t = now - 30 * step - 3600.0
+    flame: Series[bool] = Series([(t - 3600.0, False)])
+    flow: Series[float] = Series([(t - 3600.0, setpoint - 8.0)])
+    setpoints: Series[float] = Series([(t - 3600.0, setpoint)])
     for _ in range(30):
         flame.append(t, True)
-        flow.append(t + 170.0, setpoint + 0.5)
-        flame.append(t + 180.0, False)
-        flow.append(t + 240.0, setpoint - 8.0)
-        t += 600.0
+        flow.append(t + length_s - 10.0, setpoint + 0.5)
+        flame.append(t + length_s, False)
+        flow.append(t + length_s + 60.0, setpoint - 8.0)
+        t += step
     history.signals[Signal.FLAME] = flame
     history.signals[Signal.FLOW] = flow
     if read_back:
@@ -12481,8 +12485,8 @@ def short_burns(coordinator: Any, now: float, setpoint: float, *, read_back: boo
     else:
         history.signals[Signal.CH_SETPOINT] = setpoints
     zone = next(iter(history.zones.values()))
-    zone.calling = Series([(now - 7 * 3600.0, True)])
-    zone.valve_open = Series([(now - 7 * 3600.0, 1.0)])
+    zone.calling = Series([(now - 30 * step - 7200.0, True)])
+    zone.valve_open = Series([(now - 30 * step - 7200.0, 1.0)])
 
 
 def suggestion_sensor(rig: Rig) -> State:
@@ -12625,6 +12629,110 @@ async def test_a_failing_evaluation_keeps_the_last_suggestion_and_the_analysis(
     ]
     assert len(failures) == 1  # logged once, not at every run
     assert rig.gateway.calls == written
+
+
+# --- I24 (review, finding 2): one issue for the suggestion, whoever sets the water ----------
+
+
+def ignored(found: ir.IssueEntry | None) -> bool:
+    return found is not None and found.dismissed_version is not None
+
+
+async def suggested_and_ignored(rig: Rig, own: bool, **control: Any) -> Any:
+    """Control on, thirty short burns at the lowest water temperature: the suggestion's issue,
+    worded for the plugin's option, ignored. The coordinator."""
+    if own:
+        stored = options(rig.zones, **control)
+        stored["control"] = taken_with(rig)
+        await set_up(rig, add_current_entry(rig, stored))
+    else:
+        await start(rig, **control)
+    await rig.switch(True)
+    await rig.advance(20)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    short_burns(coordinator, dt_util.utcnow().timestamp(), LOWEST, read_back=own)
+    await analyse_now(coordinator)
+    found = issue(rig, SUGGESTION_ISSUE)
+    assert found is not None
+    assert found.translation_key == SUGGESTION_ISSUE
+    ir.async_ignore_issue(rig.hass, DOMAIN, found.issue_id, True)
+    return coordinator
+
+
+async def analysed(rig: Rig, coordinator: Any, own: bool, length_s: float = 180.0) -> Any:
+    """The same evidence as the history kept it, judged again: the suggestion's issue."""
+    now = dt_util.utcnow().timestamp()
+    short_burns(coordinator, now, LOWEST, read_back=own, length_s=length_s)
+    await analyse_now(coordinator)
+    return issue(rig, SUGGESTION_ISSUE)
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["signal", "section_own"])
+async def test_a_hand_back_at_an_analysis_keeps_the_suggestion_and_its_ignore(
+    rig: Rig, own: bool
+) -> None:
+    """Control switched on but handed back for a while — the flow lost — as the analysis runs:
+    the plugin still sets the water as the settings stand, so the suggestion is the option's,
+    worded as before and still ignored; not dropped, not raised anew. Enough burns that are not
+    short then judge it gone."""
+    coordinator = await suggested_and_ignored(rig, own)
+    rig.flow = None
+    rig.live()
+    await rig.advance(310)
+    assert rig.state("sensor", "control_state").state == "handed_back"
+    found = await analysed(rig, coordinator, own)
+    assert ignored(found)
+    assert found is not None
+    assert found.translation_key == SUGGESTION_ISSUE
+    assert await analysed(rig, coordinator, own, length_s=900.0) is None
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["signal", "section_own"])
+async def test_control_switched_off_and_on_keeps_the_suggestion_s_ignore(
+    rig: Rig, own: bool
+) -> None:
+    """``set_control`` off: the device sets the water — with the CH setpoint signal, the issue is
+    worded for it, in place; with only control's own read-back, the setpoint's source is away and
+    the issue is left as it is. On again: worded for the option. Ignored throughout: one issue,
+    never deleted on the way."""
+    coordinator = await suggested_and_ignored(rig, own)
+    await rig.switch(False)
+    found = await analysed(rig, coordinator, own)
+    assert ignored(found)
+    assert found is not None
+    assert found.translation_key == (SUGGESTION_ISSUE if own else f"{SUGGESTION_ISSUE}_boiler")
+    await rig.switch(True)
+    await rig.advance(20)
+    found = await analysed(rig, coordinator, own)
+    assert ignored(found)
+    assert found is not None
+    assert found.translation_key == SUGGESTION_ISSUE
+
+
+async def test_a_standalone_gateway_off_or_handed_back_keeps_the_suggestion(rig: Rig) -> None:
+    """Stand-alone: handed back for a while with control on, the suggestion stays the option's;
+    with control switched off nothing heats, so nothing is judged — the issue stays as it is,
+    still ignored — and on again it goes on as before."""
+    coordinator = await suggested_and_ignored(rig, False, topology="gateway_standalone")
+    rig.flow = None
+    rig.live()
+    await rig.advance(310)
+    found = await analysed(rig, coordinator, False)
+    assert ignored(found)
+    assert found is not None
+    assert found.translation_key == SUGGESTION_ISSUE
+    rig.flow = 35.0
+    await rig.switch(False)
+    found = await analysed(rig, coordinator, False)
+    assert suggestion_sensor(rig).attributes["state"] == "not_applicable"
+    assert ignored(found)
+    await rig.switch(True)
+    await rig.advance(20)
+    found = await analysed(rig, coordinator, False)
+    assert ignored(found)
+    assert found is not None
+    assert found.translation_key == SUGGESTION_ISSUE
 
 
 # --- X8: on/off control through a relay (class 3) ---------------------------------------------

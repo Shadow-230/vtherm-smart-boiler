@@ -448,11 +448,10 @@ def entry_of(hass: HomeAssistant) -> MockConfigEntry:
     return entry
 
 
-async def test_a_new_text_is_a_new_issue_shown_again(hass: HomeAssistant) -> None:
-    """The lowest water's suggestion worded for the other device (control on or off): its text is
-    another, so it is a new issue — the "Ignore" of the old one does not hide it. The same text
-    with new figures keeps its "Ignore"; a change of its rule's state alone changes nothing
-    shown."""
+async def test_a_new_wording_keeps_its_issue_and_its_ignore(hass: HomeAssistant) -> None:
+    """The lowest water's suggestion worded for the other device (control on or off): one issue,
+    its wording changed in place, so the "Ignore" holds (review of I24, finding 2) — as for new
+    figures; a change of its rule's state alone changes nothing shown."""
     entry = entry_of(hass)
     issues = advice_module.AdviceIssues(hass, entry.entry_id)
     issues.restore((), lambda _advice: True)
@@ -468,7 +467,7 @@ async def test_a_new_text_is_a_new_issue_shown_again(hass: HomeAssistant) -> Non
     found = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
     assert found is not None
     assert found.translation_key == f"{LOWEST_WATER}_boiler"
-    assert not ignored(found)
+    assert ignored(found)
 
 
 async def test_after_its_stop_a_run_changes_no_issue(

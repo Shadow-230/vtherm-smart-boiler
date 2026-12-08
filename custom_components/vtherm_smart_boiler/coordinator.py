@@ -224,16 +224,17 @@ from .core.long_run import (
 )
 from .core.lowest_water import (
     WALL_THERMOSTAT_LOW,
+    IssueOutcome,
     LowestWaterSuggestion,
     SetpointSource,
     SuggestionContext,
-    SuggestionState,
     WallFallback,
     WallWarning,
     WaterSetBy,
     design_load_kw,
     entered_min_power,
     estimate_from_power,
+    issue_outcome,
     suggest_lowest_water,
     wall_issue_due,
     wall_thermostat_fallback,
@@ -3775,18 +3776,26 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if self._stopped:
             return
         self.lowest_water = suggestion
-        self._report_lowest_water(suggestion)
+        self._report_lowest_water(suggestion, context)
+
+    def _sets_the_water(self) -> bool:
+        """The plugin sets the water as the settings stand: control set up and switched on
+        (``set_control``, the settings' switch). Not whether it holds the boiler this moment —
+        a hand-back for a lost link, VT reloading or a blocker is for a while, and the lowest
+        water temperature's suggestion stays the option's through it (review of I24, finding
+        2)."""
+        unit = self.control
+        return unit is not None and not unit.hand_back_only and unit.enabled
 
     def _lowest_water_context(self) -> tuple[SetpointSource | None, SuggestionContext]:
-        """Who sets the water now and what the evidence is judged against: under control the
-        lowest water temperature set, with the CH setpoint signal or, without it, the control's
-        read-back as the source; otherwise the boiler's own curve or its thermostat, with the
-        CH setpoint signal only. The caps known, and whether nothing heats (a stand-alone
-        gateway handed back)."""
+        """Who sets the water and what the evidence is judged against: with control switched
+        on (``_sets_the_water``) the lowest water temperature set, with the CH setpoint signal
+        or, without it, the control's read-back as the source; otherwise the boiler's own curve
+        or its thermostat, with the CH setpoint signal only. The caps known, and whether nothing
+        heats (a stand-alone gateway with control off)."""
         config = self.config
         control = config.control
-        unit = self.control
-        plugin = unit is not None and not unit.hand_back_only and unit.controlling
+        plugin = self._sets_the_water()
         if Signal.CH_SETPOINT in config.signals:
             source: SetpointSource | None = SetpointSource.CH_SETPOINT
         elif plugin and config.setpoint_read_back:
@@ -3819,20 +3828,36 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         )
         return source, context
 
-    def _report_lowest_water(self, suggestion: LowestWaterSuggestion) -> None:
+    def _report_lowest_water(
+        self, suggestion: LowestWaterSuggestion, context: SuggestionContext
+    ) -> None:
         """The suggestion's repair issue while it suggests a value: worded for the plugin's
-        option where the plugin sets the water, else for the device that sets it."""
-        wanted: tuple[str, dict[str, str]] | None = None
+        option where the plugin sets the water, else for the device that sets it. I24.1: one
+        issue whatever its wording, changed in place, so "Ignore" holds; left as it is while
+        nothing can be judged, dropped only for a lasting reason (``core.lowest_water.
+        issue_outcome``)."""
+        config = self.config
+        # The control's own read-back is the only source, away while control is switched off.
+        source_away = (
+            Signal.CH_SETPOINT not in config.signals
+            and config.setpoint_read_back is not None
+            and self.control is not None
+            and not self.control.hand_back_only
+            and not self._sets_the_water()
+        )
+        outcome = issue_outcome(suggestion, context, source_away=source_away)
+        if outcome is IssueOutcome.KEEP:
+            return
         value, reference = suggestion.value, suggestion.reference
-        if (
-            suggestion.state is SuggestionState.SUGGESTION
-            and value is not None
-            and reference is not None
-        ):
-            key = LOWEST_WATER_ISSUE
-            if suggestion.set_by is WaterSetBy.DEVICE:
-                key = f"{LOWEST_WATER_ISSUE}_boiler"
-            wanted = (
+        if outcome is IssueOutcome.DROP or value is None or reference is None:
+            self.advice.drop(LOWEST_WATER_ISSUE)
+            return
+        key = LOWEST_WATER_ISSUE
+        if suggestion.set_by is WaterSetBy.DEVICE:
+            key = f"{LOWEST_WATER_ISSUE}_boiler"
+        self.advice.show(
+            Advice(
+                LOWEST_WATER_ISSUE,
                 key,
                 {
                     "days": str(suggestion.window_days),
@@ -3843,11 +3868,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     "value": format_temperature(value, self.system),
                 },
             )
-        # I24.1: advice, which lasts; a new text (the other device sets the water) is a new issue.
-        if wanted is None:
-            self.advice.drop(LOWEST_WATER_ISSUE)
-        else:
-            self.advice.show(Advice(LOWEST_WATER_ISSUE, *wanted))
+        )
 
     async def _async_forecast_tick(self, _now: datetime | None) -> None:
         if self.forecasts is None:

@@ -262,7 +262,8 @@ class AdviceIssues:
 
     def show(self, advice: Advice) -> None:
         """Raise ``advice``, or bring it up to date: written to Home Assistant only when what it
-        shows changes, deleted first where its text is another (a new issue, shown again)."""
+        shows changes — its wording too, in place under the same ID, so Home Assistant keeps the
+        user's "Ignore" (review of I24, finding 2)."""
         if self._stopped:
             return
         issue_id = advice.issue_id(self._entry_id)
@@ -270,8 +271,6 @@ class AdviceIssues:
         if was == advice:
             return
         if was is None or was.shown() != advice.shown():
-            if was is not None and was.translation_key != advice.translation_key:
-                ir.async_delete_issue(self._hass, DOMAIN, issue_id)
             self._create(issue_id, advice)
             delay = 0.0
         else:
