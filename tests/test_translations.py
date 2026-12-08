@@ -1458,8 +1458,6 @@ def test_the_text_values_are_degrees() -> None:
     assert (celsius["step_limit"], fahrenheit["step_limit"]) == ("1 °C", "1.8 °F")
     assert (celsius["cold_day_outdoor"], fahrenheit["cold_day_outdoor"]) == ("−15 °C", "5 °F")
     assert fahrenheit["hand_back_gap"] == "0.9 °F"
-    # I14.21's raise: the switch-on difference + 1 K — a difference.
-    assert fahrenheit["heat_now_step"] == "1.8 °F"
     assert set(celsius) == set(fahrenheit) == set(TEXT_VALUES)
 
 
@@ -1505,25 +1503,29 @@ def test_every_signal_has_its_label_among_the_signals_problems(language: str) ->
     assert all(text.strip() for text in labels.values()), language
 
 
-def test_i14_21_heat_now_texts_are_translated() -> None:
-    """I14.21: every reason a "heat now" run is refused, the two issues naming the entity and
-    the value to set by hand, and the action targeting the entry."""
-    from custom_components.vtherm_smart_boiler.core.heat_now import Refusal
+@pytest.mark.parametrize("language", ["en.json", *LANGUAGES])
+def test_i22_hot_water_request_texts_are_translated(language: str) -> None:
+    """I22: every reason a press is refused and the entry not running, the request's sensor
+    with each outcome, the button, the action without a field, and the two issues naming the
+    entity and the value to set by hand that the removed built-in "heat now" may leave."""
+    from custom_components.vtherm_smart_boiler.core.hot_water_request import Outcome, Refusal
 
-    exceptions = SOURCE["exceptions"]
-    for refusal in Refusal:
-        assert exceptions[f"heat_now_{refusal.value}"]["message"], refusal
-    assert exceptions["heat_now_not_running"]["message"]
-    assert PLACEHOLDER.findall(exceptions["heat_now_limit"]["message"]) == ["limit", "time"]
-    # The owner's limits of 2026-11-30: when a run is possible again, on Home Assistant's clock.
-    assert PLACEHOLDER.findall(exceptions["heat_now_cooldown"]["message"]) == ["minutes", "time"]
-    assert PLACEHOLDER.findall(exceptions["heat_now_not_back"]["message"]) == []
-    for key in ("heat_now_not_returned", "heat_now_not_returned_after_removal"):
-        assert set(PLACEHOLDER.findall(SOURCE["issues"][key]["description"])) == {
+    texts = _texts(language)
+    exceptions = texts["exceptions"]
+    for code in (*(refusal.value for refusal in Refusal), "not_running"):
+        assert exceptions[f"hot_water_request_{code}"]["message"].strip(), code
+    sensor = texts["entity"]["binary_sensor"]["hot_water_request"]
+    outcomes = sensor["state_attributes"]["last_outcome"]["state"]
+    assert set(outcomes) == {outcome.value for outcome in Outcome}
+    assert texts["entity"]["button"]["heat_hot_water_now"]["name"].strip()
+    assert "fields" not in texts["services"]["heat_hot_water_now"]
+    for key in ("heat_now_return_owed", "heat_now_return_owed_after_removal"):
+        assert set(PLACEHOLDER.findall(texts["issues"][key]["description"])) == {
             "entity",
             "value",
         }
-    assert set(SOURCE["services"]["heat_hot_water_now"]["fields"]) == {"config_entry_id"}
+    # The built-in run's texts are gone with it.
+    assert not [key for key in exceptions if key.startswith("heat_now_")]
 
 
 @pytest.mark.parametrize("language", ["en.json", *LANGUAGES])

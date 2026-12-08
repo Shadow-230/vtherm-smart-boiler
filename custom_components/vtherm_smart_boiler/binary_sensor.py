@@ -11,13 +11,15 @@ from homeassistant.components.binary_sensor import BinarySensorEntity
 # Its own module since Home Assistant 2026.10, where the package no longer re-exports it.
 from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .control import ControlAlarm, control_alarms_for
 from .control_config import Topology, WritePath, hand_back_effect, wall_thermostat_applies
 from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.alarms import AlarmKind
+from .core.hot_water_request import until
 from .core.signal_check import OutdoorStatus, link_problems
 from .core.signals import Signal
 from .core.starts import StartsLook
@@ -70,6 +72,10 @@ async def async_setup_entry(
         entities.append(LongBurnSensor(coordinator))
     if feature_configured(coordinator, "rooms_keep_calling"):
         entities.append(RoomsKeepCallingSensor(coordinator))
+    request = coordinator.hot_water_request
+    if request is not None and request.available:
+        # I22.2: only where the boiler type heats hot water.
+        entities.append(HotWaterRequestSensor(coordinator))
     if coordinator.control is not None:
         entities.append(ControlStateSensor(coordinator))  # control removed: its state goes
         entities.append(BoilerCalledSensor(coordinator))  # whether the boiler is called
@@ -443,3 +449,57 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
         if self.kind is ControlAlarm.CONFIRMATION_MISSING:
             return {"targets": list(status.unconfirmed_targets)}
         return None
+
+
+# -- I22.2 (agent A): the hot-water request ---------------------------------------------------
+
+
+class HotWaterRequestSensor(SmartBoilerEntity, BinarySensorEntity):
+    """I22.2: "Hot water: heat-now request" — on while a request is on. The user's automation
+    triggers on it and makes the boiler heat its hot water its own way; the plugin turns it off
+    once "hot water active" turns on, or after 5 minutes, and never on again after a restart. Its
+    attributes: when it was asked and until when, and how the last one ended. It writes its state
+    at once at each change, whatever the monitor's refresh does."""
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "hot_water_request")
+        runner = coordinator.hot_water_request
+        if runner is None:
+            raise ValueError("the hot-water request is not set up")
+        self.runner = runner
+
+    @property
+    def available(self) -> bool:
+        return True  # the plugin's own state, not a reading
+
+    @property
+    def is_on(self) -> bool:
+        return self.runner.state.on
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        state = self.runner.state
+        last = state.last
+        return {
+            "asked_at": _moment(state.asked_at),
+            "until": _moment(until(state)),
+            "last_outcome": None if last is None else last.outcome.value,
+            "last_asked_at": None if last is None else _moment(last.asked_at),
+            "last_ended_at": None if last is None else _moment(last.ended_at),
+            "last_charge_at": None if last is None else _moment(last.charge_at),
+        }
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.runner.async_add_listener(self._changed))
+
+    @callback
+    def _changed(self) -> None:
+        self.async_write_ha_state()
+
+
+def _moment(t: float | None) -> str | None:
+    return None if t is None else dt_util.utc_from_timestamp(t).isoformat()
+
+
+# -- end of I22.2 ---------------------------------------------------------------------------------

@@ -4810,7 +4810,8 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 30: each default the evidence changed moves where the entry kept the old one.
     # 31: the freshness limits and the Boiler page's sidebar settings go (I15.4).
     # 32: the Boiler page's switch is the setting "Boiler page in the sidebar", its choice kept.
-    MINOR_VERSION = 32
+    # 33: the option "your heat hot water now script or button" goes (I22.4, agent A).
+    MINOR_VERSION = 33
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}

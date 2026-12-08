@@ -151,6 +151,21 @@ def history_store_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}.history"
 
 
+# -- I22 (agent A): the hot-water request ------------------------------------------------------
+# ``<DOMAIN>.<entry_id>.hot_water_request``: the request on and the last one's outcome, so a
+# request a run left on comes back off, cut short by a stop (``core.hot_water_request``). The
+# built-in "heat now"'s store above (``heat_now_store_key``) is only read: the first start of
+# I22 finishes what it owes, then it goes (``heat_now_return``).
+HOT_WATER_REQUEST_STORE_VERSION = 1
+
+
+def hot_water_request_store_key(entry_id: str) -> str:
+    return f"{DOMAIN}.{entry_id}.hot_water_request"
+
+
+# -- end of I22's hot-water request --------------------------------------------------------------
+
+
 def stored_flag(raw: object) -> bool:
     """A stored flag; anything that is not a clear "no" counts as set (the cautious side)."""
     return raw is not False and raw is not None and raw != 0
