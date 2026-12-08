@@ -33,6 +33,7 @@ Entries kept before I20.5 stay as they are: their new fields are absent, nothing
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -64,6 +65,10 @@ class Kind(StrEnum):
     ALARM_CHANGED = "alarm_changed"  # I20.5: its level or finding changed while it stays on
     ALARM_OFF = "alarm_off"  # an alarm ended: how long it lasted and why (``Ended``)
     SETTINGS = "settings"  # the settings saved, from the page or the settings
+    # I22.19: the boiler's interface restarted, as control's restart indicator showed it
+    # (``at``), and the seconds until control's commands went out again (``duration``; none
+    # where control did not hold the boiler, or let it go first) — ``core.interface_restart``.
+    INTERFACE_RESTART = "interface_restart"
 
 
 class Cause(StrEnum):
@@ -362,6 +367,14 @@ def _findings(
 def settings_saved(at: float, source: str, changed: Iterable[str]) -> Entry:
     """The settings saved from ``source`` ("page" or "settings"), naming what changed."""
     return Entry(at, Kind.SETTINGS, tuple(changed), subject=source)
+
+
+def interface_restarted(at: float, duration: float | None) -> Entry:
+    """I22.19: the boiler's interface restarted at ``at``; ``duration`` the seconds until
+    control's commands went out again — none where they did not while it held the boiler, and
+    none for one that is not a finite number; never below 0 (the wall clock set back)."""
+    wait = None if duration is None or not math.isfinite(duration) else max(0.0, duration)
+    return Entry(at, Kind.INTERFACE_RESTART, duration=wait)
 
 
 def prune(entries: Iterable[Entry], now: float) -> list[Entry]:

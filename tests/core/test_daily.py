@@ -134,6 +134,7 @@ def test_a_day_keeps_its_starts_by_trigger() -> None:
         "hot_water": 0,
         "unknown": 0,
         "short_calls": 0,
+        "interface_restart": 0,  # I22.19
     }
     del stored["start_split"]
     assert DaySummary.from_dict(stored).start_split is None

@@ -351,6 +351,69 @@ def test_hot_water_and_restarts_are_counted_apart() -> None:
     ]
 
 
+def test_the_stop_an_interface_restart_made_is_that_restart() -> None:
+    """I22.19: the gateway restarting under a standing call — the flame out as its indicator
+    showed the restart, back once control's commands went out again — is the interface's
+    restart, not the boiler cycling. The flame out up to 5 min before the restart shown (the
+    device going down, starting and coming back) or 1 min after it (reported late) counts; out
+    earlier or later, the break keeps its own cause. Home Assistant's own restart comes first;
+    the stop counts whatever the flame did meanwhile (the device's flame unknown while it
+    started)."""
+    flame = series((0, True), (H, False), (H + 2 * MIN, True), (2 * H, False))
+    flame.append(2 * H + 5 * MIN, True)
+    always = asked(series((0, True)))
+    rose = (H + 28.0,)
+    found = causes(flame, always, restarts=rose, rooms=AT_SETPOINT)
+    assert found == [BreakCause.INTERFACE_RESTART, BreakCause.CYCLING_AT_SETPOINT]
+    assert causes(flame, always, rooms=AT_SETPOINT)[0] is BreakCause.CYCLING_AT_SETPOINT
+    early = (H + 5 * MIN,)  # the flame out 5 min before it
+    assert causes(flame, always, restarts=early, rooms=AT_SETPOINT)[0] is (
+        BreakCause.INTERFACE_RESTART
+    )
+    too_early = (H + 5 * MIN + 1,)
+    assert causes(flame, always, restarts=too_early, rooms=AT_SETPOINT)[0] is (
+        BreakCause.CYCLING_AT_SETPOINT
+    )
+    late = (H - MIN,)  # the flame reported out a minute after it
+    assert causes(flame, always, restarts=late, rooms=AT_SETPOINT)[0] is (
+        BreakCause.INTERFACE_RESTART
+    )
+    too_late = (H - MIN - 1,)
+    assert causes(flame, always, restarts=too_late, rooms=AT_SETPOINT)[0] is (
+        BreakCause.CYCLING_AT_SETPOINT
+    )
+    down = ((H + MIN, H + 1.5 * MIN),)  # Home Assistant down meanwhile: its restart first
+    both = causes(flame, always, restarts=rose, down=down, rooms=AT_SETPOINT)
+    assert both[0] is BreakCause.RESTART
+    blind = series((0, True), (H, None), (H + MIN, False), (H + 2 * MIN, True))
+    assert causes(blind, always, restarts=rose)[0] is BreakCause.INTERFACE_RESTART
+
+
+def test_a_restart_with_no_burn_to_stop_counts_nothing() -> None:
+    """The interface restarting while the boiler rests: the rest stays a rest — the restart
+    made no stop. Restarts not known (none, or not a number): each break keeps its cause."""
+    flame = series((0, True), (H, False), (2 * H, True))
+    call = series((0, True), (H, False), (2 * H, True))
+    assert causes(flame, asked(call), restarts=(1.5 * H,)) == [BreakCause.REST]
+    assert causes(flame, asked(call), restarts=(math.nan,)) == [BreakCause.REST]
+    assert causes(flame, asked(call), restarts=()) == [BreakCause.REST]
+
+
+def test_the_history_gives_the_interface_restarts() -> None:
+    """From the history kept: the restarts control's indicator showed."""
+    flame = series((0, True), (H, False), (H + 2 * MIN, True), (2 * H, False))
+    history = History(
+        signals={Signal.FLAME: flame, Signal.OUTDOOR: series((0, 2.0))},
+        vt_called=series((0, True)),
+        interface_restarts=(H + 30.0,),
+    )
+    found = look_at_breaks(history, burns_of(flame), START, END, REST_MIN_S, CROSSOVER)
+    assert found is not None
+    assert row(found, 0).interface_restart == 1
+    assert row(found, 0).total == 1
+    assert found.lead is None  # a restart takes no part in what leads
+
+
 def test_an_unknown_call_or_flame_gives_unknown() -> None:
     """The call not kept, unknown at the flame-off, or unknown long enough to hide a rest; the
     flame unknown within the break (whether it came on meanwhile is not known): unknown. Hot
@@ -453,6 +516,7 @@ def test_the_table_as_kept() -> None:
         "short_gap": 0,
         "hot_water": 0,
         "restart": 0,
+        "interface_restart": 0,
         "unknown": 0,
         "crossover": False,
     }

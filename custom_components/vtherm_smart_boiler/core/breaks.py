@@ -33,6 +33,10 @@ ended the burn before it, as the publications say:
 - **a restart** (``RESTART``): the break overlaps a time the plugin was not running — Home
   Assistant stopped or crashed (P-95). A reload, which the recorder runs through, is classed by
   the call like any other break;
+- **a restart of the boiler's interface** (``INTERFACE_RESTART``, I22.19): the flame went out
+  as control's restart indicator showed the interface restarting — from 5 min before to 1 min
+  after (``core.interface_restart.made_the_stop``) — whatever the call and the flame did
+  meanwhile: the stop it made, not the boiler cycling. Home Assistant's own restart comes first;
 - **unknown** (``UNKNOWN``): the flame unknown within the break (whether it came on meanwhile is
   not known), the call not kept or unknown as the flame went out, or unknown long enough to
   hide a rest — the plugin does not judge (I20.1).
@@ -53,8 +57,8 @@ warmer than the rooms need (the boiler "cycling upon its boiler thermostat", EST
 p.79); the rests and short gaps — the rooms' control ended the call (BRE, 2017, p.15). The group
 with the most breaks leads; a tie, or no break of any, names none — the plugin's choice: no
 publication sets how many breaks a cause needs. Each cycling break with the rooms at their
-setpoint is placed by its own reading against the crossover. Hot water, restarts and unknown
-take no part.
+setpoint is placed by its own reading against the crossover. Hot water, restarts — Home
+Assistant's and the interface's — and unknown take no part.
 
 Information only: nothing here decides heating, which stays VT's (principle 12). No Home
 Assistant imports.
@@ -71,6 +75,7 @@ from typing import Any
 
 from .cycles import ClassifiedBurn
 from .history import History, ZoneSeries
+from .interface_restart import made_the_stop
 from .metrics import DHW_KINDS
 from .season import BAND_K, band_of
 from .series import Series
@@ -89,6 +94,7 @@ class BreakCause(StrEnum):
     SHORT_GAP = "short_gap"  # the call ended and came back within one period
     HOT_WATER = "hot_water"
     RESTART = "restart"  # the plugin was not running
+    INTERFACE_RESTART = "interface_restart"  # I22.19: the boiler's interface restarting
     UNKNOWN = "unknown"
 
 
@@ -140,12 +146,14 @@ def classify_breaks(
     dhw: Series[bool] | None = None,
     down: Sequence[tuple[float, float]] = (),
     rooms: Sequence[ZoneSeries] = (),
+    restarts: Sequence[float] = (),
 ) -> tuple[Break, ...]:
     """Each break between two of ``burns`` (every kind, as found from ``flame``) within
     ``[start, end)``, by its cause (the module): ``call`` whether anything asked for heat
     (``None``: none of it kept), ``rest_s`` the rest that makes a stop, ``dhw`` the hot-water
     signal where mapped, ``down`` the ``[from, to)`` intervals the plugin was not running,
-    ``rooms`` the rooms kept (none: the rooms unknown)."""
+    ``rooms`` the rooms kept (none: the rooms unknown), ``restarts`` when the boiler's
+    interface restarted (I22.19)."""
     ordered = sorted(
         (b for b in burns if b.burn.end > start and b.burn.start < end),
         key=lambda b: b.burn.start,
@@ -155,7 +163,7 @@ def classify_breaks(
         off, on = before.burn.end, after.burn.start
         if on <= off or off < start or on > end:
             continue
-        cause = _cause(flame, before, call, off, on, rest_s, dhw, down, rooms)
+        cause = _cause(flame, before, call, off, on, rest_s, dhw, down, rooms, restarts)
         found.append(Break(off, on, cause, outdoor_reading(outdoor, off)))
     return tuple(found)
 
@@ -170,9 +178,12 @@ def _cause(
     dhw: Series[bool] | None,
     down: Sequence[tuple[float, float]],
     rooms: Sequence[ZoneSeries],
+    restarts: Sequence[float] = (),
 ) -> BreakCause:
     if any(since < on and until > off for since, until in down):
         return BreakCause.RESTART
+    if made_the_stop(restarts, off):
+        return BreakCause.INTERFACE_RESTART  # I22.19: whatever the flame did meanwhile
     if any(segment.value is not False for segment in flame.segments(off, on)):
         return BreakCause.UNKNOWN  # whether the flame came on meanwhile is not known
     hot = before.kind in DHW_KINDS or (dhw is not None and dhw.value_before(off) is True)
@@ -222,6 +233,7 @@ class BandBreaks:
     short_gap: int = 0
     hot_water: int = 0
     restart: int = 0
+    interface_restart: int = 0  # I22.19
     unknown: int = 0
     crossover: bool = False
 
@@ -234,6 +246,7 @@ class BandBreaks:
             + self.short_gap
             + self.hot_water
             + self.restart
+            + self.interface_restart
             + self.unknown
         )
 
@@ -250,6 +263,7 @@ class BandBreaks:
             "short_gap": self.short_gap,
             "hot_water": self.hot_water,
             "restart": self.restart,
+            "interface_restart": self.interface_restart,
             "unknown": self.unknown,
             "crossover": self.crossover,
         }
@@ -350,6 +364,7 @@ def _row(
         short_gap=counts.get(BreakCause.SHORT_GAP, 0),
         hot_water=counts.get(BreakCause.HOT_WATER, 0),
         restart=counts.get(BreakCause.RESTART, 0),
+        interface_restart=counts.get(BreakCause.INTERFACE_RESTART, 0),
         unknown=counts.get(BreakCause.UNKNOWN, 0),
         crossover=band is not None and marked,
     )
@@ -381,8 +396,8 @@ def look_at_breaks(
 ) -> BreakBands | None:
     """The breaks of the history kept within ``[start, end)``, by band: the call as I20.1 reads
     it (``core.stops.history_call``), the outdoor (the history's, or ``outdoor``: the analysis's,
-    a stuck sensor left out), the hot-water signal, the plugin's downtimes, the rooms kept.
-    ``None`` without a flame signal mapped (S-43)."""
+    a stuck sensor left out), the hot-water signal, the plugin's downtimes, the rooms kept,
+    the interface's restarts (I22.19). ``None`` without a flame signal mapped (S-43)."""
     if not history.is_mapped(Signal.FLAME):
         return None
     flame = history.signal(Signal.FLAME)
@@ -398,5 +413,6 @@ def look_at_breaks(
         dhw=history.signals.get(Signal.DHW_ACTIVE),
         down=down,
         rooms=tuple(history.zones.values()),
+        restarts=history.interface_restarts,
     )
     return break_bands(found, flame, weather, start, end, crossover)
