@@ -343,6 +343,30 @@ describe("the Burner tab over a range", () => {
     expect(shown).not.toContain("Burner hours");
   });
 
+  it("says below which return the heat source condenses on the condensing tile (I22.9)", async () => {
+    const condensing = (boiler: unknown) => {
+      const { hass } = hassWith(() => ({ at: NOW / 1000 - 60, burns: [] }), {
+        "sensor.condensing_share": { state: "80", attributes: { unit_of_measurement: "%" } },
+      });
+      const burner = new Burner();
+      burner.hass = hass;
+      burner.installation = {
+        ...BURNER_INSTALLATION,
+        entities: { condensing_share: "sensor.condensing_share" },
+        boiler,
+      } as unknown as Installation;
+      burner.range = LAST_24H;
+      return burner;
+    };
+    const oil = condensing({ type: null, dhw: "none", condensing: true, condensing_return: 47 });
+    await oil.fetchBurns();
+    expect(drawn(oil.render())).toContain("heating burn time with the return below 47 °C");
+    // An older plugin without the heat source's value: natural gas's 55 °C.
+    const older = condensing({ type: null, dhw: "none", condensing: true });
+    await older.fetchBurns();
+    expect(drawn(older.render())).toContain("heating burn time with the return below 55 °C");
+  });
+
   it("keeps the sensors' tiles for the last 24 h", async () => {
     const { burner } = burnerWith(() => ({ at: NOW / 1000 - 60, burns: [] }), LAST_24H);
     await burner.fetchBurns();
@@ -366,7 +390,13 @@ describe("the Burner tab over a range", () => {
     await burner.fetchBurns();
     const shown = drawn(burner.render());
     expect(shown).toContain("a burn cut by the time shown, or by a gap in the boiler's record such as a restart of Home Assistant, has no true length");
-    expect(shown).toContain("Heating starts: 2 · complete heating burns: 1 · burns shown: 4.");
+    // I22.8: the sentence and the count say the same — the tiles heating burns only, the timeline
+    // every kind (the hot-water burn here), and the one begun before the time shown.
+    expect(shown).toContain("The tiles count heating burns only;");
+    expect(shown).not.toContain("Heating burns only.");
+    expect(shown).toContain(
+      "Heating starts: 2 · complete heating burns: 1 · burns on the timeline, of every kind: 4, of them begun before the time shown: 1.",
+    );
     // The lengths: the one complete heating burn (10 min), not the two cut ones — said apart.
     // Both cut at the day's edges — running as it began, still running at the analysis.
     expect(shown).toContain("Heating burns left out, as their length is not known: cut by the time shown: 2.");
@@ -374,7 +404,9 @@ describe("the Burner tab over a range", () => {
     // A window the plugin worked out: its own counts.
     const { burner: window } = burnerWith(() => WINDOW_ANSWER, YESTERDAY);
     await window.fetchBurns();
-    expect(drawn(window.render())).toContain("Heating starts: 2 · complete heating burns: 2 · burns shown: 2.");
+    expect(drawn(window.render())).toContain(
+      "Heating starts: 2 · complete heating burns: 2 · burns on the timeline, of every kind: 2, of them begun before the time shown: 0.",
+    );
   });
 
   it("tells a range the plugin refuses in its own words", async () => {
@@ -431,7 +463,7 @@ describe("the Burner tab over a range", () => {
     expect(shown).toContain("heating, over the time shown");
     // What they count, over the whole range: no burn is drawn to compare with.
     expect(shown).toContain("Heating starts: 98 · complete heating burns: 96.");
-    expect(shown).not.toContain("burns shown");
+    expect(shown).not.toContain("burns on the timeline");
     // The tiles first, then the bars.
     expect(shown.indexOf("Typical burn")).toBeLessThan(shown.indexOf("Day by day"));
     // No tile for a metric whose sensor the installation does not have.

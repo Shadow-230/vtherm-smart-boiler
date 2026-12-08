@@ -8,6 +8,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import type { DaysAnswer } from "./analyses";
 import {
+  begunBefore,
   cutCauses,
   dayFigures,
   histogram,
@@ -19,6 +20,7 @@ import {
   type BurnsAnswer,
   type DayFigures,
 } from "./burner";
+import { condensingReturn } from "./live";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { connectionDropped, errorText, listIn } from "./errors";
 import { localize } from "./localize";
@@ -220,8 +222,9 @@ export class SmartBoilerBurner extends LitElement {
   private tiles(answer: BurnsAnswer | null) {
     const installation = this.installation as Installation;
     const lang = this.language;
-    // I14.13: the return below which a boiler condenses (the user guide's metric), in Home Assistant's unit.
-    const condensingReturn = formatTemperature(55, lang, 0);
+    // I14.13: the return below which the boiler condenses, in Home Assistant's unit; I22.9: its
+    // heat source's own, from the plugin (lower for LPG and oil than natural gas's 55 °C).
+    const condensingBelow = formatTemperature(condensingReturn(installation), lang, 0);
     const shortMin = formatNumber(installation.short_burn_min, lang, 0);
     const ownWindow = !sameRange(this.range, DEFAULT_RANGE);
     const digits = new Map(METRICS);
@@ -233,7 +236,7 @@ export class SmartBoilerBurner extends LitElement {
       const detail =
         ownWindow && OVER_TIME.has(key)
           ? this.t("burner.heating_shown")
-          : this.t(`burner.${key}_detail`, { value: shortMin, return: condensingReturn });
+          : this.t(`burner.${key}_detail`, { value: shortMin, return: condensingBelow });
       return html`<div class="card tile">
         <div class="tile-label">${this.t(`burner.${key}`)}</div>
         <div class="tile-value">${shown}</div>
@@ -247,11 +250,18 @@ export class SmartBoilerBurner extends LitElement {
 
   /** What the tiles count (decision 2): the heating starts and the complete heating burns, and
    * the burns the timeline shows beside them — over several days, where no burn is drawn, the
-   * counts alone. Nothing before an analysis. */
-  private counted(answer: BurnsAnswer | null, shown: number | null) {
+   * counts alone. Nothing before an analysis. I22.8: the sentence says what each count holds —
+   * the tiles heating burns only, the timeline burns of every kind, with those begun before the
+   * time shown (`shown` the timeline's burns, `from` its start, s). */
+  private counted(answer: BurnsAnswer | null, shown: BurnInfo[] | null, from = 0) {
     if (answer?.at == null) return nothing;
-    const basis = tileBasis(answer, shown ?? 0);
-    const values = { starts: String(basis.starts), complete: String(basis.complete), shown: String(basis.shown) };
+    const basis = tileBasis(answer, shown?.length ?? 0);
+    const values = {
+      starts: String(basis.starts),
+      complete: String(basis.complete),
+      shown: String(basis.shown),
+      before: String(shown ? begunBefore(shown, from) : 0),
+    };
     return html`<p class="muted small counted">
       ${this.t(shown == null ? "burner.counted_days" : "burner.counted", values)}
     </p>`;
@@ -324,7 +334,7 @@ export class SmartBoilerBurner extends LitElement {
     const ticks = axisTicks(from * 1000, to * 1000, this.offsetWidth < 560, lang, profileZone(this.hass));
     const tiles = this.tiles(answer);
     return html`
-      ${tiles.length ? html`<section class="tiles">${tiles}</section>${this.counted(answer, burns.length)}` : nothing}
+      ${tiles.length ? html`<section class="tiles">${tiles}</section>${this.counted(answer, burns, from)}` : nothing}
       <section class="card">
         <div class="head">
           <div>
