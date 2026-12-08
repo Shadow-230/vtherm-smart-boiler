@@ -80,9 +80,9 @@ stages"), and sends what it reads to the AI provider the user chose.
     "off" and the hand-back value, which have checks of their own (§7) — the hand-back value
     still within the circuit maximum and the highest water temperature (S-21); nothing written
     to the boiler's persistent memory — control writes only to targets whose values expire or
-    that the device holds (§7), with one exception the owner granted on 2026-11-30: the built-in
-    "heat now" writes the hot-water setpoint twice a run, through the user's own entity, at most
-    5 runs a day, 30 minutes apart, and at most 3 tries to put it back (§7); a write-rate guard
+    that the device holds (§7); nothing written to hot water — "heat hot water now" only asks
+    the user's automation (I22), and the one write left is the first start's return, once, of a
+    setpoint the removed built-in "heat now" left raised (§7); a write-rate guard
     against a runaway loop (a repeated write waits
     at most one control step); read-back of every write, or the value marked unconfirmed when
     nothing independent of the plugin reports it — a relay's own reported state confirms the
@@ -644,7 +644,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
 | **Anti-cycling** (to be decided against principles 12 and 14, decision 13) | duty cycling at low load, starts-per-hour budget; **planning from the forecast** — mild hours ahead → long cycles from the start (FC2) | yes |
 | **Curve tuning (strategy B)** | tuning band Low / Medium / High / Custom (3 / 8 / 15 % defaults); manual / semi-automatic / automatic; **seasonal tune-up** — a little lower each day while rooms hold comfort; per circuit | yes |
 | **Forecast** | **anticipation for slow emitters** — raise water earlier before frost, lower it earlier before a warm or sunny day (FC3); lead time learned per circuit | yes |
-| **DHW** (optional) | shown as the boiler does it; a built-in "heat now" for a tank, its setpoint surely put back (0.2.3-beta.3); no schedule | yes |
+| **DHW** (optional) | shown as the boiler does it; "heat hot water now" as a request the user's automations act on (I22); no schedule | yes |
 
 **Across all stages**
 
@@ -675,23 +675,24 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   now beside the installation's drawing, and the last 24 h on its Overview, the page's views and the settings in
   a tab of its own, and a widget on each VT thermostat. The widgets only show; the pages and
   the settings save as the page and the settings window do, through the same checks.
-- **AI assistants (MCP)** (`docs/en/development/plans/plan-mcp.md`): seven tools in Home
+- **AI assistants (MCP)** (`docs/en/development/plans/plan-mcp.md`): eight tools in Home
   Assistant's **Assist** set — the boiler's status, the alarms, the journal, the burner and the
-  diagnosis, the heating curve, the rooms as the boiler sees them, hot water — for Home
+  diagnosis, the heating curve, the rooms as the boiler sees them, hot water, and the settings in
+  force (I22.20; an entity named only where it is exposed, the MQTT top topic and node never by
+  their values) — for Home
   Assistant's MCP server or a conversation agent with a language model. They only read: none
   changes the boiler, control, a setting or hot water. They are offered while one of the plugin's
   entities is exposed to voice assistants; the rooms' tool tells only rooms whose VT thermostat
   is exposed. What a tool answers goes to the AI provider the user chose.
 - **Hot water** is the boiler's own (I14.20, the owner's decision of 2026-11-30): the boiler
-  heats it by its own setpoint and switch-on difference. The plugin writes to hot water only in
-  its built-in "heat now" (below), through the user's own setpoint entity, and puts the value
-  back; it never writes hot water's on/off, and there is no schedule. Where the boiler heats hot water, the user
+  heats it by its own setpoint and switch-on difference. The plugin never writes to hot water:
+  "heat hot water now" is a request (below); it never writes hot water's setpoint or on/off, and
+  there is no schedule. Where the boiler heats hot water, the user
   may pick, each optional, the hot-water temperature (OpenTherm ID 26), the setpoint as the boiler
   confirms it (ID 56), hot water enabled by the master, and the boiler's switch-on difference,
   which no OpenTherm ID carries (EMS-ESP's "hysteresis on"); and the user's own controls: the
   entity that changes the setpoint (a number, an input number, a water heater or a climate, never
-  one of VT's), hot water's
-  on/off (a switch, a select or an input boolean) and a "heat now" script or button. The page's
+  one of VT's) and hot water's on/off (a switch, a select or an input boolean). The page's
   hot-water tile shows the temperature, the confirmed setpoint, the boiler's band, whether it
   heats hot water now, the last charge and today's — for a tank with priority, the time the
   rooms stood still —, and without the switch-on difference the one the last charges show (their
@@ -700,39 +701,27 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   administrator uses the user's own controls from the page through Home Assistant's own actions,
   within the entity's own bounds, as a dashboard card would; after a change the tile waits for
   the boiler's confirmed setpoint, and says "not confirmed by the boiler" after two minutes.
-- **A built-in "heat now"** (I14.21, the owner's decision of 2026-11-30, from 0.2.3-beta.3):
-  OpenTherm has no "charge now". Where the boiler has a tank and the user picked the setpoint's
-  writable entity, a run — from the tile's button, an administrator's, where no "heat now" script
-  or button of the user's is picked, or from the action `vtherm_smart_boiler.heat_hot_water_now`
-  for automations — raises the setpoint to the entity's own setpoint + the switch-on difference
-  + 1 K (the boiler's own, else the one the last charges show, else 5 K), on the entity's grid and
-  within its own maximum — a run starts only once the boiler confirms that setpoint within
-  0.5 K, so a confirmed value's fraction never moves the raise a step up (J4, 2026-11-30); waits for the charge to start, at most 3 minutes; waits 15 s more; and
-  puts the setpoint back — the boiler follows its setpoint live and charges on to it. Each write
-  goes through Home Assistant's own action for the entity's domain (`set_value`,
-  `water_heater.set_temperature`, `climate.set_temperature`), from the plugin itself, and is
-  checked against the confirmed setpoint as the tile checks a change. A run is offered only with
-  the entity's value, the confirmed setpoint, the tank's temperature and whether a charge runs
-  known and fresh, hot water enabled where its bit is mapped, the entity agreeing with the boiler,
-  no charge running, the tank below its setpoint and a raise that starts the boiler by the
-  difference taken; otherwise it is refused with its reason, on the tile and by the action. At
-  most 5 runs in 24 hours, and at least 30 minutes from the end of one run, however it ended, to
-  the start of the next, both counted through restarts: a gateway stores the setpoint in its
-  EEPROM at each write, and runs one after another help no one (the owner, 2026-11-30, "the
-  heat-now limit must be there, and with a delay"). A run held back by either is refused with
-  the time it is possible again, HH:MM on Home Assistant's clock. Never the hot-water enable,
-  never heating control, never two runs at once. The setpoint surely goes back: the value is
-  stored in the plugin's own store before the raise; a run cut short is put back at the next
-  start, only where the entity or the boiler still shows the raise (a value set since is left,
-  and logged); Home Assistant's stop puts it back from a shutdown job, an unload and a removal
-  too. Putting it back is tried at most 3 times in all — the run's own try, a start's and the
-  stop's alike, the count stored before each write and kept through restarts — 3 minutes apart,
-  longer than a try's 2-minute wait for the boiler's confirmation, so a late confirmation is seen
-  before the next try and not written again; a look that can write nothing (the entity and the
-  boiler not known) is no try. A repair issue names the value to set by hand, in the entity's own
-  unit, after 5 minutes or at once when the last try fails; after it nothing more is written, no
-  new run starts, and the issue goes once the value is seen back — when the user sets it, or at a
-  later start.
+  Where the setpoint's form is not shown, the tile says why: no entity picked, the entity
+  unavailable, or no range from it.
+- **"Heat hot water now" as a request** (I22, the owner's decisions of 2026-12-08). OpenTherm
+  has no "charge now", and each boiler interface does it its own way; a gateway keeps every write
+  in memory that wears. So a press only asks: the plugin's binary sensor "Hot water: heat-now
+  request" turns on, and the user's own automation acts on it — a setpoint raised through the
+  user's entity, an interface's own one-time charge, a script. A press — the page's tile, the
+  plugin's button or the action `vtherm_smart_boiler.heat_hot_water_now`, which takes no field;
+  a person needs an administrator — is refused, with its reason, where the boiler type heats no
+  hot water, a request is on, or the boiler already charges ("hot water active" on, within its
+  2-hour rule). The plugin clears the request itself, so it never stays on: when "hot water
+  active" turns on (the charge started), or after 5 minutes (no charge where the signal reads off,
+  not known without one), counted on Home Assistant's monotonic clock; a stop ends it as cut short,
+  and after a restart it comes back off. The tile shows "asked at", "charging since", "no charge
+  within 5 minutes" or the refusal's reason; the journal notes each request and its outcome. The
+  plugin writes nothing to the boiler for it. The built-in run of I14.21 (0.2.3-beta.3 to
+  0.2.3-beta.6), which raised the setpoint by the switch-on difference + 1 K through the user's
+  entity and put it back, is gone, and so is the user's "heat now" script or button field
+  (decisions 2 and 3): the first start of the new version writes once a setpoint the old run's
+  store still owes, checked against the confirmed setpoint, and a repair names the value where
+  that fails.
 
 **Control base — from the first control release**
 
@@ -1053,7 +1042,7 @@ the thermostat-like mode's values (0.3) and a relay:
   repeating an unchanged value (a report with nothing changed since, by its own change time) at
   least four times in the run — five times its median heartbeat gap and at least twice its
   second-largest (I13.2), 10 to 30 min for the boiler's
-  signals that control, the boiler's protection, heat now or an alarm reads by their age, 10 min
+  signals that control, the boiler's protection, the hot-water request or an alarm reads by their age, 10 min
   to 12 h for the others — only shown, such as the boiler's failed-ignition and flame-loss counts,
   so a count an automation reads hourly is not stale between its reads (the owner's decision of
   2026-12-06) —, 3 to 12 h for the weather; a change-only source never earns one, so a source that
@@ -1085,13 +1074,13 @@ the thermostat-like mode's values (0.3) and a relay:
   within 0.5 K of a hand-back value declared "the device's own control resumes" (S-49). The
   thermostat-like mode's
   values (0.3) stay within plausible room bounds.
-- **The one exception, the hot-water setpoint in "heat now"** (I14.21; the owner's decision of
-  2026-11-30): a gateway may keep the hot-water setpoint in memory that wears with writes — the
-  OTGW stores every new `SW=` in its EEPROM — so it is written only in a run a person or an
-  automation starts: twice a run, raised and put back, through the user's own entity, at most 5
-  runs in 24 hours, 30 minutes apart, and at most 3 tries to put it back, all counted through
-  restarts (provisional, K4); never from a loop. The hot-water
-  enable (`HW=`) is never sent (§7, "A built-in heat now").
+- **Hot water is never written** (I22, the owner's decisions of 2026-12-08; I14.21's exception
+  withdrawn): a gateway may keep the hot-water setpoint in memory that wears with writes — the
+  OTGW stores every new `SW=` in its EEPROM —, so "heat hot water now" only asks the user's own
+  automation (§7). The one write left is the first start's return, once, of a setpoint the
+  removed built-in "heat now" left raised, through the user's own entity and only where it still
+  shows the raise; with no write left, a repair names the value. The hot-water enable (`HW=`) is
+  never sent.
 - Nothing is written to the boiler's persistent memory: control writes only to targets declared
   expiring (repeated every 30 s) or held (the device keeps the value; the plugin sends it on a
   change, after the device returns and every 5 min, with no echo required — provisional, K4 — which
@@ -1539,7 +1528,11 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | A measured loss shown with its 95 % range from the fit, widened for days that follow each other (lag-1 autocorrelation of the residuals, effective sample size), never under ±15 %, held at ±100 %; above ±50 % shown, never used; the heating threshold from the days' change point once a week of days lies on each side of the threshold in use | `core/building.py`, `core/regression.py` | I13.4 (the user, 2026-11-26): ±15 % the best published methods reach (Annex 71); correlated daily residuals give ranges too narrow (IEA EBC Annex 58); change-point models (Meng, Mourshed, Wei 2018). ±50 % and a week on each side: provisional, K4. On `sim/house_days.py` the range held the true loss in 186 of 194 winter months |
 | A week's gas per degree-day shown from 14 K·day, with a 95 % band from the signature line's scatter (the week's spread with the days' lag-1 correlation) | `core/weekly.py` | I13.5 (the user, 2026-11-26): 14 K·day is 7 days 2 K under the threshold, the threshold's own tolerance (2 K); Phillips and Wilson 2024 for the scatter. Provisional, K4 |
 | The hot-water self-check: 28 days, an 8 K outdoor spread, a slope of 3 widened standard errors and 3 % of the mean per K | `core/dhw_check.py` | I13.5: hot water about flat through the year (Phillips and Wilson 2024); colder mains water explains 1–1.5 % per K, 3 % is twice that. Provisional, K4 |
-| The built-in "heat now": the entity's setpoint, confirmed within 0.5 K, + the switch-on difference + 1 K (the boiler's, else the last charges', else 5 K); at most 3 min for the charge, then 15 s more; 5 runs in 24 h, 30 min between runs; each write confirmed within 0.5 K in 2 min; a return tried at most 3 times, 3 min apart, its repair issue after 5 min or at the last try; at Home Assistant's stop one write capped at 5 s | `core/heat_now.py`, `heat_now.py` | the owner's script (2026-11-30); 5 K: EMS-ESP's default "hysteresis on", −5 (I14.20's facts); 5 runs: I14.18's 10 writes a day, as a gateway stores the setpoint in its EEPROM at each write; 30 min, 3 tries, 3 min: the owner's limits (2026-11-30, "the heat-now limit must be there, and with a delay"; "we won't overdo it") — the 3 min longer than the 2-min confirmation, so a slow confirmation is not taken for a failure; 0.5 K and 2 min: the tile's (I14.20); the stop's 5 s within Home Assistant's 20 s for all shutdown jobs, beside the hand-back's 15 s. Provisional, K4 |
+| The hot-water request off after 5 min without a charge, on Home Assistant's monotonic clock; refused while "hot water active" is on within its 2-hour rule | `core/hot_water_request.py` | the owner (2026-12-08): 5 minutes for the charge to start, the request cleared by the plugin so it never stays on. Provisional, K4 |
+| What the removed built-in "heat now" still owes: written back once where the entity still shows the raise, matched within 0.5 K, confirmed within 2 min; no write where the old run's 3 tries were spent; its repair issue after 5 min with the entity away | `core/heat_now_return.py`, `heat_now_return.py` | I22.4 (the owner, 2026-12-08): the old run's own values (I14.21: 0.5 K and 2 min the tile's, 3 tries the owner's limit of 2026-11-30), so a raised setpoint is never left behind and nothing is written twice. Provisional, K4 |
+| The rooms that can never call the boiler alone named in a repair issue once one waited 3 h at full demand over the last 7 days, VT's activation delay left out, both of VT's thresholds known | `core/zone_call.py` | I22.17 (the owner, 2026-12-08): the notice leads the user to lower a threshold in VT, which brings more starts, so it waits for a pattern — more than one cold morning's wait —, not one event. Provisional, K4 |
+| An unmixed floor's highest water above 55 °C confirmed once, the confirmation kept with the circuit for that value | `config_flow.py` | I22.18 (the owner, 2026-12-08): EN 1264's 29 °C floor surface in living areas, which a typical floor passes above a supply of about 54 °C (Uponor; [literature](literature.md)); the floor is the user's to judge, and the plugin's limit cuts nothing |
+| A restart of the boiler's interface: changes of the restart indicator within 10 min are one restart; a flame out from 5 min before to 1 min after it is the restart's; 200 moments kept | `core/interface_restart.py` | I22.19 (the owner, 2026-12-08): the plugin's choice, so a counter that goes back or a sensor that keeps changing is one restart, and the device's own stop and the boiler's late report both count. Provisional, K4 |
 | The hysteresis drift over weeks: the last 7 days' daily medians against days 21–42 before; 5 pauses a day, 4 and 10 days; 3 K or twice the base's robust scatter | `core/alarms.py` | I13.5: the windows' middles 28 days apart, so 1 K a week shows as 4 K; no domestic-boiler source gives limits (general control-chart practice). Provisional, K4 |
 | Burns under 3 minutes shown beside the fuel lost to starts | `core/metrics.py` | I13.5: the efficiency cost of cycling sits under 3 minutes (Bennett et al. 2019, from Orr et al. 2009) — 1.5 % lost at 3 minutes in the EST/GASTEC field trial (2009, Table 3) |
 | "The rest" of the day-to-day change within 15 % of the day before shown as normal variation | `core/report.py` | K4 (the user, 2026-11-17): daily figures are mostly noise and thermal lag; the 15 % provisional — no published number, 0.4's regression gives the house's own scatter |
@@ -1617,7 +1610,7 @@ explicit keep-alive — SAT sends the setpoint only when its loop runs.
 | Leaf | condensing indicator | Later (§9, S-60) |
 | Current weather and a forecast of the next hours | effective outdoor temperature, then the forecast roadmap | Curve, Forecast |
 | True Radiant early switch-off for slow systems | earlier water reduction for underfloor | Forecast |
-| DHW control over OpenTherm | a "heat now" with its setpoint surely put back; no schedule | DHW |
+| DHW control over OpenTherm | a "heat hot water now" request for the user's automations; no schedule | DHW |
 
 **Not taken:** Auto-Schedule, Home/Away, Early-On, Sunblock, time-to-temperature (room and
 occupancy layer — VT's job); Rush Hour Rewards (not relevant to gas).

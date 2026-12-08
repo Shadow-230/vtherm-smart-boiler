@@ -175,7 +175,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   co czytają strona, karty i VTherm Dashboard: dziewięć poleceń WebSocket tylko do odczytu, dla
   każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej błąd
   `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
-  grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
+  grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), temperatura powrotu, poniżej której kocioł kondensuje, dla jego źródła ciepła (`boiler.condensing_return`, I22.9: rysują ją kafelek i Przegląd), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
   (I14.20), encje wtyczki według klucza i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
   roboczych, bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu,
   potem limity, tak jak decyduje sterowanie przed korektą komfortu, potrzebą obiegu i rampą), ze
@@ -211,10 +211,12 @@ docs/                                     dokumentacja, osobny katalog na każdy
   wody kotła tak, jak `core/hot_water.py` czyta je z historii „ciepła woda aktywna” i temperatury
   ciepłej wody: ostatnie zakończone, trwające teraz, te od północy strony z ich czasem, a przy
   zasobniku różnica startu z ostatnich 10 ładowań z widzianym początkiem (ich mediana, od 3);
-  `vtherm_smart_boiler/heat_now` (I14.21) — wbudowane „grzej teraz” tak, jak podaje je
-  `heat_now.py`: czy uruchomienie może ruszyć i dlaczego nie, podniesienie, które by zrobiło,
-  trwające uruchomienie z próbami przywrócenia, jak skończyło się ostatnie, ile uruchomień zostało
-  i kiedy uruchomienie znów będzie możliwe (`possible_at`); `vtherm_smart_boiler/alarms`
+  `vtherm_smart_boiler/hot_water_request` (I22) — prośba o ciepłą wodę tak, jak podaje ją
+  `hot_water_request.py`: czy typ kotła ją ma (`available`), czy jest włączona, kiedy ją złożono
+  i do kiedy trwa (`asked_at`, `until`, `limit_s`), dlaczego naciśnięcie byłoby teraz odrzucone
+  (`refusal`: `no_hot_water`, `already_on`, `charging`) i jak skończyła się ostatnia (`last`:
+  `asked_at`, `ended_at`, `outcome` — `charge_started`, `no_charge`, `unknown`, `cut_by_stop` —
+  oraz `charge_at`); `vtherm_smart_boiler/alarms`
   (Overview VTherm Dashboard, niżej) — alarmy włączone teraz tak, jak widzi je dziennik
   (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem, dla którego jest
   utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta, chwilą, w której się
@@ -231,8 +233,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `warming_back`, póki zasada okna go jeszcze trzyma); dla takiego, którego kocioł centralny VT
   nie liczy, czy użytkownik celowo zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty,
   którymi steruje; oraz dwa zapisy,
-  tylko dla administratora: `vtherm_smart_boiler/heat_now/start` uruchamia je
-  ([Cykl życia](#5-cykl-życia)), a
+  tylko dla administratora: `vtherm_smart_boiler/hot_water_request/start` składa prośbę o ciepłą
+  wodę ([Cykl życia](#5-cykl-życia)) — odpowiada `refused` (kod albo `null`, gdy prośba jest
+  włączona) z widokiem i niczego nie zapisuje do kotła —, a
   `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej oraz, na poziomie
   zaawansowanym, rampę i odstęp decyzji (I14.12) **przez własne ustawienia wtyczki** — uruchomione
   z danymi strony otwierają własny formularz strony, którego nie pokazuje żadne menu, wypełniony
@@ -260,8 +263,11 @@ docs/                                     dokumentacja, osobny katalog na każdy
   administratora: `number.set_value`, `input_number.set_value`, `water_heater.set_temperature`
   albo `climate.set_temperature` w granicach encji (nigdy encji VT: ustawienia odrzucają ją
   według rejestru); `switch`/`input_boolean.turn_on`/`turn_off`
-  albo `select.select_option`; `script.turn_on` albo `button.press`. Backend wtyczki zapisuje do
-  ciepłej wody tylko we wbudowanym „grzej teraz”.
+  albo `select.select_option`. Gdy formularza zadanej nie widać, kafelek mówi dlaczego: nie
+  wskazano encji, encja jest niedostępna albo nie podaje zakresu. Backend wtyczki niczego nie
+  zapisuje do ciepłej wody; jedyny zapis, jaki został, to przywrócenie przy pierwszym starcie
+  zadanej, którą zostawiło podniesioną usunięte wbudowane „grzej teraz” (I22.4,
+  [Cykl życia](#5-cykl-życia)).
 - **VTherm Dashboard**
   ([`plan-vtherm-dashboard.md`](../../en/development/plans/plan-vtherm-dashboard.md)): własny
   panel VT, w którym od VT 11.0.0 konfiguruje się VT, przyjmuje widżety, strony i ustawienia
@@ -311,12 +317,22 @@ docs/                                     dokumentacja, osobny katalog na każdy
   odpowiada tylko dla zestawu Assist (`LLM_API_ASSIST`) i tylko wtedy, gdy jedna z jej własnych
   encji — włączona, z jej wpisu, znaleziona w rejestrze encji — jest udostępniona asystentowi
   wskazanemu w kontekście (`llm_context.assistant`), tak jak rozstrzyga to Home Assistant
-  (`exposed_entities.async_should_expose`). Zwraca `LLMTools`: siedem narzędzi (`Tool`) o nazwach
+  (`exposed_entities.async_should_expose`). Zwraca `LLMTools`: osiem narzędzi (`Tool`) o nazwach
   `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `heating_curve`,
-  `rooms`, `hot_water`), każde z ustawionym `integration` i oznaczone jako tylko do odczytu,
-  idempotentne, nieniszczące i bez świata zewnętrznego, oraz krótki angielski tekst dla modelu:
-  czym jest wtyczka i że jej narzędzia tylko czytają. Argumenty (`probatio`) przyjmuje tylko
-  dziennik: `hours`, od 1 do 168, domyślnie 24, i `limit`, od 1 do 200, domyślnie 50. Każde
+  `rooms`, `hot_water`, `settings`), każde z ustawionym `integration` i oznaczone jako tylko do
+  odczytu, idempotentne, nieniszczące i bez świata zewnętrznego, oraz krótki angielski tekst dla
+  modelu: czym jest wtyczka i że jej narzędzia tylko czytają. Argumenty (`probatio`) przyjmuje
+  dziennik: `hours`, od 1 do 168, domyślnie 24, i `limit`, od 1 do 200, domyślnie 50; ustawienia
+  przyjmują `group`, jedną grupę odpowiedzi według jej kodu. Narzędzie ustawień (I22.20) podaje
+  obowiązujące ustawienia pogrupowane jak menu ustawień (`config_flow.SETTING_GROUPS`), każdą
+  wartość z jednostką, wartością domyślną, tym, czy się od niej różni, i źródłem (`yours`,
+  `default` albo `measured` dla wartości budynku), a w `worked_out` to, co wtyczka czyta albo
+  wylicza, ze źródłem (progi i opóźnienie aktywacji VT, stała czasowa temperatury zewnętrznej,
+  wygięcie krzywej, nastawa bez odczytu temperatury zewnętrznej, pokoje pominięte przez kocioł
+  centralny VT). Narzędzie dziennika podaje zmiany zapisu ustawień (I22.19). Oba nazywają encję
+  tylko wtedy, gdy jest udostępniona pytającemu asystentowi, inaczej „wskazana, nieudostępniona”;
+  temat główny i węzeł MQTT nigdy wartością — dziennik mówi `redacted`, ustawienia tylko, czy są
+  ustawione. Każde
   wywołanie znajduje działający wpis od nowa; odpowiada `ToolResult(data=…)` z tych samych funkcji,
   których używają polecenia strony — `alarms_view`, `journal_view`, `thermostat_view` i
   `hot_water_view` z `websocket_api.py`, `burner_metrics`, `verdict_attributes`,
@@ -403,7 +419,22 @@ swoje grzanie w pasmach temperatury zewnętrznej co 5 K (`bands`, `BandFigures` 
 `core/season.py`); gdy mają je wszystkie dni okna, diagnoza waży każde pasmo do sezonu odniesienia
 (`reference_weights`: przeciętny sezon Ecodesign albo własny rok domu, gdy zachowane dni sięgają
 52 tygodni wstecz; `weigh`, `banded_load_share`) i jest wstępna poniżej 60 % widzianego sezonu
-(`FIRM_SEASON_SEEN`). `core/dhw_check.py`
+(`FIRM_SEASON_SEEN`). Wynik mówi, którą metodą oceniono starty (`starts_method`: `season`, gdy
+każdy dzień okna zachował swoje pasma, inaczej `plain`) i dlaczego jest wstępny
+(`provisional_cause`: `too_few_days`, `days_without_bands` albo `season_not_seen`, pierwsza, która
+pasuje); średni powrót i starty według wyzwalacza podają dni, które obejmują (`mean_return_days`,
+`triggers_days`); trzyma też koniec każdego zachowanego dnia, więc dni odczytane sprzed początku
+monitorowania są rozpoznane (`days_read_back`) (I22.10, I22.12, I22.14). Udział obciążenia liczy
+tylko część stopnia po każdej stronie progu grzania i punktu przejścia (I22.11); palenie
+przechodzące przez północ liczy się w pasmach następnego dnia za swoją część w nim (I22.13);
+mediana parzystej liczby paleń to średnia z dwóch środkowych. Restart interfejsu kotła
+(`core/interface_restart.py`, I22.19) pokazuje wskaźnik restartu sterowania, według własnej
+reguły sterowania (zmiany w ciągu 10 minut to jeden restart); trafia do dziennika z liczbą sekund
+do chwili, gdy sterowanie znów wysłało polecenia, a płomień zgaszony od 5 minut przed do 1 minuty
+po nim to w przerwach przerwa tego restartu (`core/breaks.py`), a start po niej to w startach
+według wyzwalacza start po restarcie (`core/starts.py`), chyba że wezwanie VT przyszło po tej
+przerwie. Jego chwile są trzymane razem z przestojami wtyczki, najwyżej 200. Sterowanie nie
+wysyła z jego powodu niczego. `core/dhw_check.py`
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).
@@ -500,7 +531,12 @@ w części — jego urządzenia (`devices`, według pokoju; formularz przypisuje
 pokoju przez `vtherm_link.room_devices`); tylko tak pokój może być w dwóch obiegach.
 `config._zones` czyta to przypisanie, a `Installation.with_rooms` łączy je z pokojami, które VT
 przekazuje, przy każdym odświeżeniu i kroku sterowania. `repairs.py` zawiera przepływy napraw (na przykład potwierdzenie oddania kotła
-zrobionego ręcznie).
+zrobionego ręcznie) oraz zgłoszenie `rooms_cannot_call` (I22.17,
+`core/zone_call.rooms_cannot_call`): pokoje, dla których kocioł centralny VT nigdy sam nie wzywa
+kotła przy żadnym z jego progów, gdy któryś czekał 3 godziny przy pełnym zapotrzebowaniu w
+ostatnim tygodniu, bez opóźnienia aktywacji VT (`CANNOT_CALL_WAIT_S`, tymczasowo), z czasem
+czekania, progami VT oraz mocą i urządzeniami pokoi; zostaje bez zmian, gdy któryś próg jest
+nieznany, i znika, gdy pokoje mogą wezwać kocioł. Wtyczka niczego nie zmienia w VT.
 
 ## 4. Jeden krok sterowania
 
@@ -600,44 +636,46 @@ Wyładowanie zapisuje kopię historii, więc następna konfiguracja czyta z reje
 pomiędzy. Zapis samego poziomu niczego nie przeładowuje
 (`NOT_RELOADED`) i historia nie jest wtedy czytana wcale.
 
-**Grzej teraz** (I14.21, `heat_now.py`, jego zasady w `core/heat_now.py`). Tam, gdzie kocioł ma
-zasobnik, a użytkownik wskazał zapisywalną encję zadanej ciepłej wody, uruchomienie — przez
-`heat_now/start` strony albo akcję administratora `vtherm_smart_boiler.heat_hot_water_now`, która
-wskazuje wpis i przy odmowie zgłasza przetłumaczony `ServiceValidationError` — zapisuje zadaną
-akcją samego Home Assistanta dla domeny encji (`set_value`, `water_heater.set_temperature`,
-`climate.set_temperature`) w zadaniu w tle wpisu: podniesienie (własna zadana encji, gdy kocioł
-potwierdza ją w granicach 0,5 K, inaczej potwierdzona, + histereza załączania + 1 K, w górę po
-siatce encji, w jej maksimum), czekanie na „ciepła woda teraz”
-(`coordinator.dhw_now`) najwyżej 3 minuty, jeszcze 15 s, potem wartość pierwotna. Każde czekanie
-śledzi zmiany obserwowanych encji z limitem czasu. Zapis — encja, wartość pierwotna i
-podniesienie w jej jednostce i w °C — trafia do własnego magazynu przed podniesieniem; start
-przywraca zapis, który znajdzie (`core.heat_now.return_step`: tylko wartość wciąż podniesioną, w
-encji albo w kotle; wartość ustawiona w międzyczasie zostaje), zadanie zamknięcia
-„`vtherm_smart_boiler heat-now return`” i wyładowanie zapisują ją raz (5 s przy zatrzymaniu,
-potwierdzenie zostaje następnemu startowi), usunięcie próbuje jeszcze raz
-(`async_return_at_removal`). Przywrócenie niepotwierdzone w ciągu 2 minut albo nieudane jest
-ponawiane 3 minuty po początku ostatniej próby (`core.heat_now.next_look_in`,
-`async_call_later`): najwyżej 3 próby w sumie, wliczając próbę przy starcie i przy zatrzymaniu,
-każda liczona w zapisie i zapisywana przed swoim zapisem. Sprawdzenie, które nic nie może
-zapisać — encja i kocioł nieznane albo encja niedostępna — nie jest próbą i powtarza się po 3
-minutach. Przywrócenie zapisane w tym działaniu wtyczki i potwierdzone z opóźnieniem kończy się
-przy następnym sprawdzeniu, bez zapisu (`written` w `return_step`). Zgłoszenie
-`heat_now_not_returned` pojawia się po 5 minutach albo od razu, gdy nie uda się ostatnia próba.
-Wtedy etap to `not_returned`: nic już nie jest zapisywane, strona i akcja odrzucają uruchomienie
-(`not_back`), a nasłuch zmian stanu encji i potwierdzonej zadanej kończy uruchomienie, gdy
-`return_step` (jak przy starcie) zobaczy, że wartość wróciła albo została ustawiona inaczej;
-start, który znajdzie zapis, robi to samo, nic nie zapisując. Po końcu uruchomienia,
-jakkolwiek się skończyło, następne czeka 30 minut (`core.heat_now.cooldown_until`); odmowa to
-`cooldown` albo `limit`, gdy limit doby wstrzymuje uruchomienie dłużej, a akcja podaje, kiedy
-uruchomienie znów będzie możliwe, GG:MM w strefie czasowej Home Assistanta
-(`HeatNow.placeholders`).
+**Prośba o ciepłą wodę** (I22, `hot_water_request.py`, jej zasady w
+`core/hot_water_request.py`). Tam, gdzie typ kotła grzeje ciepłą wodę, naciśnięcie —
+`hot_water_request/start` strony, przycisk `heat_hot_water_now` albo akcja administratora
+`vtherm_smart_boiler.heat_hot_water_now`, która nie przyjmuje żadnego pola (domyślny schemat Home
+Assistanta dla akcji administratora odrzuca każde) i przy odmowie zgłasza przetłumaczony
+`ServiceValidationError` (`hot_water_request_<kod>`) — włącza prośbę; osoba potrzebuje
+administratora. Naciśnięcie jest odrzucane, gdy typ kotła nie grzeje ciepłej wody, prośba jest
+włączona albo „ciepła woda aktywna” jest włączona w granicach swojej reguły 2 godzin
+(`signal_now`). Czujnik binarny `hot_water_request` zapisuje swój stan przy każdej zmianie, więc
+automatyzacja użytkownika rusza już przy samym naciśnięciu. Prośba gaśnie, gdy „ciepła woda
+aktywna” się włączy (nasłuch zmian stanu i odświeżenie monitora dla odczytu, który stał się
+świeży), albo po `LIMIT_S` (300 s, `async_call_later` na zegarze monotonicznym Home Assistanta):
+`no_charge`, gdy sygnał pokazuje wyłączenie, `unknown`, gdy nie jest wskazany albo jest nieznany.
+Prośba i wynik ostatniej są w osobnym magazynie; zatrzymanie — zadanie zamknięcia, wyładowanie —
+kończy włączoną prośbę jako `cut_by_stop` i zapisuje to w dzienniku przed jego własnym
+zatrzymaniem, a start, który znajdzie prośbę zostawioną włączoną (Home Assistant przerwany),
+kończy ją tak samo, najpóźniej w chwili limitu, i zapisuje to w dzienniku po wpisie samego startu.
+Nic nie jest zapisywane do kotła.
+
+**Co wciąż jest winne usunięte „grzej teraz”** (I22.4, `heat_now_return.py`, jego zasady w
+`core/heat_now_return.py`). Wbudowanego uruchomienia z I14.21 już nie ma. Przy pierwszym starcie
+tej wersji jego magazyn jest czytany raz: gdy encja użytkownika wciąż pokazuje podniesioną
+wartość — albo pokazuje pierwotną, a potwierdzona zadana kotła wciąż trzyma podniesienie —
+zapisana wartość jest zapisywana z powrotem raz, akcją samego Home Assistanta dla domeny encji, i
+sprawdzana z potwierdzoną zadaną w ciągu 2 minut; wartość ustawiona w międzyczasie zostaje. Licznik
+jest zapisywany przed zapisem, więc nic nie jest zapisywane dwa razy, a stary zapis, który
+wykorzystał swoje 3 próby, nie dostaje zapisu. Gdy zapis się nie uda albo nie zostanie
+potwierdzony, albo encja jest niedostępna 5 minut, zgłoszenie `heat_now_return_owed` podaje encję
+i wartość w jej jednostce; znika, gdy wartość wróci. Magazyn znika, gdy wartość wróci, albo od
+razu, gdy niczego nie jest winien albo nie da się go odczytać. Usunięcie próbuje raz, gdy zostaje
+zapis, a inaczej zgłasza `heat_now_return_owed_after_removal`, które przeżywa wpis; zgłoszenia
+`heat_now_not_returned` wcześniejszej wersji są zastępowane tymi. Migracja opcji do wersji
+podrzędnej 33 usuwa pole `dhw_heat_now`.
 
 **Zatrzymanie HA.** Oddanie kotła działa w zadaniu zamknięcia (`hass.async_add_shutdown_job`),
 które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamknięcia mają wspólny
 limit 20 sekund, po którym HA anuluje te, które wciąż trwają; oddanie kotła jest zbudowane tak,
 żeby się w nim zmieścić. Oddanie niepotwierdzone do tego czasu zostaje zaległe w magazynie
 sterowania i jest ponawiane przy następnym starcie. Własne zadanie zamknięcia koordynatora
-zapisuje obok niego i obok powrotu „grzej teraz” zapis ostatniego działania, historię pokoi i
+zapisuje obok niego i obok końca prośby o ciepłą wodę zapis ostatniego działania, historię pokoi i
 kopię historii; tekst i JSON kopii powstają poza pętlą zdarzeń, a jej zapis jest przerywany po
 5 s (`STOP_COPY_TIMEOUT_S`), więc nigdy nie sięga limitu — po przerwaniu zostaje poprzednia kopia,
 nadal ważna, a następny start czyta rejestrator od jej końca.
@@ -678,8 +716,14 @@ to, co wtyczka zdecydowała i dlaczego, dla strony „Smart Boiler”: starty i 
 przejęcie kotła przez sterowanie i jego oddanie, włączenie i wyłączenie wezwania ciepła,
 zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
 ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, alarm podniesiony (albo z
-podniesionym poziomem) i ustąpiony oraz każdy zapis ustawień, ze strony (z tym, co zmienił) albo
-z ustawień (z sekcjami, które się zmieniły); każde z powodami, które podało sterowanie. Wpis o długim
+podniesionym poziomem) i ustąpiony, każdy zapis ustawień, ze strony albo z ustawień, z każdym
+polem, które zmienił (I22.19: `changes`, każde z `field` jako `<sekcja>.<klucz>`, `before`,
+`after`, `unit` i `redacted` — temat główny i węzeł MQTT tylko jako zmienione, ich wartości
+`null`; encje jako ich identyfikatory), prośbę o ciepłą wodę (`hot_water_request`) i jej koniec
+(`hot_water_request_end`, wynik jako `cause`, naciśnięcie jako `since`, sekundy do startu
+ładowania jako `duration`) oraz restart interfejsu kotła (`interface_restart`, I22.19: kiedy
+pokazał go wskaźnik restartu sterowania i ile sekund minęło, zanim sterowanie znów wysłało
+polecenia, bez wartości, gdy nie trzymało kotła); każde z powodami, które podało sterowanie. Wpis o długim
 paleniu, o „pokojach, które ciągle wołają” albo o częstych startach trzyma też dowody swojej
 chwili (`core/why.py`: fakty, które zobaczyła reguła, i jeden wiersz na pokój albo start,
 wszystko z ograniczeniem — 20 faktów, 24 wiersze, 24 starty, 8 faktów w wierszu, teksty do 64
@@ -696,19 +740,18 @@ zmianie, od razu przy wyładowaniu wpisu i przez Home Assistanta przy jego zatrz
 którego nie da się odczytać, zaczyna pusty dziennik. Znika razem z innymi magazynami wpisu, gdy
 wpis jest usuwany.
 
-**Magazyn „grzej teraz”** (`heat_now_store` w `heat_now.py`), `<domain>.<entry_id>.heat_now`,
-trzyma czasy startu uruchomień z ostatnich 24 godzin — limit 5 liczy się także przez restarty —,
-koniec ostatniego uruchomienia (`ended_at`, dla 30 minut między uruchomieniami) i zadaną ciepłej
-wody, którą uruchomienie musi przywrócić, z liczbą prób przywrócenia (`tries`), zapisaną przed
-podniesieniem i przed każdą próbą, a usuwaną, gdy wartość wróci. Zapis z 0.2.3-beta.2 nie ma
-`tries` i liczy zero prób; wersja magazynu zostaje 1. To, czego nie da się odczytać, nie jest
-niczym zapisanym. Czas startu uruchomienia albo `ended_at` ponad dzień po teraz jest przy
-wczytaniu odrzucany, z ostrzeżeniem (I19.9, `core.heat_now.far_ahead`): zegar, który
-przeskoczył naprzód i wrócił, blokowałby uruchomienie aż do tej chwili. Do dnia naprzód to
-cofnięty zegar: zostaje i się liczy. Zadana do przywrócenia zostaje taka, jak zapisana. Znika
-razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze jednej próbie
-przywrócenia, jeśli jest zaległe — żadnej, gdy próby się skończyły: wtedy zgłoszenie usunięcia
-podaje wartość.
+**Magazyn prośby o ciepłą wodę** (`request_store` w `hot_water_request.py`),
+`<domain>.<entry_id>.hot_water_request`, wersja 1, trzyma włączoną prośbę (`asked_at`, brak, gdy
+wyłączona) i koniec ostatniej (`last`: `asked_at`, `ended_at`, `outcome`, `charge_at`). To, czego
+nie da się odczytać, jest niczym: nigdy prośba włączona z uszkodzonego magazynu, nigdy wynik,
+którego żadna wersja nie zna; czas ładowania obok innego wyniku jest odrzucany. Znika razem z
+pozostałymi magazynami wpisu przy jego usunięciu.
+
+**Stary magazyn „grzej teraz”**, `<domain>.<entry_id>.heat_now`, jest tylko czytany: raz, przy
+pierwszym starcie wersji bez wbudowanego uruchomienia, dla zadanej, którą wciąż jest winien (jego
+zapis `pending`: encja, wartość pierwotna i podniesienie w jej jednostce i w °C, `tries` starego
+uruchomienia oraz `written` tej wersji, zapisane przed jej jedynym zapisem). Znika, gdy nic nie
+jest winne.
 
 **Historia pokoi** (`rooms_store` w `coordinator.py`, jej format w `core/history.py`) też ma
 własny magazyn, `<domain>.<entry_id>.rooms`: temperatura, nastawa, tryb, wezwanie, wypełnienie i

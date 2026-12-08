@@ -81,10 +81,10 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     a łącznością przekaźnika jest sam przekaźnik; wartości w twardych granicach, z wyjątkiem „wyłączone”
     i wartości oddania, które mają własne kontrole (§7) — wartość oddania nadal mieści się w maksimum obiegu
     i w najwyższej temperaturze wody (S-21); nic nie jest zapisywane do pamięci trwałej kotła — sterowanie zapisuje
-    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7), z jednym wyjątkiem,
-    na który właściciel zgodził się 2026-11-30: wbudowane „grzej teraz” zapisuje zadaną ciepłej wody
-    dwa razy na uruchomienie, przez własną encję użytkownika, najwyżej 5 uruchomień na dobę, co
-    najmniej 30 minut po sobie, i najwyżej 3 próby przywrócenia (§7); strażnik tempa zapisu przed pętlą
+    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7); nic nie jest
+    zapisywane do ciepłej wody — „grzej wodę teraz” tylko prosi automatyzację użytkownika (I22), a
+    jedyny zapis, jaki został, to jednorazowe przywrócenie przy pierwszym starcie zadanej, którą
+    usunięte wbudowane „grzej teraz” zostawiło podniesioną (§7); strażnik tempa zapisu przed pętlą
     wymykającą się spod kontroli (powtórzony zapis czeka najwyżej jeden krok sterowania); odczyt zwrotny każdego
     zapisu albo wartość oznaczona jako niepotwierdzona, gdy nic niezależnego od wtyczki jej nie zgłasza — własny
     zgłaszany stan przekaźnika potwierdza przekaźnik, ale nie to, że kocioł grzeje; wartość zmienioną z zewnątrz
@@ -673,7 +673,7 @@ wersja podrzędna 14), co właśnie robił.
 | **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasad 12 i 14, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; **planowanie według prognozy** — przed nami łagodne godziny → długie cykle od początku (FC2) | tak |
 | **Strojenie krzywej (strategia B)** | pasmo strojenia Niskie / Średnie / Wysokie / Własne (domyślnie 3 / 8 / 15 %); ręczne / półautomatyczne / automatyczne; **sezonowe dostrajanie** — każdego dnia trochę niżej, dopóki pokoje trzymają komfort; dla każdego obiegu | tak |
 | **Prognoza** | **wyprzedzanie dla wolnych odbiorników ciepła** — podnieść wodę wcześniej przed mrozem, obniżyć ją wcześniej przed ciepłym lub słonecznym dniem (FC3); czas wyprzedzenia uczony dla każdego obiegu | tak |
-| **C.w.u.** (opcjonalnie) | pokazana tak, jak robi to kocioł; wbudowane „grzej teraz” dla zasobnika, z pewnym powrotem zadanej (0.2.3-beta.3); bez harmonogramu | tak |
+| **C.w.u.** (opcjonalnie) | pokazana tak, jak robi to kocioł; „grzej wodę teraz” jako prośba, na którą reagują automatyzacje użytkownika (I22); bez harmonogramu | tak |
 
 **We wszystkich etapach**
 
@@ -705,23 +705,25 @@ wersja podrzędna 14), co właśnie robił.
   ostrzeżenia, kocioł teraz obok rysunku instalacji oraz ostatnie 24 h na jego Overview, widoki strony i
   ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko pokazują;
   strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
-- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-mcp.md`): siedem narzędzi w zestawie
+- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-mcp.md`): osiem narzędzi w zestawie
   **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, krzywa grzewcza,
-  pomieszczenia tak, jak widzi je kocioł, ciepła woda — dla serwera MCP Home Assistanta albo
+  pomieszczenia tak, jak widzi je kocioł, ciepła woda oraz obowiązujące ustawienia (I22.20; encja
+  nazwana tylko wtedy, gdy jest udostępniona, temat główny i węzeł MQTT nigdy wartością) — dla
+  serwera MCP Home Assistanta albo
   agenta rozmowy z modelem językowym. Tylko czytają: żadne nie zmienia kotła, sterowania,
   ustawienia ani ciepłej wody. Są dostępne, gdy któraś encja wtyczki jest udostępniona asystentom
   głosowym; narzędzie pomieszczeń mówi tylko o pomieszczeniach, których termostat VT jest
   udostępniony. To, co narzędzie odpowie, trafia do wybranego przez użytkownika dostawcy AI.
 - **Ciepła woda** należy do kotła (I14.20, decyzja właściciela z 2026-11-30): kocioł grzeje ją
-  według własnej zadanej i własnej histerezy załączania. Do ciepłej wody wtyczka zapisuje tylko we
-  wbudowanym „grzej teraz” (niżej), przez własną encję zadanej użytkownika, i przywraca wartość;
-  nigdy nie zapisuje włączania ciepłej wody i nie ma harmonogramu. Tam, gdzie kocioł grzeje ciepłą
+  według własnej zadanej i własnej histerezy załączania. Wtyczka nigdy nie zapisuje niczego do
+  ciepłej wody: „grzej wodę teraz” to prośba (niżej); nigdy nie zapisuje zadanej ani włączania
+  ciepłej wody i nie ma harmonogramu. Tam, gdzie kocioł grzeje ciepłą
   wodę, użytkownik może wskazać, każde opcjonalnie: temperaturę ciepłej wody (OpenTherm ID 26),
   zadaną potwierdzoną przez kocioł (ID 56), ciepłą wodę włączoną przez mastera oraz histerezę
   załączania kotła, której nie przenosi żaden ID OpenTherm („histereza załączania” w EMS-ESP); a
   także własne elementy sterujące: encję, która zmienia zadaną (liczba, pole liczbowe,
-  podgrzewacz wody albo klimat, nigdy encja VT), włączanie ciepłej wody (przełącznik, lista wyboru albo pomocnik włącz/wyłącz)
-  oraz skrypt lub przycisk „grzej teraz”. Kafelek ciepłej wody na stronie pokazuje temperaturę,
+  podgrzewacz wody albo klimat, nigdy encja VT) i włączanie ciepłej wody (przełącznik, lista wyboru albo pomocnik włącz/wyłącz).
+  Kafelek ciepłej wody na stronie pokazuje temperaturę,
   potwierdzoną zadaną, zakres kotła, to, czy kocioł grzeje teraz wodę, ostatnie ładowanie i
   dzisiejsze — przy zasobniku z priorytetem czas, w którym pokoje stały —, a bez histerezy kotła tę,
   którą pokazują ostatnie ładowania (ich mediana, w przybliżeniu, od trzech ładowań, tylko przy
@@ -729,43 +731,27 @@ wersja podrzędna 14), co właśnie robił.
   naprawy: ludzie wyłączają ją celowo. Administrator używa własnych elementów sterujących
   użytkownika ze strony akcjami samego Home Assistanta, w granicach samej encji, tak jak zrobiłaby
   to karta pulpitu; po zmianie kafelek czeka na potwierdzoną zadaną kotła, a po dwóch minutach mówi
-  „kocioł nie potwierdził”.
-- **Wbudowane „grzej teraz”** (I14.21, decyzja właściciela z 2026-11-30, od 0.2.3-beta.3):
-  OpenTherm nie ma polecenia „ładuj teraz”. Tam, gdzie kocioł ma zasobnik, a użytkownik wskazał
-  zapisywalną encję zadanej, uruchomienie — przyciskiem na kafelku, przez administratora, gdy nie
-  wskazano własnego skryptu ani przycisku „grzej teraz”, albo akcją
-  `vtherm_smart_boiler.heat_hot_water_now` dla automatyzacji — podnosi zadaną do własnej
-  zadanej encji + histereza załączania + 1 K (z kotła, inaczej ta widziana przy ostatnich
-  ładowaniach, inaczej 5 K), na siatce encji i w jej własnym maksimum — uruchomienie rusza
-  dopiero, gdy kocioł potwierdzi tę zadaną w granicach 0,5 K, więc ułamek wartości potwierdzonej
-  nigdy nie przesuwa podniesienia o krok w górę (J4, 2026-11-30); czeka, aż ruszy ładowanie,
-  najwyżej 3 minuty; czeka jeszcze 15 s; i przywraca zadaną — kocioł na bieżąco idzie za zadaną i
-  ładuje dalej do niej. Każdy zapis idzie akcją samego Home Assistanta dla domeny encji
-  (`set_value`, `water_heater.set_temperature`, `climate.set_temperature`), z samej wtyczki, i
-  jest sprawdzany z potwierdzoną zadaną tak, jak kafelek sprawdza zmianę. Uruchomienie jest
-  dostępne tylko wtedy, gdy wartość encji, potwierdzona zadana, temperatura zasobnika i to, czy
-  trwa ładowanie, są znane i świeże, ciepła woda jest włączona tam, gdzie wskazano jej bit, encja
-  zgadza się z kotłem, żadne ładowanie nie trwa, zasobnik jest poniżej zadanej, a podniesienie
-  uruchomi kocioł przy przyjętej histerezie; inaczej jest odrzucane z podaniem powodu, na kafelku i
-  przez akcję. Najwyżej 5 uruchomień w ciągu 24 godzin i co najmniej 30 minut od końca jednego
-  uruchomienia, jakkolwiek się skończyło, do startu następnego, jedno i drugie liczone także przez
-  restarty: bramka zapisuje zadaną w EEPROM przy każdym zapisie, a uruchomienia raz za razem
-  nikomu nie pomagają (decyzja właściciela z 2026-11-30: limit musi być, i to z odstępem).
-  Uruchomienie wstrzymane przez jedno z nich jest odrzucane z godziną, o której będzie możliwe,
-  GG:MM według zegara Home Assistanta. Nigdy zezwolenie na ciepłą wodę, nigdy sterowanie
-  ogrzewaniem, nigdy dwa uruchomienia naraz. Zadana na pewno wraca: wartość jest zapisywana we
-  własnym magazynie wtyczki przed podniesieniem; uruchomienie przerwane jest kończone przy
-  następnym starcie, tylko gdy encja albo kocioł wciąż pokazuje podniesienie (wartość ustawiona w
-  międzyczasie zostaje, z wpisem w dzienniku); zatrzymanie Home Assistanta przywraca ją zadaniem
-  przy zamykaniu, a także wyładowanie i usunięcie wpisu. Przywrócenie jest próbowane najwyżej 3
-  razy w sumie — próba samego uruchomienia, próba przy starcie i przy zatrzymaniu liczą się tak
-  samo, licznik jest zapisywany przed każdym zapisem i przetrwa restart — co 3 minuty, dłużej niż
-  2 minuty, przez które próba czeka na potwierdzenie kotła, więc spóźnione potwierdzenie jest
-  widoczne przed następną próbą i nic nie jest zapisywane drugi raz; sprawdzenie, które nic nie
-  może zapisać (encja i kocioł nieznane), nie jest próbą. Zgłoszenie w Naprawach podaje wartość
-  do ustawienia ręcznie, w jednostce encji, po 5 minutach albo od razu, gdy nie uda się ostatnia
-  próba; potem nic już nie jest zapisywane, nowe uruchomienie nie rusza, a zgłoszenie znika, gdy
-  wartość wróci — gdy użytkownik ją ustawi albo przy późniejszym starcie.
+  „kocioł nie potwierdził”. Gdy formularza zadanej nie widać, kafelek mówi dlaczego: nie wskazano
+  encji, encja jest niedostępna albo nie podaje zakresu.
+- **„Grzej wodę teraz” jako prośba** (I22, decyzje właściciela z 2026-12-08). OpenTherm nie ma
+  polecenia „ładuj teraz”, a każdy interfejs kotła robi to po swojemu; bramka trzyma każdy zapis w
+  pamięci, która się zużywa. Dlatego naciśnięcie tylko prosi: włącza się czujnik binarny wtyczki
+  „Ciepła woda: prośba o grzanie teraz”, a reaguje na niego własna automatyzacja użytkownika —
+  zadana podniesiona przez encję użytkownika, własne jednorazowe ładowanie interfejsu, skrypt.
+  Naciśnięcie — kafelek strony, przycisk wtyczki albo akcja `vtherm_smart_boiler.heat_hot_water_now`,
+  która nie przyjmuje żadnego pola; osoba potrzebuje administratora — jest odrzucane, z powodem,
+  gdy typ kotła nie grzeje ciepłej wody, prośba jest włączona albo kocioł już ładuje („ciepła woda
+  aktywna” włączona, w granicach swojej reguły 2 godzin). Wtyczka sama gasi prośbę, więc nigdy nie
+  zostaje włączona: gdy „ciepła woda aktywna” się włączy (ładowanie ruszyło) albo po 5 minutach
+  (bez ładowania, gdy sygnał pokazuje wyłączenie, nie wiadomo bez sygnału), liczonych na zegarze
+  monotonicznym Home Assistanta; zatrzymanie kończy ją jako przerwaną, a po restarcie wraca
+  wyłączona. Kafelek pokazuje „prośba o”, „grzeje od”, „bez ładowania w ciągu 5 minut” albo powód
+  odmowy; dziennik zapisuje każdą prośbę i jej wynik. Wtyczka niczego przy tym nie zapisuje do
+  kotła. Wbudowane uruchomienie z I14.21 (od 0.2.3-beta.3 do 0.2.3-beta.6), które podnosiło zadaną o
+  histerezę załączania + 1 K przez encję użytkownika i ją przywracało, zniknęło, tak samo jak pole
+  skryptu lub przycisku „grzej teraz” użytkownika (decyzje 2 i 3): pierwszy start nowej wersji
+  zapisuje raz zadaną, którą wciąż jest winien magazyn starego uruchomienia, sprawdzaną z
+  potwierdzoną zadaną, a gdy to się nie uda, zgłoszenie podaje wartość.
 
 **Podstawa sterowania — od pierwszego wydania ze sterowaniem**
 
@@ -1103,7 +1089,7 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   zobaczymy, że powtarza niezmienioną wartość (raport, w którym od poprzedniego nic się nie zmieniło,
   według jego własnego czasu zmiany) — pięciokrotność mediany jego odstępu między sygnałami życia i
   co najmniej dwukrotność drugiego największego odstępu (I13.2),
-  od 10 do 30 min dla sygnałów kotła, których wiek czyta sterowanie, ochrona kotła, „grzej teraz”
+  od 10 do 30 min dla sygnałów kotła, których wiek czyta sterowanie, ochrona kotła, prośba o ciepłą wodę
   albo alarm, od 10 min do 12 h dla pozostałych — tylko pokazywanych, jak liczniki nieudanych
   zapłonów i zaników płomienia kotła, więc licznik, który automatyzacja czyta co godzinę, nie jest
   nieświeży między odczytami (decyzja właściciela z 2026-12-06) —, od 3 do 12 h dla pogody; źródło,
@@ -1139,14 +1125,13 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   „Wyłączone” jest odrzucane w granicach 0.5 K od wartości oddania sterowania zadeklarowanej jako
   „urządzenie wraca do własnego sterowania” (S-49). Wartości trybu działającego jak termostat (0.3)
   pozostają w rozsądnych granicach temperatury pokojowej.
-- **Jedyny wyjątek, zadana ciepłej wody w „grzej teraz”** (I14.21; decyzja właściciela z
-  2026-11-30): bramka może trzymać zadaną ciepłej wody w pamięci, która zużywa się przy zapisach —
-  OTGW zapisuje każde nowe `SW=` w EEPROM — więc jest zapisywana tylko w uruchomieniu, które
-  zaczyna osoba albo automatyzacja: dwa razy na uruchomienie, podniesiona i przywrócona, przez
-  własną encję użytkownika, najwyżej 5 uruchomień w ciągu 24 godzin, co najmniej 30 minut po
-  sobie, i najwyżej 3 próby przywrócenia, wszystko liczone także przez restarty (tymczasowe, K4);
-  nigdy z pętli. Zezwolenie na ciepłą wodę (`HW=`) nigdy nie jest wysyłane (§7,
-  „Wbudowane grzej teraz”).
+- **Ciepła woda nigdy nie jest zapisywana** (I22, decyzje właściciela z 2026-12-08; wyjątek z
+  I14.21 cofnięty): bramka może trzymać zadaną ciepłej wody w pamięci, która zużywa się przy
+  zapisach — OTGW zapisuje każde nowe `SW=` w EEPROM —, więc „grzej wodę teraz” tylko prosi własną
+  automatyzację użytkownika (§7). Jedyny zapis, jaki został, to jednorazowe przywrócenie przy
+  pierwszym starcie zadanej, którą usunięte wbudowane „grzej teraz” zostawiło podniesioną, przez
+  własną encję użytkownika i tylko wtedy, gdy wciąż pokazuje podniesienie; gdy zapisu nie zostało,
+  zgłoszenie podaje wartość. Zezwolenie na ciepłą wodę (`HW=`) nigdy nie jest wysyłane.
 - Nic nie jest zapisywane w pamięci trwałej kotła: sterowanie zapisuje tylko do celów zadeklarowanych
   jako wygasające (powtarzane co 30 s) lub trzymane (urządzenie zachowuje wartość; wtyczka wysyła ją
   przy zmianie, po powrocie urządzenia i co 5 min, bez wymagania echa — tymczasowo, K4 — co zastępuje
@@ -1622,7 +1607,11 @@ zewnętrznej do sezonu odniesienia.
 | Zmierzone straty używane dopiero od 21 dni grzewczych | `core/building.py` | postanowione w K4 (użytkownik, 2026-11-17): opublikowane metody potrzebują około 3 tygodni danych z sezonu grzewczego (IEA EBC Annex 71; SMETER) |
 | Zmierzone straty pokazywane z zakresem 95 % z dopasowania, poszerzonym na dni następujące po sobie (autokorelacja reszt z dnia na dzień, efektywna liczba dni), nigdy węższym niż ±15 %, trzymanym na ±100 %; powyżej ±50 % pokazywane, ale nieużywane; próg grzania z punktu zmiany, który pokazują dni, gdy po obu stronach progu w użyciu leży co najmniej tydzień dni | `core/building.py`, `core/regression.py` | I13.4 (użytkownik, 2026-11-26): ±15 % to tyle, ile osiągają najlepsze opublikowane metody (Annex 71); powiązane reszty dzienne dają zbyt wąskie zakresy (IEA EBC Annex 58); modele z punktem zmiany (Meng, Mourshed, Wei 2018). ±50 % i tydzień po każdej stronie: tymczasowe, K4. Na `sim/house_days.py` zakres objął prawdziwe straty w 186 ze 194 zimowych miesięcy |
 | Gaz na stopniodzień z tygodnia pokazywany od 14 K·d, z pasmem 95 % z rozrzutu linii sygnatury (rozrzut tygodnia z powiązaniem dni z dnia na dzień) | `core/weekly.py` | I13.5 (użytkownik, 2026-11-26): 14 K·d to 7 dni po 2 K poniżej progu, czyli tolerancja samego progu (2 K); rozrzut za Phillips i Wilson 2024. Tymczasowe, K4 |
-| Wbudowane „grzej teraz”: zadana encji, potwierdzona w granicach 0,5 K, + histereza załączania + 1 K (z kotła, inaczej z ostatnich ładowań, inaczej 5 K); najwyżej 3 min na start ładowania, potem jeszcze 15 s; 5 uruchomień w ciągu 24 h, 30 min między uruchomieniami; każdy zapis potwierdzony w granicach 0,5 K w ciągu 2 min; przywrócenie próbowane najwyżej 3 razy, co 3 min, jego zgłoszenie po 5 min albo przy ostatniej próbie; przy zatrzymaniu Home Assistanta jeden zapis, najwyżej 5 s | `core/heat_now.py`, `heat_now.py` | skrypt właściciela (2026-11-30); 5 K: domyślna „histereza załączania” EMS-ESP, −5 (fakty I14.20); 5 uruchomień: 10 zapisów na dobę z I14.18, bo bramka zapisuje zadaną w EEPROM przy każdym zapisie; 30 min, 3 próby, 3 min: limity właściciela (2026-11-30: limit musi być, z odstępem między uruchomieniami, a prób przywrócenia niewiele) — 3 min dłużej niż 2 min potwierdzenia, więc wolne potwierdzenie nie jest brane za porażkę; 0,5 K i 2 min: jak kafelek (I14.20); 5 s przy zatrzymaniu w ramach 20 s Home Assistanta na wszystkie zadania przy zamykaniu, obok 15 s oddania sterowania. Tymczasowe, K4 |
+| Prośba o ciepłą wodę gaśnie po 5 min bez ładowania, na zegarze monotonicznym Home Assistanta; odrzucana, gdy „ciepła woda aktywna” jest włączona w granicach swojej reguły 2 godzin | `core/hot_water_request.py` | właściciel (2026-12-08): 5 minut na start ładowania, prośbę gasi wtyczka, więc nigdy nie zostaje włączona. Tymczasowe, K4 |
+| Co wciąż jest winne usunięte wbudowane „grzej teraz”: zapisane z powrotem raz, gdy encja wciąż pokazuje podniesienie, zgodność w granicach 0,5 K, potwierdzenie w ciągu 2 min; bez zapisu, gdy stare uruchomienie wykorzystało 3 próby; zgłoszenie po 5 min niedostępności encji | `core/heat_now_return.py`, `heat_now_return.py` | I22.4 (właściciel, 2026-12-08): własne wartości starego uruchomienia (I14.21: 0,5 K i 2 min z kafelka, 3 próby to limit właściciela z 2026-11-30), więc podniesiona zadana nigdy nie zostaje, a nic nie jest zapisywane dwa razy. Tymczasowe, K4 |
+| Pokoje, które nigdy same nie wezwą kotła, wymienione w zgłoszeniu, gdy któryś czekał 3 h przy pełnym zapotrzebowaniu w ostatnich 7 dniach, bez opóźnienia aktywacji VT, przy obu znanych progach VT | `core/zone_call.py` | I22.17 (właściciel, 2026-12-08): zgłoszenie prowadzi do obniżenia progu w VT, co daje więcej startów, więc czeka na wzorzec — czekanie dłuższe niż jeden zimny poranek —, a nie na jedno zdarzenie. Tymczasowe, K4 |
+| Najwyższa woda niezmieszanej podłogi powyżej 55 °C potwierdzana raz, potwierdzenie zapisane przy obiegu dla tej wartości | `config_flow.py` | I22.18 (właściciel, 2026-12-08): 29 °C powierzchni podłogi w pomieszczeniach mieszkalnych z EN 1264, które typowa podłoga przekracza przy zasilaniu powyżej około 54 °C (Uponor; [literatura](literature.md)); podłogę ocenia użytkownik, a limit wtyczki niczego nie odcina |
+| Restart interfejsu kotła: zmiany wskaźnika restartu w ciągu 10 min to jeden restart; płomień zgaszony od 5 min przed do 1 min po nim to ten restart; trzymanych 200 chwil | `core/interface_restart.py` | I22.19 (właściciel, 2026-12-08): wybór wtyczki, żeby licznik, który się cofa, albo czujnik, który ciągle się zmienia, był jednym restartem i żeby liczyło się zarówno własne zatrzymanie urządzenia, jak i spóźnione zgłoszenie kotła. Tymczasowe, K4 |
 | Kontrola ciepłej wody: 28 dni, rozrzut temperatury zewnętrznej 8 K, nachylenie o 3 poszerzone błędy standardowe i 3 % średniej na K | `core/dhw_check.py` | I13.5: ciepła woda mniej więcej stała przez rok (Phillips i Wilson 2024); zimniejsza woda z sieci tłumaczy 1–1,5 % na K, 3 % to dwa razy tyle. Tymczasowe, K4 |
 | Dryf histerezy w ciągu tygodni: mediany dzienne z ostatnich 7 dni wobec dni 21–42 wcześniej; 5 przerw na dzień, 4 i 10 dni; 3 K albo dwa razy odporny rozrzut bazy | `core/alarms.py` | I13.5: środki okien 28 dni od siebie, więc 1 K na tydzień daje 4 K; żadne źródło o kotłach domowych nie podaje granic (ogólna praktyka kart kontrolnych). Tymczasowe, K4 |
 | Palenia krótsze niż 3 minuty pokazywane obok paliwa traconego na startach | `core/metrics.py` | I13.5: koszt sprawności taktowania leży poniżej 3 minut (Bennett i inni 2019, za Orr i inni 2009) — 1,5 % straty przy 3 minutach w badaniu terenowym EST/GASTEC (2009, tabela 3) |
@@ -1700,7 +1689,7 @@ zapisem, jawne podtrzymanie — SAT wysyła nastawę tylko wtedy, gdy działa je
 | Leaf | wskaźnik kondensacji | Później (§9, S-60) |
 | Aktualna pogoda i prognoza na najbliższe godziny | efektywna temperatura zewnętrzna, potem plan prac nad prognozą | Krzywa, Prognoza |
 | Wczesne wyłączenie True Radiant dla wolnych układów | wcześniejsze obniżenie temperatury wody dla podłogówki | Prognoza |
-| Sterowanie c.w.u. przez OpenTherm | „grzej teraz” z pewnym powrotem zadanej; bez harmonogramu | C.w.u. |
+| Sterowanie c.w.u. przez OpenTherm | prośba „grzej wodę teraz” dla automatyzacji użytkownika; bez harmonogramu | C.w.u. |
 
 **Nie bierzemy:** Auto-Schedule, Home/Away, Early-On, Sunblock, czasu do osiągnięcia temperatury
 (warstwa pokoju i obecności — zadanie VT); Rush Hour Rewards (nie dotyczy gazu).
