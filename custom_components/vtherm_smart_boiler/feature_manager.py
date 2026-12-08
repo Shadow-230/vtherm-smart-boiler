@@ -52,6 +52,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 MANAGER_NAME = DOMAIN
 DATA_KEY = f"{DOMAIN}_feature_manager"
+# I24.2, live state: VT as it runs now — too old, or not reloaded yet — each gone once it is not.
 UNSUPPORTED_ISSUE = "vt_feature_manager_unsupported"
 RELOAD_ISSUE = "vt_reload_once"  # I12.11: a first installation while VT runs
 RELOAD_GRACE_S = 15 * 60  # VT hands its thermostats over within this, else it needs a reload

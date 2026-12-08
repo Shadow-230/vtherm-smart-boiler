@@ -16,7 +16,7 @@ from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.signal_check import SignalStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
-from .harness import FakeBoiler
+from .harness import FakeBoiler, restart_entry
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -343,7 +343,9 @@ async def test_esphome_sensors_that_never_repeat_are_named(
 ) -> None:
     """On ESPHome, a numeric sensor that reported but never repeated an unchanged value in the
     run's first six hours is named in a warning (its force_update is likely off); one that
-    repeats is not. Nothing is said before six hours."""
+    repeats is not. Nothing is said before six hours. I24.1: advice that lasts — kept through a
+    restart, judged again after the next run's six hours (repeating now: gone), and taken with
+    the entry."""
     flow = esphome_flow(hass)
     hass.states.async_set("binary_sensor.esp_flame", "off")
     options = {
@@ -366,7 +368,18 @@ async def test_esphome_sensors_that_never_repeat_are_named(
     assert (issue is not None) is not repeats
     if issue is not None:
         assert flow in issue.translation_placeholders["entity"]
-    assert await hass.config_entries.async_unload(entry.entry_id)
+        assert issue.is_persistent
+        await restart_entry(hass, entry)
+        coordinator = entry.runtime_data
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+        for _ in range(3):  # force_update on now: the same value again and again
+            hass.states.async_set(flow, "40.0", {"unit_of_measurement": "°C"})
+            await look(hass, entry, freezer, 60)
+        coordinator._check_repeats(coordinator._started_at + 3600.0)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None  # not judged yet
+        coordinator._check_repeats(coordinator._started_at + 6 * 3600.0 + 1)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None  # gone with the entry
 

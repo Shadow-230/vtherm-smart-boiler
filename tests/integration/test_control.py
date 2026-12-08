@@ -1777,15 +1777,18 @@ async def test_a_short_vt_cycle_is_named_while_controlling(
     )
     await start(rig)
     assert rig.entry is not None
-    found = ir.async_get(rig.hass).async_get_issue(DOMAIN, f"zone_cycle_short_{rig.entry.entry_id}")
+    found = cycle_issue(rig)
     if not named:
         assert found is None
         return
     assert found is not None
     assert found.translation_key == "zone_cycle_short"
     assert found.severity is ir.IssueSeverity.WARNING
+    assert found.is_persistent  # I24.1: advice that lasts
     assert found.translation_placeholders == {
-        "zones": f"fake living ({cycle:g} min)",
+        "zone": "fake living",
+        "entity": rig.zones.entities["living"],
+        "cycle": f"{cycle:g}",
         "shortest": "10",
         "min_on": "60",
     }
@@ -1816,13 +1819,15 @@ async def test_the_short_vt_cycle_follows_the_fuel(
     entry_options["boiler"] = {**entry_options["boiler"], "heat_source": source}
     await set_up(rig, add_entry(rig, entry_options))
     assert rig.entry is not None
-    found = ir.async_get(rig.hass).async_get_issue(DOMAIN, f"zone_cycle_short_{rig.entry.entry_id}")
+    found = cycle_issue(rig)
     if advice is None:
         assert found is None
         return
     assert found is not None
     assert found.translation_placeholders == {
-        "zones": f"fake living ({cycle:g} min)",
+        "zone": "fake living",
+        "entity": rig.zones.entities["living"],
+        "cycle": f"{cycle:g}",
         "shortest": advice[0],
         "min_on": advice[1],
     }
@@ -1837,29 +1842,86 @@ async def test_a_short_vt_cycle_is_not_named_without_control_and_goes_once_lengt
     rig.zones.configure("living", thermostat_type="thermostat_over_switch", cycle_min=5)
     await set_up(rig, add_entry(rig, without_control(options(rig.zones))))
     assert rig.entry is not None
-    issue_id = f"zone_cycle_short_{rig.entry.entry_id}"
-    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id) is None
+    assert cycle_issue(rig) is None
     await rig.hass.config_entries.async_unload(rig.entry.entry_id)
     await rig.hass.async_block_till_done()
     rig.entry = None
     await start(rig)
     assert rig.entry is not None
-    issue_id = f"zone_cycle_short_{rig.entry.entry_id}"
-    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id) is not None
+    assert cycle_issue(rig) is not None
     rig.zones.stop("living")  # VT reloads the thermostat: its last answer stands
     rig.entry.runtime_data.check_zone_cycles()
-    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id) is not None
+    assert cycle_issue(rig) is not None
     rig.zones.configure("living", cycle_min=15)
     rig.zones.hand("living")
     rig.entry.runtime_data.check_zone_cycles()
-    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id) is None
+    assert cycle_issue(rig) is None
     # I12.11: a room no longer counted by VT's central boiler is no room: nothing of it stands.
     rig.zones.configure("living", cycle_min=5)
     rig.entry.runtime_data.check_zone_cycles()
-    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id) is not None
+    assert cycle_issue(rig) is not None
     rig.zones.configure("living", used_by_controls_central_boiler=False)
     rig.entry.runtime_data.check_zone_cycles()
-    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id) is None
+    assert cycle_issue(rig) is None
+
+
+def cycle_issue(rig: Rig, zone: str = "living") -> ir.IssueEntry | None:
+    """I24.3: a room's own issue of short VT cycles, by its stable key."""
+    from custom_components.vtherm_smart_boiler.advice import room_key
+    from custom_components.vtherm_smart_boiler.core.advice import advice_issue_id
+
+    assert rig.entry is not None
+    key = room_key(rig.hass, rig.zones.entities[zone])
+    issue_id = advice_issue_id("zone_cycle_short", rig.entry.entry_id, key)
+    return ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id)
+
+
+async def test_each_room_s_short_cycles_have_their_own_issue_which_lasts(
+    rig: Rig, hass_storage: dict[str, Any]
+) -> None:
+    """I24.3: two rooms in short cycles, an issue each; one ignored stays ignored through a
+    reload and a restart while VT has not handed its thermostat over yet — its last answer
+    stands —; the other, lengthened in VT, goes alone. Control removed: both go. The one issue
+    for all rooms an earlier version raised goes at the start."""
+    from .harness import restart_entry
+
+    rig.zones.configure("living", thermostat_type="thermostat_over_switch", cycle_min=5)
+    rig.zones.add("bath")
+    rig.zones.configure("bath", thermostat_type="thermostat_over_switch", cycle_min=7)
+    entry = add_entry(rig, options(rig.zones))
+    old = f"zone_cycle_short_{entry.entry_id}"
+    ir.async_create_issue(
+        rig.hass,
+        DOMAIN,
+        old,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="zone_cycle_short",
+    )
+    await set_up(rig, entry)
+    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, old) is None
+    living, bath = cycle_issue(rig, "living"), cycle_issue(rig, "bath")
+    assert living is not None
+    assert bath is not None
+    assert living.issue_id != bath.issue_id
+    ir.async_ignore_issue(rig.hass, DOMAIN, living.issue_id, True)
+    assert await rig.hass.config_entries.async_reload(entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    found = cycle_issue(rig, "living")
+    assert found is not None
+    assert found.dismissed_version is not None
+    rig.zones.stop("living")  # not handed over again at the next start
+    await restart_entry(rig.hass, entry)
+    found = cycle_issue(rig, "living")
+    assert found is not None
+    assert found.dismissed_version is not None
+    rig.zones.configure("bath", cycle_min=15)
+    entry.runtime_data.check_zone_cycles()
+    assert cycle_issue(rig, "bath") is None
+    assert cycle_issue(rig, "living") is not None
+    rig.hass.config_entries.async_update_entry(entry, options=without_control(options(rig.zones)))
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert cycle_issue(rig, "living") is None
 
 
 @dataclass
@@ -10878,6 +10940,51 @@ async def test_a_thermostat_left_out_on_purpose_is_marked_through_the_repair(rig
     assert left is not None
     assert left.translation_placeholders["zones"] == "fake garage"
     assert kitchen not in rig.entry.runtime_data.link.rooms()
+
+
+async def test_the_uncounted_thermostats_issue_lasts_and_its_fix_flow_ends_it(rig: Rig) -> None:
+    """I24.1: the uncounted thermostats' issue is advice that lasts — ignored, it stays ignored
+    through a restart, a thermostat VT has not handed over again yet still named; the repair's
+    fix flow, ended through Home Assistant's repairs, deletes it, and the start after the save
+    does not raise it again from the advice store."""
+    from homeassistant.components.repairs import DOMAIN as REPAIRS
+    from homeassistant.setup import async_setup_component
+
+    from .harness import restart_entry
+
+    rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
+    stairs = rig.zones.add("stairs", hvac_action="heating", valve_open_percent=60)
+    rig.zones.configure("stairs", used_by_controls_central_boiler=False)
+    await start(rig)
+    await rig.advance(60)
+    entry = rig.entry
+    assert entry is not None
+    found = issue(rig, "vt_thermostats_not_counted")
+    assert found is not None
+    assert found.is_persistent
+    ir.async_ignore_issue(rig.hass, DOMAIN, found.issue_id, True)
+    rig.zones.stop("stairs")  # VT has not handed it over again at the next start
+    await restart_entry(rig.hass, entry)
+    await rig.advance(60)
+    found = issue(rig, "vt_thermostats_not_counted")
+    assert found is not None
+    assert found.dismissed_version is not None
+    assert (
+        stairs in entry.runtime_data.advice.get("vt_thermostats_not_counted").state["thermostats"]
+    )
+    rig.zones.hand("stairs")
+    await rig.advance(60)
+    assert issue(rig, "vt_thermostats_not_counted") is not None
+    # The fix flow through Home Assistant's repairs: it ends with the issue deleted.
+    assert await async_setup_component(rig.hass, REPAIRS, {})
+    manager = rig.hass.data[REPAIRS]["flow_manager"]
+    shown = await manager.async_init(DOMAIN, context={"issue_id": found.issue_id})
+    done = await manager.async_configure(shown["flow_id"], {"outside_boiler": [stairs]})
+    assert done["type"] == "create_entry"
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(60)
+    assert issue(rig, "vt_thermostats_not_counted") is None
+    assert entry.runtime_data.advice.get("vt_thermostats_not_counted") is None
 
 
 async def test_the_outside_boiler_repair_at_its_edges(rig: Rig) -> None:

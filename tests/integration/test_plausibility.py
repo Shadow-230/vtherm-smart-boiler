@@ -234,8 +234,8 @@ async def test_the_warnings_are_worded_in_home_assistants_unit(hass: HomeAssista
 
 
 async def test_the_warnings_change_nothing_and_go_with_the_entry(hass: HomeAssistant) -> None:
-    """Both raised: no service is called for them, no option changes; unloading the entry takes
-    them; the next run judges afresh."""
+    """Both raised: no service is called for them, no option changes; an unload keeps them —
+    advice that lasts (I24.1) —, and the entry's removal takes them."""
     entry = await set_up(hass)
     now = dt_util.utcnow().timestamp()
     options = dict(entry.options)
@@ -250,6 +250,10 @@ async def test_the_warnings_change_nothing_and_go_with_the_entry(hass: HomeAssis
     assert calls == []
     assert dict(entry.options) == options
     assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert issue(hass, entry, SWAPPED) is not None
+    assert issue(hass, entry, INDOOR) is not None
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert issue(hass, entry, SWAPPED) is None
     assert issue(hass, entry, INDOOR) is None

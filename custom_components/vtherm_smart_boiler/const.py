@@ -31,10 +31,14 @@ HEAT_NOW_STORE_VERSION = 1
 # The history's copy, ``<DOMAIN>.<entry_id>.history``: the rolling history's recorded series as
 # the plugin last held them — a cache, so a start reads the recorder only since it was written.
 HISTORY_STORE_VERSION = 1
+# The advice issues raised (I24.1), ``<DOMAIN>.<entry_id>.advice``: each with what its text and its
+# rule need, so a start creates them again before any analysis runs.
+ADVICE_STORE_VERSION = 1
 # In the entry's store: the control state lives in its own store (0.2.2 on). Without it, the
 # entry's store is 0.2.1's, whose "control" copy is the state.
 CONTROL_STORE_MARKER = "control_store"
-# The repair issue of a control state that could not be read (a notice, not fixable).
+# The repair issue of a control state that could not be read (a notice, not fixable). I24.2, live
+# state: a hand-back owed.
 UNREADABLE_ISSUE = "control_state_unreadable"
 
 # Control options removed in 0.2.1: VT decides whether to heat (anti-cycling and the summer
@@ -148,6 +152,10 @@ def heat_now_store_key(entry_id: str) -> str:
 
 def history_store_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}.history"
+
+
+def advice_store_key(entry_id: str) -> str:
+    return f"{DOMAIN}.{entry_id}.advice"
 
 
 # -- I22 (agent A): the hot-water request ------------------------------------------------------
