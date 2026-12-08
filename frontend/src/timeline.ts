@@ -393,6 +393,24 @@ export function tickStyle(share: number): string {
   return `left: ${at}%; transform: translateX(-${at}%)`;
 }
 
+/** The least width of a stretch's bar on a lane, % of the lane: a burn of a few seconds shows. */
+export const MIN_BAR_PERCENT = 0.25;
+
+/** Where a stretch [a, b] of a lane over [from, to] is drawn: its share of the lane, at least
+ * MIN_BAR_PERCENT wide, and never past either end — the stretch cut to the lane, and a bar at the
+ * lane's end drawn from that end back (`right: 0`), so its least width, in % or the style's own
+ * px, grows inwards. A burn begun just before the end of the time shown, at its least width, came
+ * 3 px past the card (the dashboard's last 24 h at 06:00 and 07:00, `npm run e2e:hours`, 2026-12-07). */
+export function barStyle(a: number, b: number, from: number, to: number): string {
+  const span = to - from;
+  const share = (t: number) => (span > 0 ? Math.min(100, Math.max(0, ((t - from) / span) * 100)) : 0);
+  const start = share(a);
+  const width = Math.min(100, Math.max(MIN_BAR_PERCENT, share(b) - start));
+  return start + width >= 100
+    ? `right: 0%; width: ${width.toFixed(3)}%`
+    : `left: ${start.toFixed(3)}%; width: ${width.toFixed(3)}%`;
+}
+
 /** A moment of a window, as the scrubber and the cards name it: its clock time, with its day
  * where the window is not the day up to now — over more than a day and a half, or in the past. */
 export function momentLabel(
