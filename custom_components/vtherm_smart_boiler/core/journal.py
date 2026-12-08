@@ -4,10 +4,11 @@
 Each look at control and the alarms is compared with the one before: the heat call on and off,
 the water setpoint from its first value while control holds the boiler and then each change of at
 least ``WATER_STEP_K`` from the value last journaled (so a ramp's small steps add up), a circuit's
-need holding the water, control handed back and taken again, an alarm raised, changed and ended;
-each with the reasons control gave. The first look after a start journals control taking the
-boiler again — a restart's or a reload's takeover, the heat call, the water and a circuit's need,
-as it takes them (J4 I10.10, F18). An alarm that cannot be judged now stays as it was. Kept
+need holding the water, heating held on through VT's activation delay (I23), control handed back
+and taken again, an alarm raised, changed and ended; each with the reasons control gave. The first
+look after a start journals control taking the boiler again — a restart's or a reload's takeover,
+the heat call, the hold through VT's delay, the water and a circuit's need, as it takes them (J4
+I10.10, F18). An alarm that cannot be judged now stays as it was. Kept
 ``JOURNAL_DAYS`` days and ``JOURNAL_MAX`` entries at most, the oldest dropped first (provisional,
 K4). The journal only watches: it changes nothing.
 
@@ -52,6 +53,7 @@ JOURNAL_MAX = 2000
 WHY_MAX = 100  # entries keeping their evidence: some 4 KB each at most (``core.why``'s bounds)
 WATER_STEP_K = 1.0
 CIRCUIT_NEED = "limit_circuit_need"  # ``core.controller.Reason.LIMIT_CIRCUIT_NEED``
+DELAY_HELD = "activation_delay_held"  # ``core.controller.Reason.ACTIVATION_DELAY_HELD`` (I23)
 DAY = 86400.0
 # I20.5: an alarm's start after the plugin's start, on when the last run stopped (``Entry.cause``).
 STILL_ON = "still_on"
@@ -65,6 +67,9 @@ class Kind(StrEnum):
     WATER = "water"  # the water setpoint written
     CIRCUIT_NEED = "circuit_need"  # a circuit's need holds the water up
     CIRCUIT_NEED_END = "circuit_need_end"
+    # I23: heating held on through VT's activation delay — the plugin heated when VT began to
+    # wait; its end is VT's "on" (nothing to journal) or the call going off (``CALL_OFF``).
+    DELAY_HOLD = "delay_hold"
     HANDED_BACK = "handed_back"  # control no longer holds the boiler
     TOOK_OVER = "took_over"  # control holds the boiler again
     ALARM_ON = "alarm_on"  # an alarm raised, or still on after a start (``STILL_ON``)
@@ -256,6 +261,8 @@ def _control(
     elif previous.called is True and now.called is not True:
         reason = () if now.call_reason is None else (now.call_reason,)
         entries.append(Entry(at, Kind.CALL_OFF, reason))
+    if DELAY_HELD in now.reasons and DELAY_HELD not in previous.reasons:
+        entries.append(Entry(at, Kind.DELAY_HOLD, now.reasons))
     water = state.water if now.controlling else None
     if (
         now.controlling
@@ -279,6 +286,8 @@ def _start(now: Observed, at: float) -> tuple[list[Entry], float | None]:
     entries = [Entry(at, Kind.TOOK_OVER, now.reasons)]
     if now.called is True:
         entries.append(Entry(at, Kind.CALL_ON, now.reasons))
+    if DELAY_HELD in now.reasons:
+        entries.append(Entry(at, Kind.DELAY_HOLD, now.reasons))
     if now.water is not None:
         entries.append(Entry(at, Kind.WATER, now.reasons, value=now.water))
     if CIRCUIT_NEED in now.reasons:

@@ -524,6 +524,208 @@ async def test_e5_fails_where_heating_was_not_on_before_stopped(j4) -> None:
     assert not any(call[0] == "select" for call in ha.calls)
 
 
+# --- I23: heating held through VT's activation delay (V6 on the gateway, R19 on the relay) -------
+
+THRESHOLD = "number.central_configuration_number_activation_threshold"
+
+
+class DelayHA:
+    """The instance as V6 and R19 meet it, on a clock only the runner's waits move
+    (``time.time()`` at the start, plus them): VT's central configuration and three zones, its
+    device threshold at 1, the plugin heating on VT's call. Raised above any count, the threshold
+    turns VT's helper off at once; put back, VT waits its delay of 120 s, then turns it on.
+    ``holds``: the plugin holds heating through VT's wait (I23); else, as before I23, it follows
+    VT's "off" once it has lasted 2 minutes, and sends its "off" then — the gateway's CH
+    (``since``) and the relay (``calls``)."""
+
+    def __init__(self, holds: bool) -> None:
+        self.holds = holds
+        self.start = time.time()
+        self.elapsed = 0.0
+        self.off_at: float | None = None
+        self.wait_at: float | None = None
+        self.asked: list[tuple[str, str, dict[str, Any]]] = []
+
+    def _helper_on(self) -> bool:
+        if self.off_at is None:
+            return True
+        return self.wait_at is not None and self.elapsed >= self.wait_at + 120.0
+
+    def _went_off(self) -> float | None:
+        """When the plugin sent "off" (seconds on the clock): never while it holds, nor where
+        VT's "on" came before its 2 minutes."""
+        if self.holds or self.off_at is None:
+            return None
+        at = self.off_at + 120.0
+        if self.wait_at is not None and self.wait_at + 120.0 <= at:
+            return None
+        return at if self.elapsed >= at else None
+
+    def _heating(self) -> bool:
+        return self._helper_on() or self._went_off() is None
+
+    def _reasons(self) -> list[str]:
+        if self._helper_on():
+            return ["outdoor_sensor", "demand"]
+        if not self._heating():
+            return ["outdoor_sensor", "no_demand", "activation_delay"]
+        held = self.holds and self.wait_at is not None
+        return ["outdoor_sensor", "activation_delay_held" if held else "demand"]
+
+    async def ws_cmd(self, payload: dict[str, Any]) -> Any:
+        if payload["type"] == "config/entity_registry/list":
+            return [
+                {
+                    "platform": "versatile_thermostat",
+                    "unique_id": "boiler_activation_threshold",
+                    "entity_id": THRESHOLD,
+                }
+            ]
+        assert payload["type"] == "vtherm_smart_boiler/journal"
+        kinds = ["delay_hold"] if self.holds else ["call_off", "call_on"]
+        return {"entries": [{"kind": kind} for kind in kinds]}
+
+    async def rest(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+        assert (method, path) == ("GET", "/api/config/config_entries/entry")
+        return 200, [_vt("Central"), *ZONES]
+
+    async def call(self, domain: str, service: str, **data: Any) -> None:
+        self.asked.append((domain, service, data))
+        if (domain, service) != ("number", "set_value"):
+            return
+        if data["value"] == 9:
+            self.off_at = self.elapsed
+        elif self.off_at is not None and self.wait_at is None:
+            self.wait_at = self.elapsed
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        on = {True: "on", False: "off"}
+        if entity_id == "input_boolean.j4_vt_central_boiler":
+            return {"state": on[self._helper_on()], "attributes": {}}
+        if entity_id == THRESHOLD:
+            return {"state": "1.0", "attributes": {}}
+        if entity_id == "control_state":
+            shown = "heating" if self._heating() else "idle"
+            return {"state": shown, "attributes": {"reasons": self._reasons()}}
+        if entity_id == "boiler_called":
+            return {"state": on[self._heating()], "attributes": {}}
+        return None
+
+    def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
+        went = self._went_off()
+        if went is None or kind not in (None, "ch"):
+            return []
+        at = self.start + went
+        return [(at, "ch", False)] if at >= t else []
+
+    @property
+    def calls(self) -> list[tuple[float, str, str, dict[str, Any]]]:
+        """What the plugin sent the relay, as the runner captures Home Assistant's calls."""
+        went = self._went_off()
+        if went is None:
+            return []
+        return [(self.start + went, "switch", "turn_off", {"entity_id": "switch.boiler_sim_relay"})]
+
+    async def wait(self, seconds: float) -> None:
+        self.elapsed += seconds
+
+    async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
+        began = self.elapsed
+        while self.elapsed - began < within:
+            if await predicate():
+                return self.elapsed - began
+            self.elapsed += poll
+        return None
+
+
+def _hold_run(run: Any, ha: DelayHA) -> Any:
+    class Switched(run.Run):
+        async def switch(self, on: bool, refusal_ok: bool = False) -> dict:
+            return {}
+
+    return Switched(ha, {})
+
+
+@pytest.fixture
+def vt_fields(j4, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """VT's options flow, as the scenarios save VT's fields through it: each save noted."""
+    _run, vt_boiler = j4
+    saved: list[dict[str, Any]] = []
+
+    async def save(_rest: Any, entry_id: str, step: str, changes: dict[str, Any]) -> bool:
+        saved.append({"entry": entry_id, "step": step, **changes})
+        return True
+
+    monkeypatch.setattr(vt_boiler, "set_vt_fields", save)
+    return saved
+
+
+def test_the_delay_hold_scenarios_are_registered(j4) -> None:
+    """I23: V6 on the gateway, R19 on the relay path — one scenario, each path's "off"."""
+    run, vt_boiler = j4
+    paths = importlib.import_module("paths")
+    assert run.SCENARIOS["V6"] is vt_boiler.V6
+    assert run.SCENARIOS["R19"] is paths.R19
+    assert run.scenario_roles("V6") == {"gateway"}
+    assert run.scenario_roles("R19") == {"relay"}
+    assert paths.delay_hold is vt_boiler.delay_hold
+    assert vt_boiler.GAP_S < run.VT_OFF_HOLD_S  # VT waits again inside the hold of its "off"
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_the_delay_hold_passes_where_heating_is_held(
+    j4, vt_fields: list[dict[str, Any]], sid: str
+) -> None:
+    """I23: VT's "off" at a cycle's boundary, then its wait of 120 s 20 s later — the plugin
+    heating at every look, the reason ``activation_delay_held``, "Heat call" on, no "off" to the
+    boiler, the journal's hold: a pass. VT's delay is set to 120 s, then put back to 0, and its
+    threshold put back as it was."""
+    run, _vt_boiler = j4
+    importlib.import_module("paths")
+    ha = DelayHA(holds=True)
+    r = _hold_run(run, ha)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+    thresholds = [data["value"] for _d, service, data in ha.asked if service == "set_value"]
+    assert thresholds[:2] == [9, 1.0]
+    assert thresholds[-1] == 1.0
+    assert ha.off_at is not None
+    assert ha.wait_at is not None
+    assert ha.wait_at - ha.off_at == 20.0
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_the_delay_hold_fails_where_vts_off_stops_heating_during_its_wait(
+    j4, vt_fields: list[dict[str, Any]], sid: str
+) -> None:
+    """I23, negative: the rule before I23 — VT's "off" followed once it has lasted 2 minutes,
+    though VT waits its delay meanwhile — fails: heating off at a look, the "off" sent to the
+    boiler (the gateway's CH, the relay), the journal's call off."""
+    run, _vt_boiler = j4
+    importlib.import_module("paths")
+    ha = DelayHA(holds=False)
+    r = _hold_run(run, ha)
+    await run.SCENARIOS[sid](r)
+    failed = [n for n in r.notes if n.startswith("FAIL")]
+    assert any(n.startswith("FAIL heating at every look") for n in failed), r.notes
+    assert any(n.startswith("FAIL no 'off' to the boiler") for n in failed), r.notes
+    assert any(n.startswith("FAIL the journal") for n in failed), r.notes
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_the_delay_hold_is_not_run_without_vts_entries(j4, sid: str) -> None:
+    """Negative: VT's entries not one central configuration and the three zones — NOT RUN,
+    nothing changed."""
+    run, _vt_boiler = j4
+    importlib.import_module("paths")
+    ha = FakeHA([], ZONES)
+    with pytest.raises(run.NotRun, match="central configuration"):
+        await run.SCENARIOS[sid](run.Run(ha, {}))
+    assert ha.calls == []
+
+
 # --- L40: L1's long-burn cause against the rooms it names ---------------------------------------
 
 

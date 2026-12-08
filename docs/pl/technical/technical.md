@@ -70,7 +70,9 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   (`minimal_activation_delay`) i, z części wpisu centralnego, opóźnienie aktywacji centralnego
   kotła (`central_boiler_activation_delay_sec`). Dają obciążenie każdego pokoju i jego miejsce
   w regule VT (`ZoneLoad`, `core/zone_call.py`) oraz czekanie, które VT dodaje przed wezwaniem
-  (`core/starts.py`). Okno pokoju jest czytane z tego, że VT trzyma strefę wyłączoną
+  (`core/starts.py`). Opóźnienie aktywacji ogranicza też jedną rzecz w sterowaniu: jak długo
+  grzanie, które dała wtyczka, trwa, gdy VT odlicza to opóźnienie (I23, `core/controller.py`).
+  Okno pokoju jest czytane z tego, że VT trzyma strefę wyłączoną
   (`hvac_off_reason`), z automatycznego wykrywania okna VT (jego zdarzenie) i z czujnika okna,
   który nazywa jego `entry_infos` — własnego urządzenia użytkownika, którego stan jest czytany
   z Home Assistanta, a jego ostatnia zmiana mówi, od kiedy okno jest otwarte. **Wyjątek:** dwa

@@ -470,12 +470,16 @@ the burner starts again was tried on the simulator and did not help, I13.6). It 
 one room's valve closes just before another's opens — a few seconds at VT's 5-minute cycle, often
 up to a minute or two at 15 minutes — and following that stopped the burner for nothing. The
 cost: up to 2 minutes of heating after the rooms stop calling, while the rooms' thermal valve
-actuators take 2–4 minutes to close anyway (provisional).
+actuators take 2–4 minutes to close anyway (provisional). If the rooms call again within those
+2 minutes, VT first waits its activation delay before it turns the helper on. The plugin keeps
+heating through that wait too, so the burner does not stop and start again (see
+[VT's activation delay](#46-vts-activation-delay)).
 
 - The plugin checks every 10 seconds, and at once when the helper changes: "on" heats at once,
-  "off" stops heating once it has lasted 2 minutes. A boiler fault, a lost link, control switched
-  off and VT's decision not known are never held. Neither is VT's central mode "Stopped": with
-  every room off by it, VT's "off" stops heating at once.
+  "off" stops heating once it has lasted 2 minutes, or, if VT starts its activation delay
+  meanwhile, once that delay is over. A boiler fault, a lost link, control switched off and VT's
+  decision not known are never held. Neither is VT's central mode "Stopped": with every room off
+  by it, VT's "off" stops heating at once.
 - Control is blocked without the helper, while VT's central boiler is not set up (ticked, with
   both commands), and while its commands switch anything but the helper; a repair issue then names
   what they switch. If VT switches your boiler's relay today, pick that relay in the plugin (the
@@ -521,8 +525,8 @@ actuators take 2–4 minutes to close anyway (provisional).
     included, as VT calls for it); off while it controls the boiler and does not call it, with the reason: nothing
     calls, rooms call but VT's central boiler does not, VT's central boiler waits its activation
     delay, the boiler reports a fault; unknown while it does not control the boiler (control off,
-    blocked, handed back) or cannot tell yet. Its attributes show the rooms calling and when VT's
-    activation delay ends.
+    blocked, handed back) or cannot tell yet. It stays on while heating is held through VT's
+    activation delay. Its attributes show the rooms calling and when VT's activation delay ends.
   - **Calling for heat** — the rooms calling now, which they are, and the circuits they are on.
   - The event `vtherm_smart_boiler_boiler_call`, fired when the call changes and when VT's
     central boiler begins to wait its activation delay, for your automations (`boiler_called`,
@@ -735,10 +739,23 @@ VT's activation delay is set in VT's central boiler (0 to 600 seconds). It is fo
 (for example thermoelectric heads on underfloor heating), so they open before the boiler and its
 pump start. The plugin has no delay of its own.
 
-- While VT waits it out, the plugin shows "off" with the reason `activation_delay` and when the
-  delay ends. The boiler starts when VT turns the helper on.
+- While VT waits it out and the boiler is not heating, the plugin shows "off" with the reason
+  `activation_delay` and when the delay ends. The boiler starts when VT turns the helper on.
 - **Gives no heat** stays off meanwhile: the delay is part of every start
   ([Gives no heat](#gives-no-heat)).
+- **If the boiler is already heating** when VT starts to wait, the plugin keeps it heating until
+  VT turns the helper on. The valves are open already, so waiting gains nothing, and stopping
+  would cost an extra burner start. This happens at the end of VT's cycles: VT turns the helper
+  off for a moment, and once the rooms call again it waits its delay. The plugin holds heating
+  through both parts, with no break between them. It also happens after a restart
+  ([After a restart](#47-after-a-restart)).
+  - The control state shows the reason `activation_delay_held`. **Heat call** stays on. The
+    journal says "Heating held on through VT's activation delay".
+  - The hold lasts at most VT's delay and 30 seconds, counted from when VT announced its wait
+    (provisional). If VT has not turned the helper on by then, the plugin follows VT's "off".
+  - It never holds heating against VT's central mode "Stopped", a boiler fault, control switched
+    off, a hand-back, or a helper that is neither on nor off. With VT's delay at 0, or not known
+    yet, nothing is held.
 
 ### 4.7 After a restart
 
@@ -748,6 +765,16 @@ hands its thermostats over only as it starts them. It takes no new decision mean
 controlling the boiler before the restart, and nothing has changed that forbids it, it keeps or
 restores its last command at once. If something has changed, it hands
 the boiler back first.
+
+**VT's delay at a restart.** VT, as it starts, may keep its helper off and wait its activation
+delay before it turns the helper on. If the plugin's last command was "heat", it keeps heating
+through the recognition period and then through the rest of VT's delay. So VT's delay adds no
+extra burner start after a restart. If VT has not turned the helper on within its delay and 30
+seconds, heating stops ([VT's activation delay](#46-vts-activation-delay)). If VT has not
+announced its wait yet when the recognition period ends, its "off" is held for 2 minutes from
+then, as at the end of VT's cycles. If VT announces its wait in those 2 minutes, heating goes on
+through it, with no break. If it does not, heating stops: at most 2 minutes after the recognition
+period ended.
 
 **The history after a start.** Once Home Assistant has started, the plugin reads its own copy
 of the last 8 days and then only the time since the copy was written (see

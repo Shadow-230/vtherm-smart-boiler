@@ -28,6 +28,7 @@ from run import (
     main,
     period_path,
 )
+from vt_boiler import delay_hold
 from walk import save_options
 
 RELAY = "switch.boiler_sim_relay"
@@ -708,6 +709,15 @@ async def R18(r: Run):
             await r.switch(False)
             await r.ha.wait(10)
         await options_walk(r, {"control_behaviour": {"activation_delay_s": 0}})
+
+
+async def R19(r: Run):
+    """VT's activation delay while the plugin heats, on the relay path (I23): VT's "off" at a
+    cycle's boundary, then its wait of 120 s once the rooms call again — the relay held on through
+    both, never off between, the reason ``activation_delay_held``, "Heat call" on, the journal's
+    hold; then VT's "on". Put back: VT's threshold as it was, its delay 0 (``vt_boiler.py``
+    ``delay_hold``, V6's on the gateway)"""
+    await delay_hold(r, lambda t: [on for on in relay_cmds(r, t) if not on])
 
 
 # --- the entity path (instance 7, --config entity) ---------------------------------------------
@@ -1407,7 +1417,7 @@ SCENARIOS.update(
     {
         f.__name__: f
         for f in (
-            *(R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18),
+            *(R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18, R19),
             *(N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, U1, U2),
             *(S1, S2),
         )

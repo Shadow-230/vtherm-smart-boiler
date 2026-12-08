@@ -11,6 +11,12 @@ VT's settings are changed through VT's own options flow, as a user changes them 
 that exists — nor ``vt_central_boiler_not_set``, which VT's form saves only with its commands:
 they stay checks by hand, as an entry from before I12 does.
 
+I23 (docs/en/development/plans/plan-0.2-i23.md): VT's activation delay while the plugin heats is
+held through (V6; ``delay_hold``, which ``paths.py`` R19 runs on the relay path); while it does not
+heat, VT's delay holds the start as before (V3). A restart while heating is not among them: when
+VT, starting, waits its delay against the plugin's recognition period is VT's own timing, which
+the runner cannot bring about; the in-process tests cover it.
+
 Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/vt_boiler.py ID...
 """
 
@@ -20,6 +26,7 @@ import asyncio
 import contextlib
 import sys
 import time
+from collections.abc import Callable
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import VT_HELPER
@@ -30,6 +37,12 @@ THRESHOLD_ID = "boiler_activation_threshold"  # VT 10.6.5 ``number.py``: its dev
 ABOVE_ANY_COUNT = 9  # VT's highest device threshold: three rooms never reach it
 DELAY = "central_boiler_activation_delay_sec"  # VT 10.6.5 ``const.py``, its "central_boiler" form
 DELAY_S = 120
+# I23: heating held through VT's activation delay — the control state's reason and the journal's
+# entry; VT's "off" lasts this long before the rooms call again, well inside the plugin's 2-minute
+# hold of it (``options.VT_OFF_HOLD_S``), so the two holds meet.
+HELD = "activation_delay_held"
+HOLD_ENTRY = "delay_hold"
+GAP_S = 20
 ON_COMMAND = "central_boiler_activation_service"
 USED_BY = "used_by_controls_central_boiler"  # a thermostat's "main" form
 ELSEWHERE = "input_boolean.j4_not_the_helper/input_boolean.turn_on"  # an entity that is not there
@@ -117,10 +130,10 @@ async def helper_is(r: Run, state: str) -> bool:
 
 
 async def V3(r: Run):
-    """VT's own activation delay (I12.8), set at 120 s in VT's central configuration: the rooms
-    calling wait it — the control state's reason says ``activation_delay``, VT's helper off,
-    "Gives no heat" off, the delay being part of every start (I21.3) — then the boiler heats; put
-    back to 0"""
+    """VT's own activation delay (I12.8), set at 120 s in VT's central configuration, the plugin
+    not heating (I23: the valves open first): the rooms calling wait it — the control state's
+    reason says ``activation_delay``, VT's helper off, "Gives no heat" off, the delay being part
+    of every start (I21.3) — then the boiler heats; put back to 0"""
     central, _zones = await vt_entries(r)
 
     async def reasons() -> list[str]:
@@ -132,6 +145,9 @@ async def V3(r: Run):
     async def heating() -> bool:
         return await r.s("control_state") == "heating"
 
+    async def not_heating() -> bool:
+        return not await heating()
+
     try:
         await rooms(r, calling=False)
         await r.switch(True)
@@ -141,6 +157,10 @@ async def V3(r: Run):
         ):
             raise NotRun("VT's central configuration offers no central boiler form")
         await r.ha.wait(90)  # VT reloads every thermostat
+        # I23: heating held on from before — the 2-minute hold of VT's "off", or the command VT's
+        # reload kept — would be held through VT's delay too (V6): the plugin idle first.
+        idle = await r.ha.until(not_heating, 300, 10)
+        r.check(idle is not None, f"the plugin not heating first: {await r.s('control_state')}")
         await rooms(r, calling=True)  # a full call: the valves stay open, VT's delay runs through
         got = await r.ha.until(waiting, 420, 5)
         shown = await r.st("no_heat")
@@ -150,6 +170,7 @@ async def V3(r: Run):
             f"no 'gives no heat' for VT's delay: {shown['state']} {shown['attributes'].get('reason')}",
         )
         r.check(await helper_is(r, "off"), "VT's helper off while its delay runs")
+        r.check(HELD not in await reasons(), f"nothing held through VT's delay: {await reasons()}")
         t = time.time()
         heats = await r.ha.until(heating, DELAY_S + 180, 5)
         r.check(heats is not None, f"then the boiler heats ({heats and round(heats)} s after)")
@@ -160,6 +181,78 @@ async def V3(r: Run):
         await r.ha.wait(60)
         await r.switch(False)
         await r.zones()
+
+
+async def heats_on_vts_call(r: Run) -> bool:
+    return await helper_is(r, "on") and await r.s("control_state") == "heating"
+
+
+async def delay_hold(r: Run, sent_off: Callable[[float], list[object]]) -> None:
+    """I23 (the owner's decision of 2026-12-08), on any path. VT's activation delay of 120 s set
+    in VT, the plugin heating on VT's call — its first start waits VT's delay, the valves first.
+    VT's threshold raised above any count: VT's "off" at once, as at a cycle's boundary; put back
+    ``GAP_S`` later, with the rooms still calling: VT waits its delay, its helper off. Heating
+    stays on through both — the control state ``heating`` at every look, its reason
+    ``activation_delay_held`` while VT waits, "Heat call" on — and no "off" reaches the boiler
+    (``sent_off``: the path's "off" commands since a moment) until VT's "on"; the journal has the
+    hold and no heat call off. Put back: VT's threshold as it was, its delay 0."""
+    central, _zones = await vt_entries(r)
+    threshold = await vt_threshold(r)
+    before = (await r.ha.state(threshold) or {}).get("state")
+    try:
+        if not await set_vt_fields(
+            r.ha.rest, central["entry_id"], "central_boiler", {DELAY: DELAY_S}
+        ):
+            raise NotRun("VT's central configuration offers no central boiler form")
+        await r.ha.wait(90)  # VT reloads every thermostat
+        await rooms(r, calling=True)
+        await r.switch(True)
+        # VT's next cycle opens the valves (up to 5 min), then VT waits its delay: 120 s.
+        heats = await r.ha.until(lambda: heats_on_vts_call(r), DELAY_S + 600, 10)
+        if not r.check(heats is not None, f"heating on VT's call: {await r.s('control_state')}"):
+            return
+        t = time.time()
+        await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
+        off = await r.ha.until(lambda: helper_is(r, "off"), 60, 2)
+        r.check(off is not None, "VT's helper off at once: VT's 'off'")
+        await r.ha.wait(GAP_S)
+        await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
+        looks: list[tuple[object, list[str], object]] = []
+
+        async def vt_on() -> bool:
+            shown = await r.st("control_state")
+            reasons = list(shown["attributes"].get("reasons") or [])
+            looks.append((shown["state"], reasons, await r.s("boiler_called")))
+            return await helper_is(r, "on")
+
+        back = await r.ha.until(vt_on, DELAY_S + 120, 5)
+        r.check(back is not None, f"VT's 'on' after its delay ({back and round(back)} s)")
+        states = [state for state, _reasons, _called in looks]
+        r.check(bool(looks) and set(states) == {"heating"}, f"heating at every look: {states}")
+        r.check(
+            any(HELD in reasons for _state, reasons, _called in looks),
+            f"the reason {HELD} while VT waits: {[reasons for _s, reasons, _c in looks][:3]}",
+        )
+        called = [called for _state, _reasons, called in looks]
+        r.check(set(called) == {"on"}, f"Heat call on at every look: {called}")
+        r.check(not sent_off(t), f"no 'off' to the boiler since VT's 'off': {sent_off(t)}")
+        kinds = await r.journal(t)
+        r.check(HOLD_ENTRY in kinds and "call_off" not in kinds, f"the journal: {kinds}")
+    finally:
+        with contextlib.suppress(Exception):
+            await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
+            await set_vt_fields(r.ha.rest, central["entry_id"], "central_boiler", {DELAY: 0})
+        await r.ha.wait(60)
+        await r.switch(False)
+        await r.zones()
+
+
+async def V6(r: Run):
+    """VT's activation delay while the plugin heats (I23): VT's "off" at a cycle's boundary, then
+    its wait of 120 s once the rooms call again — heating held through both, no CH off between,
+    the reason ``activation_delay_held``, "Heat call" on, the journal's hold; then VT's "on". Put
+    back: VT's threshold as it was, its delay 0"""
+    await delay_hold(r, lambda t: [c for c in r.cmds(t, "ch") if c[1] is False])
 
 
 async def V4(r: Run):
@@ -246,7 +339,7 @@ async def V5(r: Run):
     await r.switch(False)
 
 
-SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5)})
+SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6)})
 
 
 if __name__ == "__main__":

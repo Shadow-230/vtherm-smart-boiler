@@ -11,7 +11,9 @@ thermostat — "off", before its first refresh neither ``is_ready`` nor the rest
   reported since it began — VT shows it started, and its mode and data are known — or for at
   most ``RECOGNITION_S``, and never before Home Assistant runs. The zones are the rooms VT
   hands over (I12.11): with none known yet — VT has not handed its thermostats over — only the
-  time ends it, never an empty list.
+  time ends it, never an empty list. Whether the period running is the one after the start, or
+  one VT's reload began, is kept: the controller holds VT's "off" at the end of the start's
+  (I23).
 - **The grace:** a zone that stops answering after it answered — unknown, or showing again that
   VT has not started it (a thermostat's reload) — keeps its last answer for ``GRACE_S`` from when
   it went away, also when the recognition period ends meanwhile (SB-28); then it drops out and
@@ -50,6 +52,9 @@ class ZoneWatch:
     all_answering: bool = False  # at the last step, every configured zone answered
     unknown_since: float | None = None  # every configured zone unknown since then
     unjudged_since: float | None = None  # zones known, VT's decision unknown since then
+    # I23: the recognition period running now is the one after the control unit's start — not
+    # one VT's reload began.
+    at_start: bool = False
 
 
 def in_recognition(watch: ZoneWatch) -> bool:
@@ -118,10 +123,12 @@ def follow_zones(
     answering = {zone.zone_id: zone for zone in zones if zone.has_reported(now, max_age)}
     since = watch.recognition_since
     reported = watch.reported
+    at_start = watch.at_start
     if not watch.begun:
-        since, reported = now, frozenset()
+        since, reported, at_start = now, frozenset(), True
     elif since is None and ids and not answering and watch.all_answering:
-        since, reported = now, frozenset()  # every zone stopped answering at once: VT reloads
+        # Every zone stopped answering at once: VT reloads.
+        since, reported, at_start = now, frozenset(), False
     if since is not None:
         # PB-53: while Home Assistant starts the clock waits — the period runs from the first
         # step with Home Assistant running, however long the start took.
@@ -159,4 +166,11 @@ def follow_zones(
         all_answering=bool(ids) and len(answering) == len(ids),
         unknown_since=unknown_since,
         unjudged_since=watch.unjudged_since,  # the controller follows it after the demand
+        at_start=at_start and since is not None,
     )
+
+
+def start_period_ends(before: ZoneWatch, after: ZoneWatch) -> bool:
+    """I23: the recognition period after the control unit's start ends at this step — it ran at
+    the step before (``before``), and no longer runs (``after``)."""
+    return before.at_start and before.recognition_since is not None and not in_recognition(after)

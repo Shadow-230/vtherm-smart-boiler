@@ -103,8 +103,11 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
 12. **VT decyduje, czy grzać** — centralny kocioł VT, z własnymi progami i opóźnieniem włączenia,
     przełącza pomocnika, za którym idzie wtyczka (I12): grzanie włącza się i wyłącza tak, jak
     decyduje VT — włącza od razu, wyłącza, gdy „wyłącz” VT trwa 2 minuty, bo VT na chwilę gaśnie
-    na przełomie swoich cykli (I12.23, I17.1); wtyczka decyduje tylko o tym, jak ciepła
-    jest woda — krzywa, limity i rampa. Poza tym przytrzymaniem nic, co wtyczka liczy lub odmierza,
+    na przełomie swoich cykli (I12.23, I17.1) — a gdy wtyczka grzeje, kiedy VT zaczyna odliczać
+    opóźnienie włączenia, dopiero po tym odliczaniu (I23: opóźnienie pozwala wolnym zaworom
+    otworzyć się przed startem kotła; gdy kocioł grzeje, czekanie nic nie daje); wtyczka decyduje
+    tylko o tym, jak ciepła
+    jest woda — krzywa, limity i rampa. Poza tymi przytrzymaniami nic, co wtyczka liczy lub odmierza,
     nie wstrzymuje ani nie utrzymuje grzania wbrew VT: stary kocioł z wysoką minimalną mocą sam często się włącza i wyłącza,
     a jego blokowanie zostawiłoby dom zimny. Częste starty to informacja — alarm z progiem i diagnoza.
     (Decyzja użytkownika z 2026-09-25.) Wymienione wyjątki, każdy ze swoim powodem (§7; decyzje
@@ -785,6 +788,24 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   gdy pomocnik się zmieni: włącza od razu, wyłącza, gdy „wyłącz” VT trwa 2 minuty (I12.23,
   I17.1, wartość tymczasowa, K4). Odstęp decyzji (opcja, domyślnie 5 min) dotyczy tylko
   temperatury wody.
+- **Przez opóźnienie włączenia VT** (I23, decyzja właściciela z 2026-12-08): gdy poprzedni krok
+  grzał — „włącz” z decyzji o grzaniu, przytrzymane „wyłącz” VT albo polecenie, które okres
+  rozpoznania zachowuje po starcie — a zdarzenie VT mówi, że odlicza ono opóźnienie, z wyłączonym
+  pomocnikiem, grzanie trwa, aż VT włączy pomocnika: najwyżej tyle, co opóźnienie VT z jego
+  ustawień (najwyżej 600 s, zakres samego VT) i 30 s od ogłoszenia odliczania przez VT (wartość
+  tymczasowa, K4). Przytrzymanie „wyłącz” VT kończy się tylko przejściem w to podtrzymanie, nigdy
+  w „wyłącz”, gdy VT już odlicza: przerwa na przełomie cyklu — „wyłącz” VT bez wołającego pokoju,
+  a potem odliczanie, gdy pokoje znów zawołają — nie ma kroku, w którym palnik mógłby zgasnąć. Gdy
+  się skończy, „wyłącz” VT działa ze zwykłym przytrzymaniem, liczonym od początku „wyłącz”. Na
+  końcu okresu rozpoznania po starcie „grzej”, które ten okres zachował, liczy się jak „włącz” VT:
+  „wyłącz” VT jest wtedy przytrzymywane 2 minuty od końca okresu, a jeśli VT w tym czasie ogłosi
+  odliczanie — przechodzi w podtrzymanie przez nie (decyzja właściciela z 2026-12-08); nie na końcu
+  okresu, który zaczęło przeładowanie VT. Nic
+  nie jest podtrzymywane wbrew „Stopped”, własnej usterce kotła, wyłączeniu sterowania, oddaniu
+  kotła, nieznanej decyzji VT ani opóźnieniu VT, gdy wtyczka nie grzała (najpierw otwierają się
+  zawory); przy opóźnieniu VT równym 0 albo nieznanym nic nie jest podtrzymywane. Stan sterowania
+  pokazuje powód `activation_delay_held`, **Wezwanie do grzania** zostaje włączone, a dziennik to
+  odnotowuje.
 - **O tym, czy grzać, decyduje VT** (I12, decyzja użytkownika z 2026-11-25). Kocioł centralny VT,
   ustawiony w VT z własnymi progami (wołające urządzenia, łączna moc) i opóźnieniem włączenia,
   przełącza pomocnika (`input_boolean`), którego tworzy się samodzielnie i wybiera we wtyczce;
@@ -1481,6 +1502,7 @@ zewnętrznej do sezonu odniesienia.
 | Ponowienie oddania sterowania co 60 s | `control.py` | istniejące |
 | Utrata łączności: 5 min nieświeże w ciągu 10 min; powrót po 60 s świeżych, po 10 min po drugiej utracie w ciągu godziny (I13.2) | `core/controller.py` | 5 min postanowione 2026-09-25; okno i powrót tymczasowe, K4 |
 | „Wyłącz” VT wykonywane, gdy trwa 2 minuty; „włącz” od razu (I12.23, I17.1); od razu, gdy VT trzyma każdy pokój wyłączony przez tryb centralny, „Stopped” | `core/controller.py` | tymczasowo, K4: samo przytrzymanie — decyzja użytkownika z 2026-11-28, według literatury; 2 minuty — decyzja właściciela z 2026-12-03, po J4 na `qas` 9924a54 — przy 15-minutowym cyklu VT 75 wyłączeń VT trwało 30 s lub dłużej, a 67 z nich zgasiło palnik po 30-sekundowym przytrzymaniu, 59 z tych w ciągu 2 minut; termoelektryczne siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty; „Stopped” od razu — decyzja właściciela z 2026-12-07, po pytaniu z J4 na `qas` e31cbda: to nie granica cyklu |
+| Grzanie, które wtyczka dała, trwa, gdy VT odlicza opóźnienie włączenia, a przytrzymanie „wyłącz” VT kończy się tylko przejściem w to podtrzymanie: do „włącz” VT, najwyżej tyle, co opóźnienie VT z jego ustawień — nie więcej niż 600 s — i 30 s od ogłoszenia odliczania przez VT; przy opóźnieniu 0 albo nieznanym nic nie jest podtrzymywane (I23) | `core/controller.py` | samo podtrzymanie — decyzja właściciela z 2026-12-08, po tym, jak ponowne uruchomienie Home Assistant w czasie grzania dało jeden dodatkowy start palnika: VT odlicza opóźnienie przy każdym włączeniu, więc przerwa między dwoma wezwaniami nigdy nie jest krótsza od opóźnienia, a 2-minutowe przytrzymanie prawie nigdy jej nie obejmowało; opóźnienie pozwala wolnym zaworom otworzyć się przed startem kotła, a gdy kocioł grzeje, czekanie nic nie daje. 30 s — wybór wtyczki, tymczasowo, K4: pętla zdarzeń Home Assistant, w której działa licznik VT i jego polecenie, opóźnia się pod obciążeniem, najbardziej przy starcie, a wtyczka widzi „włącz” VT w swoim następnym kroku; to ćwierć zwykłego 120-sekundowego opóźnienia i najwięcej grzania, jakie podtrzymanie dodaje, gdy VT na końcu opóźnienia postanowi nie grzać. 600 s — zakres opóźnienia w samym VT (VT 12.0.0 `config_schema.py`) |
 | Utrzymanie temperatury zewnętrznej 1 h; potem średnia z ostatnich 24 h zapisu, od 6 h zapisu; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja właściciela z 2026-11-30 — żaden producent nie trzyma odczytu przez godziny (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 przełączają od razu; Theben EU 1 KNX uznaje wartość z magistrali za utraconą po 5–60 min); średnia: odpowiedź właściciela z I14.11, jak w EAC 5 firmy Stiebel Eltron, który zapisuje wartość dobową; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
 | Rampa działa w obie strony: spadek wody w jej tempie, tak jak wzrost; pomijana tylko dla limitów instalacji (S-23) | `core/controller.py` | wybór wtyczki (decyzja właściciela z 2026-11-30): producenci ograniczają tylko wzrost — Siemens RVL482 przeciw trzaskom, Danfoss ECL przeciw szczytom obciążenia, Weil-McLain NURO przeciw nadmiernej reakcji mocy palnika — i żaden nie podaje powodu, by spadek był natychmiastowy; symulator zmierzył 1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony wobec 1,46 razy tylko przy wzroście (korekta komfortu włączona, dobowe wahanie przy −5 °C; przy 30-sekundowym przytrzymaniu „wyłącz” VT sprzed I17.1) |
 | Zawieszony czujnik: jedna wartość trzymana 12 h, gdy pogoda zmienia się o 3 K lub więcej — wartość pogody trzymana krócej niż 1 min od zmiany czujnika jest pomijana (F32, decyzja właściciela z 2026-12-07: zmiana obu w tej samej chwili to nie ruch pogody); odchylenie 6 K na przestrzeni co najmniej 2 h nakładających się danych | `core/signal_check.py` | tymczasowe, K4 (powód do potwierdzenia) |

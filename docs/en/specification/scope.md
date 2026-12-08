@@ -102,8 +102,10 @@ stages"), and sends what it reads to the AI provider the user chose.
 12. **VT decides whether to heat** — VT's central boiler, with its own thresholds and activation
     delay, switches a helper the plugin follows (I12): heating goes on and off as VT decides —
     on at once, off once VT's "off" has lasted 2 minutes, as VT drops for a moment at its
-    cycles' boundaries (I12.23, I17.1); the plugin decides only how
-    warm the water is — the curve, the limits and the ramp. Beyond that hold, nothing the plugin
+    cycles' boundaries (I12.23, I17.1) — and where the plugin heats as VT starts to wait its
+    activation delay, once that wait is over (I23: the delay lets slow valves open before the
+    boiler starts; while it heats, waiting gains nothing); the plugin decides only how
+    warm the water is — the curve, the limits and the ramp. Beyond these holds, nothing the plugin
     counts or times holds heating off, or on, against VT: an old boiler with a high minimum output cycles a lot
     on its own, and blocking it would leave the house cold. Frequent starts are information — an
     alarm with its threshold, and the diagnosis. (The user's decision, 2026-09-25.) The stated
@@ -755,6 +757,22 @@ How control decides (principle 12):
   helper changes: on at once, off once VT's "off" has lasted 2 minutes (I12.23, I17.1,
   provisional, K4). The decision interval (an option, default 5 min) applies
   only to the water temperature.
+- **Through VT's activation delay** (I23, the owner's decision of 2026-12-08): where the last
+  step heated — the heating decision's "on", VT's "off" held, or the command the recognition
+  period keeps after a start — and VT's event says it waits its delay, its helper off, heating
+  goes on until VT turns the helper on: at most VT's delay as configured (read from VT's
+  settings, at most VT's own 600 s) and 30 s from VT's announcement (provisional, K4). The hold
+  of VT's "off" ends only into this one, never into an "off" while VT already waits: a gap at a
+  cycle's boundary — VT's "off" with no room calling, then its wait once the rooms call again —
+  has no step where the burner could stop. Once it is over, VT's "off" applies with its usual
+  hold, counted from when the "off" began. At the end of the recognition period after a start,
+  the "heat" it kept counts as VT's "on": VT's "off" then is held 2 minutes from the period's end,
+  into VT's wait if VT announces it meanwhile (the owner's decision of 2026-12-08); not at the end
+  of one VT's reload began. Nothing is held against "Stopped", the boiler's own
+  fault, control switched off, a hand-back, VT's decision unknown, or VT's delay while the
+  plugin was not heating (the valves open first); with VT's delay 0 or not known nothing is
+  held. The control state shows the reason `activation_delay_held`, **Heat call** stays on and
+  the journal says so.
 - **VT decides whether to heat** (I12, the user's decision of 2026-11-25). VT's central boiler,
   set up in VT with its own thresholds (devices calling, total power) and activation delay,
   switches a helper (an `input_boolean`) the user creates and picks in the plugin; the plugin
@@ -1402,6 +1420,7 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | Hand-back retry 60 s | `control.py` | existing |
 | Lost link: 5 min stale within 10 min; back after 60 s fresh, after 10 min following a second loss within an hour (I13.2) | `core/controller.py` | 5 min decided 2026-09-25; window and recovery provisional, K4 |
 | VT's "off" followed once it has lasted 2 minutes; "on" at once (I12.23, I17.1); at once where VT holds every room off by its central mode, "Stopped" | `core/controller.py` | provisional, K4: the hold, the user's decision of 2026-11-28, from the literature; 2 minutes, the owner's decision of 2026-12-03, after J4 on `qas` 9924a54 — at VT's 15-minute cycle 75 of VT's offs lasted 30 s or more and 67 of them stopped the burner after a 30-s hold, 59 of those within 2 minutes; the rooms' thermal valve actuators take 2–4 minutes to close anyway; "Stopped" at once, the owner's decision of 2026-12-07, after J4 on `qas` e31cbda asked: it is no cycle's boundary |
+| Heating the plugin applied goes on while VT waits its activation delay, the hold of VT's "off" ending only into it: until VT's "on", at most VT's delay as configured — no more than 600 s — and 30 s from VT's announcement of the wait; nothing held with the delay 0 or not known (I23) | `core/controller.py` | the hold, the owner's decision of 2026-12-08, after a Home Assistant restart while the boiler heated gave one extra burner start: VT waits its delay at every switch-on, so a gap between two calls is never shorter than the delay, and the 2-minute hold almost never covered one; the delay lets slow valves open before the boiler starts, and while it heats waiting gains nothing. 30 s: the plugin's choice, provisional, K4 — Home Assistant's event loop, where VT's timer and its command run, lags under load, most at a start, and the plugin sees VT's "on" at its next step; a quarter of a usual 120-s delay, and the most heating the hold adds where VT decides at the delay's end not to heat. 600 s: VT's own range for the delay (VT 12.0.0 `config_schema.py`) |
 | Outdoor hold 1 h; then the mean of the last 24 h recorded, from 6 h of them; outdoor time constant 3 h, 12 h where the curve's circuit has a room with underfloor heating (I13.8) | `core/curve.py` | the hold: the owner's decision of 2026-11-30 — no maker holds a reading for hours (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 switch at once; Theben EU 1 KNX declares a bus value lost after 5–60 min); the mean: the owner's answer of I14.11, as Stiebel Eltron's EAC 5 stores a daily value; the time constants: provisional, K4 (3 h: reason to confirm, Open after 0.2.2, #27; 12 h: rooms with underfloor heating answer over 20–70 h, Kull et al. 2017, and a weather compensator's manual filters over 10–20 h for most buildings, Siemens LMS14 — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
 | The ramp works both ways: the water's fall at its rate as its rise; skipped only for installation caps (S-23) | `core/controller.py` | the plugin's choice (the owner's decision of 2026-11-30): makers limit only the rise — Siemens RVL482 against cracking noise, Danfoss ECL against load peaks, Weil-McLain NURO against the firing rate overreacting — and none gives a reason the fall must be immediate; the simulator measured 1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only (comfort correction on, daily swing at −5 °C; with the 30-s hold on VT's "off" before I17.1) |
 | Stuck sensor: one value held 12 h while the weather moves 3 K or more — a weather value held under 1 min from the sensor's change left out (F32, the owner's decision of 2026-12-07: both changing at one moment is not the weather moving); deviation 6 K over at least 2 h of overlap | `core/signal_check.py` | provisional, K4 (reason to confirm) |

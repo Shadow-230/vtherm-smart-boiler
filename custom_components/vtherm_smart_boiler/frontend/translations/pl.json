@@ -496,6 +496,7 @@
     "water": "Woda {value} (było {previous})",
     "circuit_need": "Potrzeba obiegu trzyma wodę na {value}",
     "circuit_need_end": "Potrzeba obiegu już nie trzyma wody",
+    "delay_hold": "Grzanie podtrzymane przez opóźnienie włączenia VT",
     "took_over": "Sterowanie trzyma kocioł",
     "handed_back": "Sterowanie oddało kocioł",
     "raised_alarm": "Alarm",

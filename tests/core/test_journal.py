@@ -145,6 +145,30 @@ def test_a_circuit_need_holding_the_water() -> None:
     assert next(e for e in entries if e.kind is Kind.CIRCUIT_NEED).value == 55.0
 
 
+def test_heating_held_through_vts_delay() -> None:
+    """I23.2: heating held on through VT's activation delay is journaled as it begins, with
+    control's reasons — once, while the call stays on; again only after it ended. At a start
+    under such a hold it comes with the takeover."""
+    held = replace(HEATING, reasons=("outdoor_sensor", "activation_delay_held"))
+    entries = run(HEATING, held, held, HEATING, held)
+    holds = [(e.kind, e.reasons, e.at) for e in entries if e.kind is Kind.DELAY_HOLD]
+    assert holds == [
+        (Kind.DELAY_HOLD, held.reasons, 60.0),
+        (Kind.DELAY_HOLD, held.reasons, 240.0),
+    ]
+    assert not any(e.kind in (Kind.CALL_ON, Kind.CALL_OFF) for e in entries)
+    _state, entries = follow(JournalState(), held, 0.0)
+    assert [e.kind for e in entries] == [
+        Kind.TOOK_OVER,
+        Kind.CALL_ON,
+        Kind.DELAY_HOLD,
+        Kind.WATER,
+    ]
+    stored = entry_to_stored(entries[2])
+    assert stored["kind"] == "delay_hold"
+    assert entry_from_stored(stored) == entries[2]
+
+
 def test_control_handed_back_and_taken_again() -> None:
     back = replace(OFF, reasons=("alarm_hand_back",))
     entries = run(HEATING, back, IDLE)

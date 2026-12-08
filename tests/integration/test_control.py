@@ -1417,6 +1417,139 @@ async def test_a_vt_event_this_version_does_not_read_changes_nothing(rig: Rig, d
     assert state.attributes["activation_at"] is None
 
 
+# --- I23: heating held through VT's activation delay (the owner's decision of 2026-12-08) ------
+
+VT_DELAY = "central_boiler_activation_delay_sec"  # VT's setting, as a thermostat carries it
+
+
+async def vt_waits(rig: Rig, seconds: float = 120) -> None:
+    """VT's central boiler announces its activation delay; the step it brings runs."""
+    rig.hass.bus.async_fire(
+        "versatile_thermostat_central_boiler_event", {"delayed_activation_sec": seconds}
+    )
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize("path", ["water", "relay"])
+async def test_heating_is_held_through_vts_delay_where_it_heated(rig: Rig, path: str) -> None:
+    """I23: VT's activation delay of 120 s in VT's settings, the plugin heating on VT's call.
+    VT's helper goes off at a cycle's boundary and, 30 s later, VT announces its delay as the
+    rooms call again. Heating stays on through VT's "off" and its wait — well past the 2 minutes
+    VT's "off" alone is held —: the control state says why, "Heat call" stays on, and the
+    journal says it once. VT's "on" at the delay's end goes on at once."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    if path == "relay":
+        await start_relay(rig)
+    else:
+        await start(rig)
+    rig.zones.stand_in.entry_infos[VT_DELAY] = 120
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    assert rig.state("sensor", "control_state").state == "heating"
+    rig.zones.set_helper("off")
+    await rig.advance(30)
+    await vt_waits(rig)
+    for _ in range(12):  # the whole wait: VT's "off" began 150 s before the last of these
+        await rig.advance(10)
+        state = rig.state("sensor", "control_state")
+        assert state.state == "heating"
+        assert "activation_delay_held" in state.attributes["reasons"]
+        assert "activation_delay" not in state.attributes["reasons"]
+        assert rig.state("binary_sensor", "boiler_called").state == "on"
+    if path == "water":
+        assert ("ch", False) not in rig.gateway.calls  # never off in between
+    rig.zones.set_helper("on")  # VT's delay is over: its command
+    await rig.advance(10)
+    state = rig.state("sensor", "control_state")
+    assert state.state == "heating"
+    assert "demand" in state.attributes["reasons"]
+    assert "activation_delay_held" not in state.attributes["reasons"]
+    assert rig.entry is not None
+    journal = rig.entry.runtime_data.journal.entries
+    assert len([e for e in journal if e.kind is Kind.DELAY_HOLD]) == 1
+    assert not [e for e in journal if e.kind is Kind.CALL_OFF]
+
+
+@pytest.mark.parametrize("delay", [0, None], ids=["0", "unknown"])
+async def test_nothing_is_held_through_vts_delay_of_0_or_not_known(
+    rig: Rig, delay: int | None
+) -> None:
+    """I23, negative: VT's activation delay 0 in VT's settings, or not given by the thermostat
+    VT handed over: though VT announces a wait, its "off" stops heating once it has held its 2
+    minutes, as before — with the reason ``activation_delay``."""
+    await start(rig)
+    if delay is None:
+        del rig.zones.stand_in.entry_infos[VT_DELAY]
+    else:
+        rig.zones.stand_in.entry_infos[VT_DELAY] = delay
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    rig.zones.set_helper("off")
+    await rig.advance(30)
+    await vt_waits(rig)
+    await rig.advance(80)  # 110 s of VT's "off": held
+    assert heating_on(rig) is True
+    await rig.advance(20)
+    state = rig.state("sensor", "control_state")
+    assert heating_on(rig) is False
+    assert "activation_delay" in state.attributes["reasons"]
+    assert "activation_delay_held" not in state.attributes["reasons"]
+
+
+@pytest.mark.parametrize("vt_waits_from", ["its_start", "after_the_period", "never"])
+async def test_a_restart_while_heating_is_held_through_vts_own_delay(
+    rig: Rig, hass_storage: dict[str, Any], vt_waits_from: str
+) -> None:
+    """I23, the restart case: Home Assistant restarts while the plugin heats. The stored "on"
+    goes out at once; VT, starting, keeps its helper off and announces its delay of 120 s — as
+    it starts, or only after the recognition period has ended (the owner's decision of
+    2026-12-08: VT's "off" at the period's end is held 2 minutes from then, into VT's wait).
+    Heating stays on through the rest of VT's delay — no "off" written in between, so the burner
+    does not stop and start again — and goes on with VT's "on". VT never waiting, heating goes
+    off 2 minutes after the period's end."""
+    from homeassistant.core import CoreState
+
+    rig.zones.stand_in.entry_infos[VT_DELAY] = 120
+    rig.hass.set_state(CoreState.starting)
+    not_started(rig)
+    await start_with_stored(rig, hass_storage, restorable(rig), "0.2.2")
+    rig.zones.set_helper("off")
+    if vt_waits_from == "its_start":
+        await vt_waits(rig)
+    await rig.advance(10)
+    assert rig.gateway.calls[:2] == [("setpoint", RESTORED), ("ch", True)]
+    rig.hass.set_state(CoreState.running)
+    started(rig)
+    await rig.advance(10)  # every room has reported: the recognition period ends
+    if vt_waits_from == "never":
+        await rig.advance(90)
+        assert heating_on(rig) is True  # VT's "off" held from the period's end
+        await rig.advance(40)
+        assert heating_on(rig) is False
+        assert rig.gateway.calls.count(("ch", False)) == 1
+        return
+    if vt_waits_from == "after_the_period":
+        await rig.advance(60)
+        assert heating_on(rig) is True
+        assert (
+            "activation_delay_held"
+            not in rig.state("sensor", "control_state").attributes["reasons"]
+        )
+        await vt_waits(rig)
+    for _ in range(9):
+        await rig.advance(10)
+        assert heating_on(rig) is True
+        reasons = rig.state("sensor", "control_state").attributes["reasons"]
+        assert "activation_delay_held" in reasons
+    rig.zones.set_helper("on")
+    await rig.advance(10)
+    assert "demand" in rig.state("sensor", "control_state").attributes["reasons"]
+    assert ("ch", False) not in rig.gateway.calls
+
+
 @pytest.mark.parametrize("helper", [None, "switch.boiler"])
 async def test_without_an_input_boolean_helper_control_is_blocked(
     rig: Rig, helper: str | None

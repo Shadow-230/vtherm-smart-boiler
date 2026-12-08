@@ -1,7 +1,8 @@
 # Plan 0.2, step I23 — VT's activation delay while the plugin heats
 
-Status: planned 2026-12-08 with the owner's decisions of the same day; nothing built. Built after
-I22, at the owner's word, on its own branch with one pull request to `dev`. History once built:
+Status: planned 2026-12-08 with the owner's decisions of the same day; I23.1–I23.4 built the same
+day at the owner's word, on its own branch with one pull request to `dev`; I23.5 and I23.6 are for
+consideration. History once built:
 only the ✅ of a finished step is added.
 
 ## Where this comes from
@@ -40,7 +41,7 @@ after a start.
 
 ## Steps
 
-- **I23.1 The rule** (`core/`, test first). A "heat" the last step applied, or that the
+- **I23.1 ✅ The rule** (`core/`, test first). A "heat" the last step applied, or that the
   recognition period keeps, goes on while VT says it waits its activation delay (`vt_delay`, its
   helper off). Then the plugin follows VT.
   - **Chained with the hold of VT's "off"** (the owner, 2026-12-08). A gap at a cycle's
@@ -64,14 +65,14 @@ after a start.
     - "Stopped" during the delay;
     - the clock set back;
     - the delay configured 0 or unknown.
-- **I23.2 What it shows.** The control state's reason and the journal say that heating is held
+- **I23.2 ✅ What it shows.** The control state's reason and the journal say that heating is held
   through VT's activation delay; **Heat call** stays on meanwhile.
-- **I23.3 The documentation (EN, PL):**
+- **I23.3 ✅ The documentation (EN, PL):**
   - the user guide's §4.3 (when heating goes on and off), §4.6 (VT's activation delay) and §4.7
     (after a restart);
   - `scope.md`;
   - `CHANGELOG.md` [Unreleased].
-- **I23.4 J4.** The scenarios that set VT's activation delay (`devenv/j4/vt_boiler.py`,
+- **I23.4 ✅ J4.** The scenarios that set VT's activation delay (`devenv/j4/vt_boiler.py`,
   `devenv/j4/paths.py`), and a restart while heating with VT's delay above 0. A pull request's
   "J4 impact" names only what the runner's code can bring about; where none can, it says so.
 
