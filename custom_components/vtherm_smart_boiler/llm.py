@@ -810,6 +810,11 @@ def _verdict(ask: Ask) -> dict[str, Any]:
         "state_text": ask.state_text("sensor", "verdict", state),
         "reasons": reasons,
         "provisional": attributes["provisional"],
+        # I22.10, I22.14: which method the starts use, why the diagnosis is provisional, and the
+        # kept days read back from before monitoring began.
+        "starts_method": attributes.get("starts_method"),
+        "provisional_cause": attributes.get("provisional_cause"),
+        "days_read_back": attributes.get("days_read_back"),
         "heating_days": attributes["heating_days"],
         "days_under_control": attributes["days_under_control"],
         "monitoring_since": attributes["monitoring_since"],

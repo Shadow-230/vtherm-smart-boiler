@@ -719,9 +719,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # still owes; set at setup.
         self.hot_water_request: HotWaterRequest | None = None
         self.heat_now_return: HeatNowReturn | None = None
-        # The built-in "heat now" is gone (I22.4): always ``None``. Kept only until the merge, for
-        # ``llm.py``'s heat-now part, which goes there (agent D).
-        self.heat_now: Any = None
         # -- end of I22's attributes
         # Control left the options while a hand-back was still owed: this unit only hands back.
         self.hand_back_unit: ControlUnit | None = None

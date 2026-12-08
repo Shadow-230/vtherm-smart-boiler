@@ -87,7 +87,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "4013f9b6d0c93c28"
+            "token": "4367d120454acb07"
           }
         ]
       },
@@ -202,7 +202,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "addf739c2c8070d5"
+            "token": "5ea21abe2278c14f"
           }
         ]
       },
@@ -312,7 +312,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "3aba3be722540694"
+            "token": "f8eb7a453c9027e0"
           }
         ]
       },
@@ -521,7 +521,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "b7487588888e8687"
+            "token": "8f9fa1b49bc72501"
           }
         ]
       },
@@ -665,7 +665,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "32177a413a1b60aa"
+            "token": "da3d3cc51592a9ab"
           }
         ]
       },
@@ -816,7 +816,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "379e1fe1a218b338"
+            "token": "937789cc037169f7"
           }
         ]
       },
@@ -851,7 +851,7 @@
             "values": {},
             "errors": {},
             "error_texts": {},
-            "token": "6bd321cab545d72f"
+            "token": "707c808d849122bc"
           }
         ]
       },
@@ -948,7 +948,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Highest water temperature",
-                "helper": "The hottest water this circuit may get; 70 °C if empty. Too high overheats radiators or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's own maximum is the only one."
+                "helper": "70 °C if empty; too low: rooms stay cold. Unmixed floor: its limit from its installer or manual (EN 1264: a 29 °C surface at about 54 °C water). After a hand-back the boiler's own maximum is the only one."
               },
               {
                 "selector": {
@@ -1059,7 +1059,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "d7e01c90e3e71278"
+            "token": "08a3cad1e8a9ff39"
           }
         ]
       },
@@ -1102,7 +1102,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "6fba70a5649c7360"
+            "token": "963c7f1f8902d26c"
           }
         ]
       },
@@ -1155,7 +1155,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "d1cba06289ac046d"
+            "token": "9322aea83a7f2a69"
           }
         ]
       },
@@ -1220,7 +1220,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "706464385c6124da"
+            "token": "b7de02ad9bc99717"
           }
         ]
       },
@@ -1303,7 +1303,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "4fa3475d4b207b2b"
+            "token": "515b2cce3c86f043"
           }
         ]
       },
@@ -1344,7 +1344,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "4299cb775a9cb3e7"
+            "token": "648329709c037d85"
           }
         ]
       }

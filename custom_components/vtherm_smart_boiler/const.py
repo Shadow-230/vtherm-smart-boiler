@@ -104,8 +104,7 @@ READ_BACK_SIGNALS: Mapping[str, str] = {
 # and puts the value back; hot water's on/off it never writes.
 DHW_SETPOINT_CONTROL = "dhw_setpoint_control"
 DHW_ENABLE_CONTROL = "dhw_enable_control"
-DHW_HEAT_NOW = "dhw_heat_now"
-HOT_WATER_CONTROLS = (DHW_SETPOINT_CONTROL, DHW_ENABLE_CONTROL, DHW_HEAT_NOW)
+HOT_WATER_CONTROLS = (DHW_SETPOINT_CONTROL, DHW_ENABLE_CONTROL)
 # The signals section's fields that are no boiler signal: nothing the monitor reads.
 NOT_SIGNALS = frozenset({CH_ENABLED, *HOT_WATER_CONTROLS})
 

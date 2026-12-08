@@ -272,6 +272,7 @@ def starts_attributes(look: StartsLook | None) -> dict[str, Any]:
             "restart": split.restart,
             "hot_water": split.hot_water,
             "unknown": split.unknown,
+            "interface_restart": split.interface_restart,  # I22.19
         },
         "short_calls": split.short_calls,
         "cause": None if look.cause is None else look.cause.value,
