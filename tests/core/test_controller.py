@@ -1864,14 +1864,15 @@ def test_vts_delay_is_not_shown_while_heating_or_without_vts_off(
 
 def test_a_command_restored_after_a_restart_is_kept_in_the_recognition_period() -> None:
     """Decision 3: the restored "on" goes out at once and stays while the zones report, whatever
-    VT's helper reads meanwhile; once they have, VT decides."""
+    VT's helper reads meanwhile; once they have, VT decides — its "off" with the usual hold,
+    counted from the period's end at 60 s (I23): heating off at 180 s."""
     steps = [
         *during(0.0, 60.0, lambda t: (placeholder("a", t),), restored_command=KEPT, vt_heat=None),
-        *during(60.0, 90.0, lambda t: (started("a", t),), restored_command=KEPT, vt_heat=False),
+        *during(60.0, 190.0, lambda t: (started("a", t),), restored_command=KEPT, vt_heat=False),
     ]
     _state, decisions = run(steps)
     assert all(d.command is not None for d in decisions)
-    assert all(d.command.ch_enable for d in decisions[:6])
+    assert all(d.command.ch_enable for d in decisions[:-1])  # up to 170 s
     assert not decisions[-1].command.ch_enable
 
 
@@ -3964,21 +3965,121 @@ def test_a_restart_where_vt_does_not_heat_after_its_delay_ends_heating() -> None
     assert heating_times(times, decisions) == [t for t in times if t < 160.0]
 
 
-def test_vts_wait_announced_after_the_recognition_period_is_not_held() -> None:
-    """I23, as built: the kept "on" is held through a wait VT announces while it is kept, not
-    through one announced after the recognition period ended with VT's "off" — that "off" applied
-    at once, as the kept command never applied VT's "on" (the user guide's §4.7 says so)."""
+def _after_start(
+    t: float, kept: BoilerCommand | None = KEPT, wait_from: float = math.inf, **kw
+) -> ControlInputs:
+    """A start: the command V3 stored given again (``kept``), every zone reported from 40 s —
+    the recognition period ends then —, VT's helper off all along, its wait announced from
+    ``wait_from``, its "on" 120 s after that."""
+    zones = (placeholder("a", t),) if t < 40.0 else (started("a", t),)
+    kw = {"zones": zones, "restored_command": kept, **kw}
+    if t >= wait_from + DELAY:
+        return inputs(t, vt_heat=True, **kw)
+    if t >= wait_from:
+        return waiting(t, wait_from, **kw)
+    return inputs(t, vt_heat=False, **kw)
+
+
+def test_the_kept_heat_meets_vts_off_with_the_usual_hold_at_the_recognitions_end() -> None:
+    """I23 (the owner's decision of 2026-12-08, on the open point of the same day): at the end of
+    the recognition period after a start, the "heat" it kept counts as heated: VT's "off" then is
+    held ``VT_OFF_HOLD_S``, counted from the period's end (40 s) — not from when VT's helper went
+    off during it (0 s). VT staying off without a wait, heating goes off at 160 s: at most the
+    2 minutes after the period's end."""
+    times = stepped(0.0, 200.0)
+    _state, decisions = run([_after_start(t) for t in times])
+    assert heating_times(times, decisions) == [t for t in times if t < 40.0 + VT_OFF_HOLD_S]
+    assert decisions[times.index(160.0)].reasons[1] is _R.NO_DEMAND
+
+
+@pytest.mark.parametrize("wait_from", [50.0, 150.0], ids=["soon", "at_the_holds_end"])
+def test_vts_wait_announced_after_the_recognition_period_is_held_through(
+    wait_from: float,
+) -> None:
+    """I23: VT announces its wait only after the recognition period ended (40 s) — 10 s later, or
+    as the hold of its "off" from the period's end is about to end: that hold ends into the hold
+    through VT's delay, never into an "off" between them, and VT's "on" goes on at once."""
+    on_at = wait_from + DELAY
+    times = sorted({*stepped(0.0, on_at + 30.0), wait_from})
+    _state, decisions = run([_after_start(t, wait_from=wait_from) for t in times])
+    assert heating_times(times, decisions) == times
+    assert _R.ACTIVATION_DELAY_HELD in decisions[times.index(wait_from)].reasons
+    assert _R.DEMAND in decisions[-1].reasons
+
+
+@pytest.mark.parametrize(
+    ("change", "mode"),
+    [
+        ({"zones": (_stopped(40.0),)}, ControlMode.IDLE),
+        ({"boiler_fault": True}, ControlMode.BOILER_FAULT),
+        ({"enabled": False}, ControlMode.DISABLED),
+        ({"boiler_link": False}, ControlMode.WAITING_DATA),
+        ({"vt_heat": None}, ControlMode.IDLE),
+    ],
+    ids=["stopped", "boiler_fault", "control_off", "link_stale", "vt_unknown"],
+)
+def test_nothing_is_held_against_these_at_the_recognitions_end(
+    change: dict, mode: ControlMode
+) -> None:
+    """I23, negative: at the step the recognition period ends, VT's "Stopped", the boiler's fault,
+    control switched off, a stale boiler link and VT's decision unknown each act at once — no
+    heating "on" written —, and the next step, VT's "off" as before, holds nothing."""
+    steps = [*[_after_start(t) for t in stepped(0.0, 40.0)], replace(_after_start(40.0), **change)]
+    steps.append(_after_start(50.0))
+    _state, decisions = run(steps)
+    assert all(d.mode is ControlMode.HEATING for d in decisions[:-2])
+    end, after = decisions[-2], decisions[-1]
+    assert end.mode is mode
+    assert end.command is None or end.command.ch_enable is False
+    assert after.mode is not ControlMode.HEATING
+
+
+@pytest.mark.parametrize(
+    ("kept", "fault"),
+    [(None, False), (BoilerCommand(False, 45.0), False), (KEPT, True)],
+    ids=["nothing_kept", "off_kept", "kept_as_off_for_a_fault"],
+)
+def test_nothing_is_held_at_the_recognitions_end_without_a_kept_heat(
+    kept: BoilerCommand | None, fault: bool
+) -> None:
+    """I23, negative: nothing kept, "off" kept, or "on" kept as "off" while the boiler reported
+    its fault (the fault gone as the period ends): VT's "off" at the period's end applies at
+    once."""
+    steps = [_after_start(t, kept, boiler_fault=fault) for t in stepped(0.0, 40.0)]
+    steps.append(_after_start(40.0, kept))
+    _state, decisions = run(steps)
+    assert decisions[-1].mode is ControlMode.IDLE
+    assert decisions[-1].command is not None
+    assert decisions[-1].command.ch_enable is False
+
+
+def test_a_clock_set_back_after_the_recognitions_end_counts_the_hold_from_that_step() -> None:
+    """I23 (C9), negative: the period ended at 40 s; a step at 10 s — the wall clock set back —
+    counts the hold of VT's "off" from that step: on at 120 s, off at 130 s."""
+    steps = [
+        *[_after_start(t) for t in stepped(0.0, 50.0)],
+        replace(_after_start(10.0), zones=(started("a", 10.0),)),
+        _after_start(120.0),
+        _after_start(130.0),
+    ]
+    _state, decisions = run(steps)
+    assert [d.mode for d in decisions[-3:]] == [ControlMode.HEATING] * 2 + [ControlMode.IDLE]
+
+
+def test_a_vt_reloads_recognition_period_keeps_the_usual_hold_of_vts_off() -> None:
+    """I23, negative: the rule is the start's. A recognition period VT's reload began — the
+    plugin heating on VT's "on" before, VT's helper off from 60 s, every zone back at 100 s —
+    ends with the usual hold, counted from when VT's "off" began: heating off at 180 s, not
+    2 minutes after the period's end."""
 
     def step(t: float) -> ControlInputs:
-        zones = (placeholder("a", t),) if t < 40.0 else (started("a", t),)
-        if t < 60.0:
-            return inputs(t, zones=zones, restored_command=KEPT, vt_heat=False)
-        return waiting(t, 60.0, zones=zones, restored_command=KEPT)
+        zones = (away("z"),) if 60.0 <= t < 100.0 else (zone(t),)
+        return inputs(t, zones=zones, vt_heat=t < 60.0)
 
-    times = stepped(0.0, 100.0)
+    times = stepped(0.0, 240.0)
     _state, decisions = run([step(t) for t in times])
-    assert heating_times(times, decisions) == [t for t in times if t < 40.0]
-    assert _R.ACTIVATION_DELAY in decisions[times.index(60.0)].reasons
+    assert all(d.reasons == (_R.ZONES_RECOGNITION,) for d in decisions[6:10])  # 60–90 s
+    assert heating_times(times, decisions) == [t for t in times if t < 60.0 + VT_OFF_HOLD_S]
 
 
 def test_a_restart_holding_off_waits_vts_delay() -> None:

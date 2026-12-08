@@ -1499,13 +1499,17 @@ async def test_nothing_is_held_through_vts_delay_of_0_or_not_known(
     assert "activation_delay_held" not in state.attributes["reasons"]
 
 
+@pytest.mark.parametrize("vt_waits_from", ["its_start", "after_the_period", "never"])
 async def test_a_restart_while_heating_is_held_through_vts_own_delay(
-    rig: Rig, hass_storage: dict[str, Any]
+    rig: Rig, hass_storage: dict[str, Any], vt_waits_from: str
 ) -> None:
     """I23, the restart case: Home Assistant restarts while the plugin heats. The stored "on"
-    goes out at once; VT, starting, keeps its helper off and announces its delay of 120 s. Once
-    VT's room has reported, heating stays on through the rest of VT's delay — no "off" written
-    in between, so the burner does not stop and start again — and goes on with VT's "on"."""
+    goes out at once; VT, starting, keeps its helper off and announces its delay of 120 s — as
+    it starts, or only after the recognition period has ended (the owner's decision of
+    2026-12-08: VT's "off" at the period's end is held 2 minutes from then, into VT's wait).
+    Heating stays on through the rest of VT's delay — no "off" written in between, so the burner
+    does not stop and start again — and goes on with VT's "on". VT never waiting, heating goes
+    off 2 minutes after the period's end."""
     from homeassistant.core import CoreState
 
     rig.zones.stand_in.entry_infos[VT_DELAY] = 120
@@ -1513,12 +1517,28 @@ async def test_a_restart_while_heating_is_held_through_vts_own_delay(
     not_started(rig)
     await start_with_stored(rig, hass_storage, restorable(rig), "0.2.2")
     rig.zones.set_helper("off")
-    await vt_waits(rig)
+    if vt_waits_from == "its_start":
+        await vt_waits(rig)
     await rig.advance(10)
     assert rig.gateway.calls[:2] == [("setpoint", RESTORED), ("ch", True)]
     rig.hass.set_state(CoreState.running)
     started(rig)
-    await rig.advance(10)
+    await rig.advance(10)  # every room has reported: the recognition period ends
+    if vt_waits_from == "never":
+        await rig.advance(90)
+        assert heating_on(rig) is True  # VT's "off" held from the period's end
+        await rig.advance(40)
+        assert heating_on(rig) is False
+        assert rig.gateway.calls.count(("ch", False)) == 1
+        return
+    if vt_waits_from == "after_the_period":
+        await rig.advance(60)
+        assert heating_on(rig) is True
+        assert (
+            "activation_delay_held"
+            not in rig.state("sensor", "control_state").attributes["reasons"]
+        )
+        await vt_waits(rig)
     for _ in range(9):
         await rig.advance(10)
         assert heating_on(rig) is True

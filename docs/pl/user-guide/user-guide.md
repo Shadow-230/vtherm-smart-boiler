@@ -818,9 +818,11 @@ odliczać opóźnienie włączenia, zanim go włączy. Jeśli ostatnie polecenie
 „grzej”, grzeje ona dalej przez okres rozpoznania, a potem przez resztę opóźnienia VT.
 Opóźnienie VT nie dodaje więc po ponownym uruchomieniu dodatkowego startu palnika. Jeśli VT nie
 włączy pomocnika w ciągu swojego opóźnienia i 30 sekund, grzanie się kończy
-([Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)). Wymaga to, żeby VT ogłosił
-odliczanie przed końcem okresu rozpoznania. Jeśli ogłosi je później, grzanie kończy się z końcem
-okresu rozpoznania i zaczyna znowu, gdy VT włączy pomocnika.
+([Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)). Jeśli VT nie ogłosił jeszcze
+odliczania, gdy okres rozpoznania się kończy, jego „wyłącz” jest przytrzymywane przez 2 minuty od
+tej chwili, tak jak na końcu cykli VT. Jeśli VT ogłosi odliczanie w tych 2 minutach, grzanie trwa
+przez nie, bez przerwy. Jeśli nie, grzanie się kończy: najwyżej 2 minuty po końcu okresu
+rozpoznania.
 
 **Okres przejściowy.** Jeśli strefa staje się nieznana, gdy VT działa, jej ostatnia odpowiedź
 jest zachowywana przez 10 minut. Potem strefa wypada, a decydują pozostałe. **Stan sterowania**

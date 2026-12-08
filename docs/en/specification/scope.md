@@ -765,7 +765,10 @@ How control decides (principle 12):
   of VT's "off" ends only into this one, never into an "off" while VT already waits: a gap at a
   cycle's boundary — VT's "off" with no room calling, then its wait once the rooms call again —
   has no step where the burner could stop. Once it is over, VT's "off" applies with its usual
-  hold, counted from when the "off" began. Nothing is held against "Stopped", the boiler's own
+  hold, counted from when the "off" began. At the end of the recognition period after a start,
+  the "heat" it kept counts as VT's "on": VT's "off" then is held 2 minutes from the period's end,
+  into VT's wait if VT announces it meanwhile (the owner's decision of 2026-12-08); not at the end
+  of one VT's reload began. Nothing is held against "Stopped", the boiler's own
   fault, control switched off, a hand-back, VT's decision unknown, or VT's delay while the
   plugin was not heating (the valves open first); with VT's delay 0 or not known nothing is
   held. The control state shows the reason `activation_delay_held`, **Heat call** stays on and

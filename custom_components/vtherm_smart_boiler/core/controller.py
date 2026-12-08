@@ -68,7 +68,12 @@ starts; while the boiler already heats, waiting gains nothing. Nothing is held a
 the boiler's own fault, control switched off, a hand-back, VT's decision unknown, or VT's delay
 while the plugin was not heating (the valves open first, as before); VT's delay unknown, 0 or no
 finite number holds nothing either. Once the wait's hold is over, VT's "off" applies with its usual
-hold, counted from when the "off" began.
+hold, counted from when the "off" began. At the end of the recognition period after a start, the
+"heat" it kept counts as VT's "on" applied (the owner's decision of 2026-12-08): VT's "off" then is
+held ``VT_OFF_HOLD_S`` from the period's end, and ends into the hold through VT's delay if VT
+announces its wait meanwhile — so VT's own start adds no burner start, whenever it waits. Not at
+the end of a period VT's reload began (``ZoneWatch.at_start``), nor where nothing, "off" or "off"
+for the boiler's fault was kept.
 
 Zone signals only correct the curve (weather is counted once). A room's temperature judges it only
 while trusted (I12, decision 8; ``core.zones.room_trusted``): not in VT's safety mode, its
@@ -157,7 +162,14 @@ from .curve import (
 from .demand import Demand, boiler_demand, zone_wants_heat
 from .limits import FlowLimits, LimitCode, install_cap, limit_flow
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
-from .zone_watch import ZoneWatch, follow_zones, graced, in_recognition, unjudged_since
+from .zone_watch import (
+    ZoneWatch,
+    follow_zones,
+    graced,
+    in_recognition,
+    start_period_ends,
+    unjudged_since,
+)
 
 HOUR = 3600.0
 DAY = 24 * HOUR
@@ -666,6 +678,7 @@ def decide(
         config.zone_max_age_s,
         starting=HA_STARTING in inputs.blockers,
     )
+    kept_heat_ends = start_period_ends(state.zones, watch) and _kept_heat(state)
     state = replace(
         state,
         outdoor=outdoor,
@@ -676,7 +689,10 @@ def decide(
         rooms=rooms,
     )
     recognition = in_recognition(watch)
-    vt = follow_vt(state, inputs, stopped_by_central_mode(inputs.zones))
+    # I23: the "heat" the start's recognition period kept counts, as it ends, as VT's "on"
+    # applied: VT's "off" then is held from now.
+    vt_from = replace(state, vt_heat_applied=True, vt_off_since=None) if kept_heat_ends else state
+    vt = follow_vt(vt_from, inputs, stopped_by_central_mode(inputs.zones))
     state = replace(
         state,
         vt_heat_applied=vt.heat,
@@ -1093,6 +1109,12 @@ def follow_vt(state: ControlState, inputs: ControlInputs, stopped: bool = False)
     if state.vt_heat_applied is True and now - off_since < VT_OFF_HOLD_S:
         return VtFollowed(True, off_since, wait_since)
     return VtFollowed(False, wait_since=wait_since)
+
+
+def _kept_heat(state: ControlState) -> bool:
+    """The last step was the recognition period keeping a heating command (``_keep``): not one
+    kept as "off" for the boiler's fault, nor "off" kept, nor nothing held."""
+    return state.mode is ControlMode.HEATING and state.reasons == (Reason.ZONES_RECOGNITION,)
 
 
 def _wait_since(state: ControlState, inputs: ControlInputs) -> float:

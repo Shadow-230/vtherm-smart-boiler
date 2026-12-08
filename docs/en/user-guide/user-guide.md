@@ -764,9 +764,11 @@ the boiler back first.
 delay before it turns the helper on. If the plugin's last command was "heat", it keeps heating
 through the recognition period and then through the rest of VT's delay. So VT's delay adds no
 extra burner start after a restart. If VT has not turned the helper on within its delay and 30
-seconds, heating stops ([VT's activation delay](#46-vts-activation-delay)). This needs VT to
-announce its wait before the recognition period ends. If VT announces it later, heating stops at
-the end of the recognition period and starts again when VT turns the helper on.
+seconds, heating stops ([VT's activation delay](#46-vts-activation-delay)). If VT has not
+announced its wait yet when the recognition period ends, its "off" is held for 2 minutes from
+then, as at the end of VT's cycles. If VT announces its wait in those 2 minutes, heating goes on
+through it, with no break. If it does not, heating stops: at most 2 minutes after the recognition
+period ended.
 
 **The history after a start.** Once Home Assistant has started, the plugin reads its own copy
 of the last 8 days and then only the time since the copy was written (see

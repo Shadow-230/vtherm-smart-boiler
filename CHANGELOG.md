@@ -78,7 +78,9 @@ are GitHub pre-releases.
   waits its delay, and the plugin followed VT's "off" meanwhile. The same could happen at the end
   of VT's cycles, as a gap between two calls is never shorter than VT's delay. Now the plugin
   keeps heating until VT turns its helper on — at most VT's delay and 30 seconds. VT's "off" at
-  the end of a cycle, then its delay, is held as one, with no break. The control state shows the
+  the end of a cycle, then its delay, is held as one, with no break. After a restart, VT's "off"
+  once every room has reported again is held 2 minutes too, so a wait VT announces a little later
+  is held through as well. The control state shows the
   reason `activation_delay_held`, **Heat call** stays on, and the journal says so. Nothing is held
   against VT's "Stopped", a boiler fault, control switched off, a hand-back or VT's helper
   unknown; where the boiler was not heating, VT's delay works as before, so the valves open first.

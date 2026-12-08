@@ -796,7 +796,11 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   tymczasowa, K4). Przytrzymanie „wyłącz” VT kończy się tylko przejściem w to podtrzymanie, nigdy
   w „wyłącz”, gdy VT już odlicza: przerwa na przełomie cyklu — „wyłącz” VT bez wołającego pokoju,
   a potem odliczanie, gdy pokoje znów zawołają — nie ma kroku, w którym palnik mógłby zgasnąć. Gdy
-  się skończy, „wyłącz” VT działa ze zwykłym przytrzymaniem, liczonym od początku „wyłącz”. Nic
+  się skończy, „wyłącz” VT działa ze zwykłym przytrzymaniem, liczonym od początku „wyłącz”. Na
+  końcu okresu rozpoznania po starcie „grzej”, które ten okres zachował, liczy się jak „włącz” VT:
+  „wyłącz” VT jest wtedy przytrzymywane 2 minuty od końca okresu, a jeśli VT w tym czasie ogłosi
+  odliczanie — przechodzi w podtrzymanie przez nie (decyzja właściciela z 2026-12-08); nie na końcu
+  okresu, który zaczęło przeładowanie VT. Nic
   nie jest podtrzymywane wbrew „Stopped”, własnej usterce kotła, wyłączeniu sterowania, oddaniu
   kotła, nieznanej decyzji VT ani opóźnieniu VT, gdy wtyczka nie grzała (najpierw otwierają się
   zawory); przy opóźnieniu VT równym 0 albo nieznanym nic nie jest podtrzymywane. Stan sterowania
