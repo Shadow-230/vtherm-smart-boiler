@@ -2,14 +2,16 @@
 
 Status: history — kept as it was written, in English only. The current documents: [the documentation map](../../README.md).
 
-**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 5 to 7 December 2026, on the `qas` branch (commit 69ece67, then the versions after it: b2881ce, 62aecf4, 6f908c5, d9e10d9, e31cbda and df07f5e)**
+**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 5 to 8 December 2026, on the `qas` branch (commit 69ece67, then the versions after it: b2881ce, 62aecf4, 6f908c5, d9e10d9, e31cbda, df07f5e, b1aa879 and 7a25dcf)**
 
 This is the plain-language report. The detailed technical report is [`unreleased.md`](unreleased.md):
 - section 4.17 for this run, and section 5 for the starts;
 - section 3 for the tests with wrong data that you asked about;
 - the gaps in the tests, L41 to L47, in section 7;
 - section 4.18 for the three versions after it, and F32 and L48 in section 7;
-- section 4.19 for d9e10d9, e31cbda and df07f5e, and F33 in section 7.
+- section 4.19 for d9e10d9, e31cbda and df07f5e, and F33 in section 7;
+- section 4.20 for b1aa879 and 7a25dcf and the newest Home Assistant, VT and SmartPI, and F34 in
+  section 7.
 
 The report of the tests before it is [`2026-12-05-test-report.md`](2026-12-05-test-report.md).
 
@@ -260,3 +262,59 @@ The report of the tests before it is [`2026-12-05-test-report.md`](2026-12-05-te
 - **For the test pack:** the "Stopped" test, the new one included, must check that VT calls and
   the heating is on when "Stopped" is pressed (L49).
   F32's live case can come in the next full run.
+
+## The night of 7 to 8 December: b1aa879 and 7a25dcf, and the newest Home Assistant, VT and SmartPI
+
+### In short
+
+- **"Stopped" in VT now ends the heating at once, as you decided.**
+  - We tested it by hand with the heating on: the heating ended after 8 seconds. Before, it took about 2 minutes.
+  - VT's ordinary "off" still waits 2 minutes, as it should.
+- **The automatic "Stopped" test first passed without proving anything,** because the boiler was not
+  heating when "Stopped" was pressed. The next version fixed the test: it now makes the boiler heat first, and it passed on every version.
+  It still judges "off" by the plugin's own state; we read the boiler's switch going off from the
+  records (5 to 13 seconds). A small gap in the test (L50).
+- **One small fault (F34) was found and fixed:** the Burner tab said that 8 burns were cut by the time
+  shown, when 7 were cut by restarts of Home Assistant. It now names each cause.
+- **The test installations now run the newest versions,** as you asked: Home Assistant 2026.12.1, VT
+  12.0.0 and SmartPI 1.0.2. Each change was tried on one installation first; every installation kept
+  a copy of its state.
+- **On the new versions, 22 tests ran, chosen for what touches VT, SmartPI and Home Assistant. All
+  passed:**
+  - restarts;
+  - VT's settings and "Stopped";
+  - rooms that disappear, a broken thermometer, an open window, VT's safety mode;
+  - US units;
+  - the comfort correction;
+  - 3.5 hours of control.
+  - The dashboard and the Boiler page show no error.
+- **Two things to note on the new versions (one run each, cause not looked into):**
+  - The rooms asked for heat differently: VT changed its decision 9 times in 3.5 hours, against 24
+    in the last run before.
+  - In the safety-mode test the bedroom asked for 58 % where it asked for 100 % before. Still
+    enough for the test.
+- **Not tested on the new versions (84 of the 106 tests), among them:**
+  - the relay;
+  - the gateway's faults;
+  - the hot-water tank;
+  - three corrections;
+  - the burner's starts; worth measuring on the new versions.
+
+### What we tested
+
+| Area | Result |
+|---|---|
+| b1aa879: "Stopped" at once, by hand with the burner on | works: off after 8 s |
+| b1aa879: the "Stopped" test, a room outside VT's central mode, VT's ordinary "off" | works; the "Stopped" test proved nothing (fixed next) |
+| b1aa879: the dashboard's drawing and the Burner tab | works; one wording fault (F34) |
+| 7a25dcf: the "Stopped" test fixed, F34 fixed, 12- and 24-hour times | works |
+| The newest Home Assistant, VT and SmartPI on every installation | works |
+| 7a25dcf on the new versions: 22 tests | all passed |
+
+### What needs a decision
+
+- **No fault was seen in what the plugin does with the boiler, in what was run** (22 of the 106
+  tests on the new versions). F34 was a wording fault, already fixed.
+- **For the test pack:** the "Stopped" test should read the boiler's own heating switch going off
+  (L50).
+- **Worth doing next:** the burner's starts on the new versions, and the tests not run here.
