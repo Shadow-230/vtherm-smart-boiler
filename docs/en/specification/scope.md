@@ -529,11 +529,17 @@ takes the emitter types of its zones (S-33); the burner is shared.
 - Nothing of SmartPI or Auto-TPI is read, and the plugin pauses no zone's learning (I12.9, the
   user's decision of 2026-11-25: pausing a zone algorithm is the user's). With control set up, one
   binary sensor, **Gives no heat**, is on while the boiler gives the rooms no heat — VT's central
-  boiler not calling, its activation delay, hot water with priority, a boiler fault, or the
-  plugin unable to vouch for heat (handed back, blocked, another controller, VT's decision
-  unknown) — with its reason, and unavailable while control is off. The user picks it in
-  SmartPI 1.0's "heating unavailable" input, or uses it in an automation (the user guide gives
-  SmartPI 0.6.x's). SmartPI's "better signal" was struck by the user on 2026-10-12 (§9).
+  boiler not calling, hot water with priority, a boiler fault, or the plugin unable to vouch for
+  heat (handed back, blocked, another controller, VT's decision unknown) — with its reason, and
+  unavailable while control is off. VT's activation delay is no such time: it is part of every
+  start, and SmartPI 1.0 starts no calibration pulse at hours that held a cut on the two days
+  before (I21.3, the owner's decision of 2026-12-08). The user picks it in SmartPI 1.0's "heating
+  unavailable" input, or uses it in an automation (the user guide gives SmartPI 0.6.x's, to be
+  removed on 1.0, and a template of the user's own for monitoring only). SmartPI's "better
+  signal" was struck by the user on 2026-10-12 (§9). The user guide recommends SmartPI 1.0's
+  "Hot-water heating" with the circuit's flow as its water sensor (I21, the owner's decision of
+  2026-12-08): SmartPI then converts its command by the radiator's output at the measured water,
+  so the plugin's moves of the water do not read to it as changes in the room.
 - Per zone, the plugin judges **heat available** (named "hot water available" before 0.2.2,
   P-61), shown in the diagnostics — the boiler's heat is reaching the zone: yes while the flame burns and the flow
   is clearly above the return (above the room, by a wider margin, only where no return is

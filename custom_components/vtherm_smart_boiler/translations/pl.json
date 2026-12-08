@@ -2473,7 +2473,6 @@
             "name": "Powód",
             "state": {
               "vt_not_calling": "Kocioł centralny VT nie wzywa ciepła",
-              "activation_delay": "Trwa opóźnienie włączenia VT",
               "hot_water": "Kocioł grzeje ciepłą wodę",
               "boiler_fault": "Kocioł zgłasza usterkę",
               "handed_back": "Wtyczka nie może teraz ręczyć za ciepło (kocioł oddany albo zablokowany)"

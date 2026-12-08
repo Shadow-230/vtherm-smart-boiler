@@ -79,6 +79,19 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **VT's activation delay no longer counts as "Gives no heat".** The delay is part of every start,
+  like the time a valve head takes to open, which a zone algorithm learns with the rest. Shown as
+  missing heat, it could keep SmartPI 1.0 from starting a calibration at night: SmartPI starts no
+  calibration pulse at an hour when heat was missing on one of the two days before, and a boiler
+  that starts a few times a night with a delay would mark every hour. **Heat call** still names
+  the delay; the reason `activation_delay` of **Gives no heat** is gone.
+- **The user guide on SmartPI 1.0 (checked in 1.0.2).** It recommends SmartPI's **Hot-water
+  heating** with the circuit's flow as its water sensor, so the plugin's moves of the water no
+  longer read to SmartPI as changes in the room; says what SmartPI does with **Gives no heat** —
+  learning held, the integral held, a calibration put off and kept from hours that missed heat;
+  says to remove the SmartPI 0.6.x automation on 1.0, whose pause cancels a calibration there;
+  and gives a template sensor of your own for monitoring only, where **Gives no heat** does not
+  exist.
 - **Times follow your profile's time format.** The Boiler page, its cards and the plugin's parts
   in the VTherm Dashboard write the hours as your Home Assistant profile asks — 12 hours with
   AM/PM ("8:00 PM"), 24 hours ("20:00"), or your language's or your browser's way — as Home

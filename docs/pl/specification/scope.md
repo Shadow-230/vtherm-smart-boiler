@@ -554,11 +554,17 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
 - Wtyczka nie czyta niczego ze SmartPI ani z Auto-TPI i nie wstrzymuje nauki żadnej strefy (I12.9,
   decyzja użytkownika z 2026-11-25: wstrzymywanie algorytmu strefy należy do użytkownika). Przy
   ustawionym sterowaniu jeden czujnik binarny, **Nie daje ciepła**, jest włączony, gdy kocioł nie
-  daje pokojom ciepła — kocioł centralny VT nie wzywa ciepła, trwa jego opóźnienie włączenia,
-  ciepła woda z priorytetem, usterka kotła albo wtyczka nie może ręczyć za ciepło (oddała kocioł,
-  sterowanie zablokowane, inny sterownik, decyzja VT nieznana) — z powodem, a niedostępny, gdy
-  sterowanie jest wyłączone. Użytkownik wybiera go w wejściu „heating unavailable” SmartPI 1.0
-  albo używa w automatyzacji (instrukcja podaje ją dla SmartPI 0.6.x). „Lepszy sygnał” SmartPI
+  daje pokojom ciepła — kocioł centralny VT nie wzywa ciepła, ciepła woda z priorytetem, usterka
+  kotła albo wtyczka nie może ręczyć za ciepło (oddała kocioł, sterowanie zablokowane, inny
+  sterownik, decyzja VT nieznana) — z powodem, a niedostępny, gdy sterowanie jest wyłączone.
+  Opóźnienie włączenia VT nie jest takim czasem: jest częścią każdego startu, a SmartPI 1.0 nie
+  startuje impulsu kalibracji o godzinach, w których dwa poprzednie dni miały przerwę (I21.3,
+  decyzja właściciela z 2026-12-08). Użytkownik wybiera go w wejściu „heating unavailable” SmartPI
+  1.0 albo używa w automatyzacji (instrukcja podaje ją dla SmartPI 0.6.x, do usunięcia na 1.0, oraz
+  własny szablon użytkownika dla trybu tylko monitorowania). Instrukcja zaleca opcję „Hot-water
+  heating” SmartPI 1.0 z zasilaniem obiegu jako czujnikiem wody (I21, decyzja właściciela z
+  2026-12-08): SmartPI przelicza wtedy swoje polecenie przez moc grzejnika przy zmierzonej wodzie,
+  więc zmiany wody przez wtyczkę nie wyglądają dla niego jak zmiany w pomieszczeniu. „Lepszy sygnał” SmartPI
   skreślił użytkownik 2026-10-12 (§9).
 - Dla każdej strefy wtyczka ocenia **ciepło dostępne** (przed 0.2.2 nazywane „ciepła woda
   dostępna”, P-61), pokazywane w diagnostyce — ciepło kotła dociera do strefy: tak, dopóki płomień się pali, a temperatura

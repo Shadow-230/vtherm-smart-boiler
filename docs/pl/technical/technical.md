@@ -94,8 +94,8 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
 - **„Nie daje ciepła”** (`binary_sensor`, klucz `no_heat`; `core/boiler_call.py`): jeden sygnał
   dla całego domu, włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go nie daje
   (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł
-  centralny VT nie wzywa ciepła, trwa jego opóźnienie włączenia, ciepła woda, usterka kotła albo
-  wtyczka nie może ręczyć za ciepło. Wyliczany z decyzji sterowania w każdym kroku; niedostępny,
+  centralny VT nie wzywa ciepła, ciepła woda, usterka kotła albo wtyczka nie może ręczyć za ciepło;
+  wyłączony w czasie opóźnienia włączenia VT (I21.3). Wyliczany z decyzji sterowania w każdym kroku; niedostępny,
   gdy sterowanie jest wyłączone. Użytkownik wybiera go w ustawieniu „heating unavailable” w
   SmartPI 1.0 albo używa w automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy
   (I12.9).

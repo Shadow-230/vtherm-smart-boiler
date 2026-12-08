@@ -765,6 +765,8 @@ przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
 
 - Gdy VT odlicza opóźnienie, wtyczka pokazuje „wyłączone” z powodem `activation_delay` i to, kiedy
   opóźnienie się kończy. Kocioł startuje, gdy VT włączy pomocnika.
+- **Nie daje ciepła** zostaje wtedy wyłączony: opóźnienie jest częścią każdego startu
+  ([Nie daje ciepła](#nie-daje-ciepła)).
 
 ### 4.7 Po ponownym uruchomieniu
 
@@ -1035,12 +1037,37 @@ stref też liczą temperaturę zewnętrzną, więc pogoda działa wtedy dwa razy
   temperatura zewnętrzna) do czasu grzania każdej strefy. Z krzywą wtyczki chłodniejsza pogoda
   daje i cieplejszą wodę, i dłuższe grzanie. To ustawienie VT, osobne w każdej strefie; wtyczka go
   nie zmienia.
-- **SmartPI** (sprawdzone w 0.6.7 i 1.0) uczy się własnego członu zewnętrznego (`u_ff1`, wyuczony
-  współczynnik × (nastawa − temperatura zewnętrzna)). Nie da się go ustawić ani wyłączyć; uczy się
-  przy wodzie, którą ustawia wtyczka.
+- **SmartPI** (sprawdzone w 0.6.7 i 1.0.2) uczy się własnego członu zewnętrznego (`u_ff1` w 0.6.x;
+  w 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. W SmartPI 1.0 zmienia to
+  opcja **Hot-water heating** (niżej).
 
 Jak strefa zachowuje się przy obu, zależy od pomieszczenia i algorytmu; wtyczka to opisuje i nie
-doradza tych ustawień.
+doradza ustawień TPI.
+
+#### SmartPI 1.0 i temperatura wody
+
+SmartPI 1.0 (sprawdzone w 1.0.2) ma w każdym termostacie opcję **Hot-water heating** („ogrzewanie
+wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
+każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki:
+
+- W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**. Na jej drugim ekranie,
+  **Boiler / supply water**, wybierz **Emitter type** (grzejniki albo podłogówka) i zaznacz **Use a
+  water-temperature sensor**.
+- Jako **Water-temperature sensor** wybierz encję, którą wtyczka czyta dla wody tego pomieszczenia:
+  **Czujnik zasilania obiegu**, jeśli obieg go ma (obieg mieszany), a w przeciwnym razie
+  **Temperaturę zasilania** kotła. SmartPI chce wody przed zaworem samego pomieszczenia, tej samej
+  dla całego obiegu.
+
+Dlaczego: wtyczka zmienia wodę — krzywa, korekta komfortu, nowa krzywa. Z czujnikiem SmartPI dzieli
+swoje polecenie przez to, ile grzejnik daje przy zmierzonej wodzie, i uczy się pomieszczenia przy
+stałej, wzorcowej temperaturze wody, więc zmiana wody nie wygląda dla niego jak zmiana w
+pomieszczeniu. Termostat, który już się nauczył, zachowuje to, czego się nauczył: SmartPI raz to
+przelicza. Ograniczenia: SmartPI używa ogólnego modelu grzejnika (jako wzorca 75 °C dla grzejników i
+45 °C dla podłogówki), nie modelu twoich grzejników, a resztę zostawia członowi całkującemu; przy
+bardzo zimnej wodzie pomija część nauki, a gdy czujnik nie daje wartości, wstrzymuje całą. Bez
+czujnika opcja wyłącza człon zewnętrzny SmartPI, jak przy samej krzywej grzewczej: własne korekty
+wtyczki są wtedy niewidoczne, więc wybierz czujnik. Według dziennika zmian SmartPI opcja wymaga
+Home Assistanta 2026.11 lub nowszego.
 
 #### Nie daje ciepła
 
@@ -1052,12 +1079,15 @@ Jego atrybut `reason` mówi, dlaczego jest włączony:
 
 - **Kocioł centralny VT nie wzywa ciepła** (`vt_not_calling`) — pokój woła, ale pomocnik VT jest
   wyłączony: progi VT nie są osiągnięte albo oba wynoszą 0;
-- **Trwa opóźnienie włączenia VT** (`activation_delay`);
 - **Kocioł grzeje ciepłą wodę** (`hot_water`) — tylko przy priorytecie ciepłej wody;
 - **Kocioł zgłasza usterkę** (`boiler_fault`);
 - **Wtyczka nie może ręczyć za ciepło** (`handed_back`) — oddała kocioł (alarm, utracone
   połączenie z kotłem), sterowanie jest zablokowane, kocioł ma inny sterownik albo decyzja VT nie
   jest znana.
+
+Opóźnienie włączenia VT go nie włącza: opóźnienie jest częścią każdego startu, jak czas, w którym
+otwiera się głowica zaworu, a algorytm strefy uczy się go razem z resztą. **Wezwanie do grzania** nadal je
+podaje (`activation_delay`).
 
 Gdy sterowanie jest wyłączone, czujnik jest niedostępny: wtyczka wtedy nie steruje kotłem i nie
 może tego ocenić. Gdy wtyczka czeka na dane (połączenie z kotłem na chwilę nieświeże) i gdy Home
@@ -1065,14 +1095,21 @@ Assistant się uruchamia, zostawia ostatnią wartość. Wtyczka sama nie wstrzym
 strefy; użyj czujnika tak:
 
 - **SmartPI 1.0:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating unavailable
-  entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI. Nic więcej nie
-  trzeba: gdy jest włączony, SmartPI przestaje się uczyć i trzyma człon całkujący; liczy się tylko
-  „włączony”, więc „niedostępny” pozwala mu się uczyć.
+  entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI (sprawdzone w
+  SmartPI 1.0.2). Gdy jest włączony, SmartPI przestaje się uczyć i trzyma człon całkujący; po
+  wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. Kalibracja jest odkładana, nie
+  kasowana: jej impulsy czekają, aż czujnik się wyłączy. SmartPI zapamiętuje też, kiedy brakowało
+  ciepła, i nie startuje impulsu kalibracji o godzinie, o której brakowało go w jednym z dwóch
+  poprzednich dni. Liczy się tylko „włączony”, więc „niedostępny” pozwala mu się uczyć. Po oddaniu
+  kotła (`handed_back`) człon całkujący jest trzymany tak długo, jak trwa oddanie; pomieszczenie
+  trzymają w tym czasie pozostałe człony SmartPI.
 - **SmartPI 0.6.x** nie ma takiego ustawienia. Automatyzacja może wyłączać jego naukę, gdy czujnik
   jest włączony, i włączać ją w pozostałych przypadkach, własną akcją SmartPI
   `vtherm_smartpi.set_smartpi_learning` (pole `learning_enabled`; sprawdzone w SmartPI 0.6.7).
   Wpisz swoje termostaty ze SmartPI w `entity_id`. `to: null` reaguje na włączenie i wyłączenie,
-  nie na zmianę powodu. Włącza też naukę wyłączoną ręcznie.
+  nie na zmianę powodu. Włącza też naukę wyłączoną ręcznie. **Usuń tę automatyzację, gdy
+  przejdziesz na SmartPI 1.0:** tam pauza tą akcją kasuje trwającą kalibrację i odrzuca nowe;
+  zamiast tego wybierz czujnik w ustawieniu SmartPI.
 
   ```yaml
   automation:
@@ -1097,6 +1134,30 @@ strefy; użyj czujnika tak:
   jego opóźnienie włączenia nie wymagają niczego. Dla ciepłej wody, usterki kotła i oddania kotła
   VT nie ma czystej pauzy: jego akcja `set_auto_tpi_mode` domyślnie kasuje to, czego Auto-TPI się
   nauczył, i przepisuje ustawienia termostatu, więc to nie jest pauza do automatyzacji.
+
+**Bez sterowania.** W trybie tylko monitorowania czujnika nie ma, a przy wyłączonym sterowaniu jest
+niedostępny: wtyczka nie steruje wtedy kotłem i nie wie, czy kocioł centralny VT wzywa ciepła.
+Może go zastąpić twój własny czujnik binarny z szablonu, zrobiony z czujnika binarnego VT **Central
+boiler** („kocioł centralny”) oraz z ciepłej wody i usterki twojego kotła. W Home Assistancie:
+Ustawienia → Urządzenia i usługi → Pomocnicy → Utwórz pomocnika → Szablon → Szablon czujnika
+binarnego, z takim stanem, z twoimi encjami w miejscu trzech przykładowych:
+
+```jinja
+{% set vt = state_attr('binary_sensor.your_vt_central_boiler', 'central_boiler_manager') or {} %}
+{% set calling = vt.get('nb_active_device_for_boiler', 0) | int(0) > 0 %}
+{{ calling and (
+     (is_state('binary_sensor.your_vt_central_boiler', 'off')
+      and not vt.get('activation_scheduled', false))
+     or is_state('binary_sensor.your_boiler_hot_water', 'on')
+     or is_state('binary_sensor.your_boiler_fault', 'on')
+   ) }}
+```
+
+Jest włączony, gdy urządzenie liczone przez VT woła o ciepło, a kocioł centralny VT nie wzywa (bez
+jego opóźnienia włączenia), kocioł grzeje ciepłą wodę albo zgłasza usterkę; pomiń wiersz ciepłej
+wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie. Wybierz go w SmartPI 1.0
+jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5 i 12.0.0); wtyczka
+go nie czyta.
 
 **Gdy czujnik milczy.** VT przełącza strefę w tryb bezpieczny, gdy przez czas opóźnienia
 bezpieczeństwa, domyślnie 60 minut, nie dostaje nowej wartości z czujnika pokojowego albo

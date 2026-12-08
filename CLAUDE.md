@@ -396,7 +396,7 @@ Each topic lives only in its file; do not copy it here.
   means Auto-TPI learns.
 - **Zones are modelled alone**: no VT, SmartPI or TPI model uses another zone's data; the only
   house-wide signals are power shedding and central boiler off, used only to skip learning.
-- **SmartPI**: 1R1C room model, no water/boiler input. Services `set_smartpi_learning`
+- **SmartPI** (0.x; 1.0 below): 1R1C room model, no water/boiler input. Services `set_smartpi_learning`
   (`learning_enabled`), `force_smartpi_calibration`, `reset_smartpi_learning`,
   `reset_smartpi_integral` (per thermostat). Publishes `on_percent`, `u_pi`, `u_ff`, `u_ff1`,
   `u_ff2`, `u_ff_final`, `bootstrap_state`, drift states, `deadtime_heat_s`. `u_ff1` contains
@@ -406,9 +406,18 @@ Each topic lives only in its file; do not copy it here.
   on at setpoint − 0.3 °C (`smartpi/const.py` `HYST_UPPER_C`, `HYST_LOWER_C`); its diagnostic
   sensor's state is "bootstrap_hysteresis" then, and the VT climate names that sensor in
   `specific_states.regulation_diagnostics` (`docs/en/development/plans/plan-0.2-g11.md`, Facts).
-  SmartPI 1.0 (`dev-1.0`, 2026-11-24, unreleased) takes two entities the user picks per
-  thermostat, "heating unavailable" and "disturbance" (SmartPI #29); the plugin no longer pauses
-  SmartPI nor reads it (I12).
+  SmartPI 1.0 (1.0.0 released 2026-12-03; checked in 1.0.2, `plan-0.2-i21.md`, Facts) takes per
+  thermostat a "heating unavailable" and a "disturbance" entity (`binary_sensor` or
+  `input_boolean`, only `on` counts, read at each calculation): each holds every learning;
+  "heating unavailable" also holds the integral, then for the effective dead time, puts a
+  calibration off instead of cancelling it, and goes into a log — no calibration pulse starts at
+  hours that held a cut on either of the two days before. In 1.0 a pause by
+  `set_smartpi_learning` cancels a calibration in progress and refuses new ones. Its option
+  "Hot-water heating" with a water sensor works in power at a reference water temperature (75 °C
+  radiators, 45 °C floor) and sends VT the power divided by the radiator's share at the measured
+  water; without a sensor its outdoor feed-forward is off. It calibrates by itself after an
+  upgrade or a learning stage that kept nothing. The plugin no longer pauses SmartPI nor reads it
+  (I12); the user guide recommends hot-water heating with the circuit's flow (I21).
 - **HA forecasts**: only through `weather.get_forecasts`, not in entity state — the recorder
   does not keep them. HACS inclusion has no license requirement.
 - **Home Assistant 2026.9.3**: shutdown jobs (`hass.async_add_shutdown_job`) run before
