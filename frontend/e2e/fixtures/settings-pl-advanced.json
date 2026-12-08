@@ -1850,7 +1850,7 @@
           {
             "step_id": "control_curve",
             "title": "Najniższa woda i korekta komfortu",
-            "description": "Now: control on.\n\nNajniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Smart Boiler. Woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—).",
+            "description": "Now: control on.\n\nNajniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—). Korekta komfortu jest w tej wersji wyłączona, bo jest przerabiana.",
             "fields": [
               {
                 "selector": {
@@ -1867,42 +1867,14 @@
                 "default": 25.0,
                 "label": "Najniższa temperatura wody",
                 "helper": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła (20 °C dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie."
-              },
-              {
-                "selector": {
-                  "boolean": {}
-                },
-                "name": "comfort_correction",
-                "required": true,
-                "default": false,
-                "label": "Korekta komfortu",
-                "helper": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój mimo otwartego zaworu zostaje chłodny, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą."
-              },
-              {
-                "selector": {
-                  "number": {
-                    "min": 0.5,
-                    "max": 10.0,
-                    "step": 0.5,
-                    "mode": "box",
-                    "unit_of_measurement": "°C"
-                  }
-                },
-                "name": "comfort_correction_max_k",
-                "required": true,
-                "default": 3.0,
-                "label": "Największa korekta komfortu",
-                "helper": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie 3 °C, najwyżej o 3 °C na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
               }
             ],
             "values": {
-              "hard_min": 25.0,
-              "comfort_correction": false,
-              "comfort_correction_max_k": 3.0
+              "hard_min": 25.0
             },
             "errors": {},
             "error_texts": {},
-            "token": "b7de02ad9bc99717"
+            "token": "212c6ac617c16e55"
           }
         ]
       },

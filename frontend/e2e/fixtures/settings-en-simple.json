@@ -1168,7 +1168,7 @@
           {
             "step_id": "control_curve",
             "title": "Lowest water and comfort correction",
-            "description": "Now: control on.\n\nThe lowest water temperature and the comfort correction; the heating curve itself is set on the Smart Boiler page. The water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—).",
+            "description": "Now: control on.\n\nThe lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—). The comfort correction is off in this version while it is reworked.",
             "fields": [
               {
                 "selector": {
@@ -1185,42 +1185,14 @@
                 "default": 25.0,
                 "label": "Lowest water temperature",
                 "helper": "The coldest water the plugin sets; its default follows the boiler technology (20 °C for condensing). Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue."
-              },
-              {
-                "selector": {
-                  "boolean": {}
-                },
-                "name": "comfort_correction",
-                "required": true,
-                "default": false,
-                "label": "Comfort correction",
-                "helper": "Off by default. On: the water rises above the curve while a room stays cold with its valve wide open, and dips below it while all rooms are well served. It costs more gas and, with VT's TPI rooms, more starts: raise the curve first."
-              },
-              {
-                "selector": {
-                  "number": {
-                    "min": 0.5,
-                    "max": 10.0,
-                    "step": 0.5,
-                    "mode": "box",
-                    "unit_of_measurement": "°C"
-                  }
-                },
-                "name": "comfort_correction_max_k",
-                "required": true,
-                "default": 3.0,
-                "label": "Highest comfort correction",
-                "helper": "How far above the curve the correction may raise the water. Default 3 °C, rising at most 3 °C a day; it is the only bound above the curve. Stuck at its limit: the curve is too low."
               }
             ],
             "values": {
-              "hard_min": 25.0,
-              "comfort_correction": false,
-              "comfort_correction_max_k": 3.0
+              "hard_min": 25.0
             },
             "errors": {},
             "error_texts": {},
-            "token": "b7de02ad9bc99717"
+            "token": "212c6ac617c16e55"
           }
         ]
       },

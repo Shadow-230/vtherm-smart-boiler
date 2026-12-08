@@ -154,6 +154,24 @@ CONTROL_DEFAULTS: Mapping[str, Any] = MappingProxyType(
         "own_room_controller": False,
     }
 )
+# I22 (the owner's decision of 2026-12-08): the comfort correction cannot be switched on in this
+# version — it does not work as it should, and an analysis will decide what becomes of it
+# (`research/2026-12-08-prompt-comfort-correction-analysis.md`). Its code stays for that analysis
+# and for a later re-enable, the owner's decision. While this is False the parsed control has it
+# off whatever the options store (a stored limit is kept, never read), the forms ask neither it
+# nor its limit, its button is not created, and the Boiler page, the AI assistants' tools and the
+# diagnostics tell it as not offered. Read through ``comfort_correction_offered()`` only, so a
+# test can switch it on in one place.
+COMFORT_CORRECTION_OFFERED = False
+# The comfort correction's two control options: its tick and its limit.
+COMFORT_CORRECTION_KEYS = ("comfort_correction", "comfort_correction_max_k")
+
+
+def comfort_correction_offered() -> bool:
+    """Whether the comfort correction can be switched on in this version (I22: not)."""
+    return COMFORT_CORRECTION_OFFERED
+
+
 # I14.11: the curve as boiler makers set it — a slope, the user's to enter (no default), and a
 # shift, none by default.
 CURVE_DEFAULTS: Mapping[str, float] = MappingProxyType({"shift": 0.0})
@@ -1445,6 +1463,31 @@ def _required(
     return value
 
 
+def _correction_limit_kept(data: Mapping[str, Any]) -> float:
+    """I22: the comfort correction's limit while the correction is not offered — never read by
+    control, so never a reason to leave control out: the stored one where the form would take
+    it, else the default."""
+    stored = _within(
+        data.get("comfort_correction_max_k"), CONTROL_BOUNDS["comfort_correction_max_k"]
+    )
+    return float(CONTROL_DEFAULTS["comfort_correction_max_k"]) if stored is None else stored
+
+
+def with_correction_off(section: Any) -> Any:
+    """I22 (minor version 34, the owner's decision of 2026-12-08): the comfort correction is not
+    offered in this version — a section that stored it on, or as anything but "off", stores it
+    off; its limit stays as stored. A section that stored no answer, or one of another shape, is
+    left as it is; so is every section while the correction is offered (a later re-enable)."""
+    if (
+        not comfort_correction_offered()
+        and isinstance(section, Mapping)
+        and "comfort_correction" in section
+        and section["comfort_correction"] is not False
+    ):
+        return {**section, "comfort_correction": False}
+    return section
+
+
 def _yes_no(data: Mapping[str, Any], key: str) -> bool:
     """A stored yes or no; anything else — "false" as text, a number — raises ``ValueError``
     naming it, never read as true (PB-24)."""
@@ -1964,6 +2007,7 @@ def parse_control(
         else None
     )
     ramp = _checked(value, "ramp_k_per_min")
+    comfort_offered = comfort_correction_offered()
     lowest_water = LowestWaterRule() if lowest_water is None else lowest_water
     if data.get("hard_min") == "":
         raise ValueError("hard_min: no value")  # emptied by hand: no value to run on (PB-24)
@@ -1986,9 +2030,14 @@ def parse_control(
         curve_zones=curve_zones,
         ramp_k_per_min=None if on_off else ramp,
         decision_interval_s=_required(value, "decision_interval_min") * MINUTE,
-        # The relay sets no water temperature: nothing to correct (R5).
-        comfort_correction=_yes_no(value, "comfort_correction") and not on_off,
-        correction_max_k=_required(value, "comfort_correction_max_k"),
+        # The relay sets no water temperature: nothing to correct (R5). I22: not offered in this
+        # version — off whatever is stored, and nothing stored for it is judged.
+        comfort_correction=comfort_offered and _yes_no(value, "comfort_correction") and not on_off,
+        correction_max_k=(
+            _required(value, "comfort_correction_max_k")
+            if comfort_offered
+            else _correction_limit_kept(value)
+        ),
         # The relay path (R5, R6): heating on and off only, and its link is the relay itself —
         # never a hand-back for the boiler's signals, which never gate it.
         on_off=on_off,

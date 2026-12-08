@@ -58,7 +58,12 @@ from .config_flow import (
     stored_curve,
 )
 from .const import BOILER, CIRCUITS, CONTROL, DOMAIN, SIGNALS
-from .control_config import MQTT_TOPIC_KEYS, WritePath
+from .control_config import (
+    COMFORT_CORRECTION_KEYS,
+    MQTT_TOPIC_KEYS,
+    WritePath,
+    comfort_correction_offered,
+)
 from .core.controller import fallback_setpoint
 from .core.curve import CURVE_BEND
 from .core.installation import DhwType
@@ -831,12 +836,20 @@ class HeatingCurveTool(ReadTool):
         "and the outdoor temperature used, the lowest and highest water, whether it drives the "
         "boiler now, and the suggested minimum flow temperature for mild days with its evidence. "
         "Use it for 'how is the heating curve set?'. set false: control sets no water here "
-        "(not set up, or a relay switching the boiler). Temperatures and the shift in "
-        "temperature_unit."
+        "(not set up, or a relay switching the boiler). comfort_correction: how far the comfort "
+        "correction moves the water now, comfort_correction_on whether it runs; "
+        "comfort_correction_offered false: the comfort correction is off in this version while "
+        "it is reworked and cannot be switched on — never suggest it. Temperatures and the "
+        "shift in temperature_unit."
     )
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
-        told: dict[str, Any] = {"temperature_unit": ask.system, "set": False}
+        told: dict[str, Any] = {
+            "temperature_unit": ask.system,
+            "set": False,
+            # I22 (the owner's decision of 2026-12-08): told whatever control sets.
+            "comfort_correction_offered": comfort_correction_offered(),
+        }
         control = ask.coordinator.control
         attributes = (
             None
@@ -864,6 +877,7 @@ class HeatingCurveTool(ReadTool):
                     "highest_water": shown["highest_water"],
                     "drives_boiler": shown["drives_boiler"],
                     "comfort_correction": shown["comfort_correction"],
+                    "comfort_correction_on": control.options.loop.control.comfort_correction,
                 }
             )
         told["mild_days_lowest_water"] = _suggestion(ask)
@@ -1044,7 +1058,9 @@ class SettingsTool(ReadTool):
         "control device and its hand-back, the return by itself and the alarm reactions, the "
         "heating curve, lowest water, ramp and decision interval, the link with Versatile "
         "Thermostat. Each value with its unit, its default and whether it differs; source: "
-        "yours (stored), default, or measured (the building's values). worked_out: values the "
+        "yours (stored), default, measured (the building's values) or not_offered. offered "
+        "false: the comfort correction and its limit, off in this version while it is reworked "
+        "and not a choice — never suggest switching it on. worked_out: values the "
         "plugin reads or works out, each with where it comes from (vt: Versatile Thermostat's "
         "own settings). An entity is named only where it is exposed to this assistant; the MQTT "
         "top topic and node say only set or empty. Use it for 'how is the boiler set up?', "
@@ -1143,11 +1159,29 @@ def _setting_told(
     if name.startswith(f"{SIGNALS}.") and data is not None and signal in Signal:
         health = data.health.get(Signal(signal))
         told["state"] = None if health is None else health.status.value
+    if _not_offered(name):
+        # I22: never a choice — the tick off whatever is stored, and both not offered.
+        told["offered"] = False
+        if key == "comfort_correction":
+            told |= {"value": False, "differs": False, "source": NOT_OFFERED}
     return told
 
 
+# I22 (the owner's decision of 2026-12-08): the comfort correction is not offered in this
+# version; its fields are told as off and not offered.
+NOT_OFFERED = "not_offered"
+_CORRECTION_FIELDS = frozenset(f"{CONTROL}.{key}" for key in COMFORT_CORRECTION_KEYS)
+
+
+def _not_offered(name: str) -> bool:
+    """Whether ``name`` is one of the comfort correction's fields while it is not offered."""
+    return name in _CORRECTION_FIELDS and not comfort_correction_offered()
+
+
 def _applies(options: Mapping[str, Any], setting: Setting) -> bool:
-    """Whether a setting not stored is in force at its default: its form would show it."""
+    """Whether a setting not stored is in force at its default: its form would show it. I22:
+    the comfort correction not offered, its tick is told off where the curve's item applies,
+    its limit only where stored."""
     key = setting.field.rsplit(".", 1)[-1]
     group = setting.group
     try:
@@ -1155,6 +1189,8 @@ def _applies(options: Mapping[str, Any], setting: Setting) -> bool:
             return True
         if not section_shown(options, group):
             return False
+        if _not_offered(setting.field):
+            return key == "comfort_correction"
         if group in PANELS:
             return key in panel_fields(options, group)
         if group == INTERFACE:

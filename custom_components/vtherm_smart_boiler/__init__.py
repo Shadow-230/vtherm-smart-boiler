@@ -475,7 +475,23 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_sidebar_switch(hass, entry)
     if entry.minor_version < 33:
         _migrate_heat_now_option(hass, entry)
+    if entry.minor_version < 34:
+        _migrate_correction_not_offered(hass, entry)
     return True
+
+
+def _migrate_correction_not_offered(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Minor version 34 (I22, the owner's decision of 2026-12-08): the comfort correction is not
+    offered in this version — a control section that stored it on stores it off, so the stored
+    options say what runs; its limit stays as stored, for a later re-enable. Every other stored
+    value stays; a control section of another shape is left for the reader, which names it."""
+    from .control_config import with_correction_off
+
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    if isinstance(control, Mapping):
+        options[CONTROL] = with_correction_off(control)
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=34)
 
 
 # The option the removed "your heat hot water now script or button" field stored (I14.20).

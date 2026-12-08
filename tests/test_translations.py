@@ -1153,18 +1153,16 @@ def test_entity_names_do_not_repeat_the_device(language: str) -> None:
 
 
 def test_y4_texts_are_translated() -> None:
-    """Y4: the correction's limit says it is the only bound above the curve (P-66; I8 B6, the
-    "correction range" gone); every freshness
-    field has its own description (P-103) — in every language."""
+    """Y4: the "correction range" is gone from the curve's step (P-66; I8 B6). I22: so are the
+    comfort correction's own fields, not offered in this version; its limit's default stays a
+    text value, in Home Assistant's unit, for a later re-enable."""
     from custom_components.vtherm_smart_boiler.core.controller import CORRECTION_MAX_K
 
-    curve = SOURCE["options"]["step"]["control_curve"]  # with the correction (I8, H2)
-    limit = curve["data_description"]["comfort_correction_max_k"]
-    assert "Default {correction_default}" in limit  # I14.13: in Home Assistant's unit
     assert TEXT_VALUES["correction_default"] == ("K", CORRECTION_MAX_K)
-    assert "the only bound above the curve" in limit
-    assert "ceiling" not in limit
-    assert "ceiling_band" not in SOURCE["options"]["step"]["control_curve"]["data"]
+    for section in ("config", "options"):
+        curve = SOURCE[section]["step"]["control_curve"]
+        for part in ("data", "data_description"):
+            assert set(curve[part]) == {"hard_min"}, (section, part)
 
 
 def test_the_unknown_relay_timer_says_what_it_costs() -> None:
@@ -1324,28 +1322,27 @@ def test_the_no_sign_the_boiler_heats_issue_is_translated() -> None:
     assert alarm == "Control: no sign the boiler heats"
 
 
-def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
-    """K4 (2026-11-17): the comfort correction's description says it is off by default, what it
-    costs — more gas, more starts — and the risk with VT's TPI zones, so a cold room's first
-    step is the curve — in the curve step, its one place at both levels (I8, decision H2) —, in
-    every language; its limit and the "curve too low" issue have their texts. I15.5 (the
-    owner's decision 9): the figures — about 1.3 times the starts for under 0.15 K of comfort in
-    the simulation, the wait of an hour, the trim below the curve while every room is under
-    70 % open — are the user guide's (12.12); the form keeps the risk and the advice."""
-    for step in ("control_curve",):
-        text = SOURCE["options"]["step"][step]["data_description"]["comfort_correction"]
-        assert text.startswith("Off by default."), step
-        assert "more gas" in text, step
-        assert "TPI" in text, step
-        assert "more starts" in text, step
-        assert "raise the curve first" in text, step
-        assert "SmartPI" not in text, step  # I12.9: no learning band any more (G11 C removed)
-        for language in LANGUAGES:
-            translated = _texts(language)["options"]["step"][step]["data_description"]
-            assert "TPI" in translated["comfort_correction"], (language, step)
-            assert "podnieś krzywą" in translated["comfort_correction"], (language, step)
-    curve = SOURCE["options"]["step"]["control_curve"]["data_description"]
-    assert "{correction_day} a day" in curve["comfort_correction_max_k"]
+def test_the_comfort_correction_says_it_is_not_offered() -> None:
+    """I22 (the owner's decision of 2026-12-08): the comfort correction cannot be switched on in
+    this version. The curve's step — at the setup and in the options — says in one sentence
+    that it is off while it is reworked, in every language, and asks neither it nor its limit;
+    the "Features" sensor names it "not offered", never "turned off in the options". The
+    "curve too low" issues keep their texts, for a later re-enable."""
+    said = {
+        "en.json": "The comfort correction is off in this version while it is reworked.",
+        "pl.json": "Korekta komfortu jest w tej wersji wyłączona, bo jest przerabiana.",
+    }
+    assert set(said) == set(ALL_LANGUAGES)
+    for language, sentence in said.items():
+        texts = _texts(language)
+        for section in ("config", "options"):
+            curve = texts[section]["step"]["control_curve"]
+            assert curve["description"].endswith(sentence), (language, section)
+            assert "comfort_correction" not in curve["data"], (language, section)
+        missing = texts["entity"]["sensor"]["features"]["state_attributes"]["missing"]["state"]
+        assert missing["not_offered"], language
+    features = SOURCE["entity"]["sensor"]["features"]["state_attributes"]
+    assert "not offered in this version" in features["missing"]["state"]["not_offered"].lower()
     for key in ("curve_too_low", "room_short_at_limit"):  # additions 2 and 3: the causes
         issue = SOURCE["issues"][key]
         assert set(PLACEHOLDER.findall(issue["title"] + issue["description"])) == {

@@ -181,6 +181,7 @@
     "correction": "Korekta komfortu",
     "correction_on": "włączona, do {value}",
     "correction_off": "wyłączona",
+    "correction_not_offered": "wyłączona: niedostępna w tej wersji, bo jest przerabiana",
     "preview_hint": "Zmiany są rysowane przed zapisem: przerywana linia to zapisana krzywa, ciągła to nowa.",
     "handle": "Woda przy największym mrozie: {outdoor} na zewnątrz, woda {water}. Strzałki w górę i w dół zmieniają nachylenie.",
     "preview_effect": "Przy {outdoor} na zewnątrz: woda {saved} → {draft}.",

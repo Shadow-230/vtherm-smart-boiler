@@ -1684,10 +1684,8 @@ async def test_control_through_the_gateway_at_the_simple_level(
         "hard_min": 25,  # I8 (F2): the highest water temperature is the circuit's
         "hard_min_for": "condensing",  # the technology it was entered for (2026-11-30)
         "vt_boiler_helper": VT_HELPER,  # I12: the helper VT's central boiler switches
-        # Off by default (K4, 2026-11-17), shown in the simple level's curve step and stored —
-        # with its limit, in one place at both levels (I8, decision H2).
-        "comfort_correction": False,
-        "comfort_correction_max_k": 3.0,
+        # I22 (the owner's decision of 2026-12-08): the comfort correction is not offered in
+        # this version — the curve step asks neither it nor its limit, and stores neither.
         "alarm_reactions": {"write_ignored": "hand_back"},
     }
     # I8.5b (decision D3): the read-backs are boiler signals.
@@ -7691,7 +7689,8 @@ async def test_the_curve_is_its_slope_and_shift(
     assert curve.flow(0.0) == pytest.approx(37.26, abs=0.01)
     result = await to_control_curve(hass, entry_id)
     fields = {str(m) for m in result["data_schema"].schema}
-    assert {"hard_min", "comfort_correction"} <= fields
+    assert "hard_min" in fields
+    assert not {"comfort_correction", "comfort_correction_max_k"} & fields  # I22: not offered
     gone = {"design_outdoor", "design_flow", "room", "room_mode", "room_excluded", "exponent"}
     assert not (gone | {"offset", "fallback_setpoint", "slope", "shift"}) & fields
     hass.config_entries.options.async_abort(result["flow_id"])
@@ -8407,6 +8406,28 @@ def test_the_curve_item_stores_the_technology_the_lowest_was_entered_for() -> No
     assert "hard_min_for" not in emptied["control"]
 
 
+def test_the_curve_item_leaves_the_stored_correction_while_it_is_not_offered() -> None:
+    """I22 (the owner's decision of 2026-12-08): the curve item asks neither the comfort
+    correction nor its limit, so a save leaves what is stored for them as it is — the limit kept
+    for a later re-enable; a stored "on" is read as off (and stored off by the migration)."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        apply_control_curve,
+        control_curve_schema,
+    )
+
+    stored = {"comfort_correction": True, "comfort_correction_max_k": 6.0, "hard_min": 30.0}
+    options: dict[str, Any] = {"control": dict(stored)}
+    for level in ("simple", "advanced"):
+        fields = {str(m) for m in control_curve_schema(options | {"level": level}).schema}
+        assert fields == {"hard_min"}, level
+    apply_control_curve(options, {"hard_min": 25.0})
+    assert options["control"] == stored | {"hard_min": 25.0, "hard_min_for": "condensing"}
+    off: dict[str, Any] = {"control": {"comfort_correction": False}}
+    apply_control_curve(off, {"hard_min": 25.0, "comfort_correction": True})  # a forged answer
+    assert off["control"]["comfort_correction"] is False
+    assert "comfort_correction_max_k" not in off["control"]
+
+
 @pytest.mark.usefixtures("gateway")
 async def test_a_standard_boiler_is_asked_its_manuals_lowest_water(
     hass: HomeAssistant, entities: dict[str, str]
@@ -8421,9 +8442,7 @@ async def test_a_standard_boiler_is_asked_its_manuals_lowest_water(
     result = await to_control_curve(hass, entry_id)
     assert form_default(result, "hard_min") is None
     with pytest.raises(InvalidData):
-        await hass.config_entries.options.async_configure(
-            result["flow_id"], {"comfort_correction": False}
-        )
+        await hass.config_entries.options.async_configure(result["flow_id"], {})
     result = await options_step(hass, result, {"hard_min": 62.0})
     while result["type"] is FlowResultType.FORM:
         result = await options_step(hass, result, {})

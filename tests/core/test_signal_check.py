@@ -286,6 +286,20 @@ CASES: list[tuple[Feature, dict[str, Any], FeatureStatus, tuple[str, ...]]] = [
         FeatureStatus.INACTIVE,
         ("turned_off",),
     ),
+    # The owner's decision of 2026-12-08 (I22): not offered in this version — said alone, never
+    # as an option turned off, whatever else it would lack.
+    (
+        Feature.COMFORT_CORRECTION,
+        {"comfort_offered": False},
+        FeatureStatus.INACTIVE,
+        ("not_offered",),
+    ),
+    (
+        Feature.COMFORT_CORRECTION,
+        {"comfort_offered": False, "comfort_correction": False, "control": None},
+        FeatureStatus.INACTIVE,
+        ("not_offered",),
+    ),
     (Feature.ACTIVATION_DELAY, {"control": None}, FeatureStatus.INACTIVE, ("control",)),
     (
         Feature.CIRCUIT_OVERSHOOT_ALARM,

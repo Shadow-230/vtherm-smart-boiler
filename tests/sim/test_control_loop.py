@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -61,6 +62,7 @@ from sim.simulator import (
     daily_cycle,
     simulate,
 )
+from tests.conftest import correction_offered
 
 CURVE = HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3)
 LOOP = LoopConfig(
@@ -396,7 +398,11 @@ def own_curve_loop(
     }
     if comfort_correction is not None:
         control["comfort_correction"] = comfort_correction
-    loop = parse_control(control, installation, None).loop
+    # I22: the correction is not offered in this version; its own runs switch it on here, so
+    # they keep it tested for a later re-enable (the owner's decision).
+    with correction_offered() if comfort_correction else contextlib.nullcontext():
+        loop = parse_control(control, installation, None).loop
+    assert loop.control.comfort_correction is bool(comfort_correction)
     # The plugin's curve bends (``CURVE_BEND``, I14.11); the boiler's own is straight. The
     # comparison is of the control, not of two curves: the boiler's straight line takes its place.
     straight = replace(loop.control.curve, exponent=1.0)

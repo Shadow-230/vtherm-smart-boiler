@@ -563,6 +563,9 @@ async def test_heating_curve_with_control_and_its_suggestion(rig: Rig) -> None:
     suggestion = curve["mild_days_lowest_water"]
     assert suggestion is not None
     assert "state" in suggestion
+    # I22 (the owner's decision of 2026-12-08): told as off and not offered, never as a choice.
+    assert (curve["comfort_correction_offered"], curve["comfort_correction_on"]) == (False, False)
+    assert curve["comfort_correction"] == 0.0
 
     rig.hass.config.units = US_CUSTOMARY_SYSTEM
     fahrenheit = await answer(rig.hass, "heating_curve")
@@ -958,6 +961,15 @@ async def test_the_settings_in_force_grouped_with_unit_default_and_source(rig: R
     }
     gateway = settings["control.gateway_id"]
     assert (gateway["value"], gateway["redacted"], gateway["group"]) == ("set", True, "interface")
+    # I22: the comfort correction off and not offered — never a choice; its limit, not stored,
+    # is not told as in force.
+    correction = settings["control.comfort_correction"]
+    assert (correction["value"], correction["offered"], correction["source"]) == (
+        False,
+        False,
+        "not_offered",
+    )
+    assert "control.comfort_correction_max_k" not in settings
     on = settings["control_on"]
     assert (on["value"], on["group"]) == (False, "mode")
     worked = {item["key"]: item for item in found["worked_out"]}
@@ -994,6 +1006,35 @@ async def test_the_settings_one_group_and_wrong_arguments(rig: Rig) -> None:
     for wrong in ("nothing", 5, None, True, ["control_curve"]):
         result = await call(rig.hass, "settings", group=wrong)
         assert (result.error, result.data["error"]) == (True, "invalid_arguments"), wrong
+
+
+@pytest.mark.parametrize("stored", [True, "yes", None])
+async def test_the_settings_tell_the_comfort_correction_as_not_offered(
+    rig: Rig, stored: object
+) -> None:
+    """I22 (the owner's decision of 2026-12-08): stored on by a hand edit, of the wrong type or
+    not stored, the comfort correction is told off and not offered — never a choice; a stored
+    limit, even out of range, is told as stored and not offered."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    control = dict(coordinator.config_entry.options["control"])
+    control.pop("comfort_correction", None)
+    if stored is not None:
+        control |= {"comfort_correction": stored, "comfort_correction_max_k": 99.0}
+    options = {**coordinator.config_entry.options, "control": control}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    correction = told["control.comfort_correction"]
+    assert (correction["value"], correction["differs"]) == (False, False)
+    assert (correction["offered"], correction["source"]) == (False, "not_offered")
+    assert correction["group"] == "control_curve"
+    limit = told.get("control.comfort_correction_max_k")
+    if stored is None:
+        assert limit is None  # not stored, so not told as in force
+    else:
+        assert limit is not None
+        assert (limit["value"], limit["offered"], limit["source"]) == (99.0, False, "yours")
 
 
 async def test_the_settings_of_wrong_shapes_and_the_mqtt_topics_never_told(

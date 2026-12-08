@@ -13,6 +13,7 @@ from custom_components.vtherm_smart_boiler.config import (
     named_entities,
     rename_entity,
 )
+from custom_components.vtherm_smart_boiler.control_config import CONTROL_BOUNDS
 from custom_components.vtherm_smart_boiler.core.installation import (
     BoilerClass,
     CircuitControl,
@@ -754,7 +755,6 @@ def test_stored_numbers_at_the_form_bounds_are_kept() -> None:
         ({"curve": {"slope": 1.0, "shift": 20}}, "shift"),
         ({"decision_interval_min": 0}, "decision_interval_min"),
         ({"decision_interval_min": "nan"}, "decision_interval_min"),
-        ({"comfort_correction": "false"}, "comfort_correction"),
     ],
 )
 def test_stored_control_numbers_outside_the_form_leave_control_out(changes: dict, key: str) -> None:
@@ -771,6 +771,55 @@ def test_stored_control_numbers_outside_the_form_leave_control_out(changes: dict
     assert config.control_problem is not None
     assert key in config.control_problem
     assert EntryConfig.from_options(UNDERFLOOR | {"control": GATEWAY_CONTROL}).control.configured
+
+
+@pytest.mark.usefixtures("comfort_correction_offered")
+@pytest.mark.parametrize(
+    ("changes", "key"),
+    [
+        ({"comfort_correction": "false"}, "comfort_correction"),
+        ({"comfort_correction_max_k": 99.0}, "comfort_correction_max_k"),
+    ],
+)
+def test_a_wrong_comfort_correction_leaves_control_out_where_offered(
+    changes: dict, key: str
+) -> None:
+    """PB-24 for the comfort correction, where it is offered (a later re-enable): a tick or a
+    limit the form would not take is refused at a save and leaves control out at setup."""
+    options = UNDERFLOOR | {"control": GATEWAY_CONTROL | changes}
+    with pytest.raises(ConfigError) as err:
+        EntryConfig.from_options(options)
+    assert err.value.code == "invalid_control"
+    assert key in str(err.value)
+    assert not EntryConfig.from_options(options, strict_control=False).control.configured
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"comfort_correction": True},
+        {"comfort_correction": "false"},
+        {"comfort_correction": "true"},
+        {"comfort_correction": 1},
+        {"comfort_correction": [True]},
+        {"comfort_correction": True, "comfort_correction_max_k": 99.0},
+        {"comfort_correction": True, "comfort_correction_max_k": float("nan")},
+        {"comfort_correction": True, "comfort_correction_max_k": "three"},
+        {"comfort_correction_max_k": ""},
+        {"comfort_correction_max_k": True},
+    ],
+)
+def test_a_stored_comfort_correction_is_off_and_never_a_problem(changes: dict) -> None:
+    """I22 (the owner's decision of 2026-12-08): the comfort correction is not offered in this
+    version. Stored on by a hand edit, of the wrong type, or with a limit out of range: off, no
+    error at a save, nothing that leaves control out or blocks it."""
+    options = UNDERFLOOR | {"control": GATEWAY_CONTROL | changes}
+    config = EntryConfig.from_options(options)
+    assert config.control.configured
+    assert config.control_problem is None
+    assert not config.control.loop.control.comfort_correction
+    low, high = CONTROL_BOUNDS["comfort_correction_max_k"]
+    assert low <= config.control.loop.control.correction_max_k <= high
 
 
 SECTIONS_OF_ANOTHER_SHAPE = [

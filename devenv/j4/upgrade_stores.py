@@ -221,7 +221,7 @@ MONITOR_REMOVED = (
     "unstable_burns_limit",
 )
 CAP_REMOVED = ("modulation_cap", "modulation_cap_pct")
-CURRENT_MINOR = 33  # the plugin's ``SmartBoilerConfigFlow.MINOR_VERSION``, held there too
+CURRENT_MINOR = 34  # the plugin's ``SmartBoilerConfigFlow.MINOR_VERSION``, held there too
 # I15.4 (31): the sections the options no longer have — the freshness limits, the Boiler page's
 # sidebar settings.
 SECTIONS_REMOVED = ("freshness", "sidebar")

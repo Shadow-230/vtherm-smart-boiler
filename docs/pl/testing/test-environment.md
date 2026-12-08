@@ -216,7 +216,8 @@ brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń 
    `history_start`, i jej wiersz w logu), a dni i palenia na stronie kotła po starcie są takie
    same jak przed zatrzymaniem, końce palenia z dokładnością do sekundy — kopia trzyma pełne
    sekundy (F28) — (`devenv/j4/history_copy.py`). E4 i Q1 sprawdzają, że granica
-   korekty komfortu jest zapisana dokładnie (L12).
+   korekty komfortu jest zapisana dokładnie (L12); dopóki korekta jest niedostępna (I22), dają
+   NOT RUN, tak jak Q5 i Q6.
    - Na poziomie zaawansowanym sygnał „Nastawa termostatu przewodowego”
      `sensor.otgw_sim_thermostat_room_setpoint` (własne ustawienie termostatu ściennego, 21 °C w godzinach 06:00–22:00
      i 17 °C poza tym czasem, UTC).
@@ -469,7 +470,7 @@ które na koniec odczytuje cykl publikowany przez każdy klimat.
 Instancję, która w międzyczasie obsługiwała inne scenariusze (`--config configuration`), przywraca się
 jej wdrożeniem, a potem jej opcje przeprowadza się do bazy dla startów — najpierw sterowanie wyłączone
 i jego oddanie zakończone: `HA_INSTANCE=N scripts/env.sh python devenv/j4/base.py starts`
-(`--correction` dla przebiegu porównującego korektę komfortu, K4: F8); `base.py gateway` przeprowadza
+(`--correction` dla przebiegu porównującego korektę komfortu, K4: F8 — odrzucane, dopóki korekta jest niedostępna, I22); `base.py gateway` przeprowadza
 instancję do bazy instancji 1 (`devenv/j4/options.py`).
 
 ## 6. Więcej instancji (opcjonalnie)

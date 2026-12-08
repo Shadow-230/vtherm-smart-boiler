@@ -185,7 +185,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
 | Strona „Smart Boiler” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i pięć kart — stan, schemat, krzywa, ostatnie 24 h, modulacja palnika; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
-| Nauka | korekta komfortu, dotąd jedyna nauka przy sterowaniu, jest domyślnie wyłączona i pokazana na obu poziomach (K4, decyzja użytkownika z 2026-11-17, odwracająca decyzję z 2026-10-10 — wpis zachowuje to, co zapisał; `docs/en/development/plans/plan-0.2-g11.md`); jej limit ustawia użytkownik, na poziomie zaawansowanym; późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, korekta komfortu, pasmo strojenia (zasada 13), okna nauki |
+| Nauka | korekta komfortu, dotąd jedyna nauka przy sterowaniu, jest niedostępna w tej wersji (I22, decyzja właściciela z 2026-12-08): wyłączona i nie pytana na żadnym poziomie; wcześniej domyślnie wyłączona i pokazana na obu poziomach (K4, decyzja użytkownika z 2026-11-17, odwracająca decyzję z 2026-10-10; `docs/en/development/plans/plan-0.2-g11.md`), jej limit ustawiał użytkownik, na poziomie zaawansowanym; późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, korekta komfortu, pasmo strojenia (zasada 13), okna nauki |
 
 Przejście z zaawansowanego na proste oferuje „przywróć ustawienia zaawansowane do wartości domyślnych” (domyślnie
 niezaznaczone). Nigdy nie rusza wyuczonych wartości; mają one własny przycisk „przywróć domyślne
@@ -945,7 +945,17 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   z tekstem zmieniającym się ze źródłem, i znika, gdy odczyt wróci; atrybut `outdoor_source`
   stanu sterowania podaje źródło — `sensor`, `weather`, `held`, `average_24h` albo
   `cold_day`.
-- **Korekta komfortu** (zasada 13; domyślnie wyłączona — K4, decyzja użytkownika z 2026-11-17,
+- **Korekta komfortu — niedostępna w tej wersji** (I22, decyzja właściciela z 2026-12-08: nie
+  działa tak, jak powinna; osobna analiza zdecyduje, co z nią będzie). Jeden przełącznik w kodzie
+  (`COMFORT_CORRECTION_OFFERED` w `control_config.py`) trzyma ją wyłączoną: sterowanie działa z nią
+  wyłączoną, cokolwiek zapisały opcje, a zapisany limit poza zakresem albo złego typu nie jest
+  problemem; żaden formularz nie pyta o nią ani o jej limit, a krok krzywej mówi jednym zdaniem,
+  że jest wyłączona, dopóki jest przerabiana; jej przycisk i alarm nie powstają, a rejestr je
+  usuwa; strona Boiler, narzędzia asystentów AI i diagnostyka podają ją jako wyłączoną i
+  niedostępną, nigdy jako wybór; czujnik „Funkcje” nazywa ją „niedostępną”. Migracja wpisu (wersja
+  podrzędna 34) zapisuje zapisane „włączona” jako wyłączoną i zachowuje jej limit. Kod zostaje, dla
+  tej analizy i na późniejsze ponowne włączenie — decyzja właściciela. Tak, jak zbudowana: (zasada
+  13; domyślnie wyłączona — K4, decyzja użytkownika z 2026-11-17,
   odwracająca decyzję z 2026-10-10 po F8 z J4 i przeglądzie literatury,
   `docs/pl/development/plan.md`; wpis zachowuje to, co zapisał, „wyłączona” tam, gdzie nigdy nie
   zapisał odpowiedzi; nie przy sterowaniu włącz/wyłącz;
@@ -984,7 +994,9 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   krytycznej (pasmo +0.5 K dla fazy nauki SmartPI z G11 C usunięto w I12.9). Oknami zajmuje się VT (I8.1b): strefa, którą VT
   wyłącza lub obniża z powodu okna, już nie prosi o ciepło i nie wygląda na taką, której brakuje
   ciepła; wtyczka nie ma własnej obsługi okien, która dotykałaby ogrzewania. Okna tylko czyta — z tego, że VT trzyma strefę wyłączoną, z automatycznego wykrywania VT i z czujnika okna, który VT nazywa — by pominąć pokój w ocenie długiego palenia i wstrzymać jej „wodę za chłodną” (I16.1).
-- **Obniżenie pod krzywą** (I13.3; część korekty komfortu, włączana i wyłączana razem z nią): gdy
+- **Obniżenie pod krzywą** (I13.3; część korekty komfortu, włączana i wyłączana razem z nią —
+  jedna flaga, `comfort_correction`, rządzi obu kierunkami, więc w tej wersji też jest
+  niedostępne): gdy
   płynie ciepło, a każdy pokój, który korekta odczytuje, jest otwarty poniżej 70 % — jego otwarcie
   i temperatura są znane, żaden nie jest niedogrzany — woda schodzi pod krzywą: najszybciej 1 K na
   2 h ciepła, nigdy szybciej niż połowa wzrostu, najwyżej o 3 K (nigdy o więcej niż limit
@@ -1430,7 +1442,8 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   brak (ryzyko: bez limitu zamrożone źródło nie zostanie wykryte; z limitem krótszym niż odstęp
   raportowania źródła sterowanie zatrzymuje się przy niezmiennej pogodzie).
 - Korekta komfortu włączona lub wyłączona (domyślnie wyłączona, K4); jej limit (domyślnie
-  3 K, do 10 K); wzrost najwyżej 3 K dziennie, stały (zasada 13).
+  3 K, do 10 K); wzrost najwyżej 3 K dziennie, stały (zasada 13). Niedostępne w tej wersji (I22):
+  o żadne nie pytamy, a sterowanie działa z wyłączoną korektą.
 - Nachylenie i przesunięcie krzywej grzewczej, na obu poziomach, na stronie Smart Boiler (I14.12):
   nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0.
 - Reakcje, na które pozwala decyzja 7.
@@ -1466,7 +1479,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Limit czasu urządzenia przy oddaniu sterowania przez limit czasu | 1 min (1–60), własny limit urządzenia wpisuje użytkownik | zwolnienie jest oceniane dopiero po jego wykonaniu, a „oddanie sterowania nie powiodło się” po 3 min od niego; dłuższy rzeczywisty limit czasu daje fałszywy alarm, który znika, gdy zwolnienie się pokaże (decyzja 5 z `docs/en/development/plans/plan-0.2.3.md`; tymczasowe, K4) |
 | Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 1 h, potem średnia z zapisanych odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja właściciela z 2026-11-30, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem. Godzina: żaden producent nie trzyma odczytu przez godziny — uszkodzenie przewodowe przełącza od razu (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), wartość z magistrali jest tracona po 5–60 min (Theben EU 1 KNX); średnia z doby: Stiebel Eltron EAC 5; −15 °C: punkt projektowy, jak przyjmują go Buderus Logamatic 4321 i Remeha Tzerra, gdy większość producentów przyjmuje 0 °C ([literatura](literature.md)) |
 | Pomocnik VT | żaden — użytkownik wybiera pomocnika przełączanego przez kocioł centralny VT; sterowanie na niego czeka | wtyczka idzie za decyzją VT i nigdy jej nie zgaduje (I12.8) |
-| Korekta komfortu | wyłączona (K4, decyzja użytkownika z 2026-11-17, odwracająca tę z 2026-10-10 po F8 z J4 i przeglądzie literatury; wpis zostaje przy tym, co zapisał); po włączeniu do swojego limitu, domyślnie 3 K (najwyżej 10 K), rośnie najwyżej 3 K dziennie, gdy pokój nie dochodzi do nastawy od godziny; do 3 K pod krzywą, gdy każdy pokój jest otwarty poniżej 70 % (I13.3) | przy strefach TPI z VT może utrzymać wodę na jej krawędzi +3 K, podczas gdy strefa przy pełnym cyklu pracy nie dochodzi do celu o własne przesunięcie TPI, i wtedy cykl każdej strefy zatrzymuje palnik, gdy przerwa VT trwa dłużej niż przytrzymanie jej „wyłącz”: w symulacji nie więcej startów niż bez niej od 2 minut z I17.1 (x0.25 przy stałym +8 °C, x0.28 z dobowym wahaniem temperatury zewnętrznej; przy −5 °C żadnego startu; tak samo jak bez niej), do około 1,3 razy przy 30 s z I12.23 (x1.04 przy stałym −5 °C, x1.27 z wahaniem), wcześniej około 3,5 razy, a przed I13.3 około 2 do 6 razy — dłuższe przerwy, jak przy 15-minutowym cyklu VT na stanowisku testowym, wciąż mogą dać ich więcej — za mniej niż 0.15 K komfortu; pod krzywą pokój może wolniej się nagrzewać; włączona, pomaga pokojowi, którego odbiornik ciepła nie może ogrzać na krzywej, z ograniczeniem, aby inne się nie przegrzały |
+| Korekta komfortu | niedostępna w tej wersji (I22, decyzja właściciela z 2026-12-08): wyłączona, cokolwiek zapisano, bez pola, wpis, który zapisał ją jako włączoną, przy aktualizacji zapisuje ją jako wyłączoną; wcześniej wyłączona (K4, decyzja użytkownika z 2026-11-17, odwracająca tę z 2026-10-10 po F8 z J4 i przeglądzie literatury; wpis zostaje przy tym, co zapisał); po włączeniu do swojego limitu, domyślnie 3 K (najwyżej 10 K), rośnie najwyżej 3 K dziennie, gdy pokój nie dochodzi do nastawy od godziny; do 3 K pod krzywą, gdy każdy pokój jest otwarty poniżej 70 % (I13.3) | przy strefach TPI z VT może utrzymać wodę na jej krawędzi +3 K, podczas gdy strefa przy pełnym cyklu pracy nie dochodzi do celu o własne przesunięcie TPI, i wtedy cykl każdej strefy zatrzymuje palnik, gdy przerwa VT trwa dłużej niż przytrzymanie jej „wyłącz”: w symulacji nie więcej startów niż bez niej od 2 minut z I17.1 (x0.25 przy stałym +8 °C, x0.28 z dobowym wahaniem temperatury zewnętrznej; przy −5 °C żadnego startu; tak samo jak bez niej), do około 1,3 razy przy 30 s z I12.23 (x1.04 przy stałym −5 °C, x1.27 z wahaniem), wcześniej około 3,5 razy, a przed I13.3 około 2 do 6 razy — dłuższe przerwy, jak przy 15-minutowym cyklu VT na stanowisku testowym, wciąż mogą dać ich więcej — za mniej niż 0.15 K komfortu; pod krzywą pokój może wolniej się nagrzewać; włączona, pomaga pokojowi, którego odbiornik ciepła nie może ogrzać na krzywej, z ograniczeniem, aby inne się nie przegrzały |
 | Reakcja alarmu | informacja; oddania sterowania z decyzji 7 zawsze | inny sterownik zapisuje wartości — nigdy z nim nie walczymy; wtyczka zatrzymuje grzanie tylko tam, gdzie sam kocioł się zatrzymuje |
 | Alarm maksimum obiegu | maksimum obiegu + 5 K, przez 10 min (informacja); na obiegu zasilanym prosto z kotła c.w.u. z priorytetem nie jest liczona | kocioł może przekroczyć maksimum; użytkownik to widzi (decyzja 10); c.w.u. nie dociera do tego obiegu (2026-10-12) |
 | Próg „dolej wody” | brak | wartość pochodzi z instrukcji kotła; zła wartość domyślna niczego nie zatrzyma, ale wprowadzi w błąd |
@@ -1743,8 +1756,9 @@ użytkownika z 2026-10-08). Dopóki użytkownik go nie włączy, kocioł pracuje
 centralnym kotłem VT, termostatem ściennym albo własną regulacją — a wtyczka tylko patrzy. Po
 włączeniu nic nie rusza samo poza twardymi granicami: woda idzie za krzywą użytkownika, w granicach
 najniższej i najwyższej temperatury wody, a jedyna nauka przy sterowaniu, korekta komfortu, jest
-domyślnie wyłączona, a włączona dodaje najwyżej swój limit (domyślnie 3 K), rosnąc najwyżej o
-3 K na dobę (zasady 8 i 13; pasmo dostrajania przyjdzie później). Dlatego tydzień czekania niczego
+niedostępna w tej wersji (I22); wcześniej domyślnie wyłączona, a włączona dodawała najwyżej swój
+limit (domyślnie 3 K), rosnąc najwyżej o 3 K na dobę (zasady 8 i 13; pasmo dostrajania przyjdzie
+później). Dlatego tydzień czekania niczego
 nie chroni. Diagnoza potrzebuje 7 dni danych — wartości w kodzie od I14.14 — liczonych w dniach
 kalendarzowych od utworzenia wpisu, więc utrata magazynu danych nie zaczyna
 ich liczenia od nowa (odpowiedź K). Do tego czasu mówi „za mało danych” (S-43).

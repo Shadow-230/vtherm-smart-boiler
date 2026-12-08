@@ -74,6 +74,10 @@ export interface CurveSettings {
   boiler_max: number | null;
   comfort_correction: boolean;
   correction_max_k: number;
+  /** I22 (the owner's decision of 2026-12-08): `false` — the comfort correction cannot be
+   * switched on in this version; the page tells it so, never as a choice. Missing from an older
+   * plugin, which offered it. */
+  comfort_correction_offered?: boolean;
   advanced: boolean;
   /** I14.12: control's pace — the fastest setpoint change (K/min) and how often the water is
    * decided (min). Missing from an older plugin. */
