@@ -53,19 +53,22 @@ Every pull request runs these checks on GitHub Actions:
 | Early warning – newest vtherm_api | weekly, on demand, pull requests into `qas` and `main` | no |
 | Early warning – newest Versatile Thermostat and SmartPI | same | no |
 
-- The two test checks gather four parts run side by side for their Home Assistant version — lint
-  (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant;
-  `test_acceptance.py`; `test_control.py`; the other tests — and pass only when all four did.
-  Then they check the coverage floor over the four: every module at least 95 % with branches,
-  the config and options flows 100 %. The Home Assistant version tested is in each part's
-  summary.
+- The two test checks gather five parts run side by side for their Home Assistant version — lint
+  (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant; then the other
+  tests in four equal parts, each taking every fourth test (`--part 1/4` … `--part 4/4`, in
+  `tests/parts.py`) — and pass only when all five did. Then they check the coverage floor over
+  the five: every module at least 95 % with branches, the config and options flows 100 %. The
+  Home Assistant version tested is in each part's summary, its slowest tests in its log.
 - The Boiler page has its own job, "The Boiler page": its tests, its types, and its built files
   checked against its source. The two test checks pass only when it did.
 - A pull request that changes documentation only (Markdown files, `docs/`, `LICENSE`; not `CLAUDE.md`, nothing under `.github/`) passes the two test checks without running
   the tests, as no test reads those files; anything else runs them in full.
 - An early warning tests this integration against the newest releases of the projects it works
   with. Its failure is not a fault of the pull request: it says that something upstream changed
-  and needs a look.
+  and needs a look. The two that run every test run them in the same five parts as the test
+  checks, each part a check of its own.
+- A newer commit on a pull request cancels the runs the commit before it started; pushes, the
+  weekly runs and runs started by hand are never cancelled.
 - Merging into `dev` needs both test checks green and the branch up to date with `dev`; merging
   into `qas` or `main` needs both test checks green and the repository owner's approval, and only
   the owner merges. Neither asks for the branch to be up to date: `qas` takes pull requests from
