@@ -7,17 +7,23 @@
 // filtered by group. The reasons and names are the plugin's own texts. I16.2: an event the plugin
 // kept its evidence for unfolds, on a tap or a key, into a compact table of it, with "Show on the
 // chart" where its moment lies within the overview's last 24 h; I16.4: frequent starts with a
-// table of their starts too.
+// table of their starts too. I22 (plan-0.2-i22.md): "Heat hot water now" asked and how its
+// request ended, on the heat call's lane; a restart of the boiler's interface on control's; a
+// settings save says each field it changed, before → after, a withheld value only "changed".
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import { formatNumber, formatTemperature } from "./format";
 import { toShown } from "./units";
 import {
   GROUPS,
+  OPTION_STEPS,
   alarmSpans,
   callSpans,
+  changeValue,
   controlSpans,
   dayLabel,
+  fieldName,
   groupOf,
+  settingChanges,
   shownEntries,
   tickStyle,
   timeTicks,
@@ -26,6 +32,7 @@ import {
   type Group,
   type JournalAnswer,
   type JournalEntry,
+  type SettingChange,
   type Span,
 } from "./journal";
 import { errorText, listIn } from "./errors";
@@ -33,7 +40,7 @@ import { localize } from "./localize";
 import { DEFAULT_RANGE, JOURNAL_DAYS, JOURNAL_PRESETS, sameRange, windowOf, type Range } from "./range";
 import "./range-picker";
 import { Reconnect } from "./reconnect";
-import { entityText, type Localize } from "./status";
+import { DOMAIN, entityText, type Localize } from "./status";
 import { homeZone, profileZone, userLocale } from "./time";
 import { barStyle, clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
@@ -59,6 +66,7 @@ export const JOURNAL_TAG = "vtherm-smart-boiler-journal";
 
 const REFRESH_MS = 60000;
 const LIST_PAGE = 100; // entries listed at first, and added by "Show more"
+const CHANGES_SHOWN = 12; // a settings save's changes told one by one; the rest counted
 const W = 1000; // the water line's drawing width; it stretches to the lane
 const WATER_H = 64;
 
@@ -77,11 +85,16 @@ export class SmartBoilerJournal extends LitElement {
     selection: { state: true },
     limit: { state: true },
     unfolded: { state: true },
+    optionTexts: { state: true },
   };
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
   declare texts: Localize | null;
+  /** I22.19: the settings' own texts (the options flow's), for a changed field's label; `null`
+   * until Home Assistant hands them over, or where it cannot. */
+  declare optionTexts: Localize | null;
+  private optionTextsFor = "";
   /** Whether the overview's chart is at hand for "Show on the chart": on the page; not in the
    * VTherm Dashboard, whose pages only the dashboard switches (plan-vtherm-dashboard.md, VD4). */
   declare chart: boolean;
@@ -117,6 +130,7 @@ export class SmartBoilerJournal extends LitElement {
     this.selection = null;
     this.limit = LIST_PAGE;
     this.unfolded = new Set();
+    this.optionTexts = null;
   }
 
   connectedCallback(): void {
@@ -135,6 +149,15 @@ export class SmartBoilerJournal extends LitElement {
 
   protected willUpdate(): void {
     this.toggleAttribute("dark", this.hass?.themes?.darkMode === true);
+    // I22.19: the settings' labels for what a save changed, in the user's language.
+    const hass = this.hass;
+    if (hass?.loadBackendTranslation && this.optionTextsFor !== hass.language) {
+      this.optionTextsFor = hass.language;
+      hass.loadBackendTranslation("options", DOMAIN).then(
+        (texts) => (this.optionTexts = texts),
+        () => (this.optionTexts = null),
+      );
+    }
   }
 
   private async fetchJournal(): Promise<void> {
@@ -224,6 +247,40 @@ export class SmartBoilerJournal extends LitElement {
     return formatTemperature(value, this.language); // I14.13: in Home Assistant's unit
   }
 
+  /** A length of time an entry gives, in seconds: a finite number, 0 or more; else `null`. */
+  private seconds(value: unknown): number | null {
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+  }
+
+  /** I22.19: a changed field's label as the settings show it — the options flow's own, in the
+   * user's language, once Home Assistant has handed its texts over; "" where it has none. */
+  private optionLabel(key: string): string {
+    const texts = this.optionTexts;
+    if (!texts) return "";
+    for (const step of OPTION_STEPS) {
+      const text = texts(`component.${DOMAIN}.options.step.${step}.data.${key}`);
+      if (text) return text;
+    }
+    return "";
+  }
+
+  /** I22.19: one change of a settings save: "field: before → after", or "field: changed" for a
+   * value withheld. */
+  private changeText(change: SettingChange): string {
+    const field = fieldName(
+      change.field,
+      (section) => this.known(`journal.section_${section}`),
+      (key) => this.optionLabel(key),
+    );
+    if (change.redacted) return this.t("journal.change_redacted", { field });
+    const words = { t: (key: string) => this.t(key), language: this.language };
+    return this.t("journal.change", {
+      field,
+      before: changeValue(change.before, change.unit, words),
+      after: changeValue(change.after, change.unit, words),
+    });
+  }
+
   /** What an entry says, and why. */
   entryText(entry: JournalEntry): { title: string; detail: string } {
     switch (entry.kind) {
@@ -293,13 +350,53 @@ export class SmartBoilerJournal extends LitElement {
         return { title: this.t(`journal.${entry.kind}`), detail: cause };
       }
       case "settings": {
-        const changed = (entry.reasons ?? []).map((key) => {
-          const text = this.t(`journal.section_${key}`);
-          return text === `journal.section_${key}` ? key : text;
-        });
+        // I22.19: each field it changed, before → after with its unit, a withheld one only
+        // "changed"; an entry kept before, only the sections.
+        const title = this.t(entry.subject === "page" ? "journal.settings_page" : "journal.settings");
+        const changes = settingChanges(entry);
+        const sections = (entry.reasons ?? []).map((key) => this.known(`journal.section_${key}`) ?? key);
+        if (changes?.length) {
+          const shown = changes.slice(0, CHANGES_SHOWN).map((change) => this.changeText(change));
+          if (changes.length > CHANGES_SHOWN)
+            shown.push(this.t("journal.changes_more", { count: String(changes.length - CHANGES_SHOWN) }));
+          return { title, detail: shown.join(" · ") };
+        }
+        if (sections.length) return { title, detail: sections.join(", ") };
+        return { title, detail: changes ? this.t("journal.settings_unchanged") : "" };
+      }
+      case "hot_water_request":
+        return { title: this.t("journal.hot_water_request"), detail: "" };
+      case "hot_water_request_end": {
+        // I22: how the request ended, after how long, and when it was asked.
+        const since = typeof entry.since === "number" && Number.isFinite(entry.since) ? entry.since : null;
+        const duration = this.seconds(entry.duration);
+        const waited = since == null ? null : this.seconds(entry.at - since);
+        const cause = entry.cause ?? "";
+        const outcome =
+          this.known(`journal.request_end_${cause}`, { waited: waited == null ? "—" : formatDuration(waited, this.words) }) ??
+          cause;
+        const after =
+          cause === "charge_started" && duration != null
+            ? this.t("journal.lasted", { duration: formatDuration(duration, this.words) })
+            : "";
+        const asked =
+          since == null
+            ? ""
+            : this.t("journal.asked_at", { time: momentLabel(since * 1000, this.language, profileZone(this.hass)) });
         return {
-          title: this.t(entry.subject === "page" ? "journal.settings_page" : "journal.settings"),
-          detail: changed.join(", "),
+          title: this.t("journal.hot_water_request_end"),
+          detail: [after ? `${outcome} ${after}` : outcome, asked].filter(Boolean).join(" · "),
+        };
+      }
+      case "interface_restart": {
+        // I22.19: when control sent its commands again; none while it did not control.
+        const duration = this.seconds(entry.duration);
+        return {
+          title: this.t("journal.interface_restart"),
+          detail:
+            duration == null
+              ? this.t("journal.commands_not_sent")
+              : this.t("journal.commands_again", { duration: formatDuration(duration, this.words) }),
         };
       }
       default:
@@ -547,6 +644,11 @@ export class SmartBoilerJournal extends LitElement {
         </div>
         <div class="track lane-call">
           ${calls.map((span) => html`<span class="span call" style=${this.spanStyle(span, range)}></span>`)}
+          ${this.groups.has("call")
+            ? inRange
+                .filter((e) => e.kind === "hot_water_request" || e.kind === "hot_water_request_end")
+                .map((e) => this.marker(e, range, e.kind === "hot_water_request" ? "request" : "request end"))
+            : nothing}
         </div>
         <div class="track lane-water">
           <svg viewBox="0 0 ${W} ${WATER_H}" preserveAspectRatio="none" aria-hidden="true">
@@ -710,6 +812,7 @@ export class SmartBoilerJournal extends LitElement {
       --sb-water: #2a78d6;
       --sb-control: rgba(127, 127, 127, 0.28);
       --sb-settings: #7f56d9;
+      --sb-dhw: #c2449f; /* I22: hot water, as the Overview's lane draws it */
       --sb-warn: #a35f00;
       --sb-bad: #c62828;
       --sb-good: #2e7d32;
@@ -934,6 +1037,23 @@ export class SmartBoilerJournal extends LitElement {
     }
     .marker.took_over {
       border: 2px solid var(--sb-good);
+      box-sizing: border-box;
+    }
+    /* I22.19: a restart of the boiler's interface; I22: a hot-water request asked, and its end. */
+    .marker.interface_restart {
+      border: 2px dashed var(--sb-warn);
+      box-sizing: border-box;
+    }
+    .marker.request {
+      background: var(--sb-dhw);
+      border-radius: 2px;
+      width: 8px;
+      height: 8px;
+      margin: -4px 0 0 -4px;
+    }
+    .marker.request.end {
+      background: var(--card-background-color, #fff);
+      border: 2px solid var(--sb-dhw);
       box-sizing: border-box;
     }
     .marker.need {

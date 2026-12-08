@@ -130,9 +130,10 @@ describe("the Boiler tab's pages", () => {
   });
 
   it.each([
-    ["journal", JOURNAL_TAG],
-    ["status", STATUS_TAG],
-  ])("%s: the plugin's own texts in the user's language, as the page hands them over", async (page, tag) => {
+    // I22.19: the journal reads the settings' own texts too, for the labels of what a save changed.
+    ["journal", JOURNAL_TAG, ["entity/vtherm_smart_boiler", "options/vtherm_smart_boiler"]],
+    ["status", STATUS_TAG, ["entity/vtherm_smart_boiler"]],
+  ])("%s: the plugin's own texts in the user's language, as the page hands them over", async (page, tag, categories) => {
     const { element, root } = await shown(page);
     const texts = (key: string) => `text of ${key}`;
     const asked: string[] = [];
@@ -146,7 +147,7 @@ describe("the Boiler tab's pages", () => {
     await element.updateComplete;
     await settle();
     await element.updateComplete;
-    expect(asked).toEqual(["entity/vtherm_smart_boiler"]);
+    expect([...asked].sort()).toEqual(categories);
     expect((root.querySelector(tag) as View & { texts: unknown }).texts).toBe(texts);
   });
 
