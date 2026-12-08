@@ -29,6 +29,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import JOURNAL_STORE_VERSION, journal_store_key
 from .core.controller import ControlMode
+from .core.hot_water_request import Last
 from .core.journal import (
     Cause,
     Entry,
@@ -38,6 +39,8 @@ from .core.journal import (
     entry_from_stored,
     entry_to_stored,
     follow,
+    hot_water_request_ended,
+    hot_water_requested,
     on_at_stop,
     prune,
     settings_saved,
@@ -225,6 +228,18 @@ class Journal:
             self._add([settings_saved(now, "page", page[1])])
         else:
             self._add([settings_saved(now, "settings", changed)])
+
+    # -- I22.2 (agent A): the hot-water request ------------------------------------------------
+
+    def hot_water_requested(self, at: float) -> None:
+        """ "Heat hot water now" pressed: the request is on."""
+        self._add([hot_water_requested(at)])
+
+    def hot_water_request_ended(self, last: Last, at: float | None = None) -> None:
+        """The request off, with its outcome (``core.journal.hot_water_request_ended``)."""
+        self._add([hot_water_request_ended(last, at)])
+
+    # -- end of I22.2 ----------------------------------------------------------------------------
 
     async def async_stop(self, *, disabled: bool = False) -> None:
         """The entry unloads: the stop is journaled with its cause — Home Assistant stopping, the

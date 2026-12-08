@@ -111,7 +111,7 @@
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Smart Boiler. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
-          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. „Grzej wodę teraz” wtyczki podnosi zadaną o nią + {heat_now_step}.",
+          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi.",
           "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
         }
       },
@@ -638,7 +638,7 @@
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Smart Boiler. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
-          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. „Grzej wodę teraz” wtyczki podnosi zadaną o nią + {heat_now_step}.",
+          "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi.",
           "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
         }
       },
@@ -2907,6 +2907,35 @@
             "name": "Godziny bez postoju kotła"
           }
         }
+      },
+      "hot_water_request": {
+        "name": "Ciepła woda: prośba o grzanie teraz",
+        "state_attributes": {
+          "asked_at": {
+            "name": "Poproszono o"
+          },
+          "until": {
+            "name": "Kończy się najpóźniej o"
+          },
+          "last_outcome": {
+            "name": "Ostatnia prośba",
+            "state": {
+              "charge_started": "Kocioł zaczął grzać ciepłą wodę",
+              "no_charge": "Bez grzania w wyznaczonym czasie",
+              "unknown": "Nie wiadomo",
+              "cut_by_stop": "Przerwana przez zatrzymanie"
+            }
+          },
+          "last_asked_at": {
+            "name": "Ostatnio poproszono o"
+          },
+          "last_ended_at": {
+            "name": "Ostatnia zakończona o"
+          },
+          "last_charge_at": {
+            "name": "Ostatnie grzanie ruszyło o"
+          }
+        }
       }
     },
     "button": {
@@ -2918,6 +2947,9 @@
       },
       "reset_heating_threshold": {
         "name": "Wyzeruj zmierzony próg grzania"
+      },
+      "heat_hot_water_now": {
+        "name": "Grzej wodę teraz"
       }
     }
   },
@@ -3153,59 +3185,17 @@
     "blocked_vt_command_not_helper": {
       "message": "Kocioł centralny Versatile Thermostat przełącza coś innego niż pomocnika wybranego tutaj, więc kotłem sterowałyby dwa sterowniki: skieruj oba jego polecenia na pomocnika. Inne powody: {count}; zobacz Stan sterowania."
     },
-    "heat_now_not_running": {
-      "message": "Smart Boiler nie działa, więc nie może teraz grzać ciepłej wody."
+    "hot_water_request_not_running": {
+      "message": "Smart Boiler nie działa, więc nie może teraz poprosić o ciepłą wodę."
     },
-    "heat_now_no_tank": {
-      "message": "„Grzej wodę teraz” działa tylko z kotłem z zasobnikiem ciepłej wody."
+    "hot_water_request_no_hot_water": {
+      "message": "Typ kotła ustawiony w Smart Boiler nie grzeje ciepłej wody."
     },
-    "heat_now_no_control": {
-      "message": "„Grzej wodę teraz” potrzebuje twojej encji, która zmienia zadaną ciepłej wody: wybierz ją w „Ciepła woda”."
+    "hot_water_request_already_on": {
+      "message": "Prośba „grzej wodę teraz” jest już włączona: kończy się sama, gdy kocioł zacznie grzać ciepłą wodę albo gdy minie jej czas."
     },
-    "heat_now_busy": {
-      "message": "„Grzej wodę teraz” już działa albo ostatnie uruchomienie wciąż przywraca zadaną."
-    },
-    "heat_now_not_back": {
-      "message": "„Grzej wodę teraz” nie mogło przywrócić zadanej ciepłej wody po ostatnim uruchomieniu: najpierw przywróć ją sam (zgłoszenie podaje wartość)."
-    },
-    "heat_now_limit": {
-      "message": "„Grzej wodę teraz” działało {limit} razy w ciągu ostatnich 24 godzin, tyle, ile wolno: spróbuj znowu o {time}."
-    },
-    "heat_now_cooldown": {
-      "message": "„Grzej wodę teraz” działało mniej niż {minutes} minut temu: spróbuj znowu o {time}."
-    },
-    "heat_now_control_unavailable": {
-      "message": "Twoja encja, która zmienia zadaną ciepłej wody, jest niedostępna albo nie wiadomo, jaką ma wartość, zakres lub jednostkę."
-    },
-    "heat_now_setpoint_unknown": {
-      "message": "Nie wiadomo teraz, jaką zadaną ciepłej wody potwierdza kocioł: połączenie z kotłem mogło się zerwać."
-    },
-    "heat_now_temperature_unknown": {
-      "message": "Nie wiadomo teraz, jaką temperaturę ma zasobnik: połączenie z kotłem mogło się zerwać."
-    },
-    "heat_now_charge_unknown": {
-      "message": "Nie wiadomo, czy kocioł grzeje teraz ciepłą wodę: połączenie z kotłem mogło się zerwać."
-    },
-    "heat_now_enabled_unknown": {
-      "message": "Nie wiadomo, czy ciepła woda jest włączona w kotle: połączenie z kotłem mogło się zerwać."
-    },
-    "heat_now_hot_water_off": {
-      "message": "Ciepła woda jest wyłączona w kotle albo w bramce."
-    },
-    "heat_now_not_confirmed": {
-      "message": "Kocioł nie potwierdził jeszcze ostatniej zmiany zadanej ciepłej wody. Poczekaj chwilę albo sprawdź zadaną."
-    },
-    "heat_now_charging": {
+    "hot_water_request_charging": {
       "message": "Kocioł już grzeje ciepłą wodę."
-    },
-    "heat_now_tank_warm": {
-      "message": "Woda w zasobniku ma już zadaną temperaturę."
-    },
-    "heat_now_no_room": {
-      "message": "Maksimum Twojej encji nie pozwala podnieść zadanej na tyle, żeby kocioł ruszył."
-    },
-    "heat_now_not_saved": {
-      "message": "Wtyczka nie mogła zapisać zadanej do przywrócenia, więc jej nie podniosła."
     }
   },
   "issues": {
@@ -3627,13 +3617,13 @@
       "title": "Brak temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
       "description": "Ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, a zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci."
     },
-    "heat_now_not_returned": {
+    "heat_now_return_owed": {
       "title": "Zadana ciepłej wody nie wróciła jeszcze do swojej wartości",
-      "description": "„Grzej wodę teraz” podniosło zadaną ciepłej wody przez {entity} i nie mogło jej przywrócić do {value}, więc zasobnik może zostać cieplejszy, niż ustawiłeś. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle; to zgłoszenie zniknie, gdy wartość wróci."
+      "description": "Dawne wbudowane „grzej wodę teraz” wtyczki podniosło zadaną ciepłej wody przez {entity} i nie udało się jej przywrócić do {value}, więc zasobnik może zostać cieplejszy, niż ustawiłeś. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle; to zgłoszenie zniknie, gdy wartość wróci."
     },
-    "heat_now_not_returned_after_removal": {
+    "heat_now_return_owed_after_removal": {
       "title": "Zadana ciepłej wody może być nadal podniesiona",
-      "description": "Wtyczkę usunięto, zanim „grzej wodę teraz” przywróciło zadaną ciepłej wody. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle, a potem zignoruj to zgłoszenie."
+      "description": "Wtyczkę usunięto, zanim zadana ciepłej wody, podniesiona przez dawne wbudowane „grzej wodę teraz”, wróciła do swojej wartości. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle, a potem zignoruj to zgłoszenie."
     },
     "device_template_invalid": {
       "title": "Plik urządzenia wtyczki nie przeszedł sprawdzenia",
@@ -3657,13 +3647,7 @@
     },
     "heat_hot_water_now": {
       "name": "Grzej wodę teraz",
-      "description": "Każe kotłu nagrzać zasobnik ciepłej wody teraz: na chwilę podnosi zadaną, potem ją przywraca. Najwyżej 5 razy na dobę, co 30 minut; dla automatyzacji i administratorów.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Smart Boiler",
-          "description": "Wpis Smart Boiler, którego kocioł grzeje wodę."
-        }
-      }
+      "description": "Prosi o ciepłą wodę teraz: włącza czujnik „Ciepła woda: prośba o grzanie teraz”, na który reaguje Twoja własna automatyzacja. Wtyczka wyłącza go, gdy kocioł zacznie grzać ciepłą wodę, albo po 5 minutach; niczego nie zapisuje do kotła. Dla automatyzacji i administratorów."
     }
   }
 }

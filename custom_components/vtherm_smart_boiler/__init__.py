@@ -43,8 +43,8 @@ VT_SETTINGS_ISSUE = "vt_settings_moved"
 FROST_ISSUE = "frost_moved_to_vt"
 # The issues a control unit raises for a hand-back without a latch (decision 7, Y1).
 HAND_BACK_ISSUES = ("hand_back_boiler_link_lost", "hand_back_control_error")
-# I14.21: the built-in "heat now" for hot water, for automations and administrators.
-HEAT_NOW = "heat_hot_water_now"
+# I22.2: "heat hot water now" as a request, for automations and administrators.
+HEAT_HOT_WATER_NOW = "heat_hot_water_now"
 # SB-10 (decision 12): a setup that failed where the house goes unheated — one issue per entry,
 # its translation key saying whether that is known or only possible.
 NOT_HEATED_ISSUE = "setup_failed_not_heated"
@@ -60,7 +60,8 @@ _RUNTIME_MODULES = (
     "device_template_loader",
     "feature_manager",
     "entity",
-    "heat_now",
+    "heat_now_return",
+    "hot_water_request",
     "journal",
     "panel",
     "websocket_api",
@@ -80,7 +81,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     from .config import ConfigError, EntryConfig
     from .control import ControlUnit
     from .coordinator import SmartBoilerCoordinator
-    from .heat_now import HeatNow
+    from .heat_now_return import HeatNowReturn, carry_over_issues
+    from .hot_water_request import HotWaterRequest
     from .journal import Journal
     from .panel import (
         async_add_cards,
@@ -136,9 +138,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         await coordinator.async_load()
         coordinator.journal = Journal(hass, entry.entry_id)
         await coordinator.journal.async_load()
-        # I14.21: the hot-water setpoint a run left raised, put back once the entry runs.
-        coordinator.heat_now = HeatNow(hass, coordinator)
-        await coordinator.heat_now.async_load()
+        # I22: the hot-water request, and what the removed built-in "heat now" still owes —
+        # a setpoint it left raised, put back once the entry runs (I22.4).
+        coordinator.hot_water_request = HotWaterRequest(hass, coordinator)
+        await coordinator.hot_water_request.async_load()
+        coordinator.heat_now_return = HeatNowReturn(hass, coordinator)
+        await coordinator.heat_now_return.async_load()
         if config.control.configured:
             raw = control_as_run(entry.options)
             control = ControlUnit(hass, coordinator, config.control, raw=raw)
@@ -177,8 +182,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         entry.async_on_unload(coordinator.journal.async_follow(coordinator))
         _register_set_control(hass, entry)
         coordinator.async_start_background()
-        coordinator.heat_now.async_start()
-        _register_heat_now(hass, entry)
+        coordinator.hot_water_request.async_start()
+        if coordinator.hot_water_request.available:
+            _register_hot_water_request(hass, entry)
+        carry_over_issues(hass)
+        coordinator.heat_now_return.async_start()
         # Renames and removals are followed only for an entry that runs (P-19).
         entry.async_on_unload(_follow_entities(hass, entry, coordinator, registered))
         _forget_not_heated(hass, entry)  # the plugin runs: a failed setup's issue goes (SB-10)
@@ -270,48 +278,38 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
     entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, SET_CONTROL))
 
 
-def _register_heat_now(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> None:
-    """I14.21: the built-in "heat now", for automations and administrators — Home Assistant's
-    admin action, refused to any other person. A run that cannot start is refused with its
-    reason in the user's language; one that starts goes on in the background."""
-    import probatio as vol
+def _register_hot_water_request(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> None:
+    """I22.2: "heat hot water now" as a request, for automations and administrators — Home
+    Assistant's admin action, refused to any other person. It takes no field: the one running
+    entry's request (P-125). A press that is refused says why in the user's language; nothing is
+    written to the boiler."""
     from homeassistant.config_entries import ConfigEntryState
     from homeassistant.core import ServiceCall
     from homeassistant.exceptions import ServiceValidationError
-    from homeassistant.helpers import config_validation as cv
     from homeassistant.helpers.service import async_register_admin_service
-    from homeassistant.util import dt as dt_util
 
-    async def heat_now(call: ServiceCall) -> None:
-        target = hass.config_entries.async_get_entry(call.data["config_entry_id"])
-        coordinator = (
-            getattr(target, "runtime_data", None)
-            if target is not None
-            and target.domain == DOMAIN
-            and target.state is ConfigEntryState.LOADED
-            else None
-        )
-        runner = None if coordinator is None else coordinator.heat_now
-        if runner is None:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="heat_now_not_running"
-            )
-        refused = await runner.async_request()
+    async def heat_hot_water_now(call: ServiceCall) -> None:
+        running = entry.state is ConfigEntryState.LOADED
+        coordinator = getattr(entry, "runtime_data", None) if running else None
+        runner = None if coordinator is None else coordinator.hot_water_request
+        refused = "not_running" if runner is None else await runner.async_request()
         if refused is not None:
             raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key=f"heat_now_{refused.value}",
-                translation_placeholders=runner.placeholders(refused, dt_util.utcnow().timestamp()),
+                translation_domain=DOMAIN, translation_key=f"hot_water_request_{refused}"
             )
 
-    async_register_admin_service(
-        hass,
-        DOMAIN,
-        HEAT_NOW,
-        heat_now,
-        schema=vol.Schema({vol.Required("config_entry_id"): cv.string}),
-    )
-    entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, HEAT_NOW))
+    # Home Assistant's default schema for an admin action: no field, any refused.
+    async_register_admin_service(hass, DOMAIN, HEAT_HOT_WATER_NOW, heat_hot_water_now)
+    entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, HEAT_HOT_WATER_NOW))
+
+
+async def _async_stop_hot_water(coordinator: SmartBoilerCoordinator) -> None:
+    """The hot-water request ends, cut short by the stop and journaled; what the removed
+    built-in "heat now" still owes is left in its store for the next start. Never raises."""
+    if coordinator.hot_water_request is not None:
+        await coordinator.hot_water_request.async_stop()
+    if coordinator.heat_now_return is not None:
+        await coordinator.heat_now_return.async_stop()
 
 
 async def _async_options_error_text(hass: HomeAssistant, code: str) -> str:
@@ -350,8 +348,7 @@ async def _async_setup_failed(
         logger.exception("Could not let go of VT after a failed setup")
     for unit in _units(coordinator):
         await unit.async_stop()  # hands back again if still owed; never raises
-    if coordinator.heat_now is not None:
-        await coordinator.heat_now.async_stop()  # a setpoint still raised goes back; never raises
+    await _async_stop_hot_water(coordinator)
     if forwarded:
         try:
             await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
@@ -476,7 +473,26 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_settings_rework(hass, entry)
     if entry.minor_version < 32:
         _migrate_sidebar_switch(hass, entry)
+    if entry.minor_version < 33:
+        _migrate_heat_now_option(hass, entry)
     return True
+
+
+# The option the removed "your heat hot water now script or button" field stored (I14.20).
+RETIRED_HEAT_NOW_OPTION = "dhw_heat_now"
+
+
+def _migrate_heat_now_option(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Minor version 33 (I22.4, the owner's decision 3 of 2026-12-08): the field "Your 'heat hot
+    water now' script or button" goes with the built-in run — a script picked there is started
+    from an automation on the hot-water request instead, as the upgrade note says. Its option
+    goes from the stored signals; every other stored value stays. A signals section of another
+    shape is left for the reader, which names it."""
+    options = dict(entry.options)
+    signals = options.get("signals")
+    if isinstance(signals, Mapping) and RETIRED_HEAT_NOW_OPTION in signals:
+        options["signals"] = {k: v for k, v in signals.items() if k != RETIRED_HEAT_NOW_OPTION}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=33)
 
 
 def _migrate_sidebar_switch(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -1149,8 +1165,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
     coordinator = entry.runtime_data
     for unit in _units(coordinator):
         await unit.async_stop()  # hand back before anything else goes
-    if coordinator.heat_now is not None:
-        await coordinator.heat_now.async_stop()  # a setpoint still raised goes back; never raises
+    await _async_stop_hot_water(coordinator)  # before the journal's stop: a request it ends
     if coordinator.journal is not None:
         try:
             # After the hand-back, which it journals; the stop says why (I20.5).
@@ -1182,7 +1197,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     await async_import_module(hass, f"{__package__}.coordinator")
     await async_import_module(hass, f"{__package__}.journal")
-    await async_import_module(hass, f"{__package__}.heat_now")
+    await async_import_module(hass, f"{__package__}.heat_now_return")
+    await async_import_module(hass, f"{__package__}.hot_water_request")
     from .changed_defaults import CHANGED_DEFAULTS
     from .coordinator import (
         INSTALLATION_ISSUE,
@@ -1195,7 +1211,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         rooms_store,
     )
     from .forecasts import remove_partition_files
-    from .heat_now import async_return_at_removal
+    from .heat_now_return import async_return_at_removal
+    from .hot_water_request import request_store
     from .journal import journal_store
     from .panel import async_hide_panel
 
@@ -1256,8 +1273,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         )
     # Nothing of the entry stays behind: its stores — the last-run record, the rooms' history
     # and the history's copy too — and its forecast weeks.
-    # I14.21: a hot-water setpoint the unload could not put back is tried once more.
+    # I22.4: a hot-water setpoint the removed built-in "heat now" still leaves raised is put
+    # back once more, or named by an issue that outlives the entry.
     await async_return_at_removal(hass, entry.entry_id)
+    await request_store(hass, entry.entry_id).async_remove()
     await control.async_remove()
     await alive_store(hass, entry.entry_id).async_remove()
     await journal_store(hass, entry.entry_id).async_remove()

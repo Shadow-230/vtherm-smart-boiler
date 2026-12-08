@@ -38,6 +38,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, TypeGuard
 
+from .hot_water_request import Last, duration_to_charge
 from .why import Why, why_from_stored, why_to_stored
 
 JOURNAL_DAYS = 14
@@ -64,6 +65,12 @@ class Kind(StrEnum):
     ALARM_CHANGED = "alarm_changed"  # I20.5: its level or finding changed while it stays on
     ALARM_OFF = "alarm_off"  # an alarm ended: how long it lasted and why (``Ended``)
     SETTINGS = "settings"  # the settings saved, from the page or the settings
+    # -- I22.2 (agent A): the hot-water request -------------------------------------------------
+    HOT_WATER_REQUEST = "hot_water_request"  # "heat hot water now" pressed: the request is on
+    # The request off: ``cause`` its outcome (``core.hot_water_request.Outcome``), ``since`` the
+    # press, ``duration`` the seconds to the charge's start (none without a charge).
+    HOT_WATER_REQUEST_END = "hot_water_request_end"
+    # -- end of I22.2's kinds -------------------------------------------------------------------
 
 
 class Cause(StrEnum):
@@ -362,6 +369,31 @@ def _findings(
 def settings_saved(at: float, source: str, changed: Iterable[str]) -> Entry:
     """The settings saved from ``source`` ("page" or "settings"), naming what changed."""
     return Entry(at, Kind.SETTINGS, tuple(changed), subject=source)
+
+
+# -- I22.2 (agent A): the hot-water request's entries -------------------------------------------
+
+
+def hot_water_requested(at: float) -> Entry:
+    """ "Heat hot water now" pressed at ``at``: the request is on."""
+    return Entry(at, Kind.HOT_WATER_REQUEST)
+
+
+def hot_water_request_ended(last: Last, at: float | None = None) -> Entry:
+    """The request off, at its end: the outcome as ``cause``, the press as ``since``, and the
+    seconds to the charge's start as ``duration`` — none without a charge. ``at``: when it is
+    journaled, where not at its end — a request the last run left on, found at a start, is
+    journaled then, after the start's own entry."""
+    return Entry(
+        last.ended_at if at is None else at,
+        Kind.HOT_WATER_REQUEST_END,
+        cause=last.outcome.value,
+        since=last.asked_at,
+        duration=duration_to_charge(last),
+    )
+
+
+# -- end of I22.2's entries ---------------------------------------------------------------------
 
 
 def prune(entries: Iterable[Entry], now: float) -> list[Entry]:

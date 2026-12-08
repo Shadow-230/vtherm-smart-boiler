@@ -293,7 +293,8 @@ from .vtherm_link import (
 
 if TYPE_CHECKING:
     from .control import ControlUnit
-    from .heat_now import HeatNow
+    from .heat_now_return import HeatNowReturn
+    from .hot_water_request import HotWaterRequest
     from .journal import Journal
 
 _LOGGER = logging.getLogger(__name__)
@@ -695,8 +696,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.control: ControlUnit | None = None
         # What the plugin decided and why, for the Boiler page (I10.6); set at setup.
         self.journal: Journal | None = None
-        # The built-in "heat now" for hot water (I14.21); set at setup.
-        self.heat_now: HeatNow | None = None
+        # -- I22 (agent A): the hot-water request, and what the removed built-in "heat now"
+        # still owes; set at setup.
+        self.hot_water_request: HotWaterRequest | None = None
+        self.heat_now_return: HeatNowReturn | None = None
+        # The built-in "heat now" is gone (I22.4): always ``None``. Kept only until the merge, for
+        # ``llm.py``'s heat-now part, which goes there (agent D).
+        self.heat_now: Any = None
+        # -- end of I22's attributes
         # Control left the options while a hand-back was still owed: this unit only hands back.
         self.hand_back_unit: ControlUnit | None = None
         self.stored_control: dict[str, Any] = {}

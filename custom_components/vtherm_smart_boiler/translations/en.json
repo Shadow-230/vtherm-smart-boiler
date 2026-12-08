@@ -111,7 +111,7 @@
           "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
           "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
           "dhw_heat_now": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Smart Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”.",
-          "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. The plugin's “heat now” raises the setpoint by it + {heat_now_step}.",
+          "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry.",
           "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
         }
       },
@@ -638,7 +638,7 @@
           "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
           "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
           "dhw_heat_now": "Your own script or button that makes the boiler heat hot water now; an administrator can run it on the Smart Boiler page. Without it, with a tank, the page uses the plugin's own “heat now”.",
-          "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. The plugin's “heat now” raises the setpoint by it + {heat_now_step}.",
+          "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry.",
           "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
         }
       },
@@ -2907,6 +2907,35 @@
             "name": "Hours without the boiler resting"
           }
         }
+      },
+      "hot_water_request": {
+        "name": "Hot water: heat-now request",
+        "state_attributes": {
+          "asked_at": {
+            "name": "Asked at"
+          },
+          "until": {
+            "name": "Ends at the latest"
+          },
+          "last_outcome": {
+            "name": "Last request",
+            "state": {
+              "charge_started": "The boiler started heating hot water",
+              "no_charge": "No heating within the time",
+              "unknown": "Not known",
+              "cut_by_stop": "Cut short by a stop"
+            }
+          },
+          "last_asked_at": {
+            "name": "Last asked at"
+          },
+          "last_ended_at": {
+            "name": "Last ended at"
+          },
+          "last_charge_at": {
+            "name": "Last heating started at"
+          }
+        }
       }
     },
     "button": {
@@ -2918,6 +2947,9 @@
       },
       "reset_heating_threshold": {
         "name": "Reset measured heating threshold"
+      },
+      "heat_hot_water_now": {
+        "name": "Heat hot water now"
       }
     }
   },
@@ -3153,59 +3185,17 @@
     "blocked_vt_command_not_helper": {
       "message": "Versatile Thermostat's central boiler switches something other than the helper picked here, so two controllers would drive the boiler: point both its commands at the helper. Other reasons: {count}; see Control state."
     },
-    "heat_now_not_running": {
-      "message": "Smart Boiler is not running, so it cannot heat hot water now."
+    "hot_water_request_not_running": {
+      "message": "Smart Boiler is not running, so it cannot ask for hot water now."
     },
-    "heat_now_no_tank": {
-      "message": "“Heat now” works only for a boiler with a hot-water tank."
+    "hot_water_request_no_hot_water": {
+      "message": "The boiler type set in Smart Boiler heats no hot water."
     },
-    "heat_now_no_control": {
-      "message": "“Heat now” needs your entity that changes the hot-water setpoint: pick it under “Hot water”."
+    "hot_water_request_already_on": {
+      "message": "A “heat hot water now” request is already on: it ends by itself once the boiler starts heating hot water, or when its time is up."
     },
-    "heat_now_busy": {
-      "message": "“Heat now” is already running, or the last run is still putting the setpoint back."
-    },
-    "heat_now_not_back": {
-      "message": "“Heat now” could not put the hot-water setpoint back after its last run: set it back yourself first (the repair issue names the value)."
-    },
-    "heat_now_limit": {
-      "message": "“Heat now” ran {limit} times in the last 24 hours, the most allowed: try again at {time}."
-    },
-    "heat_now_cooldown": {
-      "message": "“Heat now” ran less than {minutes} minutes ago: try again at {time}."
-    },
-    "heat_now_control_unavailable": {
-      "message": "Your entity that changes the hot-water setpoint is unavailable, or its value, range or unit is not known."
-    },
-    "heat_now_setpoint_unknown": {
-      "message": "The hot-water setpoint the boiler confirms is not known now: the link to the boiler may be lost."
-    },
-    "heat_now_temperature_unknown": {
-      "message": "The tank's temperature is not known now: the link to the boiler may be lost."
-    },
-    "heat_now_charge_unknown": {
-      "message": "It is not known whether the boiler heats hot water now: the link to the boiler may be lost."
-    },
-    "heat_now_enabled_unknown": {
-      "message": "It is not known whether hot water is switched on at the boiler: the link to the boiler may be lost."
-    },
-    "heat_now_hot_water_off": {
-      "message": "Hot water is switched off at the boiler or the gateway."
-    },
-    "heat_now_not_confirmed": {
-      "message": "The boiler has not confirmed the last change of the hot-water setpoint yet. Wait a moment, or check the setpoint."
-    },
-    "heat_now_charging": {
+    "hot_water_request_charging": {
       "message": "The boiler is already heating hot water."
-    },
-    "heat_now_tank_warm": {
-      "message": "The tank is already at its setpoint."
-    },
-    "heat_now_no_room": {
-      "message": "Your setpoint entity's maximum leaves no room to raise the setpoint far enough to start the boiler."
-    },
-    "heat_now_not_saved": {
-      "message": "The plugin could not store the setpoint to put back, so it did not raise it."
     }
   },
   "issues": {
@@ -3627,13 +3617,13 @@
       "title": "No outdoor temperature: the water follows the cold-day value",
       "description": "Neither the outdoor sensor nor the weather entity gives a temperature, and too little is recorded for an average, so the water follows the curve at {cold_day_outdoor} outdoors; the room valves keep rooms from overheating. Check both; this notice goes once a reading returns."
     },
-    "heat_now_not_returned": {
+    "heat_now_return_owed": {
       "title": "The hot-water setpoint has not been put back yet",
-      "description": "“Heat now” raised the hot-water setpoint through {entity} and could not put it back to {value}, so the tank may stay hotter than you set. Set {entity} back to {value} yourself, or set it at the boiler; this notice goes once the value is back."
+      "description": "The plugin's former built-in “heat now” raised the hot-water setpoint through {entity}, and it could not be put back to {value}, so the tank may stay hotter than you set. Set {entity} back to {value} yourself, or set it at the boiler; this notice goes once the value is back."
     },
-    "heat_now_not_returned_after_removal": {
+    "heat_now_return_owed_after_removal": {
       "title": "The hot-water setpoint may still be raised",
-      "description": "The plugin was removed before “heat now” put the hot-water setpoint back. Set {entity} back to {value} yourself, or set it at the boiler, then ignore this notice."
+      "description": "The plugin was removed before the hot-water setpoint its former built-in “heat now” raised was back. Set {entity} back to {value} yourself, or set it at the boiler, then ignore this notice."
     },
     "device_template_invalid": {
       "title": "A device file of the plugin failed its check",
@@ -3657,13 +3647,7 @@
     },
     "heat_hot_water_now": {
       "name": "Heat hot water now",
-      "description": "Makes the boiler heat its hot-water tank now: raises the setpoint for a moment, then puts it back. At most 5 runs a day, 30 minutes apart; for automations and administrators.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Smart Boiler",
-          "description": "The Smart Boiler entry whose boiler heats the water."
-        }
-      }
+      "description": "Asks for hot water now: turns on the “Hot water: heat-now request” sensor, which your own automation acts on. The plugin turns it off once the boiler starts heating hot water, or after 5 minutes; it writes nothing to the boiler. For automations and administrators."
     }
   }
 }

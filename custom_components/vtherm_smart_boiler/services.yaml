@@ -7,11 +7,6 @@ set_control:
       selector:
         boolean:
 
-# I14.21: the built-in "heat now" for hot water (docs/en/development/plans/plan-0.2-i14.md).
+# I22.2: "heat hot water now" as a request: no field; the user's automation acts on it
+# (docs/en/development/plans/plan-0.2-i22.md).
 heat_hot_water_now:
-  fields:
-    config_entry_id:
-      required: true
-      selector:
-        config_entry:
-          integration: vtherm_smart_boiler
