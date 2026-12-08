@@ -2049,13 +2049,6 @@ jest nieznany, zostaje), źle rozdzielona ciepła woda i grzanie, zamienione zas
 czujnik zewnętrzny czytający jak pokój, czujniki ESPHome, które nie powtarzają wartości, obieg
 grzewczy bez pokoi, niedokończona konfiguracja i przegląd zmienionej wartości domyślnej.
 
-Propozycja najniższej temperatury wody to jedno zgłoszenie. Jego tekst zależy od tego, kto
-ustawia wodę: wtyczka, gdy sterowanie jest włączone, a inaczej kocioł albo jego termostat. Tekst
-zmienia się na miejscu, więc **Ignoruj** działa dalej. Krótkie oddanie sterowania, utracone
-połączenie albo przeładowanie Versatile Thermostat niczego nie zmieniają. Gdy nie da się nic
-ocenić, na przykład przy wyłączonym sterowaniu na samodzielnej bramce, zgłoszenie zostaje bez
-zmian.
-
 Pozostałe zgłoszenia mówią o tym, co dzieje się teraz: zaległe oddanie sterowania, blokada,
 sygnał, który teraz utknął. Każde ma własną regułę. Niektóre znikają przy przeładowaniu i wracają
 od razu, jeśli przyczyna trwa.
@@ -2067,6 +2060,13 @@ wartości, osobne dla każdego czujnika, a obiegi grzewcze bez pokoi osobne dla 
 Zignorowanie jednego zgłoszenia nie ukrywa innego: dodany później dostaje własne zgłoszenie i jest
 ono widoczne. Zmiana nazwy pokoju zachowuje jego zgłoszenie. Pokój albo termostat, który usuniesz
 albo wyłączysz w Home Assistant, traci swoje zgłoszenie.
+
+Propozycja najniższej temperatury wody to jedno zgłoszenie. Jego tekst zależy od tego, kto
+ustawia wodę: wtyczka, gdy sterowanie jest włączone, a inaczej kocioł albo jego termostat. Tekst
+zmienia się na miejscu, więc **Ignoruj** działa dalej. Krótkie oddanie sterowania, utracone
+połączenie albo przeładowanie Versatile Thermostat niczego nie zmieniają. Gdy nie da się nic
+ocenić, na przykład przy wyłączonym sterowaniu na samodzielnej bramce, zgłoszenie zostaje bez
+zmian.
 
 Alarm, którego dane wejściowe są nieznane, zachowuje swój ostatni stan przez 60 minut, a potem
 pokazuje „nieznany”. Nieznana wartość nigdy nie wywołuje alarmu. Niektóre alarmy istnieją tylko

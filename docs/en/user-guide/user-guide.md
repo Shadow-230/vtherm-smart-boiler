@@ -1966,12 +1966,6 @@ flow and return swapped, the outdoor sensor reading like a room, ESPHome sensors
 repeat, a heating circuit with no rooms, the setup left unfinished, and the review of a changed
 default.
 
-The lowest water temperature's suggestion is one issue. Its text follows who sets the water: the
-plugin while control is switched on, else the boiler or its thermostat. The text changes in
-place, so **Ignore** holds. A short hand-back, a lost link or Versatile Thermostat reloading
-changes nothing. While nothing can be judged, for example with control off on a stand-alone
-gateway, the issue stays as it is.
-
 The other issues tell what happens now: a hand-back owed, a blocker, a signal stuck now. Each
 follows its own rule. Some go at a reload and come back at once while the cause holds.
 
@@ -1981,6 +1975,12 @@ boiler leaves out have one for each thermostat, the ESPHome sensors that do not 
 each sensor, and the heating circuits with no rooms one for each circuit. Ignoring one issue does
 not hide another's: one added later gets its own issue, and it shows. Renaming a room keeps its
 issue. A room or thermostat you remove, or disable in Home Assistant, loses its issue.
+
+The lowest water temperature's suggestion is one issue. Its text follows who sets the water: the
+plugin while control is switched on, else the boiler or its thermostat. The text changes in
+place, so **Ignore** holds. A short hand-back, a lost link or Versatile Thermostat reloading
+changes nothing. While nothing can be judged, for example with control off on a stand-alone
+gateway, the issue stays as it is.
 
 An alarm whose input is unknown keeps its last state for 60 minutes, then shows "unknown". An
 unknown value never raises an alarm. Some alarms exist only when the signals they need are
