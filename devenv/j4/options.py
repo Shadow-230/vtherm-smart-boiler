@@ -20,8 +20,8 @@ LINK_BACK_REPEAT_S = 600.0
 # E4 — are not run while it is not offered, with this reason; no form asks it, so no base sets it.
 CORRECTION_OFFERED = False
 CORRECTION_NOT_OFFERED = (
-    "the comfort correction is not offered in this version while it is reworked (the owner's "
-    "decision of 2026-12-08): no form can switch it on"
+    "the comfort correction is not offered in this version (the owner's decision of "
+    "2026-12-08): no form can switch it on"
 )
 
 # The menu items instance 1's options live in, in the menu's order (I15.4: the read-backs in

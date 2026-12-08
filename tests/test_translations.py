@@ -1322,27 +1322,45 @@ def test_the_no_sign_the_boiler_heats_issue_is_translated() -> None:
     assert alarm == "Control: no sign the boiler heats"
 
 
-def test_the_comfort_correction_says_it_is_not_offered() -> None:
-    """I22 (the owner's decision of 2026-12-08): the comfort correction cannot be switched on in
-    this version. The curve's step — at the setup and in the options — says in one sentence
-    that it is off while it is reworked, in every language, and asks neither it nor its limit;
-    the "Features" sensor names it "not offered", never "turned off in the options". The
-    "curve too low" issues keep their texts, for a later re-enable."""
-    said = {
-        "en.json": "The comfort correction is off in this version while it is reworked.",
-        "pl.json": "Korekta komfortu jest w tej wersji wyłączona, bo jest przerabiana.",
+def test_the_comfort_correction_is_not_described() -> None:
+    """I22 (the owner's decision of 2026-12-08): the comfort correction is not offered, and no
+    text a user reads describes it. The curve's step — at the setup and in the options — and its
+    menu item are named for the lowest water alone, in every language; the step says nothing of
+    the correction and asks neither it nor its limit; the texts that name the step use its new
+    name, and none says the correction is reworked. The hot-water issue no longer names it. The
+    texts of what is not created while it is not offered — its button, its alarm, the "curve too
+    low" issues — stay, for a later re-enable."""
+    named = {"en.json": "Lowest water temperature", "pl.json": "Najniższa temperatura wody"}
+    old = {
+        "en.json": "Lowest water and comfort correction",
+        "pl.json": "Najniższa woda i korekta komfortu",
     }
-    assert set(said) == set(ALL_LANGUAGES)
-    for language, sentence in said.items():
+    correction = {"en.json": "comfort correction", "pl.json": "korekt"}
+    reworked = {"en.json": "rework", "pl.json": "przerab"}
+    assert set(named) == set(ALL_LANGUAGES)
+    for language in ALL_LANGUAGES:
         texts = _texts(language)
-        for section in ("config", "options"):
+        menus = {
+            "config": texts["config"]["step"]["menu"]["menu_options"],
+            "options": texts["options"]["step"]["init"]["menu_options"],
+        }
+        for section, menu in menus.items():
             curve = texts[section]["step"]["control_curve"]
-            assert curve["description"].endswith(sentence), (language, section)
+            assert curve["title"] == menu["control_curve"] == named[language], (language, section)
+            assert correction[language] not in curve["description"].lower(), (language, section)
             assert "comfort_correction" not in curve["data"], (language, section)
+        for key in ("blocked_hard_min_above_max", "blocked_lowest_water_from_manual"):
+            assert named[language] in texts["exceptions"][key]["message"], (language, key)
+        assert named[language] in texts["issues"]["lowest_water_suggestion"]["description"]
+        stuck = texts["issues"]["hot_water_signal_stuck"]["description"].lower()
+        assert correction[language] not in stuck, language
+        everything = json.dumps(texts, ensure_ascii=False)
+        assert old[language] not in everything, language
+        assert reworked[language] not in everything.lower(), language
         missing = texts["entity"]["sensor"]["features"]["state_attributes"]["missing"]["state"]
         assert missing["not_offered"], language
     features = SOURCE["entity"]["sensor"]["features"]["state_attributes"]
-    assert "not offered in this version" in features["missing"]["state"]["not_offered"].lower()
+    assert features["missing"]["state"]["not_offered"] == "Not offered in this version"
     for key in ("curve_too_low", "room_short_at_limit"):  # additions 2 and 3: the causes
         issue = SOURCE["issues"][key]
         assert set(PLACEHOLDER.findall(issue["title"] + issue["description"])) == {

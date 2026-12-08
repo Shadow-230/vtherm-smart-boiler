@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  boilerWaterNow, boundOf, chartFor, correctionShown, curveOff, curveOutdoorNow, designWater, draftChanges,
+  boilerWaterNow, boundOf, chartFor, curveOff, curveOutdoorNow, designWater, draftChanges,
   draftOf, dragTo,
   pageParameters, pastBoiler, pastDecisions, pastEntities, pastSources, pathOf, place, savedValue, stepped,
   steppedSlope, ticks, waterAt, waterBounds, whereNow,
@@ -10,8 +10,7 @@ import type { CurveSettings, HassEntity, Installation } from "./types";
 
 const SETTINGS: CurveSettings = {
   slope: 1, shift: 0, room: 20, design_outdoor: -15, design_flow: 55,
-  hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null,
-  comfort_correction: false, correction_max_k: 3, advanced: false,
+  hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null, advanced: false,
 };
 
 function state(attributes: Record<string, unknown>, value = "heating"): HassEntity {
@@ -333,21 +332,5 @@ describe("the page's numbers (I14.12)", () => {
     expect(savedValue(ADVANCED, "ramp_k_per_min")).toBe(1);
     expect(savedValue({ ...ADVANCED, ramp_k_per_min: null }, "ramp_k_per_min")).toBeNull();
     expect(savedValue(SETTINGS, "decision_interval_min")).toBeNull();
-  });
-});
-
-// I22 (the owner's decision of 2026-12-08): the comfort correction cannot be switched on in this
-// version; the page tells it so, never as a choice.
-describe("the comfort correction", () => {
-  it("is told as not offered where the plugin says so, whatever it stores", () => {
-    expect(correctionShown({ ...SETTINGS, comfort_correction_offered: false })).toBe("not_offered");
-    expect(
-      correctionShown({ ...SETTINGS, comfort_correction: true, comfort_correction_offered: false }),
-    ).toBe("not_offered");
-  });
-  it("is on or off where it is offered, or the plugin does not say (an older one)", () => {
-    expect(correctionShown({ ...SETTINGS, comfort_correction: true })).toBe("on");
-    expect(correctionShown(SETTINGS)).toBe("off");
-    expect(correctionShown({ ...SETTINGS, comfort_correction_offered: true })).toBe("off");
   });
 });

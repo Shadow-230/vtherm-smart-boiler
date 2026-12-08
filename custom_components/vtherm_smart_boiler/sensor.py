@@ -31,7 +31,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .control import ControlStatus, ControlUnit
-from .control_config import ControlOptions, WritePath, highest_water_temperature
+from .control_config import (
+    ControlOptions,
+    WritePath,
+    comfort_correction_offered,
+    highest_water_temperature,
+)
 from .coordinator import MonitorData, SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.building import measured_range
 from .core.controller import ControlMode
@@ -807,6 +812,15 @@ def _time(t: float | None) -> str | None:
 _SIGNAL_CODES = frozenset(signal.value for signal in Signal)
 
 
+def features_shown(features: Mapping[Feature, FeatureState]) -> Mapping[Feature, FeatureState]:
+    """The features the "Features" sensor names. I22 (the owner's decision of 2026-12-08): the
+    comfort correction is not offered, so the sensor does not name it; its state, inactive,
+    still keeps its button and its alarm from being created."""
+    if comfort_correction_offered():
+        return features
+    return {f: state for f, state in features.items() if f is not Feature.COMFORT_CORRECTION}
+
+
 class FeaturesSensor(SmartBoilerEntity, SensorEntity):
     """The missing-data rule (Y4): how many features are inactive now, and for each its status —
     available, degraded or inactive — with the inputs it lacks as codes and as text. A signal
@@ -822,7 +836,7 @@ class FeaturesSensor(SmartBoilerEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        states = self.coordinator.data.features_now.values()
+        states = features_shown(self.coordinator.data.features_now).values()
         return sum(1 for state in states if state.status is FeatureStatus.INACTIVE)
 
     @property
@@ -830,7 +844,7 @@ class FeaturesSensor(SmartBoilerEntity, SensorEntity):
         data = self.coordinator.data
         attributes: dict[str, Any] = {}
         missing: set[str] = set()
-        for feature, state in data.features_now.items():
+        for feature, state in features_shown(data.features_now).items():
             attributes[feature.value] = state.status.value
             attributes[f"{feature.value}_missing"] = list(state.missing)
             attributes[f"{feature.value}_missing_text"] = self._missing_text(state)
@@ -922,8 +936,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "room_sensor_lost_zones": list(status.room_sensor_lost_zones),
             "writes_stopped": status.writes_stopped,
             "monitor_failed_since": _time(status.monitor_failed_since),
-            # The comfort correction the session learned, K (P-38); the button resets it.
-            "comfort_correction": _round(status.correction, 2),
+            **_correction(status),
             # And the outdoor temperature it was decided with, as the curve reads it — the lower
             # of the current and the averaged: the Boiler page puts "where we are" on the curve.
             "curve_outdoor": _round(status.curve_outdoor, 1),
@@ -954,6 +967,14 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "relay_check": status.relay_check,
             "boiler_heats": status.boiler_heats,
         }
+
+
+def _correction(status: Any) -> dict[str, Any]:
+    """The comfort correction the session learned, K (P-38); the button resets it. Shown only
+    where it is offered — I22 (the owner's decision of 2026-12-08): not in this version."""
+    if not comfort_correction_offered():
+        return {}
+    return {"comfort_correction": _round(status.correction, 2)}
 
 
 # I14.13: control's attributes holding a temperature or a difference, by unit and decimals.
@@ -1083,10 +1104,16 @@ def curve_water_attributes(
     options: ControlOptions, status: ControlStatus, *, drives_boiler: bool
 ) -> dict[str, Any]:
     """I20.9: what the value rests on — the curve (slope, shift, bend), its limits, the outdoor
-    temperature used and its source —, whether it drives the boiler now, and the comfort
-    correction beside it, never in it; in °C and K."""
+    temperature used and its source —, whether it drives the boiler now, and, where it is
+    offered (I22: not in this version), the comfort correction beside it, never in it; in °C
+    and K."""
     loop = options.loop.control
     curve = options.configured and not loop.on_off
+    correction = (
+        {"comfort_correction": _round(_finite(status.correction), 2)}
+        if comfort_correction_offered()
+        else {}
+    )
     return {
         "slope": round(slope_of(loop.curve), 2) if curve else None,
         "shift": round(loop.curve.offset, 1) if curve else None,
@@ -1098,7 +1125,7 @@ def curve_water_attributes(
         "outdoor": _round(_finite(status.outdoor_effective), 1),
         "outdoor_source": status.outdoor_source,
         "drives_boiler": drives_boiler,
-        "comfort_correction": _round(_finite(status.correction), 2),
+        **correction,
     }
 
 

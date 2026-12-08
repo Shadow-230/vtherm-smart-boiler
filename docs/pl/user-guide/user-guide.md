@@ -219,7 +219,7 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      zaawansowanym): jego typ, jego pokoje, które z nich mają podłogówkę albo konwektory, jego
      najwyższa temperatura wody.
    - **Pozycje sterowania** — przy pełnym sterowaniu albo wł./wył.: urządzenie sterujące, tryb
-     sterowania, najniższa woda (korekta komfortu jest w tej wersji wyłączona), połączenie z VT
+     sterowania, najniższa temperatura wody, połączenie z VT
      oraz to, co się dzieje, gdy kocioł nie słucha ([4.2](#42-sterowanie-włączasz-sam)). Samą krzywą grzewczą ustawiasz na
      stronie Smart Boiler ([4.4](#44-temperatura-wody)).
 
@@ -654,7 +654,7 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    wynosi od 0,2 do 4,0, przesunięcie od −15 do +15 °C. Za strome albo za wysoko przesunięte
    marnuje gaz i każe palnikowi często startować; za niskie zostawia pokoje zimne. Wygięcie jest
    stałe, bez ustawienia, a krzywa nie zależy już od temperatury pokojowej ani od pokoi. Pozycja
-   ustawień **Najniższa woda i korekta komfortu** pokazuje najwyższą temperaturę wody obiegów zasilanych prosto z kotła i
+   ustawień **Najniższa temperatura wody** pokazuje najwyższą temperaturę wody obiegów zasilanych prosto z kotła i
    maksymalną nastawę c.o. kotła — obowiązuje niższa: krzywa powyżej niej jest na niej ucinana.
    Przy kilku obiegach krzywa służy obiegowi zasilanemu prosto z kotła.
 
@@ -674,7 +674,7 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
 
    Zakres to 10 do 75 °C. Zapisana wcześniej wartość nigdy nie jest obniżana: po aktualizacji
    zostaje taka, jaka była. Jeśli potem podasz, że kocioł jest niskotemperaturowy albo
-   standardowy, wtyczka pyta o wartość od nowa (**Najniższa woda i korekta komfortu**), a
+   standardowy, wtyczka pyta o wartość od nowa (**Najniższa temperatura wody**), a
    sterowanie czeka, aż ją zapiszesz. **Po aktualizacji** wpis, który mówił, że kocioł nie
    kondensuje, zanim to pytanie istniało, dostaje naprawę „Sterowanie czeka: czy kocioł jest
    niskotemperaturowy, czy standardowy?”. Jej formularz pyta o rodzaj i o najniższą temperaturę
@@ -706,11 +706,9 @@ Regulatory kotłów Siemensa, Danfossa i Weil-McLain ograniczają tylko wzrost. 
 podają powody: mniej trzasków w rurach, brak szczytów obciążenia po obniżeniu nocnym i brak
 nadmiernej reakcji mocy palnika. Żaden producent nie podaje, dlaczego spadek miałby być
 natychmiastowy. Spowolnienie także spadku to wybór samej wtyczki: w jej symulacji, przy
-włączonej korekcie komfortu i dobowym wahaniu temperatury zewnętrznej przy −5 °C, kocioł
-startował 1,27 razy częściej niż na własnej regulacji z rampą w obie strony i 1,46 razy z rampą
-tylko przy wzroście (zmierzone, gdy wtyczka szła za „wyłącz” VT po 30 sekundach). Domyślnie jest
-ustalana
-na nowo co 5 minut (odstęp decyzji). Na poziomie zaawansowanym administrator zmienia oba na
+dobowym wahaniu temperatury zewnętrznej przy −5 °C, palnik startował rzadziej z rampą w obie
+strony niż z rampą tylko przy wzroście. Domyślnie woda jest ustalana na nowo co 5 minut (odstęp
+decyzji). Na poziomie zaawansowanym administrator zmienia oba na
 stronie Smart Boiler; na poziomie prostym zostają domyślne.
 
 Temperatura zewnętrzna, którą czyta krzywa, to niższa z bieżącej i jej średniej z ostatnich
@@ -741,13 +739,6 @@ wyżej), zgłoszenie naprawy mówi, za czym idzie woda — za ostatnim odczytem 
 wartością na mroźny dzień — i znika, gdy temperatura zewnętrzna wróci. Atrybut `outdoor_source`
 stanu sterowania pokazuje, skąd jest temperatura zewnętrzna: `sensor`, `weather`, `held`,
 `average_24h` albo `cold_day`. Awaria czujnika zewnętrznego nigdy nie oznacza zerowego grzania.
-
-**Korekta komfortu** — **niedostępna w tej wersji.** Miała podnosić wodę trochę ponad krzywą,
-gdy pomieszczenie zostaje zimne mimo szeroko otwartego zaworu, i obniżać ją, gdy wszystkie
-pomieszczenia mają dość ciepła. Nie działa tak, jak powinna, więc jest wyłączona dla wszystkich,
-dopóki jest przerabiana, i żadne ustawienie jej nie włącza. Wpis, który miał ją włączoną, po
-aktualizacji ma ją wyłączoną; jej zapisany limit zostaje bez zmian. Woda idzie za krzywą. Gdy
-pokój zostaje zimny, podnieś krzywą albo sprawdź grzejnik, zawór i okno tego pokoju.
 
 **Które pokoje oceniają krzywą.** Temperatura pokoju liczy się dla „za chłodnej wody” przy
 długim spalaniu i strefy krytycznej tylko wtedy, gdy wtyczka może jej ufać. Jest pomijana, gdy VT prowadzi ten termostat w trybie
@@ -1092,15 +1083,16 @@ użyć tam opcji, załóż czujnik na zasilaniu obiegu za zaworem mieszającym (
 przylgowy przez ESPHome albo Zigbee) i wybierz go zarówno w SmartPI, jak i we wtyczce jako
 **Czujnik zasilania obiegu**; wtyczka zobaczy wtedy też ciepło docierające do tego obiegu.
 
-Dlaczego: wtyczka zmienia wodę — krzywa, nowa krzywa. Z czujnikiem SmartPI dzieli
+Dlaczego: wtyczka zmienia wodę — wzdłuż krzywej, gdy zmienia się temperatura zewnętrzna, i przy
+każdej nowej krzywej. Z czujnikiem SmartPI dzieli
 swoje polecenie przez to, ile grzejnik daje przy zmierzonej wodzie, i uczy się pomieszczenia przy
 stałej, wzorcowej temperaturze wody, więc zmiana wody nie wygląda dla niego jak zmiana w
 pomieszczeniu. Termostat, który już się nauczył, zachowuje to, czego się nauczył: SmartPI raz to
 przelicza. Ograniczenia: SmartPI używa ogólnego modelu grzejnika (jako wzorca 75 °C dla grzejników i
 45 °C dla podłogówki), nie modelu twoich grzejników, a resztę zostawia członowi całkującemu; przy
 bardzo zimnej wodzie pomija część nauki, a gdy czujnik nie daje wartości, wstrzymuje całą. Bez
-czujnika opcja wyłącza człon zewnętrzny SmartPI, jak przy samej krzywej grzewczej: własne korekty
-wtyczki są wtedy niewidoczne, więc wybierz czujnik. Według dziennika zmian SmartPI opcja wymaga
+czujnika opcja wyłącza człon zewnętrzny SmartPI, jak przy samej krzywej grzewczej: zmiany wody,
+które robi wtyczka, są wtedy niewidoczne, więc wybierz czujnik. Według dziennika zmian SmartPI opcja wymaga
 Home Assistanta 2026.11 lub nowszego.
 
 #### Nie daje ciepła
@@ -1502,10 +1494,10 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Alarmy | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, oraz sześć punktów kontroli |
 | Dziennik | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni; zapis ustawień z każdym zmienionym polem, przed i po |
 | Palnik | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna |
-| Krzywa grzewcza | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni; mówi też, że korekta komfortu jest w tej wersji wyłączona i niedostępna |
+| Krzywa grzewcza | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni |
 | Pokoje | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |
 | Ciepła woda | ciepła woda teraz, ostatnie ładowania i prośba **Grzej wodę teraz**: czy jest włączona, dlaczego naciśnięcie byłoby teraz odrzucone i jak skończyła się ostatnia |
-| Ustawienia | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni; wartości, które wtyczka czyta albo wylicza — na przykład progi VT — z tym, skąd pochodzą. Korektę komfortu podaje jako wyłączoną i niedostępną w tej wersji, nigdy jako wybór. Może podać tylko jedną grupę |
+| Ustawienia | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni; wartości, które wtyczka czyta albo wylicza — na przykład progi VT — z tym, skąd pochodzą. Może podać tylko jedną grupę |
 
 Odpowiedzi są w twoim języku i twojej jednostce (°C albo °F) tam, gdzie wtyczka ma słowa; każda
 wartość ma też swój kod.
@@ -2060,7 +2052,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka) albo w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień (powolny dryf, widać już około 1 °C na tydzień). Jego atrybut mówi, które | zleć sprawdzenie |
 | Brak przepływu: zawory zamknięte, pompa pracuje | wszystkie zawory zamknięte przy pracującej pompie: woda nie ma którędy płynąć | sprawdź zawory albo obejście (bypass) |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody) | sprawdź jego maksimum |
-| Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają. Przebieg kończy się, gdy płomień gaśnie, a nic nie prosi o ciepło, więc jeden przebieg to jedno wezwanie; godziny ładowania zasobnika się nie liczą. Pokój z grzejnikiem ocenia się w oknie 3 h, pokój z ogrzewaniem podłogowym w oknie 6 h, bo podłoga odpowiada wolno. Pokój z właśnie podniesioną nastawą albo z otwartym lub niedawno zamkniętym oknem jest pomijany, aż wróci (mniej niż 0,3 °C pod dawną temperaturą, i nie dłużej niż 1 h, a dla podłogi 6 h). Okno otwarte dłużej niż 10 minut w którymkolwiek pokoju, dłużej niż zwykłe wietrzenie (Umweltbundesamt radzi 5 do 10 minut), wstrzymuje „wodę za chłodną”, aż okno się zamknie, a pokój wróci; pokój, któremu zabrakło ciepła w tym czasie, dostaje znacznik „może okno sąsiada”. Przyczyna mówi: woda za chłodna dla niedogrzanych pokoi — więcej niż jednego albo ponad połowy; woda choć raz w ostatnich 30 minutach doszła do nastawy albo jest ponad nią, bo kocioł pracuje na minimum —, jeden pokój się nie nagrzewa (sam w zaspokojonym domu: sprawdź jego grzejnik lub pętlę podłogową, zawór i okno; nie krzywą), kocioł na granicy mocy (płomień cały czas, poniżej nastawy przy wysokiej modulacji), albo woda za ciepła. Jedna przyczyna na przebieg: wskazana przyczyna zostaje, dopóki inna nie jest znajdowana bez przerwy przez 30 minut, więc pokoje dochodzące do nastawy po kolei nie przełączają jej tam i z powrotem; gdy pierwsza wraca w ciągu tych 30 minut, liczenie zaczyna się od nowa (ASHRAE Guideline 36: usterka musi trwać 30 minut, zanim zostanie zgłoszona, przeciw fałszywym alarmom). Gdy reguła nic nie znajduje, alarm kończy się od razu: żadne źródło nie podaje zwłoki przed końcem alarmu. Jego **Dlaczego** wskazuje pokój, którego termometr zamilkł ([4.4](#44-temperatura-wody)), z tym, jak dawno VT go zmierzyło. Gdy VT czyta wilgotność pokoju z czujnika wybranego w ustawieniach jego termostatu, pokój wskazany w alarmie, w którym wilgotność wzrosła o więcej niż 6 punktów w ciągu godziny, jest odnotowany w uzasadnieniu: może to gotowanie, kąpiel, suszenie lub wietrzenie. To dwa razy dokładność, jaką producenci podają dla zwykłych czujników pokojowych (±3 %), bo dwa odczyty mogą się mylić o tyle każdy; ocena się przez to nie zmienia | woda za chłodna: podnieś krzywą (korekta, gdy jest włączona, ją podnosi); jeden pokój: ten pokój; za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
+| Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają. Przebieg kończy się, gdy płomień gaśnie, a nic nie prosi o ciepło, więc jeden przebieg to jedno wezwanie; godziny ładowania zasobnika się nie liczą. Pokój z grzejnikiem ocenia się w oknie 3 h, pokój z ogrzewaniem podłogowym w oknie 6 h, bo podłoga odpowiada wolno. Pokój z właśnie podniesioną nastawą albo z otwartym lub niedawno zamkniętym oknem jest pomijany, aż wróci (mniej niż 0,3 °C pod dawną temperaturą, i nie dłużej niż 1 h, a dla podłogi 6 h). Okno otwarte dłużej niż 10 minut w którymkolwiek pokoju, dłużej niż zwykłe wietrzenie (Umweltbundesamt radzi 5 do 10 minut), wstrzymuje „wodę za chłodną”, aż okno się zamknie, a pokój wróci; pokój, któremu zabrakło ciepła w tym czasie, dostaje znacznik „może okno sąsiada”. Przyczyna mówi: woda za chłodna dla niedogrzanych pokoi — więcej niż jednego albo ponad połowy; woda choć raz w ostatnich 30 minutach doszła do nastawy albo jest ponad nią, bo kocioł pracuje na minimum —, jeden pokój się nie nagrzewa (sam w zaspokojonym domu: sprawdź jego grzejnik lub pętlę podłogową, zawór i okno; nie krzywą), kocioł na granicy mocy (płomień cały czas, poniżej nastawy przy wysokiej modulacji), albo woda za ciepła. Jedna przyczyna na przebieg: wskazana przyczyna zostaje, dopóki inna nie jest znajdowana bez przerwy przez 30 minut, więc pokoje dochodzące do nastawy po kolei nie przełączają jej tam i z powrotem; gdy pierwsza wraca w ciągu tych 30 minut, liczenie zaczyna się od nowa (ASHRAE Guideline 36: usterka musi trwać 30 minut, zanim zostanie zgłoszona, przeciw fałszywym alarmom). Gdy reguła nic nie znajduje, alarm kończy się od razu: żadne źródło nie podaje zwłoki przed końcem alarmu. Jego **Dlaczego** wskazuje pokój, którego termometr zamilkł ([4.4](#44-temperatura-wody)), z tym, jak dawno VT go zmierzyło. Gdy VT czyta wilgotność pokoju z czujnika wybranego w ustawieniach jego termostatu, pokój wskazany w alarmie, w którym wilgotność wzrosła o więcej niż 6 punktów w ciągu godziny, jest odnotowany w uzasadnieniu: może to gotowanie, kąpiel, suszenie lub wietrzenie. To dwa razy dokładność, jaką producenci podają dla zwykłych czujników pokojowych (±3 %), bo dwa odczyty mogą się mylić o tyle każdy; ocena się przez to nie zmienia | woda za chłodna: podnieś krzywą; jeden pokój: ten pokój; za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
 | Pokoje wciąż wołają | pokój woła 6 h, a kocioł ani razu nie ma postoju — te same pokoje przez cały ten czas poniżej nastaw o 0,5 °C lub więcej — więcej niż zwykłe wahanie regulatora pokoju — albo przy pełnym zapotrzebowaniu w VT; pokoje wołające na zmianę się nie liczą. Kocioł ma postój, gdy nic nie prosi o ciepło dłużej niż jeden okres regulacji pokoi: najdłuższy z najdłuższego cyklu VT, 10 minut (jeden cykl przy 6 na godzinę, BRE 2017) i czasu blokady taktowania Twojego kotła, jeśli go podasz. Przerwa, gdy ciepło jest nadal wołane, to taktowanie kotła, a nie postój. Atrybuty wymieniają pokoje, a wpis w dzienniku pokazuje każdy pokój i od kiedy wołał, a także pokój, którego termometr milczy — ostatni pomiar w VT starszy niż opóźnienie bezpieczeństwa jego termostatu — i od jak dawna (**Dlaczego**) | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
 
 Zgłoszenia w Naprawach:
@@ -2073,7 +2065,7 @@ Zgłoszenia w Naprawach:
 | Za gorące spaliny | powyżej twojego limitu alarmu; grzanie trwa, ale własne zabezpieczenie spalin kotła może zmniejszyć jego moc albo go zablokować. Umów serwis: wymiennik ciepła, przewód spalinowy, odprowadzenie kondensatu, krążenie wody |
 | Sprawdź ostrzeżenie spalin: zmieniła się wartość domyślna | po aktualizacji, gdy ustawiłeś własne ostrzeżenie spalin: domyślnie jest teraz 90 °C, bo spaliny sprawnego kotła kondensacyjnego dochodzą przy pełnej mocy do 77–86 °C. Sprawdź swoją wartość z danymi technicznymi kotła — temperatura spalin przy pełnej mocy i wodzie 80/60 °C, plus 5 °C — i wybierz **Zostaw moją wartość** (pytanie już nie wróci) albo **Użyj nowej wartości domyślnej**. Znika też, gdy zmienisz tę wartość w ustawieniach (**Usterki i bezpieczeństwo**) |
 | Kocioł zgłasza usterkę, która go zatrzymuje | wtyczka trzyma grzanie wyłączone, dopóki kocioł ją zgłasza, i włącza je znowu, gdy usterka zniknie. Odczytaj usterkę na kotle i postępuj według jego instrukcji |
-| Kocioł wciąż się wyłącza przy najniższej temperaturze wody | wiele paleń na ogrzewanie przy podobnej wodzie skończyło się po kilku minutach, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Podaje wyższą najniższą temperaturę wody do ustawienia w **Najniższa woda i korekta komfortu**: dłuższe palenia są prawdopodobne, mniej startów nie jest pewne. Nic się nie zmienia, dopóki jej nie zmienisz |
+| Kocioł wciąż się wyłącza przy najniższej temperaturze wody | wiele paleń na ogrzewanie przy podobnej wodzie skończyło się po kilku minutach, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Podaje wyższą najniższą temperaturę wody do ustawienia w **Najniższa temperatura wody**: dłuższe palenia są prawdopodobne, mniej startów nie jest pewne. Nic się nie zmienia, dopóki jej nie zmienisz |
 | Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody | to samo, gdy wodę ustawia samo urządzenie: podnieś jego najniższą temperaturę zasilania albo punkt początkowy jego krzywej; wtyczka nic tam nie zmienia |
 | Kocioł jest na granicy mocy dla: … | 3 h palenia bez przerwy przy modulacji 90 % lub więcej, woda wyraźnie poniżej nastawy, pokoje niedogrzane: sprawdź, czy kocioł jest ustawiony na pełną moc grzania i czy dom nie traci więcej ciepła, niż przewidziano, dobierając kocioł. Sterowanie niczego nie zmienia |
 
@@ -2097,7 +2089,6 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: zmiana przez inny sterownik | coś innego zapisało do kotła |
 | Sterowanie: oddanie nieudane | oddanie sterowania nie zostało potwierdzone |
 | Sterowanie: błąd wewnętrzny | błąd we wtyczce zatrzymał sterowanie |
-| Sterowanie: korekta komfortu na granicy | nie w tej wersji: korekta komfortu jest wyłączona ([4.4](#44-temperatura-wody)) |
 | Sterowanie: brak potwierdzenia z kotła | nastawa nie jest pokazywana z powrotem przez 5 minut |
 | Sterowanie: polecenia często giną | 3 utracone polecenia w ciągu 24 godzin (informacja) |
 | Brak temperatury zewnętrznej: woda idzie za ostatnim odczytem do podanej godziny, za średnią z ostatniej doby albo za wartością na mroźny dzień (zgłoszenie naprawy) | ani czujnik zewnętrzny, ani encja pogody nie podają temperatury od 15 minut, gdy sterowanie działa; sprawdź oba — zgłoszenie znika, gdy odczyt wróci |
@@ -2125,8 +2116,6 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Ustawień sterowania nie da się użyć | sterowanie jest wyłączone, a monitor działa dalej; dziennik podaje ustawienie. Ustaw sterowanie ponownie w ustawieniach |
 | Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy standardowy? | ustawienia mówią, że kocioł nie kondensuje, ale nie, jakiego jest rodzaju. Odpowiedz w formularzu zgłoszenia, z najniższą temperaturą wody z instrukcji kotła ([4.4](#44-temperatura-wody)); wcześniej zapisana wartość działa dopiero po jej potwierdzeniu. Monitorowanie trwa dalej |
 | Część reakcji na alarmy nie jest już dostępna | te alarmy teraz tylko informują; wtyczka wyłącza grzanie tylko wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje |
-| Krzywa grzewcza wygląda na za niską dla: … | nie w tej wersji: pochodzi od korekty komfortu, która jest wyłączona ([4.4](#44-temperatura-wody)) |
-| … nie dochodzi do nastawy | nie w tej wersji, z tego samego powodu |
 
 **Sterowanie (eksperymentalne)** podaje też odpowiedzi z kreatora, które zostawiają sterowanie wyłączone:
 tylko monitorowanie, sterowanie albo topologia
@@ -2196,7 +2185,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Termostat ścienny nie podaje nastawy | sprawdź jego ustawienie i program oraz to, czy jego nastawa, wybrana w **Termostat przewodowy**, raportuje |
 | Encja używana przez wtyczkę zniknęła | wybierz inną w ustawieniach; do tego czasu wtyczka działa bez niej |
 | Czujniki ESPHome nie powtarzają niezmienionych wartości | Home Assistant zapisuje czujnik ESPHome tylko przy zmianie, chyba że ESP wysyła go z `force_update: true`; bez tego stałej wartości nie da się odróżnić od zamrożonej, a te czujniki są oceniane tylko po dostępności. Dodaj im `force_update: true` w ESP |
-| C.w.u. aktywna jest włączona od godzin | **Ciepła woda użytkowa (c.w.u.) aktywna** pokazuje włączenie bez przerwy przez ponad 2 godziny, dłużej niż jakikolwiek prawdziwy pobór: pewnie wybrano dla niej **Ciepłą wodę włączoną** albo czujnik się zawiesił. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu ocenia odczyt zwrotny kotła i zmienia korektę komfortu ([4.8](#48-ciepła-woda)). Wybierz własny sygnał kotła „c.w.u. aktywna” |
+| C.w.u. aktywna jest włączona od godzin | **Ciepła woda użytkowa (c.w.u.) aktywna** pokazuje włączenie bez przerwy przez ponad 2 godziny, dłużej niż jakikolwiek prawdziwy pobór: pewnie wybrano dla niej **Ciepłą wodę włączoną** albo czujnik się zawiesił. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu ocenia odczyt zwrotny kotła ([4.8](#48-ciepła-woda)). Wybierz własny sygnał kotła „c.w.u. aktywna” |
 | C.o. aktywne pozostaje wyłączone, choć kocioł pali | płomień palił się bez przerwy przez ponad 2 godziny, gdy **C.o. aktywne** pokazywało wyłączenie, a żaden sygnał ciepłej wody tego nie wyjaśniał: pewnie encja, której kocioł nigdy nie ustawia, albo zawieszony czujnik. Sterowanie nie bierze takiego palenia za ciepłą wodę; zgłoszenie znika, gdy c.o. aktywne pokaże włączenie. Sprawdź je albo je wyczyść |
 | Temperatury zasilania i powrotu wyglądają na zamienione | gdy kocioł grzał, powrót pokazywał o ponad 5 °C więcej niż zasilanie przez ponad godzinę palenia w ostatniej dobie, a zasilanie w tym czasie nigdy nie było o ponad 5 °C wyżej. Gdy kocioł grzeje, woda wychodząca z niego nigdy nie jest chłodniejsza od wracającej; własne czujniki kotła mogą się różnić o najwyżej 4 °C (producent podaje ±2 °C dla każdego). Pierwsze 10 minut każdego palenia, ciepła woda i 2 minuty po niej nie są oceniane. Te dwie encje są pewnie zamienione albo encja powrotu mierzy coś innego: sprawdź **Temperatura zasilania** i **Temperatura powrotu** w części **Ogrzewanie** oraz to, gdzie siedzą czujniki. Wtyczka niczego nie zmienia; zgłoszenie znika, gdy zasilanie pokaże o ponad 5 °C więcej niż powrót, kiedy kocioł grzeje |
 | Czujnik zewnętrzny pokazuje temperaturę jak w pokoju | w ostatniej dobie prawie cały czas (95 %) czujnik zewnętrzny trzymał się w granicach 3 °C od średniej temperatury pokoi i nie schodził poniżej 15,5 °C, a dom prosił o ciepło przez co najmniej 6 godzin. Powyżej około 15,5 °C na dworze dom nie potrzebuje ogrzewania (podstawa brytyjskich stopniodni), więc prawdziwy czujnik zewnętrzny pokazałby zimniej. To pewnie czujnik wewnętrzny: sprawdź **Czujnik temperatury zewnętrznej** w części **Ogrzewanie** oraz to, czy wisi na zewnątrz, w cieniu. Wtyczka niczego nie zmienia; doba bez prośby o ciepło zostawia zgłoszenie, a znika ono, gdy odczyty wyjdą poza zakres pokoi |
@@ -2321,12 +2310,11 @@ domyślnie wyłączone.
 | Stan sterowania | wyłączone, niedozwolone, oddane kotłu, czeka na dane, grzanie, postój, nastawa awaryjna albo usterka kotła — z przyczynami; temperatura na zewnątrz, z którą ustalono wodę; ograniczenie modulacji zostawione przez wcześniejszą wersję, dopóki nie zostanie zdjęte ([4.13](#413-ograniczenie-modulacji-usunięte)) |
 | Nastawa zasilania ze sterowania | nastawa, jaką potwierdza kocioł; inaczej nieznana, nigdy wartość żądana. „Potwierdzone przez bramkę” to to, co wysyła bramka, nie to, co przyjął kocioł |
 | Temperatura zewnętrzna dla krzywej | temperatura zewnętrzna, której używa krzywa — niższa z bieżącej i średniej — ze średnią, ostatnim odczytem, jego źródłem i liczbą godzin średniej ([4.4](#44-temperatura-wody)); nie przy przekaźniku |
-| Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło oraz obok korektę komfortu (w tej wersji zawsze 0); rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
+| Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
 | Sterowanie: … (czujniki binarne) | alarmy sterowania: zapis nieudany lub zignorowany, inny sterownik, oddanie nieudane, utrata łączności z kotłem, oddane, a w pomieszczeniu grozi mróz, i pozostałe |
-| Wyzeruj korektę komfortu | nie powstaje w tej wersji: korekta komfortu jest wyłączona ([4.4](#44-temperatura-wody)); wpis, który go miał, traci przycisk przy aktualizacji |
 | Wyzeruj zmierzone straty ciepła, Wyzeruj zmierzony próg grzania | zapominają zmierzone wartości budynku |
 
 **Ciepła woda** (tylko gdy typ kotła grzeje ciepłą wodę)
@@ -2401,7 +2389,7 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
 - **Technologia kotła** — pytana dla kotła spalającego paliwo: kondensacyjny (domyślnie),
   niskotemperaturowy albo standardowy, jak nazywa je dyrektywa UE 92/42. Kocioł kondensacyjny
   dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź
-  ustala domyślną najniższą temperaturę wody ([12.12](#1212-najniższa-woda-i-korekta-komfortu)).
+  ustala domyślną najniższą temperaturę wody ([12.12](#1212-najniższa-temperatura-wody)).
   Zła odpowiedź ostrzega za późno albo na darmo, wypacza diagnozę kotła i może pozwolić kotłowi,
   który nie kondensuje, pracować na za zimnej wodzie.
 
@@ -2613,16 +2601,13 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
   wody. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest ona
   jeszcze zapisywana.
 
-### 12.12 Najniższa woda i korekta komfortu
+### 12.12 Najniższa temperatura wody
 
 Domyślna najniższa temperatura wody według technologii kotła — kondensacyjny 20 °C,
 niskotemperaturowy 40 °C, standardowy bez wartości — jest opisana w [4.4](#44-temperatura-wody).
 Wodę ogranicza niższa z dwóch wartości: najwyższa temperatura wody obiegów (70 °C, gdy żadnej
 nie wpisano) i maksymalna nastawa c.o. kotła. Wtyczka może podpowiedzieć najniższą temperaturę
 wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy jej nie zmienia.
-
-Ta pozycja nie pokazuje już korekty komfortu ani jej limitu: korekta komfortu jest w tej wersji
-wyłączona, dopóki jest przerabiana ([4.4](#44-temperatura-wody)). Pozycja zachowuje swoją nazwę.
 
 ### 12.13 Połączenie z Versatile Thermostat
 
@@ -2649,9 +2634,6 @@ wyłączona, dopóki jest przerabiana ([4.4](#44-temperatura-wody)). Pozycja zac
 | Krzywa grzewcza | nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie ustawień sterowania | za strome albo za wysoko przesunięte marnuje gaz i każe palnikowi taktować; za niskie zostawia pomieszczenia zimne |
 | Rampa nastawy (zaawansowane) | 1 °C na minutę, w górę i w dół (producenci ograniczają wzrost: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; także spadek to wybór wtyczki, z jej symulacji) | szybciej: nagłe skoki mocy palnika, hałas w rurach i więcej startów; wolniej później nagrzewa pokoje |
 | Odstęp decyzji (zaawansowane) | 5 min | krócej szybciej idzie za pogodą, ale częściej zmienia wodę; włączanie grzania i tak idzie od razu za VT |
-
-Strona pokazuje też korektę komfortu: wyłączoną, niedostępną w tej wersji, dopóki jest
-przerabiana ([4.4](#44-temperatura-wody)). Nie ma tam do niej przełącznika.
 
 Każda wartość domyślna i jej powód: tabela wartości domyślnych w [specyfikacji, część 7](../specification/scope.md#7-funkcje-według-etapów).
 Wartości oznaczone jako tymczasowe są przeglądane przed pierwszym wydaniem.

@@ -11412,7 +11412,8 @@ async def test_a_stored_correction_writes_nothing_for_it(rig: Rig, stored: dict[
     """I22: hand-edited options with the correction on, of the wrong type or with a limit out
     of range — control starts, no blocker for it; a room held short for three hours raises
     nothing above the curve: every setpoint written is the curve's, the reason never shown, no
-    "curve too low" issue."""
+    "curve too low" issue. Control state carries no correction (not described while it is not
+    offered); the diagnostics keep it, at 0."""
     from homeassistant.helpers import issue_registry as ir
 
     short_room(rig)
@@ -11422,7 +11423,7 @@ async def test_a_stored_correction_writes_nothing_for_it(rig: Rig, stored: dict[
     assert rig.state("binary_sensor", "control").state == "on"
     await rig.advance(3 * 3600, step=60)
     state = rig.state("sensor", "control_state")
-    assert correction(rig) == 0.0
+    assert "comfort_correction" not in state.attributes
     assert "comfort_correction" not in state.attributes["reasons"]
     written = set(rig.gateway.setpoints())
     assert len(written) == 1, written  # the curve's, at a steady outdoor temperature

@@ -178,7 +178,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), temperatura powrotu, poniżej której kocioł kondensuje, dla jego źródła ciepła (`boiler.condensing_return`, I22.9: rysują ją kafelek i Przegląd), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
   (I14.20), encje wtyczki według klucza i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
   roboczych, bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu,
-  potem limity, tak jak decyduje sterowanie przed korektą komfortu, potrzebą obiegu i rampą), ze
+  potem limity, tak jak decyduje sterowanie przed potrzebą obiegu i rampą), ze
   sprawdzeniami z ustawień według ich kluczy tłumaczeń; `vtherm_smart_boiler/days` — podsumowania
   dni w zapisanej postaci, razem z gazem na stopniodzień z ostatnich 12 tygodni liczonym przez
   `core/weekly.py` (tydzień bez gazu w którymś dniu nie ma wyniku, zasada monitora; brak też
@@ -495,8 +495,8 @@ której wtyczka nie zrobiła, do utraconego polecenia, wartości ignorowanej od 
 przyciętej albo innego sterownika.
 
 **Ciepła woda dla sterowania (`core/stuck_draw.py`, `judge_draw`).** Gdy ciepła woda leci,
-zabezpieczenia, obserwacja oddania i „brak oznak, że kocioł grzeje” niczego nie oceniają, a
-korekta komfortu czeka. Sterowanie czyta ciepłą wodę przez `draw_now`: jak `dhw_now` monitora —
+zabezpieczenia, obserwacja oddania i „brak oznak, że kocioł grzeje” niczego nie oceniają.
+Sterowanie czyta ciepłą wodę przez `draw_now`: jak `dhw_now` monitora —
 „c.w.u. aktywna”, a bez niej płomień przy wyłączonym „c.o. aktywne” —, ale ciąg odczytany jako
 włączony bez przerwy przez ponad 2 h (`STUCK_DRAW_S`; odcinek nieznany nie przerywa, odczyt
 „wyłączone” kończy), z początkiem z historii, nie jest poborem. Ostrzeżenie wskazuje sygnał
@@ -519,7 +519,7 @@ zapisuje.
 **Konfiguracja (`config_flow.py`, `config.py`, `control_config.py`).** Formularze konfiguracji
 i opcji oraz opcje sterowania jako obiekty rdzenia, z blokadami, które nie pozwalają ruszyć
 sterowaniu. Oba przepływy to jedno menu sekcji; sterowanie to cztery jego pozycje, każda jako
-jeden formularz — urządzenie sterujące, najniższa woda i korekta komfortu, połączenie z
+jeden formularz — urządzenie sterujące, najniższa temperatura wody, połączenie z
 Versatile Thermostat, ustawienia na kocioł, który nie słucha (`CONTROL_ITEMS`) —, każda pokazana tam, gdzie ma zastosowanie, i otwierana
 po sprawdzeniu ścieżki zapisu (`_control_path`). Formularz pokazuje się ponownie z polami, które
 odsłoniła odpowiedź (`entity_form_fields`, `relay_form_fields`); wartość ukrytego pola zostaje. Sterowanie czyta swoją sekcję z dołożonymi tematami MQTT połączenia i odczytami
@@ -538,21 +538,12 @@ ostatnim tygodniu, bez opóźnienia aktywacji VT (`CANNOT_CALL_WAIT_S`, tymczaso
 czekania, progami VT oraz mocą i urządzeniami pokoi; zostaje bez zmian, gdy któryś próg jest
 nieznany, i znika, gdy pokoje mogą wezwać kocioł. Wtyczka niczego nie zmienia w VT.
 
-**Korekta komfortu jest niedostępna w tej wersji** (I22, decyzja właściciela z 2026-12-08).
-Trzyma ją wyłączoną jeden przełącznik: `COMFORT_CORRECTION_OFFERED` w `control_config.py`,
-czytany tylko przez `comfort_correction_offered()`. Dopóki jest `False`, `parse_control` wyłącza
-`ControlConfig.comfort_correction`, cokolwiek zapisały opcje, a zapisany limit zachowuje tylko
-tam, gdzie przyjąłby go formularz, nigdy jako powód, by pominąć sterowanie. Ta jedna flaga rządzi
-i wzrostem, i obniżeniem (`core/controller.py`, `_correction`). Krok krzywej nie pyta o żadne z
-dwóch pól, a `apply_control_curve` zostawia to, co dla nich zapisano. `features` nazywa funkcję
-`not_offered`, więc jej przycisk i alarm nie powstają, a rejestr je usuwa. Strona Boiler
-(`comfort_correction_offered` w ustawieniach krzywej), narzędzia asystentów AI Krzywa grzewcza i
-Ustawienia oraz diagnostyka podają ją jako wyłączoną i niedostępną. Migracja wpisu (wersja
-podrzędna 34, `with_correction_off`) zapisuje „włączona” jako wyłączoną, dopóki korekta jest
-niedostępna, i zachowuje limit. Kod zostaje na późniejsze ponowne włączenie; jego testy włączają
-ją przez fiksturę `comfort_correction_offered` (`tests/conftest.py`). Scenariusze J4, które ją
-włączają (Q1, Q5, Q6, E4), dają NOT RUN, dopóki jest niedostępna (`devenv/j4/options.py`,
-`CORRECTION_OFFERED`, trzymane równo z przełącznikiem wtyczki).
+**Korekta komfortu jest niedostępna** (decyzja właściciela z 2026-12-08): ograniczona nauka ponad
+krzywą z zasady 13, z obniżeniem pod krzywą. Jej kod jest nieaktywny za przełącznikiem
+`COMFORT_CORRECTION_OFFERED` w `control_config.py`, czytanym przez `comfort_correction_offered()`;
+jej testy włączają ją przez fiksturę `comfort_correction_offered` (`tests/conftest.py`), a
+migracja wpisu do wersji podrzędnej 34 zapisuje „włączona” jako wyłączoną. Nie spełnia swoich
+celów i może zostać usunięta albo zastąpiona; zdecyduje osobna analiza.
 
 ## 4. Jeden krok sterowania
 
@@ -590,8 +581,7 @@ flowchart TD
   (domyślnie 5 minut) i od razu po końcu blokady albo usterki lub gdy zmienia się potrzeba
   obiegu: krzywa, nigdy poniżej potrzeby proszącego obiegu,
   ograniczona przez obiegi zasilane prosto z kotła i maksimum kotła. Przy kilku obiegach
-  temperatura pokojowa krzywej i korekta komfortu biorą pod uwagę strefy obiegu zasilanego
-  prosto z kotła.
+  temperatura pokojowa krzywej bierze pod uwagę strefy obiegu zasilanego prosto z kotła.
 - **Zabezpieczenia** widzą odczyt zwrotny każdego zapisu; oddania kotła żadne zabezpieczenie
   nigdy nie wstrzymuje.
 - **Dalsze kroki:** zaległe oddanie kotła jest ponawiane co minutę, aż zostanie potwierdzone;

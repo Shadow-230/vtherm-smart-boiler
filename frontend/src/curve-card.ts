@@ -17,7 +17,6 @@ import {
   boilerWaterNow,
   boundOf,
   chartFor,
-  correctionShown,
   curveOff,
   curveOutdoorNow,
   designWater,
@@ -47,7 +46,7 @@ import {
   type Point,
 } from "./curve";
 import { errorText } from "./errors";
-import { formatDifference, formatNumber, formatTemperature } from "./format";
+import { formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { DOMAIN } from "./status";
@@ -594,16 +593,6 @@ export class SmartBoilerCurve extends LitElement {
             ${bounds.lowest === null
               ? html`<dd class="hint">${this.t("curve.lowest_missing")}</dd>`
               : nothing}
-            <dt>${this.t("curve.correction")}</dt>
-            <dd>
-              ${correctionShown(settings) === "on"
-                ? this.t("curve.correction_on", {
-                    value: formatDifference(settings.correction_max_k, lang, temperatureUnit() === "°F" ? 1 : 0),
-                  })
-                : correctionShown(settings) === "not_offered"
-                  ? this.t("curve.correction_not_offered")
-                  : this.t("curve.correction_off")}
-            </dd>
             ${pace.map(
               (key) => html`<dt>${this.t(`curve.param.${key}`)}</dt>
                 <dd>${this.valueText(settings, key, savedValue(settings, key))}</dd>`,

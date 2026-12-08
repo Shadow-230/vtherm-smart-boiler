@@ -54,10 +54,8 @@ are GitHub pre-releases.
 
 ### Changed
 
-- **The comfort correction is not offered in this version.** It does not work as it should, so it
-  is off for everyone while it is reworked. **Lowest water and comfort correction** no longer
-  shows it or its limit, and says why; the Boiler page, the AI assistants' tools and the
-  diagnostics tell it as off and not offered. Its alarm and repairs cannot come up.
+- **The settings item "Lowest water and comfort correction" is now "Lowest water temperature".**
+  It asks only the lowest water temperature.
 - **The boiler diagnosis says which method applies, and over which days.** The starts are weighted
   to a season only where every day of the window kept its hours by outdoor band; otherwise they
   are the plain figures, and the diagnosis says so, with the last 24 h beside them. "Provisional"
@@ -81,6 +79,10 @@ are GitHub pre-releases.
 - **The built-in "heat now"**, which raised the hot-water setpoint through your entity and put it
   back, with its 5 runs a day and 30 minutes between runs, and the field **Your "heat hot water
   now" script or button**. Hot water is never written by the plugin now.
+- **The comfort correction** is no longer offered and no longer described: not in the settings,
+  on the Smart Boiler page, in the AI assistants' tools, on **Control state**, **Curve water now**
+  and **Features**, or in the user guide. It did not meet its aims. Its button, its alarm and its
+  repairs no longer come up.
 
 ### Fixed
 

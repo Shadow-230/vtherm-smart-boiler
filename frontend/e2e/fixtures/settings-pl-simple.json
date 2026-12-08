@@ -1161,14 +1161,14 @@
       },
       {
         "item": "control_curve",
-        "label": "Najniższa woda i korekta komfortu",
+        "label": "Najniższa temperatura wody",
         "state": "ok",
         "missing": 0,
         "forms": [
           {
             "step_id": "control_curve",
-            "title": "Najniższa woda i korekta komfortu",
-            "description": "Now: control on.\n\nNajniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—). Korekta komfortu jest w tej wersji wyłączona, bo jest przerabiana.",
+            "title": "Najniższa temperatura wody",
+            "description": "Now: control on.\n\nNajniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—).",
             "fields": [
               {
                 "selector": {

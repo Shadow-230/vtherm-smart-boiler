@@ -1161,14 +1161,14 @@
       },
       {
         "item": "control_curve",
-        "label": "Lowest water and comfort correction",
+        "label": "Lowest water temperature",
         "state": "ok",
         "missing": 0,
         "forms": [
           {
             "step_id": "control_curve",
-            "title": "Lowest water and comfort correction",
-            "description": "Now: control on.\n\nThe lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—). The comfort correction is off in this version while it is reworked.",
+            "title": "Lowest water temperature",
+            "description": "Now: control on.\n\nThe lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—).",
             "fields": [
               {
                 "selector": {

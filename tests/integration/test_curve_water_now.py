@@ -89,7 +89,6 @@ async def test_with_control_off_it_shows_the_curves_water_as_a_preview(rig: Rig)
             "outdoor",
             "outdoor_source",
             "drives_boiler",
-            "comfort_correction",
         )
     } == {
         "slope": 1.0,
@@ -100,8 +99,9 @@ async def test_with_control_off_it_shows_the_curves_water_as_a_preview(rig: Rig)
         "outdoor": OUTDOOR,
         "outdoor_source": "sensor",
         "drives_boiler": False,
-        "comfort_correction": 0.0,
     }
+    # I22 (the owner's decision of 2026-12-08): the comfort correction, not offered, is not shown.
+    assert "comfort_correction" not in state.attributes
     assert rig.state("sensor", "control_setpoint").state == "unknown"
     assert rig.state("sensor", "control_state").attributes["target"] is None
     rig.outdoor = OUTDOOR - 6.0  # a cold snap is followed at once, control off
@@ -222,6 +222,16 @@ def test_no_curve_without_control_or_with_a_relay() -> None:
     assert curve_water_now(CONFIGURED, OUTDOOR) is not None
 
 
+@pytest.mark.parametrize("correction", [0.0, 3.0, math.nan])
+def test_the_comfort_correction_is_not_shown_while_it_is_not_offered(correction: float) -> None:
+    """I22 (the owner's decision of 2026-12-08): not offered in this version, the comfort
+    correction is not among the attributes, whatever the status holds."""
+    status = ControlStatus(configured=True, outdoor_effective=OUTDOOR, correction=correction)
+    attributes = curve_water_attributes(CONFIGURED, status, drives_boiler=True)
+    assert "comfort_correction" not in attributes
+
+
+@pytest.mark.usefixtures("comfort_correction_offered")  # I22: where it is offered again
 @pytest.mark.parametrize("correction", [math.nan, math.inf])
 def test_a_comfort_correction_not_known_is_empty_and_never_in_the_value(
     correction: float,

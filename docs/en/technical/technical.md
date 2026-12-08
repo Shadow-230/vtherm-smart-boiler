@@ -180,7 +180,7 @@ docs/                                     the documentation, one folder per lang
   entities by key and the curve's settings;
   `vtherm_smart_boiler/curve` — the curve's points for the settings in use or for draft values,
   nothing saved, from `core/curve_view.py` (the curve at the room temperature in use, then the
-  limits, as control decides it before the comfort correction, a circuit's need and the ramp),
+  limits, as control decides it before a circuit's need and the ramp),
   with the settings' own checks by their translation keys; `vtherm_smart_boiler/days` — the
   daily summaries in their stored form, with the last 12 weeks' gas per degree-day reckoned by
   `core/weekly.py` (a week whose gas is not known for every day has none, the monitor's rule;
@@ -485,8 +485,7 @@ where a value expires. They judge the read-back and sort a change the plugin did
 lost command, a value ignored from the start, a clipped value or another controller.
 
 **Hot water for control (`core/stuck_draw.py`, `judge_draw`).** While hot water runs, the guards,
-the hand-back's watch and "no sign the boiler heats" judge nothing, and the comfort correction
-waits. Control reads hot water through `draw_now`: as the monitor's `dhw_now` — "hot water
+the hand-back's watch and "no sign the boiler heats" judge nothing. Control reads hot water through `draw_now`: as the monitor's `dhw_now` — "hot water
 active", else the flame on while "heating active" is off —, but a run read on for over 2 h without
 a break (`STUCK_DRAW_S`; an unknown stretch is no break, a reading off ends it), its start from the
 history, is no draw. A warning names the signal (`hot_water_signal_stuck`,
@@ -507,7 +506,7 @@ never assumed applied. Reading the boiler is in `transport/entities.py`, which w
 **Configuration (`config_flow.py`, `config.py`, `control_config.py`).** The setup and options
 forms, and the control options as core objects with the blockers that keep control from
 starting. Both flows are one menu of sections; control is four of its items, each one form —
-the control device, the lowest water and comfort correction, the link with
+the control device, the lowest water temperature, the link with
 Versatile Thermostat, the settings for a boiler that does not listen (`CONTROL_ITEMS`) —, each shown where it applies and opened with the write path's
 own checks (`_control_path`). A form shows itself again with the fields an answer reveals
 (`entity_form_fields`, `relay_form_fields`); a value whose field is hidden is kept. Control reads its section with the connection's MQTT topics and the signals'
@@ -525,21 +524,12 @@ at full demand over the last week, VT's activation delay left out (`CANNOT_CALL_
 provisional), with their waits, VT's thresholds and their power and devices; left as it is while
 either threshold is not known, and gone once they can call. The plugin changes nothing in VT.
 
-**The comfort correction is not offered in this version** (I22, the owner's decision of
-2026-12-08). One switch holds it off: `COMFORT_CORRECTION_OFFERED` in `control_config.py`, read
-only through `comfort_correction_offered()`. While it is `False`, `parse_control` sets
-`ControlConfig.comfort_correction` off whatever the options store, and keeps a stored limit
-only where the form would take it, never as a reason to leave control out. That one flag gates
-both the rise and the trim (`core/controller.py`, `_correction`). The curve's step asks neither
-field, and `apply_control_curve` leaves what is stored for them. `features` names the feature
-`not_offered`, so its button and its alarm are not created and the registry drops them. The
-Boiler page (`comfort_correction_offered` in the curve's settings), the AI assistants' Heating
-curve and Settings tools and the diagnostics tell it as off and not offered. The entry migration
-(minor version 34, `with_correction_off`) stores an "on" as off while the correction is not
-offered, and keeps the limit. The code stays for a later re-enable; its tests switch it on
-through the `comfort_correction_offered` fixture (`tests/conftest.py`). J4's scenarios that
-switch it on (Q1, Q5, Q6, E4) read NOT RUN while it is not offered (`devenv/j4/options.py`,
-`CORRECTION_OFFERED`, held equal to the plugin's switch).
+**The comfort correction is not offered** (the owner's decision of 2026-12-08): principle 13's
+bounded learning above the curve, with its trim below it. Its code is inert behind
+`COMFORT_CORRECTION_OFFERED` in `control_config.py`, read through `comfort_correction_offered()`;
+its tests switch it on through the `comfort_correction_offered` fixture (`tests/conftest.py`),
+and the entry migration to minor version 34 stores an "on" as off. It does not meet its aims and
+may be removed or replaced; a separate analysis decides.
 
 ## 4. One control step
 
@@ -576,7 +566,7 @@ flowchart TD
   default), and at once after a blocker or fault ends or when a circuit's need changes: the
   curve, never below an asking circuit's need, capped by
   the circuits fed straight from the boiler and the boiler's maximum. With several circuits the
-  curve's room and the comfort correction read the zones of the circuit fed straight.
+  curve's room reads the zones of the circuit fed straight.
 - **Guards** see the read-back of every write; a hand-back is never held back by a guard.
 - **Follow-up:** an owed hand-back is retried every minute until confirmed; the control state is
   saved at once when it moves (see [Persistent state](#6-persistent-state)).
