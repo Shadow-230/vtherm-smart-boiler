@@ -19,6 +19,8 @@ export type Kind =
   | "stopped"
   | "call_on"
   | "call_off"
+  // I23: heating held on through VT's activation delay, the plugin heating when VT began to wait.
+  | "delay_hold"
   | "water"
   | "circuit_need"
   | "circuit_need_end"
@@ -90,6 +92,7 @@ const GROUP_OF: Record<Kind, Group> = {
   handed_back: "control",
   call_on: "call",
   call_off: "call",
+  delay_hold: "call",
   water: "water",
   circuit_need: "water",
   circuit_need_end: "water",

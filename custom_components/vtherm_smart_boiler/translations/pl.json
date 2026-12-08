@@ -1639,6 +1639,7 @@
               "limit_boiler_max": "Ograniczona do maksimum kotła",
               "comfort_correction": "Zastosowana korekta komfortu",
               "activation_delay": "Kocioł centralny VT czeka na opóźnienie włączenia",
+              "activation_delay_held": "Grzanie trwa przez opóźnienie włączenia VT: kocioł już grzał",
               "boiler_fault": "Kocioł zgłasza własną usterkę: grzanie wyłączone",
               "circuit_asks": "Obieg sterowany przez inną automatykę prosi o ciepło",
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",

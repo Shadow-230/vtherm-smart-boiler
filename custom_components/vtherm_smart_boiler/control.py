@@ -99,9 +99,11 @@ VT's central boiler decides whether the boiler heats (I12): its command switches
 picked, whose state is read at every step — a change of it, and VT's central boiler event, bring a
 step at once. VT's activation delay, which that event announces, shows as the reason
 ``activation_delay`` and when heating will start, until the helper turns on, the event says the
-boiler's state, or the delay has passed. Control is blocked without the helper, while VT's central
-boiler is not set, and while its commands switch anything but the helper (two controllers) — a
-repair issue then names the entity they switch.
+boiler's state, or the delay has passed. I23: where the plugin heated when VT began to wait, the
+core holds heating on through it (``activation_delay_held``), given when VT announced it and VT's
+delay as its settings give it now (``vtherm_link.vt_activation_delay``). Control is blocked
+without the helper, while VT's central boiler is not set, and while its commands switch anything
+but the helper (two controllers) — a repair issue then names the entity they switch.
 
 The control switch and control's entities stay available whatever the monitor does (P-02).
 
@@ -1955,6 +1957,14 @@ class ControlUnit:
             return None
         return end
 
+    def _vt_wait_since(self, now: float) -> float | None:
+        """I23: when VT's event announced the activation delay running now (``_vt_delay_end``);
+        ``None`` while none runs. The core holds heating through it, bounded by VT's delay as
+        configured, which it is given beside this."""
+        if self._vt_delay_end(now) is None or self._vt_delay is None:
+            return None
+        return self._vt_delay[0]
+
     def _follow_vt_command_issue(self) -> None:
         """I12: while VT's central boiler commands switch anything but the helper, a repair issue
         names what they switch — for a relay VT switches today, the way out."""
@@ -3611,6 +3621,7 @@ class ControlUnit:
         link = self._boiler_link(snapshot)
         self._link_seen = self._link_seen or link
         restoring = self._restore_pending
+        wait_since = self._vt_wait_since(now)
         return ControlInputs(
             now=now,
             enabled=self._enabled_now(),
@@ -3629,9 +3640,12 @@ class ControlUnit:
             outdoor_weather=weather,
             outdoor_day_mean=day,
             zones=tuple(zones),
-            # I12: VT's decision, and whether VT's central boiler waits its activation delay.
+            # I12: VT's decision, and whether VT's central boiler waits its activation delay —
+            # I23: since its announcement, and that delay as VT's settings give it now.
             vt_heat=self._vt_heat(),
-            vt_delay=self._vt_delay_end(now) is not None,
+            vt_delay=wait_since is not None,
+            vt_delay_at=wait_since,
+            vt_delay_s=coordinator.link.activation_delay(),
             boiler_fault=self._boiler_fault(now, snapshot),
             starts=coordinator.heating_starts(now),
             # I8 (decision F3): circuits run by other automation — whether each asks (an

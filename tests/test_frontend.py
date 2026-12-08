@@ -220,6 +220,18 @@ def test_the_journal_tells_every_alarm_cause_and_end(language: str) -> None:
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_tells_heating_held_through_vts_delay(language: str) -> None:
+    """I23.2: the journal's entry for heating held through VT's activation delay has its title,
+    and the page knows the kind and puts it with the heat call."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    assert texts(language)[f"journal.{Kind.DELAY_HOLD.value}"].strip()
+    page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    assert f'| "{Kind.DELAY_HOLD.value}"' in page
+    assert f'{Kind.DELAY_HOLD.value}: "call"' in page
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_thermostat_widget_tells_every_window_and_every_kind_of_thermostat(
     language: str,
 ) -> None:
