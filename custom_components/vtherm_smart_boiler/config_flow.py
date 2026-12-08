@@ -109,6 +109,7 @@ from .const import (
     sidebar_page_on,
 )
 from .control_config import (
+    COMFORT_CORRECTION_KEYS,
     CONFIRMATION_BLOCKERS,
     CONTROL_BOUNDS,
     CONTROL_DEFAULTS,
@@ -146,6 +147,7 @@ from .control_config import (
     ValueEffect,
     WritePath,
     boiler_class_for,
+    comfort_correction_offered,
     config_blockers,
     connection_abilities,
     connection_fixed_write_types,
@@ -2694,7 +2696,9 @@ def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
     the boiler's technology (``lowest_water_default``) —, and the comfort correction and its
     limit together; all at both levels. The curve's slope and shift are the Boiler page's
     (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is asked (I14.11,
-    the owner's notes 14, 16, 17)."""
+    the owner's notes 14, 16, 17). I22 (the owner's decision of 2026-12-08): the comfort
+    correction is not offered in this version — neither it nor its limit is asked, and the
+    step's description says so."""
     control = options.get(CONTROL, {})
 
     def default(key: str) -> Any:
@@ -2705,14 +2709,17 @@ def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
             *CONTROL_BOUNDS["hard_min"], 0.5, "°C"
         ),
         # I8 (decision F2): the highest water temperature is the circuit's.
-        # G11 B, I8 (H2): on by default; with its limit, in one place at both levels.
-        vol.Required("comfort_correction", default=default("comfort_correction")): (
-            selector.BooleanSelector()
-        ),
-        vol.Required("comfort_correction_max_k", default=default("comfort_correction_max_k")): (
-            _number(*CONTROL_BOUNDS["comfort_correction_max_k"], 0.5, "K")
-        ),
     }
+    if comfort_correction_offered():
+        # G11 B, I8 (H2): with its limit, in one place at both levels.
+        fields |= {
+            vol.Required("comfort_correction", default=default("comfort_correction")): (
+                selector.BooleanSelector()
+            ),
+            vol.Required(
+                "comfort_correction_max_k", default=default("comfort_correction_max_k")
+            ): _number(*CONTROL_BOUNDS["comfort_correction_max_k"], 0.5, "K"),
+        }
     return vol.Schema(fields)
 
 
@@ -3079,9 +3086,10 @@ def _degrees(value: object, system: str) -> str:
 
 def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The "Heating curve" item's answers: the lowest water temperature and the comfort
-    correction. The curve's own slope and shift stay as stored — the Boiler page's (I14.12)."""
+    correction. The curve's own slope and shift stay as stored — the Boiler page's (I14.12).
+    I22: the comfort correction not offered, what is stored for it stays as stored."""
     control = dict(options.get(CONTROL, {}))
-    keys = ("hard_min", "comfort_correction", "comfort_correction_max_k")
+    keys = ("hard_min", *(COMFORT_CORRECTION_KEYS if comfort_correction_offered() else ()))
     _set_or_drop(control, user_input, keys)
     # The owner's decision of 2026-11-30: the technology the lowest was entered for, so a
     # low-temperature or standard boiler runs only on a value entered for it.
@@ -4885,7 +4893,8 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 31: the freshness limits and the Boiler page's sidebar settings go (I15.4).
     # 32: the Boiler page's switch is the setting "Boiler page in the sidebar", its choice kept.
     # 33: the option "your heat hot water now script or button" goes (I22.4, agent A).
-    MINOR_VERSION = 33
+    # 34: the comfort correction, not offered in this version, is stored off (I22, agent G).
+    MINOR_VERSION = 34
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}

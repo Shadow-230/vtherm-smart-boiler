@@ -80,7 +80,7 @@ SEEN_S = 60.0  # the automation's write, the boiler's charge and the plugin's lo
 START_S = 120.0  # the entry runs again, and its first look is made, within this after its start
 OWED_ISSUE = "heat_now_return_owed_"  # the repair that names the value to set by hand
 HEAT_NOW_SIGNAL = stores.HEAT_NOW_SIGNAL  # the retired "heat now" script or button (minor 33)
-OLD_MINOR = stores.CURRENT_MINOR - 1  # the last options version with that field
+OLD_MINOR = 32  # the last options version with that field (33 took it away)
 OLD_SCRIPT = "script.j4_heat_now"  # what an earlier version's entry held there; never run
 # The plugin's lines a failed scenario's diagnosis keeps: the request on and off, and the old
 # run's return, to the millisecond.

@@ -19,6 +19,9 @@ are GitHub pre-releases.
   refused now: the action takes no field.
 - **A hot-water setpoint the old run left raised** is put back once at the first start; if that
   fails, a repair names the value to set by hand.
+- **The comfort correction is off after the update**, also where you had switched it on: it is
+  not offered in this version. The water follows your curve; where a room stays cold, raise the
+  curve. Its limit stays stored, and the button **Reset comfort correction** goes.
 
 ### Added
 
@@ -51,6 +54,10 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The comfort correction is not offered in this version.** It does not work as it should, so it
+  is off for everyone while it is reworked. **Lowest water and comfort correction** no longer
+  shows it or its limit, and says why; the Boiler page, the AI assistants' tools and the
+  diagnostics tell it as off and not offered. Its alarm and repairs cannot come up.
 - **The boiler diagnosis says which method applies, and over which days.** The starts are weighted
   to a season only where every day of the window kept its hours by outdoor band; otherwise they
   are the plain figures, and the diagnosis says so, with the last 24 h beside them. "Provisional"

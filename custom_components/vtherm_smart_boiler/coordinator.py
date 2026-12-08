@@ -116,6 +116,7 @@ from .control_config import (
     ControlOptions,
     Topology,
     WritePath,
+    comfort_correction_offered,
     readings_for,
     wall_thermostat_applies,
     with_rooms_curve,
@@ -2542,6 +2543,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # control, not by the option.
             comfort_correction=kind is not ControlKind.WATER
             or control.loop.control.comfort_correction,
+            # I22: not offered in this version — told so, never as an option turned off.
+            comfort_offered=comfort_correction_offered(),
             circuit_maximum=any(c.max_flow is not None for c in circuits),
             circuit_flow=bool(config.circuit_flow_entities),
             circuit_maximum_unmixed=not capped

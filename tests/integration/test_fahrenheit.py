@@ -182,7 +182,8 @@ def test_every_form_with_a_temperature_converts_its_answers() -> None:
 # --- the forms in Home Assistant, end to end ----------------------------------------------------
 
 
-@pytest.mark.usefixtures("fahrenheit", "settled")
+# I22: the comfort correction's limit in °F too, where it is offered (a later re-enable).
+@pytest.mark.usefixtures("fahrenheit", "settled", "comfort_correction_offered")
 async def test_the_curve_item_asks_in_fahrenheit_and_stores_celsius(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:

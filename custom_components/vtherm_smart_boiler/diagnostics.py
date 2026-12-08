@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import feature_manager
 from .config_flow import picked_vt_thresholds
+from .control_config import comfort_correction_offered
 from .coordinator import SmartBoilerCoordinator, async_read_control_state
 from .core.guards import REWRITE_WINDOW_S
 from .core.history import history_size
@@ -112,6 +113,10 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         },
         # The value the session learned (P-38), in K; the status carries it too.
         "comfort_correction": status.correction,
+        # I22 (the owner's decision of 2026-12-08): whether it can be switched on in this
+        # version (not) and whether control runs it — off where not offered, whatever is stored.
+        "comfort_correction_offered": comfort_correction_offered(),
+        "comfort_correction_on": control.options.loop.control.comfort_correction,
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
     }

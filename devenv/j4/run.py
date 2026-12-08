@@ -29,6 +29,8 @@ from options import (
     CIRCUIT_ASKS,
     CIRCUIT_ASKS_ENTITY,
     CIRCUIT_ASKS_NEED,
+    CORRECTION_NOT_OFFERED,
+    CORRECTION_OFFERED,
     GATEWAY_ITEMS,
     LINK_BACK_REPEAT_S,
     REMOVE_CIRCUIT,
@@ -1438,6 +1440,13 @@ class NotSettled(NotRun):
     scenario of the batch is run on that instance."""
 
 
+def needs_correction() -> None:
+    """I22: a scenario that switches the comfort correction on is not run while the correction
+    is not offered (``options.CORRECTION_OFFERED``) — before it changes anything."""
+    if not CORRECTION_OFFERED:
+        raise NotRun(CORRECTION_NOT_OFFERED)
+
+
 # I12.8: the plugin's own activation delay is gone — VT's central boiler waits its own, set in
 # VT; the scenarios that set the plugin's are to be redone at I12.15.
 _NO_PLUGIN_DELAY = "the plugin has no activation delay of its own since I12.8: VT's is set in VT"
@@ -1564,7 +1573,8 @@ E4_LOOKS = 96
 
 async def E4(r: Run):
     """the comfort correction raises the water by 3 K at most — written exactly at its limit
-    (L12) — and says so at its edge"""
+    (L12) — and says so at its edge. Not run while the correction is not offered (I22)"""
+    needs_correction()
     try:
         d = await r.options(curve={"comfort_correction": True})
         r.note(f"options {d.get('type')}")

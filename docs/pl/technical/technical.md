@@ -538,6 +538,22 @@ ostatnim tygodniu, bez opóźnienia aktywacji VT (`CANNOT_CALL_WAIT_S`, tymczaso
 czekania, progami VT oraz mocą i urządzeniami pokoi; zostaje bez zmian, gdy któryś próg jest
 nieznany, i znika, gdy pokoje mogą wezwać kocioł. Wtyczka niczego nie zmienia w VT.
 
+**Korekta komfortu jest niedostępna w tej wersji** (I22, decyzja właściciela z 2026-12-08).
+Trzyma ją wyłączoną jeden przełącznik: `COMFORT_CORRECTION_OFFERED` w `control_config.py`,
+czytany tylko przez `comfort_correction_offered()`. Dopóki jest `False`, `parse_control` wyłącza
+`ControlConfig.comfort_correction`, cokolwiek zapisały opcje, a zapisany limit zachowuje tylko
+tam, gdzie przyjąłby go formularz, nigdy jako powód, by pominąć sterowanie. Ta jedna flaga rządzi
+i wzrostem, i obniżeniem (`core/controller.py`, `_correction`). Krok krzywej nie pyta o żadne z
+dwóch pól, a `apply_control_curve` zostawia to, co dla nich zapisano. `features` nazywa funkcję
+`not_offered`, więc jej przycisk i alarm nie powstają, a rejestr je usuwa. Strona Boiler
+(`comfort_correction_offered` w ustawieniach krzywej), narzędzia asystentów AI Krzywa grzewcza i
+Ustawienia oraz diagnostyka podają ją jako wyłączoną i niedostępną. Migracja wpisu (wersja
+podrzędna 34, `with_correction_off`) zapisuje „włączona” jako wyłączoną, dopóki korekta jest
+niedostępna, i zachowuje limit. Kod zostaje na późniejsze ponowne włączenie; jego testy włączają
+ją przez fiksturę `comfort_correction_offered` (`tests/conftest.py`). Scenariusze J4, które ją
+włączają (Q1, Q5, Q6, E4), dają NOT RUN, dopóki jest niedostępna (`devenv/j4/options.py`,
+`CORRECTION_OFFERED`, trzymane równo z przełącznikiem wtyczki).
+
 ## 4. Jeden krok sterowania
 
 Timer uruchamia krok jednostki sterowania (`ControlUnit._async_step` w `control.py`). Czystą

@@ -2234,12 +2234,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -2297,8 +2293,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -2617,12 +2611,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -2680,8 +2670,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -3125,12 +3113,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -3188,8 +3172,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -3463,12 +3445,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -3522,8 +3500,6 @@
         },
         "control": {
           "alarm_reactions": {},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "timeout",
           "hand_back_timeout_min": 1.0,
@@ -3936,12 +3912,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -3996,8 +3968,6 @@
           "alarm_reactions": {},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "held",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "esphome_safe_start": true,
           "hand_back": "value",
@@ -4490,12 +4460,8 @@
           "step": "gas_power"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -4565,8 +4531,6 @@
         },
         "control": {
           "alarm_reactions": {},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "gateway_id": "gateway_1",
           "hard_min": 20.0,
@@ -4968,12 +4932,8 @@
           "step": "wired_thermostat"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -5046,8 +5006,6 @@
         },
         "control": {
           "alarm_reactions": {"write_ignored": "info"},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "gateway_id": "gateway_1",
           "hard_min": 20.0,
@@ -5659,12 +5617,8 @@
           "step": "gas_power"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -5757,8 +5711,6 @@
         },
         "control": {
           "alarm_reactions": {},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hard_min": 20.0,
           "hard_min_for": "condensing",
@@ -6156,12 +6108,8 @@
           "step": "wired_thermostat"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -6257,8 +6205,6 @@
         },
         "control": {
           "alarm_reactions": {"write_ignored": "info"},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hard_min": 20.0,
           "hard_min_for": "condensing",
@@ -6855,12 +6801,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -6918,8 +6860,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -7238,12 +7178,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -7301,8 +7237,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -7746,12 +7680,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -7809,8 +7739,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,

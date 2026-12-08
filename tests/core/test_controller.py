@@ -715,6 +715,28 @@ def test_comfort_correction_can_be_off() -> None:
     assert state.correction == 0.0
 
 
+@pytest.mark.parametrize("began", [0.0, 2.0, -2.0])
+@pytest.mark.parametrize("room", [short, satisfied], ids=["short", "satisfied"])
+def test_the_correction_off_neither_raises_nor_trims(
+    began: float, room: Callable[[float], ZoneState]
+) -> None:
+    """The owner's decision of 2026-12-08 (I22): the correction off — not offered in this
+    version — is one flag for both ways: a room held short raises nothing above the curve, rooms
+    well served trim nothing below it, and a correction carried from before (a rise or a trim) is
+    0 at the next water decision. The water is the curve's, never told as corrected."""
+    off = replace(WATER, comfort_correction=False)
+    start = held(state=replace(ControlState(), correction=began))
+    calm = lambda t: (room(t, "a"), room(t, "b"))  # noqa: E731
+    state, decisions = run(minutes(0.0, 241, calm), off, start)
+    assert state.correction == 0.0
+    assert (state.rises, state.trims, state.starts_baseline) == ((), (), None)
+    for decision in decisions:
+        assert decision.correction == 0.0
+        assert Reason.COMFORT_CORRECTION not in decision.reasons
+        assert not decision.correction_at_limit
+    assert decisions[-1].command.setpoint == pytest.approx(CURVE.flow(5.0))
+
+
 def test_long_data_loss_hands_back_once_and_resumes() -> None:
     """Stale from 30 s: lost once stale steps cover five minutes (330 s), handed back once and
     shown so; the data back at 400 s, control resumes only after a minute of it without a break

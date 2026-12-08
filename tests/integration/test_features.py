@@ -369,6 +369,7 @@ async def test_every_feature_names_its_missing_input(
     hass: HomeAssistant,
     zones: FakeZones,
     forecasts: FakeForecasts,
+    request: pytest.FixtureRequest,
     feature: str,
     base: str,
     change: Change,
@@ -378,7 +379,11 @@ async def test_every_feature_names_its_missing_input(
     """For each feature and each input it needs, taken away: the "Features" sensor shows the
     feature inactive (degraded where it works from less), names the input by its code and with
     its text in English — Home Assistant's language here — and Polish; the feature's entities
-    are not created. Everything else given, the feature is available (the base)."""
+    are not created. Everything else given, the feature is available (the base). I22: the
+    comfort correction's inputs are told where it is offered (a later re-enable); in this
+    version it is not (``test_the_comfort_correction_is_not_offered``)."""
+    if feature == "comfort_correction":
+        request.getfixturevalue("comfort_correction_offered")
     entry = await _setup(hass, zones, base, change)
     attributes = features_state(hass, entry).attributes
     assert attributes[feature] == status
@@ -397,6 +402,32 @@ def _feature(value: str) -> Any:
     from custom_components.vtherm_smart_boiler.core.signal_check import Feature
 
     return Feature(value)
+
+
+@pytest.mark.parametrize("stored", [True, False, "yes", None])
+async def test_the_comfort_correction_is_not_offered(
+    hass: HomeAssistant, zones: FakeZones, forecasts: FakeForecasts, stored: object
+) -> None:
+    """I22 (the owner's decision of 2026-12-08): every input given and the correction stored
+    on — or off, of the wrong type, not stored —, the "Features" sensor names it inactive as
+    "not offered", in English and Polish, never "turned off in the options"; its button and its
+    alarm are not created."""
+
+    def stores(options: dict[str, Any]) -> None:
+        if stored is None:
+            options["control"].pop("comfort_correction", None)
+        else:
+            options["control"]["comfort_correction"] = stored
+
+    entry = await _setup(hass, zones, "water", stores)
+    attributes = features_state(hass, entry).attributes
+    assert attributes["comfort_correction"] == "inactive"
+    assert attributes["comfort_correction_missing"] == ["not_offered"]
+    assert missing_text("not_offered", "en") in attributes["comfort_correction_missing_text"]
+    assert "this version" in missing_text("not_offered", "en")
+    assert missing_text("not_offered", "pl")
+    keys = created(hass, entry)
+    assert not {"reset_comfort_correction", "alarm_correction_at_limit"} & keys
 
 
 @pytest.mark.parametrize("base", ["water", "relay"])
@@ -430,11 +461,11 @@ async def test_with_every_input_every_feature_of_the_path_is_available(
 ) -> None:
     """The base of the table: everything given, each feature is available — except those of
     the other path (the correction and a gateway's wall thermostat on the relay path; the proof
-    that the boiler heats is on both since decision 2 of 0.2.3) — and none is counted inactive
-    but those."""
+    that the boiler heats is on both since decision 2 of 0.2.3) — and the comfort correction,
+    not offered in this version (I22) — and none is counted inactive but those."""
     entry = await _setup(hass, zones, base, lambda options: None)
     state = features_state(hass, entry)
-    other = set() if base == "water" else {"comfort_correction", "wall_thermostat_fallback"}
+    other = {"comfort_correction"} | (set() if base == "water" else {"wall_thermostat_fallback"})
     from custom_components.vtherm_smart_boiler.core.signal_check import Feature
 
     for feature in Feature:

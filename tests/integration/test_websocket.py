@@ -234,6 +234,8 @@ async def test_the_curve_as_control_decides_it(rig: Rig, hass_ws_client: Any) ->
     assert "room_auto" not in curve
     assert "exponent" not in curve
     assert curve["advanced"] is (rig.entry.options.get("level") == "advanced")
+    # I22 (the owner's decision of 2026-12-08): the page tells it off and not offered.
+    assert (curve["comfort_correction"], curve["comfort_correction_offered"]) == (False, False)
 
     reply = await client.ask("curve", outdoor_from=-20, outdoor_to=20, step=1)
     assert reply["success"] is True

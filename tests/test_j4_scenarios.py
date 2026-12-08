@@ -190,6 +190,24 @@ def test_the_trim_scenario_is_registered(j4) -> None:
     assert run.scenario_roles("Q6") == {"gateway"}
 
 
+def test_the_runner_offers_the_comfort_correction_as_the_plugin_does(j4) -> None:
+    """I22 (the owner's decision of 2026-12-08): the runner's switch is the plugin's — while
+    the comfort correction is not offered, the scenarios that switch it on read NOT RUN
+    (``tests/test_j4_q5.py``), and neither instance 1's base nor its setup asks it, as no form
+    does (``tests/integration/test_j4_walk.py``, ``test_j4_setup.py``)."""
+    from custom_components.vtherm_smart_boiler.control_config import comfort_correction_offered
+
+    run, _vt_boiler = j4
+    options = importlib.import_module("options")
+    setup = importlib.import_module("setup_instance")
+    assert options.CORRECTION_OFFERED is comfort_correction_offered()
+    assert run.CORRECTION_OFFERED is options.CORRECTION_OFFERED
+    if not options.CORRECTION_OFFERED:
+        assert "comfort_correction" not in options.BASE_GATEWAY
+        assert "comfort_correction" not in options.BASE_STARTS
+        assert "comfort_correction" not in setup.CURVE
+
+
 # --- X1, the broken device file (I19.12): registered, and its commands on the test machine ----
 
 

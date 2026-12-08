@@ -55,7 +55,7 @@ from .config_flow import (
     picked_vt_thresholds,
 )
 from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
-from .control_config import curve_problems, lowest_above_max
+from .control_config import comfort_correction_offered, curve_problems, lowest_above_max
 from .coordinator import ZONE_MAX_AGE_S
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
@@ -319,6 +319,9 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
         "boiler_max": loop.boiler_max,
         "comfort_correction": loop.comfort_correction,
         "correction_max_k": loop.correction_max_k,
+        # I22 (the owner's decision of 2026-12-08): not offered in this version — the page
+        # tells it so, never as a choice.
+        "comfort_correction_offered": comfort_correction_offered(),
         "advanced": coordinator.config_entry.options.get(LEVEL) == LEVEL_ADVANCED,
         # I14.12: the pace control keeps, and what the page may change, with the settings'
         # bounds.

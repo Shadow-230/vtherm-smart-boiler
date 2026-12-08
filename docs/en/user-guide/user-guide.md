@@ -198,9 +198,9 @@ Only one entry of the integration can exist: it runs one boiler.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type, its rooms, which of them are underfloor or convectors, its highest water temperature.
    - **Control items** — with full control or on/off: the control device, the control mode, the
-     lowest water and comfort correction, the link with VT, and what happens when the boiler does
-     not listen ([4.2](#42-control-is-opt-in)). The heating curve itself is set on the Boiler
-     page ([4.4](#44-the-water-temperature)).
+     lowest water (the comfort correction is off in this version), the link with VT, and what
+     happens when the boiler does not listen ([4.2](#42-control-is-opt-in)). The heating curve
+     itself is set on the Boiler page ([4.4](#44-the-water-temperature)).
 
    **Create** appears once the boiler interface and the boiler's screens are confirmed. The
    circuits and the control items can wait for the integration's options: a repair, "Smart
@@ -619,8 +619,7 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    comfort correction** item shows the highest water
    temperature of the circuits fed straight from the boiler and the boiler's maximum heating
    setpoint — the lower applies: a curve above it is cut there. With several circuits, the curve
-   serves the one fed straight from the boiler, and the comfort correction reads that circuit's
-   zones.
+   serves the one fed straight from the boiler.
 
    **After an upgrade** the plugin turns the curve you had into a slope and shift that give
    nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. Check the new values once on the Smart Boiler page.
@@ -650,11 +649,11 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    its setting. The control state shows the reason `limit_circuit_need` when a need holds the
    water.
 4. **Highest water temperature** — the circuit's, in its form (**Circuit: <name>**): never
-   above it, whatever the curve, the comfort correction or another circuit asks; 70 °C where it
+   above it, whatever the curve or another circuit asks; 70 °C where it
    is empty. Only the circuits fed straight from the boiler cap the water; one behind a mixer or
    a fixed valve is guarded by them, and its own too-hot alarm tells. Needed when the circuit
-   feeds underfloor loops without their own mixer (section 4.10). Above the curve only the comfort correction raises
-   the water, up to its own limit (default 3 °C). The boiler itself may overshoot it a little; an
+   feeds underfloor loops without their own mixer (section 4.10). Above the curve only another
+   circuit's need raises the water. The boiler itself may overshoot it a little; an
    alarm tells you when the measured flow stays too high — on a circuit fed straight from the
    boiler, not while hot water is heated: the circuit gets none of that water. (Before, the curve had a highest water
    temperature of its own; an update keeps the lower of it and the circuit's.)
@@ -698,43 +697,16 @@ average, or the cold-day value — and goes once an outdoor temperature comes ba
 state's `outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`,
 `held`, `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
 
-**Comfort correction** — **off by default** (an entry keeps what it stored). Switched on: when a
-room stays short of its setpoint with its valve fully
-open, the water rises slowly above the curve, up to its limit: 3 °C by default, up to 10 °C, set
-in **Lowest water and comfort correction** beside the correction; never more than 3 °C a day. "Short" means 0.3 °C or
-more below VT's setpoint, whatever the zone's algorithm. It waits until a room has been short
-for an hour without a break — and for two of the room's VT cycles, where they are longer than half
-an hour. Then it rises by 1 °C per four cycles of the slowest room (VT's cycle setting; 15 minutes
-where it is not known), never faster than 1 °C per 30 minutes. This keeps it much slower than the
-rooms' own control, so the two do not fight. It does not rise while a room still warms up after
-its setpoint was raised — after a night setback, say — until the room is less than 0.3 °C under its new
-setpoint (at exactly 0.3 °C under, it is still short) or has warmed less than 0.2 °C in half an hour: the same test as after an open window. It
-does not rise while the boiler starts more often than before. One room short counts like
-any other — the water never goes higher for one room's sake. After three hours as high as it may
-go — at its limit, or once it has risen 3 °C within a day — with a room still short, the correction
-holds there, and a repair issue names the room and the
-possible causes: the curve too low, the room's radiator too small, or the room losing heat.
+**Comfort correction** — **not offered in this version.** It was meant to raise the water a
+little above the curve while a room stays cold with its valve wide open, and to lower it while
+every room is well served. It does not work as it should, so it is off for everyone while it is
+reworked, and no setting can switch it on. An entry that had it on has it off after the update;
+its stored limit stays as it was. The water follows the curve. Where a room stays cold, raise the
+curve, or check that room's radiator, valve and window.
 
-**Below the curve.** While heat flows and every room the correction reads is open less than 70 %,
-none short, the correction lowers the water below the curve: 1 °C per 2 hours of heat at most (and
-always at half its rising speed or slower), by 3 °C at most (never more than its limit) and by 3 °C
-a day at most. It comes back towards the curve, 1 °C per 15 minutes, as soon as a room is short or
-70 % open, or the boiler starts more often than before. It goes no lower while a room's opening
-or temperature is not known, in extreme weather, while hot water runs, or while the lowest water
-temperature or a cap already holds the water. The lowest water temperature always holds. The
-control state shows the correction with its sign: `comfort_correction` below 0 means below the
-curve.
-
-What it costs: more gas, and more burner starts — with VT's TPI zones it can sit at its limit,
-for almost no warmth. In the simulation it no longer adds starts since the plugin waits 2
-minutes before following VT's "off" (up to about 1.3 times the starts in frost with 30
-seconds), but where VT pauses longer between its cycles it still can. Below the
-curve, a room may warm up more slowly. That is why it is off: where a room
-stays cold, raise the curve first. A "Reset comfort correction" button sets it back to zero.
-
-**Which rooms judge the curve.** A room's temperature counts for the comfort correction, its
-warning "curve too low", the long burn's "water too cool" and the critical zone only while the
-plugin can trust it. It is left out while VT runs that thermostat in its safety mode, while the
+**Which rooms judge the curve.** A room's temperature counts for the long burn's "water too
+cool" and the critical zone only while the plugin can trust it. It is left out while VT runs
+that thermostat in its safety mode, while the
 room's thermometer (the sensor set in VT) is unavailable or unknown, and after the plugin starts
 until VT has measured the room again. The room still counts when it calls for heat. **Control
 state** lists such rooms in its attribute `room_sensor_lost_zones`; no alarm rises for them.
@@ -856,7 +828,7 @@ them.
 
 **Hot water (DHW) active**, under **Hot water** too, is on only while the boiler heats hot water
 — not **Hot water enabled**, which stays on all day. While hot water runs, control judges nothing
-a draw can explain ([6.2](#62-changes-seen-from-outside)), and the comfort correction waits. A
+a draw can explain ([6.2](#62-changes-seen-from-outside)). A
 real draw or charge is much shorter than 2 hours: a full 200-litre tank charges in about half an
 hour at 20 kW. So once **Hot water (DHW) active** reads on for over 2 hours without a break,
 control no longer takes it for hot water until it reads off once, and a repair issue names it
@@ -1018,7 +990,7 @@ purpose, and the plugin tells them apart:
   bypass, say. VT's settings cannot tell it from a forgotten tick, so the repair asks: **Fix**
   marks the ones you pick as outside the boiler on purpose, on their circuit. Such a zone gets
   the circuit's water and never asks for heat; it is no room, so it plays no part in "Gives no
-  heat", the comfort correction or the rooms' checks; its valve, where VT tells it, counts as a
+  heat" or the rooms' checks; its valve, where VT tells it, counts as a
   path for the water in the low-flow warning. The circuit's form (**Outside the boiler on
   purpose**) shows and undoes the choice.
 
@@ -1063,7 +1035,7 @@ fit a sensor on the circuit's supply after the mixing valve (a pipe sensor throu
 Zigbee, say) and pick it both in SmartPI and in the plugin as the circuit's **Circuit flow
 sensor**; the plugin then also sees the heat reaching that circuit.
 
-Why: the plugin moves the water — the curve, the comfort correction, a new curve. With the
+Why: the plugin moves the water — the curve, a new curve. With the
 sensor, SmartPI divides its command by what the radiator gives at the measured water and learns
 the room at a fixed reference water temperature, so a change of water does not look to it like a
 change in the room. A thermostat that has already learned keeps what it learned: SmartPI converts
@@ -1427,7 +1399,7 @@ system). It applies to everything you see and enter:
 
 - **The settings:** each temperature field shows its value, its limits and its step in that
   unit. In °F the fields take whole degrees. A value you leave as it is stays exactly as saved.
-- **A difference** — the curve's shift, the comfort correction's limit, the ramp, a margin — is
+- **A difference** — the curve's shift, the ramp, a margin — is
   shown in the same unit: 1 °C of difference is 1.8 °F. You never see K.
 - **The Smart Boiler page and the cards** show every temperature in that unit, and the curve's chart
   has its axes in it.
@@ -1470,10 +1442,10 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points |
 | Journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days; a settings save with each field it changed, before and after |
 | Burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
-| Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |
+| Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather; it also says that the comfort correction is off and not offered in this version |
 | Rooms | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |
-| Settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs; values the plugin reads or works out — VT's thresholds, for example — with where they come from. It can tell one group only |
+| Settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs; values the plugin reads or works out — VT's thresholds, for example — with where they come from. It tells the comfort correction as off and not offered in this version, never as a choice. It can tell one group only |
 
 The answers use your language and your unit (°C or °F) where the plugin has the words; each
 value comes with its code too.
@@ -2038,7 +2010,7 @@ Control alarms are named "Control: …".
 | Control: changed by another controller | something else wrote to the boiler |
 | Control: hand-back failed | the hand-back has not been confirmed |
 | Control: internal error | an error in the plugin stopped control |
-| Control: comfort correction at its limit | at its limit (3 °C by default), or at the 3 °C it may rise in a day, for 3 hours: see its repair issue |
+| Control: comfort correction at its limit | not in this version: the comfort correction is off ([4.4](#44-the-water-temperature)) |
 | Control: the boiler's confirmation is missing | a setpoint not shown back for 5 minutes |
 | Control: commands often lost | 3 lost commands within 24 hours (information) |
 | No outdoor temperature: the water follows the last reading until a given time, the last day's average, or the cold-day value (repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
@@ -2066,8 +2038,8 @@ Repair issues about control:
 | The control settings cannot be used | control is off and the monitor keeps running; the log names the setting. Set control up again in the settings |
 | Control waits: is the boiler low-temperature or standard? | the settings say the boiler does not condense, but not which kind. Answer in its form, with the lowest water from the boiler's manual ([4.4](#44-the-water-temperature)); a value stored before is used only once you confirm it. Monitoring goes on |
 | Some alarm reactions are no longer offered | those alarms now only inform; the plugin stops heating only while the boiler itself reports a fault that stops it |
-| The heating curve looks too low for … | the correction as high as it may go for 3 h, most rooms short: raise the curve first, then check radiators and heat loss |
-| … stays below its setpoint | the correction as high as it may go for 3 h, one room short: check its radiator, valve and window first, then the curve |
+| The heating curve looks too low for … | not in this version: it comes from the comfort correction, which is off ([4.4](#44-the-water-temperature)) |
+| … stays below its setpoint | not in this version, for the same reason |
 
 **Control (experimental)** also names the setup answers that keep control off: monitoring only, a
 control or a topology that does not fit the boiler's connection, and on ESPHome the safe start
@@ -2260,12 +2232,12 @@ disabled by default.
 | Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)) |
 | Control flow setpoint | the setpoint as the boiler confirms it; unknown otherwise, never the value asked for. "Confirmed by the gateway" is what the gateway sends, not what the boiler accepted |
 | Curve outdoor temperature | the outdoor temperature the curve uses — the lower of now and the mean — with the mean, the last reading, its source and the hours the mean covers ([4.4](#44-the-water-temperature)); not with a relay |
-| Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source, and the comfort correction beside it; the comfort correction, the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
+| Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source, and the comfort correction beside it (always 0 in this version); the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
 | Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others |
-| Reset comfort correction | sets the comfort correction back to 0 |
+| Reset comfort correction | not created in this version: the comfort correction is off ([4.4](#44-the-water-temperature)); an entry that had it loses the button at the update |
 | Reset measured heat loss, Reset measured heating threshold | forget the measured building values |
 
 **Hot water** (only where the boiler type heats hot water)
@@ -2544,13 +2516,13 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
 ### 12.12 Lowest water and comfort correction
 
 The lowest water temperature's default by the boiler's technology — condensing 20 °C,
-low-temperature 40 °C, standard none —, the comfort correction's rules above and below the
-curve, its limit (default 3 °C, at most 10 °C) and what it costs are explained in
-[4.4](#44-the-water-temperature). The water is capped by the lower of the circuits' highest
-water temperature (70 °C where none is entered) and the boiler's maximum heating setpoint. The
-plugin may suggest one, as the "Minimum flow temperature for mild weather"; it never changes it itself. Two details of the
-comfort correction: above the curve it falls twice as fast as it rises, and it does not rise
-while another zone is too warm.
+low-temperature 40 °C, standard none — is explained in [4.4](#44-the-water-temperature). The
+water is capped by the lower of the circuits' highest water temperature (70 °C where none is
+entered) and the boiler's maximum heating setpoint. The plugin may suggest a lowest water
+temperature, as the "Minimum flow temperature for mild weather"; it never changes it itself.
+
+This item no longer shows the comfort correction or its limit: the comfort correction is off in
+this version while it is reworked ([4.4](#44-the-water-temperature)). The item keeps its name.
 
 ### 12.13 Link with Versatile Thermostat
 
@@ -2575,6 +2547,9 @@ while another zone is too warm.
 | Heating curve | slope 1.2, or 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control settings | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
 | Setpoint ramp (advanced) | 1 °C per minute, up and down (makers limit the rise: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; the fall too is the plugin's choice, from its simulation) | faster: sudden jumps of the burner's power, noise in the pipes and more starts; slower warms rooms up late |
 | Decision interval (advanced) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
+
+The page also shows the comfort correction: off, not offered in this version while it is reworked
+([4.4](#44-the-water-temperature)). It has no control there.
 
 Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage). Values marked
 provisional are reviewed before the first release.
@@ -2754,8 +2729,7 @@ automation on the request whose action is `script.turn_on` with your script.
 - **Changes no read-back can see:** heating switched off or summer mode on the boiler's panel, a
   lockout, the maker's app, another controller's modulation limit, the hot-water enable, a boiler
   that clamps the setpoint behind a gateway — the gateway still shows the plugin's value. They
-  show only through their effects: no sign the boiler heats while VT calls (after 30 minutes),
-  or the comfort correction at its limit (after about 5.5 h, longer with slower VT cycles).
+  show only through their effects: no sign the boiler heats while VT calls (after 30 minutes).
 - **A boiler that clips a steady setpoint** looks like another controller: a lower value is
   recognised as the boiler's own limit only once the plugin has sent values at least 1 °C apart.
   With one steady value it is written back once, and a second change within 24 h makes the plugin

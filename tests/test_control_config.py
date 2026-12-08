@@ -24,6 +24,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     WritePath,
     boiler_class_for,
     cap_target,
+    comfort_correction_offered,
     config_blockers,
     connection_abilities,
     connection_form,
@@ -43,6 +44,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     shown_as,
     technology_missing,
     use_device_files,
+    with_correction_off,
     with_default_slope,
     with_rooms_curve,
 )
@@ -819,6 +821,88 @@ def test_the_new_options_are_read_with_cautious_defaults() -> None:
     assert options.return_after_outside_change
     assert {"sensor.thermostat_setpoint", "sensor.uptime"} <= set(options.entities)
     assert options.reaction("heating_off_ignored").value == "hand_back"  # fixed (answer O)
+
+
+@pytest.mark.parametrize(
+    ("stored", "limit"),
+    [
+        ({"comfort_correction": True}, 3.0),
+        ({"comfort_correction": True, "comfort_correction_max_k": 5.0}, 5.0),  # kept, not read
+        ({"comfort_correction": "true"}, 3.0),
+        ({"comfort_correction": 1}, 3.0),
+        ({"comfort_correction": None}, 3.0),
+        ({"comfort_correction": {"on": True}}, 3.0),
+        ({"comfort_correction": True, "comfort_correction_max_k": 99.0}, 3.0),
+        ({"comfort_correction": True, "comfort_correction_max_k": 0.0}, 3.0),
+        ({"comfort_correction": True, "comfort_correction_max_k": float("nan")}, 3.0),
+        ({"comfort_correction": True, "comfort_correction_max_k": float("inf")}, 3.0),
+        ({"comfort_correction": True, "comfort_correction_max_k": "three"}, 3.0),
+        ({"comfort_correction": True, "comfort_correction_max_k": ""}, 3.0),
+        ({"comfort_correction": True, "comfort_correction_max_k": True}, 3.0),
+    ],
+)
+def test_the_comfort_correction_is_off_whatever_is_stored(stored: dict, limit: float) -> None:
+    """I22 (the owner's decision of 2026-12-08): the comfort correction is not offered in this
+    version. Whatever a section stores for it — on, of the wrong type, with a limit out of range
+    or no number — control runs with it off, takes no blocker for it and does not crash; the
+    limit is kept where the form would take it, never read."""
+    assert not comfort_correction_offered()
+    for section in (OTGW, ENTITY):
+        options = parse_control(section | stored, RADIATORS, 65.0)
+        assert options.configured
+        control = options.loop.control
+        assert not control.comfort_correction
+        assert control.correction_max_k == limit
+        bare = parse_control(section, RADIATORS, 65.0)
+        assert config_blockers(options, RADIATORS) == config_blockers(bare, RADIATORS)
+
+
+@pytest.mark.usefixtures("comfort_correction_offered")
+def test_offered_the_comfort_correction_follows_its_option() -> None:
+    """Where it is offered (a later re-enable, the owner's decision): on as stored, with its
+    limit; a stored tick or limit the form would not take leaves control out (PB-24)."""
+    stored = {"comfort_correction": True, "comfort_correction_max_k": 5.0}
+    control = parse_control(OTGW | stored, RADIATORS, 65.0).loop.control
+    assert (control.comfort_correction, control.correction_max_k) == (True, 5.0)
+    relay = parse_control(RELAY | {"comfort_correction": True}, ON_OFF, None)
+    assert not relay.loop.control.comfort_correction  # the relay sets no water (R5)
+    with pytest.raises(ValueError, match="comfort_correction"):
+        parse_control(OTGW | {"comfort_correction": "true"}, RADIATORS, 65.0)
+    with pytest.raises(ValueError, match="comfort_correction_max_k"):
+        parse_control(OTGW | {"comfort_correction_max_k": 99.0}, RADIATORS, 65.0)
+
+
+@pytest.mark.parametrize(
+    ("section", "expected"),
+    [
+        ({"comfort_correction": True, "comfort_correction_max_k": 5.0}, False),
+        ({"comfort_correction": "true", "comfort_correction_max_k": 99.0}, False),
+        ({"comfort_correction": 1}, False),
+        ({"comfort_correction": None}, False),
+        ({"comfort_correction": False}, False),
+    ],
+)
+def test_the_entry_migration_stores_the_correction_off(section: dict, expected: bool) -> None:
+    """I22 (minor version 34): a section storing the correction as anything but off stores it
+    off; everything else — its limit among it — stays as stored."""
+    migrated = with_correction_off(OTGW | section)
+    assert migrated["comfort_correction"] is expected
+    assert {k: v for k, v in migrated.items() if k != "comfort_correction"} == {
+        k: v for k, v in (OTGW | section).items() if k != "comfort_correction"
+    }
+
+
+@pytest.mark.parametrize("section", [OTGW, {}, None, ["opentherm_gw"], "opentherm_gw"])
+def test_the_entry_migration_leaves_a_section_without_the_answer(section: Any) -> None:
+    """Negative: no answer stored, or a section of another shape — left for the reader."""
+    assert with_correction_off(section) == section
+
+
+@pytest.mark.usefixtures("comfort_correction_offered")
+def test_the_entry_migration_leaves_the_correction_where_it_is_offered() -> None:
+    """A later re-enable (the owner's decision): the migration stores nothing off then."""
+    section = OTGW | {"comfort_correction": True, "comfort_correction_max_k": 5.0}
+    assert with_correction_off(section) == section
 
 
 def test_off_as_a_low_setpoint_must_be_below_the_hard_minimum() -> None:

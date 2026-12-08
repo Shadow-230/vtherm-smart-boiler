@@ -183,7 +183,7 @@ stages"), and sends what it reads to the AI provider the user chose.
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
 | The Smart Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
-| Learning | the comfort correction, so far the only learning under control, is off by default and shown at both levels (K4, the user's decision of 2026-11-17, reversing that of 2026-10-10 — an entry keeps what it stored; `docs/en/development/plans/plan-0.2-g11.md`); its limit the user's, at the advanced level; later learning on within safe bounds | pause and resume, the comfort correction, the tuning band (principle 13), learning windows |
+| Learning | the comfort correction, so far the only learning under control, is not offered in this version (I22, the owner's decision of 2026-12-08): off, and asked at neither level; before, off by default and shown at both levels (K4, the user's decision of 2026-11-17, reversing that of 2026-10-10; `docs/en/development/plans/plan-0.2-g11.md`), its limit the user's, at the advanced level; later learning on within safe bounds | pause and resume, the comfort correction, the tuning band (principle 13), learning windows |
 
 Switching advanced → simple offers "restore advanced settings to defaults" (unchecked by
 default). It never touches learned values; those have their own "restore profile defaults"
@@ -907,7 +907,17 @@ How control decides (principle 12):
   cold-day value — its text following the source, and goes once a reading returns; the control
   state's `outdoor_source` names the source — `sensor`, `weather`, `held`, `average_24h` or
   `cold_day`.
-- **Comfort correction** (principle 13; off by default — K4, the user's decision of 2026-11-17,
+- **Comfort correction — not offered in this version** (I22, the owner's decision of 2026-12-08:
+  it does not work as it should; a separate analysis decides what becomes of it). One switch in
+  the code (`COMFORT_CORRECTION_OFFERED` in `control_config.py`) holds it off: control runs with it
+  off whatever the options store, and a stored limit out of range or of the wrong type is no
+  problem; no form asks it or its limit, and the curve's step says in one sentence that it is off
+  while it is reworked; its button and its alarm are not created, and the registry drops them;
+  the Boiler page, the AI assistants' tools and the diagnostics tell it as off and not offered,
+  never as a choice; the "Features" sensor names it "not offered". The entry migration (minor
+  version 34) stores a stored "on" as off and keeps its limit. The code stays, for that analysis
+  and for a later re-enable — the owner's decision. As built: (principle 13; off by default — K4,
+  the user's decision of 2026-11-17,
   reversing that of 2026-10-10 after J4's F8 and the literature, `docs/en/development/plan.md`; an
   entry keeps what it stored, "off" where it never stored an answer; not with on/off control;
   `docs/en/development/plans/plan-0.2-g11.md` B): while a
@@ -946,7 +956,8 @@ How control decides (principle 12):
   rule and in the critical zone (G11 C's +0.5 K band for SmartPI's learning phase went with
   I12.9). Windows are VT's to act on (I8.1b): a zone VT turns off or lowers for a window no longer
   asks, nor looks short; the plugin has no window handling of its own that touches heating. It only reads windows — from VT holding a zone off, VT's automatic detection and the window sensor VT names — to leave a room out of the long burn's judgement and to pause its "water too cool" (I16.1).
-- **The trim below the curve** (I13.3; part of the comfort correction, on and off with it):
+- **The trim below the curve** (I13.3; part of the comfort correction, on and off with it — one
+  flag, `comfort_correction`, gates both ways, so it is not offered in this version either):
   while heat flows and every room the correction reads is under 70 % open — its opening and its
   temperature known, none short — the water goes below the curve: 1 K per 2 h of heat at the
   fastest, never faster than half the rise, at most 3 K (never more than the user's limit) and
@@ -1353,7 +1364,8 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
   a frozen source is not caught; with one shorter than the source's reporting interval, control
   stops in steady weather).
 - Comfort correction on or off (default off, K4); its limit (default 3 K, up to 10 K);
-  the rise at most 3 K a day, fixed (principle 13).
+  the rise at most 3 K a day, fixed (principle 13). Not offered in this version (I22): neither is
+  asked, and control runs with the correction off.
 - The heating curve's slope and shift, at both levels, on the Smart Boiler page (I14.12): the slope
   1.2, or 0.5 where every room the curve serves is underfloor; the shift 0.
 - The reactions decision 7 allows.
@@ -1387,7 +1399,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 | A timeout hand-back's device timeout | 1 min (1–60), the device's own entered by the user | the release is judged only once it has run, and "hand-back failed" 3 min after it; a longer real timeout gives a false alarm that clears once the release shows (decision 5 of `docs/en/development/plans/plan-0.2.3.md`; provisional, K4) |
 | Fallback setpoint | without any reading the last effective outdoor temperature for 1 h, then the last day's mean of the recorded ones, held; under 6 h of it recorded, the curve's water at −15 °C (the owner's decision of 2026-11-30, I14.11; no field) | never zero heat; the valves keep rooms from overheating. The hour: no maker holds a reading for hours — a wired fault switches at once (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), a bus value is lost after 5–60 min (Theben EU 1 KNX); the day's mean: Stiebel Eltron EAC 5; −15 °C: the design point, as Buderus Logamatic 4321 and Remeha Tzerra take it, where most makers assume 0 °C ([literature](literature.md)) |
 | VT's helper | none — the user picks the helper VT's central boiler switches; control waits for it | the plugin follows VT's decision and never guesses one (I12.8) |
-| Comfort correction | off (K4, decided by the user 2026-11-17, reversing 2026-10-10 after J4's F8 and the literature; an entry keeps what it stored); switched on, up to its limit, 3 K by default (at most 10 K), rising at most 3 K a day once a room has been short for an hour; down to 3 K below the curve while every room is under 70 % open (I13.3) | with VT's TPI zones it can hold the water at its +3 K edge while a zone at full duty stays short of its target by TPI's own offset, and every zone's cycle then stops the burner where VT's pause outlasts the hold on its "off": in the simulation no more starts than with it off since I17.1's 2 minutes (x0.25 at a steady +8 °C, x0.28 with a daily outdoor swing; no start at −5 °C; as with it off), up to about 1.3 times with I12.23's 30 s (x1.04 at a steady −5 °C, x1.27 with the swing), about 3.5 times before, about 2 to 6 times before I13.3 — longer pauses, as at VT's 15-minute cycle on the bench, can still bring more — for under 0.15 K of comfort; below the curve a room may warm up more slowly; switched on, it helps a room its emitter cannot heat on the curve, bounded so the others do not overheat |
+| Comfort correction | not offered in this version (I22, the owner's decision of 2026-12-08): off whatever is stored, no field, an entry that stored it on stores it off at the update; before, off (K4, decided by the user 2026-11-17, reversing 2026-10-10 after J4's F8 and the literature; an entry keeps what it stored); switched on, up to its limit, 3 K by default (at most 10 K), rising at most 3 K a day once a room has been short for an hour; down to 3 K below the curve while every room is under 70 % open (I13.3) | with VT's TPI zones it can hold the water at its +3 K edge while a zone at full duty stays short of its target by TPI's own offset, and every zone's cycle then stops the burner where VT's pause outlasts the hold on its "off": in the simulation no more starts than with it off since I17.1's 2 minutes (x0.25 at a steady +8 °C, x0.28 with a daily outdoor swing; no start at −5 °C; as with it off), up to about 1.3 times with I12.23's 30 s (x1.04 at a steady −5 °C, x1.27 with the swing), about 3.5 times before, about 2 to 6 times before I13.3 — longer pauses, as at VT's 15-minute cycle on the bench, can still bring more — for under 0.15 K of comfort; below the curve a room may warm up more slowly; switched on, it helps a room its emitter cannot heat on the curve, bounded so the others do not overheat |
 | Alarm reaction | information; the hand-backs of decision 7 always | another controller is writing — never fight; the plugin stops heating only where the boiler itself stops |
 | Circuit-maximum alarm | the circuit's maximum + 5 K, for 10 min (information); on a circuit fed straight from the boiler, hot water with priority not counted | the boiler may overshoot the maximum; the user sees it (decision 10); the hot water does not reach that circuit (2026-10-12) |
 | "Add water" threshold | none | the value comes from the boiler's manual; a wrong default stops nothing but misleads |
@@ -1662,9 +1674,10 @@ get the underlying metrics. Control may be switched on from the first day (the u
 the user switches it on, the boiler runs as before — under VT's central boiler, a wall thermostat
 or its own regulation — and the plugin only watches; once on, nothing moves on its own beyond
 firm bounds — the water follows the user's own curve within the lowest and highest water
-temperature, and the only learning under control, the comfort correction, is off by default and,
-switched on, adds at most its limit, 3 K by default, rising at most 3 K a day (principles 8 and 13;
-the tuning band comes later) — so a week's wait protects
+temperature, and the only learning under control, the comfort correction, is not offered in this
+version (I22); off by default before, and switched on it added at most its limit, 3 K by
+default, rising at most 3 K a day (principles 8 and 13; the tuning band comes later) — so a
+week's wait protects
 nothing. The diagnosis needs 7 days of data, a value in the code since I14.14, counted in
 calendar days from the entry's creation, so a lost store does not restart them (answer K). Until
 then it says "not enough data" (S-43).

@@ -295,7 +295,7 @@
       slope: fresh ? 1.2 : 0.95, shift: fresh ? 0 : 1.5, design_outdoor: -15,
       design_flow: fresh ? 62 : 54.75, room: 20,
       hard_min: query.get("nolowest") ? null : 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null,
-      comfort_correction: false, correction_max_k: 3, advanced: true,
+      comfort_correction: false, correction_max_k: 3, comfort_correction_offered: false, advanced: true,
       ramp_k_per_min: 1, decision_interval_min: 5,
       // I14.13: as the settings' form shows them, in Home Assistant's unit.
       page: {

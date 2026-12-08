@@ -213,7 +213,7 @@ restarts the instance once, and sets VT's device threshold at 1:
    only since its end (the plugin's diagnostics, `history_start`, and its log line), and the
    Smart Boiler page's days and burns after the start are those before the stop, a burn's ends
    within a second — the copy keeps whole seconds (F28) — (`devenv/j4/history_copy.py`). E4 and Q1 check the comfort correction's limit written exactly
-   (L12).
+   (L12); while the correction is not offered (I22), they read NOT RUN, as Q5 and Q6 do.
    - At the advanced level, the signal "Wired thermostat setpoint"
      `sensor.otgw_sim_thermostat_room_setpoint` (the wall thermostat's own setting, 21 °C 06:00–22:00
      and 17 °C otherwise, UTC).
@@ -460,7 +460,7 @@ which reads each climate's published cycle back.
 An instance that served the other scenarios meanwhile (`--config configuration`) goes back with
 its deploy, then its options walked to the starts base — control off and its hand-back finished
 first: `HA_INSTANCE=N scripts/env.sh python devenv/j4/base.py starts` (`--correction` for a run
-comparing the comfort correction, K4: F8); `base.py gateway` walks one to instance 1's base
+comparing the comfort correction, K4: F8 — refused while the correction is not offered, I22); `base.py gateway` walks one to instance 1's base
 (`devenv/j4/options.py`).
 
 ## 6. More instances (optional)

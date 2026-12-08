@@ -525,6 +525,22 @@ at full demand over the last week, VT's activation delay left out (`CANNOT_CALL_
 provisional), with their waits, VT's thresholds and their power and devices; left as it is while
 either threshold is not known, and gone once they can call. The plugin changes nothing in VT.
 
+**The comfort correction is not offered in this version** (I22, the owner's decision of
+2026-12-08). One switch holds it off: `COMFORT_CORRECTION_OFFERED` in `control_config.py`, read
+only through `comfort_correction_offered()`. While it is `False`, `parse_control` sets
+`ControlConfig.comfort_correction` off whatever the options store, and keeps a stored limit
+only where the form would take it, never as a reason to leave control out. That one flag gates
+both the rise and the trim (`core/controller.py`, `_correction`). The curve's step asks neither
+field, and `apply_control_curve` leaves what is stored for them. `features` names the feature
+`not_offered`, so its button and its alarm are not created and the registry drops them. The
+Boiler page (`comfort_correction_offered` in the curve's settings), the AI assistants' Heating
+curve and Settings tools and the diagnostics tell it as off and not offered. The entry migration
+(minor version 34, `with_correction_off`) stores an "on" as off while the correction is not
+offered, and keeps the limit. The code stays for a later re-enable; its tests switch it on
+through the `comfort_correction_offered` fixture (`tests/conftest.py`). J4's scenarios that
+switch it on (Q1, Q5, Q6, E4) read NOT RUN while it is not offered (`devenv/j4/options.py`,
+`CORRECTION_OFFERED`, held equal to the plugin's switch).
+
 ## 4. One control step
 
 A timer runs the control unit's step (`ControlUnit._async_step` in `control.py`). The pure part

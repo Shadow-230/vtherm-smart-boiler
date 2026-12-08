@@ -996,7 +996,7 @@ async def test_an_entry_from_before_drops_the_options_that_are_gone(
     )
     await left_control_store(hass, entry)
     await setup(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     # Minor version 3 (X6): the lowest water temperature 0.2.1 used, kept.
     assert entry.options["control"] == {
         "write_path": "entity",
@@ -1051,7 +1051,7 @@ async def test_the_alarm_migration_moves_to_the_add_water_threshold(
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     stored = entry.options["monitor"]
     assert "pressure_low_warning" not in stored
     assert "pressure_low_alarm" not in stored
@@ -1091,7 +1091,7 @@ async def test_the_alarm_migration_keeps_an_offered_reaction_and_raises_no_issue
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["control"]["alarm_reactions"] == {"write_ignored": "hand_back"}
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"reactions_removed_{entry.entry_id}") is None
 
@@ -1127,7 +1127,7 @@ async def test_migration_keeps_the_floor_of_a_control_section_without_it(
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     stored = entry.options.get("control")
     if hard_min is None:
         assert stored == control
@@ -1282,10 +1282,15 @@ STORED_BY_MINOR[30] = CURRENT_OPTIONS | {  # I15.4 (31): no freshness, no sideba
 STORED_BY_MINOR[31] = CURRENT_OPTIONS  # 2026-12-05 (32): no switch here, so the page is on
 # 2026-12-05 (32): the Boiler page's switch is a setting; with no switch, the page is on.
 PAGE_ON = {"sidebar_page": True}
+# I22 (34, the owner's decision of 2026-12-08): the comfort correction, not offered in this
+# version, stored on is stored off; its limit stays as stored.
+STORED_BY_MINOR[34] = CURRENT_OPTIONS | PAGE_ON
+STORED_BY_MINOR[33] = STORED_BY_MINOR[34] | {
+    "control": {**CURRENT_OPTIONS["control"], "comfort_correction": True}
+}
 # I22.4 (33): the removed field "your heat hot water now script or button" goes from the
 # stored signals; the others stay.
-STORED_BY_MINOR[33] = CURRENT_OPTIONS | PAGE_ON
-STORED_BY_MINOR[32] = STORED_BY_MINOR[33] | {
+STORED_BY_MINOR[32] = STORED_BY_MINOR[34] | {
     "signals": {
         **{signal.value: BOILER_ENTITIES[signal] for signal in (Signal.FLAME, Signal.FLOW)},
         "dhw_heat_now": "script.heat_water",
@@ -1332,7 +1337,7 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
         domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=minor
     )
     await setup(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["monitor"] == expected  # I14.14: the days of data have no field
     key = f"{entry.entry_id}_alarm_pressure_high"
     found = er.async_get(hass).async_get_entity_id("binary_sensor", DOMAIN, key)
@@ -1399,7 +1404,7 @@ async def test_the_curves_design_outdoor_temperature_becomes_the_buildings(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert dict(entry.options) == expected | PAGE_ON
     assert ("replaces the building's -20.0 °C" in caplog.text) is replaced
 
@@ -1411,9 +1416,9 @@ async def test_the_curves_design_outdoor_temperature_becomes_the_buildings(
             {"write_path": "opentherm_gw"},
             {"write_path": "opentherm_gw", "comfort_correction": False},
         ),
-        (
+        (  # through 34 (I22): not offered in this version, stored off
             {"write_path": "opentherm_gw", "comfort_correction": True},
-            {"write_path": "opentherm_gw", "comfort_correction": True},
+            {"write_path": "opentherm_gw", "comfort_correction": False},
         ),
         ({"write_path": "relay"}, {"write_path": "relay", "comfort_correction": False}),
         ({}, {}),  # an empty section: control not configured, the new default once it is
@@ -1426,8 +1431,9 @@ async def test_an_upgraded_entry_keeps_the_comfort_correction_it_ran_with(
 ) -> None:
     """G11 B (minor version 7): the comfort correction was on by default in full control then. A
     control section that never stored an answer ran with it off — the default since K4.1 — and
-    keeps that, stored; a stored answer stays; an entry without control gets nothing written,
-    and the new default once control is set up."""
+    keeps that, stored; a stored answer stays — until minor version 34 (I22) stores an "on" off,
+    as the correction is not offered in this version; an entry without control gets nothing
+    written, and the new default once control is set up."""
     from custom_components.vtherm_smart_boiler import async_migrate_entry
 
     options = {} if control is None else {"control": control}
@@ -1436,8 +1442,53 @@ async def test_an_upgraded_entry_keeps_the_comfort_correction_it_ran_with(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33  # through the later steps too
+    assert entry.minor_version == 34  # through the later steps too
     assert entry.options.get("control") == (None if expected is None else through_21(expected))
+
+
+@pytest.mark.parametrize(
+    ("control", "expected"),
+    [
+        (
+            {"write_path": "opentherm_gw", "comfort_correction": True},
+            {"write_path": "opentherm_gw", "comfort_correction": False},
+        ),
+        (  # the limit stays as stored, for a later re-enable
+            {"write_path": "entity", "comfort_correction": True, "comfort_correction_max_k": 6.0},
+            {"write_path": "entity", "comfort_correction": False, "comfort_correction_max_k": 6.0},
+        ),
+        (  # a hand edit of the wrong type, its limit out of range: off, the limit as it is
+            {"write_path": "entity", "comfort_correction": "yes", "comfort_correction_max_k": 99},
+            {"write_path": "entity", "comfort_correction": False, "comfort_correction_max_k": 99},
+        ),
+        (
+            {"write_path": "opentherm_gw", "comfort_correction": False},
+            {"write_path": "opentherm_gw", "comfort_correction": False},
+        ),
+        ({"write_path": "opentherm_gw"}, {"write_path": "opentherm_gw"}),  # no answer stored
+        ({"comfort_correction": True}, {"comfort_correction": False}),  # a section not set up
+        (["opentherm_gw"], ["opentherm_gw"]),  # another shape: left for the reader
+        (None, None),
+    ],
+    ids=["on", "limit_kept", "wrong_type", "off", "no_answer", "not_set_up", "other_shape",
+         "no_control"],
+)  # fmt: skip
+async def test_an_upgraded_entry_stores_the_comfort_correction_off(
+    hass: HomeAssistant, control: Any, expected: Any
+) -> None:
+    """I22 (minor version 34, the owner's decision of 2026-12-08): the comfort correction is not
+    offered in this version. A control section that stored it on — or as anything but off —
+    stores it off; its limit, and everything else, stays as stored."""
+    from custom_components.vtherm_smart_boiler import async_migrate_entry
+
+    options = {} if control is None else {"control": control}
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=33
+    )
+    entry.add_to_hass(hass)
+    assert await async_migrate_entry(hass, entry)
+    assert entry.minor_version == 34
+    assert entry.options.get("control") == expected
 
 
 async def test_an_upgraded_entry_drops_foreign_heat(hass: HomeAssistant) -> None:
@@ -1459,7 +1510,7 @@ async def test_an_upgraded_entry_drops_foreign_heat(hass: HomeAssistant) -> None
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     # I8.7c (minor version 20): the zone moved to the circuit the options implied; 25
     # (I12.11): the only circuit takes every room, its list and the zones' section gone.
     implied = {"id": "main", "control": "unmixed_shared"}
@@ -1472,11 +1523,11 @@ async def test_an_upgraded_entry_drops_foreign_heat(hass: HomeAssistant) -> None
     [
         (  # the default range, wider than the limit: the limit alone bound the correction
             {"write_path": "entity", "ceiling_band": 10.0, "comfort_correction": True},
-            {"write_path": "entity", "comfort_correction": True},
+            {"write_path": "entity", "comfort_correction": False},  # off through 34 (I22)
         ),
         (  # narrower than the default limit: it becomes the limit
             {"write_path": "entity", "ceiling_band": 2.0, "comfort_correction": True},
-            {"write_path": "entity", "comfort_correction": True, "comfort_correction_max_k": 2.0},
+            {"write_path": "entity", "comfort_correction": False, "comfort_correction_max_k": 2.0},
         ),
         (  # narrower than a stored limit
             {"write_path": "entity", "ceiling_band": 4.0, "comfort_correction_max_k": 6.0},
@@ -1520,7 +1571,7 @@ async def test_an_upgraded_entry_drops_the_correction_range(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["control"] == through_21(expected)
 
 
@@ -1587,7 +1638,7 @@ async def test_an_upgraded_entry_keeps_the_heat_loss_it_entered(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert dict(entry.options) == expected | PAGE_ON
 
 
@@ -1614,7 +1665,7 @@ async def test_room_temperature_only_reads_as_monitoring_only(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["boiler"] == boiler | {"control_mode": expected}
 
 
@@ -1665,7 +1716,7 @@ async def test_the_mqtt_topics_are_stored_once(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["boiler"] == expected_boiler
     assert entry.options["control"] == through_21(expected_control)
     assert ("is replaced by the control's" in caplog.text) is (boiler.get("mqtt_node") == "old")
@@ -1718,7 +1769,7 @@ async def test_a_gateways_monitor_mode_is_monitoring_only(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["boiler"] == expected_boiler
     assert entry.options["control"] == through_21(expected_control)
 
@@ -1820,7 +1871,7 @@ async def test_a_relay_answers_and_limits_follow_the_signals(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert dict(entry.options) == expected | PAGE_ON
 
 
@@ -1869,7 +1920,7 @@ async def test_the_read_backs_become_boiler_signals(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["signals"] == expected_signals
     assert entry.options["control"] == through_21({"write_path": "opentherm_gw", "hard_min": 25.0})
     assert ("is replaced by the control's read-back" in caplog.text) is (
@@ -1952,7 +2003,7 @@ async def test_the_highest_water_temperature_becomes_the_circuits(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     # Minor version 20 gave each circuit its list of zones (none here); 25 drops the only
     # circuit's (I12.11: it takes every room) — one circuit in each case here.
     if isinstance(expected.get("control"), dict):
@@ -2017,7 +2068,7 @@ async def test_the_zones_become_the_circuits(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     if expected is None:  # left at 20; 25 drops the zones' section, and an only circuit's list
         expected = {k: v for k, v in options.items() if k != "zones"}
     assert dict(entry.options) == expected | PAGE_ON
@@ -2056,7 +2107,7 @@ async def test_the_rooms_come_from_vt_after_the_migration(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert dict(entry.options) == {"circuits": expected, "monitor": {}} | PAGE_ON  # I14.14 (27)
 
 
@@ -2111,7 +2162,7 @@ async def test_an_upgraded_entry_drops_the_zone_values(hass: HomeAssistant) -> N
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     # 20 left the zone that is no mapping for the check; 25 (I12.11) drops the zones' section;
     # I14.14 (27): the days of data, no field.
     assert dict(entry.options) == {"monitor": {}} | PAGE_ON
@@ -2133,7 +2184,7 @@ async def test_an_upgraded_entry_drops_the_reference_room(hass: HomeAssistant) -
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert dict(entry.options) == kept | PAGE_ON  # no switch: on (32)
 
 
@@ -2176,7 +2227,7 @@ async def test_an_upgraded_entry_keeps_the_curves_room_it_ran_with(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["control"] == through_21(expected)
 
 
@@ -2231,7 +2282,7 @@ async def test_vts_central_boiler_takes_over_the_demand_settings(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["control"] == through_21(expected)
     found = ir.async_get(hass).async_get_issue(DOMAIN, f"vt_settings_moved_{entry.entry_id}")
     if told is None:
@@ -2275,7 +2326,7 @@ async def test_frost_protection_moving_to_vt_is_told_once(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert not {"frost_limit", "frost_release"} & set(entry.options["control"])
     issue_id = f"frost_moved_to_vt_{entry.entry_id}"
     found = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
@@ -2315,7 +2366,8 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
     held (29, I14.12), the old flue-gas warning default gone (30, 2026-11-30), and the
     freshness limits and the Boiler page's sidebar settings gone (31, I15.4), and the Boiler
     page's switch become a setting, on where there was none (32, 2026-12-05), and the removed
-    "heat hot water now" field's option gone from the signals (33, I22.4). Every starting
+    "heat hot water now" field's option gone from the signals (33, I22.4), and the comfort
+    correction stored on stored off, not offered in this version (34, I22). Every starting
     point ends with the same options;
     an entry already current is left as it is, and warns of nothing."""
     from homeassistant.helpers import issue_registry as ir
@@ -2378,7 +2430,7 @@ async def test_the_freshness_limits_and_the_sidebar_settings_go(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert dict(entry.options) == kept | PAGE_ON  # no switch: on (32)
 
 
@@ -2430,7 +2482,7 @@ async def test_the_curve_becomes_its_slope_and_shift(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     slope, shift = expected
     assert (
         dict(entry.options)
@@ -4432,7 +4484,7 @@ async def test_the_default_slope_is_stored_once_at_the_upgrade(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options["control"].get("curve") == expected
 
 
@@ -4459,7 +4511,7 @@ async def test_an_upgraded_entry_moves_the_old_flue_gas_default_and_reviews_a_ch
         domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=29
     )
     await setup(hass, entry)
-    assert entry.minor_version == 33
+    assert entry.minor_version == 34
     assert entry.options.get("monitor", {}).get("flue_gas_warning") == kept
     warning = entry.runtime_data.config.monitor.alarms.flue_gas.warning
     assert warning == (kept or 90.0)
