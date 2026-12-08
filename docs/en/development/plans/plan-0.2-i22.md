@@ -6,8 +6,8 @@ to 4 are built only at the owner's word, each on its own branch with one pull re
 
 ## Before building
 
-- **I22.0 The tools** (the owner's decision of 2026-12-08). Both parts rebuild the page. `frontend/package.json` (`engines`),
-  `scripts/bootstrap_node.sh` and `.github/workflows/tests.yml` pin Node 24.22.3. The main
+- **I22.0 The tools** (the owner's decision of 2026-12-08). Parts 1, 2 and 4 rebuild the page.
+  `frontend/package.json` (`engines`), `scripts/bootstrap_node.sh` and `.github/workflows/tests.yml` pin Node 24.22.3. The main
   checkout's `.tools/node` held 24.21.0 on 2026-12-08, so `npm ci` refuses there; a worktree
   had its own 24.22.3.
   - The building session sets up Node 24.22.3 and the Python environment in its own worktree
@@ -21,6 +21,23 @@ to 4 are built only at the owner's word, each on its own branch with one pull re
     its log to `~/.npm/_logs`, outside it.
   - Build the page only where `frontend/node_modules` is a real folder: a linked one breaks CI's
     bundle check.
+- **How it is built** (the owner, 2026-12-08: several agents at once; started only at the owner's
+  word). One agent per area of files, each in its own worktree on its own branch, as `CLAUDE.md`
+  says; the main session reviews each, merges the branches, rebuilds the page and runs the full
+  checks before one pull request.
+  - First, the main session writes down the shapes the parts share: what the page receives about
+    the hot-water request and its outcome, and what the "Settings" tool answers. The page and the
+    backend are then built side by side.
+  - A: the hot-water request on the backend (I22.1, I22.2, I22.4), and alone `__init__.py`; the
+    others send it what they need there.
+  - B: the page (I22.3, and part 2's page texts: I22.8, I22.9, I22.10, I22.12, I22.14).
+  - C: the analyses (I22.10, I22.11, I22.13, and I22.19's restart cause).
+  - D: the settings and the journal (I22.18, I22.19, I22.20), and alone `config_flow.py` and
+    `llm.py`, including part 1's changes there.
+  - E: the repair for rooms that cannot call (I22.17).
+  - F, once the code is merged: the documentation and J4 (I22.6, I22.7, I22.15).
+  - Each agent adds only its own translation keys; the main session merges the files key by key.
+  - Only the main session builds the page; the agents link its tools for their tests.
 
 ## Where this comes from
 
@@ -59,8 +76,8 @@ says so.
   - a request is already on;
   - the boiler already charges (**Hot water (DHW) active** on, within its 2-hour rule).
 
-  The request goes off when **Hot water (DHW) active** turns on, or after the limit: 5 minutes,
-  provisional. Without a hot-water signal it goes off at the limit with the outcome unknown. It
+  The request goes off when **Hot water (DHW) active** turns on, or after the limit: 5 minutes
+  (the owner, 2026-12-08). Without a hot-water signal it goes off at the limit with the outcome unknown. It
   never comes back on after a restart: it comes back off, the outcome "cut short by a stop". It
   writes nothing to the boiler.
 - **I22.2 The entities and the action.**
@@ -181,8 +198,13 @@ stays out of the repository; the steps are general.
   - It becomes `real_device` only once a week under control has passed on a real boiler, with
     the hand-back test and one gateway restart, at the owner's word.
   - `docs/en/specification/device-connections.md` and its Polish twin say the same.
-- **I22.17 For consideration: rooms that can never start the boiler alone** (the owner,
-  2026-12-08; what to do is decided before anything is built).
+  - With it, a fact the gateway's restart on 2026-12-08 corrected. A stand-alone gateway kept hot
+    water allowed (`HW=1`) through its own restart, PIC reset included. The template's
+    `dhw.enable_kept_by` for `gateway_standalone` becomes `device`, and `device-connections.md`
+    (EN, PL) no longer says "Without a thermostat the gateway does not keep hot water allowed".
+    The field drives no code: only the loader validates it.
+- **I22.17 Rooms that can never start the boiler alone** (the owner, 2026-12-08: the repair
+  issue).
   - On the owner's installation, underfloor rooms whose power in VT stays below VT's power
     threshold can never make VT's central boiler call on their own. They get heat only while
     another room calls, and their wait added up to hours in a week. The same held before the
@@ -190,11 +212,12 @@ stays out of the repository; the steps are general.
   - The plugin already works it out (the diagnostics' `zones_call`: a room's answer "never",
     its `waiting_s`) and the page names such rooms (the user guide §4.3, "Rooms that cannot
     start the boiler alone").
-  - Options to weigh:
-    - nothing beyond the page;
-    - a repair issue naming the rooms, the time they waited and VT's threshold against their
-      power;
-    - a suggestion of the threshold, or of the power to declare in VT, that lets them call.
+  - Decided: a repair issue naming the rooms, the time they waited and VT's threshold against
+    their power, raised once a room has waited long enough (a value to set when built,
+    provisional), gone once they can call. Weighed and not chosen: nothing beyond the page; a
+    suggested threshold or power for VT.
+  - Negative tests: VT's thresholds unknown or 0; a room's power unknown; a room handed over
+    late; both thresholds set.
   - The plugin changes nothing in VT: VT decides whether to heat (I12).
 - **I22.18 The form for an unmixed floor** (the owner's yes, 2026-12-08). A circuit fed straight
   from the boiler that feeds underfloor loops without their own mixer needs its highest water
@@ -202,7 +225,7 @@ stays out of the repository; the steps are general.
   - The field's text says what to enter: the floor's limit from its installer or manual, with
     the user guide's §4.10 evidence (EN 1264's surface limits, a typical floor passing 29 °C
     above a supply of about 54 °C).
-  - A value above 55 °C (provisional) asks for a confirmation that names the risk. Confirmed, it
+  - A value above 55 °C (the owner, 2026-12-08) asks for a confirmation that names the risk. Confirmed, it
     is kept: the floor is the user's to judge, and the plugin's limit cuts nothing.
   - Negative tests: the field empty, out of range or not a number; the confirmation not given;
     an older entry holding a high value saved again.
@@ -227,6 +250,17 @@ entities named only where exposed (1a); the MQTT top topic and node never shown 
   - Test first (`core/journal.py`). Negative tests: a save that changes nothing; a field added or
     removed by a migration; a value of the wrong type in the stored options; an entity renamed
     between the two.
+  - **A restart of the boiler's interface leaves a trace** (the owner, 2026-12-08, after the
+    gateway's restart that day).
+    - The restart indicator rising gets a journal entry: the interface restarted, and the
+      commands were sent again, with when.
+    - The breaks and the starts by cause count the stop it made and the start after it as that
+      restart, no longer as another cause. Today the restart cause covers Home Assistant's own
+      restarts only.
+    - Not chosen: sending the commands at once on the indicator's rise. A gateway restarts
+      seldom, and the 26–28 s it took is accepted.
+    - Negative tests: the indicator unavailable, going back, jumping by more than one, or rising
+      with no change in the read-back.
 - **I22.20 A read-only "Settings" tool for AI assistants.** The settings in force, grouped as
   the settings' menu and the Boiler page:
   - the connection and boiler type;
