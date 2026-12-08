@@ -185,6 +185,11 @@ def weigh(
     )
 
 
+def _part(low: float, high: float, start: float, end: float) -> float:
+    """The share of the degree ``[low, high)`` that lies within ``(start, end)``."""
+    return max(0.0, min(high, end) - max(low, start)) / (high - low)
+
+
 def banded_load_share(
     seconds: Iterable[tuple[int, float]],
     model: LoadModel,
@@ -193,17 +198,26 @@ def banded_load_share(
 ) -> Share:
     """The share of heating-season time with the load below the boiler's minimum power, band by
     band from the kept days' seconds per whole °C, weighed by the reference season over the
-    bands that hold any heating-season time; its basis is that time."""
+    bands that hold any heating-season time; its basis is that time.
+
+    I22.11: a whole °C holds the readings within half a degree of it, taken as spread evenly
+    over it: the heating threshold and the crossover each count only the part of a degree on
+    their side — a degree counted whole across the crossover read the share up to about 10
+    points high."""
+    threshold = model.heating_threshold
     crossover = model.outdoor_at_load(min_power_kw)
     season: dict[int, float] = {}
     below: dict[int, float] = {}
     for temperature, duration in seconds:
-        if temperature >= model.heating_threshold:
+        low, high = temperature - 0.5, temperature + 0.5
+        in_season = _part(low, high, -math.inf, threshold)
+        if in_season <= 0:
             continue
         key = _nearest(band_of(temperature), weights)
-        season[key] = season.get(key, 0.0) + duration
-        if temperature > crossover:
-            below[key] = below.get(key, 0.0) + duration
+        season[key] = season.get(key, 0.0) + in_season * duration
+        above = _part(low, high, crossover, threshold)
+        if above > 0:
+            below[key] = below.get(key, 0.0) + above * duration
     seen = {band: weights.get(band, 0.0) for band, time in season.items() if time > 0}
     total = sum(seen.values())
     value = (
