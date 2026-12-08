@@ -135,6 +135,8 @@
     entity("sensor.verdict", "worth_a_look", {
       monitoring_since: "2026-10-02T06:00:00+00:00", days_under_control: 3, provisional: true, heating_days: 12,
       season_unseen: 0.48, season_reference: "average_climate", burn_split_guessed: false,
+      // I22.10, I22.14: why it is provisional, how the starts are taken, the days read back.
+      provisional_cause: "season_not_seen", starts_method: "season", days_read_back: 6,
       reasons: [
         {
           code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01,
@@ -142,16 +144,18 @@
         },
         {
           code: "load_often_below_min_power", kind: "info", value: 0.54, limit: 0.3, min_to_design: 0.35,
-          crossover: f ? 39 : 4, min_power_kw: 3.5, mean_burn_min: 19.2,
+          crossover: f ? 39 : 4, min_power_kw: 3.5, mean_burn_min: 19.2, season_days: 40, window_days: 29,
         },
-        // I16.4: the starts by trigger, and their likely cause.
+        // I16.4: the starts by trigger, and their likely cause; I22.12, I22.19: over their own
+        // days, a restart of the boiler's interface among them.
         {
           code: "some_starts", kind: "info", value: 2.4, limit: 1.5, upper: 3,
-          triggers: { call: 41, restart: 9, hot_water: 4, unknown: 2, short_calls: 30 }, cause: "vt_setup",
+          triggers: { call: 41, restart: 9, hot_water: 4, interface_restart: 1, unknown: 2, short_calls: 30 },
+          triggers_days: 8, cause: "vt_setup",
         },
         {
           code: "good_condensing", kind: "fine", value: 0.96, limit: 0.9, mean_return: f ? 106 : 41,
-          condensing_return: f ? 131 : 55,
+          mean_return_days: 12, condensing_return: f ? 131 : 55,
         },
       ],
       sizing: {
@@ -168,6 +172,7 @@
         ].map(([low, high, burn_h, rest, cycling_rooms_short, cycling_at_setpoint, short_gap, hot_water, restart, unknown, crossover]) => ({
           low: low == null ? null : T(low), high: high == null ? null : T(high), burn_h, rest, cycling_rooms_short,
           cycling_at_setpoint, short_gap, hot_water, restart, unknown, crossover: crossover === true,
+          interface_restart: low === -5 ? 1 : 0, // I22.19: one across a restart of the boiler's interface
         })),
       },
     }),
@@ -568,10 +573,25 @@
     }
     add(now - 5.2 * 86400, "alarm_on", { subject: "alarm_frequent_starts", level: "warning" });
     add(now - 4.9 * 86400, "alarm_off", { subject: "alarm_frequent_starts" });
-    add(now - 2.1 * 86400, "settings", { subject: "page", reasons: ["curve"] });
+    // I22.19: what each save changed, before → after; the MQTT top topic only "changed".
+    add(now - 2.1 * 86400, "settings", {
+      subject: "page", reasons: ["curve"],
+      changes: [{ field: "curve.slope", before: 1.2, after: 1.4, unit: null, redacted: false }],
+    });
     add(now - 2.1 * 86400 + 5, "stopped"); add(now - 2.1 * 86400 + 20, "started");
     add(now - 2.1 * 86400 + 25, "took_over", { reasons: ["no_demand"] });
-    add(now - 6.5 * 86400, "settings", { subject: "settings", reasons: ["signals", "monitor"] });
+    add(now - 6.5 * 86400, "settings", {
+      subject: "settings", reasons: ["signals", "monitor"],
+      changes: [
+        { field: "signals.flow", before: "sensor.boiler_flow", after: "sensor.flow", unit: null, redacted: false },
+        { field: "monitor.short_burn_min", before: 10, after: 8, unit: "min", redacted: false },
+        { field: "interface.mqtt_top", before: null, after: null, unit: null, redacted: true },
+      ],
+    });
+    // I22: "Heat hot water now" asked and answered; a restart of the boiler's interface.
+    add(now - 3.2 * 3600, "hot_water_request");
+    add(now - 3.2 * 3600 + 70, "hot_water_request_end", { cause: "charge_started", since: now - 3.2 * 3600, duration: 70 });
+    add(now - 26 * 3600, "interface_restart", { duration: 27 });
     add(now - 9 * 3600, "circuit_need", { value: 52, reasons: ["circuit_asks", "limit_circuit_need"] });
     add(now - 8 * 3600, "circuit_need_end", { value: 44, reasons: ["demand"] });
     // I16.2: the long burn and "rooms keep calling" with the evidence kept as they came on — one
