@@ -334,6 +334,9 @@ section 6).
 - 0.2, step I23 — `docs/en/development/plans/plan-0.2-i23.md`: VT's activation delay while the
   plugin heats — heating goes on through it, after a restart too, so the burner does not stop for
   VT's wait (the owner's decision of 2026-12-08); after I22, at the owner's word
+- 0.2, step I24 — `docs/en/development/plans/plan-0.2-i24.md`: repair issues that last — advice
+  kept through reloads and restarts with an "Ignore" that holds, one issue per room for the rooms
+  that cannot start the boiler alone (the owner's decisions of 2026-12-08)
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below
