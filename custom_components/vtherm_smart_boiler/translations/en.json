@@ -2473,7 +2473,6 @@
             "name": "Reason",
             "state": {
               "vt_not_calling": "VT's central boiler does not call for heat",
-              "activation_delay": "VT's activation delay runs",
               "hot_water": "The boiler heats hot water",
               "boiler_fault": "The boiler reports a fault",
               "handed_back": "The plugin cannot vouch for heat now (handed back or blocked)"

@@ -103,13 +103,10 @@ def on(reason: NoHeatReason) -> NoHeat:
         # Hot water while heating is wanted.
         (ControlMode.HEATING, (Reason.DEMAND,), True, on(NoHeatReason.HOT_WATER)),
         (ControlMode.FALLBACK, (Reason.DEMAND,), True, on(NoHeatReason.HOT_WATER)),
-        # Heating not wanted: VT's activation delay, or VT not calling.
-        (
-            ControlMode.IDLE,
-            (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY),
-            None,
-            on(NoHeatReason.ACTIVATION_DELAY),
-        ),
+        # VT's activation delay: part of every start, not a cut (I21.3).
+        (ControlMode.IDLE, (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY), None, GIVEN),
+        (ControlMode.IDLE, (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY), True, GIVEN),
+        # Heating not wanted: VT not calling.
         (ControlMode.IDLE, (Reason.NO_DEMAND,), None, on(NoHeatReason.VT_NOT_CALLING)),
         (ControlMode.IDLE, (Reason.NO_DEMAND,), True, on(NoHeatReason.VT_NOT_CALLING)),
         # The recognition period keeping "off".
@@ -170,7 +167,6 @@ def test_waiting_for_data_keeps_the_last_value(reasons: tuple[Reason, ...]) -> N
     ("mode", "reasons", "hot_water"),
     [
         (ControlMode.IDLE, (), None),  # VT not calling
-        (ControlMode.IDLE, (Reason.ACTIVATION_DELAY,), None),
         (ControlMode.HEATING, (Reason.DEMAND,), True),  # hot water with priority
         (ControlMode.BOILER_FAULT, (), None),
         (ControlMode.HANDED_BACK, (), None),
@@ -178,7 +174,6 @@ def test_waiting_for_data_keeps_the_last_value(reasons: tuple[Reason, ...]) -> N
     ],
     ids=[
         "vt_not_calling",
-        "activation_delay",
         "hot_water",
         "boiler_fault",
         "handed_back",
@@ -223,6 +218,33 @@ def test_a_start_keeps_the_last_value() -> None:
     assert no_heat(ControlMode.HANDED_BACK, (), GIVEN, starting=True) == on(
         NoHeatReason.HANDED_BACK
     )
+
+
+def test_vt_activation_delay_is_no_cut() -> None:
+    """I21.3 (the owner's decision of 2026-12-08): VT's activation delay is part of every start,
+    as a valve head's own opening time, which a zone algorithm learns as dead time — not a cut.
+    SmartPI 1.0 notes each "on" it sees in a log and starts no calibration pulse in hours that
+    held one on either of the two days before (``pulse_timing.py``, ``cut_expected``), so a delay
+    shown as a cut at each night start would keep every calibration from starting. Off during
+    the delay, with a room calling or not, whatever it showed before. Negative: the delay does not
+    hide a fault, a hand-back or another controller, nor VT not calling once the delay is over."""
+    delay = (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY)
+    for previous in (GIVEN, ON_BEFORE, NO_HEAT_UNKNOWN):
+        assert no_heat(ControlMode.IDLE, delay, previous, rooms_calling=True) == GIVEN
+        assert no_heat(ControlMode.IDLE, delay, previous) == GIVEN
+    assert no_heat(ControlMode.BOILER_FAULT, delay, GIVEN, rooms_calling=True) == on(
+        NoHeatReason.BOILER_FAULT
+    )
+    assert no_heat(ControlMode.HANDED_BACK, delay, GIVEN, rooms_calling=True) == on(
+        NoHeatReason.HANDED_BACK
+    )
+    assert no_heat(ControlMode.IDLE, delay, GIVEN, writes_stopped=True) == on(
+        NoHeatReason.HANDED_BACK
+    )
+    assert no_heat(ControlMode.IDLE, (Reason.NO_DEMAND,), GIVEN, rooms_calling=True) == on(
+        NoHeatReason.VT_NOT_CALLING
+    )
+    assert "activation_delay" not in {reason.value for reason in NoHeatReason}
 
 
 def test_writes_stopped_cannot_vouch_for_heat() -> None:

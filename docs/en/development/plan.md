@@ -302,6 +302,10 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   owner's real data — a stop is the boiler resting, breaks by cause and outdoor temperature, one
   cause per long burn, humidity as a hint, a complete journal, the curve's lower limit renamed, the
   quiet thermometer named where it matters (the owner's decisions of 2026-12-06)
+- 0.2, step I21 — `docs/en/development/plans/plan-0.2-i21.md`: SmartPI 1.0's new inputs — the
+  guide recommends its hot-water heating with the circuit's flow as the water sensor, says what
+  it does with "Gives no heat", warns off the 0.6.x automation, gives a template for monitoring
+  only; VT's activation delay no longer "Gives no heat" (the owner's decisions of 2026-12-08)
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below
