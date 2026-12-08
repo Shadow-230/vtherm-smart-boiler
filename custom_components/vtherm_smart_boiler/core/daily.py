@@ -430,13 +430,19 @@ def day_bands(
     """The day's heating per outdoor band: the heating burns that started in ``window``, each in
     the band of the outdoor temperature at its start — their starts, clock-hour time, burn time
     within the day, at full rate where known, and the return over it; ``None`` where that
-    temperature is unknown for one of them."""
+    temperature is unknown for one of them. I22.13: a burn from the day before counts its part
+    within the day — its time and the clock hours it holds, not its start — as the day's own
+    figures count it, in the band of its start, or of the day's start where that is unknown."""
     opts = options or MonitorOptions()
     grouped: dict[int, list[ClassifiedBurn]] = {}
     for classified in burns:
-        if classified.kind not in CH_KINDS or not window[0] <= classified.burn.start < window[1]:
+        burn = classified.burn
+        carried = burn.start < window[0] < burn.end
+        if classified.kind not in CH_KINDS or not (carried or window[0] <= burn.start < window[1]):
             continue
-        temperature = outdoor.value_at(classified.burn.start)
+        temperature = outdoor.value_at(burn.start)
+        if temperature is None and carried:
+            temperature = outdoor.value_at(window[0])
         if temperature is None:
             return None
         grouped.setdefault(band_of(temperature), []).append(classified)

@@ -1159,6 +1159,43 @@ def test_a_day_keeps_its_heating_by_outdoor_band() -> None:
     assert summarize_day(history, PARAMETERS, 0, DAY).bands is None
 
 
+def test_a_burn_from_the_day_before_counts_in_the_bands_of_the_day_it_runs_into() -> None:
+    """I22.13: a burn from 23:50 to 00:20 starts in the first day, its 10 minutes there; its 20
+    minutes after midnight and the hour they hold are the next day's, as that day's own heating
+    time and burn time count them — so in that day's bands too, in the band of the outdoor
+    temperature at the burn's start, with no start. Each day's bands then add up to the day."""
+    history = midnight_burn()
+    first = summarize_day(history, POWER, 0, DAY, known_until=2 * DAY)
+    second = summarize_day(history, POWER, DAY, 2 * DAY, known_until=2 * DAY)
+    for day in (first, second):
+        assert day.bands is not None
+        [(band, figures)] = day.bands
+        assert band == band_of(8.0)
+        assert (figures.starts, figures.heating_s, figures.burn_s) == (
+            day.starts,
+            day.heating_s,
+            pytest.approx(day.burn_s),
+        )
+        assert figures.full_rate_s == pytest.approx(day.full_rate_s)
+        assert figures.condensing_basis_s == pytest.approx(day.condensing_basis_s)
+        assert figures.return_degree_s == pytest.approx(day.return_degree_s)
+    [(_, carried)] = second.bands
+    assert (carried.starts, carried.heating_s, carried.burn_s) == (0, HOUR, pytest.approx(20 * MIN))
+
+
+def test_a_carried_burn_without_its_temperature_takes_the_one_at_midnight() -> None:
+    """I22.13, missing input: where the outdoor temperature at the burn's start is not known, its
+    part in the next day goes to the band at that day's start; where neither is known, the
+    next day keeps no bands, as for a burn of its own."""
+    history = midnight_burn()
+    history.weather = Series([(0, None), (DAY, 3.0)])
+    second = summarize_day(history, POWER, DAY, 2 * DAY, known_until=2 * DAY)
+    assert second.bands is not None
+    assert [band for band, _ in second.bands] == [band_of(3.0)]
+    history.weather = Series([(0, None), (DAY + HOUR, 3.0)])
+    assert summarize_day(history, POWER, DAY, 2 * DAY, known_until=2 * DAY).bands is None
+
+
 def test_the_diagnosis_weighs_each_band_to_the_season() -> None:
     """Two days at 0 °C with a start an hour and five at 10 °C with four: as measured, 3.1
     starts an hour — "frequent"; over the average season, where 0…4 °C holds 1,553 hours and
