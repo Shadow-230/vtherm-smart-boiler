@@ -20,6 +20,9 @@ from run import SCENARIOS, Run, main
 from walk import save_options
 
 PANEL = "vtherm-smart-boiler"  # the page's address (the plugin's ``panel.PANEL_URL_PATH``)
+TITLE = (
+    "Smart Boiler"  # its name in every language (``panel.SIDEBAR_TITLE``; the owner, 2026-12-08)
+)
 ICON = "mdi:water-boiler"  # the page's own icon (the plugin's ``panel.PANEL_ICON``)
 SETTING = "sidebar_page"  # "Boiler page in the sidebar" (the plugin's ``const.SIDEBAR_PAGE``)
 # The options' "General", where the setting is: its menu item, with or without the note that
@@ -65,10 +68,13 @@ async def _saved(r: Run, on: bool, what: str) -> dict[str, Any] | None:
 async def P3(r: Run):
     """The setting "Boiler page in the sidebar" saved alone takes the page out of the sidebar
     and puts it back with control on — as Home Assistant lists its panels (get_panels) — with no
-    reload and no hand-back; the page keeps its own name and icon, for everyone"""
+    reload and no hand-back; the page keeps its own name, Smart Boiler, and icon, for everyone"""
     before = await panel(r)
     r.check(before is not None, f"the page is in the sidebar: {shown(before)}")
-    r.check(shown(before)[1:] == (ICON, False), f"its own icon, for everyone: {shown(before)}")
+    r.check(
+        shown(before) == (TITLE, ICON, False),
+        f"named Smart Boiler, its own icon, for everyone: {shown(before)}",
+    )
     await r.switch(True)
     await r.ha.wait(60)
     r.check(await r.override(), "control holds the boiler")

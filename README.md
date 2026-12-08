@@ -59,7 +59,7 @@ provider you chose.
   the boiler's own control on every exit — retried until confirmed. An entity picked for two
   roles, or one Home Assistant does not have, blocks control with its reason; a hot-water signal
   stuck on is named.
-- **A Boiler page in the sidebar, and cards.** The boiler at a glance — its status, the
+- **A Smart Boiler page in the sidebar, and cards.** The boiler at a glance — its status, the
   installation drawn from your settings with the circuits taking water, the heating curve with
   where it is now, the last 24 h to replay — plus the burner, gas use, analyses, a journal of what
   the plugin decided and why, and the alarms. Nothing else to install; an administrator can change the
@@ -156,7 +156,7 @@ reaches `main` with the first release.
 | 0.2.3-beta.2: corrections after the owner's first configuration | a GitHub pre-release |
 | 0.2.3-beta.3: the curve, hot water, units, a lighter start, values on published evidence | a GitHub pre-release |
 | 0.2.3-beta.4: plainer settings, a boiler diagnosis, why the boiler did it, VT's off after 2 min | a GitHub pre-release |
-| 0.2.3-beta.5: device files for every connection, time ranges on the Boiler page, the page in the sidebar a setting | a GitHub pre-release |
+| 0.2.3-beta.5: device files for every connection, time ranges on the Smart Boiler page, the page in the sidebar a setting | a GitHub pre-release |
 | 0.2.3-beta.6: the plugin in the VTherm Dashboard, the boiler's data for AI assistants, wrong input caught, plainer monitor texts, SmartPI 1.0's inputs | a GitHub pre-release |
 | On a real boiler | next, with the beta: the author's installation, then the testers' |
 
@@ -164,7 +164,7 @@ reaches `main` with the first release.
 
 | Release | Content |
 |---|---|
-| 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, the Boiler page and its place in VT's dashboard |
+| 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, the Smart Boiler page and its place in VT's dashboard |
 | 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode, underfloor behind a mixing valve |
 | 0.4 Learning and tuning | water-side learning, suggestions, seasonal tune-up |
 | 0.5 Forecast | anticipation for slow emitters from recorded forecasts |

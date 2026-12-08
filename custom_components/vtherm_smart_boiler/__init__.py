@@ -85,7 +85,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     from .panel import (
         async_add_cards,
         async_apply_setting,
-        async_follow_language,
         async_remove_cards,
     )
     from .websocket_api import async_setup_websocket
@@ -93,7 +92,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     try:
         async_setup_websocket(hass)  # the Boiler page's commands (I10.2), once per run
     except Exception:  # the page's matter: the monitor, control and a hand-back owed go on
-        logging.getLogger(__name__).exception("The Boiler page's commands could not be registered")
+        logging.getLogger(__name__).exception(
+            "The Smart Boiler page's commands could not be registered"
+        )
     _delete_retired_issues(hass, entry)
     # The device files read and checked once per run, a broken one told (T3), before the options
     # are read: what each connection can do comes from them (T4). A connection no checked file
@@ -189,13 +190,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         try:
             await async_apply_setting(hass, entry)
         except Exception:
-            logging.getLogger(__name__).exception("The Boiler page could not be put in place")
-        # Its title follows Home Assistant's language while the entry runs (2026-12-06).
-        entry.async_on_unload(async_follow_language(hass, entry))
+            logging.getLogger(__name__).exception("The Smart Boiler page could not be put in place")
         try:
             cards = await async_add_cards(hass)
         except Exception:
-            logging.getLogger(__name__).exception("The Boiler page's cards could not be loaded")
+            logging.getLogger(__name__).exception(
+                "The Smart Boiler page's cards could not be loaded"
+            )
         else:
             if cards:
                 entry.async_on_unload(lambda: async_remove_cards(hass))
@@ -1515,7 +1516,9 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         try:
             await async_setting_saved(hass, entry)
         except Exception:  # a display's matter: the save is made all the same
-            logging.getLogger(__name__).exception("The Boiler page could not be shown or hidden")
+            logging.getLogger(__name__).exception(
+                "The Smart Boiler page could not be shown or hidden"
+            )
         return
     if coordinator is not None and coordinator.journal is not None:
         # The journal names the sections saved changed (I10.6), before the reload.

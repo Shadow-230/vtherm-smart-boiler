@@ -1,5 +1,5 @@
 // The plugin's settings in the VTherm Dashboard (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD6): the Configuration menu's entry "Boiler (Smart Boiler)" and the
+// plan-vtherm-dashboard.md, VD6): the Configuration menu's entry "Smart Boiler" and the
 // last page of the plugin's own tab, one element. It shows the options flow's forms in five groups
 // that fold, each with its state, a search over the settings' labels, the advanced settings behind
 // the level of detail's switch, and one Save. It checks nothing itself: the save goes through the

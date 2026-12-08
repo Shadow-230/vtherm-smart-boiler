@@ -1,6 +1,6 @@
 {
   "panel": {
-    "title": "Kocioł",
+    "title": "Smart Boiler",
     "loading": "Wczytywanie…",
     "not_running": "Smart Boiler nie działa: sprawdź go w Ustawienia → Urządzenia oraz usługi.",
     "error": "Strona nie mogła odczytać danych Smart Boiler: {message}",
@@ -788,7 +788,7 @@
   },
   "dashboard": {
     "tab": {
-      "title": "Kocioł",
+      "title": "Smart Boiler",
       "overview": "Przegląd",
       "burner": "Palnik",
       "use": "Zużycie",
@@ -867,7 +867,7 @@
       }
     },
     "config": {
-      "title": "Kocioł (Smart Boiler)",
+      "title": "Smart Boiler",
       "group": "Wtyczki"
     }
   },

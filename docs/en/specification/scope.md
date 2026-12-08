@@ -169,7 +169,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     nothing asking for heat for longer than one room-control period, I20.1; a flame-off while the
     call stands is the boiler cycling, never a stop), and how much of the last day some room was
     active and VT called. VT's own
-    thresholds and count are not in `vtherm_api`, and the plugin never reads them: the Boiler page
+    thresholds and count are not in `vtherm_api`, and the plugin never reads them: the Smart Boiler page
     shows VT's two threshold entities, picked in the settings, and lets an administrator change
     them through Home Assistant's own `number.set_value` (I14.12, the owner's note 30).
 
@@ -177,12 +177,12 @@ stages"), and sends what it reads to the AI provider the user chose.
 
 | Area | Regular user | Power user |
 |---|---|---|
-| Wizard | first, how the boiler is connected (the boiler class follows from it), the control mode (no default), the heat source and the boiler type with its technology — condensing, low-temperature or standard (the owner's decision of 2026-11-30; condensing, yes or no, before) — and the hot-water priority (I6, `docs/en/development/plans/plan-0.2-i6.md`); with full or on/off control the control items in the setup too — the control device, the lowest water and comfort correction, the control behaviour, the alarm reactions, each one form shown where it applies (I8 H); the curve's slope and shift are changed on the Boiler page, starting from a default (I14.12) —, control still off (decision 11 of I6; switched later in "Control mode", I11); the "Boiler interface" item — the MQTT topics, the gateway where more than one is set up, the gateway topology and what is wired to the gateway's thermostat terminals (decision 1), the restart indicator, only what the connection and the mode use (I8 D2) —; the read-backs among the boiler signals (I8 D3); circuits — each its own menu item, named, up to four, removed by a tick; with one circuit every room VT marks is in it, and its form asks only which rooms have underfloor or convectors; with several, each lists the rooms it feeds and of them those with underfloor and convectors, and of a room it feeds only in part that room's devices — a room in two circuits is in each by its devices (I8 F1, F2, F4; I8.8c; I12.11) —, the outdoor temperature at the hardest frost (the curve's point with a curve; with the design load otherwise, I8 E3) and the water-pressure limits from the boiler's manual; on the entity and relay paths the tick "the boiler has its own room controller" (answers F, M); on the relay path the relay's own settings and the tick "this is a separate relay contact, not a setting stored in the boiler's memory" (answer G); on ESPHome the tick "safe start values and a short API `reboot_timeout`" (decision 3 of I6) | every profile field, measured values, building load from own calculation |
+| Wizard | first, how the boiler is connected (the boiler class follows from it), the control mode (no default), the heat source and the boiler type with its technology — condensing, low-temperature or standard (the owner's decision of 2026-11-30; condensing, yes or no, before) — and the hot-water priority (I6, `docs/en/development/plans/plan-0.2-i6.md`); with full or on/off control the control items in the setup too — the control device, the lowest water and comfort correction, the control behaviour, the alarm reactions, each one form shown where it applies (I8 H); the curve's slope and shift are changed on the Smart Boiler page, starting from a default (I14.12) —, control still off (decision 11 of I6; switched later in "Control mode", I11); the "Boiler interface" item — the MQTT topics, the gateway where more than one is set up, the gateway topology and what is wired to the gateway's thermostat terminals (decision 1), the restart indicator, only what the connection and the mode use (I8 D2) —; the read-backs among the boiler signals (I8 D3); circuits — each its own menu item, named, up to four, removed by a tick; with one circuit every room VT marks is in it, and its form asks only which rooms have underfloor or convectors; with several, each lists the rooms it feeds and of them those with underfloor and convectors, and of a room it feeds only in part that room's devices — a room in two circuits is in each by its devices (I8 F1, F2, F4; I8.8c; I12.11) —, the outdoor temperature at the hardest frost (the curve's point with a curve; with the design load otherwise, I8 E3) and the water-pressure limits from the boiler's manual; on the entity and relay paths the tick "the boiler has its own room controller" (answers F, M); on the relay path the relay's own settings and the tick "this is a separate relay contact, not a setting stored in the boiler's memory" (answer G); on ESPHome the tick "safe start values and a short API `reboot_timeout`" (decision 3 of I6) | every profile field, measured values, building load from own calculation |
 | Assessment | a boiler diagnosis: fine, worth a look or not enough data, each reason in plain words (I15.3) | all metrics, per outdoor-temperature range, raw cycle data |
 | Control | off by default; once enabled, control runs automatically in the chosen mode; curve changes: suggestions (default) or automatic within a preset band (Low / Medium / High) | Custom band, per-parameter overrides, manual edits of learned values, reset to profile |
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
-| The Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
+| The Smart Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
 | Learning | the comfort correction, so far the only learning under control, is off by default and shown at both levels (K4, the user's decision of 2026-11-17, reversing that of 2026-10-10 — an entry keeps what it stored; `docs/en/development/plans/plan-0.2-g11.md`); its limit the user's, at the advanced level; later learning on within safe bounds | pause and resume, the comfort correction, the tuning band (principle 13), learning windows |
 
 Switching advanced → simple offers "restore advanced settings to defaults" (unchecked by
@@ -655,7 +655,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
 - **DHW** is detected in every stage; under control, with priority, it turns "gives no heat" on
   while heating is wanted (§5), and it holds the plugin's comfort correction at every draw
   (S-61).
-- **The Boiler page** (I10, `docs/en/development/plans/plan-0.2-i10.md`) shows what the plugin
+- **The Smart Boiler page** (I10, `docs/en/development/plans/plan-0.2-i10.md`) shows what the plugin
   knows and decides, in every stage, and nothing it does not: the overview (status and the
   Control state with a way to the settings, tiles, the installation's schematic with the circuits taking heat, the curve with "where we
   are", the last 24 h replayable), Burner, Use, Analyses (the energy signature, the starts by
@@ -973,7 +973,7 @@ How control decides (principle 12):
   warning at its edge. In the simulation it seldom acts: the simulated rooms are rarely all under
   70 % open while heat flows (−0.7 K at most, with thermostatic heads and a curve 10 K too high).
 - **The heating curve by slope and shift** (I14.11; the owner's notes 14, 16, 17, after I14.10's
-  look at boiler makers' curves), changed on the Boiler page (I14.12). From a fixed room reference of 20 °C: water = 20 °C + shift +
+  look at boiler makers' curves), changed on the Smart Boiler page (I14.12). From a fixed room reference of 20 °C: water = 20 °C + shift +
   35 K × slope × ((20 °C − outdoor) / 35 K)^(1/1.2) below 20 °C outdoors, 20 °C + shift above —
   the slope is the mean rise per degree down to −15 °C. The slope 0.2–4.0, by default 0.5
   where every room the curve serves is underfloor, else 1.2 (I14.12, the owner's decision of
@@ -1106,12 +1106,12 @@ the thermostat-like mode's values (0.3) and a relay:
   about 288 writes a day; the last held command, "off" included, stays while Home Assistant is down.
   There is no exception: the hot-water setpoint, the one exception granted on 2026-11-29 (I14.18,
   never released), is no longer written by the plugin (I14.20, 2026-11-30) — the boiler keeps its
-  own, and a change made from the Boiler page is the user's own action on the user's own entity.
+  own, and a change made from the Smart Boiler page is the user's own action on the user's own entity.
 - Inside, temperatures are in °C and differences in K. Everything the user sees and enters is in
   Home Assistant's own unit, °C or °F — differences too, never K (I14.13, the owner's decision 3):
   the forms show values, limits and steps in it (whole °F where °C takes halves or wholes, tenths
   where it takes tenths, the limits inside the plugin's own) and store °C, a value left as shown
-  kept exactly; the Boiler page, the cards and every message (each degree a text names is a
+  kept exactly; the Smart Boiler page, the cards and every message (each degree a text names is a
   placeholder) use it; temperature sensors keep °C with their device class, so Home Assistant
   converts them; attributes holding a temperature or a difference, and units per kelvin
   (degree-days, the loss, gas per degree-day), follow Home Assistant's unit, as its climate and
@@ -1335,10 +1335,10 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
   (I12.8). When to heat — VT's thresholds and its activation delay — is set in VT's central
   boiler, not in the plugin.
 - Ramp: how fast the water temperature may change, up and down, in K per minute, against sudden
-  jumps of the burner's power and noise in the pipes (advanced, on the Boiler page, I14.12).
-- Decision interval for the water temperature (advanced, on the Boiler page, I14.12).
+  jumps of the burner's power and noise in the pipes (advanced, on the Smart Boiler page, I14.12).
+- Decision interval for the water temperature (advanced, on the Smart Boiler page, I14.12).
 - VT's two thresholds, optional, in **Link with Versatile Thermostat**: VT's own `number` entities, suggested
-  from Home Assistant's entity registry, for the Boiler page's tile only (I14.12).
+  from Home Assistant's entity registry, for the Smart Boiler page's tile only (I14.12).
 - The lowest water temperature (decision 2), the highest water temperature, the circuit maximum
   and its alarm temperature and time (decision 10), and, from 0.3, the thermostat-like mode's
   bounds. The plugin's
@@ -1365,7 +1365,7 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
   stops in steady weather).
 - Comfort correction on or off (default off, K4); its limit (default 3 K, up to 10 K);
   the rise at most 3 K a day, fixed (principle 13).
-- The heating curve's slope and shift, at both levels, on the Boiler page (I14.12): the slope
+- The heating curve's slope and shift, at both levels, on the Smart Boiler page (I14.12): the slope
   1.2, or 0.5 where every room the curve serves is underfloor; the shift 0.
 - The reactions decision 7 allows.
 - The two boiler-fault signals, the gateway's "Fault indication", the "add water" threshold and
@@ -1682,7 +1682,7 @@ The boiler diagnosis (I15.3, the owner's decision of 2026-11-30, replacing the c
 data". It says nothing on enabling control, and control never reads it. It covers every day with
 data, with or without control — it shows the boiler as it runs now — and counts the days under
 control. Only heating burns count (`core/metrics.CH_KINDS`); without a hot-water or heating
-signal the split of the burns is a guess, and it says so. The Boiler page says each reason in
+signal the split of the burns is a guess, and it says so. The Smart Boiler page says each reason in
 plain words with its figures — the outdoor temperature above which the house needs less than the
 boiler's lowest output, the mean burn, the condensing return — and no source codes; the sources
 are here and in the user guide.

@@ -211,7 +211,7 @@ restarts the instance once, and sets VT's device threshold at 1:
    "stopped" and the boiler taken again after "started" — after a kill, no hand-back. B1, B3,
    B5 and B6 also check the history's copy (I14.23): the start read the copy, then the recorder
    only since its end (the plugin's diagnostics, `history_start`, and its log line), and the
-   Boiler page's days and burns after the start are those before the stop, a burn's ends
+   Smart Boiler page's days and burns after the start are those before the stop, a burn's ends
    within a second — the copy keeps whole seconds (F28) — (`devenv/j4/history_copy.py`). E4 and Q1 check the comfort correction's limit written exactly
    (L12).
    - At the advanced level, the signal "Wired thermostat setpoint"
@@ -370,11 +370,11 @@ checks the same action called with the runner's token — a person's — is refu
 `input_boolean.j4_living_heater` is a second device in the living room: T4 makes a VT thermostat
 for it and a VT parent over it and the room's valve thermostat through VT's own flow, and removes
 both at its end; T5 leaves the bath outside the boiler through the plugin's repair, and undoes it
-(I14.8, `devenv/j4/rooms.py`). Both read the rooms by their real entity IDs from the Boiler page's
+(I14.8, `devenv/j4/rooms.py`). Both read the rooms by their real entity IDs from the Smart Boiler page's
 installation command, and the circuit's mark from its own form — the diagnostics redact entity
-IDs (L28) — and compare the diagnostics' counts with them. P2 reads what the Boiler page
+IDs (L28) — and compare the diagnostics' counts with them. P2 reads what the Smart Boiler page
 reads: the installation, the curve with a draft that saves nothing, the days and the burns
-(`devenv/j4/page_checks.py`); P3 saves the setting "Boiler page in the sidebar" alone, off and
+(`devenv/j4/page_checks.py`); P3 saves the setting "Smart Boiler page in the sidebar" alone, off and
 on again, with control on, and reads the result from Home Assistant's list of panels
 (`devenv/j4/sidebar.py`). Their results come from entity states and the simulator's command counters (attributes of
 `sensor.boiler_sim_persistent_writes`: commands per path, `ch_writes`, `relay_commands`,

@@ -63,11 +63,11 @@ the [technical documentation](../technical/technical.md).
 
 SmartPI and VT's Auto-TPI (VT's self-learning time-proportional algorithm) are optional; the
 plugin works with any VT zone algorithm. VT's own VTherm Dashboard is optional too: where it is
-installed, the plugin shows there as well ([4.12](#412-the-boiler-page-and-cards)).
+installed, the plugin shows there as well ([4.12](#412-the-smart-boiler-page-and-cards)).
 
 **What VT's thermostats show.** Nothing from the plugin; only in the VTherm Dashboard, each
 thermostat's overview gets the plugin's widget **This room and the boiler**, which only shows
-([4.12](#412-the-boiler-page-and-cards)). To keep a zone algorithm from learning
+([4.12](#412-the-smart-boiler-page-and-cards)). To keep a zone algorithm from learning
 while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (see
 [Beside VT's zone algorithms](#411-beside-vts-zone-algorithms)).
 
@@ -113,7 +113,7 @@ repair names the circuit. The release's notes list the rest.
 curve's design outdoor temperature up to +15 °C the water stays within about 0.7 °C of what it
 was (1.6 °C for a straight curve, exponent 1); on colder days, down to −25 °C, it is never lower
 than before. Above +15 °C, where little heat is needed, the difference can be larger. The curve's
-numbers are changed on the Boiler page now. Pick the boiler's own hot-water
+numbers are changed on the Smart Boiler page now. Pick the boiler's own hot-water
 entities in **Hot water**; an entity left from the plugin's own hot-water setpoint can be
 deleted. The first start after the update reads the history in full once. A boiler stored as "not
 condensing" gets the repair "Control waits: is the boiler low-temperature or standard?", and
@@ -132,8 +132,8 @@ uses Home Assistant's **Assist** can read the boiler's data while one of the plu
 exposed to voice assistants; what it reads goes to the AI provider you chose. The release's notes
 list the rest.
 
-**Updating from 0.2.3-beta.4:** reload the browser page after the update (a Boiler page left open
-says so itself). The Boiler page in the sidebar is a setting now — **General**, **Boiler page in the
+**Updating from 0.2.3-beta.4:** reload the browser page after the update (a Smart Boiler page left open
+says so itself). The Smart Boiler page in the sidebar is a setting now — **General**, **Smart Boiler page in the
 sidebar** —; your choice is kept. "The boiler's Wi-Fi module or the maker's integration" is merged
 into **Another writable entity**; a setup that chose it keeps working. A write type your device
 fixes wins over one saved before: an ESPHome setup with the hand-back by timeout is blocked with its
@@ -141,10 +141,10 @@ reason, so pick the hand-back by value or by switch. The release's notes list th
 
 **Updating from 0.2.3-beta.3:** the settings are regrouped — the boiler's signals in panels
 (Heating, Hot water, Faults and safety, Gas and power, the wired thermostat), the level of detail
-first; nothing you stored moves. The freshness limits' form and the Boiler page's sidebar
+first; nothing you stored moves. The freshness limits' form and the Smart Boiler page's sidebar
 settings are gone: the limits are the plugin's own, and the page keeps its default name and icon.
-The page stays in the sidebar: the setting **Boiler page in the sidebar** in the plugin's
-**General** settings hides it, and the cards make a dashboard of your own ([4.12](#412-the-boiler-page-and-cards)). The control verdict is now the boiler diagnosis
+The page stays in the sidebar: the setting **Smart Boiler page in the sidebar** in the plugin's
+**General** settings hides it, and the cards make a dashboard of your own ([4.12](#412-the-smart-boiler-page-and-cards)). The control verdict is now the boiler diagnosis
 ("Diagnosis"; fine, worth a look, not enough data): an automation that read its old states needs
 its new ones. VT's "off" is followed after 2 minutes. The release's notes list the rest.
 
@@ -174,7 +174,7 @@ Only one entry of the integration can exist: it runs one boiler.
    Versatile Thermostat**. The first screens ask how the boiler is connected and what kind it is
    (heat source, type and, for a boiler that burns fuel, its technology), then the control mode
    — full control, on/off or monitoring only — and then a name, the level of detail and whether
-   the Boiler page is in the sidebar (on by default). Nothing else is chosen for you and nothing
+   the Smart Boiler page is in the sidebar (on by default). Nothing else is chosen for you and nothing
    is switched on.
 3. **Go through the menu.** Each item is one screen; confirming it brings you back to the menu.
    Items that do not apply are not shown.
@@ -218,17 +218,17 @@ Only one entry of the integration can exist: it runs one boiler.
    switches nothing.
 
 **Changing settings later.** The integration's options open the same menu, with **General** (the
-level of detail and the Boiler page in the sidebar) first and **Save and finish** last. Nothing is
+level of detail and the Smart Boiler page in the sidebar) first and **Save and finish** last. Nothing is
 saved until you choose it: it checks everything, saves, and reloads the integration once — while
 control holds the boiler, it is handed back and taken again. Changing only the level, or the
-Boiler page in the sidebar, reloads nothing. Each screen opens with what the plugin sees now. The
+Smart Boiler page in the sidebar, reloads nothing. Each screen opens with what the plugin sees now. The
 menu names the screens you changed; closing the window discards them. A problem found at the save
 opens its screen with the reason. A change that would stop control asks first. If the settings
-changed while the window was open — a save on the Boiler page, a repair, another settings window,
+changed while the window was open — a save on the Smart Boiler page, a repair, another settings window,
 or an entity's new ID the plugin followed — the save stops and saves nothing, so it never undoes
 that change: close the window and open the settings again. Only **Control on** unticked there
 still switches control off, as switching off is never refused; ticked, it switches nothing. A
-save on the Boiler page that meets such a change says so and saves nothing: save it again.
+save on the Smart Boiler page that meets such a change says so and saves nothing: save it again.
 
 ## 4. How it works
 
@@ -297,7 +297,7 @@ It is a diagnostic screen: it says nothing about switching control on, and contr
 it. It covers every day with data, with or without control, so it shows the boiler as it runs
 now, and it says how many of those days were under control. Only heating burns count; hot-water
 burns are left out. Without a hot-water or heating signal, which burns heated hot water is a
-guess, and the screen says so. The Boiler page's **Status and alarms** tab says each reason in
+guess, and the screen says so. The Smart Boiler page's **Status and alarms** tab says each reason in
 plain words, with its figures.
 
 A diagnosis on fewer than **21 days with heating** is shown as **provisional**: in a government
@@ -429,7 +429,7 @@ power), its activation delay, and its two commands on an on/off helper (`input_b
 create — never on the boiler itself. At least one threshold must be above 0: both are 0 by
 default, and a threshold at 0 is off, so VT never switches the helper and nothing heats. Then pick
 that helper in the plugin's **Link with Versatile Thermostat**. In the same item you may pick VT's two thresholds:
-the plugin suggests VT's own entities, and you keep them or pick others. The Boiler page then shows
+the plugin suggests VT's own entities, and you keep them or pick others. The Smart Boiler page then shows
 them in its **VT thresholds** tile, where an administrator can change them. The plugin never reads
 them to decide anything: it reads them for its advice and analyses only (below).
 The plugin follows the helper: on, the boiler heats; off, it does not. It adds the water
@@ -504,7 +504,7 @@ device threshold of 2 can never start the boiler alone: it heats only while othe
 Such a room may wait in the cold at full demand while the boiler stays off.
 
 With both thresholds picked (**Link with Versatile Thermostat**), the **VT thresholds** tile on
-the Boiler page's Overview lists such rooms, with:
+the Smart Boiler page's Overview lists such rooms, with:
 
 - **never alone** — it cannot reach a threshold;
 - **alone only from X % heating** or **alone only above X % heating** — it can, at that share of
@@ -549,14 +549,14 @@ A trigger with more than half of the starts names the likely cause, with what to
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |
 | Right after hot water | nothing to change for heating |
 
-The journal's entry for the warning or the alarm shows it under **Why** ([4.12](#412-the-boiler-page-and-cards)),
+The journal's entry for the warning or the alarm shows it under **Why** ([4.12](#412-the-smart-boiler-page-and-cards)),
 with each start and how it was told. The Boiler diagnosis's starts rows say the same.
 
 ### 4.4 The water temperature
 
 While heating is on, the plugin sets the boiler's water (flow) temperature:
 
-1. **The heating curve** — an administrator changes it on the Boiler page, as boiler makers
+1. **The heating curve** — an administrator changes it on the Smart Boiler page, as boiler makers
    set it: its **slope** and its **shift** (0 by default). No settings form asks them.
    Its slope starts at a default: 0.5 where every room the curve serves is underfloor heating, 1.2 otherwise — radiators, convectors, a mix, or rooms not known yet (the boiler makers' usual starting values: about 0.3–0.5 for underfloor, 1.0–1.5 for radiators). The default is stored once, when the control settings are first saved, by the rooms known then, so it never moves by itself later; control may start on it. The water is 20 °C plus the shift when it is
    20 °C outside, and it gets warmer as it gets colder. The shift moves the whole curve up or
@@ -582,7 +582,7 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    zones.
 
    **After an upgrade** the plugin turns the curve you had into a slope and shift that give
-   nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. Check the new values once on the Boiler page.
+   nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. Check the new values once on the Smart Boiler page.
 2. **Lowest water temperature** — the curve never goes below it. Its default follows the
    boiler's technology:
    - **condensing:** 20 °C. Such a boiler is meant to run on cool water; Vaillant's VRC 470
@@ -627,7 +627,7 @@ swing at −5 °C, the boiler started 1.27 times as often as on its own regulati
 both ways, and 1.46 times with the ramp on a rise only (measured while the plugin followed VT's
 "off" after 30 seconds). It is re-decided every
 5 minutes by default (the decision interval). At the advanced level an administrator changes both
-on the Boiler page; at the simple level they keep their defaults.
+on the Smart Boiler page; at the simple level they keep their defaults.
 
 The outdoor temperature the curve reads is the lower of the current one and its mean over the
 last hours: a cold morning raises the water at once, a mild afternoon lowers it only slowly. The
@@ -831,7 +831,7 @@ reads `TdhwSet` as the setpoint's entity, else the firmware's own "DHW Control" 
 gateway's integration has no entity that changes the setpoint: there the page shows it and says
 it is changed in the gateway's own integration.
 
-The **Hot water** tile on the Boiler page ([4.12](#412-the-boiler-page-and-cards)) shows the
+The **Hot water** tile on the Smart Boiler page ([4.12](#412-the-smart-boiler-page-and-cards)) shows the
 temperature, the confirmed setpoint, the boiler's band where you pick its switch-on difference,
 whether the boiler heats hot water now, the last charge — when, how long, the tank at its start
 and end — and today's charges. For a tank with priority their time is the time the rooms got no
@@ -1132,11 +1132,11 @@ once VT's last measurement is older than it, the long burn's **Why** names the r
 ([4.4](#44-the-water-temperature)), and the room still counts. A sensor that sends only changes,
 in a room at a steady temperature, is named too; a longer delay, or `last_seen`, avoids it.
 
-### 4.12 The Boiler page and cards
+### 4.12 The Smart Boiler page and cards
 
 You see the plugin's data in two ways. Both show the same data, with the same parts:
 
-- **The Boiler page**, ready to use: the plugin adds it to Home Assistant's sidebar, with a fixed
+- **The Smart Boiler page**, ready to use: the plugin adds it to Home Assistant's sidebar, with a fixed
   name and icon.
 - **The plugin's cards** on a dashboard of your own: you pick the cards and their order, and give
   the dashboard its name and icon.
@@ -1150,17 +1150,17 @@ ones.
 
 | What | Where | Its name |
 |---|---|---|
-| The ready page | Home Assistant's sidebar | **Boiler** |
-| Show or hide the page, for every user | Settings → Devices & services → **Smart Boiler for Versatile Thermostat** → **Configure** → **General** | the setting **Boiler page in the sidebar** |
+| The ready page | Home Assistant's sidebar | **Smart Boiler** |
+| Show or hide the page, for every user | Settings → Devices & services → **Smart Boiler for Versatile Thermostat** → **Configure** → **General** | the setting **Smart Boiler page in the sidebar** |
 | Reorder or hide items in your own sidebar | your profile (bottom of the sidebar) → **Change the order and hide items from the sidebar** → **Edit**; or press and hold the sidebar's header | Home Assistant's own, for each user |
 | The cards | your dashboard → edit → **Add card** → search for "Boiler" | **Boiler: status**, **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h**, **Boiler: burner modulation** |
 | A dashboard of your own | Settings → Dashboards → **Add dashboard** | the name and icon you give it |
-| The plugin in the VTherm Dashboard, where it is installed | the dashboard's Overview, its tab **Boiler**, each thermostat, and its **Configuration** | see [In the VTherm Dashboard](#in-the-vtherm-dashboard) |
+| The plugin in the VTherm Dashboard, where it is installed | the dashboard's Overview, its tab **Smart Boiler**, each thermostat, and its **Configuration** | see [In the VTherm Dashboard](#in-the-vtherm-dashboard) |
 
 Everyone sees the page. Only an administrator can change anything on it, and every change asks
 for confirmation first.
 
-**The page in the sidebar.** The page has a fixed name and icon. The setting **Boiler page in
+**The page in the sidebar.** The page has a fixed name and icon. The setting **Smart Boiler page in
 the sidebar** (the plugin's settings, **General**; on by default) shows it or hides it, at once
 and without reloading the plugin; off, the page is gone, and its address no longer opens it,
 but the cards stay. There is no setting for the name, the icon or the audience. The order of the
@@ -1168,10 +1168,9 @@ sidebar and what each person sees in it are Home Assistant's own (the table abov
 Assistant's own **Dashboards** page (Settings → Dashboards) cannot list this page: it lists only the
 dashboards you made, never a page an integration adds.
 
-**The page's name in the sidebar** follows Home Assistant's language (Settings → System → General
-→ Language), not your profile's. Home Assistant shows the name an integration gives its page as it
-is, the same for every user. When that language changes, the name changes at once, with no
-reload. The page itself follows your profile's language.
+**The page's name in the sidebar** is **Smart Boiler** in every language: Home Assistant shows the
+name an integration gives its page as it is, the same for every user. The page itself follows your
+profile's language.
 
 **Your own dashboard from the cards.** If you want another name, icon or place, build a
 dashboard from the plugin's cards:
@@ -1259,8 +1258,8 @@ rooms, and no thermostat's temperature or target; those are on VT's own page —
 entity is not picked in the settings is not shown. An unknown value is a gap, never the last one
 carried on. The Overview's chart and modulation, over the time range picked, and the curve's
 last 7 days come from Home Assistant's recorder (10 days by default). The page follows your
-profile's language (English and Polish; other languages show English; its name in the sidebar
-follows Home Assistant's language, above) and the light or dark theme, and it works on a phone.
+profile's language (English and Polish; other languages show English; its name, Smart Boiler, is
+the same in every language) and the light or dark theme, and it works on a phone.
 Times follow your profile's time zone and its time format — 12 hours with AM/PM ("8:00 PM"), 24 hours ("20:00"), or your language's or your browser's way — as Home Assistant's own pages do. The days the plugin
 counts, and the starts by hour, are days in Home Assistant's time zone; where your profile's zone
 differs, **Analyses** says so.
@@ -1270,7 +1269,7 @@ differs, **Analyses** says so.
 modulation** (where to find them: the table at the start of this section). They have no settings:
 each finds the plugin by itself, and the same rules apply to changes. They are there while the
 plugin runs, whether the page is in the sidebar or not. After an update, reload the browser page if
-a card still shows the old version. A Boiler page left open over an update says so itself, once Home
+a card still shows the old version. A Smart Boiler page left open over an update says so itself, once Home
 Assistant is back: **Smart Boiler has been updated: this page is still the old version.**, with
 **Reload**. Where the plugin's answer lacks a part the page needs — a page and a plugin of
 different versions, say — the tab or card says **the answer is incomplete: the page and the plugin
@@ -1297,7 +1296,7 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
   **Boiler diagnosis**. A check point the plugin cannot judge shows **Not known**, never "fine".
   The widget reads the plugin's own alarms; it adds none.
 - **Boiler now**, after VT's own central-boiler widget, the whole width: on the left the same
-  drawing of the installation as on the Boiler page, drawn larger so its words read, with its legend; beside it what
+  drawing of the installation as on the Smart Boiler page, drawn larger so its words read, with its legend; beside it what
   the boiler does now, in groups, each value only where the plugin has it:
   - **Boiler**: whether it heats, the state of control, the burner's modulation, the curve's
     water now, and a line with the alarms and warnings;
@@ -1308,9 +1307,9 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
     whether it takes heat now, and its rooms, those calling marked.
 
   On a phone the groups go under the drawing.
-- **The last 24 h**, the whole width: the same chart as on the Boiler page.
+- **The last 24 h**, the whole width: the same chart as on the Smart Boiler page.
 
-**The tab Boiler** in the dashboard's top bar has the Boiler page's tabs as its pages:
+**The tab Boiler** in the dashboard's top bar has the Smart Boiler page's tabs as its pages:
 **Overview** with its time range, **Burner**, **Use**, **Analyses**, **Journal**, **Status and
 alarms**, and **Settings** last. They are the page's own views, without the page's header. The
 Overview and the Burner page share one time range, as on the page; the Journal has its own. The
@@ -1358,7 +1357,7 @@ plugin runs: the dashboard lets no one hide or reorder another integration's wid
 plugin has no setting for it.
 
 **Nothing changes in control.** The widgets and pages only show what the plugin knows. A change
-made there is the same as one made on the Boiler page or in the settings window, through the same
+made there is the same as one made on the Smart Boiler page or in the settings window, through the same
 checks. How the plugin controls the boiler does not change.
 
 ### 4.13 The modulation cap (removed)
@@ -1381,7 +1380,7 @@ system). It applies to everything you see and enter:
   unit. In °F the fields take whole degrees. A value you leave as it is stays exactly as saved.
 - **A difference** — the curve's shift, the comfort correction's limit, the ramp, a margin — is
   shown in the same unit: 1 °C of difference is 1.8 °F. You never see K.
-- **The Boiler page and the cards** show every temperature in that unit, and the curve's chart
+- **The Smart Boiler page and the cards** show every temperature in that unit, and the curve's chart
   has its axes in it.
 - **The entities:** Home Assistant converts the temperature sensors itself. The plugin gives its
   attributes with a temperature (for example the decided flow setpoint) in the same unit, as
@@ -2242,15 +2241,15 @@ terminals hold nothing, the boiler's electric power only for a relay.
   what the plugin does; changing only the level reloads nothing at **Save and finish**.
 - **Restore advanced settings to their defaults** — offered when you switch to simple. It resets
   the flue-gas limits, the "off" setpoint, the alarm reactions, both "return by itself" choices,
-  and the Boiler page's ramp and decision interval, then reloads the integration at the save.
+  and the Smart Boiler page's ramp and decision interval, then reloads the integration at the save.
   What you said about the installation stays: the signals, the boiler, the circuits, the pressure
   limits. Unticked, the advanced values stay active, hidden; the menu then reads "General (some
   hidden advanced settings are active)".
-- **Boiler page in the sidebar** — on (default) or off, for every user. Off, the page leaves
+- **Smart Boiler page in the sidebar** — on (default) or off, for every user. Off, the page leaves
   Home Assistant's sidebar and its address no longer opens it; the cards stay. Saved alone, or
   with the level, it reloads nothing: the page comes or goes at once. Its place in the sidebar,
   and hiding it for yourself only, are Home Assistant's own
-  ([4.12](#412-the-boiler-page-and-cards)).
+  ([4.12](#412-the-smart-boiler-page-and-cards)).
 
 ### 12.2 Connection and boiler type
 
@@ -2349,7 +2348,7 @@ terminals hold nothing, the boiler's electric power only for a relay.
 
 ### 12.5 Hot water
 
-Each hot-water field — the OpenTherm signals, your own entities, what the Boiler page does with
+Each hot-water field — the OpenTherm signals, your own entities, what the Smart Boiler page does with
 them, and the plugin's own "heat now" with its raise of the switch-on difference + 1 °C (5 °C
 while the difference is not known) — is explained in [4.8](#48-hot-water).
 
@@ -2481,7 +2480,7 @@ while another zone is too warm.
   its two commands on it ([3](#3-quick-start), step 1). VT decides whether the boiler heats, with
   its own thresholds and activation delay; the plugin follows the helper and sets the water.
 - **VT's device threshold** and **power threshold** — optional; the plugin suggests VT's own
-  number entities. Only for the Boiler page's tile. With a device threshold of 1, one valve held
+  number entities. Only for the Smart Boiler page's tile. With a device threshold of 1, one valve held
   slightly open keeps the boiler running.
 
 ### 12.14 When the boiler does not listen or another controller drives it
@@ -2491,7 +2490,7 @@ while another zone is too warm.
 - **Return by itself after another controller** — switching it on asks a confirmation.
 - **Also after the external-control switch's hand-back** — at the advanced level only.
 
-### 12.15 On the Boiler page
+### 12.15 On the Smart Boiler page
 
 | Value | Default | What it does, and what it risks |
 |---|---|---|

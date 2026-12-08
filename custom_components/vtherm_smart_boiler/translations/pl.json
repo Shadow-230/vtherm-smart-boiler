@@ -91,7 +91,7 @@
       },
       "hot_water": {
         "title": "Ciepła woda",
-        "description": "Sygnały ciepłej wody, Twoje własne sterowanie dla strony Kocioł i to, czy ciepła woda zabiera ciepło pokojom.",
+        "description": "Sygnały ciepłej wody, Twoje własne sterowanie dla strony Smart Boiler i to, czy ciepła woda zabiera ciepło pokojom.",
         "data": {
           "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
           "dhw_temperature": "Temperatura ciepłej wody",
@@ -105,12 +105,12 @@
         },
         "data_description": {
           "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
-          "dhw_temperature": "Temperatura ciepłej wody: w zasobniku albo na wyjściu kotła dwufunkcyjnego. Pokazywana na stronie Kocioł; tylko czytana.",
-          "dhw_setpoint": "Zadana ciepłej wody, tak jak potwierdza ją kocioł. Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
-          "dhw_setpoint_control": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Kocioł. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła.",
-          "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
-          "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Kocioł. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
-          "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Kocioł. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
+          "dhw_temperature": "Temperatura ciepłej wody: w zasobniku albo na wyjściu kotła dwufunkcyjnego. Pokazywana na stronie Smart Boiler; tylko czytana.",
+          "dhw_setpoint": "Zadana ciepłej wody, tak jak potwierdza ją kocioł. Pokazywana na stronie Smart Boiler; wtyczka nigdy jej nie zmienia.",
+          "dhw_setpoint_control": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Smart Boiler. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła.",
+          "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
+          "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
+          "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Smart Boiler. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
           "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. „Grzej wodę teraz” wtyczki podnosi zadaną o nią + {heat_now_step}.",
           "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
         }
@@ -203,16 +203,16 @@
       },
       "name": {
         "title": "Smart Boiler for Versatile Thermostat",
-        "description": "Wybierz nazwę, poziom szczegółowości i to, czy strona Kocioł jest w menu bocznym. Wtyczka tylko obserwuje kocioł, dopóki nie włączysz sterowania.",
+        "description": "Wybierz nazwę, poziom szczegółowości i to, czy strona Smart Boiler jest w menu bocznym. Wtyczka tylko obserwuje kocioł, dopóki nie włączysz sterowania.",
         "data": {
           "name": "Nazwa",
           "level": "Poziom szczegółowości",
-          "sidebar_page": "Strona Kocioł w menu bocznym"
+          "sidebar_page": "Strona Smart Boiler w menu bocznym"
         },
         "data_description": {
           "name": "Pokazywana jako nazwa urządzenia.",
           "level": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie. Zmienia tylko to, co widzisz, nigdy działanie wtyczki.",
-          "sidebar_page": "Pokazuje stronę Kocioł w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
+          "sidebar_page": "Pokazuje stronę Smart Boiler w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
         }
       },
       "menu": {
@@ -354,7 +354,7 @@
       },
       "control_curve": {
         "title": "Najniższa woda i korekta komfortu",
-        "description": "Najniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Kocioł. Woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
+        "description": "Najniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Smart Boiler. Woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
         "data": {
           "hard_min": "Najniższa temperatura wody",
           "comfort_correction": "Korekta komfortu",
@@ -368,7 +368,7 @@
       },
       "control_behaviour": {
         "title": "Połączenie z Versatile Thermostat",
-        "description": "Kocioł centralny VT decyduje, kiedy kocioł grzeje, przez pomocnika, którego przełącza; wtyczka ustala wodę. Wybierz tego pomocnika i dwa progi VT, by widzieć je na stronie Kocioł.",
+        "description": "Kocioł centralny VT decyduje, kiedy kocioł grzeje, przez pomocnika, którego przełącza; wtyczka ustala wodę. Wybierz tego pomocnika i dwa progi VT, by widzieć je na stronie Smart Boiler.",
         "data": {
           "vt_boiler_helper": "Pomocnik przełączany przez kocioł centralny VT",
           "vt_device_threshold_entity": "Próg liczby urządzeń VT",
@@ -376,8 +376,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik włącz/wyłącz (input_boolean), którego przełącza kocioł centralny VT; sterowanie czeka, aż go wybierzesz. Nigdy nie kieruj komend VT na sam kocioł: dwa sterowniki walczyłyby ze sobą.",
-          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Kocioł, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie.",
-          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Kocioł, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie.",
+          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
         }
       },
       "control_alarms": {
@@ -618,7 +618,7 @@
       },
       "hot_water": {
         "title": "Ciepła woda",
-        "description": "{now}Sygnały ciepłej wody, Twoje własne sterowanie dla strony Kocioł i to, czy ciepła woda zabiera ciepło pokojom.",
+        "description": "{now}Sygnały ciepłej wody, Twoje własne sterowanie dla strony Smart Boiler i to, czy ciepła woda zabiera ciepło pokojom.",
         "data": {
           "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
           "dhw_temperature": "Temperatura ciepłej wody",
@@ -632,12 +632,12 @@
         },
         "data_description": {
           "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
-          "dhw_temperature": "Temperatura ciepłej wody: w zasobniku albo na wyjściu kotła dwufunkcyjnego. Pokazywana na stronie Kocioł; tylko czytana.",
-          "dhw_setpoint": "Zadana ciepłej wody, tak jak potwierdza ją kocioł. Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
-          "dhw_setpoint_control": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Kocioł. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła.",
-          "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
-          "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Kocioł. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
-          "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Kocioł. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
+          "dhw_temperature": "Temperatura ciepłej wody: w zasobniku albo na wyjściu kotła dwufunkcyjnego. Pokazywana na stronie Smart Boiler; tylko czytana.",
+          "dhw_setpoint": "Zadana ciepłej wody, tak jak potwierdza ją kocioł. Pokazywana na stronie Smart Boiler; wtyczka nigdy jej nie zmienia.",
+          "dhw_setpoint_control": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Smart Boiler. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła.",
+          "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
+          "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
+          "dhw_heat_now": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Smart Boiler. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki.",
           "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. „Grzej wodę teraz” wtyczki podnosi zadaną o nią + {heat_now_step}.",
           "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Zła odpowiedź myli czujnik „nie daje ciepła” podczas ciepłej wody."
         }
@@ -734,12 +734,12 @@
         "data": {
           "level": "Poziom szczegółowości",
           "restore_defaults": "Przywróć domyślne ustawienia zaawansowane",
-          "sidebar_page": "Strona Kocioł w menu bocznym"
+          "sidebar_page": "Strona Smart Boiler w menu bocznym"
         },
         "data_description": {
           "level": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie.",
           "restore_defaults": "Przy przejściu na prosty: zaznacz, aby przywrócić domyślne strojenie zaawansowane; fakty o instalacji zostają. Bez zaznaczenia strojenie działa dalej, ukryte.",
-          "sidebar_page": "Pokazuje stronę Kocioł w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
+          "sidebar_page": "Pokazuje stronę Smart Boiler w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
         }
       },
       "circuit": {
@@ -826,7 +826,7 @@
       },
       "control_curve": {
         "title": "Najniższa woda i korekta komfortu",
-        "description": "{now}Najniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Kocioł. Woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
+        "description": "{now}Najniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Smart Boiler. Woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
         "data": {
           "hard_min": "Najniższa temperatura wody",
           "comfort_correction": "Korekta komfortu",
@@ -840,7 +840,7 @@
       },
       "control_behaviour": {
         "title": "Połączenie z Versatile Thermostat",
-        "description": "{now}Kocioł centralny VT decyduje, kiedy kocioł grzeje, przez pomocnika, którego przełącza; wtyczka ustala wodę. Wybierz tego pomocnika i dwa progi VT, by widzieć je na stronie Kocioł.",
+        "description": "{now}Kocioł centralny VT decyduje, kiedy kocioł grzeje, przez pomocnika, którego przełącza; wtyczka ustala wodę. Wybierz tego pomocnika i dwa progi VT, by widzieć je na stronie Smart Boiler.",
         "data": {
           "vt_boiler_helper": "Pomocnik przełączany przez kocioł centralny VT",
           "vt_device_threshold_entity": "Próg liczby urządzeń VT",
@@ -848,8 +848,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik włącz/wyłącz (input_boolean), którego przełącza kocioł centralny VT; sterowanie czeka, aż go wybierzesz. Nigdy nie kieruj komend VT na sam kocioł: dwa sterowniki walczyłyby ze sobą.",
-          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Kocioł, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie.",
-          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Kocioł, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie.",
+          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
         }
       },
       "control_alarms": {
@@ -1009,8 +1009,8 @@
       "changed_meanwhile": "Ustawienia zmieniły się w trakcie tego zapisu — na przykład przez naprawę albo encję o zmienionej nazwie. Zapisz jeszcze raz."
     },
     "abort": {
-      "changed_meanwhile": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Kocioł, przez naprawę albo encję o zmienionej nazwie. Nic nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie.",
-      "changed_meanwhile_switched": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Kocioł, przez naprawę albo encję o zmienionej nazwie. Sterowanie przełączono tak, jak wybrano tutaj; nic więcej nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie."
+      "changed_meanwhile": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Smart Boiler, przez naprawę albo encję o zmienionej nazwie. Nic nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie.",
+      "changed_meanwhile_switched": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Smart Boiler, przez naprawę albo encję o zmienionej nazwie. Sterowanie przełączono tak, jak wybrano tutaj; nic więcej nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie."
     }
   },
   "selector": {
@@ -2550,8 +2550,8 @@
           "cause": {
             "name": "Prawdopodobna przyczyna",
             "state": {
-              "vt_setup": "Ustawienia VT: kocioł uruchamiają krótkie wezwania z jednego lub dwóch pomieszczeń. Podnieś w VT próg urządzeń albo mocy, ustaw opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Kocioł)",
-              "vt_calls": "Wezwania VT: VT często uruchamia kocioł, z większą liczbą pomieszczeń albo na dłużej. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Kocioł)",
+              "vt_setup": "Ustawienia VT: kocioł uruchamiają krótkie wezwania z jednego lub dwóch pomieszczeń. Podnieś w VT próg urządzeń albo mocy, ustaw opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
+              "vt_calls": "Wezwania VT: VT często uruchamia kocioł, z większą liczbą pomieszczeń albo na dłużej. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
               "boiler_minimum": "Kocioł sam startuje ponownie: jego najmniejszy płomień daje więcej, niż dom teraz potrzebuje, więc może tylko włączać się i wyłączać. W VT nie ma czego zmieniać",
               "water": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Krzywa grzewcza może być ustawiona za wysoko",
               "restarts": "Kocioł sam startuje ponownie: jego najmniejszy płomień przewyższa potrzeby domu albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane",
@@ -3384,7 +3384,7 @@
           }
         },
         "error": {
-          "hard_min_not_below_design_flow": "Musi być niższa niż woda z krzywej przy najniższej temperaturze zewnętrznej: obniż ją albo najpierw podnieś krzywą na stronie Kocioł.",
+          "hard_min_not_below_design_flow": "Musi być niższa niż woda z krzywej przy najniższej temperaturze zewnętrznej: obniż ją albo najpierw podnieś krzywą na stronie Smart Boiler.",
           "hard_min_above_max": "Jest wyższa niż najwyższa temperatura wody obiegu albo kotła: obniż ją albo najpierw podnieś to maksimum w ustawieniach."
         },
         "abort": {
@@ -3577,7 +3577,7 @@
     },
     "curve_too_low": {
       "title": "Krzywa grzewcza wygląda na za niską dla: {zones}",
-      "description": "Od trzech godzin większość pokoi ({zones}) zostaje poniżej nastaw przy w pełni otwartych zaworach, a korekta komfortu nie rośnie już dalej (najwyżej {limit}, a w ciągu doby może wzrosnąć o {correction_day}). Najpierw podnieś krzywą grzewczą na stronie Kocioł; potem sprawdź, czy grzejniki nie są za małe i czy pokoje nie tracą ciepła (okno, nieszczelności)."
+      "description": "Od trzech godzin większość pokoi ({zones}) zostaje poniżej nastaw przy w pełni otwartych zaworach, a korekta komfortu nie rośnie już dalej (najwyżej {limit}, a w ciągu doby może wzrosnąć o {correction_day}). Najpierw podnieś krzywą grzewczą na stronie Smart Boiler; potem sprawdź, czy grzejniki nie są za małe i czy pokoje nie tracą ciepła (okno, nieszczelności)."
     },
     "room_short_at_limit": {
       "title": "{zones} nie dochodzi do nastawy",

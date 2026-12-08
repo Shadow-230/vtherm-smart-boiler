@@ -8,6 +8,15 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **The page is named Smart Boiler, in every language.** Its name in Home Assistant's sidebar,
+  its heading, its tab in the VTherm Dashboard and its entry in the dashboard's Configuration are
+  **Smart Boiler** whatever the language — before, "Boiler" in English and "Kocioł" in Polish,
+  the sidebar's following Home Assistant's language. The settings and the user guide call it the
+  Smart Boiler page; the setting is **Smart Boiler page in the sidebar**. The entry's own name,
+  and so its entity IDs, stay as they are. Reload the browser page after the update.
+
 ### Fixed
 
 - **The user guide's water sensor for SmartPI 1.0, by circuit.** It sent a circuit behind a mixing
