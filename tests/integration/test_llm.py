@@ -772,9 +772,13 @@ class FakeRequest:
     """The request's runner as agent A builds it (``plan-0.2-i22.md``, "Shared shapes"): only
     its view is read here."""
 
-    def __init__(self, view: Any) -> None:
+    def __init__(self, view: Any, real: Any = None) -> None:
         self.shown = view
         self.asked: list[float] = []
+        self.real = real  # the entry's own runner: its stop and the rest still run at the unload
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.real, name)
 
     def view(self, now: float) -> Any:
         self.asked.append(now)
@@ -793,7 +797,8 @@ async def test_hot_water_tells_the_request_and_never_makes_one(rig: Rig) -> None
     assert coordinator is not None
     asked = 1_768_204_800.0
     fake = FakeRequest(
-        {
+        real=coordinator.hot_water_request,
+        view={
             "available": True,
             "on": True,
             "asked_at": asked,
@@ -806,7 +811,7 @@ async def test_hot_water_tells_the_request_and_never_makes_one(rig: Rig) -> None
                 "outcome": "charge_started",
                 "charge_at": asked - 3540,
             },
-        }
+        },
     )
     setattr(coordinator, "hot_water_request", fake)  # noqa: B010 — agent A's runner
     before = list(rig.services)
@@ -837,7 +842,9 @@ async def test_a_request_view_of_another_shape_is_told_as_unknown(rig: Rig, view
     await exposed_rig(rig)
     coordinator = rig.entry.runtime_data if rig.entry else None
     assert coordinator is not None
-    setattr(coordinator, "hot_water_request", FakeRequest(view))  # noqa: B010
+    setattr(  # noqa: B010
+        coordinator, "hot_water_request", FakeRequest(view, coordinator.hot_water_request)
+    )
     request = (await answer(rig.hass, "hot_water"))["heat_now_request"]
     if not isinstance(view, dict):
         assert request is None

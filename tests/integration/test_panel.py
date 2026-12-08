@@ -520,4 +520,7 @@ async def test_the_switchs_last_state_as_home_assistant_2026_10_keeps_it(
         restore_state, "async_get", lambda _hass: SimpleNamespace(last_states={SWITCH_ID: last})
     )
     assert await async_migrate_entry(hass, entry)
-    assert (entry.minor_version, entry.options["sidebar_page"]) == (32, False)
+    assert (entry.minor_version, entry.options["sidebar_page"]) == (
+        SmartBoilerConfigFlow.MINOR_VERSION,
+        False,
+    )
