@@ -1,8 +1,8 @@
 # Plan 0.2, step I21 — SmartPI 1.0's new inputs and the plugin
 
 Status: planned 2026-12-08 at the owner's request, with the owner's decisions of the same day; I21.1 to
-I21.3 built the same day on one branch, one pull request to `dev`; I21.4 open. History once built:
-only the ✅ of a finished step is added.
+I21.3 built the same day on one branch, one pull request to `dev`; I21.5 after the release; I21.4
+open. History once built: only the ✅ of a finished step is added.
 
 **Release (the owner, 2026-12-08).** 0.2.3-beta.6 is `qas` 7a25dcf with the version, then `dev`'s newest work at the owner's word (#417 the lanes' bars, #418 CI, #419 the J4 report, #421 I21): I19, I20, I21, the plugin in the VTherm Dashboard and its look, the boiler's data for AI assistants, VT's "Stopped" ending heating at once, the tests on VT 12.0.0 and SmartPI 1.0.2, with J4 on 7a25dcf (the testing session's codes t to x) and the run on that `qas`.
 
@@ -49,6 +49,10 @@ SmartPI's tag 1.0.2, is in `research/2026-12-08-smartpi-1-0-2-options.md` (git-i
    as long as it lasts.
 5. **D5:** the SmartPI 0.6.x automation stays in the guide, with a warning to remove it on 1.0.
 6. The beta.6 release notes get no SmartPI warning.
+7. **The water sensor by circuit** (the owner, after the release, options A and C): a circuit
+   behind a mixing valve without its own flow sensor leaves SmartPI's hot-water heating off —
+   the boiler's flow is warmer than the water after the valve —, unless a sensor is fitted after
+   the valve; no water sensor of the plugin's (the boiler's and the circuits' own suffice).
 
 ## Steps
 
@@ -66,6 +70,11 @@ SmartPI's tag 1.0.2, is in `research/2026-12-08-smartpi-1-0-2-options.md` (git-i
   entity only at a calculation, so a short blink is rarely seen, but a longer one would act as the
   delay did. A test with the real VT (CI only: VT is fetched there) records the sensor's states as
   a room starts to call; a fix only if it shows a gap.
+
+- **I21.5 ✅ The water sensor by circuit** (decision 7): the user guide (EN, PL) gives a table —
+  radiators or underfloor without a mixing valve: the boiler's flow; a mixing valve with its own
+  sensor: that sensor; a mixing valve without one: the option off, or a sensor fitted after the
+  valve; `CHANGELOG.md` [Unreleased].
 
 ## J4
 

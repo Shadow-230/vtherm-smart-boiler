@@ -999,15 +999,24 @@ gives no advice on TPI's settings.
 
 SmartPI 1.0 (checked in 1.0.2) has a per-thermostat option, **Hot-water heating**, for radiators or
 a heated floor fed with hot water. We recommend it, with a water sensor, for every SmartPI room the
-plugin's curve feeds:
+plugin's curve feeds and whose water a sensor shows. In SmartPI's settings of the thermostat, tick
+**Hot-water heating**; on its second screen, **Boiler / supply water**, tick **Use a
+water-temperature sensor**. SmartPI wants the water before the room's own valve, the same for the
+whole circuit. By the room's circuit:
 
-- In SmartPI's settings of the thermostat, tick **Hot-water heating**. On its second screen,
-  **Boiler / supply water**, pick the **Emitter type** (radiators, or a heated floor) and tick
-  **Use a water-temperature sensor**.
-- As **Water-temperature sensor**, pick the entity the plugin reads for that room's water: its
-  circuit's **Circuit flow sensor** where the circuit has one (a mixed circuit), otherwise the
-  boiler's **Flow temperature**. SmartPI wants the water before the room's own valve, the same
-  for the whole circuit.
+| The room's circuit | **Water-temperature sensor** | **Emitter type** |
+|---|---|---|
+| Radiators, no mixing valve | the boiler's **Flow temperature** | radiators |
+| Underfloor without its own mixing valve | the boiler's **Flow temperature** | a heated floor |
+| A mixing valve with its own flow sensor | that circuit's **Circuit flow sensor** | as the circuit's emitters |
+| A mixing valve without its own flow sensor | none: leave **Hot-water heating** off | — |
+
+A circuit behind a mixing valve gets cooler water than the boiler's flow, so the boiler's reading
+would make SmartPI give its rooms too little. Without a sensor of its own, no reading shows that
+water: leave the option off in its rooms, and SmartPI works as before. To use the option there,
+fit a sensor on the circuit's supply after the mixing valve (a pipe sensor through ESPHome or
+Zigbee, say) and pick it both in SmartPI and in the plugin as the circuit's **Circuit flow
+sensor**; the plugin then also sees the heat reaching that circuit.
 
 Why: the plugin moves the water — the curve, the comfort correction, a new curve. With the
 sensor, SmartPI divides its command by what the radiator gives at the measured water and learns

@@ -1059,15 +1059,24 @@ doradza ustawień TPI.
 
 SmartPI 1.0 (sprawdzone w 1.0.2) ma w każdym termostacie opcję **Hot-water heating** („ogrzewanie
 wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
-każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki:
+każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki i którego wodę pokazuje jakiś czujnik.
+W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**; na jej drugim ekranie, **Boiler
+/ supply water**, zaznacz **Use a water-temperature sensor**. SmartPI chce wody przed zaworem samego
+pomieszczenia, tej samej dla całego obiegu. Według obiegu pomieszczenia:
 
-- W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**. Na jej drugim ekranie,
-  **Boiler / supply water**, wybierz **Emitter type** (grzejniki albo podłogówka) i zaznacz **Use a
-  water-temperature sensor**.
-- Jako **Water-temperature sensor** wybierz encję, którą wtyczka czyta dla wody tego pomieszczenia:
-  **Czujnik zasilania obiegu**, jeśli obieg go ma (obieg mieszany), a w przeciwnym razie
-  **Temperaturę zasilania** kotła. SmartPI chce wody przed zaworem samego pomieszczenia, tej samej
-  dla całego obiegu.
+| Obieg pomieszczenia | **Water-temperature sensor** | **Emitter type** |
+|---|---|---|
+| Grzejniki, bez zaworu mieszającego | **Temperatura zasilania** kotła | grzejniki |
+| Podłogówka bez własnego zaworu mieszającego | **Temperatura zasilania** kotła | podłogówka |
+| Zawór mieszający z własnym czujnikiem zasilania | **Czujnik zasilania obiegu** tego obiegu | jak grzejniki obiegu |
+| Zawór mieszający bez własnego czujnika zasilania | żaden: zostaw **Hot-water heating** wyłączone | — |
+
+Obieg za zaworem mieszającym dostaje chłodniejszą wodę niż zasilanie kotła, więc odczyt z kotła
+sprawiłby, że SmartPI dawałby jego pomieszczeniom za mało. Bez własnego czujnika żaden odczyt nie
+pokazuje tej wody: zostaw opcję wyłączoną w jego pomieszczeniach, a SmartPI działa jak dotąd. Żeby
+użyć tam opcji, załóż czujnik na zasilaniu obiegu za zaworem mieszającym (na przykład czujnik
+przylgowy przez ESPHome albo Zigbee) i wybierz go zarówno w SmartPI, jak i we wtyczce jako
+**Czujnik zasilania obiegu**; wtyczka zobaczy wtedy też ciepło docierające do tego obiegu.
 
 Dlaczego: wtyczka zmienia wodę — krzywa, korekta komfortu, nowa krzywa. Z czujnikiem SmartPI dzieli
 swoje polecenie przez to, ile grzejnik daje przy zmierzonej wodzie, i uczy się pomieszczenia przy
