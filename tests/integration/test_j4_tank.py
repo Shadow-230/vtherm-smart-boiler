@@ -1,13 +1,15 @@
 """J4's hot-water request and ignition-count scenarios (``devenv/j4/tank.py``, Z1 to Z8) held
 against the real plugin, VT and the simulator in-process: the stand-alone role set up by the setup
 script through the real flows (``setup_instance.py``, with the simulator's tank), the bench's
-automation that answers the request as ``standalone.yaml`` has it, and the runner's ``HA`` replaced
-by one on this Home Assistant — its WebSocket API for the plugin's commands and the actions, its
-clock moved on for the runner's waits. Home Assistant's restarts are made here as they reach the
-plugin and the simulator: the entry stopped — with the stop's end of a request, or, for a crash,
-without it — the simulator started again from what it stored, and the entry started again. So a
-change to the plugin or the simulator that the scenarios would fail on fails here first, with no
-test Home Assistant; and each scenario finds what it is there to find.
+automations that answer the request as ``standalone.yaml`` has them, and the runner's ``HA``
+replaced by one on this Home Assistant — its WebSocket API for the plugin's commands and the
+actions, its clock moved on for the runner's waits. Home Assistant's restarts are made here as
+they reach the plugin and the simulator: the entry stopped — with the stop's end of a request, or,
+for a crash, without it — the simulator started again from what it stored, and the entry started
+again. So a change to the plugin or the simulator that the scenarios would fail on fails here
+first, with no test Home Assistant; and each scenario finds what it is there to find. The bench's
+automations are also held alone, without VT or the plugin, against the triggers and values of the
+user guide's example (I25).
 
 The runner's ``lib.py`` reads the test instances' access data when imported, so a stand-in takes
 its place, as in ``tests/test_j4_q5.py``: nothing connects anywhere."""
@@ -21,14 +23,18 @@ import sys
 import types
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import yaml
-from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
+from homeassistant.const import (
+    EVENT_CALL_SERVICE,
+    EVENT_HOMEASSISTANT_STARTED,
+    EVENT_STATE_CHANGED,
+)
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -44,6 +50,9 @@ from .test_j4_setup import _rest
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 DEVENV = Path(__file__).resolve().parents[2] / "devenv"
+# The bench's automations (devenv/config/standalone.yaml): the raise, the put-back, and the one
+# that keeps each end the plugin's event told, by their IDs' ends.
+AUTOMATIONS = ("_raise", "_put_back", "_ended")
 
 
 @pytest.fixture
@@ -297,8 +306,9 @@ async def bench(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Bench:
     """The stand-alone instance as the setup script makes it (devenv/config/standalone.yaml),
-    with the fault injector the request's scenarios start from and the bench's automation that
-    answers the request."""
+    with the fault injector the request's scenarios start from and the bench's automations that
+    answer the request, put the normal setpoint back and keep each end the plugin's event
+    told."""
     from aiohttp.web import WebSocketResponse
     from custom_components.boiler_sim import CONFIG_SCHEMA
     from custom_components.versatile_thermostat.vtherm_central_api import VersatileThermostatAPI
@@ -319,6 +329,9 @@ async def bench(
         hass, "input_boolean", {"input_boolean": config["input_boolean"]}
     )
     assert await async_setup_component(hass, "input_text", {"input_text": config["input_text"]})
+    assert await async_setup_component(
+        hass, "input_number", {"input_number": config["input_number"]}
+    )
     assert await async_setup_component(hass, "boiler_sim", {"boiler_sim": config["boiler_sim"]})
     assert await async_setup_component(hass, "j4_faults", {})
     for domain in ("versatile_thermostat", DOMAIN):
@@ -493,12 +506,39 @@ async def test_z6_fails_on_a_second_write(bench: Bench, monkeypatch: pytest.Monk
     assert any(n.startswith("FAIL one write back and no more") for n in r.notes), r.notes
 
 
+async def test_z4_fails_where_no_put_back_follows_a_crash(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L51: the end a start finds after a crash not told — so the put-back sees nothing, as the
+    bench's automation before I25 saw no change from on to off — and Z4 fails on its last check,
+    the setpoint left raised. (Home Assistant's own start, the put-back's other trigger, does not
+    come in-process.)"""
+    from homeassistant.core import EventBus
+
+    fire = EventBus.async_fire
+
+    def untold(bus: EventBus, event_type: Any, *args: Any, **kwargs: Any) -> None:
+        if event_type != bench.tank.ENDED_EVENT:
+            fire(bus, event_type, *args, **kwargs)
+
+    monkeypatch.setattr(EventBus, "async_fire", untold)
+
+    async def restart(r: Any) -> None:
+        await bench.restart(crash=True)
+
+    monkeypatch.setattr(bench.tank, "restart_killed", restart)
+    r = await bench.scenario("Z4")
+    assert not r.ok
+    assert any(n.startswith("FAIL the event told the end, cut_by_stop") for n in r.notes), r.notes
+    assert any(n.startswith("FAIL the put-back wrote the normal") for n in r.notes), r.notes
+    assert _writes(bench) == [56.0]  # the raise, and nothing put back
+
+
 def test_a_failed_request_scenario_keeps_the_plugins_request_lines(j4: Any) -> None:
     """L29: Z1 to Z6 keep the plugin's own lines for the request and the old run's return in
     their diagnosis, besides its warnings and errors; the other scenarios keep these alone. The
     expression finds the lines the plugin writes."""
     import re
-    from datetime import UTC
 
     run, tank, _setup = j4
     assert {sid for sid, kept in run.DIAGNOSIS_LINES.items() if kept == tank.REQUEST_LOG} == {
@@ -550,6 +590,215 @@ async def test_z7_fails_where_a_gateways_true_0_is_unknown(
     assert any(n.startswith("FAIL a true 0 read as 0") for n in r.notes), r.notes
 
 
+# --- the bench's automations alone, without VT or the plugin ------------------------------------
+
+STAND_IN = "binary_sensor.j4_bench_hot_water_request"  # the plugin's request sensor, by hand
+
+
+@dataclass
+class Answers:
+    """Home Assistant with the bench's helpers, the simulator's tank and the bench's automations
+    as ``standalone.yaml`` has them; the plugin's request sensor and event stood in for by hand."""
+
+    hass: HomeAssistant
+    tank: Any
+    freezer: Any
+
+    async def call(self, domain: str, service: str, **data: Any) -> None:
+        await self.hass.services.async_call(domain, service, data, blocking=True)
+        await self.hass.async_block_till_done()
+
+    async def answering(self, on: bool = True) -> None:
+        await self.call(
+            "input_boolean", "turn_on" if on else "turn_off", entity_id=self.tank.ANSWER
+        )
+
+    async def request(self, state: str) -> None:
+        self.hass.states.async_set(STAND_IN, state)
+        await self.hass.async_block_till_done()
+
+    async def ended(self, outcome: str, asked_at: str = "2026-12-09T12:00:00.250000+00:00") -> None:
+        """The plugin's event, as I25.1 fires it."""
+        self.hass.bus.async_fire(
+            self.tank.ENDED_EVENT,
+            {"outcome": outcome, "asked_at": asked_at, "ended_at": asked_at, "charge_at": None},
+        )
+        await self.hass.async_block_till_done()
+
+    async def started(self) -> None:
+        """Home Assistant's start, as the put-back's trigger sees it."""
+        self.hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+        await self.hass.async_block_till_done()
+
+    async def by_hand(self, value: float) -> int:
+        """The tank's setpoint written by hand (or left by a crash); the write count after it."""
+        await self.call("number", "set_value", entity_id=self.tank.NUMBER, value=value)
+        return self.count()
+
+    async def minutes(self, minutes: float) -> None:
+        for _ in range(round(minutes * 6)):
+            self.freezer.tick(10)
+            async_fire_time_changed(self.hass)
+            await self.hass.async_block_till_done()
+
+    def _counts(self) -> Any:
+        found = self.hass.states.get(self.tank.COUNTS)
+        assert found is not None
+        return found.attributes
+
+    def count(self) -> int:
+        return int(self._counts()["dhw_setpoint_writes"])
+
+    def writes(self, since: int) -> list[float]:
+        """The tank's setpoint writes since the simulator had counted ``since``."""
+        log = self._counts()["dhw_setpoint_log"]
+        now = self.count()
+        return [float(v) for _t, v in log[len(log) - (now - since) :]] if now > since else []
+
+    def setpoint(self) -> float:
+        found = self.hass.states.get(self.tank.NUMBER)
+        assert found is not None
+        return float(found.state)
+
+    def told(self) -> tuple[str, float | None]:
+        found = self.hass.states.get(self.tank.TOLD)
+        assert found is not None
+        return self.tank.told_end(found.state)
+
+
+@pytest.fixture
+async def answers(hass: HomeAssistant, freezer: Any, j4: tuple[Any, Any, Any]) -> Answers:
+    _run, tank, _setup = j4
+    config = yaml.safe_load((DEVENV / "config" / "standalone.yaml").read_text())
+    for domain in ("input_boolean", "input_text", "input_number", "boiler_sim"):
+        assert await async_setup_component(hass, domain, {domain: config[domain]})
+    assert await async_setup_component(hass, "automation", {"automation": config["automation"]})
+    await hass.async_block_till_done()
+    bench = Answers(hass, tank, freezer)
+    await bench.request("off")
+    await bench.call("input_text", "set_value", entity_id=tank.REQUEST_ENTITY, value=STAND_IN)
+    assert bench.setpoint() == tank.SETPOINT
+    return bench
+
+
+async def test_the_bench_automations_load(answers: Answers) -> None:
+    """Valid as Home Assistant reads them: each one set up and on."""
+    shown = {s.attributes.get("id"): s.state for s in answers.hass.states.async_all("automation")}
+    assert shown == {f"j4_hot_water_request{n}": "on" for n in AUTOMATIONS}
+
+
+async def test_the_raise_then_the_put_back_on_the_event(answers: Answers) -> None:
+    """The request on: the normal value plus 6 °C, once; the event while the request still shows
+    on writes nothing; the event once it is off: the normal value, once; each end kept for the
+    runner."""
+    tank = answers.tank
+    await answers.answering()
+    count = answers.count()
+    await answers.request("on")
+    assert answers.writes(count) == [tank.RAISED]
+    await answers.ended("charge_started")  # contradictory: the request still shows on
+    assert answers.writes(count) == [tank.RAISED]
+    await answers.request("off")
+    await answers.ended("charge_started")
+    assert answers.writes(count) == [tank.RAISED, tank.SETPOINT]
+    await answers.ended("no_charge")  # the value is the normal one: nothing written
+    assert answers.writes(count) == [tank.RAISED, tank.SETPOINT]
+    asked = datetime.fromisoformat("2026-12-09T12:00:00.250000+00:00").timestamp()
+    assert answers.told() == ("no_charge", asked)
+
+
+async def test_nothing_is_written_while_the_runner_does_not_let_it(answers: Answers) -> None:
+    """The runner's switch off (S1, S2, Z2, Z5, Z6): no raise, no put-back by any trigger; the
+    end is still kept for the runner."""
+    tank = answers.tank
+    await answers.request("on")
+    await answers.request("off")
+    await answers.ended("no_charge")
+    count = await answers.by_hand(tank.RAISED)
+    await answers.ended("cut_by_stop")
+    await answers.started()
+    await answers.minutes(11)
+    assert answers.writes(count) == []
+    assert answers.setpoint() == tank.RAISED
+    assert answers.told()[0] == "cut_by_stop"
+
+
+async def test_the_raise_never_passes_the_entitys_maximum(answers: Answers) -> None:
+    await answers.answering()
+    await answers.call("input_number", "set_value", entity_id=answers.tank.NORMAL, value=62)
+    count = answers.count()
+    await answers.request("on")
+    found = answers.hass.states.get(answers.tank.NUMBER)
+    assert found is not None
+    assert answers.writes(count) == [found.attributes["max"]] == [65.0]
+
+
+async def test_after_a_crash_the_normal_value_comes_back_and_never_creeps(
+    answers: Answers,
+) -> None:
+    """L51: a crash leaves the raise, and the request comes back off without going from on to
+    off. The end the start finds puts the normal value back; a request with the setpoint still
+    raised raises from the normal value, so writes nothing; a crash the event missed is put right
+    at Home Assistant's start."""
+    tank = answers.tank
+    await answers.answering()
+    count = await answers.by_hand(tank.RAISED)  # the raise a crash left
+    await answers.ended("cut_by_stop")
+    assert answers.writes(count) == [tank.SETPOINT]
+    count = await answers.by_hand(tank.RAISED)  # another crash, its end not told
+    await answers.request("on")
+    await answers.request("off")
+    assert answers.writes(count) == []
+    await answers.started()
+    assert answers.writes(count) == [tank.SETPOINT]
+    assert answers.setpoint() == tank.SETPOINT
+
+
+async def test_no_put_back_at_the_start_while_a_request_is_on(answers: Answers) -> None:
+    tank = answers.tank
+    await answers.answering()
+    await answers.request("on")
+    count = answers.count()
+    await answers.started()
+    assert answers.writes(count) == []
+    assert answers.setpoint() == tank.RAISED
+
+
+async def test_the_safety_net_after_10_minutes_above_with_no_request(answers: Answers) -> None:
+    """A setpoint above the normal one with no request on comes back after 10 minutes, not
+    before; while a request is on, never; once it is off, 10 minutes later."""
+    tank = answers.tank
+    await answers.answering()
+    count = await answers.by_hand(tank.RAISED)
+    await answers.minutes(9)
+    assert answers.writes(count) == []
+    await answers.minutes(1.5)
+    assert answers.writes(count) == [tank.SETPOINT]
+    count = await answers.by_hand(tank.RAISED)
+    await answers.request("on")
+    await answers.minutes(15)
+    assert answers.writes(count) == []
+    assert answers.setpoint() == tank.RAISED
+    await answers.request("off")  # no event: the net alone
+    await answers.minutes(9)
+    assert answers.writes(count) == []
+    await answers.minutes(1.5)
+    assert answers.writes(count) == [tank.SETPOINT]
+
+
+@pytest.mark.parametrize("named", ["", "unknown", "sensor.j4_bench_hot_water_request"])
+async def test_no_raise_without_the_request_sensor_named(answers: Answers, named: str) -> None:
+    """The runner's helper empty, unknown or naming no binary sensor: nothing raised."""
+    tank = answers.tank
+    await answers.answering()
+    await answers.call("input_text", "set_value", entity_id=tank.REQUEST_ENTITY, value=named)
+    count = answers.count()
+    if named.startswith("sensor."):
+        answers.hass.states.async_set(named, "on")
+    await answers.request("on")
+    assert answers.writes(count) == []
+
+
 # --- without Home Assistant -----------------------------------------------------------------
 
 
@@ -566,10 +815,68 @@ def test_the_scenarios_run_on_the_tanks_instance(j4: Any) -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("kept", "found"),
+    [
+        pytest.param(
+            "cut_by_stop 2026-12-09T12:00:00.250000+00:00",
+            ("cut_by_stop", datetime(2026, 12, 9, 12, 0, 0, 250000, tzinfo=UTC).timestamp()),
+            id="told",
+        ),
+        pytest.param("charge_started None", ("charge_started", None), id="no_moment"),
+        pytest.param("", ("", None), id="emptied"),
+        pytest.param(None, ("", None), id="unknown"),
+        pytest.param("no_charge yesterday", ("no_charge", None), id="not_a_moment"),
+    ],
+)
+def test_the_runner_reads_the_end_the_bench_kept(
+    j4: Any, kept: Any, found: tuple[str, float | None]
+) -> None:
+    _run, tank, _setup = j4
+    assert tank.told_end(kept) == found
+
+
+async def test_a_crash_saves_the_restore_states_first(
+    j4: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Z4's crash: the entities' restore states saved first — the bench's switch and helpers come
+    back as they stood —, then Home Assistant killed; not killed where they could not be
+    saved."""
+    run, tank, _setup = j4
+    done: list[str] = []
+
+    class Calls:
+        refuse = False
+
+        async def call(self, domain: str, service: str, **data: Any) -> dict[str, Any]:
+            done.append(f"{domain}.{service}")
+            return {"error": "refused"} if self.refuse else {}
+
+    def ssh(command: str) -> str:
+        done.append(command.split(";")[0].split()[0])
+        return "started"
+
+    async def back(r: Any) -> None:
+        done.append("back")
+
+    monkeypatch.setattr(tank.lib, "ssh", ssh)
+    monkeypatch.setattr(tank, "_back", back)
+    calls = Calls()
+    await tank.restart_killed(run.Run(calls, {}))
+    assert done == ["homeassistant.save_persistent_states", "docker", "back"]
+    done.clear()
+    calls.refuse = True
+    with pytest.raises(RuntimeError, match="restore states"):
+        await tank.restart_killed(run.Run(calls, {}))
+    assert done == ["homeassistant.save_persistent_states"]
+
+
 def test_the_runners_numbers_are_the_plugins_and_the_simulators(j4: Any) -> None:
     """The runner reads none of the plugin's code: its copies of the plugin's numbers, and the
-    tank's base, are held to them here; the bench's automation raises and puts back the values
-    the runner expects, through the tank's entity, while the runner's switch is on."""
+    tank's base, are held to them here; the bench's automations raise and put back the values
+    the runner expects, through the tank's entity, while the runner's switch is on, on the
+    triggers the user guide's example has, and keep each end the plugin's event tells where the
+    runner reads it."""
     from custom_components.boiler_sim.simulation import GATEWAY_PRESSURE_POLL_S, GATEWAY_RESET_S
 
     from custom_components.vtherm_smart_boiler import heat_now_return
@@ -599,17 +906,50 @@ def test_the_runners_numbers_are_the_plugins_and_the_simulators(j4: Any) -> None
     # The raise starts a charge at once from the tank's rest.
     assert tank.RAISED - tank.DIFFERENCE > tank.RESTING
     standalone = documents["standalone"]
-    (answer,) = [a for a in standalone["automation"] if a["id"] == "j4_hot_water_request"]
-    assert answer["conditions"] == [{"condition": "state", "entity_id": tank.ANSWER, "state": "on"}]
-    assert [t["id"] for t in answer["triggers"]] == ["raise", "restore"]
-    assert all(tank.REQUEST_ENTITY in t["value_template"] for t in answer["triggers"])
-    (action,) = answer["actions"]
-    assert action["target"] == {"entity_id": tank.NUMBER}
-    assert action["data"]["value"] == (
-        f"{{{{ {tank.RAISED:g} if trigger.id == 'raise' else {tank.SETPOINT:g} }}}}"
+    automations = {a["id"]: a for a in standalone["automation"]}
+    raise_, put_back, keep = (automations[f"j4_hot_water_request{n}"] for n in AUTOMATIONS)
+    gate = {"condition": "state", "entity_id": tank.ANSWER, "state": "on"}
+    # The raise and the put-back write only while the runner lets them, through the tank's
+    # entity; the third writes only its helper, so it is not gated.
+    for automation in (raise_, put_back):
+        assert automation["conditions"][0] == gate
+        (action,) = automation["actions"]
+        assert (action["action"], action["target"]) == (
+            "number.set_value",
+            {"entity_id": tank.NUMBER},
+        )
+    assert gate not in keep.get("conditions", [])
+    (action,) = keep["actions"]
+    assert (action["action"], action["target"]) == (
+        "input_text.set_value",
+        {"entity_id": tank.TOLD},
     )
+    # The raise on the request turning on, read from the runner's helper: the normal value plus
+    # the step, at most the entity's maximum.
+    (on,) = raise_["triggers"]
+    assert tank.REQUEST_ENTITY in on["value_template"]
+    assert f"+ {tank.STEP:g}," in raise_["variables"]["raised"]
+    assert tank.NORMAL in raise_["variables"]["normal"]
+    # The put-back on the plugin's event, at Home Assistant's start, and after 10 minutes above
+    # the normal value; it writes the normal value, never one read before (L51).
+    kinds = [t["trigger"] for t in put_back["triggers"]]
+    assert kinds == ["event", "homeassistant", "template"]
+    assert put_back["triggers"][0]["event_type"] == tank.ENDED_EVENT
+    assert put_back["triggers"][1]["event"] == "start"
+    assert put_back["triggers"][2]["for"] == {"minutes": 10}
+    assert put_back["actions"][0]["data"]["value"] == "{{ normal }}"
+    assert tank.NORMAL in put_back["variables"]["normal"]
+    assert [t["event_type"] for t in keep["triggers"]] == [tank.ENDED_EVENT]
+    assert tank.ENDED_EVENT == f"{DOMAIN}_hot_water_request_ended"
+    # The helpers the runner sets and reads, there; the normal value is the tank's base.
     assert tank.ANSWER.removeprefix("input_boolean.") in standalone["input_boolean"]
-    assert tank.REQUEST_ENTITY.removeprefix("input_text.") in standalone["input_text"]
+    for helper in (tank.REQUEST_ENTITY, tank.TOLD):
+        assert helper.removeprefix("input_text.") in standalone["input_text"]
+    normal = standalone["input_number"][tank.NORMAL.removeprefix("input_number.")]
+    assert normal["initial"] == tank.SETPOINT
+    assert normal["min"] <= tank.SETPOINT
+    assert tank.RAISED <= normal["max"]
+    assert base.get("setpoint_max", 65.0) >= tank.RAISED  # the cap lies above the raise
 
 
 @pytest.mark.parametrize(
