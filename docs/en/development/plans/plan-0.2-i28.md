@@ -41,6 +41,13 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
   rule for an installation with only a straight circuit stays the same; the code that works out
   the boiler's water is rewritten to serve several circuits, so a week on the real boiler checks
   the new code, not only the tests.
+- One averaging function for every curve (the existing one), each curve passing its emitters'
+  time constant: the floor slow, the radiators faster (the owner, 2026-12-09, answer a).
+- **No swinging water** (the owner, 2026-12-09): radiators' valves open and close often, so a
+  circuit that called keeps its claim on the boiler's water for 30 minutes after its last call
+  (provisional); the water rises at once (through the ramp and the write deadband) and falls to a
+  lower need only once the higher circuit has not called for that long. A circuit's own valve
+  still follows its own target.
 
 ## Open decisions (as first asked)
 
