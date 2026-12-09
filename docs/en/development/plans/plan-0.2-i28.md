@@ -37,7 +37,10 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
 - Decision 1: **A and B** in 0.2.3; C (the three-point actuator) is not in 0.2.3.
 - Decision 2: yes, the circuit's pump stays the installation's.
 - Decision 3: yes, a margin of 5 K.
-- Decision 4: asked again in plainer words (below, as it stands).
+- Decision 4: **the week counts from the beta that carries I28** on the owner's boiler (answer a). The
+  rule for an installation with only a straight circuit stays the same; the code that works out
+  the boiler's water is rewritten to serve several circuits, so a week on the real boiler checks
+  the new code, not only the tests.
 
 ## Open decisions (as first asked)
 

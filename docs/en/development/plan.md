@@ -202,8 +202,12 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
 1. I26 (`docs/en/development/plans/plan-0.2-i26.md`) and I27
    (`docs/en/development/plans/plan-0.2-i27.md`: the Overview's chart readable on a phone, from the
    owner's screenshot and approved mock-up), released together as the next beta (the owner: built at
-   once, so in one beta).
-2. That beta controls the owner's boiler for 3 to 7 quiet days, with no settings changed.
+   once, so in one beta) and installed on the owner's boiler at once, for the hold's fix. Then I28
+   (`docs/en/development/plans/plan-0.2-i28.md`: a circuit behind a mixing valve, controlled by
+   the plugin), released as the beta after it (the owner, 2026-12-09).
+2. The beta with I28 controls the owner's boiler for 3 to 7 quiet days, with no settings changed:
+   I28 rewrites how the boiler's water is worked out, so the week counts from it (the owner,
+   2026-12-09).
 3. After those days, one read-only check by the session with access to the owner's Home Assistant
    gives step 4's figures, the gas among them by the breakdown's method (gas per degree-day against
    the earlier logic at the same weather); the full breakdown of the burner and the gas is run again
@@ -376,6 +380,10 @@ section 6).
   phone — three charts on one time axis (the boiler's water, hot water, the boiler's work), flow
   as a band, fitted axes, the plugin's request named setpoint (the owner's decisions of
   2026-12-09, with the mock-up approved); in the next beta, with I26
+- 0.2, step I28 — `docs/en/development/plans/plan-0.2-i28.md`: a circuit behind a mixing valve,
+  controlled by the plugin — a fixed water or a curve of its own, the boiler's water the highest
+  need of the calling circuits, the valve driven through a controller's target or its position
+  with the plugin's own loop (the owner's decisions of 2026-12-09); the beta after I26 and I27
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: the scope of 0.3 gathered — the heat call and
   anti-cycling, the boiler pump's overrun, the water temperature, the thermostat-like mode,
   housekeeping —, with the owner's decisions, the evidence of the owner's boiler and the open

@@ -202,8 +202,12 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
 1. I26 (`docs/en/development/plans/plan-0.2-i26.md`) i I27
    (`docs/en/development/plans/plan-0.2-i27.md`: wykres w Przeglądzie czytelny na telefonie, po
    zrzucie ekranu właściciela i zatwierdzonej makiecie), wydane razem jako następna beta
-   (właściciel: budowane naraz, więc w jednej becie).
-2. Ta beta steruje kotłem właściciela przez 3 do 7 spokojnych dni, bez zmian ustawień.
+   (właściciel: budowane naraz, więc w jednej becie) i od razu wgrane na kocioł właściciela, dla
+   poprawki podtrzymania. Potem I28 (`docs/en/development/plans/plan-0.2-i28.md`: obieg za
+   zaworem mieszającym sterowany przez wtyczkę), wydane jako kolejna beta (właściciel,
+   2026-12-09).
+2. Beta z I28 steruje kotłem właściciela przez 3 do 7 spokojnych dni, bez zmian ustawień: I28
+   przepisuje liczenie wody z kotła, więc tydzień liczy się od niej (właściciel, 2026-12-09).
 3. Po tych dniach jedno sprawdzenie tylko do odczytu przez sesję z dostępem do Home Assistanta
    właściciela daje liczby z kroku 4, w tym gaz metodą z rozbicia (gaz na stopniodzień wobec
    wcześniejszej logiki przy tej samej pogodzie); pełne rozbicie palnika i gazu powtarzane jest
@@ -379,6 +383,10 @@ sekcja 6).
   telefonie — trzy wykresy na jednej osi czasu (woda kotła, ciepła woda, praca kotła), zasilanie
   jako pasmo, osie dopasowane do wartości, prośba wtyczki nazwana „zadana” (decyzje właściciela z
   2026-12-09, z zatwierdzoną makietą); w następnej becie, razem z I26
+- 0.2, krok I28 — `docs/en/development/plans/plan-0.2-i28.md`: obieg za zaworem mieszającym,
+  sterowany przez wtyczkę — stała temperatura albo własna krzywa, woda z kotła jako najwyższa
+  potrzeba wołających obiegów, zawór przez temperaturę docelową sterownika albo pozycję z własną
+  pętlą wtyczki (decyzje właściciela z 2026-12-09); beta po I26 i I27
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: zebrany zakres 0.3 — wezwanie do grzania i
   przeciwdziałanie częstym startom, wybieg pompy kotła, temperatura wody, tryb podobny do
   termostatu, porządki —, z decyzjami właściciela, dowodami z jego kotła i otwartymi pytaniami
