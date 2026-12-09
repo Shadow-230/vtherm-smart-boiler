@@ -471,6 +471,45 @@ przeglądarki: DB1 przechodzi na wtyczce i nie przechodzi, gdy wtyczki nie ma na
 polecenie odpowiada w innym kształcie i gdy konsola pokazuje błąd; bez przeglądarki się nie
 uruchamia.
 
+Podtrzymanie „wyłącz” VT (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). Wtyczka
+podtrzymuje „wyłącz” VT tylko wtedy, gdy płomień pali się bez ciepłej wody. Długość podtrzymania
+wylicza z danych samej instalacji. Stan sterowania pokazuje podtrzymanie w mocy (`vt_off_hold_s`)
+i jego źródło (`vt_off_hold_source`: `default`, `learned`, `minimum` albo `none`). Skrypt odczytuje
+je przed każdym czekaniem po „wyłącz” VT: R1, R13, N9, N10, E7, V3, L1, E5, V6, R19 i V7. Gdy stan
+sterowania nie pokazuje podtrzymania albo nie pokazuje liczby 0 lub większej, skrypt bierze
+wartość domyślną, 120 s. Podtrzymanie 0 s jest poprawne: wtedy „wyłącz” VT działa od razu. Nowa
+instancja pokazuje 120 s, dopóki wtyczka nie zbierze dość próbek.
+
+- E5, V6 i R19 czekają, aż palnik się zapali, zanim przyjdzie „wyłącz” VT albo „Stopped”:
+  podtrzymanie pozwala tylko dalej palić się palnikowi, który już się pali.
+- E5 chce, by grzanie wyłączyło się po „Stopped” w ciągu 45 s albo w ciągu podtrzymania w mocy
+  minus 5 s, jeśli to krócej. Gdy podtrzymanie zostawia mniej niż 15 s, E5 nie odróżni „Stopped”
+  od podtrzymania i mówi to. E5 nie przechodzi, gdy płomień zgasł przed wyłączeniem CH na bramce:
+  wtedy każde podtrzymanie też by się skończyło i przebieg niczego nie dowodzi.
+- V6 i R19 przyjmują płomień, który gaśnie w czasie podtrzymania: grzanie musi wtedy ustać w ciągu
+  30 s. Palnik musi zgasnąć sam, przy zasilaniu co najmniej 4 K ponad nastawą, do której pracuje
+  (symulator sam gasi palnik tylko wtedy, gdy jest za gorąco). Inaczej grzanie skończyło się,
+  gdy ciepło jeszcze płynęło, i scenariusz nie przechodzi. Nie przechodzi też, gdy palnik po
+  „wyłącz” VT ani chwili nie palił się dalej. Przy podtrzymaniu 0 s chcą grzania wyłączonego przy
+  „wyłącz” VT i niczego podtrzymanego przez czekanie VT.
+- L1 nie przechodzi też przy starcie palnika, który mogło wywołać tylko podtrzymanie: płomień
+  zapalił się między dwoma odczytami, pomocnik VT i ciepła woda wyłączone i bez zmiany, a grzanie
+  wtyczki wciąż włączone.
+
+V7 (bramka) wywołuje kilkusekundowe wezwanie VT, które kończy się, zanim palnik się zapali. Próg
+VT idzie ponad każdą liczbę, gdy pokoje wzywają, więc VT nie wzywa, a wtyczka jest bezczynna.
+Blokada ponownego startu w symulatorze dostaje 15 minut (`boiler_sim.set_lockout`). Pobór ciepłej wody przez 30 s, krótszy niż 60 s
+przełączenia kotła, uruchamia blokadę bez płomienia. Próg VT wraca na wezwanie trwające około
+5 s: wtyczka grzeje i CH na bramce czyta się jako włączone, ale palnik nie może się zapalić.
+Potem „wyłącz” VT i zdjęcie blokady (0 s). CH na bramce musi się wyłączyć w ciągu 20 s (krócej,
+gdy podtrzymanie w mocy jest krótsze), sterowanie musi być bezczynne z poleceniem CH wyłączonym,
+a żaden płomień nie może się zapalić przez czas podtrzymania w mocy i 30 s dłużej. Na końcu V7
+przywraca kotłowi jego własną blokadę (3 minuty), wyłącza sterowanie i przywraca próg VT. Testy w
+`tests/integration/test_j4_hold.py` uruchamiają V7, V6 i E5 na małej zastępczej instancji.
+Przechodzą na wtyczce zgodnej z I26 i nie przechodzą na regule sprzed niego, gdy podtrzymanie
+trzymało grzanie bez względu na płomień. Pokazują też w samym symulatorze, że wezwanie kończy się
+przed zapłonem, a grzanie podtrzymane po nim zapala palnik.
+
 ### Kryterium startów na czterech instancjach
 
 Cztery przebiegi kryterium idą obok siebie na instancjach od 2 do 5, każda wdrożona poleceniem
