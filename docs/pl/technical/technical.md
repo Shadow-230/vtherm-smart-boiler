@@ -70,8 +70,10 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   (`minimal_activation_delay`) i, z części wpisu centralnego, opóźnienie aktywacji centralnego
   kotła (`central_boiler_activation_delay_sec`). Dają obciążenie każdego pokoju i jego miejsce
   w regule VT (`ZoneLoad`, `core/zone_call.py`) oraz czekanie, które VT dodaje przed wezwaniem
-  (`core/starts.py`). Opóźnienie aktywacji ogranicza też jedną rzecz w sterowaniu: jak długo
-  grzanie, które dała wtyczka, trwa, gdy VT odlicza to opóźnienie (I23, `core/controller.py`).
+  (`core/starts.py`). Opóźnienie aktywacji liczy się też w sterowaniu: ogranicza, jak długo
+  grzanie, które dała wtyczka, trwa, gdy VT odlicza to opóźnienie (I23, `core/controller.py`),
+  i jest odejmowane od każdego powrotu w próbkach przytrzymania „wyłącz” VT — gdy nie jest znane,
+  przytrzymanie zostaje przy wartości domyślnej (I26.2).
   Okno pokoju jest czytane z tego, że VT trzyma strefę wyłączoną
   (`hvac_off_reason`), z automatycznego wykrywania okna VT (jego zdarzenie) i z czujnika okna,
   który nazywa jego `entry_infos` — własnego urządzenia użytkownika, którego stan jest czytany
@@ -329,9 +331,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   obowiązujące ustawienia pogrupowane jak menu ustawień (`config_flow.SETTING_GROUPS`), każdą
   wartość z jednostką, wartością domyślną, tym, czy się od niej różni, i źródłem (`yours`,
   `default` albo `measured` dla wartości budynku), a w `worked_out` to, co wtyczka czyta albo
-  wylicza, ze źródłem (progi i opóźnienie aktywacji VT, stała czasowa temperatury zewnętrznej,
-  wygięcie krzywej, nastawa bez odczytu temperatury zewnętrznej, pokoje pominięte przez kocioł
-  centralny VT). Narzędzie dziennika podaje zmiany zapisu ustawień (I22.19). Oba nazywają encję
+  wylicza, ze źródłem (progi i opóźnienie aktywacji VT, przytrzymanie „wyłącz” VT, stała czasowa
+  temperatury zewnętrznej, wygięcie krzywej, nastawa bez odczytu temperatury zewnętrznej, pokoje
+  pominięte przez kocioł centralny VT). Narzędzie dziennika podaje zmiany zapisu ustawień (I22.19). Oba nazywają encję
   tylko wtedy, gdy jest udostępniona pytającemu asystentowi, inaczej „wskazana, nieudostępniona”;
   temat główny i węzeł MQTT nigdy wartością — dziennik mówi `redacted`, ustawienia tylko, czy są
   ustawione. Każde
@@ -467,7 +469,16 @@ wie, na polecenie dla kotła, w stałej kolejności pierwszeństwa: sterowanie w
 albo alarm ustawiony na oddanie kotła; brakujący warunek wstępny (blokada); utracona albo
 nieświeża łączność z kotłem; usterka samego kotła; w pozostałych przypadkach włączenie lub
 wyłączenie grzania z decyzji VT (pomocnik), a temperatura wody z krzywej (`core/curve.py`),
-limitów i rampy.
+limitów i rampy. „Wyłącz” VT jest wykonywane, gdy trwa przez czas przytrzymania, a grzanie trwa
+przez odliczanie opóźnienia włączenia VT (I23); oba przytrzymania tylko wtedy, gdy płynie ciepło
+— płomień pali się bez ciepłej wody —, według czasu, gdy płomień nie jest znany, więc
+przytrzymanie nigdy nie zapala palnika (I26.1). Długość przytrzymania pochodzi z danych
+instalacji (I26.2): czysta funkcja na historii, którą monitor trzyma dla pomocnika VT, płomienia
+i ciepłej wody — domyślnie 120 s, inaczej z tego, jak szybko pokoje znów wołały po „wyłącz” VT
+w ostatnich 7 dniach, w granicach 30–180 s —, wyliczana przy starcie i raz na dobę, zmienia się
+najwyżej o 30 s na dobę; jednostka sterowania przekazuje obowiązującą długość sterownikowi. Stan
+sterowania ją pokazuje (`vt_off_hold_s`, `vt_off_hold_source`), diagnostyka — jej próbki,
+powroty i ich udział.
 
 **Zapotrzebowanie (`core/demand.py`, `boiler_demand`).** Decyzja VT — pomocnik włączony,
 wyłączony albo nieznany — i policzone pokoje: ile woła (do pokazania), które są nieznane i czy
@@ -735,7 +746,8 @@ Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
 to, co wtyczka zdecydowała i dlaczego, dla strony „Smart Boiler”: starty i zatrzymania wtyczki,
 przejęcie kotła przez sterowanie i jego oddanie, włączenie i wyłączenie wezwania ciepła,
 zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
-ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, alarm podniesiony (albo z
+ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytrzymanie „wyłącz” VT,
+gdy zmienia się jego długość (I26.2), alarm podniesiony (albo z
 podniesionym poziomem) i ustąpiony, każdy zapis ustawień, ze strony albo z ustawień, z każdym
 polem, które zmienił (I22.19: `changes`, każde z `field` jako `<sekcja>.<klucz>`, `before`,
 `after`, `unit` i `redacted` — temat główny i węzeł MQTT tylko jako zmienione, ich wartości
