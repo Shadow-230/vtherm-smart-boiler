@@ -215,9 +215,11 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    jedno celowe oddanie kotła (wyłączenie sterowania); i nie wyraźnie więcej gazu niż wcześniejsza
    logika właściciela przy tej samej pogodzie.
 5. I22.16 po tygodniu sterowania, na słowo właściciela.
-6. Kandydat do wydania, `0.2.3-rc.1`, i pełny J4 na nim, na najnowszych Home Assistant, VT,
-   SmartPI i VTherm Dashboard — w tym przekaźnik poza R1 i R19, awarie bramki, droga przez encję i
-   kryterium startów.
+6. Pełny J4 na najnowszych Home Assistant, VT, SmartPI i VTherm Dashboard — w tym przekaźnik poza
+   R1 i R19, awarie bramki, droga przez encję i kryterium startów — na `qas` z kodem następnej bety,
+   uruchomiony w czasie jej spokojnych dni na kotle właściciela (właściciel, 2026-12-09: równolegle,
+   nie po nich). Potem kandydat do wydania, `0.2.3-rc.1`: ten kod z I22.16 i numerem wersji, a jego
+   J4 tylko to, co zmienia I22.16.
 7. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
    dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie.
 

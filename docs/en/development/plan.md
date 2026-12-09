@@ -215,9 +215,11 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    deliberate hand-back (control switched off); and no clearly more gas than the owner's earlier
    logic at the same weather.
 5. I22.16 after a week of control, at the owner's word.
-6. A release candidate, `0.2.3-rc.1`, and a full J4 on it on the newest Home Assistant, VT, SmartPI
-   and VTherm Dashboard — the relay beyond R1 and R19, the gateway's faults, the entity path and
-   the starts criterion among it.
+6. A full J4 on the newest Home Assistant, VT, SmartPI and VTherm Dashboard — the relay beyond R1
+   and R19, the gateway's faults, the entity path and the starts criterion among it — on `qas` with
+   the next beta's code, run while that beta has its quiet days on the owner's boiler (the owner,
+   2026-12-09: side by side, not after). Then a release candidate, `0.2.3-rc.1`: that code with
+   I22.16 and the version, its J4 only what I22.16 changes.
 7. The release (K7): the version, the test report complete and renamed, no open plugin finding,
    the "Beta" notice in the README and the user guide reworded, a regular release.
 
