@@ -198,3 +198,47 @@ describe("a hot-water request and a restart of the boiler's interface (I22)", ()
     expect(() => journal.render()).not.toThrow();
   });
 });
+
+describe("the hold of VT's \"off\" moving (I26.2)", () => {
+  const moved = (extra: Partial<JournalEntry>): JournalEntry => ({ at: AT, kind: "vt_off_hold", ...extra });
+
+  it("is filed under control", () => {
+    expect(groupOf(moved({}))).toBe("control");
+  });
+
+  it("tells the hold now and before, and the rule it follows", () => {
+    const journal = tab();
+    expect(journal.entryText(moved({ value: 90, previous: 120, reasons: ["learned"] }))).toEqual({
+      title: "VT's \"off\" now held 90 s",
+      detail: "was 120 s · learned: how soon the rooms called again over the last week",
+    });
+    expect(journal.entryText(moved({ value: 30, previous: 60, reasons: ["minimum"] })).detail).toBe(
+      "was 60 s · the shortest: the rooms seldom called again soon, and VT has no activation delay",
+    );
+    expect(journal.entryText(moved({ value: 90, previous: 60, reasons: ["default"] })).detail).toMatch(/^was 60 s · the default/);
+    // The owner's decision of 2026-12-09: no hold — VT's "off" followed at once.
+    expect(journal.entryText(moved({ value: 0, previous: 30, reasons: ["none"] }))).toEqual({
+      title: "VT's \"off\" now followed at once",
+      detail: "was 30 s · none: the rooms seldom called again soon, and VT's activation delay keeps it from coming back sooner",
+    });
+    expect(tab("pl").entryText(moved({ value: 0, previous: 30, reasons: ["none"] })).title).toBe("„Wyłącz” VT wykonywane teraz od razu");
+    expect(tab("pl").entryText(moved({ value: 90, previous: 120, reasons: ["learned"] })).detail).toMatch(/^było 120 s · wyuczone/);
+  });
+
+  it("says nothing it cannot read: a value of the wrong type, a rule it does not know", () => {
+    const journal = tab();
+    expect(journal.entryText(moved({}))).toEqual({ title: "The hold of VT's \"off\" changed", detail: "" });
+    expect(journal.entryText(moved({ value: Number.NaN, previous: -5, reasons: ["brand_new"] }))).toEqual({
+      title: "The hold of VT's \"off\" changed",
+      detail: "",
+    });
+    const wrong = { at: AT, kind: "vt_off_hold", value: "90", previous: null, reasons: [] } as unknown as JournalEntry;
+    expect(journal.entryText(wrong)).toEqual({ title: "The hold of VT's \"off\" changed", detail: "" });
+  });
+
+  it("draws in the list and the lanes without failing", () => {
+    const journal = tab();
+    journal.answer = { entries: [moved({ value: 90, previous: 120, reasons: ["learned"] })], days: 14, max: 2000 };
+    expect(() => journal.render()).not.toThrow();
+  });
+});

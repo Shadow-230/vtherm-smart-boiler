@@ -33,7 +33,10 @@ export type Kind =
   // I22: "Heat hot water now" asked, and how the request ended; a restart of the boiler's interface.
   | "hot_water_request"
   | "hot_water_request_end"
-  | "interface_restart";
+  | "interface_restart"
+  // I26.2: the hold of VT's "off" moved — `value` the hold now, `previous` before, in seconds;
+  // its rule (default, learned, minimum) as the one reason.
+  | "vt_off_hold";
 
 /** I22.19: one field a settings save changed — `<section>.<key>`, its value before and after (an
  * entity as its ID), its unit, and whether its values are withheld (the MQTT top topic and node:
@@ -105,6 +108,8 @@ const GROUP_OF: Record<Kind, Group> = {
   hot_water_request: "call",
   hot_water_request_end: "call",
   interface_restart: "control",
+  // I26.2: how long control holds VT's "off" — control's own value.
+  vt_off_hold: "control",
 };
 
 export function groupOf(entry: JournalEntry): Group {

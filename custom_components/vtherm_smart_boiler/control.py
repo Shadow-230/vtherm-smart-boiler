@@ -193,6 +193,7 @@ from .core.alarms import UNKNOWN_HOLD_S, fault_stops, follow_fault
 from .core.boiler_call import NO_HEAT_UNKNOWN, CallReason, NoHeat, boiler_call, no_heat
 from .core.controller import (
     CORRECTION_DAY_K,
+    HA_STARTING,
     KEPT_IN_RECOGNITION,
     VT_SETTINGS_UNKNOWN,
     BoilerCommand,
@@ -278,6 +279,7 @@ from .core.loop import (
     parse_last_command,
     remember_command,
 )
+from .core.off_hold import DAY, OffHold, due, evidence, follow
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.relay import (
     PROOF_WINDOW_S,
@@ -1146,6 +1148,11 @@ class ControlUnit:
         # clock; the stop follows once one has counted for five minutes.
         self._fault_since: dict[Signal, float | None] = {}
         self._fault_stopped = False  # the fault stop holds (SB-31)
+        # I26.2: the hold of VT's "off" in force, stored with the control state; and whether this
+        # run has worked it out yet (at the start, then once a day).
+        self._off_hold = OffHold()
+        self._off_hold_seen = False
+        self._off_hold_failed_at: float | None = None  # a working-out that failed: tried a day on
         # Y1 (S-16): when the alarm "handed back in frost" was last judged — it holds its state
         # for an hour without a watched room known, then shows unknown.
         self._frost_known_at: float | None = None
@@ -1346,6 +1353,9 @@ class ControlUnit:
             **({"modulation_cap_in_force": True} if self._cap.in_force else {}),
             # I12.22: the curve's outdoor mean, kept through a reload and a restart.
             **_stored_outdoor(session.loop.control.outdoor),
+            # I26.2: the hold of VT's "off" in force and when it last moved — it moves at most
+            # 30 s a day, a restart included.
+            "vt_off_hold": self._off_hold.to_stored(),
             # The options that took the boiler could not be read: the owed hand-back's issue
             # stays until the user confirms the boiler runs on its own.
             **({"route_unknown": True} if self._route_unknown else {}),
@@ -1470,6 +1480,8 @@ class ControlUnit:
         self._cap.in_force = _flag(data.get("modulation_cap_in_force"))
         # Read cautiously too: the issue stays until the user confirms.
         self._route_unknown = _flag(data.get("route_unknown")) and not self.hand_back_only
+        # I26.2: a hold that cannot be read starts again from the default (``OffHold.from_stored``).
+        self._off_hold = OffHold.from_stored(data.get("vt_off_hold"))
         self._carry_debt(data)
         self._plan_restore(dt_util.utcnow().timestamp())
         # From now on the stores get this unit's state: a save made before its start must not
@@ -2418,6 +2430,7 @@ class ControlUnit:
         if dhw:
             self._dhw_seen_at = now  # a draw keeps a third value from being judged (W6)
         self._watch_external(now)  # another controller switching it off steps aside at once
+        self._follow_off_hold(now, blockers)  # I26.2: the hold of VT's "off" this step applies
         session = self._session
         before = session.loop
         out, blockers, confirmed = self._decide(now, snapshot, zones, blockers, dhw)
@@ -3562,6 +3575,51 @@ class ControlUnit:
         if self._session.failed and wished:
             self._create_hand_back_issue(HAND_BACK_ERROR)
 
+    @property
+    def off_hold(self) -> OffHold:
+        """I26.2: the hold of VT's "off" in force, where it comes from, and what the last
+        working-out found."""
+        return self._off_hold
+
+    def _follow_off_hold(self, now: float, blockers: Sequence[str]) -> None:
+        """I26.2: the hold of VT's "off" worked out from the history the monitor keeps — at the
+        start, then once a day (``core.off_hold``): moved at most 30 s a day toward what the
+        history gives, stored, and journaled where it moved. The start's waits for the history
+        read from the recorder, Home Assistant running and VT's settings handed over, so a
+        history still being read, or VT's delay not handed over yet, never moves it; VT's delay
+        not known once VT has handed its settings over is the default's case. A working-out that
+        fails changes nothing in control: the hold in force stays, the failure is logged, and it
+        is tried again a day later."""
+        coordinator = self._coordinator
+        if self._off_hold_seen and not due(self._off_hold, now):
+            return
+        tried = self._off_hold_failed_at
+        if tried is not None and 0.0 <= now - tried < DAY:
+            return
+        if not coordinator.history_back or {HA_STARTING, VT_SETTINGS_UNKNOWN} & set(blockers):
+            return
+        before = self._off_hold
+        try:
+            found = evidence(
+                coordinator.history,
+                coordinator.link.activation_delay(),
+                now,
+                has_dhw=coordinator.config.monitor.monitor.has_dhw,
+            )
+            self._off_hold = follow(before, found, now)
+        except Exception:  # an analysis only: control goes on with the hold in force
+            _LOGGER.exception("Could not work out the hold of VT's off; the one in force stays")
+            self._off_hold_failed_at = now
+            return
+        self._off_hold_failed_at = None
+        self._off_hold_seen = True
+        # While the control store fails, its retry once a minute carries the hold (PB-16).
+        moved = self._off_hold.to_stored() != before.to_stored()
+        if moved and not coordinator.control_store_failing:
+            coordinator.schedule_control_save()
+        if self._off_hold.hold_s != before.hold_s:
+            coordinator.journal_off_hold(now, self._off_hold, before.hold_s)
+
     def _boiler_fault(self, now: float, snapshot: BoilerSnapshot) -> bool:
         """Boiler protection (Y1): a fault the boiler reports has counted for five minutes,
         measured on the control clock — the coordinator reads the flags, the OpenTherm Gateway's
@@ -3648,6 +3706,8 @@ class ControlUnit:
             vt_delay=wait_since is not None,
             vt_delay_at=wait_since,
             vt_delay_s=coordinator.link.activation_delay(),
+            # I26.2: the hold of VT's "off" in force, from the installation's data.
+            vt_off_hold_s=self._off_hold.hold_s,
             boiler_fault=self._boiler_fault(now, snapshot),
             starts=coordinator.heating_starts(now),
             # I8 (decision F3): circuits run by other automation — whether each asks (an

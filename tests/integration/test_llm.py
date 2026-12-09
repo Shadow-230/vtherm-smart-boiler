@@ -970,6 +970,9 @@ async def test_the_settings_in_force_grouped_with_unit_default_and_source(rig: R
     assert worked["setpoint_without_outdoor"]["unit"] == "°C"
     assert worked["outdoor_time_constant"]["value"] in (3.0, 12.0)
     assert worked["vt_device_threshold"]["from"] == "vt"
+    # I26.2: the hold of VT's "off" in force, in seconds, with where it comes from.
+    hold = worked["vt_off_hold"]
+    assert (hold["value"], hold["unit"], hold["from"]) == (120.0, "s", "vt_off_hold_default")
     building = {item["key"]: item for item in found["building"]}
     assert building["design_outdoor"]["default"] == -15.0
     assert building["design_outdoor"]["source"] in ("default", "yours", "measured")
