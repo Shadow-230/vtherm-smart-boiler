@@ -1801,6 +1801,18 @@
               "write_failed": "Release failing: sent again every minute",
               "not_shown": "Release not shown by the boiler's entity"
             }
+          },
+          "vt_off_hold_s": {
+            "name": "Hold of VT's \"off\" (s)"
+          },
+          "vt_off_hold_source": {
+            "name": "Hold of VT's \"off\" from",
+            "state": {
+              "default": "The default: too few samples yet, or VT's activation delay not known",
+              "learned": "Learned: how soon the rooms called again over the last week",
+              "minimum": "The shortest: the rooms seldom called again soon, and VT has no activation delay",
+              "none": "None: the rooms seldom called again soon, and VT's activation delay keeps it from coming back sooner"
+            }
           }
         }
       },

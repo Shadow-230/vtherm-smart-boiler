@@ -35,7 +35,6 @@ import pytest
 from custom_components.boiler_sim.profiles import BOILERS, HOUSES, light_bedroom_zones
 
 from custom_components.vtherm_smart_boiler.control_config import parse_control
-from custom_components.vtherm_smart_boiler.core import controller as controller_module
 from custom_components.vtherm_smart_boiler.core.comfort_rules import (
     OUTDOOR_SAMPLE_S,
     OUTDOOR_WINDOW_S,
@@ -142,7 +141,8 @@ def q6_house(
     with correction_offered():
         loop = parse_control(control, installation, None).loop
     assert loop.control.comfort_correction
-    controller = LoopController(loop, cycle_s=VT_CYCLE_S)
+    # I26.2: the hold in force reaches the controller as the control unit gives it.
+    controller = LoopController(loop, cycle_s=VT_CYCLE_S, off_hold_s=hold_s)
     if outdoor_seen:
         samples = round(OUTDOOR_WINDOW_S / OUTDOOR_SAMPLE_S) + 1
         seen = tuple((-OUTDOOR_SAMPLE_S * (samples - i), OUTDOOR) for i in range(samples))
@@ -153,9 +153,7 @@ def q6_house(
         duties.append((t, {z.zone_id: z.on_percent or 0.0 for z in view.zones}))
         return controller(t, view)
 
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(controller_module, "VT_OFF_HOLD_S", hold_s)
-        result = _simulate(zones, put, phases, control_step)
+    result = _simulate(zones, put, phases, control_step)
     flame = result.history.signal(Signal.FLAME)
     starts = tuple(b.start for b in find_burns(flame, 0.0, RUN_S) if b.start_seen)
     return House(starts, tuple(controller.corrections), tuple(duties))

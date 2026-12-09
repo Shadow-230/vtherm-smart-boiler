@@ -35,6 +35,9 @@ I22.19 (the owner, 2026-12-08: a save must be told apart, and serve a rollback):
 lists each field it changed, before → after with its unit (``Change``, ``option_changes``) —
 entities as their IDs, the MQTT top topic and node only as changed, never their values. Entries
 kept before it have no changes: they read as they were.
+
+I26.2: the hold of VT's "off" moving — at most once a day — is an entry of its own
+(``VT_OFF_HOLD``): the hold now and before, in seconds, and the rule it follows.
 """
 
 from __future__ import annotations
@@ -86,6 +89,9 @@ class Kind(StrEnum):
     # (``at``), and the seconds until control's commands went out again (``duration``; none
     # where control did not hold the boiler, or let it go first) — ``core.interface_restart``.
     INTERFACE_RESTART = "interface_restart"
+    # I26.2: the hold of VT's "off" moved — ``value`` the hold now and ``previous`` the one
+    # before, in seconds; its rule as the one reason (``core.off_hold.HoldSource``).
+    VT_OFF_HOLD = "vt_off_hold"
 
 
 class Cause(StrEnum):
@@ -145,8 +151,8 @@ class Entry:
     at: float
     kind: Kind
     reasons: tuple[str, ...] = ()  # control's reasons, the call's, or what the settings changed
-    value: float | None = None  # the water now, °C
-    previous: float | None = None  # the water last journaled, °C
+    value: float | None = None  # the water now, °C; the hold of VT's "off" now, s (I26.2)
+    previous: float | None = None  # the water last journaled, °C; the hold before, s (I26.2)
     subject: str | None = None  # the alarm's entity key, or where the settings were saved from
     level: str | None = None  # an alarm's level ("warning", "alarm")
     why: Why | None = None  # I16.2: an event's evidence, taken when it came on
@@ -572,6 +578,12 @@ def interface_restarted(at: float, duration: float | None) -> Entry:
     none for one that is not a finite number; never below 0 (the wall clock set back)."""
     wait = None if duration is None or not math.isfinite(duration) else max(0.0, duration)
     return Entry(at, Kind.INTERFACE_RESTART, duration=wait)
+
+
+def off_hold_moved(at: float, hold_s: float, previous_s: float, source: str) -> Entry:
+    """I26.2: the hold of VT's "off" moved at ``at`` to ``hold_s`` from ``previous_s``, in
+    seconds, following ``source`` (``core.off_hold.HoldSource``: default, learned, minimum)."""
+    return Entry(at, Kind.VT_OFF_HOLD, (source,), value=hold_s, previous=previous_s)
 
 
 def prune(entries: Iterable[Entry], now: float) -> list[Entry]:

@@ -399,6 +399,24 @@ export class SmartBoilerJournal extends LitElement {
               : this.t("journal.commands_again", { duration: formatDuration(duration, this.words) }),
         };
       }
+      case "vt_off_hold": {
+        // I26.2: the hold of VT's "off" now and before, in seconds (0 — followed at once — to
+        // 180), and the rule it follows; a part that is no length of time, or a rule the page
+        // does not know, is not said.
+        const now = this.seconds(entry.value);
+        const before = this.seconds(entry.previous);
+        const inSeconds = (s: number) => this.t("why.duration_s", { s: String(Math.round(s)) });
+        const rule = entry.reasons?.[0];
+        const why = rule ? this.known(`journal.vt_off_hold_${rule}`) : null;
+        const was = before == null ? "" : this.t("journal.vt_off_hold_was", { previous: inSeconds(before) });
+        const title =
+          now == null
+            ? this.t("journal.vt_off_hold_plain")
+            : now === 0
+              ? this.t("journal.vt_off_hold_at_once")
+              : this.t("journal.vt_off_hold", { value: inSeconds(now) });
+        return { title, detail: [was, why ?? ""].filter(Boolean).join(" · ") };
+      }
       default:
         return { title: this.t(`journal.${entry.kind}`), detail: this.reasons(entry.reasons) };
     }
