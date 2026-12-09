@@ -1711,7 +1711,7 @@ async def test_tpi_zones_under_control_with_the_heating_read_back(rig: Rig, outd
     back from the boiler's "Central heating 1". Twelve hours, mild and cold: the plugin's own
     heating toggles are never judged an outside change or an ignored write, nothing latches,
     and every heating write follows VT's demand as the step read it — "on" for 2 minutes after
-    VT's last call too, VT's "off" held (I12.23, I17.1)."""
+    VT's last call too, VT's "off" held (I12.23, I17.1), until the flame is read out (I26.1)."""
     await start(rig, sim={"outdoor": outdoor, "valves": "tpi"}, ch_confirmed_entity=CH_ENABLED)
     await rig.switch(True)
     mismatched: list[tuple[float, object, bool]] = []
@@ -1720,18 +1720,33 @@ async def test_tpi_zones_under_control_with_the_heating_read_back(rig: Rig, outd
     latched: set[str] = set()
     seen = len(rig.gateway("ch"))
     last_call: float | None = None
+    # I26.1: the hold of VT's "off" ends at the step that reads the flame out. The simulator's
+    # refresh and the control step run on the same tick, in either order, so a step reads the
+    # flame as its entity was before the look or after it: a flame read "off" on one side only
+    # may have ended the hold (``maybe_out``); read "off" on both, it surely has (``surely_out``).
+    maybe_out = surely_out = False
+
+    def out() -> bool:  # the flame's entity reads "off" — unknown leaves the hold to time
+        state = rig.hass.states.get(SIGNALS["flame"])
+        return state is not None and state.state == "off"
+
     for _ in range(12 * 360):
         calling = zones_calling(rig)  # what the next step reads
+        out_before = out()
         if calling:
             last_call = rig.now()
-        held = last_call is not None and rig.now() - last_call < VT_OFF_HOLD_S + 10.0
+            maybe_out = surely_out = False
+        window = last_call is not None and rig.now() - last_call < VT_OFF_HOLD_S + 10.0
         await rig.advance(10)
+        if not calling:
+            out_after = out()
+            maybe_out = maybe_out or out_before or out_after
+            surely_out = surely_out or (out_before and out_after)
+        expected = {calling or (window and not maybe_out), calling or (window and not surely_out)}
         ch = rig.gateway("ch")
-        mismatched += [
-            (t, v, calling) for t, _k, v in ch[seen:] if bool(v) is not (calling or held)
-        ]
+        mismatched += [(t, v, calling) for t, _k, v in ch[seen:] if bool(v) not in expected]
         seen = len(ch)
-        if not ch or bool(ch[-1][2]) is not (calling or held):
+        if not ch or bool(ch[-1][2]) not in expected:
             behind.append(rig.now())
         raised |= {
             a for a in GUARD_ALARMS if rig.state("binary_sensor", f"alarm_{a}").state == "on"

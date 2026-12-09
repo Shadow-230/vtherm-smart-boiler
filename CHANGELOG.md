@@ -10,6 +10,20 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The hold of VT's "off" never lights the burner, and its length comes from your
+  installation.** The plugin holds VT's "off", and heating through VT's activation delay, only
+  while the burner burns for heating: with the flame off, or hot water running, VT's decision
+  applies at once, and the flame going out or hot water starting ends a hold. Without a flame
+  signal, or with it unavailable or stale, the holds work by time, as before. The hold's length
+  is worked out at the start and once a day from the last 7 days: each VT "off" while the burner
+  burned, and how soon the rooms called again, VT's activation delay left out. It is 2 minutes
+  until there are 20 such "offs", or while VT's activation delay is not known. Where at least 1 in
+  3 of them saw the rooms call again within 3 minutes, it is long enough for 8 in 10 of those quick
+  returns, from 30 seconds to 3 minutes. Where fewer did, there is no hold where VT has an
+  activation delay, as VT cannot come back sooner, and 30 seconds where it has none. It moves at most 30 seconds a
+  day. **Control state** shows it (`vt_off_hold_s`, `vt_off_hold_source`), the journal notes
+  each change, the diagnostics hold its samples, and the AI assistants' **Settings** tool lists
+  it. The hold through VT's activation delay keeps its own limit: VT's delay and 30 seconds.
 - **The Overview's chart is three charts on one time axis, readable on a phone.** Before, flow
   and return drawn point by point made a dense band of spikes, and five lines of close colours
   shared it. Now the boiler's water shows the flow as a band from its lowest to its highest, with

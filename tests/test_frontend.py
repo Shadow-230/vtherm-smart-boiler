@@ -232,6 +232,25 @@ def test_the_journal_tells_heating_held_through_vts_delay(language: str) -> None
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_tells_the_hold_of_vts_off_moving(language: str) -> None:
+    """I26.2: the journal's entry for the hold of VT's "off" moving has its title and its words
+    for "was" and every rule the hold follows; the page knows the kind and puts it with
+    control."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+    from custom_components.vtherm_smart_boiler.core.off_hold import HoldSource
+
+    found = texts(language)
+    kind = Kind.VT_OFF_HOLD.value
+    for key in (kind, f"{kind}_plain", f"{kind}_was", *(f"{kind}_{s.value}" for s in HoldSource)):
+        assert found[f"journal.{key}"].strip(), key
+    page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    assert f'| "{kind}"' in page
+    assert f'{kind}: "control"' in page
+    view = (ROOT / "frontend" / "src" / "journal-view.ts").read_text(encoding="utf-8")
+    assert f'case "{kind}":' in view
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_thermostat_widget_tells_every_window_and_every_kind_of_thermostat(
     language: str,
 ) -> None:

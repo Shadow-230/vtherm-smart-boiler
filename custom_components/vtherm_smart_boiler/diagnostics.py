@@ -24,6 +24,7 @@ from .coordinator import SmartBoilerCoordinator, async_read_control_state
 from .core.guards import REWRITE_WINDOW_S
 from .core.history import history_size
 from .core.journal import Kind, entry_to_stored
+from .core.off_hold import OffHold
 from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
@@ -119,6 +120,28 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         "comfort_correction_on": control.options.loop.control.comfort_correction,
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
+        "vt_off_hold": _off_hold(control.off_hold),
+    }
+
+
+def _off_hold(hold: OffHold) -> dict[str, Any]:
+    """I26.2: the hold of VT's "off" in force, its rule, the length it moves toward and when it
+    last moved; and what the last working-out found — the samples (VT's offs at which heat
+    flowed), the returns among them and their share, the returns' 80th percentile, and VT's
+    delay they were told with (``None``: not known, nothing told)."""
+    found = hold.evidence
+    return {
+        "hold_s": hold.hold_s,
+        "source": hold.source.value,
+        "target_s": hold.target_s,
+        "moved_at": None
+        if hold.moved_at is None
+        else dt_util.utc_from_timestamp(hold.moved_at).isoformat(),
+        "samples": found.samples,
+        "returns": found.returns,
+        "share": None if found.share is None else round(found.share, 3),
+        "returns_percentile_s": found.percentile_s,
+        "vt_activation_delay_s": found.delay_s,
     }
 
 

@@ -954,6 +954,10 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             **demand_attributes(status),
             **self._relay(status),
             **_cap(status),
+            # I26.2: the hold of VT's "off" in force, in seconds, and where it comes from —
+            # recorded: it moves at most once a day, and a look back at the burner needs it.
+            "vt_off_hold_s": self.control.off_hold.hold_s,
+            "vt_off_hold_source": self.control.off_hold.source.value,
         }
         return in_system_units(attributes, _CONTROL_STATE_UNITS, self.system)
 

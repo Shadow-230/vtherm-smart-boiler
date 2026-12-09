@@ -1053,7 +1053,10 @@ class SettingsTool(ReadTool):
         "Thermostat. Each value with its unit, its default and whether it differs; source: "
         "yours (stored), default, or measured (the building's values). worked_out: values the "
         "plugin reads or works out, each with where it comes from (vt: Versatile Thermostat's "
-        "own settings). An entity is named only where it is exposed to this assistant; the MQTT "
+        "own settings; vt_off_hold_default, _learned, _minimum or _none: how long control holds "
+        "VT's off — the default, learned from how soon the rooms called again over the last "
+        "week, the shortest, or none, followed at once). An entity is named only where it is "
+        "exposed to this assistant; the MQTT "
         "top topic and node say only set or empty. Use it for 'how is the boiler set up?', "
         "'what is the lowest water temperature?'. Give group to tell one group only. "
         "Temperatures in temperature_unit."
@@ -1325,6 +1328,16 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
     add("setpoint_without_outdoor", fallback, "°C", "curve_design_point")
     rooms = coordinator.link.not_counted()
     add("rooms_not_counted_by_vt", rooms, None, "vt")
+    # I26.2: the hold of VT's "off" in force — the default, learned from how soon the rooms
+    # called again over the last week, or where they seldom did the shortest, or none.
+    control = coordinator.control
+    hold = None if control is None else control.off_hold
+    add(
+        "vt_off_hold",
+        None if hold is None else hold.hold_s,
+        "s",
+        "control" if hold is None else f"vt_off_hold_{hold.source.value}",
+    )
     return told
 
 

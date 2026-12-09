@@ -159,7 +159,8 @@ settings are gone: the limits are the plugin's own, and the page keeps its defau
 The page stays in the sidebar: the setting **Smart Boiler page in the sidebar** in the plugin's
 **General** settings hides it, and the cards make a dashboard of your own ([4.12](#412-the-smart-boiler-page-and-cards)). The control verdict is now the boiler diagnosis
 ("Diagnosis"; fine, worth a look, not enough data): an automation that read its old states needs
-its new ones. VT's "off" is followed after 2 minutes. The release's notes list the rest.
+its new ones. VT's "off" is followed after a short hold while the burner burns
+([4.3](#43-when-heating-goes-on-and-off)). The release's notes list the rest.
 
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
@@ -467,21 +468,35 @@ them to decide anything: it reads them for its advice and analyses only (below).
 The plugin follows the helper: on, the boiler heats; off, it does not. It adds the water
 temperature and its safety rules. VT's activation delay is the heat call's on-delay: a room
 calling for a moment does not start the boiler. The plugin adds no pause of its own (a pause before
-the burner starts again was tried on the simulator and did not help, I13.6). It follows VT's
-"off" once it has lasted 2 minutes: between its cycles VT turns the helper off for a moment, as
-one room's valve closes just before another's opens — a few seconds at VT's 5-minute cycle, often
-up to a minute or two at 15 minutes — and following that stopped the burner for nothing. The
-cost: up to 2 minutes of heating after the rooms stop calling, while the rooms' thermal valve
-actuators take 2–4 minutes to close anyway (provisional). If the rooms call again within those
-2 minutes, VT first waits its activation delay before it turns the helper on. The plugin keeps
-heating through that wait too, so the burner does not stop and start again (see
-[VT's activation delay](#46-vts-activation-delay)).
+the burner starts again was tried on the simulator and did not help, I13.6). While the burner
+burns, it follows VT's "off" once it has lasted the hold (below): between its cycles VT turns the
+helper off for a moment, as one room's valve closes just before another's opens — a few seconds at
+VT's 5-minute cycle, often up to a minute or two at 15 minutes — and following that stopped the
+burner for nothing. The cost: heating for up to the hold after the rooms stop calling, while the
+rooms' thermal valve actuators take 2–4 minutes to close anyway (provisional). If the rooms call
+again within the hold, VT first waits its activation delay before it turns the helper on. The
+plugin keeps heating through that wait too, so the burner does not stop and start again (see
+[VT's activation delay](#46-vts-activation-delay)). The hold never lights the burner: with the
+flame off, or hot water running, VT's "off" applies at once, and the flame going out or hot water
+starting ends a hold. Without a flame signal, or with it unavailable or stale, the hold works by
+time alone.
 
 - The plugin checks every 10 seconds, and at once when the helper changes: "on" heats at once,
-  "off" stops heating once it has lasted 2 minutes, or, if VT starts its activation delay
-  meanwhile, once that delay is over. A boiler fault, a lost link, control switched off and VT's
-  decision not known are never held. Neither is VT's central mode "Stopped": with every room off
-  by it, VT's "off" stops heating at once.
+  "off" stops heating once it has lasted the hold, or, if VT starts its activation delay
+  meanwhile, once that delay is over — at once with the flame off or hot water running. A boiler
+  fault, a lost link, control switched off and VT's decision not known are never held. Neither is
+  VT's central mode "Stopped": with every room off by it, VT's "off" stops heating at once.
+- **How long the hold is.** The plugin works it out from your installation, at the start and once a
+  day. It looks at each VT "off" of the last 7 days at which the burner burned for heating, and at
+  when the rooms called again: VT's helper back on, less VT's activation delay. Until there are 20
+  such "offs", or while VT's activation delay is not known, the hold is 2 minutes. Where at least
+  1 in 3 of them saw the rooms call again within 3 minutes, it is long enough for 8 in 10 of those
+  quick returns, rounded up to 10 seconds, from 30 seconds to 3 minutes. Where fewer did, the hold
+  seldom pays: there is none where VT has an activation delay (VT cannot come back sooner), and it
+  is 30 seconds where VT has none. It moves at most 30 seconds a day, so one odd day cannot
+  swing it (all provisional). **Control state** shows it in `vt_off_hold_s` (seconds), and where it
+  comes from in `vt_off_hold_source`: `default`, `learned`, `minimum` or `none`. The journal notes each
+  change; the diagnostics download holds the "offs" counted, the returns and their share.
 - Control is blocked without the helper, while VT's central boiler is not set up (ticked, with
   both commands), and while its commands switch anything but the helper; a repair issue then names
   what they switch. If VT switches your boiler's relay today, pick that relay in the plugin (the
@@ -583,7 +598,7 @@ alarm: the last hour):
   own waiting time is known: that time and 2 minutes; and VT's activation delay is added where
   the rooms' call stands in for the helper);
 - **lit again** — VT kept calling and the boiler stopped and lit again by itself (while control
-  heats, a pause of VT's shorter than the 2 minutes control waits counts as calling);
+  heats, a pause of VT's shorter than 2 minutes, the hold's default, counts as calling);
 - **after hot water** — hot water ran just before;
 - **after the boiler's interface restarted** — the start after the stop a restart of the gateway
   or another interface made, as its restart indicator shows ([5.3](#53-the-gateway-topology)),
@@ -745,8 +760,8 @@ pump start. The plugin has no delay of its own.
   `activation_delay` and when the delay ends. The boiler starts when VT turns the helper on.
 - **Gives no heat** stays off meanwhile: the delay is part of every start
   ([Gives no heat](#gives-no-heat)).
-- **If the boiler is already heating** when VT starts to wait, the plugin keeps it heating until
-  VT turns the helper on. The valves are open already, so waiting gains nothing, and stopping
+- **If the burner is already burning** when VT starts to wait, the plugin keeps heating until VT
+  turns the helper on. The valves are open already, so waiting gains nothing, and stopping
   would cost an extra burner start. This happens at the end of VT's cycles: VT turns the helper
   off for a moment, and once the rooms call again it waits its delay. The plugin holds heating
   through both parts, with no break between them. It also happens after a restart
@@ -758,6 +773,10 @@ pump start. The plugin has no delay of its own.
   - It never holds heating against VT's central mode "Stopped", a boiler fault, control switched
     off, a hand-back, or a helper that is neither on nor off. With VT's delay at 0, or not known
     yet, nothing is held.
+  - It never lights the burner, as the hold of VT's "off"
+    ([4.3](#43-when-heating-goes-on-and-off)): with the flame off, or hot water running, nothing is
+    held, and the flame going out or hot water starting ends the hold. Without a flame signal, or
+    with it unavailable or stale, it holds by time alone.
 
 ### 4.7 After a restart
 
@@ -770,13 +789,13 @@ the boiler back first.
 
 **VT's delay at a restart.** VT, as it starts, may keep its helper off and wait its activation
 delay before it turns the helper on. If the plugin's last command was "heat", it keeps heating
-through the recognition period and then through the rest of VT's delay. So VT's delay adds no
-extra burner start after a restart. If VT has not turned the helper on within its delay and 30
-seconds, heating stops ([VT's activation delay](#46-vts-activation-delay)). If VT has not
-announced its wait yet when the recognition period ends, its "off" is held for 2 minutes from
-then, as at the end of VT's cycles. If VT announces its wait in those 2 minutes, heating goes on
-through it, with no break. If it does not, heating stops: at most 2 minutes after the recognition
-period ended.
+through the recognition period and then, while the burner burns, through the rest of VT's delay.
+So VT's delay adds no extra burner start after a restart. If VT has not turned the helper on
+within its delay and 30 seconds, heating stops ([VT's activation delay](#46-vts-activation-delay)).
+If VT has not announced its wait yet when the recognition period ends, its "off" is held from
+then, as at the end of VT's cycles ([4.3](#43-when-heating-goes-on-and-off)). If VT announces its
+wait within the hold, heating goes on through it, with no break. If it does not, heating stops
+once the hold is over. With the flame off, or hot water running, nothing is held here either.
 
 **The history after a start.** Once Home Assistant has started, the plugin reads its own copy
 of the last 8 days and then only the time since the copy was written (see
@@ -1241,7 +1260,7 @@ above.
 | Burner | For the time range shown (below), one day or less: the burner's metrics, the short burns with the share under 3 minutes beside them; the burns (heating, hot water, unknown); how long the complete heating burns lasted, the short ones marked — a burn cut by the start or the end of the time shown, or by a gap in the boiler's record such as a restart of Home Assistant, has no true length, so it is left out, as on the tiles, and how many were, and why, is said there. Over several days: the burner's metrics for the whole range, then bars day by day — the heating starts, the short burns and the mean burn — and a day picked shows its burns |
 | Use | Gas per degree-day and the degree-days — for each day, how many degrees colder than the heating threshold it was outside, added up over the last 7 days; the tile names the threshold now; the last 12 weeks' gas per degree-day — the weather evens out per degree of cold, so the weeks compare, and lower is better — each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause: **Weather**, **Hot water**, **Room targets** (the rooms' mean target temperature, set in VT, not the plugin's settings) and **The rest**. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature — colder days take more, and the line says how much more per degree; where no gas meter is picked, the gas is estimated from the modulation, in the unit of the boiler's gas figures —, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks, darker for more, the bottom row each hour's mean: many hours in a row with starts mean the boiler cycles. Until a whole day is over and kept, it says that no day is there yet |
-| Journal | What the plugin decided and why, over the time range picked at its top — the last 24 h unless you pick another, at most the last 14 days (below). It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the alarms, each **Heat hot water now** request and how it ended, a restart of the boiler's interface with how long control took to send its commands again, and the settings saved, each field changed with its value before and after (the MQTT top topic and node only as "changed"). Each start and stop says why: Home Assistant started or stopping, a reload, a settings save, the integration disabled or enabled again, or a new version; where the plugin cannot tell, it says so. Each alarm has an entry when it starts — with what it found, or else what the alarm watches — when its level or what it found changes while it stays on, and when it ends: cleared, the plugin stopped or the settings changed, with how long it lasted. At a stop each alarm still on ends; after the start, one still on opens again as "still on after the restart", counted from when it first came on. Entries an earlier version kept stay as they were. You see it as lanes that zoom by dragging across them, and as a list you can filter. **Why:** an entry for a long burn, for rooms that keep calling or for frequent starts unfolds under **Why**: what the plugin saw at that moment — its figures, each room and how it stood (short and not warming, left out for a window, a target just raised and so on; a thermometer gone quiet, with how long ago VT measured it), the rule's values, and for starts each start with what started it. **Show on the chart** moves the Overview's charts to that moment, within the last 24 hours; where another time range is picked that does not hold it, the charts go back to the last 24 h. The evidence is kept at the event only, on the newest 100 entries, and is in the diagnostics too |
+| Journal | What the plugin decided and why, over the time range picked at its top — the last 24 h unless you pick another, at most the last 14 days (below). It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the hold of VT's "off" when its length changes, the alarms, each **Heat hot water now** request and how it ended, a restart of the boiler's interface with how long control took to send its commands again, and the settings saved, each field changed with its value before and after (the MQTT top topic and node only as "changed"). Each start and stop says why: Home Assistant started or stopping, a reload, a settings save, the integration disabled or enabled again, or a new version; where the plugin cannot tell, it says so. Each alarm has an entry when it starts — with what it found, or else what the alarm watches — when its level or what it found changes while it stays on, and when it ends: cleared, the plugin stopped or the settings changed, with how long it lasted. At a stop each alarm still on ends; after the start, one still on opens again as "still on after the restart", counted from when it first came on. Entries an earlier version kept stay as they were. You see it as lanes that zoom by dragging across them, and as a list you can filter. **Why:** an entry for a long burn, for rooms that keep calling or for frequent starts unfolds under **Why**: what the plugin saw at that moment — its figures, each room and how it stood (short and not warming, left out for a window, a target just raised and so on; a thermometer gone quiet, with how long ago VT measured it), the rule's values, and for starts each start with what started it. **Show on the chart** moves the Overview's charts to that moment, within the last 24 hours; where another time range is picked that does not hold it, the charts go back to the last 24 h. The evidence is kept at the event only, on the newest 100 entries, and is in the diagnostics too |
 | Status and alarms | The boiler diagnosis, each reason in plain words with its figures and the days each figure covers, the method the starts were judged by, why it is provisional, and the day monitoring began with the days read back from before it ([4.1](#41-monitoring-and-the-boiler-diagnosis)); the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history; the signals' health; the building values with where they come from — a value you entered always wins, a measured one is fitted from the monitored days; the minimum flow temperature for mild weather with its evidence, or why it proposes nothing now |
 
 **The time range.** On the Overview, under the installation and the heating curve — just above
@@ -1479,7 +1498,7 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |
 | Rooms | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |
-| Settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs; values the plugin reads or works out — VT's thresholds, for example — with where they come from. It can tell one group only |
+| Settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs; values the plugin reads or works out — VT's thresholds or the hold of VT's "off", for example — with where they come from. It can tell one group only |
 
 The answers use your language and your unit (°C or °F) where the plugin has the words; each
 value comes with its code too.
@@ -2291,7 +2310,7 @@ disabled by default.
 | Entity | What it shows or does |
 |---|---|
 | Control (experimental) | whether control is on; it switches nothing (control is switched in the options). Its attributes say what blocks it, what a hand-back does in your installation (**On hand-back**) and what happens while Home Assistant is down (**If Home Assistant is down**): where the gateway stops heating at a hand-back, it drops the plugin's setpoint about a minute after Home Assistant stops, and the boiler heats again only once control resumes |
-| Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)) |
+| Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; the hold of VT's "off" in force and where it comes from ([4.3](#43-when-heating-goes-on-and-off)); a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)) |
 | Control flow setpoint | the setpoint as the boiler confirms it; unknown otherwise, never the value asked for. "Confirmed by the gateway" is what the gateway sends, not what the boiler accepted |
 | Curve outdoor temperature | the outdoor temperature the curve uses — the lower of now and the mean — with the mean, the last reading, its source and the hours the mean covers ([4.4](#44-the-water-temperature)); not with a relay |
 | Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source; the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |

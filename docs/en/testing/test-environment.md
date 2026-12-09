@@ -460,6 +460,43 @@ refuses every request to another address. Its tests (`tests/integration/test_j4_
 DB1 passes on the plugin, and fails where the plugin is not listed, where a command answers in
 another shape and where the console shows an error; without a browser it is not run.
 
+The hold of VT's "off" (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). The plugin holds
+VT's "off" only while the flame burns without hot water. It works the hold's length out from the
+installation's own data. Control state shows the hold in force (`vt_off_hold_s`) and where it
+comes from (`vt_off_hold_source`: `default`, `learned`, `minimum` or `none`). The runner reads it
+before each wait that follows VT's "off": R1, R13, N9, N10, E7, V3, L1, E5, V6, R19 and V7. Where
+Control state shows no hold, or no number of 0 or more, the runner takes the default, 120 s. A
+hold of 0 s is valid: VT's "off" then applies at once. A fresh instance shows 120 s until the
+plugin has enough samples.
+
+- E5, V6 and R19 wait for the burner to burn before VT's "off" or "Stopped": a hold only lets a
+  burn that is running go on.
+- E5 wants heating off after "Stopped" within 45 s, or within the hold in force less 5 s where
+  that is shorter. Where the hold leaves less than 15 s, E5 cannot tell "Stopped" from the hold
+  and says so. E5 fails a run where the flame went out before the gateway's CH enable: then any
+  hold would have ended too, and the run proves nothing.
+- V6 and R19 accept a flame that goes out during the hold: heating must then stop within 30 s.
+  The burner must have gone out by itself, its flow at least 4 K over the setpoint it works to
+  (the simulator stops the burner on its own only when it is too hot). Otherwise heating ended
+  while heat still flowed, and the scenario fails. It also fails where the burner never burned
+  on after VT's "off". With a hold of 0 s, they want heating off at VT's "off" and nothing held
+  through VT's wait.
+- L1 also fails on a burner start that only the hold could cause: the flame lit between two
+  looks, VT's helper and hot water off and unchanged, and the plugin's heating still on.
+
+V7 (gateway) brings about VT's call of a few seconds that ends before the burner lights. VT's
+threshold goes above any count while the rooms call, so VT does not call and the plugin is idle.
+The simulator's restart lockout is set to 15 minutes (`boiler_sim.set_lockout`). A hot-water run of 30 s, shorter than the boiler's 60-s switch-over,
+starts the lockout without a flame. VT's threshold goes back for a call of about 5 s: the plugin
+heats and the gateway's CH enable reads on, but the burner cannot light. Then VT's "off", and the
+lockout is lifted (0 s). The gateway's CH enable must read off within 20 s (less where the hold in
+force is shorter), control must be idle with its CH command off, and no flame may light for the
+hold in force and 30 s more. At its end V7 puts back the boiler's own lockout (3 minutes), switches
+control off and puts VT's threshold back. The tests in `tests/integration/test_j4_hold.py` run V7,
+V6 and E5 on a small stand-in instance. They pass on a plugin that follows I26 and fail on the rule
+before it, where the hold kept heating on whatever the flame. They also show in the simulator
+itself that the call ends before ignition, and that heating held on after it lights the burner.
+
 ### The starts criterion on four instances
 
 The criterion's four runs go side by side on instances 2 to 5, each deployed with

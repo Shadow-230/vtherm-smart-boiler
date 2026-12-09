@@ -70,8 +70,10 @@ is, writes that to the boiler and hands the boiler back on every exit.
   delay (`minimal_activation_delay`) and, from the central entry's part of it, the central
   boiler's activation delay (`central_boiler_activation_delay_sec`). They give each room's load
   and its place in VT's rule (`ZoneLoad`, `core/zone_call.py`) and the wait VT adds before a
-  call (`core/starts.py`). The activation delay also bounds one thing in control: how long
-  heating the plugin applied goes on while VT waits that delay (I23, `core/controller.py`). The window of a room is read from VT holding the zone off
+  call (`core/starts.py`). The activation delay also counts in control: it bounds how long
+  heating the plugin applied goes on while VT waits that delay (I23, `core/controller.py`), and
+  it is taken off each return in the samples of the hold of VT's "off" — not known, the hold
+  keeps its default (I26.2). The window of a room is read from VT holding the zone off
   (`hvac_off_reason`), from VT's automatic window detection (its event) and from the window sensor
   its `entry_infos` names — the user's own device, whose state is read from Home Assistant, as
   its last change tells since when it is open. **The exception:** VT's two central-boiler
@@ -327,8 +329,8 @@ docs/                                     the documentation, one folder per lang
   settings' menu (`config_flow.SETTING_GROUPS`), each value with its unit, its default, whether it
   differs and its source (`yours`, `default`, or `measured` for the building's values), and under
   `worked_out` what the plugin reads or works out, with where from (VT's thresholds and activation
-  delay, the outdoor time constant, the curve's bend, the setpoint without an outdoor reading, the
-  rooms VT's central boiler leaves out). The journal tool tells a settings save's changes
+  delay, the hold of VT's "off", the outdoor time constant, the curve's bend, the setpoint without
+  an outdoor reading, the rooms VT's central boiler leaves out). The journal tool tells a settings save's changes
   (I22.19). Both name an entity only where it is exposed to the assistant asking, else "set, not
   exposed"; the MQTT top topic and node never by their values — the journal says `redacted`, the
   settings only set or empty. A call finds the running entry each time; it answers
@@ -460,7 +462,15 @@ step of its own (`core/relay.py`).
 knows into a boiler command, in a fixed order of precedence: control switched off; a latch or
 an alarm set to hand back; a missing precondition (a blocker); the boiler link lost or stale; the
 boiler's own fault; otherwise heating on or off from VT's decision (the helper), and the water
-temperature from the curve (`core/curve.py`), limits and ramp.
+temperature from the curve (`core/curve.py`), limits and ramp. VT's "off" is followed once it has
+lasted the hold, and heating goes on through VT's activation delay (I23); both holds only while
+heat flows — the flame burning without hot water —, by time while the flame is not known, so a
+hold never lights the burner (I26.1). The hold's length comes from the installation's data
+(I26.2): a pure function over the history the monitor keeps of VT's helper, the flame and hot
+water — 120 s by default, else from how soon the rooms called again after VT's "off" over the
+last 7 days, within 30–180 s —, worked out at the start and once a day, moving at most 30 s a
+day; the control unit hands the length in force to the controller. Control state shows it
+(`vt_off_hold_s`, `vt_off_hold_source`), the diagnostics its samples, returns and their share.
 
 **Demand (`core/demand.py`, `boiler_demand`).** VT's decision — the helper on, off or not
 known — and the rooms counted: how many call (shown), which are unknown, and whether anything
@@ -709,9 +719,9 @@ count, time or amount. One warning names the days dropped and why; the others ar
 keeps what the plugin decided and why, for the Smart Boiler page: the plugin's starts and stops,
 control taking the boiler and handing it back, the heat call on and off, the water setpoint
 written — its first value, then each change of at least 1 K from the value last journaled — a
-circuit's need holding the water, an alarm raised (or its level raised) and cleared, each
-settings save, from the page or from the settings, with each field it changed (I22.19:
-`changes`, each `field` as `<section>.<key>`, `before`, `after`, `unit` and `redacted` — the
+circuit's need holding the water, the hold of VT's "off" when its length changes (`vt_off_hold`, I26.2), an
+alarm raised (or its level raised) and cleared, each settings save, from the page or from the
+settings, with each field it changed (I22.19: `changes`, each `field` as `<section>.<key>`, `before`, `after`, `unit` and `redacted` — the
 MQTT top topic and node only as changed, their values `null`; entities as their IDs), a
 hot-water request (`hot_water_request`) and its end (`hot_water_request_end`, its outcome as
 `cause`, the press as `since`, the seconds to the charge's start as `duration`), and a restart of
