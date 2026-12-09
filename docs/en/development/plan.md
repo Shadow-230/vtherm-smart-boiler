@@ -209,10 +209,16 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    deliberate hand-back (control switched off); and no clearly more gas than the owner's earlier
    logic at the same weather.
 5. I22.16 after a week of control, at the owner's word.
-6. A release candidate, `0.2.3-rc.1`, and a full J4 on it on the newest Home Assistant, VT, SmartPI
+6. Before the release candidate, a small fix of the page: the Overview's "Last 24 h" chart made
+   readable on a phone (the owner, 2026-12-09, from a screenshot). It is split into two or three
+   charts on one time axis and one scrubber: the boiler's water (flow, return, the plugin's
+   request), hot water (the tank and its setpoint), and the lanes (VT's call, the flame, heating,
+   hot water). Each chart's temperature axis fits its own values; flow and return stay readable
+   over 24 h (fewer points per pixel, or a band); more hour marks; a legend entry hides its line.
+7. A release candidate, `0.2.3-rc.1`, and a full J4 on it on the newest Home Assistant, VT, SmartPI
    and VTherm Dashboard — the relay beyond R1 and R19, the gateway's faults, the entity path and
    the starts criterion among it.
-7. The release (K7): the version, the test report complete and renamed, no open plugin finding,
+8. The release (K7): the version, the test report complete and renamed, no open plugin finding,
    the "Beta" notice in the README and the user guide reworded, a regular release.
 
 **Deferred by the owner (2026-12-08):** an issue to SmartPI's author. SmartPI 1.0 reads its water

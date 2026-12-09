@@ -209,10 +209,17 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    jedno celowe oddanie kotła (wyłączenie sterowania); i nie wyraźnie więcej gazu niż wcześniejsza
    logika właściciela przy tej samej pogodzie.
 5. I22.16 po tygodniu sterowania, na słowo właściciela.
-6. Kandydat do wydania, `0.2.3-rc.1`, i pełny J4 na nim, na najnowszych Home Assistant, VT,
+6. Przed kandydatem do wydania mała poprawka strony: wykres „Ostatnie 24 h” w Przeglądzie
+   czytelny na telefonie (właściciel, 2026-12-09, po zrzucie ekranu). Jest rozbity na dwa lub
+   trzy wykresy ze wspólną osią czasu i jednym suwakiem: woda kotła (zasilanie, powrót, prośba
+   wtyczki), ciepła woda (zasobnik i jego nastawa) oraz pasy (wezwanie VT, płomień, ogrzewanie,
+   ciepła woda). Oś temperatur każdego wykresu pasuje do jego wartości; zasilanie i powrót są
+   czytelne z 24 h (mniej punktów na piksel albo pasmo); więcej znaczników godzin; wpis legendy
+   ukrywa swoją linię.
+7. Kandydat do wydania, `0.2.3-rc.1`, i pełny J4 na nim, na najnowszych Home Assistant, VT,
    SmartPI i VTherm Dashboard — w tym przekaźnik poza R1 i R19, awarie bramki, droga przez encję i
    kryterium startów.
-7. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
+8. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
    dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie.
 
 **Odłożone przez właściciela (2026-12-08):** zgłoszenie do autora SmartPI. SmartPI 1.0 czyta swój
