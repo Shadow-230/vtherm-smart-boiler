@@ -1,0 +1,665 @@
+"""I26.3: the J4 runner's part of I26 (``docs/en/development/plans/plan-0.2-i26.md``) — the hold
+of VT's "off" in force read from Control state, the scenarios that wait on or judge it, and V7, VT's
+call that ends before the burner lights.
+
+The scenarios run here against ``Bench``, a gateway instance in miniature on its own clock, moved
+only by the runner's waits — nothing connects anywhere. Its plugin follows I26.1 — VT's "off" held,
+and VT's activation delay held through, only while heat flows — or, for the negative cases, holds
+by time alone as before I26, shows a hold it does not keep, or ends a hold early. The plugin's own
+I26 is tested in ``tests/core`` and through ``control.py``. V7, V6 and R19 need VT's central
+boiler — its device threshold and activation delay —, which only the real VT under ``vendor/``
+has: the bench stands in for it here. Last, the simulator itself: the call V7 brings about ends
+before ignition, and a heating command held on after it lights the burner."""
+
+# The fixture ``runner`` is imported by name: each test's parameter of that name is the fixture
+# pytest injects, not a redefinition.
+# ruff: noqa: F811
+
+from __future__ import annotations
+
+import math
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+import yaml
+
+from .j4_inprocess import runner  # noqa: F401
+
+CONFIG = Path(__file__).resolve().parents[2] / "devenv" / "config"
+START = 1_768_197_600.0  # 2026-01-12 06:00 UTC
+HELPER = "input_boolean.j4_vt_central_boiler"
+THRESHOLD = "number.central_configuration_boiler_activation_threshold"
+CH = "binary_sensor.otgw_sim_boiler_master_ch_enabled"
+FLAME = "binary_sensor.boiler_sim_flame"
+DHW = "binary_sensor.boiler_sim_dhw_active"
+FLOW = "sensor.boiler_sim_flow"
+SETPOINT = "sensor.boiler_sim_ch_setpoint"
+ROOMS = 3  # the three rooms calling: VT's device count
+WATER = 40.0  # the setpoint the boiler works to
+SIM_WATER = 50.0  # the simulator's setpoint under control: its water (35 °C) far enough below
+MISSING: Any = object()
+
+
+class Bench:
+    """A gateway instance in miniature, a second at a time on its own clock (``now``):
+
+    - VT's central boiler: its helper on while the three rooms reach its threshold, after its
+      activation delay (``delay_s``), at once without one; off at once below it, or "Stopped".
+    - The plugin's control (``control``): heating on VT's helper; VT's "off" held ``hold`` s and
+      VT's wait held through (at most its delay and 30 s) where the last step heated — only while
+      heat flows (I26.1, ``needs_flame``), or by time alone as before I26; ``holds_wait`` False: a
+      plugin that never holds through VT's wait. It steps every ``tick_s`` and at once on VT's
+      helper. Control state shows ``shown`` (the hold's attribute; ``MISSING``: none).
+    - The burner: lit while heating is enabled and its restart lockout (``lockout_s``, from its
+      last stop) is over, unless ``ignores_lockout``; out with heating off; out by itself, too
+      hot, ``flame_out_after`` s after VT's first "off" (or "Stopped"), then not lit again; off
+      through a hot-water run, which counts as a stop. ``flame_shown`` False: no flame entity."""
+
+    def __init__(
+        self,
+        *,
+        hold: float = 120.0,
+        shown: Any = None,
+        needs_flame: bool = True,
+        holds_wait: bool = True,
+        tick_s: int = 1,
+        delay_s: float = 0.0,
+        lockout_s: float = 180.0,
+        ignores_lockout: bool = False,
+        flame_out_after: float | None = None,
+        flame_shown: bool = True,
+        vt_follows_threshold: bool = True,
+        stopped_held: bool = False,
+    ) -> None:
+        self.now = START
+        self.hold = hold
+        self.shown = hold if shown is None else shown
+        self.needs_flame = needs_flame
+        self.holds_wait = holds_wait
+        self.tick_s = tick_s
+        self.delay_s = delay_s
+        self.lockout_s = lockout_s
+        self.ignores_lockout = ignores_lockout
+        self.flame_out_after = flame_out_after
+        self.flame_shown = flame_shown
+        self.vt_follows_threshold = vt_follows_threshold
+        self.stopped_held = stopped_held
+        self.threshold = 1.0
+        self.stopped = False
+        self.helper = "on"
+        self.wait_until: float | None = None
+        self.wait_since: float | None = None
+        self.off_since: float | None = None
+        self.first_off: float | None = None
+        self.control = False
+        self.heating = False
+        self.reasons: list[str] = []
+        self.flame = False
+        self.too_hot = False
+        self.last_stop = -math.inf
+        self.dhw_until: float | None = None
+        self.gw: list[tuple[float, str, object]] = []
+        self.calls: list[tuple[float, str, str, dict[str, Any]]] = []
+        self.kinds: list[tuple[float, str]] = []
+        self.flames_lit: list[float] = []
+
+    # --- the world, a second at a time -------------------------------------------------------
+
+    def _dhw(self) -> bool:
+        return self.dhw_until is not None and self.now < self.dhw_until
+
+    def _vt(self) -> bool:
+        before = self.helper
+        wants = not self.stopped and (ROOMS >= self.threshold or not self.vt_follows_threshold)
+        if not wants:
+            self.helper, self.wait_until, self.wait_since = "off", None, None
+        elif self.helper == "off":
+            if self.delay_s <= 0:
+                self.helper = "on"
+            elif self.wait_until is None:
+                self.wait_until, self.wait_since = self.now + self.delay_s, self.now
+            elif self.now >= self.wait_until:
+                self.helper, self.wait_until, self.wait_since = "on", None, None
+        if before == "on" and self.helper == "off":
+            self.off_since = self.now
+            self.first_off = self.now if self.first_off is None else self.first_off
+        return before != self.helper
+
+    def _plugin(self) -> None:
+        flows = self.flame and not self._dhw()
+        heat, reasons = False, ["no_demand"]
+        if not self.control:
+            heat, reasons = False, []
+        elif self.helper == "on":
+            heat, reasons = True, ["demand"]
+        elif self.heating and not (self.stopped and not self.stopped_held):
+            may = flows or not self.needs_flame or not self.flame_shown
+            waits = self.wait_since is not None and self.holds_wait
+            if may and waits and self.now - self.wait_since < self.delay_s + 30:
+                heat, reasons = True, ["activation_delay_held"]
+                if not any(kind == "delay_hold" for _t, kind in self.kinds):
+                    self.kinds.append((self.now, "delay_hold"))
+            elif may and self.off_since is not None and self.now - self.off_since < self.hold:
+                heat, reasons = True, ["demand"]
+        if heat != self.heating:
+            self.gw.append((self.now, "ch", heat))
+            if not heat:
+                self.kinds.append((self.now, "call_off"))
+        self.heating, self.reasons = heat, reasons
+
+    def _burner(self) -> None:
+        if self._dhw():
+            self.flame, self.last_stop = False, self.now
+            return
+        out_at = None if self.first_off is None else self.first_off + (self.flame_out_after or 0)
+        too_hot = self.flame_out_after is not None and out_at is not None and self.now >= out_at
+        if self.flame and too_hot:  # out by itself, and not lit again
+            self.flame, self.too_hot, self.last_stop = False, True, self.now
+            return
+        if self.flame and not self.heating:
+            self.flame, self.last_stop = False, self.now
+        elif (
+            not self.flame
+            and self.heating
+            and not self.too_hot
+            and (self.ignores_lockout or self.now - self.last_stop >= self.lockout_s)
+        ):
+            self.flame = True
+            self.flames_lit.append(self.now)
+
+    def settle(self, event: bool = True) -> None:
+        changed = self._vt()
+        if event or changed or int(self.now - START) % self.tick_s == 0:
+            self._plugin()
+        self._burner()
+        if event or changed:
+            self._plugin()
+            self._burner()
+
+    def tick(self, seconds: float) -> None:
+        end = self.now + seconds
+        while self.now < end:
+            self.now = min(end, self.now + 1.0)
+            self.settle(event=False)
+
+    # --- the runner's HA ------------------------------------------------------------------
+
+    async def wait(self, seconds: float) -> None:
+        self.tick(seconds)
+
+    async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
+        began = self.now
+        while self.now - began < within:
+            if await predicate():
+                return self.now - began
+            self.tick(poll)
+        return None
+
+    def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
+        return [c for c in self.gw if c[0] >= t and (kind is None or c[1] == kind)]
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        on = {True: "on", False: "off"}
+        attributes: dict[str, Any] = {"reasons": list(self.reasons)}
+        if self.shown is not MISSING:
+            attributes |= {"vt_off_hold_s": self.shown, "vt_off_hold_source": "learned"}
+        states: dict[str, Any] = {
+            "control_state": ("heating" if self.heating else "idle", attributes),
+            "control": (on[self.control], {}),
+            "boiler_called": (on[self.heating], {}),
+            HELPER: (self.helper, {}),
+            THRESHOLD: (str(self.threshold), {}),
+            CH: (on[self.heating], {}),
+            DHW: (on[self._dhw()], {}),
+            FLOW: (str(WATER + (5.5 if self.flame_out_after is not None else -3.0)), {}),
+            SETPOINT: (str(WATER), {}),
+        }
+        if self.flame_shown:
+            states[FLAME] = (on[self.flame], {})
+        if entity_id not in states:
+            return None
+        state, attrs = states[entity_id]
+        return {"state": state, "attributes": attrs}
+
+    async def call(self, domain: str, service: str, **data: Any) -> None:
+        self.calls.append((self.now, domain, service, data))
+        if (domain, service) == ("number", "set_value"):
+            self.threshold = float(data["value"])
+        elif (domain, data.get("option")) == ("select", "Stopped"):
+            self.stopped = True
+            self.first_off = self.now if self.first_off is None else self.first_off
+        elif (domain, service) == ("boiler_sim", "set_lockout"):
+            self.lockout_s = float(data["seconds"])
+        elif (domain, service) == ("boiler_sim", "start_dhw"):
+            self.dhw_until = self.now + float(data["minutes"]) * 60.0
+        self.settle()
+
+    async def ws_cmd(self, payload: dict[str, Any]) -> Any:
+        if payload["type"] == "config/entity_registry/list":
+            return [
+                {
+                    "platform": "versatile_thermostat",
+                    "unique_id": "boiler_activation_threshold",
+                    "entity_id": THRESHOLD,
+                }
+            ]
+        assert payload["type"] == "vtherm_smart_boiler/journal"
+        return {"entries": [{"kind": k} for t, k in self.kinds if t >= payload["since"]]}
+
+    async def rest(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+        assert (method, path) == ("GET", "/api/config/config_entries/entry")
+        titles = ("Central configuration", "zone_living", "zone_bedroom", "zone_bath")
+        return 200, [
+            {"domain": "versatile_thermostat", "title": title, "entry_id": title}
+            for title in titles
+        ]
+
+    async def issues(self) -> list[dict[str, Any]]:
+        return []
+
+    def services(self, service: str) -> list[dict[str, Any]]:
+        return [data for _t, domain, name, data in self.calls if name == service]
+
+
+@pytest.fixture
+def j4(runner: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The runner's modules (``run``, ``vt_boiler``) with ``Bench``'s clock as theirs; VT's own
+    form stands in for by setting the bench's activation delay."""
+    vt_boiler = runner("vt_boiler")
+    run = runner("run")
+    benches: list[Bench] = []
+    clock = SimpleNamespace(time=lambda: benches[-1].now if benches else START)
+    monkeypatch.setattr(run, "time", clock)
+    monkeypatch.setattr(vt_boiler, "time", clock)
+
+    async def set_vt_fields(_rest: Any, _entry: str, step: str, fields: dict[str, Any]) -> bool:
+        assert step == "central_boiler"
+        benches[-1].delay_s = float(fields[vt_boiler.DELAY])
+        return True
+
+    monkeypatch.setattr(vt_boiler, "set_vt_fields", set_vt_fields)
+    return SimpleNamespace(run=run, vt=vt_boiler, benches=benches)
+
+
+def runner_on(j4: Any, bench: Bench) -> Any:
+    """``Run`` on the bench, control switched by its own flag (the options' tick, I11)."""
+    j4.benches.append(bench)
+
+    class Switched(j4.run.Run):
+        async def switch(self, on: bool, refusal_ok: bool = False) -> dict[str, Any]:
+            bench.control = on
+            bench.settle()
+            return {}
+
+    return Switched(bench, {})
+
+
+def failed(r: Any) -> list[str]:
+    return [n for n in r.notes if n.startswith("FAIL")]
+
+
+# --- the hold in force (I26.2) -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("shown", "hold", "said"),
+    [
+        (150, 150.0, "from learned"),
+        (0, 0.0, "from learned"),  # none: VT's "off" applied at once
+        (MISSING, 120.0, "shown None: the default"),
+        (float("nan"), 120.0, "the default"),
+        (-30.0, 120.0, "the default"),
+        ("150", 120.0, "the default"),
+        (True, 120.0, "the default"),
+    ],
+    ids=["learned", "zero", "missing", "nan", "negative", "string", "bool"],
+)
+async def test_the_runner_reads_the_hold_from_control_state(
+    j4: Any, shown: Any, hold: float, said: str
+) -> None:
+    r = runner_on(j4, Bench(shown=shown))
+    assert await r.vt_off_hold() == hold
+    assert f"the hold of VT's 'off' in force: {hold:g} s" in r.notes[-1], r.notes
+    assert said in r.notes[-1]
+
+
+def test_the_hold_s_bounds_tell_an_off_at_once_from_the_shortest_learned_hold(j4: Any) -> None:
+    """I26.2: 30 s is the shortest hold above none — E5 and V7 judge sooner than it; a 0-s hold
+    tells nothing from an "off" at once, so each judges by its own bound and says so."""
+    run, vt = j4.run, j4.vt
+    assert run.e5_bound(30.0) < 30.0
+    assert run.e5_told(30.0)
+    assert vt.short_bound(30.0) < 30.0
+    assert vt.short_told(30.0)
+    assert run.e5_bound(120.0) == run.E5_STOP_S < run.VT_OFF_HOLD_S
+    assert vt.short_bound(120.0) == vt.SHORT_OFF_S
+    assert not run.e5_told(0.0)
+    assert run.e5_bound(0.0) == run.E5_STOP_S
+    assert not vt.short_told(0.0)
+    assert vt.short_bound(0.0) == vt.SHORT_OFF_S
+    assert vt.GAP_S + vt.GAP_MARGIN_S <= 30.0  # the shortest hold still meets VT's wait
+
+
+# --- L1: never a burner start while VT's "off" is held (I26.1) --------------------------------
+
+
+def _look(flame: str, helper: str = "off", dhw: str = "off", helper_at: str = "t0") -> dict:
+    return {
+        FLAME: {"state": flame, "last_changed": "f"},
+        HELPER: {"state": helper, "last_changed": helper_at},
+        DHW: {"state": dhw, "last_changed": "d0"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("before", "now", "heating_on", "lit"),
+    [
+        (_look("off"), _look("on"), True, True),  # the hold lit the burner
+        (_look("off"), _look("on"), False, False),  # heating off: not the hold
+        (_look("off"), _look("on", helper_at="t1"), True, False),  # VT called in between
+        (_look("off", helper="on"), _look("on"), True, False),  # VT's call at the first look
+        (_look("off"), _look("on", dhw="on"), True, False),  # hot water
+        (_look("on"), _look("on"), True, False),  # a burn going on
+        ({}, _look("on"), True, False),  # nothing shown before
+        (_look("off"), {FLAME: {"state": "on"}}, True, False),  # the helper not shown
+    ],
+    ids=[
+        "lit",
+        "heating-off",
+        "vt-called",
+        "vt-on",
+        "hot-water",
+        "burning",
+        "unknown",
+        "no-helper",
+    ],
+)
+def test_l1_tells_a_start_lit_by_the_hold(
+    j4: Any, before: dict, now: dict, heating_on: bool, lit: bool
+) -> None:
+    assert j4.run.lit_in_hold(before, now, heating_on) is lit
+
+
+# --- V6 and R19: VT's "off", then its wait, held while heat flows (I23, I26.1) ----------------
+
+
+async def _v6(j4: Any, bench: Bench) -> Any:
+    r = runner_on(j4, bench)
+    await j4.vt.V6(r)
+    return r
+
+
+async def test_v6_passes_with_the_burner_burning_through_both_holds(j4: Any) -> None:
+    bench = Bench()
+    r = await _v6(j4, bench)
+    assert r.ok, r.notes
+    assert not bench.too_hot
+    assert bench.delay_s == 0.0
+    assert any(n.startswith("ok   the reason activation_delay_held") for n in r.notes)
+
+
+async def test_v6_passes_where_the_burner_goes_out_by_itself_and_heating_follows(j4: Any) -> None:
+    """I26.1: the flame out, too hot, during the hold through VT's wait — heating off at the
+    plugin's next step, on again at VT's "on"."""
+    bench = Bench(flame_out_after=60.0, tick_s=10)
+    r = await _v6(j4, bench)
+    assert r.ok, r.notes
+    assert bench.too_hot
+    assert any("heat stopped flowing" in n for n in r.notes)
+    assert any(n.startswith("ok   heating off from 30 s after heat stopped") for n in r.notes)
+
+
+async def test_v6_fails_where_heating_is_held_on_after_the_flame_went_out(j4: Any) -> None:
+    """The rule before I26: the holds by time alone — heating on after the flame went out."""
+    bench = Bench(flame_out_after=60.0, needs_flame=False)
+    r = await _v6(j4, bench)
+    fails = failed(r)
+    assert any("not held on without heat" in f for f in fails), r.notes
+    assert any("the hold ended once heat stopped" in f for f in fails), r.notes
+
+
+async def test_v6_fails_where_the_hold_through_vt_s_wait_ends_with_the_burner_burning(
+    j4: Any,
+) -> None:
+    """A plugin that never holds through VT's wait: heating ends at its hold of "off" while the
+    burner was not too hot to stop by itself — the flame went out because heating ended."""
+    bench = Bench(holds_wait=False)
+    r = await _v6(j4, bench)
+    assert any(f.startswith("FAIL the burner went out by itself") for f in failed(r)), r.notes
+
+
+async def test_v6_fails_where_vt_s_off_is_not_held_at_all(j4: Any) -> None:
+    """A plugin that shows a 120-s hold and keeps none: the burner never burns on after VT's
+    "off" — the run shows no hold."""
+    bench = Bench(hold=0.0, shown=120.0)
+    r = await _v6(j4, bench)
+    assert failed(r)[0].startswith("FAIL VT's 'off' held while the burner burned"), r.notes
+
+
+async def test_v6_with_a_0_s_hold_wants_vt_s_off_applied_at_once(j4: Any) -> None:
+    """I26.2's ``none``: VT's "off" applies at once, and nothing is held through its wait."""
+    bench = Bench(hold=0.0)
+    r = await _v6(j4, bench)
+    assert r.ok, r.notes
+    assert any("the hold in force is 0 s" in n for n in r.notes)
+
+
+async def test_v6_fails_where_a_0_s_hold_is_shown_and_heating_held(j4: Any) -> None:
+    bench = Bench(hold=120.0, shown=0)
+    r = await _v6(j4, bench)
+    assert any("heating off from 30 s after VT's 'off'" in f for f in failed(r)), r.notes
+
+
+async def test_v6_judges_by_time_where_the_flame_is_not_shown(j4: Any) -> None:
+    bench = Bench(flame_shown=False)
+    r = await _v6(j4, bench)
+    assert r.ok, r.notes
+
+
+async def test_v6_fails_where_the_burner_never_burns_before_vt_s_off(j4: Any) -> None:
+    """I26.1: a hold only lets a running burn go on — no burn, no V6: one failure, VT's
+    threshold and delay put back."""
+    bench = Bench(lockout_s=3600.0)
+    bench.last_stop = START
+    r = await _v6(j4, bench)
+    assert len(failed(r)) == 1, r.notes
+    assert "the burner burning on VT's call" in failed(r)[0], r.notes
+    assert bench.threshold == 1.0
+    assert bench.delay_s == 0.0
+
+
+# --- V7: VT's call that ends before the burner lights (I26.1, I26.3) ---------------------------
+
+
+async def _v7(j4: Any, bench: Bench) -> Any:
+    r = runner_on(j4, bench)
+    await j4.vt.V7(r)
+    return r
+
+
+def _put_back(bench: Bench) -> None:
+    """V7's end: the boiler's own lockout, control off, VT's threshold as it was."""
+    assert bench.services("set_lockout")[-1] == {"seconds": 180.0}
+    assert not bench.control
+    assert bench.threshold == 1.0
+
+
+async def test_v7_passes_where_vt_s_off_applies_at_once_with_the_flame_off(j4: Any) -> None:
+    bench = Bench()
+    r = await _v7(j4, bench)
+    assert r.ok, r.notes
+    assert bench.flames_lit == []
+    assert bench.services("start_dhw") == [{"minutes": 0.5}]
+    assert {"seconds": 0} in bench.services("set_lockout")  # lifted after VT's "off"
+    _put_back(bench)
+
+
+async def test_v7_fails_where_the_hold_keeps_heating_on_and_lights_the_burner(j4: Any) -> None:
+    """The rule before I26 (plan-0.2-i26.md): VT's "off" held 2 minutes whatever
+    the flame — the gateway's CH enable on, control heating, and the burner lit once free."""
+    bench = Bench(needs_flame=False)
+    r = await _v7(j4, bench)
+    fails = failed(r)
+    assert fails[0].startswith("FAIL the gateway's CH enable off at once after VT's 'off'"), fails
+    assert fails[1].startswith("FAIL control idle with its CH command off"), fails
+    assert any(f.startswith("FAIL no ignition after VT's 'off'") for f in fails), fails
+    assert bench.flames_lit
+    _put_back(bench)
+
+
+async def test_v7_fails_where_the_burner_lit_during_the_call(j4: Any) -> None:
+    """A lockout that does not hold the burner: the call did not end before ignition, and the run
+    proves nothing — said so."""
+    bench = Bench(ignores_lockout=True)
+    r = await _v7(j4, bench)
+    assert any(f.startswith("FAIL the call ended before the burner lit") for f in failed(r))
+    _put_back(bench)
+
+
+async def test_v7_stops_where_vt_does_not_go_quiet(j4: Any) -> None:
+    """VT's helper not off under the raised threshold: one failure, no hot-water run, put back."""
+    bench = Bench(vt_follows_threshold=False)
+    r = await _v7(j4, bench)
+    assert len(failed(r)) == 1, r.notes
+    assert "VT not calling" in failed(r)[0], r.notes
+    assert bench.services("start_dhw") == []
+    _put_back(bench)
+
+
+async def test_v7_passes_with_a_0_s_hold_and_says_it_tells_nothing_by_time(j4: Any) -> None:
+    bench = Bench(hold=0.0)
+    r = await _v7(j4, bench)
+    assert r.ok, r.notes
+    assert any("too short to tell" in n for n in r.notes)
+
+
+async def test_v7_with_a_30_s_hold_still_tells_an_off_at_once(j4: Any) -> None:
+    """The shortest learned hold, kept whatever the flame: off after 30 s, later than V7's bound."""
+    bench = Bench(hold=30.0, needs_flame=False)
+    r = await _v7(j4, bench)
+    assert failed(r)[0].startswith("FAIL the gateway's CH enable off at once"), r.notes
+
+
+def test_v7_is_registered_for_the_gateway(j4: Any) -> None:
+    assert j4.run.SCENARIOS["V7"] is j4.vt.V7
+    assert j4.run.scenario_roles("V7") == {"gateway"}
+
+
+# --- E5: "Stopped" told from the hold in force, the burner burning (I26.1, I26.2) -------------
+
+
+async def _e5(j4: Any, bench: Bench) -> Any:
+    bench.reasons = []
+    r = runner_on(j4, bench)
+    await j4.run.SCENARIOS["E5"](r)
+    return r
+
+
+async def test_e5_passes_where_stopped_ends_heating_at_once(j4: Any) -> None:
+    r = await _e5(j4, Bench(hold=30.0))
+    assert r.ok, r.notes
+
+
+async def test_e5_fails_where_stopped_waits_a_learned_30_s_hold(j4: Any) -> None:
+    """A 30-s hold kept against "Stopped": the CH enable off after it, past E5's 25 s."""
+    r = await _e5(j4, Bench(hold=30.0, stopped_held=True))
+    fails = failed(r)
+    assert fails[0].startswith("FAIL the gateway's CH enable off at once after Stopped"), fails
+    assert fails[1].startswith("FAIL control idle with its CH command off"), fails
+
+
+async def test_e5_accepts_a_0_s_hold_and_says_it_tells_nothing(j4: Any) -> None:
+    r = await _e5(j4, Bench(hold=0.0, stopped_held=True))
+    assert r.ok, r.notes
+    assert any("too short to tell Stopped" in n for n in r.notes)
+
+
+async def test_e5_fails_where_the_flame_goes_out_before_the_ch_enable(j4: Any) -> None:
+    """ "Stopped" held like any "off", ended by the flame going out at once: the quick "off" is
+    the hold's end, not "Stopped"'s — the run proves nothing about it (as L49)."""
+    bench = Bench(stopped_held=True, flame_out_after=1.0, tick_s=10)
+    r = await _e5(j4, bench)
+    assert any(f.startswith("FAIL heat flowing until the gateway's CH enable") for f in failed(r))
+
+
+async def test_e5_fails_where_the_burner_never_burns_before_stopped(j4: Any) -> None:
+    bench = Bench(lockout_s=3600.0)
+    bench.last_stop = START
+    r = await _e5(j4, bench)
+    assert len(failed(r)) == 1, r.notes
+    assert "the burner burning before Stopped" in failed(r)[0], r.notes
+    assert not bench.stopped
+
+
+# --- the simulator: a call that ends before ignition, and what a hold would light -------------
+
+
+def _gateway_simulation() -> Any:
+    """Instance 1's simulator as its configuration sets it up, under control: the plugin's
+    setpoint in force, heating off."""
+    from custom_components.boiler_sim import CONFIG_SCHEMA, sim_config
+    from custom_components.boiler_sim.simulation import Simulation
+
+    conf = yaml.safe_load((CONFIG / "configuration.yaml").read_text(encoding="utf-8"))
+    validated = CONFIG_SCHEMA({"boiler_sim": conf["boiler_sim"]})["boiler_sim"]
+    s = Simulation(sim_config(validated), START)
+    s.gateway_setpoint(START, SIM_WATER)
+    s.gateway_heating(START, False)
+    return s
+
+
+def _run(s: Any, start: float, seconds: int) -> list[bool]:
+    """The flame every second for ``seconds`` from ``start``, the setpoint kept alive."""
+    flames = []
+    for i in range(1, seconds + 1):
+        now = start + i
+        if i % 30 == 0:
+            s.gateway_setpoint(now, SIM_WATER)
+        flames.append(s.advance(now).flame)
+    return flames
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["off-at-once", "held-2-min"])
+def test_the_simulator_brings_about_a_call_that_ends_before_ignition(j4: Any, held: bool) -> None:
+    """V7's mechanism in the simulator itself: a hot-water run of 30 s lights no flame (the
+    diverter's 60 s) and starts the restart lockout; VT's call of 10 s lights none either; with
+    the lockout lifted after VT's "off", heating off lights nothing for the 2-min hold and more —
+    heating held on (the rule before I26) lights the burner within it."""
+    from custom_components.boiler_sim.profiles import BOILERS
+
+    vt = j4.vt
+    conf = yaml.safe_load((CONFIG / "configuration.yaml").read_text(encoding="utf-8"))
+    boiler = BOILERS[conf["boiler_sim"]["boiler"]]
+    assert vt.SHORT_DHW_MIN * 60 < boiler.dhw_changeover_s
+    s = _gateway_simulation()
+    t = START
+    assert not any(_run(s, t, 60))
+    t += 60
+    s.plant.boiler = replace(s.plant.boiler, anti_cycle_s=vt.SHORT_LOCKOUT_S)
+    s.start_dhw(t, vt.SHORT_DHW_MIN)
+    assert not any(_run(s, t, 40))
+    t += 40
+    assert not s.last.dhw
+    s.gateway_heating(t, True)  # VT's call
+    assert not any(_run(s, t, 10))
+    t += 10
+    assert s.gateway_ch_enable() is True
+    if not held:
+        s.gateway_heating(t, False)  # VT's "off", applied at once
+    s.plant.boiler = replace(s.plant.boiler, anti_cycle_s=0.0)
+    flames = _run(s, t, 120 + 30)
+    assert any(flames[:120]) is held
+
+
+def test_v7_puts_back_the_boiler_s_own_lockout(j4: Any) -> None:
+    """The gateway's and the relay's configurations run condensing_small with its own lockout."""
+    from custom_components.boiler_sim.profiles import BOILERS
+
+    for name in ("configuration", "relay"):
+        conf = yaml.safe_load((CONFIG / f"{name}.yaml").read_text(encoding="utf-8"))["boiler_sim"]
+        assert "restart_lockout_s" not in conf, name
+        assert BOILERS[conf["boiler"]].anti_cycle_s == j4.vt.PROFILE_LOCKOUT_S, name
+    assert j4.vt.SHORT_LOCKOUT_S <= 3600  # the simulator's set_lockout takes it
