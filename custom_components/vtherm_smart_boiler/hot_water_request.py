@@ -12,6 +12,12 @@ Home Assistant cut off — comes back off at the next start, cut short by a stop
 reload or Home Assistant's stop ends one on the same way, journaled before the stop. The limit is
 counted on Home Assistant's monotonic clock: a clock set back neither shortens nor stretches it.
 Each press and each end goes into the journal.
+
+Every end fires ``HOT_WATER_REQUEST_ENDED_EVENT`` once (I25.1, J4's L51), after the sensor shows
+the request off, so the user's put-back needs one trigger whatever ended it. Home Assistant's
+stop ends a request in a shutdown job, while automations still run. The end a start finds after
+a crash is told once Home Assistant has started — automations arm their triggers only then —, or
+at the entry's stop where it unloads before.
 """
 
 from __future__ import annotations
@@ -29,12 +35,18 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, HOT_WATER_REQUEST_STORE_VERSION, hot_water_request_store_key
+from .const import (
+    DOMAIN,
+    HOT_WATER_REQUEST_ENDED_EVENT,
+    HOT_WATER_REQUEST_STORE_VERSION,
+    hot_water_request_store_key,
+)
 from .core import hot_water_request as law
-from .core.hot_water_request import Refusal, RequestState
+from .core.hot_water_request import Last, Refusal, RequestState
 from .core.installation import DhwType
 from .core.signals import Signal
 from .core.stuck_draw import run_start, signal_on
@@ -56,6 +68,22 @@ def _now() -> float:
     """Home Assistant's wall clock, Unix seconds: the moments the request names. Its limit runs
     on the monotonic clock (``async_call_later``)."""
     return dt_util.utcnow().timestamp()
+
+
+def _moment(t: float | None) -> str | None:
+    """A moment as the plugin's events and the sensor's attributes give it: ISO 8601, UTC."""
+    return None if t is None else dt_util.utc_from_timestamp(t).isoformat()
+
+
+def ended_event_data(last: Last) -> dict[str, Any]:
+    """The event's data (I25.1): how the request ended, when it was asked, when it ended and
+    when the charge started — ``None`` without a charge."""
+    return {
+        "outcome": last.outcome.value,
+        "asked_at": _moment(last.asked_at),
+        "ended_at": _moment(last.ended_at),
+        "charge_at": _moment(last.charge_at),
+    }
 
 
 def request_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -81,7 +109,9 @@ class HotWaterRequest:
         self._coordinator = coordinator
         self._store = request_store(hass, coordinator.config_entry.entry_id)
         self._state = RequestState()
-        self._found_on = False  # the store held a request on: ended at the start
+        self._found: Last | None = None  # the end of a request the store held on
+        self._untold: Last | None = None  # that end, journaled, until it is told
+        self._untold_unsub: CALLBACK_TYPE | None = None
         self._listeners: list[Callable[[], None]] = []
         self._limit_unsub: CALLBACK_TYPE | None = None
         self._watch_unsubs: list[CALLBACK_TYPE] = []
@@ -105,17 +135,32 @@ class HotWaterRequest:
             _LOGGER.warning("The hot-water request's store cannot be read", exc_info=True)
             data = None
         stored = law.state_from_stored(data)
-        self._found_on = stored.on
         self._state = law.restored(stored, _now())
+        self._found = law.ended(stored, self._state)
 
     @callback
     def async_start(self) -> None:
-        """Follow Home Assistant's stop; journal a request the last run left on as cut short."""
+        """Follow Home Assistant's stop; journal a request the last run left on as cut short,
+        and tell its end once Home Assistant has started. A setup that fails before this stores
+        nothing: the next start finds the request on again, and ends it there."""
         self._stop_unsub = self._hass.async_add_shutdown_job(HassJob(self._async_at_stop, STOP_JOB))
-        if self._found_on:
-            self._found_on = False
-            self._journal_end(at=_now())  # after the start's own entry
+        found, self._found = self._found, None
+        if found is not None:
+            self._journal_end(found, at=_now())  # after the start's own entry
             self._hass.async_create_task(self._async_save(), eager_start=True)
+            self._untold = found
+            unsub = async_at_started(self._hass, self._tell_untold)  # at once where it runs
+            if self._untold is not None:  # Home Assistant has not started yet
+                self._untold_unsub = unsub
+
+    @callback
+    def _tell_untold(self, _hass: HomeAssistant | None = None) -> None:
+        """The end the start found, told once: when Home Assistant has started, or at the stop
+        of an entry that unloads before."""
+        self._untold_unsub = None
+        untold, self._untold = self._untold, None
+        if untold is not None:
+            self._fire(untold)
 
     # -- what the press is judged by ------------------------------------------------------------
 
@@ -229,23 +274,27 @@ class HotWaterRequest:
 
     @callback
     def _end(self, state: RequestState) -> None:
-        """The request off with its outcome: journaled, told, stored."""
-        if state is self._state or state.on:
+        """The request off with its outcome: journaled, shown, told, stored — once."""
+        last = law.ended(self._state, state)
+        if last is None:
             return
         self._unfollow()
         self._state = state
-        last = state.last
-        if last is not None:
-            _LOGGER.info("Hot water: heat-now request off (%s)", last.outcome.value)
-        self._journal_end()
+        _LOGGER.info("Hot water: heat-now request off (%s)", last.outcome.value)
+        self._journal_end(last)
         self._notify()
+        self._fire(last)
         self._hass.async_create_task(self._async_save(), eager_start=True)
 
-    def _journal_end(self, at: float | None = None) -> None:
+    def _journal_end(self, last: Last, at: float | None = None) -> None:
         journal = self._coordinator.journal
-        last = self._state.last
-        if journal is not None and last is not None:
+        if journal is not None:
             journal.hot_water_request_ended(last, at)
+
+    def _fire(self, last: Last) -> None:
+        """The end told to automations (I25.1): after the sensor shows the request off, so a
+        condition "no request on" holds."""
+        self._hass.bus.async_fire(HOT_WATER_REQUEST_ENDED_EVENT, ended_event_data(last))
 
     # -- listeners and the store ----------------------------------------------------------------
 
@@ -288,10 +337,16 @@ class HotWaterRequest:
         self._stopped = True
         try:
             self._unfollow()
-            if self._state.on:
-                self._state = law.cut_by_stop(self._state, _now())
-                self._journal_end()
+            if self._untold_unsub is not None:  # Home Assistant had not started yet
+                self._untold_unsub()
+            self._tell_untold()
+            before = self._state
+            self._state = law.cut_by_stop(before, _now())
+            last = law.ended(before, self._state)
+            if last is not None:
+                self._journal_end(last)
                 self._notify()
+                self._fire(last)
                 await self._async_save()
         except Exception:
             _LOGGER.exception("The hot-water request could not be ended at the stop")

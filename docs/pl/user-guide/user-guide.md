@@ -976,6 +976,14 @@ wyłączać:
 - gdy Home Assistant albo wtyczka się zatrzyma, a prośba jest włączona: „przerwana przez
   zatrzymanie”. Po restarcie wraca wyłączona, nigdy znów włączona.
 
+Przy każdym końcu wtyczka wysyła zdarzenie `vtherm_smart_boiler_hot_water_request_ended`, raz, gdy
+czujnik pokazuje już prośbę wyłączoną. Jego dane: `outcome` (`charge_started`, `no_charge`,
+`unknown` albo `cut_by_stop`) oraz kiedy złożono prośbę, kiedy się skończyła i kiedy ruszyło
+grzanie (`asked_at`, `ended_at`, `charge_at`, to ostatnie puste bez grzania). Prośba przerwana
+awarią Home Assistanta jest zgłaszana raz, gdy Home Assistant znów wystartuje. Automatyzacji,
+która przywraca Twoją zadaną, wystarcza więc ten jeden wyzwalacz, cokolwiek zakończyło prośbę
+([13](#13-przykłady-automatyzacji)).
+
 5 minut liczy własny zegar Home Assistanta, więc cofnięty zegar ich nie skraca ani nie wydłuża.
 Atrybuty czujnika mówią, kiedy złożono prośbę i kiedy najpóźniej się skończy, oraz jak skończyła
 się ostatnia: kiedy ją złożono, kiedy się skończyła i kiedy ruszyło grzanie. Kafelek pokazuje to
@@ -2387,7 +2395,7 @@ domyślnie wyłączone.
 
 | Encja | Co pokazuje lub robi |
 |---|---|
-| Ciepła woda: prośba o grzanie teraz | włączona, gdy trwa prośba **Grzej wodę teraz**: reaguje na nią Twoja automatyzacja ([4.8](#grzej-wodę-teraz)). Jej atrybuty: kiedy złożono prośbę i kiedy najpóźniej się skończy; jak skończyła się ostatnia — kocioł zaczął grzać ciepłą wodę, bez grzania w wyznaczonym czasie, nie wiadomo albo przerwana przez zatrzymanie —, kiedy ją złożono, kiedy się skończyła i kiedy ruszyło grzanie |
+| Ciepła woda: prośba o grzanie teraz | włączona, gdy trwa prośba **Grzej wodę teraz**: reaguje na nią Twoja automatyzacja ([4.8](#grzej-wodę-teraz)). Jej atrybuty: kiedy złożono prośbę i kiedy najpóźniej się skończy; jak skończyła się ostatnia — kocioł zaczął grzać ciepłą wodę, bez grzania w wyznaczonym czasie, nie wiadomo albo przerwana przez zatrzymanie —, kiedy ją złożono, kiedy się skończyła i kiedy ruszyło grzanie. Przy każdym końcu wysyłane jest zdarzenie ([4.8](#grzej-wodę-teraz)) |
 | Grzej wodę teraz | przycisk, który składa prośbę, tak jak kafelek: administratora albo automatyzacji; odrzucone naciśnięcie mówi dlaczego |
 
 Problemy, które wymagają twojej uwagi, pojawiają się też jako zgłoszenia w Ustawienia → Naprawy.
@@ -2776,12 +2784,35 @@ automation:
 
 Odpowiedz na prośbę, podnosząc zadaną ciepłej wody przez swoją własną encję, i przywróć ją, gdy
 prośba się skończy. `number.your_hot_water_setpoint` oznacza Twoją encję, tę wskazaną jako **Twoja
-encja, która zmienia zadaną ciepłej wody**. `input_number.hot_water_setpoint_before` to pomocnik,
-którego tworzysz sam (Ustawienia → Urządzenia oraz usługi → Pomocnicy, liczba od 0 do 90), żeby
-zapamiętać wartość do przywrócenia. Podnieś o więcej niż histereza załączania kotła — tu o 6 °C
-przy histerezie 5 °C — i zostań poniżej wartości, która parzy w kranie. Prośba kończy się, gdy
-kocioł grzeje ciepłą wodę, więc grzeje dalej do przywróconej wartości. Każda prośba to dwa zapisy:
-bramka może trzymać zadaną w pamięci, która zużywa się od zapisów, więc nie proś co kilka minut.
+encja, która zmienia zadaną ciepłej wody**. Najpierw utwórz pomocnika
+`input_number.hot_water_setpoint_normal` (Ustawienia → Urządzenia oraz usługi → Pomocnicy, liczba
+od 0 do 90) i ustaw w nim zwykłą zadaną zasobnika: wartość, którą zasobnik trzyma, gdy żadna prośba
+nie jest włączona. Przywracanie zawsze zapisuje tę wartość, nigdy odczytaną wcześniej, więc zadana
+nie może się wspinać. Jeśli skopiowano wcześniejszą wersję tego przykładu, która zapamiętywała
+zadaną zastaną w chwili prośby, zastąp ją: po awarii w trakcie prośby mogła podnosić zadaną o krok
+za każdym razem, w stronę wartości, która parzy.
+
+Podniesienie ustawia zwykłą wartość plus krok, ale nigdy powyżej maksimum Twojej encji (jej
+atrybutu `max`). Podnieś o więcej niż histereza załączania kotła — tu o 6 °C przy histerezie 5 °C —
+i zostań poniżej wartości, która parzy w kranie. Prośba kończy się, gdy kocioł grzeje ciepłą wodę,
+więc kocioł grzeje dalej do przywróconej wartości.
+
+Przywracanie ma trzy wyzwalacze, każdy z innego powodu:
+
+- **Zdarzenie `vtherm_smart_boiler_hot_water_request_ended`.** Wtyczka wysyła je przy każdym
+  końcu prośby, cokolwiek ją zakończyło: kocioł zaczął grzać ciepłą wodę, bez grzania w
+  wyznaczonym czasie, nie wiadomo albo przerwana przez zatrzymanie — także gdy Home Assistant
+  startuje znowu po awarii w trakcie prośby ([4.8](#grzej-wodę-teraz)).
+- **Start Home Assistanta.** Na wypadek przegapionego zdarzenia: automatyzacji zatrzymanej przez
+  zatrzymanie Home Assistanta, zanim zapisała, albo wyłączonej w tym czasie.
+- **Zadana powyżej zwykłej wartości przez 10 minut, gdy żadna prośba nie jest włączona.** Siatka
+  bezpieczeństwa na wszystko inne, także na zadaną podniesioną ręcznie.
+
+Obie automatyzacje zapisują tylko wtedy, gdy wartość różni się od tej, którą pokazuje Twoja
+encja, a przywracanie tylko wtedy, gdy żadna prośba nie jest włączona: bramka może trzymać zadaną
+w pamięci, która zużywa się od zapisów. Każda prośba to dwa zapisy, więc nie proś co kilka minut.
+Zadana podniesiona ręcznie wraca do zwykłej wartości po 10 minutach: żeby zmienić zadaną zasobnika
+na stałe, zmień zamiast tego pomocnika.
 
 ```yaml
 automation:
@@ -2790,36 +2821,52 @@ automation:
       - trigger: state
         entity_id: binary_sensor.boiler_hot_water_heat_now_request
         to: "on"
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      highest: "{{ state_attr('number.your_hot_water_setpoint', 'max') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - "{{ is_number(normal) and is_number(highest) }}"
+      - "{{ states('number.your_hot_water_setpoint') | float(0) != raised }}"
     actions:
-      - action: input_number.set_value
-        target:
-          entity_id: input_number.hot_water_setpoint_before
-        data:
-          value: "{{ states('number.your_hot_water_setpoint') | float }}"
       - action: number.set_value
         target:
           entity_id: number.your_hot_water_setpoint
         data:
-          value: "{{ states('number.your_hot_water_setpoint') | float + 6 }}"
+          value: "{{ raised }}"
   - alias: "Ciepła woda teraz: przywróć zadaną"
+    max_exceeded: silent  # wyzwolenie w trakcie zapisu jest po cichu pomijane
     triggers:
-      - trigger: state
-        entity_id: binary_sensor.boiler_hot_water_heat_now_request
-        from: "on"
-        to: "off"
+      - trigger: event
+        event_type: vtherm_smart_boiler_hot_water_request_ended
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {{ states('number.your_hot_water_setpoint') | float(0)
+             > states('input_number.hot_water_setpoint_normal') | float(999)
+             and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      current: "{{ states('number.your_hot_water_setpoint') }}"
+    conditions:
+      - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
+      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
     actions:
       - action: number.set_value
         target:
           entity_id: number.your_hot_water_setpoint
         data:
-          value: "{{ states('input_number.hot_water_setpoint_before') | float }}"
+          value: "{{ normal }}"
 ```
 
 Gdy Twoja encja to podgrzewacz wody albo termostat (climate), użyj zamiast tego
-`water_heater.set_temperature` albo `climate.set_temperature` z `temperature`. Jeśli Home Assistant
-uruchomi się ponownie w trakcie prośby, prośba wraca wyłączona, nie przechodząc z włączonej na
-wyłączoną, więc druga automatyzacja się nie uruchomi: przywróć wartość ręcznie albo dodaj
-wyzwalacz na start Home Assistanta.
+`water_heater.set_temperature` albo `climate.set_temperature` z `temperature`, a jej maksimum
+odczytuj z atrybutu `max_temp`, a zadaną z atrybutu `temperature`. Żadna automatyzacja niczego nie
+zapisuje, dopóki pomocnik nie ma liczby. Przywracanie czeka też, dopóki wartość Twojej encji nie
+jest znana, jak tuż po starcie.
 
 Użyj własnego jednorazowego ładowania interfejsu kotła, jeśli je ma. EMS-ESP, dla kotła na
 magistrali EMS, wymienia polecenie kotła `dhw.onetime` (`on` albo `off`) na swojej stronie

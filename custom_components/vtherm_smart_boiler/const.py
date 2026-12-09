@@ -8,6 +8,9 @@ DOMAIN = "vtherm_smart_boiler"
 # Fired when the boiler's call for heat changes, and when VT's central boiler begins to wait its
 # activation delay (2026-10-14, I12).
 BOILER_CALL_EVENT = f"{DOMAIN}_boiler_call"
+# Fired at every end of a hot-water request, once: the charge started, no charge at the limit,
+# not known, or cut short by a stop — also one a start finds left on after a crash (I25.1).
+HOT_WATER_REQUEST_ENDED_EVENT = f"{DOMAIN}_hot_water_request_ended"
 VT_DOMAIN = "versatile_thermostat"
 # The integrations the gateway paths write through: Home Assistant's OpenTherm Gateway, and MQTT
 # for the OTGW firmware's commands.

@@ -254,11 +254,18 @@ pokazuje też liczniki zapłonów kotła: nieudane starty palnika
 (`sensor.otgw_sim_boiler_flame_signal_too_low`, ID 114). Zaczynają od 0, przetrwają restart, a po
 resecie bramki pokazują 0, dopóki bramka nie odczyta ich znowu. Dla roli bramki samodzielnej
 `setup_instance.py` ustawia kocioł jednofunkcyjny z zasobnikiem i wybiera wszystkie te encje. Ta
-sama konfiguracja ma własną odpowiedź stanowiska na prośbę: automatyzację `j4_hot_water_request`,
-która, gdy `input_boolean.j4_answer_request` jest włączony, podnosi nastawę zasobnika do 56 °C, gdy
-prośba się włącza, i przywraca 50 °C, gdy gaśnie — tak jak zrobiłaby to automatyzacja
-użytkownika. Identyfikator encji prośby zależy od nazwy wpisu, więc runner wpisuje go do
-`input_text.j4_hot_water_request`, a wyzwalacze automatyzacji czytają go stamtąd.
+sama konfiguracja ma własną odpowiedź stanowiska na prośbę, zbudowaną jak przykład z instrukcji
+(I25): gdy `input_boolean.j4_answer_request` jest włączony, `j4_hot_water_request_raise` przy
+włączeniu prośby ustawia nastawę zasobnika na normalną wartość z `input_number.j4_hot_water_normal`
+(50 °C) plus 6 °C, nigdy powyżej maksimum encji; `j4_hot_water_request_put_back` przywraca normalną
+wartość na zdarzenie wtyczki `vtherm_smart_boiler_hot_water_request_ended`, przy starcie Home
+Assistanta i gdy nastawa stoi powyżej normalnej przez 10 minut bez trwającej prośby — nigdy wartości
+odczytanej wcześniej, więc awaria nie może jej podnosić. Trzecia automatyzacja,
+`j4_hot_water_request_ended`, wpisuje wynik każdego zdarzenia do
+`input_text.j4_hot_water_request_ended`, który runner czyta, także po restarcie. Identyfikator encji
+prośby zależy od nazwy wpisu, więc runner wpisuje go do `input_text.j4_hot_water_request`, a
+wyzwalacz podniesienia czyta go stamtąd. Przed awarią runner zapisuje stany do przywrócenia Home
+Assistanta, żeby przełącznik wrócił taki, jaki był.
 Pomija wpis, który już istnieje, więc instancję skonfigurowaną wcześniej trzeba wyczyścić i
 skonfigurować od nowa.
 
@@ -319,7 +326,9 @@ starcie, nastawa przywrócona, drugie naciśnięcie i naciśnięcie w trakcie ł
 zapisane w dzienniku (Z1); prośba, na którą nie odpowiada żadna automatyzacja — stare wywołanie z
 identyfikatorem wpisu odrzucone, nic nie zapisane, bez ładowania, prośba zgaszona po 5 minutach z
 „bez ładowania” (Z2); prośba przerwana czystym restartem (Z3) albo awarią (Z4), która wraca
-wyłączona i taka zostaje. Co wciąż było winne usunięte wbudowane „grzej teraz”: aktualizacja z
+wyłączona i taka zostaje, a zdarzenie podaje „przerwana”, nastawa wraca do normalnej wartości
+dokładnie dwoma zapisami — podniesieniem i jednym przywróceniem (L51). Z1 i Z2 sprawdzają też wynik
+zdarzenia. Co wciąż było winne usunięte wbudowane „grzej teraz”: aktualizacja z
 opcji w wersji podrzędnej 32 ze skryptem „grzej teraz” wśród sygnałów i ze starym magazynem winnym
 nastawę — pole usunięte, nastawa zapisana z powrotem raz i potwierdzona (Z5) —, oraz to samo przy
 potwierdzeniu kotła zamrożonym na podniesieniu — jeden zapis, potem zgłoszenie podające wartość,
@@ -433,6 +442,34 @@ wcześniejsze uruchomienie wraca najpierw; wdrożenie usuwa ją razem z folderem
 (`tests/integration/test_j4_device_files.py`, `tests/test_j4_scenarios.py`) uruchamiają X1 w
 jednym procesie, a jego polecenia w lokalnej powłoce, na kopii plików: X1 przechodzi na wtyczce i
 nie przechodzi, gdy sprawdzenie przepuszcza zepsuty plik.
+
+DB1 (`devenv/j4/vt_dashboard.py`) sprawdza wtyczkę w prawdziwym VTherm Dashboard. Stanowisko
+wdraża dashboard z jego wpisem na każdej instancji, więc DB1 działa na instancji o dowolnej roli.
+Testy przeglądarkowe w CI montują wtyczkę z udawanym Home Assistantem. DB1 otwiera dashboard,
+który serwuje instancja, w Chromium bez okna, zalogowanym tokenem runnera, więc dashboard montuje
+każdą część wtyczki tak, jak robi to dla użytkownika: ze wszystkimi swoimi właściwościami (props),
+razem z `language` (F33). Najpierw wpis dashboardu jest załadowany, a
+`vtherm_dashboard/get_ui_plugins` wymienia wtyczkę raz, jako zainstalowaną i gotową, z adresem jej
+modułu. Potem polecenia, które wysyłają części dashboardu, odpowiadają w kształcie, który czyta
+frontend wtyczki: `alarms`; `zone` dla każdego termostatu VT tak, jak wymienia je dashboard, przy
+czym każdy pokój z instalacji wtyczki jest tam pokojem; `settings`; oraz `settings/save` z
+nieuzupełnionym „Ogólne”, które wtyczka odrzuca — nic nie zapisane, nic nie przeładowane. Potem
+przychodzą widoki, przy 1280 px po angielsku i przy 390 px po polsku: Przegląd z trzema widżetami
+wtyczki, karta wtyczki z jej siedmioma stronami, przegląd termostatu każdego pokoju z „Ten pokój i
+kocioł” oraz Konfiguracja z ustawieniami wtyczki. W każdym widoku dashboard załadował wtyczkę,
+wtyczka deklaruje części, które DB1 zna, i żadnych innych, każda część jest zamontowana z
+właściwościami gospodarza, narysowana i nie pokazuje błędu, nigdzie nie ma „could not be shown”, a
+konsola przeglądarki i strona nie pokazują błędu. Na końcu DB1 przeładowuje wpis wtyczki
+(sterowanie jest wyłączone) i sprawdza, że dashboard znów wymienia wtyczkę, a widżety i widżet
+pokoju nadal się montują. Czego potrzebuje na maszynie, która uruchamia J4: Node.js, pakietów
+strony (`npm ci` w `frontend/`) i Chromium (`scripts/bootstrap_browser.sh`). Bez nich DB1 się nie
+uruchamia i mówi, czego brakuje; tak samo na instancji bez wpisu dashboardu. Skrypt przeglądarki
+(`devenv/j4/vt_dashboard.mjs`) dostaje adres instancji i token w swoim środowisku i odrzuca każde
+żądanie do innego adresu. Jego testy (`tests/integration/test_j4_dashboard.py`,
+`tests/test_j4_dashboard.py`) uruchamiają DB1 w jednym procesie, z zastępnikami dashboardu i
+przeglądarki: DB1 przechodzi na wtyczce i nie przechodzi, gdy wtyczki nie ma na liście, gdy
+polecenie odpowiada w innym kształcie i gdy konsola pokazuje błąd; bez przeglądarki się nie
+uruchamia.
 
 ### Kryterium startów na czterech instancjach
 

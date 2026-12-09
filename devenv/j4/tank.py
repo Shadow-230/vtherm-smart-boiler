@@ -5,11 +5,16 @@
 
 "Heat hot water now" asks; the user's own automation acts; the plugin watches "hot water active"
 and turns the request off once the boiler charges, or after 5 minutes, writing nothing to the
-boiler. The bench's own automation (``standalone.yaml``, ``j4_hot_water_request``) stands for the
-user's: while the runner switches it on (``input_boolean.j4_answer_request``), it raises the
-tank's setpoint to 56 °C through ``number.boiler_sim_dhw_setpoint`` when the request turns on and
-puts 50 °C back when it turns off. The tank rests at 47 °C under the boiler's setpoint of 50 °C
-and switch-on difference of 5 K, so the raise makes the boiler charge at once, unless the
+boiler, and tells every end by its event ``vtherm_smart_boiler_hot_water_request_ended`` (I25.1).
+The bench's own automations (``standalone.yaml``, ``j4_hot_water_request_raise`` and
+``j4_hot_water_request_put_back``) stand for the user's, as the user guide's example has them
+(I25.2): while the runner switches them on (``input_boolean.j4_answer_request``), the raise sets
+the normal setpoint (``input_number.j4_hot_water_normal``, 50 °C) plus 6 °C through
+``number.boiler_sim_dhw_setpoint`` when the request turns on, and the put-back writes the normal
+setpoint while no request is on — at the plugin's event, at Home Assistant's start, and after 10
+minutes above it. A third automation keeps each end the event told, for the runner
+(``input_text.j4_hot_water_request_ended``). The tank rests at 47 °C under the boiler's setpoint of
+50 °C and switch-on difference of 5 K, so the raise makes the boiler charge at once, unless the
 simulator holds the charge off (the boiler's hot-water timer outside its program). The simulator
 keeps the setpoint as a gateway keeps ``SW=`` and counts and logs each write
 (``sensor.boiler_sim_persistent_writes``): the scenarios count the writes there, through a
@@ -17,7 +22,8 @@ restart too.
 
 - Z1: a request answered by the automation, the charge, the request off; Z2: no answer, so the
   request off at the limit, nothing written; Z3 and Z4: a clean restart and a crash (decision 15)
-  during a request.
+  during a request, the normal setpoint put back after it (L51). Each checks the end the event
+  told.
 - Z5 and Z6: an upgrade from a version with the built-in "heat now" (I14.21), its store still
   owing the setpoint it raised — put back once, or, where the boiler does not confirm it, a
   repair naming the value.
@@ -40,6 +46,7 @@ import shlex
 import sys
 import time
 from collections.abc import Sequence
+from datetime import datetime
 from itertools import pairwise
 from typing import Any
 
@@ -60,17 +67,23 @@ ACTIVE = "binary_sensor.boiler_sim_dhw_active"
 FAILED = "sensor.otgw_sim_boiler_unsuccessful_burner_starts"  # ID 113
 LOSSES = "sensor.otgw_sim_boiler_flame_signal_too_low"  # ID 114
 COUNTS = "sensor.boiler_sim_persistent_writes"
-# The bench's automation (standalone.yaml): its switch, and where it reads the request's entity.
+# The bench's automations (standalone.yaml): their switch, where they read the request's entity
+# and the normal setpoint, and where the third keeps the end the plugin's event told.
 ANSWER = "input_boolean.j4_answer_request"
 REQUEST_ENTITY = "input_text.j4_hot_water_request"
+NORMAL = "input_number.j4_hot_water_normal"
+TOLD = "input_text.j4_hot_water_request_ended"
+ENDED_EVENT = f"{PLUGIN}_hot_water_request_ended"  # the plugin's event (I25.1)
 # The tank's base: the boiler's own setpoint and switch-on difference, and the tank below the
 # setpoint but above its start point (45 °C), so no charge runs until the setpoint is raised.
 SETPOINT = 50.0
 DIFFERENCE = 5.0
 RESTING = 47.0
-# The automation's raise (standalone.yaml; tests/integration/test_j4_tank.py holds it there):
-# past the tank plus the difference, so the boiler charges at once.
-RAISED = SETPOINT + DIFFERENCE + 1.0
+# The automation's raise (standalone.yaml; tests/integration/test_j4_tank.py holds it there): the
+# normal setpoint plus 6 °C, past the tank plus the difference, so the boiler charges at once; the
+# number's maximum, 65 °C, lies above it.
+STEP = 6.0
+RAISED = SETPOINT + STEP
 # The plugin's own numbers (``core.hot_water_request``, ``core.heat_now_return``; the in-process
 # test holds them to it): the request goes off after 5 min without a charge; the old run's return
 # is confirmed within 2 min, else a repair names the value.
@@ -219,8 +232,30 @@ async def stored_entry(r: Run) -> dict[str, Any]:
 
 
 async def answering(r: Run, on: bool) -> None:
-    """The bench's automation answers the request, or not."""
+    """The bench's automations answer the request, or not."""
     await act(r, "input_boolean", "turn_on" if on else "turn_off", entity_id=ANSWER)
+
+
+def told_end(value: Any) -> tuple[str, float | None]:
+    """The end the plugin's event told, as the bench keeps it (``TOLD``: "<outcome>
+    <asked_at>", ISO 8601): its outcome, and when it was asked (Unix seconds) or ``None``."""
+    outcome, _sep, asked = str(value or "").strip().partition(" ")
+    try:
+        return outcome, datetime.fromisoformat(asked).timestamp()
+    except ValueError:
+        return outcome, None
+
+
+async def told(r: Run, asked: float, outcome: str) -> None:
+    """The plugin's event told the end of the request asked at ``asked``, with ``outcome``
+    (I25.1)."""
+
+    async def seen() -> bool:
+        found, at = told_end(await r.s(TOLD))
+        return found == outcome and _near(at, asked, 0.01)
+
+    found = await r.ha.until(seen, SEEN_S, 1)
+    r.check(found is not None, f"the event told the end, {outcome}: {await r.s(TOLD)}")
 
 
 # --- the tank's base ---------------------------------------------------------------------------
@@ -235,12 +270,13 @@ async def tank_base(r: Run, *, held: bool) -> None:
         raise NotRun(
             f"no {NUMBER}: deploy the instance with this commit's standalone configuration"
         )
-    if await r.ha.state(ANSWER) is None or await r.ha.state(REQUEST_ENTITY) is None:
-        raise NotRun(
-            f"no {ANSWER} or {REQUEST_ENTITY}: deploy the instance with this commit's standalone "
-            "configuration"
-        )
+    for helper in (ANSWER, REQUEST_ENTITY, NORMAL, TOLD):
+        if await r.ha.state(helper) is None:
+            raise NotRun(
+                f"no {helper}: deploy the instance with this commit's standalone configuration"
+            )
     await answering(r, False)
+    await act(r, "input_number", "set_value", entity_id=NORMAL, value=SETPOINT)
     await r.sim("hold_dhw_charge", held=held)
     await r.sim("freeze_dhw_setpoint", frozen=False)
     await r.sim("set_tank", setpoint=SETPOINT, difference=DIFFERENCE, temperature=RESTING)
@@ -269,6 +305,7 @@ async def request_base(r: Run, *, held: bool) -> float:
         f"no request at the start, a press taken: {view}",
     )
     await act(r, "input_text", "set_value", entity_id=REQUEST_ENTITY, value=r.ent[REQUEST])
+    await act(r, "input_text", "set_value", entity_id=TOLD, value="")
     count, _log = await tank_writes(r)
     return count
 
@@ -324,12 +361,13 @@ async def ended_as(r: Run, asked: float, outcome: str) -> dict[str, Any]:
 
 
 async def Z1(r: Run):
-    """the hot-water request answered by the bench's automation (I22): the button turns it on at
-    once, the sensor on with when it was asked and until 5 min after; a second press refused,
-    already on; the automation raises the tank's setpoint; once the boiler may charge it does, and
-    the plugin turns the request off at the charge's start, "charge started"; a press while it
-    charges refused; the automation puts the setpoint back and the charge stops there; only the
-    automation's two writes; the press and its end journaled; no repair issue"""
+    """the hot-water request answered by the bench's automations (I22, I25): the button turns it
+    on at once, the sensor on with when it was asked and until 5 min after; a second press
+    refused, already on; the automation raises the tank's setpoint to the normal one plus the
+    step; once the boiler may charge it does, and the plugin turns the request off at the
+    charge's start, "charge started", and tells it by its event; a press while it charges
+    refused; the put-back, on the event, writes the normal setpoint and the charge stops there;
+    only the automations' two writes; the press and its end journaled; no repair issue"""
     try:
         count = await request_base(r, held=True)  # the boiler's timer holds the charge first
         await answering(r, True)
@@ -349,6 +387,7 @@ async def Z1(r: Run):
         off = await r.ha.until(lambda: request_off(r), SEEN_S, 1)
         r.check(off is not None, "the plugin turned the request off at the charge")
         last = await ended_as(r, asked, "charge_started")
+        await told(r, asked, "charge_started")
         charge = last.get("charge_at")
         r.check(
             _number(charge) and asked <= charge <= asked + LIMIT_S,
@@ -358,7 +397,7 @@ async def Z1(r: Run):
             page = await press_on_page(r)
             r.check(page.get("refused") == "charging", f"a press while it charges: {page}")
         back = await r.ha.until(lambda: shows(r, CONFIRMED, SETPOINT), SEEN_S, 1)
-        r.check(back is not None, f"the automation put {SETPOINT} °C back, confirmed")
+        r.check(back is not None, f"the put-back wrote the normal {SETPOINT} °C, confirmed")
         ended = await r.ha.until(lambda: is_state(r, ACTIVE, "off"), 900, 10)
         temperature = float(await r.s(TEMPERATURE) or "nan")
         r.check(
@@ -367,7 +406,7 @@ async def Z1(r: Run):
         )
         r.check(
             await written(r, count) == [RAISED, SETPOINT],
-            f"the automation's two writes and no other: {await writes_after(r, count)}",
+            f"the automations' two writes and no other: {await writes_after(r, count)}",
         )
         press, end = request_entries(await journal(r, asked - 1), asked)
         duration = None if not _number(charge) else round(charge - asked)
@@ -387,8 +426,8 @@ async def Z2(r: Run):
     """the hot-water request with no automation answering it (I22): an old automation's call
     with the entry's ID refused, nothing asked; the action turns it on; a press on the page
     refused, already on; nothing is written to the tank and the boiler never charges; 5 min
-    after the press the plugin turns it off, "no charge"; journaled without a time to the
-    charge; a press is taken again"""
+    after the press the plugin turns it off, "no charge", and tells it by its event; journaled
+    without a time to the charge; a press is taken again"""
     try:
         count = await request_base(r, held=False)
         entry = await r.ha.entry(PLUGIN)
@@ -415,6 +454,7 @@ async def Z2(r: Run):
             f"{None if not _number(ended) else round(ended - asked)} s",
         )
         r.check(last.get("charge_at") is None, f"no charge named: {last.get('charge_at')}")
+        await told(r, asked, "no_charge")
         states = [state for when, state in await history(r, ACTIVE, asked) if when >= asked]
         r.check("on" not in states, f"the boiler never charged: {states}")
         r.check(await written(r, count) == [], "nothing written to the tank")
@@ -431,8 +471,10 @@ async def Z2(r: Run):
 async def cut_short(r: Run, restart) -> None:
     """A request on — answered, its charge held off — when Home Assistant restarts by
     ``restart``: it comes back off, cut short by a stop that came by the limit at the latest,
-    journaled; it does not come on again; the automation puts the setpoint back."""
-    await request_base(r, held=True)
+    journaled, its end told by the event; it does not come on again; the bench's put-back, as the
+    user guide's (I25.2), writes the normal setpoint once — on the event, or at Home Assistant's
+    start (L51)."""
+    count = await request_base(r, held=True)
     await answering(r, True)
     asked = await pressed(r, "button")
     if asked is None:
@@ -452,16 +494,23 @@ async def cut_short(r: Run, restart) -> None:
     )
     _press, end = request_entries(await journal(r, asked - 1), asked)
     r.check(end is not None and end.get("cause") == "cut_by_stop", f"journaled: {end}")
+    await told(r, asked, "cut_by_stop")
     back = await r.ha.until(lambda: shows(r, NUMBER, SETPOINT), START_S, 5)
-    r.check(back is not None, f"the automation put {SETPOINT} °C back once the request was off")
+    r.check(
+        back is not None, f"the put-back wrote the normal {SETPOINT} °C once the request was off"
+    )
     await r.ha.wait(60)
     r.check((await request(r)).get("on") is False, "the request does not come on again")
+    r.check(
+        await written(r, count) == [RAISED, SETPOINT],
+        f"the raise and one put-back, no more: {await writes_after(r, count)}",
+    )
 
 
 async def Z3(r: Run):
     """a clean restart of Home Assistant during a request (I22): the stop ends it, cut short,
-    journaled; after the start it is off, "cut short by a stop", and stays off; the automation
-    puts the setpoint back"""
+    journaled, told by the event; after the start it is off, "cut short by a stop", and stays
+    off; the bench's put-back writes the normal setpoint once"""
     try:
         await cut_short(r, restart_clean)
     finally:
@@ -471,7 +520,9 @@ async def Z3(r: Run):
 async def Z4(r: Run):
     """a crash (docker kill, decision 15) during a request (I22): no stop, so the store keeps
     it on; the start turns it off, cut short by a stop that came by the limit at the latest,
-    journaled after the start; it stays off; the automation puts the setpoint back"""
+    journaled after the start and told by the event; it stays off; the bench's put-back, as the
+    user guide's, writes the normal setpoint once, though the request never went from on to off
+    (L51)"""
     if not can_kill():
         raise NotRun("TEST_HA_DIR for this instance is not in devenv/local.env")
     try:
@@ -638,7 +689,14 @@ async def restart_clean(r: Run) -> None:
 
 
 async def restart_killed(r: Run) -> None:
-    """Home Assistant killed and started again (as B6): no stop, no shutdown job."""
+    """Home Assistant killed and started again (as B6): no stop, no shutdown job. The entities'
+    restore states are saved first: Home Assistant writes them only every 15 minutes and at its
+    stop, so the bench's own helpers — the switch that lets its automations answer, the request's
+    entity they read — come back as they stood, as a user's automation has no switch. The plugin
+    keeps nothing there: its request is in its own store."""
+    failed = await act(r, "homeassistant", "save_persistent_states")
+    if failed is not None:
+        raise RuntimeError(f"the restore states could not be saved before the kill: {failed}")
     command = (
         f"docker kill {lib.CONTAINER}; sleep 5; cd {shlex.quote(lib.DIR)} "
         "&& docker compose start homeassistant 2>&1 | tail -1"

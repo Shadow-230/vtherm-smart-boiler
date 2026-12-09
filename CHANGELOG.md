@@ -17,6 +17,11 @@ are GitHub pre-releases.
   script or button**, start it from an automation on the request instead; the field is gone.
 - **An automation that calls `vtherm_smart_boiler.heat_hot_water_now` with `config_entry_id`** is
   refused now: the action takes no field.
+- **Replace an automation copied from the user guide's earlier hot-water example** with the new
+  one (§13). The earlier one kept the setpoint it found when a request came: after a crash of
+  Home Assistant during a request, it could move the tank's setpoint up by a step each time,
+  towards a value that scalds. The new one puts back a fixed normal value that you keep in a
+  helper.
 - **A hot-water setpoint the old run left raised** is put back once at the first start; if that
   fails, a repair names the value to set by hand.
 - **The comfort correction is off after the update**, also where you had switched it on: it is
@@ -38,6 +43,12 @@ are GitHub pre-releases.
   request is on, or the boiler already heats hot water. The plugin writes nothing to the boiler for
   it. The tile shows "asked at", "heating hot water since" or "did not start within 5 minutes",
   and says why the setpoint form is missing where it is; the journal notes each request.
+- **An event at every end of a hot-water request**, `vtherm_smart_boiler_hot_water_request_ended`,
+  once, with how it ended and when it was asked, ended and the heating started. It also comes
+  after a crash of Home Assistant during a request, once Home Assistant has started again. An
+  automation that puts the setpoint back needs this one trigger. The user guide's example (§13)
+  uses it, with Home Assistant's start and a 10-minute safety net, and puts back a fixed normal
+  value, so the setpoint cannot creep up.
 - **A repair for each room that can never start the boiler alone.** It names a room Versatile
   Thermostat's central boiler never calls for on its own, how long it waited at full demand over
   the last week, VT's thresholds and the room's power. It comes after 3 hours of waiting in a

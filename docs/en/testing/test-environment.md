@@ -249,11 +249,18 @@ gateway configuration also shows the boiler's ignition counts: failed burner sta
 (`sensor.otgw_sim_boiler_flame_signal_too_low`, ID 114). They start at 0, are kept through a
 restart, and read 0 after a gateway reset until the gateway reads them again. For the stand-alone
 role, `setup_instance.py` makes the boiler a single-function one with a tank and picks all these
-entities. The same configuration has the bench's own answer to the request: the automation
-`j4_hot_water_request`, which, while `input_boolean.j4_answer_request` is on, raises the tank's
-setpoint to 56 °C when the request turns on and puts 50 °C back when it turns off — as a user's
-automation would. The request's entity ID depends on the entry's name, so the runner writes it into
-`input_text.j4_hot_water_request` and the automation's triggers read it from there. It skips an entry that is already there, so an instance set up before needs to be
+entities. The same configuration has the bench's own answer to the request, shaped as the user guide's
+example (I25): while `input_boolean.j4_answer_request` is on, `j4_hot_water_request_raise` sets the
+tank's setpoint to the normal value in `input_number.j4_hot_water_normal` (50 °C) plus 6 °C, never
+above the entity's maximum, when the request turns on; `j4_hot_water_request_put_back` writes the
+normal value back on the plugin's event `vtherm_smart_boiler_hot_water_request_ended`, at Home
+Assistant's start, and when the setpoint has stood above the normal one for 10 minutes with no
+request on — never a value read before, so a crash cannot make it creep. A third automation,
+`j4_hot_water_request_ended`, writes each event's outcome into `input_text.j4_hot_water_request_ended`,
+which the runner reads, also across a restart. The request's entity ID depends on the entry's name,
+so the runner writes it into `input_text.j4_hot_water_request` and the raise's trigger reads it from
+there. Before a crash, the runner saves Home Assistant's restore states, so the gate comes back as it
+was. It skips an entry that is already there, so an instance set up before needs to be
 cleared and set up again.
 
 The simulated house, `average` in every configuration, follows a change with a time constant of
@@ -311,7 +318,9 @@ answered by the bench's automation — the setpoint raised, the charge, the requ
 start, the setpoint put back, a second press and a press while charging refused, both journaled
 (Z1); a request no automation answers — an old call with the entry's ID refused, nothing written,
 no charge, the request off after 5 minutes with "no charge" (Z2); a request cut short by a clean
-restart (Z3) or a crash (Z4), which comes back off and stays off. What the removed built-in "heat
+restart (Z3) or a crash (Z4), which comes back off and stays off, the event telling "cut short" and
+the setpoint put back to the normal value with exactly two writes — the raise and one put-back
+(L51). Z1 and Z2 check the event's outcome too. What the removed built-in "heat
 now" still owed: an upgrade from options minor 32 with a "heat now" script among the signals and
 the old store owing the setpoint — the field dropped, the setpoint written back once and confirmed
 (Z5) —, and the same with the boiler's confirmation frozen at the raise — one write, then the
@@ -424,6 +433,32 @@ first; a deploy removes it with the plugin's folder. Its tests
 (`tests/integration/test_j4_device_files.py`, `tests/test_j4_scenarios.py`) run X1 in-process and
 its commands in a local shell, on a copy of the files: X1 passes on the plugin, and fails where
 the check lets the broken file through.
+
+DB1 (`devenv/j4/vt_dashboard.py`) checks the plugin in the real VTherm Dashboard. The bench
+deploys the dashboard with its entry on every instance, so DB1 runs on an instance of any role.
+CI's browser tests mount the plugin with a fake Home Assistant. DB1 opens the dashboard the
+instance serves, in a headless Chromium signed in with the runner's token, so the dashboard mounts
+each part of the plugin as it does for a user: with all its props, `language` included (F33).
+First, the dashboard's entry is loaded, and `vtherm_dashboard/get_ui_plugins` lists the plugin
+once, installed and ready, with its module's address. Then the commands the dashboard's parts send
+answer in the shape the plugin's frontend reads: `alarms`; `zone` for each of VT's thermostats as
+the dashboard lists them, each room of the plugin's installation a room there; `settings`; and a
+`settings/save` with "General" left unanswered, which the plugin refuses — nothing saved, nothing
+reloaded. Then come the views, at 1280 px in English and at 390 px in Polish: the Overview with the
+plugin's three widgets, the plugin's tab with its seven pages, each room's thermostat overview with
+"This room and the boiler", and Configuration with the plugin's settings. In each view the
+dashboard has loaded the plugin, the plugin declares the parts DB1 knows and no other, each part is
+mounted with the host's props, drawn and shows no error, nothing reads "could not be shown", and
+the browser's console and the page show no error. Last, DB1 reloads the plugin's entry (control is
+off) and checks that the dashboard lists the plugin again and that the widgets and the room's
+widget still mount. What it needs on the machine that runs J4: Node.js, the page's packages
+(`npm ci` in `frontend/`) and Chromium (`scripts/bootstrap_browser.sh`). Without them DB1 is not
+run and says what is missing; the same on an instance without the dashboard's entry. The browser
+script (`devenv/j4/vt_dashboard.mjs`) gets the instance's address and token in its environment and
+refuses every request to another address. Its tests (`tests/integration/test_j4_dashboard.py`,
+`tests/test_j4_dashboard.py`) run DB1 in-process, with stand-ins for the dashboard and the browser:
+DB1 passes on the plugin, and fails where the plugin is not listed, where a command answers in
+another shape and where the console shows an error; without a browser it is not run.
 
 ### The starts criterion on four instances
 

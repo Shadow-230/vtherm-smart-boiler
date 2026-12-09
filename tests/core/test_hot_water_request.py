@@ -20,6 +20,7 @@ from custom_components.vtherm_smart_boiler.core.hot_water_request import (
     charge_seen,
     cut_by_stop,
     duration_to_charge,
+    ended,
     press,
     refusal,
     restored,
@@ -222,3 +223,78 @@ def test_the_last_outcome_as_the_page_reads_it() -> None:
         "outcome": "charge_started",
         "charge_at": T + 70.0,
     }
+
+
+# -- I25.1: every end told once ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("end", "outcome", "charge_at"),
+    [
+        (lambda s: charge_seen(s, T + 70.0), Outcome.CHARGE_STARTED, T + 70.0),
+        (lambda s: at_limit(s, T + LIMIT_S, charging=False, mapped=True), Outcome.NO_CHARGE, None),
+        (lambda s: at_limit(s, T + LIMIT_S, charging=None, mapped=False), Outcome.UNKNOWN, None),
+        (lambda s: cut_by_stop(s, T + 30.0), Outcome.CUT_BY_STOP, None),
+        # The start after a crash: the request the last run left on ends there.
+        (lambda s: restored(s, T + 3600.0), Outcome.CUT_BY_STOP, None),
+    ],
+    ids=["charge", "no_charge", "unknown", "stop", "crash"],
+)
+def test_every_end_is_told_with_its_outcome(end, outcome: Outcome, charge_at: float | None) -> None:
+    """I25.1 (J4's L51): each way a request ends is an end to tell — an automation then needs
+    one trigger, whatever ended it."""
+    on = RequestState(asked_at=T)
+    off = end(on)
+    last = ended(on, off)
+    assert last is not None
+    assert last is off.last
+    assert (last.asked_at, last.outcome, last.charge_at) == (T, outcome, charge_at)
+
+
+def test_an_end_is_told_once() -> None:
+    """A request ended twice — the charge, then the limit's look or the stop — is told once:
+    only the change from on to off is an end."""
+    on = RequestState(asked_at=T)
+    off = charge_seen(on, T + 70.0)
+    assert ended(off, charge_seen(off, T + 80.0)) is None
+    assert ended(off, at_limit(off, T + LIMIT_S, charging=False, mapped=True)) is None
+    assert ended(off, cut_by_stop(off, T + 90.0)) is None
+    assert ended(off, restored(off, T + 3600.0)) is None  # a start with none left on
+    assert ended(on, on) is None
+    assert ended(RequestState(), RequestState()) is None
+
+
+def test_a_press_is_no_end() -> None:
+    last = Last(T - 900.0, T - 800.0, Outcome.NO_CHARGE)
+    off = RequestState(last=last)
+    pressed, refused = press(off, now=T, heats_hot_water=True, charging=False)
+    assert refused is None
+    assert ended(off, pressed) is None
+    refused_state, why = press(pressed, now=T + 1.0, heats_hot_water=True, charging=False)
+    assert why is Refusal.ALREADY_ON
+    assert ended(pressed, refused_state) is None
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [None, "on", {"asked_at": "soon"}, {"asked_at": math.nan}, {"asked_at": True}],
+    ids=["none", "text", "time_text", "nan", "flag"],
+)
+def test_a_damaged_store_has_no_end_to_tell(stored: object) -> None:
+    """A store that cannot be read holds no request on: its start tells no end."""
+    found = state_from_stored(stored)
+    assert ended(found, restored(found, T)) is None
+
+
+def test_an_end_told_with_the_clock_set_back_never_falls_before_the_press() -> None:
+    on = RequestState(asked_at=T)
+    for off in (
+        charge_seen(on, T - 600.0),
+        at_limit(on, T - 600.0, charging=False, mapped=True),
+        cut_by_stop(on, T - 600.0),
+        restored(on, T - 600.0),
+    ):
+        last = ended(on, off)
+        assert last is not None
+        assert last.ended_at == T
+        assert last.charge_at in (None, T)

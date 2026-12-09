@@ -712,8 +712,9 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   2-hour rule). The plugin clears the request itself, so it never stays on: when "hot water
   active" turns on (the charge started), or after 5 minutes (no charge where the signal reads off,
   not known without one), counted on Home Assistant's monotonic clock; a stop ends it as cut short,
-  and after a restart it comes back off. The tile shows "asked at", "charging since", "no charge
-  within 5 minutes" or the refusal's reason; the journal notes each request and its outcome. The
+  and after a restart it comes back off. Every end fires an event once, also the end a start
+  finds after a crash, so the user's put-back needs one trigger (I25.1). The tile shows "asked
+  at", "charging since", "no charge within 5 minutes" or the refusal's reason; the journal notes each request and its outcome. The
   plugin writes nothing to the boiler for it. The built-in run of I14.21 (0.2.3-beta.3 to
   0.2.3-beta.6), which raised the setpoint by the switch-on difference + 1 K through the user's
   entity and put it back, is gone, and so is the user's "heat now" script or button field
