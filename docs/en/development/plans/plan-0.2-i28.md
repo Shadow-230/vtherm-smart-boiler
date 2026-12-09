@@ -48,6 +48,13 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
   (provisional); the water rises at once (through the ramp and the write deadband) and falls to a
   lower need only once the higher circuit has not called for that long. A circuit's own valve
   still follows its own target.
+- **The literature decides the values** (the owner, 2026-12-09): every provisional value and rule of
+  this plan — the mixing margin, the 30-minute claim, the outdoor averaging, the valve's loop, the
+  floor's protection, the target writes — is checked against the literature and the makers'
+  publications by agents side by side, and the build uses what they say, as I13 did.
+- **No pull request before the owner's review** (the owner, 2026-12-09): once built, the owner gets
+  a summary of what was built and why; the pull request is opened only after that. I26 and I27 keep
+  their usual flow.
 
 ## Open decisions (as first asked)
 
