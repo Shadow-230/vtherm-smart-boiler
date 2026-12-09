@@ -199,7 +199,10 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
 
 **The way to 0.2.3** (the owner, 2026-12-09):
 
-1. I26 (`docs/en/development/plans/plan-0.2-i26.md`), released as the next beta.
+1. I26 (`docs/en/development/plans/plan-0.2-i26.md`) and I27
+   (`docs/en/development/plans/plan-0.2-i27.md`: the Overview's chart readable on a phone, from the
+   owner's screenshot and approved mock-up), released together as the next beta (the owner: built at
+   once, so in one beta).
 2. That beta controls the owner's boiler for 3 to 7 quiet days, with no settings changed.
 3. The read-only analysis of the burner and the gas, again, on those days.
 4. The owner's boiler counts as running "without errors" (the 0.2 row) when, over a week on the
@@ -209,20 +212,10 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    deliberate hand-back (control switched off); and no clearly more gas than the owner's earlier
    logic at the same weather.
 5. I22.16 after a week of control, at the owner's word.
-6. Before the release candidate, a small fix of the page (I27,
-   `docs/en/development/plans/plan-0.2-i27.md`): the Overview's "Last 24 h" chart made
-   readable on a phone (the owner, 2026-12-09, from a screenshot). It is split into two or three
-   charts on one time axis and one scrubber: the boiler's water (flow, return, the plugin's
-   request), hot water (the tank and its setpoint), and the lanes (VT's call, the flame, heating,
-   hot water). Each chart's temperature axis fits its own values; flow and return stay readable
-   over 24 h (fewer points per pixel, or a band); more hour marks; a legend entry hides its line.
-   The owner approved the mock-up (2026-12-09): flow as a band with its mean, return a line, hot
-   water's charges shaded on the boiler's water, one crosshair over the three, and the plugin's
-   request named "setpoint" ("zadana" in Polish).
-7. A release candidate, `0.2.3-rc.1`, and a full J4 on it on the newest Home Assistant, VT, SmartPI
+6. A release candidate, `0.2.3-rc.1`, and a full J4 on it on the newest Home Assistant, VT, SmartPI
    and VTherm Dashboard — the relay beyond R1 and R19, the gateway's faults, the entity path and
    the starts criterion among it.
-8. The release (K7): the version, the test report complete and renamed, no open plugin finding,
+7. The release (K7): the version, the test report complete and renamed, no open plugin finding,
    the "Beta" notice in the README and the user guide reworded, a regular release.
 
 **Deferred by the owner (2026-12-08):** an issue to SmartPI's author. SmartPI 1.0 reads its water
@@ -377,7 +370,7 @@ section 6).
 - 0.2, step I27 — `docs/en/development/plans/plan-0.2-i27.md`: the Overview's chart readable on a
   phone — three charts on one time axis (the boiler's water, hot water, the boiler's work), flow
   as a band, fitted axes, the plugin's request named setpoint (the owner's decisions of
-  2026-12-09, with the mock-up approved); before 0.2.3's release candidate
+  2026-12-09, with the mock-up approved); in the next beta, with I26
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

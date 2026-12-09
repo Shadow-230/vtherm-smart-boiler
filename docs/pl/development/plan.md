@@ -199,7 +199,10 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
 
 **Droga do 0.2.3** (właściciel, 2026-12-09):
 
-1. I26 (`docs/en/development/plans/plan-0.2-i26.md`), wydany jako następna beta.
+1. I26 (`docs/en/development/plans/plan-0.2-i26.md`) i I27
+   (`docs/en/development/plans/plan-0.2-i27.md`: wykres w Przeglądzie czytelny na telefonie, po
+   zrzucie ekranu właściciela i zatwierdzonej makiecie), wydane razem jako następna beta
+   (właściciel: budowane naraz, więc w jednej becie).
 2. Ta beta steruje kotłem właściciela przez 3 do 7 spokojnych dni, bez zmian ustawień.
 3. Ponowna analiza palnika i gazu, tylko do odczytu, z tych dni.
 4. Kocioł właściciela pracuje „bez błędów” (wiersz 0.2), gdy przez tydzień na wersji do wydania:
@@ -209,20 +212,10 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    jedno celowe oddanie kotła (wyłączenie sterowania); i nie wyraźnie więcej gazu niż wcześniejsza
    logika właściciela przy tej samej pogodzie.
 5. I22.16 po tygodniu sterowania, na słowo właściciela.
-6. Przed kandydatem do wydania mała poprawka strony (I27,
-   `docs/en/development/plans/plan-0.2-i27.md`): wykres „Ostatnie 24 h” w Przeglądzie
-   czytelny na telefonie (właściciel, 2026-12-09, po zrzucie ekranu). Jest rozbity na dwa lub
-   trzy wykresy ze wspólną osią czasu i jednym suwakiem: woda kotła (zasilanie, powrót, prośba
-   wtyczki), ciepła woda (zasobnik i jego nastawa) oraz pasy (wezwanie VT, płomień, ogrzewanie,
-   ciepła woda). Oś temperatur każdego wykresu pasuje do jego wartości; zasilanie i powrót są
-   czytelne z 24 h (mniej punktów na piksel albo pasmo); więcej znaczników godzin; wpis legendy
-   ukrywa swoją linię. Właściciel zatwierdził makietę (2026-12-09): zasilanie jako pasmo ze średnią,
-   powrót jako linia, ładowania ciepłej wody zacienione na wodzie kotła, jedna pionowa linia
-   chwili przez wszystkie trzy, a prośba wtyczki nazwana „zadana” (po angielsku „setpoint”).
-7. Kandydat do wydania, `0.2.3-rc.1`, i pełny J4 na nim, na najnowszych Home Assistant, VT,
+6. Kandydat do wydania, `0.2.3-rc.1`, i pełny J4 na nim, na najnowszych Home Assistant, VT,
    SmartPI i VTherm Dashboard — w tym przekaźnik poza R1 i R19, awarie bramki, droga przez encję i
    kryterium startów.
-8. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
+7. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
    dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie.
 
 **Odłożone przez właściciela (2026-12-08):** zgłoszenie do autora SmartPI. SmartPI 1.0 czyta swój
@@ -380,7 +373,7 @@ sekcja 6).
 - 0.2, krok I27 — `docs/en/development/plans/plan-0.2-i27.md`: wykres w Przeglądzie czytelny na
   telefonie — trzy wykresy na jednej osi czasu (woda kotła, ciepła woda, praca kotła), zasilanie
   jako pasmo, osie dopasowane do wartości, prośba wtyczki nazwana „zadana” (decyzje właściciela z
-  2026-12-09, z zatwierdzoną makietą); przed kandydatem do wydania 0.2.3
+  2026-12-09, z zatwierdzoną makietą); w następnej becie, razem z I26
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej

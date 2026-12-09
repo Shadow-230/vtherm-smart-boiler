@@ -2,10 +2,9 @@
 
 Status: planned 2026-12-09 with the owner's decisions of the same day; built from the same day at
 the owner's word by four agents side by side (the pure functions, the view, the browser tests, the
-docs), before 0.2.3's release candidate (`docs/en/development/plan.md`, "The way to 0.2.3", step 6).
-Its own pull request to `dev`, opened after I26's is merged; it is merged only at the owner's word
-(the owner, 2026-12-09), not by Claude once its checks pass. Not in the next beta: it reaches the
-owner's boiler with the release candidate, after the quiet days. Page only: control does not change. History once
+docs). Its own pull request to `dev`, opened after I26's is merged and merged by Claude once its
+checks pass, as I26's; released with I26 in the next beta (the owner, 2026-12-09: built at once, so
+in one beta; `docs/en/development/plan.md`, "The way to 0.2.3", step 1). Page only: control does not change. History once
 built: only the ✅ of a finished step is added.
 
 ## Where this comes from
