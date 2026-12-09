@@ -4,8 +4,8 @@
 
 Status: aktualny.
 
-> **Beta, do testów.** 0.2.3-beta.6 to szósta publiczna beta. Jej sterowanie pracowało tylko z
-> symulowanym kotłem, jeszcze nie z prawdziwym. Sterowanie jest eksperymentalne i pozostaje
+> **Beta, do testów.** 0.2.3-beta.7 to siódma publiczna beta. Jej sterowanie jest testowane z
+> symulowanym kotłem. Sterowanie jest eksperymentalne i pozostaje
 > wyłączone, dopóki go nie włączysz. Używaj jej tylko w ogrzewaniu, które możesz obserwować, i
 > zgłaszaj, co widzisz.
 
@@ -81,7 +81,7 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 ## 2. Instalacja
 
 Dotychczasowe wersje to **bety**, wydania wstępne (pre-release) na GitHubie; najnowsza to
-0.2.3-beta.6. Home
+0.2.3-beta.7. Home
 Assistant proponuje wydanie wstępne dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
 Kolejne bety to `-beta.2`, `-beta.3` i tak dalej, potem kandydaci do wydania (RC) `-rc.1` i tak
 dalej, potem wydanie `0.2.3`.
@@ -99,7 +99,7 @@ interfejsie mogą brzmieć inaczej.
    repozytorium → **Pre-release**. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Na stronie repozytorium otwórz menu (trzy kropki, prawy górny róg) → **Install another
-   version** i wybierz `v0.2.3-beta.6`.
+   version** i wybierz `v0.2.3-beta.7`.
 5. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS)**
@@ -112,7 +112,7 @@ interfejsie mogą brzmieć inaczej.
    → jego przełącznik wydań wstępnych. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Otwórz repozytorium jeszcze raz, wybierz **Redownload** i w **Need a different version?**
-   wybierz `v0.2.3-beta.6`.
+   wybierz `v0.2.3-beta.7`.
 5. Uruchom ponownie Home Assistant.
 
 Dlaczego najpierw instalacja, a wersja potem: dopóki nie ma zwykłego wydania, pierwsza instalacja
@@ -145,8 +145,10 @@ automatyzacji na tę prośbę ([13](#13-przykłady-automatyzacji)). Automatyzacj
 `vtherm_smart_boiler.heat_hot_water_now` z `config_entry_id`, jest teraz odrzucana: usuń to pole.
 Przycisk kafelka **Ciepła woda** składa prośbę i mówi, jak się skończyła. Zadaną, którą stary
 przebieg zostawił podniesioną, wtyczka przywraca raz przy pierwszym starcie; jeśli to się nie uda,
-zgłoszenie w Naprawach podaje wartość do ustawienia ręcznie. Nic więcej nie trzeba robić. Resztę
-podają notatki wydania.
+zgłoszenie w Naprawach podaje wartość do ustawienia ręcznie. Niektóre zgłoszenia w Naprawach są
+teraz osobne dla każdego pokoju, termostatu, czujnika albo obiegu, a wspólne znika przy pierwszym
+starcie: jeśli było zignorowane, zignoruj ponownie te, które chcesz. Nic więcej nie trzeba robić.
+Resztę podają notatki wydania.
 
 **Aktualizacja z 0.2.3-beta.5:** po aktualizacji odśwież stronę przeglądarki. Jeśli **Sterowanie
 włączone** jest teraz odrzucane albo sterowanie oddaje kocioł, z powodem dotyczącym encji ciepłej
@@ -180,7 +182,7 @@ wymieniają informacje o wydaniu.
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.6` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.7` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
 ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
@@ -2924,8 +2926,7 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
 
 ## 15. Znane ograniczenia
 
-- Beta, jeszcze bez pracy z prawdziwym kotłem: testowana z symulowanym kotłem i na testowych
-  instancjach Home Assistant.
+- Beta: testowana z symulowanym kotłem i na testowych instancjach Home Assistant.
 - **Zmiany, których nie widać w odczycie zwrotnym:** grzanie wyłączone albo tryb letni na panelu
   kotła, blokada kotła, aplikacja producenta, limit modulacji innego sterownika, zezwolenie na
   ciepłą wodę, kocioł obcinający nastawę za bramką — bramka wciąż pokazuje wartość wtyczki. Widać

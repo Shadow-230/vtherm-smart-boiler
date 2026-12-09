@@ -4,6 +4,8 @@ Status: planned 2026-12-09 with the owner's decisions of the same day; built the
 owner's word by four agents side by side, before the next beta, in one pull request to `dev`. History once built: only the
 ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-09).** 0.2.3-beta.7 is the plugin's code of `qas` 7834ab2 with only the version changed: I22 (without I22.16, which waits), I23, I24 and I25; its J4 the testing session's codes y, z and aa (#444).
+
 ## Where this comes from
 
 J4 on `qas` d501a71 (2026-12-09): 29 scenarios, 24 passed, 4 not run by design (Q1, Q5, Q6, E4),

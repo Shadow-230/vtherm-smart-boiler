@@ -8,7 +8,16 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
-### Upgrading
+## [0.2.3-beta.7] — 2026-12-09 — beta
+
+The seventh beta: "Heat hot water now" becomes a request that your own automation answers, with
+an event at each end; repairs that last, one per room, thermostat, sensor or circuit, with an
+"Ignore" that holds; heating held through VT's activation delay; the comfort correction no
+longer offered; the page named Smart Boiler in every language; and a read-only Settings tool for
+AI assistants. Control is still experimental and stays off until an administrator switches it on
+in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.6
 
 - **Reload the browser page** after the update.
 - **"Heat hot water now" is a request now.** The plugin no longer raises the hot-water setpoint
@@ -17,11 +26,6 @@ are GitHub pre-releases.
   script or button**, start it from an automation on the request instead; the field is gone.
 - **An automation that calls `vtherm_smart_boiler.heat_hot_water_now` with `config_entry_id`** is
   refused now: the action takes no field.
-- **Replace an automation copied from the user guide's earlier hot-water example** with the new
-  one (§13). The earlier one kept the setpoint it found when a request came: after a crash of
-  Home Assistant during a request, it could move the tank's setpoint up by a step each time,
-  towards a value that scalds. The new one puts back a fixed normal value that you keep in a
-  helper.
 - **A hot-water setpoint the old run left raised** is put back once at the first start; if that
   fails, a repair names the value to set by hand.
 - **The comfort correction is off after the update**, also where you had switched it on: it is
@@ -32,6 +36,15 @@ are GitHub pre-releases.
   its own **Fix**), ESPHome sensors that do not repeat (per sensor) and a heating circuit with no
   rooms (per circuit). The one repair for all goes at the first start; if you had ignored it,
   ignore again the repairs you mean to.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3, and the test bench
+  ran on 2026.12.1.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the suite runs on VT
+  12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1, and the test bench ran on VT 12.0.0 with SmartPI
+  1.0.2.
+- The VTherm Dashboard, where you use it: 0.3.0 or later, before 1.0; checked with 0.3.1.
 
 ### Added
 

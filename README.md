@@ -19,8 +19,8 @@ back safely.
 </b></p>
 
 > **Beta — for testing, not yet for a heating system you rely on.**
-> 0.2.3-beta.6 is the sixth public beta. Its control has run only against a simulated boiler on
-> test Home Assistant instances, not yet on a real one. Monitoring only reads; control is experimental
+> 0.2.3-beta.7 is the seventh public beta. Its control is tested against a simulated boiler on test
+> Home Assistant instances. Monitoring only reads; control is experimental
 > and stays off until you switch it on in the plugin's settings. Please report what you see:
 > [issues][issues].
 > Where it stands: [Status](#status) · what comes next: [Roadmap](#roadmap).
@@ -67,9 +67,9 @@ provider you chose.
   administrator, and by automations. Where VT's own VTherm Dashboard is installed, the plugin
   shows there too — its alarms, the boiler now, a Boiler tab, a widget on each thermostat and its
   settings — with nothing to set up.
-- **Ask an AI assistant about the boiler.** Seven read-only tools in Home Assistant's **Assist**
+- **Ask an AI assistant about the boiler.** Eight read-only tools in Home Assistant's **Assist**
   set — the status, the alarms, the journal, the burner and the diagnosis, the curve, the rooms,
-  hot water — offered while one of the plugin's entities is exposed to voice assistants. None
+  hot water, the settings — offered while one of the plugin's entities is exposed to voice assistants. None
   changes anything; what a tool answers goes to the AI provider you chose.
 - Every option has a cautious default and a text that says what it does and what it risks.
 
@@ -101,8 +101,8 @@ provider you chose.
 Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the
 plugin writes through the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its firmware over
 MQTT), ESPHome OpenTherm, EMS-ESP, a relay for an on/off boiler, or another writable entity you
-pick. Nothing is written that the boiler would store in its permanent memory. Tested so far
-against a simulated boiler only. What each connection writes and what it does after a hand-back:
+pick. Nothing is written that the boiler would store in its permanent memory. Every connection
+is tested against a simulated boiler. What each connection writes and what it does after a hand-back:
 [user guide, section 5][guide-connect].
 
 # Installation
@@ -113,7 +113,7 @@ switch pre-releases on for this repository. In short:
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
    and later) or as a custom repository in HACS (2026.10 and earlier).
 2. Install it, switch on the repository's pre-release switch, then pick the version
-   `v0.2.3-beta.6`.
+   `v0.2.3-beta.7`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -158,6 +158,7 @@ reaches `main` with the first release.
 | 0.2.3-beta.4: plainer settings, a boiler diagnosis, why the boiler did it, VT's off after 2 min | a GitHub pre-release |
 | 0.2.3-beta.5: device files for every connection, time ranges on the Smart Boiler page, the page in the sidebar a setting | a GitHub pre-release |
 | 0.2.3-beta.6: the plugin in the VTherm Dashboard, the boiler's data for AI assistants, wrong input caught, plainer monitor texts, SmartPI 1.0's inputs | a GitHub pre-release |
+| 0.2.3-beta.7: hot water now as a request your automation answers, repairs that last and one per room, heating held through VT's activation delay, the comfort correction withdrawn | a GitHub pre-release |
 | On a real boiler | next, with the beta: the author's installation, then the testers' |
 
 # Roadmap

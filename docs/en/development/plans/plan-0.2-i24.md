@@ -4,6 +4,8 @@ Status: planned 2026-12-08 with the owner's decisions of the same day; built the
 owner's word, reviewed independently and corrected, on one branch with one pull request to `dev`. History once built: only the ✅ of a finished step
 is added.
 
+**Release (the owner, 2026-12-09).** 0.2.3-beta.7 is the plugin's code of `qas` 7834ab2 with only the version changed: I22 (without I22.16, which waits), I23, I24 and I25; its J4 the testing session's codes y, z and aa (#444).
+
 ## Where this comes from
 
 I22.17 added the repair issue for rooms that can never start the boiler alone. Like the zone
