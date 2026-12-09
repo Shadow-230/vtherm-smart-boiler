@@ -97,6 +97,27 @@ class CircuitControl(StrEnum):
     THROUGH_BOILER = "through_boiler"  # e.g. OpenTherm CH2 or the boiler's mixing module
     SEPARATE = "separate"  # an external mixing controller
     PASSIVE_FIXED = "passive_fixed"  # a thermostatic mixing valve at a fixed temperature
+    # I28 (the owner's decisions of 2026-12-09): a mixing valve the plugin runs — it works out
+    # the circuit's water (a fixed temperature or a curve of its own) and drives the valve,
+    # through a controller that takes a target or a valve that takes a position.
+    MIXING_VALVE = "mixing_valve"
+
+
+class MixingTarget(StrEnum):
+    """I28.1: what a mixing circuit's water follows — one temperature, or a curve of its own."""
+
+    FIXED = "fixed"
+    CURVE = "curve"
+
+
+class MixingDrive(StrEnum):
+    """I28.1, the owner's answer 1: how the plugin drives a mixing valve — **A** a controller
+    that takes a target temperature (``number``, ``input_number`` or a ``climate``'s temperature),
+    **B** a valve that takes a position, 0–100 % (``number`` or ``valve``). C, a three-point
+    actuator on two switches, is not in 0.2.3."""
+
+    TARGET = "target"
+    POSITION = "position"
 
 
 class EmitterType(StrEnum):
@@ -139,6 +160,14 @@ class Circuit:
     # purpose, by the user's choice — a radiator left open as a bypass, say: no rooms, they get
     # the circuit's water and never ask for heat.
     outside_zones: frozenset[str] = frozenset()
+    # I28.1: a mixing valve the plugin runs (``CircuitControl.MIXING_VALVE``) — what its water
+    # follows, the fixed temperature, its own curve's slope and shift, and how the valve is
+    # driven; ``None`` for any other circuit, or where not given (control is then blocked).
+    mixing_target: MixingTarget | None = None
+    mixing_temperature: float | None = None
+    mixing_slope: float | None = None
+    mixing_shift: float | None = None
+    mixing_drive: MixingDrive | None = None
 
 
 @dataclass(frozen=True, slots=True)
