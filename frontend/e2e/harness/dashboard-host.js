@@ -220,7 +220,10 @@ function refuse(code, message) {
 }
 
 /** Mounts the dashboard's panel on the page's sample `hass`. */
-export async function mount(sample, { lang }) {
+export async function mount(given, { lang }) {
+  // I27: where a test put the dense day into the page (../chart.mjs, `installChartDay`), the
+  // sample answers the overview's history from it.
+  const sample = window.e2eChartDay?.wrap(given) ?? given;
   // What the tests read: the commands asked, those nobody answers, how many await an answer, the
   // Home Assistant elements stood in for and the fixtures served.
   const harness = (window.harness = { unknown: [], asked: [], pending: 0, standIns: [], fixtures: [] });
