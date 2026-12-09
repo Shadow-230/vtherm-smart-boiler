@@ -15,6 +15,9 @@ plugin watches what the boiler does and says so. Nothing here writes to the boil
   clears it itself: an automation never has to turn it off, and it never stays on.
 - **A restart** never turns it on again: a request the last run left on comes back off, cut
   short by a stop.
+- **Every end is told once** (I25.1, J4's L51): the change from on to off — the charge, the
+  limit, a stop, or a start that finds one left on — and nothing else, so an automation needs one
+  trigger, whatever ended the request (``ended``).
 
 Times are Unix seconds. The limit is counted by the runner on Home Assistant's monotonic clock,
 so a clock set back during a request neither shortens nor stretches it; here, no end, charge or
@@ -157,6 +160,15 @@ def restored(state: RequestState, now: float) -> RequestState:
     if state.asked_at is None:
         return state
     return _end(state, now, Outcome.CUT_BY_STOP, latest=state.asked_at + LIMIT_S)
+
+
+def ended(before: RequestState, after: RequestState) -> Last | None:
+    """The end a change of state makes, told once: how the request on ``before`` ended where it
+    is off ``after`` — the charge, the limit, a stop, or a start's ``restored``; ``None`` for any
+    other change: a press, a refusal, an end of a request already off."""
+    if before.on and not after.on:
+        return after.last
+    return None
 
 
 def duration_to_charge(last: Last | None) -> float | None:

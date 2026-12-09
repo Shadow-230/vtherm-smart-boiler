@@ -744,8 +744,9 @@ wersja podrzędna 14), co właśnie robił.
   zostaje włączona: gdy „ciepła woda aktywna” się włączy (ładowanie ruszyło) albo po 5 minutach
   (bez ładowania, gdy sygnał pokazuje wyłączenie, nie wiadomo bez sygnału), liczonych na zegarze
   monotonicznym Home Assistanta; zatrzymanie kończy ją jako przerwaną, a po restarcie wraca
-  wyłączona. Kafelek pokazuje „prośba o”, „grzeje od”, „bez ładowania w ciągu 5 minut” albo powód
-  odmowy; dziennik zapisuje każdą prośbę i jej wynik. Wtyczka niczego przy tym nie zapisuje do
+  wyłączona. Każdy koniec wysyła raz zdarzenie, także koniec znaleziony przy starcie po awarii, więc
+  przywracaniu użytkownika wystarcza jeden wyzwalacz (I25.1). Kafelek pokazuje „prośba o”,
+  „grzeje od”, „bez ładowania w ciągu 5 minut” albo powód odmowy; dziennik zapisuje każdą prośbę i jej wynik. Wtyczka niczego przy tym nie zapisuje do
   kotła. Wbudowane uruchomienie z I14.21 (od 0.2.3-beta.3 do 0.2.3-beta.6), które podnosiło zadaną o
   histerezę załączania + 1 K przez encję użytkownika i ją przywracało, zniknęło, tak samo jak pole
   skryptu lub przycisku „grzej teraz” użytkownika (decyzje 2 i 3): pierwszy start nowej wersji

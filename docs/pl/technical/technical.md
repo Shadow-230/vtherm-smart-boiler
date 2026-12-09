@@ -662,7 +662,15 @@ Prośba i wynik ostatniej są w osobnym magazynie; zatrzymanie — zadanie zamkn
 kończy włączoną prośbę jako `cut_by_stop` i zapisuje to w dzienniku przed jego własnym
 zatrzymaniem, a start, który znajdzie prośbę zostawioną włączoną (Home Assistant przerwany),
 kończy ją tak samo, najpóźniej w chwili limitu, i zapisuje to w dzienniku po wpisie samego startu.
-Nic nie jest zapisywane do kotła.
+Każdy koniec wysyła raz zdarzenie `vtherm_smart_boiler_hot_water_request_ended` (I25.1, `ended`:
+końcem jest tylko zmiana z włączonej na wyłączoną), gdy czujnik zapisał już swój stan: `outcome`
+oraz `asked_at`, `ended_at`, `charge_at` w ISO 8601, UTC, tak jak zdarzenie wezwania kotła podaje
+swój czas (`charge_at` null bez ładowania). Koniec przy zatrzymaniu idzie w zadaniu zamknięcia,
+gdy automatyzacje jeszcze działają. Koniec znaleziony przy starcie jest wysyłany, gdy Home
+Assistant już wystartował (`async_at_started`), bo automatyzacje uzbrajają wyzwalacze dopiero
+wtedy, albo przy zatrzymaniu wpisu wyładowanego wcześniej; konfiguracja, która zawiedzie przed
+startem prośby, niczego nie zapisuje, więc następny start znajduje koniec i go wysyła. Nic nie
+jest zapisywane do kotła.
 
 **Co wciąż jest winne usunięte „grzej teraz”** (I22.4, `heat_now_return.py`, jego zasady w
 `core/heat_now_return.py`). Wbudowanego uruchomienia z I14.21 już nie ma. Przy pierwszym starcie
