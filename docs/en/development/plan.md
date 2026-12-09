@@ -343,6 +343,9 @@ section 6).
   cannot creep — the plugin tells every end of a request, the guide's example puts back a fixed
   normal value, also after a crash — J4's E5 judged by the gateway, and J4's DB1 for the VTherm
   Dashboard (the owner's decisions of 2026-12-09); released as 0.2.3-beta.7
+- 0.2, step I26 — `docs/en/development/plans/plan-0.2-i26.md`: the hold of VT's "off" — never a
+  start, only a running burn goes on, and its length picked from the installation's own data,
+  with a default (the owner's decisions of 2026-12-09); before 0.2.3's release candidate
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

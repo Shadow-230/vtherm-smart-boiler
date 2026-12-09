@@ -345,6 +345,10 @@ sekcja 6).
   które nie może narastać — wtyczka zgłasza każde zakończenie żądania, przykład z instrukcji
   przywraca stałą normalną wartość, także po awarii — E5 w J4 oceniane po bramce i DB1 w J4 dla
   VTherm Dashboard (decyzje właściciela z 2026-12-09); wydane jako 0.2.3-beta.7
+- 0.2, krok I26 — `docs/en/development/plans/plan-0.2-i26.md`: podtrzymanie po „wyłącz” od VT —
+  nigdy nie zapala palnika, tylko przedłuża trwające palenie, a jego długość wtyczka dobiera z
+  danych instalacji, z wartością domyślną (decyzje właściciela z 2026-12-09); przed kandydatem do
+  wydania 0.2.3
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
