@@ -32,7 +32,13 @@ one day of 0.2.3-beta.6 against two weeks of the owner's earlier logic:
 1. The hold never lights the burner: it only lets a burn that is running go on.
 2. The hold keeps a default, and the plugin picks its length from the installation's own data,
    so that it suits any installation.
-3. The way to 0.2.3: I26 as the next beta; it runs on the owner's boiler for 3–7 quiet days; the
+3. The hold's length (the owner, 2026-12-09, after the pump measurement): it is kept only where
+   the rooms often call again within it — at least 1 in 3 of VT's "offs" —; otherwise none where
+   VT has an activation delay, 30 s where it has none. On the owner's boiler (VT's delay 120 s,
+   about 1 in 6 offs with a quick return) the burner then stops at once at VT's "off": about 7
+   more starts a day (about 2 an hour), about 1.5 h less burning a day; the pump's 4-minute
+   overrun carries the boiler's heat away.
+4. The way to 0.2.3: I26 as the next beta; it runs on the owner's boiler for 3–7 quiet days; the
    same analysis again; then the release candidate, a full J4 on it, and 0.2.3.
 
 ## Steps
@@ -63,12 +69,16 @@ one day of 0.2.3-beta.6 against two weeks of the owner's earlier logic:
     sample.
   - **The length:**
     - fewer than 20 samples: the default;
-    - returns in fewer than 10 % of the samples: 30 s, as the hold seldom pays;
-    - otherwise the 80th percentile of the returns, rounded up to 10 s, within 30–180 s.
+    - returns in at least 1 in 3 of the samples: the 80th percentile of the returns, rounded up
+      to 10 s, within 30–180 s;
+    - returns in fewer than 1 in 3: no hold (0 s) where VT has an activation delay — VT cannot
+      come back sooner, so a hold only burns gas —, and 30 s where it has none, as VT can drop for
+      a few seconds and come back (the owner's decision of 2026-12-09, below; it replaces the
+      first draft's "fewer than 10 %: 30 s").
   - **How it moves:** worked out at the start and once a day; it moves at most 30 s a day toward
     the new value, from the default at first, so one odd day cannot swing it.
   - **Shown:** Control state's attributes — the hold in force and where it comes from (default,
-    learned, the minimum) —, the diagnostics with the samples, the returns and their share, the AI
+    learned, the minimum, none) —, the diagnostics with the samples, the returns and their share, the AI
     assistants' **Settings** tool among the values the plugin works out, and a journal entry when
     it changes.
   - The hold through VT's activation delay (I23) keeps its own bound: VT's delay and 30 s.

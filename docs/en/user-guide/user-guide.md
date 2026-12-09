@@ -489,12 +489,13 @@ time alone.
 - **How long the hold is.** The plugin works it out from your installation, at the start and once a
   day. It looks at each VT "off" of the last 7 days at which the burner burned for heating, and at
   when the rooms called again: VT's helper back on, less VT's activation delay. Until there are 20
-  such "offs", or while VT's activation delay is not known, the hold is 2 minutes. Where fewer than
-  1 in 10 of them saw the rooms call again within 3 minutes, it is 30 seconds, as the hold seldom
-  pays. Otherwise it is long enough for 8 in 10 of those quick returns, rounded up to 10 seconds,
-  from 30 seconds to 3 minutes. It moves at most 30 seconds a day, so one odd day cannot
+  such "offs", or while VT's activation delay is not known, the hold is 2 minutes. Where at least
+  1 in 3 of them saw the rooms call again within 3 minutes, it is long enough for 8 in 10 of those
+  quick returns, rounded up to 10 seconds, from 30 seconds to 3 minutes. Where fewer did, the hold
+  seldom pays: there is none where VT has an activation delay (VT cannot come back sooner), and it
+  is 30 seconds where VT has none. It moves at most 30 seconds a day, so one odd day cannot
   swing it (all provisional). **Control state** shows it in `vt_off_hold_s` (seconds), and where it
-  comes from in `vt_off_hold_source`: `default`, `learned` or `minimum`. The journal notes each
+  comes from in `vt_off_hold_source`: `default`, `learned`, `minimum` or `none`. The journal notes each
   change; the diagnostics download holds the "offs" counted, the returns and their share.
 - Control is blocked without the helper, while VT's central boiler is not set up (ticked, with
   both commands), and while its commands switch anything but the helper; a repair issue then names

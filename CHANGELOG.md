@@ -17,9 +17,10 @@ are GitHub pre-releases.
   signal, or with it unavailable or stale, the holds work by time, as before. The hold's length
   is worked out at the start and once a day from the last 7 days: each VT "off" while the burner
   burned, and how soon the rooms called again, VT's activation delay left out. It is 2 minutes
-  until there are 20 such "offs", or while VT's activation delay is not known; 30 seconds where
-  fewer than 1 in 10 of them saw the rooms call again within 3 minutes; otherwise long enough for
-  8 in 10 of those quick returns, from 30 seconds to 3 minutes. It moves at most 30 seconds a
+  until there are 20 such "offs", or while VT's activation delay is not known. Where at least 1 in
+  3 of them saw the rooms call again within 3 minutes, it is long enough for 8 in 10 of those quick
+  returns, from 30 seconds to 3 minutes. Where fewer did, there is no hold where VT has an
+  activation delay, as VT cannot come back sooner, and 30 seconds where it has none. It moves at most 30 seconds a
   day. **Control state** shows it (`vt_off_hold_s`, `vt_off_hold_source`), the journal notes
   each change, the diagnostics hold its samples, and the AI assistants' **Settings** tool lists
   it. The hold through VT's activation delay keeps its own limit: VT's delay and 30 seconds.

@@ -522,13 +522,14 @@ albo gdy jest niedostępny lub nieświeży, przytrzymanie liczy tylko czas.
   raz na dobę. Patrzy na każde „wyłącz” VT z ostatnich 7 dni, przy którym palnik palił się do
   grzania, i na to, kiedy pokoje znów zawołały: pomocnik VT znów włączony, minus opóźnienie
   włączenia VT. Dopóki takich „wyłącz” jest mniej niż 20 albo opóźnienie włączenia VT nie jest
-  znane, przytrzymanie trwa 2 minuty. Gdy mniej niż 1 na 10 z nich kończyło się ponownym wezwaniem
-  pokoi w ciągu 3 minut, trwa 30 sekund, bo przytrzymanie rzadko się opłaca. W przeciwnym razie
-  trwa tyle, by objąć 8 na 10 takich szybkich powrotów, zaokrąglone w górę do 10 sekund, od
-  30 sekund do 3 minut. Zmienia się najwyżej o 30 sekund na dobę, więc jeden nietypowy dzień nie
+  znane, przytrzymanie trwa 2 minuty. Gdy co najmniej 1 na 3 z nich kończyło się ponownym wezwaniem
+  pokoi w ciągu 3 minut, trwa tyle, by objąć 8 na 10 takich szybkich powrotów, zaokrąglone w górę
+  do 10 sekund, od 30 sekund do 3 minut. Gdy rzadziej, przytrzymanie rzadko się opłaca: nie ma
+  go wcale, gdy VT ma opóźnienie włączenia (VT i tak nie wróci szybciej), a trwa 30 sekund, gdy
+  VT go nie ma. Zmienia się najwyżej o 30 sekund na dobę, więc jeden nietypowy dzień nie
   może go przestawić (wszystko wartości tymczasowe). **Stan sterowania** pokazuje je w
-  `vt_off_hold_s` (sekundy), a to, skąd pochodzi, w `vt_off_hold_source`: `default`, `learned`
-  albo `minimum`. Dziennik notuje każdą zmianę; pobrana diagnostyka zawiera policzone „wyłącz”,
+  `vt_off_hold_s` (sekundy), a to, skąd pochodzi, w `vt_off_hold_source`: `default`, `learned`,
+  `minimum` albo `none`. Dziennik notuje każdą zmianę; pobrana diagnostyka zawiera policzone „wyłącz”,
   powroty i ich udział.
 - Sterowanie jest zablokowane bez pomocnika, dopóki kocioł centralny VT nie jest ustawiony
   (zaznaczony, z oboma poleceniami), i dopóki jego polecenia przełączają coś innego niż pomocnika;
