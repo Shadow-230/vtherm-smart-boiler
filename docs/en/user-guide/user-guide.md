@@ -919,6 +919,14 @@ The plugin turns the request off itself, so it never stays on and your automatio
 - when Home Assistant or the plugin stops while it is on: "cut short by a stop". After a restart
   it comes back off, never on again.
 
+At each end the plugin fires the event `vtherm_smart_boiler_hot_water_request_ended`, once, after
+the sensor shows the request off. Its data: `outcome` (`charge_started`, `no_charge`, `unknown`
+or `cut_by_stop`), and when the request was asked, when it ended and when the heating started
+(`asked_at`, `ended_at`, `charge_at`, the last empty without heating). A request that Home
+Assistant's crash cut short is told once Home Assistant has started again. So an automation that
+puts your setpoint back needs this one trigger, whatever ended the request
+([13](#13-automation-examples)).
+
 The 5 minutes run on Home Assistant's own clock, so a clock set back neither shortens nor
 stretches them. The sensor's attributes say when the request was asked and when it ends at the
 latest, and how the last one ended: when it was asked, when it ended and when the heating
@@ -2295,7 +2303,7 @@ disabled by default.
 
 | Entity | What it shows or does |
 |---|---|
-| Hot water: heat-now request | on while a **Heat hot water now** request is on: your automation acts on it ([4.8](#heat-now)). Its attributes: when it was asked and when it ends at the latest; how the last one ended — the boiler started heating hot water, no heating within the time, not known, or cut short by a stop —, when it was asked, when it ended and when the heating started |
+| Hot water: heat-now request | on while a **Heat hot water now** request is on: your automation acts on it ([4.8](#heat-now)). Its attributes: when it was asked and when it ends at the latest; how the last one ended — the boiler started heating hot water, no heating within the time, not known, or cut short by a stop —, when it was asked, when it ended and when the heating started. An event fires at each end ([4.8](#heat-now)) |
 | Heat hot water now | a button that makes a request, as the tile does: an administrator's or an automation's; a refused press says why |
 
 Problems that need you also show as repair issues under Settings → Repairs.
@@ -2668,14 +2676,37 @@ automation:
         continue_on_error: true  # refused while the boiler already heats hot water, among others
 ```
 
-Answer the request by raising the hot-water setpoint through your own entity, and put it back once
-the request ends. `number.your_hot_water_setpoint` stands for your entity, the one picked as **Your
-entity that changes the hot-water setpoint**. `input_number.hot_water_setpoint_before` is a helper
-you create (Settings → Devices & services → Helpers, a number from 0 to 90) to keep the value to
-put back. Raise by more than the boiler's switch-on difference — here 6 °C for a difference of
-5 °C — and stay below a value that scalds at the tap. The request ends once the boiler heats hot
-water, so it goes on heating up to the value put back. Each request writes twice: a gateway may
-keep the setpoint in memory that wears with writes, so do not ask every few minutes.
+Answer the request by raising the hot-water setpoint through your own entity, and put it back
+once the request ends. `number.your_hot_water_setpoint` stands for your entity, the one picked as
+**Your entity that changes the hot-water setpoint**. First create a helper
+`input_number.hot_water_setpoint_normal` (Settings → Devices & services → Helpers, a number from
+0 to 90) and set it to the tank's normal setpoint: the value the tank keeps when no request is
+on. The put-back always writes this value, never one read earlier, so the setpoint cannot creep
+up. If you copied an earlier version of this example, which kept the setpoint it found when a
+request came, replace it: after a crash during a request, it could move the setpoint up by a step
+each time, towards a value that scalds.
+
+The raise sets the normal value plus a step, but never above your entity's own maximum (its
+attribute `max`). Raise by more than the boiler's switch-on difference — here 6 °C for a
+difference of 5 °C — and stay below a value that scalds at the tap. The request ends once the
+boiler heats hot water, so the boiler goes on heating up to the value put back.
+
+The put-back has three triggers, each for a reason:
+
+- **The event `vtherm_smart_boiler_hot_water_request_ended`.** The plugin fires it at every end
+  of a request, whatever ended it: the boiler started heating hot water, no heating within the
+  time, not known, or cut short by a stop — also when Home Assistant starts again after a crash
+  during a request ([4.8](#heat-now)).
+- **Home Assistant's start.** In case the event was missed: an automation stopped by Home
+  Assistant's stop before it wrote, or one switched off at the time.
+- **The setpoint above the normal value for 10 minutes, with no request on.** A safety net for
+  anything else, a setpoint raised by hand included.
+
+Both automations write only when the value differs from what your entity shows, and the put-back
+only while no request is on: a gateway may keep the setpoint in memory that wears with writes.
+A request writes twice, so do not ask every few minutes. A setpoint you raise by hand comes back
+to the normal value after 10 minutes: to change the tank's setpoint for good, change the helper
+instead.
 
 ```yaml
 automation:
@@ -2684,35 +2715,52 @@ automation:
       - trigger: state
         entity_id: binary_sensor.boiler_hot_water_heat_now_request
         to: "on"
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      highest: "{{ state_attr('number.your_hot_water_setpoint', 'max') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - "{{ is_number(normal) and is_number(highest) }}"
+      - "{{ states('number.your_hot_water_setpoint') | float(0) != raised }}"
     actions:
-      - action: input_number.set_value
-        target:
-          entity_id: input_number.hot_water_setpoint_before
-        data:
-          value: "{{ states('number.your_hot_water_setpoint') | float }}"
       - action: number.set_value
         target:
           entity_id: number.your_hot_water_setpoint
         data:
-          value: "{{ states('number.your_hot_water_setpoint') | float + 6 }}"
+          value: "{{ raised }}"
   - alias: "Hot water now: put the setpoint back"
+    max_exceeded: silent  # a trigger while it writes is dropped quietly
     triggers:
-      - trigger: state
-        entity_id: binary_sensor.boiler_hot_water_heat_now_request
-        from: "on"
-        to: "off"
+      - trigger: event
+        event_type: vtherm_smart_boiler_hot_water_request_ended
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {{ states('number.your_hot_water_setpoint') | float(0)
+             > states('input_number.hot_water_setpoint_normal') | float(999)
+             and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      current: "{{ states('number.your_hot_water_setpoint') }}"
+    conditions:
+      - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
+      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
     actions:
       - action: number.set_value
         target:
           entity_id: number.your_hot_water_setpoint
         data:
-          value: "{{ states('input_number.hot_water_setpoint_before') | float }}"
+          value: "{{ normal }}"
 ```
 
 Where your entity is a water heater or a climate, use `water_heater.set_temperature` or
-`climate.set_temperature` with `temperature` instead. If Home Assistant restarts during a request,
-the request comes back off without going from on to off, so the second automation does not run:
-put the value back by hand, or add a trigger on Home Assistant's start.
+`climate.set_temperature` with `temperature` instead, and read its maximum from the attribute
+`max_temp` and its setpoint from the attribute `temperature`. Neither automation writes anything
+until the helper holds a number. The put-back also waits while your entity's value is not known,
+as just after a start.
 
 Use the boiler interface's own one-time charge, where it has one. EMS-ESP, for a boiler on the EMS
 bus, lists the boiler command `dhw.onetime` (`on` or `off`) on its documentation page "Supported
