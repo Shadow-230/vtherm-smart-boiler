@@ -209,7 +209,8 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    deliberate hand-back (control switched off); and no clearly more gas than the owner's earlier
    logic at the same weather.
 5. I22.16 after a week of control, at the owner's word.
-6. Before the release candidate, a small fix of the page: the Overview's "Last 24 h" chart made
+6. Before the release candidate, a small fix of the page (I27,
+   `docs/en/development/plans/plan-0.2-i27.md`): the Overview's "Last 24 h" chart made
    readable on a phone (the owner, 2026-12-09, from a screenshot). It is split into two or three
    charts on one time axis and one scrubber: the boiler's water (flow, return, the plugin's
    request), hot water (the tank and its setpoint), and the lanes (VT's call, the flame, heating,
@@ -373,6 +374,10 @@ section 6).
 - 0.2, step I26 — `docs/en/development/plans/plan-0.2-i26.md`: the hold of VT's "off" — never a
   start, only a running burn goes on, and its length picked from the installation's own data,
   with a default (the owner's decisions of 2026-12-09); before 0.2.3's release candidate
+- 0.2, step I27 — `docs/en/development/plans/plan-0.2-i27.md`: the Overview's chart readable on a
+  phone — three charts on one time axis (the boiler's water, hot water, the boiler's work), flow
+  as a band, fitted axes, the plugin's request named setpoint (the owner's decisions of
+  2026-12-09, with the mock-up approved); before 0.2.3's release candidate
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

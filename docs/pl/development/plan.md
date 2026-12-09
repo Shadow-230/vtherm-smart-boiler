@@ -209,7 +209,8 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    jedno celowe oddanie kotła (wyłączenie sterowania); i nie wyraźnie więcej gazu niż wcześniejsza
    logika właściciela przy tej samej pogodzie.
 5. I22.16 po tygodniu sterowania, na słowo właściciela.
-6. Przed kandydatem do wydania mała poprawka strony: wykres „Ostatnie 24 h” w Przeglądzie
+6. Przed kandydatem do wydania mała poprawka strony (I27,
+   `docs/en/development/plans/plan-0.2-i27.md`): wykres „Ostatnie 24 h” w Przeglądzie
    czytelny na telefonie (właściciel, 2026-12-09, po zrzucie ekranu). Jest rozbity na dwa lub
    trzy wykresy ze wspólną osią czasu i jednym suwakiem: woda kotła (zasilanie, powrót, prośba
    wtyczki), ciepła woda (zasobnik i jego nastawa) oraz pasy (wezwanie VT, płomień, ogrzewanie,
@@ -376,6 +377,10 @@ sekcja 6).
   nigdy nie zapala palnika, tylko przedłuża trwające palenie, a jego długość wtyczka dobiera z
   danych instalacji, z wartością domyślną (decyzje właściciela z 2026-12-09); przed kandydatem do
   wydania 0.2.3
+- 0.2, krok I27 — `docs/en/development/plans/plan-0.2-i27.md`: wykres w Przeglądzie czytelny na
+  telefonie — trzy wykresy na jednej osi czasu (woda kotła, ciepła woda, praca kotła), zasilanie
+  jako pasmo, osie dopasowane do wartości, prośba wtyczki nazwana „zadana” (decyzje właściciela z
+  2026-12-09, z zatwierdzoną makietą); przed kandydatem do wydania 0.2.3
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
