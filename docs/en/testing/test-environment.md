@@ -425,6 +425,32 @@ first; a deploy removes it with the plugin's folder. Its tests
 its commands in a local shell, on a copy of the files: X1 passes on the plugin, and fails where
 the check lets the broken file through.
 
+DB1 (`devenv/j4/vt_dashboard.py`) checks the plugin in the real VTherm Dashboard. The bench
+deploys the dashboard with its entry on every instance, so DB1 runs on an instance of any role.
+CI's browser tests mount the plugin with a fake Home Assistant. DB1 opens the dashboard the
+instance serves, in a headless Chromium signed in with the runner's token, so the dashboard mounts
+each part of the plugin as it does for a user: with all its props, `language` included (F33).
+First, the dashboard's entry is loaded, and `vtherm_dashboard/get_ui_plugins` lists the plugin
+once, installed and ready, with its module's address. Then the commands the dashboard's parts send
+answer in the shape the plugin's frontend reads: `alarms`; `zone` for each of VT's thermostats as
+the dashboard lists them, each room of the plugin's installation a room there; `settings`; and a
+`settings/save` with "General" left unanswered, which the plugin refuses — nothing saved, nothing
+reloaded. Then come the views, at 1280 px in English and at 390 px in Polish: the Overview with the
+plugin's three widgets, the plugin's tab with its seven pages, each room's thermostat overview with
+"This room and the boiler", and Configuration with the plugin's settings. In each view the
+dashboard has loaded the plugin, the plugin declares the parts DB1 knows and no other, each part is
+mounted with the host's props, drawn and shows no error, nothing reads "could not be shown", and
+the browser's console and the page show no error. Last, DB1 reloads the plugin's entry (control is
+off) and checks that the dashboard lists the plugin again and that the widgets and the room's
+widget still mount. What it needs on the machine that runs J4: Node.js, the page's packages
+(`npm ci` in `frontend/`) and Chromium (`scripts/bootstrap_browser.sh`). Without them DB1 is not
+run and says what is missing; the same on an instance without the dashboard's entry. The browser
+script (`devenv/j4/vt_dashboard.mjs`) gets the instance's address and token in its environment and
+refuses every request to another address. Its tests (`tests/integration/test_j4_dashboard.py`,
+`tests/test_j4_dashboard.py`) run DB1 in-process, with stand-ins for the dashboard and the browser:
+DB1 passes on the plugin, and fails where the plugin is not listed, where a command answers in
+another shape and where the console shows an error; without a browser it is not run.
+
 ### The starts criterion on four instances
 
 The criterion's four runs go side by side on instances 2 to 5, each deployed with

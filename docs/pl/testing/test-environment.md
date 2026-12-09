@@ -434,6 +434,34 @@ wcześniejsze uruchomienie wraca najpierw; wdrożenie usuwa ją razem z folderem
 jednym procesie, a jego polecenia w lokalnej powłoce, na kopii plików: X1 przechodzi na wtyczce i
 nie przechodzi, gdy sprawdzenie przepuszcza zepsuty plik.
 
+DB1 (`devenv/j4/vt_dashboard.py`) sprawdza wtyczkę w prawdziwym VTherm Dashboard. Stanowisko
+wdraża dashboard z jego wpisem na każdej instancji, więc DB1 działa na instancji o dowolnej roli.
+Testy przeglądarkowe w CI montują wtyczkę z udawanym Home Assistantem. DB1 otwiera dashboard,
+który serwuje instancja, w Chromium bez okna, zalogowanym tokenem runnera, więc dashboard montuje
+każdą część wtyczki tak, jak robi to dla użytkownika: ze wszystkimi swoimi właściwościami (props),
+razem z `language` (F33). Najpierw wpis dashboardu jest załadowany, a
+`vtherm_dashboard/get_ui_plugins` wymienia wtyczkę raz, jako zainstalowaną i gotową, z adresem jej
+modułu. Potem polecenia, które wysyłają części dashboardu, odpowiadają w kształcie, który czyta
+frontend wtyczki: `alarms`; `zone` dla każdego termostatu VT tak, jak wymienia je dashboard, przy
+czym każdy pokój z instalacji wtyczki jest tam pokojem; `settings`; oraz `settings/save` z
+nieuzupełnionym „Ogólne”, które wtyczka odrzuca — nic nie zapisane, nic nie przeładowane. Potem
+przychodzą widoki, przy 1280 px po angielsku i przy 390 px po polsku: Przegląd z trzema widżetami
+wtyczki, karta wtyczki z jej siedmioma stronami, przegląd termostatu każdego pokoju z „Ten pokój i
+kocioł” oraz Konfiguracja z ustawieniami wtyczki. W każdym widoku dashboard załadował wtyczkę,
+wtyczka deklaruje części, które DB1 zna, i żadnych innych, każda część jest zamontowana z
+właściwościami gospodarza, narysowana i nie pokazuje błędu, nigdzie nie ma „could not be shown”, a
+konsola przeglądarki i strona nie pokazują błędu. Na końcu DB1 przeładowuje wpis wtyczki
+(sterowanie jest wyłączone) i sprawdza, że dashboard znów wymienia wtyczkę, a widżety i widżet
+pokoju nadal się montują. Czego potrzebuje na maszynie, która uruchamia J4: Node.js, pakietów
+strony (`npm ci` w `frontend/`) i Chromium (`scripts/bootstrap_browser.sh`). Bez nich DB1 się nie
+uruchamia i mówi, czego brakuje; tak samo na instancji bez wpisu dashboardu. Skrypt przeglądarki
+(`devenv/j4/vt_dashboard.mjs`) dostaje adres instancji i token w swoim środowisku i odrzuca każde
+żądanie do innego adresu. Jego testy (`tests/integration/test_j4_dashboard.py`,
+`tests/test_j4_dashboard.py`) uruchamiają DB1 w jednym procesie, z zastępnikami dashboardu i
+przeglądarki: DB1 przechodzi na wtyczce i nie przechodzi, gdy wtyczki nie ma na liście, gdy
+polecenie odpowiada w innym kształcie i gdy konsola pokazuje błąd; bez przeglądarki się nie
+uruchamia.
+
 ### Kryterium startów na czterech instancjach
 
 Cztery przebiegi kryterium idą obok siebie na instancjach od 2 do 5, każda wdrożona poleceniem
