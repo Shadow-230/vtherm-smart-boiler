@@ -4,6 +4,8 @@ Status: planned 2026-12-08 with the owner's decisions of the same day; built the
 the owner's word by agents A–E side by side, then F, and the main session, in one pull request
 to `dev`, I22.21 added the same day. I22.16 waits until 2026-12-15 and the owner's word. History once built: only the ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-09).** 0.2.3-beta.7 is the plugin's code of `qas` 7834ab2 with only the version changed: I22 (without I22.16, which waits), I23, I24 and I25; its J4 the testing session's codes y, z and aa (#444).
+
 ## Before building
 
 - **I22.0 ✅ The tools** (the owner's decision of 2026-12-08). Parts 1, 2 and 4 rebuild the page.

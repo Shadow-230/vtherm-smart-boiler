@@ -330,17 +330,19 @@ section 6).
   boiler showed — a stand-alone gateway keeps "heating off" after the plugin, and the OTGW's MQTT
   route marked as checked on a real boiler after a week; the settings visible to the analyses — the
   journal's "before → after" and a read-only "Settings" tool for AI assistants; built at the
-  owner's word
+  owner's word; released as 0.2.3-beta.7, I22.16 waiting
 - 0.2, step I23 — `docs/en/development/plans/plan-0.2-i23.md`: VT's activation delay while the
   plugin heats — heating goes on through it, after a restart too, so the burner does not stop for
-  VT's wait (the owner's decision of 2026-12-08); after I22, at the owner's word
+  VT's wait (the owner's decision of 2026-12-08); after I22, at the owner's word; released as
+  0.2.3-beta.7
 - 0.2, step I24 — `docs/en/development/plans/plan-0.2-i24.md`: repair issues that last — advice
   kept through reloads and restarts with an "Ignore" that holds, one issue per room for the rooms
-  that cannot start the boiler alone (the owner's decisions of 2026-12-08)
+  that cannot start the boiler alone (the owner's decisions of 2026-12-08); released as
+  0.2.3-beta.7
 - 0.2, step I25 — `docs/en/development/plans/plan-0.2-i25.md`: a hot-water setpoint put back that
   cannot creep — the plugin tells every end of a request, the guide's example puts back a fixed
   normal value, also after a crash — J4's E5 judged by the gateway, and J4's DB1 for the VTherm
-  Dashboard (the owner's decisions of 2026-12-09); before the next beta
+  Dashboard (the owner's decisions of 2026-12-09); released as 0.2.3-beta.7
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

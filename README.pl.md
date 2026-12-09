@@ -19,8 +19,8 @@ bezpiecznie go oddaje.
 </b></p>
 
 > **Beta — do testów, jeszcze nie do ogrzewania, na którym polegasz.**
-> 0.2.3-beta.6 to szósta publiczna beta. Jej sterowanie pracowało tylko z symulowanym kotłem na
-> testowych instancjach Home Assistant, jeszcze nie z prawdziwym. Monitor tylko czyta; sterowanie jest
+> 0.2.3-beta.7 to siódma publiczna beta. Jej sterowanie jest testowane z symulowanym kotłem na
+> testowych instancjach Home Assistant. Monitor tylko czyta; sterowanie jest
 > eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go w ustawieniach wtyczki. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
 > Gdzie jesteśmy: [Stan](#stan) · co dalej: [Plan rozwoju](#plan-rozwoju).
@@ -70,8 +70,9 @@ wybranego przez ciebie dostawcy AI.
   Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w nim
   — jej alarmy, kocioł teraz, zakładka Kocioł, widżet na każdym termostacie i jej ustawienia — i
   niczego nie trzeba ustawiać.
-- **Zapytaj asystenta AI o kocioł.** Siedem narzędzi tylko do odczytu w zestawie **Assist** Home
-  Assistanta — stan, alarmy, dziennik, palnik i diagnoza, krzywa, pomieszczenia, ciepła woda —
+- **Zapytaj asystenta AI o kocioł.** Osiem narzędzi tylko do odczytu w zestawie **Assist** Home
+  Assistanta — stan, alarmy, dziennik, palnik i diagnoza, krzywa, pomieszczenia, ciepła woda,
+  ustawienia —
   dostępnych, gdy któraś encja wtyczki jest udostępniona asystentom głosowym. Żadne niczego nie
   zmienia; to, co narzędzie odpowie, trafia do wybranego przez ciebie dostawcy AI.
 - Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje.
@@ -104,8 +105,8 @@ wybranego przez ciebie dostawcy AI.
 Monitorować można każdy kocioł, którego sygnały Home Assistant pokazuje jako encje. Do
 sterowania wtyczka zapisuje przez OpenTherm Gateway (integrację `opentherm_gw` z Home Assistant
 albo jej firmware przez MQTT), ESPHome OpenTherm, EMS-ESP, przekaźnik dla kotła wł./wył. albo inną
-wybraną encję do zapisu. Nie jest zapisywane nic, co kocioł zachowałby w trwałej pamięci. Do tej
-pory testowane tylko z symulowanym kotłem. Co zapisuje każde połączenie i co robi po oddaniu
+wybraną encję do zapisu. Nie jest zapisywane nic, co kocioł zachowałby w trwałej pamięci. Każde
+połączenie jest testowane z symulowanym kotłem. Co zapisuje każde połączenie i co robi po oddaniu
 sterowania: [przewodnik, część 5][guide-connect].
 
 # Instalacja
@@ -116,7 +117,7 @@ ją dopiero, gdy włączysz wydania wstępne dla tego repozytorium. W skrócie:
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy).
 2. Zainstaluj, włącz przełącznik wydań wstępnych tego repozytorium, potem wybierz wersję
-   `v0.2.3-beta.6`.
+   `v0.2.3-beta.7`.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -161,6 +162,7 @@ z pierwszym wydaniem.
 | 0.2.3-beta.4: prostsze ustawienia, diagnoza kotła, dlaczego kocioł tak zrobił, „wyłącz” z VT po 2 minutach | wydanie wstępne na GitHubie |
 | 0.2.3-beta.5: pliki urządzeń dla każdego połączenia, zakresy czasu na stronie Smart Boiler, strona w menu bocznym jako ustawienie | wydanie wstępne na GitHubie |
 | 0.2.3-beta.6: wtyczka w VTherm Dashboard, dane kotła dla asystentów AI, wychwytywanie błędnych danych, jaśniejsze teksty monitora, wejścia SmartPI 1.0 | wydanie wstępne na GitHubie |
+| 0.2.3-beta.7: „grzej wodę teraz” jako prośba, na którą odpowiada Twoja automatyzacja, trwałe zgłoszenia w Naprawach osobno dla każdego pokoju, grzanie przez opóźnienie włączenia VT, wycofana korekta komfortu | wydanie wstępne na GitHubie |
 | Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
 
 # Plan rozwoju

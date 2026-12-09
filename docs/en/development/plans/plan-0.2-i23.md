@@ -5,6 +5,8 @@ day at the owner's word, on its own branch with one pull request to `dev`; I23.5
 consideration. History once built:
 only the ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-09).** 0.2.3-beta.7 is the plugin's code of `qas` 7834ab2 with only the version changed: I22 (without I22.16, which waits), I23, I24 and I25; its J4 the testing session's codes y, z and aa (#444).
+
 ## Where this comes from
 
 A Home Assistant restart on the owner's real boiler, 2026-12-08, while it heated (the report of
