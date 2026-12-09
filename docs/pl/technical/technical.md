@@ -747,7 +747,7 @@ to, co wtyczka zdecydowała i dlaczego, dla strony „Smart Boiler”: starty i 
 przejęcie kotła przez sterowanie i jego oddanie, włączenie i wyłączenie wezwania ciepła,
 zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
 ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytrzymanie „wyłącz” VT,
-gdy zmienia się jego długość (I26.2), alarm podniesiony (albo z
+gdy zmienia się jego długość (`vt_off_hold`, I26.2), alarm podniesiony (albo z
 podniesionym poziomem) i ustąpiony, każdy zapis ustawień, ze strony albo z ustawień, z każdym
 polem, które zmienił (I22.19: `changes`, każde z `field` jako `<sekcja>.<klucz>`, `before`,
 `after`, `unit` i `redacted` — temat główny i węzeł MQTT tylko jako zmienione, ich wartości

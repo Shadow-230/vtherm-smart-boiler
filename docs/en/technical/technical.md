@@ -719,7 +719,7 @@ count, time or amount. One warning names the days dropped and why; the others ar
 keeps what the plugin decided and why, for the Smart Boiler page: the plugin's starts and stops,
 control taking the boiler and handing it back, the heat call on and off, the water setpoint
 written — its first value, then each change of at least 1 K from the value last journaled — a
-circuit's need holding the water, the hold of VT's "off" when its length changes (I26.2), an
+circuit's need holding the water, the hold of VT's "off" when its length changes (`vt_off_hold`, I26.2), an
 alarm raised (or its level raised) and cleared, each settings save, from the page or from the
 settings, with each field it changed (I22.19: `changes`, each `field` as `<section>.<key>`, `before`, `after`, `unit` and `redacted` — the
 MQTT top topic and node only as changed, their values `null`; entities as their IDs), a
