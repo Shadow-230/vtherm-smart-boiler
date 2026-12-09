@@ -1,7 +1,7 @@
 # Plan 0.2, step I25 — A hot-water setpoint put back that cannot creep, and J4's E5
 
-Status: planned 2026-12-09 with the owner's decisions of the same day; built at the owner's word,
-before the next beta, on one branch with one pull request to `dev`. History once built: only the
+Status: planned 2026-12-09 with the owner's decisions of the same day; built the same day at the
+owner's word by four agents side by side, before the next beta, in one pull request to `dev`. History once built: only the
 ✅ of a finished step is added.
 
 ## Where this comes from
@@ -33,12 +33,12 @@ All in one pull request, before the next beta (the example comes with it, and us
 
 ## Steps
 
-- **I25.1 The plugin tells every end of a request.** An event, `vtherm_smart_boiler_hot_water_request_ended`,
+- **I25.1 ✅ The plugin tells every end of a request.** An event, `vtherm_smart_boiler_hot_water_request_ended`,
   with the outcome, when it was asked, when it ended and when the charge began. It fires at every
   end, including the end found at the start after a crash ("cut short by a stop"). An automation
   then needs one trigger, whatever ended the request. Test first; negative tests: a damaged
   store at the start, a request ended twice, the clock set back.
-- **I25.2 The user guide's example (EN, PL) cannot creep:**
+- **I25.2 ✅ The user guide's example (EN, PL) cannot creep:**
   - it puts back a **fixed normal setpoint** that the user keeps in a helper, never a stored
     current value;
   - the raise is that normal value plus the step, capped by the entity's own maximum;
@@ -48,12 +48,27 @@ All in one pull request, before the next beta (the example comes with it, and us
     with writes.
 
   The text says why each trigger is there. `CHANGELOG.md` [Unreleased].
-- **I25.3 J4: the bench's automation** (`devenv/config/standalone.yaml`) does the same. Z4 keeps
+- **I25.3 ✅ J4: the bench's automation** (`devenv/config/standalone.yaml`) does the same. Z4 keeps
   its check that the setpoint is put back after the crash: it now tests what the guide
   recommends. The in-process tests follow.
-- **I25.4 J4: E5** (`devenv/j4/run.py` or where it lives) reads the gateway's CH enable going off
+- **I25.4 ✅ J4: E5** (`devenv/j4/run.py` or where it lives) reads the gateway's CH enable going off
   within `E5_STOP_S`, and lets heating run some seconds before pressing "Stopped".
+
+- **I25.5 ✅ J4: DB1, the plugin in the real VTherm Dashboard** (the owner, 2026-12-09: the
+  dashboard's tests belong on the test Home Assistants, in the pack). A module of its own
+  (`devenv/j4/vt_dashboard.py`, `vt_dashboard.mjs`), from the testing session's note:
+  - registration (the dashboard's entry loaded; the plugin listed once, installed and ready, with
+    its `js_url`; every contribution declared);
+  - the commands the dashboard calls, in the shape the page reads;
+  - every contribution mounted as the dashboard 0.3.x mounts it, in a real browser against the
+    instance, at 1280 px in English and 390 px in Polish, failing on a console or page error or a
+    "could not be shown";
+  - the same after a reload of the plugin's entry.
+
+  NOT RUN where the machine has no browser or the instance no dashboard. The token sign-in on a
+  real instance is untried until the first run.
 
 ## J4
 
-Z4 and E5, once deployed; Z1–Z3 for the event's other ends.
+Z1–Z4 and E5, and DB1, once deployed (the stand-alone instance redeployed with the bench's new
+helpers).
