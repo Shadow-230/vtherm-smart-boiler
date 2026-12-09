@@ -204,7 +204,10 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    owner's screenshot and approved mock-up), released together as the next beta (the owner: built at
    once, so in one beta).
 2. That beta controls the owner's boiler for 3 to 7 quiet days, with no settings changed.
-3. The read-only analysis of the burner and the gas, again, on those days.
+3. After those days, one read-only check by the session with access to the owner's Home Assistant
+   gives step 4's figures, the gas among them by the breakdown's method (gas per degree-day against
+   the earlier logic at the same weather); the full breakdown of the burner and the gas is run again
+   only where the gas or the starts fail (the owner, 2026-12-09).
 4. The owner's boiler counts as running "without errors" (the 0.2 row) when, over a week on the
    version to be released: no control alarm without an explained cause, the setpoint always
    confirmed, no unplanned hand-back; at most 6 starts an hour with a median burn of at least

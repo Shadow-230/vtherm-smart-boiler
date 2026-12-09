@@ -204,7 +204,10 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    zrzucie ekranu właściciela i zatwierdzonej makiecie), wydane razem jako następna beta
    (właściciel: budowane naraz, więc w jednej becie).
 2. Ta beta steruje kotłem właściciela przez 3 do 7 spokojnych dni, bez zmian ustawień.
-3. Ponowna analiza palnika i gazu, tylko do odczytu, z tych dni.
+3. Po tych dniach jedno sprawdzenie tylko do odczytu przez sesję z dostępem do Home Assistanta
+   właściciela daje liczby z kroku 4, w tym gaz metodą z rozbicia (gaz na stopniodzień wobec
+   wcześniejszej logiki przy tej samej pogodzie); pełne rozbicie palnika i gazu powtarzane jest
+   tylko wtedy, gdy gaz albo starty nie spełniają kryterium (właściciel, 2026-12-09).
 4. Kocioł właściciela pracuje „bez błędów” (wiersz 0.2), gdy przez tydzień na wersji do wydania:
    żaden alarm sterowania bez wyjaśnionej przyczyny, nastawa zawsze potwierdzona, żadne
    nieplanowane oddanie kotła; najwyżej 6 startów na godzinę przy medianie palenia co najmniej
