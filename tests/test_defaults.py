@@ -28,6 +28,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     HandBack,
     RelayOptions,
     WritePath,
+    comfort_correction_offered,
     config_blockers,
     parse_control,
     with_default_slope,
@@ -249,10 +250,12 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         lambda: fallback_setpoint(BARE.loop.control),
         BARE.loop.control.curve.flow(BARE.loop.control.curve.design_outdoor),
     ),
-    # Comfort correction | off (K4, the user's decision of 2026-11-17); up to its limit, 3 K by
-    # default (at most 10 K), rising at most 3 K a day
+    # Comfort correction | off (K4, the user's decision of 2026-11-17); not offered in this
+    # version (I22, the owner's decision of 2026-12-08): no field; switched on, up to its limit,
+    # 3 K by default (at most 10 K), rising at most 3 K a day
     ("comfort correction", lambda: CONTROL_DEFAULTS["comfort_correction"], False),
-    ("comfort correction (form)", lambda: CURVE_FORM["comfort_correction"], False),
+    ("comfort correction: not offered", comfort_correction_offered, False),
+    ("comfort correction: no field (form)", lambda: "comfort_correction" in CURVE_FORM, False),
     ("comfort correction (parser)", lambda: BARE.loop.control.comfort_correction, False),
     (
         "comfort correction: not with the relay",
@@ -261,9 +264,9 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     ),
     ("comfort correction: its limit", lambda: CONTROL_DEFAULTS["comfort_correction_max_k"], 3.0),
     (
-        "comfort correction: its limit (form)",
-        lambda: CURVE_FORM["comfort_correction_max_k"],
-        3.0,
+        "comfort correction: its limit, no field (form)",
+        lambda: "comfort_correction_max_k" in CURVE_FORM,
+        False,
     ),
     ("comfort correction: its limit (parser)", lambda: BARE.loop.control.correction_max_k, 3.0),
     ("comfort correction: its limit (core)", lambda: CORRECTION_MAX_K, 3.0),

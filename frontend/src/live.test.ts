@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localize } from "./localize";
-import { VT_PATH, liveView, type LiveInputs } from "./live";
+import { CONDENSING_BELOW, VT_PATH, condensingReturn, liveView, type LiveInputs } from "./live";
 import type { HassEntity, Installation } from "./types";
 
 function entity(entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity {
@@ -102,6 +102,24 @@ describe("liveView", () => {
     expect(tiles.return.detail).toBe("below 55 °C — the boiler condenses");
     expect(tiles.outdoor).toMatchObject({ value: "3.8 °C", detail: "the boiler's sensor" });
     expect(tiles.flame).toMatchObject({ value: "On", detail: "modulation 34 %" });
+  });
+
+  it("judges the return by the heat source's own condensing return, natural gas's only without it (I22.9)", () => {
+    const fuel = (condensing_return: unknown) =>
+      ({ ...INSTALLATION, boiler: { ...INSTALLATION.boiler, condensing_return } }) as Installation;
+    const returnTile = (installation: Installation, value = "34.2") => {
+      const states = HEATING.map((e) => (e.entity_id === "sensor.return" ? entity("sensor.return", value, e.attributes) : e));
+      return liveView(inputs(states, installation)).tiles.find((t) => t.key === "return")?.detail;
+    };
+    // Oil condenses below 47 °C: a return of 50 °C does not, which natural gas's 55 °C said it did.
+    expect(returnTile(fuel(47), "50")).toBe("water coming back");
+    expect(returnTile(fuel(47), "45")).toBe("below 47 °C — the boiler condenses");
+    expect(returnTile(fuel(51), "34.2")).toBe("below 51 °C — the boiler condenses");
+    // An older plugin, or a value that is no temperature: natural gas's.
+    for (const wrong of [undefined, null, "47", Number.NaN, 0, 500]) {
+      expect(condensingReturn(fuel(wrong))).toBe(CONDENSING_BELOW);
+      expect(returnTile(fuel(wrong), "50")).toBe("below 55 °C — the boiler condenses");
+    }
   });
 
   it("counts the rooms calling as the plugin does, with VT's page for the rooms themselves", () => {

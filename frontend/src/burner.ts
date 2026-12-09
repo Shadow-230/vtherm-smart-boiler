@@ -136,6 +136,13 @@ export function tileBasis(answer: BurnsAnswer, shown: number): TileBasis {
   };
 }
 
+/** I22.8: of the burns the timeline shows, how many began before the time shown (`from`, s) —
+ * drawn from its start, counted among the burns shown, but not a start of it. The sentence under
+ * the tiles says so, as it says the burns shown are of every kind. */
+export function begunBefore(burns: BurnInfo[], from: number): number {
+  return burns.filter((burn) => burn.start < from).length;
+}
+
 /** Minutes, rounded, at least one. */
 export function minutesOf(burn: BurnInfo): number {
   return Math.max(1, Math.round((burn.end - burn.start) / 60));

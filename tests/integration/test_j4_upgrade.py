@@ -83,6 +83,7 @@ async def test_the_upgrade_scenarios_pass_on_the_plugin(
 
 
 def test_the_checks_know_what_the_plugin_migrates_away(runner: Any) -> None:
+    from custom_components.vtherm_smart_boiler import RETIRED_HEAT_NOW_OPTION
     from custom_components.vtherm_smart_boiler.config import MONITOR_REMOVED
     from custom_components.vtherm_smart_boiler.config_flow import SmartBoilerConfigFlow
     from custom_components.vtherm_smart_boiler.control_config import MODULATION_CAP_REMOVED
@@ -91,6 +92,7 @@ def test_the_checks_know_what_the_plugin_migrates_away(runner: Any) -> None:
     assert stores.MONITOR_REMOVED == MONITOR_REMOVED
     assert stores.CAP_REMOVED == MODULATION_CAP_REMOVED
     assert stores.CURRENT_MINOR == SmartBoilerConfigFlow.MINOR_VERSION
+    assert stores.HEAT_NOW_SIGNAL == RETIRED_HEAT_NOW_OPTION
 
 
 def test_the_old_curve_is_the_betas() -> None:
@@ -140,6 +142,9 @@ def test_the_migrated_options_check_finds_a_step_not_taken(runner: Any) -> None:
     assert any(p.startswith("control keeps") for p in found)
     assert any(p.startswith("the flue-gas limits") for p in found)
     assert "the Boiler page in the sidebar: None" in found  # 2026-12-05 (32)
+    signals = {**unmigrated["signals"], stores.HEAT_NOW_SIGNAL: "script.heat_now"}
+    found = stores.migrated_problems({**unmigrated, "signals": signals}, beta=1)
+    assert "the signals keep dhw_heat_now" in found  # I22.4 (33)
     assert stores.migrated_problems({**stores.beta2_options(), "hot_water": {}}, beta=2)
 
 

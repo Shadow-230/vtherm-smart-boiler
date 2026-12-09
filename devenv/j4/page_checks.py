@@ -1,8 +1,9 @@
 """J4: what the Boiler page reads from the plugin, checked as the page depends on it — the
 installation, the curve with a draft, the days, the burns — the last 24 h and the Burner tab's
-windows (I18, L46) — and the hot-water charges (scenario P2 in ``run.py``). Pure, so that the
-in-process test (``tests/integration/test_j4_page.py``) holds these checks against the plugin's
-real commands. Each function returns what is wrong, in words; nothing means all is well.
+windows (I18, L46) —, the hot-water charges, the hot-water request (I22) and the boiler
+diagnosis's method and spans (I22.10, I22.12, I22.14) — scenario P2 in ``run.py``. Pure, so that
+the in-process test (``tests/integration/test_j4_page.py``) holds these checks against the
+plugin's real commands. Each function returns what is wrong, in words; nothing means all is well.
 """
 
 from __future__ import annotations
@@ -58,6 +59,11 @@ def installation_problems(answer: Mapping[str, Any], zones: Iterable[str]) -> li
     thresholds = answer.get("vt_thresholds")
     if not isinstance(thresholds, Mapping) or set(thresholds) != {"devices", "power"}:
         problems.append(f"VT's thresholds are {thresholds!r}")
+    # I22.9: the return below which the flue gas condenses, the heat source's — the page draws
+    # it, never a fixed 55 °C.
+    condensing = (answer.get("boiler") or {}).get("condensing_return")
+    if not (_number(condensing) and 30.0 <= condensing <= 60.0):
+        problems.append(f"the condensing return is {condensing!r}")
     return problems
 
 
@@ -141,45 +147,91 @@ def hot_water_problems(answer: Mapping[str, Any]) -> list[str]:
     return problems
 
 
-HEAT_NOW_PHASES = frozenset(
-    {"idle", "raising", "waiting", "started", "returning", "retrying", "not_returned", "done"}
-)
-HEAT_NOW_SOURCES = frozenset({"entity", "observed", "default"})
+# I22.1: why a press is refused, and how a request ended (``core.hot_water_request``).
+REQUEST_REFUSALS = frozenset({"no_hot_water", "already_on", "charging"})
+REQUEST_OUTCOMES = frozenset({"charge_started", "no_charge", "unknown", "cut_by_stop"})
 
 
-def heat_now_problems(answer: Mapping[str, Any]) -> list[str]:
-    """I14.21: the built-in "heat now" as the tile reads it — whether it applies, why a run
-    cannot start (a reason wherever it does not apply), where a run stands, the runs left within
-    the day's limit, the switch-on difference with its source, and the raise or the run, each
-    with its two values. Read only: a run is never started here."""
+def request_problems(answer: Mapping[str, Any]) -> list[str]:
+    """I22: the hot-water request as the tile reads it — whether the boiler type has it, whether
+    it is on, when it was asked and until when (the limit after the press), why a press would be
+    refused (always "no hot water" where it is not there, "already on" while on), and how the last
+    one ended, a charge's start only with the outcome "charge started". Read only: never pressed
+    here."""
     problems: list[str] = []
-    available, refusal = answer.get("available"), answer.get("refusal")
+    available, on, refusal = answer.get("available"), answer.get("on"), answer.get("refusal")
     if not isinstance(available, bool):
         problems.append(f"available: {available!r}")
-    if refusal is not None and not isinstance(refusal, str):
+    if not isinstance(on, bool):
+        problems.append(f"on: {on!r}")
+    if refusal is not None and refusal not in REQUEST_REFUSALS:
         problems.append(f"refusal: {refusal!r}")
-    if available is False and not refusal:
-        problems.append("not available, and no reason given")
-    if answer.get("phase") not in HEAT_NOW_PHASES:
-        problems.append(f"phase: {answer.get('phase')!r}")
-    left, limit = answer.get("runs_left"), answer.get("runs_max")
-    if not (isinstance(left, int) and isinstance(limit, int) and 0 <= left <= limit):
-        problems.append(f"runs left: {left!r} of {limit!r}")
-    difference = answer.get("difference")
-    if not (
-        isinstance(difference, Mapping)
-        and _number(difference.get("kelvin"))
-        and difference.get("source") in HEAT_NOW_SOURCES
-    ):
-        problems.append(f"difference: {difference!r}")
-    for key in ("plan", "run"):
-        part = answer.get(key)
-        if part is not None and not (
-            isinstance(part, Mapping)
-            and _number(part.get("original"))
-            and _number(part.get("raised"))
-        ):
-            problems.append(f"{key}: {part!r}")
+    if available is False and refusal != "no_hot_water":
+        problems.append(f"not available, and the refusal is {refusal!r}")
+    if available is True and on is True and refusal != "already_on":
+        problems.append(f"on, and the refusal is {refusal!r}")
+    limit = answer.get("limit_s")
+    if not (_number(limit) and limit > 0):
+        problems.append(f"limit: {limit!r}")
+    asked, until = answer.get("asked_at"), answer.get("until")
+    if on is True:
+        if not (_number(asked) and _number(until) and _number(limit)):
+            problems.append(f"on, asked at {asked!r} until {until!r}")
+        elif abs(until - asked - limit) > 1.0:
+            problems.append(f"until {until!r}: not the limit after the press {asked!r}")
+    elif asked is not None or until is not None:
+        problems.append(f"off, yet asked at {asked!r} until {until!r}")
+    problems += _last_request_problems(answer.get("last"))
+    return problems
+
+
+def _last_request_problems(last: Any) -> list[str]:
+    if last is None:
+        return []
+    if not isinstance(last, Mapping):
+        return [f"last: {last!r}"]
+    asked, ended = last.get("asked_at"), last.get("ended_at")
+    outcome, charge = last.get("outcome"), last.get("charge_at")
+    problems: list[str] = []
+    if not (_number(asked) and _number(ended)) or ended < asked:
+        problems.append(f"last asked at {asked!r}, ended at {ended!r}")
+    if outcome not in REQUEST_OUTCOMES:
+        problems.append(f"last outcome: {outcome!r}")
+    if outcome == "charge_started":
+        if not (_number(charge) and _number(asked) and charge >= asked):
+            problems.append(f"last charge at {charge!r}")
+    elif charge is not None:
+        problems.append(f"a charge at {charge!r} beside the outcome {outcome!r}")
+    return problems
+
+
+# I22.10, I22.14: how the diagnosis judged the starts, and why it is provisional.
+STARTS_METHODS = frozenset({"plain", "season"})
+PROVISIONAL_CAUSES = frozenset({"too_few_days", "days_without_bands", "season_not_seen"})
+
+
+def diagnosis_problems(attributes: Mapping[str, Any]) -> list[str]:
+    """I22.10, I22.12, I22.14: the boiler diagnosis's attributes the page reads — the method
+    the starts were judged by, the cause of "provisional" exactly where it is provisional, the
+    days read back before monitoring began, and each reason's spans in whole days. All are
+    empty before a diagnosis."""
+    problems: list[str] = []
+    method = attributes.get("starts_method")
+    if method is not None and method not in STARTS_METHODS:
+        problems.append(f"starts method: {method!r}")
+    provisional, cause = attributes.get("provisional"), attributes.get("provisional_cause")
+    if cause is not None and cause not in PROVISIONAL_CAUSES:
+        problems.append(f"provisional cause: {cause!r}")
+    if provisional is not None and bool(provisional) != (cause is not None):
+        problems.append(f"provisional {provisional!r} with the cause {cause!r}")
+    read_back = attributes.get("days_read_back")
+    if read_back is not None and not (isinstance(read_back, int) and read_back >= 0):
+        problems.append(f"days read back: {read_back!r}")
+    for reason in attributes.get("reasons") or []:
+        for key in ("mean_return_days", "triggers_days", "window_days", "season_days"):
+            days = reason.get(key) if isinstance(reason, Mapping) else None
+            if days is not None and not (_number(days) and days >= 0 and days == int(days)):
+                problems.append(f"{reason.get('code')}'s {key}: {days!r}")
     return problems
 
 

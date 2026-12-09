@@ -953,6 +953,78 @@ async def test_a_hot_water_draw_turns_gives_no_heat_on_under_a_real_vt(
     assert hass.states.get(no_heat).state == "off"
 
 
+async def test_gives_no_heat_does_not_blink_as_a_real_vt_starts_and_stops_the_boiler(
+    hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    """I21.4: VT's central boiler with no activation delay and a threshold of one device. As the
+    room starts to call, the plugin may see it before VT turns its helper on; as it stops, VT may
+    turn the helper off before the plugin sees the room stop. Either way "Gives no heat" must not
+    show "on" for a moment: SmartPI 1.0 notes every "on" it reads as a cut, starts no calibration
+    pulse at those hours on the two days after, and restarts its learning windows at each
+    change. Every state the sensor is written is recorded, not only the last."""
+    from custom_components.versatile_thermostat import const as vt
+    from homeassistant.const import EVENT_STATE_CHANGED
+    from homeassistant.core import Event, callback
+
+    celsius = {"unit_of_measurement": "°C", "device_class": "temperature"}
+    thermostat = vt_thermostat(**{vt.CONF_USED_BY_CENTRAL_BOILER: True})
+    entry, _boiler = await controlling_with_the_plugin(hass, hass_storage, thermostat)
+    await hass.services.async_call(  # VT's own count: one device
+        "number",
+        "set_value",
+        {"entity_id": "number.central_number_activation_threshold", "value": 1},
+        blocking=True,
+    )
+    no_heat = er.async_get(hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{entry.entry_id}_no_heat"
+    )
+    assert no_heat is not None
+    control_state = er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_control_state"
+    )
+    assert control_state is not None
+
+    async def until(helper: str, limit_s: float = 900.0) -> None:
+        waited = 0.0
+        while hass.states.get(VT_HELPER).state != helper and waited < limit_s:
+            await later(hass, freezer, 10.0)
+            waited += 10.0
+        assert hass.states.get(VT_HELPER).state == helper, f"VT's helper not {helper}"
+
+    # The room warm: nothing calls, VT's helper off, the sensor settled off.
+    hass.states.async_set("sensor.living_temperature", "23.0", celsius)
+    await until("off")
+    await later(hass, freezer, 600.0)
+    assert hass.states.get(no_heat).state == "off"
+
+    seen: list[tuple[str, object]] = []
+
+    @callback
+    def note(event: Event) -> None:
+        if event.data["entity_id"] == no_heat and event.data["new_state"] is not None:
+            new = event.data["new_state"]
+            seen.append((new.state, new.attributes.get("reason")))
+
+    unsubscribe = hass.bus.async_listen(EVENT_STATE_CHANGED, note)
+    try:
+        # The room cools: it calls, VT turns its helper on, the boiler heats.
+        hass.states.async_set("sensor.living_temperature", "18.0", celsius)
+        await until("on")
+        await later(hass, freezer, 300.0)
+        assert hass.states.get(control_state).state == "heating"
+        started = list(seen)
+        # The room warms again: it stops calling, VT turns its helper off.
+        hass.states.async_set("sensor.living_temperature", "23.0", celsius)
+        await until("off")
+        await later(hass, freezer, 900.0)
+    finally:
+        unsubscribe()
+    assert ("on", "vt_not_calling") not in started, f"blinked at the start: {started}"
+    assert all(state != "on" for state, _ in seen), f"blinked: {seen}"
+    assert hass.states.get(no_heat).state == "off"
+    assert hass.states.get(control_state).state != "heating"
+
+
 async def test_a_vt_central_entry_update_reloads_every_zone_without_a_hand_back(
     hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any], monkeypatch: Any
 ) -> None:

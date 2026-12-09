@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  boilerWaterNow, boundOf, chartFor, curveOff, curveOutdoorNow, designWater, draftChanges, draftOf, dragTo,
+  boilerWaterNow, boundOf, chartFor, curveOff, curveOutdoorNow, designWater, draftChanges,
+  draftOf, dragTo,
   pageParameters, pastBoiler, pastDecisions, pastEntities, pastSources, pathOf, place, savedValue, stepped,
   steppedSlope, ticks, waterAt, waterBounds, whereNow,
 } from "./curve";
@@ -9,8 +10,7 @@ import type { CurveSettings, HassEntity, Installation } from "./types";
 
 const SETTINGS: CurveSettings = {
   slope: 1, shift: 0, room: 20, design_outdoor: -15, design_flow: 55,
-  hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null,
-  comfort_correction: false, correction_max_k: 3, advanced: false,
+  hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null, advanced: false,
 };
 
 function state(attributes: Record<string, unknown>, value = "heating"): HassEntity {

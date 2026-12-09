@@ -31,10 +31,14 @@ HEAT_NOW_STORE_VERSION = 1
 # The history's copy, ``<DOMAIN>.<entry_id>.history``: the rolling history's recorded series as
 # the plugin last held them — a cache, so a start reads the recorder only since it was written.
 HISTORY_STORE_VERSION = 1
+# The advice issues raised (I24.1), ``<DOMAIN>.<entry_id>.advice``: each with what its text and its
+# rule need, so a start creates them again before any analysis runs.
+ADVICE_STORE_VERSION = 1
 # In the entry's store: the control state lives in its own store (0.2.2 on). Without it, the
 # entry's store is 0.2.1's, whose "control" copy is the state.
 CONTROL_STORE_MARKER = "control_store"
-# The repair issue of a control state that could not be read (a notice, not fixable).
+# The repair issue of a control state that could not be read (a notice, not fixable). I24.2, live
+# state: a hand-back owed.
 UNREADABLE_ISSUE = "control_state_unreadable"
 
 # Control options removed in 0.2.1: VT decides whether to heat (anti-cycling and the summer
@@ -104,8 +108,7 @@ READ_BACK_SIGNALS: Mapping[str, str] = {
 # and puts the value back; hot water's on/off it never writes.
 DHW_SETPOINT_CONTROL = "dhw_setpoint_control"
 DHW_ENABLE_CONTROL = "dhw_enable_control"
-DHW_HEAT_NOW = "dhw_heat_now"
-HOT_WATER_CONTROLS = (DHW_SETPOINT_CONTROL, DHW_ENABLE_CONTROL, DHW_HEAT_NOW)
+HOT_WATER_CONTROLS = (DHW_SETPOINT_CONTROL, DHW_ENABLE_CONTROL)
 # The signals section's fields that are no boiler signal: nothing the monitor reads.
 NOT_SIGNALS = frozenset({CH_ENABLED, *HOT_WATER_CONTROLS})
 
@@ -149,6 +152,25 @@ def heat_now_store_key(entry_id: str) -> str:
 
 def history_store_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}.history"
+
+
+def advice_store_key(entry_id: str) -> str:
+    return f"{DOMAIN}.{entry_id}.advice"
+
+
+# -- I22 (agent A): the hot-water request ------------------------------------------------------
+# ``<DOMAIN>.<entry_id>.hot_water_request``: the request on and the last one's outcome, so a
+# request a run left on comes back off, cut short by a stop (``core.hot_water_request``). The
+# built-in "heat now"'s store above (``heat_now_store_key``) is only read: the first start of
+# I22 finishes what it owes, then it goes (``heat_now_return``).
+HOT_WATER_REQUEST_STORE_VERSION = 1
+
+
+def hot_water_request_store_key(entry_id: str) -> str:
+    return f"{DOMAIN}.{entry_id}.hot_water_request"
+
+
+# -- end of I22's hot-water request --------------------------------------------------------------
 
 
 def stored_flag(raw: object) -> bool:

@@ -6,12 +6,14 @@
 // confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { errorText } from "./errors";
-import { formatNumber, formatTemperature } from "./format";
+import { formatNumber, formatTemperature, numberOf } from "./format";
 import { localize } from "./localize";
 import {
   alarmList,
   breakBand,
+  breaksOther,
   buildingValue,
+  daysReadBack,
   diagnosisBasis,
   diagnosisBreaks,
   diagnosisReasons,
@@ -22,6 +24,7 @@ import {
   reasonFigures,
   reasonSentence,
   signalList,
+  windowDays,
   type AlarmInfo,
   type BreakRow,
   type DiagnosisBasis,
@@ -153,9 +156,9 @@ export class SmartBoilerStatus extends LitElement {
     const reasons = diagnosisReasons(sensor);
     const basis = known ? diagnosisBasis(sensor) : null;
     const sizing = diagnosisSizing(sensor);
-    const since = sensor.attributes.monitoring_since;
-    const date = typeof since === "string" ? new Date(since) : null;
     const format = this.format;
+    // I22.10: the starts of the last 24 h beside the window's — the Burner tab's tile.
+    const day = numberOf(this.entity("starts_per_hour")?.state);
     return html`<section class="card">
       <div class="head">
         <h3>${this.t("checks.diagnosis_title")}</h3>
@@ -163,14 +166,11 @@ export class SmartBoilerStatus extends LitElement {
       </div>
       <div class="verdict ${known ? state : "none"}">${stateText}</div>
       ${basis?.provisional && state !== "not_enough_data"
-        ? html`<p class="muted small">${this.t("checks.provisional")}</p>`
-        : nothing}
-      ${this.seasonLine(basis)}
-      ${date && !Number.isNaN(date.getTime())
         ? html`<p class="muted small">
-            ${this.t("checks.since", { date: date.toLocaleDateString(this.language, { day: "numeric", month: "long", year: "numeric", timeZone: profileZone(this.hass) }) })}
+            ${this.t(basis.provisionalCause ? `checks.provisional_${basis.provisionalCause}` : "checks.provisional")}
           </p>`
         : nothing}
+      ${this.seasonLine(basis)} ${this.sinceLine(sensor)}
       <p class="muted small">
         ${this.t("checks.diagnosis_hint")}${basis?.splitGuessed ? html` ${this.t("checks.split_guessed")}` : nothing}
       </p>
@@ -180,8 +180,9 @@ export class SmartBoilerStatus extends LitElement {
               const detail = reason.detail
                 ? entityText(this.texts, "sensor", "verdict", `state_attributes.detail.state.${reason.detail}`, "")
                 : "";
-              const sentence = detail || reasonSentence(reason, sizing, format);
-              const figures = reasonFigures(reason, format).join(" · ");
+              const context = { window: windowDays(reason, reasons), method: basis?.startsMethod ?? null, day };
+              const sentence = detail || reasonSentence(reason, sizing, format, context);
+              const figures = reasonFigures(reason, format, context).join(" · ");
               const cause = reasonCause(reason, format);
               return html`<li class="row">
                 <span class="mark ${reason.kind}" aria-hidden="true">${ICONS[reason.kind]}</span>
@@ -253,12 +254,31 @@ export class SmartBoilerStatus extends LitElement {
             ${this.t("checks.breaks_crossover", { crossover: format.temperature(table.crossover as number) })}
           </p>`
         : nothing}
-      ${table.unknown || table.restart
-        ? html`<p class="muted small">
-            ${this.t("checks.breaks_other", { unknown: count(table.unknown), restart: count(table.restart) })}
-          </p>`
+      ${table.unknown || table.restart || table.interfaceRestart
+        ? html`<p class="muted small">${breaksOther(table, format)}</p>`
         : nothing}
     </div>`;
+  }
+
+  /** I22.14: the day monitoring began and, where the diagnosis keeps days from before it, that
+   * they were read back from Home Assistant's history — so more days kept than days monitored
+   * reads as it is. */
+  private sinceLine(sensor: HassEntity): TemplateResult | typeof nothing {
+    const since = sensor.attributes.monitoring_since;
+    const date = typeof since === "string" ? new Date(since) : null;
+    if (!date || Number.isNaN(date.getTime())) return nothing;
+    const shown = date.toLocaleDateString(this.language, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: profileZone(this.hass),
+    });
+    const readBack = daysReadBack(sensor);
+    return html`<p class="muted small">
+      ${readBack == null
+        ? this.t("checks.since", { date: shown })
+        : this.t("checks.since_read_back", { date: shown, count: String(readBack) })}
+    </p>`;
   }
 
   /** The days with heating the diagnosis rests on, the days under control among them and the

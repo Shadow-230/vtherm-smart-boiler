@@ -34,12 +34,14 @@ same share "from" calls more readily than "above". A threshold not known is
 not judged — the answer then rests on the other and says so (``partial``). And the wait: the time
 the zone spends at full demand while VT's helper is off, over the last day and week, from the
 history the monitor keeps, less VT's activation delay at the start of each wait (the owner,
-2026-12-05). No Home Assistant imports.
+2026-12-05). I22.17: the rooms a repair issue names — "never" on both thresholds, after a long
+enough wait — until they can call (``rooms_cannot_call``). No Home Assistant imports.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import math
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -273,3 +275,123 @@ def zones_call(
             week = wait_at_full_demand(series, history.vt_called, now - WEEK_S, now, grace_s)
         found.append(ZoneCallView(zone.zone_id, zone_call(zone, thresholds), day, week))
     return tuple(found)
+
+
+# I22.17 (the owner, 2026-12-08): a repair issue names the rooms VT's central boiler can never call
+# for on their own, once one has waited this long at full demand over the last week, VT's
+# activation delay left out. Provisional (K4): the notice leads the user to lower a threshold in
+# VT, and a lower threshold brings more starts (at 1 device, a valve held slightly open keeps the
+# boiler running); so it rests on a pattern — more than one cold morning's wait — not on one event.
+# The page shows every wait meanwhile.
+CANNOT_CALL_WAIT_S = 3 * 3600.0
+
+
+@dataclass(frozen=True, slots=True)
+class CannotCallRoom:
+    """A room the repair issue names: its wait at full demand over the last week while VT did not
+    call the boiler (seconds), and its power in watts and its devices as VT counts them
+    (``None``: not known)."""
+
+    zone_id: str
+    waiting_s: float
+    power_w: float | None
+    devices: int | None
+
+    def to_state(self) -> dict[str, float | int | None]:
+        """I24.1: what the advice store keeps of it, for its rule to go on after a restart."""
+        return {"waiting_s": self.waiting_s, "power_w": self.power_w, "devices": self.devices}
+
+
+def _amount(value: object) -> float | None:
+    """A finite number, 0 or more; ``None`` for anything else (a text, true or false, NaN)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def cannot_call_room(zone_id: str, state: Mapping[str, Any]) -> CannotCallRoom | None:
+    """I24.1: a room the issue named, back from the advice store (``CannotCallRoom.to_state``)
+    as the room ``zone_id`` is now; ``None`` without a wait that is a finite number of seconds,
+    0 or more. A power or a count of devices VT could not give reads as not known."""
+    waiting = _amount(state.get("waiting_s"))
+    if waiting is None:
+        return None
+    devices = state.get("devices")
+    count = devices if isinstance(devices, int) and not isinstance(devices, bool) else None
+    return CannotCallRoom(
+        zone_id,
+        waiting,
+        _amount(state.get("power_w")),
+        count if count is not None and count >= 0 else None,
+    )
+
+
+def _known_thresholds(thresholds: VtThresholds) -> bool:
+    """Both thresholds known and such as VT can hold: a count and a power, finite, 0 or more."""
+    devices, power = thresholds.devices, thresholds.power_w
+    if devices is None or power is None or isinstance(devices, bool):
+        return False
+    return devices >= 0 and math.isfinite(power) and power >= 0
+
+
+def _week_wait(view: ZoneCallView) -> float | None:
+    """The room's wait over the last week, in seconds; ``None`` where not known or no finite
+    number of seconds."""
+    week = view.week
+    if week is None:
+        return None
+    waiting = week.waiting_s
+    return waiting if math.isfinite(waiting) and waiting >= 0 else None
+
+
+def rooms_cannot_call(
+    thresholds: VtThresholds,
+    zones: Iterable[ZoneLoad],
+    views: Iterable[ZoneCallView],
+    named: Iterable[CannotCallRoom] = (),
+    min_wait_s: float = CANNOT_CALL_WAIT_S,
+) -> tuple[CannotCallRoom, ...] | None:
+    """I22.17: the rooms the repair issue names now, from each room's answer (``zones_call``)
+    and the rooms it named before (``named``); ``None`` where VT's two thresholds are not both
+    known — "never" cannot then be told from "calls by the other", so the issue is left as it is
+    (a threshold not picked, or VT's entity unavailable while VT reloads).
+
+    Each room given (``zones``, by its first view; a view of no room given is left out):
+
+    - never, judged on both thresholds, and waited ``min_wait_s`` or more over the week: named,
+      with what is known of it now;
+    - never, judged on both, waited less: named only where it was — the issue goes once they can
+      call, not once they wait less — with its figures now, its last wait where none is known;
+    - able to call by either threshold (VT calls when either is reached): not named;
+    - not judged now (not handed over yet, VT reloading it, or its devices not known): as it
+      was — named with its last figures where it was, else not.
+
+    A room no longer given (unticked in VT, removed) goes. Longest wait first. Information only:
+    nothing here changes VT or control."""
+    if not _known_thresholds(thresholds):
+        return None
+    before = {room.zone_id: room for room in named}
+    by_zone: dict[str, ZoneCallView] = {}
+    for given in views:
+        by_zone.setdefault(given.zone_id, given)
+    rooms: dict[str, CannotCallRoom] = {}
+    for zone in zones:
+        found = by_zone.get(zone.zone_id)
+        if zone.zone_id in rooms or found is None:
+            continue
+        last = before.get(zone.zone_id)
+        call = found.call
+        if call.answer in _CALLING:
+            continue  # it calls by one threshold, whether or not the other is judged
+        if call.answer is not CallAnswer.NEVER or call.partial:
+            if last is not None:  # not judged now: as it was
+                rooms[zone.zone_id] = last
+            continue
+        waiting = _week_wait(found)
+        if waiting is None:
+            if last is not None:
+                rooms[zone.zone_id] = last
+            continue
+        if waiting >= min_wait_s or last is not None:
+            rooms[zone.zone_id] = CannotCallRoom(zone.zone_id, waiting, zone.power_w, zone.devices)
+    return tuple(sorted(rooms.values(), key=lambda room: -room.waiting_s))

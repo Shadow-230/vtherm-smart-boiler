@@ -5,7 +5,7 @@ back; then it puts the good file back, restarts again and checks that control wo
 
 Why a restart: the plugin reads its device files once per run and keeps that read, a failed one
 too, until Home Assistant restarts (I19.8) — a reload of the entry reads nothing again. X1
-restarts cleanly, through Home Assistant's own restart action, as B3 and Z5 do and as a user does
+restarts cleanly, through Home Assistant's own restart action, as B3 and Z3 do and as a user does
 after an update (``tank.restart_clean``).
 
 What it changes on the test machine, over SSH as the deploy does (``lib.ssh``), only in the

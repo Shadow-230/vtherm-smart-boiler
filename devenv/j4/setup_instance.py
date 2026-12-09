@@ -36,7 +36,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from options import BASE_GATEWAY, VT_HELPER
+from options import BASE_GATEWAY, CORRECTION_OFFERED, VT_HELPER
 from walk import MAX_SHOWINGS, WsCmd, save_page, shown
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, Any]]]
@@ -91,7 +91,7 @@ GATEWAY_READ_BACKS = {
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
 }
 # The role that holds the simulator's hot-water tank (devenv/config/standalone.yaml) and maps the
-# boiler's ignition counts — J4's "heat now" and counters scenarios (devenv/j4/tank.py): its
+# boiler's ignition counts — J4's hot-water request and counters scenarios (devenv/j4/tank.py): its
 # boiler a single-function one with a tank; the tank's temperature (ID 26), the setpoint the
 # boiler confirms (ID 56), hot water enabled and the counts (IDs 113, 114) as the gateway shows
 # them, the user's writable setpoint and the boiler's switch-on difference from the simulator.
@@ -110,7 +110,8 @@ TANK_SIGNALS = {
 # I14.12: the curve's slope and shift, the ramp and the decision interval are the Boiler page's —
 # the entry made with the default curve, the base's set there once the entry runs
 # (``enter_curve``), the pace left at its defaults.
-CURVE = {"hard_min": 20.0, "comfort_correction": False}
+# I22: the comfort correction is asked only where it is offered (options.CORRECTION_OFFERED).
+CURVE = {"hard_min": 20.0, **({"comfort_correction": False} if CORRECTION_OFFERED else {})}
 BEHAVIOUR = {"vt_boiler_helper": VT_HELPER}
 PAGE_CURVE = {key: BASE_GATEWAY[key] for key in ("slope", "shift")}
 

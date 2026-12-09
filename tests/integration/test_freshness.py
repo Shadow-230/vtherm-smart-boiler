@@ -12,11 +12,13 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 
+from custom_components.vtherm_smart_boiler.advice import room_key
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.core.advice import advice_issue_id
 from custom_components.vtherm_smart_boiler.core.signal_check import SignalStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
-from .harness import FakeBoiler
+from .harness import FakeBoiler, restart_entry
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -325,16 +327,22 @@ async def test_without_mqtt_nothing_is_heard(hass: HomeAssistant) -> None:
     assert entry.runtime_data._report_topics()  # topics there, but nothing to listen with
 
 
-def esphome_flow(hass: HomeAssistant) -> str:
+def esphome_flow(hass: HomeAssistant, name: str = "boiler", value: str = "40.0") -> str:
     entity = (
         er.async_get(hass)
         .async_get_or_create(
-            "sensor", "esphome", "esp-t-boiler", suggested_object_id="esp_t_boiler"
+            "sensor", "esphome", f"esp-t-{name}", suggested_object_id=f"esp_t_{name}"
         )
         .entity_id
     )
-    hass.states.async_set(entity, "40.0", {"unit_of_measurement": "°C"})
+    hass.states.async_set(entity, value, {"unit_of_measurement": "°C"})
     return entity
+
+
+def repeats_issue_id(hass: HomeAssistant, entry: MockConfigEntry, entity: str) -> str:
+    """The issue of one ESPHome sensor that does not repeat — one each (review of I24, finding
+    1), its ID ending in the sensor's registry key."""
+    return advice_issue_id("esphome_no_repeats", entry.entry_id, room_key(hass, entity))
 
 
 @pytest.mark.parametrize("repeats", [False, True])
@@ -343,7 +351,9 @@ async def test_esphome_sensors_that_never_repeat_are_named(
 ) -> None:
     """On ESPHome, a numeric sensor that reported but never repeated an unchanged value in the
     run's first six hours is named in a warning (its force_update is likely off); one that
-    repeats is not. Nothing is said before six hours."""
+    repeats is not. Nothing is said before six hours. I24.1: advice that lasts — kept through a
+    restart, judged again after the next run's six hours (repeating now: gone), and taken with
+    the entry."""
     flow = esphome_flow(hass)
     hass.states.async_set("binary_sensor.esp_flame", "off")
     options = {
@@ -352,7 +362,7 @@ async def test_esphome_sensors_that_never_repeat_are_named(
     }
     entry = await set_up(hass, options)
     coordinator = entry.runtime_data
-    issue_id = f"esphome_no_repeats_{entry.entry_id}"
+    issue_id = repeats_issue_id(hass, entry, flow)
     for _ in range(3):
         hass.states.async_set(flow, "40.0" if repeats else "41.0", {"unit_of_measurement": "°C"})
         if not repeats:
@@ -366,7 +376,18 @@ async def test_esphome_sensors_that_never_repeat_are_named(
     assert (issue is not None) is not repeats
     if issue is not None:
         assert flow in issue.translation_placeholders["entity"]
-    assert await hass.config_entries.async_unload(entry.entry_id)
+        assert issue.is_persistent
+        await restart_entry(hass, entry)
+        coordinator = entry.runtime_data
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+        for _ in range(3):  # force_update on now: the same value again and again
+            hass.states.async_set(flow, "40.0", {"unit_of_measurement": "°C"})
+            await look(hass, entry, freezer, 60)
+        coordinator._check_repeats(coordinator._started_at + 3600.0)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None  # not judged yet
+        coordinator._check_repeats(coordinator._started_at + 6 * 3600.0 + 1)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None  # gone with the entry
 
@@ -378,5 +399,49 @@ async def test_another_connection_is_never_named(hass: HomeAssistant, freezer) -
     entry = await set_up(hass, options)
     coordinator = entry.runtime_data
     coordinator._check_repeats(coordinator._started_at + 7 * 3600.0)
-    issue_id = f"esphome_no_repeats_{entry.entry_id}"
+    issue_id = repeats_issue_id(hass, entry, flow)
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_each_esphome_sensor_has_its_own_issue(hass: HomeAssistant, freezer) -> None:
+    """Review of I24, finding 1: one issue per sensor. The flow's, ignored, stays ignored through
+    the settings save that maps another ESPHome sensor; that one, silent too, gets an issue of
+    its own, shown. The one issue for all an earlier version raised is deleted at the setup."""
+    flow = esphome_flow(hass)
+    back = esphome_flow(hass, "return", "30.0")
+    hass.states.async_set("binary_sensor.esp_flame", "off")
+    options = {
+        "signals": {"flame": "binary_sensor.esp_flame", "flow": flow},
+        "boiler": {"connection": "esphome", "control_mode": "monitor", "heat_source": "gas"},
+    }
+    entry = await set_up(hass, options)
+    coordinator = entry.runtime_data
+    await look(hass, entry, freezer, 60)
+    coordinator._check_repeats(coordinator._started_at + 6 * 3600.0 + 1)
+    registry = ir.async_get(hass)
+    first = registry.async_get_issue(DOMAIN, repeats_issue_id(hass, entry, flow))
+    assert first is not None
+    ir.async_ignore_issue(hass, DOMAIN, first.issue_id, True)
+    old = f"esphome_no_repeats_{entry.entry_id}"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        old,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="esphome_no_repeats",
+        translation_placeholders={"entity": flow},
+    )
+    signals = {**entry.options["signals"], "return": back}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "signals": signals})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert registry.async_get_issue(DOMAIN, old) is None
+    coordinator = entry.runtime_data
+    await look(hass, entry, freezer, 60)
+    coordinator._check_repeats(coordinator._started_at + 6 * 3600.0 + 1)
+    second = registry.async_get_issue(DOMAIN, repeats_issue_id(hass, entry, back))
+    assert second is not None
+    assert second.dismissed_version is None
+    still = registry.async_get_issue(DOMAIN, first.issue_id)
+    assert still is not None
+    assert still.dismissed_version is not None

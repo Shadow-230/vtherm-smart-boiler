@@ -29,6 +29,8 @@ from options import (
     CIRCUIT_ASKS,
     CIRCUIT_ASKS_ENTITY,
     CIRCUIT_ASKS_NEED,
+    CORRECTION_NOT_OFFERED,
+    CORRECTION_OFFERED,
     GATEWAY_ITEMS,
     LINK_BACK_REPEAT_S,
     REMOVE_CIRCUIT,
@@ -41,11 +43,12 @@ from page_checks import (
     burns_problems,
     curve_problems,
     days_problems,
+    diagnosis_problems,
     draft_problems,
-    heat_now_problems,
     hot_water_problems,
     installation_problems,
     refusal_problems,
+    request_problems,
     sum_problems,
     window_problems,
 )
@@ -1284,8 +1287,8 @@ BASE_READ_WAIT_S = 10.0
 # The gateway topology each scenario needs: the stand-alone gateway's own, the rest the
 # gateway with a wall thermostat — a scenario on an instance of another role is not run (J4 of
 # 2026-11-18: no scenario's role was checked).
-# The stand-alone instance's simulator holds the hot-water tank: "heat now" and the ignition
-# counts run there too (tank.py, Z1 to Z8).
+# The stand-alone instance's simulator holds the hot-water tank: the hot-water request (I22) and
+# the ignition counts run there too (tank.py, Z1 to Z8).
 STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
 # The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
@@ -1355,8 +1358,8 @@ def base_line(control: dict[str, object]) -> str:
 
 # L29: the plugin's own log lines a failed scenario's diagnosis keeps besides its warnings and
 # errors, by scenario — an extended regular expression for ``grep -E``; a scenario's module adds
-# its own (tank.py: the heat-now scenarios' "Heat now:" lines, which say when the plugin took a
-# run and wrote its raise, to the millisecond).
+# its own (tank.py: the hot-water request's lines, which say when the plugin turned it on and
+# off, and the return the removed built-in "heat now" still owed, to the millisecond).
 DIAGNOSIS_LINES: dict[str, str] = {}
 DIAGNOSIS_TAIL = 12  # the last lines kept: of the warnings and errors alone
 DIAGNOSIS_TAIL_KEPT = 40  # with a scenario's own lines
@@ -1435,6 +1438,13 @@ class NotRun(Exception):
 class NotSettled(NotRun):
     """L43: the clean state a scenario starts from did not settle within its bound — no later
     scenario of the batch is run on that instance."""
+
+
+def needs_correction() -> None:
+    """I22: a scenario that switches the comfort correction on is not run while the correction
+    is not offered (``options.CORRECTION_OFFERED``) — before it changes anything."""
+    if not CORRECTION_OFFERED:
+        raise NotRun(CORRECTION_NOT_OFFERED)
 
 
 # I12.8: the plugin's own activation delay is gone — VT's central boiler waits its own, set in
@@ -1563,7 +1573,8 @@ E4_LOOKS = 96
 
 async def E4(r: Run):
     """the comfort correction raises the water by 3 K at most — written exactly at its limit
-    (L12) — and says so at its edge"""
+    (L12) — and says so at its edge. Not run while the correction is not offered (I22)"""
+    needs_correction()
     try:
         d = await r.options(curve={"comfort_correction": True})
         r.note(f"options {d.get('type')}")
@@ -2582,9 +2593,11 @@ async def P2(r: Run):
     """what the Boiler page reads on a real Home Assistant: the installation, the curve and a
     draft of it that saves nothing, the days, the burns — the last 24 h, and the Burner tab's
     windows in Home Assistant's time zone, today, yesterday and the days before adding up to
-    the 7 days, a reversed and a future window refused (I18, L46) —, the hot-water charges and
-    the built-in "heat now", read only (J4 of 2026-11-18: the pack read only the journal; the
-    checks are in page_checks.py)"""
+    the 7 days, a reversed and a future window refused (I18, L46) —, the hot-water charges, the
+    hot-water request (I22, read, never pressed), the condensing return of the boiler's heat source
+    (I22.9) and the diagnosis's method, its cause of "provisional", the days read back and each
+    reason's spans (I22.10, I22.12, I22.14) (J4 of 2026-11-18: the pack read only the journal;
+    the checks are in page_checks.py)"""
 
     async def ask(command: str, **fields) -> dict:
         return await r.ha.ws_cmd({"type": f"vtherm_smart_boiler/{command}", **fields})
@@ -2606,7 +2619,14 @@ async def P2(r: Run):
     told("the burns of the last 24 h", burns_problems(await ask("burns")))
     await _burn_windows(r, ask)
     told("the hot-water charges", hot_water_problems(await ask("hot_water")))  # I14.20
-    told("heat now", heat_now_problems(await ask("heat_now")))  # I14.21: read, never started
+    told("the hot-water request", request_problems(await ask("hot_water_request")))  # I22
+    # I22.10, I22.12, I22.14: the boiler diagnosis's attributes the page reads.
+    verdict = r.ent.get("verdict")
+    shown = None if verdict is None else await r.ha.state(verdict)
+    told(
+        "the diagnosis",
+        ["no diagnosis sensor"] if shown is None else diagnosis_problems(shown["attributes"]),
+    )
 
 
 SCENARIOS.update(

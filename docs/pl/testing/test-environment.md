@@ -216,7 +216,8 @@ brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń 
    `history_start`, i jej wiersz w logu), a dni i palenia na stronie kotła po starcie są takie
    same jak przed zatrzymaniem, końce palenia z dokładnością do sekundy — kopia trzyma pełne
    sekundy (F28) — (`devenv/j4/history_copy.py`). E4 i Q1 sprawdzają, że granica
-   korekty komfortu jest zapisana dokładnie (L12).
+   korekty komfortu jest zapisana dokładnie (L12); dopóki korekta jest niedostępna (I22), dają
+   NOT RUN, tak jak Q5 i Q6.
    - Na poziomie zaawansowanym sygnał „Nastawa termostatu przewodowego”
      `sensor.otgw_sim_thermostat_room_setpoint` (własne ustawienie termostatu ściennego, 21 °C w godzinach 06:00–22:00
      i 17 °C poza tym czasem, UTC).
@@ -238,7 +239,7 @@ styk przekaźnika”. Ścieżka MQTT przez firmware bramki wymaga brokera w LXC 
 `configuration.yaml` — tylko jeśli droga przez atrapę zawiedzie.
 
 Zasobnik ciepłej wody: konfiguracja bramki samodzielnej (`standalone.yaml`) ma go także, dla
-„grzej teraz” wtyczki. Kocioł grzeje go według własnej nastawy, 50 °C, i własnej różnicy
+prośby o ciepłą wodę wtyczki. Kocioł grzeje go według własnej nastawy, 50 °C, i własnej różnicy
 załączenia, 5 K: zaczyna, gdy zasobnik jest więcej niż 5 K poniżej nastawy, i kończy na nastawie, a
 ogrzewanie w tym czasie czeka. Zmieniona nastawa liczy się od razu. Zasobnik stoi na 48 °C i sam
 nie traci ciepła, więc zmienia się tylko przy poborach i ładowaniach. Nastawę zapisuje się w
@@ -252,7 +253,12 @@ pokazuje też liczniki zapłonów kotła: nieudane starty palnika
 (`sensor.otgw_sim_boiler_unsuccessful_burner_starts`, ID 113) i zaniki płomienia
 (`sensor.otgw_sim_boiler_flame_signal_too_low`, ID 114). Zaczynają od 0, przetrwają restart, a po
 resecie bramki pokazują 0, dopóki bramka nie odczyta ich znowu. Dla roli bramki samodzielnej
-`setup_instance.py` ustawia kocioł jednofunkcyjny z zasobnikiem i wybiera wszystkie te encje.
+`setup_instance.py` ustawia kocioł jednofunkcyjny z zasobnikiem i wybiera wszystkie te encje. Ta
+sama konfiguracja ma własną odpowiedź stanowiska na prośbę: automatyzację `j4_hot_water_request`,
+która, gdy `input_boolean.j4_answer_request` jest włączony, podnosi nastawę zasobnika do 56 °C, gdy
+prośba się włącza, i przywraca 50 °C, gdy gaśnie — tak jak zrobiłaby to automatyzacja
+użytkownika. Identyfikator encji prośby zależy od nazwy wpisu, więc runner wpisuje go do
+`input_text.j4_hot_water_request`, a wyzwalacze automatyzacji czytają go stamtąd.
 Pomija wpis, który już istnieje, więc instancję skonfigurowaną wcześniej trzeba wyczyścić i
 skonfigurować od nowa.
 
@@ -296,8 +302,9 @@ testowego wstrzykiwacza usterek `j4_faults` (w instancji 1, przez `configuration
 monitor wtyczki zawodzi albo znów działa), `restart_with_stores` (wpis zatrzymany, jego magazyny danych
 podmienione lub usunięte tak, jak zostawia je awaria, utrata pliku albo inna wersja, i wpis uruchomiony ponownie;
 z `options`, `minor_version` i `leftovers` — wpis taki, jak zapisała go wcześniejsza wersja, i encje,
-które zostawiła, więc Home Assistant uruchamia przy starcie migracje wtyczki; z `heat_now` — także
-magazyn „grzej teraz” wtyczki; z `history_removed` — kopia historii, więc start czyta
+które zostawiła, więc Home Assistant uruchamia przy starcie migracje wtyczki; z
+`hot_water_request` — także magazyn prośby, a z `heat_now` magazyn usuniętego wbudowanego „grzej
+teraz”, tak jak zostawiła go wcześniejsza wersja; z `history_removed` — kopia historii, więc start czyta
 rejestrator w całości), `restore_entry` (własne
 opcje i wersja pomocnicza wpisu z powrotem, te pozostałości usunięte), `stored_entry` (wersja, wersja
 pomocnicza i opcje wpisu, jako odpowiedź) oraz
@@ -306,14 +313,19 @@ tylko do testowego Home Assistanta i nigdy nie jest częścią wydania wtyczki. 
 taki, jak zapisały go dwie wcześniejsze bety, zrobiony własnym skryptem konfiguracji i przejściem do
 stanu bazowego każdego tagu (`devenv/j4/upgrade_stores.py`), a potem przywracają wpis instancji
 (`devenv/j4/upgrade.py`). Z1–Z8 działają w instancji bramki samodzielnej, z jej zasobnikiem
-(`devenv/j4/tank.py`): „grzej teraz” w zwykłym przebiegu (Z1), jego 30-minutowa przerwa między
-przebiegami (Z2), jego limit 5 przebiegów na dobę (Z3), kocioł, który przestaje potwierdzać
-nastawę — trzy próby co 3 minuty, potem żadnej, i zgłoszenie naprawy (Z4) —, oraz przebieg
-przerwany czystym restartem (Z5) albo awarią (Z6). Każdy zaczyna od magazynu „grzej teraz” wtyczki
-opróżnionego przez `restart_with_stores`, więc przebiegi wcześniejszego scenariusza żadnego nie
-blokują. Z1, Z4, Z5 i Z6 mierzą czas podniesienia nastawy (L29): runner czeka na nie do 90 s, a
-osobno sprawdza, że zapis przyszedł najpóźniej 10 s po prośbie — tyle, ile wtyczka czeka na
-zapis — i podaje opóźnienie; po porażce diagnoza zachowuje wiersze wtyczki „Heat now:”. Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
+(`devenv/j4/tank.py`). Prośba o ciepłą wodę (I22): prośba złożona przyciskiem wtyczki, na którą
+odpowiada automatyzacja stanowiska — nastawa podniesiona, ładowanie, prośba zgaszona na jego
+starcie, nastawa przywrócona, drugie naciśnięcie i naciśnięcie w trakcie ładowania odrzucone, oba
+zapisane w dzienniku (Z1); prośba, na którą nie odpowiada żadna automatyzacja — stare wywołanie z
+identyfikatorem wpisu odrzucone, nic nie zapisane, bez ładowania, prośba zgaszona po 5 minutach z
+„bez ładowania” (Z2); prośba przerwana czystym restartem (Z3) albo awarią (Z4), która wraca
+wyłączona i taka zostaje. Co wciąż było winne usunięte wbudowane „grzej teraz”: aktualizacja z
+opcji w wersji podrzędnej 32 ze skryptem „grzej teraz” wśród sygnałów i ze starym magazynem winnym
+nastawę — pole usunięte, nastawa zapisana z powrotem raz i potwierdzona (Z5) —, oraz to samo przy
+potwierdzeniu kotła zamrożonym na podniesieniu — jeden zapis, potem zgłoszenie podające wartość,
+nic więcej, zgłoszenie znika po potwierdzeniu (Z6). Każdy scenariusz prośby zaczyna od magazynu
+prośby i starego magazynu opróżnionych przez `restart_with_stores`; po porażce diagnoza zachowuje
+wiersze wtyczki o prośbie (L29). Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
 doby dają alarm, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
 tygodniowe. Runner czyta historię rejestratora z podanym końcem okresu: bez niego Home
 Assistant odpowiada za jedną dobę od początku, a tydzień Z8 wracał pusty (L31).
@@ -380,8 +392,10 @@ naprawę wtyczki i to cofa (I14.8, `devenv/j4/rooms.py`). Oba czytają pokoje po
 identyfikatorach encji z polecenia instalacji strony kotła, a oznaczenie obiegu z jego własnego
 formularza — diagnostyka ukrywa identyfikatory encji (L28) — i porównują z nimi liczby z
 diagnostyki.
-P2 czyta to, co czyta strona kotła: instalację, krzywą ze szkicem, który niczego nie zapisuje, dni
-i palenia (`devenv/j4/page_checks.py`); P3 zapisuje samo ustawienie „Strona Kocioł w menu
+P2 czyta to, co czyta strona kotła: instalację z temperaturą powrotu, poniżej której kondensuje
+źródło ciepła kotła, krzywą ze szkicem, który niczego nie zapisuje, dni, palenia, ładowania i
+prośbę o ciepłą wodę oraz metodę diagnozy kotła, powód „wstępnej”, dni odczytane wstecz i okresy
+(`devenv/j4/page_checks.py`); P3 zapisuje samo ustawienie „Strona Smart Boiler w menu
 bocznym”, wyłączone i znów włączone, przy włączonym sterowaniu i odczytuje wynik z listy paneli
 Home Assistanta (`devenv/j4/sidebar.py`). Ich wyniki biorą się
 ze stanów encji i liczników poleceń symulatora (atrybuty
@@ -456,7 +470,7 @@ które na koniec odczytuje cykl publikowany przez każdy klimat.
 Instancję, która w międzyczasie obsługiwała inne scenariusze (`--config configuration`), przywraca się
 jej wdrożeniem, a potem jej opcje przeprowadza się do bazy dla startów — najpierw sterowanie wyłączone
 i jego oddanie zakończone: `HA_INSTANCE=N scripts/env.sh python devenv/j4/base.py starts`
-(`--correction` dla przebiegu porównującego korektę komfortu, K4: F8); `base.py gateway` przeprowadza
+(`--correction` dla przebiegu porównującego korektę komfortu, K4: F8 — odrzucane, dopóki korekta jest niedostępna, I22); `base.py gateway` przeprowadza
 instancję do bazy instancji 1 (`devenv/j4/options.py`).
 
 ## 6. Więcej instancji (opcjonalnie)

@@ -140,3 +140,49 @@ def test_the_load_is_weighed_by_band_over_the_bands_seen() -> None:
     share = banded_load_share(seconds, model, 2.5, AVERAGE_BANDS)
     assert share == Share(pytest.approx(955 / (1553 + 955)), 4 * DAY)
     assert banded_load_share(((16, DAY),), model, 2.5, AVERAGE_BANDS) == Share(None, 0.0)
+
+
+def test_a_whole_degree_counts_above_the_crossover_only_for_its_part_above_it() -> None:
+    """I22.11: a day keeps its seconds per whole °C, so 4 °C holds the readings from 3.5 to
+    4.5 °C. With the crossover at 3.95 °C only the part above it — 0.55 of that time, the
+    readings spread evenly over the degree — has the load below the boiler's minimum; counted
+    whole, a day at 3 °C and one at 4 °C read 50 % below instead of 27.5 %."""
+    model = LoadModel(loss_coefficient=0.2, heating_threshold=15.0)
+    minimum = 0.2 * (15.0 - 3.95)  # the load at the minimum at 3.95 °C
+    assert model.outdoor_at_load(minimum) == pytest.approx(3.95)
+    one = banded_load_share(((4, DAY),), model, minimum, AVERAGE_BANDS)
+    assert one == Share(pytest.approx(0.55), DAY)
+    two = banded_load_share(((3, DAY), (4, DAY)), model, minimum, AVERAGE_BANDS)
+    assert two == Share(pytest.approx(0.55 / 2), 2 * DAY)
+    # The crossover on a degree's edge, 4.5 °C: none of 4 °C above it, all of 5 °C.
+    edge = 0.2 * (15.0 - 4.5)
+    assert banded_load_share(((4, DAY),), model, edge, AVERAGE_BANDS).value == pytest.approx(0.0)
+    assert banded_load_share(((5, DAY),), model, edge, AVERAGE_BANDS).value == pytest.approx(1.0)
+
+
+def test_a_whole_degree_counts_in_the_season_only_for_its_part_below_the_threshold() -> None:
+    """I22.11: the heating threshold cuts a degree the same way — at 15.3 °C, 15 °C (14.5 to
+    15.5) is heating season for 0.8 of its time, 16 °C not at all, 14 °C whole; a crossover and
+    a threshold inside one degree leave between them what lies below the minimum. Nothing below
+    the threshold, no share; a crossover at or above the threshold, never below."""
+    model = LoadModel(loss_coefficient=0.2, heating_threshold=15.3)
+    share = banded_load_share(((15, DAY), (16, DAY)), model, 2.5, AVERAGE_BANDS)
+    assert share == Share(pytest.approx(1.0), pytest.approx(0.8 * DAY))
+    whole = banded_load_share(((14, DAY),), model, 2.5, AVERAGE_BANDS)
+    assert whole == Share(pytest.approx(1.0), DAY)
+    tight = LoadModel(loss_coefficient=1.0, heating_threshold=14.4)  # crossover 14.1 °C
+    inside = banded_load_share(((14, DAY),), tight, 0.3, AVERAGE_BANDS)
+    assert inside == Share(pytest.approx(0.3 / 0.9), pytest.approx(0.9 * DAY))
+    assert banded_load_share(((16, DAY),), model, 2.5, AVERAGE_BANDS) == Share(None, 0.0)
+    above = LoadModel(loss_coefficient=1.0, heating_threshold=10.0)
+    never = banded_load_share(((5, DAY),), above, 0.0, AVERAGE_BANDS)  # crossover = threshold
+    assert never == Share(pytest.approx(0.0), DAY)
+
+
+@pytest.mark.parametrize("seconds", [(), ((4, 0.0),), ((4, DAY), (4, -DAY))])
+def test_no_time_or_time_that_adds_to_nothing_gives_no_share(
+    seconds: tuple[tuple[int, float], ...],
+) -> None:
+    """Missing or empty input: no share, no crash."""
+    model = LoadModel(loss_coefficient=0.2, heating_threshold=15.0)
+    assert banded_load_share(seconds, model, 2.5, AVERAGE_BANDS).value is None

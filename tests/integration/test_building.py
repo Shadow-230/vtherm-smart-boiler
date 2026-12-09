@@ -335,13 +335,21 @@ async def test_the_heat_loss_is_measured_only(
             assert "building" not in source[flow]["step"]
 
 
+def empty_circuit(hass: HomeAssistant, entry: MockConfigEntry, circuit: str) -> Any:
+    """The issue of one circuit without rooms — one each (review of I24, finding 1), its ID
+    ending in the circuit's internal ID."""
+    issue_id = f"installation_empty_circuit_{entry.entry_id}_{circuit}"
+    return ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+
 async def test_installation_warnings_raise_an_issue(
     hass: HomeAssistant, zones: FakeZones, freezer
 ) -> None:
     """P-94: a circuit without zones and underfloor heating on an unmixed circuit without a
     maximum each raise a warning repair issue naming the circuits — by their names, else their
     number, as the menu names them, never the internal ID (I8.10); fixed in the options, they
-    go; the entry's removal takes them."""
+    go; the entry's removal takes them. A circuit without zones has an issue of its own, which
+    lasts (I24)."""
     freezer.move_to(NOW)
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
@@ -358,11 +366,12 @@ async def test_installation_warnings_raise_an_issue(
     )
     await setup(hass, entry)
     registry = ir.async_get(hass)
-    empty = registry.async_get_issue(DOMAIN, f"installation_empty_circuit_{entry.entry_id}")
+    empty = empty_circuit(hass, entry, "upstairs")
     assert empty is not None
     assert empty.severity is ir.IssueSeverity.WARNING
+    assert empty.is_persistent
     assert empty.translation_key == "installation_empty_circuit"
-    assert empty.translation_placeholders == {"circuits": "2"}  # no name: its number
+    assert empty.translation_placeholders == {"circuit": "2"}  # no name: its number
     underfloor = registry.async_get_issue(
         DOMAIN, f"installation_underfloor_without_max_flow_{entry.entry_id}"
     )
@@ -374,7 +383,7 @@ async def test_installation_warnings_raise_an_issue(
     fixed = {**entry.options, "circuits": [ground]}  # the zones the circuits' (I8, F4)
     hass.config_entries.async_update_entry(entry, options=fixed)
     await hass.async_block_till_done()
-    assert registry.async_get_issue(DOMAIN, f"installation_empty_circuit_{entry.entry_id}") is None
+    assert empty_circuit(hass, entry, "upstairs") is None
     assert (
         registry.async_get_issue(
             DOMAIN, f"installation_underfloor_without_max_flow_{entry.entry_id}"
@@ -385,12 +394,67 @@ async def test_installation_warnings_raise_an_issue(
     two = {**fixed, "circuits": [ground, {"id": "attic", "zones": []}]}
     hass.config_entries.async_update_entry(entry, options=two)
     await hass.async_block_till_done()
-    again = registry.async_get_issue(DOMAIN, f"installation_empty_circuit_{entry.entry_id}")
+    again = empty_circuit(hass, entry, "attic")
     assert again is not None
-    assert again.translation_placeholders == {"circuits": "2"}  # its number, not its ID
+    assert again.translation_placeholders == {"circuit": "2"}  # its number, not its ID
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
-    assert registry.async_get_issue(DOMAIN, f"installation_empty_circuit_{entry.entry_id}") is None
+    assert empty_circuit(hass, entry, "attic") is None
+
+
+async def test_each_circuit_without_rooms_has_its_own_issue(
+    hass: HomeAssistant, zones: FakeZones, freezer
+) -> None:
+    """Review of I24, finding 1: one issue per circuit without rooms. One ignored stays ignored
+    through a settings save and a restart; a circuit added later without rooms gets an issue of
+    its own, shown. The one issue for all an earlier version raised is deleted at the setup."""
+    from .harness import restart_entry
+
+    freezer.move_to(NOW)
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    floor = zones.add("floor")
+    ground = {"id": "ground", "name": "Ground floor", "zones": [floor]}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Boiler",
+        data={},
+        options={
+            "signals": {s.value: boiler.entity(s) for s in boiler.signals},
+            "circuits": [ground, {"id": "attic", "name": "Attic", "zones": []}],
+        },
+    )
+    entry.add_to_hass(hass)
+    old = f"installation_empty_circuit_{entry.entry_id}"
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        old,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="installation_empty_circuit",
+        translation_placeholders={"circuits": "Attic"},
+    )
+    await setup(hass, entry)
+    registry = ir.async_get(hass)
+    assert registry.async_get_issue(DOMAIN, old) is None
+    attic = empty_circuit(hass, entry, "attic")
+    assert attic is not None
+    assert attic.translation_placeholders == {"circuit": "Attic"}
+    ir.async_ignore_issue(hass, DOMAIN, attic.issue_id, True)
+    three = {
+        **entry.options,
+        "circuits": [*entry.options["circuits"], {"id": "cellar", "name": "Cellar", "zones": []}],
+    }
+    hass.config_entries.async_update_entry(entry, options=three)
+    await hass.async_block_till_done()
+    cellar = empty_circuit(hass, entry, "cellar")
+    assert cellar is not None
+    assert cellar.dismissed_version is None
+    await restart_entry(hass, entry)
+    attic = empty_circuit(hass, entry, "attic")
+    assert attic is not None
+    assert attic.dismissed_version is not None
 
 
 async def test_a_straight_circuit_not_saying_whether_it_feeds_unmixed_underfloor_is_an_issue(

@@ -1,5 +1,6 @@
-"""The Boiler page in the sidebar (``docs/en/development/plans/plan-0.2-i10.md``, I10.1): put
-there for every user with its title in Home Assistant's language, taken away and put back by the
+"""The Smart Boiler page in the sidebar (``docs/en/development/plans/plan-0.2-i10.md``,
+I10.1): put there for every user under the plugin's name in every language (the owner,
+2026-12-08), taken away and put back by the
 setting "Boiler page in the sidebar" in the options' "General" — at once and with no reload where
 it is the only change (the owner, 2026-12-05: a switch on the plugin's device before) —, gone with
 the entry, and nothing at all without Home Assistant's frontend. The switch's choice is kept at
@@ -142,7 +143,7 @@ async def test_the_page_is_in_the_sidebar_for_everyone(
     kwargs = frontend.register.await_args.kwargs
     assert kwargs["frontend_url_path"] == PANEL_URL_PATH
     assert kwargs["webcomponent_name"] == PANEL_ELEMENT
-    assert kwargs["sidebar_title"] == "Kocioł"  # Home Assistant's language
+    assert kwargs["sidebar_title"] == "Smart Boiler"  # the plugin's name, in every language
     assert kwargs["sidebar_icon"] == PANEL_ICON
     assert kwargs["require_admin"] is False
     assert kwargs["config"] == {"entry_id": entry.entry_id}
@@ -157,105 +158,31 @@ async def test_the_page_is_in_the_sidebar_for_everyone(
     assert "switch" not in domains
 
 
-async def test_an_unknown_language_gets_the_english_title(
-    hass: HomeAssistant, frontend: Frontend
-) -> None:
-    hass.config.language = "de"
-    await started(hass)
-    assert frontend.register.await_args.kwargs["sidebar_title"] == "Boiler"
-
-
 def language_listeners(hass: HomeAssistant) -> int:
     return hass.bus.async_listeners().get(EVENT_CORE_CONFIG_UPDATE, 0)
 
 
-async def test_the_title_follows_home_assistants_language_at_once(
-    hass: HomeAssistant, frontend: Frontend
+@pytest.mark.parametrize("language", ["en", "pl", "de"])
+async def test_the_title_is_smart_boiler_whatever_the_language(
+    hass: HomeAssistant, frontend: Frontend, language: str
 ) -> None:
-    """The owner's decision of 2026-12-06: Home Assistant's frontend shows a custom page's title
-    as given, so the title is in Home Assistant's own language (Settings → System → General), not
-    each user's — and follows a change of it at once, with no reload: the page is put again
-    under its new title in one step, a user on it staying there (F17). A change of anything else
-    registers nothing."""
-    hass.config.language = "en"
-    entry = await started(hass)
-    running = entry.runtime_data
-    assert registered(frontend)[0] == "Boiler"
-    frontend.register.reset_mock()
-    frontend.remove.reset_mock()
-    order = MagicMock()
-    order.attach_mock(frontend.remove, "remove")
-    order.attach_mock(frontend.register, "register")
-
-    await hass.config.async_update(language="pl")
-    await hass.async_block_till_done()
-    assert registered(frontend) == ("Kocioł", PANEL_ICON, False)
-    assert [call[0] for call in order.mock_calls] == ["remove", "register"]
-    assert frontend.register.await_args.kwargs["config"] == {"entry_id": entry.entry_id}
-    assert entry.runtime_data is running  # not reloaded
-
-    frontend.register.reset_mock()
-    await hass.config.async_update(location_name="Home", language="pl")  # the same language
-    await hass.async_block_till_done()
-    frontend.register.assert_not_awaited()
-    await hass.config.async_update(language="en")
-    await hass.async_block_till_done()
-    assert registered(frontend)[0] == "Boiler"
-    assert await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_a_language_event_without_a_new_language_changes_nothing(
-    hass: HomeAssistant, frontend: Frontend
-) -> None:
-    """Wrong or missing data in the event: the title is read from Home Assistant's own language,
-    never from the event — an event naming no language, or a wrong one while the language stays,
-    registers nothing; a language the page has no texts for gets the English title."""
-    hass.config.language = "pl"
-    entry = await started(hass)
-    frontend.register.reset_mock()
-    for data in ({}, {"language": None}, {"language": 5}, {"language": "en"}, {"time_zone": "x"}):
-        hass.bus.async_fire(EVENT_CORE_CONFIG_UPDATE, data)
-        await hass.async_block_till_done()
-    frontend.register.assert_not_awaited()
-    await hass.config.async_update(language="xx")
-    await hass.async_block_till_done()
-    assert registered(frontend)[0] == "Boiler"
-    assert await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_a_language_change_puts_no_page_set_off_in_the_sidebar(
-    hass: HomeAssistant, frontend: Frontend
-) -> None:
-    """With "Boiler page in the sidebar" off, a language change puts no page there; shown again,
-    the page takes the language then set."""
-    hass.config.language = "en"
+    """The owner's decision of 2026-12-08: the sidebar's title is the plugin's name, Smart Boiler,
+    in English, in Polish and in a language the page has no texts for. Negative: it no longer
+    follows Home Assistant's language — the plugin listens to no change of it, and a change
+    registers nothing; shown again from the setting, the page has the same title."""
+    hass.config.language = language
+    before = language_listeners(hass)
     entry = current_entry(hass, sidebar_page=False)
     await setup(hass, entry)
-    await hass.config.async_update(language="pl")
-    await hass.async_block_till_done()
+    assert language_listeners(hass) == before
     frontend.register.assert_not_awaited()
     await save_general(hass, entry, sidebar_page=True)
-    assert registered(frontend)[0] == "Kocioł"
-    assert await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_the_unload_stops_following_the_language(
-    hass: HomeAssistant, frontend: Frontend
-) -> None:
-    """The entry's listener goes with it: unloaded, a language change registers nothing; a
-    reload leaves one listener, not two."""
-    before = language_listeners(hass)
-    entry = await started(hass)
-    assert language_listeners(hass) == before + 1
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert language_listeners(hass) == before + 1
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    assert language_listeners(hass) == before
+    assert registered(frontend) == ("Smart Boiler", PANEL_ICON, False)
     frontend.register.reset_mock()
-    await hass.config.async_update(language="pl")
+    await hass.config.async_update(language="pl" if language != "pl" else "en")
     await hass.async_block_till_done()
     frontend.register.assert_not_awaited()
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_the_setting_alone_hides_and_shows_the_page_at_once(
@@ -284,7 +211,7 @@ async def test_the_setting_alone_hides_and_shows_the_page_at_once(
     await answer_and_save(hass, form, {"level": "simple", "sidebar_page": True})
     assert entry.options["sidebar_page"] is True
     assert frontend.register.await_count == 2
-    assert registered(frontend) == ("Boiler", PANEL_ICON, False)
+    assert registered(frontend) == ("Smart Boiler", PANEL_ICON, False)
     assert entry.runtime_data is running
     frontend.serve.assert_awaited_once()  # the files are served once per run
     frontend.add_script.assert_called_once()  # the cards as they were
@@ -333,7 +260,7 @@ async def test_the_setting_with_another_change_reloads(
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.runtime_data is not reloaded
-    assert registered(frontend) == ("Boiler", PANEL_ICON, False)
+    assert registered(frontend) == ("Smart Boiler", PANEL_ICON, False)
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -474,12 +401,12 @@ async def test_a_page_that_cannot_be_put_in_place_stops_nothing(
     frontend.register.side_effect = RuntimeError("the page cannot be registered")
     entry = await started(hass)
     assert entry.state is ConfigEntryState.LOADED
-    assert "The Boiler page could not be put in place" in caplog.text
+    assert "The Smart Boiler page could not be put in place" in caplog.text
     frontend.add_script.assert_called_once()
     running = entry.runtime_data
     await save_general(hass, entry, sidebar_page=False)  # not shown: nothing to take away
     await save_general(hass, entry, sidebar_page=True)
-    assert "The Boiler page could not be shown or hidden" in caplog.text
+    assert "The Smart Boiler page could not be shown or hidden" in caplog.text
     assert entry.options["sidebar_page"] is True
     assert entry.runtime_data is running
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -500,7 +427,7 @@ async def test_the_page_keeps_its_own_name_and_icon_for_everyone(
     await setup(hass, entry)
     assert entry.options["sidebar"] == stored["sidebar"]  # kept as edited, read by nothing
     frontend.register.assert_awaited_once()
-    assert registered(frontend) == ("Boiler", PANEL_ICON, False)
+    assert registered(frontend) == ("Smart Boiler", PANEL_ICON, False)
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     assert "sidebar" not in menu["menu_options"]
     hass.config_entries.options.async_abort(menu["flow_id"])
@@ -564,7 +491,7 @@ async def test_the_switchs_choice_is_kept_at_the_update(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
 
-    assert entry.minor_version == 32
+    assert entry.minor_version == 34
     assert entry.options["sidebar_page"] is on
     assert registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_sidebar_page") is None
     assert frontend.register.await_count == (1 if on else 0)
@@ -593,4 +520,7 @@ async def test_the_switchs_last_state_as_home_assistant_2026_10_keeps_it(
         restore_state, "async_get", lambda _hass: SimpleNamespace(last_states={SWITCH_ID: last})
     )
     assert await async_migrate_entry(hass, entry)
-    assert (entry.minor_version, entry.options["sidebar_page"]) == (32, False)
+    assert (entry.minor_version, entry.options["sidebar_page"]) == (
+        SmartBoilerConfigFlow.MINOR_VERSION,
+        False,
+    )

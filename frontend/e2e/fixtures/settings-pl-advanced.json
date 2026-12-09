@@ -76,8 +76,8 @@
                 "name": "sidebar_page",
                 "required": true,
                 "default": true,
-                "label": "Strona Kocioł w menu bocznym",
-                "helper": "Pokazuje stronę Kocioł w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
+                "label": "Strona Smart Boiler w menu bocznym",
+                "helper": "Pokazuje stronę Smart Boiler w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
               }
             ],
             "values": {
@@ -87,7 +87,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "4013f9b6d0c93c28"
+            "token": "4367d120454acb07"
           }
         ]
       },
@@ -202,7 +202,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "addf739c2c8070d5"
+            "token": "5ea21abe2278c14f"
           }
         ]
       },
@@ -312,7 +312,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "3aba3be722540694"
+            "token": "f8eb7a453c9027e0"
           }
         ]
       },
@@ -577,7 +577,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "5a263b06b7bc4bf8"
+            "token": "ebf80f20b36e6c7d"
           }
         ]
       },
@@ -590,7 +590,7 @@
           {
             "step_id": "hot_water",
             "title": "Ciepła woda",
-            "description": "Now: hot water —, confirmed setpoint —, not charging.\n\nSygnały ciepłej wody, Twoje własne sterowanie dla strony Kocioł i to, czy ciepła woda zabiera ciepło pokojom.",
+            "description": "Now: hot water —, confirmed setpoint —, not charging.\n\nSygnały ciepłej wody, Twoje własne sterowanie dla strony Smart Boiler i to, czy ciepła woda zabiera ciepło pokojom.",
             "fields": [
               {
                 "selector": {
@@ -636,7 +636,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Temperatura ciepłej wody",
-                "helper": "Temperatura ciepłej wody: w zasobniku albo na wyjściu kotła dwufunkcyjnego. Pokazywana na stronie Kocioł; tylko czytana."
+                "helper": "Temperatura ciepłej wody: w zasobniku albo na wyjściu kotła dwufunkcyjnego. Pokazywana na stronie Smart Boiler; tylko czytana."
               },
               {
                 "selector": {
@@ -659,7 +659,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Zadana ciepłej wody, potwierdzona przez kocioł",
-                "helper": "Zadana ciepłej wody, tak jak potwierdza ją kocioł. Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia."
+                "helper": "Zadana ciepłej wody, tak jak potwierdza ją kocioł. Pokazywana na stronie Smart Boiler; wtyczka nigdy jej nie zmienia."
               },
               {
                 "selector": {
@@ -682,7 +682,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Twoja encja, która zmienia zadaną ciepłej wody",
-                "helper": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Kocioł. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła."
+                "helper": "Twoja własna encja, która ustawia temperaturę ciepłej wody w kotle, nigdy encja VT; administrator może ją zmienić na stronie Smart Boiler. Za wysoka parzy w kranie, a wiele zapisów może zużyć pamięć kotła."
               },
               {
                 "selector": {
@@ -702,7 +702,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Ciepła woda włączona",
-                "helper": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona."
+                "helper": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona."
               },
               {
                 "selector": {
@@ -724,28 +724,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Twoje włączanie ciepłej wody",
-                "helper": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Kocioł. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy."
-              },
-              {
-                "selector": {
-                  "entity": {
-                    "filter": [
-                      {
-                        "domain": [
-                          "script",
-                          "button"
-                        ]
-                      }
-                    ],
-                    "multiple": false,
-                    "reorder": false
-                  }
-                },
-                "name": "dhw_heat_now",
-                "required": false,
-                "optional": true,
-                "label": "Twój skrypt lub przycisk „grzej wodę teraz”",
-                "helper": "Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz; administrator może go uruchomić na stronie Kocioł. Bez niego, przy zasobniku, strona używa własnego „grzej wodę teraz” wtyczki."
+                "helper": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy."
               },
               {
                 "selector": {
@@ -767,7 +746,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Histereza załączania ciepłej wody w kotle",
-                "helper": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. „Grzej wodę teraz” wtyczki podnosi zadaną o nią + 1 °C."
+                "helper": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana."
               },
               {
                 "selector": {
@@ -786,7 +765,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "438da70e689f5ae8"
+            "token": "04dbed729ba9b8c0"
           }
         ]
       },
@@ -1036,7 +1015,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "b1fba7261b5106ba"
+            "token": "bf75c699d466f365"
           }
         ]
       },
@@ -1106,7 +1085,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "fbec6a2b9ddb09d9"
+            "token": "803b75da60c3cf68"
           }
         ]
       },
@@ -1171,7 +1150,7 @@
             "values": {},
             "errors": {},
             "error_texts": {},
-            "token": "9f51d5c7c9a5b8fd"
+            "token": "1712417906673024"
           }
         ]
       },
@@ -1268,7 +1247,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "Najgorętsza woda, jaką może dostać ten obieg; 70 °C, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "70 °C, gdy puste; za niska: pokoje marzną. Podłogówka bez mieszacza: jej granica od instalatora albo z instrukcji (EN 1264: powierzchnia 29 °C przy wodzie około 54 °C). Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -1379,7 +1358,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "d7e01c90e3e71278"
+            "token": "08a3cad1e8a9ff39"
           }
         ]
       },
@@ -1455,7 +1434,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "Najgorętsza woda, jaką może dostać ten obieg; 70 °C, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "70 °C, gdy puste; za niska: pokoje marzną. Podłogówka bez mieszacza: jej granica od instalatora albo z instrukcji (EN 1264: powierzchnia 29 °C przy wodzie około 54 °C). Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -1613,7 +1592,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "44d55dce112c81f6"
+            "token": "196ef4569805bdb7"
           }
         ]
       },
@@ -1704,7 +1683,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "Najgorętsza woda, jaką może dostać ten obieg; 70 °C, gdy puste. Za wysoka przegrzewa grzejniki albo podłogę; za niska: pokoje marzną w mrozie. Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "70 °C, gdy puste; za niska: pokoje marzną. Podłogówka bez mieszacza: jej granica od instalatora albo z instrukcji (EN 1264: powierzchnia 29 °C przy wodzie około 54 °C). Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -1762,7 +1741,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "f96f36dbc2b12a2d"
+            "token": "7d718778e3b73853"
           }
         ]
       },
@@ -1805,7 +1784,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "6fba70a5649c7360"
+            "token": "963c7f1f8902d26c"
           }
         ]
       },
@@ -1858,20 +1837,20 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "d1cba06289ac046d"
+            "token": "9322aea83a7f2a69"
           }
         ]
       },
       {
         "item": "control_curve",
-        "label": "Najniższa woda i korekta komfortu",
+        "label": "Najniższa temperatura wody",
         "state": "ok",
         "missing": 0,
         "forms": [
           {
             "step_id": "control_curve",
-            "title": "Najniższa woda i korekta komfortu",
-            "description": "Now: control on.\n\nNajniższa temperatura wody i korekta komfortu; samą krzywą grzewczą ustawiasz na stronie Kocioł. Woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—).",
+            "title": "Najniższa temperatura wody",
+            "description": "Now: control on.\n\nNajniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—).",
             "fields": [
               {
                 "selector": {
@@ -1888,42 +1867,14 @@
                 "default": 25.0,
                 "label": "Najniższa temperatura wody",
                 "helper": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła (20 °C dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie."
-              },
-              {
-                "selector": {
-                  "boolean": {}
-                },
-                "name": "comfort_correction",
-                "required": true,
-                "default": false,
-                "label": "Korekta komfortu",
-                "helper": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój mimo otwartego zaworu zostaje chłodny, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą."
-              },
-              {
-                "selector": {
-                  "number": {
-                    "min": 0.5,
-                    "max": 10.0,
-                    "step": 0.5,
-                    "mode": "box",
-                    "unit_of_measurement": "°C"
-                  }
-                },
-                "name": "comfort_correction_max_k",
-                "required": true,
-                "default": 3.0,
-                "label": "Największa korekta komfortu",
-                "helper": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie 3 °C, najwyżej o 3 °C na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
               }
             ],
             "values": {
-              "hard_min": 25.0,
-              "comfort_correction": false,
-              "comfort_correction_max_k": 3.0
+              "hard_min": 25.0
             },
             "errors": {},
             "error_texts": {},
-            "token": "706464385c6124da"
+            "token": "212c6ac617c16e55"
           }
         ]
       },
@@ -1936,7 +1887,7 @@
           {
             "step_id": "control_behaviour",
             "title": "Połączenie z Versatile Thermostat",
-            "description": "Now: control on.\n\nKocioł centralny VT decyduje, kiedy kocioł grzeje, przez pomocnika, którego przełącza; wtyczka ustala wodę. Wybierz tego pomocnika i dwa progi VT, by widzieć je na stronie Kocioł.",
+            "description": "Now: control on.\n\nKocioł centralny VT decyduje, kiedy kocioł grzeje, przez pomocnika, którego przełącza; wtyczka ustala wodę. Wybierz tego pomocnika i dwa progi VT, by widzieć je na stronie Smart Boiler.",
             "fields": [
               {
                 "selector": {
@@ -1977,7 +1928,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Próg liczby urządzeń VT",
-                "helper": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Kocioł, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+                "helper": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
               },
               {
                 "selector": {
@@ -1998,7 +1949,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Próg mocy VT",
-                "helper": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Kocioł, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+                "helper": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
               }
             ],
             "values": {
@@ -2006,7 +1957,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "4fa3475d4b207b2b"
+            "token": "515b2cce3c86f043"
           }
         ]
       },
@@ -2058,7 +2009,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "aa843742eb3db812"
+            "token": "8149279ba381530b"
           }
         ]
       }

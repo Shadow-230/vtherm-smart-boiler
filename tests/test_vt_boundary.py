@@ -74,6 +74,8 @@ _DHW = "the hot-water setpoint entity the user picks, never one of VT's (I14.20,
 
 # (module, function) -> whose entity or entry the function reads.
 READS: dict[tuple[str, str], str] = {
+    # advice.py: an advice issue linked to the plugin's own entry while it exists (I24.1).
+    ("advice.py", "create_lasting_issue"): _OWN_ENTRY,
     # vtherm_link.py: VT's devices of the user's, VT loaded, VT's events (decision 8).
     ("vtherm_link.py", "VThermLink._device_state"): (
         "the room thermometer and window sensor VT names in entry_infos: the user's devices"
@@ -195,8 +197,6 @@ READS: dict[tuple[str, str], str] = {
     ("forecasts.py", "ForecastRecorder.async_take"): "the weather the user picks",
     ("journal.py", "Journal.async_follow"): "Home Assistant's stop event",
     ("modulation_cap.py", "CapUnit._read_back"): _WRITE + ": the cap's number entity (I13.7)",
-    # 2026-12-06: the sidebar's title follows Home Assistant's language.
-    ("panel.py", "async_follow_language"): "Home Assistant's core configuration update event",
     ("repairs.py", "entry_busy"): _OWN_ENTRY,
     ("repairs.py", "async_release"): _OWN_ENTRY,
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
@@ -228,18 +228,20 @@ READS: dict[tuple[str, str], str] = {
     # plan-mcp.md: the AI assistants' tools are offered while one of the plugin's own entities,
     # found by its own config entries, is exposed.
     ("llm.py", "_own_entity_exposed"): "the plugin's own config entries",
-    # I14.21: the built-in "heat now" — the hot-water setpoint entity the user picks, which the
-    # settings refuse where it is one of VT's (I14.20), and the hot-water signals.
-    ("__init__.py", "_register_heat_now.heat_now"): _OWN_ENTRY,
-    ("heat_now.py", "read_control"): _DHW,
-    ("heat_now.py", "async_write"): _DHW,
-    ("heat_now.py", "sendable"): _DHW,
-    ("heat_now.py", "HeatNow._watch"): (
+    # I22.2: the hot-water request — "hot water active", the signal the user picks: its changes.
+    ("hot_water_request.py", "HotWaterRequest._follow"): (
+        "the hot-water signal the user picks: its changes"
+    ),
+    # I22.4: what the removed built-in "heat now" still owes — the hot-water setpoint entity the
+    # user picked, which the settings refuse where it is one of VT's (I14.20), and the boiler's
+    # confirmed setpoint.
+    ("heat_now_return.py", "read_control"): _DHW,
+    ("heat_now_return.py", "placeholders"): _DHW + ": its name, in the repair issue",
+    ("heat_now_return.py", "HeatNowReturn._watch"): (
         "the setpoint entity the user picks and the confirmed setpoint: their changes"
     ),
-    ("heat_now.py", "_placeholders"): _DHW + ": its name, in the repair issue",
-    ("heat_now.py", "HeatNow._until"): (
-        "the hot-water signals the user picks and the setpoint entity: their changes"
+    ("heat_now_return.py", "HeatNowReturn._until_back"): (
+        "the setpoint entity the user picks and the confirmed setpoint: their changes"
     ),
     ("websocket_api.py", "_meter_unit"): "the gas meter the user picks",
     # VD6: the settings in the VTherm Dashboard open the plugin's own options flow.

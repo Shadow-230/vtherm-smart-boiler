@@ -32,6 +32,8 @@ NOT_CONTROLLING = BoilerCall(None, CallReason.NOT_CONTROLLING)
         (ControlMode.HEATING, (Reason.CIRCUIT_ASKS,), 0, CALLED),
         # The recognition period holding a heating command: it is in force.
         (ControlMode.HEATING, (Reason.ZONES_RECOGNITION,), 0, CALLED),
+        # I23: heating held through VT's activation delay — "Heat call" stays on.
+        (ControlMode.HEATING, (Reason.OUTDOOR_SENSOR, Reason.ACTIVATION_DELAY_HELD), 2, CALLED),
         (ControlMode.IDLE, (Reason.NO_DEMAND,), 0, BoilerCall(False, CallReason.NO_DEMAND)),
         # Zones calling under the thresholds (the case SmartPI asked about).
         (ControlMode.IDLE, (Reason.NO_DEMAND,), 2, BoilerCall(False, CallReason.BELOW_THRESHOLD)),
@@ -100,6 +102,8 @@ def on(reason: NoHeatReason) -> NoHeat:
         (ControlMode.HEATING, (Reason.CIRCUIT_ASKS,), None, GIVEN),
         # The recognition period keeping a heating command: heating.
         (ControlMode.HEATING, (Reason.ZONES_RECOGNITION,), None, GIVEN),
+        # I23: heating held through VT's activation delay: heat is given.
+        (ControlMode.HEATING, (Reason.ACTIVATION_DELAY_HELD,), None, GIVEN),
         # Hot water while heating is wanted.
         (ControlMode.HEATING, (Reason.DEMAND,), True, on(NoHeatReason.HOT_WATER)),
         (ControlMode.FALLBACK, (Reason.DEMAND,), True, on(NoHeatReason.HOT_WATER)),

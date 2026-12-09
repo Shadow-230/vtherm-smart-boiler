@@ -596,3 +596,41 @@ async def left_control_store(hass: Any, entry: Any) -> None:
     from custom_components.vtherm_smart_boiler.coordinator import control_store
 
     await control_store(hass, entry.entry_id).async_save({})
+
+
+def issues_as_loaded(hass: Any) -> None:
+    """The issue registry as Home Assistant loads it at its start (``issue_registry._async_load``,
+    Home Assistant 2026.11): a persistent issue whole and active, with its "Ignore"; any other
+    inactive, its text gone, its "Ignore" kept — until the integration creates it again."""
+    import dataclasses
+
+    from homeassistant.helpers import issue_registry as ir
+
+    registry = ir.async_get(hass)
+    for key, issue in list(registry.issues.items()):
+        if issue.is_persistent:
+            registry.issues[key] = dataclasses.replace(issue, active=True)
+            continue
+        registry.issues[key] = dataclasses.replace(
+            issue,
+            active=False,
+            breaks_in_ha_version=None,
+            data=None,
+            is_fixable=None,
+            issue_domain=None,
+            learn_more_url=None,
+            severity=None,
+            translation_key=None,
+            translation_placeholders=None,
+        )
+
+
+async def restart_entry(hass: Any, entry: Any) -> None:
+    """Home Assistant restarting, as near as a test comes: the entry's run ends (its stop writes
+    its stores), the issue registry comes back as Home Assistant loads it, and the entry is set
+    up again."""
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    issues_as_loaded(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)

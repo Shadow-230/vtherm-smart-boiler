@@ -17,7 +17,6 @@ from custom_components.vtherm_smart_boiler import (
     control,
     control_config,
     feature_manager,
-    heat_now,
     modulation_cap,
     vtherm_link,
 )
@@ -33,6 +32,7 @@ from custom_components.vtherm_smart_boiler.core import (
     guards,
     hand_back,
     heat,
+    hot_water_request,
     limits,
     long_run,
     lowest_water,
@@ -44,7 +44,7 @@ from custom_components.vtherm_smart_boiler.core import (
     stops,
     zone_watch,
 )
-from custom_components.vtherm_smart_boiler.core import heat_now as core_heat_now
+from custom_components.vtherm_smart_boiler.core import heat_now_return as old_heat_now
 from custom_components.vtherm_smart_boiler.core import modulation_cap as core_cap
 from custom_components.vtherm_smart_boiler.transport import writers
 
@@ -64,6 +64,9 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("lost link: 5 min stale", controller.OUTAGE_LOST_S, 300.0),
     ("lost link: within 10 min", controller.OUTAGE_WINDOW_S, 600.0),
     ("lost link: back after 60 s", controller.OUTAGE_BACK_S, 60.0),
+    ("VT's 'off' held 2 min", controller.VT_OFF_HOLD_S, 120.0),
+    ("held through VT's delay: its length and 30 s", controller.VT_DELAY_MARGIN_S, 30.0),
+    ("held through VT's delay: at most VT's 600 s", controller.VT_DELAY_MAX_S, 600.0),
     ("outdoor hold 1 h", curve.DEFAULT_HOLD_S, H),
     ("no reading: the last day's mean, 24 h", curve.DAY_MEAN_WINDOW_S, 24 * H),
     ("no reading: the mean needs 6 h recorded", curve.DAY_MEAN_MIN_S, 6 * H),
@@ -274,20 +277,13 @@ ROWS: list[tuple[str, Any, Any]] = [
         0.1,
     ),
     ("the load: a large boiler from half", diagnosis.DiagnosisOptions().large_min_power, 0.5),
-    # I14.21: the built-in "heat now" (the owner's script of 2026-11-30).
-    ("heat now: the switch-on difference + 1 K", core_heat_now.STEP_K, 1.0),
-    ("heat now: 5 K where no difference is known", core_heat_now.DEFAULT_DIFFERENCE_K, 5.0),
-    ("heat now: at most 3 min for the charge", core_heat_now.WAIT_FOR_CHARGE_S, 180.0),
-    ("heat now: 15 s more", core_heat_now.PAUSE_S, 15.0),
-    ("heat now: 5 runs in 24 h", core_heat_now.RUNS_PER_DAY, 5),
-    ("heat now: confirmed within 0.5 K", core_heat_now.TOLERANCE_K, 0.5),
-    ("heat now: confirmed within 2 min", core_heat_now.CONFIRM_WAIT_S, 120.0),
-    # The owner's limits of 2026-11-30: "the heat-now limit must be there, and with a delay".
-    ("heat now: a return tried at most 3 times", core_heat_now.RETURN_TRIES, 3),
-    ("heat now: 3 min between tries, past the 2 min", core_heat_now.RETURN_DELAY_S, 180.0),
-    ("heat now: its issue after 5 min", core_heat_now.ISSUE_AFTER_S, 300.0),
-    ("heat now: 30 min between runs", core_heat_now.COOLDOWN_S, 1800.0),
-    ("heat now: the stop's write capped at 5 s", heat_now.STOP_WRITE_TIMEOUT_S, 5.0),
+    # I22.1: "heat hot water now" as a request (the owner, 2026-12-08).
+    ("hot-water request: off after 5 min without a charge", hot_water_request.LIMIT_S, 300.0),
+    # I22.4: what the removed built-in run still owes, by its own values (I14.21).
+    ("old heat now: matched within 0.5 K", old_heat_now.TOLERANCE_K, 0.5),
+    ("old heat now: confirmed within 2 min", old_heat_now.CONFIRM_WAIT_S, 120.0),
+    ("old heat now: 3 tries in all", old_heat_now.RETURN_TRIES, 3),
+    ("old heat now: its issue after 5 min away", old_heat_now.ISSUE_AFTER_S, 300.0),
 ]
 
 

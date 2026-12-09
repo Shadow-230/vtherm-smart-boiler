@@ -13,14 +13,13 @@ import pytest
 from custom_components.vtherm_smart_boiler.dashboard import PLUGIN_ID
 from custom_components.vtherm_smart_boiler.panel import (
     DASHBOARD_MODULE,
-    FALLBACK_TITLE,
     FRONTEND_DIR,
     PANEL_ELEMENT,
     PANEL_MODULE,
+    SIDEBAR_TITLE,
     TRANSLATIONS_DIR,
     module_version,
     page_texts,
-    sidebar_title,
 )
 
 ROOT = Path(__file__).parent.parent
@@ -104,12 +103,14 @@ def test_same_keys_in_every_language(language: str) -> None:
     assert all(value.strip() for value in other.values())
 
 
-def test_the_sidebar_title_is_in_home_assistants_language() -> None:
-    assert sidebar_title("pl") == "Kocioł"
-    assert sidebar_title("pl-PL") == "Kocioł"
-    assert sidebar_title("en") == "Boiler"
-    assert sidebar_title("de") == "Boiler"  # no German: English
-    assert FALLBACK_TITLE == texts("en")["panel.title"]
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_page_is_named_smart_boiler_in_every_language(language: str) -> None:
+    """The owner's decision of 2026-12-08: the sidebar's title, the page's heading, the VTherm
+    Dashboard's tab and its settings' title are the plugin's name in every language."""
+    assert SIDEBAR_TITLE == "Smart Boiler"
+    found = texts(language)
+    for key in ("panel.title", "dashboard.tab.title", "dashboard.config.title"):
+        assert found[key] == SIDEBAR_TITLE, key
 
 
 def test_the_page_uses_only_the_consented_packages_at_exact_versions() -> None:
@@ -120,21 +121,6 @@ def test_the_page_uses_only_the_consented_packages_at_exact_versions() -> None:
     lock = json.loads((ROOT / "frontend" / "package-lock.json").read_text(encoding="utf-8"))
     root = lock["packages"][""]
     assert {**root.get("dependencies", {}), **root.get("devDependencies", {})} == direct
-
-
-def test_an_unreadable_translation_falls_back(tmp_path: Path, monkeypatch) -> None:
-    """A file that is not JSON, not an object, or has no title is passed over; with none left
-    the fixed English title stands."""
-    from custom_components.vtherm_smart_boiler import panel
-
-    (tmp_path / "pl.json").write_text("{not json", encoding="utf-8")
-    (tmp_path / "fr.json").write_text("[]", encoding="utf-8")
-    (tmp_path / "en.json").write_text('{"panel": {"title": "  "}}', encoding="utf-8")
-    monkeypatch.setattr(panel, "TRANSLATIONS_DIR", tmp_path)
-    assert panel.sidebar_title("pl") == FALLBACK_TITLE
-    assert panel.sidebar_title("fr") == FALLBACK_TITLE
-    (tmp_path / "en.json").write_text('{"panel": {"title": "Boiler room"}}', encoding="utf-8")
-    assert panel.sidebar_title("pl") == "Boiler room"
 
 
 def test_the_page_texts_are_read_in_home_assistants_language(tmp_path: Path, monkeypatch) -> None:
@@ -188,14 +174,14 @@ def test_a_missing_page_gets_a_version_anyway(tmp_path: Path, monkeypatch) -> No
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
-def test_every_reason_heat_now_is_refused_is_told_on_the_page(language: str) -> None:
-    """I14.21: the tile says why the built-in "heat now" cannot run, for every reason the plugin
-    gives."""
-    from custom_components.vtherm_smart_boiler.core.heat_now import Refusal
+def test_every_reason_a_hot_water_request_is_refused_is_told_on_the_page(language: str) -> None:
+    """I22.3: the tile says why a press of "Heat hot water now" is refused, for every reason the
+    plugin gives (the page's key: agent B's, aligned at the merge)."""
+    from custom_components.vtherm_smart_boiler.core.hot_water_request import Refusal
 
     found = texts(language)
     for refusal in Refusal:
-        assert found[f"hot_water.heat_now_refusal.{refusal.value}"].strip(), refusal
+        assert found[f"hot_water.request_refusal.{refusal.value}"].strip(), refusal
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
@@ -231,6 +217,18 @@ def test_the_journal_tells_every_alarm_cause_and_end(language: str) -> None:
         assert found[f"journal.stopped_{cause.value}"].strip(), cause
     for ended in Ended:
         assert found[f"journal.ended_{ended.value}"].strip(), ended
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_tells_heating_held_through_vts_delay(language: str) -> None:
+    """I23.2: the journal's entry for heating held through VT's activation delay has its title,
+    and the page knows the kind and puts it with the heat call."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    assert texts(language)[f"journal.{Kind.DELAY_HOLD.value}"].strip()
+    page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    assert f'| "{Kind.DELAY_HOLD.value}"' in page
+    assert f'{Kind.DELAY_HOLD.value}: "call"' in page
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])

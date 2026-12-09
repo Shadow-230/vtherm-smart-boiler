@@ -13,11 +13,14 @@ from custom_components.vtherm_smart_boiler.core.diagnosis import (
     LARGE_MIN_POWER,
     Diagnosis,
     DiagnosisOptions,
+    DiagnosisResult,
     LoadBasis,
+    ProvisionalCause,
     Reason,
     ReasonCode,
     ReasonKind,
     Sizing,
+    StartsMethod,
     assess,
     load_below_min_share,
 )
@@ -359,8 +362,9 @@ def test_the_load_share_uses_the_current_model_on_stored_days() -> None:
     assert below.value == pytest.approx(955 / (1553 + 955))
     assert (below.crossover, below.min_power_kw) == (pytest.approx(2.5), 2.5)
     assert below.mean_burn_s == pytest.approx(15 * 60)  # 6 hours over 24 starts
-    # The same stored days with a larger loss: 5 kW at 10 °C, never below.
-    rarely = reason(diagnosis_with(0.5, days), ReasonCode.LOAD_RARELY_BELOW_MIN_POWER)
+    # The same stored days with a larger loss: 2.5 kW at 12.5 °C, 10 °C (9.5 to 10.5 °C) never
+    # below — I22.11: a degree counts above the crossover only for its part above it.
+    rarely = reason(diagnosis_with(1.0, days), ReasonCode.LOAD_RARELY_BELOW_MIN_POWER)
     assert rarely.value == pytest.approx(0.0)
     # Days stored before the distribution was kept count for everything but the load.
     old = [replace(d, outdoor_s=None) for d in days]
@@ -562,7 +566,8 @@ def test_the_stored_load_share_counts_heating_season_time_only() -> None:
     """TB-24 (P-91): an hour each at 0, 10 and 20 °C, the season below 15 °C, the load equal to
     the 1.5 kW minimum at 7.5 °C: the hour at 20 °C is outside the season; the hour at 10 °C is
     below it, weighed by its band's 955 hours of the average season against the 0 °C band's
-    1,553 (2026-11-30)."""
+    1,553 (2026-11-30). I22.11: 15 °C holds 14.5 to 15.5 °C, half of it in the season; 16 °C
+    none."""
     from custom_components.vtherm_smart_boiler.core.season import (
         banded_load_share,
         reference_weights,
@@ -572,7 +577,8 @@ def test_the_stored_load_share_counts_heating_season_time_only() -> None:
     model = LoadModel(loss_coefficient=0.2, heating_threshold=15.0)
     share = banded_load_share(((0, HOUR), (10, HOUR), (20, HOUR)), model, 1.5, weights)
     assert (share.value, share.basis_s) == (pytest.approx(955 / (1553 + 955)), 2 * HOUR)
-    assert banded_load_share(((15, HOUR),), model, 1.5, weights).value is None
+    assert banded_load_share(((15, HOUR),), model, 1.5, weights) == Share(1.0, HOUR / 2)
+    assert banded_load_share(((16, HOUR),), model, 1.5, weights).value is None
 
 
 # --- Mutation testing (2026-10-12): exact limits, checks counted once, data limits ---------------
@@ -581,7 +587,9 @@ def test_the_stored_load_share_counts_heating_season_time_only() -> None:
 def test_the_load_share_at_its_exact_bounds() -> None:
     """Negative: outdoor exactly at the heating threshold is outside the season; exactly at the
     crossover the load equals the minimum power, not below it; a warm or unknown stretch first
-    does not end the count; one second of season is a basis already."""
+    does not end the count; one second of season is a basis already. Stored whole degrees
+    (I22.11): a degree whose upper edge is the crossover has no part above it, one whose lower
+    edge is the threshold no part in the season."""
     from custom_components.vtherm_smart_boiler.core.season import (
         banded_load_share,
         reference_weights,
@@ -594,8 +602,9 @@ def test_the_load_share_at_its_exact_bounds() -> None:
     share = load_below_min_share(outdoor, model, 2.5, 0, 4 * HOUR)
     assert (share.value, share.basis_s) == (pytest.approx(0.5), 2 * HOUR)
     assert load_below_min_share(Series([(0, 0.0)]), model, 2.5, 0, 1.0) == Share(0.0, 1.0)
-    stored = ((20, HOUR), (15, HOUR), (10, HOUR), (12, HOUR))
-    share = banded_load_share(stored, model, 2.5, weights)  # 10 and 12 °C: one band
+    edges = LoadModel(loss_coefficient=0.5, heating_threshold=15.5)  # 2.5 kW at 10.5 °C
+    stored = ((20, HOUR), (16, HOUR), (10, HOUR), (12, HOUR))
+    share = banded_load_share(stored, edges, 2.5, weights)  # 10 and 12 °C: one band
     assert (share.value, share.basis_s) == (pytest.approx(0.5), 2 * HOUR)
     assert banded_load_share(((0, 1.0),), model, 2.5, weights) == Share(0.0, 1.0)
 
@@ -885,6 +894,93 @@ def test_the_weathers_checks_are_judged_as_over_the_season() -> None:
     assert (low.value, low.mean_return) == (0.3, 58.0)
     hours = assess(10 * DAY, window, Share(0.95, HOUR), None, season=season)
     assert C.CONDENSING_UNKNOWN in codes(hours)
+
+
+# --- I22.10, I22.12, I22.14: which method applies, why provisional, each figure's span ------------
+
+
+def test_the_diagnosis_says_which_method_its_starts_were_judged_by() -> None:
+    """I22.10: with a season, the starts are weighed by outdoor band ("season"); without one, as
+    measured over the window ("plain") — the page says which applies. No flame signal: no
+    method, as no starts."""
+    window = stats(1.0, 0.1)
+    season = Season(SeasonReference.AVERAGE_CLIMATE, 0.1, 2.0, 0.003, 0.9, 40.0)
+    weighed = assess(10 * DAY, window, Share(0.9, DAY), None, heating_days=25, season=season)
+    assert weighed.starts_method is StartsMethod.SEASON
+    assert reason(weighed, C.SOME_STARTS).value == 2.0
+    plain = assess(10 * DAY, window, Share(0.9, DAY), None, heating_days=25)
+    assert plain.starts_method is StartsMethod.PLAIN
+    assert reason(plain, C.FEW_STARTS).value == pytest.approx(1.0)
+    short = assess(DAY, window, None, None, season=season)
+    assert short.diagnosis is Diagnosis.NOT_ENOUGH_DATA
+    assert short.starts_method is StartsMethod.SEASON
+    blind = assess(10 * DAY, window, None, None, burner_signal=False)
+    assert blind.starts_method is None
+
+
+@pytest.mark.parametrize(
+    ("days", "unseen", "cause"),
+    [
+        (25, 0.1, None),  # firm: no cause
+        (20, 0.1, ProvisionalCause.TOO_FEW_DAYS),
+        (None, 0.1, ProvisionalCause.TOO_FEW_DAYS),  # days not counted
+        (25, None, ProvisionalCause.DAYS_WITHOUT_BANDS),  # no season: days without bands
+        (25, 0.41, ProvisionalCause.SEASON_NOT_SEEN),
+        (20, None, ProvisionalCause.TOO_FEW_DAYS),  # both: the days first
+        (20, 0.41, ProvisionalCause.TOO_FEW_DAYS),
+    ],
+)
+def test_a_provisional_diagnosis_says_why(
+    days: int | None, unseen: float | None, cause: ProvisionalCause | None
+) -> None:
+    """I22.10: "provisional" names its cause — too few days with heating (or not counted), the
+    window's days without bands so no season to weigh to, or too little of the season seen;
+    where several apply, the days first, then the bands."""
+    reference = SeasonReference.AVERAGE_CLIMATE
+    season = None if unseen is None else Season(reference, unseen, 1.0, 0.003, 0.9, 40.0)
+    result = assess(10 * DAY, stats(1.0, 0.1), Share(0.9, DAY), Share(0.05, DAY),
+                    heating_days=days, season=season)  # fmt: skip
+    assert result.diagnosis is Diagnosis.FINE
+    assert (result.provisional, result.provisional_cause) == (cause is not None, cause)
+
+
+def test_not_enough_data_is_never_provisional_so_has_no_cause() -> None:
+    """Negative: "not enough data" and too few checks are never provisional — no cause."""
+    short = assess(3 * DAY, stats(1.0, 0.1), Share(0.9, DAY), None, heating_days=3)
+    assert (short.provisional, short.provisional_cause) == (False, None)
+    few = assess(10 * DAY, stats(1.0, 0.1), None, None, heating_days=3)
+    assert few.diagnosis is Diagnosis.NOT_ENOUGH_DATA
+    assert (few.provisional, few.provisional_cause) == (False, None)
+
+
+def test_the_mean_return_and_the_triggers_carry_the_days_they_cover() -> None:
+    """I22.12: the mean return covers the days that kept its integral, the starts by trigger the
+    days that kept the split — each says how many; none known, no span."""
+    split = StartSplit(call=60, restart=10)
+    result = assess(
+        10 * DAY, stats(4.5, 0.7), Share(0.7, DAY), None, mean_return=48.0, mean_return_days=12,
+        start_split=split, triggers_days=9,
+    )  # fmt: skip
+    assert reason(result, C.FREQUENT_STARTS).triggers_days == 9
+    some = reason(result, C.SOME_CONDENSING)
+    assert (some.mean_return, some.mean_return_days) == (48.0, 12)
+    bare = assess(10 * DAY, stats(4.5, 0.7), Share(0.7, DAY), None, mean_return_days=12,
+                  triggers_days=9)  # fmt: skip
+    assert reason(bare, C.FREQUENT_STARTS).triggers_days is None  # no split: no span
+    assert reason(bare, C.SOME_CONDENSING).mean_return_days is None  # no mean: no span
+
+
+def test_the_days_read_back_are_the_kept_days_before_monitoring_began() -> None:
+    """I22.14: the kept days that ended by the moment monitoring began were read back from the
+    recorder; a day under way then counts as monitored. No moment, or one not a number: none."""
+    result = DiagnosisResult(Diagnosis.FINE, kept_day_ends=(DAY, 2 * DAY, 3 * DAY, 4 * DAY))
+    assert result.days_read_back(2 * DAY) == 2
+    assert result.days_read_back(2.5 * DAY) == 2
+    assert result.days_read_back(0.0) == 0
+    assert result.days_read_back(10 * DAY) == 4
+    assert result.days_read_back(None) is None
+    assert result.days_read_back(float("nan")) is None
+    assert DiagnosisResult(Diagnosis.FINE).days_read_back(2 * DAY) == 0
 
 
 # --- I13.4: the boiler's outputs against the house's design load -----------------------------

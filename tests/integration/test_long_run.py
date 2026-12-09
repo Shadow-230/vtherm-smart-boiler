@@ -217,6 +217,75 @@ async def test_the_boiler_at_its_power_limit_is_a_warning(
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
 
 
+@pytest.mark.parametrize("burning", [True, False], ids=["still_burning", "burn_over"])
+async def test_the_power_limit_lasts_through_a_restart_until_its_burn_ends(
+    hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any, burning: bool
+) -> None:
+    """I24.1: advice that lasts — after a restart mid-burn the issue is there from the start,
+    still ignored; it goes with its burn: at the first look that finds the flame off — the burn
+    ended while the plugin was down —, else once the flame goes out, as a power limit found in
+    the run goes with the flame."""
+    from .harness import restart_entry
+
+    entry, boiler = rig
+    water = {Signal.FLOW: 42.0, Signal.CH_SETPOINT: 45.0, Signal.MODULATION: 95.0}
+    await burn(hass, entry, freezer, boiler, zones, 3.25, water)
+    issue_id = f"boiler_power_limit_{entry.entry_id}"
+    registry = ir.async_get(hass)
+    found = registry.async_get_issue(DOMAIN, issue_id)
+    assert found is not None
+    assert found.is_persistent
+    ir.async_ignore_issue(hass, DOMAIN, issue_id, True)
+    boiler.set(Signal.FLAME, burning)
+    await restart_entry(hass, entry)
+    found = registry.async_get_issue(DOMAIN, issue_id)
+    if not burning:
+        assert found is None  # the first look found no burn
+        return
+    assert found is not None
+    assert found.dismissed_version is not None
+    await burn(hass, entry, freezer, boiler, zones, 0.5, water)
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    boiler.set(Signal.FLAME, False)
+    freezer.tick(STEP)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+
+@pytest.mark.parametrize("restarted", [True, False], ids=["after_a_restart", "in_a_run"])
+async def test_an_unknown_flame_leaves_the_power_limit_issue_as_it_is(
+    hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any, restarted: bool
+) -> None:
+    """I24.1 (review of I24, finding 3): the flame unknown for a while — at the first looks
+    after a restart, or within the run — changes nothing: the issue stays, still ignored. Known
+    off, its burn is over and it goes, as before."""
+    from .harness import restart_entry
+
+    entry, boiler = rig
+    water = {Signal.FLOW: 42.0, Signal.CH_SETPOINT: 45.0, Signal.MODULATION: 95.0}
+    await burn(hass, entry, freezer, boiler, zones, 3.25, water)
+    issue_id = f"boiler_power_limit_{entry.entry_id}"
+    registry = ir.async_get(hass)
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    ir.async_ignore_issue(hass, DOMAIN, issue_id, True)
+    boiler.set(Signal.FLAME, None)
+    if restarted:
+        await restart_entry(hass, entry)
+    for _look in range(3):
+        freezer.tick(STEP)
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    found = registry.async_get_issue(DOMAIN, issue_id)
+    assert found is not None
+    assert found.dismissed_version is not None
+    boiler.set(Signal.FLAME, False)
+    freezer.tick(STEP)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+
 async def test_rooms_over_their_setpoints_have_the_water_too_hot(
     hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any
 ) -> None:

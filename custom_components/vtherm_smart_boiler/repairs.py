@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from typing import Any
+import math
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any, Protocol
 
 # Home Assistant validates with probatio, voluptuous's successor, and types its flows with it
 # (2026.10; the developer blog of 2026-09-30): imported by its own name, as core does.
@@ -14,7 +15,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
+from .advice import ROOM_CANNOT_CALL
 from .const import CONTROL_STORE_MARKER, CONTROL_STORE_VERSION, DOMAIN, UNREADABLE_ISSUE
+from .core.advice import Advice
+from .core.zone_call import CannotCallRoom, VtThresholds
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,14 +69,17 @@ class ReloadVtFlow(RepairsFlow):
 
 
 class OutsideBoilerFlow(RepairsFlow):
-    """I14.8 (N28): the thermostats VT hands over that its central boiler does not count. A
-    forgotten tick is fixed in VT; a zone left out on purpose — a radiator left open as the
-    circuit's bypass, say — is marked here, per thermostat, and kept in its circuit's options
-    (``outside_boiler``), where its form undoes it. Saving reloads the entry, which names the
-    thermostats still left, if any. Picking none says how the others are fixed."""
+    """I14.8 (N28): a thermostat VT hands over that its central boiler does not count — one
+    issue per thermostat (review of I24, finding 1), ``subject`` its registry key. A forgotten
+    tick is fixed in VT; a zone left out on purpose — a radiator left open as the circuit's
+    bypass, say — is marked here and kept in its circuit's options (``outside_boiler``), where
+    its form undoes it. Saving reloads the entry; the other thermostats keep their own issues.
+    Picking none says how it is fixed. Without ``subject`` — the one issue for all an earlier
+    version raised, until the start deletes it — every thermostat left out is offered."""
 
-    def __init__(self, entry_id: str) -> None:
+    def __init__(self, entry_id: str, subject: str | None = None) -> None:
         self._entry_id = entry_id
+        self._subject = subject
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
         return await self.async_step_choose()
@@ -82,6 +89,7 @@ class OutsideBoilerFlow(RepairsFlow):
     ) -> RepairsFlowResult:
         from homeassistant.helpers import selector
 
+        from .advice import room_of_key
         from .config import OUTSIDE_BOILER, circuit_label
 
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
@@ -90,6 +98,9 @@ class OutsideBoilerFlow(RepairsFlow):
             return self.async_abort(reason="not_running")
         link = coordinator.link
         offered = link.not_counted(coordinator.config.installation.outside_zones)
+        if self._subject is not None:
+            own = room_of_key(self.hass, self._subject)
+            offered = [entity for entity in offered if entity == own]
         if not offered:
             return self.async_create_entry(data={})  # ticked in VT meanwhile: nothing left
         circuits = [dict(c) for c in entry.options.get("circuits") or [{"id": "main"}]]
@@ -132,7 +143,10 @@ class OutsideBoilerFlow(RepairsFlow):
             step_id="choose",
             data_schema=vol.Schema(fields),
             errors=errors,
-            description_placeholders={"zones": ", ".join(link.zone_names(offered))},
+            description_placeholders={
+                "zone": ", ".join(link.zone_name(entity) for entity in offered),
+                "entity": ", ".join(offered),
+            },
         )
 
 
@@ -190,6 +204,7 @@ class ChangedDefaultFlow(RepairsFlow):
 # The owner's decision of 2026-11-30: an entry stored as "not condensing" before the boiler's
 # technology was asked — its repair asks which (low-temperature or standard) and the manual's
 # lowest water temperature; control waits until then (``control_config.technology_missing``).
+# I24.2, live state: control's blocker until the answer is stored.
 TECHNOLOGY_ISSUE = "boiler_technology_missing"
 NOT_CONDENSING = ("low_temperature", "standard")
 # What the answer may not leave: the lowest water at or above the curve, or above a maximum.
@@ -343,6 +358,96 @@ async def _async_release_stored(hass: HomeAssistant, entry_id: str) -> None:
         )
 
 
+# I22.17 (the owner, 2026-12-08): the rooms VT's central boiler can never call for on their own,
+# raised by the coordinator after its look at them (``check_rooms_cannot_call``). A warning, not
+# fixable: what to change is in VT, and the plugin changes nothing there. I24.3: one issue per
+# room, its ID ending in the room's stable key (``advice.room_key``), so "Ignore" holds for each
+# room and a room added later is shown; an advice issue that lasts (``advice``).
+CANNOT_CALL_ISSUE = ROOM_CANNOT_CALL
+_NOT_KNOWN = "—"
+
+
+class RoomNames(Protocol):
+    """What names a room: ``VThermLink``'s room and thermostat names."""
+
+    def zone_name(self, entity_id: str) -> str: ...
+
+    def thermostat_name(self, entity_id: str) -> str: ...
+
+
+def room_label(link: RoomNames, zone_id: str) -> str:
+    """A room as the Boiler page names it: its room's name, and a thermostat under a parent by
+    both (I14.8)."""
+    room, own = link.zone_name(zone_id), link.thermostat_name(zone_id)
+    return room if own in (room, zone_id) else f"{room} ({own})"
+
+
+def room_labels(
+    link: RoomNames,
+    rooms: Sequence[CannotCallRoom],
+    handed_over: Collection[str],
+    last: Mapping[str, str],
+) -> dict[str, str]:
+    """Each named room's name: as the link gives it while VT holds its thermostat
+    (``handed_over``), else the name it had — so VT reloading its thermostats leaves the issue's
+    text as it is —, else what the link gives."""
+    return {
+        room.zone_id: last[room.zone_id]
+        if room.zone_id not in handed_over and room.zone_id in last
+        else room_label(link, room.zone_id)
+        for room in rooms
+    }
+
+
+def room_cannot_call_issue(
+    room: CannotCallRoom, thresholds: VtThresholds, name: str, key: str
+) -> Advice:
+    """I24.3: the issue of one room — ``key`` its stable key — with its placeholders: ``room``
+    its name, ``entity`` its thermostat's entity (two rooms of one name told apart), ``waited``
+    its wait over the last week in hours (to the half hour, so the text changes at most every
+    30 minutes), ``power`` and ``devices`` its power and heating devices in VT, ``threshold`` and
+    ``device_threshold`` VT's power and device thresholds; "—" where not known. Its state: the
+    room's entity and figures, for the rule to go on after a restart."""
+    return Advice(
+        CANNOT_CALL_ISSUE,
+        CANNOT_CALL_ISSUE,
+        {
+            "room": name or room.zone_id,
+            "entity": room.zone_id,
+            "waited": _hours(room.waiting_s),
+            "power": _watts(room.power_w),
+            "devices": _count(room.devices),
+            "threshold": _watts(thresholds.power_w),
+            "device_threshold": _count(thresholds.devices),
+        },
+        subject=key,
+        state={"zone": room.zone_id, **room.to_state()},
+    )
+
+
+def _finite(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def _hours(seconds: object) -> str:
+    """Seconds as hours to the half hour: ``"3.5 h"``."""
+    found = _finite(seconds)
+    return _NOT_KNOWN if found is None else f"{round(found / 1800) / 2:g} h"
+
+
+def _watts(value: object) -> str:
+    """Watts, whole: ``"800 W"``."""
+    found = _finite(value)
+    return _NOT_KNOWN if found is None else f"{round(found)} W"
+
+
+def _count(value: object) -> str:
+    found = _finite(value)
+    return _NOT_KNOWN if found is None else str(int(found))
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
@@ -352,7 +457,8 @@ async def async_create_fix_flow(
     if issue_id.startswith("vt_reload_once_"):
         return ReloadVtFlow()
     if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):
-        return OutsideBoilerFlow(entry_id)
+        subject = (data or {}).get("subject")
+        return OutsideBoilerFlow(entry_id, subject if isinstance(subject, str) else None)
     if issue_id.startswith(f"{TECHNOLOGY_ISSUE}_") and isinstance(entry_id, str):
         return BoilerTechnologyFlow(entry_id)
     review = (data or {}).get("review")

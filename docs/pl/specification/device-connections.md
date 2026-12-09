@@ -103,9 +103,8 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
   (sześć godzin);
 - limity temperatury wody i strażnicy zapisu nie są parametrami;
 - **nic nie jest zapisywane przez usługę w chmurze** ([rozdział 6](#6-wi-fi-i-chmura));
-- wtyczka nigdy nie zapisuje ciepłej wody przez połączenie (`dhw.write` to zawsze `none`): jej
-  wbudowane „grzej teraz” zapisuje tylko własną encję zadanej użytkownika i przywraca wartość
-  (I14.21).
+- wtyczka nigdy nie zapisuje ciepłej wody przez połączenie (`dhw.write` to zawsze `none`):
+  „grzej wodę teraz” to prośba, na którą reaguje własna automatyzacja użytkownika (I22).
 
 Plik, który nie przejdzie sprawdzenia, zostawia to połączenie w samym monitoringu, a zgłoszenie
 naprawy w Home Assistancie wskazuje ten plik. Tak samo jest z połączeniem, którego nie daje żaden
@@ -167,7 +166,7 @@ go nie podaje.
 | `dhw.enable_kept_by` | `thermostat`, `device`, `not_kept`, `unknown` albo osobno dla topologii | kto pilnuje zezwolenia na ciepłą wodę |
 | `dhw.flow_during_draw` | `dhw_water`, `ch_water`, `unknown` | co pokazuje temperatura zasilania podczas poboru; zależy to od kotła, więc szablon zostawia `unknown` |
 | `dhw.signals` | `active`, `enable`, `setpoint`, `setpoint_bounds`, `temperature`, `flow_rate`, `burner_starts`, `burner_hours`, `pump_starts`, `pump_hours`; pominięte: brak | co urządzenie może zgłaszać |
-| `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; pominięte: `unknown` | gdzie urządzenie trzyma zapisaną do niego zadaną ciepłej wody, tak jak zapisuje ją „grzej teraz” przez własną encję użytkownika. EEPROM bramki zużywa się od zapisów; limity „grzej teraz” zostają w kodzie |
+| `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; pominięte: `unknown` | gdzie urządzenie trzyma zapisaną do niego zadaną ciepłej wody, tak jak może ją zapisać przez własną encję użytkownika jego automatyzacja na prośbę „grzej wodę teraz”. EEPROM bramki zużywa się od zapisów |
 | `fault_details.needs_indication` | `true`, `false` | szczegóły usterki liczą się tylko przy włączonym ogólnym wskaźniku usterki kotła. `true` dokładnie tam, gdzie droga rozpoznaje encje samej bramki; dotyczy ich encji |
 | `safety.must_confirm` | `esphome_safe_start`; pominięte: brak | co użytkownik musi potwierdzić przed sterowaniem. Formularz zapisywalnej encji pyta o każde jako pole do zaznaczenia, nigdy nie zaznaczone za użytkownika, a sterowanie zostaje wyłączone, dopóki nie zostanie zaznaczone. Tylko na drodze, która zapisuje przez encję |
 | `safety.known_limits` | nazwy; pominięte: brak | co użytkownik powinien wiedzieć o urządzeniu. Każda nazwa to tekst pod `selector.known_limit.options.<nazwa>` w tłumaczeniach; panel Ogrzewanie wypisuje te dla wybranego połączenia pod swoją podpowiedzią. Plik, który podaje ograniczenie bez tekstu po angielsku, jest odrzucany |

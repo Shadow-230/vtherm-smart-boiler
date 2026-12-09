@@ -31,7 +31,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .control import ControlStatus, ControlUnit
-from .control_config import ControlOptions, WritePath, highest_water_temperature
+from .control_config import (
+    ControlOptions,
+    WritePath,
+    comfort_correction_offered,
+    highest_water_temperature,
+)
 from .coordinator import MonitorData, SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.building import measured_range
 from .core.controller import ControlMode
@@ -218,7 +223,8 @@ def _reason(reason: Reason) -> dict[str, Any]:
     against the design load, the outdoor temperature above which the house needs less than that
     output, the output, and the heating burn time a start on average, in minutes — I20.2: with
     the days the load share and the mean burn cover; beside the starts their split by trigger
-    and, where frequent or in between, their likely cause (I16.4)."""
+    and, where frequent or in between, their likely cause (I16.4); I22.12: the days the mean
+    return and the split cover."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
@@ -237,6 +243,8 @@ def _reason(reason: Reason) -> dict[str, Any]:
         "mean_burn_min": (None if reason.mean_burn_s is None else reason.mean_burn_s / 60.0, 1),
         "season_days": (reason.season_days, 0),  # I20.2: the load share's span
         "window_days": (reason.window_days, 0),  # ... and the mean burn's
+        "mean_return_days": (reason.mean_return_days, 0),  # I22.12: the mean return's span
+        "triggers_days": (reason.triggers_days, 0),  # ... and the split's
     }
     if reason.detail is not None:
         shown["detail"] = reason.detail
@@ -272,6 +280,18 @@ def _diagnosis_attributes(data: MonitorData) -> dict[str, Any]:
         # Decision 13 of I15: only heating burns count; without a hot-water or heating signal
         # which burns were hot water is a guess.
         "burn_split_guessed": None if diagnosis is None else diagnosis.burn_split_guessed,
+        # I22.10: how the starts were judged — weighed to the season, or as measured where a day
+        # of the window kept no bands — and why the diagnosis is provisional.
+        "starts_method": None
+        if diagnosis is None or diagnosis.starts_method is None
+        else diagnosis.starts_method.value,
+        "provisional_cause": None
+        if diagnosis is None or diagnosis.provisional_cause is None
+        else diagnosis.provisional_cause.value,
+        # I22.14: the kept days read back from the recorder before monitoring began.
+        "days_read_back": None
+        if diagnosis is None
+        else diagnosis.days_read_back(data.monitoring_since),
         # I20.2: the burner's breaks of the history kept by cause and outdoor band.
         "breaks": None
         if diagnosis is None or diagnosis.breaks is None
@@ -792,6 +812,15 @@ def _time(t: float | None) -> str | None:
 _SIGNAL_CODES = frozenset(signal.value for signal in Signal)
 
 
+def features_shown(features: Mapping[Feature, FeatureState]) -> Mapping[Feature, FeatureState]:
+    """The features the "Features" sensor names. I22 (the owner's decision of 2026-12-08): the
+    comfort correction is not offered, so the sensor does not name it; its state, inactive,
+    still keeps its button and its alarm from being created."""
+    if comfort_correction_offered():
+        return features
+    return {f: state for f, state in features.items() if f is not Feature.COMFORT_CORRECTION}
+
+
 class FeaturesSensor(SmartBoilerEntity, SensorEntity):
     """The missing-data rule (Y4): how many features are inactive now, and for each its status —
     available, degraded or inactive — with the inputs it lacks as codes and as text. A signal
@@ -807,7 +836,7 @@ class FeaturesSensor(SmartBoilerEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        states = self.coordinator.data.features_now.values()
+        states = features_shown(self.coordinator.data.features_now).values()
         return sum(1 for state in states if state.status is FeatureStatus.INACTIVE)
 
     @property
@@ -815,7 +844,7 @@ class FeaturesSensor(SmartBoilerEntity, SensorEntity):
         data = self.coordinator.data
         attributes: dict[str, Any] = {}
         missing: set[str] = set()
-        for feature, state in data.features_now.items():
+        for feature, state in features_shown(data.features_now).items():
             attributes[feature.value] = state.status.value
             attributes[f"{feature.value}_missing"] = list(state.missing)
             attributes[f"{feature.value}_missing_text"] = self._missing_text(state)
@@ -907,8 +936,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "room_sensor_lost_zones": list(status.room_sensor_lost_zones),
             "writes_stopped": status.writes_stopped,
             "monitor_failed_since": _time(status.monitor_failed_since),
-            # The comfort correction the session learned, K (P-38); the button resets it.
-            "comfort_correction": _round(status.correction, 2),
+            **_correction(status),
             # And the outdoor temperature it was decided with, as the curve reads it — the lower
             # of the current and the averaged: the Boiler page puts "where we are" on the curve.
             "curve_outdoor": _round(status.curve_outdoor, 1),
@@ -939,6 +967,14 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "relay_check": status.relay_check,
             "boiler_heats": status.boiler_heats,
         }
+
+
+def _correction(status: Any) -> dict[str, Any]:
+    """The comfort correction the session learned, K (P-38); the button resets it. Shown only
+    where it is offered — I22 (the owner's decision of 2026-12-08): not in this version."""
+    if not comfort_correction_offered():
+        return {}
+    return {"comfort_correction": _round(status.correction, 2)}
 
 
 # I14.13: control's attributes holding a temperature or a difference, by unit and decimals.
@@ -1068,10 +1104,16 @@ def curve_water_attributes(
     options: ControlOptions, status: ControlStatus, *, drives_boiler: bool
 ) -> dict[str, Any]:
     """I20.9: what the value rests on — the curve (slope, shift, bend), its limits, the outdoor
-    temperature used and its source —, whether it drives the boiler now, and the comfort
-    correction beside it, never in it; in °C and K."""
+    temperature used and its source —, whether it drives the boiler now, and, where it is
+    offered (I22: not in this version), the comfort correction beside it, never in it; in °C
+    and K."""
     loop = options.loop.control
     curve = options.configured and not loop.on_off
+    correction = (
+        {"comfort_correction": _round(_finite(status.correction), 2)}
+        if comfort_correction_offered()
+        else {}
+    )
     return {
         "slope": round(slope_of(loop.curve), 2) if curve else None,
         "shift": round(loop.curve.offset, 1) if curve else None,
@@ -1083,7 +1125,7 @@ def curve_water_attributes(
         "outdoor": _round(_finite(status.outdoor_effective), 1),
         "outdoor_source": status.outdoor_source,
         "drives_boiler": drives_boiler,
-        "comfort_correction": _round(_finite(status.correction), 2),
+        **correction,
     }
 
 
