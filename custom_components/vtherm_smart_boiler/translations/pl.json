@@ -1801,6 +1801,18 @@
               "write_failed": "Zdjęcie się nie udaje: wysyłane ponownie co minutę",
               "not_shown": "Encja kotła nie pokazuje zdjęcia"
             }
+          },
+          "vt_off_hold_s": {
+            "name": "Przytrzymanie „wyłącz” VT (s)"
+          },
+          "vt_off_hold_source": {
+            "name": "Przytrzymanie „wyłącz” VT z",
+            "state": {
+              "default": "Domyślne: jeszcze za mało próbek albo nieznane opóźnienie włączenia VT",
+              "learned": "Wyuczone: jak szybko pokoje wołały znowu w ostatnim tygodniu",
+              "minimum": "Najkrótsze: pokoje rzadko wołały znowu szybko, a VT nie ma opóźnienia włączenia",
+              "none": "Brak: pokoje rzadko wołały znowu szybko, a opóźnienie włączenia VT i tak nie pozwala mu wrócić wcześniej"
+            }
           }
         }
       },

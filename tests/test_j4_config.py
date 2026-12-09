@@ -61,6 +61,52 @@ def test_the_runner_times_the_plugin_s_hold_on_vt_s_off() -> None:
     assert _options().VT_OFF_HOLD_S == VT_OFF_HOLD_S == 120.0
 
 
+@pytest.mark.parametrize(
+    ("shown", "hold"),
+    [
+        (150, 150.0),  # learned
+        (30.0, 30.0),  # the minimum
+        (120.0, 120.0),  # the default, shown
+        (0, 0.0),  # none: VT's "off" applied at once (the owner's decision of 2026-12-09)
+        (0.0, 0.0),
+    ],
+)
+def test_the_runner_reads_the_hold_in_force(shown: object, hold: float) -> None:
+    """I26.2: the runner times its waits by the hold Control state shows, 0 s included."""
+    assert _options().hold_in_force(shown) == hold
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        None,  # missing: a plugin from before I26
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        -1,
+        -0.5,
+        "150",  # a string, even of a number
+        "",
+        "unknown",
+        True,  # a truth value is no number of seconds
+        False,
+        [150],
+        {"s": 150},
+    ],
+)
+def test_the_runner_falls_back_to_the_default_hold_on_mixed_up_input(shown: object) -> None:
+    """I26.2: missing, not a number, NaN, infinite or negative — the default, 120 s."""
+    options = _options()
+    assert options.hold_in_force(shown) == options.VT_OFF_HOLD_S == 120.0
+
+
+def test_the_runner_reads_the_hold_by_the_plugin_s_attribute_names() -> None:
+    """I26.2: Control state's ``vt_off_hold_s`` and ``vt_off_hold_source``."""
+    options = _options()
+    assert options.VT_OFF_HOLD_ATTRIBUTE == "vt_off_hold_s"
+    assert options.VT_OFF_HOLD_SOURCE_ATTRIBUTE == "vt_off_hold_source"
+
+
 def test_the_runner_waits_the_plugin_s_return_after_a_repeated_loss() -> None:
     """L43: the clean state after a lost link waits as long as the plugin before control takes
     the boiler again (I13.2)."""

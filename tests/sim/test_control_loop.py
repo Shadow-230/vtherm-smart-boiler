@@ -95,6 +95,8 @@ class LoopController:
     # The zones' cycle as VT's ``entry_infos`` gives it (I13.3: the correction's pace); ``None``:
     # not known, as for thermostatic heads.
     cycle_s: float | None = None
+    # I26.2: the hold of VT's "off" in force, as the control unit gives it.
+    off_hold_s: float = VT_OFF_HOLD_S
 
     def writes(self, start: float, end: float) -> list[tuple[float, object]]:
         """Every setpoint and heating write ``loop_step`` asked for in ``[start, end)``."""
@@ -124,6 +126,7 @@ class LoopController:
             starts=self._starts(t, view, link),
             # I12: VT's central boiler with its count of 1 switches the helper.
             vt_heat=any(z.is_known(t, None) and zone_wants_heat(z) for z in zones),
+            vt_off_hold_s=self.off_hold_s,
         )
         confirmed = view.confirmed_setpoint if link else None
         self.state, out = loop_step(self.state, inputs, confirmed, self.config)

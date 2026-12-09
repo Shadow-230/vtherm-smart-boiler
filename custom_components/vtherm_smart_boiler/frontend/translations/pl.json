@@ -582,7 +582,15 @@
     "asked_at": "prośba o {time}",
     "interface_restart": "Interfejs kotła uruchomił się ponownie",
     "commands_again": "sterowanie wysłało polecenia ponownie po {duration}",
-    "commands_not_sent": "sterowanie było wyłączone, więc nie trzeba było nic wysyłać"
+    "commands_not_sent": "sterowanie było wyłączone, więc nie trzeba było nic wysyłać",
+    "vt_off_hold": "„Wyłącz” VT przytrzymywane teraz {value}",
+    "vt_off_hold_at_once": "„Wyłącz” VT wykonywane teraz od razu",
+    "vt_off_hold_plain": "Zmieniło się przytrzymanie „wyłącz” VT",
+    "vt_off_hold_was": "było {previous}",
+    "vt_off_hold_default": "domyślne: jeszcze za mało próbek albo nieznane opóźnienie włączenia VT",
+    "vt_off_hold_learned": "wyuczone: jak szybko pokoje wołały znowu w ostatnim tygodniu",
+    "vt_off_hold_minimum": "najkrótsze: pokoje rzadko wołały znowu szybko, a VT nie ma opóźnienia włączenia",
+    "vt_off_hold_none": "brak: pokoje rzadko wołały znowu szybko, a opóźnienie włączenia VT i tak nie pozwala mu wrócić wcześniej"
   },
   "analyses": {
     "signature": "Sygnatura energetyczna",

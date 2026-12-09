@@ -582,7 +582,15 @@
     "asked_at": "asked at {time}",
     "interface_restart": "The boiler's interface restarted",
     "commands_again": "control sent its commands again after {duration}",
-    "commands_not_sent": "control was off, so nothing had to be sent again"
+    "commands_not_sent": "control was off, so nothing had to be sent again",
+    "vt_off_hold": "VT's \"off\" now held {value}",
+    "vt_off_hold_at_once": "VT's \"off\" now followed at once",
+    "vt_off_hold_plain": "The hold of VT's \"off\" changed",
+    "vt_off_hold_was": "was {previous}",
+    "vt_off_hold_default": "the default: too few samples yet, or VT's activation delay not known",
+    "vt_off_hold_learned": "learned: how soon the rooms called again over the last week",
+    "vt_off_hold_minimum": "the shortest: the rooms seldom called again soon, and VT has no activation delay",
+    "vt_off_hold_none": "none: the rooms seldom called again soon, and VT's activation delay keeps it from coming back sooner"
   },
   "analyses": {
     "signature": "Energy signature",

@@ -101,11 +101,12 @@ stages"), and sends what it reads to the AI provider the user chose.
     applies to the inputs of the decision — the zones and the outdoor temperature.
 12. **VT decides whether to heat** — VT's central boiler, with its own thresholds and activation
     delay, switches a helper the plugin follows (I12): heating goes on and off as VT decides —
-    on at once, off once VT's "off" has lasted 2 minutes, as VT drops for a moment at its
-    cycles' boundaries (I12.23, I17.1) — and where the plugin heats as VT starts to wait its
-    activation delay, once that wait is over (I23: the delay lets slow valves open before the
-    boiler starts; while it heats, waiting gains nothing); the plugin decides only how
-    warm the water is — the curve, the limits and the ramp. Beyond these holds, nothing the plugin
+    on at once, off once VT's "off" has lasted the hold, as VT drops for a moment at its
+    cycles' boundaries (I12.23, I17.1; its length from the installation's data, I26.2) — and
+    where the plugin heats as VT starts to wait its activation delay, once that wait is over
+    (I23: the delay lets slow valves open before the boiler starts; while it heats, waiting gains
+    nothing); both holds only while the burner burns, so they never light it (I26.1); the plugin
+    decides only how warm the water is — the curve, the limits and the ramp. Beyond these holds, nothing the plugin
     counts or times holds heating off, or on, against VT: an old boiler with a high minimum output cycles a lot
     on its own, and blocking it would leave the house cold. Frequent starts are information — an
     alarm with its threshold, and the diagnosis. (The user's decision, 2026-09-25.) The stated
@@ -755,9 +756,30 @@ inputs; every feature works with what it has.
 How control decides (principle 12):
 
 - Heating goes on and off with VT's decision at every control step (10 s), and at once when the
-  helper changes: on at once, off once VT's "off" has lasted 2 minutes (I12.23, I17.1,
-  provisional, K4). The decision interval (an option, default 5 min) applies
+  helper changes: on at once, off once VT's "off" has lasted the hold (I12.23, I17.1, I26.2;
+  below). The decision interval (an option, default 5 min) applies
   only to the water temperature.
+- **The holds never light the burner** (I26.1, the owner's decision of 2026-12-09): VT's "off"
+  is held, and VT's activation delay held through, only while heat flows — the flame burning
+  without hot water (S-24). The flame off, or hot water on, at VT's "off" or at the step VT's
+  wait is seen: nothing is held, VT's decision applies at once. The flame going out, or hot water
+  starting, during a hold ends it at that step. The flame not known (no signal picked,
+  unavailable, stale past its age limit): the holds work by time. The same after the command
+  the recognition period keeps. A hold only lets a running burn go on.
+- **The hold's length from the installation's data** (I26.2, the owner's decision of
+  2026-12-09; values provisional, K4). Samples: each VT "off" (the helper on → off) of the last
+  7 days at which heat flowed; its return is the helper's next "on" less VT's activation delay as
+  configured (0 where it has none), not below 0 — when the rooms called again. A return within
+  180 s counts; a later one, or none, is a true stop. An "off" with the helper, the flame or hot
+  water not known is no sample. Fewer than 20 samples, or VT's delay not known (the returns
+  cannot then be told from VT's own wait): the default, 120 s. Returns in at least 1 in 3 of
+  the samples: the 80th percentile of the returns, rounded up to 10 s, within 30–180 s. Fewer:
+  no hold (0 s) where VT has an activation delay, 30 s where it has none. Worked out at the start and once a day; it moves at most
+  30 s a day toward the new value, from the default at first. Shown on Control state
+  (`vt_off_hold_s`; `vt_off_hold_source`: `default`, `learned`, `minimum`, `none`), in the diagnostics
+  (the samples, the returns and their share), by the AI assistants' **Settings** tool among the
+  values the plugin works out, and in the journal when it changes. The hold through VT's
+  activation delay keeps its own bound (below).
 - **Through VT's activation delay** (I23, the owner's decision of 2026-12-08): where the last
   step heated — the heating decision's "on", VT's "off" held, or the command the recognition
   period keeps after a start — and VT's event says it waits its delay, its helper off, heating
@@ -767,7 +789,7 @@ How control decides (principle 12):
   cycle's boundary — VT's "off" with no room calling, then its wait once the rooms call again —
   has no step where the burner could stop. Once it is over, VT's "off" applies with its usual
   hold, counted from when the "off" began. At the end of the recognition period after a start,
-  the "heat" it kept counts as VT's "on": VT's "off" then is held 2 minutes from the period's end,
+  the "heat" it kept counts as VT's "on": VT's "off" then is held for the hold from the period's end,
   into VT's wait if VT announces it meanwhile (the owner's decision of 2026-12-08); not at the end
   of one VT's reload began. Nothing is held against "Stopped", the boiler's own
   fault, control switched off, a hand-back, VT's decision unknown, or VT's delay while the
@@ -836,8 +858,8 @@ How control decides (principle 12):
   nothing calling VT keeps the helper off, so heating stays off — nothing heats against frost
   then, as frost protection is VT's (I12.10). The plugin does not read VT's central mode itself;
   it reads each room's reason for being off through `vtherm_api`, and where VT holds every room
-  off by its central mode ("Stopped"), it follows VT's "off" at once, without the 2-minute hold
-  meant for VT's cycles' boundaries (the owner's decision of 2026-12-07).
+  off by its central mode ("Stopped"), it follows VT's "off" at once, without the hold meant
+  for VT's cycles' boundaries (the owner's decision of 2026-12-07).
 - Summer and winter come from VT: the plugin has no summer switch of its own. With VT's zones
   off nothing calls, and the boiler does not heat. The monitor keeps the building's heating
   threshold, for its degree-days.
@@ -1420,8 +1442,9 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | Rewrite window 24 h | `core/guards.py` | decided 2026-09-25 |
 | Hand-back retry 60 s | `control.py` | existing |
 | Lost link: 5 min stale within 10 min; back after 60 s fresh, after 10 min following a second loss within an hour (I13.2) | `core/controller.py` | 5 min decided 2026-09-25; window and recovery provisional, K4 |
-| VT's "off" followed once it has lasted 2 minutes; "on" at once (I12.23, I17.1); at once where VT holds every room off by its central mode, "Stopped" | `core/controller.py` | provisional, K4: the hold, the user's decision of 2026-11-28, from the literature; 2 minutes, the owner's decision of 2026-12-03, after J4 on `qas` 9924a54 — at VT's 15-minute cycle 75 of VT's offs lasted 30 s or more and 67 of them stopped the burner after a 30-s hold, 59 of those within 2 minutes; the rooms' thermal valve actuators take 2–4 minutes to close anyway; "Stopped" at once, the owner's decision of 2026-12-07, after J4 on `qas` e31cbda asked: it is no cycle's boundary |
-| Heating the plugin applied goes on while VT waits its activation delay, the hold of VT's "off" ending only into it: until VT's "on", at most VT's delay as configured — no more than 600 s — and 30 s from VT's announcement of the wait; nothing held with the delay 0 or not known (I23) | `core/controller.py` | the hold, the owner's decision of 2026-12-08, after a Home Assistant restart while the boiler heated gave one extra burner start: VT waits its delay at every switch-on, so a gap between two calls is never shorter than the delay, and the 2-minute hold almost never covered one; the delay lets slow valves open before the boiler starts, and while it heats waiting gains nothing. 30 s: the plugin's choice, provisional, K4 — Home Assistant's event loop, where VT's timer and its command run, lags under load, most at a start, and the plugin sees VT's "on" at its next step; a quarter of a usual 120-s delay, and the most heating the hold adds where VT decides at the delay's end not to heat. 600 s: VT's own range for the delay (VT 12.0.0 `config_schema.py`) |
+| VT's "off" followed once it has lasted the hold (the next row); "on" at once (I12.23, I17.1); at once where VT holds every room off by its central mode, "Stopped"; this hold and the one through VT's activation delay only while heat flows — the flame burning without hot water —, by time while the flame is not known (I26.1) | `core/controller.py` | provisional, K4: the hold, the user's decision of 2026-11-28, from the literature; 2 minutes, the owner's decision of 2026-12-03, after J4 on `qas` 9924a54 — at VT's 15-minute cycle 75 of VT's offs lasted 30 s or more and 67 of them stopped the burner after a 30-s hold, 59 of those within 2 minutes; the rooms' thermal valve actuators take 2–4 minutes to close anyway; "Stopped" at once, the owner's decision of 2026-12-07, after J4 on `qas` e31cbda asked: it is no cycle's boundary; only while heat flows, the owner's decision of 2026-12-09: a call of a few seconds that ended before the burner lit was held into a start |
+| The hold's length from the installation's data (I26.2): 120 s by default, with fewer than 20 samples or VT's activation delay not known; samples, each VT "off" of the last 7 days at which heat flowed, its return the helper's next "on" less VT's delay, counted within 180 s; returns in at least 1 in 3 of the samples: their 80th percentile, rounded up to 10 s, within 30–180 s; fewer: 0 s where VT has an activation delay, 30 s where it has none; worked out at the start and once a day, moving at most 30 s a day | `core/off_hold.py`, `control.py` | the owner's decision of 2026-12-09: the hold pays only where the rooms call again within it, and where VT's activation delay is as long as the hold they cannot, so one length does not suit every installation. 120 s: the hold before (I17.1); 20 samples, 7 days, 180 s, 10 %, 30 s, the 80th percentile, 10 s and 30 s a day: the plugin's choice, provisional, K4 |
+| Heating the plugin applied goes on while VT waits its activation delay, the hold of VT's "off" ending only into it: until VT's "on", at most VT's delay as configured — no more than 600 s — and 30 s from VT's announcement of the wait; nothing held with the delay 0 or not known (I23), nor while no heat flows (I26.1) | `core/controller.py` | the hold, the owner's decision of 2026-12-08, after a Home Assistant restart while the boiler heated gave one extra burner start: VT waits its delay at every switch-on, so a gap between two calls is never shorter than the delay, and the 2-minute hold almost never covered one; the delay lets slow valves open before the boiler starts, and while it heats waiting gains nothing. 30 s: the plugin's choice, provisional, K4 — Home Assistant's event loop, where VT's timer and its command run, lags under load, most at a start, and the plugin sees VT's "on" at its next step; a quarter of a usual 120-s delay, and the most heating the hold adds where VT decides at the delay's end not to heat. 600 s: VT's own range for the delay (VT 12.0.0 `config_schema.py`) |
 | Outdoor hold 1 h; then the mean of the last 24 h recorded, from 6 h of them; outdoor time constant 3 h, 12 h where the curve's circuit has a room with underfloor heating (I13.8) | `core/curve.py` | the hold: the owner's decision of 2026-11-30 — no maker holds a reading for hours (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 switch at once; Theben EU 1 KNX declares a bus value lost after 5–60 min); the mean: the owner's answer of I14.11, as Stiebel Eltron's EAC 5 stores a daily value; the time constants: provisional, K4 (3 h: reason to confirm, Open after 0.2.2, #27; 12 h: rooms with underfloor heating answer over 20–70 h, Kull et al. 2017, and a weather compensator's manual filters over 10–20 h for most buildings, Siemens LMS14 — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
 | The ramp works both ways: the water's fall at its rate as its rise; skipped only for installation caps (S-23) | `core/controller.py` | the plugin's choice (the owner's decision of 2026-11-30): makers limit only the rise — Siemens RVL482 against cracking noise, Danfoss ECL against load peaks, Weil-McLain NURO against the firing rate overreacting — and none gives a reason the fall must be immediate; the simulator measured 1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only (comfort correction on, daily swing at −5 °C; with the 30-s hold on VT's "off" before I17.1) |
 | Stuck sensor: one value held 12 h while the weather moves 3 K or more — a weather value held under 1 min from the sensor's change left out (F32, the owner's decision of 2026-12-07: both changing at one moment is not the weather moving); deviation 6 K over at least 2 h of overlap | `core/signal_check.py` | provisional, K4 (reason to confirm) |
@@ -1438,7 +1461,7 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | A room that fell short while another room's window is open, or within its hold, is tagged "perhaps a neighbour's window" and does not count towards "water too cool" until that hold ends | `core/long_run.py` | the owner's decision 2 of 2026-12-01: the plugin does not know which rooms affect which. The plugin's own choice |
 | One cause per long burn (I20.3): the cause named holds for the run; another replaces it only once the rule has found it for 30 min without a break — the timer starts again whenever the cause named comes back; the first cause of a run is named at once, and the rule finding nothing, or the run's end, ends it at once (no source gives a delay before an alarm clears) | `core/long_run.py` | ASHRAE Guideline 36, addendum y, §5.21.11: a fault condition must persist 30 min by default before it is reported, "to suppress false alarms"; Siemens, ISA-18.2 white paper (2021), p. 8: an off-delay turns a chattering alarm into one ([literature](literature.md)) |
 | A room's thermometer is quiet once VT's last measurement is older than that thermostat's safety delay in VT, 60 min where none is set (I19.5); the long burn's why names it with its age, and nothing else changes (I20.7) | `core/quiet_thermometer.py` | no publication gives a time after which a steady room's sensor is suspect: the user's own VT setting, VT's own default where there is none (VT 10.6.5 `config_schema.py`) |
-| Frequent starts by trigger: a start is "VT called" when VT's call came at most 5 min before the flame, "after hot water" when hot water ran at most 5 min before it, "lit again" when the call held through the pause — while control ran and heated, VT's "off" shorter than its 2-min hold does not break the call (I17.1); with the boiler's anti-cycling time given, that time + 2 min, never under 5 min; for the rooms' call, VT's activation delay added | `core/starts.py` | 5 min: the plugin's choice — a boiler waits out its anti-cycling time after a burn (3 min with most makers, the alarm's own figure) and then needs the control's write, the fan's purge and the ignition (2 min). VT waits its activation delay before it switches its helper (VT 10.6.5 `feature_central_boiler_manager.py` 255–256). Provisional, K4 |
+| Frequent starts by trigger: a start is "VT called" when VT's call came at most 5 min before the flame, "after hot water" when hot water ran at most 5 min before it, "lit again" when the call held through the pause — while control ran and heated, VT's "off" shorter than the hold's default, 2 min, does not break the call (I17.1); with the boiler's anti-cycling time given, that time + 2 min, never under 5 min; for the rooms' call, VT's activation delay added | `core/starts.py` | 5 min: the plugin's choice — a boiler waits out its anti-cycling time after a burn (3 min with most makers, the alarm's own figure) and then needs the control's write, the fan's purge and the ignition (2 min). VT waits its activation delay before it switches its helper (VT 10.6.5 `feature_central_boiler_manager.py` 255–256). Provisional, K4 |
 | Frequent starts' cause: a call shorter than 10 min is short (the monitor's short burn); "few rooms" is 1 or 2; a trigger with more than half of the starts dominates | `core/starts.py` | 10 min: the monitor's short burn, whose source the diagnosis rows above give. "One or few" rooms are the owner's words (decision 5 of 2026-12-01); 2 and "more than half" are the plugin's own choice |
 | The zones that cannot call the boiler alone: each zone's answer ("yes", "from X %", "above X %", "never") from VT's two thresholds, its configured power and its devices; full demand is 95 % open; the wait is its time at full demand while VT's helper is off, over 24 h and 7 days | `core/zone_call.py` | VT 10.6.5's own rule (`feature_central_boiler_manager.py` 234, 514–538; `sensor.py`; `feature_power_manager.py`): it calls when the count of active devices reaches the device threshold or the summed power reaches the power threshold, each compared with `>=`, a threshold of 0 off. 95 % is the plugin's one meaning of full demand (`core/readings.py`). Information only |
 | What the why keeps: at most 20 facts, 24 rooms, 24 starts, 8 facts a row, texts of 64 characters, on the newest 100 journal entries; taken at the event only | `core/why.py`, `core/journal.py` | the plugin's own choice: some 4 KB an entry at most, so the journal's store stays small whatever the house |

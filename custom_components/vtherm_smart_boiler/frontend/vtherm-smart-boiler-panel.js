@@ -1093,7 +1093,15 @@ var Ve = {
 			asked_at: "asked at {time}",
 			interface_restart: "The boiler's interface restarted",
 			commands_again: "control sent its commands again after {duration}",
-			commands_not_sent: "control was off, so nothing had to be sent again"
+			commands_not_sent: "control was off, so nothing had to be sent again",
+			vt_off_hold: "VT's \"off\" now held {value}",
+			vt_off_hold_at_once: "VT's \"off\" now followed at once",
+			vt_off_hold_plain: "The hold of VT's \"off\" changed",
+			vt_off_hold_was: "was {previous}",
+			vt_off_hold_default: "the default: too few samples yet, or VT's activation delay not known",
+			vt_off_hold_learned: "learned: how soon the rooms called again over the last week",
+			vt_off_hold_minimum: "the shortest: the rooms seldom called again soon, and VT has no activation delay",
+			vt_off_hold_none: "none: the rooms seldom called again soon, and VT's activation delay keeps it from coming back sooner"
 		},
 		analyses: {
 			signature: "Energy signature",
@@ -2031,7 +2039,15 @@ var Ve = {
 			asked_at: "prośba o {time}",
 			interface_restart: "Interfejs kotła uruchomił się ponownie",
 			commands_again: "sterowanie wysłało polecenia ponownie po {duration}",
-			commands_not_sent: "sterowanie było wyłączone, więc nie trzeba było nic wysyłać"
+			commands_not_sent: "sterowanie było wyłączone, więc nie trzeba było nic wysyłać",
+			vt_off_hold: "„Wyłącz” VT przytrzymywane teraz {value}",
+			vt_off_hold_at_once: "„Wyłącz” VT wykonywane teraz od razu",
+			vt_off_hold_plain: "Zmieniło się przytrzymanie „wyłącz” VT",
+			vt_off_hold_was: "było {previous}",
+			vt_off_hold_default: "domyślne: jeszcze za mało próbek albo nieznane opóźnienie włączenia VT",
+			vt_off_hold_learned: "wyuczone: jak szybko pokoje wołały znowu w ostatnim tygodniu",
+			vt_off_hold_minimum: "najkrótsze: pokoje rzadko wołały znowu szybko, a VT nie ma opóźnienia włączenia",
+			vt_off_hold_none: "brak: pokoje rzadko wołały znowu szybko, a opóźnienie włączenia VT i tak nie pozwala mu wrócić wcześniej"
 		},
 		analyses: {
 			signature: "Sygnatura energetyczna",
@@ -3080,7 +3096,8 @@ var fn = 36e5, pn = 24 * fn, mn = [
 	settings: "settings",
 	hot_water_request: "call",
 	hot_water_request_end: "call",
-	interface_restart: "control"
+	interface_restart: "control",
+	vt_off_hold: "control"
 };
 function gn(e) {
 	return hn[e.kind] ?? "control";
@@ -9885,6 +9902,13 @@ var ic = "vtherm-smart-boiler-journal", ac = 6e4, oc = 100, sc = 12, cc = 1e3, l
 				return {
 					title: this.t("journal.interface_restart"),
 					detail: t == null ? this.t("journal.commands_not_sent") : this.t("journal.commands_again", { duration: Gs(t, this.words) })
+				};
+			}
+			case "vt_off_hold": {
+				let t = this.seconds(e.value), n = this.seconds(e.previous), r = (e) => this.t("why.duration_s", { s: String(Math.round(e)) }), i = e.reasons?.[0], a = i ? this.known(`journal.vt_off_hold_${i}`) : null, o = n == null ? "" : this.t("journal.vt_off_hold_was", { previous: r(n) });
+				return {
+					title: t == null ? this.t("journal.vt_off_hold_plain") : t === 0 ? this.t("journal.vt_off_hold_at_once") : this.t("journal.vt_off_hold", { value: r(t) }),
+					detail: [o, a ?? ""].filter(Boolean).join(" · ")
 				};
 			}
 			default: return {
