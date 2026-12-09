@@ -18,10 +18,13 @@ from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.vtherm_smart_boiler import hot_water_request as runner_module
-from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.const import DOMAIN, HOT_WATER_REQUEST_ENDED_EVENT
 from custom_components.vtherm_smart_boiler.core.hot_water_request import LIMIT_S
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.core.stuck_draw import STUCK_DRAW_S
@@ -160,6 +163,46 @@ def journal(entry: MockConfigEntry) -> list[dict[str, Any]]:
     return [entry_to_stored(e) for e in found if e.kind.value.startswith("hot_water_request")]
 
 
+def moment(t: float | None) -> str | None:
+    return None if t is None else datetime.fromtimestamp(t, UTC).isoformat()
+
+
+class Ends:
+    """I25.1: the event ``vtherm_smart_boiler_hot_water_request_ended`` as an automation gets it,
+    each with the request's sensor as it stood then — off already, so an automation's condition
+    "no request on" holds."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.events: list[dict[str, Any]] = []
+        self.sensor_then: list[str | None] = []
+        hass.bus.async_listen(HOT_WATER_REQUEST_ENDED_EVENT, self._ended)
+
+    @callback
+    def _ended(self, event: Event) -> None:
+        self.events.append(dict(event.data))
+        registry = er.async_get(self.hass)
+        found = [
+            e.entity_id
+            for e in registry.entities.values()
+            if e.platform == DOMAIN and e.unique_id.endswith("_hot_water_request")
+        ]
+        state = self.hass.states.get(found[0]) if found else None
+        self.sensor_then.append(None if state is None else state.state)
+
+    @staticmethod
+    def told(
+        outcome: str, asked: float, ended: float, charge: float | None = None
+    ) -> dict[str, Any]:
+        """The event's data, exactly: these four keys and no other."""
+        return {
+            "outcome": outcome,
+            "asked_at": moment(asked),
+            "ended_at": moment(ended),
+            "charge_at": moment(charge),
+        }
+
+
 @pytest.fixture
 def tank(hass: HomeAssistant, freezer: Any) -> Tank:
     freezer.move_to(START)
@@ -174,6 +217,7 @@ async def test_a_press_asks_and_the_charge_turns_the_request_off(
     Nothing is written to the boiler."""
     entry = tank_entry(tank)
     await set_up(hass, entry)
+    ends = Ends(hass)
     seen: list[str] = []
     sensor = entity(hass, entry, "binary_sensor", "hot_water_request")
     assert sensor is not None
@@ -213,9 +257,16 @@ async def test_a_press_asks_and_the_charge_turns_the_request_off(
         },
     ]
     assert hass_storage[store_key(entry)]["data"]["asked_at"] is None
+    # I25.1: the end told once, the sensor off already.
+    assert ends.events == [ends.told("charge_started", T0, T0 + 70, T0 + 70)]
+    assert ends.sensor_then == ["off"]
     await advance(hass, freezer, LIMIT_S)
     assert sensor_state(hass, entry).state == "off"  # the limit's clock is gone with it
     assert len(journal(entry)) == 2
+    # Ended twice: the limit's look and the stop find it off, and tell nothing more.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await settle(hass)
+    assert len(ends.events) == 1
     assert tank.foreign == []
     assert tank.written == []
 
@@ -253,6 +304,7 @@ async def test_the_limit_turns_the_request_off(
     tank = Tank(hass, signals)
     entry = tank_entry(tank)
     await set_up(hass, entry)
+    ends = Ends(hass)
     await ask(hass)
     if Signal.DHW_ACTIVE in signals:
         tank.charge(reading)
@@ -269,6 +321,8 @@ async def test_the_limit_turns_the_request_off(
         "cause": outcome,
         "since": T0,
     }
+    assert ends.events == [ends.told(outcome, T0, T0 + LIMIT_S)]
+    assert ends.sensor_then == ["off"]
     assert tank.foreign == []
 
 
@@ -530,10 +584,14 @@ async def test_a_restart_during_a_request_brings_it_back_off(
         "key": store_key(entry),
         "data": {"asked_at": T0 - 3600.0, "last": None},
     }
+    ends = Ends(hass)
     await set_up(hass, entry)
     state = sensor_state(hass, entry)
     assert state.state == "off"
     assert state.attributes["last_outcome"] == "cut_by_stop"
+    # I25.1 (J4's L51): told as any other end — Home Assistant runs, so at once.
+    assert ends.events == [ends.told("cut_by_stop", T0 - 3600.0, T0 - 3600.0 + LIMIT_S)]
+    assert ends.sensor_then == ["off"]
     # Ended by the limit at the latest; journaled at the start that found it, after its entry.
     last = entry.runtime_data.hot_water_request.state.last
     assert (last.asked_at, last.ended_at) == (T0 - 3600.0, T0 - 3600.0 + LIMIT_S)
@@ -548,6 +606,10 @@ async def test_a_restart_during_a_request_brings_it_back_off(
     kinds = [e.kind.value for e in entry.runtime_data.journal.entries]
     assert kinds.index("started") < kinds.index("hot_water_request_end")
     assert hass_storage[store_key(entry)]["data"]["asked_at"] is None
+    # The next start finds it off: nothing more to tell.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await settle(hass)
+    assert len(ends.events) == 1
     assert tank.foreign == []
 
 
@@ -556,6 +618,7 @@ async def test_a_reload_during_a_request_cuts_it_short_before_the_stop(
 ) -> None:
     entry = tank_entry(tank)
     await set_up(hass, entry)
+    ends = Ends(hass)
     await ask(hass)
     await advance(hass, freezer, 30)
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -563,12 +626,16 @@ async def test_a_reload_during_a_request_cuts_it_short_before_the_stop(
     state = sensor_state(hass, entry)
     assert state.state == "off"
     assert state.attributes["last_outcome"] == "cut_by_stop"
+    # I25.1: an end while the entry unloads, told once, the sensor off already.
+    assert ends.events == [ends.told("cut_by_stop", T0, T0 + 30)]
+    assert ends.sensor_then == ["off"]
     kinds = [e.kind.value for e in entry.runtime_data.journal.entries]
     end = kinds.index("hot_water_request_end")
     assert kinds[end + 1 :].count("stopped") == 1
     assert hass_storage[store_key(entry)]["data"]["last"]["outcome"] == "cut_by_stop"
     await advance(hass, freezer, LIMIT_S)
     assert sensor_state(hass, entry).state == "off"
+    assert len(ends.events) == 1
     assert tank.foreign == []
 
 
@@ -577,10 +644,13 @@ async def test_home_assistants_stop_cuts_the_request_short(
 ) -> None:
     entry = tank_entry(tank)
     await set_up(hass, entry)
+    ends = Ends(hass)
     await ask(hass)
     jobs = [j for j in hass._shutdown_jobs if j.job.name == runner_module.STOP_JOB]
     assert len(jobs) == 1
     await jobs[0].job.target()
+    assert ends.events == [ends.told("cut_by_stop", T0, T0)]
+    assert ends.sensor_then == ["off"]
     runner = entry.runtime_data.hot_water_request
     assert runner.state.last is not None
     assert runner.state.last.outcome.value == "cut_by_stop"
@@ -590,6 +660,10 @@ async def test_home_assistants_stop_cuts_the_request_short(
     with pytest.raises(ServiceValidationError) as raised:
         await ask(hass)
     assert raised.value.translation_key == "hot_water_request_not_running"
+    # The entry's unload after the stop: ended once, told once.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await settle(hass)
+    assert len(ends.events) == 1
     assert tank.foreign == []
 
 
@@ -600,6 +674,7 @@ async def test_the_clock_moving_back_during_a_request(
     minutes, and neither its end nor the time to the charge falls before the press."""
     entry = tank_entry(tank)
     await set_up(hass, entry)
+    ends = Ends(hass)
     await ask(hass)
     monkeypatch.setattr(runner_module, "_now", lambda: T0 - 3600.0)
     await advance(hass, freezer, LIMIT_S - 10)
@@ -615,6 +690,11 @@ async def test_the_clock_moving_back_during_a_request(
     assert last is not None
     assert (last.asked_at, last.charge_at) == (T0 - 3600.0, T0 - 3600.0)
     assert journal(entry)[-1]["duration"] == 0
+    # I25.1: told with the same moments — no end or charge before its press.
+    assert ends.events == [
+        ends.told("no_charge", T0, T0),
+        ends.told("charge_started", T0 - 3600.0, T0 - 3600.0, T0 - 3600.0),
+    ]
     assert tank.foreign == []
 
 
@@ -633,11 +713,13 @@ async def test_a_damaged_store_turns_nothing_on(
 ) -> None:
     entry = tank_entry(tank)
     hass_storage[store_key(entry)] = {"version": 1, "key": store_key(entry), "data": stored}
+    ends = Ends(hass)
     await set_up(hass, entry)
     state = sensor_state(hass, entry)
     assert state.state == "off"
     assert state.attributes["last_outcome"] is None
     assert journal(entry) == []
+    assert ends.events == []  # I25.1: no end told from a damaged store
     await ask(hass)
     assert sensor_state(hass, entry).state == "on"
 
@@ -651,10 +733,12 @@ async def test_a_store_of_a_newer_version_turns_nothing_on(
         "key": store_key(entry),
         "data": {"asked_at": T0 - 30.0},
     }
+    ends = Ends(hass)
     await set_up(hass, entry)
     assert sensor_state(hass, entry).state == "off"
     assert "hot-water request's store cannot be read" in caplog.text
     assert journal(entry) == []
+    assert ends.events == []  # I25.1: no end told from a store not read
 
 
 async def test_the_removal_takes_the_store(
@@ -667,3 +751,144 @@ async def test_the_removal_takes_the_store(
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert store_key(entry) not in hass_storage
+
+
+# -- I25.1: every end told by an event, for the user's put-back ------------------------------------
+
+TOLD = "input_text.request_ended"
+
+
+async def told_to_an_automation(hass: HomeAssistant) -> None:
+    """An automation on the event, as the user guide's put-back has it: it writes the outcome it
+    got into a helper."""
+    assert await async_setup_component(
+        hass, "input_text", {"input_text": {"request_ended": {"initial": "nothing"}}}
+    )
+    automation = {
+        "id": "put_back",
+        "alias": "put back",
+        "triggers": [{"trigger": "event", "event_type": HOT_WATER_REQUEST_ENDED_EVENT}],
+        "actions": [
+            {
+                "action": "input_text.set_value",
+                "target": {"entity_id": TOLD},
+                "data": {"value": "{{ trigger.event.data.outcome }}"},
+            }
+        ],
+    }
+    assert await async_setup_component(hass, "automation", {"automation": [automation]})
+    await settle(hass)
+
+
+async def test_the_end_at_home_assistants_stop_reaches_an_automation(
+    hass: HomeAssistant, tank: Tank
+) -> None:
+    """Home Assistant's stop ends the request in a shutdown job, while automations still run —
+    before its stop event: an automation on the event acts on it."""
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    await told_to_an_automation(hass)
+    ends = Ends(hass)
+    await ask(hass)
+    await hass.async_stop()
+    assert ends.events == [ends.told("cut_by_stop", T0, T0)]
+    state = hass.states.get(TOLD)
+    assert state is not None
+    assert state.state == "cut_by_stop"
+    assert tank.written == []
+
+
+@pytest.mark.parametrize("unloaded", [False, True], ids=["started", "unloaded_first"])
+async def test_a_start_after_a_crash_tells_the_end_once_home_assistant_has_started(
+    hass: HomeAssistant, tank: Tank, hass_storage: dict[str, Any], unloaded: bool
+) -> None:
+    """Automations arm their triggers only as Home Assistant finishes starting, after the
+    plugin's entry has started: the end a start finds is told once Home Assistant has started,
+    so the user's automation gets it — or at the entry's stop where it unloads before that.
+    Journaled at the start either way; told once."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+
+    hass.set_state(CoreState.starting)
+    await told_to_an_automation(hass)
+    entry = tank_entry(tank)
+    hass_storage[store_key(entry)] = {
+        "version": 1,
+        "key": store_key(entry),
+        "data": {"asked_at": T0 - 60.0, "last": None},
+    }
+    ends = Ends(hass)
+    await set_up(hass, entry)
+    assert sensor_state(hass, entry).state == "off"
+    assert [e["cause"] for e in journal(entry)] == ["cut_by_stop"]
+    assert hass_storage[store_key(entry)]["data"]["asked_at"] is None
+    assert ends.events == []  # not yet: Home Assistant starts
+    told = ends.told("cut_by_stop", T0 - 60.0, T0)
+    if unloaded:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await settle(hass)
+        assert ends.events == [told]
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await settle(hass)
+    assert ends.events == [told]
+    assert ends.sensor_then == ["off"]
+    state = hass.states.get(TOLD)
+    assert state is not None
+    assert state.state == "cut_by_stop"
+    assert tank.written == []
+
+
+async def test_a_failed_start_tells_nothing_and_leaves_the_end_for_the_next(
+    hass: HomeAssistant, tank: Tank, hass_storage: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The entry's setup fails after the request's store was read: nothing is told or stored,
+    so the next start ends the request left on — journaled and told there, once."""
+    from custom_components.vtherm_smart_boiler.coordinator import SmartBoilerCoordinator
+
+    entry = tank_entry(tank)
+    hass_storage[store_key(entry)] = {
+        "version": 1,
+        "key": store_key(entry),
+        "data": {"asked_at": T0 - 60.0, "last": None},
+    }
+    ends = Ends(hass)
+    start = SmartBoilerCoordinator.async_start
+
+    async def broken(self: SmartBoilerCoordinator) -> None:
+        raise RuntimeError("the monitor could not start")
+
+    monkeypatch.setattr(SmartBoilerCoordinator, "async_start", broken)
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+    assert ends.events == []
+    assert hass_storage[store_key(entry)]["data"]["asked_at"] == T0 - 60.0
+    monkeypatch.setattr(SmartBoilerCoordinator, "async_start", start)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await settle(hass)
+    assert ends.events == [ends.told("cut_by_stop", T0 - 60.0, T0)]
+
+
+async def test_a_request_ended_twice_is_told_once(
+    hass: HomeAssistant, freezer: Any, tank: Tank
+) -> None:
+    """The charge ends the request; a late look of the limit, and the charge seen again, end
+    nothing more: one event, one journal entry, one write of the store's end."""
+    from custom_components.vtherm_smart_boiler.core import hot_water_request as law
+
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    ends = Ends(hass)
+    await ask(hass)
+    await advance(hass, freezer, 20)
+    tank.charge(True)
+    await settle(hass)
+    runner = entry.runtime_data.hot_water_request
+    off = runner.state
+    runner._end(law.at_limit(off, T0 + LIMIT_S, charging=False, mapped=True))
+    runner._end(law.charge_seen(off, T0 + 40))
+    await settle(hass)
+    assert runner.state is off
+    assert ends.events == [ends.told("charge_started", T0, T0 + 20, T0 + 20)]
+    assert [e["kind"] for e in journal(entry)] == ["hot_water_request", "hot_water_request_end"]

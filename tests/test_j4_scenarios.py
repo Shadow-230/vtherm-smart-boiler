@@ -21,6 +21,7 @@ import pytest
 import yaml
 
 from custom_components.vtherm_smart_boiler import device_template_loader as loader
+from custom_components.vtherm_smart_boiler.const import CONTROL_TICK_SECONDS
 
 J4 = Path(__file__).resolve().parents[1] / "devenv" / "j4"
 
@@ -404,26 +405,61 @@ async def test_the_clean_state_gives_up_at_its_bound(j4, clock: SettlingHA) -> N
 
 # --- E5: VT's "Stopped" ends heating at once (the owner, 2026-12-07; replaces L45) ---------------
 
+CH_READ_BACK = "binary_sensor.otgw_sim_boiler_master_ch_enabled"
+_WITH_CONTROL: Any = object()
+
 
 class StoppedHA:
-    """The instance as E5 meets it: control heating until ``off_after`` seconds after VT's
-    "Stopped", then idle with heating off — the gateway's CH command logged then —, on a clock
-    only the runner's waits move (``time.time()`` at the start, plus them)."""
+    """The instance as E5 meets it, on a clock only the runner's waits move (``time.time()`` at
+    the start, plus them): control heating from ``heat_from`` seconds — its demand, and the
+    gateway's CH enable read back on — until ``off_after`` seconds after VT's "Stopped", then idle
+    with its CH command off, logged then; the gateway's CH enable read back off
+    ``gateway_off_after`` seconds after "Stopped" — by default with control's command; None:
+    never, as where the command does not reach the boiler — and on again
+    ``gateway_on_again_after`` seconds after it, if given. ``heats`` False: no heating before
+    "Stopped" (L49); ``ch_lasts``: the gateway's CH enable on only this long from the start, a
+    start that does not hold (L50). Every read of the gateway's CH enable is kept (``reads``)."""
 
-    def __init__(self, off_after: float | None, heats: bool = True) -> None:
-        self.heats = heats  # L49: control heating before "Stopped"
+    def __init__(
+        self,
+        off_after: float | None,
+        heats: bool = True,
+        *,
+        gateway_off_after: Any = _WITH_CONTROL,
+        gateway_on_again_after: float | None = None,
+        heat_from: float = 0.0,
+        ch_lasts: float | None = None,
+    ) -> None:
+        self.heats = heats
+        self.heat_from = heat_from
+        self.ch_lasts = ch_lasts
         self.start = time.time()
         self.elapsed = 0.0
         self.stopped_at: float | None = None
         self.off_after = off_after
+        self.gateway_off_after = (
+            off_after if gateway_off_after is _WITH_CONTROL else gateway_off_after
+        )
+        self.gateway_on_again_after = gateway_on_again_after
         self.calls: list[tuple[str, str, dict[str, Any]]] = []
+        self.reads: list[tuple[float, str]] = []
 
-    def _off(self) -> bool:
+    def _since_stopped(self, seconds: float | None) -> bool:
+        """``seconds`` after "Stopped" have passed: never where None, nor before "Stopped"."""
         return (
             self.stopped_at is not None
-            and self.off_after is not None
-            and self.elapsed >= self.stopped_at + self.off_after
+            and seconds is not None
+            and self.elapsed >= self.stopped_at + seconds
         )
+
+    def _heating(self) -> bool:
+        return self.heats and self.elapsed >= self.heat_from
+
+    def _gateway_on(self) -> bool:
+        if self._since_stopped(self.gateway_on_again_after):
+            return True
+        lapsed = self.ch_lasts is not None and self.elapsed >= self.heat_from + self.ch_lasts
+        return self._heating() and not lapsed and not self._since_stopped(self.gateway_off_after)
 
     async def call(self, domain: str, service: str, **data: Any) -> None:
         self.calls.append((domain, service, data))
@@ -431,16 +467,18 @@ class StoppedHA:
             self.stopped_at = self.elapsed
 
     async def state(self, entity_id: str) -> dict[str, Any] | None:
-        heating = self.heats and not self._off()
         if entity_id == "control_state":
+            heating = self._heating() and not self._since_stopped(self.off_after)
             reasons = ["demand"] if heating else []
             return {"state": "heating" if heating else "idle", "attributes": {"reasons": reasons}}
-        if entity_id == "binary_sensor.otgw_sim_boiler_master_ch_enabled":
-            return {"state": "on" if heating else "off", "attributes": {}}
+        if entity_id == CH_READ_BACK:
+            read = "on" if self._gateway_on() else "off"
+            self.reads.append((self.elapsed, read))
+            return {"state": read, "attributes": {}}
         return None
 
     def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
-        if not self._off() or kind not in (None, "ch"):
+        if not self._since_stopped(self.off_after) or kind not in (None, "ch"):
             return []
         assert self.stopped_at is not None
         assert self.off_after is not None
@@ -470,19 +508,96 @@ def _e5(run: Any, ha: StoppedHA) -> Any:
     return Switched(ha, {})
 
 
+def _failed(r: Any) -> list[str]:
+    return [n for n in r.notes if n.startswith("FAIL")]
+
+
+def _frost_room(ha: StoppedHA) -> bool:
+    return any(call[2] == {"zone": "zone_living", "temperature": 4.0} for call in ha.calls)
+
+
 async def test_e5_passes_where_heating_stops_at_once(j4) -> None:
     """The owner's decision of 2026-12-07 (J4 on qas e31cbda asked; it replaces L45's of the same
     day): VT's "Stopped" holds every room off by its central mode, and heating goes off at once —
-    a control step after it. Then the room at 4 °C gets no heat."""
+    a control step after it, at the gateway as in control's command (L50). Then the room at 4 °C
+    gets no heat: the gateway's CH enable stays off."""
     run, _vt_boiler = j4
     ha = StoppedHA(off_after=10.0)
     r = _e5(run, ha)
     await run.SCENARIOS["E5"](r)
     assert r.ok, r.notes
-    assert ("boiler_sim", "set_room_temperature", {"zone": "zone_living", "temperature": 4.0}) in (
-        ha.calls
-    )
+    assert _frost_room(ha)
+    assert ha.stopped_at is not None
+    after = [read for at, read in ha.reads if at >= ha.stopped_at + 10.0]
+    assert len(after) > run.E5_FROST_S / run.E5_POLL_S, ha.reads
+    assert set(after) == {"off"}
     assert run.E5_STOP_S < run.VT_OFF_HOLD_S
+
+
+async def test_e5_lets_heating_run_at_the_gateway_before_stopped(j4) -> None:
+    """L50 (J4 on qas d501a71): E5 pressed "Stopped" 20 ms after heating started. Now heating,
+    once seen, runs ``E5_RUN_S`` first — at least two of the plugin's control steps — with the
+    gateway's CH enable read back on at a read every ``E5_POLL_S``."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=10.0, heat_from=12.0)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    assert r.ok, r.notes
+    assert ha.stopped_at is not None
+    seen_on = min(at for at, read in ha.reads if read == "on")
+    assert seen_on >= ha.heat_from
+    assert ha.stopped_at - seen_on >= run.E5_RUN_S
+    before = [(at, read) for at, read in ha.reads if seen_on <= at <= ha.stopped_at]
+    assert {read for _at, read in before} == {"on"}
+    assert len({at for at, _read in before}) > run.E5_RUN_S / run.E5_POLL_S
+    assert run.E5_RUN_S >= 2 * CONTROL_TICK_SECONDS
+
+
+async def test_e5_fails_where_heating_does_not_hold_at_the_gateway_before_stopped(j4) -> None:
+    """Heating seen on, then the gateway's CH enable off within ``E5_RUN_S``: a start that did not
+    hold proves nothing about "Stopped" — one failure, and VT's central mode not set at all."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=10.0, ch_lasts=5.0)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = _failed(r)
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith(f"FAIL heating ran {run.E5_RUN_S:g} s before Stopped"), failed
+    assert not any(call[0] == "select" for call in ha.calls)
+
+
+@pytest.mark.parametrize("gateway_off_after", [None, 130.0], ids=["never", "after_the_hold"])
+async def test_e5_fails_where_ch_stays_on_at_the_gateway(
+    j4, gateway_off_after: float | None
+) -> None:
+    """L50: control idle with its CH command off a control step after "Stopped" — all E5 read
+    before — while the gateway's CH enable stays on, never off or only after the 2-min hold:
+    the boiler still heats. E5 must not pass on control's state alone — one failure, the
+    gateway's, judged within ``E5_STOP_S``, and no room set to 4 °C after it."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=10.0, gateway_off_after=gateway_off_after)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = _failed(r)
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL the gateway's CH enable off at once after Stopped"), failed
+    assert any(n.startswith("ok   control idle with its CH command off") for n in r.notes)
+    assert ha.stopped_at is not None
+    assert ha.elapsed - ha.stopped_at <= run.E5_STOP_S + run.E5_POLL_S
+    assert not _frost_room(ha)
+
+
+async def test_e5_fails_where_control_still_heats_though_the_gateway_is_off(j4) -> None:
+    """Control's state stays the second witness: the gateway's CH enable off after "Stopped"
+    while control still says it heats, with no CH command off — one failure, control's."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=None, gateway_off_after=10.0)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = _failed(r)
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL control idle with its CH command off"), failed
+    assert not _frost_room(ha)
 
 
 @pytest.mark.parametrize("off_after", [130.0, None], ids=["after_the_hold", "never"])
@@ -490,17 +605,31 @@ async def test_e5_fails_where_heating_waits_for_the_hold_or_never_stops(
     j4, off_after: float | None
 ) -> None:
     """Heating off only after the 2-min hold — the rule before the owner's decision — or never:
-    one failure, judged within ``E5_STOP_S`` of "Stopped", and no room set to 4 °C after it."""
+    both witnesses fail, judged within ``E5_STOP_S`` of "Stopped", and no room set to 4 °C."""
     run, _vt_boiler = j4
     ha = StoppedHA(off_after=off_after)
     r = _e5(run, ha)
     await run.SCENARIOS["E5"](r)
-    failed = [n for n in r.notes if n.startswith("FAIL")]
-    assert len(failed) == 1, r.notes
-    assert failed[0].startswith("FAIL heating off at once after Stopped"), failed
+    failed = _failed(r)
+    assert len(failed) == 2, r.notes
+    assert failed[0].startswith("FAIL the gateway's CH enable off at once after Stopped"), failed
+    assert failed[1].startswith("FAIL control idle with its CH command off"), failed
     assert ha.stopped_at is not None
-    assert ha.elapsed - ha.stopped_at <= run.E5_STOP_S + 5.0
-    assert not any(call[2] == {"zone": "zone_living", "temperature": 4.0} for call in ha.calls)
+    assert ha.elapsed - ha.stopped_at <= run.E5_STOP_S + run.E5_POLL_S
+    assert not _frost_room(ha)
+
+
+async def test_e5_fails_where_ch_comes_back_on_at_the_gateway_with_the_room_at_4(j4) -> None:
+    """The room at 4 °C: the gateway's CH enable read every ``E5_POLL_S`` for ``E5_FROST_S`` — on
+    again once, though control stays idle, is heat behind the valve VT keeps closed."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=10.0, gateway_on_again_after=20.0)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = _failed(r)
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL no heat for a room at 4 °C"), failed
+    assert _frost_room(ha)
 
 
 async def test_e5_fails_where_heating_was_not_on_before_stopped(j4) -> None:
@@ -512,7 +641,7 @@ async def test_e5_fails_where_heating_was_not_on_before_stopped(j4) -> None:
     ha = StoppedHA(off_after=10.0, heats=False)
     r = _e5(run, ha)
     await run.SCENARIOS["E5"](r)
-    failed = [n for n in r.notes if n.startswith("FAIL")]
+    failed = _failed(r)
     assert len(failed) == 1, r.notes
     assert failed[0].startswith("FAIL heating on before Stopped"), failed
     assert ha.elapsed <= run.E5_HEAT_S + 5.0

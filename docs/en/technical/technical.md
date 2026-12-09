@@ -641,7 +641,14 @@ monotonic clock): `no_charge` where the signal reads off, `unknown` where it is 
 known. The request and the last outcome are kept in their own store; the stop — a shutdown job,
 the unload — ends a request on as `cut_by_stop`, journaled before the journal's own stop, and a
 start that finds one left on (Home Assistant cut off) ends it so, at the limit at the latest,
-journaled after the start's own entry. Nothing is written to the boiler.
+journaled after the start's own entry. Every end fires `vtherm_smart_boiler_hot_water_request_ended`
+once (I25.1, `ended`: only a change from on to off is an end), after the sensor has written its
+state: `outcome`, and `asked_at`, `ended_at`, `charge_at` in ISO 8601, UTC, as the heat call's
+event gives its time (`charge_at` null without a charge). The stop's end fires in the shutdown
+job, while automations still run. The end a start finds is fired once Home Assistant has started
+(`async_at_started`), as automations arm their triggers only then, or at the stop of an entry that
+unloads before; a setup that fails before the request starts stores nothing, so the next start
+finds and tells it. Nothing is written to the boiler.
 
 **What the removed "heat now" still owes** (I22.4, `heat_now_return.py`, its rules in
 `core/heat_now_return.py`). The built-in run of I14.21 is gone. At the first start of this
