@@ -471,6 +471,16 @@ async def test_z2_fails_on_another_limit(bench: Bench, monkeypatch: pytest.Monke
     assert any(n.startswith("FAIL off at the limit") for n in r.notes), r.notes
 
 
+async def _stop_the_bench_automations(bench: Bench) -> None:
+    """A scenario that fails with the setpoint left above the normal value arms the put-back's
+    10-minute safety net; turning the bench's automations off ends that timer before the test
+    ends, as Home Assistant's test harness requires (no lingering timer)."""
+    await bench.hass.services.async_call(
+        "automation", "turn_off", {"entity_id": "all"}, blocking=True
+    )
+    await bench.hass.async_block_till_done()
+
+
 async def test_z4_fails_where_a_crash_leaves_the_request_on(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -484,6 +494,7 @@ async def test_z4_fails_where_a_crash_leaves_the_request_on(
 
     monkeypatch.setattr(bench.tank, "restart_killed", restart)
     r = await bench.scenario("Z4")
+    await _stop_the_bench_automations(bench)
     assert not r.ok
     assert any(n.startswith("FAIL the request off, cut_by_stop") for n in r.notes), r.notes
 
@@ -528,6 +539,7 @@ async def test_z4_fails_where_no_put_back_follows_a_crash(
 
     monkeypatch.setattr(bench.tank, "restart_killed", restart)
     r = await bench.scenario("Z4")
+    await _stop_the_bench_automations(bench)
     assert not r.ok
     assert any(n.startswith("FAIL the event told the end, cut_by_stop") for n in r.notes), r.notes
     assert any(n.startswith("FAIL the put-back wrote the normal") for n in r.notes), r.notes
