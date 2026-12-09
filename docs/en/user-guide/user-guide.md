@@ -4,8 +4,8 @@
 
 Status: current.
 
-> **Beta, for testing.** 0.2.3-beta.6 is the sixth public beta. Its control has run only
-> against a simulated boiler, not yet on a real one. Control is experimental and stays off until
+> **Beta, for testing.** 0.2.3-beta.7 is the seventh public beta. Its control is tested against
+> a simulated boiler. Control is experimental and stays off until
 > you switch it on. Use it only on a heating system you can watch, and report what you see.
 
 Smart Boiler for Versatile Thermostat is a plugin (not part of VT and not made by its authors) for
@@ -73,7 +73,7 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.6. Home Assistant offers a
+The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.7. Home Assistant offers a
 pre-release only once you switch pre-releases on for this repository. Later betas are `-beta.2`,
 `-beta.3` and so on, then the release candidates `-rc.1` and so on, then the release `0.2.3`.
 
@@ -86,7 +86,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **Marketplace** → this repository's
    device → **Pre-release**. The entity is disabled at first: enable it, then turn the switch on.
 4. On the repository's page, open the menu (three dots, upper right) → **Install another
-   version** and pick `v0.2.3-beta.6`.
+   version** and pick `v0.2.3-beta.7`.
 5. Restart Home Assistant.
 
 **Home Assistant 2026.10 and earlier (HACS)**
@@ -97,7 +97,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **HACS** → this repository's device →
    its pre-release switch. The entity is disabled at first: enable it, then turn the switch on.
 4. Open the repository again, select **Redownload**, and under **Need a different version?** pick
-   `v0.2.3-beta.6`.
+   `v0.2.3-beta.7`.
 5. Restart Home Assistant.
 
 Why install first and pick the version after: until there is a regular release, the first install
@@ -129,8 +129,10 @@ a script or a button there, start it from an automation on the request instead
 ([13](#13-automation-examples)). An automation that calls `vtherm_smart_boiler.heat_hot_water_now`
 with `config_entry_id` is refused now: remove that field. The **Hot water** tile's button makes the
 request and says how it ended. A setpoint the old run left raised is put back once at the first
-start; if that fails, a repair names the value to set by hand. Nothing else needs doing. The
-release's notes list the rest.
+start; if that fails, a repair names the value to set by hand. Some repairs now come one per
+room, thermostat, sensor or circuit, and the one for all goes at the first start: if you had
+ignored it, ignore again those you mean to. Nothing else needs doing. The release's notes list
+the rest.
 
 **Updating from 0.2.3-beta.5:** reload the browser page after the update. Where **Control on** is
 now refused, or control hands the boiler back, with a reason about a hot-water entity, a read-back,
@@ -162,7 +164,7 @@ its new ones. VT's "off" is followed after 2 minutes. The release's notes list t
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.6` on
+**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.7` on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
 restart Home Assistant. Updates are then up to you.
@@ -2817,8 +2819,7 @@ automation on the request whose action is `script.turn_on` with your script.
 
 ## 15. Known limitations
 
-- A beta, not yet run on a real boiler: tested against a simulated boiler and on test Home
-  Assistant instances.
+- A beta: tested against a simulated boiler and on test Home Assistant instances.
 - **Changes no read-back can see:** heating switched off or summer mode on the boiler's panel, a
   lockout, the maker's app, another controller's modulation limit, the hot-water enable, a boiler
   that clamps the setpoint behind a gateway — the gateway still shows the plugin's value. They

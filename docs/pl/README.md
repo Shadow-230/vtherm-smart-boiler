@@ -36,6 +36,15 @@ samym miejscu pod `docs/pl/`.
 | [Przeglądy kodu](../en/development/reviews/) | historia | tylko po angielsku |
 | [Raport z testów z 2026-10-11](../en/testing/reports/2026-10-11-test-report.md) | historia | tylko po angielsku |
 | [Raport z testów z 2026-10-14](../en/testing/reports/2026-10-14-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-11-22](../en/testing/reports/2026-11-22-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-11-22, I11](../en/testing/reports/2026-11-22-i11-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-11-24](../en/testing/reports/2026-11-24-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-11-29](../en/testing/reports/2026-11-29-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-11-30](../en/testing/reports/2026-11-30-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-12-03](../en/testing/reports/2026-12-03-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-12-05](../en/testing/reports/2026-12-05-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-12-07](../en/testing/reports/2026-12-07-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-12-09](../en/testing/reports/2026-12-09-test-report.md) | historia | tylko po angielsku |
 
 Dokumenty **aktualne** zmieniają się razem z kodem, w obu językach w tym samym pull requeście.
 **Historia** to zapis tego, jak powstawała wtyczka. Zostaje tylko po angielsku i nie jest
