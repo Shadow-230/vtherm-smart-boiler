@@ -215,6 +215,9 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    request), hot water (the tank and its setpoint), and the lanes (VT's call, the flame, heating,
    hot water). Each chart's temperature axis fits its own values; flow and return stay readable
    over 24 h (fewer points per pixel, or a band); more hour marks; a legend entry hides its line.
+   The owner approved the mock-up (2026-12-09): flow as a band with its mean, return a line, hot
+   water's charges shaded on the boiler's water, one crosshair over the three, and the plugin's
+   request named "setpoint" ("zadana" in Polish).
 7. A release candidate, `0.2.3-rc.1`, and a full J4 on it on the newest Home Assistant, VT, SmartPI
    and VTherm Dashboard — the relay beyond R1 and R19, the gateway's faults, the entity path and
    the starts criterion among it.

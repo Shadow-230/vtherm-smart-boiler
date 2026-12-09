@@ -215,7 +215,9 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    wtyczki), ciepła woda (zasobnik i jego nastawa) oraz pasy (wezwanie VT, płomień, ogrzewanie,
    ciepła woda). Oś temperatur każdego wykresu pasuje do jego wartości; zasilanie i powrót są
    czytelne z 24 h (mniej punktów na piksel albo pasmo); więcej znaczników godzin; wpis legendy
-   ukrywa swoją linię.
+   ukrywa swoją linię. Właściciel zatwierdził makietę (2026-12-09): zasilanie jako pasmo ze średnią,
+   powrót jako linia, ładowania ciepłej wody zacienione na wodzie kotła, jedna pionowa linia
+   chwili przez wszystkie trzy, a prośba wtyczki nazwana „zadana” (po angielsku „setpoint”).
 7. Kandydat do wydania, `0.2.3-rc.1`, i pełny J4 na nim, na najnowszych Home Assistant, VT,
    SmartPI i VTherm Dashboard — w tym przekaźnik poza R1 i R19, awarie bramki, droga przez encję i
    kryterium startów.
