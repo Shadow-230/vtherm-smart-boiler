@@ -1,26 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
+  CHARGE_MATCH_S,
   CONFIRM_WITHIN_MS,
   ENABLE_WITHIN_MS,
+  REQUEST_LIMIT_S,
+  REQUEST_SHOWN_S,
   band,
   enableAction,
   enableNotTaken,
   enableSays,
-  heatNowAction,
-  heatNowBusy,
-  heatNowKind,
-  heatNowStatus,
   hotWaterShown,
   minutes,
+  requestOffered,
+  requestRefused,
+  requestStatus,
+  requestView,
   roomsWait,
   setpointAction,
   setpointControl,
+  setpointMissing,
   setpointWait,
   shownSetpoint,
   startOfToday,
 } from "./hot-water";
 import { LANGUAGES, localize } from "./localize";
-import type { HassEntity, HeatNowView, Installation } from "./types";
+import type { HassEntity, HotWaterRequestView, Installation } from "./types";
 
 function entity(
   entity_id: string,
@@ -187,109 +191,188 @@ describe("hot water's on/off", () => {
   });
 });
 
-describe("heat now", () => {
-  it("runs the user's script or presses the user's button, nothing else", () => {
-    expect(heatNowAction("script.heat")).toEqual({ domain: "script", service: "turn_on", data: { entity_id: "script.heat" } });
-    expect(heatNowAction("button.heat")?.service).toBe("press");
-    expect(heatNowAction("switch.heat")).toBeNull();
-  });
-});
-
-// I14.21: the built-in "heat now" as the plugin answers it — sample values.
-const VIEW: HeatNowView = {
-  available: true,
-  refusal: null,
-  phase: "idle",
-  runs_left: 5,
-  runs_max: 5,
-  possible_at: null,
-  cooldown_s: 1800,
-  wait_s: 180,
-  pause_s: 15,
-  tries_max: 3,
-  retry_s: 180,
-  difference: { kelvin: 5, source: "default" },
-  plan: { original: 55, raised: 61, unit: "°C" },
-  run: null,
-  next_try_at: null,
-  failed_since: null,
-  outcome: null,
-};
-const RUN = { original: 55, raised: 61, unit: "°C", started_at: 1000, tries: 0 };
-const OUTCOME: NonNullable<HeatNowView["outcome"]> = {
-  at: 1200, started: true, raise_confirmed: true, left: false, recovered: false, seen_back: false, original: 55, unit: "°C",
-};
-
-describe("the built-in heat now", () => {
-  it("is the button's where no script or button of the user's is picked, for a tank with the setpoint's entity", () => {
-    expect(heatNowKind(INSTALLATION)).toBe("builtin");
-    const script = { ...INSTALLATION, hot_water_controls: { ...INSTALLATION.hot_water_controls, dhw_heat_now: "script.x" } };
-    expect(heatNowKind(script)).toBe("script");
-    expect(heatNowKind({ ...INSTALLATION, boiler: { ...INSTALLATION.boiler, dhw: "combi" } })).toBeNull();
-    expect(heatNowKind({ ...INSTALLATION, hot_water_controls: {} })).toBeNull();
+describe("the setpoint's form not shown (I22.3)", () => {
+  const states = {
+    "number.dhw_setpoint": entity("number.dhw_setpoint", "50", { min: 40, max: 65, step: 1 }),
+    "number.no_range": entity("number.no_range", "50", {}),
+    "number.gone": entity("number.gone", "unavailable", { min: 40, max: 65 }),
+    "water_heater.plain": entity("water_heater.plain", "eco", { supported_features: 0, min_temp: 30, max_temp: 70 }),
+  };
+  const picked = (id: string | undefined): Installation => ({
+    ...INSTALLATION,
+    hot_water_controls: id ? { dhw_setpoint_control: id } : {},
   });
 
-  it("is under way until the setpoint is back", () => {
-    expect(heatNowBusy(null)).toBe(false);
-    for (const phase of ["raising", "waiting", "started", "returning", "retrying"] as const) {
-      expect(heatNowBusy({ ...VIEW, phase, run: RUN })).toBe(true);
-    }
-    expect(heatNowBusy(VIEW)).toBe(false);
-    expect(heatNowBusy({ ...VIEW, phase: "done", outcome: OUTCOME })).toBe(false);
-    // The tries spent: no run under way — the setpoint's own form is the user's to set it back.
-    expect(heatNowBusy({ ...VIEW, phase: "not_returned", run: { ...RUN, tries: 3 } })).toBe(false);
+  it("is shown where the entity can be changed: nothing to say", () => {
+    expect(setpointMissing(INSTALLATION, states)).toBeNull();
   });
 
-  it("says where a run stands and how the last one ended", () => {
-    expect(heatNowStatus(null)).toBeNull();
-    expect(heatNowStatus(VIEW)).toBeNull();
-    expect(heatNowStatus({ ...VIEW, phase: "waiting", run: RUN })).toEqual({
-      key: "waiting", value: 55, unit: "°C", at: null, alert: false, left: 3, max: 3,
-    });
-    // A failed return: the next try's time, and the tries left of the three.
-    expect(heatNowStatus({ ...VIEW, phase: "retrying", run: { ...RUN, tries: 1 }, next_try_at: 1500 })).toEqual({
-      key: "retrying", value: 55, unit: "°C", at: 1500, alert: true, left: 2, max: 3,
-    });
-    expect(heatNowStatus({ ...VIEW, phase: "not_returned", run: { ...RUN, tries: 3 } })).toMatchObject({
-      key: "not_returned", value: 55, at: null, alert: true, left: 0,
-    });
-    expect(heatNowStatus({ ...VIEW, phase: "returning", run: null })).toMatchObject({ value: null, left: null });
-    // An older answer without the limits: three tries all the same.
-    const older = { ...VIEW, phase: "retrying" as const, run: { original: 55, raised: 61, unit: "°C", started_at: 1 } };
-    delete older.tries_max;
-    delete older.next_try_at;
-    expect(heatNowStatus(older)).toMatchObject({ at: null, left: 3, max: 3 });
-    const done = (changes: Partial<typeof OUTCOME>) =>
-      heatNowStatus({ ...VIEW, phase: "done", outcome: { ...OUTCOME, ...changes } })?.key;
-    expect(done({})).toBe("done_started");
-    expect(done({ started: false })).toBe("done_no_charge");
-    expect(done({ started: false, raise_confirmed: false })).toBe("done_not_taken");
-    expect(done({ left: true, recovered: true })).toBe("done_left");
-    expect(done({ recovered: true, started: null })).toBe("done_recovered");
-    expect(done({ seen_back: true, recovered: true, started: null })).toBe("done_seen_back");
-    expect(done({ seen_back: true, left: true })).toBe("done_left");
-    expect(heatNowStatus({ ...VIEW, phase: "done", outcome: OUTCOME })).toMatchObject({ value: 55, at: 1200 });
-    expect(heatNowStatus({ ...VIEW, phase: "done" })).toBeNull();
+  it("says why: no entity picked, the entity unavailable or not there, or giving no range", () => {
+    expect(setpointMissing(picked(undefined), states)).toBe("no_entity");
+    expect(setpointMissing({ ...INSTALLATION, hot_water_controls: undefined }, states)).toBe("no_entity");
+    expect(setpointMissing(picked("number.gone"), states)).toBe("unavailable");
+    expect(setpointMissing(picked("number.renamed"), states)).toBe("unavailable");
+    expect(setpointMissing(picked("number.no_range"), states)).toBe("no_range");
+    expect(setpointMissing(picked("water_heater.plain"), states)).toBe("no_range");
   });
 
-  it("has every text it names, in every language", () => {
-    const keys = [
-      "raising", "waiting", "started", "returning", "retrying", "not_returned",
-      "done_started", "done_no_charge", "done_not_taken", "done_left", "done_recovered", "done_seen_back",
-    ];
+  it("has its texts in every language", () => {
     for (const language of Object.keys(LANGUAGES)) {
-      for (const key of keys) {
-        const text = localize(language, `hot_water.heat_now_state.${key}`, { value: "55 °C", time: "10:00", left: "2", max: "3" });
+      for (const key of ["no_entity", "unavailable", "no_range"]) {
+        const text = localize(language, `hot_water.setpoint_why.${key}`, { name: "number.dhw" });
         expect(text).not.toContain("hot_water.");
         expect(text).not.toContain("{");
       }
-      // Why a run cannot start: the limit and the time between runs say when it can again.
-      for (const key of ["limit", "cooldown", "not_back"]) {
-        const text = localize(language, `hot_water.heat_now_refusal.${key}`, { max: "5", minutes: "30", time: "14:30" });
-        expect(text).not.toContain("{");
-        if (key !== "not_back") expect(text).toContain("14:30");
-      }
     }
+  });
+});
+
+// I22: the hot-water request as the plugin answers it — sample values, Unix seconds.
+const ASKED = 1_765_200_000;
+const REQUEST: HotWaterRequestView = {
+  available: true,
+  on: false,
+  asked_at: null,
+  until: null,
+  limit_s: 300,
+  refusal: null,
+  last: null,
+};
+
+describe("the hot-water request's answer (I22.3)", () => {
+  it("reads the view, and the view beside `refused` in a press's answer, flat or nested", () => {
+    const view = {
+      available: true,
+      on: true,
+      asked_at: ASKED,
+      until: ASKED + 300,
+      limit_s: 300,
+      refusal: "already_on",
+      last: { asked_at: ASKED - 3600, ended_at: ASKED - 3500, outcome: "charge_started", charge_at: ASKED - 3500 },
+    };
+    expect(requestView(view)).toEqual(view);
+    expect(requestView({ refused: null, ...view })).toEqual(view);
+    expect(requestView({ refused: "charging", view })).toEqual(view);
+    expect(requestRefused({ refused: "charging", view })).toBe("charging");
+    expect(requestRefused({ refused: null, ...view })).toBeNull();
+  });
+
+  it("is no view where the answer is none (missing)", () => {
+    for (const answer of [null, undefined, "garbage", 5, [], true]) expect(requestView(answer)).toBeNull();
+    expect(requestRefused(null)).toBeNull();
+    expect(requestRefused("charging")).toBeNull();
+  });
+
+  it("reads an empty answer as nothing offered and nothing on", () => {
+    expect(requestView({})).toEqual({ ...REQUEST, available: false });
+  });
+
+  it("reads parts of the wrong type as not there: the button not offered, no time, the plugin's limit", () => {
+    const wrong = requestView({
+      available: "yes",
+      on: "on",
+      asked_at: "14:35",
+      until: Number.NaN,
+      limit_s: -5,
+      refusal: 7,
+      last: { asked_at: Number.POSITIVE_INFINITY, outcome: "charge_started" },
+    });
+    expect(wrong).toEqual({ ...REQUEST, available: false, limit_s: REQUEST_LIMIT_S });
+    expect(requestView({ ...REQUEST, limit_s: "300" })?.limit_s).toBe(REQUEST_LIMIT_S);
+    expect(requestView({ ...REQUEST, refusal: "  " })?.refusal).toBeNull();
+    expect(requestView({ ...REQUEST, last: ["charge_started"] })?.last).toBeNull();
+    expect(requestView({ ...REQUEST, asked_at: 0, until: -1 })).toMatchObject({ asked_at: null, until: null });
+  });
+
+  it("reads an outcome it does not know, or none, as not known; the charge's time only where it is one", () => {
+    const last = (changes: Record<string, unknown>) =>
+      requestView({ ...REQUEST, last: { asked_at: ASKED, ended_at: ASKED + 300, ...changes } })?.last;
+    expect(last({ outcome: "exploded" })?.outcome).toBe("unknown");
+    expect(last({})?.outcome).toBe("unknown");
+    expect(last({ outcome: "no_charge", charge_at: "soon" })).toEqual({
+      asked_at: ASKED,
+      ended_at: ASKED + 300,
+      outcome: "no_charge",
+      charge_at: null,
+    });
+  });
+});
+
+describe("what the tile says of the request (I22.3)", () => {
+  const now = ASKED + 120;
+  const ended = (outcome: string, changes: Record<string, unknown> = {}) =>
+    requestView({ ...REQUEST, last: { asked_at: ASKED, ended_at: ASKED + 60, outcome, charge_at: null, ...changes } });
+
+  it("says nothing before any request, or without an answer", () => {
+    expect(requestStatus(null, null, now)).toBeNull();
+    expect(requestStatus(REQUEST, null, now)).toBeNull();
+  });
+
+  it("says when it was asked while it is on, with the limit in minutes", () => {
+    const on = { ...REQUEST, on: true, asked_at: ASKED, until: ASKED + 300 };
+    expect(requestStatus(on, null, now)).toEqual({ key: "asked", asked: ASKED, charge: null, minutes: 5 });
+    // A request on beside an older outcome (mixed up): the one on is told.
+    const both = { ...on, last: ended("no_charge")?.last ?? null };
+    expect(requestStatus(both, null, now)?.key).toBe("asked");
+    // On without its time (missing): still told, its time not known.
+    expect(requestStatus({ ...on, asked_at: null }, null, now)).toMatchObject({ key: "asked", asked: null });
+    expect(requestStatus({ ...on, limit_s: 20 }, null, now)?.minutes).toBe(1);
+  });
+
+  it("says the charge it brought runs while it does, and when it began once it is over", () => {
+    const started = ended("charge_started", { charge_at: ASKED + 60 });
+    expect(requestStatus(started, ASKED + 61, now)).toEqual({ key: "charging", asked: ASKED, charge: ASKED + 60, minutes: 5 });
+    expect(requestStatus(started, null, now)?.key).toBe("charge_started");
+    // Another charge, begun long after it: not the request's own.
+    expect(requestStatus(started, ASKED + 60 + CHARGE_MATCH_S + 1, now)?.key).toBe("charge_started");
+    // The charge's time missing: the request's end stands for it.
+    expect(requestStatus(ended("charge_started"), ASKED + 60, now)).toMatchObject({ key: "charging", charge: ASKED + 60 });
+  });
+
+  it("says no charge, not known, or cut short by a stop", () => {
+    expect(requestStatus(ended("no_charge"), null, now)?.key).toBe("no_charge");
+    expect(requestStatus(ended("unknown"), null, now)?.key).toBe("unknown");
+    expect(requestStatus(ended("cut_by_stop"), null, now)?.key).toBe("cut_by_stop");
+  });
+
+  it("says nothing of a request that ended over a day ago; a clock gone back still tells it", () => {
+    const old = ended("no_charge");
+    expect(requestStatus(old, null, ASKED + 60 + REQUEST_SHOWN_S + 1)).toBeNull();
+    expect(requestStatus(old, null, ASKED + 60 + REQUEST_SHOWN_S)).not.toBeNull();
+    expect(requestStatus(old, null, ASKED - 3600)?.key).toBe("no_charge");
+  });
+
+  it("offers the button only where a press would ask: never while one is on or being asked", () => {
+    expect(requestOffered(REQUEST, false)).toBe(true);
+    expect(requestOffered(null, false)).toBe(false);
+    expect(requestOffered({ ...REQUEST, available: false }, false)).toBe(false);
+    expect(requestOffered({ ...REQUEST, on: true }, false)).toBe(false);
+    expect(requestOffered(REQUEST, true)).toBe(false);
+    for (const refusal of ["already_on", "charging", "no_hot_water", "something_new"]) {
+      expect(requestOffered({ ...REQUEST, refusal }, false)).toBe(false);
+    }
+  });
+
+  it("has every text it names, in every language", () => {
+    for (const language of Object.keys(LANGUAGES)) {
+      for (const key of ["asked", "charging", "charge_started", "no_charge", "unknown", "cut_by_stop"]) {
+        const text = localize(language, `hot_water.request_state.${key}`, { asked: "14:35", charge: "14:36", minutes: "5" });
+        expect(text).not.toContain("hot_water.");
+        expect(text).not.toContain("{");
+      }
+      for (const key of ["no_hot_water", "already_on", "charging", "other"]) {
+        const text = localize(language, `hot_water.request_refusal.${key}`, { code: "x" });
+        expect(text).not.toContain("hot_water.");
+        expect(text).not.toContain("{");
+      }
+      expect(localize(language, "hot_water.request_hint", { minutes: "5" })).toContain("5");
+      // The built-in run and the own script are gone, with their texts (I22.4).
+      expect(localize(language, "hot_water.heat_now_state.waiting")).toBe("hot_water.heat_now_state.waiting");
+      expect(localize(language, "hot_water.heat_now_hint")).toBe("hot_water.heat_now_hint");
+    }
+    expect(localize("en", "hot_water.request_state.no_charge", { asked: "14:35", minutes: "5" })).toContain(
+      "within 5 minutes",
+    );
   });
 });
 

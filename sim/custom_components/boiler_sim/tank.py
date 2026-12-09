@@ -15,9 +15,9 @@ was sent — an OTGW's ``SW=`` in its EEPROM: every write is counted, the last o
 component stores the setpoint at each write and starts again from it, through a restart and a
 crash alike (``memory``, ``restore``).
 
-Scenario controls (J4's "heat now" scenarios, ``devenv/j4/tank.py``): a charge held off — the
-boiler's hot-water timer outside its program —, and the confirmed setpoint frozen, now or once a
-number of further writes have been confirmed, as a boiler that stops answering ID 56 leaves the
+Scenario controls (J4's hot-water request scenarios, ``devenv/j4/tank.py``): a charge held off —
+the boiler's hot-water timer outside its program —, and the confirmed setpoint frozen, now or once
+a number of further writes have been confirmed, as a boiler that stops answering ID 56 leaves the
 gateway's last value. Every value here is a test-only one.
 """
 

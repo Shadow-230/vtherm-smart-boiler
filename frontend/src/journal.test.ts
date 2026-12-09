@@ -160,6 +160,10 @@ describe("the list", () => {
     const shown = shownEntries(entries, H(1.5), H(10), new Set(["call", "alarm", "settings"]));
     expect(shown.map((x) => x.kind)).toEqual(["settings", "alarm_on", "call_on"]);
   });
+
+  it("shows heating held through VT's activation delay with the heat call (I23)", () => {
+    expect(groupOf(e(1, "delay_hold", { reasons: ["outdoor_sensor", "activation_delay_held"] }))).toBe("call");
+  });
 });
 
 describe("the time axis", () => {

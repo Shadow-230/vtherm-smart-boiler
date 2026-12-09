@@ -14,6 +14,15 @@ VT_OFF_HOLD_S = 120.0
 # long (``OUTAGE_BACK_REPEAT_S`` in ``core/controller.py``, which ``tests/test_j4_config.py``
 # holds equal); before, control cannot take the boiler (L43: D1 after C1 and C3).
 LINK_BACK_REPEAT_S = 600.0
+# I22 (the owner's decision of 2026-12-08): the comfort correction cannot be switched on in this
+# version (``COMFORT_CORRECTION_OFFERED`` in ``control_config.py``, which
+# ``tests/test_j4_scenarios.py`` holds equal). The scenarios that switch it on — Q1, Q5, Q6 and
+# E4 — are not run while it is not offered, with this reason; no form asks it, so no base sets it.
+CORRECTION_OFFERED = False
+CORRECTION_NOT_OFFERED = (
+    "the comfort correction is not offered in this version (the owner's decision of "
+    "2026-12-08): no form can switch it on"
+)
 
 # The menu items instance 1's options live in, in the menu's order (I15.4: the read-backs in
 # Heating, the "off" setpoint in the control mode).
@@ -53,7 +62,8 @@ BASE_GATEWAY: dict[str, object] = {
     "slope": 0.97,
     "shift": 1.3,
     "hard_min": 20.0,
-    "comfort_correction": False,
+    # I22: asked only where the comfort correction is offered.
+    **({"comfort_correction": False} if CORRECTION_OFFERED else {}),
     # Link with VT: VT's central boiler decides whether the boiler heats, through its helper
     # (I12.8). The control mode's "off" is asked only at the simple level, where S-49 refuses it
     # (I15.4: "Control behaviour" asked it before). The ramp and the decision interval: the

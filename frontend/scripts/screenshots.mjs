@@ -92,20 +92,24 @@ const VIEWS = [
   // The owner's decision of 2026-11-30: a standard boiler without its manual's lowest water — "—".
   { name: "desktop-pl-no-lowest", width: 1280, height: 900, query: "?nolowest=1", scale: 1 },
   { name: "phone-en-no-lowest-dark", width: 390, height: 844, query: "?lang=en&dark=1&nolowest=1", scale: 2 },
-  // I14.21: the plugin's built-in "heat now" on the hot-water tile — ready (pressed, it shows a
-  // run waiting for the charge), and a run waiting on a phone in the dark.
-  { name: "desktop-pl-heat-now", width: 1280, height: 900, query: "?heatnow=1", scale: 1, heatNow: true },
-  { name: "phone-en-heat-now-dark", width: 390, height: 844, query: "?lang=en&dark=1&heatnow=waiting", scale: 1, heatNow: true },
-  { name: "desktop-en-heat-now-done", width: 1280, height: 900, query: "?lang=en&heatnow=done", scale: 1, heatNow: true },
-  // The owner's limits of 2026-11-30: the day's runs used, a failed return waiting for its next
-  // try, and the return's three tries spent.
-  { name: "desktop-en-heat-now-limit", width: 1280, height: 900, query: "?lang=en&heatnow=limit", scale: 1, heatNow: true },
-  { name: "desktop-en-heat-now-retrying", width: 1280, height: 900, query: "?lang=en&heatnow=retrying", scale: 1, heatNow: true },
-  { name: "phone-pl-heat-now-not-returned", width: 390, height: 844, query: "?heatnow=not_returned", scale: 1, heatNow: true },
+  // I22.3: "Heat hot water now" as a request on the hot-water tile — ready (pressed, it shows the
+  // request on), one on, on a phone in the dark, the charge it brought running and over, no charge
+  // within the limit, cut short by a stop, a press refused as the boiler charges; and why the
+  // setpoint's form is not shown: no entity picked, the entity unavailable, giving no range.
+  { name: "desktop-pl-heat-now", width: 1280, height: 900, query: "?request=ready", scale: 1, heatNow: true },
+  { name: "phone-en-heat-now-dark", width: 390, height: 844, query: "?lang=en&dark=1&request=on", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-charging", width: 1280, height: 900, query: "?lang=en&request=charging", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-started", width: 1280, height: 900, query: "?lang=en&request=started", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-no-charge", width: 1280, height: 900, query: "?lang=en&request=no_charge", scale: 1, heatNow: true },
+  { name: "phone-pl-heat-now-stopped", width: 390, height: 844, query: "?request=stopped", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-refused", width: 1280, height: 900, query: "?lang=en&request=refused", scale: 1, heatNow: true },
+  { name: "desktop-en-setpoint-none", width: 1280, height: 900, query: "?lang=en&setpoint=none", scale: 1, heatNow: true },
+  { name: "phone-pl-setpoint-unavailable", width: 390, height: 844, query: "?setpoint=unavailable", scale: 1, heatNow: true },
+  { name: "desktop-en-setpoint-norange", width: 1280, height: 900, query: "?lang=en&setpoint=norange", scale: 1, heatNow: true },
   // I14.13: Home Assistant in °F — the overview with the curve's numbers changed, the hot water
   // with "heat now", and a phone in the dark.
   { name: "desktop-en-fahrenheit", width: 1280, height: 900, query: "?lang=en&f=1", scale: 1, preview: true, pace: true },
-  { name: "desktop-en-fahrenheit-heat-now", width: 1280, height: 900, query: "?lang=en&f=1&heatnow=1", scale: 1, heatNow: true },
+  { name: "desktop-en-fahrenheit-heat-now", width: 1280, height: 900, query: "?lang=en&f=1&request=ready", scale: 1, heatNow: true },
   { name: "phone-en-fahrenheit-dark", width: 390, height: 844, query: "?lang=en&f=1&dark=1", scale: 1 },
   { name: "desktop-en-fahrenheit-status", width: 1280, height: 720, query: "?lang=en&f=1#status", scale: 1 },
   // The owner's report of 2026-11-30: on a phone, the status tab opened as the connection drops —
@@ -635,11 +639,11 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
   if (view.heatNow) {
     const tile = page.locator("vtherm-smart-boiler-hot-water section.card");
     await tile.screenshot({ path: join(out, `${view.name}-tile.png`) });
-    if (view.query.includes("heatnow=1")) {
+    if (view.query.includes("request=ready")) {
       await tile.getByRole("button", { name: /teraz|now/i }).last().click();
       await page.waitForTimeout(200);
-      await tile.screenshot({ path: join(out, `${view.name}-started.png`) });
-      console.log(`${view.name}: heat now started with`, JSON.stringify(await page.evaluate(() => window.lastStart)));
+      await tile.screenshot({ path: join(out, `${view.name}-asked.png`) });
+      console.log(`${view.name}: hot water asked with`, JSON.stringify(await page.evaluate(() => window.lastStart)));
     }
   }
   if (view.curve) {

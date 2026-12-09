@@ -160,7 +160,11 @@ async def test_the_suggestion_calls_no_service(
     assert spy.plugin_calls() == []  # no weather entity: not even a forecast
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert (
-        ir.async_get(hass).async_get_issue(DOMAIN, f"lowest_water_suggestion_{entry.entry_id}")
-        is None
-    )  # it goes with the entry's run
+    issue_id = f"lowest_water_suggestion_{entry.entry_id}"
+    kept = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert kept is not None  # I24.1: advice, which outlives the entry's run
+    assert kept.is_persistent
+    assert spy.plugin_calls() == []
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None  # gone with the entry

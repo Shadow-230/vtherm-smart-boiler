@@ -211,9 +211,9 @@ restarts the instance once, and sets VT's device threshold at 1:
    "stopped" and the boiler taken again after "started" — after a kill, no hand-back. B1, B3,
    B5 and B6 also check the history's copy (I14.23): the start read the copy, then the recorder
    only since its end (the plugin's diagnostics, `history_start`, and its log line), and the
-   Boiler page's days and burns after the start are those before the stop, a burn's ends
+   Smart Boiler page's days and burns after the start are those before the stop, a burn's ends
    within a second — the copy keeps whole seconds (F28) — (`devenv/j4/history_copy.py`). E4 and Q1 check the comfort correction's limit written exactly
-   (L12).
+   (L12); while the correction is not offered (I22), they read NOT RUN, as Q5 and Q6 do.
    - At the advanced level, the signal "Wired thermostat setpoint"
      `sensor.otgw_sim_thermostat_room_setpoint` (the wall thermostat's own setting, 21 °C 06:00–22:00
      and 17 °C otherwise, UTC).
@@ -234,7 +234,7 @@ separate relay contact". The firmware MQTT path needs a broker in the LXC and `m
 `configuration.yaml` — only if the stub route fails.
 
 The hot-water tank: the stand-alone configuration (`standalone.yaml`) also has one, for the
-plugin's "heat now". The boiler heats it by its own setpoint, 50 °C, and its own switch-on
+plugin's hot-water request. The boiler heats it by its own setpoint, 50 °C, and its own switch-on
 difference, 5 K: it starts when the tank is more than 5 K below the setpoint and stops at the
 setpoint, and the heating pauses meanwhile. A changed setpoint counts at once. The tank rests at
 48 °C and loses no heat by itself, so it changes only with draws and charges. The setpoint you
@@ -249,7 +249,18 @@ gateway configuration also shows the boiler's ignition counts: failed burner sta
 (`sensor.otgw_sim_boiler_flame_signal_too_low`, ID 114). They start at 0, are kept through a
 restart, and read 0 after a gateway reset until the gateway reads them again. For the stand-alone
 role, `setup_instance.py` makes the boiler a single-function one with a tank and picks all these
-entities. It skips an entry that is already there, so an instance set up before needs to be
+entities. The same configuration has the bench's own answer to the request, shaped as the user guide's
+example (I25): while `input_boolean.j4_answer_request` is on, `j4_hot_water_request_raise` sets the
+tank's setpoint to the normal value in `input_number.j4_hot_water_normal` (50 °C) plus 6 °C, never
+above the entity's maximum, when the request turns on; `j4_hot_water_request_put_back` writes the
+normal value back on the plugin's event `vtherm_smart_boiler_hot_water_request_ended`, at Home
+Assistant's start, and when the setpoint has stood above the normal one for 10 minutes with no
+request on — never a value read before, so a crash cannot make it creep. A third automation,
+`j4_hot_water_request_ended`, writes each event's outcome into `input_text.j4_hot_water_request_ended`,
+which the runner reads, also across a restart. The request's entity ID depends on the entry's name,
+so the runner writes it into `input_text.j4_hot_water_request` and the raise's trigger reads it from
+there. Before a crash, the runner saves Home Assistant's restore states, so the gate comes back as it
+was. It skips an entry that is already there, so an instance set up before needs to be
 cleared and set up again.
 
 The simulated house, `average` in every configuration, follows a change with a time constant of
@@ -293,7 +304,8 @@ plugin's own monitor fails, or works again), `restart_with_stores` (the entry st
 replaced or removed as a crash, a lost file or another version leaves them, and started again;
 with `options`, `minor_version` and `leftovers`, the entry as an earlier version stored it and
 the entities it left, so Home Assistant runs the plugin's migrations at the start; with
-`heat_now`, the plugin's "heat now" store too; with `history_removed`, the history's copy, so
+`hot_water_request`, the request's store too, and with `heat_now` the store of the removed
+built-in "heat now", as an earlier version left it; with `history_removed`, the history's copy, so
 the start reads the recorder in full), `restore_entry` (the entry's own options and minor version back, those leftovers removed),
 `stored_entry` (the entry's version, minor version and options, as a response) and
 `remove_options` (answers taken from its options, as an entry made before 0.2.2 lacks them). It is
@@ -301,13 +313,20 @@ sent to the test Home Assistant only and is never part of the plugin's release. 
 the entry as the two earlier betas stored it, made by each tag's own setup script and base walk
 (`devenv/j4/upgrade_stores.py`), and put the instance's entry back after
 (`devenv/j4/upgrade.py`). Z1 to Z8 run on the stand-alone instance, with its tank
-(`devenv/j4/tank.py`): "heat now" in a normal run (Z1), its 30-minute wait between runs (Z2), its
-limit of 5 runs a day (Z3), a boiler that stops confirming the setpoint — three tries 3 minutes
-apart, then none, and the repair issue (Z4) —, and a run cut short by a clean restart (Z5) or a
-crash (Z6). Each starts with the plugin's "heat now" store emptied by `restart_with_stores`, so an
-earlier scenario's runs hold none back. Z1, Z4, Z5 and Z6 time the raise (L29): the runner waits
-up to 90 s for it, and checks apart that it was written within 10 s of the ask — the plugin's
-write timeout — naming the delay; a failure's diagnosis keeps the plugin's "Heat now:" lines.
+(`devenv/j4/tank.py`). The hot-water request (I22): a request made by the plugin's button and
+answered by the bench's automation — the setpoint raised, the charge, the request off at its
+start, the setpoint put back, a second press and a press while charging refused, both journaled
+(Z1); a request no automation answers — an old call with the entry's ID refused, nothing written,
+no charge, the request off after 5 minutes with "no charge" (Z2); a request cut short by a clean
+restart (Z3) or a crash (Z4), which comes back off and stays off, the event telling "cut short" and
+the setpoint put back to the normal value with exactly two writes — the raise and one put-back
+(L51). Z1 and Z2 check the event's outcome too. What the removed built-in "heat
+now" still owed: an upgrade from options minor 32 with a "heat now" script among the signals and
+the old store owing the setpoint — the field dropped, the setpoint written back once and confirmed
+(Z5) —, and the same with the boiler's confirmation frozen at the raise — one write, then the
+repair naming the value, nothing more, the repair gone once confirmed (Z6). Each request scenario
+starts with the request's store and the old store emptied by `restart_with_stores`; a failure's
+diagnosis keeps the plugin's request lines (L29).
 Z7 checks the ignition counts: a true 0 reads as 0, more
 than 2 rises in a day raise the alarm, and a reset counts nothing; Z8, run a day after Z7, checks
 the week's warning. The runner reads the recorder's history with its end time given: without
@@ -370,11 +389,13 @@ checks the same action called with the runner's token — a person's — is refu
 `input_boolean.j4_living_heater` is a second device in the living room: T4 makes a VT thermostat
 for it and a VT parent over it and the room's valve thermostat through VT's own flow, and removes
 both at its end; T5 leaves the bath outside the boiler through the plugin's repair, and undoes it
-(I14.8, `devenv/j4/rooms.py`). Both read the rooms by their real entity IDs from the Boiler page's
+(I14.8, `devenv/j4/rooms.py`). Both read the rooms by their real entity IDs from the Smart Boiler page's
 installation command, and the circuit's mark from its own form — the diagnostics redact entity
-IDs (L28) — and compare the diagnostics' counts with them. P2 reads what the Boiler page
-reads: the installation, the curve with a draft that saves nothing, the days and the burns
-(`devenv/j4/page_checks.py`); P3 saves the setting "Boiler page in the sidebar" alone, off and
+IDs (L28) — and compare the diagnostics' counts with them. P2 reads what the Smart Boiler page
+reads: the installation with the condensing return for the boiler's heat source, the curve with
+a draft that saves nothing, the days, the burns, the hot-water charges and request, and the boiler
+diagnosis's method, cause of "provisional", days read back and spans
+(`devenv/j4/page_checks.py`); P3 saves the setting "Smart Boiler page in the sidebar" alone, off and
 on again, with control on, and reads the result from Home Assistant's list of panels
 (`devenv/j4/sidebar.py`). Their results come from entity states and the simulator's command counters (attributes of
 `sensor.boiler_sim_persistent_writes`: commands per path, `ch_writes`, `relay_commands`,
@@ -413,6 +434,32 @@ first; a deploy removes it with the plugin's folder. Its tests
 its commands in a local shell, on a copy of the files: X1 passes on the plugin, and fails where
 the check lets the broken file through.
 
+DB1 (`devenv/j4/vt_dashboard.py`) checks the plugin in the real VTherm Dashboard. The bench
+deploys the dashboard with its entry on every instance, so DB1 runs on an instance of any role.
+CI's browser tests mount the plugin with a fake Home Assistant. DB1 opens the dashboard the
+instance serves, in a headless Chromium signed in with the runner's token, so the dashboard mounts
+each part of the plugin as it does for a user: with all its props, `language` included (F33).
+First, the dashboard's entry is loaded, and `vtherm_dashboard/get_ui_plugins` lists the plugin
+once, installed and ready, with its module's address. Then the commands the dashboard's parts send
+answer in the shape the plugin's frontend reads: `alarms`; `zone` for each of VT's thermostats as
+the dashboard lists them, each room of the plugin's installation a room there; `settings`; and a
+`settings/save` with "General" left unanswered, which the plugin refuses — nothing saved, nothing
+reloaded. Then come the views, at 1280 px in English and at 390 px in Polish: the Overview with the
+plugin's three widgets, the plugin's tab with its seven pages, each room's thermostat overview with
+"This room and the boiler", and Configuration with the plugin's settings. In each view the
+dashboard has loaded the plugin, the plugin declares the parts DB1 knows and no other, each part is
+mounted with the host's props, drawn and shows no error, nothing reads "could not be shown", and
+the browser's console and the page show no error. Last, DB1 reloads the plugin's entry (control is
+off) and checks that the dashboard lists the plugin again and that the widgets and the room's
+widget still mount. What it needs on the machine that runs J4: Node.js, the page's packages
+(`npm ci` in `frontend/`) and Chromium (`scripts/bootstrap_browser.sh`). Without them DB1 is not
+run and says what is missing; the same on an instance without the dashboard's entry. The browser
+script (`devenv/j4/vt_dashboard.mjs`) gets the instance's address and token in its environment and
+refuses every request to another address. Its tests (`tests/integration/test_j4_dashboard.py`,
+`tests/test_j4_dashboard.py`) run DB1 in-process, with stand-ins for the dashboard and the browser:
+DB1 passes on the plugin, and fails where the plugin is not listed, where a command answers in
+another shape and where the console shows an error; without a browser it is not run.
+
 ### The starts criterion on four instances
 
 The criterion's four runs go side by side on instances 2 to 5, each deployed with
@@ -448,7 +495,7 @@ which reads each climate's published cycle back.
 An instance that served the other scenarios meanwhile (`--config configuration`) goes back with
 its deploy, then its options walked to the starts base — control off and its hand-back finished
 first: `HA_INSTANCE=N scripts/env.sh python devenv/j4/base.py starts` (`--correction` for a run
-comparing the comfort correction, K4: F8); `base.py gateway` walks one to instance 1's base
+comparing the comfort correction, K4: F8 — refused while the correction is not offered, I22); `base.py gateway` walks one to instance 1's base
 (`devenv/j4/options.py`).
 
 ## 6. More instances (optional)

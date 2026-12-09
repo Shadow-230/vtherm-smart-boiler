@@ -3,7 +3,8 @@ power, and the wall thermostat's fallback (X6; decision 2, S-02, S-56; Q3.4)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Any
 
 import pytest
 
@@ -15,6 +16,8 @@ from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeri
 from custom_components.vtherm_smart_boiler.core.lowest_water import (
     WALL_THERMOSTAT_ISSUE_S,
     EstimateGap,
+    IssueOutcome,
+    LowestWaterSuggestion,
     SetpointSource,
     SuggestionContext,
     SuggestionState,
@@ -23,6 +26,7 @@ from custom_components.vtherm_smart_boiler.core.lowest_water import (
     design_load_kw,
     entered_min_power,
     estimate_from_power,
+    issue_outcome,
     suggest_lowest_water,
     wall_issue_due,
     wall_thermostat_fallback,
@@ -727,3 +731,52 @@ def test_the_wall_thermostat_issue_counts_from_when_the_warning_began() -> None:
     since = 1000.0
     assert not wall_issue_due(since, since + WALL_THERMOSTAT_ISSUE_S - 1.0)
     assert wall_issue_due(since, since + WALL_THERMOSTAT_ISSUE_S)
+
+
+# --- I24.1: the suggestion's repair issue, after an analysis --------------------------------
+
+
+def suggestion(state: SuggestionState, **changes: Any) -> LowestWaterSuggestion:
+    found = LowestWaterSuggestion(state)
+    if state is SuggestionState.SUGGESTION:
+        found = LowestWaterSuggestion(state, value=40.0, reference=38.0)
+    return replace(found, **changes)
+
+
+def test_a_value_suggested_is_shown_whoever_sets_the_water() -> None:
+    """Worded for the plugin's option or for the device that sets the water: shown either way,
+    under one issue (review of I24, finding 2)."""
+    for set_by in WaterSetBy:
+        found = suggestion(SuggestionState.SUGGESTION, set_by=set_by)
+        assert issue_outcome(found, SuggestionContext()) is IssueOutcome.SHOW
+
+
+def test_nothing_heating_judges_nothing() -> None:
+    """A stand-alone gateway with control off: nothing heats, so no evidence either way — the
+    issue is left as it is, not dropped. No raise under the caps is a lasting reason."""
+    standalone = SuggestionContext(nothing_heats=True)
+    na = suggestion(SuggestionState.NOT_APPLICABLE)
+    assert issue_outcome(na, standalone) is IssueOutcome.KEEP
+    assert issue_outcome(na, SuggestionContext()) is IssueOutcome.DROP
+
+
+def test_the_setpoint_source_away_while_control_is_off_judges_nothing() -> None:
+    """The control's own read-back is the only setpoint source and counts only while control
+    sets the water: with control switched off it is away, and the issue is left as it is. A
+    flame or flow not mapped, or no source at all in the settings, is a lasting reason."""
+    away = suggestion(SuggestionState.INACTIVE, missing=(Signal.CH_SETPOINT.value,))
+    assert issue_outcome(away, SuggestionContext(), source_away=True) is IssueOutcome.KEEP
+    assert issue_outcome(away, SuggestionContext()) is IssueOutcome.DROP
+    flow = suggestion(
+        SuggestionState.INACTIVE, missing=(Signal.FLOW.value, Signal.CH_SETPOINT.value)
+    )
+    assert issue_outcome(flow, SuggestionContext(), source_away=True) is IssueOutcome.DROP
+
+
+def test_the_evidence_judging_it_gone_drops_it() -> None:
+    """Enough burns, not mostly short; too few burns; a suggestion without its value (mixed up):
+    dropped."""
+    for state in (SuggestionState.GOOD_ENOUGH, SuggestionState.NO_DATA):
+        assert issue_outcome(suggestion(state), SuggestionContext()) is IssueOutcome.DROP
+    broken = suggestion(SuggestionState.SUGGESTION, value=None)
+    assert issue_outcome(broken, SuggestionContext()) is IssueOutcome.DROP

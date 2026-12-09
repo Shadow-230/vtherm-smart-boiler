@@ -35,11 +35,11 @@ boiler_sim:
   ch_write_type: held
   outdoor: 3.0
   gateway_id: sim
-  # J4's "heat now" scenarios (devenv/j4/tank.py, Z1 to Z6): a hot-water tank the boiler charges
-  # by its own setpoint, 50 °C, and switch-on difference, 5 K, resting at 48 °C. No standing loss:
-  # the tank changes with draws and charges only, so no charge starts on its own during S1 or S2.
-  # Its setpoint, written through number.boiler_sim_dhw_setpoint, is kept through a restart and a
-  # crash, as a gateway keeps SW= (boiler_sim.memory).
+  # J4's hot-water request scenarios (devenv/j4/tank.py, Z1 to Z6): a hot-water tank the boiler
+  # charges by its own setpoint, 50 °C, and switch-on difference, 5 K, resting at 48 °C. No
+  # standing loss: the tank changes with draws and charges only, so no charge starts on its own
+  # during S1 or S2. Its setpoint, written through number.boiler_sim_dhw_setpoint, is kept through
+  # a restart and a crash, as a gateway keeps SW= (boiler_sim.memory).
   tank:
     setpoint: 50
     difference: 5
@@ -51,6 +51,108 @@ boiler_sim:
 input_boolean:
   j4_vt_central_boiler:
     name: J4 VT central boiler
+  # J4's hot-water request scenarios (devenv/j4/tank.py): on while the runner wants the automation
+  # below to answer the plugin's request; off otherwise, so it writes nothing during S1, S2 or a
+  # scenario that checks the plugin itself writes nothing.
+  j4_answer_request:
+    name: J4 answer the hot-water request
+
+# The bench's own answer to the plugin's "Hot water: heat-now request" (I22), as the user guide's
+# example answers it (I25.2): two automations, which write only while
+# input_boolean.j4_answer_request is on, and only a value that differs from what
+# number.boiler_sim_dhw_setpoint shows.
+# - The raise, when the request turns on: the normal setpoint (input_number.j4_hot_water_normal,
+#   50 °C, set by the runner) plus 6 °C — past the tank's 47 °C plus the boiler's 5 K, so the
+#   boiler charges at once —, never above the entity's own maximum (its attribute max, 65 °C).
+# - The put-back of the normal setpoint, never a value read before, so it cannot creep up (L51),
+#   while no request is on: at the plugin's event vtherm_smart_boiler_hot_water_request_ended,
+#   fired at every end of a request — also the end a start finds after a crash (I25.1) —, at Home
+#   Assistant's start, in case the event was missed, and once the setpoint has stood above the
+#   normal one for 10 minutes, a safety net.
+# The request's entity ID depends on the entry's name, so the runner writes it into
+# input_text.j4_hot_water_request and the automations read it from there.
+automation:
+  - id: j4_hot_water_request_raise
+    alias: J4 raises the hot-water setpoint for the request
+    triggers:
+      - trigger: template
+        value_template: >-
+          {% set request = states('input_text.j4_hot_water_request') %}
+          {{ request.startswith('binary_sensor.') and is_state(request, 'on') }}
+    variables:
+      normal: "{{ states('input_number.j4_hot_water_normal') }}"
+      highest: "{{ state_attr('number.boiler_sim_dhw_setpoint', 'max') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.j4_answer_request
+        state: "on"
+      - "{{ is_number(normal) and is_number(highest) }}"
+      - "{{ states('number.boiler_sim_dhw_setpoint') | float(0) != raised }}"
+    actions:
+      - action: number.set_value
+        target:
+          entity_id: number.boiler_sim_dhw_setpoint
+        data:
+          value: "{{ raised }}"
+  - id: j4_hot_water_request_put_back
+    alias: J4 puts the hot-water setpoint back
+    max_exceeded: silent  # a trigger while it writes is dropped quietly
+    triggers:
+      - trigger: event
+        event_type: vtherm_smart_boiler_hot_water_request_ended
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {% set request = states('input_text.j4_hot_water_request') %}
+          {{ states('number.boiler_sim_dhw_setpoint') | float(0)
+             > states('input_number.j4_hot_water_normal') | float(999)
+             and not is_state(request, 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.j4_hot_water_normal') }}"
+      current: "{{ states('number.boiler_sim_dhw_setpoint') }}"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.j4_answer_request
+        state: "on"
+      - "{{ not is_state(states('input_text.j4_hot_water_request'), 'on') }}"
+      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+    actions:
+      - action: number.set_value
+        target:
+          entity_id: number.boiler_sim_dhw_setpoint
+        data:
+          value: "{{ normal }}"
+  # The runner's view of the plugin's event, which it cannot follow across a restart: each end's
+  # outcome and when it was asked, kept in input_text.j4_hot_water_request_ended. It writes only
+  # that helper, so it is not gated.
+  - id: j4_hot_water_request_ended
+    alias: J4 keeps the hot-water request's end
+    mode: queued
+    triggers:
+      - trigger: event
+        event_type: vtherm_smart_boiler_hot_water_request_ended
+    actions:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.j4_hot_water_request_ended
+        data:
+          value: "{{ trigger.event.data.outcome }} {{ trigger.event.data.asked_at }}"
+
+# The tank's normal setpoint, which the bench's put-back writes (the user guide's helper): the
+# tank's base, set again by the runner before each request scenario.
+input_number:
+  j4_hot_water_normal:
+    name: J4 hot-water normal setpoint
+    min: 40
+    max: 65
+    step: 0.5
+    initial: 50
+    unit_of_measurement: "°C"
+    mode: box
 
 # J4: this configuration's role, read by the runner before every scenario and by base.py
 # (devenv/j4/run.py ROLES): a scenario runs only on an instance of its role.
@@ -58,3 +160,12 @@ input_text:
   j4_role:
     name: J4 role
     initial: standalone
+  # The plugin's "Hot water: heat-now request" entity, written by the runner (devenv/j4/tank.py).
+  j4_hot_water_request:
+    name: J4 hot-water request entity
+    max: 255
+  # The last request's end as the plugin's event told it: "<outcome> <asked_at>", emptied by the
+  # runner before each request scenario.
+  j4_hot_water_request_ended:
+    name: J4 hot-water request's end
+    max: 255

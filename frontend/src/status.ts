@@ -58,28 +58,39 @@ export interface ReasonInfo {
    * mean burn covers (the diagnosis's window). */
   season_days?: number;
   window_days?: number;
-  /** I16.4: beside the starts, the window's starts by trigger. */
+  /** I22.12: beside the mean return, the days that kept it. */
+  mean_return_days?: number;
+  /** I16.4: beside the starts, the window's starts by trigger; I22.12: over `triggers_days`, the
+   * days that kept the split. */
   triggers?: StartSplit;
+  triggers_days?: number;
   /** ... and, where frequent or in between, their likely cause (`core/starts.py`'s `Cause`). */
   cause?: string;
 }
 
 /** The starts of a window by trigger (`core/starts.py`'s `StartSplit`): VT's call, the burner's
- * own restart, right after hot water, not told; and the short calls from one or two rooms. */
+ * own restart, right after hot water, right after a restart of the boiler's interface (I22.19;
+ * 0 where an older plugin does not count it), not told; and the short calls from one or two
+ * rooms. */
 export interface StartSplit {
   call: number;
   restart: number;
   hot_water: number;
+  interface_restart: number;
   unknown: number;
   short_calls: number;
 }
+
+/** A count: a finite number, 0 or more. */
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 function startSplit(raw: unknown): StartSplit | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   const keys = ["call", "restart", "hot_water", "unknown", "short_calls"] as const;
-  if (!keys.every((key) => typeof r[key] === "number")) return null;
-  return Object.fromEntries(keys.map((key) => [key, r[key]])) as unknown as StartSplit;
+  if (!keys.every((key) => isCount(r[key]))) return null;
+  const split = Object.fromEntries(keys.map((key) => [key, r[key]])) as unknown as StartSplit;
+  return { ...split, interface_restart: isCount(r.interface_restart) ? r.interface_restart : 0 };
 }
 
 const KIND_ORDER: ReasonKind[] = ["problem", "info", "missing", "data", "fine"];
@@ -95,6 +106,8 @@ const FIGURES = [
   "mean_burn_min",
   "season_days",
   "window_days",
+  "mean_return_days",
+  "triggers_days",
 ] as const;
 
 /** How a reason's value and limits read: days, a count, starts per hour, a share (0–1) shown as
@@ -154,7 +167,10 @@ export function diagnosisReasons(entity: HassEntity | undefined): ReasonInfo[] {
  * or less than 60 % of its reference season seen — its days with heating, the share of the
  * season not seen yet (0–1) and which season that is, the days under control it covers (I15.3),
  * and whether the hot-water split of the burns is a guess; `null` where its sensor says none of
- * it. */
+ * it. I22.10: why it is provisional (`provisionalCause`: days read back without their outdoor
+ * bands, the season not seen enough, too few days; `null` where the sensor does not say, as an
+ * older plugin) and how the starts are taken (`startsMethod`: weighted to the season, or plain);
+ * I22.14: the days kept from before monitoring began, read back from Home Assistant's history. */
 export interface DiagnosisBasis {
   provisional: boolean;
   heatingDays: number | null;
@@ -162,11 +178,25 @@ export interface DiagnosisBasis {
   reference: string | null;
   underControl: number | null;
   splitGuessed: boolean;
+  provisionalCause: ProvisionalCause | null;
+  startsMethod: StartsMethod | null;
+  daysReadBack: number | null;
+}
+
+export type ProvisionalCause = "days_without_bands" | "season_not_seen" | "too_few_days";
+export type StartsMethod = "plain" | "season";
+const PROVISIONAL_CAUSES: readonly string[] = ["days_without_bands", "season_not_seen", "too_few_days"];
+const STARTS_METHODS: readonly string[] = ["plain", "season"];
+
+/** One of `known`'s codes; else `null` — a code of another type, or one the page does not know. */
+function codeIn<T extends string>(value: unknown, known: readonly string[]): T | null {
+  return typeof value === "string" && known.includes(value) ? (value as T) : null;
 }
 
 export function diagnosisBasis(entity: HassEntity | undefined): DiagnosisBasis | null {
   const attributes = entity?.attributes;
   if (!attributes) return null;
+  const readBack = attributes.days_read_back;
   const found: DiagnosisBasis = {
     provisional: attributes.provisional === true,
     heatingDays: numberAttribute(attributes.heating_days),
@@ -174,10 +204,54 @@ export function diagnosisBasis(entity: HassEntity | undefined): DiagnosisBasis |
     reference: typeof attributes.season_reference === "string" ? attributes.season_reference : null,
     underControl: numberAttribute(attributes.days_under_control),
     splitGuessed: attributes.burn_split_guessed === true,
+    provisionalCause: codeIn<ProvisionalCause>(attributes.provisional_cause, PROVISIONAL_CAUSES),
+    startsMethod: codeIn<StartsMethod>(attributes.starts_method, STARTS_METHODS),
+    daysReadBack: isCount(readBack) ? Math.round(readBack) : null,
   };
   const known = found.heatingDays != null || found.unseen != null || found.underControl != null;
   return found.provisional || found.splitGuessed || known ? found : null;
 }
+
+/** I22.14: the days the diagnosis keeps from before monitoring began, read back from Home
+ * Assistant's history — a whole number above 0; else `null` (none, or not said). Read apart
+ * from the basis, as the header names it beside "monitoring since" whatever else is known. */
+export function daysReadBack(entity: HassEntity | undefined): number | null {
+  const value = entity?.attributes.days_read_back;
+  return isCount(value) && Math.round(value) > 0 ? Math.round(value) : null;
+}
+
+/** I22.12: the diagnosis's window in days, as a reason over it names its span: its own
+ * `window_days`, else another reason's — every `window_days` is that window (I20.2); `null` where
+ * none says. */
+export function windowDays(reason: ReasonInfo, reasons: ReasonInfo[]): number | null {
+  if (reason.window_days != null) return reason.window_days;
+  return reasons.find((other) => other.window_days != null)?.window_days ?? null;
+}
+
+/** The reasons whose figure covers the diagnosis's window (I22.12): the starts, the start loss
+ * and the condensing. */
+const WINDOW_CODES = new Set([
+  "frequent_starts",
+  "some_starts",
+  "few_starts",
+  "start_loss_high",
+  "start_loss_low",
+  "low_condensing",
+  "some_condensing",
+  "good_condensing",
+]);
+const STARTS_CODES = new Set(["frequent_starts", "some_starts", "few_starts"]);
+
+/** What a reason's words need besides its own figures (I22.10, I22.12): the diagnosis's window
+ * (days), how its starts are taken, and the starts an hour of heating in the last 24 h (the
+ * Burner tab's tile); each `null` where not known. */
+export interface ReasonContext {
+  window: number | null;
+  method: StartsMethod | null;
+  day: number | null;
+}
+
+export const NO_CONTEXT: ReasonContext = { window: null, method: null, day: null };
 
 /** I13.4: the boiler's lowest and highest output against the house's design load, as the
  * diagnosis's sensor gives them, with the share of the design load from which the lowest output
@@ -225,8 +299,16 @@ const NONE = "—";
  * page's `checks.why_<code>` text; a load reason first says above which outdoor temperature the
  * house needs less than the boiler's smallest flame, and for how much of the heating time over
  * the season kept — then, I20.2, what the last days' breaks say, the mean burn over its own
- * days. A figure the sensor does not give reads "—". */
-export function reasonSentence(reason: ReasonInfo, sizing: Sizing | null, f: ReasonFormat): string {
+ * days. A figure the sensor does not give reads "—". I22.12: a figure over the diagnosis's window
+ * — the starts, the start loss, the condensing — names it (`{span}`, empty where the window is not
+ * known); I22.10: the starts then say how they are taken, weighted to the season or plain — never
+ * "weighted" where the sensor does not say. */
+export function reasonSentence(
+  reason: ReasonInfo,
+  sizing: Sizing | null,
+  f: ReasonFormat,
+  context: ReasonContext = NO_CONTEXT,
+): string {
   const unit = REASON_UNITS[reason.code];
   const percent = (v: number | null | undefined) => (v == null ? NONE : `${f.number(v * 100, 0)} %`);
   const shown = (v: number | null | undefined): string => {
@@ -236,6 +318,7 @@ export function reasonSentence(reason: ReasonInfo, sizing: Sizing | null, f: Rea
     if (unit === "per_hour" || unit === "days") return f.number(v, 1);
     return f.number(v, 0);
   };
+  const overWindow = WINDOW_CODES.has(reason.code) && context.window != null;
   const values: Record<string, string> = {
     value: shown(reason.value),
     limit: shown(reason.limit),
@@ -249,33 +332,47 @@ export function reasonSentence(reason: ReasonInfo, sizing: Sizing | null, f: Rea
     ratio: percent(reason.min_to_design),
     outdoor: sizing?.designOutdoor == null ? NONE : f.temperature(sizing.designOutdoor),
     large: percent(sizing?.largeFrom),
+    span: overWindow ? f.t("checks.span_window", { days: f.number(context.window as number, 0) }) : "",
   };
   const own = f.t(`checks.why_${reason.code}`, values);
   const judged = reason.code.startsWith("load_") && reason.code !== "load_unknown";
-  return judged ? `${f.t("checks.why_load_rounds", values)} ${own}` : own;
+  if (judged) return `${f.t("checks.why_load_rounds", values)} ${own}`;
+  if (STARTS_CODES.has(reason.code) && context.method) return `${own} ${f.t(`checks.method_${context.method}`)}`;
+  return own;
 }
 
 /** The figures shown beside a reason's sentence: the shares of burns under 10 and 3 minutes
  * beside the start loss (I13.5), the mean return beside the condensing share; I16.4: the starts
- * by trigger beside the starts. */
-export function reasonFigures(reason: ReasonInfo, f: ReasonFormat): string[] {
+ * by trigger beside the starts — I22.19: a restart of the boiler's interface among them where
+ * one was counted. I22.10: beside the starts, those of the last 24 h too; I22.12: the mean return
+ * and the starts by trigger each over their own days, where the sensor says them. */
+export function reasonFigures(reason: ReasonInfo, f: ReasonFormat, context: ReasonContext = NO_CONTEXT): string[] {
   const percent = (v: number) => `${f.number(v * 100, 0)} %`;
+  const days = (value: number | undefined) => (value == null ? null : f.number(value, 0));
   const figures: string[] = [];
+  if (STARTS_CODES.has(reason.code) && context.day != null)
+    figures.push(f.t("checks.last_24h", { value: f.number(context.day, 1) }));
   if (reason.short_share != null) figures.push(f.t("checks.under_10_min", { value: percent(reason.short_share) }));
   if (reason.very_short_share != null)
     figures.push(f.t("checks.under_3_min", { value: percent(reason.very_short_share) }));
-  if (reason.mean_return != null) figures.push(f.t("checks.mean_return", { value: f.temperature(reason.mean_return) }));
+  if (reason.mean_return != null) {
+    const value = f.temperature(reason.mean_return);
+    const over = days(reason.mean_return_days);
+    figures.push(over == null ? f.t("checks.mean_return", { value }) : f.t("checks.mean_return_days", { value, days: over }));
+  }
   const split = reason.triggers;
-  if (split && split.call + split.restart + split.hot_water + split.unknown > 0) {
+  if (split && split.call + split.restart + split.hot_water + split.interface_restart + split.unknown > 0) {
     const count = (v: number) => f.number(v, 0);
-    figures.push(
-      f.t("checks.by_trigger", {
-        call: count(split.call),
-        restart: count(split.restart),
-        hot_water: count(split.hot_water),
-        unknown: count(split.unknown),
-      }),
-    );
+    const values = {
+      call: count(split.call),
+      restart: count(split.restart),
+      hot_water: count(split.hot_water),
+      interface: count(split.interface_restart),
+      unknown: count(split.unknown),
+    };
+    const text = f.t(split.interface_restart > 0 ? "checks.by_trigger_interface" : "checks.by_trigger", values);
+    const over = days(reason.triggers_days);
+    figures.push(over == null ? text : f.t("checks.by_trigger_days", { days: over, split: text }));
   }
   return figures;
 }
@@ -294,7 +391,9 @@ export function reasonCause(reason: ReasonInfo, f: ReasonFormat): string {
 /** I20.2: one outdoor band of the burner's breaks (`core/breaks.py`): its ends in the system's
  * unit (`null`: the row of no outdoor), the flame's hours on in it, its breaks by cause — the
  * boiler out under a call split by the rooms then: a room short, or the rooms at their setpoint —
- * and whether it holds the crossover. */
+ * and whether it holds the crossover. I22.19: a break across a restart of the boiler's interface
+ * (`interfaceRestart`) apart from one across a restart of Home Assistant (`restart`); 0 where an
+ * older plugin does not count it. */
 export interface BreakRow {
   low: number | null;
   high: number | null;
@@ -305,17 +404,20 @@ export interface BreakRow {
   shortGap: number;
   hotWater: number;
   restart: number;
+  interfaceRestart: number;
   unknown: number;
   crossover: boolean;
 }
 
 /** The breaks of the history kept by outdoor band, over `days`, with the crossover (system's
- * unit) and the restarts and breaks not told, all bands together. */
+ * unit) and the restarts — Home Assistant's, the boiler interface's — and breaks not told, all
+ * bands together. */
 export interface BreakTable {
   days: number | null;
   crossover: number | null;
   rows: BreakRow[];
   restart: number;
+  interfaceRestart: number;
   unknown: number;
 }
 
@@ -332,7 +434,7 @@ const COUNTS = [
 function breakRow(raw: unknown): BreakRow[] {
   if (typeof raw !== "object" || raw === null) return [];
   const r = raw as Record<string, unknown>;
-  if (typeof r.burn_h !== "number" || !COUNTS.every((key) => typeof r[key] === "number")) return [];
+  if (!isCount(r.burn_h) || !COUNTS.every((key) => isCount(r[key]))) return [];
   const count = (key: (typeof COUNTS)[number]) => r[key] as number;
   return [
     {
@@ -345,6 +447,7 @@ function breakRow(raw: unknown): BreakRow[] {
       shortGap: count("short_gap"),
       hotWater: count("hot_water"),
       restart: count("restart"),
+      interfaceRestart: isCount(r.interface_restart) ? r.interface_restart : 0,
       unknown: count("unknown"),
       crossover: r.crossover === true,
     },
@@ -366,16 +469,32 @@ export function diagnosisBreaks(entity: HassEntity | undefined): BreakTable | nu
     row.shortGap +
     row.hotWater +
     row.restart +
+    row.interfaceRestart +
     row.unknown;
   if (!rows.some((row) => counted(row) > 0)) return null;
   const span = numberAttribute(b.span_h);
   return {
-    days: span == null ? null : span / 24,
+    days: span == null || !(span >= 0) ? null : span / 24,
     crossover: numberAttribute(b.crossover),
     rows,
     restart: rows.reduce((sum, row) => sum + row.restart, 0),
+    interfaceRestart: rows.reduce((sum, row) => sum + row.interfaceRestart, 0),
     unknown: rows.reduce((sum, row) => sum + row.unknown, 0),
   };
+}
+
+/** The breaks no column of the table shows, all bands together, in words: those not told, those
+ * across a restart of Home Assistant, those across a restart of the boiler's interface — each only
+ * where there is one. */
+export function breaksOther(table: BreakTable, f: ReasonFormat): string {
+  const count = (value: number) => f.number(value, 0);
+  return [
+    table.unknown ? f.t("checks.breaks_not_told", { count: count(table.unknown) }) : "",
+    table.restart ? f.t("checks.breaks_restart", { count: count(table.restart) }) : "",
+    table.interfaceRestart ? f.t("checks.breaks_interface_restart", { count: count(table.interfaceRestart) }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** A band's name: "-5 °C to 0 °C", or "not known" for the row of no outdoor. */

@@ -227,6 +227,48 @@ describe("Status and alarms", () => {
     element.remove();
   });
 
+  it("says why it is provisional, the days read back, how the starts are taken and each figure's span (I22.10–14)", async () => {
+    await import("./status-view");
+    const element = document.createElement("vtherm-smart-boiler-status") as HTMLElement & {
+      hass: unknown; installation: unknown; updateComplete: Promise<boolean>;
+    };
+    const base = verdict("en");
+    const reasons = [
+      { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3, triggers: { call: 30, restart: 5, hot_water: 2, interface_restart: 1, unknown: 0, short_calls: 4 }, triggers_days: 8 },
+      { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.2, mean_return_days: 12, condensing_return: 55 },
+      { code: "load_rarely_below_min_power", kind: "fine", value: 0.05, limit: 0.1, window_days: 29, season_days: 40 },
+    ];
+    const band = { low: 0, high: 5, burn_h: 10, rest: 1, cycling_rooms_short: 0, cycling_at_setpoint: 0, short_gap: 0, hot_water: 0, restart: 1, interface_restart: 2, unknown: 0, crossover: false };
+    element.hass = {
+      ...base,
+      states: {
+        "sensor.verdict": {
+          entity_id: "sensor.verdict", state: "worth_a_look", last_changed: "", last_updated: "",
+          attributes: {
+            reasons, provisional: true, provisional_cause: "days_without_bands", starts_method: "plain",
+            monitoring_since: "2026-11-20T10:00:00+00:00", days_read_back: 6, heating_days: 26,
+            breaks: { span_h: 192, crossover: 4, bands: [band] },
+          },
+        },
+        "sensor.starts_per_hour": { entity_id: "sensor.starts_per_hour", state: "2.1", attributes: {}, last_changed: "", last_updated: "" },
+      },
+    };
+    element.installation = { ...installation(0), entities: { verdict: "sensor.verdict", starts_per_hour: "sensor.starts_per_hour" } };
+    await mounted(element);
+    const text = element.shadowRoot?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(text).toContain("Provisional: some of its days were read back from Home Assistant's history");
+    expect(text).toContain("the 6 days kept from before it were read back from Home Assistant's history");
+    expect(text).toContain("4.2 starts an hour of heating over the last 29 days: frequent above 3.0.");
+    expect(text).toContain("Not weighted to a season:");
+    expect(text).not.toMatch(/(?<!Not )weighted to a whole/);
+    expect(text).toContain("in the last 24 h: 2.1 an hour");
+    expect(text).toContain("over 8 days: VT called 30 · lit again 5 · after hot water 2 · after the boiler's interface restarted 1");
+    expect(text).toContain("for 95 % of the burn time over the last 29 days");
+    expect(text).toContain("mean return 41 °C over 12 days");
+    expect(text).toContain("across a restart of Home Assistant: 1 · across a restart of the boiler's interface: 2");
+    element.remove();
+  });
+
   it("fits the breaks table in its card: short headers, each value labelled where the card is narrow", async () => {
     const element = await shown();
     const breaks = element.shadowRoot?.querySelector(".breaks") as HTMLElement;

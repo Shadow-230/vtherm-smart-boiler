@@ -56,7 +56,21 @@ export interface LiveInputs {
   reasonText?: (code: string) => string;
 }
 
-const CONDENSING_BELOW = 55; // °C, the usual return for condensing (the user guide's metric)
+/** °C: natural gas's condensing return (the user guide's metric), only where an older plugin does
+ * not give its heat source's own (plan-0.2-i22.md, I22.9). */
+export const CONDENSING_BELOW = 55;
+/** A return the page takes as a heat source's condensing return: the fuels' lie between 47 °C
+ * (oil) and 55 °C (natural gas); outside this, the answer is not one. */
+const CONDENSING_PLAUSIBLE: [number, number] = [30, 70];
+
+/** I22.9: the return below which the heat source condenses, °C — the plugin's, by its fuel (LPG's
+ * and oil's lower than natural gas's); natural gas's where an older plugin does not give it, or
+ * gives no plausible temperature (wrong type, not finite, out of range). */
+export function condensingReturn(installation: Installation): number {
+  const value = installation.boiler?.condensing_return;
+  const [low, high] = CONDENSING_PLAUSIBLE;
+  return typeof value === "number" && Number.isFinite(value) && value >= low && value <= high ? value : CONDENSING_BELOW;
+}
 
 function state(inputs: LiveInputs, entityId: string | null | undefined): HassEntity | undefined {
   return entityId ? inputs.states[entityId] : undefined;
@@ -178,13 +192,14 @@ function tiles(inputs: LiveInputs): Tile[] {
   const ret = signal(inputs, "return");
   if (ret) {
     const value = entityCelsius(ret);
-    const condenses = installation.boiler.condensing && value != null && value < CONDENSING_BELOW;
+    const below = condensingReturn(installation); // I22.9: the heat source's own
+    const condenses = installation.boiler.condensing && value != null && value < below;
     out.push({
       key: "return",
       label: t("tiles.return"),
       value: formatTemperature(value, language),
       detail: condenses
-        ? t("tiles.return_condensing", { value: formatTemperature(CONDENSING_BELOW, language, 0) })
+        ? t("tiles.return_condensing", { value: formatTemperature(below, language, 0) })
         : t("tiles.return_detail"),
     });
   }

@@ -1,5 +1,5 @@
 """I19.10, the testing session's list §3, item 11: the plugin's actions called with wrong or
-missing data, and "heat now" for an entry that does not run. Each is refused with a clear
+missing data, and "heat hot water now" for an entry that does not run. Each is refused with a clear
 error — Home Assistant's own for data its schema refuses, the plugin's in the user's words for
 an entry that does not run — and nothing is written to the boiler or its hot water."""
 
@@ -16,12 +16,11 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceNotFound, ServiceValidationError
-from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 
 from .test_control import Rig, rig, start  # noqa: F401
-from .test_heat_now import Tank, set_up, tank, tank_entry  # noqa: F401
+from .test_hot_water_request import Tank, set_up, tank, tank_entry  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -58,64 +57,44 @@ async def test_switching_control_with_wrong_data_is_refused_and_changes_nothing(
 
 
 WRONG_HEAT_NOW: dict[str, dict[str, Any]] = {
-    "missing": {},
+    "earlier_field": {"config_entry_id": "x"},
     "nothing": {"config_entry_id": None},
-    "list": {"config_entry_id": ["x"]},
-    "mapping": {"config_entry_id": {"id": "x"}},
+    "list": {"minutes": [5]},
+    "mapping": {"entry": {"id": "x"}},
 }
 
 
 @pytest.mark.parametrize("data", WRONG_HEAT_NOW.values(), ids=WRONG_HEAT_NOW)
-async def test_heat_now_with_wrong_data_is_refused_and_writes_nothing(
+async def test_heat_now_with_any_field_is_refused_and_asks_nothing(
     hass: HomeAssistant, tank: Tank, data: dict[str, Any]
 ) -> None:
-    """``heat_hot_water_now`` without the entry, or with one that is no text: refused by the
-    action's schema; the hot-water setpoint is not touched."""
+    """I22: ``heat_hot_water_now`` takes no field — an earlier version's entry included: refused
+    by the action's schema; no request, nothing written."""
     entry = tank_entry(tank)
     await set_up(hass, entry)
     with pytest.raises(vol.Invalid):
         await hass.services.async_call(DOMAIN, "heat_hot_water_now", data, blocking=True)
+    assert not entry.runtime_data.hot_water_request.state.on
     assert tank.written == []
+    assert tank.foreign == []
 
 
-async def test_heat_now_with_a_field_it_does_not_know_is_refused(
+async def test_heat_now_for_an_entry_that_does_not_run_is_refused_in_the_users_words(
     hass: HomeAssistant, tank: Tank
 ) -> None:
+    """ "Heat hot water now" while the plugin's entry is not running: refused with the plugin's
+    reason, nothing asked or written."""
     entry = tank_entry(tank)
     await set_up(hass, entry)
-    with pytest.raises(vol.Invalid):
-        await hass.services.async_call(
-            DOMAIN,
-            "heat_hot_water_now",
-            {"config_entry_id": entry.entry_id, "minutes": 30},
-            blocking=True,
-        )
-    assert tank.written == []
-
-
-@pytest.mark.parametrize("target", ["number", "another_integration", "not_running"])
-async def test_heat_now_for_an_entry_that_does_not_run_is_refused_in_the_users_words(
-    hass: HomeAssistant, tank: Tank, target: str
-) -> None:
-    """ "Heat now" for an entry that does not run the plugin — an ID that names no entry (a
-    number, made text by the schema), another integration's entry, or the plugin's own entry
-    while it is not running: refused with the plugin's reason, nothing written."""
-    entry = tank_entry(tank)
-    await set_up(hass, entry)
-    other = MockConfigEntry(domain="opentherm_gw", data={"id": "gw"})
-    other.add_to_hass(hass)
-    named: object = {"number": 5, "another_integration": other.entry_id}.get(target, entry.entry_id)
-    if target == "not_running":
-        entry.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+    entry.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
     try:
         with pytest.raises(ServiceValidationError) as raised:
-            await hass.services.async_call(
-                DOMAIN, "heat_hot_water_now", {"config_entry_id": named}, blocking=True
-            )
+            await hass.services.async_call(DOMAIN, "heat_hot_water_now", {}, blocking=True)
     finally:
         entry.mock_state(hass, ConfigEntryState.LOADED)
     assert raised.value.translation_domain == DOMAIN
-    assert raised.value.translation_key == "heat_now_not_running"
+    assert raised.value.translation_key == "hot_water_request_not_running"
+    assert not entry.runtime_data.hot_water_request.state.on
     assert tank.written == []
 
 
@@ -126,10 +105,7 @@ async def test_the_actions_of_an_unloaded_entry_are_gone(hass: HomeAssistant, ta
     await set_up(hass, entry)
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    calls = {
-        "heat_hot_water_now": {"config_entry_id": entry.entry_id},
-        "set_control": {"enabled": True},
-    }
+    calls = {"heat_hot_water_now": {}, "set_control": {"enabled": True}}
     for service, data in calls.items():
         with pytest.raises(ServiceNotFound):
             await hass.services.async_call(DOMAIN, service, data, blocking=True, context=Context())

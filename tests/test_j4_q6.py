@@ -57,8 +57,9 @@ from custom_components.vtherm_smart_boiler.core.installation import (
 from custom_components.vtherm_smart_boiler.core.loop import LoopState
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from sim.simulator import DAY, HOUR, Scenario, SimView, TpiConfig, simulate
+from tests.conftest import correction_offered
 from tests.sim.test_control_loop import LoopController
-from tests.test_j4_q5 import j4  # noqa: F401
+from tests.test_j4_q5 import j4, j4_offered  # noqa: F401
 
 SETTLE_S = HOUR  # Q6 waits up to an hour for the precondition
 RUN_S = SETTLE_S + 5 * HOUR  # then up to 5 h for the trim
@@ -136,7 +137,12 @@ def q6_house(
         "decision_interval_min": options["decision_interval_min"],
         "comfort_correction": True,
     }
-    controller = LoopController(parse_control(control, installation, None).loop, cycle_s=VT_CYCLE_S)
+    # I22: the correction is not offered in this version; its model switches it on to keep the
+    # trim's study (and Q6, for a later re-enable) tested.
+    with correction_offered():
+        loop = parse_control(control, installation, None).loop
+    assert loop.control.comfort_correction
+    controller = LoopController(loop, cycle_s=VT_CYCLE_S)
     if outdoor_seen:
         samples = round(OUTDOOR_WINDOW_S / OUTDOOR_SAMPLE_S) + 1
         seen = tuple((-OUTDOOR_SAMPLE_S * (samples - i), OUTDOOR) for i in range(samples))
@@ -352,10 +358,10 @@ def _bedroom(state: str) -> dict[str, dict[str, Any]]:
     }
 
 
-async def test_q6_is_not_run_while_the_bedrooms_smartpi_learns_from_scratch(j4) -> None:
+async def test_q6_is_not_run_while_the_bedrooms_smartpi_learns_from_scratch(j4_offered) -> None:
     """Learning from scratch SmartPI opens the bedroom fully, then shuts it: the precondition
     cannot hold, and nothing is changed."""
-    run, corrections = j4
+    run, corrections = j4_offered
     ha = FakeHA(_bedroom("bootstrap_hysteresis"))
     r = _run(run, ha)
     with pytest.raises(run.NotRun, match="bootstrap_hysteresis"):
@@ -366,13 +372,13 @@ async def test_q6_is_not_run_while_the_bedrooms_smartpi_learns_from_scratch(j4) 
 
 @pytest.mark.parametrize(("cycle_min", "stagger"), [(None, 100.0), (15, 300.0)])
 async def test_q6_sets_its_house_before_it_switches_control_on(
-    j4, cycle_min: int | None, stagger: float
+    j4_offered, cycle_min: int | None, stagger: float
 ) -> None:
     """The curve with the correction on, the outdoor temperature, every room put 0.4 K under
     18 °C, then each room's setpoint set to 18 °C a third of VT's cycle after the one before —
     VT's default 5 min where a zone shows none — and only then control on; options and zones back
     after."""
-    run, corrections = j4
+    run, corrections = j4_offered
     states = _bedroom("stable")
     if cycle_min is not None:
         for zone, _target in corrections.ZONES:

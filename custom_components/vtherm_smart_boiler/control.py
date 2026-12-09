@@ -99,9 +99,11 @@ VT's central boiler decides whether the boiler heats (I12): its command switches
 picked, whose state is read at every step — a change of it, and VT's central boiler event, bring a
 step at once. VT's activation delay, which that event announces, shows as the reason
 ``activation_delay`` and when heating will start, until the helper turns on, the event says the
-boiler's state, or the delay has passed. Control is blocked without the helper, while VT's central
-boiler is not set, and while its commands switch anything but the helper (two controllers) — a
-repair issue then names the entity they switch.
+boiler's state, or the delay has passed. I23: where the plugin heated when VT began to wait, the
+core holds heating on through it (``activation_delay_held``), given when VT announced it and VT's
+delay as its settings give it now (``vtherm_link.vt_activation_delay``). Control is blocked
+without the helper, while VT's central boiler is not set, and while its commands switch anything
+but the helper (two controllers) — a repair issue then names the entity they switch.
 
 The control switch and control's entities stay available whatever the monitor does (P-02).
 
@@ -249,6 +251,14 @@ from .core.hand_back import (
     watch_foreign,
 )
 from .core.heat_sign import HeatSignSeen, HeatSignState, follow_heat_sign
+from .core.interface_restart import (  # I22.19
+    Restarted,
+    RestartWatch,
+    commands_sent,
+    let_go,
+    waiting_for_commands,
+)
+from .core.interface_restart import shown as restart_shown  # I22.19
 from .core.limits import Grid, handed_back_in_frost, within_write_bounds, write_bounds
 from .core.loop import (
     HEATING,
@@ -349,6 +359,8 @@ TARGET_MISSING_S = START_GRACE_S
 STOP_BUDGET_S = 15.0
 STOP_WRITE_TIMEOUT_S = 3.0
 STOP_REPORT_WAIT_S = 5.0
+# I24.2: every repair issue of control is live state — a hand-back owed, a latch, a blocker,
+# what control does or sees now — each kept by its own rule below, as before.
 OWED_ISSUE = "hand_back_owed"  # a repair issue, fixable by saying the boiler was returned
 TAKEN_ISSUE = "hand_back_taken_by_other"  # after the hand-back another controller holds a target
 # Held value targets whose steady third value is watched at the retry checks: one held at the
@@ -1064,6 +1076,9 @@ class ControlUnit:
         # hour before control returns by itself.
         self._restart_at: float | None = None
         self._restart_value: float | None = None
+        # I22.19: the interface's restarts the indicator showed — the last one, and those
+        # waiting for control's commands to go out again, for the journal.
+        self._restarts = RestartWatch()
         self._targets_down: dict[str, bool] = {}
         self._external_seen_on = False
         self._external_renew = False
@@ -1708,6 +1723,9 @@ class ControlUnit:
             if self._checks_unsub is not None:
                 self._checks_unsub()
                 self._checks_unsub = None
+            # I22.19: a restart still waiting for control's commands gets none now.
+            self._restarts, done = let_go(self._restarts)
+            self._journal_restarts(done)
         try:
             self._stop_issues()
         except Exception:  # the issue registry failing must not stop the unload (TB-02)
@@ -1940,6 +1958,14 @@ class ControlUnit:
             self._vt_delay = None
             return None
         return end
+
+    def _vt_wait_since(self, now: float) -> float | None:
+        """I23: when VT's event announced the activation delay running now (``_vt_delay_end``);
+        ``None`` while none runs. The core holds heating through it, bounded by VT's delay as
+        configured, which it is given beside this."""
+        if self._vt_delay_end(now) is None or self._vt_delay is None:
+            return None
+        return self._vt_delay[0]
 
     def _follow_vt_command_issue(self) -> None:
         """I12: while VT's central boiler commands switch anything but the helper, a repair issue
@@ -2367,6 +2393,9 @@ class ControlUnit:
                     )
                 else:
                     _LOGGER.info("The control step works again")
+        # I22.19: a restart waiting while control no longer holds the boiler — after a step, a
+        # failed one and its hand-back included — gets no duration.
+        self._follow_interface_restarts()
 
     async def _async_step(self, now: float) -> None:
         """One control step, in this order (the table in ``tests/integration/test_control.py``
@@ -3594,6 +3623,7 @@ class ControlUnit:
         link = self._boiler_link(snapshot)
         self._link_seen = self._link_seen or link
         restoring = self._restore_pending
+        wait_since = self._vt_wait_since(now)
         return ControlInputs(
             now=now,
             enabled=self._enabled_now(),
@@ -3612,9 +3642,12 @@ class ControlUnit:
             outdoor_weather=weather,
             outdoor_day_mean=day,
             zones=tuple(zones),
-            # I12: VT's decision, and whether VT's central boiler waits its activation delay.
+            # I12: VT's decision, and whether VT's central boiler waits its activation delay —
+            # I23: since its announcement, and that delay as VT's settings give it now.
             vt_heat=self._vt_heat(),
-            vt_delay=self._vt_delay_end(now) is not None,
+            vt_delay=wait_since is not None,
+            vt_delay_at=wait_since,
+            vt_delay_s=coordinator.link.activation_delay(),
             boiler_fault=self._boiler_fault(now, snapshot),
             starts=coordinator.heating_starts(now),
             # I8 (decision F3): circuits run by other automation — whether each asks (an
@@ -3872,6 +3905,9 @@ class ControlUnit:
             self._taken_issue = False
         if action.kind is not WriteKind.KEEPALIVE:  # a repeat changes nothing
             self._last_change_at = now
+        # I22.19: control's commands went out again after the interface's restart.
+        self._restarts, done = commands_sent(self._restarts, dt_util.utcnow().timestamp())
+        self._journal_restarts(done)
         return True
 
     # --- hand-back ------------------------------------------------------------------------
@@ -4692,7 +4728,40 @@ class ControlUnit:
             if value is not None:
                 if restart_seen(self._restart_value, value, kind):
                     self._restart_at = now
+                    self._interface_restarted(now)  # I22.19
                 self._restart_value = value
+
+    # --- I22.19: a restart of the boiler's interface ---------------------------------------
+
+    def _interface_restarted(self, now: float) -> None:
+        """The indicator showed the interface restarting (``core.interface_restart``): a new
+        restart is kept for the breaks and the starts and journaled — at once while control does
+        not hold the boiler, else once its commands went out again. Nothing is sent because of
+        it (not chosen, 2026-12-08): the next write comes as it would have. Only the unit that
+        runs control tells it: one handing back through an earlier route sees the same
+        indicator."""
+        if self._for_another or self.hand_back_only:
+            return
+        self._restarts, new = restart_shown(self._restarts, now)
+        if not new:
+            return  # the same restart: a jump, a value back, an indicator that keeps changing
+        self._coordinator.note_interface_restart(now)
+        if self._session.loop.control.controlling and not (self._stopped or self._stopping):
+            self._restarts, over = waiting_for_commands(self._restarts, now)
+            self._journal_restarts(over)
+        else:
+            self._journal_restarts((Restarted(now, None),))
+
+    def _follow_interface_restarts(self) -> None:
+        """After each step: a restart still waiting while control no longer holds the boiler —
+        handed back, switched off, stopped by a blocker or an error — gets no duration."""
+        if self._restarts.waiting and not self._session.loop.control.controlling:
+            self._restarts, done = let_go(self._restarts)
+            self._journal_restarts(done)
+
+    def _journal_restarts(self, done: Sequence[Restarted]) -> None:
+        for restarted in done:
+            self._coordinator.journal_interface_restart(restarted.at, restarted.duration)
 
     def _in_start_grace(self, now: float) -> bool:
         """Within a minute of this unit's start, while it still owes what the last run left: a

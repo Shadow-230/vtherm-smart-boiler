@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.readings import ZoneState
@@ -15,6 +17,7 @@ from custom_components.vtherm_smart_boiler.core.zone_watch import (
     graced,
     in_recognition,
     no_zone_issue_due,
+    start_period_ends,
     unjudged_since,
 )
 
@@ -52,6 +55,23 @@ def test_the_recognition_period_runs_from_the_first_step() -> None:
     [first] = run([(100.0, (placeholder("a", 100.0),))])
     assert in_recognition(first)
     assert first.recognition_since == 100.0
+
+
+def test_the_start_period_is_told_apart_from_a_vt_reloads() -> None:
+    """I23: the period after the start is marked, and its end found at the step it ends; one
+    VT's reload begins is not the start's, nor is anything after the start's has ended."""
+    steps = [
+        (0.0, (placeholder("a", 0.0),)),
+        (10.0, (zone("a", 10.0),)),  # the start's period ends
+        (20.0, (zone("a", 20.0),)),
+        (30.0, (gone("a"),)),  # VT reloads: a period of its own
+        (40.0, (zone("a", 40.0),)),  # and ends
+    ]
+    seen = run(steps)
+    assert [w.at_start for w in seen] == [True, False, False, False, False]
+    ends = [start_period_ends(before, after) for before, after in pairwise([ZoneWatch(), *seen])]
+    assert ends == [False, True, False, False, False]
+    assert in_recognition(seen[3])
 
 
 def test_recognition_ends_once_every_zone_has_reported() -> None:

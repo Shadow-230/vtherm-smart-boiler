@@ -133,6 +133,9 @@ RELAY_CONTROL = "relay_control"  # control through a relay
 WALL_THERMOSTAT = "wall_thermostat"  # control through a gateway with an OpenTherm thermostat
 CIRCUIT_MAXIMUM = "circuit_maximum"  # a circuit with a maximum flow temperature
 TURNED_OFF = "turned_off"  # the option that runs it is off
+# Not offered in this version: no option can switch it on (the comfort correction, the owner's
+# decision of 2026-12-08).
+NOT_OFFERED = "not_offered"
 # A signal dropped because its entity feeds an earlier signal (X5), in place of its own code.
 ENTITY_FOR_TWO_SIGNALS = "entity_for_two_signals"
 
@@ -187,6 +190,7 @@ def features(
     condensing: bool = True,
     control: ControlKind | None = None,
     comfort_correction: bool = False,
+    comfort_offered: bool = True,
     circuit_maximum: bool = False,
     circuit_flow: bool = False,
     circuit_maximum_unmixed: bool = True,
@@ -209,7 +213,9 @@ def features(
     signals the OpenTherm Gateway reports, whose fault flags need the fault indication (Q3.9);
     ``has_dhw`` — the boiler heats hot water, which the low-flow warning must tell apart.
     Y4: ``condensing`` — the boiler is declared condensing; ``control`` — what control drives,
-    ``None`` without control; ``comfort_correction`` — its option; ``circuit_maximum`` — a
+    ``None`` without control; ``comfort_correction`` — its option; ``comfort_offered`` — the
+    comfort correction offered in this version at all (I22: not, the owner's decision of
+    2026-12-08 — then it is "not offered", whatever its option); ``circuit_maximum`` — a
     circuit has a maximum flow; ``circuit_flow`` — a circuit has its own flow sensor;
     ``circuit_maximum_unmixed`` — a circuit with a maximum is unmixed, so the boiler's flow shows
     its water; ``circuit_maximum_flow`` — one has its own flow sensor (SB-32: a passive circuit
@@ -293,6 +299,8 @@ def features(
     result.update(
         _control_features(mapped, control, comfort_correction, zone_data, wall_thermostat)
     )
+    if not comfort_offered:
+        result[Feature.COMFORT_CORRECTION] = _state([NOT_OFFERED])
     result[Feature.CIRCUIT_OVERSHOOT_ALARM] = _state(
         (
             []

@@ -214,6 +214,67 @@ def test_the_burner_restarting_while_vt_keeps_calling() -> None:
     assert second.modulation == 0.0
 
 
+def test_the_start_after_an_interface_restart_is_that_restart() -> None:
+    """I22.19: VT calls all along; the gateway restarts 5 min into a burn — the flame out as its
+    indicator shows it — and the burner lights again 40 s later, once control's commands went
+    out again: the interface's restart, not the burner's own. Kept: the pause. Home Assistant's
+    restart is not looked at here."""
+    c = T0 + HOUR
+    history = house(flags((c, True)))
+    burns = [burn(c + MIN, c + 6 * MIN), burn(c + 6 * MIN + 40, c + 20 * MIN)]
+    assert classify_starts(history, burns, T0, NOW)[-1].trigger is Trigger.RESTART
+    history.interface_restarts = (c + 6 * MIN + 28,)
+    first, second = classify_starts(history, burns, T0, NOW)
+    assert first.trigger is Trigger.CALL
+    assert second.trigger is Trigger.INTERFACE_RESTART
+    assert second.pause_s == 40.0
+    assert (second.flow_over_k, second.modulation, second.call_at) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("shown_at", "trigger"),
+    [
+        (5 * MIN, Trigger.INTERFACE_RESTART),  # the flame out 1 min after it: reported late
+        (4 * MIN, Trigger.RESTART),  # 2 min before the flame went out: not the restart's
+        (11 * MIN, Trigger.INTERFACE_RESTART),  # 5 min after: the device's own restart
+        (11 * MIN + 1, Trigger.RESTART),  # later: the burner's own
+    ],
+)
+def test_only_a_restart_around_the_flame_off_made_the_start(
+    shown_at: float, trigger: Trigger
+) -> None:
+    c = T0 + HOUR
+    history = house(flags((c, True)))
+    history.interface_restarts = (c + shown_at,)
+    burns = [burn(c + MIN, c + 6 * MIN), burn(c + 12 * MIN, c + 20 * MIN)]
+    assert classify_starts(history, burns, T0, NOW)[-1].trigger is trigger
+
+
+def test_a_call_that_came_after_the_restarts_stop_is_vts() -> None:
+    """The interface's restart stopped the burn as the rooms were satisfied; VT called again an
+    hour later: that start is VT's call, the restart made only the stop."""
+    c = T0 + HOUR
+    history = house(flags((c, True), (c + 6 * MIN, False), (c + 66 * MIN, True)))
+    history.interface_restarts = (c + 6 * MIN,)
+    burns = [burn(c + MIN, c + 6 * MIN), burn(c + 67 * MIN, c + 80 * MIN)]
+    assert classify_starts(history, burns, T0, NOW)[-1].trigger is Trigger.CALL
+
+
+def test_a_restart_around_a_start_not_told_names_it() -> None:
+    """With the call or hot water not known the start is not told — the interface's restart
+    around its stop still names it; without a burn before, there is no stop to name."""
+    c = T0 + HOUR
+    burns = [burn(c + MIN, c + 6 * MIN), burn(c + 7 * MIN, c + 20 * MIN)]
+    unknown = house()
+    assert classify_starts(unknown, burns, T0, NOW)[-1].trigger is Trigger.UNKNOWN
+    unknown.interface_restarts = (c + 6 * MIN,)
+    assert classify_starts(unknown, burns, T0, NOW)[-1].trigger is Trigger.INTERFACE_RESTART
+    alone = house()
+    alone.interface_restarts = (c + MIN,)
+    [first] = classify_starts(alone, [burn(c + MIN, c + 6 * MIN)], T0, NOW)
+    assert first.trigger is Trigger.UNKNOWN
+
+
 def held_off(
     off_s: float, control: str | None, relit_s: float
 ) -> tuple[History, list[ClassifiedBurn], float]:
@@ -382,25 +443,35 @@ def test_the_split_counts_each_trigger_and_the_short_calls_from_few_rooms() -> N
         Start(T0 + 6, Trigger.RESTART),
         Start(T0 + 7, Trigger.HOT_WATER),
         Start(T0 + 8, Trigger.UNKNOWN),
+        Start(T0 + 9, Trigger.INTERFACE_RESTART, pause_s=40.0),
     ]
     split = split_starts(starts, DEFAULT_SHORT_BURN_S)
-    assert split == StartSplit(call=6, restart=1, hot_water=1, unknown=1, short_calls=2)
-    assert split.total == 9
-    assert split + split == StartSplit(12, 2, 2, 2, 4)
+    assert split == StartSplit(
+        call=6, restart=1, hot_water=1, unknown=1, short_calls=2, interface_restart=1
+    )
+    assert split.total == 10
+    assert split + split == StartSplit(12, 2, 2, 2, 4, 2)
 
 
 def test_the_split_kept_and_read_back() -> None:
-    split = StartSplit(5, 2, 1, 0, 3)
+    split = StartSplit(5, 2, 1, 0, 3, 1)
     assert split.to_dict() == {
         "call": 5,
         "restart": 2,
         "hot_water": 1,
         "unknown": 0,
         "short_calls": 3,
+        "interface_restart": 1,
     }
     assert StartSplit.from_dict(split.to_dict()) == split
     with pytest.raises((KeyError, TypeError, ValueError)):
         StartSplit.from_dict({"call": "many"})
+    # I22.19: a split kept before the interface's restarts were counted reads them as none.
+    older = {k: v for k, v in split.to_dict().items() if k != "interface_restart"}
+    assert StartSplit.from_dict(older) == StartSplit(5, 2, 1, 0, 3)
+    for wrong in ("many", None, [1]):
+        with pytest.raises((TypeError, ValueError)):
+            StartSplit.from_dict(split.to_dict() | {"interface_restart": wrong})
 
 
 def test_short_calls_from_few_rooms_name_vts_set_up() -> None:
@@ -420,6 +491,14 @@ def test_the_burners_own_restarts_point_to_the_lowest_output_or_the_water() -> N
     assert starts_cause(split, True) is Cause.BOILER_MINIMUM
     assert starts_cause(split, False) is Cause.WATER
     assert starts_cause(split, None) is Cause.RESTARTS
+
+
+def test_the_interfaces_restarts_dominating_point_to_the_interface() -> None:
+    """I22.19: most starts after the interface's restarts — a gateway restarting again and
+    again: the interface, nothing in VT or the boiler; half is no majority."""
+    split = StartSplit(call=2, restart=1, interface_restart=4)
+    assert starts_cause(split, True) is Cause.INTERFACE_RESTARTS
+    assert starts_cause(StartSplit(call=2, interface_restart=2), None) is Cause.MIXED
 
 
 def test_hot_water_unknown_and_mixed() -> None:
@@ -590,6 +669,17 @@ def test_the_why_of_hot_water_and_none_without_starts() -> None:
     row = facts(why.starts[0].facts)
     assert (row["trigger"], row["after"]) == ("hot_water", 20.0)
     assert starts_why([], HOUR, setup=VtSetup(), load=BoilerLoad(), names={}) is None
+
+
+def test_the_why_of_interface_restarts() -> None:
+    """I22.19: the starts after the interface's restarts, counted, each with its pause."""
+    starts = [Start(NOW - k * 10 * MIN, Trigger.INTERFACE_RESTART, pause_s=40.0) for k in (1, 2)]
+    why = starts_why(starts, SUSTAINED_S, setup=VtSetup(), load=BoilerLoad(), names={})
+    assert why is not None
+    told = facts(why.facts)
+    assert (told["finding"], told["by_interface_restart"]) == ("interface_restarts", 2.0)
+    row = facts(why.starts[0].facts)
+    assert (row["trigger"], row["pause"]) == ("interface_restart", 40.0)
 
 
 def test_the_units_of_the_why() -> None:

@@ -4,7 +4,7 @@
 Read-only, for any signed-in user: the installation as the settings describe it, the curve's
 points with the settings' own checks, the daily summaries, the monitor's burns — of its last
 analysis, or of a window of the page's own within the history (I18.1) —, the journal and
-the boiler's hot-water charges (I14.20) and the built-in "heat now" (I14.21); with the
+the boiler's hot-water charges (I14.20) and the hot-water request (I22); with the
 installation, the rooms that cannot call the boiler by themselves (I16.3); for the VTherm
 Dashboard's Overview, the alarms and warnings active now with the check points beside them
 (``plan-vtherm-dashboard.md``, VD3, ``alarms``); and for its thermostat widget, one of VT's
@@ -12,8 +12,9 @@ thermostats as the plugin sees it (VD5, ``zone``).
 Two writes, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
 level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
-check and the save itself are theirs (I10.4); and a "heat now" run started, its rules
-``core.heat_now``'s (I14.21). Each answers from the running entry; with none
+check and the save itself are theirs (I10.4); and a hot-water request made, its rules
+``core.hot_water_request``'s (I22), which writes nothing to the boiler. Each answers from the
+running entry; with none
 running, the error ``not_running``. The page computes no law of its own: the curve comes from
 ``core.curve_view``, the checks from ``control_config`` and the settings. The commands are
 registered once per run of Home Assistant — one cannot be taken back. The AI assistants' tools
@@ -76,6 +77,7 @@ from .core.hot_water import (
 )
 from .core.installation import DhwType
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
+from .core.metrics import condensing_return_for
 from .core.parameters import ParameterKey
 from .core.signal_check import FAULT_SIGNALS, SignalStatus
 from .core.signals import Signal
@@ -127,8 +129,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_burns,
         ws_journal,
         ws_hot_water,
-        ws_heat_now,
-        ws_heat_now_start,
+        ws_hot_water_request,
+        ws_hot_water_request_start,
         ws_curve_save,
         ws_zone,
         ws_alarms,
@@ -175,6 +177,9 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
             "condensing": boiler.condensing,
             # I14.20: hot water takes the rooms' heat while it runs (the setup's answer).
             "dhw_priority": config.panel.dhw_priority,
+            # I22.9: the return below which the flue gas condenses, the heat source's (°C) — the
+            # tile and the Overview draw it, never a fixed 55 °C (LPG's and oil's are lower).
+            "condensing_return": condensing_return_for(config.panel.heat_source),
         },
         "circuits": [
             {
@@ -312,8 +317,8 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
         "hard_max": limits.hard_max,
         "circuit_max": loop.circuit_max,
         "boiler_max": loop.boiler_max,
-        "comfort_correction": loop.comfort_correction,
-        "correction_max_k": loop.correction_max_k,
+        # I22 (the owner's decision of 2026-12-08): the comfort correction is not offered, and
+        # the page says nothing of it.
         "advanced": coordinator.config_entry.options.get(LEVEL) == LEVEL_ADVANCED,
         # I14.12: the pace control keeps, and what the page may change, with the settings'
         # bounds.
@@ -629,39 +634,38 @@ def ws_hot_water(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
     )
 
 
-@websocket_command({vol.Required("type"): f"{DOMAIN}/heat_now"})
+@websocket_command({vol.Required("type"): f"{DOMAIN}/hot_water_request"})
 @callback
-def ws_heat_now(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """I14.21: the built-in "heat now" as the tile shows it — whether a run may start and why
-    not, the raise it would make, the run under way, the last one's end and the runs left."""
+def ws_hot_water_request(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """I22: the hot-water request as the tile shows it — on or off, when asked and until when,
+    why a press would be refused now, and how the last one ended."""
     coordinator = running_coordinator(hass)
-    runner = None if coordinator is None else coordinator.heat_now
+    runner = None if coordinator is None else coordinator.hot_water_request
     if runner is None:
         _not_running(connection, msg)
         return
     connection.send_result(msg["id"], runner.view(dt_util.utcnow().timestamp()))
 
 
-@websocket_command({vol.Required("type"): f"{DOMAIN}/heat_now/start"})
+@websocket_command({vol.Required("type"): f"{DOMAIN}/hot_water_request/start"})
 @require_admin
 @async_response
-async def ws_heat_now_start(
+async def ws_hot_water_request_start(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """I14.21: start a "heat now" run — an administrator only. ``refused``: why it did not
-    start, ``None`` once it has; with the tile's view after it."""
+    """I22: make a hot-water request — an administrator only. ``refused``: why it was not
+    taken, ``None`` once it is on; with the tile's view after it. Nothing is written to the
+    boiler."""
     coordinator = running_coordinator(hass)
-    runner = None if coordinator is None else coordinator.heat_now
+    runner = None if coordinator is None else coordinator.hot_water_request
     if runner is None:
         _not_running(connection, msg)
         return
     refused = await runner.async_request()
     connection.send_result(
-        msg["id"],
-        {
-            "refused": None if refused is None else refused.value,
-            **runner.view(dt_util.utcnow().timestamp()),
-        },
+        msg["id"], {"refused": refused, **runner.view(dt_util.utcnow().timestamp())}
     )
 
 

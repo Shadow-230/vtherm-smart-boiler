@@ -32,7 +32,7 @@ restart_with_stores:
       selector:
         boolean:
     heat_now:
-      example: '{"runs": [], "pending": null, "ended_at": null}'
+      example: '{"pending": {"entity_id": "number.boiler_sim_dhw_setpoint", "original": 50, "raised": 56, "original_c": 50, "raised_c": 56, "unit": "°C", "tries": 0}}'
       selector:
         object:
     heat_now_version:
@@ -53,6 +53,18 @@ restart_with_stores:
           min: 1
           max: 999
     history_removed:
+      selector:
+        boolean:
+    hot_water_request:
+      example: '{"asked_at": null, "last": null}'
+      selector:
+        object:
+    hot_water_request_version:
+      selector:
+        number:
+          min: 1
+          max: 999
+    hot_water_request_removed:
       selector:
         boolean:
     options:

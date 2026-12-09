@@ -72,8 +72,6 @@ export interface CurveSettings {
   hard_max: number;
   circuit_max: number | null;
   boiler_max: number | null;
-  comfort_correction: boolean;
-  correction_max_k: number;
   advanced: boolean;
   /** I14.12: control's pace — the fastest setpoint change (K/min) and how often the water is
    * decided (min). Missing from an older plugin. */
@@ -101,13 +99,20 @@ export interface Installation {
   /** The version of the page the plugin serves now; absent from an older plugin. */
   page_version?: string | null;
   /** `dhw_priority`: hot water takes the rooms' heat while it runs (I14.20; missing from an
-   * older plugin). */
-  boiler: { type: string | null; dhw: string; condensing: boolean; dhw_priority?: boolean };
+   * older plugin). `condensing_return`: the return below which the heat source condenses, °C,
+   * by its fuel (plan-0.2-i22.md, I22.9; missing from an older plugin, `null` where not known). */
+  boiler: {
+    type: string | null;
+    dhw: string;
+    condensing: boolean;
+    dhw_priority?: boolean;
+    condensing_return?: number | null;
+  };
   circuits: CircuitInfo[];
   signals: Record<string, string>;
-  /** The user's own hot-water controls by field — `dhw_setpoint_control`, `dhw_enable_control`,
-   * `dhw_heat_now` —, used through Home Assistant's own actions (I14.20). Missing from an older
-   * plugin. */
+  /** The user's own hot-water controls by field — `dhw_setpoint_control`, `dhw_enable_control`
+   * —, used through Home Assistant's own actions (I14.20). Missing from an older plugin; an older
+   * one may still name `dhw_heat_now`, which the page no longer uses (I22.3). */
   hot_water_controls?: Record<string, string>;
   weather: string | null;
   /** The helper VT's central boiler switches, where control picked one: when VT asked for heat
@@ -190,40 +195,32 @@ export interface HotWaterCharges {
   min_charges: number;
 }
 
-/** The plugin's built-in "heat now" (I14.21) as its `heat_now` command answers it: whether a run
- * may start (`refusal` its reason where not), the raise it would make, the run under way, how the
- * last one ended, and the runs left in 24 hours. Values in the entity's own `unit`; times in Unix
- * seconds. `refused`: only in the answer to a start — why it did not start. The owner's limits of
- * 2026-11-30: `possible_at`, when a run is possible again as far as the day's limit and the
- * `cooldown_s` between runs go (`null`: now); a return tried at most `tries_max` times,
- * `retry_s` apart — `run.tries` made so far, `next_try_at` the next while retrying; the phase
- * `not_returned` once they are spent, the setpoint not back. */
-export interface HeatNowView {
+/** How the last hot-water request ended (plan-0.2-i22.md, I22.1): the boiler started charging,
+ * no charge within the limit, not known (no hot-water signal), or cut short by a stop of Home
+ * Assistant or the plugin. */
+export type RequestOutcome = "charge_started" | "no_charge" | "unknown" | "cut_by_stop";
+
+/** The last request: when it was asked and ended, how, and when its charge began (Unix
+ * seconds; `null` where not known). */
+export interface HotWaterRequestLast {
+  asked_at: number;
+  ended_at: number | null;
+  outcome: RequestOutcome;
+  charge_at: number | null;
+}
+
+/** "Heat hot water now" as a request (I22.3), as the plugin's `hot_water_request` command answers
+ * it, read through `hot-water.ts`'s `requestView`: whether the boiler type heats hot water
+ * (`available`), whether a request is on, when it was asked and when it goes off at the latest
+ * (Unix seconds), the limit (s), why a press would be refused now (`no_hot_water`, `already_on`,
+ * `charging`; `null`: it would not be), and the last request. The answer to a press adds
+ * `refused`, a code or `null`. */
+export interface HotWaterRequestView {
   available: boolean;
+  on: boolean;
+  asked_at: number | null;
+  until: number | null;
+  limit_s: number;
   refusal: string | null;
-  phase: "idle" | "raising" | "waiting" | "started" | "returning" | "retrying" | "not_returned" | "done";
-  runs_left: number;
-  runs_max: number;
-  possible_at?: number | null;
-  cooldown_s?: number;
-  wait_s: number;
-  pause_s: number;
-  tries_max?: number;
-  retry_s?: number;
-  difference: { kelvin: number; source: "entity" | "observed" | "default" };
-  plan: { original: number; raised: number; unit: string | null } | null;
-  run: { original: number; raised: number; unit: string | null; started_at: number; tries?: number } | null;
-  next_try_at?: number | null;
-  failed_since: number | null;
-  outcome: {
-    at: number;
-    started: boolean | null;
-    raise_confirmed: boolean | null;
-    left: boolean;
-    recovered: boolean;
-    seen_back?: boolean;
-    original: number;
-    unit: string | null;
-  } | null;
-  refused?: string | null;
+  last: HotWaterRequestLast | null;
 }

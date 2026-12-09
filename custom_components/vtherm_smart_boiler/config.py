@@ -72,7 +72,6 @@ from .core.controller import CORRECTION_DAY_K, CORRECTION_MAX_K
 from .core.curve import CURVE_REFERENCE_OUTDOOR_C
 from .core.device_template import is_route_id
 from .core.diagnosis import DiagnosisOptions, good_condensing_for
-from .core.heat_now import STEP_K as HEAT_NOW_STEP_K
 from .core.installation import (
     Boiler,
     BoilerClass,
@@ -197,8 +196,6 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
         "step_limit": ("K", MAX_STEP_K),
         "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
-        # I14.21's raise: the switch-on difference + a step.
-        "heat_now_step": ("K", HEAT_NOW_STEP_K),
     }
 )
 

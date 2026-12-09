@@ -28,8 +28,9 @@ Order of precedence, checked on every tick:
 6. Otherwise heating on or off, decided at every step from VT's decision — VT's central boiler,
    with its own thresholds and activation delay, switches a helper the plugin follows (I12,
    ``ControlInputs.vt_heat``); VT's "off" is followed once it has held ``VT_OFF_HOLD_S`` (I12.23:
-   VT drops for a moment at its cycles' boundaries) — at once where VT holds every room off by
-   its central mode, "Stopped" (``stopped_by_central_mode``) —, and nothing else counted or timed
+   VT drops for a moment at its cycles' boundaries), or, where VT waits its activation delay
+   meanwhile, once that wait is over (I23, below) — at once where VT holds every room off by its
+   central mode, "Stopped" (``stopped_by_central_mode``) —, and nothing else counted or timed
    here holds heating against it; and
    the water temperature, decided every decision interval (and at once after any of the above
    ends): the curve on the effective outdoor temperature, limits and ramp. Without an outdoor
@@ -54,7 +55,25 @@ Order of precedence, checked on every tick:
 
 VT's activation delay is VT's own (I12): while VT's central boiler waits it out — its event said
 so and the helper is still off (``ControlInputs.vt_delay``) — "off" carries the reason
-``activation_delay``; nothing is held or timed here.
+``activation_delay``. I23 (the owner's decision of 2026-12-08): where the last step heated — the
+heating decision's "on", VT's "off" held, or the command the recognition period keeps after a
+start —, VT's wait does not stop the burner: heating goes on through it, with the reason
+``activation_delay_held``, until VT turns its helper on — at most VT's delay as configured
+(``ControlInputs.vt_delay_s``, no more than VT's own 600 s) and ``VT_DELAY_MARGIN_S`` from VT's
+announcement of the wait (``ControlInputs.vt_delay_at``; else the first step that saw it). The
+hold of VT's "off" ends only into this one, never into an "off" while VT already waits, so a gap
+at a cycle's boundary — VT's "off" with no room calling, then its wait once the rooms call again —
+has no step where the burner could stop. VT's delay is for slow valves to open before the boiler
+starts; while the boiler already heats, waiting gains nothing. Nothing is held against "Stopped",
+the boiler's own fault, control switched off, a hand-back, VT's decision unknown, or VT's delay
+while the plugin was not heating (the valves open first, as before); VT's delay unknown, 0 or no
+finite number holds nothing either. Once the wait's hold is over, VT's "off" applies with its usual
+hold, counted from when the "off" began. At the end of the recognition period after a start, the
+"heat" it kept counts as VT's "on" applied (the owner's decision of 2026-12-08): VT's "off" then is
+held ``VT_OFF_HOLD_S`` from the period's end, and ends into the hold through VT's delay if VT
+announces its wait meanwhile — so VT's own start adds no burner start, whenever it waits. Not at
+the end of a period VT's reload began (``ZoneWatch.at_start``), nor where nothing, "off" or "off"
+for the boiler's fault was kept.
 
 Zone signals only correct the curve (weather is counted once). A room's temperature judges it only
 while trusted (I12, decision 8; ``core.zones.room_trusted``): not in VT's safety mode, its
@@ -143,7 +162,14 @@ from .curve import (
 from .demand import Demand, boiler_demand, zone_wants_heat
 from .limits import FlowLimits, LimitCode, install_cap, limit_flow
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
-from .zone_watch import ZoneWatch, follow_zones, graced, in_recognition, unjudged_since
+from .zone_watch import (
+    ZoneWatch,
+    follow_zones,
+    graced,
+    in_recognition,
+    start_period_ends,
+    unjudged_since,
+)
 
 HOUR = 3600.0
 DAY = 24 * HOUR
@@ -182,6 +208,18 @@ OUTAGE_BACK_REPEAT_S = 600.0
 #   boiler's anti-cycle wait (3 min with most makers, ``core.alarms``).
 # A boiler fault, a lost link, control switched off and VT's decision unknown are never held.
 VT_OFF_HOLD_S = 120.0
+# I23 (the owner's decision of 2026-12-08): heating the last step applied goes on while VT waits
+# its activation delay, at most the delay as configured and this margin from VT's announcement of
+# the wait (provisional, K4). VT's timer and then its command to the helper run in Home
+# Assistant's event loop, which lags under load — most at a start, when VT's own start waits its
+# delay — and the plugin sees the helper's change at its next step. 30 s covers such a lag; it is
+# a quarter of a usual 120-s delay, and the most heating the hold adds where VT decides at the
+# delay's end not to heat (its rooms no longer calling); half the minute the control unit keeps
+# showing a wait past its announced end (``control.VT_DELAY_SLACK_S``).
+VT_DELAY_MARGIN_S = 30.0
+# VT's activation delay at most, as VT's form takes it (0–600 s in steps of 10; VT 10.4.0 to
+# 12.0.0 ``config_schema.py``): a larger value read is mixed-up input, held no longer than this.
+VT_DELAY_MAX_S = 600.0
 # The blocker "Home Assistant is starting": it does not stop a command kept or restored in the
 # recognition period, which it keeps from ending (decision 3).
 HA_STARTING = "ha_starting"
@@ -231,6 +269,8 @@ class Reason(StrEnum):
     LIMIT_BOILER_MAX = "limit_boiler_max"
     COMFORT_CORRECTION = "comfort_correction"
     ACTIVATION_DELAY = "activation_delay"  # VT's central boiler waits its activation delay
+    # I23: heating held on through VT's activation delay — the plugin heated when VT began to wait.
+    ACTIVATION_DELAY_HELD = "activation_delay_held"
     BOILER_FAULT = "boiler_fault"  # the boiler reports its own fault that stops it (Y1)
     # I8 (decision F3): a circuit run by other automation asks for heat; one cannot say
     # (its entity unreadable: it does not ask, the user's answer of 2026-10-12); its need
@@ -343,6 +383,12 @@ class ControlInputs:
     # its activation delay now: its event said so and the helper is still off.
     vt_heat: bool | None = None
     vt_delay: bool = False
+    # I23: when VT's event announced the wait running now (``None``: not known — the first step
+    # that saw it stands), and VT's activation delay as configured, in seconds (``None``: not
+    # known). Heating the last step applied goes on through the wait at most that delay and
+    # ``VT_DELAY_MARGIN_S`` from its announcement.
+    vt_delay_at: float | None = None
+    vt_delay_s: float | None = None
     clipped: bool = False  # the boiler holds the water lower than asked: its own limit
     # The boiler's heating starts within ``comfort_rules.STARTS_WINDOW_S`` up to ``now``
     # (``comfort_rules.heating_starts``), for the comfort correction's rule 3. ``None``: not
@@ -421,6 +467,22 @@ class ControlState:
     # that was "on" — the hold; a new session starts without.
     vt_heat_applied: bool | None = None
     vt_off_since: float | None = None
+    # I23: since when VT's wait running now began (``None``: VT does not wait), and whether this
+    # step's "on" is the hold through it.
+    vt_wait_since: float | None = None
+    vt_delay_held: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class VtFollowed:
+    """VT's decision as a step applies it (``follow_vt``): ``heat``, since when its "off" is held
+    (``off_since``, I12.23), since when VT's wait running now began (``wait_since``, I23) and
+    whether ``heat`` is the hold through that wait (``through_delay``)."""
+
+    heat: bool | None
+    off_since: float | None = None
+    wait_since: float | None = None
+    through_delay: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -616,6 +678,7 @@ def decide(
         config.zone_max_age_s,
         starting=HA_STARTING in inputs.blockers,
     )
+    kept_heat_ends = start_period_ends(state.zones, watch) and _kept_heat(state)
     state = replace(
         state,
         outdoor=outdoor,
@@ -626,11 +689,18 @@ def decide(
         rooms=rooms,
     )
     recognition = in_recognition(watch)
-    vt_heat, off_since = follow_vt(
-        state, inputs.vt_heat, now, stopped_by_central_mode(inputs.zones)
+    # I23: the "heat" the start's recognition period kept counts, as it ends, as VT's "on"
+    # applied: VT's "off" then is held from now.
+    vt_from = replace(state, vt_heat_applied=True, vt_off_since=None) if kept_heat_ends else state
+    vt = follow_vt(vt_from, inputs, stopped_by_central_mode(inputs.zones))
+    state = replace(
+        state,
+        vt_heat_applied=vt.heat,
+        vt_off_since=vt.off_since,
+        vt_wait_since=vt.wait_since,
+        vt_delay_held=vt.through_delay,
     )
-    state = replace(state, vt_heat_applied=vt_heat, vt_off_since=off_since)
-    demand = boiler_demand(inputs.zones, now, config.zone_max_age_s, vt_heat, memory=graced(watch))
+    demand = boiler_demand(inputs.zones, now, config.zone_max_age_s, vt.heat, memory=graced(watch))
     # PB-03, I12: the zones known, and VT's decision unknown — decision 3's end state too, and
     # since when, for its repair issue; held through a recognition period.
     unjudged = not recognition and demand.wanted is None and demand.fresh_zones > 0
@@ -845,7 +915,7 @@ def _heating_decision(
     # heat flow or of fall, which would move the comfort correction past its rate at once.
     counted_s = min(MAX_STEP_S, step_s)
     asks = _circuits(inputs, config)
-    want_heat, heat_reason = _want_heat(demand, fault, bool(asks.asking))
+    want_heat, heat_reason = _want_heat(demand, fault, bool(asks.asking), state.vt_delay_held)
     waiting = _vt_waits(inputs, want_heat)
     # Decision 3's "off": every zone unknown, or VT's decision unknown, and no working thermostat
     # to hand the boiler to — nothing asks for heat.
@@ -966,7 +1036,7 @@ def _on_off_decision(
     fault (Y1); never FALLBACK, as no outdoor temperature is needed."""
     now = inputs.now
     asks = _circuits(inputs, config)
-    want_heat, heat_reason = _want_heat(demand, fault, bool(asks.asking))
+    want_heat, heat_reason = _want_heat(demand, fault, bool(asks.asking), state.vt_delay_held)
     waiting = _vt_waits(inputs, want_heat)
     reasons: tuple[Reason, ...] = (
         (heat_reason, Reason.ACTIVATION_DELAY) if waiting else (heat_reason,)
@@ -1007,42 +1077,86 @@ def stopped_by_central_mode(zones: Sequence[ZoneState]) -> bool:
     return bool(started) and all(z.central_off and z.heating_enabled is False for z in started)
 
 
-def follow_vt(
-    state: ControlState, vt_heat: bool | None, now: float, stopped: bool = False
-) -> tuple[bool | None, float | None]:
-    """VT's decision as this step applies it, and since when its "off" is held (I12.23): an "off"
-    while the last step applied "on" and heated stands as "on" until it has held
-    ``VT_OFF_HOLD_S``; "on" and "not known" apply at once and end a hold, and nothing is held
-    where the last step did not heat — control off, handed back, idle. A step earlier than the
-    hold's start (the clock set back, C9) counts it from that step. ``stopped``: VT holds every
-    room off by its central mode (``stopped_by_central_mode``) — VT's "Stopped" is no TPI
-    cycle's boundary, so its "off" applies at once, a hold running ended (the owner's decision of
-    2026-12-07, after J4 asked)."""
+def follow_vt(state: ControlState, inputs: ControlInputs, stopped: bool = False) -> VtFollowed:
+    """VT's decision as this step applies it (I12.23, I23).
+
+    - "On" and "not known" apply at once and end every hold; nothing is held where the last step
+      did not heat — control off, handed back, idle, the boiler's fault —, nor where VT holds
+      every room off by its central mode (``stopped``, ``stopped_by_central_mode``): VT's
+      "Stopped" is no TPI cycle's boundary, so its "off" applies at once, a hold running ended
+      (the owner's decision of 2026-12-07, after J4 asked).
+    - **Through VT's activation delay** (I23): an "off" while VT says it waits its delay
+      (``ControlInputs.vt_delay``) stands as "on" where the last step heated — the heating
+      decision's "on", a hold, or the recognition period's kept command — until the wait has
+      lasted VT's delay as configured (at most ``VT_DELAY_MAX_S``) and ``VT_DELAY_MARGIN_S``,
+      from VT's announcement, else from the first step that saw it. This comes first: the hold
+      of "off" below ends only into it, never into an "off" while VT already waits.
+    - **VT's "off"** (I12.23): an "off" while the last step applied "on" and heated stands as
+      "on" until it has held ``VT_OFF_HOLD_S`` from its start — kept through the wait's hold, so
+      once that is over the "off" applies with its usual hold.
+
+    A start later than the step (the clock set back, C9) counts from that step."""
+    vt_heat, now = inputs.vt_heat, inputs.now
+    waits = inputs.vt_delay and vt_heat is False
+    wait_since = _wait_since(state, inputs) if waits else None
     heated = state.mode in (ControlMode.HEATING, ControlMode.FALLBACK)
-    if vt_heat is not False or state.vt_heat_applied is not True or not heated or stopped:
-        return vt_heat, None
-    since = now if state.vt_off_since is None else min(state.vt_off_since, now)
-    if now - since < VT_OFF_HOLD_S:
-        return True, since
-    return False, None
+    if vt_heat is not False or not heated or stopped:
+        return VtFollowed(vt_heat, wait_since=wait_since)
+    off_since = clock_start(state.vt_off_since, now)
+    bound = _delay_bound(inputs.vt_delay_s)
+    if wait_since is not None and bound is not None and now - wait_since < bound:
+        return VtFollowed(True, off_since, wait_since, through_delay=True)
+    if state.vt_heat_applied is True and now - off_since < VT_OFF_HOLD_S:
+        return VtFollowed(True, off_since, wait_since)
+    return VtFollowed(False, wait_since=wait_since)
+
+
+def _kept_heat(state: ControlState) -> bool:
+    """The last step was the recognition period keeping a heating command (``_keep``): not one
+    kept as "off" for the boiler's fault, nor "off" kept, nor nothing held."""
+    return state.mode is ControlMode.HEATING and state.reasons == (Reason.ZONES_RECOGNITION,)
+
+
+def _wait_since(state: ControlState, inputs: ControlInputs) -> float:
+    """Since when VT's wait running now began (I23): VT's announcement, else the first step that
+    saw it. An announcement later than now — the clock set back (C9) — or no finite moment
+    counts as none; a start later than now counts from now, so the clock set back never holds
+    longer than the bound from the step that found it."""
+    at = inputs.vt_delay_at
+    if at is None or not math.isfinite(at) or at > inputs.now:
+        at = state.vt_wait_since
+    return clock_start(at, inputs.now)
+
+
+def _delay_bound(delay_s: float | None) -> float | None:
+    """How long the hold through VT's wait lasts at most (I23): VT's delay as configured, at most
+    ``VT_DELAY_MAX_S``, and ``VT_DELAY_MARGIN_S``; ``None`` — nothing held — where the delay is
+    not known, 0 or no finite positive number."""
+    if delay_s is None or not math.isfinite(delay_s) or delay_s <= 0:
+        return None
+    return min(delay_s, VT_DELAY_MAX_S) + VT_DELAY_MARGIN_S
 
 
 def _vt_waits(inputs: ControlInputs, want_heat: bool) -> bool:
     """VT's central boiler waits its activation delay while heating is off for it: the reason
-    ``activation_delay`` beside "off" (I12). Heating on — a circuit asking — shows no wait."""
+    ``activation_delay`` beside "off" (I12). Heating on — a circuit asking, or held through the
+    wait (I23) — shows no wait."""
     return inputs.vt_delay and inputs.vt_heat is False and not want_heat
 
 
-def _want_heat(demand: Demand, fault: bool = False, asking: bool = False) -> tuple[bool, Reason]:
+def _want_heat(
+    demand: Demand, fault: bool = False, asking: bool = False, held: bool = False
+) -> tuple[bool, Reason]:
     """Whether to heat now and why: never while the boiler reports its own fault that stops it
     (Y1); VT's decision (I12) — VT's central mode, its frost protection and summer or winter act
-    on the zones themselves — else a circuit run by other automation asking (``asking``, I8,
-    decision F3: by itself, on top of VT's decision). VT's decision unknown and nothing asking
-    asks for nothing (decision 3): heating off, or the working thermostat's, before this."""
+    on the zones themselves; ``held``: VT's "on" is the hold through its activation delay (I23),
+    which says so — else a circuit run by other automation asking (``asking``, I8, decision F3:
+    by itself, on top of VT's decision). VT's decision unknown and nothing asking asks for
+    nothing (decision 3): heating off, or the working thermostat's, before this."""
     if fault:
         return False, Reason.BOILER_FAULT
     if demand.wanted:
-        return True, Reason.DEMAND
+        return True, Reason.ACTIVATION_DELAY_HELD if held else Reason.DEMAND
     if asking:
         return True, Reason.CIRCUIT_ASKS
     if demand.wanted is None:

@@ -90,8 +90,16 @@ async def _refreshed(hass: HomeAssistant) -> None:
 
 
 def _not_counted(hass: HomeAssistant, entry: Any) -> ir.IssueEntry | None:
-    return ir.async_get(hass).async_get_issue(
-        DOMAIN, f"vt_thermostats_not_counted_{entry.entry_id}"
+    """The first issue of a thermostat VT's central boiler does not count — one per thermostat,
+    its ID ending in the thermostat's registry key (I24)."""
+    prefix = f"vt_thermostats_not_counted_{entry.entry_id}_"
+    return next(
+        (
+            found
+            for (domain, issue_id), found in ir.async_get(hass).issues.items()
+            if domain == DOMAIN and issue_id.startswith(prefix)
+        ),
+        None,
     )
 
 
@@ -210,7 +218,7 @@ async def test_t5s_repair_marks_a_zone_outside_the_boiler_and_the_circuit_undoes
     await _refreshed(hass)
     issue = _not_counted(hass, entry)
     assert issue is not None
-    assert issue.translation_placeholders == {"zones": rooms.BATH}
+    assert issue.translation_placeholders == {"zone": rooms.BATH, "entity": bath}
     done = await rooms.outside_boiler(rest, issue.issue_id, [bath])
     assert done["type"] == "create_entry", done
     await hass.async_block_till_done()

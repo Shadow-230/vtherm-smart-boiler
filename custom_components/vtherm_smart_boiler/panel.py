@@ -5,17 +5,16 @@ The plugin serves its built page from ``frontend/`` and puts it in the sidebar f
 the setting "Boiler page in the sidebar", in the options' "General", takes it away and puts it
 back — at once, with no reload. While the entry runs, the same module is loaded on every page of
 Home Assistant, so its cards are in the card picker (I10.8), whatever the setting; it goes when
-the entry unloads. The sidebar's title is a plain string, so it is read here from the page's own
-translations, in Home Assistant's language. Home Assistant's frontend shows a custom page's title
-as given — it translates only its own pages' titles —, so the title cannot follow each user's
-profile: it follows Home Assistant's own language (Settings → System → General), and changes at
-once when that language does (the owner's decision of 2026-12-06), while the page itself follows
-the user's profile. Without Home Assistant's frontend running — a minimal setup, the tests —
+the entry unloads. The sidebar's title is the plugin's name, **Smart Boiler**, the same in every
+language (the owner's decision of 2026-12-08): Home Assistant's frontend shows a custom page's
+title as given — it translates only its own pages' titles —, so a translated title could follow
+only Home Assistant's own language, not each user's profile; the page itself follows the user's
+profile. Without Home Assistant's frontend running — a minimal setup, the tests —
 nothing is registered, and nothing else depends on it: the page only shows what the plugin already
 exposes.
 
-I15.4 (the owner's decision 7 of 2026-11-30): the page keeps its translated name and its icon,
-for every user. Whoever wants another name, icon or order builds a dashboard from the plugin's
+I15.4 (the owner's decision 7 of 2026-11-30): the page keeps its name and its icon, for every
+user. Whoever wants another name, icon or order builds a dashboard from the plugin's
 cards, where all of that is Home Assistant's own; the order and hiding in the sidebar are Home
 Assistant's anyway. Whether it is in the sidebar was a switch on the plugin's device until the
 owner looked for it in the settings (2026-12-05): it is a setting of "General" now.
@@ -30,8 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN, sidebar_page_on
 
@@ -47,7 +45,7 @@ PANEL_ELEMENT = "vtherm-smart-boiler-panel"  # the custom element the module def
 PANEL_URL_PATH = "vtherm-smart-boiler"  # the page's address: /vtherm-smart-boiler
 PANEL_ICON = "mdi:water-boiler"
 STATIC_URL = f"/{DOMAIN}_frontend"
-FALLBACK_TITLE = "Boiler"  # only where no translation file can be read
+SIDEBAR_TITLE = "Smart Boiler"  # the plugin's name, in every language (the owner, 2026-12-08)
 _DATA = f"{DOMAIN}_panel"
 
 
@@ -82,12 +80,6 @@ def _flat(texts: Any, prefix: str = "") -> dict[str, str]:
         elif isinstance(value, str) and value.strip():
             found[f"{prefix}{key}"] = value
     return found
-
-
-def sidebar_title(language: str) -> str:
-    """The page's name in the sidebar in ``language`` ("pt-BR" falls back to "pt"), else in
-    English (``page_texts``). Reads files: run it in the executor."""
-    return page_texts(language).get("panel.title", FALLBACK_TITLE)
 
 
 def module_version(module: str = PANEL_MODULE) -> str:
@@ -126,7 +118,7 @@ def served_version(hass: HomeAssistant) -> str | None:
 
 
 async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Put the page in the sidebar for every user, under its translated name and its icon;
+    """Put the page in the sidebar for every user, under the plugin's name and its icon;
     ``False`` where the frontend is not running. A page already there is replaced in one step:
     nothing awaits between taking the old registration away and making the new one, so a user
     on the page stays on it (F17)."""
@@ -136,13 +128,12 @@ async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.components import frontend, panel_custom
 
     module_url = await async_serve(hass)
-    title = await hass.async_add_executor_job(sidebar_title, hass.config.language)
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,
         webcomponent_name=PANEL_ELEMENT,
-        sidebar_title=title,
+        sidebar_title=SIDEBAR_TITLE,
         sidebar_icon=PANEL_ICON,
         module_url=module_url,
         # Everyone sees it; changes in it are an administrator's.
@@ -151,7 +142,6 @@ async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     data: dict[str, Any] = hass.data.setdefault(_DATA, {})
     data["shown"] = True
-    data["title"] = title
     return True
 
 
@@ -185,33 +175,6 @@ async def async_setting_saved(hass: HomeAssistant, entry: ConfigEntry) -> None:
     left as it is otherwise, so a user on it stays there."""
     if sidebar_page_on(entry.options) != panel_shown(hass):
         await async_apply_setting(hass, entry)
-
-
-@callback
-def async_follow_language(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYPE:
-    """The sidebar's title follows Home Assistant's language at once: a change of the core
-    configuration that names the language, while the page is shown, puts it again under its title
-    in that language — replaced in one step, so a user on it stays there (F17). Returns the
-    listener's removal, for the unload."""
-
-    @callback
-    def _changed(event: Event) -> None:
-        if "language" in event.data and panel_shown(hass) and sidebar_page_on(entry.options):
-            entry.async_create_task(hass, _async_retitle(hass, entry), "Boiler page title")
-
-    return hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, _changed)
-
-
-async def _async_retitle(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The page put again where its title in Home Assistant's language is not the one it has —
-    a display's matter: failing, it leaves the page as it was."""
-    try:
-        title = await hass.async_add_executor_job(sidebar_title, hass.config.language)
-        if not panel_shown(hass) or hass.data.get(_DATA, {}).get("title") == title:
-            return
-        await async_show_panel(hass, entry)
-    except Exception:
-        _LOGGER.exception("The Boiler page's title could not follow the language")
 
 
 async def async_add_cards(hass: HomeAssistant) -> bool:

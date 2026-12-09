@@ -2158,7 +2158,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -2235,12 +2234,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -2298,8 +2293,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -2532,7 +2525,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -2619,12 +2611,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -2682,8 +2670,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -2815,7 +2801,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3038,7 +3023,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3129,12 +3113,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -3192,8 +3172,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -3407,7 +3385,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3468,12 +3445,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -3527,8 +3500,6 @@
         },
         "control": {
           "alarm_reactions": {},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "timeout",
           "hand_back_timeout_min": 1.0,
@@ -3653,7 +3624,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3871,7 +3841,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -3943,12 +3912,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -4003,8 +3968,6 @@
           "alarm_reactions": {},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "held",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "esphome_safe_start": true,
           "hand_back": "value",
@@ -4137,7 +4100,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -4412,7 +4374,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, "binary_sensor.gw_boiler_master_dhw_enabled", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -4499,12 +4460,8 @@
           "step": "gas_power"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -4574,8 +4531,6 @@
         },
         "control": {
           "alarm_reactions": {},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "gateway_id": "gateway_1",
           "hard_min": 20.0,
@@ -4881,7 +4836,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, "binary_sensor.gw_boiler_master_dhw_enabled", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -4978,12 +4932,8 @@
           "step": "wired_thermostat"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -5056,8 +5006,6 @@
         },
         "control": {
           "alarm_reactions": {"write_ignored": "info"},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "gateway_id": "gateway_1",
           "hard_min": 20.0,
@@ -5247,7 +5195,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, "binary_sensor.gw_boiler_master_dhw_enabled", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -5599,7 +5546,6 @@
             ],
             ["dhw_enabled", "optional", null, "binary_sensor.otgw_dhw_enable", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -5671,12 +5617,8 @@
           "step": "gas_power"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -5769,8 +5711,6 @@
         },
         "control": {
           "alarm_reactions": {},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hard_min": 20.0,
           "hard_min_for": "condensing",
@@ -6087,7 +6027,6 @@
             ],
             ["dhw_enabled", "optional", null, "binary_sensor.otgw_dhw_enable", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -6169,12 +6108,8 @@
           "step": "wired_thermostat"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -6270,8 +6205,6 @@
         },
         "control": {
           "alarm_reactions": {"write_ignored": "info"},
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hard_min": 20.0,
           "hard_min_for": "condensing",
@@ -6477,7 +6410,6 @@
             ],
             ["dhw_enabled", "optional", null, "binary_sensor.otgw_dhw_enable", "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -6793,7 +6725,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -6870,12 +6801,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -6933,8 +6860,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -7167,7 +7092,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -7254,12 +7178,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -7317,8 +7237,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -7450,7 +7368,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -7673,7 +7590,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],
@@ -7764,12 +7680,8 @@
           "step": "control_entity"
         },
         {
-          "answer": {"comfort_correction": false, "comfort_correction_max_k": 3.0, "hard_min": 20.0},
-          "fields": [
-            ["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"],
-            ["comfort_correction", "required", false, null, "boolean"],
-            ["comfort_correction_max_k", "required", 3.0, null, "number 0.5..10.0 step 0.5 °C"]
-          ],
+          "answer": {"hard_min": 20.0},
+          "fields": [["hard_min", "required", 20.0, null, "number 10.0..75.0 step 0.5 °C"]],
           "placeholders": {"boiler_max": "—", "circuit_max": "—"},
           "step": "control_curve"
         },
@@ -7827,8 +7739,6 @@
           "alarm_reactions": {"write_ignored": "info"},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "expiring",
-          "comfort_correction": false,
-          "comfort_correction_max_k": 3.0,
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "value",
           "hand_back_value": 0.0,
@@ -7957,7 +7867,6 @@
             ["dhw_setpoint_control", "optional", null, null, "entity number,input_number,water_heater,climate"],
             ["dhw_enabled", "optional", null, null, "entity binary_sensor"],
             ["dhw_enable_control", "optional", null, null, "entity switch,select,input_boolean"],
-            ["dhw_heat_now", "optional", null, null, "entity script,button"],
             ["dhw_hysteresis", "optional", null, null, "entity sensor,number,input_number"],
             ["dhw_priority", "required", true, null, "boolean"]
           ],

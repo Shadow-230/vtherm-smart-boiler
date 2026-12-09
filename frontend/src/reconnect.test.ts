@@ -149,15 +149,15 @@ describe("Reconnect", () => {
     const link = connection();
     const retry = new Reconnect(host(), () => link);
     const charges = vi.fn(async () => retry.done("charges"));
-    const heatNow = vi.fn(async () => retry.done("heat_now"));
+    const request = vi.fn(async () => retry.done("hot_water_request"));
     retry.dropped(LOST, "charges", charges);
-    retry.dropped(LOST, "heat_now", heatNow);
+    retry.dropped(LOST, "hot_water_request", request);
     retry.dropped(LOST, "charges", charges);
     expect(link.listeners).toHaveLength(1);
     link.ready();
     await flush();
     expect(charges).toHaveBeenCalledTimes(1);
-    expect(heatNow).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(1);
     expect(retry.waiting).toBe(false);
   });
 });

@@ -29,6 +29,8 @@ from options import (
     CIRCUIT_ASKS,
     CIRCUIT_ASKS_ENTITY,
     CIRCUIT_ASKS_NEED,
+    CORRECTION_NOT_OFFERED,
+    CORRECTION_OFFERED,
     GATEWAY_ITEMS,
     LINK_BACK_REPEAT_S,
     REMOVE_CIRCUIT,
@@ -41,11 +43,12 @@ from page_checks import (
     burns_problems,
     curve_problems,
     days_problems,
+    diagnosis_problems,
     draft_problems,
-    heat_now_problems,
     hot_water_problems,
     installation_problems,
     refusal_problems,
+    request_problems,
     sum_problems,
     window_problems,
 )
@@ -1284,18 +1287,21 @@ BASE_READ_WAIT_S = 10.0
 # The gateway topology each scenario needs: the stand-alone gateway's own, the rest the
 # gateway with a wall thermostat — a scenario on an instance of another role is not run (J4 of
 # 2026-11-18: no scenario's role was checked).
-# The stand-alone instance's simulator holds the hot-water tank: "heat now" and the ignition
-# counts run there too (tank.py, Z1 to Z8).
+# The stand-alone instance's simulator holds the hot-water tank: the hot-water request (I22) and
+# the ignition counts run there too (tank.py, Z1 to Z8).
 STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
 # The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
 # gateway or a starts instance, and the other way round (the test session's review of
 # 2026-11-22: the base and topology alone let a starts instance pass after base.py gateway).
+# A scenario whose module adds it here runs on an instance of any role: what it checks is the same
+# on every configuration (DB1, the plugin in the VTherm Dashboard the bench deploys on all eight).
+ANY_ROLE: set[str] = set()
 
 
 def scenario_roles(sid: str | None) -> set[str]:
     """The roles an instance may have for the scenario ``sid``; any for none."""
-    if sid is None:
+    if sid is None or sid in ANY_ROLE:
         return {"gateway", "relay", "entity", "standalone", "starts"}
     if sid in STANDALONE:
         return {"standalone"}
@@ -1321,7 +1327,8 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
     """``None`` with the instance in its base state, of the role the scenario ``sid`` needs;
     else why a scenario must not run on it — its base changed, its role is another, or it could
     not be read: a scenario never runs unchecked (J4 of 2026-10-14). A drift is read again
-    before it counts: the last save may not be on disk yet."""
+    before it counts: the last save may not be on disk yet. A scenario of any role (``ANY_ROLE``)
+    takes each role's base as it is: its base is only read and noted."""
     role = (await r.ha.state(ROLE_ENTITY) or {}).get("state")
     if role is None:
         return (
@@ -1335,7 +1342,7 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
             control = await asyncio.to_thread(stored_control)
         except Exception as err:
             return f"the base could not be read ({err}): check the instance, then run again"
-        drift = base_drift(control) + topology_drift(control, sid)
+        drift = [] if sid in ANY_ROLE else base_drift(control) + topology_drift(control, sid)
         if not drift or attempt == BASE_READ_TRIES - 1:
             break
         await asyncio.sleep(BASE_READ_WAIT_S)
@@ -1355,8 +1362,8 @@ def base_line(control: dict[str, object]) -> str:
 
 # L29: the plugin's own log lines a failed scenario's diagnosis keeps besides its warnings and
 # errors, by scenario — an extended regular expression for ``grep -E``; a scenario's module adds
-# its own (tank.py: the heat-now scenarios' "Heat now:" lines, which say when the plugin took a
-# run and wrote its raise, to the millisecond).
+# its own (tank.py: the hot-water request's lines, which say when the plugin turned it on and
+# off, and the return the removed built-in "heat now" still owed, to the millisecond).
 DIAGNOSIS_LINES: dict[str, str] = {}
 DIAGNOSIS_TAIL = 12  # the last lines kept: of the warnings and errors alone
 DIAGNOSIS_TAIL_KEPT = 40  # with a scenario's own lines
@@ -1435,6 +1442,13 @@ class NotRun(Exception):
 class NotSettled(NotRun):
     """L43: the clean state a scenario starts from did not settle within its bound — no later
     scenario of the batch is run on that instance."""
+
+
+def needs_correction() -> None:
+    """I22: a scenario that switches the comfort correction on is not run while the correction
+    is not offered (``options.CORRECTION_OFFERED``) — before it changes anything."""
+    if not CORRECTION_OFFERED:
+        raise NotRun(CORRECTION_NOT_OFFERED)
 
 
 # I12.8: the plugin's own activation delay is gone — VT's central boiler waits its own, set in
@@ -1563,7 +1577,8 @@ E4_LOOKS = 96
 
 async def E4(r: Run):
     """the comfort correction raises the water by 3 K at most — written exactly at its limit
-    (L12) — and says so at its edge"""
+    (L12) — and says so at its edge. Not run while the correction is not offered (I22)"""
+    needs_correction()
     try:
         d = await r.options(curve={"comfort_correction": True})
         r.note(f"options {d.get('type')}")
@@ -1873,6 +1888,16 @@ E5_FROST_S = 30.0  # the room at 4 °C watched this long, heating still off
 # nothing. The living room is put 2 K under its target, and heating must be on for it — VT's
 # demand and the boiler's CH enabled (``_demand``) — within this bound before "Stopped".
 E5_HEAT_S = 300.0
+# L50 (J4 on qas d501a71): E5 pressed "Stopped" 20 ms after heating started and judged "off" by
+# control's own state and CH commands; only the recorder showed the gateway's CH enable going off,
+# 7.2 s after "Stopped". Now heating runs E5_RUN_S first — two of the plugin's 10-s control steps,
+# so at least one whole step after the start decides "on" again: a burn under way, not a start
+# still being written — with the gateway's CH enable read back on at every read; then "off" is
+# that read-back going off within E5_STOP_S, control idle with its CH command off the second
+# witness. The gateway's read-back is read every E5_POLL_S throughout.
+E5_RUN_S = 20.0
+E5_POLL_S = 2.0
+E5_CH_READ_BACK = "binary_sensor.otgw_sim_boiler_master_ch_enabled"
 
 
 async def _no_heat_since(r: Run, since: float) -> bool:
@@ -1881,12 +1906,45 @@ async def _no_heat_since(r: Run, since: float) -> bool:
     return await r.s("control_state") == "idle" and (not ch or ch[-1][1] is False)
 
 
+async def _gateway_ch_reads(r: Run, seconds: float) -> list[object]:
+    """The gateway's CH enable as read back — what the boiler gets — every E5_POLL_S for
+    ``seconds``: at once, then after each wait (L50)."""
+    reads = [await r.s(E5_CH_READ_BACK)]
+    for _ in range(round(seconds / E5_POLL_S)):
+        await r.ha.wait(E5_POLL_S)
+        reads.append(await r.s(E5_CH_READ_BACK))
+    return reads
+
+
+async def _off_after_stopped(r: Run, since: float) -> dict[str, float]:
+    """The witnesses of heating off after "Stopped" (``since``), read every E5_POLL_S within
+    E5_STOP_S, each with the seconds to its first read off: ``gateway``, the gateway's CH enable
+    read back off — the judge (L50) —, and ``control``, control idle with its last CH command
+    since ``since`` off — the second witness. One not seen off within the bound is absent."""
+    first: dict[str, float] = {}
+
+    async def both() -> bool:
+        if await _ch_is(r, False):
+            first.setdefault("gateway", time.time() - since)
+        if await _no_heat_since(r, since):
+            first.setdefault("control", time.time() - since)
+        return len(first) == 2
+
+    await r.ha.until(both, E5_STOP_S, E5_POLL_S)
+    return first
+
+
+def _seen(off: dict[str, float], witness: str) -> str:
+    return f"{off[witness]:.1f} s after" if witness in off else "not within it"
+
+
 async def E5(r: Run):
-    """VT "Stopped": heating off at once — within E5_STOP_S, not after the 2-min hold on VT's
-    "off" (VT_OFF_HOLD_S), as every room is off by VT's central mode (the owner's decision of
+    """VT "Stopped": heating off at once — the gateway's CH enable read back off within
+    E5_STOP_S, not after the 2-min hold on VT's "off" (VT_OFF_HOLD_S), and control idle with its
+    CH command off, as every room is off by VT's central mode (the owner's decision of
     2026-12-07) —; then a room at 4 °C behind the valve VT keeps closed gets no heat, no
     hand-back, no repair issue — "Stopped" means nobody heats, and frost protection is VT's
-    (I12.10). Heating must be on before "Stopped" (L49)"""
+    (I12.10). Heating must be on before "Stopped" (L49), and run E5_RUN_S at the gateway (L50)"""
     await r.switch(True)
     living = dict(ZONES)["zone_living"]
     await r.sim("set_room_temperature", zone="zone_living", temperature=living - 2.0)
@@ -1898,6 +1956,16 @@ async def E5(r: Run):
     )
     if heats is None:
         return
+    reads = await _gateway_ch_reads(r, E5_RUN_S)
+    runs = all(read == "on" for read in reads) and await _demand(r)
+    r.check(
+        runs,
+        f"heating ran {E5_RUN_S:g} s before Stopped, the gateway's CH enable on at every read "
+        f"and control's demand at its end (L50): {reads}, "
+        f"{await r.attr('control_state', 'reasons')}",
+    )
+    if not runs:
+        return
     t = time.time()
     await r.ha.call(
         "select",
@@ -1905,22 +1973,29 @@ async def E5(r: Run):
         entity_id="select.central_configuration_central_mode",
         option="Stopped",
     )
-    off = await r.ha.until(lambda: _no_heat_since(r, t), E5_STOP_S, 5)
+    off = await _off_after_stopped(r, t)
     st = await r.st("control_state")
     ch = r.cmds(t, "ch")
-    after = "not within it" if off is None else f"{round(off)} s after"
     r.check(
-        off is not None,
-        f"heating off at once after Stopped, within {E5_STOP_S:g} s, not after the "
-        f"{VT_OFF_HOLD_S:g}-s hold on VT's off: {st['state']}, {ch[-1:] if ch else []}, {after}",
+        "gateway" in off,
+        f"the gateway's CH enable off at once after Stopped, within {E5_STOP_S:g} s, not after "
+        f"the {VT_OFF_HOLD_S:g}-s hold on VT's off (L50): {_seen(off, 'gateway')}, "
+        f"read back {await r.s(E5_CH_READ_BACK)}",
     )
-    if off is not None:
+    r.check(
+        "control" in off,
+        f"control idle with its CH command off within {E5_STOP_S:g} s, the second witness: "
+        f"{st['state']}, {ch[-1:] if ch else []}, {_seen(off, 'control')}",
+    )
+    if len(off) == 2:
         await r.sim("set_room_temperature", zone="zone_living", temperature=4.0)
-        await r.ha.wait(E5_FROST_S)
+        reads = await _gateway_ch_reads(r, E5_FROST_S)
         r.check(
-            await _no_heat_since(r, t),
-            "no heat for a room at 4 °C behind the valve VT keeps closed",
+            all(read == "off" for read in reads),
+            f"no heat for a room at 4 °C behind the valve VT keeps closed: the gateway's CH "
+            f"enable off at every read for {E5_FROST_S:g} s: {reads}",
         )
+        r.check(await _no_heat_since(r, t), "control still idle, its CH command off")
     r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "no hand-back")
     issues = await r.ha.issues()
     frost = [i["issue_id"] for i in issues if i["issue_id"].startswith("frost_zone_closed")]
@@ -2582,9 +2657,11 @@ async def P2(r: Run):
     """what the Boiler page reads on a real Home Assistant: the installation, the curve and a
     draft of it that saves nothing, the days, the burns — the last 24 h, and the Burner tab's
     windows in Home Assistant's time zone, today, yesterday and the days before adding up to
-    the 7 days, a reversed and a future window refused (I18, L46) —, the hot-water charges and
-    the built-in "heat now", read only (J4 of 2026-11-18: the pack read only the journal; the
-    checks are in page_checks.py)"""
+    the 7 days, a reversed and a future window refused (I18, L46) —, the hot-water charges, the
+    hot-water request (I22, read, never pressed), the condensing return of the boiler's heat source
+    (I22.9) and the diagnosis's method, its cause of "provisional", the days read back and each
+    reason's spans (I22.10, I22.12, I22.14) (J4 of 2026-11-18: the pack read only the journal;
+    the checks are in page_checks.py)"""
 
     async def ask(command: str, **fields) -> dict:
         return await r.ha.ws_cmd({"type": f"vtherm_smart_boiler/{command}", **fields})
@@ -2606,7 +2683,14 @@ async def P2(r: Run):
     told("the burns of the last 24 h", burns_problems(await ask("burns")))
     await _burn_windows(r, ask)
     told("the hot-water charges", hot_water_problems(await ask("hot_water")))  # I14.20
-    told("heat now", heat_now_problems(await ask("heat_now")))  # I14.21: read, never started
+    told("the hot-water request", request_problems(await ask("hot_water_request")))  # I22
+    # I22.10, I22.12, I22.14: the boiler diagnosis's attributes the page reads.
+    verdict = r.ent.get("verdict")
+    shown = None if verdict is None else await r.ha.state(verdict)
+    told(
+        "the diagnosis",
+        ["no diagnosis sensor"] if shown is None else diagnosis_problems(shown["attributes"]),
+    )
 
 
 SCENARIOS.update(
