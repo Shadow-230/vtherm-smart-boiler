@@ -1294,11 +1294,14 @@ STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
 # gateway or a starts instance, and the other way round (the test session's review of
 # 2026-11-22: the base and topology alone let a starts instance pass after base.py gateway).
+# A scenario whose module adds it here runs on an instance of any role: what it checks is the same
+# on every configuration (DB1, the plugin in the VTherm Dashboard the bench deploys on all eight).
+ANY_ROLE: set[str] = set()
 
 
 def scenario_roles(sid: str | None) -> set[str]:
     """The roles an instance may have for the scenario ``sid``; any for none."""
-    if sid is None:
+    if sid is None or sid in ANY_ROLE:
         return {"gateway", "relay", "entity", "standalone", "starts"}
     if sid in STANDALONE:
         return {"standalone"}
@@ -1324,7 +1327,8 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
     """``None`` with the instance in its base state, of the role the scenario ``sid`` needs;
     else why a scenario must not run on it — its base changed, its role is another, or it could
     not be read: a scenario never runs unchecked (J4 of 2026-10-14). A drift is read again
-    before it counts: the last save may not be on disk yet."""
+    before it counts: the last save may not be on disk yet. A scenario of any role (``ANY_ROLE``)
+    takes each role's base as it is: its base is only read and noted."""
     role = (await r.ha.state(ROLE_ENTITY) or {}).get("state")
     if role is None:
         return (
@@ -1338,7 +1342,7 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
             control = await asyncio.to_thread(stored_control)
         except Exception as err:
             return f"the base could not be read ({err}): check the instance, then run again"
-        drift = base_drift(control) + topology_drift(control, sid)
+        drift = [] if sid in ANY_ROLE else base_drift(control) + topology_drift(control, sid)
         if not drift or attempt == BASE_READ_TRIES - 1:
             break
         await asyncio.sleep(BASE_READ_WAIT_S)
