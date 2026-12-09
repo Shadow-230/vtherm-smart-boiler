@@ -8,6 +8,20 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Overview's chart is three charts on one time axis, readable on a phone.** Before, flow
+  and return drawn point by point made a dense band of spikes, and five lines of close colours
+  shared it. Now the boiler's water shows the flow as a band from its lowest to its highest, with
+  its mean as a line, the return, the setpoint dashed, and the times the boiler heated hot water
+  shaded, so the spikes they cause are explained. Hot water shows the tank and its setpoint; it
+  is left out where no tank is picked. The boiler's work shows the lanes as before, each with its
+  state at the moment marked. One line marks the moment on all three, with its time above; each
+  legend entry shows its value then, and a tap on it hides its line or shows it again. The
+  temperature axes fit the values shown, and the time axis has more hour marks. The water the
+  plugin asks for is named **setpoint** now, on the chart and on the tile **Water — setpoint**.
+  The card **Boiler: last 24 h** and the VTherm Dashboard show the same.
+
 ## [0.2.3-beta.7] — 2026-12-09 — beta
 
 The seventh beta: "Heat hot water now" becomes a request that your own automation answers, with
