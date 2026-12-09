@@ -1337,7 +1337,7 @@ Przegląd ani karty Palnik.
   ogrzewania, pełne palenia ogrzewania oraz palenia na osi czasu, wszystkich rodzajów, z tym, ile
   z nich zaczęło się przed pokazanym czasem. Kafelki mogą więc liczyć 1 pełne palenie, gdy oś
   czasu pokazuje 3. Typowe palenie to mediana: środkowe palenie, a przy parzystej liczbie średnia
-  z dwóch środkowych. Linia kondensacji, na karcie Palnik i przy powrocie w Przeglądzie, to ta dla
+  z dwóch środkowych. Linia kondensacji, na karcie Palnik i na kafelku powrotu w Przeglądzie, to ta dla
   Twojego paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla oleju.
 
 **Dlaczego 8 dni.** Wtyczka trzyma własną kopię historii kotła przez 8 dni. W niej palenia z

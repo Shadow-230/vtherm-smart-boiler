@@ -639,7 +639,7 @@
     "curve": "Boiler: heating curve",
     "curve_detail": "The heating curve, where it stands now and its last 7 days; an administrator can change it.",
     "timeline": "Boiler: last 24 h",
-    "timeline_detail": "The last 24 hours from the recorder — the water, flow, return and burns — with a scrubber and play.",
+    "timeline_detail": "The last 24 hours from the recorder as three charts on one time axis — the boiler's water, hot water and what the boiler does — with a scrubber and play.",
     "modulation": "Boiler: burner modulation",
     "modulation_detail": "The burner's modulation now, today's highest and mean, and the last 24 hours."
   },

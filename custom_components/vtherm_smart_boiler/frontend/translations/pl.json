@@ -639,7 +639,7 @@
     "curve": "Kocioł: krzywa grzewcza",
     "curve_detail": "Krzywa grzewcza, gdzie jest teraz i jej ostatnie 7 dni; administrator może ją zmienić.",
     "timeline": "Kocioł: ostatnie 24 h",
-    "timeline_detail": "Ostatnie 24 godziny z recordera — woda, zasilanie, powrót i palenia — z suwakiem i odtwarzaniem.",
+    "timeline_detail": "Ostatnie 24 godziny z recordera jako trzy wykresy na jednej osi czasu — woda kotła, ciepła woda i praca kotła — z suwakiem i odtwarzaniem.",
     "modulation": "Kocioł: modulacja palnika",
     "modulation_detail": "Modulacja palnika teraz, dzisiejsza najwyższa i średnia oraz ostatnie 24 godziny."
   },

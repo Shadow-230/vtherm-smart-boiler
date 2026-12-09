@@ -1276,8 +1276,8 @@ the Overview and the Burner tab as they were.
   the heating starts, the complete heating burns, and the burns on the timeline, of every kind,
   with how many of them began before the time shown. So the tiles may count 1 complete burn while
   the timeline shows 3. The typical burn is the median: the middle burn, or with an even count the
-  mean of the two middle ones. The condensing line, on the Burner tab and on the Overview's return,
-  is the one for your fuel: 55 °C for natural gas, 51 °C for LPG, 47 °C for oil.
+  mean of the two middle ones. The condensing line, on the Burner tab and on the Overview's return
+  tile, is the one for your fuel: 55 °C for natural gas, 51 °C for LPG, 47 °C for oil.
 
 **Why 8 days.** The plugin keeps its own copy of the boiler's history for 8 days. Within it, the
 burns of any time can be worked out with the same rules as the last 24 h. Older days are kept only
