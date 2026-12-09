@@ -1,8 +1,11 @@
 # Plan 0.2, step I27 — The Overview's chart, readable on a phone
 
-Status: planned 2026-12-09 with the owner's decisions of the same day; to be built at the owner's
-word before 0.2.3's release candidate (`docs/en/development/plan.md`, "The way to 0.2.3", step 6),
-on its own branch with one pull request to `dev`. Page only: control does not change. History once
+Status: planned 2026-12-09 with the owner's decisions of the same day; built from the same day at
+the owner's word by four agents side by side (the pure functions, the view, the browser tests, the
+docs), before 0.2.3's release candidate (`docs/en/development/plan.md`, "The way to 0.2.3", step 6).
+Its own pull request to `dev`, opened after I26's is merged; it is merged only at the owner's word
+(the owner, 2026-12-09), not by Claude once its checks pass. Not in the next beta: it reaches the
+owner's boiler with the release candidate, after the quiet days. Page only: control does not change. History once
 built: only the ✅ of a finished step is added.
 
 ## Where this comes from
