@@ -1,17 +1,20 @@
 """The writable flow setpoint (its write type set in the configuration, or by one of the plugin's
-device files — T9), zone targets and, with a hot-water tank, its writable setpoint."""
+device files — T9), zone targets, with a hot-water tank its writable setpoint and, with a mixing
+circuit (I28.6), its valve's writable position (drive B) or its controller's writable target
+(drive A)."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DOMAIN, SimHub
 from .entity import SimEntity
+from .mixing import MixingCircuit, MixingDrive
 
 
 async def async_setup_platform(
@@ -27,6 +30,10 @@ async def async_setup_platform(
     entities += [ZoneTarget(hub, zone.zone_id) for zone in hub.sim.zones]
     if hub.sim.tank is not None:
         entities.append(DhwSetpoint(hub))
+    mixing = hub.sim.mixing
+    if mixing is not None:
+        drive = mixing.drive
+        entities.append(MixingPosition(hub) if drive is MixingDrive.POSITION else MixingTarget(hub))
     async_add_entities(entities)
 
 
@@ -126,5 +133,97 @@ class DhwSetpoint(SimEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         self.hub.sim.dhw_setpoint_write(self.hub.now(), value)
+        self.hub.refresh()
+        await self.hub.async_remember()
+
+
+def _circuit(hub: SimHub) -> MixingCircuit:
+    circuit = hub.sim.mixing
+    assert circuit is not None
+    return circuit
+
+
+class MixingPosition(SimEntity, NumberEntity):
+    """Drive B (I28.6): the mixing valve's position, 0–100 % (0 all the circuit's return, 100 all
+    the boiler's flow), as the plugin writes it. It shows the command; the valve reaches it at its
+    own speed — where it is now: ``position`` here, and the valve's position sensor. The actuator
+    keeps its command through a restart (``boiler_sim.memory``)."""
+
+    platform_domain = "number"
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_native_min_value = 0.0
+    _attr_native_max_value = 100.0
+    _attr_native_step = 1.0
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, hub: SimHub) -> None:
+        super().__init__(hub, "mixing_valve", "mixing valve")
+
+    @property
+    def native_value(self) -> float:
+        return round(_circuit(self.hub).valve.command, 1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        valve = _circuit(self.hub).valve
+        writes = [w for w in self.hub.sim.mixing_writes if w[1] == "position"]
+        return {
+            "position": round(valve.position, 1),
+            "stuck": valve.stuck,
+            "full_stroke_s": valve.full_stroke_s,
+            "writes": len(writes),
+        }
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.hub.sim.mixing_position_write(self.hub.now(), value)
+        self.hub.refresh()
+        await self.hub.async_remember()
+
+
+class MixingTarget(SimEntity, NumberEntity):
+    """Drive A (I28.6): the target of the built-in controller that moves the mixing valve, °C,
+    within the controller's own limits. It shows what was written; while the controller ignores
+    its target (``ignore_mixing_target``) with ``read_back``, the target the controller keeps.
+    The controller keeps its target through a restart (``boiler_sim.memory``)."""
+
+    platform_domain = "number"
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_native_step = 0.5
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, hub: SimHub) -> None:
+        super().__init__(hub, "mixing_target", "mixing target")
+        controller = _circuit(hub).controller
+        assert controller is not None
+        self._attr_native_min_value = controller.target_min
+        self._attr_native_max_value = controller.target_max
+        self._written = controller.target
+
+    @property
+    def native_value(self) -> float:
+        controller = _circuit(self.hub).controller
+        assert controller is not None
+        return controller.target if self.hub.sim.mixing_read_back else self._written
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        circuit = _circuit(self.hub)
+        controller = circuit.controller
+        assert controller is not None
+        writes = [w for w in self.hub.sim.mixing_writes if w[1] == "target"]
+        return {
+            "target_in_force": controller.target,
+            "target_ignored": controller.ignored,
+            "read_back": self.hub.sim.mixing_read_back,
+            "valve_command": round(circuit.valve.command, 1),
+            "position": round(circuit.valve.position, 1),
+            "stuck": circuit.valve.stuck,
+            "writes": len(writes),
+        }
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._written = value
+        self.hub.sim.mixing_target_write(self.hub.now(), value)
         self.hub.refresh()
         await self.hub.async_remember()

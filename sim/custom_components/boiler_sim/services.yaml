@@ -22,7 +22,9 @@ fail_signal:
     A signal's entity becomes unavailable (or, for the gateway, out of reach: its commands are
     dropped; "gateway_all" also takes every boiler signal the gateway carries; "relay" reports no
     state while it stays available; "flow_setpoint" takes the setpoint entity alone, the device
-    holding what it was given). Call again with "failed" off to bring it back.
+    holding what it was given; with a mixing circuit, "mixed_water", "mixing_return",
+    "mixing_valve" and "mixing_target" take that entity alone, the valve and its controller going
+    on). Call again with "failed" off to bring it back.
   fields:
     signal:
       name: Signal
@@ -51,6 +53,10 @@ fail_signal:
             - low_pressure_fault
             - boiler_lockout
             - fault_indication
+            - mixed_water
+            - mixing_return
+            - mixing_valve
+            - mixing_target
     failed:
       name: Failed
       description: On (default) fails the signal; off brings it back.
@@ -625,3 +631,36 @@ ignition_faults:
         number:
           min: 0
           max: 100
+stick_mixing_valve:
+  name: Stick the mixing valve
+  description: >-
+    The mixing valve sticks where it is: commands still arrive (its written position, or its
+    controller's output) but it does not move. Only with a mixing circuit.
+  fields:
+    stuck:
+      name: Stuck
+      description: On (default) sticks the valve; off frees it, and it moves on to its command.
+      default: true
+      selector:
+        boolean:
+ignore_mixing_target:
+  name: The mixing controller ignores its target
+  description: >-
+    The built-in controller that moves the mixing valve ignores the targets written to it and
+    keeps the one it had; off, it takes the next target written. Only with a mixing circuit driven
+    by a target.
+  fields:
+    enabled:
+      name: Enabled
+      description: On (default) ignores the targets written; off takes them again.
+      default: true
+      selector:
+        boolean:
+    read_back:
+      name: Read back
+      description: >-
+        On: the target entity shows the target the controller keeps, the write undone. Off
+        (default): it shows what was written.
+      default: false
+      selector:
+        boolean:

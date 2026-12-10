@@ -18,6 +18,10 @@ boiler and its gateway keep through a restart and a crash — the tank's setpoin
 counts — is stored at each change (``boiler_sim.memory``). The writable setpoint's device may
 follow one of the plugin's device files (``device:``, T9): a setpoint that lapses at the file's
 time, one held until a restart, "off" as the file's setpoint; ``set_device`` changes it in place.
+With a circuit behind a mixing valve (``mixing:``, I28.6), its rooms heated from the circuit's
+water, the mixed water and the circuit's return, the valve's position, and either the valve's
+writable position (drive B, ``position``) or a built-in controller's writable target (drive A,
+``target``); services stick the valve and make the controller ignore its target.
 Set up from YAML (``boiler_sim:``).
 """
 
@@ -41,6 +45,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
 from .device import DeviceFileError, read_device
+from .mixing import MixingDrive, MixingSetup
 from .profiles import BOILERS
 from .relay import RelayModel, StartUp
 from .simulation import (
@@ -92,6 +97,13 @@ SIGNALS = (
     "thermostat_setpoint",
     *FAULTS,
     "fault_indication",
+    # I28.6, with a mixing circuit: the mixed water's and the circuit's return's sensors, and the
+    # valve's writable position or its controller's writable target — the entity alone, the
+    # device going on (the controller keeps its own probe).
+    "mixed_water",
+    "mixing_return",
+    "mixing_valve",
+    "mixing_target",
 )
 
 _RELAY = vol.Schema(
@@ -117,6 +129,37 @@ _TANK = vol.Schema(
         vol.Optional("setpoint_max", default=65.0): vol.Coerce(float),
         vol.Optional("draw_l_per_min", default=8.0): vol.All(vol.Coerce(float), vol.Range(min=0)),
         vol.Optional("loss_k_per_h", default=0.0): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    }
+)
+
+# I28.6: a circuit behind a mixing valve — its rooms by the layout's zone IDs, its drive, the
+# valve's full-stroke time and starting position, the controller's starting target and limits,
+# and the circuit's flow (at most the boiler pump's, 1 kW/K in every profile) and water.
+_MIXING = vol.Schema(
+    {
+        vol.Required("zones"): vol.All(cv.ensure_list, [cv.string], vol.Length(min=1)),
+        vol.Optional("drive", default=MixingDrive.TARGET.value): vol.In(
+            [d.value for d in MixingDrive]
+        ),
+        vol.Optional("full_stroke_s", default=120.0): vol.All(
+            vol.Coerce(float), vol.Range(min=10, max=600)
+        ),
+        vol.Optional("position", default=0.0): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=100)
+        ),
+        vol.Optional("target", default=30.0): vol.All(vol.Coerce(float), vol.Range(min=5, max=90)),
+        vol.Optional("target_min", default=20.0): vol.All(
+            vol.Coerce(float), vol.Range(min=5, max=90)
+        ),
+        vol.Optional("target_max", default=55.0): vol.All(
+            vol.Coerce(float), vol.Range(min=5, max=90)
+        ),
+        vol.Optional("flow_kw_per_k", default=0.6): vol.All(
+            vol.Coerce(float), vol.Range(min=0.1, max=1.0)
+        ),
+        vol.Optional("water_l", default=50.0): vol.All(
+            vol.Coerce(float), vol.Range(min=5, max=500)
+        ),
     }
 )
 
@@ -155,6 +198,7 @@ CONFIG_SCHEMA = vol.Schema(
                 # ``esphome_opentherm``), and what the device starts from after a restart.
                 vol.Optional("device"): cv.string,
                 vol.Optional("initial_setpoint"): _SETPOINT,
+                vol.Optional("mixing"): _MIXING,
             }
         )
     },
@@ -206,6 +250,25 @@ def sim_config(conf: dict[str, Any], device: DeviceBehaviour | None = None) -> S
         tank=tank,
         device=device,
         initial_setpoint=conf.get("initial_setpoint"),
+        mixing=mixing_setup(conf.get("mixing")),
+    )
+
+
+def mixing_setup(conf: dict[str, Any] | None) -> MixingSetup | None:
+    """The mixing circuit from the component's YAML; ``ValueError`` where its values contradict
+    each other (a target outside its limits, a room named twice)."""
+    if conf is None:
+        return None
+    return MixingSetup(
+        zones=tuple(conf["zones"]),
+        drive=MixingDrive(conf["drive"]),
+        full_stroke_s=conf["full_stroke_s"],
+        position=conf["position"],
+        target=conf["target"],
+        target_min=conf["target_min"],
+        target_max=conf["target_max"],
+        flow_kw_per_k=conf["flow_kw_per_k"],
+        water_l=conf["water_l"],
     )
 
 
@@ -253,7 +316,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         except DeviceFileError as err:
             _LOGGER.error("The simulator's device: %s", err)
             return False
-    hub = SimHub(hass, Simulation(sim_config(conf, device), dt_util.utcnow().timestamp()), conf)
+    try:
+        simulation = Simulation(sim_config(conf, device), dt_util.utcnow().timestamp())
+    except ValueError as err:  # a mixing circuit whose values contradict the rest
+        _LOGGER.error("The simulator's configuration: %s", err)
+        return False
+    hub = SimHub(hass, simulation, conf)
     hub.sim.restore(await hub.memory.async_load())
     hass.data[DOMAIN] = hub
     stop_clock = async_track_time_interval(
@@ -481,8 +549,9 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         sim.set_fault(call.data["fault"], bool(call.data.get("on", True)))
         hub.refresh()
 
-    def on_tank(change: Callable[[], None]) -> None:
-        """A change of the tank, refused where there is none (as the relay's services are)."""
+    def where_fitted(change: Callable[[], None]) -> None:
+        """A change of the tank or the mixing circuit, refused where there is none, or where the
+        mixing valve is driven otherwise (as the relay's services are)."""
         try:
             change()
         except ValueError as err:
@@ -491,12 +560,12 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
     async def draw_hot_water(call: ServiceCall) -> None:
         minutes = float(call.data["minutes"])
         rate = call.data.get("litres_per_minute")
-        on_tank(lambda: sim.draw_hot_water(hub.now(), minutes, rate))
+        where_fitted(lambda: sim.draw_hot_water(hub.now(), minutes, rate))
         hub.refresh()
 
     async def set_tank(call: ServiceCall) -> None:
         data = call.data
-        on_tank(
+        where_fitted(
             lambda: sim.set_tank(
                 hub.now(),
                 temperature=data.get("temperature"),
@@ -508,13 +577,13 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         await hub.async_remember()
 
     async def hold_dhw_charge(call: ServiceCall) -> None:
-        on_tank(lambda: sim.hold_charge(bool(call.data.get("held", True))))
+        where_fitted(lambda: sim.hold_charge(bool(call.data.get("held", True))))
         hub.refresh()
 
     async def freeze_dhw_setpoint(call: ServiceCall) -> None:
         frozen = bool(call.data.get("frozen", True))
         after = int(call.data.get("after_writes", 0))
-        on_tank(lambda: sim.freeze_dhw_setpoint(frozen, after))
+        where_fitted(lambda: sim.freeze_dhw_setpoint(frozen, after))
         hub.refresh()
 
     async def ignition_faults(call: ServiceCall) -> None:
@@ -528,6 +597,18 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         sim.reset_counters()
         hub.refresh()
         await hub.async_remember()
+
+    async def stick_mixing_valve(call: ServiceCall) -> None:
+        """I28.6: the mixing valve stuck where it is, commands arriving all the same."""
+        where_fitted(lambda: sim.stick_mixing_valve(bool(call.data.get("stuck", True))))
+        hub.refresh()
+
+    async def ignore_mixing_target(call: ServiceCall) -> None:
+        """I28.6: the controller ignores the targets written (drive A only)."""
+        ignored = bool(call.data.get("enabled", True))
+        read_back = bool(call.data.get("read_back", False))
+        where_fitted(lambda: sim.ignore_mixing_target(ignored, read_back))
+        hub.refresh()
 
     zone_ids = [zone.zone_id for zone in sim.zones]
     services = {
@@ -666,6 +747,11 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
             },
         ),
         "reset_ignition_counters": (reset_ignition_counters, {}),
+        "stick_mixing_valve": (stick_mixing_valve, {vol.Optional("stuck"): cv.boolean}),
+        "ignore_mixing_target": (
+            ignore_mixing_target,
+            {vol.Optional("enabled"): cv.boolean, vol.Optional("read_back"): cv.boolean},
+        ),
     }
     for name, (handler, schema) in services.items():
         hass.services.async_register(DOMAIN, name, handler, vol.Schema(schema))

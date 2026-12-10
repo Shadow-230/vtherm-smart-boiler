@@ -1,5 +1,6 @@
-"""Boiler signals, room temperatures and valve openings, command counters and, with a hot-water
-tank, the boiler's own switch-on difference."""
+"""Boiler signals, room temperatures and valve openings, command counters, with a hot-water tank
+the boiler's own switch-on difference and, with a mixing circuit (I28.6), the mixed water, the
+circuit's return and the mixing valve's position."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DOMAIN, SimHub
 from .entity import SimEntity
+from .mixing import MixingCircuit
 from .simulation import Simulation
 
 _TEMPERATURE = (SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS)
@@ -27,6 +29,25 @@ BOILER_SENSORS: dict[str, tuple[str, Any, Callable[[Simulation], float]]] = {
         "pressure",
         (SensorDeviceClass.PRESSURE, UnitOfPressure.BAR),
         lambda s: round(s.last.pressure, 2),
+    ),
+}
+
+
+def _mixing(s: Simulation) -> MixingCircuit:
+    circuit = s.mixing
+    assert circuit is not None
+    return circuit
+
+
+# I28.6, with a mixing circuit: the mixed water after the valve, the circuit's return, and where
+# the valve is now (0 % all the circuit's return, 100 % all the boiler's flow).
+MIXING_SENSORS: dict[str, tuple[str, Any, Callable[[Simulation], float]]] = {
+    "mixed_water": ("mixed water", _TEMPERATURE, lambda s: round(_mixing(s).mixed, 1)),
+    "mixing_return": ("mixing return", _TEMPERATURE, lambda s: round(_mixing(s).return_, 1)),
+    "mixing_valve_position": (
+        "mixing valve position",
+        (None, PERCENTAGE),
+        lambda s: round(_mixing(s).valve.position, 1),
     ),
 }
 
@@ -49,6 +70,11 @@ async def async_setup_platform(
     entities.append(CounterSensor(hub))
     if hub.sim.tank is not None:
         entities.append(DhwHysteresis(hub))
+    if hub.sim.mixing is not None:
+        entities += [
+            MixingSensor(hub, key, name, kind, value)
+            for key, (name, kind, value) in MIXING_SENSORS.items()
+        ]
     async_add_entities(entities)
 
 
@@ -70,6 +96,23 @@ class BoilerSensor(SimEntity, SensorEntity):
     @property
     def native_value(self) -> float:
         return self._value(self.hub.sim)
+
+
+class MixingSensor(BoilerSensor):
+    """A sensor of the mixing circuit (I28.6), with the circuit's state for J4's checks: its
+    drive and rooms, whether water flows, and the heat it draws and gives."""
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        circuit = _mixing(self.hub.sim)
+        return {
+            "drive": circuit.drive.value,
+            "zones": list(circuit.setup.zones),
+            "flowing": circuit.flowing,
+            "circuit_water": round(circuit.water, 1),
+            "drawn_kw": round(circuit.drawn_kw, 2),
+            "taken_kw": round(circuit.taken_kw, 2),
+        }
 
 
 class RoomSensor(SimEntity, SensorEntity):
