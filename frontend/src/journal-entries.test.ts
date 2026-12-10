@@ -13,6 +13,7 @@ import {
 } from "./journal";
 import { localize } from "./localize";
 import type { HomeAssistant, Installation } from "./types";
+import { followUnit } from "./units";
 
 type JournalUnderTest = {
   hass?: HomeAssistant;
@@ -192,6 +193,131 @@ describe("a hot-water request and a restart of the boiler's interface (I22)", ()
         { at: AT - 300, kind: "interface_restart", duration: 27 },
         { at: AT - 60, kind: "settings", changes: [{ field: "curve.slope", before: 1.2, after: 1.4, unit: null }] },
       ],
+      days: 14,
+      max: 2000,
+    };
+    expect(() => journal.render()).not.toThrow();
+  });
+});
+
+describe("the hold of VT's \"off\" moving (I26.2)", () => {
+  const moved = (extra: Partial<JournalEntry>): JournalEntry => ({ at: AT, kind: "vt_off_hold", ...extra });
+
+  it("is filed under control", () => {
+    expect(groupOf(moved({}))).toBe("control");
+  });
+
+  it("tells the hold now and before, and the rule it follows", () => {
+    const journal = tab();
+    expect(journal.entryText(moved({ value: 90, previous: 120, reasons: ["learned"] }))).toEqual({
+      title: "VT's \"off\" now held 90 s",
+      detail: "was 120 s · learned: how soon the rooms called again over the last week",
+    });
+    expect(journal.entryText(moved({ value: 30, previous: 60, reasons: ["minimum"] })).detail).toBe(
+      "was 60 s · the shortest: the rooms seldom called again soon, and VT has no activation delay",
+    );
+    expect(journal.entryText(moved({ value: 90, previous: 60, reasons: ["default"] })).detail).toMatch(/^was 60 s · the default/);
+    // The owner's decision of 2026-12-09: no hold — VT's "off" followed at once.
+    expect(journal.entryText(moved({ value: 0, previous: 30, reasons: ["none"] }))).toEqual({
+      title: "VT's \"off\" now followed at once",
+      detail: "was 30 s · none: the rooms seldom called again soon, and VT's activation delay keeps it from coming back sooner",
+    });
+    expect(tab("pl").entryText(moved({ value: 0, previous: 30, reasons: ["none"] })).title).toBe("„Wyłącz” VT wykonywane teraz od razu");
+    expect(tab("pl").entryText(moved({ value: 90, previous: 120, reasons: ["learned"] })).detail).toMatch(/^było 120 s · wyuczone/);
+  });
+
+  it("says nothing it cannot read: a value of the wrong type, a rule it does not know", () => {
+    const journal = tab();
+    expect(journal.entryText(moved({}))).toEqual({ title: "The hold of VT's \"off\" changed", detail: "" });
+    expect(journal.entryText(moved({ value: Number.NaN, previous: -5, reasons: ["brand_new"] }))).toEqual({
+      title: "The hold of VT's \"off\" changed",
+      detail: "",
+    });
+    const wrong = { at: AT, kind: "vt_off_hold", value: "90", previous: null, reasons: [] } as unknown as JournalEntry;
+    expect(journal.entryText(wrong)).toEqual({ title: "The hold of VT's \"off\" changed", detail: "" });
+  });
+
+  it("draws in the list and the lanes without failing", () => {
+    const journal = tab();
+    journal.answer = { entries: [moved({ value: 90, previous: 120, reasons: ["learned"] })], days: 14, max: 2000 };
+    expect(() => journal.render()).not.toThrow();
+  });
+});
+
+describe("a circuit behind a mixing valve (I28.5)", () => {
+  const target = (extra: Partial<JournalEntry>): JournalEntry => ({ at: AT, kind: "mixing_target", subject: "floor", ...extra });
+  const closed = (extra: Partial<JournalEntry>): JournalEntry => ({ at: AT, kind: "mixing_closed", subject: "floor", ...extra });
+  const withCircuits = (language = "en") => {
+    const journal = tab(language);
+    journal.installation = {
+      entities: {},
+      circuits: [
+        { id: "floor", name: "Floor", control: "mixing_valve", fixed_temperature: null, max_flow: 45, needed: null, zones: [] },
+        { id: "2", name: "2", control: "mixing_valve", fixed_temperature: null, max_flow: 40, needed: null, zones: [] },
+      ],
+    } as unknown as Installation;
+    return journal;
+  };
+
+  it("files the target with the water and the safety close with control", () => {
+    expect(groupOf(target({}))).toBe("water");
+    expect(groupOf(closed({}))).toBe("control");
+  });
+
+  it("tells the circuit's target, its first and each change with the one before, by the circuit's name", () => {
+    const journal = withCircuits();
+    expect(journal.entryText(target({ value: 32 }))).toEqual({
+      title: "Floor: Mixed water set to 32.0 °C",
+      detail: "the target the plugin gives the mixing valve",
+    });
+    expect(journal.entryText(target({ value: 30, previous: 32 })).title).toBe("Floor: Mixed water 30.0 °C (was 32.0 °C)");
+    expect(journal.entryText(target({ subject: "2", value: 30 })).title).toBe(
+      "Circuit 2 · mixing valve run by the plugin: Mixed water set to 30.0 °C",
+    );
+    expect(withCircuits("pl").entryText(target({ value: 30, previous: 32 })).title).toBe(
+      "Floor: Woda zmieszana 30,0 °C (było 32,0 °C)",
+    );
+  });
+
+  it("tells it in Home Assistant's unit", () => {
+    followUnit({ config: { unit_system: { temperature: "°F" } } });
+    try {
+      expect(withCircuits().entryText(target({ value: 30, previous: 35 })).title).toBe("Floor: Mixed water 86.0 °F (was 95.0 °F)");
+    } finally {
+      followUnit(undefined);
+    }
+  });
+
+  it("tells a safety close and its cause; a cause it does not know is not said", () => {
+    const journal = withCircuits();
+    expect(journal.entryText(closed({ cause: "too_hot" }))).toEqual({
+      title: "Floor: Mixing valve closed for safety",
+      detail: "The mixed water was too hot.",
+    });
+    expect(journal.entryText(closed({ cause: "sensor_lost" })).detail).toBe("The mixed water's sensor was lost.");
+    expect(journal.entryText(closed({ cause: "gremlins" })).detail).toBe("");
+    expect(withCircuits("pl").entryText(closed({ cause: "too_hot" }))).toEqual({
+      title: "Floor: Zawór mieszający zamknięty dla bezpieczeństwa",
+      detail: "Woda zmieszana była za gorąca.",
+    });
+  });
+
+  it("says nothing it cannot read: a value of the wrong type, a circuit no longer there or none", () => {
+    const journal = withCircuits();
+    expect(journal.entryText(target({ value: Number.NaN, previous: 30 })).title).toBe("Floor: The mixed water's target changed");
+    const wrong = { at: AT, kind: "mixing_target", subject: "floor", value: "32", previous: "30" } as unknown as JournalEntry;
+    expect(journal.entryText(wrong).title).toBe("Floor: The mixed water's target changed");
+    expect(journal.entryText(target({ value: 30, previous: Number.POSITIVE_INFINITY })).title).toBe("Floor: Mixed water set to 30.0 °C");
+    expect(journal.entryText(target({ subject: "gone", value: 30 })).title).toBe("gone: Mixed water set to 30.0 °C");
+    expect(journal.entryText(target({ subject: undefined, value: 30 })).title).toBe("A mixed circuit: Mixed water set to 30.0 °C");
+    // A journal of an installation the page does not have: the entry's own ID.
+    expect(tab().entryText(closed({ cause: "too_hot" })).title).toBe("floor: Mixing valve closed for safety");
+  });
+
+  it("draws in the list and the lanes without failing", () => {
+    const journal = withCircuits();
+    journal.answer = {
+      entries: [target({ value: 32 }), closed({ cause: "too_hot" }), target({ value: 30, previous: 32 })],
       days: 14,
       max: 2000,
     };

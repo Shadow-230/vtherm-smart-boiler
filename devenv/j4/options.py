@@ -1,15 +1,40 @@
 """J4: the options instance 1 is set up with (docs/en/testing/test-environment.md, section 4), as the flat changes
 ``walk.save_options`` takes, and the menu items that ask them (I8). Pure data, so the
 in-process test that walks them through the options flow (``tests/integration/test_j4_walk.py``)
-reads the same values the runner writes."""
+reads the same values the runner writes — and the one pure reading of the plugin's hold of VT's
+"off" (I26.2, ``hold_in_force``), which ``tests/test_j4_config.py`` checks without the runner."""
 
 from __future__ import annotations
+
+import math
 
 # I12.8: the helper VT's central boiler switches (every configuration in devenv/config/).
 VT_HELPER = "input_boolean.j4_vt_central_boiler"
 # I12.23, I17.1: the plugin follows VT's "off" once it has held this long (``VT_OFF_HOLD_S`` in
 # ``core/controller.py``, which ``tests/test_j4_config.py`` holds equal): 2 minutes since I17.1.
+# I26.2: the hold's default — the plugin works its length out from the installation's own data
+# and shows the hold in force on Control state; the runner times its waits by that
+# (``hold_in_force``, ``run.Run.vt_off_hold``), and by this where the plugin shows none.
 VT_OFF_HOLD_S = 120.0
+# I26.2: Control state's attributes — the hold of VT's "off" in force, in seconds, and where it
+# comes from (``default``, ``learned``, ``minimum``, or ``none``: 0 s, VT's "off" applied at once,
+# where VT has an activation delay and the rooms seldom call again — the owner's decision of
+# 2026-12-09).
+VT_OFF_HOLD_ATTRIBUTE = "vt_off_hold_s"
+VT_OFF_HOLD_SOURCE_ATTRIBUTE = "vt_off_hold_source"
+
+
+def hold_in_force(shown: object) -> float:
+    """The hold of VT's "off" in force, in seconds, as Control state's ``vt_off_hold_s`` shows
+    it (I26.2): a finite number, 0 or more — 0: no hold, VT's "off" applied at once. Anything
+    else — missing (a plugin from before I26), not a number (a string, a truth value), NaN,
+    infinite or negative — is mixed-up input, and the default ``VT_OFF_HOLD_S`` stands."""
+    if isinstance(shown, bool) or not isinstance(shown, (int, float)):
+        return VT_OFF_HOLD_S
+    seconds = float(shown)
+    return seconds if math.isfinite(seconds) and seconds >= 0 else VT_OFF_HOLD_S
+
+
 # I13.2: a boiler link lost again within the hour is back only once its data have been fresh this
 # long (``OUTAGE_BACK_REPEAT_S`` in ``core/controller.py``, which ``tests/test_j4_config.py``
 # holds equal); before, control cannot take the boiler (L43: D1 after C1 and C3).

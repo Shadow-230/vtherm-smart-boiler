@@ -8,6 +8,70 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Added
+
+- **The Smart Boiler page names what blocks control.** While control may not run, the status
+  under **Not allowed** lists each blocker — for example a floor's safety limiter not confirmed —
+  so the page says what to fix; before, it said only **Not allowed**.
+- **A circuit behind a mixing valve, run by the plugin.** A new circuit type, **Mixing valve run
+  by the plugin**, for underfloor heating — or any circuit — behind a motorised mixing valve. Its
+  water is one fixed temperature or a curve of its own (to start, the slope its rooms give — 0.5 where all are underfloor, else 1.2 — and shift 0), never
+  above the circuit's highest water temperature, which it needs; for a floor the form offers
+  45 °C. The plugin drives the valve in one of two ways: it writes the circuit's water to a
+  controller that takes a target temperature (a `number`, `input_number` or `climate` entity), or
+  it sets the valve's position, 0–100 %, itself, from the mixed water's sensor after the valve (a
+  `valve` or `number` entity). If the mixed water stays 2 °C above the circuit's highest water
+  temperature for a minute, or its sensor is lost, the valve closes and an alarm says why; if the
+  water is still too hot 3 minutes after the close, the boiler's water is capped at the circuit's
+  highest water temperature and a third alarm says the valve does not close. A floor needs its
+  own safety limiter (EN 1264-4): control stays off until you confirm it is fitted. When control
+  lets go, a controller gets back the target it had, never above the circuit's highest water
+  temperature, and a valve set by position is left closed — the floor without heat rather than
+  too hot. The circuit's pump stays your installation's; a three-point actuator on two switches
+  is not supported. **Control state**, the journal, the diagnostics and the AI assistants' tools
+  show each such circuit; a repair issue warns where the boiler's highest water temperature is
+  too low for the valve to give the circuit its highest water.
+
+### Changed
+
+- **The boiler's water with several circuits.** The boiler gives the water the warmest circuit
+  that calls needs: the straight circuit's curve, a mixed circuit's own water plus 5 °C, or the
+  need of a circuit run by other automation. With only the floor calling, the boiler runs cooler:
+  at 0 °C outside, with the radiators on 45 °C and the floor on 30 °C, it gives 35 °C. A circuit
+  keeps its claim for 30 minutes after its last call, so the water does not jump with each
+  radiator cycle: it rises at once, and falls once the warmer circuit has not called for that
+  long. Without a mixing valve run by the plugin the water is the same as before.
+- **One outdoor temperature for the whole house.** Every curve reads the same slowed outdoor
+  temperature, as boiler makers set it once for the building. It follows a 12-hour mean where any
+  room of the house has underfloor heating, on any circuit, else a 3-hour one. A house whose floor
+  is on another circuit than the curve's now uses 12 hours: its water stays a little warmer for
+  longer when it gets mild.
+- **The hold of VT's "off" never lights the burner, and its length comes from your
+  installation.** The plugin holds VT's "off", and heating through VT's activation delay, only
+  while the burner burns for heating: with the flame off, or hot water running, VT's decision
+  applies at once, and the flame going out or hot water starting ends a hold. Without a flame
+  signal, or with it unavailable or stale, the holds work by time, as before. The hold's length
+  is worked out at the start and once a day from the last 7 days: each VT "off" while the burner
+  burned, and how soon the rooms called again, VT's activation delay left out. It is 2 minutes
+  until there are 20 such "offs", or while VT's activation delay is not known. Where at least 1 in
+  3 of them saw the rooms call again within 3 minutes, it is long enough for 8 in 10 of those quick
+  returns, from 30 seconds to 3 minutes. Where fewer did, there is no hold where VT has an
+  activation delay, as VT cannot come back sooner, and 30 seconds where it has none. It moves at most 30 seconds a
+  day. **Control state** shows it (`vt_off_hold_s`, `vt_off_hold_source`), the journal notes
+  each change, the diagnostics hold its samples, and the AI assistants' **Settings** tool lists
+  it. The hold through VT's activation delay keeps its own limit: VT's delay and 30 seconds.
+- **The Overview's chart is three charts on one time axis, readable on a phone.** Before, flow
+  and return drawn point by point made a dense band of spikes, and five lines of close colours
+  shared it. Now the boiler's water shows the flow as a band from its lowest to its highest, with
+  its mean as a line, the return, the setpoint dashed, and the times the boiler heated hot water
+  shaded, so the spikes they cause are explained. Hot water shows the tank and its setpoint; it
+  is left out where no tank is picked. The boiler's work shows the lanes as before, each with its
+  state at the moment marked. One line marks the moment on all three, with its time above; each
+  legend entry shows its value then, and a tap on it hides its line or shows it again. The
+  temperature axes fit the values shown, and the time axis has more hour marks. The water the
+  plugin asks for is named **setpoint** now, on the chart and on the tile **Water — setpoint**.
+  The card **Boiler: last 24 h** and the VTherm Dashboard show the same.
+
 ## [0.2.3-beta.7] — 2026-12-09 — beta
 
 The seventh beta: "Heat hot water now" becomes a request that your own automation answers, with

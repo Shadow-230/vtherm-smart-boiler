@@ -49,11 +49,21 @@ export interface ZoneInfo {
 export interface CircuitInfo {
   id: string;
   name: string;
-  control: "unmixed_shared" | "through_boiler" | "separate" | "passive_fixed";
+  /** I28: `mixing_valve`, a mixing valve the plugin runs (plan-0.2-i28.md). */
+  control: "unmixed_shared" | "through_boiler" | "separate" | "passive_fixed" | "mixing_valve";
   fixed_temperature: number | null;
   max_flow: number | null;
   needed: number | null;
   zones: ZoneInfo[];
+  /** I28.1: a mixing valve the plugin runs — what its water follows (one temperature, or a
+   * curve of its own), the temperature (°C), its curve's slope and shift (K), and how the valve
+   * is driven (A: a target written; B: a position). Read through `mixing.ts`'s
+   * `mixingSettings`; missing from a plugin that does not hand them over. */
+  mixing_target?: "fixed" | "curve" | null;
+  mixing_temperature?: number | null;
+  mixing_slope?: number | null;
+  mixing_shift?: number | null;
+  mixing_drive?: "target" | "position" | null;
 }
 
 export interface CurveSettings {

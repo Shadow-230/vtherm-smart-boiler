@@ -56,6 +56,7 @@ from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
 from custom_components.vtherm_smart_boiler.core.boiler_call import NoHeat, NoHeatReason
 from custom_components.vtherm_smart_boiler.core.controller import ControlMode
 from custom_components.vtherm_smart_boiler.core.curve import curve_of
+from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signal_check import Feature, FeatureStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.vtherm_link import (
@@ -1236,6 +1237,7 @@ async def test_vts_helper_drives_heating_both_ways(rig: Rig) -> None:
     ("rooms call, VT's central boiler does not"), on with none (VT's own thresholds count what
     the plugin does not see)."""
     await start(rig)
+    rig.flame = True  # the burner burns: VT's "off" is held (I26.1)
     await rig.switch(True)
     await rig.advance(10)
     assert heating_on(rig) is True  # the room calls; the helper follows it (the harness)
@@ -1270,6 +1272,7 @@ async def test_vts_off_is_followed_after_two_minutes(rig: Rig, off_s: float, sto
     "off" is written; for 121 s: "off" is written at that step, 2 minutes past, and "on" again
     with the helper at once."""
     await start(rig)
+    rig.flame = True  # the burner burns: VT's "off" is held (I26.1)
     await rig.switch(True)
     await rig.advance(10)
     assert heating_on(rig) is True
@@ -1443,6 +1446,7 @@ async def test_heating_is_held_through_vts_delay_where_it_heated(rig: Rig, path:
         await start_relay(rig)
     else:
         await start(rig)
+    rig.flame = True  # the burner burns: both holds apply (I26.1)
     rig.zones.stand_in.entry_infos[VT_DELAY] = 120
     rig.zones.set_helper("on")
     await rig.switch(True)
@@ -1480,6 +1484,7 @@ async def test_nothing_is_held_through_vts_delay_of_0_or_not_known(
     VT handed over: though VT announces a wait, its "off" stops heating once it has held its 2
     minutes, as before — with the reason ``activation_delay``."""
     await start(rig)
+    rig.flame = True  # the burner burns: VT's "off" is held (I26.1)
     if delay is None:
         del rig.zones.stand_in.entry_infos[VT_DELAY]
     else:
@@ -1513,6 +1518,7 @@ async def test_a_restart_while_heating_is_held_through_vts_own_delay(
     from homeassistant.core import CoreState
 
     rig.zones.stand_in.entry_infos[VT_DELAY] = 120
+    rig.flame = True  # the burner burns on the restored "on": the holds apply (I26.1)
     rig.hass.set_state(CoreState.starting)
     not_started(rig)
     await start_with_stored(rig, hass_storage, restorable(rig), "0.2.2")
@@ -1548,6 +1554,248 @@ async def test_a_restart_while_heating_is_held_through_vts_own_delay(
     await rig.advance(10)
     assert "demand" in rig.state("sensor", "control_state").attributes["reasons"]
     assert ("ch", False) not in rig.gateway.calls
+
+
+# --- I26: the hold of VT's "off" never lights the burner; its length from the data -------------
+
+
+@pytest.mark.parametrize("flame", [True, False], ids=["burning", "out"])
+async def test_vts_off_is_held_only_while_the_flame_burns(rig: Rig, flame: bool) -> None:
+    """I26.1 through control, the flame's reading fresh: VT's "off" with the flame burning is
+    held its 2 minutes; with the flame out — VT's call ended before the burner lit — "off" goes
+    to the boiler at the step VT's helper turns off, and no "on" follows."""
+    await start(rig)
+    rig.flame = flame
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    assert heating_on(rig) is True
+    count = len(rig.gateway.calls)
+    rig.zones.set_helper("off")
+    await rig.advance(10)
+    if not flame:
+        assert heating_on(rig) is False
+        assert ("ch", False) in rig.gateway.calls[count:]
+        await rig.advance(200)
+        assert ("ch", True) not in rig.gateway.calls[count:]
+        return
+    await rig.advance(90)  # 100 s of VT's "off"
+    assert heating_on(rig) is True
+    assert ("ch", False) not in rig.gateway.calls[count:]
+    await rig.advance(30)
+    assert heating_on(rig) is False
+
+
+async def test_the_flame_going_out_during_the_hold_ends_it(rig: Rig) -> None:
+    """I26.1 through control: 40 s into the hold the flame goes out — "off" at that step; lit
+    again, nothing is held again."""
+    await start(rig)
+    rig.flame = True
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    rig.zones.set_helper("off")
+    await rig.advance(40)
+    assert heating_on(rig) is True
+    count = len(rig.gateway.calls)
+    rig.flame = False
+    await rig.advance(10)
+    assert heating_on(rig) is False
+    assert rig.gateway.calls[count:].count(("ch", False)) == 1
+    rig.flame = True
+    await rig.advance(30)
+    assert heating_on(rig) is False
+    assert ("ch", True) not in rig.gateway.calls[count:]
+
+
+async def test_hot_water_at_vts_off_holds_nothing(rig: Rig) -> None:
+    """I26.1 through control, negative: the flame burns for hot water at VT's "off" — no heat
+    flows for the rooms: "off" at once."""
+    await start(rig)
+    rig.flame = True
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    rig.dhw = True
+    rig.zones.set_helper("off")
+    await rig.advance(10)
+    assert heating_on(rig) is False
+
+
+@pytest.mark.parametrize("flame", ["fresh_off", "unavailable", "stale"])
+async def test_the_relay_holds_by_time_where_the_flame_is_not_known(
+    rig: Rig, relay: FakeRelay, flame: str
+) -> None:
+    """I26.1 on the relay path, where the flame is no part of the link: its entity unavailable,
+    or stale past its age limit (its last reading "burning"), the hold of VT's "off" works by
+    time — the relay off once it has held 2 minutes; the flame read out, the relay off at
+    once."""
+    await start_relay(rig)
+    assert rig.entry is not None
+    if flame == "stale":
+        earned(rig.entry, {"flame": 60.0})
+    rig.flame = True
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    assert relay.calls == [True]
+    if flame == "fresh_off":
+        rig.flame = False
+    elif flame == "unavailable":
+        rig.flame = None
+    else:
+        rig.flame_reported = False  # its last report: "burning"
+        await rig.advance(70)  # past its limit
+    rig.zones.set_helper("off")
+    await rig.advance(10)
+    if flame == "fresh_off":
+        assert relay.calls == [True, False]
+        return
+    await rig.advance(90)
+    assert relay.calls == [True]  # held by time
+    await rig.advance(30)
+    assert relay.calls == [True, False]
+
+
+def _offs(now: float, returns_s: float, count: int = 25) -> Series:
+    """VT's helper over the last days: ``count`` offs, an hour apart, the rooms back
+    ``returns_s`` after each; on now."""
+    called: Series = Series()
+    t = now - (count + 1) * 3600.0
+    for _ in range(count):
+        called.append(t, True)
+        called.append(t + 1800.0, False)
+        called.append(t + 1800.0 + returns_s, True)
+        t += 3600.0
+    return called
+
+
+async def test_the_hold_worked_out_from_the_history_reaches_control(rig: Rig) -> None:
+    """I26.2 through control: 25 of VT's offs in the history the monitor keeps, the flame
+    burning without hot water at each, the rooms back 40 s later, VT's delay 0. A day after the
+    hold last moved it moves 30 s toward 40 s — 90 s —, shown on Control state with where it
+    comes from, journaled once, stored, told to the AI assistants; and VT's "off" with the flame
+    burning is then held 90 s, not 120."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    await start(rig)
+    rig.zones.stand_in.entry_infos[VT_DELAY] = 0
+    rig.flame = True
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    state = rig.state("sensor", "control_state")
+    assert (state.attributes["vt_off_hold_s"], state.attributes["vt_off_hold_source"]) == (
+        120.0,
+        "default",
+    )
+    now = dt_util.utcnow().timestamp()
+    history = coordinator.history
+    history.vt_called = _offs(now, 40.0)
+    history.signals[Signal.FLAME] = Series([(now - 30 * 3600.0, True)])
+    history.signals[Signal.DHW_ACTIVE] = Series([(now - 30 * 3600.0, False)])
+    await rig.advance(86400.0, step=1800.0)
+    state = rig.state("sensor", "control_state")
+    assert (state.attributes["vt_off_hold_s"], state.attributes["vt_off_hold_source"]) == (
+        90.0,
+        "learned",
+    )
+    hold = coordinator.control.off_hold
+    assert (hold.target_s, hold.evidence.samples, hold.evidence.returns) == (40.0, 25, 25)
+    moved = [e for e in coordinator.journal.entries if e.kind is Kind.VT_OFF_HOLD]
+    assert [(e.value, e.previous, e.reasons) for e in moved] == [(90.0, 120.0, ("learned",))]
+    assert coordinator.control.stored()["vt_off_hold"]["hold_s"] == 90.0
+    count = len(rig.gateway.calls)
+    rig.zones.set_helper("off")
+    await rig.advance(80)
+    assert heating_on(rig) is True
+    await rig.advance(20)
+    assert heating_on(rig) is False
+    assert rig.gateway.calls[count:].count(("ch", False)) == 1
+
+
+async def test_a_stored_hold_is_restored(rig: Rig, hass_storage: dict[str, Any]) -> None:
+    """I26.2: the hold stored by the last run — moved an hour ago — is in force at the start,
+    with where it comes from; worked out again at the start, it does not move before its day."""
+    moved = dt_util.utcnow().timestamp() - 3600.0
+    stored = {"hold_s": 60.0, "source": "learned", "target_s": 30.0, "moved_at": moved}
+    await start_with_stored(rig, hass_storage, {"vt_off_hold": stored}, "0.2.2")
+    await rig.advance(30)
+    state = rig.state("sensor", "control_state")
+    assert (state.attributes["vt_off_hold_s"], state.attributes["vt_off_hold_source"]) == (
+        60.0,
+        "learned",
+    )
+    assert rig.entry is not None
+    hold = rig.entry.runtime_data.control.off_hold
+    assert hold.moved_at == moved
+    assert hold.target_s == 120.0  # too few samples in this history: the default, next day
+
+
+async def test_no_hold_follows_vts_off_at_once_while_the_flame_burns(
+    rig: Rig, hass_storage: dict[str, Any]
+) -> None:
+    """I26.2, the owner's decision of 2026-12-09: the hold in force is none (VT's delay above
+    0, the rooms seldom back soon): VT's "off" goes to the boiler at the step it comes, the
+    flame burning; and VT's wait after it holds nothing."""
+    moved = dt_util.utcnow().timestamp() - 3600.0
+    stored = {"hold_s": 0.0, "source": "none", "target_s": 0.0, "moved_at": moved}
+    rig.zones.stand_in.entry_infos[VT_DELAY] = 120
+    await start_with_stored(rig, hass_storage, {"vt_off_hold": stored}, "0.2.2")
+    rig.flame = True
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    state = rig.state("sensor", "control_state")
+    assert (state.attributes["vt_off_hold_s"], state.attributes["vt_off_hold_source"]) == (
+        0.0,
+        "none",
+    )
+    assert heating_on(rig) is True
+    count = len(rig.gateway.calls)
+    rig.zones.set_helper("off")
+    await rig.advance(10)
+    assert heating_on(rig) is False
+    assert ("ch", False) in rig.gateway.calls[count:]
+    await vt_waits(rig)
+    await rig.advance(30)
+    reasons = rig.state("sensor", "control_state").attributes["reasons"]
+    assert heating_on(rig) is False
+    assert "activation_delay" in reasons
+    assert "activation_delay_held" not in reasons
+
+
+async def test_a_working_out_that_fails_changes_nothing_in_control(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """I26.2, negative: working out the hold fails (a history it cannot read) — control goes on
+    heating with the hold in force, no internal error, no hand-back; logged once, not at every
+    step."""
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise ValueError("a history that cannot be read")
+
+    monkeypatch.setattr(control_module, "evidence", fail)
+    await start(rig)
+    rig.flame = True
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(120)
+    state = rig.state("sensor", "control_state")
+    assert state.state == "heating"
+    assert "control_error" not in state.attributes["blockers"]
+    assert state.attributes["vt_off_hold_s"] == 120.0
+    assert caplog.text.count("Could not work out the hold of VT's off") == 1
+    assert heating_on(rig) is True
+
+
+async def test_a_damaged_stored_hold_is_the_default(rig: Rig, hass_storage: dict[str, Any]) -> None:
+    """I26.2, negative: a stored hold outside 30 to 180 s is the default."""
+    await start_with_stored(rig, hass_storage, {"vt_off_hold": {"hold_s": 900.0}}, "0.2.2")
+    await rig.advance(30)
+    assert rig.state("sensor", "control_state").attributes["vt_off_hold_s"] == 120.0
 
 
 @pytest.mark.parametrize("helper", [None, "switch.boiler"])
@@ -5440,6 +5688,8 @@ async def test_a_0_2_1_store_moves_to_the_control_store(
         "step_aside_seen": None,
         # PB-14: whether the lost link's hand-back issue was up (it was not).
         "link_lost_issue": False,
+        # I26.2: the hold of VT's "off" — the default, never moved.
+        "vt_off_hold": {"hold_s": 120.0, "source": "default", "target_s": 120.0, "moved_at": None},
     }
     assert hass_storage[control_key(entry)]["data"] == moved
     main = hass_storage[main_key(entry)]["data"]
@@ -8336,8 +8586,8 @@ def control_entities() -> list[tuple[str, str]]:
     """Control (its state, the switch's place since I11.3), control's state and setpoint, the
     "Reset comfort correction" button and
     every control alarm the rig has: the gateway path's — the relay's exist on the relay path
-    only (X8, R15) — without the outdoor sensor's, whose check needs a weather entity the rig
-    does not have (the missing-data rule, Y4)."""
+    only (X8, R15), a mixing valve's only with one (I28.4) — without the outdoor sensor's, whose
+    check needs a weather entity the rig does not have (the missing-data rule, Y4)."""
     return [
         ("binary_sensor", "control"),
         ("sensor", "control_state"),
@@ -8346,7 +8596,7 @@ def control_entities() -> list[tuple[str, str]]:
         *(
             ("binary_sensor", f"alarm_{kind.value}")
             for kind in control_module.ControlAlarm
-            if kind not in control_module.RELAY_ONLY_ALARMS
+            if kind not in control_module.RELAY_ONLY_ALARMS | control_module.MIXING_ALARMS
             and kind is not control_module.ControlAlarm.OUTDOOR_SENSOR_SUSPECT
         ),
     ]
@@ -13807,6 +14057,7 @@ async def test_a_relay_that_stops_taking_off_mid_session_blocks_control(
     the latch issue and a blocker until control is switched off and on, as answer O. Before:
     "not confirmed", the information alarm only, "off" resent every 5 min for good."""
     calling(rig)
+    rig.flame = True  # the burner burns: VT's "off" is held (I26.1)
     await start_relay(rig)
     await rig.switch(True)
     await rig.advance(START_TRACE_S)

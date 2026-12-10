@@ -23,20 +23,27 @@ It wraps the plant (``plant``) with what a real installation adds around it:
   (``tank``), whose setpoint a writable entity changes and the gateway keeps;
 - the boiler's own ignition counts, OpenTherm IDs 113 (unsuccessful burner starts) and 114 (flame
   signal too low), raised by a scenario and reset as a service technician resets them; the
-  gateway shows them 0 after its reset until its poll reads them again.
+  gateway shows them 0 after its reset until its poll reads them again;
+- optionally a circuit behind a mixing valve (``mixing``, I28.6), its valve driven by a position
+  written from outside (drive B) or by a built-in controller that takes a target (drive A), with
+  its faults: the valve stuck, the controller's target ignored.
 
 It records every command it receives; only writes of type persistent count as persistent, and
-heating on/off writes have their own counter (P-113). What a boiler and its gateway keep through
-a restart — the tank's setpoint and the ignition counts — is in ``memory``.
+heating on/off writes have their own counter (P-113); the mixing valve's writes are kept apart
+(``mixing_writes``). What a boiler and its gateway keep through a restart — the tank's setpoint
+and the ignition counts, and the mixing valve's command or its controller's target — is in
+``memory``.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
+from .mixing import MixingCircuit, MixingDrive, MixingSetup
 from .plant import HOUR, Plant, PlantOutput, Request, WithoutOverride, boiler_setpoint
 from .profiles import (
     BOILERS,
@@ -167,6 +174,8 @@ class SimConfig:
     # What a restarted device starts from, as a write of its own; None: nothing — unknown, as an
     # ESPHome number with neither an initial value nor a restored one.
     initial_setpoint: float | None = None
+    # I28.6: some rooms on a circuit behind a mixing valve; None: none, as before.
+    mixing: MixingSetup | None = None
 
 
 def with_device(config: SimConfig) -> SimConfig:
@@ -219,6 +228,7 @@ class Simulation:
             water=35.0,
             override_expires_s=config.override_expires_s,
             without_override=without,
+            mixing=config.mixing,
         )
         self.plant.settle(config.outdoor)
         self.outdoor = config.outdoor
@@ -260,6 +270,11 @@ class Simulation:
         self.tank = None if config.tank is None else Tank(config.tank)
         self.counters = dict.fromkeys(COUNTERS, 0)  # the boiler's ignition counts (IDs 113, 114)
         self.commands = Commands()
+        # The mixing valve's writes (its position, or its controller's target), with their time.
+        self.mixing_writes: list[tuple[float, str, float]] = []
+        # What the controller's target entity shows while its target is ignored: what was written
+        # (False), or the target the controller keeps, the write undone (True).
+        self.mixing_read_back = False
         self.t = now
         self._device_started(now)  # the device starts with the installation
         self.last: PlantOutput = self._run(0.0)
@@ -677,11 +692,15 @@ class Simulation:
 
     def memory(self) -> dict[str, Any]:
         """What the boiler and its gateway keep through a restart and a crash: the tank's
-        setpoint and its writes, and the ignition counts."""
-        return {
+        setpoint and its writes, and the ignition counts — and, with a mixing circuit, its valve's
+        command or its controller's target, as those devices keep them."""
+        kept: dict[str, Any] = {
             "tank": None if self.tank is None else self.tank.memory(),
             "counters": dict(self.counters),
         }
+        if self.mixing is not None:
+            kept["mixing"] = self.mixing.memory()
+        return kept
 
     def restore(self, data: object) -> None:
         """Back from what ``memory`` kept; what it cannot read stays at the start's."""
@@ -696,6 +715,9 @@ class Simulation:
                 value = counters.get(counter)
                 if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                     self.counters[counter] = value % COUNTER_WRAP
+        mixing = data.get("mixing")
+        if self.mixing is not None and isinstance(mixing, Mapping):
+            self.mixing.restore(mixing)
         self.last = self._run(0.0)
 
     def set_topology(self, topology: Topology) -> None:
@@ -764,3 +786,48 @@ class Simulation:
         if self.modes[zone_id] is not ZoneMode.HEAT:
             return 0.0
         return self.tpi[zone_id].percent
+
+    # --- the circuit behind a mixing valve (I28.6) ------------------------------------------
+
+    @property
+    def mixing(self) -> MixingCircuit | None:
+        return self.plant.mixing
+
+    def _mixing(self, drive: MixingDrive | None = None) -> MixingCircuit:
+        """The mixing circuit — driven as ``drive``, where one is named —, refused where there is
+        none (as the tank's and the relay's changes are)."""
+        circuit = self.plant.mixing
+        if circuit is None:
+            raise ValueError("no mixing circuit in this installation")
+        if drive is not None and circuit.drive is not drive:
+            raise ValueError(f"the mixing valve is not driven by a {drive.value}")
+        return circuit
+
+    def mixing_position_write(self, now: float, value: float) -> None:
+        """Drive B: the valve's position written, 0–100 %; the valve moves to it at its own
+        speed — stuck, it stays where it is. A value that is not a number changes nothing."""
+        self._catch_up(now)
+        circuit = self._mixing(MixingDrive.POSITION)
+        self.mixing_writes.append((now, "position", value))
+        if math.isfinite(value):
+            circuit.valve.command = min(100.0, max(0.0, value))
+
+    def mixing_target_write(self, now: float, value: float) -> bool:
+        """Drive A: the controller's target written; ``False`` where the controller ignores it."""
+        self._catch_up(now)
+        circuit = self._mixing(MixingDrive.TARGET)
+        self.mixing_writes.append((now, "target", value))
+        assert circuit.controller is not None
+        return circuit.controller.write(value)
+
+    def stick_mixing_valve(self, stuck: bool) -> None:
+        """The valve stuck where it is, or free again (it then moves on to its command)."""
+        self._mixing().valve.stuck = stuck
+
+    def ignore_mixing_target(self, ignored: bool, read_back: bool = False) -> None:
+        """The controller ignores the targets written, or takes them again from the next write;
+        ``read_back``: its entity then shows the target the controller keeps, the write undone."""
+        circuit = self._mixing(MixingDrive.TARGET)
+        assert circuit.controller is not None
+        circuit.controller.ignored = ignored
+        self.mixing_read_back = ignored and read_back

@@ -70,8 +70,10 @@ is, writes that to the boiler and hands the boiler back on every exit.
   delay (`minimal_activation_delay`) and, from the central entry's part of it, the central
   boiler's activation delay (`central_boiler_activation_delay_sec`). They give each room's load
   and its place in VT's rule (`ZoneLoad`, `core/zone_call.py`) and the wait VT adds before a
-  call (`core/starts.py`). The activation delay also bounds one thing in control: how long
-  heating the plugin applied goes on while VT waits that delay (I23, `core/controller.py`). The window of a room is read from VT holding the zone off
+  call (`core/starts.py`). The activation delay also counts in control: it bounds how long
+  heating the plugin applied goes on while VT waits that delay (I23, `core/controller.py`), and
+  it is taken off each return in the samples of the hold of VT's "off" — not known, the hold
+  keeps its default (I26.2). The window of a room is read from VT holding the zone off
   (`hvac_off_reason`), from VT's automatic window detection (its event) and from the window sensor
   its `entry_infos` names — the user's own device, whose state is read from Home Assistant, as
   its last change tells since when it is open. **The exception:** VT's two central-boiler
@@ -327,9 +329,15 @@ docs/                                     the documentation, one folder per lang
   settings' menu (`config_flow.SETTING_GROUPS`), each value with its unit, its default, whether it
   differs and its source (`yours`, `default`, or `measured` for the building's values), and under
   `worked_out` what the plugin reads or works out, with where from (VT's thresholds and activation
-  delay, the outdoor time constant, the curve's bend, the setpoint without an outdoor reading, the
-  rooms VT's central boiler leaves out). The journal tool tells a settings save's changes
-  (I22.19). Both name an entity only where it is exposed to the assistant asking, else "set, not
+  delay, the hold of VT's "off", the outdoor time constant, the curve's bend, the setpoint without
+  an outdoor reading, the rooms VT's central boiler leaves out; the outdoor time constant's source
+  is `house_emitters` since I28.2). The journal tool tells a settings save's changes
+  (I22.19). Since I28.5 the status tool's `control.mixing_circuits` tells each circuit behind a
+  mixing valve the plugin runs as Control state does (`circuit`, `drive`, `target`,
+  `mixed_water`, `command` with its `command_unit` — Home Assistant's temperature unit for drive
+  A, `%` for B —, `state`, `safety_closed`, `valve_not_closing`), and the curve tool's
+  `mixing_circuits` each one's water (`follows`, `fixed_water`, `slope`, `shift`,
+  `highest_water`, `water_now`, `margin`). Both name an entity only where it is exposed to the assistant asking, else "set, not
   exposed"; the MQTT top topic and node never by their values — the journal says `redacted`, the
   settings only set or empty. A call finds the running entry each time; it answers
   `ToolResult(data=…)` from the builders the page's commands use — `websocket_api.py`'s
@@ -460,7 +468,30 @@ step of its own (`core/relay.py`).
 knows into a boiler command, in a fixed order of precedence: control switched off; a latch or
 an alarm set to hand back; a missing precondition (a blocker); the boiler link lost or stale; the
 boiler's own fault; otherwise heating on or off from VT's decision (the helper), and the water
-temperature from the curve (`core/curve.py`), limits and ramp.
+temperature from the curve (`core/curve.py`), limits and ramp. VT's "off" is followed once it has
+lasted the hold, and heating goes on through VT's activation delay (I23); both holds only while
+heat flows — the flame burning without hot water —, by time while the flame is not known, so a
+hold never lights the burner (I26.1). The hold's length comes from the installation's data
+(I26.2): a pure function over the history the monitor keeps of VT's helper, the flame and hot
+water — 120 s by default, else from how soon the rooms called again after VT's "off" over the
+last 7 days, within 30–180 s —, worked out at the start and once a day, moving at most 30 s a
+day; the control unit hands the length in force to the controller. Control state shows it
+(`vt_off_hold_s`, `vt_off_hold_source`), the diagnostics its samples, returns and their share.
+With circuits behind a mixing valve the plugin runs (I28.3, `ControlConfig.mixing`), the water
+is the highest claim. Each step first follows the claims (`_follow_claims`): when the curve's
+rooms — those on no mixed circuit (`_mixing_only`), a room not known counting as calling — and
+each mixed circuit last called. A claim holds `CLAIM_HOLD_S` (30 min) after its last call, or
+`CLAIM_CYCLES` (2) of its slowest room's VT cycle where longer (`claim_hold_s`). The water's
+decision then takes the curve while its claim holds or no mixed circuit claims; each mixed
+circuit's need (`MixingNeed.need`: its target + the margin, while it claims and its valve is not
+closed for safety); a circuit run by other automation's need as before. The highest of the
+needs is a lower bound (`limit_flow`); with only mixed circuits claiming, it is the request
+itself (reason `mixing_only`), and the correction neither rises nor trims. A claim starting or
+ending is decided at once (`ControlState.water_basis`), as a circuit's need is. The caps stay
+the straight circuit's and the boiler's, lowered at once — unramped, as every installation cap —
+to the maximum of a mixed circuit whose valve does not close (`ControlInputs.mixing_capped`).
+"Stopped", the boiler's fault, control switched off and a hand-back clear the claims. The
+decision carries each mixed circuit (`ControlDecision.mixing`) to the drives.
 
 **Demand (`core/demand.py`, `boiler_demand`).** VT's decision — the helper on, off or not
 known — and the rooms counted: how many call (shown), which are unknown, and whether anything
@@ -476,6 +507,43 @@ valve standing open while the water is at or below its setting. A request entity
 over 24 h without a break (`core/stuck_request.py`, `STUCK_REQUEST_S`; an unknown stretch is no
 break, a reading off ends it, its start from the history) gives a warning naming the circuit and
 its entity (`circuit_request_stuck`) until it reads off once; control does not change.
+
+**Mixing valves the plugin runs (`core/mixing.py`, `mixing_drive.py`; I28).** A circuit of the
+kind `mixing_valve` (`CircuitControl.MIXING_VALVE`) has its own target (`MixingCircuit.target`):
+a fixed temperature, or a curve of its own (`curve_of` with its slope and shift) on the house's
+one effective outdoor temperature (`ControlState.outdoor`), never above its maximum; without an
+outdoor temperature, its curve at the design point. The pure laws are in `core/mixing.py`: the
+mixing margin (`boiler_need`: the target + `MIXING_MARGIN_K`, 5 K); the safety
+(`follow_safety`, a `Safety`: too hot once above the maximum + `OVERHEAT_K` for `OVERHEAT_S`,
+`stuck` once still that hot `STUCK_S` after the close, `lost` at once without a usable reading;
+both end at or below the maximum); drive A (`target_wanted`, `drive_target`, `hand_back_target`
+— the value within the circuit's maximum and the entity's limits and step, a change of
+`TARGET_STEP_K` at most every `TARGET_INTERVAL_S`, the held value again every
+`TARGET_REFRESH_S`, an urgent write at once, the target found put back capped at the maximum);
+drive B (`drive_valve`, `hand_back_valve` — an incremental PI every `VALVE_INTERVAL_S`, its moves
+bounded by `VALVE_OPEN_STEP_PCT` and `VALVE_CLOSE_STEP_PCT`, the position within 0–100 %, a move
+under `VALVE_MIN_CHANGE_PCT` kept; closed at once on safety or once the claim has expired, held
+while the boiler is commanded off, left closed at the hand-back). `mixing_drive.py`'s
+`MixingDrives` is their Home Assistant side, one per control unit: it reads each circuit's mixed
+water as every water sensor (`read_temperature`, judged by the boiler flow's age limit), its
+entity's limits, step and unit (`target_limits`; a `climate`'s in Home Assistant's own unit), and
+writes through `number.set_value` / `input_number.set_value` (`value`) or
+`climate.set_temperature` (`temperature`) for A, `valve.set_valve_position` (`position`, a whole
+number) or `number.set_value` (%) for B — services the control unit allows from the options alone
+(`drive_services`). A write is capped at the write timeout; a failure is logged once, shown
+(`drive_failed`) and tried again at the next step, and never stops the boiler's control. Its
+status (`MixingDrives.status`) gives Control state's `mixing_circuits` (not recorded; absent
+without such a circuit: `circuit`, `drive`, `target`, `mixed_water`, `command`, `read_back`,
+`state`, `safety`, `valve_not_closing`, `drive_failed`); its safety the alarms
+`mixed_water_too_hot`, `mixed_sensor_lost` and `mixing_valve_not_closing`, which exist only
+where the options have such a circuit (`control_alarms_for`) and are raised only while control
+holds the boiler; its closed and capped circuits go to the controller
+(`ControlInputs.mixing_closed`, `mixing_capped`). `core/supply.py` reads a mixed circuit's water
+from its own sensor only: the boiler's flow says nothing of it. The diagnostics hold, under
+`control`, `mixing` — each such circuit as control reads it: `circuit`, `drive`, `sensor`,
+`entity`, `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`,
+`margin_k` —, the status's `mixing` as Control state shows it, and the store's `mixing`
+([Persistent state](#6-persistent-state)).
 
 **Zone watch (`core/zone_watch.py`, `follow_zones`).** The recognition period after a start
 (at most 10 minutes), each zone's grace period, and the case where every zone is unknown.
@@ -518,7 +586,23 @@ circuit lists the rooms it feeds and, of them, those with underfloor and with co
 of a room it feeds only in part, its devices (`devices`, by room — the form resolves each
 device to its room through `vtherm_link.room_devices`); a room may be in two circuits only so.
 `config._zones` reads the mapping, and `Installation.with_rooms` puts it together with the
-rooms VT hands over at each refresh and control step. `repairs.py` holds the repair flows (for example confirming a hand-back done by hand),
+rooms VT hands over at each refresh and control step. The outdoor mean's time constant is read
+from every room of the house (`control_config.house_emitters`, I28.2), one value for every
+curve. A circuit behind a mixing valve the plugin runs (I28.1) stores `mixing_target` (`fixed`
+or `curve`, `curve` by default), `mixing_temperature` (20–70 °C), `mixing_slope` (0.2–4.0, 0.5
+by default) and `mixing_shift` (−15 to 15 K, 0 by default), `mixing_drive` (`target` or
+`position`, `target` by default), `mixing_target_entity` or `mixing_valve_entity`, and
+`floor_limiter`; its `max_flow` and its `flow_entity` — the mixed water's sensor — are required.
+No migration: entries stored before keep their circuits as they were. The form refuses what is
+missing or mixed up (`config_flow.circuit_mixing_error`: the sensor the boiler's own flow, an
+entity in another role, a target entity that takes no temperature or nothing at or below the
+maximum, a valve that takes no position from 0 to 100 %); `control_config.mixing_blockers`
+blocks control on the same for options that reach the plugin without the form
+(`mixing_incomplete`, `mixing_entity_in_two_roles`, `mixing_floor_limiter_not_confirmed`), and
+`mixing_on_relay` on the relay path. `control_config.mixing_margin_short` finds a mixed
+circuit whose maximum plus the margin is above the cap of the boiler's water; the control unit
+raises the warning `mixing_margin_short_<entry>_<circuit>` at its start and deletes it at its
+stop. `repairs.py` holds the repair flows (for example confirming a hand-back done by hand),
 and the issue `room_cannot_call` (I22.17, `core/zone_call.rooms_cannot_call`; I24.3: one per
 room): a room VT's central boiler can never call for alone on both of its thresholds, once it
 waited 3 hours at full demand over the last week, VT's activation delay left out
@@ -565,10 +649,19 @@ flowchart TD
   back whatever the zones ask.
 - **Decide:** heating on or off is decided at every step — VT's decision (the helper), or a
   circuit run by other automation asking; the water temperature every decision interval (5 minutes by
-  default), and at once after a blocker or fault ends or when a circuit's need changes: the
-  curve, never below an asking circuit's need, capped by
-  the circuits fed straight from the boiler and the boiler's maximum. With several circuits the
-  curve's room reads the zones of the circuit fed straight.
+  default), and at once after a blocker or fault ends or when a circuit's need or a claim
+  changes. In order: the claims followed (I28.3); the curve on the house's effective outdoor
+  temperature; the highest claim — the curve, an asking circuit's need, a mixed circuit's
+  target + 5 K — as the water, never below a need; the lowest water temperature; the caps of the
+  circuits fed straight from the boiler and of the boiler, and of a mixed circuit whose valve does
+  not close; then the ramp. With several circuits the curve's room reads the zones of the circuit
+  fed straight.
+- **Mixing valves** (I28.4) follow the boiler's command in the same step
+  (`ControlUnit._async_follow_mixing`, after the boiler's writes): each mixed water read and its
+  safety followed; while control holds the boiler, each drive writes what its law decides —
+  nothing new in the recognition period or a step without a command, a safety close at once
+  whenever the drive holds its entity —; once control lets go, each drive is handed back once.
+  A drive taking its entity saves the control state at once.
 - **Guards** see the read-back of every write; a hand-back is never held back by a guard.
 - **Follow-up:** an owed hand-back is retried every minute until confirmed; the control state is
   saved at once when it moves (see [Persistent state](#6-persistent-state)).
@@ -690,7 +783,11 @@ store, which holds the monitor's small data and day summaries.
 - **What it holds:** whether control is enabled, the last command and whether the plugin is
   controlling, latches and their causes, a hand-back owed and its release evidence, the
   baselines the guards compare against, the relay's observations, and the active
-  control alarms.
+  control alarms. Since I28.4 also `mixing`, only while a mixing valve's drive holds its entity:
+  per circuit, the `entity` and the `drive` it holds, A's target `found` before control took it,
+  and what it last `written` (°C for A, % for B). At the next start a drive held through the same
+  entity and drive is held again — driven on, or handed back at the first step control does not
+  hold the boiler —; one whose entity or drive changed in the settings is left as the user's.
 - **Written at once:** every change that a crash must not lose — the controlling marker, a
   latch, an owed hand-back — is saved immediately and atomically. The outcome of each write is
   noted; a write that failed raises a repair issue (full disk or read-only storage).
@@ -709,9 +806,13 @@ count, time or amount. One warning names the days dropped and why; the others ar
 keeps what the plugin decided and why, for the Smart Boiler page: the plugin's starts and stops,
 control taking the boiler and handing it back, the heat call on and off, the water setpoint
 written — its first value, then each change of at least 1 K from the value last journaled — a
-circuit's need holding the water, an alarm raised (or its level raised) and cleared, each
-settings save, from the page or from the settings, with each field it changed (I22.19:
-`changes`, each `field` as `<section>.<key>`, `before`, `after`, `unit` and `redacted` — the
+circuit's need holding the water, the hold of VT's "off" when its length changes (`vt_off_hold`, I26.2), a
+circuit behind a mixing valve the plugin runs (I28.5: `mixing_target`, its target while control
+drives it — the circuit as `subject`, `value` and `previous` in °C — from its first value, then
+each change of at least 1 K, `MIXING_STEP_K`; `mixing_closed`, its valve closed for safety, the
+`cause` `too_hot` or `sensor_lost`), an
+alarm raised (or its level raised) and cleared, each settings save, from the page or from the
+settings, with each field it changed (I22.19: `changes`, each `field` as `<section>.<key>`, `before`, `after`, `unit` and `redacted` — the
 MQTT top topic and node only as changed, their values `null`; entities as their IDs), a
 hot-water request (`hot_water_request`) and its end (`hot_water_request_end`, its outcome as
 `cause`, the press as `since`, the seconds to the charge's start as `duration`), and a restart of
@@ -833,6 +934,7 @@ control or of a signal keeps its own rule, as before.
 | `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | live state | a hand-back owed, or a latch |
 | `control_stopped_heating`, `control_state_not_saved`, `monitor_failed`, `read_back_waiting`, `outdoor_lost_…`, `write_ignored_no_heat`, `setpoint_not_shown`, `no_sign_boiler_heats`, `relay_…`, `vt_command_not_helper` | live state | what control does or sees in this session; told again by the next run |
 | `curve_too_low`, `room_short_at_limit` | live state | control's correction held at its limit now; goes with control switched off |
+| `mixing_margin_short_…` (one per mixed circuit) | live state | a check of the settings at the control unit's start (I28): a mixed circuit's maximum plus the margin above the cap of the boiler's water; deleted at the stop |
 | `vt_feature_manager_unsupported`, `vt_reload_once` | live state | VT as it runs now |
 | `entity_removed_…` | live state | an input gone now; persistent already, gone once it is back or no longer named |
 | `device_template_invalid_…`, `device_templates_missing` | live state | the device files as read in this run |

@@ -245,6 +245,7 @@ from .core.lowest_water import (
 )
 from .core.metrics import CH_KINDS, cycle_advice_for
 from .core.monitor import MonitorOptions
+from .core.off_hold import OffHold
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.plausibility import (
     HEATING_BASE_C,
@@ -1913,6 +1914,24 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.interface_restarts = kept_restarts(
             [*self.interface_restarts, at], at - HISTORY_DAYS * DAY, at
         )
+
+    @property
+    def history_back(self) -> bool:
+        """The recorder's history has been read (or cannot be): the rolling history holds
+        whatever the recorder could give, so a judgement over its days is no longer made from a
+        part (P-53; I26.2's hold of VT's "off")."""
+        return self._history_back
+
+    def journal_off_hold(self, at: float, hold: OffHold, previous_s: float) -> None:
+        """I26.2: the journal's entry for the hold of VT's "off" moving to ``hold`` from
+        ``previous_s``. A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.off_hold_moved(at, hold.hold_s, previous_s, hold.source.value)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note the hold of VT's off")
 
     def journal_interface_restart(self, at: float, duration: float | None) -> None:
         """The journal's entry for the interface's restart at ``at``: ``duration`` the seconds

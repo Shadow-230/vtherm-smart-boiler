@@ -35,6 +35,15 @@ I22.19 (the owner, 2026-12-08: a save must be told apart, and serve a rollback):
 lists each field it changed, before → after with its unit (``Change``, ``option_changes``) —
 entities as their IDs, the MQTT top topic and node only as changed, never their values. Entries
 kept before it have no changes: they read as they were.
+
+I26.2: the hold of VT's "off" moving — at most once a day — is an entry of its own
+(``VT_OFF_HOLD``): the hold now and before, in seconds, and the rule it follows.
+
+I28.5: a circuit behind a mixing valve the plugin runs — its target while control drives it, from
+its first value and then each change of at least ``MIXING_STEP_K`` from the value last journaled
+(``MIXING_TARGET``, the circuit as its subject); its valve closed for safety, with the cause
+(``MIXING_CLOSED``: the mixed water too hot, or its sensor lost). The alarms the close raises are
+journaled as every alarm is.
 """
 
 from __future__ import annotations
@@ -52,6 +61,7 @@ JOURNAL_DAYS = 14
 JOURNAL_MAX = 2000
 WHY_MAX = 100  # entries keeping their evidence: some 4 KB each at most (``core.why``'s bounds)
 WATER_STEP_K = 1.0
+MIXING_STEP_K = 1.0  # I28.5: a mixed circuit's target, journaled on a change this large
 CIRCUIT_NEED = "limit_circuit_need"  # ``core.controller.Reason.LIMIT_CIRCUIT_NEED``
 DELAY_HELD = "activation_delay_held"  # ``core.controller.Reason.ACTIVATION_DELAY_HELD`` (I23)
 DAY = 86400.0
@@ -86,6 +96,15 @@ class Kind(StrEnum):
     # (``at``), and the seconds until control's commands went out again (``duration``; none
     # where control did not hold the boiler, or let it go first) — ``core.interface_restart``.
     INTERFACE_RESTART = "interface_restart"
+    # I26.2: the hold of VT's "off" moved — ``value`` the hold now and ``previous`` the one
+    # before, in seconds; its rule as the one reason (``core.off_hold.HoldSource``).
+    VT_OFF_HOLD = "vt_off_hold"
+    # I28.5: a mixed circuit's target while control drives it — ``subject`` the circuit,
+    # ``value`` the target now and ``previous`` the one last journaled, °C; and its valve closed
+    # for safety — ``subject`` the circuit, ``cause`` "too_hot" or "sensor_lost"
+    # (``core.mixing.SafetyCause``).
+    MIXING_TARGET = "mixing_target"
+    MIXING_CLOSED = "mixing_closed"
 
 
 class Cause(StrEnum):
@@ -145,8 +164,8 @@ class Entry:
     at: float
     kind: Kind
     reasons: tuple[str, ...] = ()  # control's reasons, the call's, or what the settings changed
-    value: float | None = None  # the water now, °C
-    previous: float | None = None  # the water last journaled, °C
+    value: float | None = None  # the water now, °C; the hold of VT's "off" now, s (I26.2)
+    previous: float | None = None  # the water last journaled, °C; the hold before, s (I26.2)
     subject: str | None = None  # the alarm's entity key, or where the settings were saved from
     level: str | None = None  # an alarm's level ("warning", "alarm")
     why: Why | None = None  # I16.2: an event's evidence, taken when it came on
@@ -176,6 +195,10 @@ class Observed:
     # came on or its finding changed — by the alarm's key.
     findings: Mapping[str, str] = field(default_factory=dict)
     whys: Mapping[str, Why] = field(default_factory=dict)
+    # I28.5: each mixed circuit's target while control drives it (°C), and the circuits whose
+    # valve is closed for safety, with the cause.
+    mixing_targets: Mapping[str, float] = field(default_factory=dict)
+    mixing_closed: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +210,8 @@ class JournalState:
     # I20.5: the alarms on at the last run's stop (``on_at_stop``) not judged yet in this one.
     was_on: Mapping[str, float | None] = field(default_factory=dict)
     stopped: bool = False  # I20.5: the stop journaled; nothing more follows
+    # I28.5: each mixed circuit's target last journaled, while control drives it.
+    mixing: Mapping[str, float] = field(default_factory=dict)
 
 
 def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState, tuple[Entry, ...]]:
@@ -195,12 +220,21 @@ def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState,
     alarms = _alarms(now.alarms, None if previous is None else previous.alarms)
     findings = _findings(now, alarms, previous)
     seen = Observed(
-        now.controlling, now.called, now.call_reason, now.water, now.reasons, alarms, findings
+        now.controlling,
+        now.called,
+        now.call_reason,
+        now.water,
+        now.reasons,
+        alarms,
+        findings,
+        mixing_targets=now.mixing_targets,
+        mixing_closed=now.mixing_closed,
     )
     if previous is None:
         entries, water = _start(now, at)
     else:
         entries, water = _control(state, previous, now, at)
+    mixing = _mixing(state, previous, now, at, entries)
     since = dict(state.since)
     before = {} if previous is None else previous.alarms
     before_found = {} if previous is None else previous.findings
@@ -244,7 +278,29 @@ def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState,
             entries.append(_end(key, at, Ended.CLEARED, since.pop(key, None), before_found))
     # Judged now, on or off: no longer waiting to be told whether it is still on.
     was_on = {k: v for k, v in state.was_on.items() if k in now.alarms and now.alarms[k] is None}
-    return JournalState(seen, water, since, was_on), tuple(entries)
+    return JournalState(seen, water, since, was_on, mixing=mixing), tuple(entries)
+
+
+def _mixing(
+    state: JournalState, previous: Observed | None, now: Observed, at: float, entries: list[Entry]
+) -> dict[str, float]:
+    """I28.5: each mixed circuit's target while control drives it — its first value, then each
+    change of ``MIXING_STEP_K`` or more from the one last journaled — and each valve newly closed
+    for safety, added to ``entries``; the targets last journaled."""
+    kept = dict(state.mixing) if previous is not None and now.controlling else {}
+    for circuit in sorted(now.mixing_targets if now.controlling else {}):
+        target, last = now.mixing_targets[circuit], kept.get(circuit)
+        if last is None or abs(target - last) >= MIXING_STEP_K:
+            entries.append(
+                Entry(at, Kind.MIXING_TARGET, subject=circuit, value=target, previous=last)
+            )
+            kept[circuit] = target
+    before = {} if previous is None else previous.mixing_closed
+    for circuit in sorted(now.mixing_closed):
+        cause = now.mixing_closed[circuit]
+        if before.get(circuit) != cause:
+            entries.append(Entry(at, Kind.MIXING_CLOSED, subject=circuit, cause=cause))
+    return {circuit: value for circuit, value in kept.items() if circuit in now.mixing_targets}
 
 
 def _control(
@@ -326,7 +382,9 @@ def stopped(state: JournalState, at: float, cause: Cause) -> tuple[JournalState,
     )
     entries.append(Entry(at, Kind.STOPPED, cause=cause))
     last = None if last is None else replace(last, alarms={}, findings={})
-    return JournalState(last, state.water, {}, {}, stopped=True), tuple(entries)
+    return JournalState(last, state.water, {}, {}, stopped=True, mixing=state.mixing), tuple(
+        entries
+    )
 
 
 def on_at_stop(entries: Iterable[Entry]) -> dict[str, float | None]:
@@ -572,6 +630,12 @@ def interface_restarted(at: float, duration: float | None) -> Entry:
     none for one that is not a finite number; never below 0 (the wall clock set back)."""
     wait = None if duration is None or not math.isfinite(duration) else max(0.0, duration)
     return Entry(at, Kind.INTERFACE_RESTART, duration=wait)
+
+
+def off_hold_moved(at: float, hold_s: float, previous_s: float, source: str) -> Entry:
+    """I26.2: the hold of VT's "off" moved at ``at`` to ``hold_s`` from ``previous_s``, in
+    seconds, following ``source`` (``core.off_hold.HoldSource``: default, learned, minimum)."""
+    return Entry(at, Kind.VT_OFF_HOLD, (source,), value=hold_s, previous=previous_s)
 
 
 def prune(entries: Iterable[Entry], now: float) -> list[Entry]:

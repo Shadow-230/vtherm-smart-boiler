@@ -895,7 +895,8 @@
                       "unmixed_shared",
                       "through_boiler",
                       "separate",
-                      "passive_fixed"
+                      "passive_fixed",
+                      "mixing_valve"
                     ],
                     "translation_key": "circuit_control",
                     "mode": "dropdown",
@@ -908,7 +909,7 @@
                 "required": true,
                 "default": "unmixed_shared",
                 "label": "Typ obiegu",
-                "helper": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę albo stałym zaworem mieszającym. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł."
+                "helper": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę, stałym zaworem mieszającym albo zaworem mieszającym prowadzonym przez wtyczkę. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł."
               },
               {
                 "selector": {
@@ -948,7 +949,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "70 °C, gdy puste; za niska: pokoje marzną. Podłogówka bez mieszacza: jej granica od instalatora albo z instrukcji (EN 1264: powierzchnia 29 °C przy wodzie około 54 °C). Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "70 °C, gdy puste; za niska: pokoje marzną. Podłoga: najwyżej 55 °C na jastrychu cementowym albo anhydrytowym, 45 °C na asfalcie lanym (EN 1264-4). Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -998,7 +999,7 @@
                 "optional": true,
                 "default": [],
                 "label": "Z nich: podłogówka",
-                "helper": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej."
+                "helper": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc gdy gdziekolwiek w domu jest podłogówka, każda krzywa idzie za 12-godzinną średnią temperatury zewnętrznej."
               },
               {
                 "selector": {
@@ -1059,7 +1060,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "08a3cad1e8a9ff39"
+            "token": "69985053f80a8f38"
           }
         ]
       },
@@ -1328,6 +1329,7 @@
       "circuit_control.options.through_boiler": "Mieszany przez kocioł",
       "circuit_control.options.separate": "Sterowany przez inną automatykę (mieszacz, pompa)",
       "circuit_control.options.passive_fixed": "Termostatyczny zawór mieszający (stały)",
+      "circuit_control.options.mixing_valve": "Zawór mieszający prowadzony przez wtyczkę",
       "technology.options.condensing": "Kondensacyjny",
       "technology.options.low_temperature": "Niskotemperaturowy (nie kondensuje)",
       "technology.options.standard": "Standardowy (nie kondensuje)",

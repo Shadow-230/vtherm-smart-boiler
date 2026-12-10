@@ -47,6 +47,7 @@ from .core.journal import (
     hot_water_request_ended,
     hot_water_requested,
     interface_restarted,
+    off_hold_moved,
     on_at_stop,
     option_changes,
     prune,
@@ -127,6 +128,17 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
         alarms=alarms,
         findings=findings,
         whys=whys,
+        # I28.5: each mixing valve's target while control drives it, and its safety closes.
+        mixing_targets={
+            str(item["circuit"]): float(item["target"])
+            for item in status.mixing
+            if item.get("state") != "off" and item.get("target") is not None
+        },
+        mixing_closed={
+            str(item["circuit"]): str(item["safety"])
+            for item in status.mixing
+            if item.get("safety") is not None
+        },
     )
 
 
@@ -291,6 +303,13 @@ class Journal:
         entries.insert(index, entry)
         self._entries = prune(entries, self._now())
         self._store.async_delay_save(self._stored, SAVE_DELAY_S)
+
+    def off_hold_moved(self, at: float, hold_s: float, previous_s: float, source: str) -> None:
+        """I26.2: the hold of VT's "off" moved to ``hold_s`` from ``previous_s`` (seconds),
+        following ``source``; nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([off_hold_moved(at, hold_s, previous_s, source)])
 
     async def async_stop(self, *, disabled: bool = False) -> None:
         """The entry unloads: the stop is journaled with its cause — Home Assistant stopping, the

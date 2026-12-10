@@ -662,3 +662,57 @@ def test_a_change_that_cannot_be_read_is_left_out_and_the_entry_stays(raw: objec
     assert entry.changes == (Change("control.hard_min", 1.0, 2.0, "°C"),)
     whole = entry_from_stored({"at": 1.0, "kind": "settings", "changes": "everything"})
     assert whole == Entry(1.0, Kind.SETTINGS)
+
+
+# --- I28.5: a mixed circuit's target and its safety closes -------------------------------------
+
+
+def mixed(*targets: float, closed: dict[str, str] | None = None, look: Observed = HEATING) -> list:
+    return [replace(look, mixing_targets={"floor": t}, mixing_closed=closed or {}) for t in targets]
+
+
+def test_a_mixed_circuit_s_target_from_its_first_value_then_steps_of_at_least_1_k() -> None:
+    entries = run(IDLE, *mixed(30.0, 30.5, 30.9, 31.0, 29.9, 29.0))
+    found = [(e.subject, e.value, e.previous) for e in entries if e.kind is Kind.MIXING_TARGET]
+    assert found == [("floor", 30.0, None), ("floor", 31.0, 30.0), ("floor", 29.9, 31.0)]
+
+
+def test_a_mixed_circuit_s_target_starts_again_after_control_was_given_back() -> None:
+    entries = run(*mixed(30.0), OFF, *mixed(30.4))
+    found = [(e.value, e.previous) for e in entries if e.kind is Kind.MIXING_TARGET]
+    assert found == [(30.4, None)]
+    state, first = follow(JournalState(), mixed(30.0)[0], 0.0)
+    assert [e.value for e in first if e.kind is Kind.MIXING_TARGET] == [30.0]
+    assert state.mixing == {"floor": 30.0}
+
+
+def test_nothing_of_a_mixed_circuit_is_journaled_while_control_does_not_drive_it() -> None:
+    entries = run(OFF, *mixed(30.0, 35.0, look=OFF))
+    assert not [e for e in entries if e.kind is Kind.MIXING_TARGET]
+
+
+def test_a_circuit_gone_is_forgotten() -> None:
+    state, _ = follow(JournalState(), mixed(30.0)[0], 0.0)
+    state, _ = follow(state, replace(HEATING, mixing_targets={"other": 31.0}), 60.0)
+    assert state.mixing == {"other": 31.0}
+
+
+def test_a_safety_close_is_journaled_once_with_its_cause() -> None:
+    hot = {"floor": "too_hot"}
+    lost = {"floor": "sensor_lost"}
+    looks = [*mixed(30.0), *mixed(30.0, closed=hot), *mixed(30.0, closed=hot)]
+    looks += [*mixed(30.0, closed=lost), *mixed(30.0), *mixed(30.0, closed=hot)]
+    entries = [e for e in run(*looks) if e.kind is Kind.MIXING_CLOSED]
+    assert [(e.subject, e.cause) for e in entries] == [
+        ("floor", "too_hot"),
+        ("floor", "sensor_lost"),
+        ("floor", "too_hot"),
+    ]
+    stored = entry_from_stored(entry_to_stored(entries[0]))
+    assert stored == entries[0]
+
+
+def test_the_stop_keeps_the_targets_last_journaled() -> None:
+    state, _ = follow(JournalState(), mixed(30.0)[0], 0.0)
+    state, _ = stopped(state, 60.0, Cause.RELOAD)
+    assert state.mixing == {"floor": 30.0}

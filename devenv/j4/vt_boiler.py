@@ -17,6 +17,12 @@ heat, VT's delay holds the start as before (V3). A restart while heating is not 
 VT, starting, waits its delay against the plugin's recognition period is VT's own timing, which
 the runner cannot bring about; the in-process tests cover it.
 
+I26 (docs/en/development/plans/plan-0.2-i26.md): both holds run only while heat flows — the flame
+burning without hot water — and end at the plugin's step where the flame goes out; the hold's
+length is the one Control state shows (``Run.vt_off_hold``). ``delay_hold`` waits for the burner
+burning before VT's "off" and judges a hold the flame ended by that end; V7 brings about VT's call
+that ends before the burner lights, and checks that no ignition follows.
+
 Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/vt_boiler.py ID...
 """
 
@@ -24,13 +30,28 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import math
 import sys
 import time
 from collections.abc import Callable
+from itertools import groupby
+from typing import NamedTuple
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import VT_HELPER
-from run import SCENARIOS, ZONES, NotRun, Run, main
+from run import (
+    DHW_ACTIVE,
+    E5_CH_READ_BACK,
+    FLAME,
+    SCENARIOS,
+    ZONES,
+    NotRun,
+    Run,
+    _flows_or_not_shown,
+    _no_heat_since,
+    heat_flows,
+    main,
+)
 from walk import set_vt_fields
 
 THRESHOLD_ID = "boiler_activation_threshold"  # VT 10.6.5 ``number.py``: its device threshold
@@ -39,10 +60,31 @@ DELAY = "central_boiler_activation_delay_sec"  # VT 10.6.5 ``const.py``, its "ce
 DELAY_S = 120
 # I23: heating held through VT's activation delay — the control state's reason and the journal's
 # entry; VT's "off" lasts this long before the rooms call again, well inside the plugin's 2-minute
-# hold of it (``options.VT_OFF_HOLD_S``), so the two holds meet.
+# hold of it (``options.VT_OFF_HOLD_S``), so the two holds meet. I26.2: inside the hold in force,
+# by GAP_MARGIN_S where it can be — the plugin's shortest hold above none, 30 s, keeps the 20 s.
+# A hold of 0 s (the source ``none``: VT's "off" applied at once, the owner's decision of
+# 2026-12-09) holds nothing to meet: heating goes off at VT's "off", and VT's wait then finds the
+# plugin not heating, which holds nothing through it either (``judge_unheld``).
 HELD = "activation_delay_held"
 HOLD_ENTRY = "delay_hold"
 GAP_S = 20
+GAP_MARGIN_S = 10.0
+# I26.1: the holds let only a running burn go on. ``delay_hold`` waits this long at most for the
+# burner burning on VT's call before VT's "off" — the water cooling to the burner's start, and the
+# boiler's restart lockout (3 min) —, looks every LOOK_S, and wants heating off within HOLD_END_S
+# of the first look that saw heat stop flowing, or VT's helper off under a 0-s hold: a control
+# step (10 s), the look and the write.
+BURN_S = 600.0
+LOOK_S = 5.0
+HOLD_END_S = 30.0
+# The simulator's burner stops by itself only too hot — its flow more than its stop hysteresis
+# over the setpoint it works to (``plant.py``; 5 K on condensing_small, the boiler of the gateway's
+# and the relay's configurations) —, for a fault, or for hot water. A flame that went out with the
+# flow under the setpoint plus SELF_STOP_K at the last look that saw it burning went out because
+# heating ended: the hold ended while heat still flowed.
+SELF_STOP_K = 4.0
+FLOW = "sensor.boiler_sim_flow"
+WORKING_SETPOINT = "sensor.boiler_sim_ch_setpoint"  # the setpoint the boiler works to
 ON_COMMAND = "central_boiler_activation_service"
 USED_BY = "used_by_controls_central_boiler"  # a thermostat's "main" form
 ELSEWHERE = "input_boolean.j4_not_the_helper/input_boolean.turn_on"  # an entity that is not there
@@ -157,9 +199,10 @@ async def V3(r: Run):
         ):
             raise NotRun("VT's central configuration offers no central boiler form")
         await r.ha.wait(90)  # VT reloads every thermostat
-        # I23: heating held on from before — the 2-minute hold of VT's "off", or the command VT's
-        # reload kept — would be held through VT's delay too (V6): the plugin idle first.
-        idle = await r.ha.until(not_heating, 300, 10)
+        # I23: heating held on from before — the hold of VT's "off" in force (I26.2), or the
+        # command VT's reload kept — would be held through VT's delay too (V6): the plugin idle
+        # first.
+        idle = await r.ha.until(not_heating, await r.vt_off_hold() + 180, 10)
         r.check(idle is not None, f"the plugin not heating first: {await r.s('control_state')}")
         await rooms(r, calling=True)  # a full call: the valves stay open, VT's delay runs through
         got = await r.ha.until(waiting, 420, 5)
@@ -187,15 +230,181 @@ async def heats_on_vts_call(r: Run) -> bool:
     return await helper_is(r, "on") and await r.s("control_state") == "heating"
 
 
+class Look(NamedTuple):
+    """One look while VT's "off" and then its wait are held (``delay_hold``)."""
+
+    at: float  # the runner's clock
+    helper: object  # VT's helper
+    state: object  # Control state
+    reasons: list[str]
+    called: object  # "Heat call"
+    flows: bool | None  # heat flowing (``run.heat_flows``): None where the flame is not shown
+    flow: float | None = None  # the boiler's flow temperature
+    setpoint: float | None = None  # the setpoint the boiler works to
+
+
+def counted(values: list[object]) -> str:
+    """Values read one after another, each run of the same one counted: "on 60 times, off 16
+    times"."""
+    return ", ".join(f"{value} {len(list(run))} times" for value, run in groupby(values)) or "none"
+
+
+def _number(state: object) -> float | None:
+    try:
+        value = float(state)  # type: ignore[arg-type]
+    except TypeError, ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+async def look(r: Run) -> Look:
+    shown = await r.st("control_state")
+    return Look(
+        time.time(),
+        (await r.ha.state(VT_HELPER) or {}).get("state"),
+        shown["state"],
+        list(shown["attributes"].get("reasons") or []),
+        await r.s("boiler_called"),
+        await heat_flows(r),
+        _number(await r.s(FLOW)),
+        _number(await r.s(WORKING_SETPOINT)),
+    )
+
+
+async def heats_and_burns(r: Run) -> bool:
+    """Heating on VT's call with heat flowing, or the flame not shown (I26.1)."""
+    return await heats_on_vts_call(r) and await _flows_or_not_shown(r)
+
+
+def stopped_by_itself(seen: Look) -> bool:
+    """The burner too hot at this look to burn on: its flow at least the setpoint it works to and
+    ``SELF_STOP_K`` (``plant.py``'s only stop of its own without a fault or hot water)."""
+    return (
+        seen.flow is not None
+        and seen.setpoint is not None
+        and seen.flow >= seen.setpoint + SELF_STOP_K
+    )
+
+
+def judge_unheld(
+    r: Run, looks: list[Look], sent_off: Callable[[float], list[object]], since: float
+) -> None:
+    """``delay_hold``'s verdict where the hold in force is 0 s (I26.2, the source ``none``): VT's
+    "off" applies at once — an "off" to the boiler since VT's "off" (``since``), heating off at
+    every look from HOLD_END_S after the first that saw VT's helper off until VT's "on", and
+    nothing held through VT's wait, as the plugin no longer heats when it begins."""
+    off_at = next((seen.at for seen in looks if seen.helper == "off"), None)
+    r.note("the hold in force is 0 s: VT's 'off' applies at once, nothing is held through its wait")
+    r.check(bool(sent_off(since)), f"an 'off' to the boiler at VT's 'off': {sent_off(since)}")
+    after = [
+        seen
+        for seen in looks
+        if off_at is not None and seen.at >= off_at + HOLD_END_S and seen.helper != "on"
+    ]
+    r.check(
+        bool(after) and all(seen.state != "heating" for seen in after),
+        f"heating off from {HOLD_END_S:g} s after VT's 'off' until its 'on': "
+        f"{counted([seen.state for seen in after])}",
+    )
+    r.check(
+        not any(HELD in seen.reasons for seen in looks),
+        f"nothing held through VT's wait: {[seen.reasons for seen in looks][:3]}",
+    )
+
+
+def judge_held(
+    r: Run,
+    looks: list[Look],
+    sent_off: Callable[[float], list[object]],
+    since: float,
+    kinds: list[str],
+) -> None:
+    """``delay_hold``'s verdict on its looks since VT's "off" (``since``) until VT's "on" (I23,
+    I26.1), the hold in force above 0 s. Heat flowing at every look, or the flame not shown:
+    heating held through both — ``heating`` and "Heat call" on at every look, the reason ``HELD``
+    while VT waits, no "off" to the boiler (``sent_off``), the journal's hold and no heat call off.
+    Heat stopped flowing at a look: the holds end there, and the run shows it only where the
+    burner burned on at a look after VT's helper went off — the hold of VT's "off" kept — and went
+    out by itself (``stopped_by_itself``) at the last look that saw it burning: up to that look,
+    heating and "Heat call" on, no "off" sent; once VT's "on" is more than HOLD_END_S away, an
+    "off" sent since, and heating off at every look from HOLD_END_S after the first that saw heat
+    stop until VT's "on". A flame that went out while the burner was not too hot went out because
+    heating ended: the hold ended while heat still flowed."""
+    ended = next((i for i, seen in enumerate(looks) if seen.flows is False), None)
+    if ended is None:
+        states = [seen.state for seen in looks]
+        r.check(
+            bool(looks) and set(states) == {"heating"}, f"heating at every look: {counted(states)}"
+        )
+        r.check(
+            any(HELD in seen.reasons for seen in looks),
+            f"the reason {HELD} while VT waits: {[seen.reasons for seen in looks][:3]}",
+        )
+        called = [seen.called for seen in looks]
+        r.check(set(called) == {"on"}, f"Heat call on at every look: {counted(called)}")
+        r.check(not sent_off(since), f"no 'off' to the boiler since VT's 'off': {sent_off(since)}")
+        r.check(HOLD_ENTRY in kinds and "call_off" not in kinds, f"the journal: {kinds}")
+        return
+    stop = looks[ended].at
+    held = looks[:ended]
+    r.note(
+        f"heat stopped flowing {stop - since:.0f} s after VT's 'off' (I26.1): the holds end there; "
+        f"the hold through VT's wait is not shown to its end in this run; the journal: {kinds}"
+    )
+    kept = [seen for seen in held if seen.helper == "off" and seen.flows is True]
+    seen_off = counted([(seen.helper, seen.flows) for seen in looks[: ended + 1]])
+    if not r.check(
+        bool(kept),
+        f"VT's 'off' held while the burner burned: heat flowing at a look with VT's helper off "
+        f"(VT's helper and heat flowing: {seen_off})",
+    ):
+        return
+    last = held[-1]
+    r.check(
+        stopped_by_itself(last),
+        f"the burner went out by itself, too hot (flow at least the setpoint and "
+        f"{SELF_STOP_K:g} K), not because heating ended while heat flowed: flow {last.flow}, "
+        f"setpoint {last.setpoint}",
+    )
+    r.check(
+        all(seen.state == "heating" and seen.called == "on" for seen in held),
+        f"heating and Heat call on while heat flowed: "
+        f"{counted([(seen.state, seen.called) for seen in held])}",
+    )
+    early = len(sent_off(since)) - len(sent_off(last.at))
+    r.check(
+        early == 0,
+        f"no 'off' to the boiler while heat still flowed: {early} before the last look that saw "
+        f"it, of {sent_off(since)}",
+    )
+    vt_on = looks[-1].at if looks[-1].helper == "on" else None
+    if vt_on is not None and vt_on - stop <= HOLD_END_S:
+        r.note(f"VT's 'on' {vt_on - stop:.0f} s after heat stopped: the hold's end not judged")
+        return
+    after = [seen for seen in looks if seen.at >= stop + HOLD_END_S and seen.helper != "on"]
+    r.check(
+        bool(sent_off(last.at)),
+        f"the hold ended once heat stopped: an 'off' to the boiler since: {sent_off(last.at)}",
+    )
+    r.check(
+        bool(after) and all(seen.state != "heating" for seen in after),
+        f"heating off from {HOLD_END_S:g} s after heat stopped until VT's 'on', not held on "
+        f"without heat (I26.1): {counted([seen.state for seen in after])}",
+    )
+
+
 async def delay_hold(r: Run, sent_off: Callable[[float], list[object]]) -> None:
     """I23 (the owner's decision of 2026-12-08), on any path. VT's activation delay of 120 s set
-    in VT, the plugin heating on VT's call — its first start waits VT's delay, the valves first.
-    VT's threshold raised above any count: VT's "off" at once, as at a cycle's boundary; put back
-    ``GAP_S`` later, with the rooms still calling: VT waits its delay, its helper off. Heating
-    stays on through both — the control state ``heating`` at every look, its reason
+    in VT, the plugin heating on VT's call — its first start waits VT's delay, the valves first —
+    and the burner burning (I26.1: the holds only let a running burn go on). VT's threshold raised
+    above any count: VT's "off" at once, as at a cycle's boundary; put back ``GAP_S`` later (inside
+    the hold in force), with the rooms still calling: VT waits its delay, its helper off. While heat
+    flows, heating stays on through both — the control state ``heating`` at every look, its reason
     ``activation_delay_held`` while VT waits, "Heat call" on — and no "off" reaches the boiler
     (``sent_off``: the path's "off" commands since a moment) until VT's "on"; the journal has the
-    hold and no heat call off. Put back: VT's threshold as it was, its delay 0."""
+    hold and no heat call off. Where heat stops flowing first, the holds end there (I26.1,
+    ``judge_held``); where the hold in force is 0 s, VT's "off" applies at once and nothing is held
+    (I26.2, ``judge_unheld``). Put back: VT's threshold as it was, its delay 0."""
     central, _zones = await vt_entries(r)
     threshold = await vt_threshold(r)
     before = (await r.ha.state(threshold) or {}).get("state")
@@ -211,33 +420,42 @@ async def delay_hold(r: Run, sent_off: Callable[[float], list[object]]) -> None:
         heats = await r.ha.until(lambda: heats_on_vts_call(r), DELAY_S + 600, 10)
         if not r.check(heats is not None, f"heating on VT's call: {await r.s('control_state')}"):
             return
-        t = time.time()
-        await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
-        off = await r.ha.until(lambda: helper_is(r, "off"), 60, 2)
-        r.check(off is not None, "VT's helper off at once: VT's 'off'")
-        await r.ha.wait(GAP_S)
-        await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
-        looks: list[tuple[object, list[str], object]] = []
+        burns = await r.ha.until(lambda: heats_and_burns(r), BURN_S, LOOK_S)
+        if not r.check(
+            burns is not None,
+            f"the burner burning on VT's call, no hot water (I26.1): flame {await r.s(FLAME)}, "
+            f"hot water {await r.s(DHW_ACTIVE)}, {await r.s('control_state')}",
+        ):
+            return
+        hold = await r.vt_off_hold()
+        gap = max(0.0, min(GAP_S, hold - GAP_MARGIN_S))
+        looks: list[Look] = []
+
+        async def helper_off() -> bool:
+            looks.append(await look(r))
+            return looks[-1].helper == "off"
 
         async def vt_on() -> bool:
-            shown = await r.st("control_state")
-            reasons = list(shown["attributes"].get("reasons") or [])
-            looks.append((shown["state"], reasons, await r.s("boiler_called")))
-            return await helper_is(r, "on")
+            looks.append(await look(r))
+            return looks[-1].helper == "on"
 
-        back = await r.ha.until(vt_on, DELAY_S + 120, 5)
+        t = time.time()
+        await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
+        off = await r.ha.until(helper_off, 60, 2)
+        r.check(off is not None, "VT's helper off at once: VT's 'off'")
+        waited = 0.0
+        while waited < gap:  # VT's "off" lasts the gap, looked at every LOOK_S
+            looks.append(await look(r))
+            step = min(LOOK_S, gap - waited)
+            await r.ha.wait(step)
+            waited += step
+        await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
+        back = await r.ha.until(vt_on, DELAY_S + 120, LOOK_S)
         r.check(back is not None, f"VT's 'on' after its delay ({back and round(back)} s)")
-        states = [state for state, _reasons, _called in looks]
-        r.check(bool(looks) and set(states) == {"heating"}, f"heating at every look: {states}")
-        r.check(
-            any(HELD in reasons for _state, reasons, _called in looks),
-            f"the reason {HELD} while VT waits: {[reasons for _s, reasons, _c in looks][:3]}",
-        )
-        called = [called for _state, _reasons, called in looks]
-        r.check(set(called) == {"on"}, f"Heat call on at every look: {called}")
-        r.check(not sent_off(t), f"no 'off' to the boiler since VT's 'off': {sent_off(t)}")
-        kinds = await r.journal(t)
-        r.check(HOLD_ENTRY in kinds and "call_off" not in kinds, f"the journal: {kinds}")
+        if hold > 0:
+            judge_held(r, looks, sent_off, t, await r.journal(t))
+        else:
+            judge_unheld(r, looks, sent_off, t)
     finally:
         with contextlib.suppress(Exception):
             await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
@@ -249,10 +467,190 @@ async def delay_hold(r: Run, sent_off: Callable[[float], list[object]]) -> None:
 
 async def V6(r: Run):
     """VT's activation delay while the plugin heats (I23): VT's "off" at a cycle's boundary, then
-    its wait of 120 s once the rooms call again — heating held through both, no CH off between,
-    the reason ``activation_delay_held``, "Heat call" on, the journal's hold; then VT's "on". Put
-    back: VT's threshold as it was, its delay 0"""
+    its wait of 120 s once the rooms call again — with the burner burning, heating held through
+    both, no CH off between, the reason ``activation_delay_held``, "Heat call" on, the journal's
+    hold; where the flame goes out first, held until then and off after (I26.1); then VT's "on".
+    Put back: VT's threshold as it was, its delay 0"""
     await delay_hold(r, lambda t: [c for c in r.cmds(t, "ch") if c[1] is False])
+
+
+# I26.3: VT's call of a few seconds that ends before the burner lights, after which the 2-min hold
+# kept heating on until the burner lit (plan-0.2-i26.md, "Where this comes from"). Here the burner
+# is held off through the call by its restart lockout, counted from a hot-water run shorter than
+# the boiler's diverter switch-over (60 s, ``plant.py``), so no flame lights for that run either;
+# once VT's "off" is seen the lockout is lifted: heating held on then would light the burner as
+# soon as the water calls for it.
+SHORT_LOCKOUT_S = 900.0  # the restart lockout through the call: far past it
+SHORT_DHW_MIN = 0.5  # 30 s of hot water, under the 60-s switch-over: no flame
+SHORT_CALL_S = 5  # VT's call goes on this many seconds once the gateway's CH enable reads on
+SHORT_OFF_S = 20.0  # the CH enable read back off after VT's "off": a step, the write, the read
+SHORT_WATCH_S = 30.0  # watched past the hold in force: no flame, no CH enable
+SHORT_POLL_S = 2.0
+SHORT_HOLD_MARGIN_S = 5.0  # an "off" sooner than the hold in force by this much was not held
+# A hold that leaves less than this before it — a control step, the write and the read — tells
+# nothing from VT's "off" applied at once: with 0 s (I26.2, the source ``none``) every "off" is,
+# so V7 judges within SHORT_OFF_S and says so; no ignition stays its judge.
+SHORT_TOLD_MIN_S = 10.0
+# condensing_small's restart lockout (``sim/custom_components/boiler_sim/profiles.py``), the
+# boiler of configuration.yaml and relay.yaml (``tests/test_j4_config.py``): put back after V7,
+# and by ``paths.relay_defaults``.
+PROFILE_LOCKOUT_S = 180.0
+
+
+def short_told(hold: float) -> bool:
+    """Whether the hold in force leaves time to tell an "off" applied at once from it."""
+    return hold - SHORT_HOLD_MARGIN_S >= SHORT_TOLD_MIN_S
+
+
+def short_bound(hold: float) -> float:
+    """How long after VT's "off" V7 waits for heating off: ``SHORT_OFF_S``, or less than the hold
+    in force by ``SHORT_HOLD_MARGIN_S`` where that is shorter; ``SHORT_OFF_S`` where the hold is
+    too short to tell (``short_told``; 0 s: none)."""
+    return min(SHORT_OFF_S, hold - SHORT_HOLD_MARGIN_S) if short_told(hold) else SHORT_OFF_S
+
+
+async def quiet(r: Run) -> bool:
+    """VT's helper off, the plugin idle with the gateway's CH enable read back off, no flame and
+    no hot water."""
+    return (
+        await helper_is(r, "off")
+        and await r.s("control_state") == "idle"
+        and await r.s(E5_CH_READ_BACK) == "off"
+        and await r.s(FLAME) == "off"
+        and await r.s(DHW_ACTIVE) == "off"
+    )
+
+
+async def dhw_is(r: Run, state: str) -> bool:
+    return await r.s(DHW_ACTIVE) == state
+
+
+async def V7(r: Run):
+    """VT's call that ends before the burner lights (I26.1): the rooms calling under VT's
+    threshold raised above any count, the plugin idle; the burner held off by its restart lockout;
+    VT's threshold put back for a call of a few seconds — VT's helper on, the plugin heating, the
+    gateway's CH enable read back on, no flame —, then raised again: VT's "off" applies at once as
+    the flame is off — the gateway's CH enable read back off within SHORT_OFF_S, sooner than the
+    hold in force, control idle with its CH command off — and, the lockout lifted, no ignition and
+    the CH enable off for the hold in force and SHORT_WATCH_S more. Put back: the boiler's own
+    lockout, control off, VT's threshold as it was"""
+    threshold = await vt_threshold(r)
+    before = (await r.ha.state(threshold) or {}).get("state")
+    try:
+        await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
+        await rooms(r, calling=True)
+        await r.switch(True)
+        hold = await r.vt_off_hold()
+        got = await r.ha.until(lambda: quiet(r), hold + 300, 5)
+        if not r.check(
+            got is not None,
+            f"VT not calling, the plugin idle, the gateway's CH enable off, no flame, no hot "
+            f"water: helper {(await r.ha.state(VT_HELPER) or {}).get('state')}, "
+            f"{await r.s('control_state')}, CH {await r.s(E5_CH_READ_BACK)}, "
+            f"flame {await r.s(FLAME)}, hot water {await r.s(DHW_ACTIVE)}",
+        ):
+            return
+        # The burner's restart lockout, counted from a hot-water run too short to light it.
+        await r.sim("set_lockout", seconds=SHORT_LOCKOUT_S)
+        await r.sim("start_dhw", minutes=SHORT_DHW_MIN)
+        ran = await r.ha.until(lambda: dhw_is(r, "on"), 30, 1)
+        done = await r.ha.until(lambda: dhw_is(r, "off"), SHORT_DHW_MIN * 60 + 30, 2)
+        if not r.check(
+            ran is not None and done is not None and await r.s(FLAME) == "off",
+            f"a hot-water run of {SHORT_DHW_MIN * 60:g} s, over without a flame: ran "
+            f"{ran is not None}, over {done is not None}, flame {await r.s(FLAME)}",
+        ):
+            return
+        flames: list[object] = []
+
+        async def calling() -> bool:
+            flames.append(await r.s(FLAME))
+            return (
+                await helper_is(r, "on")
+                and await r.s("control_state") == "heating"
+                and await r.s(E5_CH_READ_BACK) == "on"
+            )
+
+        t_call = time.time()
+        await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
+        on = await r.ha.until(calling, 60, 1)
+        if not r.check(
+            on is not None,
+            f"VT's call: its helper on, the plugin heating, the gateway's CH enable read back on "
+            f"({on and round(on)} s): helper {(await r.ha.state(VT_HELPER) or {}).get('state')}, "
+            f"{await r.s('control_state')}, CH {await r.s(E5_CH_READ_BACK)}",
+        ):
+            return
+        for _ in range(SHORT_CALL_S):
+            flames.append(await r.s(FLAME))
+            await r.ha.wait(1)
+        await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
+        off = await r.ha.until(lambda: helper_is(r, "off"), 30, 1)
+        flames.append(await r.s(FLAME))
+        r.check(off is not None, "VT's helper off at once: VT's 'off'")
+        r.note(f"VT's call lasted {time.time() - t_call:.0f} s")
+        r.check(
+            set(flames) == {"off"},
+            f"the call ended before the burner lit, held off by its lockout — else this run "
+            f"proves nothing: flame {counted(flames)}",
+        )
+        await r.sim("set_lockout", seconds=0)  # the burner free to light from now on
+        bound = short_bound(hold)
+        if not short_told(hold):
+            r.note(
+                f"the hold in force, {hold:g} s, is too short to tell from an 'off' applied at "
+                f"once (I26.2): judged within {bound:g} s, no ignition the judge"
+            )
+        span = hold + SHORT_WATCH_S
+        first: dict[str, float] = {}
+        ch_reads: list[object] = []
+        flame_reads: list[object] = []
+        waited = 0.0
+        while True:
+            ch_reads.append(await r.s(E5_CH_READ_BACK))
+            flame_reads.append(await r.s(FLAME))
+            if ch_reads[-1] == "off":
+                first.setdefault("gateway", waited)
+            if await _no_heat_since(r, t_call):
+                first.setdefault("control", waited)
+            if waited >= span:
+                break
+            await r.ha.wait(SHORT_POLL_S)
+            waited += SHORT_POLL_S
+
+        def seen(witness: str) -> str:
+            return f"{first[witness]:g} s after" if witness in first else "never"
+
+        r.check(
+            first.get("gateway", span) <= bound,
+            f"the gateway's CH enable off at once after VT's 'off', the flame off — within "
+            f"{bound:g} s, not after the {hold:g}-s hold (I26.1): {seen('gateway')}",
+        )
+        r.check(
+            first.get("control", span) <= bound,
+            f"control idle with its CH command off within {bound:g} s, the second witness: "
+            f"{seen('control')}, {await r.s('control_state')}",
+        )
+        after = ch_reads[ch_reads.index("off") :] if "off" in ch_reads else []
+        r.check(
+            bool(after) and set(after) == {"off"},
+            f"the gateway's CH enable off from then on, the lockout lifted, for {span:g} s: "
+            f"{counted(ch_reads)}",
+        )
+        r.check(
+            set(flame_reads) == {"off"},
+            f"no ignition after VT's 'off', the lockout lifted, for {span:g} s (I26.1): "
+            f"flame {counted(flame_reads)}",
+        )
+        r.note(f"the journal since the call: {await r.journal(t_call)}")
+    finally:
+        await r.sim("set_lockout", seconds=PROFILE_LOCKOUT_S)
+        if await r.s("control") == "on":
+            await r.switch(False)
+            await r.ha.wait(10)
+        with contextlib.suppress(Exception):
+            await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
+        await r.zones()
 
 
 async def V4(r: Run):
@@ -339,7 +737,7 @@ async def V5(r: Run):
     await r.switch(False)
 
 
-SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6)})
+SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7)})
 
 
 if __name__ == "__main__":

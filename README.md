@@ -33,8 +33,8 @@ with the same room comfort, and without disturbing the zone algorithms' own room
 central boiler still decides when the boiler heats; the plugin adds control of the boiler's water
 temperature, and always knows how to hand the boiler back to its own control.
 
-It is **not** a room controller (rooms stay with VT and its algorithms), it does not drive
-valves or heat pumps, and it sends no data outside your Home Assistant itself; only an AI
+It is **not** a room controller (rooms stay with VT and its algorithms), it does not drive the
+rooms' valves or heat pumps, and it sends no data outside your Home Assistant itself; only an AI
 assistant you set up there can read the boiler's data, and it sends what it reads to the AI
 provider you chose.
 
@@ -48,6 +48,10 @@ provider you chose.
   control on, the boiler runs as before; you may switch it on from the first day.
 - **Weather-compensated water temperature** on a curve you enter, bounded by the lowest and
   highest water temperature and each circuit's maximum.
+- **A circuit behind a mixing valve**, such as underfloor heating beside radiators: its own water,
+  fixed or on a curve of its own; the plugin drives the valve — through a controller that takes a
+  target, or by the valve's position — closes it when the mixed water is too hot or its sensor is
+  lost, and gives the boiler's water the warmest calling circuit needs.
 - **Heating on and off as VT decides:** VT's central boiler, with its own thresholds and
   activation delay, switches an on/off helper, and the plugin follows it. The rooms are VT's
   thermostats marked "Used by central boiler"; frost protection is VT's too.
@@ -87,6 +91,10 @@ provider you chose.
   the relay's rest state.
 - **Underfloor heating on a loop without a mixer.** The circuit's highest water temperature caps
   every setpoint, and an alarm tells you when the measured flow stays above it.
+- **Radiators straight from the boiler and a floor behind a mixing valve.** The radiators follow
+  the boiler's curve, the floor its own water; the plugin drives the floor's valve and asks the
+  boiler only for what the warmest calling circuit needs. The floor's own safety limiter stays
+  required.
 
 # Requirements
 
@@ -165,8 +173,8 @@ reaches `main` with the first release.
 
 | Release | Content |
 |---|---|
-| 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, the Smart Boiler page and its place in VT's dashboard |
-| 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode, underfloor behind a mixing valve |
+| 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, a circuit behind a mixing valve, the Smart Boiler page and its place in VT's dashboard |
+| 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode |
 | 0.4 Learning and tuning | water-side learning, suggestions, seasonal tune-up |
 | 0.5 Forecast | anticipation for slow emitters from recorded forecasts |
 | Later | the Marketplace's default list, more devices |

@@ -6,6 +6,7 @@ exact versions (CLAUDE.md)."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -229,6 +230,61 @@ def test_the_journal_tells_heating_held_through_vts_delay(language: str) -> None
     page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
     assert f'| "{Kind.DELAY_HOLD.value}"' in page
     assert f'{Kind.DELAY_HOLD.value}: "call"' in page
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_tells_the_hold_of_vts_off_moving(language: str) -> None:
+    """I26.2: the journal's entry for the hold of VT's "off" moving has its title and its words
+    for "was" and every rule the hold follows; the page knows the kind and puts it with
+    control."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+    from custom_components.vtherm_smart_boiler.core.off_hold import HoldSource
+
+    found = texts(language)
+    kind = Kind.VT_OFF_HOLD.value
+    for key in (kind, f"{kind}_plain", f"{kind}_was", *(f"{kind}_{s.value}" for s in HoldSource)):
+        assert found[f"journal.{key}"].strip(), key
+    page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    assert f'| "{kind}"' in page
+    assert f'{kind}: "control"' in page
+    view = (ROOT / "frontend" / "src" / "journal-view.ts").read_text(encoding="utf-8")
+    assert f'case "{kind}":' in view
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_page_tells_every_mixing_valve_state_and_its_journal(language: str) -> None:
+    """I28.5: every state a mixing valve's drive can be in and every cause of its safety close
+    has the page's words, and the page knows them, and how the valve is driven; the journal's
+    entries for the circuit's target and the safety close have their titles, and the page knows
+    the two kinds, the target with the water, the close with control."""
+    from custom_components.vtherm_smart_boiler.core.installation import MixingDrive
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+    from custom_components.vtherm_smart_boiler.core.mixing import DriveState, SafetyCause
+
+    found = texts(language)
+    for state in DriveState:
+        assert found[f"mixing.state_{state.value}"].strip(), state
+    for cause in SafetyCause:
+        assert found[f"mixing.safety_{cause.value}"].strip(), cause
+        assert found[f"journal.mixing_closed_{cause.value}"].strip(), cause
+    for key in ("first", "plain", "detail"):
+        assert found[f"journal.mixing_target_{key}"].strip(), key
+    page = (ROOT / "frontend" / "src" / "mixing.ts").read_text(encoding="utf-8")
+    for code in (*DriveState, *SafetyCause, *MixingDrive):
+        assert f'"{code.value}"' in page, code
+    journal = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    view = (ROOT / "frontend" / "src" / "journal-view.ts").read_text(encoding="utf-8")
+    for kind, group in ((Kind.MIXING_TARGET, "water"), (Kind.MIXING_CLOSED, "control")):
+        assert found[f"journal.{kind.value}"].strip(), kind
+        assert f'| "{kind.value}"' in journal
+        assert f'{kind.value}: "{group}"' in journal
+        assert f'case "{kind.value}":' in view
+    # The AI assistants' tools read an entry's words by its kind and cause, filling only the value
+    # and the one before (``llm.py``): the circuit is put first by a text of its own.
+    for key in ("mixing_target", "mixing_target_first", "mixing_target_plain", "mixing_closed"):
+        leftover = re.sub(r"\{(value|previous)\}", "", found[f"journal.{key}"])
+        assert "{" not in leftover, key
+    assert found["journal.mixing_circuit"].count("{circuit}") == 1
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])

@@ -35,6 +35,9 @@ Physics, deliberately simple:
 - Without an override the boiler follows what asks it for heat (``Request``): a wall thermostat
   through a gateway, or a contact on its room-thermostat terminals (a relay); with none, its own
   curve and the valves' demand — or, a gateway acting as master without a thermostat, no heat.
+- Optionally (I28.6) some rooms sit on a circuit behind a mixing valve (``mixing``): their
+  emitters take their heat from the circuit's water, which draws its own from the boiler's flow
+  through the valve, only while the boiler's pump runs. Without it nothing here changes.
 
 Used by ``sim.simulator`` for whole scenarios and by the test-only Home Assistant component.
 """
@@ -48,6 +51,7 @@ from enum import StrEnum
 
 from custom_components.vtherm_smart_boiler.core.installation import EmitterType
 
+from .mixing import MixingCircuit, MixingSetup
 from .profiles import BoilerProfile, HouseProfile, ZoneProfile
 
 HOUR = 3600.0
@@ -161,6 +165,7 @@ class Plant:
         water: float,
         override_expires_s: float | None = 60.0,
         without_override: WithoutOverride = WithoutOverride.OWN_CURVE,
+        mixing: MixingSetup | None = None,
     ) -> None:
         self.boiler = boiler
         self.house = house
@@ -206,6 +211,16 @@ class Plant:
         self.heating: bool | None = None  # a heating switch's last value (its own write type)
         self.heating_at: float | None = None
         self.heating_holds = False
+        self.mixing = None if mixing is None else self._mixing(mixing)
+
+    def _mixing(self, setup: MixingSetup) -> MixingCircuit:
+        """The circuit behind a mixing valve, its rooms found among the zones."""
+        ids = [z.zone_id for z in self.zones]
+        unknown = [zone for zone in setup.zones if zone not in ids]
+        if unknown:
+            raise ValueError(f"the mixing circuit names rooms not in the layout: {unknown}")
+        indices = tuple(ids.index(zone) for zone in setup.zones)
+        return MixingCircuit(setup, indices, setup.water_l * WATER_KWH_PER_L_K)
 
     # --- the external controller --------------------------------------------------------
 
@@ -343,6 +358,10 @@ class Plant:
         overrun = self.demand_end is not None and t - self.demand_end < boiler.pump_overrun_s
         pump = demand or overrun
 
+        mixing = self.mixing
+        if mixing is not None:
+            mixing.regulate(dt)
+        circuit_taken = drawn = 0.0
         taken = [0.0] * len(zones)
         ch_power = 0.0
         lockout = False
@@ -365,10 +384,20 @@ class Plant:
             water = self.water
             if pump:
                 for i in range(len(zones)):
-                    excess = max(0.0, water - self.room[i])
+                    # A room behind the mixing valve takes its heat from the circuit's water.
+                    source = water if mixing is None or i not in mixing.indices else mixing.water
+                    excess = max(0.0, source - self.room[i])
                     factor = (excess / self.ref_excess[i]) ** self.references[i].exponent
                     taken[i] = opened[i] * self.outputs[i] * factor
-            load = sum(taken)
+            if mixing is None:
+                load = sum(taken)
+            else:
+                # The boiler's water gives the straight rooms theirs and the mixing circuit what
+                # it draws through the valve, at the boiler's flow of the step before.
+                circuit_taken = sum(taken[i] for i in mixing.indices)
+                if pump:
+                    drawn = mixing.drawn(water + self.power / (2 * k), circuit_taken)
+                load = sum(taken) - circuit_taken + drawn
             if self.burner:
                 power = self._power_for(load, setpoint)
                 too_hot = (
@@ -392,6 +421,8 @@ class Plant:
             span = boiler.max_power_kw - boiler.min_power_kw
             modulation = (power - boiler.min_power_kw) / span * 100.0 if self.burner else 0.0
             ch_power = power
+        if mixing is not None:
+            mixing.advance(dt, flow if pump else None, circuit_taken, drawn)
 
         given = [0.0] * len(zones)
         for i, z in enumerate(zones):

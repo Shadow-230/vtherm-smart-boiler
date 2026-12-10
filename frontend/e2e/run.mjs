@@ -3,11 +3,14 @@
 // run e2e` (both). They read the modules `npm run build` writes beside the plugin, so build
 // first. Each skips, saying why, where what it needs is missing — Chromium
 // (scripts/bootstrap_browser.sh), the dashboard (scripts/bootstrap_dashboard.sh) — unless
-// E2E_REQUIRED=1 (CI), which fails then. The layout checks run first on purpose-made defects
-// (selftest.mjs). Exit code 1 when a view has a problem.
+// E2E_REQUIRED=1 (CI), which fails then. The layout checks and the chart's (chart.mjs, I27) run
+// first on purpose-made defects (selftest.mjs); the dense day the chart's views draw is checked
+// on its shape before any browser (chart.mjs, `dayProblems`). Exit code 1 when a view has a
+// problem.
 //
 // Usage: node e2e/run.mjs [dashboard] [page]
 import { launch } from "./browser.mjs";
+import { runDaySelfTest } from "./chart.mjs";
 import { dashboardMissing, runDashboard } from "./dashboard.mjs";
 import { runPage } from "./page.mjs";
 import { runSelfTest } from "./selftest.mjs";
@@ -29,7 +32,8 @@ function skip(name, why) {
   return required ? 1 : 0;
 }
 
-let failed = 0;
+// The dense day for the Overview's chart (I27), on its own: no browser needed.
+let failed = runDaySelfTest();
 const runnable = suites.filter((name) => {
   const why = name === "dashboard" ? dashboardMissing() : null;
   if (why) failed += skip(name, why);

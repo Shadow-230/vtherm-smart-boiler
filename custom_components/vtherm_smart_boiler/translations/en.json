@@ -259,25 +259,41 @@
           "needed_temperature": "Water temperature needed",
           "needed_entity": "Water temperature needed (entity)",
           "flow_entity": "Circuit flow sensor",
-          "remove_circuit": "Remove this circuit"
+          "remove_circuit": "Remove this circuit",
+          "mixing_target": "Its water follows",
+          "mixing_temperature": "Fixed water temperature",
+          "mixing_slope": "Its curve's slope",
+          "mixing_shift": "Its curve's shift",
+          "mixing_drive": "How the valve is driven",
+          "mixing_target_entity": "Controller's target temperature",
+          "mixing_valve_entity": "Valve position",
+          "floor_limiter": "The floor's safety limiter is fitted"
         },
         "data_description": {
           "name": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number.",
-          "control": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, or by a fixed mixing valve. Control allows at most one straight circuit and none mixed by the boiler.",
+          "control": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, by a fixed mixing valve, or by a mixing valve the plugin runs. Control allows at most one straight circuit and none mixed by the boiler.",
           "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature.",
           "zones": "The rooms this circuit heats, among the thermostats VT counts for its central boiler. A room in no circuit still counts as calling, but sets no circuit's water.",
           "area": "A shortcut: this area's rooms are added to the list at the save.",
           "devices": "For a room this circuit feeds only in part: its own devices instead of the whole room.",
-          "underfloor": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean.",
+          "underfloor": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so with a floor anywhere in the house every curve follows a 12-hour outdoor mean.",
           "convectors": "The rooms here with convectors (fan coils); the others are radiators unless underfloor.",
           "outside_boiler": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten.",
-          "max_flow": "{max_flow_default} if empty; too low: rooms stay cold. Unmixed floor: its limit from its installer or manual (EN 1264: a {floor_surface} surface at about {floor_supply} water). After a hand-back the boiler's own maximum is the only one.",
+          "max_flow": "{max_flow_default} if empty; too low: rooms stay cold. A floor: at most {screed_max} on cement or calcium-sulphate screed, {asphalt_max} on mastic asphalt (EN 1264-4). After a hand-back the boiler's own maximum is the only one.",
           "fixed_temperature": "The thermostatic mixing valve's setting; required for this type. It tells the rooms what water they get: the lower of the boiler's and this.",
           "request_entity": "An entity that is on while this circuit's own controller wants heat; the boiler then heats for it as for a room. If it cannot be read, it asks for nothing.",
           "needed_temperature": "Only for a circuit that always needs water hotter than the curve, e.g. a fan heater or a tank: while it asks, the water stays at least this. Leave empty for a floor behind a mixer.",
           "needed_entity": "An entity giving the water this circuit needs now; used before the value above, which stands in when it cannot be read.",
-          "flow_entity": "This mixed circuit's own flow temperature. Without it, the heat reaching the circuit cannot be seen.",
-          "remove_circuit": "Removes this circuit and its room list at the save. The last circuit left takes every room."
+          "flow_entity": "This mixed circuit's own flow temperature, after the valve. A mixing valve the plugin runs needs it: too hot for a minute, or lost, and the valve closes. Never the boiler's own flow.",
+          "remove_circuit": "Removes this circuit and its room list at the save. The last circuit left takes every room.",
+          "mixing_target": "One fixed temperature, or a curve of its own on the outdoor temperature, as the boiler's curve. Either way the plugin never asks for more than the highest water temperature above.",
+          "mixing_temperature": "The water the valve gives this circuit, whatever the weather. Too high: rooms too warm and, on a floor, a hot screed; too low: rooms stay cold.",
+          "mixing_slope": "How much warmer its water gets per degree colder outside. Empty: 0.5 if all its rooms are underfloor, else 1.2. Raise it slowly if its rooms stay cold; too steep, a floor too warm in frost — its highest water still caps it.",
+          "mixing_shift": "Moves its whole curve up or down. Raise it if its rooms are cold in mild weather too.",
+          "mixing_drive": "A controller that runs the valve and takes a target temperature, or a valve that takes a position from 0 to 100 %, whose loop the plugin runs on the mixed water. The circuit's pump stays the installation's.",
+          "mixing_target_entity": "The entity whose temperature sets the controller's water. The plugin writes the circuit's water to it and puts back what it found when control lets go. It must take values up to the highest water temperature.",
+          "mixing_valve_entity": "The entity that sets the valve's position, 0 to 100 %. The plugin opens it in small steps, closes it once no room of the circuit has called for a while, and leaves it closed when control lets go.",
+          "floor_limiter": "EN 1264-4 asks every water-heated floor for a safety limiter independent of any control, working without power too, that stops its pump. Control stays off until you confirm it is fitted."
         }
       },
       "control": {
@@ -405,7 +421,7 @@
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
       "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
       "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to this temperature. A floor behind a mixer needs none — leave it empty. Submit again to keep it.",
-      "max_flow_hot_floor": "Above {hot_floor}, floor loops without their own mixer risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
+      "max_flow_hot_floor": "Above {hot_floor}, floor loops without a mixer of their own, or behind a mixing valve the plugin runs, risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
       "missing_signal": "A required signal is missing.",
       "implausible_parameter": "A parameter is outside its plausible range.",
       "duplicate_circuit": "Two circuits share the same internal identifier. This only happens after the stored settings were edited by hand. Remove one of them.",
@@ -486,7 +502,15 @@
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
       "dhw_control_used_by_control": "One entity cannot be both a hot-water entity and one that control writes or reads: control would write heating water into hot water's setpoint, or switch hot water off. Pick a separate entity for each.",
-      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat."
+      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat.",
+      "max_flow_needed_for_mixing": "A mixing valve the plugin runs needs the circuit's highest water temperature: the plugin never drives the valve above it.",
+      "mixing_sensor_needed": "A mixing valve the plugin runs needs the mixed water's sensor, after the valve.",
+      "mixing_temperature_missing": "A fixed water temperature needs its value.",
+      "mixing_entity_needed": "Pick the entity that drives the valve.",
+      "mixing_sensor_is_boiler_flow": "This is the boiler's own flow sensor: the plugin would read the boiler's water as the mixed water. Pick the sensor after the valve.",
+      "mixing_entity_twice": "This entity already has another role: the other field, another circuit, a boiler signal or a room.",
+      "mixing_target_cannot_take": "This entity cannot take the circuit's water: it takes no temperature, or nothing at or below the highest water temperature.",
+      "mixing_valve_cannot_take": "This entity cannot take a position from 0 to 100 %."
     },
     "create_entry": {
       "reload_vt": "Done. Now restart Home Assistant, or reload Versatile Thermostat's entries in Settings → Devices & services: VT hands its rooms to the plugin only when it starts. Until then the plugin knows no room."
@@ -754,25 +778,41 @@
           "needed_temperature": "Water temperature needed",
           "needed_entity": "Water temperature needed (entity)",
           "flow_entity": "Circuit flow sensor",
-          "remove_circuit": "Remove this circuit"
+          "remove_circuit": "Remove this circuit",
+          "mixing_target": "Its water follows",
+          "mixing_temperature": "Fixed water temperature",
+          "mixing_slope": "Its curve's slope",
+          "mixing_shift": "Its curve's shift",
+          "mixing_drive": "How the valve is driven",
+          "mixing_target_entity": "Controller's target temperature",
+          "mixing_valve_entity": "Valve position",
+          "floor_limiter": "The floor's safety limiter is fitted"
         },
         "data_description": {
           "name": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number.",
-          "control": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, or by a fixed mixing valve. Control allows at most one straight circuit and none mixed by the boiler.",
+          "control": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, by a fixed mixing valve, or by a mixing valve the plugin runs. Control allows at most one straight circuit and none mixed by the boiler.",
           "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature.",
           "zones": "The rooms this circuit heats, among the thermostats VT counts for its central boiler. A room in no circuit still counts as calling, but sets no circuit's water.",
           "area": "A shortcut: this area's rooms are added to the list at the save.",
           "devices": "For a room this circuit feeds only in part: its own devices instead of the whole room.",
-          "underfloor": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean.",
+          "underfloor": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so with a floor anywhere in the house every curve follows a 12-hour outdoor mean.",
           "convectors": "The rooms here with convectors (fan coils); the others are radiators unless underfloor.",
           "outside_boiler": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten.",
-          "max_flow": "{max_flow_default} if empty; too low: rooms stay cold. Unmixed floor: its limit from its installer or manual (EN 1264: a {floor_surface} surface at about {floor_supply} water). After a hand-back the boiler's own maximum is the only one.",
+          "max_flow": "{max_flow_default} if empty; too low: rooms stay cold. A floor: at most {screed_max} on cement or calcium-sulphate screed, {asphalt_max} on mastic asphalt (EN 1264-4). After a hand-back the boiler's own maximum is the only one.",
           "fixed_temperature": "The thermostatic mixing valve's setting; required for this type. It tells the rooms what water they get: the lower of the boiler's and this.",
           "request_entity": "An entity that is on while this circuit's own controller wants heat; the boiler then heats for it as for a room. If it cannot be read, it asks for nothing.",
           "needed_temperature": "Only for a circuit that always needs water hotter than the curve, e.g. a fan heater or a tank: while it asks, the water stays at least this. Leave empty for a floor behind a mixer.",
           "needed_entity": "An entity giving the water this circuit needs now; used before the value above, which stands in when it cannot be read.",
-          "flow_entity": "This mixed circuit's own flow temperature. Without it, the heat reaching the circuit cannot be seen.",
-          "remove_circuit": "Removes this circuit and its room list at the save. The last circuit left takes every room."
+          "flow_entity": "This mixed circuit's own flow temperature, after the valve. A mixing valve the plugin runs needs it: too hot for a minute, or lost, and the valve closes. Never the boiler's own flow.",
+          "remove_circuit": "Removes this circuit and its room list at the save. The last circuit left takes every room.",
+          "mixing_target": "One fixed temperature, or a curve of its own on the outdoor temperature, as the boiler's curve. Either way the plugin never asks for more than the highest water temperature above.",
+          "mixing_temperature": "The water the valve gives this circuit, whatever the weather. Too high: rooms too warm and, on a floor, a hot screed; too low: rooms stay cold.",
+          "mixing_slope": "How much warmer its water gets per degree colder outside. Empty: 0.5 if all its rooms are underfloor, else 1.2. Raise it slowly if its rooms stay cold; too steep, a floor too warm in frost — its highest water still caps it.",
+          "mixing_shift": "Moves its whole curve up or down. Raise it if its rooms are cold in mild weather too.",
+          "mixing_drive": "A controller that runs the valve and takes a target temperature, or a valve that takes a position from 0 to 100 %, whose loop the plugin runs on the mixed water. The circuit's pump stays the installation's.",
+          "mixing_target_entity": "The entity whose temperature sets the controller's water. The plugin writes the circuit's water to it and puts back what it found when control lets go. It must take values up to the highest water temperature.",
+          "mixing_valve_entity": "The entity that sets the valve's position, 0 to 100 %. The plugin opens it in small steps, closes it once no room of the circuit has called for a while, and leaves it closed when control lets go.",
+          "floor_limiter": "EN 1264-4 asks every water-heated floor for a safety limiter independent of any control, working without power too, that stops its pump. Control stays off until you confirm it is fitted."
         }
       },
       "control": {
@@ -914,7 +954,7 @@
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
       "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
       "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to this temperature. A floor behind a mixer needs none — leave it empty. Submit again to keep it.",
-      "max_flow_hot_floor": "Above {hot_floor}, floor loops without their own mixer risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
+      "max_flow_hot_floor": "Above {hot_floor}, floor loops without a mixer of their own, or behind a mixing valve the plugin runs, risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
       "hand_back_value_missing": "The value method needs a hand-back value.",
       "hand_back_entity_missing": "The switch method needs the external control switch.",
       "hand_back_timeout_not_expiring": "The device's timeout hands back only with expiring writes; choose a value or a switch.",
@@ -996,7 +1036,15 @@
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
       "dhw_control_used_by_control": "One entity cannot be both a hot-water entity and one that control writes or reads: control would write heating water into hot water's setpoint, or switch hot water off. Pick a separate entity for each.",
       "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat.",
-      "changed_meanwhile": "The settings changed during this save — for example by a repair or a renamed entity. Save again."
+      "changed_meanwhile": "The settings changed during this save — for example by a repair or a renamed entity. Save again.",
+      "max_flow_needed_for_mixing": "A mixing valve the plugin runs needs the circuit's highest water temperature: the plugin never drives the valve above it.",
+      "mixing_sensor_needed": "A mixing valve the plugin runs needs the mixed water's sensor, after the valve.",
+      "mixing_temperature_missing": "A fixed water temperature needs its value.",
+      "mixing_entity_needed": "Pick the entity that drives the valve.",
+      "mixing_sensor_is_boiler_flow": "This is the boiler's own flow sensor: the plugin would read the boiler's water as the mixed water. Pick the sensor after the valve.",
+      "mixing_entity_twice": "This entity already has another role: the other field, another circuit, a boiler signal or a room.",
+      "mixing_target_cannot_take": "This entity cannot take the circuit's water: it takes no temperature, or nothing at or below the highest water temperature.",
+      "mixing_valve_cannot_take": "This entity cannot take a position from 0 to 100 %."
     },
     "abort": {
       "changed_meanwhile": "The settings changed while this window was open — for example from the Smart Boiler page, a repair or a renamed entity. Nothing was saved: close this window and open the settings again.",
@@ -1021,7 +1069,8 @@
         "unmixed_shared": "Unmixed, straight from the boiler",
         "through_boiler": "Mixed through the boiler",
         "separate": "Controlled by other automation (mixer, pump)",
-        "passive_fixed": "Thermostatic mixing valve (fixed)"
+        "passive_fixed": "Thermostatic mixing valve (fixed)",
+        "mixing_valve": "Mixing valve run by the plugin"
       }
     },
     "technology": {
@@ -1224,6 +1273,18 @@
         "unknown": "unknown",
         "charging": "charging",
         "not_charging": "not charging"
+      }
+    },
+    "mixing_target": {
+      "options": {
+        "fixed": "A fixed temperature",
+        "curve": "A curve of its own"
+      }
+    },
+    "mixing_drive": {
+      "options": {
+        "target": "A controller that takes a target temperature",
+        "position": "A valve that takes a position (0–100 %)"
       }
     }
   },
@@ -1643,7 +1704,8 @@
               "boiler_fault": "The boiler reports its own fault: heating off",
               "circuit_asks": "A circuit run by other automation asks for heat",
               "circuit_request_unknown": "A circuit's request cannot be read: it does not ask",
-              "limit_circuit_need": "Raised for a circuit run by other automation: its need"
+              "limit_circuit_need": "Raised for a circuit's need: other automation's or a mixing valve's target plus the margin",
+              "mixing_only": "Only mixed circuits call: their target plus the margin"
             }
           },
           "reasons_text": {
@@ -1722,7 +1784,11 @@
               "device_file_not_checked": "No checked device file for the boiler's connection: monitoring only",
               "connection_not_for_path": "The control set up does not fit the boiler's connection",
               "topology_not_for_connection": "The topology does not fit the boiler's connection",
-              "esphome_start_not_confirmed": "The ESP's safe start not confirmed"
+              "esphome_start_not_confirmed": "The ESP's safe start not confirmed",
+              "mixing_incomplete": "A mixing valve run by the plugin lacks a setting",
+              "mixing_entity_in_two_roles": "A mixing valve's entity has another role",
+              "mixing_on_relay": "A mixing valve run by the plugin on the relay path",
+              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed"
             }
           },
           "blockers_text": {
@@ -1801,6 +1867,21 @@
               "write_failed": "Release failing: sent again every minute",
               "not_shown": "Release not shown by the boiler's entity"
             }
+          },
+          "vt_off_hold_s": {
+            "name": "Hold of VT's \"off\" (s)"
+          },
+          "vt_off_hold_source": {
+            "name": "Hold of VT's \"off\" from",
+            "state": {
+              "default": "The default: too few samples yet, or VT's activation delay not known",
+              "learned": "Learned: how soon the rooms called again over the last week",
+              "minimum": "The shortest: the rooms seldom called again soon, and VT has no activation delay",
+              "none": "None: the rooms seldom called again soon, and VT's activation delay keeps it from coming back sooner"
+            }
+          },
+          "mixing_circuits": {
+            "name": "Circuits behind a mixing valve"
           }
         }
       },
@@ -2438,7 +2519,11 @@
               "device_file_not_checked": "No checked device file for the boiler's connection: monitoring only",
               "connection_not_for_path": "The control set up does not fit the boiler's connection",
               "topology_not_for_connection": "The topology does not fit the boiler's connection",
-              "esphome_start_not_confirmed": "The ESP's safe start not confirmed"
+              "esphome_start_not_confirmed": "The ESP's safe start not confirmed",
+              "mixing_incomplete": "A mixing valve run by the plugin lacks a setting",
+              "mixing_entity_in_two_roles": "A mixing valve's entity has another role",
+              "mixing_on_relay": "A mixing valve run by the plugin on the relay path",
+              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed"
             }
           },
           "blockers_text": {
@@ -2948,6 +3033,15 @@
             "name": "Last heating started at"
           }
         }
+      },
+      "alarm_mixed_water_too_hot": {
+        "name": "Control: mixed water too hot, valve closed"
+      },
+      "alarm_mixed_sensor_lost": {
+        "name": "Control: mixed water's sensor lost, valve closed"
+      },
+      "alarm_mixing_valve_not_closing": {
+        "name": "Control: mixing valve does not close, boiler water capped"
       }
     },
     "button": {
@@ -3208,6 +3302,18 @@
     },
     "hot_water_request_charging": {
       "message": "The boiler is already heating hot water."
+    },
+    "blocked_mixing_incomplete": {
+      "message": "A circuit behind a mixing valve the plugin runs lacks a setting — its highest water temperature, its target, the mixed water's sensor or the valve's entity: complete it in the circuit's settings. Other reasons: {count}; see Control state."
+    },
+    "blocked_mixing_entity_in_two_roles": {
+      "message": "An entity of a mixing valve the plugin runs has another role — the boiler's flow, another circuit's, a room or an entity control writes: pick its own in the circuit's settings. Other reasons: {count}; see Control state."
+    },
+    "blocked_mixing_on_relay": {
+      "message": "On the relay path the plugin sets no water temperature, so it cannot run a mixing valve: choose another circuit type. Other reasons: {count}; see Control state."
+    },
+    "blocked_mixing_floor_limiter_not_confirmed": {
+      "message": "A floor behind a mixing valve the plugin runs needs its own safety limiter, independent of any control (EN 1264-4): have one fitted, then confirm it in the circuit's settings. Other reasons: {count}; see Control state."
     }
   },
   "issues": {
@@ -3648,6 +3754,10 @@
     "device_templates_missing": {
       "title": "Device files of the plugin are missing",
       "description": "The plugin's folder {folder} lacks device files that come with the plugin: no file there describes the boiler connections {connections}. An update may have stopped halfway.\n\nThese connections stay at monitoring only until their files are back: control is not offered for them, and where control ran, it handed the boiler back. Update or reinstall the plugin. If this notice stays, tell the plugin's author."
+    },
+    "mixing_margin_short": {
+      "title": "Boiler water too low for a mixing valve",
+      "description": "The circuit {circuit} may ask for water up to {maximum} behind its mixing valve, and the valve needs the boiler's water some degrees above it — {needed}. The boiler's highest water temperature, or the straight circuit's, holds it at {highest}: on the coldest days that circuit may stay short. Raise that maximum if the installation allows it, or lower the mixing circuit's."
     }
   },
   "services": {
