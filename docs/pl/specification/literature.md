@@ -35,10 +35,15 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   jego wykładnik 1,3.
 - Siemens. *LMS14 boiler management unit*, dokumentacja. Minimalny czas postoju między startami
   grzania i temperatura zewnętrzna filtrowana przez 10–20 godzin: średnia temperatury zewnętrznej.
+  Filtr należy do budynku, jeden dla każdego obiegu (§6.23.20 „Building model”, s. 437–438): jedna
+  średnia temperatury zewnętrznej dla domu (I28.2).
 - Kull, T. M., Simson, R., Thalfeldt, M., Kurnitski, J. (2017). Influence of time constants on
   low energy buildings' heating control. 11th Nordic Symposium on Building Physics, *Energy
-  Procedia* 132, 75–80. Pokoje z podłogówką reagują w ciągu 20–70 godzin: dłuższa średnia
-  temperatury zewnętrznej.
+  Procedia* 132, 75–80. [doi:10.1016/j.egypro.2017.09.640](https://doi.org/10.1016/j.egypro.2017.09.640).
+  Stałe czasowe od 1,9 do 94 godzin, zależne od odbiornika ciepła, budynku i metody, do strojenia
+  regulacji pokojowej. Nie zajmuje się wejściem zewnętrznym krzywej grzewczej: od I28 średnia
+  temperatury zewnętrznej opiera się na stałych czasowych budynku u producentów i na Kull i in.
+  (2020), niżej. *Czytane ponownie dla I28 online (tylko streszczenie).*
 - Hart-Davis, D., Liu, L., Leach, M. (2024). To zone or not to zone when upgrading a wet heating
   system from gas to heat pump. *Sustainability* 16, 4710.
   [doi:10.3390/su16114710](https://doi.org/10.3390/su16114710). Regulacja pogodowa obok pokoi z
@@ -387,3 +392,159 @@ z 2026-12-06: tak, jak mówią publikacje.
   ogólnych przyczyn, które wskazuje uzasadnienie (I20.4).
 - Vaillant. *VRC 470*, wyżej: „minimum flow temperature” (minimalna temperatura zasilania) — nazwa
   czujnika, który proponuje najniższą wodę krzywej na łagodną pogodę (I20.6).
+
+## Obieg za zaworem mieszającym
+
+Czytane dla kroku I28 ([plan](../../en/development/plans/plan-0.2-i28.md)), według zasady
+właściciela z 2026-12-09: o wartościach decyduje literatura. Numery stron to numery drukowane.
+Pozycja oznaczona *wyciąg* opiera się tylko na wyciągu z wyszukiwania albo ze strony, nie na
+tekście samego źródła.
+
+**Woda kotła przy kilku obiegach i zapas na mieszanie**
+
+- Siemens (2014). *Albatros2 zone controller RVS46.., AVS75.., AVS37.., User Manual*,
+  CE1U2353en, 2014-07-30. Linia 830/1130 „Mixing valve boost”, 5 K (0–50 K), s. 43, 74: „the
+  value set here is added to the request”; linia 834, czas przebiegu siłownika, 120 s (30–873 s);
+  linia 6110 „Time constant building”, 15 h (0–50 h), wśród linii regulatora, nie obiegu, s. 49,
+  oraz „10 - 20 hours: This setting can be used for most types of buildings”, s. 103. Zapas 5 K;
+  czas przebiegu zaworu; jedna średnia temperatury zewnętrznej dla domu.
+  [assets.new.siemens.com](https://assets.new.siemens.com/siemens/assets/api/uuid:79e08242-2d5a-485d-834d-35811dbbb3f4/en-2014-07-30-user-manual-rvs46--.pdf)
+- Siemens (2015). *LMS14 boiler management unit, User Manual*, CC1U7471en. §6.5.31, s. 165: zapas
+  mieszacza „added to the heat request”; §6.12.5, s. 262: „A maximum selection is made between
+  requests for heat received from the heating circuits”. Woda kotła to najwyższe roszczenie.
+  *Czytane online (strony 165, 262, 437–438).*
+- Brötje (2009). *System-Handbuch ISR-Plus*, wersja 01.09. Linia 830/1130 „Mischerüberhöhung”,
+  5 K, s. 28, 125: wahania kotła pochłania mieszacz. Zapas 5 K.
+- Buderus (2012). *Serviceanleitung Logamatic 4321/4322*, 6 720 803 705, wyżej. §11.22, s. 40:
+  „Anhebung Kessel”, 5 K (0–20 K); §10.3.2–10.3.3, s. 30: wybieg pompy kotła i minimalny czas
+  pracy palnika. Zapas 5 K.
+- Buderus (2016). *Bedieneinheit EMS plus RC310, Installationsanleitung*, 6720864703 (2016/11).
+  s. 17: „Mischeranhebung” 5 K (0–20 K), „Mischerlaufzeit” 120 s (10–600 s); s. 14–15: „Dämpfung”
+  według rodzaju budynku, jedno ustawienie dla instalacji, zmiany działają „spätestens nach drei
+  Stunden”; s. 16, 19: rodzaj odbiornika ciepła ustawia krzywą i jej maksimum — dla podłogówki
+  domyślnie 48 °C —, a nie tłumienie. Zapas 5 K, czas przebiegu 120 s, jedna średnia temperatury
+  zewnętrznej dla domu, 3 h bez podłogi.
+  [meinhausshop.de](https://www.meinhausshop.de/media/pdf/meinhausshop-rc310installation.pdf)
+- Buderus (2022). *Planungsunterlage Modulares Regelsystem Logamatic EMS plus*, 6 720 822 108,
+  §2.3.5, s. 14: budynek opóźnia wahania temperatury zewnętrznej swoją pojemnością cieplną, więc o
+  cieple potrzebnym pokojom decyduje wartość stłumiona. Tłumienie należy do budynku. *Czytane: ten
+  rozdział.*
+- Kromschröder (Elster). *E8 Heizungsregler, Bedienungs- und Installationsanleitung*, DE 0605.
+  s. 17: nastawa kotła to najwyższe żądanie, obieg mieszany prosi o swoją wodę plus
+  „Heizkurvenabstand”; s. 42–43: „KURVENABST” 5 K (0–50 K), na tolerancje czujników i straty do
+  mieszacza; s. 45: pompy mają wybieg 5 min. Najwyższe roszczenie, zapas 5 K.
+- Viessmann (2022). *Montage- und Serviceanleitung Vitodens 200-W Typ B2HA*, 5812676 DE 4/2022.
+  s. 46, 66, kodowanie 9F: obieg niemieszany 8 K (0–40 K) ponad mieszane; s. 86: mieszacz
+  zamykany przy usterce czujnika zasilania obiegu mieszanego. Najwyższe roszczenie; zakres zapasu.
+- Wolf. *Montage- und Bedienungsanleitung Mischermodul MM*, 3061590_0809. s. 28: w pracy
+  równoległej obowiązuje najwyższy żądany poziom; s. 29: maksimum kotła co najmniej maksimum
+  obiegu mieszanego, jego zapas i różnica załączania palnika (HG08 ≥ MI02 + MI03 + HG01);
+  s. 30–31: MI03 „Heizkurvenabstand” 10 K (0–30 K), MI02 maksimum obiegu mieszanego 50 °C, które
+  nie zastępuje termostatu maksymalnego; s. 32: MI07 pasmo proporcjonalności 12 K, bez impulsów
+  poniżej 1 K; s. 7: bez termostatu maksymalnego usterka modułu może popękać podłogę, a w centrali
+  kondensacyjnej ogranicznik blokuje kocioł. Najwyższe roszczenie, sprawdzenie zapasu, drugi
+  stopień dla zaworu, który się nie zamyka, strefa nieczułości.
+- Weishaupt (2012). *Montage- und Betriebsanleitung WCM-FS 2.0 und WCM-EM 2.1*, 83277501
+  3/2012-10. §6.5.16, s. 57: „Kess-MK Überh” 2 K (0–20 K) na straty w rurach; za dużo kosztuje
+  kondensację. Koszt zapasu.
+- Vaillant. *VRC 700/4 installation instructions*, 0020200781_02. §8.6.10, s. 12, i tabela, s. 27:
+  nadwyżka temperatury 0 K (0–30 K); poza okresami czasowymi pompa obiegu wyłączona, a jego
+  mieszacz zamknięty. Zakres zapasu; zawór zamknięty, gdy obieg o nic nie prosi.
+- ASHRAE (2021). *Addendum y to ASHRAE Guideline 36-2018*, wyżej. §5.21.2.2–5.21.2.3, s. 6:
+  instalacja włączana po 15 min wyłączenia, wyłączana po 15 min pracy i 3 min przy pomijanej liczbie
+  żądań lub poniżej. Opóźnienie przed porzuceniem roszczenia: roszczenie przez 30 minut, własna
+  wartość wtyczki.
+
+**Jedna temperatura zewnętrzna dla domu**
+
+- Siemens (2000). *RVA63.242, RVA53.242 Kessel- und Heizkreisregler, Basisdokumentation*,
+  CE1P2373D, 1.3. s. 29, ustawienie 113 „Gebäudebauweise”: jedno ustawienie dla obu obiegów;
+  §6.7–6.8, s. 211–212: stłumiona temperatura zewnętrzna mieszana z bieżącą pół na pół (budynek
+  ciężki) albo trzy do jednego (lekki). Tłumienie należy do budynku i działa tak samo w obie strony.
+  [meinhausshop.de](https://meinhausshop.de/media/pdf/316132_regelung_siemens_rva63.242_bedienungsanleitung.pdf)
+- Siemens (2007). *Synco 700 Modular Heating Controller RMH760B, Basic Documentation*,
+  CE1P3133en, §9.5.1–9.5.2, s. 124–125: stała czasowa budynku, 20 h (0–200 h), i „proportion of
+  windows”, 50 %, ustawiane dla każdego obiegu — nadal jako wartość budynku. *Czytane online; tekst
+  strony był częściowo pomieszany.*
+- Viessmann (2019). *Montage- und Serviceanleitung Vitotronic 200-H, Typ HK1B und HK3B*, 5727230
+  DE 10/2019. s. 39, kodowanie 90 w grupie ogólnej, nie obiegu: 21,3 h (10 min do 33 h); s. 48, 60:
+  stłumiona temperatura zewnętrzna odwzorowuje stygnięcie przeciętnego budynku. Jedna średnia
+  temperatury zewnętrznej dla domu.
+- Kull, T. M., Thalfeldt, M., Kurnitski, J. (2020). PI parameter influence on underfloor heating
+  energy consumption and setpoint tracking in nZEBs. *Energies* 13(8), 2068.
+  [doi:10.3390/en13082068](https://doi.org/10.3390/en13082068). §2.1, s. 3: stałe czasowe około
+  12 h dla obniżeń i około 100 h dla całego budynku, „mainly due to the concrete floor and highly
+  insulated building envelope”. Dom z jastrychami jest powolny: 12 h dla całego domu. *Czytane:
+  §1–2.1.*
+
+**Pętla zaworu mieszającego i jej zapisy**
+
+- Siemens (2000). *RVL470/RVL469 Basic Documentation*, CE1P2522E, 2.1, §9.2–9.5, linie 81–87:
+  trójpunktowy regulator PI zasilania, pasmo Xp 32 K, czas całkowania Tn 120 s przy siłowniku
+  120 s; po impulsach w jedną stronę przez pięć czasów przebiegu kolejne są blokowane; „These
+  limitations cannot be used as safety functions.” Wzmocnienie i czas całkowania pętli. *Wyciąg
+  (manualslib, strony 37–39).*
+- Danfoss (2022). *Operating Guide ECL Comfort 210/296/310, application A230*,
+  AQ163786479450en-010901. s. 25: czujnik niepodłączony albo zwarty zamyka zawór; s. 28: bez
+  bieżącej wartości zasilania zawór się zamyka; lista parametrów: Xp 120 K, Tn 50 s, czas przebiegu
+  60 s, strefa nieczułości 3 K; alarm 1–30 K powyżej żądanego zasilania po 10 min. Zawór
+  zamykany przy utraconym czujniku; strefa nieczułości; próg zmiany zapisu.
+- Danfoss (2021). *Operating Guide ECL Comfort 110, application 130*, AQ188586469712en-010801,
+  s. 25–27: długi czas całkowania dla „a slow but stable reaction”; czas przebiegu z kąta obrotu i
+  prędkości siłownika. Czas całkowania 240 s, strona ostrożna.
+- Elster Kromschröder (2013). *Heizungsregler Lago 0321*, 06.13, §5.7–5.8: maksimum obiegu
+  mieszacza ustawiane według danych producenta podłogi; dynamika mieszacza, otwieranie 16 i
+  zamykanie 12 (5–25) — zamykanie szybsze —; próbkowanie 100 s; ograniczenie czasu ruchu w jedną
+  stronę. Zamykanie szybsze niż otwieranie.
+- ESBE. *Controller Series 90C, instruction*, 98140423 B. Siłownik 120 s na 90°; maksymalne
+  zasilanie 45 °C (30–105 °C) — powyżej obieg wyłączony, aż woda spadnie poniżej; dodatkowy
+  termostat ograniczający szeregowo z pompami „for safety”; reakcja mieszacza aktualizowana raz na
+  minutę. Proponowane 45 °C dla podłogi, ponowne otwarcie przy maksimum, wymagany ogranicznik.
+- ESBE. *Controller Series CRC110, technical description*, A: czas przebiegu siłownika 30 s przy
+  największej prędkości; siłowniki trójpunktowe ESBE ARA600 30, 60, 120 albo 240 s na 90°
+  (*wyciąg*). Czasy przebiegu siłowników.
+- tekmar. *354 mixing control*, data brochure D 354, s. 11: zwarcie albo przerwa czujnika zasilania
+  zamyka zawór mieszający. Zawór zamykany przy utraconym czujniku. *Wyciąg (cytowany na Heating
+  Help, 2018).*
+- Bosch Thermotechnik / Buderus (2022). *Logamatic MM100 Installationsanleitung*, 6721842828
+  (2022/07), s. 3–5, 10: ogrzewanie podłogowe tylko z dodatkowym ogranicznikiem temperatury, który
+  odcina pompę obiegu; przy usterce mieszacz ustawiany w stałym położeniu. Wymagany ogranicznik;
+  dlaczego wtyczka zamyka zawór zamiast zostawić położenie.
+- Viessmann. *Fehlercodes Vitodens 200-W und 300-W*, wyżej: kody 40, 44, 48 i 4C, zwarcie albo
+  przerwa czujnika zasilania obiegu mieszanego: „Mischer wird zugefahren”. Zawór zamykany przy
+  utraconym czujniku.
+- Viessmann. *Anlagenbeispiel Vitocal 200-A/200-S, Heizkreise mit und ohne Mischer*,
+  4804107_2108_02: obiegi podłogowe muszą mieć ogranicznik temperatury maksymalnej. Wymagany
+  ogranicznik.
+- ESPHome. *Preferences component* ([esphome.io](https://esphome.io/components/preferences/)):
+  zapisane wartości trafiają do flash domyślnie najwyżej raz na minutę, przeciw zużyciu. Zwykłe
+  zapisy napędu A najwyżej raz na minutę.
+- Caparroz, M., Soltesz, K., Hägglund, T., Guzmán, J. L. (2026). Anti-windup in PID control:
+  review, analysis, and new tuning directions. arXiv:2606.01959, preprint. Całkowanie warunkowe i
+  przyrostowy PI jako standardowe odpowiedzi na nasycenie całki. Przyrostowa pętla napędu B.
+- Åström, K. J., Hägglund, T. (2006). *Advanced PID Control*. ISA, rozdz. 3: nasycenie całki;
+  algorytmy przyrostowe dla siłowników z silnikiem. Przyrostowa pętla napędu B. *Nie czytane
+  ponownie dla I28.*
+- Skogestad, S. (2003). Simple analytic rules for model reduction and PID controller tuning.
+  *Journal of Process Control* 13(4), 291–309.
+  [doi:10.1016/S0959-1524(02)00062-8](https://doi.org/10.1016/S0959-1524(02)00062-8). Reguły SIMC:
+  zgrubne wzmocnienie 2,5–5 % na K dla pętli mieszania. *Nie czytane ponownie dla I28.*
+- IEC 60751, czujniki platynowe: klasa B w granicach ±(0,3 + 0,005·|t|) °C, około ±0,5 K przy
+  40 °C — 2 K powyżej maksimum to nie błąd czujnika. *Nie czytane ponownie dla I28.*
+
+**Ochrona podłogi**
+
+- CEN. EN 1264-4:2021, *Water based surface embedded heating and cooling systems — Part 4:
+  Installation*, §4.2.2.5.1 „Safety”: urządzenie bezpieczeństwa, niezależne od sterownika i
+  działające bez zasilania elektrycznego, odcina ciepło obiegu podłogi. Wymagany ogranicznik.
+  *Czytane w bezpłatnym podglądzie projektu końcowego, kSIST FprEN 1264-4:2021; numer punktu w
+  wydanej normie może być inny.*
+- DIN 18560-2 z EN 1264-4, w streszczeniu Baunetz Wissen, *Estrichkonstruktion: Heizestrich*:
+  strefa elementów grzejnych najwyżej 45 °C w jastrychu z asfaltu lanego, 55 °C w jastrychach
+  anhydrytowych i cementowych. Proponowane 45 °C dla podłogi i podane 55 °C. *Wyciąg: źródło
+  wtórne; tekstu samych norm nie czytano.*
+- BEAMA Underfloor Heating (2019). *BEAMA Underfloor Heating Controls Guide for Domestic
+  Properties*, s. 5: urządzenie mieszające dla wody 40–55 °C i termostat górnej granicy, gdy źródło
+  ciepła może przekroczyć 60 °C. Woda podłogi i jej ogranicznik.
+- EN 14597:2012, urządzenia regulacji temperatury i ograniczniki dla źródeł ciepła: klasy TW, STW
+  i STB. *Wyciąg.*

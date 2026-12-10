@@ -35,7 +35,7 @@ O tym, kiedy kocioł grzeje, nadal decyduje kocioł centralny VT; wtyczka dokła
 temperaturą wody w kotle i zawsze wie, jak oddać kocioł jego własnemu sterowaniu.
 
 To **nie** jest regulator pomieszczeń (pomieszczenia zostają przy VT i jego algorytmach), nie
-steruje zaworami ani pompami ciepła i sama nie wysyła żadnych danych poza twój Home Assistant;
+steruje zaworami pomieszczeń ani pompami ciepła i sama nie wysyła żadnych danych poza twój Home Assistant;
 tylko asystent AI, którego tam ustawisz, może czytać dane kotła i wysyła to, co przeczyta, do
 wybranego przez ciebie dostawcy AI.
 
@@ -50,6 +50,10 @@ wybranego przez ciebie dostawcy AI.
   włączyć je możesz od pierwszego dnia.
 - **Temperatura wody zależna od pogody** według krzywej, którą wpisujesz, ograniczona najniższą
   i najwyższą temperaturą wody oraz maksimum każdego obiegu.
+- **Obieg za zaworem mieszającym**, np. podłogówka obok grzejników: własna woda, stała albo
+  według własnej krzywej; wtyczka prowadzi zawór — przez regulator, który przyjmuje temperaturę
+  zadaną, albo położeniem zaworu — zamyka go, gdy woda zmieszana jest za gorąca albo zginie jej
+  czujnik, i daje kotłowi wodę, jakiej potrzebuje najcieplejszy proszący obieg.
 - **Grzanie włącza się i wyłącza tak, jak decyduje VT:** kocioł centralny VT, z własnymi progami
   i opóźnieniem włączenia, przełącza pomocnika wł./wył., a wtyczka idzie za nim. Pomieszczenia to
   termostaty VT z zaznaczonym „Używane przez kocioł centralny”; ochrona przed mrozem też należy
@@ -91,6 +95,10 @@ wybranego przez ciebie dostawcy AI.
   sterowanie do stanu przekaźnika po oddaniu.
 - **Podłogówka bez mieszacza.** Najwyższa temperatura wody obiegu ogranicza każdą nastawę, a alarm
   mówi, gdy zmierzone zasilanie długo jest wyższe.
+- **Grzejniki prosto z kotła i podłoga za zaworem mieszającym.** Grzejniki idą za krzywą kotła,
+  podłoga za własną wodą; wtyczka prowadzi zawór podłogi i prosi kocioł tylko o to, czego
+  potrzebuje najcieplejszy proszący obieg. Własny ogranicznik bezpieczeństwa podłogi nadal jest
+  wymagany.
 
 # Wymagania
 
@@ -169,8 +177,8 @@ z pierwszym wydaniem.
 
 | Wydanie | Zawartość |
 |---|---|
-| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, strona „Smart Boiler” i jej miejsce w panelu VT |
-| 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat, podłogówka za zaworem mieszającym |
+| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, obieg za zaworem mieszającym, strona „Smart Boiler” i jej miejsce w panelu VT |
+| 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat |
 | 0.4 Uczenie i strojenie | uczenie po stronie wody, propozycje, sezonowe dostrojenie |
 | 0.5 Prognoza | wyprzedzanie dla wolnych grzejników na podstawie zapisanych prognoz |
 | Później | domyślna lista Marketplace, więcej urządzeń |
