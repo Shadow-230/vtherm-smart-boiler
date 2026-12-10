@@ -128,6 +128,17 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
         alarms=alarms,
         findings=findings,
         whys=whys,
+        # I28.5: each mixing valve's target while control drives it, and its safety closes.
+        mixing_targets={
+            str(item["circuit"]): float(item["target"])
+            for item in status.mixing
+            if item.get("state") != "off" and item.get("target") is not None
+        },
+        mixing_closed={
+            str(item["circuit"]): str(item["safety"])
+            for item in status.mixing
+            if item.get("safety") is not None
+        },
     )
 
 

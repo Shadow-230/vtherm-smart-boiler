@@ -88,11 +88,13 @@ after a start is held alike.
 
 I28 (the owner's decisions of 2026-12-09): circuits behind a mixing valve the plugin runs
 (``config.mixing``, ``core.mixing``). Each has its own target — a fixed temperature, or a curve of
-its own on its own effective outdoor temperature: the same averaging (``update_outdoor``) with its
-emitters' time constant (``core.curve.outdoor_time_constant``), followed at every step. The boiler's
-water is the highest need among the circuits that claim it: the straight circuit's curve (with its
-correction), each mixed circuit's target plus ``core.mixing.MIXING_MARGIN_K``, a circuit run by
-other automation's need as before; capped as before. A circuit claims the water while one of its
+its own on the house's one effective outdoor temperature (I28.2: ``state.outdoor``, the same value
+every curve reads; its time constant the house's, ``core.curve.outdoor_time_constant``). The
+boiler's water is the highest need among the circuits that claim it: the straight circuit's curve
+(with its correction), each mixed circuit's target plus ``core.mixing.MIXING_MARGIN_K``, a circuit
+run by other automation's need as before; capped as before — and at the maximum of a mixed circuit
+whose valve does not close (``ControlInputs.mixing_capped``). A circuit claims the water while one
+of its
 rooms calls and for ``CLAIM_HOLD_S`` after its last call (I28.3, the owner's decision of
 2026-12-09): radiators' TPI opens and closes the valves often, and the water must not swing between
 the radiators' curve and the floor's target with every cycle — it rises at once when a circuit with
@@ -157,7 +159,7 @@ at the fall's rate. A clip is never learned as a limit.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
@@ -255,11 +257,15 @@ VT_OFF_HOLD_S = OFF_HOLD_DEFAULT_S
 # delay's end not to heat (its rooms no longer calling); half the minute the control unit keeps
 # showing a wait past its announced end (``control.VT_DELAY_SLACK_S``).
 VT_DELAY_MARGIN_S = 30.0
-# I28.3 (the owner's decision of 2026-12-09; provisional, K4): a circuit that called keeps its
-# claim on the boiler's water this long after its last call. TPI opens a radiator's valve for part
-# of each cycle — commonly 10–15 minutes —, so a room may call 5 minutes in 15; 30 minutes spans two
-# such cycles, so the water does not fall between them.
+# I28.3 (the owner's decisions of 2026-12-09, with the literature): a circuit that called keeps
+# its claim on the boiler's water this long after its last call — and at least ``CLAIM_CYCLES`` of
+# its slowest room's cycle (VT's TPI cycle, from what VT hands over) where that is longer. Makers'
+# circuits ask for heat continuously; the plugin takes a circuit's call from VT's TPI rooms, whose
+# valves open for part of each cycle, so the hold must outlast a cycle's off part (ASHRAE
+# Guideline 36, Addendum y, §5.21.2 and §5.21.4.1: an off-delay before a request is dropped, and
+# trim-and-respond). 30 minutes spans two common 10–15-minute cycles.
 CLAIM_HOLD_S = 1800.0
+CLAIM_CYCLES = 2
 # The blocker "Home Assistant is starting": it does not stop a command kept or restored in the
 # recognition period, which it keeps from ending (decision 3).
 HA_STARTING = "ha_starting"
@@ -376,8 +382,9 @@ class ControlConfig:
     # The boiler link is lost once its stale steps cover this long within the last
     # ``OUTAGE_WINDOW_S`` (X2): control then hands back. ``None``: never lost (tests, simulator).
     stale_hand_back_s: float | None = OUTAGE_LOST_S
-    # The outdoor mean's time constant: 3 h, 12 h where the curve's circuit has underfloor
-    # heating (I13.8, ``core.curve.outdoor_time_constant``, which the options apply). The hold of
+    # The house's outdoor mean's time constant, one for every curve (I28.2): 3 h, 12 h where a room
+    # anywhere has underfloor heating (I13.8, ``core.curve.outdoor_time_constant``, which the
+    # options apply). The hold of
     # the last value is its own (``DEFAULT_HOLD_S``).
     outdoor_time_constant_s: float = DEFAULT_TIME_CONSTANT_S
     outdoor_hold_s: float = DEFAULT_HOLD_S
@@ -458,8 +465,11 @@ class ControlInputs:
     circuit_requests: Mapping[str, bool | None] = field(default_factory=dict)
     circuit_needs: Mapping[str, float | None] = field(default_factory=dict)
     # I28.4: the mixed circuits whose valve is closed for safety now — the mixed water too hot,
-    # or its sensor lost (``core.mixing.Safety``): they claim nothing of the boiler's water.
+    # or its sensor lost (``core.mixing.Safety``): they claim nothing of the boiler's water. And
+    # those whose valve does not close (``Safety.stuck``), with their maximum: the boiler's water
+    # is capped at it — at once, unramped — until their mixed water is back at or below it.
     mixing_closed: frozenset[str] = frozenset()
+    mixing_capped: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -524,15 +534,12 @@ class ControlState:
     # step's "on" is the hold through it.
     vt_wait_since: float | None = None
     vt_delay_held: bool = False
-    # I28: each mixed circuit's own effective outdoor temperature (its curve's), followed at every
-    # step as ``outdoor`` is; kept through a hand-back and a new session, empty after a restart.
-    mixing_outdoor: Mapping[str, OutdoorState] = field(default_factory=dict)
     # I28.3: when the curve's rooms and each mixed circuit last called — the claims on the
     # boiler's water (``CLAIM_HOLD_S``); and which claims the last water decision followed: the
     # curve's, and the mixed circuits', a change of which is decided at once.
     curve_called_at: float | None = None
     mixing_called_at: Mapping[str, float] = field(default_factory=dict)
-    water_basis: tuple[bool, tuple[str, ...]] = (True, ())
+    water_basis: tuple[bool, tuple[str, ...], tuple[tuple[str, float], ...]] = (True, (), ())
 
 
 @dataclass(frozen=True, slots=True)
@@ -541,7 +548,7 @@ class MixingNeed:
     of its rooms calls, whether it claims the boiler's water (calling, or within ``CLAIM_HOLD_S``
     of its last call), the water it needs of the boiler while it claims it and its valve is not
     closed for safety (its target plus the margin; ``None`` otherwise), and the effective outdoor
-    temperature its curve reads (``None`` for a fixed target, or none known)."""
+    temperature its curve reads — the house's one (``None`` for a fixed target, or none known)."""
 
     circuit_id: str
     target: float
@@ -751,21 +758,6 @@ def decide(
         config.outdoor_hold_s,
         inputs.outdoor_day_mean,
     )
-    # I28.2: each mixed circuit's curve through the same averaging, with its own emitters' time
-    # constant — one function for every curve; only the parameter differs.
-    mixing_outdoor = {
-        circuit.circuit_id: update_outdoor(
-            state.mixing_outdoor.get(circuit.circuit_id, OutdoorState()),
-            inputs.outdoor_sensor,
-            inputs.outdoor_weather,
-            now,
-            circuit.time_constant_s,
-            config.outdoor_hold_s,
-            inputs.outdoor_day_mean,
-        )
-        for circuit in config.mixing
-        if circuit.target_mode is MixingTarget.CURVE
-    }
     seen = follow_outdoor(state.outdoor_seen, _outdoor_reading(inputs), now)
     link = follow_link(state, inputs, config)
     rooms = _follow_rooms(state, inputs, config)
@@ -785,7 +777,6 @@ def decide(
         link_unreported=inputs.link_unreported,
         zones=watch,
         rooms=rooms,
-        mixing_outdoor=mixing_outdoor,
     )
     state = _follow_claims(state, inputs, config)
     recognition = in_recognition(watch)
@@ -1038,7 +1029,10 @@ def _heating_decision(
     prior_target, prior_upper = state.target, state.upper
     # I28.3: which circuits claim the boiler's water now — the curve's rooms, the mixed circuits.
     curve_applies, claiming, mixed_need = _claims(state, inputs, config)
-    basis = (curve_applies, claiming)
+    capped = tuple(sorted(inputs.mixing_capped.items()))
+    basis = (curve_applies, claiming, capped)
+    # I28.4's second stage: a valve that does not close caps the boiler's water at its maximum.
+    circuit_max = _lowest(config.circuit_max, *(maximum for _cid, maximum in capped))
     # A circuit's need changing — one starting or ending to ask — is decided at once (I8, F3);
     # so is a claim on the boiler's water starting or ending (I28.3).
     need_changed = asks.floor != state.circuit_need or basis != state.water_basis
@@ -1051,7 +1045,7 @@ def _heating_decision(
             curve_value = config.limits.hard_min  # the fallback serves only with zones known
         else:
             curve_value = fallback_setpoint(config)
-        upper = limit_flow(1e6, config.limits, config.circuit_max, config.boiler_max).value
+        upper = limit_flow(1e6, config.limits, circuit_max, config.boiler_max).value
         state = replace(state, circuit_need=asks.floor, water_basis=basis)
         # I28.3: the circuits' needs together — those run by other automation and asking, the
         # mixed circuits claiming the water.
@@ -1091,7 +1085,7 @@ def _heating_decision(
             requested = mixed_need  # I28.3: their target plus the margin, no correction
         elif correction != 0.0:
             water.append(Reason.COMFORT_CORRECTION)
-        limited = limit_flow(requested, config.limits, config.circuit_max, config.boiler_max, floor)
+        limited = limit_flow(requested, config.limits, circuit_max, config.boiler_max, floor)
         water.extend(_LIMIT_REASON[code] for code in limited.applied)
         target: float = limited.value
         water_reasons, decided_at = tuple(water), now
@@ -1102,7 +1096,7 @@ def _heating_decision(
         target, upper, correction = prior_target, prior_upper, state.correction
         water_reasons, decided_at = state.water_reasons, state.decided_at
     previous = state.command.setpoint if state.command is not None else None
-    cap = install_cap(config.limits, config.circuit_max, config.boiler_max)
+    cap = install_cap(config.limits, circuit_max, config.boiler_max)
     # A step counts a minute at most here too: a clock jumping forward is no hour of ramp (PB-28).
     setpoint, ramping = _ramp(previous, target, cap, counted_s, config.ramp_k_per_min)
 
@@ -1315,6 +1309,12 @@ def _circuits(inputs: ControlInputs, config: ControlConfig) -> CircuitsAsking:
     )
 
 
+def _lowest(*values: float | None) -> float | None:
+    """The lowest of the values known; ``None`` without one."""
+    known = [value for value in values if value is not None]
+    return min(known) if known else None
+
+
 def _highest(*values: float | None) -> float | None:
     """The highest of the values known; ``None`` without one."""
     known = [value for value in values if value is not None]
@@ -1367,17 +1367,35 @@ def _follow_claims(
     )
 
 
-def _claim_holds(called_at: float | None, now: float) -> bool:
-    """A claim called within ``CLAIM_HOLD_S``; one called "later than now" — the clock set back —
+def claim_hold_s(cycles: Iterable[float | None]) -> float:
+    """I28.3: how long a circuit's claim holds after its last call — ``CLAIM_HOLD_S``, or
+    ``CLAIM_CYCLES`` of its slowest room's cycle (seconds; ``None`` where VT tells none) where that
+    is longer. A cycle that is no positive finite number counts for nothing."""
+    known = [c for c in cycles if c is not None and math.isfinite(c) and c > 0]
+    return max([CLAIM_HOLD_S, *(CLAIM_CYCLES * c for c in known)])
+
+
+def _claim_holds(called_at: float | None, now: float, hold_s: float) -> bool:
+    """A claim called within ``hold_s``; one called "later than now" — the clock set back —
     still holds (the warmer side)."""
-    return called_at is not None and now - called_at < CLAIM_HOLD_S
+    return called_at is not None and now - called_at < hold_s
+
+
+def _curve_hold_s(inputs: ControlInputs, config: ControlConfig) -> float:
+    """How long the curve's claim holds: by the cycles of its rooms — those on no mixed circuit."""
+    return claim_hold_s(z.cycle_s for z in inputs.zones if not _mixing_only(z.zone_id, config))
+
+
+def _mixing_hold_s(inputs: ControlInputs, circuit: MixingCircuit) -> float:
+    """How long a mixed circuit's claim holds: by the cycles of its rooms."""
+    return claim_hold_s(z.cycle_s for z in inputs.zones if circuit.calls({z.zone_id}))
 
 
 def _mixing_target(state: ControlState, circuit: MixingCircuit) -> tuple[float, float | None]:
     """A mixed circuit's target now and the effective outdoor temperature its curve reads."""
     if circuit.target_mode is MixingTarget.FIXED:
         return circuit.target(None), None
-    outdoor = state.mixing_outdoor.get(circuit.circuit_id, OutdoorState()).effective
+    outdoor = state.outdoor.effective  # I28.2: the house's one, for every curve
     return circuit.target(outdoor), outdoor
 
 
@@ -1390,7 +1408,8 @@ def _mixing_needs(
     needs: list[MixingNeed] = []
     for circuit in config.mixing:
         target, outdoor = _mixing_target(state, circuit)
-        claims = _claim_holds(state.mixing_called_at.get(circuit.circuit_id), now)
+        called_at = state.mixing_called_at.get(circuit.circuit_id)
+        claims = _claim_holds(called_at, now, _mixing_hold_s(inputs, circuit))
         valve_open = circuit.circuit_id not in inputs.mixing_closed
         need = boiler_need(target) if claims and valve_open else None
         needs.append(
@@ -1411,7 +1430,10 @@ def _claims(
         m.circuit_id: m.need for m in _mixing_needs(state, inputs, config) if m.need is not None
     }
     claiming = tuple(sorted(needs))
-    curve = _claim_holds(state.curve_called_at, inputs.now) or not claiming
+    curve = (
+        _claim_holds(state.curve_called_at, inputs.now, _curve_hold_s(inputs, config))
+        or not claiming
+    )
     return curve, claiming, max(needs.values(), default=None)
 
 

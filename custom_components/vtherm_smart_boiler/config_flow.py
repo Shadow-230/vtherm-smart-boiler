@@ -58,9 +58,18 @@ from .config import (
     CIRCUIT_DEVICES,
     CIRCUIT_EMITTERS,
     CIRCUIT_ZONES,
+    FLOOR_LIMITER,
     GAS_METER_KEY,
     GAS_USE,
     IGNITION_TRIES,
+    MIXING_DRIVE,
+    MIXING_DRIVE_ENTITIES,
+    MIXING_SHIFT,
+    MIXING_SLOPE,
+    MIXING_TARGET,
+    MIXING_TARGET_ENTITY,
+    MIXING_TEMPERATURE,
+    MIXING_VALVE_ENTITY,
     MONITOR_BOUNDS,
     NEEDED_ENTITY,
     NEEDED_TEMPERATURE,
@@ -180,7 +189,7 @@ from .core.alarms import (
     CIRCUIT_ALARM_RISE_K,
     FLUE_GAS_CONDENSING_BAND,
 )
-from .core.curve import HeatingCurve, curve_of
+from .core.curve import DEFAULT_SLOPE_UNDERFLOOR, HeatingCurve, curve_of
 from .core.device_template import (
     BY_TOPIC,
     BY_UNIQUE_ID,
@@ -195,6 +204,8 @@ from .core.installation import (
     BoilerType,
     CircuitControl,
     HeatSource,
+    MixingDrive,
+    MixingTarget,
 )
 from .core.limits import FlowLimits
 from .core.metrics import ModulationScale
@@ -202,6 +213,7 @@ from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
 from .device_template_loader import async_read_device_files
+from .mixing_drive import TARGET_DOMAINS, VALVE_DOMAINS, target_cannot_take, valve_cannot_take
 from .transport.entities import (
     read_bounds,
     read_grid,
@@ -1742,7 +1754,13 @@ def circuit_schema(
         fields[_optional(UNMIXED_UNDERFLOOR, given)] = _select(
             UNMIXED_UNDERFLOOR, list(UNMIXED_UNDERFLOOR_ANSWERS)
         )
-    fields[_optional("max_flow", given)] = _number(*CIRCUIT_BOUNDS["max_flow"], 1, "°C")
+    maximum = given
+    if _mixing_floor(given) and given.get("max_flow") is None:
+        # I28.1 (the literature): a floor behind a mixing valve the plugin runs is offered the
+        # mastic asphalt screed's limit, the lowest of the screeds' — the user raises it to the
+        # floor's own.
+        maximum = {**given, "max_flow": MIXING_FLOOR_MAX_C}
+    fields[_optional("max_flow", maximum)] = _number(*CIRCUIT_BOUNDS["max_flow"], 1, "°C")
     if not every_room:
         fields[vol.Optional(CIRCUIT_ZONES, default=_listed(given.get(CIRCUIT_ZONES)))] = (
             selector.EntitySelector(
@@ -1777,6 +1795,7 @@ def circuit_schema(
         fields[_optional("fixed_temperature", given)] = _number(
             *CIRCUIT_BOUNDS["fixed_temperature"], 1, "°C"
         )
+    fields.update(_mixing_fields(shown, given))
     if REQUEST_ENTITY in shown:  # run by other automation (I8, decision F3)
         fields[_optional(REQUEST_ENTITY, given)] = _entity(_REQUEST_FILTER)
         fields[_optional(NEEDED_TEMPERATURE, given)] = _number(
@@ -1897,9 +1916,63 @@ def circuit_fields(
         shown.add("fixed_temperature")
     if kind is CircuitControl.SEPARATE:  # whether it asks, and the water it needs (I8, F3)
         shown |= {REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY}
+    if kind is CircuitControl.MIXING_VALVE:  # I28.1: its water, the mixed water, its drive
+        shown |= {"flow_entity", MIXING_TARGET, MIXING_DRIVE}
+        target = _known(MixingTarget, circuit.get(MIXING_TARGET)) or MixingTarget.CURVE
+        fixed = target is MixingTarget.FIXED
+        shown |= {MIXING_TEMPERATURE} if fixed else {MIXING_SLOPE, MIXING_SHIFT}
+        drive = _known(MixingDrive, circuit.get(MIXING_DRIVE)) or MixingDrive.TARGET
+        shown.add(MIXING_DRIVE_ENTITIES[drive])
+        if _mixing_floor(circuit):  # EN 1264-4: the floor's own safety limiter, confirmed
+            shown.add(FLOOR_LIMITER)
     if _advanced(options) and kind is not CircuitControl.UNMIXED_SHARED:
         shown.add("flow_entity")
     return shown
+
+
+def _mixing_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any, Any]:
+    """I28.1: a mixing valve the plugin runs — what its water follows, the fixed temperature or
+    its own curve's slope and shift (the underfloor default slope, no shift), how the valve is
+    driven and the drive's entity."""
+    fields: dict[Any, Any] = {}
+    if MIXING_TARGET not in shown:
+        return fields
+    target = _choice(given.get(MIXING_TARGET), MixingTarget, MixingTarget.CURVE.value)
+    fields[vol.Required(MIXING_TARGET, default=target)] = _select(
+        MIXING_TARGET, [t.value for t in MixingTarget]
+    )
+    if MIXING_TEMPERATURE in shown:
+        fields[_optional(MIXING_TEMPERATURE, dict(given))] = _number(
+            *CIRCUIT_BOUNDS[MIXING_TEMPERATURE], 0.5, "°C"
+        )
+    if MIXING_SLOPE in shown:
+        slope = given.get(MIXING_SLOPE)
+        fields[
+            vol.Required(MIXING_SLOPE, default=DEFAULT_SLOPE_UNDERFLOOR if slope is None else slope)
+        ] = _number(*CIRCUIT_BOUNDS[MIXING_SLOPE], 0.05)
+        shift = given.get(MIXING_SHIFT)
+        fields[vol.Required(MIXING_SHIFT, default=0.0 if shift is None else shift)] = _number(
+            *CIRCUIT_BOUNDS[MIXING_SHIFT], 0.5, "K"
+        )
+    drive = _choice(given.get(MIXING_DRIVE), MixingDrive, MixingDrive.TARGET.value)
+    fields[vol.Required(MIXING_DRIVE, default=drive)] = _select(
+        MIXING_DRIVE, [d.value for d in MixingDrive]
+    )
+    for key, domains in MIXING_ENTITY_FILTERS.items():
+        if key in shown:
+            fields[_optional(key, dict(given))] = _entity(dict(domains))
+    if FLOOR_LIMITER in shown:
+        fields[vol.Required(FLOOR_LIMITER, default=given.get(FLOOR_LIMITER) is True)] = (
+            selector.BooleanSelector()
+        )
+    return fields
+
+
+def _mixing_floor(circuit: Mapping[str, Any]) -> bool:
+    """I28.1: a mixing valve the plugin runs with a room on it marked underfloor."""
+    return circuit.get("control") == CircuitControl.MIXING_VALVE and bool(
+        _listed(circuit.get(EMITTER_LISTS[0]))
+    )
 
 
 MAX_FLOW_ALARM = "max_flow_alarm"
@@ -2000,12 +2073,20 @@ FLOOR_SURFACE_MAX_C = 29.0
 FLOOR_SUPPLY_TYPICAL_C = 54.0
 MAX_FLOW_CONFIRMED = "max_flow_confirmed"
 HOT_FLOOR = "max_flow_hot_floor"
+# I28.1 (the literature): a floor's highest water — 55 °C for cement and calcium-sulphate
+# screeds, 45 °C for mastic asphalt (DIN 18560-2, EN 1264-4); the latter is what a floor behind a
+# mixing valve the plugin runs is offered, the lower and more cautious one.
+SCREED_MAX_C = 55.0
+MIXING_FLOOR_MAX_C = 45.0
 
 
 def _feeds_unmixed_floor(circuit: Mapping[str, Any]) -> bool:
     """Fed straight from the boiler, it feeds underfloor loops without their own mixer: the
     user said so, or a room on it is marked underfloor — the more cautious reading, as
-    ``Installation.unmixed_underfloor`` takes it."""
+    ``Installation.unmixed_underfloor`` takes it. I28.1: a mixing valve the plugin runs with a
+    room on it marked underfloor too — the plugin sets that floor's water up to its maximum."""
+    if circuit.get("control") == CircuitControl.MIXING_VALVE:
+        return bool(_listed(circuit.get(EMITTER_LISTS[0])))
     if circuit.get("control") != CircuitControl.UNMIXED_SHARED:
         return False
     return circuit.get(UNMIXED_UNDERFLOOR) == "yes" or bool(_listed(circuit.get(EMITTER_LISTS[0])))
@@ -2037,11 +2118,14 @@ def hot_floor_to_confirm(circuit: Mapping[str, Any]) -> bool:
 
 
 def hot_floor_placeholders(system: str) -> dict[str, str]:
-    """The degrees the highest water's texts name (I14.13), in Home Assistant's unit."""
+    """The degrees the highest water's texts name (I14.13), in Home Assistant's unit — I28.1: the
+    screeds' limits too."""
     return {
         "hot_floor": _degrees(HOT_FLOOR_ABOVE_C, system),
         "floor_surface": _degrees(FLOOR_SURFACE_MAX_C, system),
         "floor_supply": _degrees(FLOOR_SUPPLY_TYPICAL_C, system),
+        "screed_max": _degrees(SCREED_MAX_C, system),
+        "asphalt_max": _degrees(MIXING_FLOOR_MAX_C, system),
     }
 
 
@@ -2058,12 +2142,72 @@ def circuit_alarm_error(circuit: Mapping[str, Any]) -> dict[str, str]:
 # water it needs, a temperature.
 _REQUEST_FILTER = {"domain": ["binary_sensor", "input_boolean", "switch"]}
 _NEEDED_FILTER = {"domain": ["sensor", "number", "input_number"]}
+# I28.1: a mixing valve's drive — A a controller that takes a target, B a valve that takes a
+# position.
+MIXING_ENTITY_FILTERS: Mapping[str, Mapping[str, Any]] = {
+    MIXING_TARGET_ENTITY: {"domain": list(TARGET_DOMAINS)},
+    MIXING_VALVE_ENTITY: {"domain": list(VALVE_DOMAINS)},
+}
 # The circuit form's entity fields and what each takes (checked again on submit, P-79).
 _CIRCUIT_ENTITY_FIELDS: Mapping[str, EntityFilter] = {
     "flow_entity": _TEMPERATURE,
     REQUEST_ENTITY: _REQUEST_FILTER,
     NEEDED_ENTITY: _NEEDED_FILTER,
+    **MIXING_ENTITY_FILTERS,
 }
+
+
+def circuit_mixing_error(
+    hass: HomeAssistant,
+    options: Mapping[str, Any],
+    circuit: Mapping[str, Any],
+    others: Sequence[Any],
+) -> dict[str, str]:
+    """I28.1: what a mixing valve the plugin runs needs, and what it refuses mixed up — its
+    highest water temperature (the valve is never driven above it), its mixed water's sensor, the
+    fixed temperature where its water is fixed, its drive's entity; the sensor or the drive one
+    entity, the sensor the boiler's own flow, either one any other circuit's, a boiler signal or
+    a room; a target entity that cannot take the circuit's water, a valve that cannot take a
+    position from 0 to 100 %. ``others``: the other circuits as stored."""
+    if circuit.get("control") != CircuitControl.MIXING_VALVE:
+        return {}
+    drive = _known(MixingDrive, circuit.get(MIXING_DRIVE)) or MixingDrive.TARGET
+    key = MIXING_DRIVE_ENTITIES[drive]
+    sensor, entity, maximum = circuit.get("flow_entity"), circuit.get(key), circuit.get("max_flow")
+    if maximum is None:
+        return {"max_flow": "max_flow_needed_for_mixing"}
+    if not sensor:
+        return {"flow_entity": "mixing_sensor_needed"}
+    if circuit.get(MIXING_TARGET) == MixingTarget.FIXED and circuit.get(MIXING_TEMPERATURE) is None:
+        return {MIXING_TEMPERATURE: "mixing_temperature_missing"}
+    if not entity:
+        return {key: "mixing_entity_needed"}
+    signals = _stored_signals(options)
+    if sensor == signals.get(Signal.FLOW.value):
+        return {"flow_entity": "mixing_sensor_is_boiler_flow"}
+    taken = {str(e) for e in signals.values() if e}
+    for other in others:
+        if not isinstance(other, Mapping):
+            continue
+        for field in (
+            "flow_entity",
+            REQUEST_ENTITY,
+            NEEDED_ENTITY,
+            *MIXING_DRIVE_ENTITIES.values(),
+        ):
+            if other.get(field):
+                taken.add(str(other[field]))
+        taken |= {str(z) for z in _listed(other.get(CIRCUIT_ZONES))}
+    taken |= {str(z) for z in _listed(circuit.get(CIRCUIT_ZONES))}
+    taken |= set(rooms(hass))
+    for field, picked in (("flow_entity", sensor), (key, entity)):
+        if picked in taken or sensor == entity:
+            return {field: "mixing_entity_twice"}
+    if drive is MixingDrive.TARGET and target_cannot_take(hass, str(entity), float(maximum)):
+        return {key: "mixing_target_cannot_take"}
+    if drive is MixingDrive.POSITION and valve_cannot_take(hass, str(entity)):
+        return {key: "mixing_valve_cannot_take"}
+    return {}
 
 
 # I8 (decisions F2, F4): what a circuit lists — among several, the rooms it feeds, an area as a
@@ -3469,6 +3613,8 @@ def circuit_from_input(
     for key in (
         "name", "max_flow", "fixed_temperature", "flow_entity",
         REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY, UNMIXED_UNDERFLOOR, OUTSIDE_BOILER,
+        MIXING_TARGET, MIXING_TEMPERATURE, MIXING_SLOPE, MIXING_SHIFT, MIXING_DRIVE,
+        MIXING_TARGET_ENTITY, MIXING_VALVE_ENTITY, FLOOR_LIMITER,
     ):  # fmt: skip
         given = user_input if shown is None or key in shown else current
         if given.get(key) not in (None, "", []):  # I14.8: none outside, none stored
@@ -4363,6 +4509,10 @@ class _Steps:
                 errors["fixed_temperature"] = "fixed_temperature_missing"
             elif underfloor_error := circuit_underfloor_error(circuit):
                 errors = underfloor_error
+            elif mixing_error := circuit_mixing_error(
+                hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
+            ):
+                errors = mixing_error
             elif alarm_error := circuit_alarm_error(circuit):
                 errors = alarm_error
             elif (warning := circuit_need_warning(circuit)) and self._circuit_warned != circuit:
@@ -5616,6 +5766,15 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{CIRCUITS}.{NEEDED_ENTITY}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.flow_entity", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.{MAX_FLOW_CONFIRMED}", "circuit", "circuit", "°C"),
+    # I28.1: a mixing valve the plugin runs.
+    Setting(f"{CIRCUITS}.{MIXING_TARGET}", "circuit", "circuit", default=MixingTarget.CURVE.value),
+    Setting(f"{CIRCUITS}.{MIXING_TEMPERATURE}", "circuit", "circuit", "°C"),
+    Setting(f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", "circuit", default=DEFAULT_SLOPE_UNDERFLOOR),
+    Setting(f"{CIRCUITS}.{MIXING_SHIFT}", "circuit", "circuit", "K", 0.0),
+    Setting(f"{CIRCUITS}.{MIXING_DRIVE}", "circuit", "circuit", default=MixingDrive.TARGET.value),
+    Setting(f"{CIRCUITS}.{MIXING_TARGET_ENTITY}", "circuit", "circuit", entity=True),
+    Setting(f"{CIRCUITS}.{MIXING_VALVE_ENTITY}", "circuit", "circuit", entity=True),
+    Setting(f"{CIRCUITS}.{FLOOR_LIMITER}", "circuit", "circuit", default=False),
     Setting(f"{BOILER}.{CONTROL_MODE}", "mode", "mode"),
     Setting(f"{CONTROL}.{OFF_SETPOINT}", "mode", "mode", "°C", CONTROL_DEFAULTS[OFF_SETPOINT]),
     Setting(f"{CONTROL}.write_path", "control", "control"),

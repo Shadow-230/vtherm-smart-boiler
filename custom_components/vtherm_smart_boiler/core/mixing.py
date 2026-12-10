@@ -1,20 +1,24 @@
-"""I28: a circuit behind a mixing valve the plugin runs (the owner's decisions of 2026-12-09).
+"""I28: a circuit behind a mixing valve the plugin runs (the owner's decisions of 2026-12-09, the
+values from the literature the owner asked for).
 
-The plugin works out the circuit's water — one temperature, or a curve of its own on the
-effective outdoor temperature its emitters' time constant gives (``core.curve.update_outdoor``,
-the one averaging every curve goes through; ``core.curve.outdoor_time_constant``, the one place
-that time constant is chosen) — and drives the valve: **A** writes that target to a controller
-that runs the valve itself; **B** runs the valve's position from the mixed water's sensor with a
-slow proportional-integral loop. The boiler's water is the highest need among the circuits that
-claim it (``core.controller``): a mixed circuit's need is its target plus ``MIXING_MARGIN_K``.
+The plugin works out the circuit's water — one temperature, or a curve of its own on the house's
+one effective outdoor temperature (I28.2: the makers damp the outdoor temperature once, for the
+building — ``core.curve.outdoor_time_constant``; every curve reads the same value) — and drives
+the valve: **A** writes that target to a controller that runs the valve itself; **B** runs the
+valve's position from the mixed water's sensor with an incremental proportional-integral loop. The
+boiler's water is the highest need among the circuits that claim it (``core.controller``): a mixed
+circuit's need is its target plus ``MIXING_MARGIN_K``.
 
 Every drive (I28.4): never above the circuit's maximum; the mixed water above that maximum by
-``OVERHEAT_K`` for ``OVERHEAT_S`` closes the valve — A: the target to its lowest — until it has
-stayed at or below the maximum for ``OVERHEAT_CLEAR_S``; the mixed water's sensor lost (unknown,
-unavailable, not a number, outside its plausible range or past its age limit) closes it at once;
-both raise an alarm. None of it rests on the floor's own safety thermostat, which stays. The
-hand-back: A puts back the target found before control; B leaves the valve closed — the floor
-without heat rather than too hot. Pure logic: the entities' readings come in as values, in °C.
+``OVERHEAT_K`` for ``OVERHEAT_S`` closes the valve — A: the target to its lowest — until it is back
+at or below the maximum; still that hot ``STUCK_S`` after the close, the valve does not close: the
+boiler's water is capped at the circuit's maximum until the mixed water is back at or below it
+(Wolf locks the boiler when its mixer does not close). The mixed water's sensor lost (unknown,
+unavailable, not a number, outside its plausible range or past its age limit) closes the valve at
+once. Each raises an alarm. None of it replaces the floor's own safety limiter, which control
+requires to be confirmed (EN 1264-4 §4.2.2.5.1). The hand-back: A puts back the target found before
+control, never above the circuit's maximum; B leaves the valve closed — the floor without heat
+rather than too hot. Pure logic: the entities' readings come in as values, in °C.
 """
 
 from __future__ import annotations
@@ -24,43 +28,54 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
-from .curve import DEFAULT_TIME_CONSTANT_S, HeatingCurve
+from .curve import HeatingCurve
+from .guards import HELD_REFRESH_S
 from .installation import MixingDrive, MixingTarget
 
-# The owner's answer 3 (2026-12-09; provisional, K4): while a mixed circuit claims the boiler's
-# water, that water is at least its target plus this — a valve can only mix the boiler's water
-# down, and needs some headroom above its target to hold it against the circuit's return.
+# The owner's answer 3 (2026-12-09), confirmed by the literature: while a mixed circuit claims the
+# boiler's water, that water is at least its target — not its maximum — plus this. A valve can
+# only mix the boiler's water down, and needs headroom above its target to hold it against the
+# circuit's return. 5 K is the makers' setting: Siemens RVS46 (line 830, "mixing valve boost"),
+# Brötje ISR (line 830), Buderus Logamatic 4321 and RC310, Kromschröder E8; others take 0–10 K.
+# The boiler's water is then the highest request of the circuits (Siemens LMS14 §6.12.5, "a
+# maximum selection is made"; E8; Wolf MM; Viessmann).
 MIXING_MARGIN_K = 5.0
-# I28.4 (the plan, decided 2026-12-09): the mixed water this far above the circuit's maximum for
-# this long closes the valve and raises the alarm. 2 K keeps a sensor's resolution and a valve's
-# small overshoot from tripping it; 60 s keeps a slug of hot water passing the sensor from it,
-# while a floor's screed takes hours to warm — a minute of it is no harm.
+# The floor's protection (the plan, confirmed by the literature): the mixed water this far above
+# the circuit's maximum for this long closes the valve and raises the alarm; it opens again once
+# the water is back at or below the maximum. 2 K keeps a sensor's resolution and a valve's small
+# overshoot from tripping it; 60 s keeps a slug of hot water passing the sensor from it.
 OVERHEAT_K = 2.0
 OVERHEAT_S = 60.0
-# The plugin's choice (provisional, K4): once closed for the heat, the valve opens again only
-# after the mixed water has stayed at or below the maximum this long — five times the trip's
-# time, so a controller that keeps overheating does not open and close it every minute.
-OVERHEAT_CLEAR_S = 300.0
+# The second stage (Wolf's mixer module locks the boiler when the mixer does not close): still
+# above the maximum + ``OVERHEAT_K`` one valve run time plus ``OVERHEAT_S`` after the close, the
+# valve does not close — the boiler's water is capped at the circuit's maximum, with its alarm.
+# A valve's run time is commonly 120 s (ESBE ARA600, Siemens SSB, Danfoss AMV: 120–150 s).
+VALVE_RUN_S = 120.0
+STUCK_S = VALVE_RUN_S + OVERHEAT_S
 # A: the target written while the valve is closed — the entity's own lowest; where the entity
 # tells none, this: a water temperature no floor or radiator heats with.
 CLOSED_TARGET_C = 10.0
-# A (the plan): a target is written again only on a change of at least this, and at most once
-# a minute — a controller's own loop does the rest. A safety close is written at once.
+# A (the literature): a target is written again only on a change of at least this — or the
+# entity's own step where that is larger —, ordinary writes at most once a minute; a safety write
+# goes at once. The controller's own loop does the rest. A held target is sent again every
+# ``HELD_REFRESH_S`` (``core.guards``: every 5 minutes), as the boiler's held writes are.
 TARGET_STEP_K = 0.5
 TARGET_INTERVAL_S = 60.0
-# B (provisional, K4): the loop's gain, %/K. A valve's whole travel moves the mixed water from
-# the circuit's return to the boiler's flow — with the boiler at the target plus 5 K and a floor's
-# return some 5–10 K below its supply, about 10–15 K, so 1 % moves it 0.1–0.15 K: a gain of
-# 4 %/K keeps the loop's own gain at 0.4–0.6, well under 1 — no overshoot from it.
-VALVE_KP = 4.0
-# B: the slow integral — 15 minutes, several times an actuator's run (2–4 minutes) and the mixed
-# water's delay (about a minute), so the loop never chases its own lag.
-VALVE_TI_S = 900.0
-# B: the bounded step — the loop runs every 30 s and moves the valve at most 5 % each time (10 %
-# a minute: a fifth of a 2-minute actuator's speed), so each move shows on the sensor before the
-# next; a move under 1 % is not written (the loop keeps it until it adds up).
+TARGET_REFRESH_S = HELD_REFRESH_S
+# B (the literature): an incremental — velocity — PI loop sampled every 30 s (Kromschröder Lago,
+# ESBE controllers). Its gain 2.5 % per K (Siemens RVL470: proportional band Xp 32 K, about 3 %/K;
+# Danfoss ECL alike), its integral time 240 s (Siemens: Tn 120 s, Danfoss 50 s — slower is the
+# cautious side; much slower would keep the floor off its target). A neutral zone of ±0.5 K: the
+# valve does not hunt around its target.
 VALVE_INTERVAL_S = 30.0
-VALVE_STEP_PCT = 5.0
+VALVE_KP = 2.5
+VALVE_TI_S = 240.0
+VALVE_DEADBAND_K = 0.5
+# B: each loop step opens the valve by 5 % at most and closes it by 20 % at most — closing, the
+# cautious way, goes faster; a safety close goes to 0 % at once. A move under 1 % is not written:
+# the loop keeps it until it adds up.
+VALVE_OPEN_STEP_PCT = 5.0
+VALVE_CLOSE_STEP_PCT = 20.0
 VALVE_MIN_CHANGE_PCT = 1.0
 VALVE_CLOSED = 0.0
 VALVE_OPEN = 100.0
@@ -74,7 +89,7 @@ class DriveState(StrEnum):
 
     OFF = "off"  # control does not drive the valve: switched off, blocked or handed back
     RECOGNITION = "recognition"  # nothing new is written in the recognition period
-    IDLE = "idle"  # B: no room of the circuit calls — the valve closed
+    IDLE = "idle"  # B: the circuit claims nothing of the boiler's water — the valve closed
     SAFETY = "safety"  # closed for safety: the mixed water too hot, or its sensor lost
     REGULATING = "regulating"  # A: the target written; B: the loop moves the valve
     HELD = "held"  # B: the boiler does not heat — the valve held where it is
@@ -90,8 +105,8 @@ class SafetyCause(StrEnum):
 @dataclass(frozen=True, slots=True)
 class MixingCircuit:
     """A mixing circuit the plugin runs, as control reads it. ``zones``: its rooms (``every_room``:
-    the only circuit, every room is its); ``time_constant_s``: its curve's outdoor mean
-    (``core.curve.outdoor_time_constant`` of its rooms' emitters)."""
+    the only circuit, every room is its). Its curve reads the house's effective outdoor
+    temperature, as every curve does (I28.2)."""
 
     circuit_id: str
     maximum: float
@@ -101,7 +116,6 @@ class MixingCircuit:
     drive: MixingDrive = MixingDrive.TARGET
     zones: frozenset[str] = frozenset()
     every_room: bool = False
-    time_constant_s: float = DEFAULT_TIME_CONSTANT_S
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.maximum):
@@ -122,8 +136,8 @@ class MixingCircuit:
 
     def target(self, outdoor: float | None) -> float:
         """Its water now, never above its maximum: the fixed temperature, or its curve at
-        ``outdoor`` — its own effective outdoor temperature. Without one, its curve at its design
-        point, as the main curve's fallback (``core.controller.fallback_setpoint``)."""
+        ``outdoor`` — the house's effective outdoor temperature. Without one, its curve at its
+        design point, as the main curve's fallback (``core.controller.fallback_setpoint``)."""
         if self.target_mode is MixingTarget.FIXED:
             assert self.fixed is not None
             value = self.fixed
@@ -145,12 +159,13 @@ def boiler_need(target: float) -> float:
 @dataclass(frozen=True, slots=True)
 class Safety:
     """The mixed water's watch: since when it has been too hot, whether that closed the valve
-    (``tripped``) and since when it has been back at or below the maximum, and whether its
-    sensor is lost."""
+    (``tripped``) and when, whether the valve does not close (``stuck``: the boiler's water capped
+    at the circuit's maximum), and whether its sensor is lost."""
 
     hot_since: float | None = None
     tripped: bool = False
-    cool_since: float | None = None
+    tripped_at: float | None = None
+    stuck: bool = False
     lost: bool = False
 
     @property
@@ -179,22 +194,23 @@ def usable(mixed: float | None) -> float | None:
 def follow_safety(safety: Safety, mixed: float | None, maximum: float, now: float) -> Safety:
     """The watch after this step. ``mixed``: the mixed water's fresh reading in °C, ``None``
     where unknown, unavailable or stale. Lost at once without a reading; too hot once above
-    ``maximum`` + ``OVERHEAT_K`` for ``OVERHEAT_S``; the trip ends once at or below ``maximum``
-    for ``OVERHEAT_CLEAR_S`` — a lost reading neither starts nor ends it."""
+    ``maximum`` + ``OVERHEAT_K`` for ``OVERHEAT_S``, and the valve not closing once still that hot
+    ``STUCK_S`` after; both end once the water is back at or below ``maximum`` — a lost reading
+    neither starts nor ends them."""
     reading = usable(mixed)
     if reading is None:
-        return replace(safety, lost=True, hot_since=None, cool_since=None)
+        return replace(safety, lost=True, hot_since=None)
     if reading > maximum + OVERHEAT_K:
         hot_since = _since(safety.hot_since, now)
-        return Safety(hot_since, safety.tripped or now - hot_since >= OVERHEAT_S, None, False)
-    if not safety.tripped:
-        return Safety()
-    if reading > maximum:
-        return Safety(None, True, None, False)
-    cool_since = _since(safety.cool_since, now)
-    if now - cool_since >= OVERHEAT_CLEAR_S:
-        return Safety()
-    return Safety(None, True, cool_since, False)
+        if not safety.tripped:
+            tripped = now - hot_since >= OVERHEAT_S
+            return Safety(hot_since, tripped, now if tripped else None)
+        tripped_at = _since(safety.tripped_at, now)
+        stuck = safety.stuck or now - tripped_at >= STUCK_S
+        return Safety(hot_since, True, tripped_at, stuck)
+    if reading > maximum and safety.tripped:
+        return Safety(None, True, _since(safety.tripped_at, now), safety.stuck)
+    return Safety()
 
 
 # --- A: a controller that takes a target -------------------------------------------------------
@@ -260,39 +276,42 @@ def drive_target(
     *,
     found: float | None = None,
     read_back: float | None = None,
+    step: float | None = None,
     urgent: bool = False,
 ) -> tuple[TargetDrive, float | None]:
     """What A writes now, and its drive after. The first write takes the entity, keeping
-    ``found`` (its target before control) for the hand-back. Then a change of at least
-    ``TARGET_STEP_K`` — or the entity's own value (``read_back``) that far from the one written —
-    is written at most once every ``TARGET_INTERVAL_S``; ``urgent`` (a safety close, a maximum
+    ``found`` (its target before control) for the hand-back. Then, at most once every
+    ``TARGET_INTERVAL_S``, a change of at least ``TARGET_STEP_K`` — or the entity's ``step`` where
+    larger —, the entity's own value (``read_back``) that far from the one written, or the held
+    target again once ``TARGET_REFRESH_S`` has passed; ``urgent`` (a safety close, a maximum
     lowered below the value written) goes out at once."""
     if wanted is None:
         return drive, None
     if not drive.holding:
         return TargetDrive(True, found, wanted, now), wanted
     written = drive.written
-    changed = written is None or abs(wanted - written) >= TARGET_STEP_K - _EPSILON
-    drifted = (
-        written is not None
-        and read_back is not None
-        and abs(read_back - written) >= TARGET_STEP_K - _EPSILON
-    )
+    least = max(TARGET_STEP_K, step or 0.0) - _EPSILON
+    changed = written is None or abs(wanted - written) >= least
+    drifted = written is not None and read_back is not None and abs(read_back - written) >= least
     if urgent and written is not None and wanted < written - _EPSILON:
         return replace(drive, written=wanted, written_at=now), wanted
     at = drive.written_at
     due = at is None or at > now or now - at >= TARGET_INTERVAL_S
+    stale = at is None or at > now or now - at >= TARGET_REFRESH_S
     if due and (changed or drifted):
         return replace(drive, written=wanted, written_at=now), wanted
+    if stale and written is not None:
+        return replace(drive, written_at=now), written
     return drive, None
 
 
-def hand_back_target(drive: TargetDrive) -> tuple[TargetDrive, float | None]:
-    """A's hand-back: the target found before control put back where one was found; nothing
-    where control never held the entity, or found nothing there."""
+def hand_back_target(drive: TargetDrive, maximum: float) -> tuple[TargetDrive, float | None]:
+    """A's hand-back: the target found before control put back, never above the circuit's
+    ``maximum``; nothing where control never held the entity, or found nothing there."""
     if not drive.holding:
         return drive, None
-    return TargetDrive(), drive.found
+    found = drive.found
+    return TargetDrive(), None if found is None else min(found, maximum)
 
 
 # --- B: a valve that takes a position ----------------------------------------------------------
@@ -300,13 +319,13 @@ def hand_back_target(drive: TargetDrive) -> tuple[TargetDrive, float | None]:
 
 @dataclass(frozen=True, slots=True)
 class ValveDrive:
-    """B's drive: whether control holds the valve, the loop's position (``output``, %) and its
-    integral (%) — the position the valve settles at once the error is gone —, when the loop last
+    """B's drive: whether control holds the valve, the loop's position (``output``, %), its last
+    error past the neutral zone (K; ``None`` before its first step since closed), when it last
     stepped, and what it last wrote (%), when."""
 
     holding: bool = False
     output: float = VALVE_CLOSED
-    integral: float = VALVE_CLOSED
+    error: float | None = None
     loop_at: float | None = None
     position: float | None = None
     written_at: float | None = None
@@ -314,15 +333,16 @@ class ValveDrive:
 
 
 def _closed(drive: ValveDrive, now: float, state: DriveState) -> tuple[ValveDrive, float | None]:
-    """The valve closed at once — never delayed — and the loop started afresh."""
+    """The valve closed at once — never delayed — and the loop started afresh from closed."""
     write = not drive.holding or drive.position is None or drive.position > VALVE_CLOSED
     written_at = now if write else drive.written_at
-    closed = ValveDrive(True, VALVE_CLOSED, VALVE_CLOSED, None, VALVE_CLOSED, written_at, state)
+    closed = ValveDrive(True, VALVE_CLOSED, None, None, VALVE_CLOSED, written_at, state)
     return closed, VALVE_CLOSED if write else None
 
 
-def _bounded(value: float) -> float:
-    return max(VALVE_CLOSED, min(VALVE_OPEN, value))
+def _outside_band(error: float) -> float:
+    """The error the loop acts on: none within the neutral zone, ``VALVE_DEADBAND_K``."""
+    return 0.0 if abs(error) <= VALVE_DEADBAND_K + _EPSILON else error
 
 
 def drive_valve(
@@ -331,42 +351,41 @@ def drive_valve(
     target: float,
     maximum: float,
     mixed: float | None,
-    calling: bool,
+    claims: bool,
     closed: bool,
     heating: bool,
     now: float,
 ) -> tuple[ValveDrive, float | None]:
     """What B writes now (a position, %), and its drive after. Closed — at once — while the
-    safety holds (``closed``), its reading lost, or while no room of the circuit calls
-    (``calling`` false). Else, every ``VALVE_INTERVAL_S``, the loop on the mixed water: the
-    position it wants is ``VALVE_KP`` times the error plus the integral, within 0–100 % — the
-    error the target (never above ``maximum``) less the mixed water —, and the valve moves towards
-    it by ``VALVE_STEP_PCT`` at most. The integral grows by ``VALVE_KP`` / ``VALVE_TI_S`` times
-    the error times the time, kept within 0–100 %, and only while the step reaches the position
-    wanted and that
-    position is not at a bound the error pushes against — so nothing winds up behind the bounds.
-    While the boiler does not heat (``heating`` false) the valve is held where it is. A position
+    safety holds (``closed``), its reading lost, or once the circuit's claim on the boiler's water
+    has expired (``claims`` false: no room of it has called for the claim's hold,
+    ``core.controller.claim_hold_s``) — not at each off part of a TPI cycle, so the valve keeps
+    regulating while the claim holds; makers close the valve while the circuit has no demand
+    (Vaillant, Wolf, Kromschröder). Else, every ``VALVE_INTERVAL_S``, the incremental loop on the
+    mixed water: a move of ``VALVE_KP`` times the error's change plus ``VALVE_KP`` /
+    ``VALVE_TI_S`` times the error times the time — the error the target (never above
+    ``maximum``) less the mixed water, nothing within ``VALVE_DEADBAND_K`` —, opening by
+    ``VALVE_OPEN_STEP_PCT`` and closing by ``VALVE_CLOSE_STEP_PCT`` at most, the position within
+    0–100 %; a move the bounds cut is lost, so nothing integrates while clamped. A new call starts
+    from closed. While the boiler does not heat (``heating`` false) the valve is held. A position
     is written once it differs by ``VALVE_MIN_CHANGE_PCT`` from the last written."""
     reading = usable(mixed)
     if closed or reading is None:
         return _closed(drive, now, DriveState.SAFETY)
-    if not calling:
+    if not claims:
         return _closed(drive, now, DriveState.IDLE)
-    error = min(target, maximum) - reading
-    output, integral, loop_at = drive.output, drive.integral, drive.loop_at
+    raw = min(target, maximum) - reading
+    error = _outside_band(raw)
+    output, last, loop_at = drive.output, drive.error, drive.loop_at
     due = loop_at is None or loop_at > now or now - loop_at >= VALVE_INTERVAL_S - _EPSILON
     if due:
         dt = 0.0 if loop_at is None else min(VALVE_MAX_DT_S, max(0.0, now - loop_at))
         if heating:
-            raw = VALVE_KP * error + integral
-            wanted = _bounded(raw)
-            move = wanted - output
-            output = _bounded(output + max(-VALVE_STEP_PCT, min(VALVE_STEP_PCT, move)))
-            reached = abs(move) <= VALVE_STEP_PCT + _EPSILON
-            pushing = (raw >= VALVE_OPEN and error > 0) or (raw <= VALVE_CLOSED and error < 0)
-            if reached and not pushing:
-                integral = _bounded(integral + VALVE_KP / VALVE_TI_S * error * dt)
-        loop_at = now
+            previous = 0.0 if last is None else last  # from closed: the first move is the error's
+            move = VALVE_KP * (error - previous) + VALVE_KP / VALVE_TI_S * error * dt
+            move = max(-VALVE_CLOSE_STEP_PCT, min(VALVE_OPEN_STEP_PCT, move))
+            output = max(VALVE_CLOSED, min(VALVE_OPEN, output + move))
+        last, loop_at = error, now
     if not heating:
         state = DriveState.HELD
     elif output >= VALVE_OPEN - _EPSILON and error > 0:
@@ -382,7 +401,7 @@ def drive_valve(
     after = ValveDrive(
         True,
         output,
-        integral,
+        last,
         loop_at,
         output if write else position,
         now if write else drive.written_at,

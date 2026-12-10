@@ -19,11 +19,13 @@ from homeassistant.util import dt as dt_util
 
 from . import feature_manager
 from .config_flow import picked_vt_thresholds
-from .control_config import comfort_correction_offered
+from .control_config import ControlOptions, comfort_correction_offered
 from .coordinator import SmartBoilerCoordinator, async_read_control_state
+from .core.curve import slope_of
 from .core.guards import REWRITE_WINDOW_S
 from .core.history import history_size
 from .core.journal import Kind, entry_to_stored
+from .core.mixing import MIXING_MARGIN_K
 from .core.off_hold import OffHold
 from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
@@ -121,7 +123,38 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
         "vt_off_hold": _off_hold(control.off_hold),
+        "mixing": _mixing(control.options),
     }
+
+
+def _mixing(options: ControlOptions) -> list[dict[str, Any]]:
+    """I28.5: each circuit behind a mixing valve the plugin runs, as control reads it — its
+    maximum, what its water follows (the fixed temperature, or its curve's slope and shift),
+    its drive and entities, whether its settings are complete and its floor's limiter is
+    confirmed; the margin added for the boiler's water. Its state now is the status's
+    ``mixing``."""
+    driven = {m.circuit_id: m for m in options.loop.control.mixing}
+    found: list[dict[str, Any]] = []
+    for item in options.mixing:
+        circuit = driven.get(item.circuit_id)
+        curve = None if circuit is None else circuit.curve
+        found.append(
+            {
+                "circuit": item.circuit_id,
+                "drive": None if item.drive is None else item.drive.value,
+                "sensor": item.sensor,
+                "entity": item.entity,
+                "complete": item.complete,
+                "limiter_missing": item.limiter_missing,
+                "maximum": None if circuit is None else circuit.maximum,
+                "target_mode": None if circuit is None else circuit.target_mode.value,
+                "fixed": None if circuit is None else circuit.fixed,
+                "slope": None if curve is None else round(slope_of(curve), 2),
+                "shift": None if curve is None else curve.offset,
+                "margin_k": MIXING_MARGIN_K,
+            }
+        )
+    return found
 
 
 def _off_hold(hold: OffHold) -> dict[str, Any]:

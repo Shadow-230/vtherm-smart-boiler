@@ -69,7 +69,7 @@ from .core.alarms import (
     pressure_high_band,
 )
 from .core.controller import CORRECTION_DAY_K, CORRECTION_MAX_K
-from .core.curve import CURVE_REFERENCE_OUTDOOR_C
+from .core.curve import CURVE_REFERENCE_OUTDOOR_C, SHIFT_BOUNDS, SLOPE_BOUNDS
 from .core.device_template import is_route_id
 from .core.diagnosis import DiagnosisOptions, good_condensing_for
 from .core.installation import (
@@ -83,6 +83,8 @@ from .core.installation import (
     EmitterType,
     HeatSource,
     Installation,
+    MixingDrive,
+    MixingTarget,
     Zone,
 )
 from .core.limits import (
@@ -128,6 +130,11 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "max_flow_alarm": (20.0, 100.0),
         "max_flow_alarm_min": (1.0, 120.0),
         "needed_temperature": (20.0, 90.0),  # I8 (F3): a circuit run by other automation's
+        # I28.1: a mixing valve the plugin runs — its fixed water temperature, and its own
+        # curve's slope and shift within the main curve's bounds.
+        "mixing_temperature": (20.0, 70.0),
+        "mixing_slope": SLOPE_BOUNDS,
+        "mixing_shift": SHIFT_BOUNDS,
     }
 )
 # I14.14: the monitor's judgements have no fields (the owner's decision of 2026-11-29); their
@@ -454,6 +461,8 @@ class EntryConfig:
     # Each circuit as the user knows it — its name, else its number (I8, decision F2) — by ID.
     circuit_names: dict[str, str] = field(default_factory=dict)
     circuit_need_entities: dict[str, str] = field(default_factory=dict)
+    # I28.1: each mixing circuit's drive entity — A's target entity, B's valve entity.
+    mixing_drive_entities: dict[str, str] = field(default_factory=dict)
     # I14.20: the user's own hot-water controls by their field (``const.HOT_WATER_CONTROLS``):
     # the Boiler page's, which nothing of the plugin's reads or writes.
     hot_water_controls: Mapping[str, str] = field(default_factory=dict)
@@ -513,6 +522,7 @@ class EntryConfig:
             *self.circuit_flow_entities.values(),
             *self.circuit_request_entities.values(),
             *self.circuit_need_entities.values(),
+            *self.mixing_drive_entities.values(),  # I28.1
         ]
         for zone in self.installation.zones:
             entities += [zone.zone_id, *sorted(zone.devices)]
@@ -570,6 +580,7 @@ class EntryConfig:
                 panel,
                 _section(options, SIGNALS),
                 frozenset(circuit_entities.requests),
+                circuit_entities,
             )
         except ConfigError as err:
             if strict_control:
@@ -587,6 +598,7 @@ class EntryConfig:
             circuit_request_entities=circuit_entities.requests,
             circuit_names=circuit_names(options),
             circuit_need_entities=circuit_entities.needs,
+            mixing_drive_entities=circuit_entities.drives,
             monitor=monitor,
             control=control,
             control_problem=control_problem,
@@ -813,6 +825,26 @@ UNMIXED_UNDERFLOOR_ANSWERS = {"yes": True, "no": False, "dont_know": None}
 # I14.8 (N28): the VT thermostats on a circuit that VT's central boiler leaves out on purpose —
 # by the user's choice in the repair or the circuit's form: no rooms, never asking for heat.
 OUTSIDE_BOILER = "outside_boiler"
+# I28.1: a mixing valve the plugin runs — what its water follows ("fixed" or "curve"), the fixed
+# temperature, its own curve's slope and shift, how the valve is driven ("target": A, a
+# controller that takes a target; "position": B, a valve that takes a position) and the drive's
+# entity for each. Its mixed water's sensor is the circuit's own flow sensor (``flow_entity``).
+MIXING_TARGET = "mixing_target"
+MIXING_TEMPERATURE = "mixing_temperature"
+MIXING_SLOPE = "mixing_slope"
+MIXING_SHIFT = "mixing_shift"
+MIXING_DRIVE = "mixing_drive"
+MIXING_TARGET_ENTITY = "mixing_target_entity"
+MIXING_VALVE_ENTITY = "mixing_valve_entity"
+# I28.1 (EN 1264-4 §4.2.2.5.1; Buderus, Viessmann, Wolf, ESBE make it a condition): a floor behind a
+# mixing valve the plugin runs has its own safety limiter — "independent of the control unit, and
+# which operates even in the absence of electric power" —, as the user confirms; without it,
+# control is blocked.
+FLOOR_LIMITER = "floor_limiter"
+MIXING_DRIVE_ENTITIES = {
+    MixingDrive.TARGET: MIXING_TARGET_ENTITY,
+    MixingDrive.POSITION: MIXING_VALVE_ENTITY,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -823,6 +855,7 @@ class CircuitEntities:
     flow: dict[str, str] = field(default_factory=dict)
     requests: dict[str, str] = field(default_factory=dict)
     needs: dict[str, str] = field(default_factory=dict)
+    drives: dict[str, str] = field(default_factory=dict)  # I28.1: a mixing valve's drive entity
 
 
 def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
@@ -851,6 +884,8 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
         underfloor = UNMIXED_UNDERFLOOR_ANSWERS.get(answer) if isinstance(answer, str) else None
         # I14.8: the thermostats outside the boiler on purpose; anything but entity IDs passed.
         outside = item.get(OUTSIDE_BOILER)
+        mixing = control is CircuitControl.MIXING_VALVE  # I28.1: its settings, kept otherwise
+        drive = _stored_answer(MixingDrive, item.get(MIXING_DRIVE)) if mixing else None
         circuits.append(
             Circuit(
                 circuit_id,
@@ -866,14 +901,33 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                     for zone in (outside if isinstance(outside, list) else [])
                     if isinstance(zone, str) and zone
                 ),
+                mixing_target=_stored_answer(MixingTarget, item.get(MIXING_TARGET))
+                if mixing
+                else None,
+                mixing_temperature=_circuit_number(item, MIXING_TEMPERATURE) if mixing else None,
+                mixing_slope=_circuit_number(item, MIXING_SLOPE) if mixing else None,
+                mixing_shift=_circuit_number(item, MIXING_SHIFT) if mixing else None,
+                mixing_drive=drive,
+                floor_limiter=mixing and item.get(FLOOR_LIMITER) is True,
             )
         )
+        if drive is not None and item.get(MIXING_DRIVE_ENTITIES[drive]):
+            entities.drives[circuit_id] = str(item[MIXING_DRIVE_ENTITIES[drive]])
         if item.get("flow_entity"):
             entities.flow[circuit_id] = str(item["flow_entity"])
         for key, found in ((REQUEST_ENTITY, entities.requests), (NEEDED_ENTITY, entities.needs)):
             if other and item.get(key):
                 found[circuit_id] = str(item[key])
     return tuple(circuits), entities
+
+
+def _stored_answer[E: StrEnum](kind: type[E], raw: object) -> E | None:
+    """A stored answer of ``kind``; ``None`` for none, or one this version does not know (a hand
+    edit, a later version's): no answer — control waits for it."""
+    try:
+        return kind(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return None
 
 
 def circuit_label(circuit: object, index: int) -> str:
@@ -1249,6 +1303,7 @@ def _control(
     panel: BoilerPanel | None = None,
     signals: Mapping[str, Any] | None = None,
     requests: frozenset[str] = frozenset(),
+    circuit_entities: CircuitEntities | None = None,
 ) -> ControlOptions:
     panel = BoilerPanel() if panel is None else panel
     # I8.4b: the firmware's topics are the connection's, stored once; I8.5b: the read-backs are
@@ -1265,6 +1320,8 @@ def _control(
             control_mode=panel.control_mode,
             requests=requests,
             lowest_water=lowest_water,
+            mixing_sensors={} if circuit_entities is None else circuit_entities.flow,
+            mixing_drives={} if circuit_entities is None else circuit_entities.drives,
         )
     except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ConfigError("invalid_control", str(err)) from err

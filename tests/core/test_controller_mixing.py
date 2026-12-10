@@ -4,18 +4,21 @@ plus the margin —, the claims held 30 minutes so the water does not swing with
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.circuit_requests import OtherAutomation
 from custom_components.vtherm_smart_boiler.core.controller import (
+    CLAIM_CYCLES,
     CLAIM_HOLD_S,
     ControlConfig,
     ControlInputs,
     ControlMode,
     ControlState,
     Reason,
+    claim_hold_s,
     decide,
 )
 from custom_components.vtherm_smart_boiler.core.curve import (
@@ -267,7 +270,7 @@ def test_the_claims_of_a_circuit_gone_are_forgotten() -> None:
     assert set(state.mixing_called_at) == {"floor"}
 
 
-# --- I28.2: each curve's own outdoor temperature ------------------------------------------------
+# --- I28.2: one effective outdoor temperature for the house, read by every curve -------------
 
 CURVED = MixingCircuit(
     "floor",
@@ -276,33 +279,30 @@ CURVED = MixingCircuit(
     curve=curve_of(0.5, 0.0),
     drive=MixingDrive.POSITION,
     zones=frozenset({"bath"}),
-    time_constant_s=outdoor_time_constant({EmitterType.UNDERFLOOR}),
 )
 
 
-def test_one_averaging_for_every_curve_each_with_its_emitters_time_constant() -> None:
-    """The radiators' curve follows a 3-hour mean, the floor's a 12-hour one: after a cold night
-    and a mild morning the floor's still remembers the night longer. Both from the one
-    ``update_outdoor`` — only the time constant differs."""
-    config = replace(CONFIG, mixing=(CURVED,), outdoor_time_constant_s=DEFAULT_TIME_CONSTANT_S)
-    assert CURVED.time_constant_s == UNDERFLOOR_TIME_CONSTANT_S
+def test_one_effective_outdoor_temperature_reaches_every_curve() -> None:
+    """The makers damp the outdoor temperature once, for the building: the radiators' curve and
+    the floor's read the same value, from the one ``update_outdoor`` with the house's time
+    constant."""
+    config = replace(CONFIG, mixing=(CURVED,), outdoor_time_constant_s=UNDERFLOOR_TIME_CONSTANT_S)
     steps = [step(0.0, outdoor_sensor=-5.0), step(4 * 3600.0, outdoor_sensor=10.0)]
     state, decisions = run(steps, config)
-    main, floor = OutdoorState(), OutdoorState()
+    house = OutdoorState()
     for inputs in steps:
-        main = update_outdoor(
-            main, inputs.outdoor_sensor, None, inputs.now, DEFAULT_TIME_CONSTANT_S
+        house = update_outdoor(
+            house, inputs.outdoor_sensor, None, inputs.now, UNDERFLOOR_TIME_CONSTANT_S
         )
-        floor = update_outdoor(
-            floor, inputs.outdoor_sensor, None, inputs.now, UNDERFLOOR_TIME_CONSTANT_S
-        )
-    assert state.outdoor == main
-    assert state.mixing_outdoor["floor"] == floor
-    assert floor.effective is not None
-    assert main.effective is not None
-    assert floor.effective < main.effective
-    assert decisions[-1].mixing[0].outdoor == floor.effective
-    assert decisions[-1].mixing[0].target == pytest.approx(CURVED.curve.flow(floor.effective))  # type: ignore[union-attr]
+    assert state.outdoor == house
+    assert house.effective is not None
+    assert decisions[-1].effective_outdoor == house.effective
+    assert decisions[-1].mixing[0].outdoor == house.effective
+    assert decisions[-1].mixing[0].target == pytest.approx(CURVED.curve.flow(house.effective))  # type: ignore[union-attr]
+    assert outdoor_time_constant({EmitterType.RADIATOR, EmitterType.UNDERFLOOR}) == (
+        UNDERFLOOR_TIME_CONSTANT_S
+    )
+    assert outdoor_time_constant({EmitterType.RADIATOR}) == DEFAULT_TIME_CONSTANT_S
 
 
 def test_the_floor_s_curve_without_outdoor_readings_takes_its_design_point() -> None:
@@ -312,3 +312,79 @@ def test_the_floor_s_curve_without_outdoor_readings_takes_its_design_point() -> 
     assert curve is not None
     assert decision.mixing[0].outdoor is None
     assert decision.mixing[0].target == pytest.approx(min(45.0, curve.flow(curve.design_outdoor)))
+
+
+# --- I28.3: the claim's hold by the rooms' own cycles ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("cycles", "hold"),
+    [
+        ((), CLAIM_HOLD_S),
+        ((None, 600.0), CLAIM_HOLD_S),  # two 10-minute cycles are shorter than 30 minutes
+        ((600.0, 1200.0), 2400.0),  # two of the slowest room's 20-minute cycles
+        ((math.nan, -60.0, math.inf, 0.0), CLAIM_HOLD_S),  # no number counts for nothing
+    ],
+)
+def test_a_claim_holds_30_minutes_or_two_of_its_slowest_room_s_cycles(
+    cycles: tuple, hold: float
+) -> None:
+    assert CLAIM_CYCLES == 2
+    assert claim_hold_s(cycles) == hold
+
+
+def test_a_slow_tpi_room_keeps_the_radiators_claim_through_its_cycle() -> None:
+    """A radiator room on a 25-minute cycle calling 5 minutes of each: its claim holds 50
+    minutes, so the water stays at the radiators' curve through the 20 minutes off."""
+    cycle = 25 * MIN
+    times = [i * MIN for i in range(0, 120)]
+    steps = [
+        step(
+            t,
+            zones=(
+                room(t, "living", (t % cycle) < 5 * MIN, cycle_s=cycle),
+                room(t, "bath", True),
+            ),
+        )
+        for t in times
+    ]
+    _state, decisions = run(steps)
+    assert [setpoint(d) for d in decisions] == [pytest.approx(RADIATORS_AT_5)] * len(times)
+    # the radiators stop calling: 50 minutes later the water falls to the floor's need
+    quiet = [step(t, living=False) for t in (2 * 3600.0, 2 * 3600.0 + 2 * cycle)]
+    zones = [(room(s.now, "living", False, cycle_s=cycle), room(s.now, "bath")) for s in quiet]
+    _state, after = run(
+        [replace(s, zones=z) for s, z in zip(quiet, zones, strict=True)],
+        state=_state,
+    )
+    assert setpoint(after[0]) == pytest.approx(RADIATORS_AT_5)
+    assert setpoint(after[1]) == FLOOR_NEED
+
+
+def test_a_slow_floor_room_keeps_the_floor_s_claim() -> None:
+    zones = (room(0.0, "living", False), room(0.0, "bath", True, cycle_s=40 * MIN))
+    later = (room(60 * MIN, "living", False), room(60 * MIN, "bath", False, cycle_s=40 * MIN))
+    _state, decisions = run([step(0.0, zones=zones), step(60 * MIN, zones=later)])
+    assert decisions[1].mixing[0].claims  # 60 minutes < 2 times 40
+    assert setpoint(decisions[1]) == FLOOR_NEED
+
+
+# --- I28.4's second stage: a valve that does not close caps the boiler's water ----------------
+
+
+def test_a_valve_that_does_not_close_caps_the_boiler_s_water_at_once() -> None:
+    """Wolf locks the boiler when its mixer does not close: the boiler's water goes to the
+    circuit's maximum at once — not at the next interval, not by the ramp — and back once the
+    mixed water is down."""
+    ramped = replace(CONFIG, ramp_k_per_min=1.0, decision_interval_s=3600.0)
+    cold = -10.0  # the radiators' curve at 50 °C
+    steps = [
+        step(0.0, outdoor_sensor=cold),
+        step(MIN, outdoor_sensor=cold, mixing_capped={"floor": 40.0}),
+        step(2 * MIN, outdoor_sensor=cold),
+    ]
+    _state, decisions = run(steps, ramped)
+    assert setpoint(decisions[0]) == pytest.approx(CURVE.flow(cold))
+    assert setpoint(decisions[1]) == 40.0
+    assert Reason.LIMIT_CIRCUIT_MAX in decisions[1].reasons
+    assert decisions[2].target == pytest.approx(CURVE.flow(cold))

@@ -201,18 +201,21 @@ def test_the_outdoor_mean_follows_the_floors_on_the_curves_circuit(
     ],
     ids=["fixed_valve", "other_automation"],
 )
-def test_a_floor_behind_a_mixer_leaves_the_curve_on_the_three_hour_mean(floor: Circuit) -> None:
-    """I13.8, negative: the curve serves the circuit fed straight from the boiler; a floor behind
-    a mixer or a fixed valve has its own water, so the curve keeps the 3-hour mean."""
+def test_a_floor_anywhere_puts_the_house_on_the_twelve_hour_mean(floor: Circuit) -> None:
+    """I28.2 (the owner's decision of 2026-12-09, replacing I13.8's per-circuit reading): the
+    makers damp the outdoor temperature once, for the building — a floor behind a mixer or a
+    fixed valve puts the house, and so the radiators' curve too, on the 12-hour mean."""
     installation = Installation(
         Boiler(BoilerClass.FLOW_SETPOINT),
         (Circuit("radiators"), floor),
         (Zone("climate.a", "radiators"), Zone("climate.f", "floor", EmitterType.UNDERFLOOR)),
     )
     options = parse_control(OTGW, installation, None)
-    assert options.loop.control.outdoor_time_constant_s == 3 * HOUR
+    assert options.loop.control.outdoor_time_constant_s == 12 * HOUR
     rooms = installation.with_rooms(["climate.a", "climate.f"])
     assert with_rooms_curve(options, rooms) is options
+    radiators = installation.with_rooms(["climate.a"])
+    assert with_rooms_curve(options, radiators).loop.control.outdoor_time_constant_s == 3 * HOUR
 
 
 @pytest.mark.parametrize(
@@ -387,6 +390,16 @@ def test_every_blocker_is_listed() -> None:
     use_device_files({})
     control = parse_control(OTGW, RADIATORS, None, connection=Connection.OPENTHERM_GW)
     found |= set(config_blockers(control, RADIATORS))
+    # I28.1: a mixing valve the plugin runs — incomplete, an entity in two roles, on the relay, a
+    # floor on it without its safety limiter confirmed.
+    mixed = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (MAIN, Circuit("floor", CircuitControl.MIXING_VALVE)),
+        (Zone("climate.a", "main"), Zone("climate.f", "floor", EmitterType.UNDERFLOOR)),
+    )
+    two_roles = {"mixing_sensors": {"floor": "x.a"}, "mixing_drives": {"floor": "x.a"}}
+    found |= set(config_blockers(parse_control(OTGW, mixed, None, **two_roles), mixed))
+    found |= set(config_blockers(parse_control(RELAY, mixed, None), mixed))
     assert found == set(CONFIG_BLOCKERS)
 
 

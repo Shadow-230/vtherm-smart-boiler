@@ -168,6 +168,9 @@ class Circuit:
     mixing_slope: float | None = None
     mixing_shift: float | None = None
     mixing_drive: MixingDrive | None = None
+    # I28.1 (EN 1264-4 §4.2.2.5.1): the user confirmed the floor's own safety limiter is fitted —
+    # a floor behind a mixing valve the plugin runs needs it, or control is blocked.
+    floor_limiter: bool = False
 
 
 @dataclass(frozen=True, slots=True)
