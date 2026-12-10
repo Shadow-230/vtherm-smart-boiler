@@ -40,6 +40,7 @@ import { localize } from "./localize";
 import { DEFAULT_RANGE, JOURNAL_DAYS, JOURNAL_PRESETS, sameRange, windowOf, type Range } from "./range";
 import "./range-picker";
 import { Reconnect } from "./reconnect";
+import { circuitTitle } from "./schematic";
 import { DOMAIN, entityText, type Localize } from "./status";
 import { homeZone, profileZone, userLocale } from "./time";
 import { barStyle, clock } from "./timeline";
@@ -247,6 +248,22 @@ export class SmartBoilerJournal extends LitElement {
     return formatTemperature(value, this.language); // I14.13: in Home Assistant's unit
   }
 
+  /** I28.5: a circuit an entry names, as the user knows it — its own name, "Circuit 1 · …" for
+   * one named by its number; the entry's own ID for one the installation no longer has. */
+  private circuitName(subject: string | undefined): string {
+    const circuits = this.installation?.circuits;
+    const circuit = Array.isArray(circuits) ? circuits.find((c) => c?.id === subject) : undefined;
+    if (circuit && typeof circuit.name === "string" && circuit.name.trim()) {
+      return circuitTitle(circuit.name, circuit.control, (key, values) => this.t(key, values));
+    }
+    return typeof subject === "string" && subject.trim() ? subject : this.t("journal.mixing_circuit_unknown");
+  }
+
+  /** A water temperature an entry gives, °C: a finite number; else `null`. */
+  private temperature(value: unknown): number | null {
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  }
+
   /** A length of time an entry gives, in seconds: a finite number, 0 or more; else `null`. */
   private seconds(value: unknown): number | null {
     return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
@@ -416,6 +433,29 @@ export class SmartBoilerJournal extends LitElement {
               ? this.t("journal.vt_off_hold_at_once")
               : this.t("journal.vt_off_hold", { value: inSeconds(now) });
         return { title, detail: [was, why ?? ""].filter(Boolean).join(" · ") };
+      }
+      case "mixing_target": {
+        // I28.5: the circuit's target written — its first value, then each change of 1 K or more,
+        // with the one before; a value that is no temperature is not said.
+        const circuit = this.circuitName(entry.subject);
+        const now = this.temperature(entry.value);
+        const before = this.temperature(entry.previous);
+        const title =
+          now == null
+            ? this.t("journal.mixing_target_plain", { circuit })
+            : before == null
+              ? this.t("journal.mixing_target_first", { circuit, value: this.water(now) })
+              : this.t("journal.mixing_target", { circuit, value: this.water(now), previous: this.water(before) });
+        return { title, detail: this.t("journal.mixing_target_detail") };
+      }
+      case "mixing_closed": {
+        // I28.5: the valve closed for safety, and why: the mixed water too hot, or its sensor lost;
+        // a cause the page does not know is not said.
+        const cause = entry.cause ? this.known(`journal.mixing_closed_${entry.cause}`) : null;
+        return {
+          title: this.t("journal.mixing_closed", { circuit: this.circuitName(entry.subject) }),
+          detail: cause ?? "",
+        };
       }
       default:
         return { title: this.t(`journal.${entry.kind}`), detail: this.reasons(entry.reasons) };
@@ -674,6 +714,9 @@ export class SmartBoilerJournal extends LitElement {
           </svg>
           ${this.groups.has("water")
             ? inRange.filter((e) => e.kind === "circuit_need").map((e) => this.marker(e, range, "need"))
+            : nothing}
+          ${this.groups.has("water")
+            ? inRange.filter((e) => e.kind === "mixing_target").map((e) => this.marker(e, range, "mixing"))
             : nothing}
         </div>
         <div class="track lane-alarm" style="height: ${rows * 12 + 12}px">
@@ -1081,6 +1124,23 @@ export class SmartBoilerJournal extends LitElement {
       width: 8px;
       height: 8px;
       margin: -4px 0 0 -4px;
+    }
+    /* I28.5: a mixed circuit's target written, under the boiler's water; its valve closed for
+       safety, on control's lane. */
+    .marker.mixing {
+      top: auto;
+      bottom: 4px;
+      background: var(--card-background-color, #fff);
+      border: 2px solid var(--sb-water);
+      border-radius: 2px;
+      box-sizing: border-box;
+      width: 8px;
+      height: 8px;
+      margin: 0 0 0 -4px;
+    }
+    .marker.mixing_closed {
+      background: var(--sb-bad);
+      border-radius: 2px;
     }
     .marker.settings {
       background: var(--sb-settings);

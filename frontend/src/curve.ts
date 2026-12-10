@@ -5,8 +5,9 @@
 // (vtherm_smart_boiler/curve): the
 // page never computes a curve of its own — only where a draft's handle sits at the design point.
 import { numberOf } from "./format";
+import { colourOf, isMixing, mixingFor, mixingNow, mixingSettings, type MixingSettings } from "./mixing";
 import { sampleAt, type History, type Sample } from "./timeline";
-import type { CurveSettings, HassEntity, Installation, PageBound } from "./types";
+import type { CircuitInfo, CurveSettings, HassEntity, Installation, PageBound } from "./types";
 import {
   attributeCelsius,
   celsiusOf,
@@ -380,4 +381,76 @@ export function waterAt(points: Point[], outdoor: number): number | null {
     }
   }
   return null;
+}
+
+// ------------------------------------------------------------- the circuits behind a mixing valve
+
+/** I28.5: a circuit behind a mixing valve the plugin runs, as the curve card draws it: its own
+ * line — its water fixed, or on a curve of its own — beside the main curve, in a colour of its
+ * own, with its "where we are" at the house's one outdoor temperature (I28.2: every curve reads
+ * the same). */
+export interface MixingLine {
+  id: string;
+  /** The circuit's name as the installation gives it (a number for one without a name). */
+  name: string;
+  control: CircuitInfo["control"];
+  /** Its colour, in the order of the mixing circuits (`mixing.ts`, `MIXING_COLOURS`). */
+  colour: number;
+  settings: MixingSettings;
+  /** Its target now, °C, as Control state gives it; `null` where it does not. */
+  target: number | null;
+}
+
+/** The mixing circuits in the settings' order; none for an installation without one, whose card
+ * stays as it was. */
+export function mixingLines(installation: Installation, controlState: HassEntity | undefined): MixingLine[] {
+  const now = mixingNow(controlState);
+  return installation.circuits.filter(isMixing).map((circuit, k) => ({
+    id: circuit.id,
+    name: circuit.name,
+    control: circuit.control,
+    colour: colourOf(k),
+    settings: mixingSettings(circuit) as MixingSettings,
+    target: mixingFor(now, circuit.id)?.target ?? null,
+  }));
+}
+
+/** The lowest water a mixing circuit's curve is asked with (the settings' own lowest, `core/
+ * limits.py`): the main curve's lowest water does not hold a mixed circuit's water up. */
+export const MIXING_LOWEST = 10;
+
+/** What the plugin's `curve` command is asked for a mixing circuit's own curve — its slope and
+ * shift, its maximum as the highest water: the points are the plugin's (`core/curve.py`), never
+ * the page's. `null` for a fixed water, or a curve whose slope, shift or maximum is not known. */
+export function mixingAsk(settings: MixingSettings): Record<string, number> | null {
+  const { mode, slope, shift, maximum } = settings;
+  if (mode !== "curve" || slope == null || shift == null || maximum == null || maximum <= MIXING_LOWEST) return null;
+  return { slope, shift, hard_min: MIXING_LOWEST, hard_max: maximum };
+}
+
+/** A fixed water's line: flat across the chart, never above the circuit's maximum; `null` for a
+ * circuit whose water is not fixed, or whose temperature is not known. */
+export function fixedLine(chart: Chart, settings: MixingSettings): Point[] | null {
+  if (settings.mode !== "fixed" || settings.fixed == null) return null;
+  const water = settings.maximum == null ? settings.fixed : Math.min(settings.fixed, settings.maximum);
+  return [
+    [chart.outdoorFrom, water],
+    [chart.outdoorTo, water],
+  ];
+}
+
+/** A mixing circuit's "where we are": at the house's one outdoor temperature, its target now as
+ * Control state gives it, else its line's water there; `null` where neither is known. */
+export function mixingWhere(outdoor: number | null, target: number | null, points: Point[] | null): Where | null {
+  if (outdoor == null) return null;
+  const water = target ?? (points ? waterAt(points, outdoor) : null);
+  return water == null ? null : { outdoor, water };
+}
+
+/** The chart reaching down to the lowest water a mixing circuit's line or point shows, on the
+ * same 5-K steps; the same chart where none lies below it. */
+export function chartWith(chart: Chart, waters: number[]): Chart {
+  const lowest = Math.min(...waters.filter((w) => Number.isFinite(w)));
+  if (!Number.isFinite(lowest) || lowest - 2 >= chart.waterFrom) return chart;
+  return { ...chart, waterFrom: Math.max(0, Math.floor(lowest / 5) * 5 - 5) };
 }

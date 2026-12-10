@@ -251,6 +251,36 @@ def test_the_journal_tells_the_hold_of_vts_off_moving(language: str) -> None:
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_page_tells_every_mixing_valve_state_and_its_journal(language: str) -> None:
+    """I28.5: every state a mixing valve's drive can be in and every cause of its safety close
+    has the page's words, and the page knows them, and how the valve is driven; the journal's
+    entries for the circuit's target and the safety close have their titles, and the page knows
+    the two kinds, the target with the water, the close with control."""
+    from custom_components.vtherm_smart_boiler.core.installation import MixingDrive
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+    from custom_components.vtherm_smart_boiler.core.mixing import DriveState, SafetyCause
+
+    found = texts(language)
+    for state in DriveState:
+        assert found[f"mixing.state_{state.value}"].strip(), state
+    for cause in SafetyCause:
+        assert found[f"mixing.safety_{cause.value}"].strip(), cause
+        assert found[f"journal.mixing_closed_{cause.value}"].strip(), cause
+    for key in ("first", "plain", "detail"):
+        assert found[f"journal.mixing_target_{key}"].strip(), key
+    page = (ROOT / "frontend" / "src" / "mixing.ts").read_text(encoding="utf-8")
+    for code in (*DriveState, *SafetyCause, *MixingDrive):
+        assert f'"{code.value}"' in page, code
+    journal = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    view = (ROOT / "frontend" / "src" / "journal-view.ts").read_text(encoding="utf-8")
+    for kind, group in ((Kind.MIXING_TARGET, "water"), (Kind.MIXING_CLOSED, "control")):
+        assert found[f"journal.{kind.value}"].strip(), kind
+        assert f'| "{kind.value}"' in journal
+        assert f'{kind.value}: "{group}"' in journal
+        assert f'case "{kind.value}":' in view
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_thermostat_widget_tells_every_window_and_every_kind_of_thermostat(
     language: str,
 ) -> None:
