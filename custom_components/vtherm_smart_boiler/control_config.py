@@ -58,6 +58,7 @@ from .const import (
 from .core.circuit_requests import OtherAutomation
 from .core.controller import OUTAGE_LOST_S, ControlConfig
 from .core.curve import (
+    DEFAULT_SLOPE_UNDERFLOOR,
     SHIFT_BOUNDS,
     SLOPE_BOUNDS,
     HeatingCurve,
@@ -101,10 +102,13 @@ from .core.installation import (
     CircuitControl,
     EmitterType,
     Installation,
+    MixingDrive,
+    MixingTarget,
     Zone,
 )
-from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits, LowestWaterRule
+from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits, LowestWaterRule, install_cap
 from .core.loop import DEFAULT_OFF_SETPOINT, LoopConfig
+from .core.mixing import MixingCircuit, boiler_need
 from .core.relay import (
     REPEAT_DEFAULT_S,
     REPEAT_MAX_S,
@@ -1069,6 +1073,14 @@ HOT_WATER_CONTROL_CLASH = "control_entity_is_hot_water_control"
 # I19.6: a read-back that is also an entity the options name in another role — control would
 # judge its writes, and a hand-back's release, by another entity's value.
 READ_BACK_IN_ANOTHER_ROLE = "read_back_in_another_role"
+# I28.1: a circuit behind a mixing valve the plugin runs — a setting missing, an entity in two
+# roles, or on the relay path, which sets no water temperature.
+MIXING_INCOMPLETE = "mixing_incomplete"
+MIXING_ENTITY_IN_TWO_ROLES = "mixing_entity_in_two_roles"
+MIXING_ON_RELAY = "mixing_on_relay"
+# EN 1264-4 §4.2.2.5.1: a floor behind a mixing valve the plugin runs without its own safety
+# limiter confirmed.
+MIXING_FLOOR_LIMITER = "mixing_floor_limiter_not_confirmed"
 # Everything ``config_blockers`` may report (translation keys).
 CONFIG_BLOCKERS = (
     # I6 (decision 6): monitoring only — chosen on purpose.
@@ -1134,6 +1146,13 @@ CONFIG_BLOCKERS = (
     "relay_domain_not_supported",
     "relay_in_another_role",
     "relay_contact_not_confirmed",
+    # I28.1: a circuit behind a mixing valve the plugin runs lacks a setting (its highest water
+    # temperature, its target, the mixed water's sensor, its drive or the drive's entity); one of
+    # its entities is in another role; it sits on the relay path, which sets no water.
+    MIXING_INCOMPLETE,
+    MIXING_ENTITY_IN_TWO_ROLES,
+    MIXING_ON_RELAY,
+    MIXING_FLOOR_LIMITER,
 )
 OTGW_PATHS = frozenset({WritePath.OPENTHERM_GW, WritePath.OTGW_MQTT})
 # Write types control may use: nothing the boiler stores in its memory.
@@ -1323,6 +1342,22 @@ class RelayOptions:
 
 
 @dataclass(frozen=True, slots=True)
+class MixingOptions:
+    """I28.1: a circuit behind a mixing valve the plugin runs, as control drives it: its mixed
+    water's sensor (the circuit's own flow sensor), its drive and the drive's entity — A's target
+    entity, B's valve —, and whether its settings are complete (``ControlConfig.mixing`` holds it
+    then)."""
+
+    circuit_id: str
+    sensor: str | None = None
+    drive: MixingDrive | None = None
+    entity: str | None = None
+    complete: bool = False
+    # A room on it is underfloor, and the floor's own safety limiter is not confirmed.
+    limiter_missing: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ControlOptions:
     write_path: WritePath | None = None
     setpoint_entity: str | None = None
@@ -1386,6 +1421,8 @@ class ControlOptions:
     # I14.3: on the entity path the number entity a cap an earlier version applied went to — kept
     # only to release it (I13.7's cap is gone).
     modulation_cap_entity: str | None = None
+    # I28.1: the circuits behind a mixing valve the plugin runs, with their entities.
+    mixing: tuple[MixingOptions, ...] = ()
 
     @property
     def configured(self) -> bool:
@@ -1902,20 +1939,105 @@ def with_default_slope(
 def with_rooms_curve(control: ControlOptions, installation: Installation) -> ControlOptions:
     """The control options with what the curve reads from the rooms VT hands over now —
     ``installation`` as ``Installation.with_rooms`` gives it, where with one circuit a room on no
-    emitter list is a radiator. I13.8: the outdoor mean's time constant, 12 hours with an
-    underfloor room. Unchanged where the curve's circuit has no room now: it then stays as
-    configured rather than jump. The rooms no longer bend the curve (I14.11)."""
-    if not control.configured:
-        return control
-    circuit = curve_circuit(installation)
-    if circuit is None or not installation.zones_in(circuit.circuit_id):
+    emitter list is a radiator. I13.8, I28.2: the house's outdoor mean's time constant, 12 hours
+    with an underfloor room anywhere in the house (``house_emitters``). Unchanged where the house
+    has no room now: it then stays as configured rather than jump. The rooms no longer bend the
+    curve (I14.11)."""
+    if not control.configured or not installation.zones:
         return control
     config = control.loop.control
-    time_constant = outdoor_time_constant(curve_emitters(installation))
+    time_constant = outdoor_time_constant(house_emitters(installation))
     if config.outdoor_time_constant_s == time_constant:
         return control
     now = replace(config, outdoor_time_constant_s=time_constant)
     return replace(control, loop=replace(control.loop, control=now))
+
+
+def house_emitters(installation: Installation) -> frozenset[EmitterType]:
+    """I28.2: the emitters of every room of the house, on every circuit — the house's outdoor
+    mean is one, for every curve (``core.curve.outdoor_time_constant``)."""
+    return frozenset(zone.emitter for zone in installation.zones)
+
+
+def mixing_margin_short(control: ControlOptions) -> list[tuple[str, float, float, float]]:
+    """I28 (the literature: Wolf's mixer module asks the boiler's maximum to be at least the
+    mixed circuit's maximum plus its boost and the boiler's own margin, HG08 ≥ MI02 + MI03 +
+    HG01): each mixed circuit whose highest water plus the mixing margin is above the cap of the
+    boiler's water — the boiler's maximum, the straight circuit's or the curve's highest —, as
+    (the circuit, its maximum, that need, the cap). A warning, not a blocker: on the coldest days
+    that circuit may stay short."""
+    config = control.loop.control
+    cap = install_cap(config.limits, config.circuit_max, config.boiler_max)
+    return [
+        (m.circuit_id, m.maximum, boiler_need(m.maximum), cap)
+        for m in config.mixing
+        if boiler_need(m.maximum) > cap + 1e-9
+    ]
+
+
+def mixing_circuit(circuit: Circuit, installation: Installation) -> MixingCircuit | None:
+    """I28.1: a circuit behind a mixing valve the plugin runs, as control reads it — ``None``
+    where a setting it needs is missing: its highest water temperature, what its water follows
+    and the fixed temperature for a fixed one, its drive. A curve without a slope stored (a hand
+    edit) runs on the underfloor default (``DEFAULT_SLOPE_UNDERFLOOR``), with no shift. Its
+    curve reads the house's one effective outdoor temperature (I28.2)."""
+    if circuit.control is not CircuitControl.MIXING_VALVE:
+        return None
+    maximum, mode, drive = circuit.max_flow, circuit.mixing_target, circuit.mixing_drive
+    if maximum is None or mode is None or drive is None:
+        return None
+    if mode is MixingTarget.FIXED and circuit.mixing_temperature is None:
+        return None
+    slope = circuit.mixing_slope
+    curve = curve_of(
+        DEFAULT_SLOPE_UNDERFLOOR if slope is None else slope,
+        0.0 if circuit.mixing_shift is None else circuit.mixing_shift,
+    )
+    cid = circuit.circuit_id
+    return MixingCircuit(
+        cid,
+        maximum,
+        mode,
+        circuit.mixing_temperature if mode is MixingTarget.FIXED else None,
+        curve if mode is MixingTarget.CURVE else None,
+        drive,
+        frozenset(z.zone_id for z in installation.zones_in(cid)),
+        every_room=installation.every_room,
+    )
+
+
+def _mixing_of(
+    installation: Installation, sensors: Mapping[str, str], drives: Mapping[str, str]
+) -> tuple[tuple[MixingOptions, ...], tuple[MixingCircuit, ...], frozenset[str]]:
+    """I28.1: the mixing circuits' options and those complete as control reads them, and the
+    rooms listed on any other circuit — those call for the curve (``core.controller``)."""
+    options: list[MixingOptions] = []
+    circuits: list[MixingCircuit] = []
+    for circuit in installation.circuits:
+        built = mixing_circuit(circuit, installation)
+        cid = circuit.circuit_id
+        if circuit.control is not CircuitControl.MIXING_VALVE:
+            continue
+        sensor, entity = sensors.get(cid), drives.get(cid)
+        complete = built is not None and bool(sensor) and bool(entity)
+        floor = EmitterType.UNDERFLOOR in installation.emitters_in(cid)
+        options.append(
+            MixingOptions(
+                cid,
+                sensor,
+                circuit.mixing_drive,
+                entity,
+                complete,
+                limiter_missing=floor and not circuit.floor_limiter,
+            )
+        )
+        if built is not None and complete:
+            circuits.append(built)
+    mixed = {
+        c.circuit_id for c in installation.circuits if c.control is CircuitControl.MIXING_VALVE
+    }
+    elsewhere = frozenset(z.zone_id for z in installation.zones if z.circuit_id not in mixed)
+    return tuple(options), tuple(circuits), elsewhere
 
 
 def parse_control(
@@ -1927,6 +2049,8 @@ def parse_control(
     control_mode: ControlMode | None = None,
     requests: Collection[str] = (),
     lowest_water: LowestWaterRule | None = None,
+    mixing_sensors: Mapping[str, str] | None = None,
+    mixing_drives: Mapping[str, str] | None = None,
 ) -> ControlOptions:
     """The control options; an empty section means control is not configured. ``connection``,
     ``control_mode``: the setup's first answers (I6), ``None`` for an entry made before them.
@@ -1937,7 +2061,9 @@ def parse_control(
     an owed hand-back's first part.
     The curve is its slope and shift (I14.11). Every save and the entry migration store a slope
     (I14.12, ``with_default_slope``); a section that reaches the parser without one (a hand
-    edit) runs on the default its curve's rooms give, as a save would store it."""
+    edit) runs on the default its curve's rooms give, as a save would store it.
+    I28.1: ``mixing_sensors`` and ``mixing_drives``: each circuit's own flow sensor and each mixing
+    circuit's drive entity, by circuit."""
     data = data or {}
     if not data.get("write_path"):
         return ControlOptions(connection=connection, control_mode=control_mode)
@@ -2006,6 +2132,9 @@ def parse_control(
         if direct and len(installation.circuits) > 1
         else None
     )
+    mixing_options, mixing, elsewhere = _mixing_of(
+        installation, mixing_sensors or {}, mixing_drives or {}
+    )
     ramp = _checked(value, "ramp_k_per_min")
     comfort_offered = comfort_correction_offered()
     lowest_water = LowestWaterRule() if lowest_water is None else lowest_water
@@ -2042,8 +2171,11 @@ def parse_control(
         # never a hand-back for the boiler's signals, which never gate it.
         on_off=on_off,
         stale_hand_back_s=None if on_off else OUTAGE_LOST_S,
-        # I13.8: a slower outdoor mean where the curve's circuit has underfloor heating.
-        outdoor_time_constant_s=outdoor_time_constant(curve_emitters(installation)),
+        # I13.8, I28.2: the house's one outdoor mean — slower with underfloor heating anywhere.
+        outdoor_time_constant_s=outdoor_time_constant(house_emitters(installation)),
+        # I28: the mixing valves the plugin runs — none on the relay, which sets no water.
+        mixing=() if on_off else mixing,
+        elsewhere_zones=elsewhere,
     )
     loop = LoopConfig(
         control=control,
@@ -2138,6 +2270,7 @@ def parse_control(
         lowest_water_from_manual=from_manual,
         boiler_technology_not_answered=not on_off and not lowest_water.answered,
         lowest_water_stand_in=not on_off and lowest is None,
+        mixing=mixing_options,
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))
@@ -2690,6 +2823,7 @@ def config_blockers(
             *found,
             *relay_blockers(control, signals, others),
             *_vt_blockers(control),
+            *([MIXING_ON_RELAY] if control.mixing else []),
         ]
     return [
         *found,
@@ -2699,9 +2833,43 @@ def config_blockers(
         *_topology_blockers(control),
         *_curve_blockers(control),
         *_circuit_blockers(installation),
+        *mixing_blockers(control, installation, signals),
         *_vt_blockers(control),
         *_off_blockers(control),
     ]
+
+
+def mixing_blockers(
+    control: ControlOptions,
+    installation: Installation,
+    signals: Collection[Signal] | Mapping[Signal, str] | None = None,
+) -> list[str]:
+    """I28.1: a circuit behind a mixing valve the plugin runs lacks a setting — its highest water
+    temperature, its target, the mixed water's sensor, its drive or the drive's entity —; a floor
+    on it without its own safety limiter confirmed (EN 1264-4 §4.2.2.5.1); or one
+    of its entities is in another role: the sensor the drive's entity, either one a boiler signal
+    (the boiler's flow above all: the plugin would read the boiler's water as the mixed water's),
+    an entity control writes or reads, a room or a room's device (a VT thermostat written as a
+    valve), or one another mixing circuit names. What the form refuses, for options that reach
+    the plugin without it."""
+    found: list[str] = []
+    if any(not m.complete for m in control.mixing):
+        found.append(MIXING_INCOMPLETE)
+    if any(m.limiter_missing for m in control.mixing):
+        found.append(MIXING_FLOOR_LIMITER)
+    taken = set(control.entities)
+    if isinstance(signals, Mapping):
+        taken |= {str(entity) for entity in signals.values()}
+    for zone in installation.zones:
+        taken |= {zone.zone_id, *zone.devices}
+    seen: set[str] = set()
+    for m in control.mixing:
+        own = [e for e in (m.sensor, m.entity) if e]
+        if len(set(own)) < len(own) or any(e in taken or e in seen for e in own):
+            found.append(MIXING_ENTITY_IN_TWO_ROLES)
+            break
+        seen.update(own)
+    return found
 
 
 def _connection_blockers(

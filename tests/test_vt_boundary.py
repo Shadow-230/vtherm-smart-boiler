@@ -40,6 +40,7 @@ COMPONENT = Path(__file__).resolve().parents[1] / "custom_components/vtherm_smar
 HA_ATTRIBUTES = frozenset(
     {
         "assumed_state",
+        "current_position",  # a valve's (I28.4: the mixing valve the user picks)
         "device_class",
         "hvac_modes",
         "max",
@@ -59,6 +60,9 @@ HA_ATTRIBUTES = frozenset(
 # function, and what it reads. A name written out is still checked there.
 ATTRIBUTES_HANDED_ON = {
     ("transport/entities.py", "bounds_from_state.celsius"): "called with min and max only",
+    ("mixing_drive.py", "target_limits"): (
+        "min, max and step, or a climate's min_temp, max_temp and target_temp_step"
+    ),
     ("forecasts.py", "ForecastRecorder.async_take"): (
         "the weather's units, to parse_forecast: temperature_unit, wind_speed_unit and "
         "precipitation_unit"
@@ -71,6 +75,7 @@ _HELPER = "the helper VT's central boiler switches: the user's input_boolean (I1
 _WRITE = "a write target or its read-back the user picks"
 _OWN_ENTRY = "the plugin's own config entry, by its ID"
 _DHW = "the hot-water setpoint entity the user picks, never one of VT's (I14.20, I14.21)"
+_MIXING = "a mixing valve's drive the user picks; the form refuses a room's VT climate (I28.1)"
 
 # (module, function) -> whose entity or entry the function reads.
 READS: dict[tuple[str, str], str] = {
@@ -217,6 +222,15 @@ READS: dict[tuple[str, str], str] = {
     ("transport/entities.py", "read_bounds"): _WRITE,
     ("transport/entities.py", "temperature_unit_of"): _USER,
     ("transport/entities.py", "read_grid"): _WRITE,
+    # I28.4: a mixing valve's drive — the controller's target or the valve the user picks; the
+    # form refuses a room (a VT climate) in either role.
+    ("mixing_drive.py", "target_limits"): _MIXING,
+    ("mixing_drive.py", "target_read"): _MIXING,
+    ("mixing_drive.py", "target_cannot_take"): _MIXING,
+    ("mixing_drive.py", "valve_cannot_take"): _MIXING,
+    ("mixing_drive.py", "valve_read"): _MIXING,
+    ("mixing_drive.py", "MixingDrives._async_write"): _MIXING,
+    ("mixing_drive.py", "MixingDrives._own"): _MIXING,
     ("transport/writers.py", "_ServiceWriter._check_target"): _WRITE,
     ("transport/writers.py", "EntityWriter.hand_back"): _WRITE,
     ("transport/writers.py", "EntityWriter._source"): _WRITE,

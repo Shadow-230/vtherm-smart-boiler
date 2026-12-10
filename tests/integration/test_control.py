@@ -8586,8 +8586,8 @@ def control_entities() -> list[tuple[str, str]]:
     """Control (its state, the switch's place since I11.3), control's state and setpoint, the
     "Reset comfort correction" button and
     every control alarm the rig has: the gateway path's — the relay's exist on the relay path
-    only (X8, R15) — without the outdoor sensor's, whose check needs a weather entity the rig
-    does not have (the missing-data rule, Y4)."""
+    only (X8, R15), a mixing valve's only with one (I28.4) — without the outdoor sensor's, whose
+    check needs a weather entity the rig does not have (the missing-data rule, Y4)."""
     return [
         ("binary_sensor", "control"),
         ("sensor", "control_state"),
@@ -8596,7 +8596,7 @@ def control_entities() -> list[tuple[str, str]]:
         *(
             ("binary_sensor", f"alarm_{kind.value}")
             for kind in control_module.ControlAlarm
-            if kind not in control_module.RELAY_ONLY_ALARMS
+            if kind not in control_module.RELAY_ONLY_ALARMS | control_module.MIXING_ALARMS
             and kind is not control_module.ControlAlarm.OUTDOOR_SENSOR_SUSPECT
         ),
     ]

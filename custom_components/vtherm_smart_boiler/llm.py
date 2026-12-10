@@ -66,9 +66,10 @@ from .control_config import (
     comfort_correction_offered,
 )
 from .core.controller import fallback_setpoint
-from .core.curve import CURVE_BEND
+from .core.curve import CURVE_BEND, slope_of
 from .core.installation import DhwType
 from .core.journal import option_fields
+from .core.mixing import MIXING_MARGIN_K
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
 from .entity import code_text, feature_configured, in_system_units
@@ -490,7 +491,9 @@ class BoilerStatusTool(ReadTool):
         "burner is on and its modulation, flow and return water, the boiler's own water "
         "setpoint, outdoor temperature, water pressure in bar, hot water, and the plugin's "
         "control — its state with the reasons, whether it calls the boiler for heat and why "
-        "not, the water it asks and the boiler confirmed, the water the heating curve gives now. "
+        "not, the water it asks and the boiler confirmed, the water the heating curve gives now, "
+        "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
+        "valve was told, whether the valve is closed for safety). "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
@@ -543,6 +546,27 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         "curve_water_now": ask.temperature(
             curve_water_now(control.options, status.outdoor_effective)
         ),
+        # I28.5: each circuit behind a mixing valve the plugin runs, as Control state shows it.
+        "mixing_circuits": [_mixing_now(ask, item) for item in status.mixing],
+    }
+
+
+def _mixing_now(ask: Ask, item: Mapping[str, Any]) -> dict[str, Any]:
+    """I28.5: a mixing valve the plugin runs now — its target and mixed water in Home
+    Assistant's unit, what its drive last wrote (a temperature for a controller, a position in %
+    for a valve), the drive's state and a safety close's cause."""
+    target = item.get("drive") == "target"
+    command = item.get("command")
+    return {
+        "circuit": ask.coordinator.config.circuit_names.get(item["circuit"], item["circuit"]),
+        "drive": item.get("drive"),
+        "target": ask.temperature(item.get("target")),
+        "mixed_water": ask.temperature(item.get("mixed_water")),
+        "command": ask.temperature(command) if target else command,
+        "command_unit": ask.system if target else "%",
+        "state": item.get("state"),
+        "safety_closed": item.get("safety"),
+        "valve_not_closing": item.get("valve_not_closing"),
     }
 
 
@@ -835,7 +859,9 @@ class HeatingCurveTool(ReadTool):
         "Smart Boiler for Versatile Thermostat's heating curve, which sets the boiler's water "
         "temperature from the outdoor temperature: its slope and shift, the water it gives now "
         "and the outdoor temperature used, the lowest and highest water, whether it drives the "
-        "boiler now, and the suggested minimum flow temperature for mild days with its evidence. "
+        "boiler now, and the suggested minimum flow temperature for mild days with its evidence; "
+        "and each circuit behind a mixing valve the plugin runs: its own fixed water or curve, its "
+        "highest water and its water now — the boiler then gives at least that plus a margin. "
         "Use it for 'how is the heating curve set?'. set false: control sets no water here "
         "(not set up, or a relay switching the boiler). Temperatures and the shift in "
         "temperature_unit."
@@ -874,7 +900,33 @@ class HeatingCurveTool(ReadTool):
                 }
             )
         told["mild_days_lowest_water"] = _suggestion(ask)
+        told["mixing_circuits"] = [] if control is None else _mixing_curves(ask, control)
         return told
+
+
+def _mixing_curves(ask: Ask, control: Any) -> list[dict[str, Any]]:
+    """I28.5: each circuit behind a mixing valve the plugin runs — what its water follows, its
+    fixed temperature or its curve's slope and shift, its highest water, its water now, and the
+    margin the boiler's water keeps above it while it calls."""
+    now = {item["circuit"]: item for item in control.status.mixing}
+    found: list[dict[str, Any]] = []
+    for circuit in control.options.loop.control.mixing:
+        curve = circuit.curve
+        found.append(
+            {
+                "circuit": ask.coordinator.config.circuit_names.get(
+                    circuit.circuit_id, circuit.circuit_id
+                ),
+                "follows": circuit.target_mode.value,
+                "fixed_water": ask.temperature(circuit.fixed),
+                "slope": None if curve is None else round(slope_of(curve), 2),
+                "shift": None if curve is None else ask.difference(curve.offset),
+                "highest_water": ask.temperature(circuit.maximum),
+                "water_now": ask.temperature(now.get(circuit.circuit_id, {}).get("target")),
+                "margin": ask.difference(MIXING_MARGIN_K),
+            }
+        )
+    return found
 
 
 def _suggestion(ask: Ask) -> dict[str, Any] | None:
@@ -1323,7 +1375,7 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
         fallback = fallback_setpoint(loop) if stored_curve(options) is not None else None
     except Exception:  # control's options of a shape it cannot read: unknown
         constant = fallback = None
-    add("outdoor_time_constant", constant, "h", "circuit_emitters")
+    add("outdoor_time_constant", constant, "h", "house_emitters")
     add("curve_bend", CURVE_BEND, None, "constant")
     add("setpoint_without_outdoor", fallback, "°C", "curve_design_point")
     rooms = coordinator.link.not_counted()
