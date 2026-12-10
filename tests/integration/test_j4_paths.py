@@ -365,11 +365,12 @@ async def test_the_device_file_scenarios_pass_and_leave_the_base(
     options = rig.entry.options
     assert options["boiler"]["connection"] == "other_entity"
     control = options["control"]
-    # The bench's base, but the helper (the harness has its own) and the connection (the boiler's).
+    # The bench's base, but the helper (the harness has its own), the connection (the boiler's)
+    # and the mixing circuit's (I28: the instance's second circuit, which this rig has not).
     base = {
         key: value
         for key, value in sys.modules["run"].BASE_EXPECT["entity"].items()
-        if key not in ("vt_boiler_helper", "boiler.connection")
+        if key not in ("vt_boiler_helper", "boiler.connection") and not key.startswith("mixing.")
     }
     assert {key: control.get(key) for key in base} == base
     assert control["ch_entity"] == "switch.boiler_sim_ch_enable"

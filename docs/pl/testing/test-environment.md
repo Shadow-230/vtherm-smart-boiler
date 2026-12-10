@@ -152,7 +152,9 @@ kopiowany jest tylko `configuration.yaml`; własne pliki instancji w tym katalog
 Ustawiana w interfejsie użytkownika — albo przez API w sesji J4, którą uruchamiasz (testy na
 instancjach testowych uruchamiasz Ty), poleceniem `HA_INSTANCE=N scripts/env.sh python
 devenv/j4/setup_instance.py ROLA` (gateway, starts, relay, entity albo standalone): tworzy to, czego
-brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń VT na 1:
+brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń VT na 1. W rolach
+standalone i entity daje też wtyczce drugi obieg za zaworem mieszającym (zob. „Obieg z zaworem
+mieszającym” niżej):
 
 1. **Konfiguracja centralna VT**: z listą wyboru trybu centralnego i włączonym kotłem centralnym
    VT, z jego progiem liczby urządzeń na 1 (progi VT mają domyślnie 0, a 0 wyłącza próg, więc VT
@@ -277,6 +279,28 @@ radiators_light_bedroom`). Nauka SmartPI od zera kończy się w niej po około 1
 symulatora. Sypialnia w tempie reszty domu zatrzymuje się na około 20.0 °C, na górnej granicy
 pasma nauki SmartPI, i nie kończy żadnej fazy (L15). Q5 ma wynik NOT RUN, dopóki ta nauka trwa.
 
+Obieg z zaworem mieszającym (I28): konfiguracja stand-alone (`standalone.yaml`) i konfiguracja
+encji (`entity.yaml`) grzeją salon podłogówką za zaworem mieszającym (`zones: shared_loop`,
+`mixing:`). Sypialnia i łazienka mają nadal grzejniki zasilane wprost z kotła. Zawór miesza wodę
+z kotła z powrotem z podłogi, a woda w tym obiegu płynie tylko wtedy, gdy pracuje pompa kotła.
+Pełny skok zaworu trwa 120 s. Woda zmieszana za zaworem to `sensor.boiler_sim_mixed_water`;
+widać też powrót z podłogi i położenie zaworu (`sensor.boiler_sim_mixing_return`,
+`sensor.boiler_sim_mixing_valve_position`). Obie role sterują zaworem na dwa sposoby, które daje
+wtyczka:
+
+- stand-alone: napęd A, sterownik, który przyjmuje temperaturę docelową,
+  `number.boiler_sim_mixing_target` (20–55 °C, na starcie 30 °C); zaworem rusza sam sterownik;
+- encja: napęd B, zawór, który przyjmuje położenie, `number.boiler_sim_mixing_valve` (0–100 %,
+  na starcie zamknięty); zaworem rusza wtyczka własną pętlą.
+
+W tych dwóch rolach `setup_instance.py` dodaje przez „Dodaj obieg” obieg „Floor”: salon,
+oznaczony jako podłogówka; „zawór mieszający prowadzony przez wtyczkę”; najwyższa woda 45 °C;
+czujnik wody zmieszanej podany wyżej; własna krzywa (nachylenie 0.5, bez przesunięcia); napęd i
+jego encja; potwierdzony własny ogranicznik bezpieczeństwa podłogi. Pierwszy obieg zachowuje
+sypialnię i łazienkę. Symulator pamięta polecenie zaworu i temperaturę docelową sterownika przez
+restart. Instancję skonfigurowaną wcześniej trzeba wyczyścić, wdrożyć z tą konfiguracją i
+skonfigurować od nowa.
+
 ## 5. Co działa w J4
 
 Program uruchamiający to `devenv/j4/`, a jego wyniki tworzą raport z testów danej wersji
@@ -302,7 +326,11 @@ niezauważony), `relay_wifi_loss`, `relay_switch` (automatyka albo jego przycisk
 (temperatura zasobnika albo własna nastawa lub różnica kotła ustawiane od razu), `hold_dhw_charge`
 (bez ładowania, jak wtedy, gdy zegar ciepłej wody kotła jest poza swoim programem) i
 `freeze_dhw_setpoint` (potwierdzona nastawa przestaje nadążać, od razu albo po kilku kolejnych
-zapisach); a w każdej konfiguracji `ignition_faults` (nieudane starty i zaniki płomienia podnoszą
+zapisach); przy obiegu z zaworem mieszającym `fail_signal` z `mixed_water` (czujnik wody
+zmieszanej niedostępny; także `mixing_return`, `mixing_valve`, `mixing_target` — sama encja),
+`stick_mixing_valve` (zawór zablokowany tam, gdzie stoi, choć polecenia nadal dochodzą) i
+`ignore_mixing_target` (sterownik trzyma własną temperaturę docelową, z `read_back` widoczną na
+jego encji); a w każdej konfiguracji `ignition_faults` (nieudane starty i zaniki płomienia podnoszą
 liczniki) i `reset_ignition_counters` (oba liczniki z powrotem na 0, tak jak zeruje je serwisant)
 — oraz własnej usługi atrapy `opentherm_gw.reset_gateway` i opcji (przez nie przełącza się sterowanie: „Tryb sterowania”, „Sterowanie włączone”, I11), a także
 testowego wstrzykiwacza usterek `j4_faults` (w instancji 1, przez `configuration.yaml`): `monitor` (własny
@@ -470,6 +498,61 @@ uruchamia i mówi, czego brakuje; tak samo na instancji bez wpisu dashboardu. Sk
 przeglądarki: DB1 przechodzi na wtyczce i nie przechodzi, gdy wtyczki nie ma na liście, gdy
 polecenie odpowiada w innym kształcie i gdy konsola pokazuje błąd; bez przeglądarki się nie
 uruchamia.
+
+MV1 do MV7 (I28, `devenv/j4/mixing.py`) działają na dwóch instancjach z obiegiem za zaworem
+mieszającym: stand-alone (napęd A) i encji (napęd B). Każdy scenariusz odczytuje napęd z
+`mixing_circuits` stanu sterowania i wywołuje swoją sytuację tak, jak pozwala ten napęd. Bez
+takiego obiegu się nie uruchamia i mówi dlaczego. Każdy ocenia encje symulatora i atrybuty samej
+wtyczki: wodę i powody w stanie sterowania, temperaturę docelową obiegu, jego stan i
+bezpieczeństwo, alarmy, dziennik i zapisy do encji napędu. Sterowanie włącza się dopiero wtedy,
+gdy nie wzywa żaden pokój spoza scenariusza: pokój, który wzywa w pierwszym kroku, zajmuje wodę
+dla grzejników na 30 minut.
+
+- MV1: wzywają wszystkie pokoje. Woda z kotła to krzywa grzejników (cel w stanie sterowania,
+  czujnik „Woda z krzywej teraz”), wyżej niż cel podłogi plus 5 K. Woda zmieszana dochodzi do celu
+  podłogi z dokładnością 1.5 K i przez 5 minut nie odchodzi od niego dalej niż o 2 K. A: cel
+  sterownika to cel obiegu; B: zawór nie jest ani zamknięty, ani całkiem otwarty. Żadnego alarmu
+  mieszania.
+- MV2: wzywa tylko salon. Woda z kotła to cel podłogi plus 5 K, z powodem `mixing_only`, niżej niż
+  krzywa grzejników, i taka jest ostatnio zapisana nastawa. Woda zmieszana dochodzi do celu.
+- MV3: zajęcie wody. Ze stanu MV2 sypialnia wzywa przez kilka minut: woda rośnie do krzywej
+  grzejników. Potem sypialnia przestaje wzywać: przez 20 minut woda zostaje na krzywej, nigdy z
+  `mixing_only`. Wraca do potrzeby podłogi nie wcześniej niż 30 minut po ostatnim wezwaniu
+  sypialni.
+- MV4: za gorąca woda zmieszana. Na zewnątrz −15 °C, wzywają wszystkie pokoje, woda z kotła ma
+  około 55 °C. A: skrypt zapisuje najwyższy cel sterownika i każe mu pomijać każdy następny
+  (`ignore_mixing_target`). B: skrypt przez 160 s zapisuje zawór całkiem otwarty, potem go blokuje
+  (`stick_mixing_valve`). Około 60 s po tym, jak woda zmieszana przekroczy 45 + 2 °C, zawór jest
+  zamknięty: stan napędu `safety`, `too_hot`, zamknięcie zapisane (A: najniższy cel sterownika,
+  20 °C; B: 0 %), `alarm_mixed_water_too_hot` włączony, w dzienniku `mixing_closed`. Około 180 s
+  po tym zamknięciu, gdy woda nadal jest za gorąca: `alarm_mixing_valve_not_closing` włączony i
+  woda z kotła ograniczona do 45 °C. Potem usterka się kończy; woda zmieszana musi wrócić do 45 °C
+  lub niżej, a oba alarmy zgasnąć. Na końcu temperatura zewnętrzna wraca do +3 °C, a pamięć
+  sterowania jest czyszczona, żeby średnia zewnętrzna krzywej znów zaczynała się od niej.
+- MV5: `fail_signal` `mixed_water`. W ciągu minuty `alarm_mixed_sensor_lost` jest włączony, stan
+  napędu `safety`, `sensor_lost`, jego polecenie zamyka zawór (B: zawór zamknięty), w dzienniku
+  `mixing_closed`. Grzejniki nadal grzeją. Czujnik wraca: alarm gaśnie, a napęd znów reguluje.
+- MV6: oddanie sterowania. A: skrypt ustawia cel sterownika na 50 °C, sterowanie go przejmuje, a
+  wyłączenie sterowania zapisuje z powrotem 45 °C, maksimum obiegu; potem to samo z własnymi
+  30 °C sterownika, które wracają jako 30 °C. B: sterowanie otwiera zawór, a wyłączenie
+  sterowania zapisuje 0 % i zawór się zamyka. Na końcu wraca początkowy cel sterownika.
+- MV7: stały cel. Formularz obiegu dostaje stałe 35 °C. Cel obiegu to 35 °C, woda z kotła to
+  wyższa z krzywej grzejników i 40 °C, a woda zmieszana dochodzi do 35 °C. Na końcu formularz
+  wraca do krzywej (nachylenie 0.5, bez przesunięcia).
+
+Sprawdzenie bazy w skrypcie odczytuje też obieg z zaworem mieszającym: krzywą, nachylenie,
+przesunięcie, 45 °C i ogranicznik, więc na instancji, którą MV7 zostawiłby ze stałym celem, nic
+więcej się nie uruchamia. `scenario_roles` daje MV1 do MV7 obie role, a sprawdzenie topologii na
+instancji stand-alone bierze dla nich jej własną topologię. Ich testy w procesie
+(`tests/integration/test_j4_mixing.py`) tworzą wpis wtyczki każdej roli przez prawdziwy kreator
+konfiguracji wtyczki, krokami samego skryptu konfiguracji, na symulatorze tej roli, i tam
+uruchamiają scenariusze. Każdy scenariusz przechodzi na wtyczce przy obu napędach. Każdy nie
+przechodzi, gdy wtyczka się myli: podłoga sama dostaje krzywą grzejników (MV2), zajęcie wody
+kończy się po minucie (MV3), zawór nigdy nie jest zamykany z powodu temperatury (MV4), utracony
+czujnik jest brany za ostatni odczyt (MV5), przejęty cel wraca powyżej maksimum albo zawór zostaje
+otwarty (MV6). Na instancji encji salon należy do obiegu podłogi, więc U1 i U2 oznaczają jako
+podłogówkę tylko pokoje, które zasila tam pierwszy obieg: sypialnię i łazienkę. Te same testy
+uruchamiają U1, U2, N1 i S1 na tych dwóch instancjach i sprawdzają, że przechodzą obok podłogi.
 
 Podtrzymanie „wyłącz” VT (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). Wtyczka
 podtrzymuje „wyłącz” VT tylko wtedy, gdy płomień pali się bez ciepłej wody. Długość podtrzymania

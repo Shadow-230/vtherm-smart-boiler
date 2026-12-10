@@ -1237,7 +1237,17 @@ SCENARIOS = {
 # keys of the plugin's stored control options ("curve.x" inside the curve; "circuit.x" in the
 # first circuit, which holds the highest water temperature since I8). A key the entry does not
 # store takes the plugin's default, which is what the base means — so a key expected empty
-# (None) must not be stored, and any other is compared only where stored.
+# (None) must not be stored, and any other is compared only where stored. I28: "mixing.x" in the
+# first circuit behind a mixing valve the plugin runs — on the stand-alone and entity instances
+# (setup_instance.MIXING_ROLES), its curve as set up, which MV7 changes and puts back; an entry
+# without one stores none of these keys.
+MIXING_BASE: dict[str, object] = {
+    "mixing.mixing_target": "curve",
+    "mixing.mixing_slope": 0.5,
+    "mixing.mixing_shift": 0.0,
+    "mixing.max_flow": 45.0,
+    "mixing.floor_limiter": True,
+}
 BASE_EXPECT: dict[str, dict[str, object]] = {
     "opentherm_gw": {
         # The starts criterion's instances store the boiler's own curve (shift 5 K): a gateway
@@ -1247,8 +1257,10 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
         "curve.slope": 0.97,
+        **MIXING_BASE,
     },
     "entity": {
+        **MIXING_BASE,
         # T9: N9 and N10 set the entry up as EMS-ESP and ESPHome, and put "another entity" back.
         "boiler.connection": "other_entity",
         "write_type": "held",
@@ -1275,15 +1287,23 @@ def stored_control() -> dict[str, object]:
     boiler's connection — read from the instance's own .storage (read only)."""
     raw = json.loads(ssh(f"docker exec {CONTAINER} cat /config/.storage/core.config_entries"))
     entry = next(e for e in raw["data"]["entries"] if e["domain"] == "vtherm_smart_boiler")
+    return flat_options(entry["options"])
+
+
+def flat_options(options: dict) -> dict[str, object]:
+    """The entry's options as ``BASE_EXPECT`` names them: its control options flattened, its
+    first circuit's, its first mixing circuit's (I28) and the boiler's connection."""
     flat: dict[str, object] = {}
-    for key, value in entry["options"].get("control", {}).items():
+    for key, value in options.get("control", {}).items():
         if isinstance(value, dict):
             flat |= {f"{key}.{k}": v for k, v in value.items()}
         else:
             flat[key] = value
-    circuits = entry["options"].get("circuits") or [{}]
+    circuits = options.get("circuits") or [{}]
     flat |= {f"circuit.{k}": v for k, v in circuits[0].items() if v is not None}
-    connection = (entry["options"].get("boiler") or {}).get("connection")
+    mixing = next((c for c in circuits if c.get("control") == "mixing_valve"), {})
+    flat |= {f"mixing.{k}": v for k, v in mixing.items() if v is not None}
+    connection = (options.get("boiler") or {}).get("connection")
     if connection is not None:
         flat["boiler.connection"] = connection
     return flat
@@ -1316,12 +1336,17 @@ STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z
 # A scenario whose module adds it here runs on an instance of any role: what it checks is the same
 # on every configuration (DB1, the plugin in the VTherm Dashboard the bench deploys on all eight).
 ANY_ROLE: set[str] = set()
+# A scenario whose module names its roles here runs on an instance of one of them (I28: MV1 to
+# MV7, mixing.py, on the two instances whose simulator has a mixing valve).
+SCENARIO_ROLES: dict[str, frozenset[str]] = {}
 
 
 def scenario_roles(sid: str | None) -> set[str]:
     """The roles an instance may have for the scenario ``sid``; any for none."""
     if sid is None or sid in ANY_ROLE:
         return {"gateway", "relay", "entity", "standalone", "starts"}
+    if sid in SCENARIO_ROLES:
+        return set(SCENARIO_ROLES[sid])
     if sid in STANDALONE:
         return {"standalone"}
     if sid[:1] == "R" and sid[1:].isdigit():
@@ -1333,11 +1358,16 @@ def scenario_roles(sid: str | None) -> set[str]:
     return {"gateway"}
 
 
-def topology_drift(control: dict[str, object], sid: str | None) -> list[str]:
-    """The gateway topology the scenario ``sid`` needs, against the stored one."""
+def topology_drift(
+    control: dict[str, object], sid: str | None, role: str | None = None
+) -> list[str]:
+    """The gateway topology the scenario ``sid`` needs, against the stored one: the stand-alone
+    gateway's for its own scenarios and for any run on the stand-alone instance (``role``; I28's
+    MV1 to MV7 run there and on the entity instance)."""
     if sid is None or control.get("write_path") != "opentherm_gw":
         return []
-    needed = "gateway_standalone" if sid in STANDALONE else "gateway_with_thermostat"
+    standalone = sid in STANDALONE or role == "standalone"
+    needed = "gateway_standalone" if standalone else "gateway_with_thermostat"
     found = control.get("topology")
     return [] if found == needed else [f"topology: {found!r}, the scenario's {needed!r}"]
 
@@ -1361,7 +1391,7 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
             control = await asyncio.to_thread(stored_control)
         except Exception as err:
             return f"the base could not be read ({err}): check the instance, then run again"
-        drift = [] if sid in ANY_ROLE else base_drift(control) + topology_drift(control, sid)
+        drift = [] if sid in ANY_ROLE else base_drift(control) + topology_drift(control, sid, role)
         if not drift or attempt == BASE_READ_TRIES - 1:
             break
         await asyncio.sleep(BASE_READ_WAIT_S)

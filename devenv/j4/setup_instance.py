@@ -10,8 +10,11 @@ boiler; the bath reads its window sensor (W2). The simulated gateway. Smart Boil
 role — the gateway roles with the base the flow asks first (``base.py`` walks the rest), the relay
 and entity paths in full; VT's two thresholds as the plugin suggests them (I14.12); on the
 stand-alone role, a single-function boiler with the simulator's hot-water tank and the boiler's
-ignition counts mapped (``TANK_SIGNALS``, J4's ``tank.py``). Each part is
-skipped where its entry exists. Once Home Assistant is back, the base's curve is set as the
+ignition counts mapped (``TANK_SIGNALS``, J4's ``tank.py``); on the stand-alone and entity roles,
+whose simulator heats the living room's floor behind a mixing valve (``shared_loop``, ``mixing:``),
+a second circuit behind that valve, run by the plugin (I28, ``MIXING_ROLES``; J4's ``mixing.py``):
+drive A, the valve's controller taking a target, on the stand-alone role; drive B, the valve taking
+a position, on the entity role. Each part is skipped where its entry exists. Once Home Assistant is back, the base's curve is set as the
 Boiler page sets it, for every role but the relay's: the entry holds the default (I14.12, 1.2 for
 the radiators), and no settings form asks the curve.
 
@@ -43,7 +46,9 @@ Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, Any]]]
 State = Callable[[str], Awaitable[dict[str, Any] | None]]
 # ("menu", option), ("form", step_id, answers), or ("form?", step_id, answers) for a form shown
 # again only where an answer revealed more of it; a form's other fields keep what it shows. I15.4:
-# ("panels", answers) — the boiler's panels on the menu, each with the answers it asks.
+# ("panels", answers) — the boiler's panels on the menu, each with the answers it asks. I28:
+# ("fields", step_id, answers) — one form answered at each showing with the answers it asks, until
+# the flow leaves it: an answer reveals the next fields (the mixing circuit's).
 Step = tuple[Any, ...]
 # I15.4: the boiler's panels, in the menu's order (the plugin's ``config_flow.PANELS``).
 PANELS = ("heating", "hot_water", "faults", "gas_power", "wired_thermostat")
@@ -142,6 +147,9 @@ async def run_flow(
             if kind == "panels":
                 d = await answer_panels(rest, handler, d, dict(name))
                 continue
+            if kind == "fields":
+                d = await answer_fields(rest, handler, d, name, dict(step[2]))
+                continue
             if kind == "form?":
                 if d.get("type") != "form" or d.get("step_id") != name:
                     continue
@@ -197,6 +205,33 @@ async def answer_panels(
     missing = sorted(set(answers) - asked)
     if missing:
         raise FlowError(f"{handler}: no panel asked {missing}: {_where(d)}")
+    return d
+
+
+async def answer_fields(
+    rest: Rest, handler: str, d: dict[str, Any], step_id: str, answers: dict[str, Any]
+) -> dict[str, Any]:
+    """I28: the form ``step_id`` answered at each showing with what it shows and the ``answers``
+    it asks — an answer reveals more of it, asked at its next showing —, until the flow leaves
+    it. The form must be there to begin with, and every answer must be asked."""
+    if d.get("type") != "form" or d.get("step_id") != step_id:
+        raise FlowError(f"{handler}: expected form {step_id}, found {_where(d)}")
+    asked: set[str] = set()
+    for _showing in range(MAX_SHOWINGS):
+        if d.get("type") != "form" or d.get("step_id") != step_id:
+            break
+        here = {k: v for k, v in answers.items() if k in {f["name"] for f in d["data_schema"]}}
+        asked |= here.keys()
+        flow_id = d["flow_id"]
+        _status, d = await rest("POST", f"{FLOW}/{flow_id}", shown(d) | here)
+        if d.get("errors"):
+            d.setdefault("flow_id", flow_id)
+            raise FlowError(f"{handler}: form {step_id} refused: {_where(d)}")
+    else:
+        raise FlowError(f"{handler}: form {step_id} shown again and again: {_where(d)}")
+    missing = sorted(set(answers) - asked)
+    if missing:
+        raise FlowError(f"{handler}: form {step_id} never asked {missing}: {_where(d)}")
     return d
 
 
@@ -341,6 +376,56 @@ def _sb_circuit() -> list[Step]:
     ]
 
 
+# I28: the roles whose simulator heats the living room's floor behind a mixing valve
+# (devenv/config/standalone.yaml and entity.yaml: ``zones: shared_loop``, ``mixing:``), each with
+# the valve's drive its simulator has — A, a controller that takes a target (``target``), on the
+# stand-alone gateway; B, a valve that takes a position (``position``), on the entity path, as an
+# ESPHome node would offer one. The plugin runs the valve as a second circuit, "Floor": the living
+# room, underfloor, behind the valve; its highest water the 45 °C the plugin offers a floor behind
+# a valve it runs; its own curve at the underfloor default (slope 0.5, no shift); its mixed water
+# the simulator's sensor after the valve; the floor's own safety limiter confirmed (EN 1264-4), as
+# the user guide asks. The first circuit keeps the bedroom and the bath.
+MIXING_ROLES = {"standalone": "target", "entity": "position"}
+MIXING_ZONE = "zone_living"
+MIXED_WATER = "sensor.boiler_sim_mixed_water"
+MIXING_ENTITIES = {
+    "target": ("mixing_target_entity", "number.boiler_sim_mixing_target"),
+    "position": ("mixing_valve_entity", "number.boiler_sim_mixing_valve"),
+}
+MIXING_NAME = "Floor"
+MIXING_MAX = 45.0
+MIXING_SLOPE = 0.5
+MIXING_SHIFT = 0.0
+
+
+def mixing_circuit(drive: str) -> dict[str, Any]:
+    """The mixing circuit's answers, as its form asks them (``answer_fields``)."""
+    key, entity = MIXING_ENTITIES[drive]
+    room = f"climate.{MIXING_ZONE}"
+    return {
+        "name": MIXING_NAME,
+        "control": "mixing_valve",
+        "zones": [room],
+        "underfloor": [room],
+        "max_flow": MIXING_MAX,
+        "flow_entity": MIXED_WATER,
+        "mixing_target": "curve",
+        "mixing_slope": MIXING_SLOPE,
+        "mixing_shift": MIXING_SHIFT,
+        "mixing_drive": drive,
+        key: entity,
+        "floor_limiter": True,
+    }
+
+
+def _sb_mixing(role: str) -> list[Step]:
+    """I28: the mixing circuit added beside the first, on a role whose simulator has one."""
+    drive = MIXING_ROLES.get(role)
+    if drive is None:
+        return []
+    return [("menu", "add_circuit"), ("fields", "circuit", mixing_circuit(drive))]
+
+
 def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
     """The gateway roles: a stand-alone gateway, or one with an OpenTherm thermostat."""
     standalone = role == "standalone"
@@ -363,6 +448,7 @@ def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
         ("form?", "interface", interface),  # with a thermostat its own setpoint, shown again
         ("panels", signals | HOT_WATER),
         *_sb_circuit(),
+        *_sb_mixing(role),
         ("menu", "control_curve"),
         ("form", "control_curve", CURVE),
         ("menu", "control_behaviour"),
@@ -422,6 +508,7 @@ def sb_entity() -> list[Step]:
         ("form", "interface", {"topology": "virtual"}),
         ("panels", SIGNALS | {"ch_setpoint": "sensor.boiler_sim_ch_setpoint"} | HOT_WATER),
         *_sb_circuit(),
+        *_sb_mixing("entity"),
         ("menu", "control"),
         ("form", "control_entity", control),
         ("form", "control_entity", revealed),  # the write types reveal the rest, shown again
