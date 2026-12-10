@@ -23,24 +23,29 @@ after it to 7a25dcf, 2026-12-05 to 2026-12-08), and [`2026-12-09-test-report.md`
 **Status: `qas` bdc1a78 (code ab: I26 VT's "off" held only while the burner burns, its length learned;
 I27 the Overview's three charts; I28 a circuit behind a mixing valve the plugin runs) was checked on
 2026-12-10 on Home Assistant 2026.12.1, VT 12.0.0 and SmartPI 1.0.2 (section 4.22).**
-- 0.2.3-beta.7's release was checked read-only: its tag is 7834ab2 with the version, and its ZIP
-  equals the tag.
+- 0.2.3-beta.7's release was checked read-only: the tag's plugin code is 7834ab2's with only the
+  version changed, and its ZIP equals the tag.
 - 58 runs of 41 scenarios: 54 passed; 3 failed on the pack's precondition (L52) and passed on a
   rerun; Z8 not run by design (⟨TBD-Z8⟩).
   - I26: V7 (new: a VT call that ends before ignition, no ignition after), V6, V3, E5, R19, R1, R13,
     E7, E6, and L1's 3.5 h with no burner start inside a hold. A hold learned from the house (130 s)
     was seen on the instance with days of history.
   - I28: MV1–MV7 on both drives. They cover the floor's own curve, the boiler's water at the floor's
-    need, the 30-min claim, the valve closed 60 s after too hot, the boiler's water capped when the
+    need, the 30-min claim, the valve closed about 60 s after too hot, the boiler's water capped when the
     valve does not close, the lost sensor, the hand-back and a fixed target.
   - The changed houses: S1, S2, Z1–Z7, N1–N11, U1, U2.
   - DB1 on all eight; the Settings tool and the diagnostics by hand.
-- No plugin finding. F35 (low, the Settings tool's wording) is new, with L52 and L53 for the pack,
-  and O3 and O4.
-- The starts criterion at +8 °C (2 control, 3 own; window 12-10 13:10 → 12-11 13:10 UTC):
-  ⟨TBD-starts⟩.
-- The bench's own slip: a blocking question to the owner held the session from 11:10 to 14:52 UTC.
-  5's DB1 and dashboard check ran 2 h 45 min after U2 ended. Nothing else was waiting.
+- No fault in control. One low finding, F35: the Settings tool lists the valve's fields for a circuit
+  without a valve. New for the pack: L52 and L53. Observations: O3 and O4.
+- The starts criterion at +8 °C (2 control, 3 own), restarted at 15:03 UTC after the bench's slip
+  below; window ⟨TBD-window⟩: ⟨TBD-starts⟩.
+- The bench's own slips:
+  - A blocking question to the owner held the session from 11:10 to 14:52 UTC. 5's DB1 and
+    dashboard check ran 2 h 45 min after U2 ended. 1's dashboard and log checks after its lane
+    waited from 11:09 to about 14:50.
+  - DB1, run on 2 (08:30) and 4 (08:27), switched control off at its start, and nothing put it back.
+    The starts pair's first window ran on the boiler's own regulation on both instances and is void.
+    Control was switched on again on 2 and 4 at 15:03 UTC, and the pair restarted (section 5).
 
 **Earlier status: `qas` a7ed18f (code y: 0.2.3-beta.6's code), d501a71 (code z: I22 to I24, the hot-water
 request, lasting repair issues, heating held through VT's delay) and 7834ab2 (code aa: I25, L50's and
@@ -2449,10 +2454,11 @@ i odpalić"):
 The stack is unchanged and still the newest: Home Assistant 2026.12.1, VT 12.0.0, SmartPI 1.0.2,
 `vtherm_api` 0.14.1 and the VTherm Dashboard 0.3.1 on all eight instances.
 
-**0.2.3-beta.7's release** (the decisions log, 2026-12-10 07:20 UTC): released on 2026-12-09 at
-20:49 UTC as a pre-release. Checked read-only:
-- the tag `v0.2.3-beta.7` (`66e5358a`) differs from `qas` 7834ab2 (code aa) only in the manifest's
-  version, 0.2.3-beta.6 → 0.2.3-beta.7;
+**0.2.3-beta.7's release** (the decisions log, the entry stamped 2026-12-10 07:20 UTC; the check was
+made before 07:06): released on 2026-12-09 at 20:49 UTC as a pre-release. Checked read-only:
+- the tag `v0.2.3-beta.7` (`66e5358a`): its plugin code (`custom_components`) differs from `qas`
+  7834ab2 (code aa) only in the manifest's version, 0.2.3-beta.6 → 0.2.3-beta.7; its other 17
+  changed files are the release's docs, changelog, this report and a release test;
 - the release ZIP (sha256 `80a9c9bb…`) equals the tag's `custom_components/vtherm_smart_boiler`
   (`diff -rq`: nothing);
 - 7834ab2's code had run on all eight since 2026-12-09 15:40 UTC (section 4.21).
@@ -2464,8 +2470,10 @@ for the next beta, at the owner's word:
   - VT's "off" is held, and VT's activation delay held through, only while the burner burns for
     heating. The flame going out, or hot water starting, ends a hold. Without a usable flame signal
     the holds work by time, as before.
-  - The hold's length is worked out from the last 7 days: 2 min until there are 20 samples, then
-    the 80th percentile of the rooms' quick returns (30 s to 3 min), or none. It is shown in
+  - The hold's length is worked out at the start and once a day from the last 7 days: 2 min until
+    there are 20 samples. Where at least 1 in 3 of VT's "offs" saw the rooms call again within
+    3 min, it is the 80th percentile of those returns, 30 s to 3 min. Otherwise it is none with a
+    VT activation delay, and 30 s without one. It moves by at most 30 s a day. It is shown in
     Control state, the journal, the diagnostics and the Settings tool.
   - The pack: the runner reads the hold in force; V7 is new.
 - #450 (I27): the Overview's chart as three charts on one time axis, with browser checks at 1280 and
@@ -2507,13 +2515,16 @@ for the next beta, at the owner's word:
 - In place: 1 and 4 (the gateway) and 6 (the relay).
 - Every instance read Home Assistant 2026.12.1 and VT 12.0.0. Blockers were empty and the logs
   clean. The hold read 120 s, `default`, except on 1 (below).
-- On 7 the pack's set-up died on a 60-s WebSocket timeout: five set-ups were running at once on the
-  bench's 4 CPUs. The mixing circuit had already been saved. A rerun found everything there,
+- On 7 the pack's set-up died on a 60-s WebSocket timeout at 07:10:03, its cause not established.
+  5's set-up was running beside it, right after the first six deploys and restarts, on the bench's
+  4 CPUs. The mixing circuit had already been saved. A rerun found everything there,
   restarted, and set VT's threshold and the curve. The circuit was checked in `.storage` and in
   Control state.
-- 6 later changed role twice:
-  - 07:57 a second stand-alone instance (drive A) for MV1, MV4, MV5 and MV6 (`-b`);
-  - 08:45 a gateway for E7 and E6 (`-c`), moved there from 1 while 1 ran L1.
+- 6 later changed role three times. Each `-b`, `-c` and `-d` folder holds the state of the role it
+  left:
+  - 07:57 a second stand-alone instance (drive A) for MV1, MV4, MV5 and MV6 (`-b`: the relay's);
+  - 08:45 a gateway for E7 and E6 (`-c`: the stand-alone's), moved there from 1 while 1 ran L1;
+  - 10:06 the relay again, set up afresh (`-d`: the gateway's).
 
 | Instance | Scenarios | Result |
 |---|---|---|
@@ -2545,9 +2556,9 @@ for the next beta, at the owner's word:
   hold, and control was idle 2 s after. With the lockout lifted there was no ignition, and CH stayed
   off for 160 s. The journal read `call_on`, `call_off`.
 - **The hold learned (I26.2), on 1.** Instance 1 was updated in place with days of history. At V7 it
-  read "the hold of VT's 'off' in force: 130 s (from learned)"; V6, V3 and E5 read the same. Fresh
-  instances read 120 s, `default`, with `samples` 1 in the diagnostics. No scenario checks the
-  learned value itself (section 7).
+  read "the hold of VT's 'off' in force: 130 s (from learned)"; V6, V3 and E5 read the same. On 8,
+  set up afresh, the diagnostics read 120 s, `default`, with `samples` 1; 6, the relay updated in
+  place, also read 120 s `default`. No scenario checks the learned value itself (section 7).
 - **V6 (1) and R19 (6):** with the burner burning, heating was held at every look (30 times) through
   VT's "off" and its 120-s delay, with the reason `activation_delay_held`. "Heat call" was on and no
   "off" went to the boiler. On the relay the journal read `call_on`, `delay_hold`.
@@ -2565,8 +2576,8 @@ for the next beta, at the owner's word:
     (`bdc1a78/e6-6-history.txt`).
 - **L1 (1, 3.5 h at −2 °C, 07:35–11:06):** the hold in force was 130 s, learned. Results:
   - setpoints 44.4 °C, kept alive (the longest gap 31 s);
-  - VT's demand changed 40 times as sampled; every heating write followed it, and control was never
-    behind it past the hold;
+  - heating never switched (0 toggles): each of VT's 40 demand changes as sampled stayed within the
+    hold, and control was never behind VT past the hold;
   - no burner start while VT's "off" was held (I26.1);
   - no guard alarm, nothing latched, hot water untouched, no room too warm;
   - the long burn told `room_not_warming` for the bath at minute 182, and its causes matched their
@@ -2576,18 +2587,20 @@ for the next beta, at the owner's word:
 - **MV1:** both circuits calling. The boiler's water was at the radiators' curve (39.9 °C) and the
   floor's mixed water at its own curve's target, 29.6 °C. No alarm.
 - **MV2:** only the floor calling. The boiler's water was 34.6 °C, the floor's 29.6 + 5 K, with the
-  reason `mixing_only`. That is below the radiators' 39.9, and it was written as 34.5. The mixed
-  water was at its target.
+  reason `mixing_only`. That is below the radiators' 39.9, and it was written as 34.6 on A (8) and
+  34.5 on B (7, the entity's 0.5-K step). The mixed water was at its target: it held 28.9–29.6 °C
+  on A and 28.2–28.7 °C on B's rerun.
 - **MV3 (the claim):** the bedroom's call raised the water to the radiators' curve within 330 s. It
   held there for 20 min of checks, then went back to the floor's need, 34.6 °C (`mixing_only`),
   1800 s after the bedroom's last call.
 - **MV4 (too hot):** at −15 °C outdoors, with the valve stuck open (B) or the controller's target
   ignored (A):
-  - the valve was closed 60 s after the mixed water passed 47 °C (on the reruns);
+  - the valve was closed about 60 s after the mixed water passed 47 °C: 60 s on B (7's rerun), 65 s on
+    A (6); A wrote the controller's lowest, 20 °C, B wrote 0 %;
   - `too_hot` was journaled;
   - 180 s later the valve was still not closing, so the boiler's water was capped at the circuit's
     45 °C;
-  - with the fault ended, both alarms went off within 15 s.
+  - with the fault ended, both alarms went off: 15 s after on B, 105 s after on A.
 - **MV5 (sensor lost):** the alarm came in 10 s and the drive closed for safety (`sensor_lost`): B
   wrote 0 % and the valve shut. It was journaled, and the radiators still heated. With the sensor
   back the circuit was regulating and the alarm was off.
@@ -2597,23 +2610,25 @@ for the next beta, at the owner's word:
     found, and 30.0 °C where the controller's base had been found.
 - **MV7 (fixed target):** the circuit's target was fixed at 35.0 °C. The boiler's water was the
   higher of the curve (39.9) and 35 + 5 = 40, so 40.0 °C (`limit_circuit_need`). The mixed water
-  held 34.0–34.9 °C for 300 s. The curve was put back.
+  held 34.0–34.9 °C on A (8) and 33.5–34.0 °C on B (5) for 300 s. The curve was put back.
 
 **L52: three first runs failed on their precondition, not the plugin** (the decisions log,
 2026-12-10 07:35 and 07:42 UTC; from the instances' recorders):
 - **What happened.** `mixing.rooms()` sets the room 3 K below its setpoint. VT works out the new duty
   at once (`on_percent` 1), but applies it only at its next cycle's start.
-- **The effect.** The cycle running then kept its old on-part, about 54 s of 5 min, since the room
-  had been at its setpoint. VT's helper went off. Control held heating for the hold with the flame
-  burning, or went idle at once with the flame off (I26.1, as designed). The boiler and its pump
-  stopped, and the mixed water stood or cooled until VT's next cycle.
-- **MV1 on 8:** VT off 07:13:13, idle 07:15:18, VT on 07:17:19. "Held within 2 K for 300 s" read
+- **The effect.** The cycle running then kept its old on-part, since the room had been at its
+  setpoint: the living room's valve was on 54 s of 5 min, and VT's helper 57 s. VT's helper then
+  stayed off about 4 min. Control held heating for the hold with the flame burning, or went idle at
+  once with the flame off (I26.1, as designed). The boiler and its pump stopped for about 2 min
+  (MV1, MV4) or 4 min (MV2), and the mixed water stood or cooled until VT's next cycle.
+- **MV1 on 8:** VT off 07:13:16, idle 07:15:18, VT on 07:17:19. "Held within 2 K for 300 s" read
   26.9–28.7 °C against 29.6.
 - **MV2 on 7:** flame off 07:33:00, VT off 07:33:13 and control idle at once, VT on 07:37:19. The
   check read 26.4–31.2 °C: the stagnant circuit, then the floor's cold return.
-- **MV4 on 7:** the mixed water passed 47 °C at 07:14:29.7, up to 49.9 °C. Control went idle at
-  07:15:23.6 after the hold, and the water fell back below 47 °C after 54 s. It passed 47 °C again at
-  07:22:10, and the alarm came at 07:23:13.7: 63 s into that stretch, exactly the plugin's rule. The
+- **MV4 on 7:** the mixed water first read above 47 °C at 07:14:30.2, up to 49.9 °C. Control went
+  idle at 07:15:23.6 after the hold, and the water fell back below 47 °C after 53 s. It read above
+  47 °C again from 07:22:10.2, and the alarm came at 07:23:13.7: 63 s into that stretch, exactly the
+  plugin's rule (above the maximum + 2 K for 60 s). The
   scenario timed its "about 60 s" from the first pass and read 521 s. The plugin's 30-s writes did
   not matter: the stuck valve ignored them.
 - **The plugin's own checks passed in all three.**
@@ -2632,7 +2647,8 @@ for the next beta, at the owner's word:
     `outdoor_time_constant` 12 h from `house_emitters` (I28.2: the floor behind the valve sets the
     house's 12 h);
   - the circuit "Floor" was listed with its curve 0.5/0.0, drive `target` and limiter;
-  - no password, token, secret or user name. One wording fault, F35 (section 7).
+  - no password, token, secret or user name. One low finding, F35 (section 7): the radiators'
+    circuit lists the valve's fields.
 - The entry was then removed and the entity no longer exposed.
 - **The diagnostics:**
   - `control.vt_off_hold`: `hold_s` 120, source `default`, `samples` 1, `returns` 0;
@@ -2643,11 +2659,16 @@ for the next beta, at the owner's word:
 **I27 and the dashboard:**
 - DB1 passed on all eight: the plugin in the real VTherm Dashboard at 1280 px (English) and
   390 px (Polish), the new chart among its views.
-- The bench's standing dashboard check passed before the run on seven instances. On 6 it failed
+- The bench's standing dashboard check passed at the start of the run (07:12–07:29 UTC, beside the
+  first batches) on seven instances. On 6 it failed
   once at Polish 390 px, at 07:24–07:25 UTC while R1 and R13 changed VT there: one 404 and one page
   error, "Cannot read properties of null (reading '_panel_custom')". It passed on 6 at 07:56 and was
   not seen again (O3).
-- After the run: the dashboard check passed on all eight, and every log was clean apart from the scenarios' own warnings (Z6, N6, N8).
+- After the run:
+  - the dashboard check passed on 1, 4, 5, 6, 7 and 8. On 2 and 3 it waits for the starts window's
+    end, and DB1 passed there;
+  - the logs were clean apart from the scenarios' own warnings (Z6, N6, N8). 6's log was read
+    after each of its set-ups, not at the end of each lane.
 
 **An observation for the owner (O4, not a fault).** A floor behind the valve gets heat only while VT
 calls, since the boiler follows VT. With a 5-min TPI cycle and a short duty, its circuit stood still
@@ -2894,12 +2915,16 @@ Ninth run — code (ab), the new stack's first. One pair: instances 2 (control) 
 own), VT's 15-min cycle, at +8 °C with the daily swing; the correction off; the starts base as
 before (slope 1.07, shift 1.7 K). Both were set up afresh on 2026-12-10, with control on on 2 at
 07:10:25 UTC.
+- **The first window is void (the bench's slip).** DB1, run on 2 at 08:30 UTC, switched control off
+  at its start, as the runner does before every scenario, and nothing put it back. From 08:30:11
+  both instances ran on the boiler's own regulation: from 13:10 to 15:02, 4 against 4 starts, with
+  the same setpoints, 34.0 °C. Control was switched on again on 2 at 15:03:15 UTC.
 - **Why +8 °C, not −5 °C:** at −5 °C the burner burned all day under control (codes p and q, above),
   so I26.1's change, holds only while the flame burns, could not show there. At +8 °C the burner
   cycles on its own.
-- **6 h to settle** (12 h before; the simulator's plant starts settled), at the owner's request for a
-  faster beta decision. The window runs 2026-12-10 13:10 → 12-11 13:10 UTC, with an interim read
-  after 6 h (19:10 UTC).
+- **Settling.** It was planned as 6 h (12 h before; the simulator's plant starts settled), at the
+  owner's request for a faster beta decision. After the restart the plant had been settled all day
+  under the boiler's own regulation. The window: ⟨TBD-window⟩.
 - **Fresh instances:** the hold stays 120 s `default` until I26.2 has 20 samples. It is worked out
   at the start and once a day, so it may change inside the window; the control instance's
   `vt_off_hold_source` is read at the end.
@@ -3120,7 +3145,8 @@ before (slope 1.07, shift 1.7 K). Both were set up afresh on 2026-12-10, with co
 
 - Code ab: #452's "J4 impact" and the testing session's additions (section 4.22). Not run, with
   their code unchanged since they passed on codes z or aa on the same stack, or on code q:
-  - the gateway's B, C, D, F, G, H, K, M, P, Q, T, W and Y scenarios;
+  - the gateway's B, C, D, F, G, H, I, K, M, P, Q, T, W, X and Y scenarios, and V1, V2, V4, V5 and
+    E1–E3;
   - the relay beyond R1, R13 and R19.
   Q1, Q5, Q6 and E4 were not offered (the comfort correction). Z8 ran and reported "not run": its
   precondition needs the counts to have risen on an earlier day, and none in the last 24 h.
@@ -3220,9 +3246,9 @@ Status on the morning of 2026-10-11: N2 passed again (code c); N8 running again 
 | F34 | code w, T4 on 4: the Burner tab said "Palenia ogrzewania ucięte przez pokazany czas, pominięte: 8" (burns cut by the time shown, left out: 8). From 4's `burns` command, 7 of the 8 lacked a seen start or end because Home Assistant restarted during them (the setup at 14:12 and the deploys at 18:49, 20:59 and 21:54 UTC); one, running at the 21:54 analysis, was cut by the time shown (the decisions log, 2026-12-07 22:00 UTC). The counts were right; the cause named was not. On code x the 8 were re-checked from 4's `burns` command: the setup's three burns and five cut by the deploys at 18:49, 20:59 and 21:54 UTC | low, wording; in #410's new note | fixed in code x (#415): the note names each cause; on 4 it read "cut by the time shown: 1; cut by a gap in the boiler's record, such as a restart of Home Assistant: 8" (section 4.20) |
 | L50 | code x, E5 (`devenv/j4/run.py:1878-1881`, `_no_heat_since`): heating off is judged by control's state and its CH commands, not by the gateway's CH read-back, and "Stopped" comes as soon as L49's precondition holds: 30–60 ms after control began heating in all three runs. From the recorder CH went off 5–13 s after "Stopped" each time (section 4.20), so the plugin did what E5 asks; E5 alone would not show it | the pack, low | E5 reads the gateway's CH enable going off within `E5_STOP_S`, and lets heating run some seconds before "Stopped"; fixed in the pack in code aa (#442): E5 lets heating run 20 s before "Stopped" and judges "off" at the gateway's CH enable; passed on code aa (section 4.21) |
 | L51 | code z, Z4 (`devenv/j4/tank.py`): a crash (`docker kill`) during a hot-water request. The plugin's part passed: the request off at the start, "cut short by a stop", journaled, not on again. Z4's last check, "the automation put 50.0 °C back once the request was off", failed: the bench automation (`devenv/config/standalone.yaml`) had only template triggers, and a request ended by a crash comes back off without going from "on" to "off", as the user guide said (the decisions log, 2026-12-09 08:42 UTC). The guide's own example had the same gap, and its raise stored the value to put back from the current setpoint, so each such crash would build on the raised value (6 K in the example); found from the example, not in a home; the example was on `qas` (d501a71) and in no release, and its text named the start trigger (the decisions log, 2026-12-09 12:55 UTC, in answer to the owner) | the pack; and the guide's example on `qas` | fixed in code aa (#442, I25): the event `vtherm_smart_boiler_hot_water_request_ended` at every end, also after a crash; the guide's example puts back a fixed normal setpoint on the event, at the start and after 10 min above normal, its raise capped; the bench automation of the same shape; Z4 passed on code aa: one put-back to 50.0 °C, two writes in all (section 4.21) |
-| L52 | code ab, MV1 on 8 (drive A), MV2 and MV4 on 7 (drive B) (`devenv/j4/mixing.py`, `rooms()` and `start_heating`): `rooms()` sets a room 3 K below its setpoint; VT works out the new duty at once but applies it at its next cycle's start, so the cycle running then kept its ~54-s on-part, VT's helper went off, control held for the hold with the flame burning or went idle at once with it off (I26.1, as designed), and the boiler and pump stopped for 4–5 min. MV1's and MV2's 300-s hold window fell in that pause (26.9 and 26.4 °C against 29.6); MV4 timed "about 60 s" from the first pass of 47 °C, though the water fell back after 54 s; the alarm came 63 s into the next unbroken stretch (521 s from the first pass). The plugin's own checks passed in all three | the pack | for the coding session: before control goes on, wait for VT to run the calling rooms at full duty through a cycle's start; time MV4 from the last unbroken stretch above the maximum + 2 K. On the bench `bdc1a78/precond_calling.py` met the precondition and the three passed on rerun (MV2, MV4 on 7; MV1 on 6) |
-| L53 | code ab, the set-up (`devenv/j4/setup_instance.py`, `set_up`): the mixing circuit is added only right after the Smart Boiler entry is made, so a rerun after a failure finds the entry and skips the circuit ("everything was there"). On 7 the first run died on a 60-s WebSocket timeout (five set-ups at once on the bench's 4 CPUs) after the circuit was saved: nothing lost | low, the pack | for the coding session: add the circuit wherever the entry has none |
-| F35 | code ab, by hand on 8: the Settings tool for AI assistants lists, for the radiators' circuit (`circuits.1`, no valve), the mixing valve's fields at their defaults — `mixing_target` curve, `mixing_slope` 1.2, `mixing_drive` target, `floor_limiter` false | low, wording | for the coding session: list a valve's fields for circuits behind a valve only |
+| L52 | code ab, MV1 on 8 (drive A), MV2 and MV4 on 7 (drive B) (`devenv/j4/mixing.py`, `rooms()` and `start_heating`): `rooms()` sets a room 3 K below its setpoint; VT works out the new duty at once but applies it at its next cycle's start, so the cycle running then kept its short on-part (the room's valve 54 s, VT's helper 57 s of 5 min), VT's helper stayed off about 4 min, control held for the hold with the flame burning or went idle at once with it off (I26.1, as designed), and the boiler and pump stopped for about 2 min (MV1, MV4) or 4 min (MV2). MV1's and MV2's 300-s hold window fell in that pause (26.9 and 26.4 °C against 29.6); MV4 timed "about 60 s" from the first pass of 47 °C, though the water fell back after 53 s; the alarm came 63 s into the next unbroken stretch (521 s from the first pass). The plugin's own checks passed in all three | the pack | for the coding session: before control goes on, wait for VT to run the calling rooms at full duty through a cycle's start; time MV4 from the last unbroken stretch above the maximum + 2 K. On the bench `bdc1a78/precond_calling.py` met the precondition and the three passed on rerun (MV2, MV4 on 7; MV1 on 6) |
+| L53 | code ab, the set-up (`devenv/j4/setup_instance.py`, `set_up`): the mixing circuit is added only right after the Smart Boiler entry is made, so a rerun after a failure finds the entry and skips the circuit ("everything was there"). On 7 the first run died on a 60-s WebSocket timeout (cause not established; 5's set-up beside it, right after six deploys, on the bench's 4 CPUs) after the circuit was saved: nothing lost | low, the pack | for the coding session: add the circuit wherever the entry has none |
+| F35 | code ab, by hand on 8: the Settings tool for AI assistants lists, for the radiators' circuit (`circuits.1`, no valve), the mixing valve's fields at their defaults — `mixing_target` curve, `mixing_slope` 1.2, `mixing_shift` 0.0, `mixing_drive` target, `floor_limiter` false; and for the floor's circuit (`circuits.2`), which follows its curve, `mixing_temperature` 35.0 (left by MV7's form) | low | for the coding session: list a valve's fields for circuits behind a valve only |
 | O3 | code ab, the bench's dashboard check on 6, Polish at 390 px, 07:24–07:25 UTC, while R1 and R13 changed VT there: one 404 and one page error, "Cannot read properties of null (reading '_panel_custom')" | not reproduced: clean on 6 at 07:56 and 10:08, and DB1 passed there | watched |
 | O4 | code ab, L52's runs: a floor behind the valve gets heat only while VT calls, since the boiler follows VT (I12); with a 5-min TPI cycle and a short duty its circuit stood still, or cooled, between calls. I28.3's claim holds the boiler's water temperature, not the burner | by design; for the owner, for 0.3 | none |
 
@@ -3292,7 +3318,7 @@ check (by hand, before and after code z's second run and after code aa's run) an
 by DB1. The bench's own slip on code aa
 (about 2 min down, nothing running) is in section 4.21.
 
-**Code ab:** no plugin finding. I26 and I28 were brought about on the bench for the first time; MV1–MV7 passed on both drives, three of them on a rerun after the pack's precondition (L52). F35 is new (low, wording), with L52, L53, O3 and O4. Two gaps: no scenario checks I26.2's learned hold against the rooms' returns (instance 1, in place with days of history, read 130 s "from learned"); and MV3 shows only the claim's 30 min, since the bench's VT cycles are 5 min, so "2 of the slowest room's cycles" never exceeds it.
+**Code ab:** no fault in control. I26 and I28 were brought about on the bench for the first time; MV1–MV7 passed on both drives, three of them on a rerun after the pack's precondition (L52). F35 is new (low: the Settings tool lists fields that do not apply), with L52, L53, O3 and O4. Three gaps: no scenario checks I26.2's learned hold against the rooms' returns (instance 1, in place with days of history, read 130 s "from learned"); and MV3 shows only the claim's 30 min, since the bench's VT cycles are 5 min, so "2 of the slowest room's cycles" never exceeds it; and I26.1's flame going out during a hold was not brought about: V6 and R19 kept the burner burning through their holds (heating at all 30 looks), E6's six VT offs all came with the flame already off, and L1 never switched heating. #452 says V6 and R19 cover the flame-out branch.
 
 The runner's own faults found and fixed during J4, none the plugin's: timings inside the relay
 rule's confirmation window; preconditions not met (rooms at target before a fault, a VT cycle that
