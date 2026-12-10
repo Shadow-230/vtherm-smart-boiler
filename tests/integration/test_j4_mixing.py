@@ -210,11 +210,10 @@ async def test_the_setup_script_adds_the_mixing_circuit(bench: Bench) -> None:
     assert floor[key] == entity
     assert floor["flow_entity"] == "sensor.boiler_sim_mixed_water"
     assert (floor["max_flow"], floor["floor_limiter"]) == (45.0, True)
-    assert (floor["mixing_target"], floor["mixing_slope"], floor["mixing_shift"]) == (
-        "curve",
-        0.5,
-        0.0,
-    )
+    # Its curve from its underfloor room's slope, stored at the save; its shift 0 — stored once the
+    # set-up saves the page, which stores each of the page's values (I28.9).
+    assert (floor["mixing_target"], floor["mixing_slope"]) == ("curve", 0.5)
+    assert floor.get("mixing_shift", 0.0) == 0.0
     run = bench.run
     flat = run.flat_options(dict(options))
     assert {k: flat[k] for k in run.MIXING_BASE} == run.MIXING_BASE
@@ -364,7 +363,6 @@ def test_the_runner_judges_by_the_plugin_s_numbers(runner: Any) -> None:
     setup script's circuit (the 45 °C a floor behind a valve the plugin runs is offered)."""
     from custom_components.vtherm_smart_boiler.config_flow import MIXING_FLOOR_MAX_C
     from custom_components.vtherm_smart_boiler.core import controller, mixing
-    from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE_UNDERFLOOR
 
     module = runner("mixing")
     assert module.MARGIN_K == mixing.MIXING_MARGIN_K
@@ -373,7 +371,6 @@ def test_the_runner_judges_by_the_plugin_s_numbers(runner: Any) -> None:
     assert module.CLAIM_HOLD_S == controller.CLAIM_HOLD_S
     setup = sys.modules["setup_instance"]
     assert setup.MIXING_MAX == MIXING_FLOOR_MAX_C
-    assert setup.MIXING_SLOPE == DEFAULT_SLOPE_UNDERFLOOR
     assert module.HOT_ENOUGH > setup.MIXING_MAX + mixing.OVERHEAT_K
 
 

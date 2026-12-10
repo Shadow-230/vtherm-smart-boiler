@@ -394,12 +394,12 @@ MIXING_ENTITIES = {
 }
 MIXING_NAME = "Floor"
 MIXING_MAX = 45.0
-MIXING_SLOPE = 0.5
-MIXING_SHIFT = 0.0
 
 
 def mixing_circuit(drive: str) -> dict[str, Any]:
-    """The mixing circuit's answers, as its form asks them (``answer_fields``)."""
+    """The mixing circuit's answers, as its form asks them (``answer_fields``). Its curve's slope
+    and shift are the Boiler page's (I28.9): the slope its underfloor room gives, 0.5, stored at
+    the save; no shift."""
     key, entity = MIXING_ENTITIES[drive]
     room = f"climate.{MIXING_ZONE}"
     return {
@@ -410,8 +410,6 @@ def mixing_circuit(drive: str) -> dict[str, Any]:
         "max_flow": MIXING_MAX,
         "flow_entity": MIXED_WATER,
         "mixing_target": "curve",
-        "mixing_slope": MIXING_SLOPE,
-        "mixing_shift": MIXING_SHIFT,
         "mixing_drive": drive,
         key: entity,
         "floor_limiter": True,

@@ -1919,9 +1919,10 @@ def circuit_fields(
         shown |= {REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY}
     if kind is CircuitControl.MIXING_VALVE:  # I28.1: its water, the mixed water, its drive
         shown |= {"flow_entity", MIXING_TARGET, MIXING_DRIVE}
-        target = _known(MixingTarget, circuit.get(MIXING_TARGET)) or MixingTarget.CURVE
-        fixed = target is MixingTarget.FIXED
-        shown |= {MIXING_TEMPERATURE} if fixed else {MIXING_SLOPE, MIXING_SHIFT}
+        # Its own curve's slope and shift are the Boiler page's, as the main curve's (I14.12,
+        # ``page_circuits``); a fixed water is asked here.
+        if _known(MixingTarget, circuit.get(MIXING_TARGET)) is MixingTarget.FIXED:
+            shown.add(MIXING_TEMPERATURE)
         drive = _known(MixingDrive, circuit.get(MIXING_DRIVE)) or MixingDrive.TARGET
         shown.add(MIXING_DRIVE_ENTITIES[drive])
         if _mixing_floor(circuit):  # EN 1264-4: the floor's own safety limiter, confirmed
@@ -1932,9 +1933,10 @@ def circuit_fields(
 
 
 def _mixing_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any, Any]:
-    """I28.1: a mixing valve the plugin runs — what its water follows, the fixed temperature or
-    its own curve's slope and shift (the slope left empty takes its rooms' default at the save,
-    ``mixing_slope_default``; no shift), how the valve is driven and the drive's entity."""
+    """I28.1: a mixing valve the plugin runs — what its water follows, the fixed temperature,
+    how the valve is driven and the drive's entity. A curve of its own starts from the slope its
+    rooms give, stored at the save (``mixing_slope_default``), and a shift of 0; both are changed
+    on the Boiler page, as the main curve's (I14.12, the owner's decision of 2026-12-10)."""
     fields: dict[Any, Any] = {}
     if MIXING_TARGET not in shown:
         return fields
@@ -1945,12 +1947,6 @@ def _mixing_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any
     if MIXING_TEMPERATURE in shown:
         fields[_optional(MIXING_TEMPERATURE, dict(given))] = _number(
             *CIRCUIT_BOUNDS[MIXING_TEMPERATURE], 0.5, "°C"
-        )
-    if MIXING_SLOPE in shown:  # left empty: the slope its rooms give, at the save
-        fields[_optional(MIXING_SLOPE, dict(given))] = _number(*CIRCUIT_BOUNDS[MIXING_SLOPE], 0.05)
-        shift = given.get(MIXING_SHIFT)
-        fields[vol.Required(MIXING_SHIFT, default=0.0 if shift is None else shift)] = _number(
-            *CIRCUIT_BOUNDS[MIXING_SHIFT], 0.5, "K"
         )
     drive = _choice(given.get(MIXING_DRIVE), MixingDrive, MixingDrive.TARGET.value)
     fields[vol.Required(MIXING_DRIVE, default=drive)] = _select(
@@ -2259,6 +2255,9 @@ CHANGED_MEANWHILE = "changed_meanwhile"
 CHANGED_MEANWHILE_SWITCHED = "changed_meanwhile_switched"
 PACE_KEYS = ("ramp_k_per_min", "decision_interval_min")
 PAGE_KEYS = (*CURVE_KEYS, *PACE_KEYS)
+# I28.9 (the owner's decision of 2026-12-10): a mixing circuit's own curve, set on the page as the
+# main curve's — its fields named by the circuit (``page_circuit_field``).
+PAGE_CIRCUIT_KEYS = (MIXING_SLOPE, MIXING_SHIFT)
 OWN_ROOM_CONTROLLER = "own_room_controller"
 HAND_BACK_TIMEOUT = "hand_back_timeout_min"
 # What an absent hand-back answer means: the form fills in this default (an entry saved before
@@ -2865,14 +2864,44 @@ def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
     return vol.Schema(fields)
 
 
+def page_circuit_field(circuit_id: str, key: str) -> str:
+    """I28.9: the page's form's field for a circuit's slope or shift (``PAGE_CIRCUIT_KEYS``),
+    by the circuit's internal ID: ``mixing_slope.circuit_2``."""
+    return f"{key}.{circuit_id}"
+
+
+def page_circuits(options: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """I28.9 (the owner's decision of 2026-12-10, I14.12): the circuits whose curve the Boiler
+    page sets — behind a mixing valve the plugin runs, on a curve of their own — in the
+    settings' order; one without an ID, or stored in another shape, is left out."""
+    circuits = options.get(CIRCUITS)
+    if not isinstance(circuits, list):
+        return []
+    return [
+        circuit
+        for circuit in circuits
+        if isinstance(circuit, Mapping)
+        and circuit.get("id") not in (None, "")
+        and _known(CircuitControl, circuit.get("control")) is CircuitControl.MIXING_VALVE
+        and (_known(MixingTarget, circuit.get(MIXING_TARGET)) or MixingTarget.CURVE)
+        is MixingTarget.CURVE
+    ]
+
+
 def page_fields(options: Mapping[str, Any]) -> list[str]:
     """I14.12: what the Boiler page may change, where control sets the water (the "Heating
-    curve" item shown): the curve's slope and shift at both levels; at the advanced level also
-    the ramp and the decision interval, as "Control behaviour" asked them. Nothing on the relay
-    path, with monitoring only, or before a write path is known."""
+    curve" item shown): the curve's slope and shift at both levels, and each mixing circuit's on
+    a curve of its own (I28.9); at the advanced level also the ramp and the decision interval, as
+    "Control behaviour" asked them. Nothing on the relay path, with monitoring only, or before a
+    write path is known."""
     if not section_shown(options, "control_curve"):
         return []
-    return [*CURVE_KEYS, *(PACE_KEYS if _advanced(options) else ())]
+    circuits = [
+        page_circuit_field(str(circuit["id"]), key)
+        for circuit in page_circuits(options)
+        for key in PAGE_CIRCUIT_KEYS
+    ]
+    return [*CURVE_KEYS, *circuits, *(PACE_KEYS if _advanced(options) else ())]
 
 
 def page_schema(options: Mapping[str, Any]) -> vol.Schema:
@@ -2889,6 +2918,19 @@ def page_schema(options: Mapping[str, Any]) -> vol.Schema:
         fields[vol.Required("shift", default=curve.get("shift", CURVE_DEFAULTS["shift"]))] = (
             _number(*CURVE_BOUNDS["shift"], 0.5, "K")
         )
+    for circuit in page_circuits(options) if "slope" in shown else ():
+        # I28.9: as its form bounded them; its slope stored at the save, else its rooms' default
+        # — what control uses —, its shift 0 until changed.
+        circuit_id = str(circuit["id"])
+        slope, shift = circuit.get(MIXING_SLOPE), circuit.get(MIXING_SHIFT)
+        if slope in (None, ""):
+            slope = mixing_slope_default(circuit)
+        field = page_circuit_field(circuit_id, MIXING_SLOPE)
+        fields[vol.Required(field, default=slope)] = _number(*CIRCUIT_BOUNDS[MIXING_SLOPE], 0.05)
+        field = page_circuit_field(circuit_id, MIXING_SHIFT)
+        fields[vol.Required(field, default=0.0 if shift in (None, "") else shift)] = _number(
+            *CIRCUIT_BOUNDS[MIXING_SHIFT], 0.5, "K"
+        )
     if "ramp_k_per_min" in shown:
         for key, step, unit in (
             ("ramp_k_per_min", 0.1, "K/min"),
@@ -2901,7 +2943,8 @@ def page_schema(options: Mapping[str, Any]) -> vol.Schema:
 
 def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
     """I14.12: the page's answers — each field its form showed, as answered: the curve's in its
-    section, the ramp and the interval in the control section, where the settings kept them."""
+    section, the ramp and the interval in the control section, where the settings kept them, and
+    a mixing circuit's slope and shift in that circuit (I28.9)."""
     shown = {str(marker) for marker in page_schema(options).schema}
     control = dict(_mapping(options.get(CONTROL)))
     if "slope" in shown:
@@ -2910,6 +2953,22 @@ def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
         }
     _set_or_drop(control, dict(user_input), tuple(key for key in PACE_KEYS if key in shown))
     options[CONTROL] = control
+    circuits = options.get(CIRCUITS)
+    if not isinstance(circuits, list):
+        return
+    stored: list[Any] = []
+    for circuit in circuits:
+        if isinstance(circuit, Mapping):
+            circuit_id = str(circuit.get("id"))
+            fields = {key: page_circuit_field(circuit_id, key) for key in PAGE_CIRCUIT_KEYS}
+            answered = {
+                key: user_input[field]
+                for key, field in fields.items()
+                if field in shown and user_input.get(field) not in (None, "")
+            }
+            circuit = {**circuit, **answered} if answered else circuit
+        stored.append(circuit)
+    options[CIRCUITS] = stored
 
 
 def stored_curve(options: Mapping[str, Any]) -> HeatingCurve | None:
@@ -5791,8 +5850,9 @@ SETTINGS: tuple[Setting, ...] = (
     # I28.1: a mixing valve the plugin runs.
     Setting(f"{CIRCUITS}.{MIXING_TARGET}", "circuit", "circuit", default=MixingTarget.CURVE.value),
     Setting(f"{CIRCUITS}.{MIXING_TEMPERATURE}", "circuit", "circuit", "°C"),
-    Setting(f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", "circuit", default_of=mixing_slope_default),
-    Setting(f"{CIRCUITS}.{MIXING_SHIFT}", "circuit", "circuit", "K", 0.0),
+    # I28.9: its curve's slope and shift, set on the Boiler page as the main curve's.
+    Setting(f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", PAGE_STEP, default_of=mixing_slope_default),
+    Setting(f"{CIRCUITS}.{MIXING_SHIFT}", "circuit", PAGE_STEP, "K", 0.0),
     Setting(f"{CIRCUITS}.{MIXING_DRIVE}", "circuit", "circuit", default=MixingDrive.TARGET.value),
     Setting(f"{CIRCUITS}.{MIXING_TARGET_ENTITY}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.{MIXING_VALVE_ENTITY}", "circuit", "circuit", entity=True),

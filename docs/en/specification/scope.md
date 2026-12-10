@@ -442,9 +442,10 @@ What the plugin can do depends on what the integration can write:
   circuit behind a mixing valve"). The owner's example: at 0 °C outside the radiators get 45 °C
   and the floor 30 °C; the boiler gives the water the warmest calling circuit needs, and the valve
   mixes the floor down to its own.
-  - **Its target:** one fixed temperature (20–70 °C), or a curve of its own — a slope (0.2–4.0,
-    0.5 by default, the underfloor start) and a shift (−15 to +15 K, 0 by default), with the main
-    curve's form and bend — on the house's one effective outdoor temperature (§7). It needs its
+  - **Its target:** one fixed temperature (20–70 °C), or a curve of its own — a slope (0.2–4.0;
+    to start, the slope its rooms give, 0.5 where all are underfloor, else 1.2) and a shift (−15
+    to +15 K, 0 to start), both set on the Smart Boiler page as the main curve's (I14.12; the
+    owner's decision of 2026-12-10), with the main curve's form and bend — on the house's one effective outdoor temperature (§7). It needs its
     highest water temperature, and its target never passes it. Without an outdoor temperature its
     curve takes the design point, −15 °C, as the main curve does.
   - **Its drive**, one of two (the owner's answer 1). **A — a controller that takes a target

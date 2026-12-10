@@ -238,7 +238,16 @@
       "shift": "Moves the whole curve up or down by the same amount at every outdoor temperature. Too high wastes gas; too low leaves rooms cold.",
       "ramp_k_per_min": "How fast the water setpoint may change, in {unit} per minute. Too fast makes the burner's power jump; too slow warms the rooms late.",
       "decision_interval_min": "How often the plugin sets the water temperature again, in minutes. Too short moves the water often; too long follows the weather late."
-    }
+    },
+    "which": "Curve to change",
+    "which_main": "Main",
+    "help_mixing": {
+      "slope": "How much warmer this circuit's water gets for each degree colder outside. Raise it slowly if its rooms are cold in frost; too steep makes a floor too warm in frost, though its highest water still caps it.",
+      "shift": "Moves this circuit's whole curve up or down by the same amount at every outdoor temperature. Raise it if its rooms are cold in mild weather too."
+    },
+    "legend_mixing_draft": "{name}: draft",
+    "param_mixing": "{name}: {param}",
+    "preview_effect_mixing": "{name} at {outdoor} outdoors: water {saved} → {draft}."
   },
   "timeline": {
     "hint": "Scroll or play it back: the tiles, the schematic, the curve and the modulation show that moment. Tap a name to hide its line.",

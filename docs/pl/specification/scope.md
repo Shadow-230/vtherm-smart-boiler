@@ -467,9 +467,11 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   „Obieg za zaworem mieszającym”). Przykład właściciela: przy 0 °C na zewnątrz grzejniki dostają
   45 °C, a podłoga 30 °C; kocioł daje wodę, której potrzebuje najcieplejszy proszący obieg, a
   zawór miesza podłodze wodę w dół do jej własnej.
-  - **Jego woda:** jedna stała temperatura (20–70 °C) albo własna krzywa — nachylenie (0,2–4,0,
-    domyślnie 0,5, start dla podłogówki) i przesunięcie (od −15 do +15 K, domyślnie 0), w kształcie
-    i z wygięciem krzywej głównej — od jednej efektywnej temperatury zewnętrznej domu (§7).
+  - **Jego woda:** jedna stała temperatura (20–70 °C) albo własna krzywa — nachylenie (0,2–4,0;
+    na start to, które dają jego pokoje: 0,5, gdy wszystkie mają podłogówkę, w przeciwnym razie
+    1,2) i przesunięcie (od −15 do +15 K, na start 0), oba ustawiane na stronie Smart Boiler jak
+    krzywej głównej (I14.12; decyzja właściciela z 2026-12-10), w kształcie i z wygięciem krzywej
+    głównej — od jednej efektywnej temperatury zewnętrznej domu (§7).
     Potrzebuje swojej najwyższej temperatury wody i nigdy jej nie przekracza. Bez temperatury
     zewnętrznej jego krzywa bierze punkt obliczeniowy, −15 °C, jak krzywa główna.
   - **Jego napęd**, jeden z dwóch (odpowiedź właściciela 1). **A — regulator, który przyjmuje
