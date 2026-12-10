@@ -261,3 +261,23 @@ def test_an_incomplete_circuit_is_not_driven(hass: HomeAssistant) -> None:
     incomplete = MixingOptions("floor", MIXED, MixingDrive.TARGET, None, complete=False)
     unit = MixingDrives(hass, (incomplete,), (floor(MixingDrive.TARGET),), lambda: None)
     assert not unit.configured
+
+
+async def test_a_mixed_water_reading_past_its_age_limit_is_lost(hass: HomeAssistant) -> None:
+    """One freshness rule: a reading older than the boiler's flow's age limit closes the valve
+    as a lost one does."""
+    from homeassistant.util import dt as dt_util
+
+    writes = writes_of(hass)
+    sensor(hass)
+    hass.states.async_set(VALVE, "open", {"current_position": 40, "supported_features": 15})
+    unit = MixingDrives(
+        hass, (options(MixingDrive.POSITION, VALVE),), (floor(MixingDrive.POSITION),), lambda: 60.0
+    )
+    now = dt_util.utcnow().timestamp()
+    await step(unit, now, (need(),))
+    assert unit.status()[0]["safety"] is None
+    await step(unit, now + 120.0, (need(),))
+    assert unit.status()[0]["safety"] == "sensor_lost"
+    assert unit.closed == frozenset({"floor"})
+    assert writes[-1] == (VALVE, 0)

@@ -218,7 +218,6 @@ class MixingDrives:
         """The circuits whose valve is closed for safety now (``ControlInputs.mixing_closed``)."""
         return frozenset(cid for cid, c in self._circuits.items() if c.safety.closes)
 
-
     @property
     def capped(self) -> dict[str, float]:
         """The circuits whose valve does not close, with their maximum: the boiler's water is
@@ -238,7 +237,6 @@ class MixingDrives:
             if c.safety.stuck:
                 found.add(VALVE_NOT_CLOSING)
         return found
-
 
     def status(self) -> tuple[dict[str, Any], ...]:
         """Each circuit as Control state shows it (I28.5)."""
