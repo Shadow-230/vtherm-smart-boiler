@@ -179,8 +179,9 @@ export function needsAttention(now: MixingNow | null): boolean {
 
 /** What the drawing and the lists say of a mixing circuit, in words: how it is fed with its
  * target ("mixing valve · target 32.5 °C"), then — where Control state says it — the mixed water,
- * the drive's command (A's only where it is not the target) and its state. A circuit whose drive
- * says nothing names its setting: the fixed temperature, or its own curve. */
+ * the drive's command (A: the target written, its lowest while closed for safety; B: the valve's
+ * position) and its state. A circuit whose drive says nothing names its setting: the fixed
+ * temperature, or its own curve. */
 export function mixingDetail(
   settings: MixingSettings | null,
   now: MixingNow | null,
@@ -199,9 +200,7 @@ export function mixingDetail(
   const parts: string[] = [];
   if (now) {
     if (now.mixed != null) parts.push(t("mixing.mixed", { value: formatTemperature(now.mixed, language) }));
-    // A's command is said where it is not the target itself (closed for safety: its lowest).
-    const same = now.drive === "target" && live != null && now.command != null && Math.abs(now.command - live) < 0.1;
-    const command = same ? null : commandWords(now, language, t);
+    const command = commandWords(now, language, t);
     if (command) parts.push(command);
     const state = stateWords(now, t);
     if (state && !needsAttention(now)) parts.push(state);

@@ -259,6 +259,12 @@ export class SmartBoilerJournal extends LitElement {
     return typeof subject === "string" && subject.trim() ? subject : this.t("journal.mixing_circuit_unknown");
   }
 
+  /** I28.5: an entry's words about a circuit, the circuit first. The words stand alone too: the
+   * AI assistants' tools read them without the circuit. */
+  private ofCircuit(subject: string | undefined, text: string): string {
+    return this.t("journal.mixing_circuit", { circuit: this.circuitName(subject), text });
+  }
+
   /** A water temperature an entry gives, °C: a finite number; else `null`. */
   private temperature(value: unknown): number | null {
     return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -437,25 +443,21 @@ export class SmartBoilerJournal extends LitElement {
       case "mixing_target": {
         // I28.5: the circuit's target written — its first value, then each change of 1 K or more,
         // with the one before; a value that is no temperature is not said.
-        const circuit = this.circuitName(entry.subject);
         const now = this.temperature(entry.value);
         const before = this.temperature(entry.previous);
-        const title =
+        const text =
           now == null
-            ? this.t("journal.mixing_target_plain", { circuit })
+            ? this.t("journal.mixing_target_plain")
             : before == null
-              ? this.t("journal.mixing_target_first", { circuit, value: this.water(now) })
-              : this.t("journal.mixing_target", { circuit, value: this.water(now), previous: this.water(before) });
-        return { title, detail: this.t("journal.mixing_target_detail") };
+              ? this.t("journal.mixing_target_first", { value: this.water(now) })
+              : this.t("journal.mixing_target", { value: this.water(now), previous: this.water(before) });
+        return { title: this.ofCircuit(entry.subject, text), detail: this.t("journal.mixing_target_detail") };
       }
       case "mixing_closed": {
         // I28.5: the valve closed for safety, and why: the mixed water too hot, or its sensor lost;
         // a cause the page does not know is not said.
         const cause = entry.cause ? this.known(`journal.mixing_closed_${entry.cause}`) : null;
-        return {
-          title: this.t("journal.mixing_closed", { circuit: this.circuitName(entry.subject) }),
-          detail: cause ?? "",
-        };
+        return { title: this.ofCircuit(entry.subject, this.t("journal.mixing_closed")), detail: cause ?? "" };
       }
       default:
         return { title: this.t(`journal.${entry.kind}`), detail: this.reasons(entry.reasons) };

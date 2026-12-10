@@ -218,10 +218,9 @@ describe("a mixing valve in words", () => {
 
   it("names the circuit's target, then the mixed water, the command and the state", () => {
     const settings = mixingSettings(circuit({ mixing_target: "fixed", mixing_temperature: 30 }));
-    // A's command is the target itself here: not said twice.
     expect(mixingDetail(settings, now(), "en", en)).toEqual({
       fed: "mixing valve · target 32.5 °C",
-      parts: ["mixed 31.8 °C", "regulating"],
+      parts: ["mixed 31.8 °C", "target sent 32.5 °C", "regulating"],
       warning: null,
     });
     expect(mixingDetail(settings, now({ drive: "position", command: 40 }), "en", en).parts).toEqual([

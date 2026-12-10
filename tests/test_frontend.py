@@ -6,6 +6,7 @@ exact versions (CLAUDE.md)."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -278,6 +279,12 @@ def test_the_page_tells_every_mixing_valve_state_and_its_journal(language: str) 
         assert f'| "{kind.value}"' in journal
         assert f'{kind.value}: "{group}"' in journal
         assert f'case "{kind.value}":' in view
+    # The AI assistants' tools read an entry's words by its kind and cause, filling only the value
+    # and the one before (``llm.py``): the circuit is put first by a text of its own.
+    for key in ("mixing_target", "mixing_target_first", "mixing_target_plain", "mixing_closed"):
+        leftover = re.sub(r"\{(value|previous)\}", "", found[f"journal.{key}"])
+        assert "{" not in leftover, key
+    assert found["journal.mixing_circuit"].count("{circuit}") == 1
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])

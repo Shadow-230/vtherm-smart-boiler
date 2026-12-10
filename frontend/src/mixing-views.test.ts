@@ -257,6 +257,27 @@ describe("the installation's drawing (I28.5)", () => {
     expect(paths.valveWarn).toBeUndefined();
   });
 
+  it("draws it exactly where and as another mixer is drawn, one to five circuits, every emitter", () => {
+    for (let n = 1; n <= 5; n++) {
+      for (const zones of [
+        [{ entity_id: "climate.a", emitter: "underfloor" }],
+        [{ entity_id: "climate.a", emitter: "radiator" }],
+        [{ entity_id: "climate.a", emitter: "radiator" }, { entity_id: "climate.b", emitter: "underfloor" }],
+      ] as CircuitInfo["zones"][]) {
+        const of = (control: CircuitInfo["control"]) =>
+          installation(Array.from({ length: n }, (_, k) => ({ ...FLOOR, id: `c${k}`, control, zones })));
+        for (const active of [new Set<string>(), new Set(["c0"])]) {
+          const mine = drawSchematic(of("mixing_valve"), "heat", active);
+          const other = drawSchematic(of("separate"), "heat", active);
+          expect(mine.paths).toEqual(other.paths);
+          expect(mine.circuits.map(({ kind, ...rest }) => [kind, rest])).toEqual(
+            other.circuits.map(({ kind, ...rest }) => ["plugin_valve", rest]),
+          );
+        }
+      }
+    }
+  });
+
   it("names its target, the mixed water, the valve's position and its state, the mixed water at its valve", () => {
     const view = schematicView(inputs([...heating, controlState([FLOOR_NOW])], [RADIATORS, FLOOR]));
     const floor = view.circuits.find((c) => c.id === "floor");
