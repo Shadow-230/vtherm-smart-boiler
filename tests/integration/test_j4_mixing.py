@@ -114,6 +114,10 @@ async def mixing_bench(
     await setup.run_flow(ha.rest, DOMAIN, steps)
     await hass.async_block_till_done()
     (rig.entry,) = hass.config_entries.async_entries(DOMAIN)
+    # I28: the floor's circuit through the options, once the entry hands the plugin its rooms.
+    assert await setup.add_mixing_circuit(ha.rest, rig.entry.entry_id, role, pause=rig.advance)
+    await hass.async_block_till_done()
+    (rig.entry,) = hass.config_entries.async_entries(DOMAIN)
     await rig.advance(30)
     assert await setup.enter_curve(ha.ws_cmd, role)
     await rig.advance(30)

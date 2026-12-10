@@ -287,7 +287,8 @@ the valve in the two ways the plugin offers:
 - entity: drive B, a valve that takes a position, `number.boiler_sim_mixing_valve` (0–100 %,
   starting closed); the plugin moves it with its own loop.
 
-On these two roles `setup_instance.py` adds the circuit "Floor" through "Add circuit": the living
+On these two roles `setup_instance.py` adds the circuit "Floor" through the options' "Add circuit", once the
+plugin's entry exists and VT has handed it the rooms (tried every 5 s, up to 3 min): the living
 room, marked underfloor; "mixing valve run by the plugin"; highest water 45 °C; the mixed water's
 sensor above; its own curve (slope 0.5, no shift); the drive and its entity; the floor's own
 safety limiter confirmed. The first circuit keeps the bedroom and the bath. The simulator keeps the

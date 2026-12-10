@@ -293,7 +293,8 @@ wtyczka:
 - encja: napęd B, zawór, który przyjmuje położenie, `number.boiler_sim_mixing_valve` (0–100 %,
   na starcie zamknięty); zaworem rusza wtyczka własną pętlą.
 
-W tych dwóch rolach `setup_instance.py` dodaje przez „Dodaj obieg” obieg „Floor”: salon,
+W tych dwóch rolach `setup_instance.py` dodaje w opcjach przez „Dodaj obieg” obieg „Floor”, gdy
+wpis wtyczki już istnieje, a VT przekazał jej pokoje (próba co 5 s, najwyżej 3 min): salon,
 oznaczony jako podłogówka; „zawór mieszający prowadzony przez wtyczkę”; najwyższa woda 45 °C;
 czujnik wody zmieszanej podany wyżej; własna krzywa (nachylenie 0.5, bez przesunięcia); napęd i
 jego encja; potwierdzony własny ogranicznik bezpieczeństwa podłogi. Pierwszy obieg zachowuje

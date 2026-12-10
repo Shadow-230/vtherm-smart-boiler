@@ -40,7 +40,7 @@ from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import BASE_GATEWAY, CORRECTION_OFFERED, VT_HELPER
-from walk import MAX_SHOWINGS, WsCmd, save_page, shown
+from walk import MAX_SHOWINGS, WsCmd, save_options, save_page, shown
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, Any]]]
 State = Callable[[str], Awaitable[dict[str, Any] | None]]
@@ -418,12 +418,46 @@ def mixing_circuit(drive: str) -> dict[str, Any]:
     }
 
 
-def _sb_mixing(role: str) -> list[Step]:
-    """I28: the mixing circuit added beside the first, on a role whose simulator has one."""
+# I28: a circuit names its rooms among those VT has handed the plugin over, and VT hands them over
+# only once the plugin's entry is set up — so the mixing circuit is added through the options once
+# the entry exists, VT given up to this long, a try every ``MIXING_RETRY_S``.
+MIXING_RETRY_S = 5.0
+MIXING_TRIES = 36
+
+
+async def add_mixing_circuit(
+    rest: Rest,
+    entry_id: str,
+    role: str,
+    pause: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+) -> bool:
+    """I28: the mixing circuit added beside the first through the options, on a role whose
+    simulator has one; tried again while the form says VT has not handed its room over yet.
+    False for a role without one; a refusal for another cause, or VT not handing the room over
+    in time, raises."""
     drive = MIXING_ROLES.get(role)
     if drive is None:
-        return []
-    return [("menu", "add_circuit"), ("fields", "circuit", mixing_circuit(drive))]
+        return False
+    answers = mixing_circuit(drive)
+    for _try in range(MIXING_TRIES):
+        done = await save_options(
+            rest,
+            entry_id,
+            answers,
+            [ADD_CIRCUIT],
+            required=("control", "mixing_drive"),
+            strict=False,
+        )
+        errors = done.get("errors") or {}
+        if not errors:
+            return True
+        if errors.get("zones") != "zone_not_room":
+            raise FlowError(f"{SB}: the mixing circuit refused: {errors}")
+        await pause(MIXING_RETRY_S)
+    raise FlowError(f"{SB}: VT has not handed {answers['zones']} over to the plugin in time")
+
+
+ADD_CIRCUIT = "add_circuit"
 
 
 def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
@@ -448,7 +482,6 @@ def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
         ("form?", "interface", interface),  # with a thermostat its own setpoint, shown again
         ("panels", signals | HOT_WATER),
         *_sb_circuit(),
-        *_sb_mixing(role),
         ("menu", "control_curve"),
         ("form", "control_curve", CURVE),
         ("menu", "control_behaviour"),
@@ -508,7 +541,6 @@ def sb_entity() -> list[Step]:
         ("form", "interface", {"topology": "virtual"}),
         ("panels", SIGNALS | {"ch_setpoint": "sensor.boiler_sim_ch_setpoint"} | HOT_WATER),
         *_sb_circuit(),
-        *_sb_mixing("entity"),
         ("menu", "control"),
         ("form", "control_entity", control),
         ("form", "control_entity", revealed),  # the write types reveal the rest, shown again
@@ -560,6 +592,8 @@ async def set_up(rest: Rest, state: State, role: str) -> list[str]:
             steps = sb_gateway(role, reading not in (None, "unknown", "unavailable"))
         await run_flow(rest, SB, steps)
         made.append(f"Smart Boiler: {role}")
+        (entry,) = await entries(rest, SB)
+        await add_mixing_circuit(rest, entry["entry_id"], role)
     return made
 
 
