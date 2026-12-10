@@ -15,6 +15,8 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE_UNDERFLOOR
+from custom_components.vtherm_smart_boiler.websocket_api import installation_view
 from custom_components.vtherm_smart_boiler.control import (
     MIXING_ALARMS,
     MIXING_MARGIN_ISSUE,
@@ -432,3 +434,19 @@ async def test_control_state_shows_a_target_drive_in_fahrenheit(rig: Rig) -> Non
     assert state["target"] == 86.0
     assert state["command"] == 86.0
     assert state["mixed_water"] == pytest.approx(84.2)
+
+
+async def test_the_page_gets_each_mixing_circuits_target_and_drive(rig: Rig) -> None:
+    """I28.5: the installation the page reads carries the mixing circuit's target, its fixed
+    water, the curve's slope and shift as control uses them, and its drive."""
+    await start_mixing(rig)
+    view = installation_view(rig.hass, rig.entry.runtime_data)
+    floor = next(c for c in view["circuits"] if c["id"] == "floor")
+    assert floor["control"] == "mixing_valve"
+    assert floor["mixing_target"] == "fixed"
+    assert floor["mixing_temperature"] == FLOOR_TARGET
+    assert floor["mixing_slope"] == DEFAULT_SLOPE_UNDERFLOOR  # none stored: control's default
+    assert floor["mixing_shift"] == 0.0
+    assert floor["mixing_drive"] == "position"
+    straight = next(c for c in view["circuits"] if c["id"] != "floor")
+    assert straight["mixing_target"] is None and straight["mixing_drive"] is None

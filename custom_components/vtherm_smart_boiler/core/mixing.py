@@ -49,7 +49,8 @@ OVERHEAT_S = 60.0
 # The second stage (Wolf's mixer module locks the boiler when the mixer does not close): still
 # above the maximum + ``OVERHEAT_K`` one valve run time plus ``OVERHEAT_S`` after the close, the
 # valve does not close — the boiler's water is capped at the circuit's maximum, with its alarm.
-# A valve's run time is commonly 120 s (ESBE ARA600, Siemens SSB, Danfoss AMV: 120–150 s).
+# A valve's run time: 120 s by default in the makers' mixing modules (Siemens RVS46, 30–873 s;
+# Buderus, 10–600 s), as the I28 literature note reads them.
 VALVE_RUN_S = 120.0
 STUCK_S = VALVE_RUN_S + OVERHEAT_S
 # A: the target written while the valve is closed — the entity's own lowest; where the entity
@@ -62,8 +63,9 @@ CLOSED_TARGET_C = 10.0
 TARGET_STEP_K = 0.5
 TARGET_INTERVAL_S = 60.0
 TARGET_REFRESH_S = HELD_REFRESH_S
-# B (the literature): an incremental — velocity — PI loop sampled every 30 s (Kromschröder Lago,
-# ESBE controllers). Its gain 2.5 % per K (Siemens RVL470: proportional band Xp 32 K, about 3 %/K;
+# B (the literature): an incremental — velocity — PI loop sampled every 30 s, a choice of ours
+# between the makers' (Kromschröder Lago samples every 100 s with 10-s pulses; ESBE updates once a
+# minute) — medium confidence, to be checked in the simulator. Its gain 2.5 % per K (Siemens RVL470: proportional band Xp 32 K, about 3 %/K;
 # Danfoss ECL alike), its integral time 240 s (Siemens: Tn 120 s, Danfoss 50 s — slower is the
 # cautious side; much slower would keep the floor off its target). A neutral zone of ±0.5 K: the
 # valve does not hunt around its target.

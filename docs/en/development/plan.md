@@ -18,7 +18,8 @@ weather, forecast snapshots, circuits, zones). The same code is fed by:
 
 Assessment, monitor and control are one code base, not three projects. The circuit model
 (boiler → circuits → zones) is part of the core from 0.1; in 0.2 one curve serves the one written
-circuit, and per-circuit curves come with CH2 (`docs/en/specification/scope.md` §5).
+circuit, a circuit behind a mixing valve the plugin runs has its own target from I28, and
+per-circuit curves through the boiler come with CH2 (`docs/en/specification/scope.md` §5).
 
 ## Tracks
 

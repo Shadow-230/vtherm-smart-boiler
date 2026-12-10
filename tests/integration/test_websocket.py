@@ -24,6 +24,7 @@ from custom_components.vtherm_smart_boiler.core.limits import FlowLimits, limit_
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.websocket_api import (
     async_setup_websocket,
+    MIXING_VIEW_KEYS,
     installation_view,
 )
 
@@ -117,7 +118,9 @@ async def test_the_installation_of_a_monitor_only_entry(
     for circuit in view["circuits"]:
         assert set(circuit) == {
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",
+            "mixing_target", "mixing_temperature", "mixing_slope", "mixing_shift", "mixing_drive",
         }  # fmt: skip
+        assert {key: circuit[key] for key in MIXING_VIEW_KEYS} == dict.fromkeys(MIXING_VIEW_KEYS)
 
     reply = await client.ask("curve")
     assert reply["success"] is False

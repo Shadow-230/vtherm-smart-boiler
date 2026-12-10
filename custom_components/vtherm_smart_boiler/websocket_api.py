@@ -60,7 +60,7 @@ from .coordinator import ZONE_MAX_AGE_S
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.controller import ControlMode
-from .core.curve import curve_of, slope_of
+from .core.curve import DEFAULT_SLOPE_UNDERFLOOR, curve_of, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
 from .core.daily import DAY, burn_search, summarize_window
@@ -75,7 +75,7 @@ from .core.hot_water import (
     ongoing,
     start_difference,
 )
-from .core.installation import DhwType
+from .core.installation import Circuit, CircuitControl, DhwType
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
 from .core.metrics import condensing_return_for
 from .core.parameters import ParameterKey
@@ -155,6 +155,33 @@ def _not_running(connection: ActiveConnection, msg: dict[str, Any]) -> None:
     connection.send_error(msg["id"], NOT_RUNNING, "Smart Boiler is not running")
 
 
+def mixing_view(circuit: Circuit) -> dict[str, Any]:
+    """I28.5: what the page draws of a circuit behind a mixing valve the plugin runs — its target
+    (fixed or a curve), the fixed water, the curve's slope and shift as control uses them (the
+    underfloor default where none is stored, a shift of 0), and its drive; ``None`` for every
+    other circuit."""
+    if circuit.control is not CircuitControl.MIXING_VALVE:
+        return dict.fromkeys(MIXING_VIEW_KEYS)
+    return {
+        "mixing_target": None if circuit.mixing_target is None else circuit.mixing_target.value,
+        "mixing_temperature": circuit.mixing_temperature,
+        "mixing_slope": DEFAULT_SLOPE_UNDERFLOOR
+        if circuit.mixing_slope is None
+        else circuit.mixing_slope,
+        "mixing_shift": 0.0 if circuit.mixing_shift is None else circuit.mixing_shift,
+        "mixing_drive": None if circuit.mixing_drive is None else circuit.mixing_drive.value,
+    }
+
+
+MIXING_VIEW_KEYS = (
+    "mixing_target",
+    "mixing_temperature",
+    "mixing_slope",
+    "mixing_shift",
+    "mixing_drive",
+)
+
+
 def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     """The installation as the settings describe it, with the plugin's own entities by key and
     the curve's settings — what the page needs to draw the schematic and the curve."""
@@ -189,6 +216,7 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 "fixed_temperature": circuit.fixed_temperature,
                 "max_flow": circuit.max_flow,
                 "needed": circuit.needed,
+                **mixing_view(circuit),
                 "zones": [
                     {"entity_id": zone.zone_id, "emitter": zone.emitter.value}
                     for zone in installation.zones

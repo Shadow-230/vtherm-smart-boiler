@@ -18,7 +18,8 @@ pogoda, migawki prognozy, obiegi, strefy). Ten sam kod dostaje dane z:
 
 Ocena, monitor i sterowanie to jedna baza kodu, a nie trzy projekty. Model obiegów
 (kocioł → obiegi → strefy) jest częścią jądra od 0.1; w 0.2 jedna krzywa obsługuje jeden zapisywany
-obieg, a krzywe dla poszczególnych obiegów przychodzą z CH2 (`docs/pl/specification/scope.md` §5).
+obieg, obieg za zaworem mieszającym prowadzonym przez wtyczkę ma od I28 własny cel, a krzywe dla
+obiegów prowadzonych przez kocioł przychodzą z CH2 (`docs/pl/specification/scope.md` §5).
 
 ## Ścieżki
 

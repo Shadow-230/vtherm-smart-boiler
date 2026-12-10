@@ -85,9 +85,13 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
   mixed water's sensor (after the valve), and the valve's drive (decision 1). The config flow and
   the options, their translations (EN, PL) and descriptions of what each does and risks; a
   migration that leaves stored entries as they are.
-- **I28.2 Each curve's own outdoor temperature.** Each curve averages the outdoor temperature with
-  its own emitters' time constant (`core/curve.py`, `outdoor_time_constant`): the radiators'
-  circuit no longer takes the floor's 12-hour mean because a room on the floor is in the house.
+- **I28.2 One outdoor temperature for the house.** First drafted as each curve's own average by
+  its emitters; the literature check (2026-12-09: Siemens RVS46/LMS14 "Gebäudezeitkonstante",
+  Viessmann Vitotronic coding 90, Buderus RC310 "Dämpfung") found the makers damp the outdoor
+  temperature once, for the building, never by emitter, and the owner's rule is that the
+  literature decides: one effective outdoor temperature for the house, through the one existing
+  function (`core/curve.py`), passed to every curve; its time constant 12 h with a floor anywhere,
+  else 3 h (`outdoor_time_constant`, fed by `control_config.house_emitters`).
 - **I28.3 The boiler's water.** The highest need among the circuits that call: the straight
   circuit's curve; each mixed circuit's target plus the mixing margin; a `separate` circuit's need
   as today. Capped as today by the boiler's maximum and the straight circuit's maximum; where only

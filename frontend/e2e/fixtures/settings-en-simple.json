@@ -999,7 +999,7 @@
                 "optional": true,
                 "default": [],
                 "label": "Of them, underfloor",
-                "helper": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean."
+                "helper": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so with a floor anywhere in the house every curve follows a 12-hour outdoor mean."
               },
               {
                 "selector": {

@@ -725,8 +725,9 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     def degrees(found: float | None) -> str:
         return "?" if found is None else f"{found:g} {ask.system}"
 
-    if kind == "water":
-        key = "journal.water_first" if previous is None else "journal.water"
+    if kind in ("water", "mixing_target"):
+        # The first value journaled has none before it: "set to", never "(was ?)" (I28.5).
+        key = f"journal.{kind}_first" if previous is None else f"journal.{kind}"
     elif kind == "alarm_on":
         key = f"journal.raised_{level if level == 'warning' else 'alarm'}"
     elif kind == "alarm_changed":

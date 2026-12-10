@@ -1298,7 +1298,7 @@
                 "optional": true,
                 "default": [],
                 "label": "Z nich: podłogówka",
-                "helper": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej."
+                "helper": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc gdy gdziekolwiek w domu jest podłogówka, każda krzywa idzie za 12-godzinną średnią temperatury zewnętrznej."
               },
               {
                 "selector": {
@@ -1488,7 +1488,7 @@
                   "climate.fake_living"
                 ],
                 "label": "Z nich: podłogówka",
-                "helper": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc krzywa idzie wtedy za 12-godzinną średnią temperatury zewnętrznej."
+                "helper": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc gdy gdziekolwiek w domu jest podłogówka, każda krzywa idzie za 12-godzinną średnią temperatury zewnętrznej."
               },
               {
                 "selector": {
