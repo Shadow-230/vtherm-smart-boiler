@@ -408,10 +408,12 @@ export class SmartBoilerTimeline extends LitElement {
             />
             <div class="xaxis" aria-hidden="true">
               ${marks.map((t) => html`<span data-hour-mark style=${tickStyle(share(t))}>${label(t)}</span>`)}
-              ${this.live
-                ? html`<span class="now" data-now style=${tickStyle(100)}>${this.t("timeline.axis_now")}</span>`
-                : nothing}
             </div>
+            ${this.live
+              ? html`<div class="xaxis-now" aria-hidden="true">
+                  <span class="now" data-now>${this.t("timeline.axis_now")}</span>
+                </div>`
+              : nothing}
           </div>
         </div>
       </div>
@@ -887,9 +889,18 @@ export class SmartBoilerTimeline extends LitElement {
       color: var(--secondary-text-color);
       white-space: nowrap;
     }
-    .xaxis .now {
+    /* "Now" on its own row under the hour marks: a mark near the end never meets it, whatever the
+       language or the clock's format. */
+    .xaxis-now {
+      height: 14px;
+      text-align: right;
+    }
+    .xaxis-now .now {
+      font-size: 11px;
+      line-height: 14px;
       color: var(--primary-text-color);
       font-weight: 600;
+      white-space: nowrap;
     }
   `;
 }
