@@ -58,7 +58,6 @@ from .const import (
 from .core.circuit_requests import OtherAutomation
 from .core.controller import OUTAGE_LOST_S, ControlConfig
 from .core.curve import (
-    DEFAULT_SLOPE_UNDERFLOOR,
     SHIFT_BOUNDS,
     SLOPE_BOUNDS,
     HeatingCurve,
@@ -1979,7 +1978,8 @@ def mixing_circuit(circuit: Circuit, installation: Installation) -> MixingCircui
     """I28.1: a circuit behind a mixing valve the plugin runs, as control reads it — ``None``
     where a setting it needs is missing: its highest water temperature, what its water follows
     and the fixed temperature for a fixed one, its drive. A curve without a slope stored (a hand
-    edit) runs on the underfloor default (``DEFAULT_SLOPE_UNDERFLOOR``), with no shift. Its
+    edit) runs on the slope its rooms give (``core.curve.default_slope``: the underfloor one where
+    all are underfloor, else the radiators'), with no shift. Its
     curve reads the house's one effective outdoor temperature (I28.2)."""
     if circuit.control is not CircuitControl.MIXING_VALVE:
         return None
@@ -1990,7 +1990,7 @@ def mixing_circuit(circuit: Circuit, installation: Installation) -> MixingCircui
         return None
     slope = circuit.mixing_slope
     curve = curve_of(
-        DEFAULT_SLOPE_UNDERFLOOR if slope is None else slope,
+        default_slope(installation.emitters_in(circuit.circuit_id)) if slope is None else slope,
         0.0 if circuit.mixing_shift is None else circuit.mixing_shift,
     )
     cid = circuit.circuit_id

@@ -12,7 +12,7 @@ are GitHub pre-releases.
 
 - **A circuit behind a mixing valve, run by the plugin.** A new circuit type, **Mixing valve run
   by the plugin**, for underfloor heating — or any circuit — behind a motorised mixing valve. Its
-  water is one fixed temperature or a curve of its own (slope 0.5 and shift 0 to start), never
+  water is one fixed temperature or a curve of its own (to start, the slope its rooms give — 0.5 where all are underfloor, else 1.2 — and shift 0), never
   above the circuit's highest water temperature, which it needs; for a floor the form offers
   45 °C. The plugin drives the valve in one of two ways: it writes the circuit's water to a
   controller that takes a target temperature (a `number`, `input_number` or `climate` entity), or

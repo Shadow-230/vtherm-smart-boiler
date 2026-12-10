@@ -21,7 +21,7 @@ from custom_components.vtherm_smart_boiler.control import (
     ControlAlarm,
     control_alarms_for,
 )
-from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE_UNDERFLOOR
+from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE
 from custom_components.vtherm_smart_boiler.core.mixing import (
     MIXING_MARGIN_K,
     OVERHEAT_S,
@@ -445,7 +445,8 @@ async def test_the_page_gets_each_mixing_circuits_target_and_drive(rig: Rig) -> 
     assert floor["control"] == "mixing_valve"
     assert floor["mixing_target"] == "fixed"
     assert floor["mixing_temperature"] == FLOOR_TARGET
-    assert floor["mixing_slope"] == DEFAULT_SLOPE_UNDERFLOOR  # none stored: control's default
+    # None stored: control's default from its rooms — the bath is no floor, so the radiators'.
+    assert floor["mixing_slope"] == DEFAULT_SLOPE
     assert floor["mixing_shift"] == 0.0
     assert floor["mixing_drive"] == "position"
     straight = next(c for c in view["circuits"] if c["id"] != "floor")

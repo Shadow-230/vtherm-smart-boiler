@@ -1173,8 +1173,8 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 - **Jego woda podąża za** — **Własną krzywą** (domyślnie) albo **Stałą temperaturą**.
   - **Stała temperatura** (20–70 °C): ta sama woda bez względu na pogodę. Za wysoka: za ciepło w
     pokojach, a przy podłodze gorący jastrych; za niska: pokoje marzną.
-  - **Własna krzywa**: **Nachylenie jego krzywej** (0,2–4,0, domyślnie 0,5, zwykły start dla
-    podłogówki) i **Przesunięcie jego krzywej** (od −15 do +15 °C, domyślnie 0). Działają jak w
+  - **Własna krzywa**: **Nachylenie jego krzywej** (0,2–4,0; puste pole: wartość startowa z jego
+    pokoi — 0,5, gdy wszystkie mają podłogówkę, w przeciwnym razie 1,2) i **Przesunięcie jego krzywej** (od −15 do +15 °C, domyślnie 0). Działają jak w
     krzywej głównej ([4.4](#44-temperatura-wody)), przy tej samej temperaturze zewnętrznej.
     Podnoś powoli nachylenie, gdy pokoje marzną w mrozy, a przesunięcie, gdy marzną także w
     łagodną pogodę. Przy 0,5 i bez przesunięcia woda ma około 31 °C przy 0 °C na zewnątrz i

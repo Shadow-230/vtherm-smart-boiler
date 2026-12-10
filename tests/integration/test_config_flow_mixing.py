@@ -98,7 +98,7 @@ async def test_its_type_reveals_its_fields_with_cautious_defaults(
     assert "mixing_valve_entity" not in shown(result)
     assert "floor_limiter" not in shown(result)  # no room marked underfloor
     assert default(result, "mixing_target") == "curve"
-    assert default(result, "mixing_slope") == 0.5
+    assert default(result, "mixing_slope") is None  # left empty: its rooms decide at the save
     assert default(result, "mixing_shift") == 0.0
     assert default(result, "mixing_drive") == "target"
     answer = {**BASE, "mixing_target": "fixed", "mixing_drive": "position"}
@@ -202,7 +202,8 @@ async def test_a_valve_driven_circuit_is_saved(
     [circuit] = circuits_of(hass, entry_id)
     assert circuit["mixing_valve_entity"] == entity
     assert circuit["mixing_drive"] == "position"
-    assert (circuit["mixing_slope"], circuit["mixing_shift"]) == (0.5, 0.0)
+    # No room yet: the radiators' slope, the warmer where in doubt (I14.12, the owner 2026-12-10).
+    assert (circuit["mixing_slope"], circuit["mixing_shift"]) == (1.2, 0.0)
 
 
 async def test_a_controller_driven_fixed_circuit_is_saved_and_read(
@@ -314,3 +315,34 @@ def test_the_screeds_limits_are_named_in_home_assistant_s_unit() -> None:
     assert texts["screed_max"] == "131 °F"
     assert texts["asphalt_max"] == "113 °F"
     assert flow.hot_floor_placeholders("°C")["asphalt_max"] == "45 °C"
+
+
+def test_a_mixing_circuits_slope_left_empty_comes_from_its_rooms() -> None:
+    """I28.1 (the owner, 2026-12-10): the main curve's rule — 0.5 where every room is underfloor,
+    else 1.2 (radiators, convectors, a mix, or no room yet); a slope given stays."""
+    floor = {"zones": ["climate.a", "climate.b"], "underfloor": ["climate.a", "climate.b"]}
+    mixed = {"zones": ["climate.a", "climate.b"], "underfloor": ["climate.a"]}
+    convectors = {"zones": ["climate.a"], "convectors": ["climate.a"]}
+    assert flow.mixing_slope_default(floor) == 0.5
+    assert flow.mixing_slope_default(mixed) == 1.2
+    assert flow.mixing_slope_default(convectors) == 1.2
+    assert flow.mixing_slope_default({}) == 1.2
+    assert flow.mixing_slope_default({"zones": "climate.a", "underfloor": "climate.a"}) == 0.5
+    stored = flow.circuit_from_input(
+        {"control": "mixing_valve", "max_flow": 40, "mixing_target": "curve"} | floor, "floor"
+    )
+    assert stored["mixing_slope"] == 0.5
+    given = flow.circuit_from_input(
+        {"control": "mixing_valve", "max_flow": 40, "mixing_slope": 0.8} | floor, "floor"
+    )
+    assert given["mixing_slope"] == 0.8
+    fixed = flow.circuit_from_input(
+        {
+            "control": "mixing_valve",
+            "max_flow": 40,
+            "mixing_target": "fixed",
+            "mixing_temperature": 30,
+        },
+        "floor",
+    )
+    assert "mixing_slope" not in fixed

@@ -1108,8 +1108,8 @@ The form asks, besides the rooms and which of them have underfloor heating:
 - **Its water follows** — **A curve of its own** (the default) or **A fixed temperature**.
   - **A fixed temperature** (20–70 °C): the same water whatever the weather. Too high: rooms too
     warm and, on a floor, a hot screed; too low: rooms cold.
-  - **A curve of its own**: **Its curve's slope** (0.2–4.0, 0.5 by default, the usual start for
-    underfloor heating) and **Its curve's shift** (−15 to +15 °C, 0 by default). They work as the
+  - **A curve of its own**: **Its curve's slope** (0.2–4.0; left empty, it starts from its rooms: 0.5
+    where all are underfloor, 1.2 otherwise) and **Its curve's shift** (−15 to +15 °C, 0 by default). They work as the
     main curve's ([4.4](#44-the-water-temperature)), on the same outdoor temperature. Raise the
     slope slowly if the rooms stay cold in frost, the shift if they are cold in mild weather too.
     With 0.5 and no shift the water is about 31 °C at 0 °C outside and 37.5 °C at −15 °C.

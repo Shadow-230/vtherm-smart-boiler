@@ -189,7 +189,7 @@ from .core.alarms import (
     CIRCUIT_ALARM_RISE_K,
     FLUE_GAS_CONDENSING_BAND,
 )
-from .core.curve import DEFAULT_SLOPE_UNDERFLOOR, HeatingCurve, curve_of
+from .core.curve import HeatingCurve, curve_of, default_slope
 from .core.device_template import (
     BY_TOPIC,
     BY_UNIQUE_ID,
@@ -203,6 +203,7 @@ from .core.installation import (
     BoilerTechnology,
     BoilerType,
     CircuitControl,
+    EmitterType,
     HeatSource,
     MixingDrive,
     MixingTarget,
@@ -1932,8 +1933,8 @@ def circuit_fields(
 
 def _mixing_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any, Any]:
     """I28.1: a mixing valve the plugin runs — what its water follows, the fixed temperature or
-    its own curve's slope and shift (the underfloor default slope, no shift), how the valve is
-    driven and the drive's entity."""
+    its own curve's slope and shift (the slope left empty takes its rooms' default at the save,
+    ``mixing_slope_default``; no shift), how the valve is driven and the drive's entity."""
     fields: dict[Any, Any] = {}
     if MIXING_TARGET not in shown:
         return fields
@@ -1945,11 +1946,8 @@ def _mixing_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any
         fields[_optional(MIXING_TEMPERATURE, dict(given))] = _number(
             *CIRCUIT_BOUNDS[MIXING_TEMPERATURE], 0.5, "°C"
         )
-    if MIXING_SLOPE in shown:
-        slope = given.get(MIXING_SLOPE)
-        fields[
-            vol.Required(MIXING_SLOPE, default=DEFAULT_SLOPE_UNDERFLOOR if slope is None else slope)
-        ] = _number(*CIRCUIT_BOUNDS[MIXING_SLOPE], 0.05)
+    if MIXING_SLOPE in shown:  # left empty: the slope its rooms give, at the save
+        fields[_optional(MIXING_SLOPE, dict(given))] = _number(*CIRCUIT_BOUNDS[MIXING_SLOPE], 0.05)
         shift = given.get(MIXING_SHIFT)
         fields[vol.Required(MIXING_SHIFT, default=0.0 if shift is None else shift)] = _number(
             *CIRCUIT_BOUNDS[MIXING_SHIFT], 0.5, "K"
@@ -3597,6 +3595,24 @@ def shared_with(
     return others[0] if len(others) == 1 else None
 
 
+def mixing_slope_default(circuit: Mapping[str, Any]) -> float:
+    """I28.1 (the owner, 2026-12-10): the slope a mixing circuit's curve starts from where none is
+    given — its rooms' (``core.curve.default_slope``, as the main curve's, I14.12): the underfloor
+    one where every room it feeds is marked underfloor, else the radiators' — the warmer, where in
+    doubt or with no room yet. Stored once, at the save, so a later change of its rooms never moves
+    its water."""
+    rooms = [str(z) for z in _listed(circuit.get(CIRCUIT_ZONES))]
+    kinds = {key: {str(z) for z in _listed(circuit.get(key))} for key in EMITTER_LISTS}
+    emitters = {
+        next(
+            (CIRCUIT_EMITTERS[key] for key in EMITTER_LISTS if room in kinds[key]),
+            EmitterType.RADIATOR,
+        )
+        for room in rooms
+    }
+    return default_slope(emitters)
+
+
 def circuit_from_input(
     user_input: dict[str, Any],
     circuit_id: str,
@@ -3619,6 +3635,12 @@ def circuit_from_input(
         given = user_input if shown is None or key in shown else current
         if given.get(key) not in (None, "", []):  # I14.8: none outside, none stored
             circuit[key] = given[key]
+    if (
+        circuit.get("control") == CircuitControl.MIXING_VALVE
+        and circuit.get(MIXING_TARGET, MixingTarget.CURVE.value) == MixingTarget.CURVE
+        and MIXING_SLOPE not in circuit
+    ):
+        circuit[MIXING_SLOPE] = mixing_slope_default({**current, **user_input})
     maximum = circuit.get("max_flow")
     if maximum is None:
         return circuit
@@ -5769,7 +5791,7 @@ SETTINGS: tuple[Setting, ...] = (
     # I28.1: a mixing valve the plugin runs.
     Setting(f"{CIRCUITS}.{MIXING_TARGET}", "circuit", "circuit", default=MixingTarget.CURVE.value),
     Setting(f"{CIRCUITS}.{MIXING_TEMPERATURE}", "circuit", "circuit", "°C"),
-    Setting(f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", "circuit", default=DEFAULT_SLOPE_UNDERFLOOR),
+    Setting(f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", "circuit", default_of=mixing_slope_default),
     Setting(f"{CIRCUITS}.{MIXING_SHIFT}", "circuit", "circuit", "K", 0.0),
     Setting(f"{CIRCUITS}.{MIXING_DRIVE}", "circuit", "circuit", default=MixingDrive.TARGET.value),
     Setting(f"{CIRCUITS}.{MIXING_TARGET_ENTITY}", "circuit", "circuit", entity=True),
