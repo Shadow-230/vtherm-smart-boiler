@@ -900,6 +900,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "boiler_called",
             "call_reason",
             "curve_outdoor_now",
+            "mixing_circuits",
             *DEMAND_ATTRIBUTES,
         }
     )
@@ -958,6 +959,8 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             # recorded: it moves at most once a day, and a look back at the burner needs it.
             "vt_off_hold_s": self.control.off_hold.hold_s,
             "vt_off_hold_source": self.control.off_hold.source.value,
+            # I28.5: each circuit behind a mixing valve the plugin runs.
+            **_mixing(status, self.system),
         }
         return in_system_units(attributes, _CONTROL_STATE_UNITS, self.system)
 
@@ -988,6 +991,30 @@ _CONTROL_STATE_UNITS = {
     "curve_outdoor": ("°C", 1),
     "curve_outdoor_now": ("°C", 1),
 }
+
+
+# I28.5: a mixing circuit's temperatures; its drive's command and read-back are one where it
+# writes a target (A), a position in % where it drives the valve (B).
+_MIXING_UNITS = {"target": ("°C", 1), "mixed_water": ("°C", 1)}
+_MIXING_TARGET_UNITS = {**_MIXING_UNITS, "command": ("°C", 1), "read_back": ("°C", 1)}
+
+
+def _mixing(status: Any, system: str) -> dict[str, Any]:
+    """I28.5: each circuit behind a mixing valve the plugin runs — its target, the mixed water,
+    the drive's command and what its entity shows, the drive's state, a safety close's cause and
+    whether its last write failed —, in Home Assistant's unit; nothing without one."""
+    if not status.mixing:
+        return {}
+    return {
+        "mixing_circuits": [
+            in_system_units(
+                dict(item),
+                _MIXING_TARGET_UNITS if item.get("drive") == "target" else _MIXING_UNITS,
+                system,
+            )
+            for item in status.mixing
+        ]
+    }
 
 
 def _cap(status: Any) -> dict[str, Any]:

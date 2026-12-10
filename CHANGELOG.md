@@ -8,8 +8,44 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Added
+
+- **The Smart Boiler page names what blocks control.** While control may not run, the status
+  under **Not allowed** lists each blocker — for example a floor's safety limiter not confirmed —
+  so the page says what to fix; before, it said only **Not allowed**.
+- **A circuit behind a mixing valve, run by the plugin.** A new circuit type, **Mixing valve run
+  by the plugin**, for underfloor heating — or any circuit — behind a motorised mixing valve. Its
+  water is one fixed temperature or a curve of its own (to start, the slope its rooms give — 0.5 where all are underfloor, else 1.2 — and shift 0), never
+  above the circuit's highest water temperature, which it needs; for a floor the form offers
+  45 °C. The plugin drives the valve in one of two ways: it writes the circuit's water to a
+  controller that takes a target temperature (a `number`, `input_number` or `climate` entity), or
+  it sets the valve's position, 0–100 %, itself, from the mixed water's sensor after the valve (a
+  `valve` or `number` entity). If the mixed water stays 2 °C above the circuit's highest water
+  temperature for a minute, or its sensor is lost, the valve closes and an alarm says why; if the
+  water is still too hot 3 minutes after the close, the boiler's water is capped at the circuit's
+  highest water temperature and a third alarm says the valve does not close. A floor needs its
+  own safety limiter (EN 1264-4): control stays off until you confirm it is fitted. When control
+  lets go, a controller gets back the target it had, never above the circuit's highest water
+  temperature, and a valve set by position is left closed — the floor without heat rather than
+  too hot. The circuit's pump stays your installation's; a three-point actuator on two switches
+  is not supported. **Control state**, the journal, the diagnostics and the AI assistants' tools
+  show each such circuit; a repair issue warns where the boiler's highest water temperature is
+  too low for the valve to give the circuit its highest water.
+
 ### Changed
 
+- **The boiler's water with several circuits.** The boiler gives the water the warmest circuit
+  that calls needs: the straight circuit's curve, a mixed circuit's own water plus 5 °C, or the
+  need of a circuit run by other automation. With only the floor calling, the boiler runs cooler:
+  at 0 °C outside, with the radiators on 45 °C and the floor on 30 °C, it gives 35 °C. A circuit
+  keeps its claim for 30 minutes after its last call, so the water does not jump with each
+  radiator cycle: it rises at once, and falls once the warmer circuit has not called for that
+  long. Without a mixing valve run by the plugin the water is the same as before.
+- **One outdoor temperature for the whole house.** Every curve reads the same slowed outdoor
+  temperature, as boiler makers set it once for the building. It follows a 12-hour mean where any
+  room of the house has underfloor heating, on any circuit, else a 3-hour one. A house whose floor
+  is on another circuit than the curve's now uses 12 hours: its water stays a little warmer for
+  longer when it gets mild.
 - **The hold of VT's "off" never lights the burner, and its length comes from your
   installation.** The plugin holds VT's "off", and heating through VT's activation delay, only
   while the burner burns for heating: with the flame off, or hot water running, VT's decision

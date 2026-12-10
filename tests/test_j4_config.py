@@ -227,6 +227,46 @@ def test_only_the_entity_instance_reads_ems_esp_over_mqtt() -> None:
     assert (sensor["device_class"], sensor["unit_of_measurement"]) == ("temperature", "°C")
 
 
+@pytest.fixture
+def setup_instance(monkeypatch: pytest.MonkeyPatch):
+    """The setup script, loaded from ``devenv/j4`` with its pure siblings; sys.modules as it was
+    after (as tests/integration/test_j4_setup.py loads it)."""
+    import importlib
+    import sys
+
+    monkeypatch.syspath_prepend(str(DEVENV / "j4"))
+    before = set(sys.modules)
+    yield importlib.import_module("setup_instance")
+    for name in set(sys.modules) - before:
+        del sys.modules[name]
+
+
+def test_the_mixing_roles_heat_the_floor_behind_a_valve(setup_instance) -> None:
+    """I28.6: the stand-alone and the entity configurations heat the living room's floor behind a
+    mixing valve — the layout with the living room underfloor, the valve on its room alone —, each
+    with the drive the setup script gives the plugin's circuit there (A, a target, on the
+    stand-alone; B, a position, on the entity path); no other role has one. The gateway's and the
+    starts' houses stay as their scenarios need them."""
+    drives = setup_instance.MIXING_ROLES
+    assert drives == {"standalone": "target", "entity": "position"}
+    for name, role in ROLES.items():
+        sim = _load(name)["boiler_sim"]
+        if role not in drives:
+            assert "mixing" not in sim, name
+            continue
+        assert sim["zones"] == "shared_loop", name
+        assert sim["mixing"]["zones"] == [setup_instance.MIXING_ZONE], name
+        assert sim["mixing"]["drive"] == drives[role], name
+    for drive, (key, entity) in setup_instance.MIXING_ENTITIES.items():
+        circuit = setup_instance.mixing_circuit(drive)
+        assert circuit[key] == entity
+        assert circuit["mixing_drive"] == drive
+        assert circuit["floor_limiter"] is True  # EN 1264-4: control is blocked without it
+        assert (
+            circuit["zones"] == circuit["underfloor"] == [f"climate.{setup_instance.MIXING_ZONE}"]
+        )
+
+
 def test_the_runner_waits_as_the_plugin_earns_and_judges_a_limit() -> None:
     from custom_components.vtherm_smart_boiler.const import TICK_SECONDS
     from custom_components.vtherm_smart_boiler.core import freshness

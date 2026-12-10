@@ -48,7 +48,8 @@ stages"), and sends what it reads to the AI provider the user chose.
    and missing data never switches heating off by itself (the missing-data rule, §7).
 3. **Central water, local valves** — each circuit has one water temperature and its own curve;
    the plugin decides it centrally (flow-setpoint mode), leaves it to the boiler's own regulation
-   (the thermostat-like mode, from 0.3), or supplies a circuit that has its own controller. Zones throttle with
+   (the thermostat-like mode, from 0.3), or supplies a circuit that has its own controller; a
+   circuit behind a mixing valve gets its own water, and the plugin runs its valve (I28). Zones throttle with
    their valves; information flows from the boiler to the zones. A boiler switched on and off
    by a relay (class 3) gets only heating on and off: its water temperature stays the boiler's.
 4. **Do not damage other models** — tell zone algorithms when the boiler gives no heat (one
@@ -418,17 +419,100 @@ What the plugin can do depends on what the integration can write:
     the relay's own switch-off timer, renewed by every "on", is set only once control starts —
     whether a Shelly's timer restarts on a repeated "on" is not documented.
 - A second circuit controlled through the boiler (e.g. OpenTherm CH2) comes later. 0.2 controls
-  at most one circuit fed straight from the boiler, with any circuits behind a fixed valve or run
-  by other automation beside it (up to four in all; I8, decision F6): a circuit the boiler mixes,
-  or a second one fed straight, keeps the monitor running and a blocker says why. One curve, in
-  the control options, serves the circuit fed straight — with none, the first circuit. The water
-  is the curve, never below the need of a circuit run by other automation while it asks — nothing added; a fixed valve sets no lower
-  bound, standing open while the water is at or below its setting (the user's decision of
-  2026-10-14: a mixer or valve need not mix all the time); the highest water temperature of the
-  circuits fed straight (70 °C
-  where empty or where there is none) and the boiler's maximum cap it — a circuit behind a
-  mixer or a fixed valve is guarded by them, and its too-hot alarm tells (the user's answers of
-  2026-10-12). Per-circuit curves come with CH2.
+  at most one circuit fed straight from the boiler, with any circuits behind a fixed valve, run
+  by other automation or behind a mixing valve the plugin runs beside it (up to four in all; I8,
+  decision F6; I28): a circuit the boiler mixes, or a second one fed straight, keeps the monitor
+  running and a blocker says why. One curve, in the control options, serves the circuit fed
+  straight — with none, the first circuit. A circuit behind a mixing valve the plugin runs has
+  its own target: a fixed temperature or a curve of its own (I28, below). The boiler's water is
+  the highest claim among the circuits (I28.3; the makers' rule — Siemens LMS14 §6.12.5,
+  Kromschröder E8, Wolf MM, Viessmann): the curve while its rooms claim it; the need of a circuit
+  run by other automation while it asks, nothing added; each mixed circuit's target plus the
+  mixing margin while it claims it. A fixed valve sets no lower bound, standing open while the
+  water is at or below its setting (the user's decision of 2026-10-14: a mixer or valve need not
+  mix all the time). The highest water temperature of the circuits fed straight (70 °C where
+  empty or where there is none) and the boiler's maximum cap the water. A circuit behind a fixed
+  valve or run by other automation is guarded by them, and its too-hot alarm tells (the user's
+  answers of 2026-10-12). A circuit behind a mixing valve the plugin runs is guarded by its own
+  maximum, which caps its target and its valve, and by its valve's safety (below). A curve of a
+  circuit's own came with I28, for a circuit behind a mixing valve the plugin runs; through the
+  boiler, it comes with CH2.
+- **A circuit behind a mixing valve the plugin runs** (I28, the owner's decisions of 2026-12-09;
+  every value checked against the literature the same day, [literature](literature.md), "A
+  circuit behind a mixing valve"). The owner's example: at 0 °C outside the radiators get 45 °C
+  and the floor 30 °C; the boiler gives the water the warmest calling circuit needs, and the valve
+  mixes the floor down to its own.
+  - **Its target:** one fixed temperature (20–70 °C), or a curve of its own — a slope (0.2–4.0,
+    0.5 by default, the underfloor start) and a shift (−15 to +15 K, 0 by default), with the main
+    curve's form and bend — on the house's one effective outdoor temperature (§7). It needs its
+    highest water temperature, and its target never passes it. Without an outdoor temperature its
+    curve takes the design point, −15 °C, as the main curve does.
+  - **Its drive**, one of two (the owner's answer 1). **A — a controller that takes a target
+    temperature** (a `number`, an `input_number` or a `climate`'s temperature): the plugin writes
+    the circuit's target in the entity's own unit, within its limits and on its step, never above
+    the circuit's maximum. It writes a change of at least 0.5 K (or the entity's step where that is
+    larger), ordinary writes at most once a minute, a held target again every 5 minutes, and a
+    safety write at once. The controller runs the valve. **B — a valve that takes a position**,
+    0–100 % (a `number` in % or a `valve` with a position): the plugin runs the valve's loop on the
+    mixed water — an incremental proportional-integral loop every 30 s, 2.5 % per K, an integral
+    time of 240 s, a neutral zone of ±0.5 K; it opens by 5 % and closes by 20 % at most per step,
+    and writes no move under 1 %. It regulates while the circuit claims the boiler's water, closes
+    once that claim has expired, holds still while the boiler is commanded off, and starts each new
+    call from closed. **C**, a three-point actuator on two switches, is not built (answer 1). The
+    circuit's pump stays the installation's (answer 2).
+  - **Its call and its claim:** a circuit calls where one of its rooms calls (VT's decision per
+    room). It claims the boiler's water while it calls and for 30 minutes after its last call —
+    or two of its slowest room's VT cycles, where that is longer (the owner's decision "no
+    swinging water"): the water rises at once and falls only once the higher claim has expired,
+    both through the ramp. A circuit's own valve still follows its own target. The curve's claim
+    is made by the rooms on no mixed circuit; such a room not known counts as calling (the warmer
+    side). With only mixed circuits claiming, the water is their highest target plus the margin
+    (reason `mixing_only`), with no correction. "Stopped", the boiler's own fault, control
+    switched off and a hand-back clear the claims.
+  - **The mixing margin:** 5 K, fixed, on the mixed circuit's target (the owner's answer 3; the
+    makers' most common factory value). Where the cap of the boiler's water — the boiler's
+    maximum, the straight circuit's — is under a mixed circuit's highest water plus the margin, a
+    warning (`mixing_margin_short`) says that circuit may stay short on the coldest days (Wolf MM:
+    the boiler's maximum at least the mixed circuit's maximum plus its margin).
+  - **Its safety, for both drives** (I28.4): the mixed water's sensor is the circuit's own flow
+    sensor, after the valve — never the boiler's flow. It is read as every water sensor (°F
+    converted, a value outside −20 to 110 °C unknown) and judged by the boiler's flow's age limit.
+    The mixed water above the circuit's maximum by 2 K for 60 s closes the valve (B: 0 % at once;
+    A: the entity's lowest, 10 °C where it tells none) and raises the alarm "mixed water too hot"
+    until the water is back at or below the maximum. Still that hot 180 s after the close — one
+    valve run time of 120 s, and the 60 s —, the valve does not close: the boiler's water is
+    capped at once at that circuit's maximum, with the alarm "mixing valve does not close", until
+    the mixed water is back at or below it (Wolf locks the boiler when its mixer does not close).
+    The sensor lost — unknown, unavailable, not a number, out of range or past its age limit —
+    closes the valve at once, with the alarm "mixed water's sensor lost". A circuit closed for
+    safety claims nothing. The alarms inform and rise only while control holds the boiler; the
+    boiler's control goes on.
+  - **The floor's own safety limiter is required:** EN 1264-4 asks every water-heated floor for a
+    safety device independent of the control, working without power too, that cuts the floor's
+    heat; the makers make it a condition. A circuit with an underfloor room is not controlled
+    until the user confirms one is fitted (blocker `mixing_floor_limiter_not_confirmed`). Nothing
+    of the plugin's safety replaces it. For a floor the form offers 45 °C as the highest water,
+    mastic asphalt's limit; cement and calcium-sulphate screeds allow 55 °C (DIN 18560-2 with
+    EN 1264-4). Above 55 °C the form asks once for a confirmation, as for an unmixed floor (I22.18).
+  - **Blockers** (the form refuses the same): `mixing_incomplete` — a setting missing: the
+    highest water temperature, the target, the fixed temperature, the mixed water's sensor, the
+    drive or its entity; `mixing_entity_in_two_roles` — the sensor or the drive's entity in
+    another role: the other field, another circuit, a boiler signal, an entity control writes or
+    reads, a room or a room's device; `mixing_on_relay` — the relay sets no water temperature;
+    `mixing_floor_limiter_not_confirmed`. The form also refuses a target entity that cannot take
+    the circuit's water, and a valve entity that cannot take a position from 0 to 100 %.
+  - **Nothing new in the recognition period**; a safety close goes out whenever the drive holds
+    the valve. A failed write is tried again at the next step and shown (`drive_failed`); it never
+    stops the boiler's control.
+  - **The hand-back**, on every exit, and at Home Assistant's stop before the boiler's own: A puts
+    back the target found before control, never above the circuit's maximum; B leaves the valve
+    closed — the floor without heat rather than too hot. A drive that holds its entity is stored
+    with the control state, so a restart hands back what the last run took.
+  - What the user sees (I28.5): Control state's attribute `mixing_circuits` (each circuit's
+    target, mixed water, what its drive last wrote and what the entity shows, the drive's state
+    and a safety close's cause), the three alarms, the journal's entries for the target written
+    (changes of 1 K or more) and the valve's safety closes, the diagnostics and the AI assistants'
+    tools.
 
 ### Gateway topology
 
@@ -460,7 +544,9 @@ no presence entity).
   surface limits — 29 °C, 35 °C at the edges, 33 °C in bathrooms — and a typical floor's supply of
   about 54 °C at that limit (Uponor), and advise a separate temperature limiter on the floor's
   supply, as the makers require (the owner's decision of 2026-11-30; texts only,
-  [literature](literature.md)).
+  [literature](literature.md)). A floor behind a mixing valve the plugin runs rests then on what
+  the hand-back left — its controller's own target and limits (A), or the valve closed (B) — and
+  on its own safety limiter, which control requires (I28).
 - Both gateway topologies — with a thermostat and stand-alone — ask what is wired to the
   gateway's thermostat terminals: an OpenTherm thermostat, an on/off contact, nothing, or "I
   don't know" (decision 1). Control is blocked for an on/off contact and for "I don't know": the
@@ -511,8 +597,9 @@ takes the emitter types of its zones (S-33); the burner is shared.
 |---|---|---|
 | Unmixed, shared | radiators and underfloor on one loop, no mixing valve | one curve for the loop, capped by the most sensitive emitter (underfloor maximum flow) |
 | Controlled through the boiler | OpenTherm CH2, EMS-ESP HC2, the boiler's mixing module | own curve and setpoint per circuit; boiler flow = highest circuit need + mixing margin |
-| Controlled by other automation (mixer, pump) | external mixing controller, a mixer driven by HA, a separate weather controller | heats while its "circuit asks for heat" entity is on or one of its zones asks — an entity that cannot be read asks nothing, and the control state says why; while it asks, keeps the boiler's water at or above its need (an entity's reading first, else the value entered), nothing added — a need is for a load hotter than the curve whatever the weather (a fan heater, a ventilation coil, a tank), not for a floor behind a mixer, which the form warns of once (2026-10-14); never drives the mixer or the pump (I8, decisions F3, F6) |
+| Controlled by other automation (mixer, pump) | external mixing controller, a mixer driven by HA, a separate weather controller | heats while its "circuit asks for heat" entity is on or one of its zones asks — an entity that cannot be read asks nothing, and the control state says why; while it asks, keeps the boiler's water at or above its need (an entity's reading first, else the value entered), nothing added — a need is for a load hotter than the curve whatever the weather (a fan heater, a ventilation coil, a tank), not for a floor behind a mixer, which the form warns of once (2026-10-14); never drives the mixer or the pump (I8, decisions F3, F6) — for a mixer the plugin should drive, the last row (I28) |
 | Passive fixed | thermostatic mixing valve | declared fixed temperature, which tells its zones what water they get; no lower bound on the boiler's flow — the curve, the valve standing open at or below its setting (2026-10-14, replacing S-42's setting + 5 K) |
+| Behind a mixing valve the plugin runs (I28) | underfloor heating behind a motorised mixing valve: a mixing controller that takes a target, or a valve that takes a position | its own target — a fixed temperature or a curve of its own —, never above its maximum; written to the controller (A) or held by the plugin's own loop on the mixed water (B); while it claims the water, the boiler's water is at least its target + 5 K, the highest claim setting it; the valve closed for safety when the mixed water is too hot or its sensor lost; a floor's own safety limiter required (§5, "A circuit behind a mixing valve the plugin runs") |
 
 - The rooms are VT's (I12.11): the thermostats VT hands over and marks "used by the central
   boiler". With one circuit every room is in it; with several, each circuit lists the rooms it
@@ -880,14 +967,25 @@ How control decides (principle 12):
   a falling curve (S-23; kept by the owner's decision of 2026-11-30, the plugin's choice from its
   simulation, [literature](literature.md)).
 - **The effective outdoor temperature** is the lower of the current one and its moving mean, so
-  a cold snap is followed at once and a mild spell only slowly. The mean's time constant is 3 h;
-  12 h where the circuit the curve serves has a room with underfloor heating, read from the rooms
-  VT hands over (I13.8; provisional, K4): such rooms
-  answer over 20–70 h (Kull et al. 2017), and a weather compensator's manual filters the outdoor
-  temperature over 10–20 h for most buildings (Siemens LMS14). The other side: after a short
+  a cold snap is followed at once and a mild spell only slowly. It is **one value for the whole
+  house**, which every curve reads — the main curve and each mixed circuit's (I28.2, the owner's
+  decision of 2026-12-09 after the literature). The makers damp the outdoor temperature once, as
+  a property of the building, never by circuit or emitter type: Siemens RVS46 (line 6110, 15 h by
+  default, "10–20 hours … most types of buildings") and LMS14, Viessmann Vitotronic 200-H (coding
+  90, 21.3 h, in its general group), Buderus RC310 ("Dämpfung" by building type, one setting for
+  the system, changes acting within three hours by default); Siemens Synco has it per circuit,
+  but as a building value. A circuit differs by its own curve, its maximum and its valve. The
+  mean's time constant is 3 h; 12 h where any room of the house, on any circuit, has underfloor
+  heating, read from the rooms VT hands over (I13.8, I28.2; provisional, K4). Concrete floors make
+  a building slow (Kull et al. 2020), and 12 h is the plugin's reading of Siemens' 10–20 h in its
+  own form. The makers mix the current temperature and the filtered one, half and half, the same
+  way up and down; the plugin's lower-of-the-two is its own cautious choice, never colder water
+  than such a mix with the same filter. Before I28 the 12 h held only where the curve's own
+  circuit had an underfloor room. The other side: after a short
   cold dip within mild days the 12-h mean still holds the mild days, so the water comes back to
   the current temperature's sooner — never below it. The plugin records no building mass (it
-  went in I8, decision B5), so a heavy house with radiators keeps 3 h. The hold of the last value
+  went in I8, decision B5), so a heavy house with radiators keeps 3 h, and a single bathroom
+  floor switches the whole house to 12 h — the side with more heat. The hold of the last value
   when the readings are lost is its own, 1 h (the owner's decision of 2026-11-30; 3 h before,
   decision 9): no maker holds a reading for hours ([literature](literature.md), Safety).
 - **The lowest water temperature** (decision 2; the key `hard_min`) bounds the curve from below,
@@ -1379,6 +1477,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 | Comfort correction — not offered (inert) | off whatever is stored, no field; its limit's default 3 K (0.5–10 K), kept as stored | not offered (the owner's decision of 2026-12-08, §7) |
 | Alarm reaction | information; the hand-backs of decision 7 always | another controller is writing — never fight; the plugin stops heating only where the boiler itself stops |
 | Circuit-maximum alarm | the circuit's maximum + 5 K, for 10 min (information); on a circuit fed straight from the boiler, hot water with priority not counted | the boiler may overshoot the maximum; the user sees it (decision 10); the hot water does not reach that circuit (2026-10-12) |
+| A circuit behind a mixing valve the plugin runs (I28) | its water on a curve of its own, the slope its rooms give (0.5 where all are underfloor, else 1.2, as I14.12) and shift 0 (a fixed temperature has no default: it is asked); drive A, a controller that takes a target; the highest water temperature required, 45 °C offered for a floor; the floor's safety limiter not confirmed — control waits for it | 0.5 is the makers' usual start for underfloor, and a curve follows the weather where one fixed value cannot; A leaves the valve's own loop and safety to its controller; the floor's limit is the user's to judge, and mastic asphalt's 45 °C is the lowest screed limit (DIN 18560-2 with EN 1264-4); EN 1264-4 requires the limiter |
 | "Add water" threshold | none | the value comes from the boiler's manual; a wrong default stops nothing but misleads |
 | High-pressure warning / alarm | none — entered below the safety valve's rating, read on the valve | ratings differ (often 3 bar in Europe, about 2.1 bar in North America): a default of 2.8 bar would never fire below a 2.1-bar valve (decision 13 of `docs/en/development/plans/plan-0.2.3.md`) |
 | Flue gas warning / alarm | 90 / 100 °C on a condensing boiler — for the warning, better the boiler's datasheet flue-gas temperature at full power with 80/60 °C water + 5 K (its text says so); none on a non-condensing one | a healthy condensing boiler's flue gas reaches 77–86 °C at full power with 80/60 °C water (Vaillant ecoTEC plus technical data), so the former 85 °C warned on a sound boiler; plastic flues are class T120 (EN 14471) and a maker's flue limiter trips at 110 °C (Wolf): the alarm at 100 °C still warns in time; a non-condensing boiler runs far hotter (the owner's decision of 2026-11-30; the 5 K is the review's margin, research of 2026-11-30). An entry from before: a stored 85 °C, the old default, moves to 90 °C; a value the user set stays and a fixable repair issue asks for its review, once (`changed_defaults.py`) |
@@ -1417,6 +1516,16 @@ minimum became information; condensing is judged by fuel; a diagnosis on fewer t
 searched for and not found: the 28-day window, the 3-of-4 rule and the 60 % of the season seen.
 The checks that depend on the weather are weighed by outdoor band to a reference season.
 
+Checked for I28 on 2026-12-09, before the build (the owner's rule: the literature decides the
+values; [literature](literature.md), "A circuit behind a mixing valve"). Agree: the 5 K mixing
+margin, the highest claim setting the boiler's water, the water's rise at once, the valve closed
+while its circuit claims nothing and when its sensor is lost, the 0.5 K and once-a-minute writes
+of a target, the valve left closed at a hand-back. Changed by the literature: one outdoor mean for
+the whole house, not one per curve; the floor's own safety limiter required, not only advised; a
+second stage for a valve that does not close; drive A's hand-back capped at the circuit's
+maximum; 45 °C offered for a floor; the valve's loop no slower than a few minutes. The plugin's
+own, not found in any publication: the 30-minute claim, the valve's step bounds, 2 K for 60 s.
+
 | Value | Where | Why |
 |---|---|---|
 | Frequent starts: the alarm above 12 starts in an hour — with the boiler's anti-cycling time given, above 60 ÷ (that time + 2 min), never above 12; a warning above 6 an hour over 3 h | `core/alarms.py` | 12: the ceiling of the 3-minute anti-cycling time most makers set (Bosch, Buderus, Worcester Bosch, Baxi, Navien), with 2-minute burns; 5 min on Weishaupt, 7 on Wolf, 20 on Vaillant (makers' manuals); never above 12, as a shorter time makes no more starts fine (principle 14); 6 an hour over 3 h: a convention — gas boilers' TPI design value (BRE 2017; EST 2010) and the US trade rule. The owner's decision of 2026-11-30. The limits have no field (I14.14); the anti-cycling time is an optional fact about the boiler |
@@ -1445,7 +1554,7 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | VT's "off" followed once it has lasted the hold (the next row); "on" at once (I12.23, I17.1); at once where VT holds every room off by its central mode, "Stopped"; this hold and the one through VT's activation delay only while heat flows — the flame burning without hot water —, by time while the flame is not known (I26.1) | `core/controller.py` | provisional, K4: the hold, the user's decision of 2026-11-28, from the literature; 2 minutes, the owner's decision of 2026-12-03, after J4 on `qas` 9924a54 — at VT's 15-minute cycle 75 of VT's offs lasted 30 s or more and 67 of them stopped the burner after a 30-s hold, 59 of those within 2 minutes; the rooms' thermal valve actuators take 2–4 minutes to close anyway; "Stopped" at once, the owner's decision of 2026-12-07, after J4 on `qas` e31cbda asked: it is no cycle's boundary; only while heat flows, the owner's decision of 2026-12-09: a call of a few seconds that ended before the burner lit was held into a start |
 | The hold's length from the installation's data (I26.2): 120 s by default, with fewer than 20 samples or VT's activation delay not known; samples, each VT "off" of the last 7 days at which heat flowed, its return the helper's next "on" less VT's delay, counted within 180 s; returns in at least 1 in 3 of the samples: their 80th percentile, rounded up to 10 s, within 30–180 s; fewer: 0 s where VT has an activation delay, 30 s where it has none; worked out at the start and once a day, moving at most 30 s a day | `core/off_hold.py`, `control.py` | the owner's decision of 2026-12-09: the hold pays only where the rooms call again within it, and where VT's activation delay is as long as the hold they cannot, so one length does not suit every installation. 120 s: the hold before (I17.1); 20 samples, 7 days, 180 s, 10 %, 30 s, the 80th percentile, 10 s and 30 s a day: the plugin's choice, provisional, K4 |
 | Heating the plugin applied goes on while VT waits its activation delay, the hold of VT's "off" ending only into it: until VT's "on", at most VT's delay as configured — no more than 600 s — and 30 s from VT's announcement of the wait; nothing held with the delay 0 or not known (I23), nor while no heat flows (I26.1) | `core/controller.py` | the hold, the owner's decision of 2026-12-08, after a Home Assistant restart while the boiler heated gave one extra burner start: VT waits its delay at every switch-on, so a gap between two calls is never shorter than the delay, and the 2-minute hold almost never covered one; the delay lets slow valves open before the boiler starts, and while it heats waiting gains nothing. 30 s: the plugin's choice, provisional, K4 — Home Assistant's event loop, where VT's timer and its command run, lags under load, most at a start, and the plugin sees VT's "on" at its next step; a quarter of a usual 120-s delay, and the most heating the hold adds where VT decides at the delay's end not to heat. 600 s: VT's own range for the delay (VT 12.0.0 `config_schema.py`) |
-| Outdoor hold 1 h; then the mean of the last 24 h recorded, from 6 h of them; outdoor time constant 3 h, 12 h where the curve's circuit has a room with underfloor heating (I13.8) | `core/curve.py` | the hold: the owner's decision of 2026-11-30 — no maker holds a reading for hours (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 switch at once; Theben EU 1 KNX declares a bus value lost after 5–60 min); the mean: the owner's answer of I14.11, as Stiebel Eltron's EAC 5 stores a daily value; the time constants: provisional, K4 (3 h: reason to confirm, Open after 0.2.2, #27; 12 h: rooms with underfloor heating answer over 20–70 h, Kull et al. 2017, and a weather compensator's manual filters over 10–20 h for most buildings, Siemens LMS14 — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
+| Outdoor hold 1 h; then the mean of the last 24 h recorded, from 6 h of them; outdoor time constant 3 h, 12 h where any room of the house has underfloor heating — one value for the house, which every curve reads (I13.8, I28.2) | `core/curve.py`, `control_config.py` (`house_emitters`) | the hold: the owner's decision of 2026-11-30 — no maker holds a reading for hours (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 switch at once; Theben EU 1 KNX declares a bus value lost after 5–60 min); the mean: the owner's answer of I14.11, as Stiebel Eltron's EAC 5 stores a daily value; one value for the house: the makers damp once, for the building, never by emitter (Siemens RVS46 line 6110 and LMS14, Viessmann Vitotronic 200-H coding 90, Buderus RC310 "Dämpfung"; I28.2, 2026-12-09); the time constants: provisional, K4 (3 h: Buderus RC310's default acts "within three hours", the only maker reference, Open after 0.2.2, #27; 12 h: concrete floors make a building slow, Kull et al. 2020, and the makers' building time constants are 10–20 h for most buildings, Siemens RVS46 and LMS14, 15–21 h by default — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
 | The ramp works both ways: the water's fall at its rate as its rise; skipped only for installation caps (S-23) | `core/controller.py` | the plugin's choice (the owner's decision of 2026-11-30): makers limit only the rise — Siemens RVL482 against cracking noise, Danfoss ECL against load peaks, Weil-McLain NURO against the firing rate overreacting — and none gives a reason the fall must be immediate; the simulator measured 1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only (comfort correction on, daily swing at −5 °C; with the 30-s hold on VT's "off" before I17.1) |
 | Stuck sensor: one value held 12 h while the weather moves 3 K or more — a weather value held under 1 min from the sensor's change left out (F32, the owner's decision of 2026-12-07: both changing at one moment is not the weather moving); deviation 6 K over at least 2 h of overlap | `core/signal_check.py` | provisional, K4 (reason to confirm) |
 | Flow and return swapped, a warning (I19.11): the return more than 5 K above the flow for over 1 h of the last day's heating burns, without the flow more than 5 K above it in between; a burn's first 10 min, hot water and 2 min after it not judged | `core/plausibility.py` | 5 K: beyond two boiler sensors of ±2 °C (Bennett, Elwell, Oreszczyn 2019; Buderus: ±3 % at 25 °C); 2 min: the plugin's quiet time after a draw; 10 min: its 3 min to a steady heating burn, widened for a boiler with much water; 1 h: six times that. The plugin's own choice, on the cautious side |
@@ -1520,7 +1629,20 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | The hot-water request off after 5 min without a charge, on Home Assistant's monotonic clock; refused while "hot water active" is on within its 2-hour rule | `core/hot_water_request.py` | the owner (2026-12-08): 5 minutes for the charge to start, the request cleared by the plugin so it never stays on. Provisional, K4 |
 | What the removed built-in "heat now" still owes: written back once where the entity still shows the raise, matched within 0.5 K, confirmed within 2 min; no write where the old run's 3 tries were spent; its repair issue after 5 min with the entity away | `core/heat_now_return.py`, `heat_now_return.py` | I22.4 (the owner, 2026-12-08): the old run's own values (I14.21: 0.5 K and 2 min the tile's, 3 tries the owner's limit of 2026-11-30), so a raised setpoint is never left behind and nothing is written twice. Provisional, K4 |
 | The rooms that can never call the boiler alone named in a repair issue once one waited 3 h at full demand over the last 7 days, VT's activation delay left out, both of VT's thresholds known | `core/zone_call.py` | I22.17 (the owner, 2026-12-08): the notice leads the user to lower a threshold in VT, which brings more starts, so it waits for a pattern — more than one cold morning's wait —, not one event. Provisional, K4 |
-| An unmixed floor's highest water above 55 °C confirmed once, the confirmation kept with the circuit for that value | `config_flow.py` | I22.18 (the owner, 2026-12-08): EN 1264's 29 °C floor surface in living areas, which a typical floor passes above a supply of about 54 °C (Uponor; [literature](literature.md)); the floor is the user's to judge, and the plugin's limit cuts nothing |
+| An unmixed floor's highest water above 55 °C confirmed once, the confirmation kept with the circuit for that value — since I28 a floor's behind a mixing valve the plugin runs too | `config_flow.py` | I22.18 (the owner, 2026-12-08): EN 1264's 29 °C floor surface in living areas, which a typical floor passes above a supply of about 54 °C (Uponor; [literature](literature.md)); the floor is the user's to judge, and the plugin's limit cuts nothing |
+| A mixed circuit's claim: the boiler's water at least its target + 5 K (the mixing margin, on the target, not on the maximum); the boiler's water the highest claim of the circuits | `core/mixing.py` (`MIXING_MARGIN_K`), `core/controller.py` | the owner's answer 3 (2026-12-09), the makers' most common factory value: Siemens RVS46 line 830 and Brötje ISR-Plus 5 K, Buderus Logamatic 4321 "Anhebung Kessel" and RC310 "Mischeranhebung" 5 K, Kromschröder E8 "KURVENABST" 5 K; Viessmann 8 K, Wolf MM 10 K, Weishaupt 2 K, Vaillant 0 K. The highest request: Siemens LMS14 §6.12.5, Kromschröder E8 p. 17, Wolf MM p. 28, Viessmann p. 46 ([literature](literature.md)) |
+| A circuit's claim held 30 min after its last call, or 2 of its slowest room's VT cycles where longer; the water's rise at once, its fall once the claim has expired, both through the ramp | `core/controller.py` (`CLAIM_HOLD_S`, `CLAIM_CYCLES`) | the owner's decision of 2026-12-09 ("no swinging water"); the plugin's own, provisional, K4: no maker holds a circuit's request this long — their circuits ask without a break, while a TPI room calls only in the "on" part of each cycle; an off-delay longer than the signal's period (Siemens 2021, Adnan 2013) and a plant's off-delay and slow trim (ASHRAE Guideline 36, Addendum y, §5.21.2 and §5.21.4.1); 30 min spans two 10–15-min cycles (BRE 2017, Honeywell DT90) |
+| The mixing margin checked: a warning where the cap of the boiler's water is under a mixed circuit's highest water + 5 K | `control_config.py` (`mixing_margin_short`) | Wolf MM p. 29: the boiler's maximum at least the mixed circuit's maximum, its margin and the burner's switching difference (HG08 ≥ MI02 + MI03 + HG01) |
+| The mixed water too hot: above the circuit's maximum by 2 K for 60 s closes the valve, until the water is back at or below the maximum | `core/mixing.py` (`OVERHEAT_K`, `OVERHEAT_S`) | the plan's, kept after the literature (provisional, K4): between ESBE's cut at the maximum itself (90C) and Danfoss's alarm after 10 min (ECL, A230); a class B sensor reads within about ±0.5 K at 40 °C (IEC 60751), so 2 K is no sensor error; opening again at the maximum, as ESBE |
+| The valve does not close: still above the maximum + 2 K 180 s after the close — a valve run time of 120 s and the 60 s — caps the boiler's water at that circuit's maximum | `core/mixing.py` (`VALVE_RUN_S`, `STUCK_S`) | Wolf MM: the boiler locked out when the floor's limiter opens, as a mixer that no longer closes is the failure a limiter is for; 120 s the makers' default run time (Siemens RVS46 line 834, Buderus RC310, ESBE 90C); provisional, K4 |
+| The mixed water's sensor lost — unknown, unavailable, not a number, outside −20 to 110 °C, or past the boiler's flow's age limit — closes the valve at once | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) pp. 25, 28, Viessmann codes 40, 44, 48, 4C ("Mischer wird zugefahren"), tekmar 354 close the valve; Buderus MM100 sets a fixed position, relying on its required limiter — the plugin cannot rely on one being there, so it closes |
+| A, the target while closed: the entity's own lowest, 10 °C where it tells none | `core/mixing.py` (`CLOSED_TARGET_C`) | a water temperature no floor or radiator heats with; provisional, K4 |
+| A, writes: a change of at least 0.5 K, or the entity's step where larger; at most once a minute; a held target sent again every 5 min; a safety write at once | `core/mixing.py` (`TARGET_STEP_K`, `TARGET_INTERVAL_S`, `TARGET_REFRESH_S`) | controllers do not act on less (Danfoss ECL's neutral zone 3 K, Wolf MM's 1 K); ESPHome writes its flash at most once a minute; the plugin's held writes every 5 min (`core/guards.py`); provisional, K4 |
+| B, the loop: every 30 s; 2.5 % per K; an integral time of 240 s; a neutral zone of ±0.5 K | `core/mixing.py` (`VALVE_INTERVAL_S`, `VALVE_KP`, `VALVE_TI_S`, `VALVE_DEADBAND_K`) | Siemens RVL470 Xp 32 K (about 3 % per K) and Tn 120 s, Danfoss ECL Tn 50 s, a rough SIMC estimate of 2.5–5 % per K (Skogestad 2003); 240 s, twice Siemens's, the cautious side — a mixing loop is quick (the pipe and the actuator), the floor's slowness belongs to its curve; Wolf MM acts on nothing under 1 K; provisional, K4 |
+| B, its steps: opening by 5 % at most, closing by 20 % at most, a move under 1 % not written; an incremental loop within 0–100 %, nothing integrated while clamped; a step counts a minute at most; each new call from closed | `core/mixing.py` (`VALVE_OPEN_STEP_PCT`, `VALVE_CLOSE_STEP_PCT`, `VALVE_MIN_CHANGE_PCT`, `VALVE_MAX_DT_S`) | opening is the risky way, so closing goes faster, as Kromschröder Lago's defaults; the incremental form against windup (Åström and Hägglund 2006; Caparroz et al. 2026); the bounds the plugin's own, checked in the simulator (I28.6); provisional, K4 |
+| A floor behind a mixing valve the plugin runs: 45 °C offered as its highest water; the field names 55 °C for cement and calcium-sulphate screeds | `config_flow.py` (`MIXING_FLOOR_MAX_C`, `SCREED_MAX_C`) | DIN 18560-2 with EN 1264-4: the heating elements' zone at most 45 °C in mastic asphalt, 55 °C in cement and calcium-sulphate screeds (Baunetz Wissen, a secondary source); the makers' floor defaults 45 °C (ESBE 90C), 48 °C (Buderus RC310), 50 °C (Wolf MM) |
+| A floor behind a mixing valve the plugin runs: control blocked until its own safety limiter is confirmed | `control_config.py` (`mixing_floor_limiter_not_confirmed`) | EN 1264-4:2021 §4.2.2.5.1 (read in its final draft): a safety device independent of the control, working without power, cuts the floor's heat; Buderus MM100, Viessmann, Wolf MM and ESBE 90C require one |
+| A mixed circuit's target journaled from its first value, then on each change of 1 K or more | `core/journal.py` (`MIXING_STEP_K`) | as the water setpoint's entries (1 K); provisional, K4 |
 | A restart of the boiler's interface: changes of the restart indicator within 10 min are one restart; a flame out from 5 min before to 1 min after it is the restart's; 200 moments kept | `core/interface_restart.py` | I22.19 (the owner, 2026-12-08): the plugin's choice, so a counter that goes back or a sensor that keeps changing is one restart, and the device's own stop and the boiler's late report both count. Provisional, K4 |
 | The hysteresis drift over weeks: the last 7 days' daily medians against days 21–42 before; 5 pauses a day, 4 and 10 days; 3 K or twice the base's robust scatter | `core/alarms.py` | I13.5: the windows' middles 28 days apart, so 1 K a week shows as 4 K; no domestic-boiler source gives limits (general control-chart practice). Provisional, K4 |
 | Burns under 3 minutes shown beside the fuel lost to starts | `core/metrics.py` | I13.5: the efficiency cost of cycling sits under 3 minutes (Bennett et al. 2019, from Orr et al. 2009) — 1.5 % lost at 3 minutes in the EST/GASTEC field trial (2009, Table 3) |
@@ -1625,7 +1747,8 @@ the thermostat: the user picks the thermostat's setpoint entity and a VT zone, o
 rounded to the thermostat's step, never stored in the thermostat's or the gateway's permanent
 memory, nothing sent in the recognition period (0.3 at the earliest; `docs/en/development/plans/plan-0.2-i8.md` I1);
 radiators and underfloor behind a mixing valve as one written circuit plus passive fixed circuits
-(0.3). The recorded "heating commanded" entity and event, planned for 0.3, are built in 0.2
+(0.3; a circuit behind a mixing valve the plugin runs, with a target of its own, is built in
+I28, §5 — it replaces plan 0.3's W14). The recorded "heating commanded" entity and event, planned for 0.3, are built in 0.2
 (the user's decision of 2026-10-14): **Heat call** (on, off with why not, unknown while not
 controlling — `core/boiler_call.py`), the rooms calling (**Calling for heat**), and the event
 `vtherm_smart_boiler_boiler_call` when the call changes or VT's central boiler begins to wait
@@ -1640,7 +1763,8 @@ since I12.9, so nothing of S-29's SmartPI part remains.
 kind (FC1), the warning for zones the boiler does not feed, the proposal to the SmartPI and
 adaptive TPI authors, a wiring field for the relay.
 
-**Excluded:** heat pumps, room regulation, valve control, sending data outside.
+**Excluded:** heat pumps, room regulation, valve control (the rooms' valves; a circuit's mixing
+valve is run since I28, §5), sending data outside.
 
 ## 10. Assess alongside control
 
@@ -1712,7 +1836,8 @@ Starts per hour count the hours with heating.
   the curve names meanwhile (K4; the circuit's and control's merged in I8, decision F2);
   pellet and biomass as heat sources; controlling two circuits at once (0.3; the stored answers
   leave room for a second control configuration — circuits behind a fixed valve or run by
-  other automation beside the straight one are controlled since I8.8); the
+  other automation beside the straight one are controlled since I8.8, and circuits behind a
+  mixing valve the plugin runs, each with its own target, since I28); the
   room-temperature mode itself (0.3); a hint that a boiler often reporting heating and hot water
   together may have no hot-water priority.
 - The first published version and the repository's content (decision 16): the version after
@@ -1840,8 +1965,10 @@ Starts per hour count the hours with heating.
   gateway; N — a fourth relay restart within 24 h is another controller; O — "heating off" ignored
   from the start blocks control and hands back.
 - Provisional control decisions (K4): control for at most one circuit fed straight from the
-  boiler, with circuits behind a fixed valve or run by other automation beside it (the latter
-  holding the water at its need while it asks), and a boiler of the class "flow setpoint" or "on/off" (a relay); the curve's slope has a default (I14.12, the owner's
+  boiler, with circuits behind a fixed valve, run by other automation or behind a mixing valve the
+  plugin runs beside it (the second holding the water at its need while it asks; the third, since
+  I28, at its target plus 5 K while it claims the water, the claim held 30 minutes after its last
+  call — the plugin's own, provisional), and a boiler of the class "flow setpoint" or "on/off" (a relay); the curve's slope has a default (I14.12, the owner's
   decision of 2026-11-30, reversing "entered, never defaulted"); control refused while VT's own central boiler is configured (reversed at
   I12.8: VT's central boiler, its commands on the helper, is required); no monitoring period
   holds control (2026-10-08); the first setpoint of a session is the curve's value, not ramped

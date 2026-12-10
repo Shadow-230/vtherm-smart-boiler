@@ -721,6 +721,15 @@ async def test_evidence_and_entries_are_told_field_by_field(
     assert entry["cause_text"] == "Still on after the restart"
     water = plugin_llm._entry(ask, {"at": 1.0, "kind": "water", "value": 40.0})
     assert water["text"] == "Water set to 104 °F"
+    first = plugin_llm._entry(
+        ask, {"at": 1.0, "kind": "mixing_target", "subject": "floor", "value": 30.0}
+    )
+    assert first["text"] == "Mixed water set to 86 °F"  # I28.5: no "(was ?)" for the first value
+    moved = plugin_llm._entry(
+        ask,
+        {"at": 1.0, "kind": "mixing_target", "subject": "floor", "value": 30.0, "previous": 25.0},
+    )
+    assert moved["text"] == "Mixed water 86 °F (was 77 °F)"
     raised = plugin_llm._entry(ask, {"at": 1.0, "kind": "alarm_on", "subject": "x"})
     assert raised["text"] == "Alarm raised"
     unknown = plugin_llm._entry(ask, {"at": 1.0, "kind": "something_new"})

@@ -17,13 +17,18 @@ import {
   boilerWaterNow,
   boundOf,
   chartFor,
+  chartWith,
   curveOff,
   curveOutdoorNow,
   designWater,
   draftChanges,
   draftOf,
   dragTo,
+  fixedLine,
   fromBound,
+  mixingAsk,
+  mixingLines,
+  mixingWhere,
   pageParameters,
   pastBoiler,
   pastDecisions,
@@ -42,13 +47,16 @@ import {
   type Chart,
   type CurveOff,
   type Draft,
+  type MixingLine,
   type Parameter,
   type Point,
+  type Where,
 } from "./curve";
 import { errorText } from "./errors";
-import { formatNumber, formatTemperature } from "./format";
+import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
+import { circuitTitle } from "./schematic";
 import { DOMAIN } from "./status";
 import { parseHistory, type RecordedState } from "./timeline";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
@@ -68,6 +76,14 @@ interface CurveAnswer {
   problems: string[];
 }
 
+/** I28.5: a mixing circuit as the card draws it. */
+interface MixingDrawn {
+  line: MixingLine;
+  points: Point[] | null;
+  at: Where | null;
+  name: string;
+}
+
 export class SmartBoilerCurve extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -82,6 +98,7 @@ export class SmartBoilerCurve extends LitElement {
     saving: { state: true },
     saveNote: { state: true },
     settingsTexts: { state: true },
+    mixingPoints: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -100,6 +117,9 @@ export class SmartBoilerCurve extends LitElement {
   declare saveNote: string;
   /** The plugin's settings' own texts in the user's language, for their error texts. */
   declare settingsTexts: ((key: string) => string) | null;
+  /** I28.5: each mixing circuit's own curve, by its ID, as the plugin gives its points. */
+  declare mixingPoints: Record<string, Point[]>;
+  private mixingKey = "";
   private savedKey: string | undefined = undefined;
   private historyAsked = false;
   private asking = false;
@@ -119,6 +139,7 @@ export class SmartBoilerCurve extends LitElement {
     this.saving = false;
     this.saveNote = "";
     this.settingsTexts = null;
+    this.mixingPoints = {};
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -147,12 +168,25 @@ export class SmartBoilerCurve extends LitElement {
         () => (this.settingsTexts = null),
       );
     }
+    // I28.5: Home Assistant's dark theme — the mixing circuits' colours have their own steps there.
+    this.toggleAttribute("dark", hass?.themes?.darkMode === true);
     const settings = this.settings;
     if (!hass || !settings) return;
     const key = `${settings.slope}:${settings.shift}:${settings.hard_min}:${settings.hard_max}`;
     if (key !== this.savedKey) {
       this.savedKey = key;
       void this.askSaved();
+    }
+    // I28.5: each mixing circuit's own curve, asked again only when what it is asked with
+    // changes; none for an installation without one.
+    const asks = this.mixing().flatMap((line) => {
+      const fields = mixingAsk(line.settings);
+      return fields ? [{ id: line.id, fields }] : [];
+    });
+    const mixingKey = JSON.stringify([chartFor(settings).outdoorFrom, asks]);
+    if (mixingKey !== this.mixingKey) {
+      this.mixingKey = mixingKey;
+      void this.askMixing(asks);
     }
     if (!this.historyAsked) {
       this.historyAsked = true;
@@ -182,6 +216,37 @@ export class SmartBoilerCurve extends LitElement {
       if (this.retry.dropped(err, "saved", () => this.askSaved())) return;
       this.error = this.t("curve.loading_error", { message: errorText(err, this.hass?.language) });
     }
+  }
+
+  /** I28.5: the mixing circuits, as the curve card draws them. */
+  private mixing(): MixingLine[] {
+    return this.installation ? mixingLines(this.installation, this.controlState()) : [];
+  }
+
+  /** I28.5: each mixing circuit's own curve from the plugin — its points, the plugin's own
+   * (`mixingAsk`). One the plugin cannot give is not drawn; its "where we are" stays. */
+  private async askMixing(asks: { id: string; fields: Record<string, number> }[]): Promise<void> {
+    if (!asks.length) {
+      if (Object.keys(this.mixingPoints).length) this.mixingPoints = {};
+      return;
+    }
+    const key = this.mixingKey;
+    const found: Record<string, Point[]> = {};
+    try {
+      for (const { id, fields } of asks) {
+        const answer = await this.curve(fields);
+        // Only points the chart can place: two numbers each.
+        const points = (Array.isArray(answer?.points) ? answer.points : []).filter(
+          (p): p is Point => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === "number" && Number.isFinite(v)),
+        );
+        if (points.length > 1) found[id] = points;
+      }
+      this.retry.done("mixing");
+    } catch (err) {
+      // A dropped connection: the lines shown stay, and are asked again once it is back.
+      if (this.retry.dropped(err, "mixing", () => this.askMixing(asks))) return;
+    }
+    if (key === this.mixingKey) this.mixingPoints = found;
   }
 
   /** The last 7 days from the recorder, once: control's decisions, and the boiler's own setpoints
@@ -403,12 +468,54 @@ export class SmartBoilerCurve extends LitElement {
     </div>`;
   }
 
+  /** I28.5: each mixing circuit as drawn — its line (a fixed water flat across the chart, else
+   * its own curve as the plugin gave it), its "where we are" at `outdoor`, the house's one outdoor
+   * temperature, and its name as the user knows it. */
+  private mixingDrawn(chart: Chart, outdoor: number | null): MixingDrawn[] {
+    const words = (key: string, values?: Record<string, string>) => this.t(key, values);
+    return this.mixing().map((line) => {
+      const points = fixedLine(chart, line.settings) ?? this.mixingPoints[line.id] ?? null;
+      return {
+        line,
+        points,
+        at: mixingWhere(outdoor, line.target, points),
+        name: circuitTitle(line.name, line.control, words),
+      };
+    });
+  }
+
+  /** A mixing circuit's "where we are" in words: its name and its water now. */
+  private mixingWhereText(m: MixingDrawn): string {
+    return this.t("curve.where_mixing", { name: m.name, water: formatTemperature(m.at?.water ?? null, this.language) });
+  }
+
+  /** A mixing circuit in the legend: its name, with its fixed water where it has one. */
+  private mixingLegend(m: MixingDrawn): string {
+    const { mode, fixed } = m.line.settings;
+    return mode === "fixed" && fixed != null
+      ? this.t("curve.legend_mixing_fixed", { name: m.name, value: formatTemperature(fixed, this.language, 0) })
+      : this.t("curve.legend_mixing", { name: m.name });
+  }
+
+  /** A mixing circuit's settings in words: its fixed water, or its curve's slope and shift, and
+   * its maximum; "—" for what the plugin does not hand over. */
+  private mixingSetting(line: MixingLine): string {
+    const lang = this.language;
+    const { mode, fixed, slope, shift, maximum } = line.settings;
+    const own =
+      mode === "fixed" && fixed != null
+        ? this.t("curve.mixing_fixed", { value: formatTemperature(fixed, lang, 0) })
+        : mode === "curve" && slope != null && shift != null
+          ? this.t("curve.mixing_curve", { slope: formatNumber(slope, lang, 2), shift: formatDifference(shift, lang, 1) })
+          : "—";
+    return maximum == null ? own : `${own} · ${this.t("curve.mixing_max", { value: formatTemperature(maximum, lang, 0) })}`;
+  }
+
   render() {
     const settings = this.settings;
     if (!this.hass || !this.installation) return nothing;
     if (!settings) return this.frame(html`<p class="muted">${this.t("curve.no_curve")}</p>`);
     const draft = this.draft;
-    const chart = chartFor(settings);
     const where = whereNow(this.controlState());
     // I15.2: control not setting the water — switched off, or on but not deciding: the curve at
     // the outdoor temperature it would use now, with the boiler's own water beside it as a mark of
@@ -419,6 +526,13 @@ export class SmartBoilerCurve extends LitElement {
     const past = switchedOff ? this.pastOwn : this.past;
     const lang = this.language;
     const t = (v: number | null) => formatTemperature(v, lang);
+    // I28.5: each mixing circuit's own line and its "where we are" at the house's one outdoor
+    // temperature; the chart reaches down to them. None without a mixing valve: as before.
+    const mixing = this.mixingDrawn(chartFor(settings), where?.outdoor ?? off?.outdoor ?? null);
+    const chart = chartWith(
+      chartFor(settings),
+      mixing.flatMap((m) => [...(m.points ?? []).map((p) => p[1]), ...(m.at ? [m.at.water] : [])]),
+    );
     const draftPoints = draft ? (this.draftAnswer?.points ?? null) : null;
     const pct = (outdoor: number, water: number) => {
       const p = place(chart, outdoor, water);
@@ -438,9 +552,12 @@ export class SmartBoilerCurve extends LitElement {
     const boilerNow = off?.outdoor != null && off.boiler != null ? pct(off.outdoor, off.boiler) : null;
     const handle = draft ? pct(settings.design_outdoor, designWater(settings, draft)) : null;
     const effectAt = shown?.outdoor ?? 0;
-    const label = shown
-      ? `${this.t("curve.where")}: ${t(shown.outdoor)} → ${t(shown.water)}${off ? `. ${this.offText(off)}` : ""}`
-      : this.t("curve.title");
+    const label = [
+      shown
+        ? `${this.t("curve.where")}: ${t(shown.outdoor)} → ${t(shown.water)}${off ? `. ${this.offText(off)}` : ""}`
+        : this.t("curve.title"),
+      ...mixing.map((m) => this.mixingWhereText(m)),
+    ].join(". ");
     const savedAt = this.saved ? waterAt(this.saved, effectAt) : null;
     const draftAt = draftPoints ? waterAt(draftPoints, effectAt) : null;
     const parameters = pageParameters(settings);
@@ -455,6 +572,15 @@ export class SmartBoilerCurve extends LitElement {
           : off
             ? html`<div class="off">${this.offText(off)}</div>`
             : html`<div class="muted">${this.t("curve.where_none")}</div>`}
+        ${mixing.length
+          ? html`<ul class="mixing-where">
+              ${mixing.map(
+                (m) => html`<li data-circuit=${m.line.id}>
+                  <i class="dot mix-dot c${m.line.colour}" aria-hidden="true"></i><span>${this.mixingWhereText(m)}</span>
+                </li>`,
+              )}
+            </ul>`
+          : nothing}
       </div>
       <div class="chart">
         <div class="yaxis" aria-hidden="true">
@@ -469,10 +595,24 @@ export class SmartBoilerCurve extends LitElement {
                 <path class=${draft ? "saved" : "line"} d=${this.saved ? pathOf(chart, this.saved, W, H) : ""}></path>
                 <path class="line" d=${draftPoints ? pathOf(chart, draftPoints, W, H) : ""}></path>
               `}
+              ${mixing.map((m) =>
+                m.points
+                  ? svg`<path class="mixing c${m.line.colour}" data-circuit=${m.line.id} d=${pathOf(chart, m.points, W, H)}></path>`
+                  : nothing,
+              )}
             </svg>
             ${past.map((p) => {
               const at = pct(p[0], p[1]);
               return html`<span class="past" style="left: ${at.left}; top: ${at.top}"></span>`;
+            })}
+            ${mixing.map((m) => {
+              if (!m.at) return nothing;
+              const at = pct(m.at.outdoor, m.at.water);
+              return html`<span
+                class="mixing-now c${m.line.colour}"
+                data-circuit=${m.line.id}
+                style="left: ${at.left}; top: ${at.top}"
+              ></span>`;
             })}
             <span class="limit-label" style="top: ${pct(0, bounds.highest).top}"
               >${this.t("curve.highest", { value: t(bounds.highest) })}</span
@@ -524,6 +664,9 @@ export class SmartBoilerCurve extends LitElement {
           ? html`<span><i class="dash"></i>${this.t("curve.legend_saved")}</span>
               <span><i class="solid"></i>${this.t("curve.legend_draft")}</span>`
           : nothing}
+        ${mixing.map(
+          (m) => html`<span data-circuit=${m.line.id}><i class="mix-dash c${m.line.colour}"></i>${this.mixingLegend(m)}</span>`,
+        )}
       </div>
       </div><div class="col">
       ${draft
@@ -597,6 +740,10 @@ export class SmartBoilerCurve extends LitElement {
               (key) => html`<dt>${this.t(`curve.param.${key}`)}</dt>
                 <dd>${this.valueText(settings, key, savedValue(settings, key))}</dd>`,
             )}
+            ${mixing.map(
+              (m) => html`<dt data-circuit=${m.line.id}>${m.name}</dt>
+                <dd>${this.mixingSetting(m.line)}</dd>`,
+            )}
           </dl>`}
       ${this.saveNote ? html`<p class="note" role="status">${this.saveNote}</p>` : nothing}
       ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
@@ -633,6 +780,14 @@ export class SmartBoilerCurve extends LitElement {
       --sb-now: #eb6834;
       --sb-past: #9c9a93;
       --sb-boiler: var(--primary-text-color, #212121);
+      /* I28.5: the mixing circuits' lines, from the page's palette (the Overview's return,
+         demand and hot-water lines), none of the colours above. */
+      --sb-mixing-0: #1baf7a;
+      --sb-mixing-1: #7f56d9;
+      --sb-mixing-2: #c2449f;
+    }
+    :host([dark]) {
+      --sb-mixing-1: #a68af0;
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -750,6 +905,76 @@ export class SmartBoilerCurve extends LitElement {
       stroke: var(--secondary-text-color);
       stroke-width: 2px;
       stroke-dasharray: 6 5;
+    }
+    /* I28.5: a mixing circuit's own water, dashed in its own colour; its "where we are" a smaller
+       dot of that colour, under the main one. */
+    .mixing {
+      fill: none;
+      vector-effect: non-scaling-stroke;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      stroke-width: 2.5px;
+      stroke-dasharray: 9 6;
+    }
+    .mixing.c0,
+    .mix-dash.c0 {
+      stroke: var(--sb-mixing-0);
+      border-top-color: var(--sb-mixing-0);
+    }
+    .mixing.c1,
+    .mix-dash.c1 {
+      stroke: var(--sb-mixing-1);
+      border-top-color: var(--sb-mixing-1);
+    }
+    .mixing.c2,
+    .mix-dash.c2 {
+      stroke: var(--sb-mixing-2);
+      border-top-color: var(--sb-mixing-2);
+    }
+    .mixing-now {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      margin: -6px 0 0 -6px;
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px var(--card-background-color, #fff);
+      pointer-events: none;
+    }
+    .mixing-now.c0,
+    .mix-dot.c0 {
+      background: var(--sb-mixing-0);
+    }
+    .mixing-now.c1,
+    .mix-dot.c1 {
+      background: var(--sb-mixing-1);
+    }
+    .mixing-now.c2,
+    .mix-dot.c2 {
+      background: var(--sb-mixing-2);
+    }
+    .mix-dash {
+      display: inline-block;
+      width: 16px;
+      border-top: 2.5px dashed;
+    }
+    .mixing-where {
+      list-style: none;
+      margin: 6px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 13px;
+    }
+    .mixing-where li {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .mixing-where .dot {
+      flex: none;
     }
     .past {
       position: absolute;

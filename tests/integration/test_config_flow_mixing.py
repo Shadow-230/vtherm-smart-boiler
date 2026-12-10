@@ -1,0 +1,348 @@
+"""I28.1 through the forms: a circuit behind a mixing valve the plugin runs — its fields revealed by
+its type, what it needs and what it refuses mixed up (the negative cases of I28.7), the floor's
+own safety limiter and its highest water."""
+
+# ruff: noqa: F811
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.vtherm_smart_boiler import config_flow as flow
+from custom_components.vtherm_smart_boiler.config import EntryConfig
+from custom_components.vtherm_smart_boiler.core.installation import CircuitControl
+
+from .test_config_flow import (  # the entities fixture comes with them
+    circuits_of,
+    create_entry,
+    entities,  # noqa: F401
+    open_circuit,
+    options_step,
+)
+
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+MIXED = "sensor.floor_mixed"
+TARGET = "number.floor_target"
+VALVE = "valve.floor_mixer"
+POSITION = "number.floor_position"
+
+
+def _devices(hass: HomeAssistant) -> None:
+    """The mixing valve's entities: the mixed water's sensor, a controller's target (A), a valve
+    and a position number (B)."""
+    hass.states.async_set(
+        MIXED, "29.5", {"unit_of_measurement": "°C", "device_class": "temperature"}
+    )
+    hass.states.async_set(
+        TARGET, "35", {"unit_of_measurement": "°C", "min": 10, "max": 60, "step": 0.5}
+    )
+    hass.states.async_set(VALVE, "open", {"current_position": 30, "supported_features": 15})
+    hass.states.async_set(
+        POSITION, "30", {"unit_of_measurement": "%", "min": 0, "max": 100, "step": 1}
+    )
+
+
+def shown(result: dict[str, Any]) -> set[str]:
+    return {str(marker) for marker in result["data_schema"].schema}
+
+
+def default(result: dict[str, Any], key: str) -> Any:
+    for marker in result["data_schema"].schema:
+        if str(marker) == key:
+            return flow.marker_value(marker)
+    raise KeyError(key)
+
+
+async def fill(hass: HomeAssistant, result: dict[str, Any], answer: dict[str, Any]) -> dict:
+    """The circuit's form answered as a user would: its type first, then the fields each answer
+    reveals, until the form shows nothing new — an error, or the save."""
+    result = await options_step(hass, result, {"control": answer["control"]})
+    for _ in range(4):
+        fields = shown(result)
+        result = await options_step(hass, result, {k: v for k, v in answer.items() if k in fields})
+        if result.get("type") is not FlowResultType.FORM or result.get("errors"):
+            return result
+        if shown(result) <= fields:
+            return result
+    raise AssertionError("the form kept revealing fields")
+
+
+BASE = {"control": "mixing_valve", "max_flow": 40}
+
+
+async def test_its_type_reveals_its_fields_with_cautious_defaults(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """At the simple level too: the mixed water's sensor, what its water follows — a curve of its
+    own by default, with the underfloor slope and no shift —, its drive — a controller's target
+    by default — and that drive's entity; the other drive's entity once the drive changes."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    assert "mixing_target" not in shown(result)
+    result = await options_step(hass, result, {"control": "mixing_valve"})
+    assert {
+        "flow_entity",
+        "mixing_target",
+        "mixing_slope",
+        "mixing_shift",
+        "mixing_drive",
+        "mixing_target_entity",
+    } <= shown(result)
+    assert "mixing_temperature" not in shown(result)
+    assert "mixing_valve_entity" not in shown(result)
+    assert "floor_limiter" not in shown(result)  # no room marked underfloor
+    assert default(result, "mixing_target") == "curve"
+    assert default(result, "mixing_slope") is None  # left empty: its rooms decide at the save
+    assert default(result, "mixing_shift") == 0.0
+    assert default(result, "mixing_drive") == "target"
+    answer = {**BASE, "mixing_target": "fixed", "mixing_drive": "position"}
+    result = await options_step(hass, result, answer)
+    assert {"mixing_temperature", "mixing_valve_entity"} <= shown(result)
+    assert not {"mixing_slope", "mixing_target_entity"} & shown(result)
+
+
+@pytest.mark.parametrize(
+    ("answer", "errors"),
+    [
+        ({"control": "mixing_valve"}, {"max_flow": "max_flow_needed_for_mixing"}),
+        (BASE, {"flow_entity": "mixing_sensor_needed"}),
+        (
+            BASE | {"flow_entity": MIXED, "mixing_target": "fixed"},
+            {"mixing_temperature": "mixing_temperature_missing"},
+        ),
+        (BASE | {"flow_entity": MIXED}, {"mixing_target_entity": "mixing_entity_needed"}),
+        # the boiler's own flow as the mixed water: swapped
+        (
+            BASE | {"flow_entity": "boiler_flow", "mixing_target_entity": TARGET},
+            {"flow_entity": "mixing_sensor_is_boiler_flow"},
+        ),
+        # VT's thermostat as the controller: a room
+        (
+            BASE | {"flow_entity": MIXED, "mixing_target_entity": "living"},
+            {"mixing_target_entity": "mixing_entity_twice"},
+        ),
+        # a sensor as the valve: the form's filter refuses it
+        (
+            BASE | {"flow_entity": MIXED, "mixing_drive": "position", "mixing_valve_entity": MIXED},
+            {"mixing_valve_entity": "entity_not_suitable"},
+        ),
+    ],
+)
+async def test_what_it_needs_and_what_it_refuses(
+    hass: HomeAssistant, entities: dict[str, str], answer: dict[str, Any], errors: dict
+) -> None:
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    named = {"boiler_flow": entities["flow"], "living": entities["living"]}
+    answer = {k: named.get(v, v) if isinstance(v, str) else v for k, v in answer.items()}
+    result = await fill(hass, result, answer)
+    assert result["errors"] == errors
+
+
+@pytest.mark.parametrize(
+    ("state", "attributes"),
+    [
+        ("35", {"unit_of_measurement": "°C", "min": 45, "max": 80}),  # nothing at or below 40
+        ("35", {"unit_of_measurement": "%", "min": 0, "max": 100}),  # no temperature
+    ],
+)
+async def test_a_target_entity_that_cannot_take_the_range_is_refused(
+    hass: HomeAssistant, entities: dict[str, str], state: str, attributes: dict
+) -> None:
+    _devices(hass)
+    hass.states.async_set(TARGET, state, attributes)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    answer = BASE | {"flow_entity": MIXED, "mixing_target_entity": TARGET}
+    result = await fill(hass, result, answer)
+    assert result["errors"] == {"mixing_target_entity": "mixing_target_cannot_take"}
+
+
+@pytest.mark.parametrize(
+    ("entity", "state", "attributes"),
+    [
+        (VALVE, "open", {"current_position": 30, "supported_features": 3}),  # open/close only
+        (VALVE, "open", {}),  # no features told
+        (POSITION, "30", {"unit_of_measurement": "%", "min": 10, "max": 100}),
+        (POSITION, "30", {"unit_of_measurement": "%", "min": 0, "max": 90}),
+        (POSITION, "30", {"unit_of_measurement": "°C", "min": 0, "max": 100}),
+        (POSITION, "30", {"unit_of_measurement": "%"}),  # its range not told
+    ],
+)
+async def test_a_valve_that_cannot_take_a_position_is_refused(
+    hass: HomeAssistant, entities: dict[str, str], entity: str, state: str, attributes: dict
+) -> None:
+    _devices(hass)
+    hass.states.async_set(entity, state, attributes)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    answer = BASE | {"flow_entity": MIXED, "mixing_drive": "position"}
+    result = await fill(hass, result, answer | {"mixing_valve_entity": entity})
+    assert result["errors"] == {"mixing_valve_entity": "mixing_valve_cannot_take"}
+
+
+@pytest.mark.parametrize("entity", [VALVE, POSITION])
+async def test_a_valve_driven_circuit_is_saved(
+    hass: HomeAssistant, entities: dict[str, str], entity: str
+) -> None:
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    answer = BASE | {"flow_entity": MIXED, "mixing_drive": "position"}
+    result = await fill(hass, result, answer | {"mixing_valve_entity": entity})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    [circuit] = circuits_of(hass, entry_id)
+    assert circuit["mixing_valve_entity"] == entity
+    assert circuit["mixing_drive"] == "position"
+    # No room yet: the radiators' slope, the warmer where in doubt (I14.12, the owner 2026-12-10).
+    assert (circuit["mixing_slope"], circuit["mixing_shift"]) == (1.2, 0.0)
+
+
+async def test_a_controller_driven_fixed_circuit_is_saved_and_read(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    answer = BASE | {"flow_entity": MIXED, "mixing_target": "fixed"}
+    answer |= {"mixing_temperature": 32, "mixing_target_entity": TARGET}
+    result = await fill(hass, result, answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    options = hass.config_entries.async_get_entry(entry_id).options
+    [circuit] = options["circuits"]
+    assert circuit | {} == circuit | {
+        "control": "mixing_valve",
+        "max_flow": 40,
+        "flow_entity": MIXED,
+        "mixing_target": "fixed",
+        "mixing_temperature": 32,
+        "mixing_drive": "target",
+        "mixing_target_entity": TARGET,
+    }
+    config = EntryConfig.from_options(options)
+    [read] = config.installation.circuits
+    assert read.control is CircuitControl.MIXING_VALVE
+    assert read.mixing_temperature == 32
+    assert config.mixing_drive_entities == {read.circuit_id: TARGET}
+
+
+async def test_a_floor_on_it_asks_its_safety_limiter_and_offers_the_asphalt_limit(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """EN 1264-4: a floor behind the valve asks its own safety limiter; without it the save
+    goes, and control is blocked by it. Its highest water is offered at the mastic asphalt's
+    limit; above 55 °C it is confirmed, as an unmixed floor's (I22.18)."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    floor = {
+        "control": "mixing_valve",
+        "flow_entity": MIXED,
+        "underfloor": [entities["living"]],
+    }
+    result = await options_step(hass, result, {"control": "mixing_valve"})
+    result = await options_step(hass, result, floor)
+    assert "floor_limiter" in shown(result)
+    assert default(result, "floor_limiter") is False
+    assert default(result, "max_flow") == flow.MIXING_FLOOR_MAX_C
+    hot = floor | {"max_flow": 60, "mixing_target_entity": TARGET, "floor_limiter": False}
+    result = await options_step(hass, result, hot)
+    assert result["errors"] == {"max_flow": "max_flow_hot_floor"}
+    result = await options_step(hass, result, hot | {"max_flow": 45})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    options = hass.config_entries.async_get_entry(entry_id).options
+    [circuit] = options["circuits"]
+    assert circuit["floor_limiter"] is False
+    [read] = EntryConfig.from_options(options).installation.circuits
+    assert read.floor_limiter is False
+    # confirmed: kept as answered
+    result = await open_circuit(hass, entry_id)
+    result = await options_step(hass, result, hot | {"max_flow": 45, "floor_limiter": True})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert circuits_of(hass, entry_id)[0]["floor_limiter"] is True
+
+
+def test_the_mixing_checks_read_every_other_circuit(hass: HomeAssistant) -> None:
+    """The other circuits' entities, each field and their rooms: a drive or a sensor one of
+    them names is refused; one of another shape is passed over."""
+    _devices(hass)
+    circuit = {
+        "control": "mixing_valve",
+        "max_flow": 40,
+        "flow_entity": MIXED,
+        "mixing_target_entity": TARGET,
+    }
+    assert flow.circuit_mixing_error(hass, {}, circuit, ["broken", {}]) == {}
+    for field in ("flow_entity", "request_entity", "needed_entity", "mixing_valve_entity"):
+        other = {field: TARGET}
+        assert flow.circuit_mixing_error(hass, {}, circuit, [other]) == {
+            "mixing_target_entity": "mixing_entity_twice"
+        }
+    other = {"flow_entity": MIXED}
+    assert flow.circuit_mixing_error(hass, {}, circuit, [other]) == {
+        "flow_entity": "mixing_entity_twice"
+    }
+    rooms = {"zones": [TARGET]}
+    assert flow.circuit_mixing_error(hass, {}, circuit, [rooms]) == {
+        "mixing_target_entity": "mixing_entity_twice"
+    }
+    own = circuit | {"zones": [MIXED]}
+    assert flow.circuit_mixing_error(hass, {}, own, []) == {"flow_entity": "mixing_entity_twice"}
+    signals = {"signals": {"return": TARGET}}
+    assert flow.circuit_mixing_error(hass, signals, circuit, []) == {
+        "mixing_target_entity": "mixing_entity_twice"
+    }
+    assert flow.circuit_mixing_error(hass, {}, {"control": "separate"}, []) == {}
+    missing = circuit | {"mixing_target_entity": "number.gone"}
+    assert flow.circuit_mixing_error(hass, {}, missing, []) == {
+        "mixing_target_entity": "mixing_target_cannot_take"
+    }
+
+
+def test_the_screeds_limits_are_named_in_home_assistant_s_unit() -> None:
+    texts = flow.hot_floor_placeholders("°F")
+    assert texts["screed_max"] == "131 °F"
+    assert texts["asphalt_max"] == "113 °F"
+    assert flow.hot_floor_placeholders("°C")["asphalt_max"] == "45 °C"
+
+
+def test_a_mixing_circuits_slope_left_empty_comes_from_its_rooms() -> None:
+    """I28.1 (the owner, 2026-12-10): the main curve's rule — 0.5 where every room is underfloor,
+    else 1.2 (radiators, convectors, a mix, or no room yet); a slope given stays."""
+    floor = {"zones": ["climate.a", "climate.b"], "underfloor": ["climate.a", "climate.b"]}
+    mixed = {"zones": ["climate.a", "climate.b"], "underfloor": ["climate.a"]}
+    convectors = {"zones": ["climate.a"], "convectors": ["climate.a"]}
+    assert flow.mixing_slope_default(floor) == 0.5
+    assert flow.mixing_slope_default(mixed) == 1.2
+    assert flow.mixing_slope_default(convectors) == 1.2
+    assert flow.mixing_slope_default({}) == 1.2
+    assert flow.mixing_slope_default({"zones": "climate.a", "underfloor": "climate.a"}) == 0.5
+    stored = flow.circuit_from_input(
+        {"control": "mixing_valve", "max_flow": 40, "mixing_target": "curve"} | floor, "floor"
+    )
+    assert stored["mixing_slope"] == 0.5
+    given = flow.circuit_from_input(
+        {"control": "mixing_valve", "max_flow": 40, "mixing_slope": 0.8} | floor, "floor"
+    )
+    assert given["mixing_slope"] == 0.8
+    fixed = flow.circuit_from_input(
+        {
+            "control": "mixing_valve",
+            "max_flow": 40,
+            "mixing_target": "fixed",
+            "mixing_temperature": 30,
+        },
+        "floor",
+    )
+    assert "mixing_slope" not in fixed

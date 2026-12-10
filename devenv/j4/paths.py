@@ -29,7 +29,7 @@ from run import (
     period_path,
 )
 from vt_boiler import PROFILE_LOCKOUT_S, delay_hold
-from walk import save_options
+from walk import options_shown, save_options
 
 RELAY = "switch.boiler_sim_relay"
 SETPOINT = "number.boiler_sim_flow_setpoint"
@@ -1216,16 +1216,30 @@ async def N10(r: Run):
         await _back_to_base(r)
 
 
+async def first_circuit_rooms(r: Run) -> set[str] | None:
+    """The rooms the first circuit's form lists — ``None`` where it is the only circuit and takes
+    every room (I12.11), so its form asks none."""
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    shown = await options_shown(r.ha.rest, entry["entry_id"], ITEM_OF["circuit"])
+    rooms = (shown or {}).get("zones")
+    return None if rooms is None else {str(room) for room in rooms}
+
+
 async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underfloor",) * 3):
     """underfloor heating on an unmixed loop, the circuit's maximum 40 °C below what the curve
     asks at −5 °C: every setpoint held at the maximum, said so; the measured flow over it by
     the boiler's stop hysteresis at most; the too-hot alarm (45 °C, pre-filled) stays off — the
     curve's outdoor mean starting at the scenario's temperature"""
+    # I28: on the entity instance the living room is the floor's, behind its mixing valve, on a
+    # circuit of its own — the first circuit's list offers only the rooms it feeds.
+    own = await first_circuit_rooms(r)
     underfloor = [
         f"climate.{zone}"
         for (zone, _t), e in zip(ZONES, emitters, strict=True)
-        if e == "underfloor"
+        if e == "underfloor" and (own is None or f"climate.{zone}" in own)
     ]
+    if own is not None:
+        r.note(f"the first circuit's rooms {sorted(own)}: underfloor {underfloor}")
     try:
         # The circuit lists its underfloor rooms (I8 F2); the only circuit's list offers every
         # room VT counts for its central boiler (I12.11).
