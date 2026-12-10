@@ -46,11 +46,13 @@ from homeassistant.util import dt as dt_util
 from .binary_sensor import ALARM_LIMIT_UNITS, connection_problems
 from .config_flow import (
     CHANGED_MEANWHILE,
+    PAGE_CIRCUIT_KEYS,
     PAGE_KEYS,
     PAGE_START,
     PAGE_STEP,
     in_system_unit,
     marker_value,
+    page_circuit_field,
     page_schema,
     picked_vt_thresholds,
 )
@@ -861,6 +863,11 @@ def _form_values(schema: Any) -> dict[str, Any]:
     {
         vol.Required("type"): f"{DOMAIN}/curve/save",
         **{vol.Optional(key): vol.Coerce(float) for key in SAVE_KEYS},
+        # I28.9: a mixing circuit's own curve, by the circuit's ID — only those the page's form
+        # offers are taken.
+        vol.Optional("circuits"): vol.Schema(
+            {str: {vol.Optional(key): vol.Coerce(float) for key in PAGE_CIRCUIT_KEYS}}
+        ),
     }
 )
 @require_admin
@@ -881,6 +888,9 @@ async def ws_curve_save(
         _not_running(connection, msg)
         return
     changes = {key: msg[key] for key in SAVE_KEYS if key in msg}
+    for circuit_id, values in msg.get("circuits", {}).items():
+        for key, value in values.items():
+            changes[page_circuit_field(circuit_id, key)] = value
     options = hass.config_entries.options
     form = await options.async_init(coordinator.config_entry.entry_id, data=PAGE_START)
     flow_id = form["flow_id"]
@@ -932,9 +942,10 @@ async def ws_curve_save(
 
 
 def _saved_sections(changes: dict[str, Any]) -> list[str]:
-    """The journal's sections a page save names: the curve, control's pace, or both — the
-    curve's where nothing is changed."""
-    sections = ["curve"] if {"slope", "shift"} & set(changes) else []
+    """The journal's sections a page save names: the curve — the main one or a mixing circuit's
+    (I28.9) —, control's pace, or both — the curve's where nothing is changed."""
+    circuits = any(key.split(".", 1)[0] in PAGE_CIRCUIT_KEYS for key in changes)
+    sections = ["curve"] if circuits or {"slope", "shift"} & set(changes) else []
     if {"ramp_k_per_min", "decision_interval_min"} & set(changes):
         sections.append("control")
     return sections or ["curve"]

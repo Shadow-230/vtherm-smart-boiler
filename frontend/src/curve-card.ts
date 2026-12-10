@@ -8,9 +8,12 @@
 // nothing itself. The curve always has a slope: its default until changed here (I14.12). With
 // control not setting the water (I15.2): "where we are" at the outdoor temperature the curve would
 // use now, the boiler's own water beside it, and with control off the boiler's own setpoints as the
-// last 7 days' dots.
+// last 7 days' dots. I28.9 (the owner's decision of 2026-12-10): a mixing circuit's own curve is
+// changed here too — a choice of the curve above the sliders, its draft drawn in its colour, and
+// saved with the main curve's through the same settings.
 import { LitElement, css, html, nothing, svg } from "lit";
 import {
+  CIRCUIT_PARAMETERS,
   CURVE_PARAMETERS,
   SLOPE,
   axisTicks,
@@ -18,6 +21,11 @@ import {
   boundOf,
   chartFor,
   chartWith,
+  circuitBound,
+  circuitDraftChanges,
+  circuitDraftsOf,
+  circuitSaves,
+  curveCircuits,
   curveOff,
   curveOutdoorNow,
   designWater,
@@ -45,6 +53,8 @@ import {
   waterBounds,
   whereNow,
   type Chart,
+  type CircuitDraft,
+  type CircuitParameter,
   type CurveOff,
   type Draft,
   type MixingLine,
@@ -76,6 +86,13 @@ interface CurveAnswer {
   problems: string[];
 }
 
+/** The points of the plugin's answer the chart can place: two finite numbers each. */
+function placeable(answer: CurveAnswer | null | undefined): Point[] {
+  return (Array.isArray(answer?.points) ? answer.points : []).filter(
+    (p): p is Point => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === "number" && Number.isFinite(v)),
+  );
+}
+
 /** I28.5: a mixing circuit as the card draws it. */
 interface MixingDrawn {
   line: MixingLine;
@@ -99,6 +116,10 @@ export class SmartBoilerCurve extends LitElement {
     saveNote: { state: true },
     settingsTexts: { state: true },
     mixingPoints: { state: true },
+    circuitDrafts: { state: true },
+    circuitAnswers: { state: true },
+    circuitAsking: { state: true },
+    chosen: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -119,6 +140,14 @@ export class SmartBoilerCurve extends LitElement {
   declare settingsTexts: ((key: string) => string) | null;
   /** I28.5: each mixing circuit's own curve, by its ID, as the plugin gives its points. */
   declare mixingPoints: Record<string, Point[]>;
+  /** I28.9: each mixing circuit's drafted curve, by its ID, while the preview is open. */
+  declare circuitDrafts: Record<string, CircuitDraft>;
+  /** I28.9: the plugin's points and checks for a circuit's draft, by its ID. */
+  declare circuitAnswers: Record<string, CurveAnswer>;
+  /** I28.9: how many circuit drafts the plugin is still drawing: no save meanwhile. */
+  declare circuitAsking: number;
+  /** I28.9: the curve the sliders change — "" the main one, else a mixing circuit's ID. */
+  declare chosen: string;
   private mixingKey = "";
   private savedKey: string | undefined = undefined;
   private historyAsked = false;
@@ -140,6 +169,10 @@ export class SmartBoilerCurve extends LitElement {
     this.saveNote = "";
     this.settingsTexts = null;
     this.mixingPoints = {};
+    this.circuitDrafts = {};
+    this.circuitAnswers = {};
+    this.circuitAsking = 0;
+    this.chosen = "";
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -234,11 +267,7 @@ export class SmartBoilerCurve extends LitElement {
     const found: Record<string, Point[]> = {};
     try {
       for (const { id, fields } of asks) {
-        const answer = await this.curve(fields);
-        // Only points the chart can place: two numbers each.
-        const points = (Array.isArray(answer?.points) ? answer.points : []).filter(
-          (p): p is Point => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === "number" && Number.isFinite(v)),
-        );
+        const points = placeable(await this.curve(fields));
         if (points.length > 1) found[id] = points;
       }
       this.retry.done("mixing");
@@ -340,13 +369,62 @@ export class SmartBoilerCurve extends LitElement {
 
   private togglePreview(): void {
     const settings = this.settings;
+    this.chosen = "";
+    this.circuitAnswers = {};
     if (this.draft || !settings) {
       this.draft = null;
       this.draftAnswer = null;
+      this.circuitDrafts = {};
       return;
     }
     this.draft = draftOf(settings);
+    this.circuitDrafts = circuitDraftsOf(curveCircuits(settings, this.mixing()));
     void this.askDraft();
+  }
+
+  /** I28.9: the mixing circuits whose curve the preview may change. */
+  private editable(settings: CurveSettings): MixingLine[] {
+    return this.draft ? curveCircuits(settings, this.mixing()) : [];
+  }
+
+  /** I28.9: those whose draft changes their saved curve. */
+  private changedCircuits(settings: CurveSettings): MixingLine[] {
+    return this.editable(settings).filter(
+      (line) => Object.keys(circuitDraftChanges(line, this.circuitDrafts[line.id])).length > 0,
+    );
+  }
+
+  /** I28.9: a change to a circuit's draft — the plugin asked for its new curve, with its checks. */
+  private setCircuitDraft(id: string, change: Partial<CircuitDraft>): void {
+    const draft = this.circuitDrafts[id];
+    if (!draft) return;
+    this.circuitDrafts = { ...this.circuitDrafts, [id]: { ...draft, ...change } };
+    void this.askCircuitDraft(id);
+  }
+
+  /** I28.9: a circuit's drafted curve from the plugin, asked as its saved one is (`mixingAsk`);
+   * an answer for a draft changed since is dropped — the newer one's follows. */
+  private async askCircuitDraft(id: string): Promise<void> {
+    const line = this.mixing().find((l) => l.id === id);
+    const draft = this.circuitDrafts[id];
+    const fields = line && draft ? mixingAsk({ ...line.settings, ...draft }) : null;
+    if (!fields) return;
+    this.circuitAsking += 1;
+    try {
+      const answer = await this.curve(fields);
+      const now = this.circuitDrafts[id];
+      if (now && now.slope === draft.slope && now.shift === draft.shift) {
+        const problems = Array.isArray(answer?.problems) ? answer.problems.map(String) : [];
+        this.circuitAnswers = { ...this.circuitAnswers, [id]: { points: placeable(answer), problems } };
+      }
+      this.retry.done(`draft-${id}`);
+    } catch (err) {
+      if (!this.retry.dropped(err, `draft-${id}`, () => this.askCircuitDraft(id))) {
+        this.error = this.t("curve.loading_error", { message: errorText(err, this.hass?.language) });
+      }
+    } finally {
+      this.circuitAsking -= 1;
+    }
   }
 
   private onPointer(event: PointerEvent, chart: Chart): void {
@@ -382,9 +460,12 @@ export class SmartBoilerCurve extends LitElement {
    * an administrator may save it. */
   private canSave(settings: CurveSettings): boolean {
     const draft = this.draft;
-    if (!draft || !this.isAdmin || this.saving || this.asking) return false;
+    if (!draft || !this.isAdmin || this.saving || this.asking || this.circuitAsking > 0) return false;
     if (this.draftAnswer == null || this.draftAnswer.problems.length) return false;
-    return Object.keys(draftChanges(settings, draft)).length > 0;
+    // I28.9: a circuit's draft the plugin's checks refuse holds the save back, as the main one's.
+    const circuits = this.changedCircuits(settings);
+    if (circuits.some((line) => (this.circuitAnswers[line.id]?.problems.length ?? 0) > 0)) return false;
+    return Object.keys(draftChanges(settings, draft)).length > 0 || circuits.length > 0;
   }
 
   /** A check's text: the settings' own where they have one (the form's error), else the
@@ -407,15 +488,21 @@ export class SmartBoilerCurve extends LitElement {
     if (!go || !settings || !draft || !this.hass) return;
     this.saving = true;
     this.saveNote = "";
+    // I28.9: the circuits' changes, by circuit — none sent where none changed.
+    const circuits = circuitSaves(settings, this.editable(settings), this.circuitDrafts);
     try {
       const answer = await this.hass.callWS<{ saved: boolean; errors: Record<string, string> }>({
         type: "vtherm_smart_boiler/curve/save",
         ...savedChanges(settings, draft), // I14.13: as the settings' form takes them
+        ...(Object.keys(circuits).length ? { circuits } : {}),
       });
       if (answer.saved) {
         this.saveNote = this.t("curve.saved");
         this.draft = null;
         this.draftAnswer = null;
+        this.circuitDrafts = {};
+        this.circuitAnswers = {};
+        this.chosen = "";
         this.dispatchEvent(new CustomEvent("installation-changed", { bubbles: true, composed: true }));
       } else {
         this.saveNote = this.t("curve.refused", { reason: this.reason(answer.errors) });
@@ -465,6 +552,40 @@ export class SmartBoilerCurve extends LitElement {
       <p class="muted small" id=${help}>
         ${this.t(`curve.help.${key}`, { unit: temperatureUnit() })}
       </p>
+    </div>`;
+  }
+
+  /** I28.9: a circuit's slope or shift as the page shows it, with its unit (I14.13). */
+  private circuitValueText(settings: CurveSettings, id: string, key: CircuitParameter, value: number): string {
+    const bound = circuitBound(settings, id, key);
+    return `${formatNumber(toBound(value, bound), this.language, DIGITS[key])}${bound.unit ? ` ${bound.unit}` : ""}`;
+  }
+
+  /** I28.9: a mixing circuit's slope or shift, one slider on the settings' bounds and steps, with
+   * what it does and what it risks for that circuit. */
+  private circuitControl(settings: CurveSettings, line: MixingLine, key: CircuitParameter) {
+    const draft = this.circuitDrafts[line.id];
+    if (!draft) return nothing;
+    const bound = circuitBound(settings, line.id, key);
+    const value = stepped(toBound(draft[key], bound), bound);
+    const help = `help-${line.id}-${key}`;
+    return html`<div class="param" data-circuit=${line.id}>
+      <label class="field">
+        <span>${this.t(`curve.param.${key}`)} <b>${this.circuitValueText(settings, line.id, key, fromBound(value, bound))}</b></span>
+        <input
+          type="range"
+          min=${bound.min}
+          max=${bound.max}
+          step=${bound.step}
+          .value=${String(value)}
+          aria-describedby=${help}
+          @input=${(e: Event) =>
+            this.setCircuitDraft(line.id, {
+              [key]: fromBound(stepped(Number((e.target as HTMLInputElement).value), bound), bound),
+            })}
+        />
+      </label>
+      <p class="muted small" id=${help}>${this.t(`curve.help_mixing.${key}`)}</p>
     </div>`;
   }
 
@@ -563,6 +684,14 @@ export class SmartBoilerCurve extends LitElement {
     const parameters = pageParameters(settings);
     const pace = parameters.filter((key) => !CURVE_PARAMETERS.includes(key));
     const changes = draft ? draftChanges(settings, draft) : {};
+    // I28.9: the curve the sliders change, and the mixing circuits' drafts drawn.
+    const editable = this.editable(settings);
+    const chosen = mixing.find((m) => m.line.id === this.chosen && editable.some((l) => l.id === m.line.id)) ?? null;
+    const changed = new Set(this.changedCircuits(settings).map((line) => line.id));
+    const drafted = mixing.filter((m) => changed.has(m.line.id));
+    const chosenSaved = chosen?.points ? waterAt(chosen.points, effectAt) : null;
+    const chosenPoints = chosen && changed.has(chosen.line.id) ? (this.circuitAnswers[chosen.line.id]?.points ?? null) : null;
+    const chosenDraft = chosen ? (chosenPoints ? waterAt(chosenPoints, effectAt) : changed.has(chosen.line.id) ? null : chosenSaved) : null;
     return this.frame(html`<div class="cols"><div class="col">
       <div class="where">
         <div class="muted small">${this.t("curve.where")}</div>
@@ -600,6 +729,12 @@ export class SmartBoilerCurve extends LitElement {
                   ? svg`<path class="mixing c${m.line.colour}" data-circuit=${m.line.id} d=${pathOf(chart, m.points, W, H)}></path>`
                   : nothing,
               )}
+              ${drafted.map((m) => {
+                const points = this.circuitAnswers[m.line.id]?.points;
+                return points && points.length > 1
+                  ? svg`<path class="mixing-draft c${m.line.colour}" data-circuit-draft=${m.line.id} d=${pathOf(chart, points, W, H)}></path>`
+                  : nothing;
+              })}
             </svg>
             ${past.map((p) => {
               const at = pct(p[0], p[1]);
@@ -624,7 +759,7 @@ export class SmartBoilerCurve extends LitElement {
             >
             ${now ? html`<span class="now" style="left: ${now.left}; top: ${now.top}"></span>` : nothing}
             ${boilerNow ? html`<span class="boiler" style="left: ${boilerNow.left}; top: ${boilerNow.top}"></span>` : nothing}
-            ${handle && draft
+            ${handle && draft && !chosen
               ? html`<button
                   class="handle"
                   style="left: ${handle.left}; top: ${handle.top}"
@@ -667,18 +802,63 @@ export class SmartBoilerCurve extends LitElement {
         ${mixing.map(
           (m) => html`<span data-circuit=${m.line.id}><i class="mix-dash c${m.line.colour}"></i>${this.mixingLegend(m)}</span>`,
         )}
+        ${drafted.map(
+          (m) => html`<span data-circuit-draft=${m.line.id}
+            ><i class="mix-solid c${m.line.colour}"></i>${this.t("curve.legend_mixing_draft", { name: m.name })}</span
+          >`,
+        )}
       </div>
       </div><div class="col">
       ${draft
         ? html`<div class="preview">
             <p class="muted small">${this.t("curve.preview_hint")}</p>
-            ${parameters.filter((key) => CURVE_PARAMETERS.includes(key)).map((key) => this.control(settings, draft, key))}
-            ${savedAt != null && draftAt != null
-              ? html`<p>${this.t("curve.preview_effect", { outdoor: t(effectAt), saved: t(savedAt), draft: t(draftAt) })}</p>`
+            ${editable.length
+              ? html`<div class="which" role="group" aria-labelledby="which-label">
+                  <span class="muted small" id="which-label">${this.t("curve.which")}</span>
+                  <button
+                    class="outline"
+                    data-curve="main"
+                    aria-pressed=${chosen ? "false" : "true"}
+                    @click=${() => (this.chosen = "")}
+                  >
+                    ${this.t("curve.which_main")}
+                  </button>
+                  ${mixing
+                    .filter((m) => editable.some((l) => l.id === m.line.id))
+                    .map(
+                      (m) => html`<button
+                        class="outline"
+                        data-curve=${m.line.id}
+                        aria-pressed=${chosen?.line.id === m.line.id ? "true" : "false"}
+                        @click=${() => (this.chosen = m.line.id)}
+                      >
+                        <i class="dot mix-dot c${m.line.colour}" aria-hidden="true"></i>${m.name}
+                      </button>`,
+                    )}
+                </div>`
               : nothing}
-            ${(this.draftAnswer?.problems ?? []).map(
-              (key) => html`<p class="problem" role="alert">${this.problemText(key)}</p>`,
-            )}
+            ${chosen
+              ? html`${CIRCUIT_PARAMETERS.map((key) => this.circuitControl(settings, chosen.line, key))}
+                  ${chosenSaved != null && chosenDraft != null
+                    ? html`<p>
+                        ${this.t("curve.preview_effect_mixing", {
+                          name: chosen.name,
+                          outdoor: t(effectAt),
+                          saved: t(chosenSaved),
+                          draft: t(chosenDraft),
+                        })}
+                      </p>`
+                    : nothing}
+                  ${(changed.has(chosen.line.id) ? (this.circuitAnswers[chosen.line.id]?.problems ?? []) : []).map(
+                    (key) => html`<p class="problem" role="alert">${this.problemText(key)}</p>`,
+                  )}`
+              : html`${parameters.filter((key) => CURVE_PARAMETERS.includes(key)).map((key) => this.control(settings, draft, key))}
+                  ${savedAt != null && draftAt != null
+                    ? html`<p>${this.t("curve.preview_effect", { outdoor: t(effectAt), saved: t(savedAt), draft: t(draftAt) })}</p>`
+                    : nothing}
+                  ${(this.draftAnswer?.problems ?? []).map(
+                    (key) => html`<p class="problem" role="alert">${this.problemText(key)}</p>`,
+                  )}`}
             ${pace.length
               ? html`<h4>${this.t("curve.pace")}</h4>
                   ${pace.map((key) => this.control(settings, draft, key))}`
@@ -694,7 +874,14 @@ export class SmartBoilerCurve extends LitElement {
               >
                 ${this.saving ? this.t("curve.saving") : this.t("curve.save")}
               </button>
-              <button class="text" @click=${() => this.setDraft(draftOf(settings))}>
+              <button
+                class="text"
+                @click=${() => {
+                  this.setDraft(draftOf(settings));
+                  this.circuitDrafts = circuitDraftsOf(editable);
+                  this.circuitAnswers = {};
+                }}
+              >
                 ${this.t("curve.reset")}
               </button>
             </div>
@@ -716,6 +903,18 @@ export class SmartBoilerCurve extends LitElement {
                   ? html`<dt>${this.t("curve.save_point")}</dt>
                       <dd>${t(settings.design_flow)} → ${t(designWater(settings, draft))}</dd>`
                   : nothing}
+                ${drafted.map((m) => {
+                  const own = circuitDraftChanges(m.line, this.circuitDrafts[m.line.id]);
+                  return CIRCUIT_PARAMETERS.filter((key) => key in own).map(
+                    (key) => html`<dt data-circuit=${m.line.id}>
+                        ${this.t("curve.param_mixing", { name: m.name, param: this.t(`curve.param.${key}`) })}
+                      </dt>
+                      <dd>
+                        ${this.circuitValueText(settings, m.line.id, key, m.line.settings[key] ?? 0)}
+                        → ${this.circuitValueText(settings, m.line.id, key, own[key] ?? 0)}
+                      </dd>`,
+                  );
+                })}
               </dl>
               <p class="muted">${this.t("curve.save_body")}</p>
               <div class="actions end">
@@ -915,6 +1114,47 @@ export class SmartBoilerCurve extends LitElement {
       stroke-linecap: round;
       stroke-width: 2.5px;
       stroke-dasharray: 9 6;
+    }
+    /* I28.9: a mixing circuit's draft, solid in its colour over its saved dashed line. */
+    .mixing-draft {
+      fill: none;
+      vector-effect: non-scaling-stroke;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      stroke-width: 3px;
+    }
+    .mix-solid {
+      display: inline-block;
+      width: 16px;
+      border-top: 3px solid;
+    }
+    .mixing-draft.c0,
+    .mix-solid.c0 {
+      stroke: var(--sb-mixing-0);
+      border-top-color: var(--sb-mixing-0);
+    }
+    .mixing-draft.c1,
+    .mix-solid.c1 {
+      stroke: var(--sb-mixing-1);
+      border-top-color: var(--sb-mixing-1);
+    }
+    .mixing-draft.c2,
+    .mix-solid.c2 {
+      stroke: var(--sb-mixing-2);
+      border-top-color: var(--sb-mixing-2);
+    }
+    .which {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin: 4px 0 12px;
+    }
+    .which button {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     .mixing.c0,
     .mix-dash.c0 {
