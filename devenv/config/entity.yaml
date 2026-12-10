@@ -29,13 +29,23 @@ j4_faults:
 boiler_sim:
   boiler: condensing_small
   house: average
-  zones: radiators
+  # I28 (J4's mixing scenarios, devenv/j4/mixing.py): the living room heated by its floor behind
+  # a mixing valve, the bedroom and the bath by radiators fed straight from the boiler.
+  zones: shared_loop
   valves: switch
   topology: with_thermostat
   write_type: held
   ch_write_type: held
   outdoor: 3.0
   gateway_id: sim
+  # I28: the floor's mixing valve taking a position, 0–100 % (drive B,
+  # number.boiler_sim_mixing_valve), as an ESPHome node would offer it; its full stroke 120 s,
+  # starting closed; the mixed water after it is sensor.boiler_sim_mixed_water. The plugin runs it
+  # as the circuit setup_instance.py adds (MIXING_ROLES); J4's MV1 to MV7 run here and on the
+  # stand-alone instance.
+  mixing:
+    zones: [zone_living]
+    drive: position
 
 # I12.8: the helper VT's central boiler switches, as in configuration.yaml — VT decides whether the
 # boiler heats; the instance's VT central boiler points its two commands at it. Without it,
