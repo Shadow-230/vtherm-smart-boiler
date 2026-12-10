@@ -37,7 +37,24 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
 - Decision 1: **A and B** in 0.2.3; C (the three-point actuator) is not in 0.2.3.
 - Decision 2: yes, the circuit's pump stays the installation's.
 - Decision 3: yes, a margin of 5 K.
-- Decision 4: asked again in plainer words (below, as it stands).
+- Decision 4: **the week counts from the beta that carries I28** on the owner's boiler (answer a). The
+  rule for an installation with only a straight circuit stays the same; the code that works out
+  the boiler's water is rewritten to serve several circuits, so a week on the real boiler checks
+  the new code, not only the tests.
+- One averaging function for every curve (the existing one), each curve passing its emitters'
+  time constant: the floor slow, the radiators faster (the owner, 2026-12-09, answer a).
+- **No swinging water** (the owner, 2026-12-09): radiators' valves open and close often, so a
+  circuit that called keeps its claim on the boiler's water for 30 minutes after its last call
+  (provisional); the water rises at once (through the ramp and the write deadband) and falls to a
+  lower need only once the higher circuit has not called for that long. A circuit's own valve
+  still follows its own target.
+- **The literature decides the values** (the owner, 2026-12-09): every provisional value and rule of
+  this plan — the mixing margin, the 30-minute claim, the outdoor averaging, the valve's loop, the
+  floor's protection, the target writes — is checked against the literature and the makers'
+  publications by agents side by side, and the build uses what they say, as I13 did.
+- **No pull request before the owner's review** (the owner, 2026-12-09): once built, the owner gets
+  a summary of what was built and why; the pull request is opened only after that. I26 and I27 keep
+  their usual flow.
 
 ## Open decisions (as first asked)
 

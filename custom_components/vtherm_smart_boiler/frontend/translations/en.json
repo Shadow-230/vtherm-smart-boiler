@@ -35,7 +35,7 @@
     "replay_hint": "A past moment: nothing can be changed."
   },
   "tiles": {
-    "water": "Water — the plugin asks",
+    "water": "Water — setpoint",
     "water_confirmed": "confirmed by the boiler",
     "water_waiting": "waiting for the boiler to confirm",
     "water_none": "nothing asked now",
@@ -214,17 +214,22 @@
     }
   },
   "timeline": {
-    "hint": "Scroll or play it back: the tiles, the schematic, the curve and the modulation show that moment.",
-    "hint_alone": "Scroll or play it back: the chart, the boiler's states and the legend show that moment.",
+    "hint": "Scroll or play it back: the tiles, the schematic, the curve and the modulation show that moment. Tap a name to hide its line.",
+    "hint_alone": "Scroll or play it back: the charts, the boiler's states and the legends show that moment. Tap a name to hide its line.",
     "play": "Play back",
     "pause": "Stop",
     "now": "Now",
     "slider": "Moment shown",
-    "legend_requested": "the plugin asks",
+    "legend_setpoint": "setpoint",
     "legend_flow": "flow",
     "legend_return": "return",
     "legend_dhw": "hot water",
     "legend_dhw_setpoint": "hot-water setpoint",
+    "legend_dhw_charge": "heating hot water",
+    "chart_water": "Boiler water",
+    "chart_hot_water": "Hot water",
+    "chart_work": "What the boiler does",
+    "axis_now": "now",
     "lane_demand": "VT asks for heat",
     "lane_flame": "flame",
     "lane_ch": "heating",
@@ -642,7 +647,7 @@
     "curve": "Boiler: heating curve",
     "curve_detail": "The heating curve, where it stands now and its last 7 days; an administrator can change it.",
     "timeline": "Boiler: last 24 h",
-    "timeline_detail": "The last 24 hours from the recorder — the water, flow, return and burns — with a scrubber and play.",
+    "timeline_detail": "The last 24 hours from the recorder as three charts on one time axis — the boiler's water, hot water and what the boiler does — with a scrubber and play.",
     "modulation": "Boiler: burner modulation",
     "modulation_detail": "The burner's modulation now, today's highest and mean, and the last 24 hours."
   },

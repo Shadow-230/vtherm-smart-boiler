@@ -134,8 +134,9 @@ in the simulator first, with the owner's decisions at the start.
 - **W13 The "apply" mode of the lowest water temperature** (decision 2, the user, 2026-09-27):
   learns within the band, each step checked to cut short burns, a step back where it did not —
   once the simulator shows it helps.
-- **W14 Radiators and underfloor behind a mixing valve:** one written circuit plus passive fixed
-  circuits (S-42, second part), with the simulator's mixed circuits (Track C).
+- **W14 Radiators and underfloor behind a mixing valve:** moved into 0.2.3 as I28
+  (`plan-0.2-i28.md`, the owner, 2026-12-09); what I28 leaves out — the three-point actuator on
+  two switches, the circuit's pump — stays here.
 
 ### D. The thermostat-like mode
 

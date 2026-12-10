@@ -35,7 +35,7 @@
     "replay_hint": "Chwila z przeszłości: nic nie da się zmienić."
   },
   "tiles": {
-    "water": "Woda — prośba wtyczki",
+    "water": "Woda — zadana",
     "water_confirmed": "kocioł potwierdził",
     "water_waiting": "czeka na potwierdzenie kotła",
     "water_none": "teraz bez prośby",
@@ -214,17 +214,22 @@
     }
   },
   "timeline": {
-    "hint": "Przewiń albo odtwórz: kafelki, schemat, krzywa i modulacja pokażą tamtą chwilę.",
-    "hint_alone": "Przewiń albo odtwórz: wykres, stany kotła i legenda pokażą tamtą chwilę.",
+    "hint": "Przewiń albo odtwórz: kafelki, schemat, krzywa i modulacja pokażą tamtą chwilę. Dotknij nazwy, by ukryć jej linię.",
+    "hint_alone": "Przewiń albo odtwórz: wykresy, stany kotła i legendy pokażą tamtą chwilę. Dotknij nazwy, by ukryć jej linię.",
     "play": "Odtwórz",
     "pause": "Zatrzymaj",
     "now": "Teraz",
     "slider": "Pokazana chwila",
-    "legend_requested": "prośba wtyczki",
+    "legend_setpoint": "zadana",
     "legend_flow": "zasilanie",
     "legend_return": "powrót",
     "legend_dhw": "ciepła woda",
     "legend_dhw_setpoint": "zadana ciepłej wody",
+    "legend_dhw_charge": "grzanie ciepłej wody",
+    "chart_water": "Woda kotła",
+    "chart_hot_water": "Ciepła woda",
+    "chart_work": "Praca kotła",
+    "axis_now": "teraz",
     "lane_demand": "VT woła o ciepło",
     "lane_flame": "płomień",
     "lane_ch": "ogrzewanie",
@@ -642,7 +647,7 @@
     "curve": "Kocioł: krzywa grzewcza",
     "curve_detail": "Krzywa grzewcza, gdzie jest teraz i jej ostatnie 7 dni; administrator może ją zmienić.",
     "timeline": "Kocioł: ostatnie 24 h",
-    "timeline_detail": "Ostatnie 24 godziny z recordera — woda, zasilanie, powrót i palenia — z suwakiem i odtwarzaniem.",
+    "timeline_detail": "Ostatnie 24 godziny z recordera jako trzy wykresy na jednej osi czasu — woda kotła, ciepła woda i praca kotła — z suwakiem i odtwarzaniem.",
     "modulation": "Kocioł: modulacja palnika",
     "modulation_detail": "Modulacja palnika teraz, dzisiejsza najwyższa i średnia oraz ostatnie 24 godziny."
   },
