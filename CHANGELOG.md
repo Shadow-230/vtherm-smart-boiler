@@ -10,6 +10,9 @@ are GitHub pre-releases.
 
 ### Added
 
+- **The Smart Boiler page names what blocks control.** While control may not run, the status
+  under **Not allowed** lists each blocker — for example a floor's safety limiter not confirmed —
+  so the page says what to fix; before, it said only **Not allowed**.
 - **A circuit behind a mixing valve, run by the plugin.** A new circuit type, **Mixing valve run
   by the plugin**, for underfloor heating — or any circuit — behind a motorised mixing valve. Its
   water is one fixed temperature or a curve of its own (to start, the slope its rooms give — 0.5 where all are underfloor, else 1.2 — and shift 0), never

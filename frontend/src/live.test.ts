@@ -95,6 +95,29 @@ describe("liveView", () => {
     expect(detail()).toBe("written by the server");
   });
 
+  it("names what blocks control while it may not run, in the user's language (I28)", () => {
+    const control = entity("sensor.control_state", "not_allowed", {
+      reasons: ["disabled"],
+      reasons_text: "the reasons",
+      blockers: ["mixing_floor_limiter_not_confirmed", "no_flame_signal"],
+      blockers_text: "written by the server",
+    });
+    const states = HEATING.map((e) => (e.entity_id === control.entity_id ? control : e));
+    const detail = (blockerText?: (code: string) => string) =>
+      liveView({ ...inputs(states), blockerText }).status.detail;
+    expect(detail((code) => `«${code}»`)).toBe("«mixing_floor_limiter_not_confirmed», «no_flame_signal»");
+    expect(detail((code) => (code === "no_flame_signal" ? "" : code))).toBe("written by the server");
+    expect(detail()).toBe("written by the server");
+    const none = entity("sensor.control_state", "not_allowed", { reasons_text: "the reasons" });
+    const bare = HEATING.map((e) => (e.entity_id === none.entity_id ? none : e));
+    expect(liveView(inputs(bare)).status.detail).toBe("the reasons");  // no blocker told: its reasons
+    const heating = entity("sensor.control_state", "heating", {
+      reasons_text: "rooms call", blockers_text: "stale",
+    });
+    const running = HEATING.map((e) => (e.entity_id === heating.entity_id ? heating : e));
+    expect(liveView(inputs(running)).status.detail).toBe("rooms call");  // blockers only while blocked
+  });
+
   it("gives every tile its value and what it means", () => {
     const tiles = Object.fromEntries(liveView(inputs(HEATING)).tiles.map((t) => [t.key, t]));
     expect(Object.keys(tiles)).toEqual(["water", "flow", "return", "outdoor", "flame", "rooms"]);
