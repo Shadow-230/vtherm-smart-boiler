@@ -27,7 +27,7 @@ export const CARDS: CardKind[] = [
   { part: "status", tag: "vtherm-smart-boiler-status-card", size: 4, columns: 12 },
   { part: "schematic", tag: "vtherm-smart-boiler-schematic-card", size: 8, columns: 12 },
   { part: "curve", tag: "vtherm-smart-boiler-curve-card", size: 8, columns: 6 },
-  { part: "timeline", tag: "vtherm-smart-boiler-day-card", size: 6, columns: 12 },
+  { part: "timeline", tag: "vtherm-smart-boiler-day-card", size: 13, columns: 12 },
   { part: "modulation", tag: "vtherm-smart-boiler-modulation-card", size: 6, columns: 6 },
 ];
 

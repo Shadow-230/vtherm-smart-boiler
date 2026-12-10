@@ -1,38 +1,115 @@
-// The last 24 h card (docs/en/development/plans/plan-0.2-i10.md, I10.3d): the water the plugin
-// asked, flow and return, the hot water and its setpoint (plan-0.2-i14.md, I14.20), the boiler's states one lane each — heat demand, flame, heating, hot
-// water (plan-0.2-i14.md, I14.16) —, and a scrubber with play that picks the moment the whole
-// overview shows. It tells the overview the moment with an `at-change` event: a time, or `null`
-// for now. I18.3: it draws the window of the page's time range — the last 24 h on a card —, its
-// title the range's; a window in the past has no "now" on it.
-import { LitElement, css, html, nothing, svg } from "lit";
+// The last 24 h card (docs/en/development/plans/plan-0.2-i10.md, I10.3d), drawn as three charts
+// on one time axis since I27 (plan-0.2-i27.md, the owner's approved mock-up of 2026-12-09): the
+// boiler's water — flow as a band from its lowest to its highest with its mean, return as its
+// mean, the setpoint (the water the plugin asks) dashed, hot water's charges shaded —, hot water —
+// the tank and its setpoint —, and the boiler's work, one lane each: VT's call, the flame, heating,
+// hot water (plan-0.2-i14.md, I14.16, I14.20). One moment for all three: a vertical line, its time
+// above the first chart, each legend's values at it; a scrubber with play picks it for the whole
+// overview, told with an `at-change` event: a time, or `null` for now. I18.3: it draws the window
+// of the page's time range — the last 24 h on a card —, its title the range's; a window in the
+// past has no "now" on it. A chart whose entities are not picked is left out.
+import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
+import { fittedAxis, hourMarks, sliceCount, slicePaths, slices, type Slice } from "./chart-slices";
 import { formatTemperature } from "./format";
 import { localize } from "./localize";
-import { profileZone, userLocale } from "./time";
+import { hourOf, profileZone, userLocale, uses12Hours } from "./time";
 import {
-  axisTicks,
+  HOUR_MS,
+  barStyle,
+  clock,
+  dayLabel,
   hotWaterSeries,
+  known,
   momentLabel,
-  rangeOf,
   requestedWater,
   shownSeries,
   stateLanes,
   stepPath,
   temperatures,
-  known,
-  valueAt,
-  barStyle,
   tickStyle,
+  valueAt,
   type History,
+  type Lane,
   type Series,
 } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
+import { temperatureUnit, type TemperatureUnit } from "./units";
 
 export const TIMELINE_TAG = "vtherm-smart-boiler-timeline";
 
-const W = 1000;
-const H = 170;
 const STEPS = 720; // the scrubber's steps over the window: two minutes each over a day
 const TICK_MS = 100;
+
+/** The charts' heights, px: the boiler's water, and hot water's lower one. */
+export const WATER_HEIGHT = 150;
+export const HOT_WATER_HEIGHT = 80;
+/** The least room between two hour marks' starts, px: "08:00 PM" never touches the next. */
+export const MARK_GAP_PX = 40;
+
+/** An hour mark's label: the hour alone where the clock is 12-hour ("3 PM"), so a phone's axis
+ * fits a mark every 3 hours; "15:00" elsewhere. */
+export function hourMarkLabel(t: number, lang: string, zone?: string): string {
+  if (!uses12Hours(lang)) return clock(t, lang, zone);
+  try {
+    return new Intl.DateTimeFormat(lang, { hour: "numeric", timeZone: zone }).format(t);
+  } catch {
+    return clock(t, lang, zone);
+  }
+}
+/** The plot's width before the card is laid out, px. */
+const FALLBACK_WIDTH = 600;
+
+/** A line of the two temperature charts, as its legend button names it (`data-series`). */
+export type SeriesKey = "flow" | "return" | "setpoint" | "tank" | "tank-setpoint";
+type TemperatureChart = "water" | "hot-water";
+
+const NAMES: Record<SeriesKey, string> = {
+  flow: "timeline.legend_flow",
+  return: "timeline.legend_return",
+  setpoint: "timeline.legend_setpoint",
+  tank: "timeline.legend_dhw",
+  "tank-setpoint": "timeline.legend_dhw_setpoint",
+};
+
+/** The setpoints: a dashed step line, as Home Assistant holds each value until the next. */
+const DASHED: ReadonlySet<SeriesKey> = new Set(["setpoint", "tank-setpoint"]);
+
+export interface AxisOptions {
+  round: number;
+  minSpan: number;
+  tickStep: number;
+  fallback: [number, number];
+}
+
+/** A temperature chart's axis in Home Assistant's unit (I27.2, I27.3): the boiler's water rounded
+ * out to 5 °C, at least 20 K tall, lines every 10 °C; hot water to 5 °C, at least 10 K, lines every
+ * 5 °C. In °F the same scaled by 9/5, rounded to whole tens: 9 → 10, 36 → 40, 18 → 20. With
+ * nothing to show, 20–60 °C and 30–60 °C (68–140 °F and 86–140 °F, rounded out). */
+export function axisOptions(chart: TemperatureChart, unit: TemperatureUnit): AxisOptions {
+  if (unit === "°F") {
+    return chart === "water"
+      ? { round: 10, minSpan: 40, tickStep: 20, fallback: [60, 140] }
+      : { round: 10, minSpan: 20, tickStep: 10, fallback: [80, 140] };
+  }
+  return chart === "water"
+    ? { round: 5, minSpan: 20, tickStep: 10, fallback: [20, 60] }
+    : { round: 5, minSpan: 10, tickStep: 5, fallback: [30, 60] };
+}
+
+/** One line: its values in °C, in the unit shown, and in slices of the window. */
+interface Line {
+  key: SeriesKey;
+  celsius: Series;
+  shown: Series;
+  slices: Slice[];
+}
+
+/** What the window's charts draw, worked out once per history, window, width and unit — not at
+ * each step of the scrubber. */
+interface Drawing {
+  water: Line[];
+  hotWater: Line[];
+}
 
 export class SmartBoilerTimeline extends LitElement {
   static properties = {
@@ -48,6 +125,8 @@ export class SmartBoilerTimeline extends LitElement {
     live: { attribute: false },
     playing: { state: true },
     speed: { state: true },
+    hiddenLines: { state: true },
+    plotWidth: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -67,7 +146,15 @@ export class SmartBoilerTimeline extends LitElement {
   declare live: boolean;
   declare playing: boolean;
   declare speed: number;
+  /** I27.5: the lines hidden by a tap on their legend entry — for the open card only, nothing
+   * stored. */
+  declare hiddenLines: ReadonlySet<SeriesKey>;
+  /** The plot's width as the card lays it out, px; 0 before it is measured. */
+  declare plotWidth: number;
   private timer: number | undefined;
+  private resize?: ResizeObserver;
+  private measured?: Element;
+  private drawn?: { key: unknown[]; drawing: Drawing };
 
   constructor() {
     super();
@@ -81,11 +168,34 @@ export class SmartBoilerTimeline extends LitElement {
     this.live = true;
     this.playing = false;
     this.speed = 1;
+    this.hiddenLines = new Set();
+    this.plotWidth = 0;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (this.hasUpdated) this.requestUpdate(); // measured again once put back
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.stop();
+    this.resize?.disconnect();
+    this.measured = undefined;
+  }
+
+  protected updated(): void {
+    // The plot's width, from the time axis, which spans it: the slices and the hour marks follow
+    // it (I27.2, I27.6).
+    const axis = this.renderRoot.querySelector(".xaxis") ?? undefined;
+    if (axis === this.measured || typeof ResizeObserver === "undefined") return;
+    this.resize ??= new ResizeObserver((entries) => {
+      const width = Math.round(entries[entries.length - 1].contentRect.width);
+      if (width > 0 && Math.abs(width - this.plotWidth) >= 1) this.plotWidth = width;
+    });
+    if (this.measured) this.resize.unobserve(this.measured);
+    this.measured = axis;
+    if (axis) this.resize.observe(axis);
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -140,6 +250,13 @@ export class SmartBoilerTimeline extends LitElement {
     }, TICK_MS);
   }
 
+  private toggle(key: SeriesKey): void {
+    const hidden = new Set(this.hiddenLines);
+    if (hidden.has(key)) hidden.delete(key);
+    else hidden.add(key);
+    this.hiddenLines = hidden;
+  }
+
   render() {
     if (!this.installation || !this.hass) return nothing;
     const lang = this.language;
@@ -158,7 +275,6 @@ export class SmartBoilerTimeline extends LitElement {
           <div class="muted small">${this.t(this.alone ? "timeline.hint_alone" : "timeline.hint")}</div>
         </div>
         <div class="controls">
-          <span class="time">${this.at == null ? "" : this.moment(this.at, lang)}</span>
           <button
             class="play"
             aria-label=${this.playing ? this.t("timeline.pause") : this.t("timeline.play")}
@@ -193,67 +309,208 @@ export class SmartBoilerTimeline extends LitElement {
     </section>`;
   }
 
+  /** The two temperature charts' lines, each only where its entity is picked: flow, return and
+   * hot water by the signals; hot water's setpoint by its signal or the control the user picked;
+   * the setpoint — the plugin's own entity, always there — where the window knows one (none while
+   * control was off throughout). */
+  private drawing(installation: Installation, history: History, width: number): Drawing {
+    const key = [history, installation, this.from, this.to, width, temperatureUnit()];
+    if (this.drawn && this.drawn.key.every((part, i) => part === key[i])) return this.drawn.drawing;
+    const { from, to } = this;
+    const count = sliceCount(width);
+    const signals = installation.signals;
+    const own = (name: string) => history[installation.entities[name] ?? ""];
+    const signal = (name: string) => (signals[name] ? temperatures(history[signals[name]]) : []);
+    const line = (key: SeriesKey, celsius: Series): Line => {
+      const shown = shownSeries(celsius);
+      return { key, celsius, shown, slices: slices(shown, from, to, count) };
+    };
+    // I14.13: each in °C, read in its own unit; drawn in Home Assistant's. The setpoint: as the
+    // open page hears it, and before, the confirmed setpoint the recorder keeps (I15.2).
+    const setpoint = own("control_setpoint")
+      ? requestedWater(own("control_setpoint"))
+      : temperatures(own("control_state"), "target");
+    const { temperature: tank, setpoint: tankSetpoint } = hotWaterSeries(installation, history);
+    const water: Line[] = [];
+    if (signals.flow) water.push(line("flow", signal("flow")));
+    if (signals.return) water.push(line("return", signal("return")));
+    if (known(setpoint)) water.push(line("setpoint", setpoint));
+    const hotWater: Line[] = [];
+    if (signals.dhw_temperature) hotWater.push(line("tank", tank));
+    if (signals.dhw_setpoint || tankSetpoint.length) hotWater.push(line("tank-setpoint", tankSetpoint));
+    const drawing = { water, hotWater };
+    this.drawn = { key, drawing };
+    return drawing;
+  }
+
   private chart(lang: string) {
     const installation = this.installation as Installation;
     const history = this.history ?? {};
     const { from, to } = this;
-    const signal = (name: string) => history[installation.signals[name] ?? ""];
-    const own = (key: string) => history[installation.entities[key] ?? ""];
-    // I14.13: each in °C, read in its own unit; drawn in Home Assistant's. The water asked for:
-    // as the open page hears it, and before, the confirmed setpoint the recorder keeps (I15.2).
-    const requested = own("control_setpoint")
-      ? requestedWater(own("control_setpoint"))
-      : temperatures(own("control_state"), "target");
-    const flow = temperatures(signal("flow"));
-    const ret = temperatures(signal("return"));
-    // I14.20: the hot water beside the heating water, on the same scale.
-    const { temperature: dhw, setpoint: dhwSetpoint } = hotWaterSeries(installation, history);
-    if (!known(requested) && !known(flow) && !known(ret) && !known(dhw) && !signal("flame")) {
-      return html`<p class="muted">${this.t("timeline.no_history")}</p>`;
-    }
-    const [low, high] = rangeOf([requested, flow, ret, dhw, dhwSetpoint].map(shownSeries));
-    const path = (series: Series) => stepPath(shownSeries(series), from, to, low, high, W, H);
-    const share = (t: number) => `${(((t - from) / (to - from)) * 100).toFixed(3)}%`;
-    const grid: string[] = [];
-    for (let v = low; v <= high; v += 10) grid.push(`M0 ${(((high - v) / (high - low)) * H).toFixed(1)}H${W}`);
-    const cursor = share(this.at ?? to);
-    // A window in the past: no cursor until a moment is picked, the legend at its end.
-    const cursorShown = this.at != null || this.live;
+    const width = this.plotWidth > 0 ? this.plotWidth : FALLBACK_WIDTH;
+    const { water, hotWater } = this.drawing(installation, history, width);
+    // A window in the past: no line until a moment is picked, the legends at its end.
     const moment = this.at ?? to;
-    const last = (series: Series) => valueAt(series, moment);
     const lanes = stateLanes(installation, history, from, to, moment);
-    return html`
-      <div class="legend">
-        ${known(requested) ? html`<span><i class="line dash"></i>${this.t("timeline.legend_requested")} ${formatTemperature(last(requested), lang)}</span>` : nothing}
-        ${known(flow) ? html`<span><i class="line flow"></i>${this.t("timeline.legend_flow")} ${formatTemperature(last(flow), lang)}</span>` : nothing}
-        ${known(ret) ? html`<span><i class="line ret"></i>${this.t("timeline.legend_return")} ${formatTemperature(last(ret), lang)}</span>` : nothing}
-        ${known(dhw) ? html`<span><i class="line dhw"></i>${this.t("timeline.legend_dhw")} ${formatTemperature(last(dhw), lang)}</span>` : nothing}
-        ${known(dhwSetpoint) ? html`<span><i class="line dhw dash"></i>${this.t("timeline.legend_dhw_setpoint")} ${formatTemperature(last(dhwSetpoint), lang)}</span>` : nothing}
+    // Nothing known in the window — or a window of no length — draws no empty charts.
+    const anything =
+      [...water, ...hotWater].some((line) => known(line.celsius)) ||
+      lanes.some((lane) => lane.stretches.length || lane.on != null);
+    if (!anything || !(to > from)) return html`<p class="muted">${this.t("timeline.no_history")}</p>`;
+
+    const span = Math.max(1, to - from);
+    const share = (t: number) => Math.min(100, Math.max(0, ((t - from) / span) * 100));
+    const zone = profileZone(this.hass);
+    const marks = hourMarks(from, to, width, MARK_GAP_PX, zone);
+    // Over more than a day and a half, a midnight is named by its day ("Thu 3").
+    const long = to - from > 36 * HOUR_MS;
+    const label = (t: number) => (long && hourOf(t, zone) === 0 ? dayLabel(t, lang, zone) : hourMarkLabel(t, lang, zone));
+    const view: View = {
+      from,
+      to,
+      width,
+      moment,
+      lang,
+      marks,
+      cursor: this.at != null || this.live ? `${share(moment).toFixed(3)}%` : null,
+    };
+    const momentRow = html`<div class="rowgrid moment-row">
+      <span></span>
+      <div class="moment-at">
+        <span class="time" data-moment-label style=${tickStyle(share(moment))}>${this.at == null ? "" : this.moment(this.at, lang)}</span>
       </div>
-      <div class="chart">
-        <div class="yaxis" aria-hidden="true">
-          ${Array.from({ length: (high - low) / 10 + 1 }, (_, i) => low + i * 10).map(
-            (v) => html`<span style="top: ${(((high - v) / (high - low)) * 100).toFixed(2)}%">${v}</span>`,
-          )}
-        </div>
-        <div class="plot-wrap">
-          <div class="plot" role="img" aria-label=${this.heading || this.t("range.heading.last_24h")}>
-            <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-              ${svg`
-                <path class="grid" d=${grid.join("")}></path>
-                <path class="dhw-setpoint" d=${path(dhwSetpoint)}></path>
-                <path class="dhw" d=${path(dhw)}></path>
-                <path class="ret" d=${path(ret)}></path>
-                <path class="flow" d=${path(flow)}></path>
-                <path class="requested" d=${path(requested)}></path>
-              `}
-            </svg>
-            ${cursorShown ? html`<span class="cursor" style="left: ${cursor}"></span>` : nothing}
+    </div>`;
+    const charges = lanes.find((lane) => lane.key === "dhw")?.stretches ?? [];
+    const blocks: (() => TemplateResult)[] = [];
+    if (water.length) blocks.push(() => this.plotBlock("water", water, WATER_HEIGHT, view, null, charges));
+    if (hotWater.length) blocks.push(() => this.plotBlock("hot-water", hotWater, HOT_WATER_HEIGHT, view, null, []));
+    if (lanes.length) blocks.push(() => this.workBlock(lanes, view, null));
+    return html`
+      <div class="charts">
+        ${blocks.length ? momentRow : nothing}
+        ${blocks.map((block) => block())}
+        <div class="rowgrid">
+          <span></span>
+          <div class="axis-col">
+            <input
+              class="scrub"
+              type="range"
+              min="0"
+              max=${STEPS}
+              step="1"
+              .value=${String(this.stepOf(this.at))}
+              aria-label=${this.t("timeline.slider")}
+              aria-valuetext=${this.at == null ? this.t("timeline.now") : this.moment(this.at, lang)}
+              @input=${(e: Event) => {
+                this.stop();
+                this.emit(this.timeOf(Number((e.target as HTMLInputElement).value)));
+              }}
+            />
+            <div class="xaxis" aria-hidden="true">
+              ${marks.map((t) => html`<span data-hour-mark style=${tickStyle(share(t))}>${label(t)}</span>`)}
+            </div>
+            ${this.live
+              ? html`<div class="xaxis-now" aria-hidden="true">
+                  <span class="now" data-now>${this.t("timeline.axis_now")}</span>
+                </div>`
+              : nothing}
           </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /** A temperature chart: its legend — one button a line, its value at the moment —, its axis
+   * fitted to the lines shown, the lines, and the moment's line. */
+  private plotBlock(
+    chart: TemperatureChart,
+    lines: Line[],
+    height: number,
+    view: View,
+    momentRow: TemplateResult | null,
+    charges: [number, number][],
+  ) {
+    const { from, to, width, moment, lang, marks } = view;
+    const shown = lines.filter((line) => !this.hiddenLines.has(line.key));
+    const values = shown.flatMap((line) =>
+      line.slices.flatMap((slice) => [slice.low, slice.high]).filter((v): v is number => v != null),
+    );
+    const { low, high, ticks } = fittedAxis(values, axisOptions(chart, temperatureUnit()));
+    const span = Math.max(1, to - from);
+    const x = (t: number) => ((Math.min(to, Math.max(from, t)) - from) / span) * width;
+    const y = (v: number) => ((high - v) / (high - low)) * height;
+    const grid =
+      ticks.map((v) => `M0 ${y(v).toFixed(1)}H${width}`).join("") +
+      marks.map((t) => `M${x(t).toFixed(1)} 0V${height}`).join("");
+    const title = this.t(chart === "water" ? "timeline.chart_water" : "timeline.chart_hot_water");
+    const valueOf = (line: Line) => formatTemperature(valueAt(line.celsius, moment), lang);
+    const drawn = [...shown.filter((line) => !DASHED.has(line.key)), ...shown.filter((line) => DASHED.has(line.key))];
+    return html`<div class="block" data-chart=${chart}>
+      <div class="legend" role="group" aria-label=${title}>
+        ${lines.map((line) => {
+          const on = !this.hiddenLines.has(line.key);
+          return html`<button
+            class="entry"
+            data-series=${line.key}
+            aria-pressed=${on ? "true" : "false"}
+            @click=${() => this.toggle(line.key)}
+          >
+            <i class="swatch ${line.key}" aria-hidden="true"></i>
+            <span class="text">
+              <span class="name">${this.t(NAMES[line.key])}</span>
+              <span class="value">${valueOf(line)}</span>
+            </span>
+          </button>`;
+        })}
+        ${charges.length
+          ? html`<span class="key"><i class="swatch charge" aria-hidden="true"></i>${this.t("timeline.legend_dhw_charge")}</span>`
+          : nothing}
+      </div>
+      ${momentRow ?? nothing}
+      <div class="rowgrid">
+        <div class="yaxis" aria-hidden="true">
+          ${ticks.map((v) => html`<span style="top: ${(((high - v) / (high - low)) * 100).toFixed(2)}%">${v}</span>`)}
+        </div>
+        <div
+          class="plot"
+          style="height: ${height}px"
+          role="img"
+          aria-label=${`${title}: ${lines.map((line) => `${this.t(NAMES[line.key])} ${valueOf(line)}`).join(", ")}`}
+        >
+          <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+            ${charges.map(([a, b]) => {
+              const w = Math.max(1, x(b) - x(a));
+              return svg`<rect class="charge" x=${Math.min(x(a), width - w).toFixed(1)} y="0" width=${w.toFixed(1)} height=${height}></rect>`;
+            })}
+            ${svg`<path class="grid" d=${grid}></path>`}
+            ${drawn.map((line) => {
+              if (DASHED.has(line.key)) {
+                return svg`<path class="line dashed" data-line=${line.key} d=${stepPath(line.shown, from, to, low, high, width, height)}></path>`;
+              }
+              const paths = slicePaths(line.slices, x, y);
+              return line.key === "flow"
+                ? svg`<path class="band" data-line="flow-band" d=${paths.band}></path><path class="line flow" data-line="flow" d=${paths.mean}></path>`
+                : svg`<path class="line ${line.key}" data-line=${line.key} d=${paths.mean}></path>`;
+            })}
+          </svg>
+          ${view.cursor ? html`<span class="cursor" data-moment style="left: ${view.cursor}"></span>` : nothing}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  /** The boiler's work: a lane each, its state at the moment at its right end. */
+  private workBlock(lanes: Lane[], view: View, momentRow: TemplateResult | null) {
+    const { from, to } = view;
+    return html`<div class="block" data-chart="work">
+      ${momentRow ?? nothing}
+      <div class="rowgrid">
+        <span></span>
+        <div class="lanes" role="group" aria-label=${this.t("timeline.chart_work")}>
           ${lanes.map((lane) => {
             const name = this.t(`timeline.lane_${lane.key}`);
             const state = lane.on == null ? "—" : this.t(lane.on ? "timeline.lane_on" : "timeline.lane_off");
-            return html`<div class="lane ${lane.key}">
+            return html`<div class="lane ${lane.key}" data-lane=${lane.key}>
               <div class="lane-name" aria-hidden="true">
                 <span>${name}</span><span class="lane-now ${lane.on ? "on" : ""}">${state}</span>
               </div>
@@ -261,43 +518,29 @@ export class SmartBoilerTimeline extends LitElement {
                 ${lane.stretches.map(
                   ([a, b]) => html`<span class="burn" style=${barStyle(a, b, from, to)}></span>`,
                 )}
-                ${cursorShown ? html`<span class="cursor" style="left: ${cursor}"></span>` : nothing}
               </div>
             </div>`;
           })}
-          <input
-            class="scrub"
-            type="range"
-            min="0"
-            max=${STEPS}
-            step="1"
-            .value=${String(this.stepOf(this.at))}
-            aria-label=${this.t("timeline.slider")}
-            aria-valuetext=${this.at == null ? this.t("timeline.now") : this.moment(this.at, lang)}
-            @input=${(e: Event) => {
-              this.stop();
-              this.emit(this.timeOf(Number((e.target as HTMLInputElement).value)));
-            }}
-          />
-          <div class="xaxis" aria-hidden="true">
-            ${axisTicks(from, to, this.offsetWidth < 560, lang, profileZone(this.hass)).map(
-              (tick) => html`<span style=${tickStyle(((tick.t - from) / (to - from)) * 100)}>${tick.label}</span>`,
-            )}
-          </div>
+          ${view.cursor ? html`<span class="cursor" data-moment style="left: ${view.cursor}"></span>` : nothing}
         </div>
       </div>
-    `;
+    </div>`;
   }
 
   static styles = css`
     :host {
       display: block;
-      --sb-requested: #2a78d6;
-      --sb-flow: #eb6834;
-      --sb-return: #1baf7a;
+      /* I27.7: flow orange, return blue, the setpoints neutral and dashed, the tank magenta, hot
+         water's charges the tank's colour, light; checked for colour-blind readers on the dark and
+         the light theme. The lanes keep their colours. */
+      --sb-flow: #d9722a;
+      --sb-return: #3b8fdb;
+      --sb-setpoint: var(--secondary-text-color, #727272);
+      --sb-tank: #d0569b;
       --sb-demand: #7f56d9;
       --sb-flame: #e34948;
-      --sb-dhw: #c2449f; /* I14.20: hot water, its line, setpoint and lane */
+      --sb-ch: #2a78d6;
+      --sb-dhw: #c2449f; /* I14.20: hot water's lane */
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -322,7 +565,7 @@ export class SmartBoilerTimeline extends LitElement {
       align-items: center;
       justify-content: space-between;
       gap: 10px 16px;
-      margin-bottom: 10px;
+      margin-bottom: 6px;
     }
     h3 {
       margin: 0;
@@ -342,12 +585,6 @@ export class SmartBoilerTimeline extends LitElement {
       display: flex;
       align-items: center;
       gap: 8px;
-    }
-    .time {
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      min-width: 48px;
-      text-align: right;
     }
     .play {
       appearance: none;
@@ -388,73 +625,150 @@ export class SmartBoilerTimeline extends LitElement {
       background: var(--primary-color);
       color: var(--text-primary-color, #fff);
     }
+    .block + .block {
+      margin-top: 8px;
+    }
+    /* One column for the temperatures' axis, one for the plots: every plot, lane, the scrubber
+       and the time axis share their left and right ends, so the moment's line is one. */
+    .rowgrid {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr);
+      column-gap: 6px;
+    }
     .legend {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px 16px;
-      font-size: 12px;
-      color: var(--secondary-text-color);
-      margin-bottom: 8px;
+      align-items: center;
+      gap: 0 2px;
     }
-    .legend span {
+    .entry,
+    .key {
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      padding: 0 8px;
+      font-size: 11px;
+      line-height: 1.25;
+      color: var(--secondary-text-color);
     }
-    .line {
+    /* I27.5: a real button, at least 44 px to touch; its name over its value, so three fit in a
+       row on a phone. */
+    .entry {
+      appearance: none;
+      border: 0;
+      border-radius: 8px;
+      background: none;
+      font-family: inherit;
+      text-align: left;
+      min-height: 44px;
+      min-width: 44px;
+      cursor: pointer;
+    }
+    /* Hot water's charges: a key, not a button — no taller than its text where it wraps alone. */
+    .key {
+      min-height: 28px;
+    }
+    .entry .text {
+      display: flex;
+      flex-direction: column;
+    }
+    .entry:hover {
+      background: var(--secondary-background-color, rgba(0, 0, 0, 0.06));
+    }
+    .entry:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -2px;
+    }
+    .entry .value {
+      color: var(--primary-text-color);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .entry[aria-pressed="false"] {
+      opacity: 0.55;
+    }
+    .entry[aria-pressed="false"] .name {
+      text-decoration: line-through;
+    }
+    .swatch {
+      position: relative;
       display: inline-block;
-      width: 14px;
+      flex: none;
+      width: 16px;
+      height: 0;
       border-top: 2px solid;
     }
-    .line.dash {
-      border-top-style: dashed;
-      border-color: var(--sb-requested);
+    .swatch.flow {
+      height: 8px;
+      border: 0;
     }
-    .line.flow {
-      border-color: var(--sb-flow);
+    .swatch.flow::before,
+    .swatch.charge::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 2px;
+      background: var(--sb-flow);
+      opacity: 0.3;
     }
-    .line.ret {
+    .swatch.flow::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 3px;
+      height: 2px;
+      background: var(--sb-flow);
+    }
+    .swatch.return {
       border-color: var(--sb-return);
     }
-    .line.dhw {
-      border-color: var(--sb-dhw);
+    .swatch.tank {
+      border-color: var(--sb-tank);
     }
-    .lane.demand {
-      --sb-lane: var(--sb-demand);
+    .swatch.setpoint,
+    .swatch.tank-setpoint {
+      border-top-style: dashed;
+      border-color: var(--sb-setpoint);
     }
-    .lane.flame {
-      --sb-lane: var(--sb-flame);
+    .swatch.charge {
+      width: 12px;
+      height: 12px;
+      border: 0;
     }
-    .lane.ch {
-      --sb-lane: var(--sb-requested);
+    .swatch.charge::before {
+      background: var(--sb-tank);
+      opacity: 0.25;
     }
-    .lane.dhw {
-      --sb-lane: var(--sb-dhw);
+    .moment-at {
+      position: relative;
+      height: 18px;
     }
-    .chart {
-      display: flex;
-      gap: 8px;
+    .time {
+      position: absolute;
+      bottom: 2px;
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
     .yaxis {
       position: relative;
-      width: 26px;
-      flex: none;
-      height: 170px;
     }
     .yaxis span {
       position: absolute;
       right: 0;
       transform: translateY(-50%);
       font-size: 11px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
       color: var(--secondary-text-color);
-    }
-    .plot-wrap {
-      flex: 1;
-      min-width: 0;
     }
     .plot {
       position: relative;
-      height: 170px;
+      min-width: 0;
     }
     .plot svg {
       position: absolute;
@@ -463,11 +777,7 @@ export class SmartBoilerTimeline extends LitElement {
       height: 100%;
     }
     .grid,
-    .requested,
-    .flow,
-    .ret,
-    .dhw,
-    .dhw-setpoint {
+    .line {
       fill: none;
       vector-effect: non-scaling-stroke;
       stroke-linejoin: round;
@@ -476,35 +786,56 @@ export class SmartBoilerTimeline extends LitElement {
       stroke: var(--divider-color, rgba(0, 0, 0, 0.12));
       stroke-width: 1px;
     }
-    .requested {
-      stroke: var(--sb-requested);
+    .line {
       stroke-width: 2px;
-      stroke-dasharray: 6 4;
     }
-    .flow {
+    .line.flow {
       stroke: var(--sb-flow);
-      stroke-width: 2px;
     }
-    .ret {
+    .band {
+      fill: var(--sb-flow);
+      fill-opacity: 0.3;
+      stroke: none;
+    }
+    .line.return {
       stroke: var(--sb-return);
-      stroke-width: 2px;
     }
-    .dhw {
-      stroke: var(--sb-dhw);
-      stroke-width: 2px;
+    .line.tank {
+      stroke: var(--sb-tank);
     }
-    .dhw-setpoint {
-      stroke: var(--sb-dhw);
-      stroke-width: 2px;
+    .line.dashed {
+      stroke: var(--sb-setpoint);
       stroke-dasharray: 6 4;
     }
-    .lane {
+    .charge {
+      fill: var(--sb-tank);
+      fill-opacity: 0.25;
+    }
+    .lanes {
+      position: relative;
+      min-width: 0;
+    }
+    .lane + .lane {
       margin-top: 6px;
     }
+    .lane.demand {
+      --sb-lane: var(--sb-demand);
+    }
+    .lane.flame {
+      --sb-lane: var(--sb-flame);
+    }
+    .lane.ch {
+      --sb-lane: var(--sb-ch);
+    }
+    .lane.dhw {
+      --sb-lane: var(--sb-dhw);
+    }
+    /* Its state at its right end, clear of the moment's line when that stands at now. */
     .lane-name {
       display: flex;
       justify-content: space-between;
       gap: 8px;
+      padding-right: 6px;
       font-size: 11px;
       line-height: 14px;
       color: var(--secondary-text-color);
@@ -529,17 +860,21 @@ export class SmartBoilerTimeline extends LitElement {
     }
     .cursor {
       position: absolute;
-      top: -4px;
-      bottom: -4px;
+      top: 0;
+      bottom: 0;
       width: 2px;
       margin-left: -1px;
       background: var(--primary-text-color);
       border-radius: 1px;
       pointer-events: none;
     }
+    .axis-col {
+      min-width: 0;
+    }
     .scrub {
+      display: block;
       width: 100%;
-      margin: 0;
+      margin: 4px 0 0;
       height: 28px;
       accent-color: var(--primary-color);
       cursor: pointer;
@@ -554,7 +889,32 @@ export class SmartBoilerTimeline extends LitElement {
       color: var(--secondary-text-color);
       white-space: nowrap;
     }
+    /* "Now" on its own row under the hour marks: a mark near the end never meets it, whatever the
+       language or the clock's format. */
+    .xaxis-now {
+      height: 14px;
+      text-align: right;
+    }
+    .xaxis-now .now {
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--primary-text-color);
+      font-weight: 600;
+      white-space: nowrap;
+    }
   `;
+}
+
+/** What the three charts share: the window, the plot's width, the moment and its line's place
+ * (`null`: none drawn), the hour marks. */
+interface View {
+  from: number;
+  to: number;
+  width: number;
+  moment: number;
+  lang: string;
+  marks: number[];
+  cursor: string | null;
 }
 
 if (!customElements.get(TIMELINE_TAG)) {

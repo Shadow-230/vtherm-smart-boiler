@@ -9,9 +9,14 @@
 // Home Assistant's own elements (`ha-card`, `ha-selector`, `ha-button` …) are stand-ins here
 // (harness/ha-stand-ins.js), so the dashboard and the plugin take the paths they take in Home
 // Assistant; Home Assistant's own look is T4's, on the bench.
+//
+// Then the Overview's chart on a dense day (chart.mjs, I27), where the dashboard shows it: its
+// Overview's widget "Last 24 h" — with and without the tank's entities — and the plugin's own
+// Overview page.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
+import { chartView } from "./chart.mjs";
 import {
   SCHEMATIC_DRAWING_MAX_PX,
   SCHEMATIC_MAX_HEIGHT_PX,
@@ -45,6 +50,14 @@ const VIEWS = [
   })),
   { name: "thermostat-overview", path: "/vtherm/core.top.thermostats/vt_living_room/core.page.thermostat_overview" },
   { name: "configuration-settings", path: "/vtherm/core.top.configuration/vtherm_smart_boiler.settings", openSettings: true },
+];
+
+/** I27: the chart on the dense day (chart.mjs) where the dashboard shows it. They fail until the
+ * three charts are built: before, no chart carries data-chart. */
+const CHART_VIEWS = [
+  { name: "i27-chart-day-widget", path: "/vtherm", hotWater: true },
+  { name: "i27-chart-day-widget-no-hot-water", path: "/vtherm", hotWater: false },
+  { name: "i27-chart-boiler-overview", path: `/vtherm/${TAB}/${TAB}.overview`, hotWater: true },
 ];
 
 /** Whether the dashboard is unpacked here, else why not. */
@@ -132,6 +145,20 @@ export async function runDashboard(browser, origin) {
       }
       if (problems.length) failed += 1;
       await page.close();
+    }
+  }
+  for (const { width, lang, time, tag } of WIDTHS) {
+    for (const view of CHART_VIEWS) {
+      failed += await chartView(browser, {
+        label: `T2 ${view.name} at ${width} px${tag}`,
+        url: `${origin}${view.path}?dashboard=1&${localeQuery({ lang, time })}`,
+        width,
+        hotWater: view.hotWater,
+        ready: quiet,
+        extra: (page) => page.evaluate(dashboardProblems, id),
+        folder: "dashboard",
+        name: `${view.name}-${width}${tag.replaceAll(" ", "-")}`,
+      });
     }
   }
   return failed;

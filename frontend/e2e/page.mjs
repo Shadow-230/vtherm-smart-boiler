@@ -2,8 +2,11 @@
 // automated tests"): the page on its sample (frontend/preview/index.html, the one `npm run
 // screenshots` draws), each of its views at 1280 and 390 px, with the layout checks T2 runs
 // (checks.mjs) and no error in the page; the overview with the sample's two circuits, one, and
-// four, each schematic within its bound. A screenshot of each into .tmp/screenshots/page/.
+// four, each schematic within its bound. A screenshot of each into .tmp/screenshots/page/. Then
+// the Overview's chart on a dense day (chart.mjs, I27): on the page with and without the tank's
+// entities, and on the card of a dashboard of one's own.
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
+import { chartView } from "./chart.mjs";
 import { SCHEMATIC_DRAWING_MAX_PX, SCHEMATIC_MAX_HEIGHT_PX } from "./checks.mjs";
 
 /** The page's views (src/panel.ts, `TABS`), each with what shows it has drawn its data, as
@@ -22,6 +25,17 @@ const VIEWS = [
   // The preview's ?one=1: one circuit; ?circuits=4: four.
   { name: "overview-one-circuit", tab: "overview", query: "&one=1", circuits: 1 },
   { name: "overview-four-circuits", tab: "overview", query: "&circuits=4", circuits: 4 },
+];
+
+/** I27: the Overview's three charts on the dense day (chart.mjs) — the page, the page without the
+ * tank's entities, and the card "Boiler: last 24 h" on a dashboard of one's own (the preview's
+ * ?cards=1, where its cards stand side by side at different heights: the layout checks are the
+ * page's own views'). They fail until the three charts are built: before, no chart carries
+ * data-chart. */
+const CHART_VIEWS = [
+  { name: "i27-chart", query: "#overview", wait: TABS.overview, hotWater: true, layout: true },
+  { name: "i27-chart-no-hot-water", query: "#overview", wait: TABS.overview, hotWater: false, layout: true },
+  { name: "i27-chart-card", query: "&cards=1", wait: "vtherm-smart-boiler-day-card", hotWater: true, layout: false },
 ];
 
 /** Runs T3; resolves to the number of views with problems. */
@@ -50,6 +64,20 @@ export async function runPage(browser, origin) {
       }
       if (problems.length) failed += 1;
       await page.close();
+    }
+  }
+  for (const { width, lang, time, tag } of WIDTHS) {
+    for (const view of CHART_VIEWS) {
+      failed += await chartView(browser, {
+        label: `T3 ${view.name} at ${width} px${tag}`,
+        url: `${origin}/index.html?${localeQuery({ lang, time })}${view.query}`,
+        width,
+        hotWater: view.hotWater,
+        layout: view.layout,
+        ready: (page) => page.locator(view.wait).first().waitFor({ timeout: 15000 }),
+        folder: "page",
+        name: `${view.name}-${width}${tag.replaceAll(" ", "-")}`,
+      });
     }
   }
   return failed;
