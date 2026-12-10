@@ -36,7 +36,12 @@ export type Kind =
   | "interface_restart"
   // I26.2: the hold of VT's "off" moved — `value` the hold now, `previous` before, in seconds;
   // its rule (default, learned, minimum) as the one reason.
-  | "vt_off_hold";
+  | "vt_off_hold"
+  // I28.5: a circuit behind a mixing valve the plugin runs — `subject` the circuit; its target
+  // while control drives it, `value` now and `previous` the one before (°C); its valve closed for
+  // safety, `cause` "too_hot" or "sensor_lost".
+  | "mixing_target"
+  | "mixing_closed";
 
 /** I22.19: one field a settings save changed — `<section>.<key>`, its value before and after (an
  * entity as its ID), its unit, and whether its values are withheld (the MQTT top topic and node:
@@ -110,6 +115,10 @@ const GROUP_OF: Record<Kind, Group> = {
   interface_restart: "control",
   // I26.2: how long control holds VT's "off" — control's own value.
   vt_off_hold: "control",
+  // I28.5: a mixed circuit's water, as the boiler's; its valve closed for safety, control's own
+  // act (the alarm it raises is journaled as every alarm is).
+  mixing_target: "water",
+  mixing_closed: "control",
 };
 
 export function groupOf(entry: JournalEntry): Group {

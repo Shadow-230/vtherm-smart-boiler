@@ -571,6 +571,9 @@ export interface CircuitNow {
   fed: string;
   active: boolean;
   rooms: { name: string; calls: boolean | null }[];
+  /** I28.5: a mixing valve the plugin runs that needs the user's eye — closed for safety, not
+   * closing, a write that failed — in words; absent otherwise. */
+  warning?: string;
 }
 
 /** The circuits now, in the settings' order: the drawing's own (`schematicView`) — its names,
@@ -591,12 +594,14 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
       const before = rooms.get(name);
       rooms.set(name, before === true || calls === true ? true : (calls ?? before ?? null));
     }
+    const warning = drawn.mixing?.warning;
     return {
       id: drawn.id,
       name: drawn.name,
       fed: circuitFed(drawn, language, t),
       active: drawn.active,
       rooms: [...rooms].map(([name, calls]) => ({ name, calls })),
+      ...(warning ? { warning } : {}),
     };
   });
 }
@@ -732,6 +737,11 @@ export class DashboardBoilerNow extends WidgetView {
               >
             </div>
             <div class="muted small">${circuit.fed}</div>
+            ${circuit.warning
+              ? html`<p class="mixing-warning small" role="status">
+                  <span class="mark" aria-hidden="true">!</span><span>${circuit.warning}</span>
+                </p>`
+              : nothing}
             <ul class="rooms">
               ${circuit.rooms.length
                 ? circuit.rooms.map(
@@ -975,6 +985,18 @@ export class DashboardBoilerNow extends WidgetView {
       background: currentColor;
       margin-inline-end: 6px;
       vertical-align: 1px;
+    }
+    /* I28.5: a mixing valve closed for safety, not closing, or a write that failed — plainly. */
+    .mixing-warning {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin: 6px 0 0;
+      color: var(--error-color, #db4437);
+      font-weight: 600;
+    }
+    .mixing-warning .mark {
+      flex: none;
     }
   `;
 }
