@@ -131,6 +131,19 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
   guide (EN, PL): the circuits, the new kind, its fields and risks, the floor's safety thermostat;
   `technical.md` (EN, PL); `test-environment.md` (EN, PL); `CHANGELOG.md` [Unreleased]. Plan 0.3's
   W14 is replaced by this step.
+- **I28.9 ✅ The mixing circuit's curve set on the page** (the owner's decision of 2026-12-10, on
+  seeing the curve card with the floor's line and no way to change it there: "the curve must be
+  set from the UI"; I14.12 already keeps the main curve's slope and shift off the settings forms).
+  The circuit's form no longer asks its curve's slope and shift: the slope its rooms give is
+  stored at the save, the shift 0 until changed. The page's form (`page_schema`) names each
+  mixing circuit on a curve of its own by its ID (`mixing_slope.<id>`, `mixing_shift.<id>`), with
+  the form's bounds; the page's save takes them by circuit (`curve/save`'s `circuits`) through the
+  same settings, and refuses a circuit not offered, a value outside the bounds, NaN or a wrong
+  type, changing nothing. The curve card's preview offers the curve to change — **Main** or the
+  circuit — above the sliders; the circuit's draft is asked of the plugin as its saved line is,
+  drawn solid in its colour over the saved dashed one, its checks hold the save back, and one save
+  stores every curve changed. An edit of the circuit in the settings keeps the page's values. J4:
+  the set-up's floor and MV7's switch back answer the form without them.
 
 ## J4
 

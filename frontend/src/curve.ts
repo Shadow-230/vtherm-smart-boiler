@@ -454,3 +454,86 @@ export function chartWith(chart: Chart, waters: number[]): Chart {
   if (!Number.isFinite(lowest) || lowest - 2 >= chart.waterFrom) return chart;
   return { ...chart, waterFrom: Math.max(0, Math.floor(lowest / 5) * 5 - 5) };
 }
+
+// ------------------------------------------- a mixing circuit's curve changed on the page (I28.9)
+
+/** I28.9 (the owner's decision of 2026-12-10, I14.12): a mixing circuit's own curve is set on the
+ * page, as the main curve's — its slope and shift. */
+export type CircuitParameter = "slope" | "shift";
+export const CIRCUIT_PARAMETERS: readonly CircuitParameter[] = ["slope", "shift"];
+/** A mixing circuit's curve as drafted on the page. */
+export interface CircuitDraft {
+  slope: number;
+  shift: number;
+}
+/** The settings' own name of each (`config_flow.py`, `PAGE_CIRCUIT_KEYS`). */
+const CIRCUIT_KEYS: Record<CircuitParameter, "mixing_slope" | "mixing_shift"> = {
+  slope: "mixing_slope",
+  shift: "mixing_shift",
+};
+
+/** The page's form's field of a circuit's slope or shift, by the circuit's ID (`config_flow.py`,
+ * `page_circuit_field`): `mixing_slope.circuit_2`. */
+export function circuitField(id: string, key: CircuitParameter): string {
+  return `${CIRCUIT_KEYS[key]}.${id}`;
+}
+
+/** The mixing circuits whose curve the page may change now: on a curve of their own, with a
+ * slope and a shift known, and both named by the plugin's page form — none from an older plugin,
+ * which names none. */
+export function curveCircuits(settings: CurveSettings, lines: MixingLine[]): MixingLine[] {
+  const page = settings.page;
+  if (!page) return [];
+  return lines.filter(
+    (line) =>
+      line.settings.mode === "curve" &&
+      line.settings.slope != null &&
+      line.settings.shift != null &&
+      CIRCUIT_PARAMETERS.every((key) => circuitField(line.id, key) in page),
+  );
+}
+
+/** A circuit parameter's bounds, step and unit as the settings give them (in Home Assistant's
+ * unit, I14.13); the main curve's where they send none. */
+export function circuitBound(settings: CurveSettings, id: string, key: CircuitParameter): PageBound {
+  return settings.page?.[circuitField(id, key)] ?? boundOf({ ...settings, page: undefined }, key);
+}
+
+/** Each circuit's draft at its saved curve: what control uses now. */
+export function circuitDraftsOf(lines: MixingLine[]): Record<string, CircuitDraft> {
+  const out: Record<string, CircuitDraft> = {};
+  for (const line of lines) {
+    const { slope, shift } = line.settings;
+    if (slope != null && shift != null) out[line.id] = { slope, shift };
+  }
+  return out;
+}
+
+/** What a circuit's draft changes, parameter by parameter, against its saved curve. */
+export function circuitDraftChanges(line: MixingLine, draft: CircuitDraft | undefined): Partial<CircuitDraft> {
+  const out: Partial<CircuitDraft> = {};
+  if (!draft) return out;
+  for (const key of CIRCUIT_PARAMETERS) {
+    if (draft[key] !== line.settings[key]) out[key] = draft[key];
+  }
+  return out;
+}
+
+/** What the save sends of the circuits' drafts: by circuit, each change under the settings' own
+ * name, in its bound's unit and on its step, as the settings' form takes it (I14.13). A circuit
+ * whose draft changes nothing is left out. */
+export function circuitSaves(
+  settings: CurveSettings,
+  lines: MixingLine[],
+  drafts: Record<string, CircuitDraft>,
+): Record<string, Partial<Record<"mixing_slope" | "mixing_shift", number>>> {
+  const out: Record<string, Partial<Record<"mixing_slope" | "mixing_shift", number>>> = {};
+  for (const line of lines) {
+    const changes = circuitDraftChanges(line, drafts[line.id]);
+    for (const [key, value] of Object.entries(changes) as [CircuitParameter, number][]) {
+      const bound = circuitBound(settings, line.id, key);
+      (out[line.id] ??= {})[CIRCUIT_KEYS[key]] = stepped(toBound(value, bound), bound);
+    }
+  }
+  return out;
+}

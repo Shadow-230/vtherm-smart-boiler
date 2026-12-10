@@ -238,7 +238,16 @@
       "shift": "Przesuwa całą krzywą w górę albo w dół o tyle samo przy każdej temperaturze na zewnątrz. Za wysoko marnuje gaz; za nisko zostawia pokoje zimne.",
       "ramp_k_per_min": "Jak szybko może się zmieniać nastawa wody, w {unit} na minutę. Za szybko daje skoki mocy palnika; za wolno pokoje nagrzewają się późno.",
       "decision_interval_min": "Jak często wtyczka od nowa ustala temperaturę wody, w minutach. Za krótko często zmienia wodę; za długo późno idzie za pogodą."
-    }
+    },
+    "which": "Zmieniana krzywa",
+    "which_main": "Główna",
+    "help_mixing": {
+      "slope": "O ile cieplejsza jest woda tego obiegu na każdy stopień chłodniej na zewnątrz. Podnoś powoli, jeśli jego pokoje marzną w mrozy; za strome daje za ciepłą podłogę w mróz, choć i tak ogranicza ją najwyższa woda.",
+      "shift": "Przesuwa całą krzywą tego obiegu w górę albo w dół o tyle samo przy każdej temperaturze na zewnątrz. Podnieś, jeśli jego pokoje marzną także w łagodną pogodę."
+    },
+    "legend_mixing_draft": "{name}: robocza",
+    "param_mixing": "{name}: {param}",
+    "preview_effect_mixing": "{name} przy {outdoor} na zewnątrz: woda {saved} → {draft}."
   },
   "timeline": {
     "hint": "Przewiń albo odtwórz: kafelki, schemat, krzywa i modulacja pokażą tamtą chwilę. Dotknij nazwy, by ukryć jej linię.",

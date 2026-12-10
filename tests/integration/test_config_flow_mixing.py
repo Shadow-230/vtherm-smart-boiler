@@ -79,8 +79,9 @@ async def test_its_type_reveals_its_fields_with_cautious_defaults(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
     """At the simple level too: the mixed water's sensor, what its water follows — a curve of its
-    own by default, with the underfloor slope and no shift —, its drive — a controller's target
-    by default — and that drive's entity; the other drive's entity once the drive changes."""
+    own by default, its slope and shift set on the Boiler page (I28.9) —, its drive — a
+    controller's target by default — and that drive's entity; the other drive's entity once the
+    drive changes."""
     _devices(hass)
     entry_id = await create_entry(hass, entities, "simple")
     result = await open_circuit(hass, entry_id)
@@ -89,17 +90,14 @@ async def test_its_type_reveals_its_fields_with_cautious_defaults(
     assert {
         "flow_entity",
         "mixing_target",
-        "mixing_slope",
-        "mixing_shift",
         "mixing_drive",
         "mixing_target_entity",
     } <= shown(result)
+    assert not {"mixing_slope", "mixing_shift"} & shown(result)  # the page's (I28.9)
     assert "mixing_temperature" not in shown(result)
     assert "mixing_valve_entity" not in shown(result)
     assert "floor_limiter" not in shown(result)  # no room marked underfloor
     assert default(result, "mixing_target") == "curve"
-    assert default(result, "mixing_slope") is None  # left empty: its rooms decide at the save
-    assert default(result, "mixing_shift") == 0.0
     assert default(result, "mixing_drive") == "target"
     answer = {**BASE, "mixing_target": "fixed", "mixing_drive": "position"}
     result = await options_step(hass, result, answer)
@@ -202,8 +200,10 @@ async def test_a_valve_driven_circuit_is_saved(
     [circuit] = circuits_of(hass, entry_id)
     assert circuit["mixing_valve_entity"] == entity
     assert circuit["mixing_drive"] == "position"
-    # No room yet: the radiators' slope, the warmer where in doubt (I14.12, the owner 2026-12-10).
-    assert (circuit["mixing_slope"], circuit["mixing_shift"]) == (1.2, 0.0)
+    # No room yet: the radiators' slope, the warmer where in doubt (I14.12, the owner 2026-12-10);
+    # no shift stored — 0 until the page changes it (I28.9).
+    assert circuit["mixing_slope"] == 1.2
+    assert "mixing_shift" not in circuit
 
 
 async def test_a_controller_driven_fixed_circuit_is_saved_and_read(

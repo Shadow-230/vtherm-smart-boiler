@@ -240,7 +240,9 @@ docs/                                     the documentation, one folder per lang
   only: `vtherm_smart_boiler/hot_water_request/start` makes a hot-water request
   ([Lifecycle](#5-lifecycle)) — it answers `refused` (a code, or `null` once the request is on)
   with the view, and writes nothing to the boiler —, and
-  `vtherm_smart_boiler/curve/save` saves the curve's slope and shift and, at the advanced level,
+  `vtherm_smart_boiler/curve/save` saves the curve's slope and shift, each mixing circuit's on a
+  curve of its own (`circuits`: by the circuit's ID, `mixing_slope` and `mixing_shift`; the form's
+  fields `mixing_slope.<id>`, I28.9) and, at the advanced level,
   the ramp and the decision interval (I14.12) **through the plugin's own options flow** — started
   with the page's data, it opens the page's own form, which no menu shows, filled with the stored
   values and the changes, then "Save and finish" — so every check and the save with its reload
@@ -589,8 +591,10 @@ device to its room through `vtherm_link.room_devices`); a room may be in two cir
 rooms VT hands over at each refresh and control step. The outdoor mean's time constant is read
 from every room of the house (`control_config.house_emitters`, I28.2), one value for every
 curve. A circuit behind a mixing valve the plugin runs (I28.1) stores `mixing_target` (`fixed`
-or `curve`, `curve` by default), `mixing_temperature` (20–70 °C), `mixing_slope` (0.2–4.0, 0.5
-by default) and `mixing_shift` (−15 to 15 K, 0 by default), `mixing_drive` (`target` or
+or `curve`, `curve` by default), `mixing_temperature` (20–70 °C), `mixing_slope` (0.2–4.0; stored at
+the circuit's save from its rooms, 0.5 where all are underfloor, else 1.2) and `mixing_shift` (−15
+to 15 K, 0 where none is stored) — both changed on the page, not in the circuit's form (I28.9) —,
+`mixing_drive` (`target` or
 `position`, `target` by default), `mixing_target_entity` or `mixing_valve_entity`, and
 `floor_limiter`; its `max_flow` and its `flow_entity` — the mixed water's sensor — are required.
 No migration: entries stored before keep their circuits as they were. The form refuses what is

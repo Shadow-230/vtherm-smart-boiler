@@ -240,8 +240,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   tylko dla administratora: `vtherm_smart_boiler/hot_water_request/start` składa prośbę o ciepłą
   wodę ([Cykl życia](#5-cykl-życia)) — odpowiada `refused` (kod albo `null`, gdy prośba jest
   włączona) z widokiem i niczego nie zapisuje do kotła —, a
-  `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej oraz, na poziomie
-  zaawansowanym, rampę i odstęp decyzji (I14.12) **przez własne ustawienia wtyczki** — uruchomione
+  `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej, te każdego obiegu
+  mieszającego z własną krzywą (`circuits`: według ID obiegu, `mixing_slope` i `mixing_shift`;
+  pola formularza `mixing_slope.<id>`, I28.9) oraz, na poziomie zaawansowanym, rampę i odstęp decyzji (I14.12) **przez własne ustawienia wtyczki** — uruchomione
   z danymi strony otwierają własny formularz strony, którego nie pokazuje żadne menu, wypełniony
   zapisanymi wartościami i zmianami, potem „Zapisz i zakończ” — więc każde sprawdzenie i sam zapis
   z przeładowaniem są tych ustawień; wartość, której formularz teraz nie przyjmuje, daje
@@ -607,8 +608,10 @@ przekazuje, przy każdym odświeżeniu i kroku sterowania. Stała czasowa średn
 zewnętrznej jest odczytywana ze wszystkich pokoi domu (`control_config.house_emitters`, I28.2),
 jedna wartość dla każdej krzywej. Obieg za zaworem mieszającym prowadzonym przez wtyczkę (I28.1)
 zapisuje `mixing_target` (`fixed` albo `curve`, domyślnie `curve`), `mixing_temperature`
-(20–70 °C), `mixing_slope` (0,2–4,0, domyślnie 0,5) i `mixing_shift` (od −15 do 15 K, domyślnie
-0), `mixing_drive` (`target` albo `position`, domyślnie `target`), `mixing_target_entity` albo
+(20–70 °C), `mixing_slope` (0,2–4,0; zapisywane przy zapisie obiegu z jego pokoi:
+0,5, gdy wszystkie mają podłogówkę, w przeciwnym razie 1,2) i `mixing_shift` (od −15 do 15 K, 0,
+gdy nic nie zapisano) — oba zmieniane na stronie, nie w formularzu obiegu (I28.9) —,
+`mixing_drive` (`target` albo `position`, domyślnie `target`), `mixing_target_entity` albo
 `mixing_valve_entity` oraz `floor_limiter`; jego `max_flow` i `flow_entity` — czujnik wody
 zmieszanej — są wymagane. Bez migracji: wpisy zapisane wcześniej zachowują obiegi takie, jakie
 były. Formularz odrzuca braki i pomyłki (`config_flow.circuit_mixing_error`: czujnik będący

@@ -91,7 +91,8 @@ FORCE_S = 160.0  # B: the valve held open by hand this long: its full stroke and
 FOUND_ABOVE = 50.0
 # MV7: the fixed target, its boiler water at least this plus the margin.
 FIXED = 35.0
-CURVE_BACK = {"mixing_target": "curve", "mixing_slope": 0.5, "mixing_shift": 0.0}
+# Back to its curve: the slope and shift stored stay through the fixed target (I28.9: the page's).
+CURVE_BACK = {"mixing_target": "curve"}
 
 
 # --- what the scenarios read ------------------------------------------------------------------

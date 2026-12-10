@@ -290,7 +290,8 @@ the valve in the two ways the plugin offers:
 On these two roles `setup_instance.py` adds the circuit "Floor" through the options' "Add circuit", once the
 plugin's entry exists and VT has handed it the rooms (tried every 5 s, up to 3 min): the living
 room, marked underfloor; "mixing valve run by the plugin"; highest water 45 °C; the mixed water's
-sensor above; its own curve (slope 0.5, no shift); the drive and its entity; the floor's own
+sensor above; its own curve (the slope its underfloor room gives, 0.5, stored at the save; no
+shift — the page's, I28.9); the drive and its entity; the floor's own
 safety limiter confirmed. The first circuit keeps the bedroom and the bath. The simulator keeps the
 valve's command and the controller's target through a restart. An instance set up before needs to
 be cleared, deployed with this configuration and set up again.

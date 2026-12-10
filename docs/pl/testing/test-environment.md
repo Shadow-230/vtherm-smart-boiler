@@ -296,7 +296,8 @@ wtyczka:
 W tych dwóch rolach `setup_instance.py` dodaje w opcjach przez „Dodaj obieg” obieg „Floor”, gdy
 wpis wtyczki już istnieje, a VT przekazał jej pokoje (próba co 5 s, najwyżej 3 min): salon,
 oznaczony jako podłogówka; „zawór mieszający prowadzony przez wtyczkę”; najwyższa woda 45 °C;
-czujnik wody zmieszanej podany wyżej; własna krzywa (nachylenie 0.5, bez przesunięcia); napęd i
+czujnik wody zmieszanej podany wyżej; własna krzywa (nachylenie, które daje jej pokój z podłogówką, 0.5, zapisane przy zapisie; bez
+przesunięcia — to strony, I28.9); napęd i
 jego encja; potwierdzony własny ogranicznik bezpieczeństwa podłogi. Pierwszy obieg zachowuje
 sypialnię i łazienkę. Symulator pamięta polecenie zaworu i temperaturę docelową sterownika przez
 restart. Instancję skonfigurowaną wcześniej trzeba wyczyścić, wdrożyć z tą konfiguracją i
