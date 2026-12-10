@@ -23,8 +23,8 @@ from custom_components.vtherm_smart_boiler.core.daily import DaySummary
 from custom_components.vtherm_smart_boiler.core.limits import FlowLimits, limit_flow
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.websocket_api import (
-    async_setup_websocket,
     MIXING_VIEW_KEYS,
+    async_setup_websocket,
     installation_view,
 )
 

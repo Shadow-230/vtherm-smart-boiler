@@ -65,7 +65,8 @@ TARGET_INTERVAL_S = 60.0
 TARGET_REFRESH_S = HELD_REFRESH_S
 # B (the literature): an incremental — velocity — PI loop sampled every 30 s, a choice of ours
 # between the makers' (Kromschröder Lago samples every 100 s with 10-s pulses; ESBE updates once a
-# minute) — medium confidence, to be checked in the simulator. Its gain 2.5 % per K (Siemens RVL470: proportional band Xp 32 K, about 3 %/K;
+# minute) — medium confidence, to be checked in the simulator. Its gain 2.5 % per K (Siemens
+# RVL470: proportional band Xp 32 K, about 3 %/K;
 # Danfoss ECL alike), its integral time 240 s (Siemens: Tn 120 s, Danfoss 50 s — slower is the
 # cautious side; much slower would keep the floor off its target). A neutral zone of ±0.5 K: the
 # valve does not hunt around its target.

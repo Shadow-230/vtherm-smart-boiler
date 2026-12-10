@@ -15,19 +15,19 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
-from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE_UNDERFLOOR
-from custom_components.vtherm_smart_boiler.websocket_api import installation_view
 from custom_components.vtherm_smart_boiler.control import (
     MIXING_ALARMS,
     MIXING_MARGIN_ISSUE,
     ControlAlarm,
     control_alarms_for,
 )
+from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE_UNDERFLOOR
 from custom_components.vtherm_smart_boiler.core.mixing import (
     MIXING_MARGIN_K,
     OVERHEAT_S,
     STUCK_S,
 )
+from custom_components.vtherm_smart_boiler.websocket_api import installation_view
 
 from .test_control import (  # the rig fixture comes with them
     STRAIGHT_CIRCUIT,
@@ -449,4 +449,5 @@ async def test_the_page_gets_each_mixing_circuits_target_and_drive(rig: Rig) -> 
     assert floor["mixing_shift"] == 0.0
     assert floor["mixing_drive"] == "position"
     straight = next(c for c in view["circuits"] if c["id"] != "floor")
-    assert straight["mixing_target"] is None and straight["mixing_drive"] is None
+    assert straight["mixing_target"] is None
+    assert straight["mixing_drive"] is None
