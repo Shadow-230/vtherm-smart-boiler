@@ -13,7 +13,7 @@ const MAX_TICKS = 100;
 /** The most hour marks a chart gets, whatever the range and the gap asked. */
 const MAX_MARKS = 500;
 /** Hour marks' steps, in hours: 1, 2, 3, 6, 12 h, a day, then whole days — doubled past two weeks. */
-const MARK_STEPS = [1, 2, 3, 6, 12, 24, 48, 72, 168, 336];
+const MARK_STEPS = [1, 2, 3, 4, 6, 12, 24, 48, 72, 168, 336];
 /** The local hours from 1970-01-01 to Monday 1970-01-05: steps of days count from a Monday. */
 const MONDAY_HOURS = 96;
 /** Room for the rounding of pixels: a gap this short of the one asked still counts as kept. */

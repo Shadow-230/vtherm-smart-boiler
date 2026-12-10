@@ -607,3 +607,14 @@ describe("slicePaths (I27.2)", () => {
     expect(paths.mean.match(/M/g)?.length).toBe(12); // a burn every 2 h: twelve stretches
   });
 });
+
+describe("hour marks every 4 hours (I27.6)", () => {
+  it("fall every 4 h where 3 h does not fit and 6 h would leave too few", () => {
+    const from = Date.UTC(2026, 11, 9, 0, 0);
+    const to = from + 24 * 3600000;
+    const marks = hourMarks(from, to, 300, 40, "UTC");
+    const steps = marks.slice(1).map((t, i) => (t - marks[i]) / 3600000);
+    expect(new Set(steps)).toEqual(new Set([4]));
+    expect(marks.length).toBeGreaterThanOrEqual(5);
+  });
+});

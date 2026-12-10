@@ -38,6 +38,8 @@ export const CHART_DAY_MODULE = "/e2e/fixtures/chart-day.js";
 export const LEGEND_MIN_PX = 44;
 /** I27.6: an hour mark every 3 h for a day — at least 6 on the last 24 h, whatever the hour. */
 export const HOUR_MARKS_MIN = 6;
+// On a phone (a view under 600 px) a mark every 4 hours is enough, "now" taking the last place.
+export const HOUR_MARKS_MIN_PHONE = 4;
 
 /**
  * Run in the page before its scripts (Playwright's `addInitScript`): the dense day in place of the
@@ -460,8 +462,9 @@ async function legendProblems(page, { index, label }, series) {
  * dense day must have been drawn; `charges`: whether its hot-water charges must be shaded (the
  * dense day has three in any 24 h). Resolves to the problems found, each once.
  */
-export async function chartProblems(page, { hotWater, served = true, charges = true, hourMarksMin = HOUR_MARKS_MIN }) {
+export async function chartProblems(page, { hotWater, served = true, charges = true, hourMarksMin = null }) {
   const problems = [];
+  hourMarksMin ??= (page.viewportSize()?.width ?? 1280) < 600 ? HOUR_MARKS_MIN_PHONE : HOUR_MARKS_MIN;
   if (served) {
     const count = await page.evaluate(() => window.e2eChartDay?.served ?? 0);
     if (!count) problems.push("the dense day was not served: the chart drew something else");

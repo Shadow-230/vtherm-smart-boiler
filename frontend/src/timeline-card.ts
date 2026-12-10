@@ -12,7 +12,7 @@ import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import { fittedAxis, hourMarks, sliceCount, slicePaths, slices, type Slice } from "./chart-slices";
 import { formatTemperature } from "./format";
 import { localize } from "./localize";
-import { hourOf, profileZone, userLocale } from "./time";
+import { hourOf, profileZone, userLocale, uses12Hours } from "./time";
 import {
   HOUR_MS,
   barStyle,
@@ -44,7 +44,18 @@ const TICK_MS = 100;
 export const WATER_HEIGHT = 150;
 export const HOT_WATER_HEIGHT = 80;
 /** The least room between two hour marks' starts, px: "08:00 PM" never touches the next. */
-export const MARK_GAP_PX = 56;
+export const MARK_GAP_PX = 40;
+
+/** An hour mark's label: the hour alone where the clock is 12-hour ("3 PM"), so a phone's axis
+ * fits a mark every 3 hours; "15:00" elsewhere. */
+export function hourMarkLabel(t: number, lang: string, zone?: string): string {
+  if (!uses12Hours(lang)) return clock(t, lang, zone);
+  try {
+    return new Intl.DateTimeFormat(lang, { hour: "numeric", timeZone: zone }).format(t);
+  } catch {
+    return clock(t, lang, zone);
+  }
+}
 /** The plot's width before the card is laid out, px. */
 const FALLBACK_WIDTH = 600;
 
@@ -353,7 +364,7 @@ export class SmartBoilerTimeline extends LitElement {
     const marks = hourMarks(from, to, width, MARK_GAP_PX, zone);
     // Over more than a day and a half, a midnight is named by its day ("Thu 3").
     const long = to - from > 36 * HOUR_MS;
-    const label = (t: number) => (long && hourOf(t, zone) === 0 ? dayLabel(t, lang, zone) : clock(t, lang, zone));
+    const label = (t: number) => (long && hourOf(t, zone) === 0 ? dayLabel(t, lang, zone) : hourMarkLabel(t, lang, zone));
     const view: View = {
       from,
       to,
@@ -370,13 +381,14 @@ export class SmartBoilerTimeline extends LitElement {
       </div>
     </div>`;
     const charges = lanes.find((lane) => lane.key === "dhw")?.stretches ?? [];
-    const blocks: ((first: boolean) => TemplateResult)[] = [];
-    if (water.length) blocks.push((first) => this.plotBlock("water", water, WATER_HEIGHT, view, first ? momentRow : null, charges));
-    if (hotWater.length) blocks.push((first) => this.plotBlock("hot-water", hotWater, HOT_WATER_HEIGHT, view, first ? momentRow : null, []));
-    if (lanes.length) blocks.push((first) => this.workBlock(lanes, view, first ? momentRow : null));
+    const blocks: (() => TemplateResult)[] = [];
+    if (water.length) blocks.push(() => this.plotBlock("water", water, WATER_HEIGHT, view, null, charges));
+    if (hotWater.length) blocks.push(() => this.plotBlock("hot-water", hotWater, HOT_WATER_HEIGHT, view, null, []));
+    if (lanes.length) blocks.push(() => this.workBlock(lanes, view, null));
     return html`
       <div class="charts">
-        ${blocks.map((block, i) => block(i === 0))}
+        ${blocks.length ? momentRow : nothing}
+        ${blocks.map((block) => block())}
         <div class="rowgrid">
           <span></span>
           <div class="axis-col">

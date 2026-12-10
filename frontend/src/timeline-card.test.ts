@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fittedAxis, hourMarks } from "./chart-slices";
 import { localize } from "./localize";
 import { HOUR_MS, clock, dayLabel, type History, type Sample } from "./timeline";
-import { HOT_WATER_HEIGHT, MARK_GAP_PX, SmartBoilerTimeline, WATER_HEIGHT, axisOptions } from "./timeline-card";
+import { HOT_WATER_HEIGHT, MARK_GAP_PX, SmartBoilerTimeline, WATER_HEIGHT, axisOptions, hourMarkLabel } from "./timeline-card";
 import type { HomeAssistant, Installation } from "./types";
 import { followUnit } from "./units";
 
@@ -121,7 +121,8 @@ describe("the three charts (I27.1)", () => {
     expect(all(card, ".xaxis")).toHaveLength(1);
     expect(all(card, "input.scrub")).toHaveLength(1);
     expect(all(card, ".time")).toHaveLength(1);
-    expect(all(card, '[data-chart="water"] .time')).toHaveLength(1);
+    // The moment's time stands just above the first chart, so its time heads the legends' values.
+    expect(all(card, '.charts > .moment-row + [data-chart="water"]')).toHaveLength(1);
     // The plots are drawn at the plot's width, in px.
     expect(all(card, '[data-chart="water"] svg')[0].getAttribute("viewBox")).toBe(`0 0 ${PHONE} ${WATER_HEIGHT}`);
     expect(all(card, '[data-chart="hot-water"] svg')[0].getAttribute("viewBox")).toBe(`0 0 ${PHONE} ${HOT_WATER_HEIGHT}`);
@@ -137,7 +138,7 @@ describe("the three charts (I27.1)", () => {
     const history = { ...HISTORY, "sensor.control_setpoint": [s(FROM - HOUR_MS, "unknown")] };
     card = await shown({ installation: { ...INSTALLATION, signals: noWater }, history });
     expect(charts(card)).toEqual(["hot-water", "work"]);
-    expect(all(card, '[data-chart="hot-water"] .time')).toHaveLength(1);
+    expect(all(card, '.charts > .moment-row + [data-chart="hot-water"]')).toHaveLength(1);
 
     // No lane's entity: no boiler's work.
     const temperaturesOnly = {
@@ -333,5 +334,13 @@ describe("the scrubber", () => {
     scrub.value = "720";
     scrub.dispatchEvent(new Event("input"));
     expect(told).toEqual([FROM + 12 * HOUR_MS, null]);
+  });
+});
+
+describe("hour mark labels (I27.6)", () => {
+  it("name the hour alone on a 12-hour clock, so a phone's axis fits a mark every 3 hours", () => {
+    const t = Date.UTC(2026, 11, 9, 15, 0);
+    expect(hourMarkLabel(t, "en-US", "UTC")).toMatch(/^3\sPM$/u);
+    expect(hourMarkLabel(t, "pl", "UTC")).toBe("15:00");
   });
 });
