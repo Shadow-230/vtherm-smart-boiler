@@ -77,7 +77,7 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
 
 ## Steps
 
-- **I28.1 The circuit kind.** A new circuit control, "mixing valve run by the plugin", beside
+- **I28.1 ✅ The circuit kind.** A new circuit control, "mixing valve run by the plugin", beside
   `unmixed_shared`, `through_boiler`, `separate` and `passive_fixed`. Its fields: what it heats
   (radiators, underfloor, convectors; its rooms as today), its highest water temperature (an
   unmixed floor's above 55 °C confirmed, as I22), its target — **fixed** (one temperature) or **a
@@ -85,19 +85,19 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
   mixed water's sensor (after the valve), and the valve's drive (decision 1). The config flow and
   the options, their translations (EN, PL) and descriptions of what each does and risks; a
   migration that leaves stored entries as they are.
-- **I28.2 One outdoor temperature for the house.** First drafted as each curve's own average by
+- **I28.2 ✅ One outdoor temperature for the house.** First drafted as each curve's own average by
   its emitters; the literature check (2026-12-09: Siemens RVS46/LMS14 "Gebäudezeitkonstante",
   Viessmann Vitotronic coding 90, Buderus RC310 "Dämpfung") found the makers damp the outdoor
   temperature once, for the building, never by emitter, and the owner's rule is that the
   literature decides: one effective outdoor temperature for the house, through the one existing
   function (`core/curve.py`), passed to every curve; its time constant 12 h with a floor anywhere,
   else 3 h (`outdoor_time_constant`, fed by `control_config.house_emitters`).
-- **I28.3 The boiler's water.** The highest need among the circuits that call: the straight
+- **I28.3 ✅ The boiler's water.** The highest need among the circuits that call: the straight
   circuit's curve; each mixed circuit's target plus the mixing margin; a `separate` circuit's need
   as today. Capped as today by the boiler's maximum and the straight circuit's maximum; where only
   the mixed circuit calls, the boiler's water is its target plus the margin, so it runs cooler. A
   circuit calls where one of its rooms calls (VT's decision per room).
-- **I28.4 Driving the valve.**
+- **I28.4 ✅ Driving the valve.**
   - A: the target written to the controller, on a change of at least 0.5 K and at most once a
     minute, kept within the circuit's maximum and the entity's own limits and step; read back where
     the entity tells.
@@ -111,23 +111,23 @@ plugin works out the floor's water and drives the valve —, or it gives nothing
     user guide tells to keep.
   - The hand-back: A puts back the target found before control; B and C leave the valve closed
     (the floor without heat rather than too hot), and the user guide says so.
-- **I28.5 What the user sees.** On the Smart Boiler page: the curve card shows each curve (the
+- **I28.5 ✅ What the user sees.** On the Smart Boiler page: the curve card shows each curve (the
   floor's dashed), the schematic the mixing valve with its target, the mixed water and the valve's
   state; Control state and the diagnostics carry each circuit's target; the AI assistants' tools
   tell them; the journal notes the circuit's target written (changes of 1 K or more) and the
   valve's safety closes.
-- **I28.6 The simulator and J4.** The simulator gets a circuit behind a mixing valve (a mixed
+- **I28.6 ✅ The simulator and J4.** The simulator gets a circuit behind a mixing valve (a mixed
   water from the boiler's flow and the circuit's return, a valve with a position and a run time,
   and a controller that takes a target). New scenarios: both circuits calling (the boiler at the
   radiators' curve, the floor at its own); only the floor calling (the boiler at the floor's target
   plus the margin); the mixed water too hot (the valve closed, the alarm); the sensor lost; the
   hand-back; the fixed target.
-- **I28.7 Tests.** Core tests first (the targets, the boiler's water, the loop), with the negative
+- **I28.7 ✅ Tests.** Core tests first (the targets, the boiler's water, the loop), with the negative
   cases at every input boundary: the mixed water unknown, stale, NaN, in °F, swapped with the
   boiler's flow; a target above the maximum; the valve's entity missing or read-only; two circuits
   naming the same valve or sensor; the curve's fields out of range. Integration tests through the
   config flow and `control.py`; the page's tests.
-- **I28.8 Docs.** Scope §5 (the circuits table, "per-circuit curves come with CH2"), §11; the user
+- **I28.8 ✅ Docs.** Scope §5 (the circuits table, "per-circuit curves come with CH2"), §11; the user
   guide (EN, PL): the circuits, the new kind, its fields and risks, the floor's safety thermostat;
   `technical.md` (EN, PL); `test-environment.md` (EN, PL); `CHANGELOG.md` [Unreleased]. Plan 0.3's
   W14 is replaced by this step.
