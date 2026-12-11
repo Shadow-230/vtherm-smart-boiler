@@ -4,7 +4,7 @@
 
 Status: aktualny.
 
-> **Beta, do testów.** 0.2.3-beta.7 to siódma publiczna beta. Jej sterowanie jest testowane z
+> **Beta, do testów.** 0.2.3-beta.8 to ósma publiczna beta. Jej sterowanie jest testowane z
 > symulowanym kotłem. Sterowanie jest eksperymentalne i pozostaje
 > wyłączone, dopóki go nie włączysz. Używaj jej tylko w ogrzewaniu, które możesz obserwować, i
 > zgłaszaj, co widzisz.
@@ -82,7 +82,7 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 ## 2. Instalacja
 
 Dotychczasowe wersje to **bety**, wydania wstępne (pre-release) na GitHubie; najnowsza to
-0.2.3-beta.7. Home
+0.2.3-beta.8. Home
 Assistant proponuje wydanie wstępne dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
 Kolejne bety to `-beta.2`, `-beta.3` i tak dalej, potem kandydaci do wydania (RC) `-rc.1` i tak
 dalej, potem wydanie `0.2.3`.
@@ -100,7 +100,7 @@ interfejsie mogą brzmieć inaczej.
    repozytorium → **Pre-release**. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Na stronie repozytorium otwórz menu (trzy kropki, prawy górny róg) → **Install another
-   version** i wybierz `v0.2.3-beta.7`.
+   version** i wybierz `v0.2.3-beta.8`.
 5. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS)**
@@ -113,7 +113,7 @@ interfejsie mogą brzmieć inaczej.
    → jego przełącznik wydań wstępnych. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Otwórz repozytorium jeszcze raz, wybierz **Redownload** i w **Need a different version?**
-   wybierz `v0.2.3-beta.7`.
+   wybierz `v0.2.3-beta.8`.
 5. Uruchom ponownie Home Assistant.
 
 Dlaczego najpierw instalacja, a wersja potem: dopóki nie ma zwykłego wydania, pierwsza instalacja
@@ -136,6 +136,16 @@ kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotem
 standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
 ustawione przez Ciebie dostaje raz naprawę „Sprawdź ostrzeżenie spalin: zmieniła się wartość
 domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
+
+**Aktualizacja z 0.2.3-beta.7:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
+trzeba robić. Gdy któryś pokój domu ma ogrzewanie podłogowe w innym obiegu niż obieg krzywej,
+każda krzywa czyta teraz temperaturę zewnętrzną uśrednioną z około 12 godzin zamiast 3: przy
+ociepleniu woda zostaje dłużej nieco cieplejsza ([4.4](#44-temperatura-wody)). Przytrzymanie
+„wyłącz” z VT działa tylko wtedy, gdy palnik pali się dla ogrzewania, a jego długość wynika z
+ostatnich 7 dni Twojej instalacji; **Stan sterowania** ją pokazuje
+([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Podłogę za zaworem mieszającym może teraz
+prowadzić wtyczka, jako nowy rodzaj obiegu
+([Obieg za zaworem mieszającym](#obieg-za-zaworem-mieszającym)). Resztę podają notatki wydania.
 
 **Aktualizacja z 0.2.3-beta.6:** po aktualizacji odśwież stronę przeglądarki. **Grzej wodę
 teraz** jest teraz prośbą: włącza czujnik **Ciepła woda: prośba o grzanie teraz**, a Twoja własna
@@ -183,7 +193,7 @@ palnik się pali ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Resztę z
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.7` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.8` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
 ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
