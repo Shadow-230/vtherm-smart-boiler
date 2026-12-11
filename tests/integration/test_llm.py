@@ -38,6 +38,7 @@ from custom_components.vtherm_smart_boiler.core.why import Fact, Row, Unit, Why
 from custom_components.vtherm_smart_boiler.panel import page_texts
 from custom_components.vtherm_smart_boiler.websocket_api import own_entities
 
+from .test_alarms_command import found_problems
 from .test_control import (  # the rig fixture comes with them
     OUTDOOR,
     Rig,
@@ -437,6 +438,17 @@ async def test_alarms_with_names_reasons_and_check_points(rig: Rig) -> None:
     assert checks["link"]["name"] == "Boiler link"
     assert (checks["control"]["state"], checks["control"]["state_text"]) == ("off", "off")
     assert checks["control"]["codes_text"] == ["Off"]
+
+
+async def test_the_diagnosis_check_names_its_problems_in_words(rig: Rig) -> None:
+    """I31.2: the diagnosis's check point gives its verdict, then each problem it found, in Home
+    Assistant's language."""
+    await exposed_rig(rig)
+    await found_problems(rig)
+    found = await answer(rig.hass, "alarms")
+    verdict = next(check for check in found["checks"] if check["key"] == "verdict")
+    assert verdict["codes"] == ["worth_a_look", "frequent_starts", "start_loss_high"]
+    assert verdict["codes_text"] == ["Worth a look", "Frequent starts", "Much fuel lost to starts"]
 
 
 async def test_the_journal_newest_first_within_its_window_and_limit(rig: Rig) -> None:

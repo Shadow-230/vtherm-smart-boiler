@@ -210,9 +210,10 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    circuit shown on every view) at the owner's word (the owner, 2026-12-11).
 2. The beta with I28 controls the owner's boiler for 3 to 7 quiet days, with no settings changed:
    I28 rewrites how the boiler's water is worked out, so the week counts from it (the owner,
-   2026-12-09).
+   2026-12-09). Not waited for: the owner's installation did not change (the owner, 2026-12-11;
+   `docs/en/development/plans/plan-0.2-i31.md`).
 3. After those days, one read-only check by the session with access to the owner's Home Assistant
-   gives step 4's figures, the gas among them by the breakdown's method (gas per degree-day against
+   gives step 4's figures — run in a session of the owner's own, its prompt given on 2026-12-11 —, the gas among them by the breakdown's method (gas per degree-day against
    the earlier logic at the same weather); the full breakdown of the burner and the gas is run again
    only where the gas or the starts fail (the owner, 2026-12-09).
 4. The owner's boiler counts as running "without errors" (the 0.2 row) when, over a week on the
@@ -221,12 +222,14 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    10 min (J4's criterion); no room more than 0.5 °C below its setpoint for over an hour; one
    deliberate hand-back (control switched off); and no clearly more gas than the owner's earlier
    logic at the same weather.
-5. I22.16 after a week of control, at the owner's word.
+5. I22.16 after a week of control, at the owner's word. Done on 2026-12-11 at the owner's word,
+   after three days: the owner's boiler already runs on that route (I31.3).
 6. A full J4 on the newest Home Assistant, VT, SmartPI and VTherm Dashboard — the relay beyond R1
    and R19, the gateway's faults, the entity path and the starts criterion among it — on `qas` with
    the next beta's code, run while that beta has its quiet days on the owner's boiler (the owner,
-   2026-12-09: side by side, not after). Then a release candidate, `0.2.3-rc.1`: that code with
-   I22.16 and the version, its J4 only what I22.16 changes.
+   2026-12-09: side by side, not after). Not run again: the full pack on `qas` bdc1a78 and the
+   changes' scenarios since are enough (the owner, 2026-12-11). Then a release candidate,
+   `0.2.3-rc.1`: that code with I22.16, I31 and the version, its J4 only what they change.
 7. The release (K7): the version, the test report complete and renamed, no open plugin finding,
    the "Beta" notice in the README and the user guide reworded, a regular release.
 
@@ -397,6 +400,10 @@ section 6).
 - 0.2, step I30 — `docs/en/development/plans/plan-0.2-i30.md`: every circuit's supply and return —
   a straight circuit's the boiler's, any other's its own flow and a new return sensor, shown only
   (the owner's decisions of 2026-12-11); released with I26 to I29 as 0.2.3-beta.8
+- 0.2, step I31 — `docs/en/development/plans/plan-0.2-i31.md`: before the release candidate — the
+  Burner tab's "too few full burns", the alarms' summary naming the check point, I22.16 at the
+  owner's word, the Burner tab's cut burns waiting for the read-only check (the owner's decisions
+  of 2026-12-11)
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: the scope of 0.3 gathered — the heat call and
   anti-cycling, the boiler pump's overrun, the water temperature, the thermostat-like mode,
   housekeeping —, with the owner's decisions, the evidence of the owner's boiler and the open

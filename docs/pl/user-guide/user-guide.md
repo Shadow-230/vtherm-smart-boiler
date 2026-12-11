@@ -1539,7 +1539,9 @@ Przegląd ani karty Palnik.
   ogrzewania, pełne palenia ogrzewania oraz palenia na osi czasu, wszystkich rodzajów, z tym, ile
   z nich zaczęło się przed pokazanym czasem. Kafelki mogą więc liczyć 1 pełne palenie, gdy oś
   czasu pokazuje 3. Typowe palenie to mediana: środkowe palenie, a przy parzystej liczbie średnia
-  z dwóch środkowych. Linia kondensacji, na karcie Palnik i na kafelku powrotu w Przeglądzie, to ta dla
+  z dwóch środkowych. Przy mniej niż 5 pełnych paleniach ogrzewania kafelki typowego i krótkich
+  paleń piszą **za mało pełnych paleń, by ocenić** i ile ich jest, zamiast liczby: jedno palenie
+  dałoby 100 %. Czujniki zachowują swoje wartości. Linia kondensacji, na karcie Palnik i na kafelku powrotu w Przeglądzie, to ta dla
   Twojego paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla oleju.
 
 **Dlaczego 8 dni.** Wtyczka trzyma własną kopię historii kotła przez 8 dni. W niej palenia z
@@ -1607,12 +1609,15 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
 
 - **Kocioł: alarmy i ostrzeżenia**, pierwszy i na całą szerokość. Na górze podsumowanie: ile
   alarmów i ostrzeżeń jest włączonych albo, na zielono, **Wszystko działa jak należy**, gdy nic
-  nie jest włączone, nie wymaga uwagi ani nie jest nieznane. Pod nim alarmy włączone teraz,
+  nie jest włączone, nie wymaga uwagi ani nie jest nieznane. Gdy żaden alarm ani ostrzeżenie nie
+  jest włączone, mówi, gdzie patrzeć: każdy punkt kontrolny, który wymaga uwagi, z tym, co znalazł,
+  a jeśli takiego nie ma, każdy, którego nie da się teraz sprawdzić. Pod nim alarmy włączone teraz,
   alarmy nad ostrzeżeniami. **Dlaczego?** obok każdego rozwija to, czego alarm pilnuje, dlaczego jest
   włączony, co znalazł, jego próg, od kiedy trwa i dowody, które wtyczka zachowała. Alarmy, których
   nie da się teraz ocenić, są wymienione pod nimi. Potem sześć punktów kontrolnych: **Łączność z
   kotłem**, **Sygnały**, **Usterka kotła**, **Ciśnienie wody**, **Sterowanie** i **Diagnoza
-  kotła**. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
+  kotła**; gdy diagnoza mówi, że warto się przyjrzeć kotłowi, wymienia znalezione problemy, np.
+  częste starty. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
   Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
 - **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość: po lewej ten sam
   rysunek instalacji co na stronie Smart Boiler, większy, żeby napisy były czytelne, z legendą; obok to, co kocioł robi teraz, w

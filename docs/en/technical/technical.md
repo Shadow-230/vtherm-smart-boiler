@@ -227,7 +227,8 @@ docs/                                     the documentation, one folder per lang
   Assistant's unit, when it came on and its evidence; the alarms that cannot be judged now; and
   six check points — the boiler link, the signals, the boiler's own fault, the water pressure,
   control's state, the boiler diagnosis —, each `ok`, `problem`, `off`, `not_set_up` or
-  `unknown`, never `ok` where an input is not known: nothing is judged there that the plugin does
+  `unknown`, never `ok` where an input is not known; the diagnosis's codes are its verdict, then,
+  worth a look, the codes of the problems it found (I31.2): nothing is judged there that the plugin does
   not judge already; `vtherm_smart_boiler/zone` (the dashboard's thermostat widget) — one of VT's
   thermostats by its config entry (`vt_entry_id`, the `thermostatId` the dashboard gives), its
   climate entity found in Home Assistant's entity registry (`vtherm_link.thermostat_of_entry`):

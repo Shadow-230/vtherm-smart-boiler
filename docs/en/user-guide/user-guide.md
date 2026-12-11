@@ -1467,7 +1467,9 @@ the Overview and the Burner tab as they were.
   the heating starts, the complete heating burns, and the burns on the timeline, of every kind,
   with how many of them began before the time shown. So the tiles may count 1 complete burn while
   the timeline shows 3. The typical burn is the median: the middle burn, or with an even count the
-  mean of the two middle ones. The condensing line, on the Burner tab and on the Overview's return
+  mean of the two middle ones. With fewer than 5 complete heating burns, the typical burn and the
+  short burns say **too few full burns to judge** and how many there are, not a figure: a single
+  burn would read 100 %. The sensors keep their values. The condensing line, on the Burner tab and on the Overview's return
   tile, is the one for your fuel: 55 °C for natural gas, 51 °C for LPG, 47 °C for oil.
 
 **Why 8 days.** The plugin keeps its own copy of the boiler's history for 8 days. Within it, the
@@ -1535,11 +1537,14 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
 
 - **Boiler: alarms and warnings**, first and the whole width. At the top, a summary: how many
   alarms and warnings are on, or **Everything works as it should** in green when nothing is on,
-  needs a look or is unknown. Below it, the alarms on now, alarms above warnings. **Why?** beside
+  needs a look or is unknown. With no alarm or warning on, it says where to look: each check point
+  that needs a look, with what it found, else each check point that cannot be checked now. Below it, the alarms on now, alarms above warnings. **Why?** beside
   each unfolds what the alarm watches, why it is on, what it found, its limit, since when, and the
   evidence the plugin kept. Alarms that cannot be judged now are named under them. Then six check
   points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**, **Control** and
-  **Boiler diagnosis**. A check point the plugin cannot judge shows **Not known**, never "fine".
+  **Boiler diagnosis**; when the diagnosis says the boiler is worth a look, it names the problems
+  it found, such as frequent starts. A check point the plugin cannot judge shows **Not known**,
+  never "fine".
   The widget reads the plugin's own alarms; it adds none.
 - **Boiler now**, after VT's own central-boiler widget, the whole width: on the left the same
   drawing of the installation as on the Smart Boiler page, drawn larger so its words read, with its legend; beside it what

@@ -67,7 +67,7 @@ from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
 from .core.daily import DAY, burn_search, summarize_window
 from .core.demand import zone_wants_heat
-from .core.diagnosis import Diagnosis
+from .core.diagnosis import Diagnosis, ReasonKind
 from .core.hot_water import (
     MIN_CHARGES,
     Charge,
@@ -1133,13 +1133,20 @@ def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[st
         mode = status.mode
         state = PROBLEM if status.alarms else OFF if mode is ControlMode.DISABLED else OK
         checks.append(_check("control", state, [mode.value]))
-    # The boiler diagnosis: fine, worth a look, or not enough data yet.
+    # The boiler diagnosis: fine, worth a look, or not enough data yet. Worth a look names, after
+    # its verdict, the problems it found, so the Overview says where to look (the owner,
+    # 2026-12-11, I31.2).
     analysis = None if data is None else data.analysis
     if analysis is None:
         checks.append(_check("verdict", UNKNOWN))
     else:
         verdict = analysis.diagnosis.diagnosis
-        checks.append(_check("verdict", _VERDICT_STATES[verdict], [verdict.value]))
+        found = (
+            [r.code.value for r in analysis.diagnosis.reasons if r.kind is ReasonKind.PROBLEM]
+            if verdict is Diagnosis.WORTH_A_LOOK
+            else []
+        )
+        checks.append(_check("verdict", _VERDICT_STATES[verdict], [verdict.value, *found]))
     return checks
 
 
