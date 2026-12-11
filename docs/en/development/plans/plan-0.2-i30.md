@@ -36,8 +36,9 @@ only — was answered: "every circuit must have a supply and a return".
   valve the plugin runs: its mixed water) in its colour, its return in the return's blue, and that
   valve's setpoint and safety closes as in I29. A straight circuit without its own has none: the
   boiler's chart is its.
-- **I30.4 ✅ Boiler now.** Each circuit's supply and return as figures; a straight circuit's — the
-  boiler's — only where there is more than one circuit.
+- **I30.4 ✅ Boiler now.** Each circuit's own supply and return as figures; a straight circuit
+  without its own shows none — its water is the boiler's, in the water group (the owner's screenshot
+  of 2026-12-11: they were shown twice).
 - **I30.5 ✅ The drawing.** A circuit's own supply at its valve (where the plugin does not run it)
   and its return right of its return pipe; on a narrow card, both named in its list.
 - **I30.6 ✅ Tests.** Python: the form at the simple level for each kind, the save and the read,

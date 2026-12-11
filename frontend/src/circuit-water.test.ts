@@ -159,12 +159,10 @@ const NOW = [
 ];
 
 describe("Boiler now: every circuit's supply and return (I30)", () => {
-  it("names each circuit's water; a straight one's the boiler's where there are several", () => {
+  it("names each circuit's own water; a straight one without its own none — the boiler's, in the water group", () => {
     const [radiators, floor, garage] = circuitsNow(inputs(NOW, [RADIATORS, FLOOR, GARAGE]));
-    expect(radiators.figures).toEqual([
-      { key: "supply", value: "40.6 °C" },
-      { key: "return", value: "34.2 °C" },
-    ]);
+    expect(radiators).not.toHaveProperty("figures"); // the owner, 2026-12-11: no duplicates
+    expect(radiators.setting).toBe("the main curve: slope 1.20 · shift 0.0 °C");
     expect(floor.figures).toEqual([
       { key: "mixed", value: "29.1 °C" },
       { key: "return", value: "25.4 °C" },
