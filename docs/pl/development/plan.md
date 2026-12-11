@@ -210,9 +210,12 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    wyszły razem jako 0.2.3-beta.8, z I29 (obieg z zaworem mieszającym na każdym widoku) na słowo
    właściciela (właściciel, 2026-12-11).
 2. Beta z I28 steruje kotłem właściciela przez 3 do 7 spokojnych dni, bez zmian ustawień: I28
-   przepisuje liczenie wody z kotła, więc tydzień liczy się od niej (właściciel, 2026-12-09).
+   przepisuje liczenie wody z kotła, więc tydzień liczy się od niej (właściciel, 2026-12-09). Nie
+   czekamy na nie: instalacja właściciela się nie zmieniła (właściciel, 2026-12-11;
+   `docs/en/development/plans/plan-0.2-i31.md`).
 3. Po tych dniach jedno sprawdzenie tylko do odczytu przez sesję z dostępem do Home Assistanta
-   właściciela daje liczby z kroku 4, w tym gaz metodą z rozbicia (gaz na stopniodzień wobec
+   właściciela daje liczby z kroku 4 — w osobnej sesji właściciela, z promptem podanym
+   2026-12-11 —, w tym gaz metodą z rozbicia (gaz na stopniodzień wobec
    wcześniejszej logiki przy tej samej pogodzie); pełne rozbicie palnika i gazu powtarzane jest
    tylko wtedy, gdy gaz albo starty nie spełniają kryterium (właściciel, 2026-12-09).
 4. Kocioł właściciela pracuje „bez błędów” (wiersz 0.2), gdy przez tydzień na wersji do wydania:
@@ -221,12 +224,14 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    10 min (kryterium J4); żaden pokój nie jest niżej niż 0,5 °C pod nastawą dłużej niż godzinę;
    jedno celowe oddanie kotła (wyłączenie sterowania); i nie wyraźnie więcej gazu niż wcześniejsza
    logika właściciela przy tej samej pogodzie.
-5. I22.16 po tygodniu sterowania, na słowo właściciela.
+5. I22.16 po tygodniu sterowania, na słowo właściciela. Zrobione 2026-12-11 na słowo właściciela,
+   po trzech dniach: kocioł właściciela już działa tą drogą (I31.3).
 6. Pełny J4 na najnowszych Home Assistant, VT, SmartPI i VTherm Dashboard — w tym przekaźnik poza
    R1 i R19, awarie bramki, droga przez encję i kryterium startów — na `qas` z kodem następnej bety,
    uruchomiony w czasie jej spokojnych dni na kotle właściciela (właściciel, 2026-12-09: równolegle,
-   nie po nich). Potem kandydat do wydania, `0.2.3-rc.1`: ten kod z I22.16 i numerem wersji, a jego
-   J4 tylko to, co zmienia I22.16.
+   nie po nich). Nie uruchamiamy go ponownie: pełny pakiet na `qas` bdc1a78 i scenariusze zmian od
+   tamtej pory wystarczą (właściciel, 2026-12-11). Potem kandydat do wydania, `0.2.3-rc.1`: ten kod
+   z I22.16, I31 i numerem wersji, a jego J4 tylko to, co one zmieniają.
 7. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
    dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie.
 
@@ -399,6 +404,10 @@ sekcja 6).
 - 0.2, krok I30 — `docs/en/development/plans/plan-0.2-i30.md`: zasilanie i powrót każdego obiegu —
   obiegu prosto z kotła to kocioł, każdego innego własny czujnik zasilania i nowy czujnik powrotu,
   tylko do wyświetlania (decyzje właściciela z 2026-12-11); wydane razem z I26–I29 jako 0.2.3-beta.8
+- 0.2, krok I31 — `docs/en/development/plans/plan-0.2-i31.md`: przed kandydatem do wydania —
+  „za mało pełnych paleń” na karcie Palnik, podsumowanie alarmów z nazwą punktu kontrolnego,
+  I22.16 na słowo właściciela, ucięte palenia na karcie Palnik bez błędu wtyczki, F37 (decyzje
+  właściciela z 2026-12-11)
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: zebrany zakres 0.3 — wezwanie do grzania i
   przeciwdziałanie częstym startom, wybieg pompy kotła, temperatura wody, tryb podobny do
   termostatu, porządki —, z decyzjami właściciela, dowodami z jego kotła i otwartymi pytaniami

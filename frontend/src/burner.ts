@@ -123,6 +123,20 @@ export interface TileBasis {
   shown: number;
 }
 
+/** I31.1 (the owner, 2026-12-11): below this many complete heating burns the typical burn and
+ * the share of short burns rest on too few to say anything — one burn would read "100 %". The
+ * tiles say so instead of a figure; the sensors keep theirs. */
+export const FULL_BURNS_NEEDED = 5;
+
+/** The tiles worked out from the complete heating burns alone. */
+export const FROM_FULL_BURNS = new Set(["median_burn", "short_burn_share"]);
+
+/** Whether a tile of `key` rests on too few complete burns to show its figure, the counts
+ * known; never before they are. */
+export function tooFewBurns(key: string, basis: TileBasis | null): boolean {
+  return basis != null && FROM_FULL_BURNS.has(key) && basis.complete < FULL_BURNS_NEEDED;
+}
+
 /** The plugin's own counts for a window it worked out; for the monitor's last analysis, counted
  * from its burns as the monitor counts them — each found within its window, so a burn running as
  * the window began has no start seen. */

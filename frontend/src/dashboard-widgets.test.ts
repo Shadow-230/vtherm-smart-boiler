@@ -201,6 +201,55 @@ describe("the alarms and warnings widget", () => {
     noBoxOfItsOwn(root);
   });
 
+  it("says in its summary which check point needs a look and what it found, else which cannot be checked", async () => {
+    // I31.2 (the owner, 2026-12-11): never just "a check point needs a look".
+    const worth: AlarmsView = {
+      ...ALL_WELL,
+      unknown: ["alarm_pressure_falling"],
+      checks: checks({
+        pressure: { value: 1.5 },
+        control: { codes: ["heating"] },
+        verdict: { state: "problem", codes: ["worth_a_look", "frequent_starts", "start_loss_high"] },
+      }),
+    };
+    const backend: Record<string, string> = {
+      "component.vtherm_smart_boiler.entity.sensor.verdict.state.worth_a_look": "Warto się przyjrzeć",
+      "component.vtherm_smart_boiler.entity.sensor.verdict.state_attributes.reasons.state.frequent_starts": "Częste starty",
+      "component.vtherm_smart_boiler.entity.sensor.verdict.state_attributes.reasons.state.start_loss_high":
+        "Dużo paliwa traconego na starty",
+    };
+    const { element, root } = await show(worth, "pl");
+    (element as unknown as { texts: (key: string) => string }).texts = (key) => backend[key] ?? "";
+    await element.updateComplete;
+    const summary = root.querySelector(".summary");
+    expect(summary?.classList.contains("attention")).toBe(true);
+    expect(summary?.textContent).toContain(
+      "Brak alarmów i ostrzeżeń — wymaga uwagi: Diagnoza kotła (Warto się przyjrzeć: Częste starty, Dużo paliwa traconego na starty)",
+    );
+    const verdict = root.querySelector('.check[data-key="verdict"]');
+    expect(verdict?.textContent).toContain("Warto się przyjrzeć: Częste starty, Dużo paliwa traconego na starty");
+
+    // Two check points, each named; a problem of the signals by the signals it names.
+    const two = await show({ ...worth, checks: checks({ signals: { state: "problem", codes: ["flame"] }, verdict: { state: "problem", codes: ["worth_a_look"] } }) });
+    expect(two.root.querySelector(".summary")?.textContent).toMatch(
+      /No alarm or warning — needs a look: Signals \(flame\); Boiler diagnosis \(worth_a_look\)/,
+    );
+
+    // Nothing wrong, a check point not known: it is named; alarms alone not judged keep the
+    // summary as it was, their list right below.
+    const unknown = await show({ ...ALL_WELL, checks: checks({ verdict: { state: "unknown" }, pressure: { state: "unknown" } }) });
+    expect(unknown.root.querySelector(".summary")?.textContent).toContain(
+      "No alarm or warning — cannot be checked now: Water pressure, Boiler diagnosis",
+    );
+    const alarmsOnly = await show({ ...ALL_WELL, unknown: ["alarm_pressure_falling"] });
+    expect(alarmsOnly.root.querySelector(".summary")?.textContent).toContain("some things cannot be checked now");
+
+    async function show(view: AlarmsView, language = "en") {
+      const { show: render } = overview(answering(view), language);
+      return render<DashboardAlarms>(ALARMS_WIDGET_TAG);
+    }
+  });
+
   it("shows its title and a spinner while it waits, and asks again only when the plugin's alarms change", async () => {
     let release: (view: AlarmsView) => void = () => {};
     const { show, asked, host } = overview((message) =>

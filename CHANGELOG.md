@@ -8,11 +8,25 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **The alarms' summary says where to look.** With no alarm or warning on, the VTherm Dashboard's
+  **Boiler: alarms and warnings** names each check point that needs a look and what it found —
+  for the boiler diagnosis, the problems it found, such as frequent starts — instead of "a check
+  point needs a look"; else each check point that cannot be checked now.
+- **The Burner tab says when there are too few full burns.** With fewer than 5 complete heating
+  burns in the time shown, **Typical burn** and **Short burns** say so and how many there are,
+  instead of a figure such as 100 % from a single burn.
+
 ### Fixed
 
 - **A circuit is shown by the name you gave it.** A circuit named "Dom" in the settings is "Dom"
   on every view; one given no name is "Circuit 1", as the settings' menu calls it — no longer a
   bare "1" on the chart **The last 24 h**, its valve's lane, the Overview's tile or the signals.
+- **An alarm that is off is not "cannot be judged".** The VTherm Dashboard's alarms widget no
+  longer lists, among the alarms that cannot be judged now, one whose feature is off because the
+  rooms do not report what it needs — such as **No flow: valves closed, pump running** where no
+  room reports its valve opening.
 
 ## [0.2.3-beta.8] — 2026-12-11 — beta
 

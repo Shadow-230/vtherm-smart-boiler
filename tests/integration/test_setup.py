@@ -4394,7 +4394,14 @@ async def test_without_the_texts_the_codes_stand_for_themselves(
     never an error, never an empty text for a code."""
     from homeassistant.helpers import translation
 
-    from custom_components.vtherm_smart_boiler import _async_options_error_text
+    # The modules that take the helper by name bind it as they load: loaded before the patch,
+    # they keep the real one once it is undone — the page's settings, loaded with the WebSocket
+    # commands, would keep the broken one for every later test on the same worker.
+    from custom_components.vtherm_smart_boiler import (  # noqa: F401
+        _async_options_error_text,
+        config_flow,
+        settings_ws,
+    )
     from custom_components.vtherm_smart_boiler.entity import coded_text
 
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
