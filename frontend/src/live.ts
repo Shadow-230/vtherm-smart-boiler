@@ -4,6 +4,7 @@
 // read (plan-0.2-i12.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
 import { formatNumber, formatTemperature, numberOf } from "./format";
+import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
 import { attributeCelsius, entityCelsius, weatherCelsius } from "./units";
 import type { HassEntity, Installation } from "./types";
 
@@ -54,6 +55,8 @@ export interface LiveInputs {
   stateText: (entity: HassEntity) => string;
   /** A control reason's text in the user's language; empty where it is not to be had. */
   reasonText?: (code: string) => string;
+  /** A blocker's text in the user's language; empty where it is not to be had (I28). */
+  blockerText?: (code: string) => string;
 }
 
 /** °C: natural gas's condensing return (the user guide's metric), only where an older plugin does
@@ -111,15 +114,30 @@ function heatState(inputs: LiveInputs, flame: boolean): HeatState {
   return control && CALLING_MODES.has(control.state) ? "called" : "off";
 }
 
-/** Why control is as it is, in the user's language; where a reason has no text there, the text
- * the plugin wrote in Home Assistant's language (F20). */
-function reasonsDetail(inputs: LiveInputs, control: HassEntity): string {
-  const written = control.attributes.reasons_text;
+/** Codes told in the user's language; where one has no text there, the text the plugin wrote in
+ * Home Assistant's language (F20). */
+function codesDetail(
+  control: HassEntity,
+  key: "reasons" | "blockers",
+  text: ((code: string) => string) | undefined,
+): string {
+  const written = control.attributes[`${key}_text`];
   const fallback = typeof written === "string" ? written : "";
-  const codes = control.attributes.reasons;
-  if (!inputs.reasonText || !Array.isArray(codes) || !codes.length) return fallback;
-  const texts = codes.map((code) => inputs.reasonText?.(String(code)) ?? "");
+  const codes = control.attributes[key];
+  if (!text || !Array.isArray(codes) || !codes.length) return fallback;
+  const texts = codes.map((code) => text(String(code)));
   return texts.every(Boolean) ? texts.join(", ") : fallback;
+}
+
+/** Why control is as it is: while control may not run ("not allowed"), what blocks it — each
+ * blocker named, so the page says what to fix (I28, the owner's decision of 2026-12-10); else
+ * its reasons. */
+function reasonsDetail(inputs: LiveInputs, control: HassEntity): string {
+  if (control.state === "not_allowed") {
+    const blockers = codesDetail(control, "blockers", inputs.blockerText);
+    if (blockers) return blockers;
+  }
+  return codesDetail(control, "reasons", inputs.reasonText);
 }
 
 function statusView(inputs: LiveInputs): StatusView {
@@ -235,6 +253,11 @@ function tiles(inputs: LiveInputs): Tile[] {
     });
   }
 
+  // I29.4: each mixing circuit the plugin runs — its mixed water, then its setpoint and its
+  // valve's state — read from its two sensors, so a moment of the day shows them as they were;
+  // from Control state where the plugin names no sensors (an older one).
+  out.push(...mixingTiles(inputs));
+
   // How many rooms call, as the plugin counts them — each room once, two thermostats a parent
   // drives being one room named by it (I14.8); the rooms themselves are VT's, on its page. While
   // VT has handed no room over, the tile says to reload VT once (I14.4, N23).
@@ -256,6 +279,28 @@ function tiles(inputs: LiveInputs): Tile[] {
     });
   }
   return out;
+}
+
+/** I29.4: a tile per circuit behind a mixing valve the plugin runs; none without one. */
+function mixingTiles(inputs: LiveInputs): Tile[] {
+  const { t, language, installation, states } = inputs;
+  const now = mixingNow(plugin(inputs, "control_state"));
+  return installation.circuits.filter(isMixing).map((circuit) => {
+    const { mixed, setpoint, state } = mixingValues(circuit, states, mixingFor(now, circuit.id));
+    const words = state ? t(`mixing.short_${state}`) : null;
+    const value = formatTemperature(setpoint, language);
+    return {
+      key: `mixing:${circuit.id}`,
+      label: t("tiles.mixing", { name: circuit.name }),
+      value: formatTemperature(mixed, language),
+      detail:
+        setpoint != null && words
+          ? t("tiles.mixing_detail", { setpoint: value, state: words })
+          : setpoint != null
+            ? t("tiles.mixing_setpoint", { setpoint: value })
+            : (words ?? ""),
+    };
+  });
 }
 
 /** The rooms calling, by their names, each once (I14.8) — `null` where the plugin gives no

@@ -52,6 +52,9 @@
       "alarm_vt_decision_unknown": { "default": "mdi:help-circle-outline", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_relay_unreachable": { "default": "mdi:electric-switch", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_boiler_not_responding": { "default": "mdi:fire-off", "state": { "off": "mdi:check-circle-outline" } },
+      "alarm_mixed_water_too_hot": { "default": "mdi:thermometer-alert", "state": { "off": "mdi:check-circle-outline" } },
+      "alarm_mixed_sensor_lost": { "default": "mdi:thermometer-off", "state": { "off": "mdi:check-circle-outline" } },
+      "alarm_mixing_valve_not_closing": { "default": "mdi:valve-open", "state": { "off": "mdi:check-circle-outline" } },
       "hot_water_request": { "default": "mdi:water-boiler-alert", "state": { "off": "mdi:water-boiler" } }
     },
     "button": {

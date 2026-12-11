@@ -24,7 +24,7 @@ registered once per run of Home Assistant — one cannot be taken back. The AI a
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
@@ -46,11 +46,13 @@ from homeassistant.util import dt as dt_util
 from .binary_sensor import ALARM_LIMIT_UNITS, connection_problems
 from .config_flow import (
     CHANGED_MEANWHILE,
+    PAGE_CIRCUIT_KEYS,
     PAGE_KEYS,
     PAGE_START,
     PAGE_STEP,
     in_system_unit,
     marker_value,
+    page_circuit_field,
     page_schema,
     picked_vt_thresholds,
 )
@@ -60,7 +62,7 @@ from .coordinator import ZONE_MAX_AGE_S
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.controller import ControlMode
-from .core.curve import curve_of, slope_of
+from .core.curve import curve_of, default_slope, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
 from .core.daily import DAY, burn_search, summarize_window
@@ -75,7 +77,7 @@ from .core.hot_water import (
     ongoing,
     start_difference,
 )
-from .core.installation import DhwType
+from .core.installation import Circuit, CircuitControl, DhwType, Installation
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
 from .core.metrics import condensing_return_for
 from .core.parameters import ParameterKey
@@ -155,6 +157,79 @@ def _not_running(connection: ActiveConnection, msg: dict[str, Any]) -> None:
     connection.send_error(msg["id"], NOT_RUNNING, "Smart Boiler is not running")
 
 
+def mixing_view(circuit: Circuit, installation: Installation) -> dict[str, Any]:
+    """I28.5: what the page draws of a circuit behind a mixing valve the plugin runs — its target
+    (fixed or a curve), the fixed water, the curve's slope and shift as control uses them (its
+    rooms' default where none is stored, a shift of 0), and its drive; ``None`` for every other
+    circuit."""
+    if circuit.control is not CircuitControl.MIXING_VALVE:
+        return dict.fromkeys(MIXING_VIEW_KEYS)
+    return {
+        "mixing_target": None if circuit.mixing_target is None else circuit.mixing_target.value,
+        "mixing_temperature": circuit.mixing_temperature,
+        "mixing_slope": (
+            default_slope(installation.emitters_in(circuit.circuit_id))
+            if circuit.mixing_slope is None
+            else circuit.mixing_slope
+        ),
+        "mixing_shift": 0.0 if circuit.mixing_shift is None else circuit.mixing_shift,
+        "mixing_drive": None if circuit.mixing_drive is None else circuit.mixing_drive.value,
+    }
+
+
+def mixing_sensors(coordinator: SmartBoilerCoordinator) -> dict[str, str]:
+    """I29.2: each mixing circuit's mixed water's sensor as control's options hold it; none
+    without control or a sensor picked."""
+    control = coordinator.control
+    if control is None:
+        return {}
+    return {item.circuit_id: item.sensor for item in control.options.mixing if item.sensor}
+
+
+def mixing_entities(
+    circuit: Circuit, sensors: Mapping[str, str], entities: Mapping[str, str]
+) -> dict[str, str | None]:
+    """I29.2: a circuit behind a mixing valve the plugin runs — its mixed water's sensor and its
+    setpoint's sensor (``None`` for one not there); both ``None`` for every other circuit."""
+    if circuit.control is not CircuitControl.MIXING_VALVE:
+        return dict.fromkeys(MIXING_ENTITY_KEYS)
+    return {
+        "mixing_sensor": sensors.get(circuit.circuit_id),
+        "mixing_setpoint": entities.get(f"mixing_setpoint_{circuit.circuit_id}"),
+    }
+
+
+MIXING_ENTITY_KEYS = ("mixing_sensor", "mixing_setpoint")
+
+
+def circuit_water_entities(circuit: Circuit, config: Any) -> dict[str, Any]:
+    """I30 (the owner, 2026-12-11): the entities whose readings are a circuit's supply and return
+    — its own sensors where picked; a circuit fed straight from the boiler without them shares the
+    boiler's flow and return; any other ``None`` for one not picked. ``own_water``: whether they
+    are the circuit's own — any circuit not fed straight, or one with a sensor of its own (behind
+    a buffer or a separator)."""
+    own_flow = config.circuit_flow_entities.get(circuit.circuit_id)
+    own_return = config.circuit_return_entities.get(circuit.circuit_id)
+    straight = circuit.control is CircuitControl.UNMIXED_SHARED
+    return {
+        "supply_sensor": own_flow or (config.signals.get(Signal.FLOW) if straight else None),
+        "return_sensor": own_return or (config.signals.get(Signal.RETURN) if straight else None),
+        "own_water": not straight or bool(own_flow or own_return),
+    }
+
+
+CIRCUIT_WATER_KEYS = ("supply_sensor", "return_sensor", "own_water")
+
+
+MIXING_VIEW_KEYS = (
+    "mixing_target",
+    "mixing_temperature",
+    "mixing_slope",
+    "mixing_shift",
+    "mixing_drive",
+)
+
+
 def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     """The installation as the settings describe it, with the plugin's own entities by key and
     the curve's settings — what the page needs to draw the schematic and the curve."""
@@ -164,6 +239,7 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
     # rooms are I12.12's).
     installation = config.installation.with_rooms(coordinator.link.rooms())
     entities = own_entities(hass, coordinator)
+    mixed_sensors = mixing_sensors(coordinator)
     boiler = installation.boiler
     picked = picked_vt_thresholds(entry.options)
     return {
@@ -189,6 +265,12 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 "fixed_temperature": circuit.fixed_temperature,
                 "max_flow": circuit.max_flow,
                 "needed": circuit.needed,
+                **mixing_view(circuit, installation),
+                # I29.2: a mixing circuit's mixed water's sensor (the user's own) and its
+                # setpoint's sensor (I29.1), whose histories the page's chart draws.
+                **mixing_entities(circuit, mixed_sensors, entities),
+                # I30: every circuit's supply and return — a straight one's the boiler's.
+                **circuit_water_entities(circuit, config),
                 "zones": [
                     {"entity_id": zone.zone_id, "emitter": zone.emitter.value}
                     for zone in installation.zones
@@ -831,6 +913,11 @@ def _form_values(schema: Any) -> dict[str, Any]:
     {
         vol.Required("type"): f"{DOMAIN}/curve/save",
         **{vol.Optional(key): vol.Coerce(float) for key in SAVE_KEYS},
+        # I28.9: a mixing circuit's own curve, by the circuit's ID — only those the page's form
+        # offers are taken.
+        vol.Optional("circuits"): vol.Schema(
+            {str: {vol.Optional(key): vol.Coerce(float) for key in PAGE_CIRCUIT_KEYS}}
+        ),
     }
 )
 @require_admin
@@ -851,6 +938,9 @@ async def ws_curve_save(
         _not_running(connection, msg)
         return
     changes = {key: msg[key] for key in SAVE_KEYS if key in msg}
+    for circuit_id, values in msg.get("circuits", {}).items():
+        for key, value in values.items():
+            changes[page_circuit_field(circuit_id, key)] = value
     options = hass.config_entries.options
     form = await options.async_init(coordinator.config_entry.entry_id, data=PAGE_START)
     flow_id = form["flow_id"]
@@ -902,9 +992,10 @@ async def ws_curve_save(
 
 
 def _saved_sections(changes: dict[str, Any]) -> list[str]:
-    """The journal's sections a page save names: the curve, control's pace, or both — the
-    curve's where nothing is changed."""
-    sections = ["curve"] if {"slope", "shift"} & set(changes) else []
+    """The journal's sections a page save names: the curve — the main one or a mixing circuit's
+    (I28.9) —, control's pace, or both — the curve's where nothing is changed."""
+    circuits = any(key.split(".", 1)[0] in PAGE_CIRCUIT_KEYS for key in changes)
+    sections = ["curve"] if circuits or {"slope", "shift"} & set(changes) else []
     if {"ramp_k_per_min", "decision_interval_min"} & set(changes):
         sections.append("control")
     return sections or ["curve"]

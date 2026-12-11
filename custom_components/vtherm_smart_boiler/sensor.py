@@ -43,7 +43,9 @@ from .core.controller import ControlMode
 from .core.curve import slope_of
 from .core.curve_view import curve_water
 from .core.diagnosis import Diagnosis, Reason
+from .core.installation import CircuitControl
 from .core.lowest_water import SuggestionState
+from .core.mixing import DriveState, SafetyCause
 from .core.monitor import MonitorSummary
 from .core.parameters import ParameterKey, Source
 from .core.signal_check import (
@@ -611,6 +613,12 @@ async def async_setup_entry(
             entities.append(ControlSetpointSensor(coordinator))
             entities.append(CurveOutdoorSensor(coordinator))  # I12.22
             entities.append(CurveWaterNowSensor(coordinator))  # I20.9
+        # I29.1: each circuit behind a mixing valve the plugin runs, its setpoint recorded.
+        entities += [
+            MixingSetpointSensor(coordinator, circuit.circuit_id)
+            for circuit in coordinator.config.installation.circuits
+            if circuit.control is CircuitControl.MIXING_VALVE
+        ]
     coordinator.expect_entities("sensor", entities)
     async_add_entities(entities)
 
@@ -900,6 +908,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "boiler_called",
             "call_reason",
             "curve_outdoor_now",
+            "mixing_circuits",
             *DEMAND_ATTRIBUTES,
         }
     )
@@ -954,6 +963,12 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             **demand_attributes(status),
             **self._relay(status),
             **_cap(status),
+            # I26.2: the hold of VT's "off" in force, in seconds, and where it comes from —
+            # recorded: it moves at most once a day, and a look back at the burner needs it.
+            "vt_off_hold_s": self.control.off_hold.hold_s,
+            "vt_off_hold_source": self.control.off_hold.source.value,
+            # I28.5: each circuit behind a mixing valve the plugin runs.
+            **_mixing(status, self.system),
         }
         return in_system_units(attributes, _CONTROL_STATE_UNITS, self.system)
 
@@ -984,6 +999,30 @@ _CONTROL_STATE_UNITS = {
     "curve_outdoor": ("°C", 1),
     "curve_outdoor_now": ("°C", 1),
 }
+
+
+# I28.5: a mixing circuit's temperatures; its drive's command and read-back are one where it
+# writes a target (A), a position in % where it drives the valve (B).
+_MIXING_UNITS = {"target": ("°C", 1), "mixed_water": ("°C", 1)}
+_MIXING_TARGET_UNITS = {**_MIXING_UNITS, "command": ("°C", 1), "read_back": ("°C", 1)}
+
+
+def _mixing(status: Any, system: str) -> dict[str, Any]:
+    """I28.5: each circuit behind a mixing valve the plugin runs — its target, the mixed water,
+    the drive's command and what its entity shows, the drive's state, a safety close's cause and
+    whether its last write failed —, in Home Assistant's unit; nothing without one."""
+    if not status.mixing:
+        return {}
+    return {
+        "mixing_circuits": [
+            in_system_units(
+                dict(item),
+                _MIXING_TARGET_UNITS if item.get("drive") == "target" else _MIXING_UNITS,
+                system,
+            )
+            for item in status.mixing
+        ]
+    }
 
 
 def _cap(status: Any) -> dict[str, Any]:
@@ -1171,6 +1210,53 @@ class CurveWaterNowSensor(ControlEntity, SensorEntity):
             self.control.options, self.control.status, drives_boiler=curve_drives(self.control)
         )
         return in_system_units(attributes, CURVE_WATER_UNITS, self.system)
+
+
+class MixingSetpointSensor(ControlEntity, SensorEntity):
+    """I29.1: a circuit behind a mixing valve the plugin runs — its setpoint, the water control
+    gives the valve now, recorded so the page draws its day (Control state's ``mixing_circuits``
+    is not recorded: its mixed water changes with every reading). Unknown while control gives
+    none — a drive not running, a circuit's settings incomplete. Its drive's state and a safety
+    close's cause, recorded too, are the page's lane; the mixed water is the user's own sensor."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: SmartBoilerCoordinator, circuit: str) -> None:
+        super().__init__(coordinator, "mixing_setpoint", circuit=circuit)
+
+    def _item(self) -> Mapping[str, Any] | None:
+        return next(
+            (item for item in self.control.status.mixing if item.get("circuit") == self.circuit),
+            None,
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        item = self._item()
+        return None if item is None else _round(_temperature(item.get("target")), 1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        item = self._item() or {}
+        state = item.get("state")
+        safety = item.get("safety")
+        return {
+            "drive_state": state if state in _DRIVE_STATES else None,
+            "safety": safety if safety in _SAFETY_CAUSES else None,
+        }
+
+
+_DRIVE_STATES = frozenset(state.value for state in DriveState)
+_SAFETY_CAUSES = frozenset(cause.value for cause in SafetyCause)
+
+
+def _temperature(value: Any) -> float | None:
+    """A number that can be a temperature, else ``None`` (a bool, a text, NaN or infinity)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) else None
 
 
 def curve_drives(control: ControlUnit) -> bool:

@@ -182,6 +182,7 @@ from .control_config import (
     hand_back_stops_heating,
     highest_water_temperature,
     map_control_entities,
+    mixing_margin_short,
     options_taken_with,
     rename_in_control,
     section_as_migrated,
@@ -193,6 +194,7 @@ from .core.alarms import UNKNOWN_HOLD_S, fault_stops, follow_fault
 from .core.boiler_call import NO_HEAT_UNKNOWN, CallReason, NoHeat, boiler_call, no_heat
 from .core.controller import (
     CORRECTION_DAY_K,
+    HA_STARTING,
     KEPT_IN_RECOGNITION,
     VT_SETTINGS_UNKNOWN,
     BoilerCommand,
@@ -278,6 +280,8 @@ from .core.loop import (
     parse_last_command,
     remember_command,
 )
+from .core.mixing import SafetyCause
+from .core.off_hold import DAY, OffHold, due, evidence, follow
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.relay import (
     PROOF_WINDOW_S,
@@ -295,6 +299,7 @@ from .core.relay import (
 from .core.signal_check import OutdoorStatus, curve_sensor
 from .core.signals import Signal
 from .core.zone_watch import in_recognition, no_zone_issue_due, vt_unknown_issue_due
+from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
 from .modulation_cap import CapUnit, CapWriterFactory
 from .transport.entities import (
     read_bounds,
@@ -395,6 +400,8 @@ STOPPED_HEATING_S = 60.0
 # of the part-1 check); the store is written again every ``STORE_RETRY_S`` meanwhile, never
 # more often. A hand-back is never held back by it (provisional, K4).
 STORE_NOT_SAVED = "control_state_not_saved"
+# I28: a mixed circuit's highest water plus the mixing margin above the cap of the boiler's water.
+MIXING_MARGIN_ISSUE = "mixing_margin_short"
 STORE_RETRY_S = 60.0
 STORE_HOLD_S = 300.0
 # The last run left a hand-back owed through another route than the options give now — the
@@ -757,18 +764,42 @@ class ControlAlarm(StrEnum):
     # on the water paths, of heating commanded while a zone calls (decision 2 of 0.2.3).
     RELAY_UNREACHABLE = "relay_unreachable"
     BOILER_NOT_RESPONDING = "boiler_not_responding"
+    # I28.4: a mixing valve the plugin runs closed for safety — its mixed water above the
+    # circuit's maximum by 2 K for a minute, or its sensor lost (unknown, unavailable, stale).
+    # Information: the valve closes; the boiler's control goes on.
+    MIXED_WATER_TOO_HOT = "mixed_water_too_hot"
+    MIXED_SENSOR_LOST = "mixed_sensor_lost"
+    # The second stage: the mixed water still too hot one valve run time and a minute after the
+    # close — the valve does not close; the boiler's water is capped at the circuit's maximum.
+    MIXING_VALVE_NOT_CLOSING = "mixing_valve_not_closing"
 
 
 # Alarms that exist on one path only (R15): the relay's on the relay path; the boiler link's and
 # the missing confirmation elsewhere — a relay out of reach is "relay unreachable".
 RELAY_ONLY_ALARMS = frozenset({ControlAlarm.RELAY_UNREACHABLE})
 NOT_FOR_RELAY_ALARMS = frozenset({ControlAlarm.BOILER_LINK_LOST, ControlAlarm.CONFIRMATION_MISSING})
+# I28.4: a mixing valve's alarms, only where the options have a mixing valve the plugin runs.
+MIXING_ALARMS = frozenset(
+    {
+        ControlAlarm.MIXED_WATER_TOO_HOT,
+        ControlAlarm.MIXED_SENSOR_LOST,
+        ControlAlarm.MIXING_VALVE_NOT_CLOSING,
+    }
+)
+_SAFETY_ALARM = {
+    SafetyCause.TOO_HOT.value: ControlAlarm.MIXED_WATER_TOO_HOT,
+    SafetyCause.SENSOR_LOST.value: ControlAlarm.MIXED_SENSOR_LOST,
+    VALVE_NOT_CLOSING: ControlAlarm.MIXING_VALVE_NOT_CLOSING,
+}
 
 
 def control_alarms_for(options: ControlOptions) -> tuple[ControlAlarm, ...]:
-    """The control alarms an installation's path has (R15)."""
+    """The control alarms an installation's path has (R15), a mixing valve's where it has one
+    (I28.4)."""
     relay = options.write_path is WritePath.RELAY
     left_out = NOT_FOR_RELAY_ALARMS if relay else RELAY_ONLY_ALARMS
+    if not options.loop.control.mixing:
+        left_out = left_out | MIXING_ALARMS
     return tuple(alarm for alarm in ControlAlarm if alarm not in left_out)
 
 
@@ -898,6 +929,8 @@ class ControlStatus:
     # I14.3: a modulation cap an earlier version left, while its release is not done (``None``:
     # none owed, or one going as it should).
     modulation_cap_state: str | None = None
+    # I28.5: each circuit behind a mixing valve the plugin runs (``MixingDrives.status``).
+    mixing: tuple[Mapping[str, Any], ...] = ()
 
     @property
     def confirmed_setpoint(self) -> float | None:
@@ -969,6 +1002,13 @@ class ControlUnit:
         # I14.3: the release of a modulation cap an earlier version may have left, with its own
         # writer; whether the boiler may hold one is stored with the rest.
         self._cap = CapUnit(hass, options, coordinator.config_entry.entry_id, cap_writer_factory)
+        # I28.4: the mixing valves the plugin runs — none for a unit that only hands back.
+        self._mixing = MixingDrives(
+            hass,
+            () if hand_back_only else options.mixing,
+            options.loop.control.mixing,
+            lambda: coordinator.max_age(Signal.FLOW),
+        )
         self._raw = dict(raw or {})
         self.hand_back_only = hand_back_only
         self._writer_factory = writer_factory
@@ -1146,6 +1186,12 @@ class ControlUnit:
         # clock; the stop follows once one has counted for five minutes.
         self._fault_since: dict[Signal, float | None] = {}
         self._fault_stopped = False  # the fault stop holds (SB-31)
+        # I26.2: the hold of VT's "off" in force, stored with the control state; and whether this
+        # run has worked it out yet (at the start, then once a day).
+        self._off_hold = OffHold()
+        self._off_hold_seen = False
+        self._mixing_held = False  # I28.4: a mixing drive held its entity at the last step
+        self._off_hold_failed_at: float | None = None  # a working-out that failed: tried a day on
         # Y1 (S-16): when the alarm "handed back in frost" was last judged — it holds its state
         # for an hour without a watched room known, then shows unknown.
         self._frost_known_at: float | None = None
@@ -1208,8 +1254,9 @@ class ControlUnit:
 
     @property
     def allowed_services(self) -> frozenset[tuple[str, str]]:
-        """Every service control may call, derived from the configuration alone."""
-        return frozenset(writer_services(self.options))
+        """Every service control may call, derived from the configuration alone — the mixing
+        valves' drives among them (I28.4)."""
+        return frozenset(writer_services(self.options) | drive_services(self.options.mixing))
 
     @property
     def stored_wish(self) -> bool | None:
@@ -1346,6 +1393,11 @@ class ControlUnit:
             **({"modulation_cap_in_force": True} if self._cap.in_force else {}),
             # I12.22: the curve's outdoor mean, kept through a reload and a restart.
             **_stored_outdoor(session.loop.control.outdoor),
+            # I28.4: each mixing valve's drive that holds its entity, A's target found with it.
+            **({"mixing": self._mixing.stored()} if self._mixing.holding else {}),
+            # I26.2: the hold of VT's "off" in force and when it last moved — it moves at most
+            # 30 s a day, a restart included.
+            "vt_off_hold": self._off_hold.to_stored(),
             # The options that took the boiler could not be read: the owed hand-back's issue
             # stays until the user confirms the boiler runs on its own.
             **({"route_unknown": True} if self._route_unknown else {}),
@@ -1470,6 +1522,10 @@ class ControlUnit:
         self._cap.in_force = _flag(data.get("modulation_cap_in_force"))
         # Read cautiously too: the issue stays until the user confirms.
         self._route_unknown = _flag(data.get("route_unknown")) and not self.hand_back_only
+        # I26.2: a hold that cannot be read starts again from the default (``OffHold.from_stored``).
+        self._off_hold = OffHold.from_stored(data.get("vt_off_hold"))
+        # I28.4: a mixing valve the last run held is held again, to be handed back or driven on.
+        self._mixing.restore(data.get("mixing"))
         self._carry_debt(data)
         self._plan_restore(dt_util.utcnow().timestamp())
         # From now on the stores get this unit's state: a save made before its start must not
@@ -1649,6 +1705,7 @@ class ControlUnit:
             )
         )
         self._follow_vt_boiler()
+        self._show_mixing_margin(start=True)  # I28: a settings check, told once per start
         # Hand back before Home Assistant stops its integrations: its shutdown jobs run before
         # the stop event (every supported version has them).
         self._stop_unsub = self._hass.async_add_shutdown_job(
@@ -1764,11 +1821,14 @@ class ControlUnit:
         self._delete_ignored_issue()  # the next session tries the command again
         self._delete_not_shown_issue()  # the next run tells again, after its 5 minutes
         self._end_heat_sign()  # the next run counts afresh
+        self._show_mixing_margin(start=False)  # the next run checks the settings again
 
     async def _async_stop_hand_back(self, now: float, deadline: float) -> None:
         """The stop's own hand-back, each write capped at ``STOP_WRITE_TIMEOUT_S``. One its
         targets do not show yet gets ``STOP_REPORT_WAIT_S`` more, within the budget, for a device
-        that reports late (ESPHome, MQTT); still unconfirmed, it stays owed (R6)."""
+        that reports late (ESPHome, MQTT); still unconfirmed, it stays owed (R6). The mixing
+        valves first (I28.4): A's target found put back, B's valve left closed."""
+        await self._mixing.async_hand_back(STOP_WRITE_TIMEOUT_S)
         await self._async_hand_back_now(now)
         if self._hand_back_pending and self._targets and self._attempt_whole:
             # Only where every write went out: a late report cannot mend one that did not.
@@ -2365,6 +2425,8 @@ class ControlUnit:
                     self._hand_back_pending = True
                     if self._hand_back_tried_at == now:
                         self._hand_back_retry_at = now + HAND_BACK_RETRY_S
+            # I28.4: the mixing valves handed back too — never raises.
+            await self._mixing.async_hand_back()
             if self._forget_last_command():
                 # Only now: the hand-back judges its release against it (PB-04).
                 await self._coordinator.async_save_control_now()
@@ -2418,6 +2480,7 @@ class ControlUnit:
         if dhw:
             self._dhw_seen_at = now  # a draw keeps a third value from being judged (W6)
         self._watch_external(now)  # another controller switching it off steps aside at once
+        self._follow_off_hold(now, blockers)  # I26.2: the hold of VT's "off" this step applies
         session = self._session
         before = session.loop
         out, blockers, confirmed = self._decide(now, snapshot, zones, blockers, dhw)
@@ -2430,6 +2493,7 @@ class ControlUnit:
         else:
             await self._async_writes(out, now)
         await self._async_follow_cap(now, out)
+        await self._async_follow_mixing(now, out)
         await self._follow_restore(now, blockers, out.hand_back)
         if self._relay_path:
             await self._async_follow_relay(now, out)
@@ -2505,7 +2569,38 @@ class ControlUnit:
                 rooms_calling=_rooms_calling(out.decision),
             ),
             modulation_cap_state=self._cap.status.state,
+            mixing=self._mixing.status(),
         )
+
+    async def _async_follow_mixing(self, now: float, out: LoopOutput) -> None:
+        """I28.4: the mixing valves after the boiler's command — driven while control holds the
+        boiler, nothing new in the recognition period or a step without a command, handed back
+        once control lets go; a drive taking its entity stores A's target found at once."""
+        if not self._mixing.configured:
+            return
+        decision = out.decision
+        controlling = self._session.loop.control.controlling and not out.hand_back
+        command = decision.command
+        await self._mixing.async_step(
+            now,
+            decision.mixing,
+            controlling=controlling,
+            deciding=command is not None,
+            recognition=Reason.ZONES_RECOGNITION in decision.reasons,
+            heating=command is not None and command.ch_enable,
+        )
+        alarms = self._session.alarms
+        raised = self._mixing.safety_alarms() if controlling else set()
+        for cause, alarm in _SAFETY_ALARM.items():
+            if cause in raised:
+                alarms.add(alarm)
+            else:
+                alarms.discard(alarm)
+        if self._mixing.took:
+            await self._coordinator.async_save_control_now()
+        elif self._mixing.holding != self._mixing_held:
+            self._coordinator.schedule_control_save()
+        self._mixing_held = self._mixing.holding
 
     async def _async_follow_cap(self, now: float, out: LoopOutput) -> None:
         """I14.3: a modulation cap an earlier version may have left, released. Nothing is
@@ -3330,6 +3425,34 @@ class ControlUnit:
         self._store_working_since = None
         return False
 
+    def _show_mixing_margin(self, *, start: bool) -> None:
+        """I28: a warning issue per mixed circuit whose highest water plus the mixing margin is
+        above the cap of the boiler's water (``mixing_margin_short``) — raised at the start,
+        gone at the stop; a settings save reloads, and the next start checks again."""
+        names = self._coordinator.config.circuit_names
+        system = self._system
+        for circuit in self.options.loop.control.mixing:
+            issue_id = f"{MIXING_MARGIN_ISSUE}_{self._coordinator.config_entry.entry_id}"
+            ir.async_delete_issue(self._hass, DOMAIN, f"{issue_id}_{circuit.circuit_id}")
+        if not start:
+            return
+        for circuit_id, maximum, needed, highest in mixing_margin_short(self.options):
+            ir.async_create_issue(
+                self._hass,
+                DOMAIN,
+                f"{MIXING_MARGIN_ISSUE}_{self._coordinator.config_entry.entry_id}_{circuit_id}",
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=MIXING_MARGIN_ISSUE,
+                translation_placeholders={
+                    "circuit": names.get(circuit_id, circuit_id),
+                    "maximum": format_temperature(maximum, system),
+                    "needed": format_temperature(needed, system),
+                    "highest": format_temperature(highest, system),
+                },
+            )
+
     def _show_store_issue(self, failing: bool) -> None:
         """The repair issue of a control store that cannot be written (PB-16): an error,
         whatever takes over, as a crash would forget a boiler the plugin holds; not fixable."""
@@ -3562,6 +3685,51 @@ class ControlUnit:
         if self._session.failed and wished:
             self._create_hand_back_issue(HAND_BACK_ERROR)
 
+    @property
+    def off_hold(self) -> OffHold:
+        """I26.2: the hold of VT's "off" in force, where it comes from, and what the last
+        working-out found."""
+        return self._off_hold
+
+    def _follow_off_hold(self, now: float, blockers: Sequence[str]) -> None:
+        """I26.2: the hold of VT's "off" worked out from the history the monitor keeps — at the
+        start, then once a day (``core.off_hold``): moved at most 30 s a day toward what the
+        history gives, stored, and journaled where it moved. The start's waits for the history
+        read from the recorder, Home Assistant running and VT's settings handed over, so a
+        history still being read, or VT's delay not handed over yet, never moves it; VT's delay
+        not known once VT has handed its settings over is the default's case. A working-out that
+        fails changes nothing in control: the hold in force stays, the failure is logged, and it
+        is tried again a day later."""
+        coordinator = self._coordinator
+        if self._off_hold_seen and not due(self._off_hold, now):
+            return
+        tried = self._off_hold_failed_at
+        if tried is not None and 0.0 <= now - tried < DAY:
+            return
+        if not coordinator.history_back or {HA_STARTING, VT_SETTINGS_UNKNOWN} & set(blockers):
+            return
+        before = self._off_hold
+        try:
+            found = evidence(
+                coordinator.history,
+                coordinator.link.activation_delay(),
+                now,
+                has_dhw=coordinator.config.monitor.monitor.has_dhw,
+            )
+            self._off_hold = follow(before, found, now)
+        except Exception:  # an analysis only: control goes on with the hold in force
+            _LOGGER.exception("Could not work out the hold of VT's off; the one in force stays")
+            self._off_hold_failed_at = now
+            return
+        self._off_hold_failed_at = None
+        self._off_hold_seen = True
+        # While the control store fails, its retry once a minute carries the hold (PB-16).
+        moved = self._off_hold.to_stored() != before.to_stored()
+        if moved and not coordinator.control_store_failing:
+            coordinator.schedule_control_save()
+        if self._off_hold.hold_s != before.hold_s:
+            coordinator.journal_off_hold(now, self._off_hold, before.hold_s)
+
     def _boiler_fault(self, now: float, snapshot: BoilerSnapshot) -> bool:
         """Boiler protection (Y1): a fault the boiler reports has counted for five minutes,
         measured on the control clock — the coordinator reads the flags, the OpenTherm Gateway's
@@ -3648,6 +3816,8 @@ class ControlUnit:
             vt_delay=wait_since is not None,
             vt_delay_at=wait_since,
             vt_delay_s=coordinator.link.activation_delay(),
+            # I26.2: the hold of VT's "off" in force, from the installation's data.
+            vt_off_hold_s=self._off_hold.hold_s,
             boiler_fault=self._boiler_fault(now, snapshot),
             starts=coordinator.heating_starts(now),
             # I8 (decision F3): circuits run by other automation — whether each asks (an
@@ -3660,6 +3830,9 @@ class ControlUnit:
                 circuit: read_temperature(self._hass, entity).value
                 for circuit, entity in config.circuit_need_entities.items()
             },
+            # I28.4: the mixing valves closed for safety claim nothing of the boiler's water.
+            mixing_closed=self._mixing.closed,
+            mixing_capped=self._mixing.capped,
         )
 
     def _outdoor_day_mean(self, now: float) -> float | None:

@@ -272,10 +272,16 @@ def last_known_at(readings: Series[float], now: float) -> float | None:
 
 
 def outdoor_time_constant(emitters: Collection[EmitterType]) -> float:
-    """The outdoor mean's time constant for the curve's circuit, from its rooms' ``emitters``
-    (I13.8): 12 hours where one of them is underfloor — the circuit's water serves that floor
-    too, as the curve's default exponent reads it — else 3 hours, with no room known too. The
-    effective value stays the lower of now and the mean, so a cold morning is followed at once
+    """The outdoor mean's time constant of the house (I13.8; I28.2, the owner's decision of
+    2026-12-09 with the literature), from the ``emitters`` of every room of the house, on every
+    circuit: 12 hours where one of them is underfloor, else 3 hours, with no room known too. One
+    value for the whole building, which every curve reads — the straight circuit's and each mixed
+    circuit's: the makers damp the outdoor temperature once, as a property of the building, never
+    per circuit or emitter (Siemens RVS46 line 6110, Viessmann Vitotronic 200-H coding 90, Buderus
+    RC310 "Dämpfung": one building time constant); a circuit differs only by its own curve, its
+    maximum and its valve. The one place the time constant is chosen: every curve sharing one
+    value is this rule. The effective value stays the lower of now and the mean, so a cold morning
+    is followed at once
     and the water never falls below the curve at the current temperature. The slower mean keeps
     the water up longer through a mild spell; after a short cold dip within mild days it remembers
     the mild days, so the water comes back to the current temperature's sooner."""

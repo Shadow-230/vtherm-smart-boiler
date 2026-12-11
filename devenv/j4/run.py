@@ -35,7 +35,10 @@ from options import (
     LINK_BACK_REPEAT_S,
     REMOVE_CIRCUIT,
     VT_HELPER,
+    VT_OFF_HOLD_ATTRIBUTE,
     VT_OFF_HOLD_S,
+    VT_OFF_HOLD_SOURCE_ATTRIBUTE,
+    hold_in_force,
 )
 from page_checks import (
     WINDOWS,
@@ -128,6 +131,22 @@ class Run:
 
     async def attr(self, key: str, name: str):
         return (await self.st(key))["attributes"].get(name)
+
+    async def vt_off_hold(self) -> float:
+        """I26.2: the plugin's hold of VT's "off" in force, in seconds, from Control state's
+        ``vt_off_hold_s`` — 0 s included: VT's "off" applied at once; ``VT_OFF_HOLD_S`` where it
+        shows none (a plugin from before I26) or no finite number of 0 or more
+        (``options.hold_in_force``) —, noted with where it comes from, so a scenario's waits
+        follow a learned hold."""
+        shown = (await self.st("control_state")).get("attributes") or {}
+        raw = shown.get(VT_OFF_HOLD_ATTRIBUTE)
+        hold = hold_in_force(raw)
+        source = shown.get(VT_OFF_HOLD_SOURCE_ATTRIBUTE)
+        said = (
+            f"from {source}" if raw is not None and hold == raw else f"shown {raw!r}: the default"
+        )
+        self.note(f"the hold of VT's 'off' in force: {hold:g} s ({said})")
+        return hold
 
     async def sim(self, service: str, **data):
         return await self.ha.call("boiler_sim", service, **data)
@@ -1218,7 +1237,17 @@ SCENARIOS = {
 # keys of the plugin's stored control options ("curve.x" inside the curve; "circuit.x" in the
 # first circuit, which holds the highest water temperature since I8). A key the entry does not
 # store takes the plugin's default, which is what the base means — so a key expected empty
-# (None) must not be stored, and any other is compared only where stored.
+# (None) must not be stored, and any other is compared only where stored. I28: "mixing.x" in the
+# first circuit behind a mixing valve the plugin runs — on the stand-alone and entity instances
+# (setup_instance.MIXING_ROLES), its curve as set up, which MV7 changes and puts back; an entry
+# without one stores none of these keys.
+MIXING_BASE: dict[str, object] = {
+    "mixing.mixing_target": "curve",
+    "mixing.mixing_slope": 0.5,
+    "mixing.mixing_shift": 0.0,
+    "mixing.max_flow": 45.0,
+    "mixing.floor_limiter": True,
+}
 BASE_EXPECT: dict[str, dict[str, object]] = {
     "opentherm_gw": {
         # The starts criterion's instances store the boiler's own curve (shift 5 K): a gateway
@@ -1228,8 +1257,10 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
         "curve.slope": 0.97,
+        **MIXING_BASE,
     },
     "entity": {
+        **MIXING_BASE,
         # T9: N9 and N10 set the entry up as EMS-ESP and ESPHome, and put "another entity" back.
         "boiler.connection": "other_entity",
         "write_type": "held",
@@ -1256,15 +1287,23 @@ def stored_control() -> dict[str, object]:
     boiler's connection — read from the instance's own .storage (read only)."""
     raw = json.loads(ssh(f"docker exec {CONTAINER} cat /config/.storage/core.config_entries"))
     entry = next(e for e in raw["data"]["entries"] if e["domain"] == "vtherm_smart_boiler")
+    return flat_options(entry["options"])
+
+
+def flat_options(options: dict) -> dict[str, object]:
+    """The entry's options as ``BASE_EXPECT`` names them: its control options flattened, its
+    first circuit's, its first mixing circuit's (I28) and the boiler's connection."""
     flat: dict[str, object] = {}
-    for key, value in entry["options"].get("control", {}).items():
+    for key, value in options.get("control", {}).items():
         if isinstance(value, dict):
             flat |= {f"{key}.{k}": v for k, v in value.items()}
         else:
             flat[key] = value
-    circuits = entry["options"].get("circuits") or [{}]
+    circuits = options.get("circuits") or [{}]
     flat |= {f"circuit.{k}": v for k, v in circuits[0].items() if v is not None}
-    connection = (entry["options"].get("boiler") or {}).get("connection")
+    mixing = next((c for c in circuits if c.get("control") == "mixing_valve"), {})
+    flat |= {f"mixing.{k}": v for k, v in mixing.items() if v is not None}
+    connection = (options.get("boiler") or {}).get("connection")
     if connection is not None:
         flat["boiler.connection"] = connection
     return flat
@@ -1297,12 +1336,17 @@ STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z
 # A scenario whose module adds it here runs on an instance of any role: what it checks is the same
 # on every configuration (DB1, the plugin in the VTherm Dashboard the bench deploys on all eight).
 ANY_ROLE: set[str] = set()
+# A scenario whose module names its roles here runs on an instance of one of them (I28: MV1 to
+# MV7, mixing.py, on the two instances whose simulator has a mixing valve).
+SCENARIO_ROLES: dict[str, frozenset[str]] = {}
 
 
 def scenario_roles(sid: str | None) -> set[str]:
     """The roles an instance may have for the scenario ``sid``; any for none."""
     if sid is None or sid in ANY_ROLE:
         return {"gateway", "relay", "entity", "standalone", "starts"}
+    if sid in SCENARIO_ROLES:
+        return set(SCENARIO_ROLES[sid])
     if sid in STANDALONE:
         return {"standalone"}
     if sid[:1] == "R" and sid[1:].isdigit():
@@ -1314,11 +1358,16 @@ def scenario_roles(sid: str | None) -> set[str]:
     return {"gateway"}
 
 
-def topology_drift(control: dict[str, object], sid: str | None) -> list[str]:
-    """The gateway topology the scenario ``sid`` needs, against the stored one."""
+def topology_drift(
+    control: dict[str, object], sid: str | None, role: str | None = None
+) -> list[str]:
+    """The gateway topology the scenario ``sid`` needs, against the stored one: the stand-alone
+    gateway's for its own scenarios and for any run on the stand-alone instance (``role``; I28's
+    MV1 to MV7 run there and on the entity instance)."""
     if sid is None or control.get("write_path") != "opentherm_gw":
         return []
-    needed = "gateway_standalone" if sid in STANDALONE else "gateway_with_thermostat"
+    standalone = sid in STANDALONE or role == "standalone"
+    needed = "gateway_standalone" if standalone else "gateway_with_thermostat"
     found = control.get("topology")
     return [] if found == needed else [f"topology: {found!r}, the scenario's {needed!r}"]
 
@@ -1342,15 +1391,22 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
             control = await asyncio.to_thread(stored_control)
         except Exception as err:
             return f"the base could not be read ({err}): check the instance, then run again"
-        drift = [] if sid in ANY_ROLE else base_drift(control) + topology_drift(control, sid)
+        drift = [] if sid in ANY_ROLE else base_drift(control) + topology_drift(control, sid, role)
         if not drift or attempt == BASE_READ_TRIES - 1:
             break
         await asyncio.sleep(BASE_READ_WAIT_S)
     r.note(f"base: {base_line(control)}")
     if drift:
+        # The floor's circuit has a tool of its own (J4 on qas 284af33): base.py mixing.
+        mixing = any(item.startswith("mixing.") for item in drift)
         return (
             "the instance is not in its base state (an earlier scenario left it changed; "
-            "restore it first): " + "; ".join(drift)
+            + (
+                "restore it first, the floor's circuit with base.py mixing): "
+                if mixing
+                else "restore it first): "
+            )
+            + "; ".join(drift)
         )
     return None
 
@@ -1877,12 +1933,75 @@ async def K5(r: Run):
     )
 
 
+# I26.1 (the owner's decision of 2026-12-09): the hold of VT's "off" never lights the burner — it
+# only lets a burn that is running go on. The simulator's flame and hot water, as the plugin reads
+# them on every role (setup_instance.py SIGNALS).
+FLAME = "binary_sensor.boiler_sim_flame"
+DHW_ACTIVE = "binary_sensor.boiler_sim_dhw_active"
+
+
+def _off_throughout(before: dict[str, dict], now: dict[str, dict], entity_id: str) -> bool:
+    """``entity_id`` off at both looks at the states and unchanged between them — the same
+    ``last_changed``, so not on for a moment in between. Not shown at either: not known."""
+    was, is_ = before.get(entity_id) or {}, now.get(entity_id) or {}
+    changed = is_.get("last_changed")
+    return (
+        was.get("state") == is_.get("state") == "off"
+        and changed is not None
+        and was.get("last_changed") == changed
+    )
+
+
+def lit_in_hold(before: dict[str, dict], now: dict[str, dict], heating_on: bool) -> bool:
+    """I26.1: whether the burner lit between two looks at the states (``before``, ``now``, by
+    entity ID) while only the plugin's hold of VT's "off" kept heating on: the flame off, then on;
+    VT's helper and hot water off throughout; the plugin's last heating command still on
+    (``heating_on``). A call of VT's between the looks — the helper changed, however briefly —, a
+    hot-water run, heating off, or a state not shown is not that."""
+    flame_was = (before.get(FLAME) or {}).get("state")
+    flame_is = (now.get(FLAME) or {}).get("state")
+    return (
+        heating_on
+        and (flame_was, flame_is) == ("off", "on")
+        and _off_throughout(before, now, VT_HELPER)
+        and _off_throughout(before, now, DHW_ACTIVE)
+    )
+
+
+async def heat_flows(r: Run) -> bool | None:
+    """I26.1: whether heat flows now, as the plugin reads it — the simulator's flame on without
+    hot water: ``True``; ``False`` with the flame off or hot water on; ``None`` where the flame is
+    not shown (then the plugin's holds work by time, as before)."""
+    flame = await r.s(FLAME)
+    if flame not in ("on", "off"):
+        return None
+    return flame == "on" and await r.s(DHW_ACTIVE) != "on"
+
+
+async def _flows_or_not_shown(r: Run) -> bool:
+    return await heat_flows(r) is not False
+
+
 # VT's "Stopped" ends heating at once (the owner's decision of 2026-12-07, after J4 on qas e31cbda
 # asked; it replaces L45's of the same day, where "Stopped" waited ``VT_OFF_HOLD_S`` like any
 # "off"): VT holds every room off by its central mode, so the plugin skips the hold meant for its
 # cycles' boundaries (``core.controller.stopped_by_central_mode``). E5 allows a control step, VT's
 # own reaction and the runner's poll — well inside the 2-min hold.
 E5_STOP_S = 45.0
+# I26.1, I26.2: "at once" is told from the hold of VT's "off" only while that hold would run its
+# whole length — heat flowing at "Stopped" and until the gateway's CH enable went off — and only
+# within the hold in force, which a held "off" waits from VT's "off", after "Stopped". So E5 waits
+# for the burner burning before "Stopped" (E5_FLAME_S: the water cooling to the burner's start and
+# the boiler's restart lockout), judges within the hold in force less E5_HOLD_MARGIN_S (the
+# runner's poll and VT's own reaction) where that is shorter than E5_STOP_S, and fails a run where
+# heat stopped flowing before the CH enable went off: any hold would have ended then too, so the run
+# proves nothing about "Stopped" (as L49). A flame not shown is judged by time, as before.
+E5_FLAME_S = 600.0
+E5_HOLD_MARGIN_S = 5.0
+# A hold so short that less than this is left — VT's reaction, a control step and the poll (L50:
+# 7.2 s) — tells nothing from "Stopped": with 0 s (I26.2, the source ``none``) any "off" applies
+# at once, so E5 judges within E5_STOP_S and says so.
+E5_TOLD_MIN_S = 15.0
 E5_FROST_S = 30.0  # the room at 4 °C watched this long, heating still off
 # L49 (J4 on qas 26fea48): E5 passed while the boiler had not heated before "Stopped", so it proved
 # nothing. The living room is put 2 K under its target, and heating must be on for it — VT's
@@ -1916,21 +2035,37 @@ async def _gateway_ch_reads(r: Run, seconds: float) -> list[object]:
     return reads
 
 
-async def _off_after_stopped(r: Run, since: float) -> dict[str, float]:
+def e5_told(hold: float) -> bool:
+    """Whether the hold in force leaves time to tell "Stopped" from it (``E5_TOLD_MIN_S``)."""
+    return hold - E5_HOLD_MARGIN_S >= E5_TOLD_MIN_S
+
+
+def e5_bound(hold: float) -> float:
+    """How long after "Stopped" E5 waits for heating off (I26.2): ``E5_STOP_S``, or less than the
+    hold in force by ``E5_HOLD_MARGIN_S`` where that is shorter — an "off" seen sooner was not
+    held. A hold too short to tell "Stopped" from (``e5_told``; 0 s: none) leaves E5_STOP_S."""
+    return min(E5_STOP_S, hold - E5_HOLD_MARGIN_S) if e5_told(hold) else E5_STOP_S
+
+
+async def _off_after_stopped(r: Run, since: float, bound: float = E5_STOP_S) -> dict[str, float]:
     """The witnesses of heating off after "Stopped" (``since``), read every E5_POLL_S within
-    E5_STOP_S, each with the seconds to its first read off: ``gateway``, the gateway's CH enable
+    ``bound``, each with the seconds to its first read off: ``gateway``, the gateway's CH enable
     read back off — the judge (L50) —, and ``control``, control idle with its last CH command
-    since ``since`` off — the second witness. One not seen off within the bound is absent."""
+    since ``since`` off — the second witness. One not seen off within the bound is absent.
+    ``flow_ended``: heat no longer flowing (``heat_flows``) at a read before the gateway's CH
+    enable was seen off (I26.1)."""
     first: dict[str, float] = {}
 
     async def both() -> bool:
         if await _ch_is(r, False):
             first.setdefault("gateway", time.time() - since)
+        elif await heat_flows(r) is False:
+            first.setdefault("flow_ended", time.time() - since)
         if await _no_heat_since(r, since):
             first.setdefault("control", time.time() - since)
-        return len(first) == 2
+        return {"gateway", "control"} <= first.keys()
 
-    await r.ha.until(both, E5_STOP_S, E5_POLL_S)
+    await r.ha.until(both, bound, E5_POLL_S)
     return first
 
 
@@ -1940,11 +2075,12 @@ def _seen(off: dict[str, float], witness: str) -> str:
 
 async def E5(r: Run):
     """VT "Stopped": heating off at once — the gateway's CH enable read back off within
-    E5_STOP_S, not after the 2-min hold on VT's "off" (VT_OFF_HOLD_S), and control idle with its
-    CH command off, as every room is off by VT's central mode (the owner's decision of
-    2026-12-07) —; then a room at 4 °C behind the valve VT keeps closed gets no heat, no
-    hand-back, no repair issue — "Stopped" means nobody heats, and frost protection is VT's
-    (I12.10). Heating must be on before "Stopped" (L49), and run E5_RUN_S at the gateway (L50)"""
+    E5_STOP_S, not after the plugin's hold on VT's "off" in force (2 min by default; I26.2), and
+    control idle with its CH command off, as every room is off by VT's central mode (the owner's
+    decision of 2026-12-07) —; then a room at 4 °C behind the valve VT keeps closed gets no heat,
+    no hand-back, no repair issue — "Stopped" means nobody heats, and frost protection is VT's
+    (I12.10). Heating must be on before "Stopped" (L49), run E5_RUN_S at the gateway (L50), and
+    the burner burn at "Stopped" and until the CH enable goes off (I26.1)"""
     await r.switch(True)
     living = dict(ZONES)["zone_living"]
     await r.sim("set_room_temperature", zone="zone_living", temperature=living - 2.0)
@@ -1956,16 +2092,33 @@ async def E5(r: Run):
     )
     if heats is None:
         return
+    # I26.1: a hold lets only a running burn go on — the burner burning first.
+    burns = await r.ha.until(lambda: _flows_or_not_shown(r), E5_FLAME_S, 5)
+    r.check(
+        burns is not None,
+        f"the burner burning before Stopped, no hot water (I26.1): flame {await r.s(FLAME)}, "
+        f"hot water {await r.s(DHW_ACTIVE)}",
+    )
+    if burns is None:
+        return
     reads = await _gateway_ch_reads(r, E5_RUN_S)
-    runs = all(read == "on" for read in reads) and await _demand(r)
+    flows = await heat_flows(r)
+    runs = all(read == "on" for read in reads) and await _demand(r) and flows is not False
     r.check(
         runs,
-        f"heating ran {E5_RUN_S:g} s before Stopped, the gateway's CH enable on at every read "
-        f"and control's demand at its end (L50): {reads}, "
-        f"{await r.attr('control_state', 'reasons')}",
+        f"heating ran {E5_RUN_S:g} s before Stopped, the gateway's CH enable on at every read, "
+        f"control's demand and heat flowing at its end (L50, I26.1): {reads}, "
+        f"{await r.attr('control_state', 'reasons')}, heat flowing {flows}",
     )
     if not runs:
         return
+    hold = await r.vt_off_hold()
+    bound = e5_bound(hold)
+    if not e5_told(hold):
+        r.note(
+            f"the hold in force, {hold:g} s, is too short to tell Stopped from VT's other 'off' "
+            f"(I26.2): any 'off' applies at once; judged within {bound:g} s"
+        )
     t = time.time()
     await r.ha.call(
         "select",
@@ -1973,21 +2126,26 @@ async def E5(r: Run):
         entity_id="select.central_configuration_central_mode",
         option="Stopped",
     )
-    off = await _off_after_stopped(r, t)
+    off = await _off_after_stopped(r, t, bound)
     st = await r.st("control_state")
     ch = r.cmds(t, "ch")
     r.check(
         "gateway" in off,
-        f"the gateway's CH enable off at once after Stopped, within {E5_STOP_S:g} s, not after "
-        f"the {VT_OFF_HOLD_S:g}-s hold on VT's off (L50): {_seen(off, 'gateway')}, "
+        f"the gateway's CH enable off at once after Stopped, within {bound:g} s, not after "
+        f"the {hold:g}-s hold on VT's off (L50, I26.2): {_seen(off, 'gateway')}, "
         f"read back {await r.s(E5_CH_READ_BACK)}",
     )
     r.check(
         "control" in off,
-        f"control idle with its CH command off within {E5_STOP_S:g} s, the second witness: "
+        f"control idle with its CH command off within {bound:g} s, the second witness: "
         f"{st['state']}, {ch[-1:] if ch else []}, {_seen(off, 'control')}",
     )
-    if len(off) == 2:
+    r.check(
+        "flow_ended" not in off or not e5_told(hold),
+        f"heat flowing until the gateway's CH enable went off, so the 'off' is Stopped's own, "
+        f"not a hold ended by the flame (I26.1): heat stopped {_seen(off, 'flow_ended')}",
+    )
+    if {"gateway", "control"} <= off.keys():
         await r.sim("set_room_temperature", zone="zone_living", temperature=4.0)
         reads = await _gateway_ch_reads(r, E5_FROST_S)
         r.check(
@@ -2120,7 +2278,8 @@ async def L1(r: Run):
     over 1 K short — the default curve too low, the comfort correction off (F11) — told by the
     long-burn sensor: water too cool where more than one room is short, that room not warming
     where it is alone in an otherwise satisfied house (I16.1) — each cause held to the rooms it
-    names at the same read (L40)"""
+    names at the same read (L40); heating behind VT's "off" by no more than the plugin's hold in
+    force (I26.2), and never a burner start while it held VT's "off" (I26.1)"""
     hours = float(os.environ.get("J4_HOURS", "12"))
     outdoor = float(os.environ.get("J4_OUTDOOR", "-2"))
     zones = [f"climate.{zone}" for zone, _t in ZONES]
@@ -2150,8 +2309,11 @@ async def L1(r: Run):
     samples: list[tuple[float, bool]] = []  # when, and whether a zone's device heated
     behind_since: float | None = None
     # Minutes into the run where heating stayed off VT's demand over 90 s; over 90 s past the
-    # plugin's hold where it stayed on after VT's "off" (I12.23, I17.1).
+    # plugin's hold in force where it stayed on after VT's "off" (I12.23, I17.1, I26.2).
     behind: list[int] = []
+    holds: set[float] = set()  # I26.2: each hold in force read — a learned one moves once a day
+    lit: list[int] = []  # I26.1: minutes where the burner lit while VT's "off" was held
+    before_look: dict[str, dict] | None = None
     raised: set[str] = set()
     latched: set[str] = set()
     states: set[str] = set()
@@ -2166,10 +2328,16 @@ async def L1(r: Run):
             st.get(z, {}).get("attributes", {}).get("hvac_action") == "heating" for z in zones
         )
         samples.append((now, calling))
+        cs = st.get(r.ent["control_state"], {})
+        hold = hold_in_force((cs.get("attributes") or {}).get(VT_OFF_HOLD_ATTRIBUTE))
+        holds.add(hold)
         ch = writes(t, "ch")
+        if before_look is not None and lit_in_hold(before_look, st, bool(ch and ch[-1][2])):
+            lit.append(round((now - t) / 60))
+        before_look = st
         if ch and bool(ch[-1][2]) is not calling:
             behind_since = behind_since or now
-            late = 90 + (VT_OFF_HOLD_S if ch[-1][2] else 0.0)
+            late = 90 + (hold if ch[-1][2] else 0.0)
             if now - behind_since > late and (
                 not behind or behind[-1] != round((behind_since - t) / 60)
             ):
@@ -2179,7 +2347,6 @@ async def L1(r: Run):
         raised |= {
             a for a in GUARD_ALARMS if st.get(r.ent.get(f"alarm_{a}", ""), {}).get("state") == "on"
         }
-        cs = st.get(r.ent["control_state"], {})
         latched |= set(cs.get("attributes", {}).get("latched_by") or [])
         states.add(cs.get("state"))
         report = long_burn_report(st.get(r.ent.get("long_burn", ""), {}))
@@ -2198,8 +2365,10 @@ async def L1(r: Run):
     # VT's "off" (I12.23, I17.1: 2 min; 70 s in all with the 30 s before I17.1) — its step and
     # the gateway's 30-s repeat — to 15 s after it: the runner samples every 10 s, so a change
     # the plugin followed within seconds may be sampled only after the write. VT's drops shorter
-    # than the hold at its cycles' boundaries make no write.
-    before = 40 + VT_OFF_HOLD_S
+    # than the hold at its cycles' boundaries make no write. I26.2: the longest hold in force
+    # read during the run; I26.1: an "off" written sooner, as the burner went out, matches too.
+    r.note(f"the hold of VT's 'off' in force: {sorted(holds)} s")
+    before = 40 + max(holds, default=VT_OFF_HOLD_S)
     mismatched = [
         round((at - t) / 60)
         for at, _k, v in ch
@@ -2231,6 +2400,11 @@ async def L1(r: Run):
     r.check(
         not behind,
         f"never behind VT's demand over 90 s (past the hold on its off): at minutes {behind[:10]}",
+    )
+    r.check(
+        not lit,
+        f"no burner start while VT's 'off' was held — VT's helper and hot water off throughout, "
+        f"the plugin's heating still on (I26.1): at minutes {lit[:10]}",
     )
     r.check(not raised, f"no guard alarm: {sorted(raised)}")
     r.check(not latched, f"nothing latched: {sorted(latched)}")
@@ -2454,7 +2628,8 @@ async def E7(r: Run):
                 "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=15.0
             )
         await r.switch(True)
-        await r.ha.wait(120 + VT_OFF_HOLD_S)  # VT's valves close, then the hold on its "off"
+        # VT's valves close, then the hold on its "off" in force (I26.2)
+        await r.ha.wait(120 + await r.vt_off_hold())
         st = await r.st("control_state")
         r.check(
             st["state"] == "idle",

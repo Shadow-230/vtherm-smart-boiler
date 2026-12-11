@@ -34,11 +34,16 @@ repository. Each line says what the plugin takes from the source.
 - Gritzki, R. et al. (2021). Can we still trust in EN 442? *REHVA Journal*. The radiator output
   formula and its exponent 1.3.
 - Siemens. *LMS14 boiler management unit*, user documentation. A minimum off time between
-  heating starts, and the outdoor temperature filtered over 10–20 hours: the outdoor mean.
+  heating starts, and the outdoor temperature filtered over 10–20 hours: the outdoor mean. The
+  filter is the building's, one for every circuit (§6.23.20 "Building model", pp. 437–438): one
+  outdoor mean for the house (I28.2).
 - Kull, T. M., Simson, R., Thalfeldt, M., Kurnitski, J. (2017). Influence of time constants on
   low energy buildings' heating control. 11th Nordic Symposium on Building Physics, *Energy
-  Procedia* 132, 75–80. Rooms with underfloor
-  heating respond over 20–70 hours: a longer outdoor mean.
+  Procedia* 132, 75–80. [doi:10.1016/j.egypro.2017.09.640](https://doi.org/10.1016/j.egypro.2017.09.640).
+  Time constants from 1.9 to 94 hours, varying with the emitter, the building and the method, for
+  tuning room control. It does not deal with the outdoor input of a heating curve: since I28 the
+  outdoor mean rests on the makers' building time constants and on Kull et al. (2020), below.
+  *Read again for I28 online (abstract only).*
 - Hart-Davis, D., Liu, L., Leach, M. (2024). To zone or not to zone when upgrading a wet heating
   system from gas to heat pump. *Sustainability* 16, 4710.
   [doi:10.3390/su16114710](https://doi.org/10.3390/su16114710). Weather compensation beside
@@ -371,3 +376,155 @@ as the publications say.
   the general causes the why names (I20.4).
 - Vaillant. *VRC 470*, above: "minimum flow temperature", the name of the sensor that proposes the
   curve's lowest water for mild weather (I20.6).
+
+## A circuit behind a mixing valve
+
+Read for step I28 ([plan](../development/plans/plan-0.2-i28.md)), the owner's rule of 2026-12-09:
+the literature decides the values. Page numbers are the printed ones. A line marked *extract*
+rests on a search or page extract only, not on the source's own text.
+
+**The boiler's water with several circuits, and the mixing margin**
+
+- Siemens (2014). *Albatros2 zone controller RVS46.., AVS75.., AVS37.., User Manual*,
+  CE1U2353en, 2014-07-30. Line 830/1130 "Mixing valve boost", 5 K (0–50 K), pp. 43, 74: "the
+  value set here is added to the request"; line 834, the actuator's run time, 120 s (30–873 s);
+  line 6110 "Time constant building", 15 h (0–50 h), among the controller's lines, not a
+  circuit's, p. 49, and "10 - 20 hours: This setting can be used for most types of buildings",
+  p. 103. The 5 K margin; the valve's run time; one outdoor mean for the house.
+  [assets.new.siemens.com](https://assets.new.siemens.com/siemens/assets/api/uuid:79e08242-2d5a-485d-834d-35811dbbb3f4/en-2014-07-30-user-manual-rvs46--.pdf)
+- Siemens (2015). *LMS14 boiler management unit, User Manual*, CC1U7471en. §6.5.31, p. 165: the
+  mixing valve boost "added to the heat request"; §6.12.5, p. 262: "A maximum selection is made
+  between requests for heat received from the heating circuits". The boiler's water the highest
+  claim. *Read online (pages 165, 262, 437–438).*
+- Brötje (2009). *System-Handbuch ISR-Plus*, Version 01.09. Line 830/1130 "Mischerüberhöhung",
+  5 K, pp. 28, 125: the boiler's swings absorbed by the mixer. The 5 K margin.
+- Buderus (2012). *Serviceanleitung Logamatic 4321/4322*, 6 720 803 705, above. §11.22, p. 40:
+  "Anhebung Kessel", 5 K (0–20 K); §10.3.2–10.3.3, p. 30: the boiler pump's run-on and a minimum
+  burner run time. The 5 K margin.
+- Buderus (2016). *Bedieneinheit EMS plus RC310, Installationsanleitung*, 6720864703 (2016/11).
+  p. 17: "Mischeranhebung" 5 K (0–20 K), "Mischerlaufzeit" 120 s (10–600 s); pp. 14–15:
+  "Dämpfung" by building type, one setting for the system, changes acting "spätestens nach drei
+  Stunden"; pp. 16, 19: the emitter type presets the curve and its maximum — underfloor 48 °C by
+  default —, not the damping. The 5 K margin, the 120 s run time, one outdoor mean for the house,
+  3 h without a floor.
+  [meinhausshop.de](https://www.meinhausshop.de/media/pdf/meinhausshop-rc310installation.pdf)
+- Buderus (2022). *Planungsunterlage Modulares Regelsystem Logamatic EMS plus*, 6 720 822 108,
+  §2.3.5, p. 14: a building delays a swinging outdoor temperature by its heat storage, so its
+  damped value decides the heat the rooms need. The damping is the building's. *Read: that
+  section.*
+- Kromschröder (Elster). *E8 Heizungsregler, Bedienungs- und Installationsanleitung*, DE 0605.
+  p. 17: the boiler's setpoint the highest request, a mixed circuit asking its target plus
+  "Heizkurvenabstand"; pp. 42–43: "KURVENABST" 5 K (0–50 K), for sensor tolerances and the losses
+  up to the mixer; p. 45: pumps run on 5 min. The highest claim, the 5 K margin.
+- Viessmann (2022). *Montage- und Serviceanleitung Vitodens 200-W Typ B2HA*, 5812676 DE 4/2022.
+  pp. 46, 66, coding 9F: the unmixed circuit 8 K (0–40 K) above the mixed ones; p. 86: the mixer
+  closed on a mixed flow sensor's fault. The highest claim; the margin's range.
+- Wolf. *Montage- und Bedienungsanleitung Mischermodul MM*, 3061590_0809. p. 28: in parallel
+  operation the highest requested level; p. 29: the boiler's maximum at least the mixed circuit's
+  maximum, its margin and the burner's switching difference (HG08 ≥ MI02 + MI03 + HG01); pp. 30–31:
+  MI03 "Heizkurvenabstand" 10 K (0–30 K), MI02 the mixed circuit's maximum 50 °C, no replacement
+  for the maximum thermostat; p. 32: MI07 proportional band 12 K, no pulses under 1 K; p. 7:
+  without a maximum thermostat a fault of the module can crack the floor, and on a condensing
+  central the limiter locks the boiler. The highest claim, the margin's check, the second stage
+  for a valve that does not close, the neutral zone.
+- Weishaupt (2012). *Montage- und Betriebsanleitung WCM-FS 2.0 und WCM-EM 2.1*, 83277501
+  3/2012-10. §6.5.16, p. 57: "Kess-MK Überh" 2 K (0–20 K) for the pipe's losses; too much costs
+  condensing. The margin's cost.
+- Vaillant. *VRC 700/4 installation instructions*, 0020200781_02. §8.6.10, p. 12, and the table,
+  p. 27: the excess temperature 0 K (0–30 K); outside its time periods the circuit's pump off and
+  its mixer closed. The margin's range; the valve closed while the circuit asks nothing.
+- ASHRAE (2021). *Addendum y to ASHRAE Guideline 36-2018*, above. §5.21.2.2–5.21.2.3, p. 6: the
+  plant enabled after 15 min off, disabled after 15 min on and 3 min at or below the ignored
+  requests. An off-delay before a claim is dropped: the 30-minute claim, the plugin's own value.
+
+**One outdoor temperature for the house**
+
+- Siemens (2000). *RVA63.242, RVA53.242 Kessel- und Heizkreisregler, Basisdokumentation*,
+  CE1P2373D, 1.3. p. 29, setting 113 "Gebäudebauweise": one setting for both circuits; §6.7–6.8,
+  pp. 211–212: the damped outdoor temperature mixed half and half (heavy) or three to one (light)
+  with the current one. The damping is the building's, and the same both ways.
+  [meinhausshop.de](https://meinhausshop.de/media/pdf/316132_regelung_siemens_rva63.242_bedienungsanleitung.pdf)
+- Siemens (2007). *Synco 700 Modular Heating Controller RMH760B, Basic Documentation*,
+  CE1P3133en, §9.5.1–9.5.2, pp. 124–125: the building time constant, 20 h (0–200 h), and the
+  "proportion of windows", 50 %, set per heating circuit — still a building value. *Read online;
+  the page's text came out partly scrambled.*
+- Viessmann (2019). *Montage- und Serviceanleitung Vitotronic 200-H, Typ HK1B und HK3B*, 5727230
+  DE 10/2019. p. 39, coding 90 in the general group, not a circuit's: 21.3 h (10 min to 33 h);
+  pp. 48, 60: the damped outdoor temperature models the cooling of an average building. One
+  outdoor mean for the house.
+- Kull, T. M., Thalfeldt, M., Kurnitski, J. (2020). PI parameter influence on underfloor heating
+  energy consumption and setpoint tracking in nZEBs. *Energies* 13(8), 2068.
+  [doi:10.3390/en13082068](https://doi.org/10.3390/en13082068). §2.1, p. 3: time constants of
+  about 12 h for setbacks and about 100 h for the whole building, "mainly due to the concrete
+  floor and highly insulated building envelope". A house with screed floors is slow: 12 h for the
+  whole house. *Read: §1–2.1.*
+
+**The mixing valve's loop and its writes**
+
+- Siemens (2000). *RVL470/RVL469 Basic Documentation*, CE1P2522E, 2.1, §9.2–9.5, lines 81–87: a
+  three-position PI flow controller, P-band Xp 32 K, integral time Tn 120 s with a 120 s
+  actuator; after five run times of pulses one way, further pulses locked; "These limitations
+  cannot be used as safety functions." The loop's gain and integral time. *Extract (manualslib,
+  pages 37–39).*
+- Danfoss (2022). *Operating Guide ECL Comfort 210/296/310, application A230*,
+  AQ163786479450en-010901. p. 25: a sensor not connected or short-circuited closes the valve;
+  p. 28: without an actual flow value the valve closes; the parameter list: Xp 120 K, Tn 50 s, run
+  time 60 s, neutral zone 3 K; an alarm 1–30 K above the desired flow after 10 min. The valve
+  closed on a lost sensor; the neutral zone; the write deadband.
+- Danfoss (2021). *Operating Guide ECL Comfort 110, application 130*, AQ188586469712en-010801,
+  pp. 25–27: a long integral time for "a slow but stable reaction"; the run time from the stroke
+  and the actuator's speed. The 240 s integral time, the cautious side.
+- Elster Kromschröder (2013). *Heizungsregler Lago 0321*, 06.13, §5.7–5.8: the mixer circuit's
+  maximum, set by the floor maker's data; the mixer's dynamics, opening 16 and closing 12 (5–25) —
+  closing faster —; sampling 100 s; a run-time limit one way. Closing faster than opening.
+- ESBE. *Controller Series 90C, instruction*, 98140423 B. An actuator of 120 s per 90°; the maximum
+  flow 45 °C (30–105 °C) — above it the circuit off until the water is below it again; an extra
+  limiting thermostat in series with the pumps "for safety"; the mixer's reaction updated once a
+  minute. The 45 °C offered for a floor, the reopening at the maximum, the required limiter.
+- ESBE. *Controller Series CRC110, technical description*, A: an actuator's run time of 30 s at its
+  fastest; ESBE ARA600 three-point actuators of 30, 60, 120 or 240 s per 90° (*extract*).
+  Actuators' run times.
+- tekmar. *354 mixing control*, data brochure D 354, p. 11: a supply sensor short or open closes
+  the mixing valve. The valve closed on a lost sensor. *Extract (quoted on Heating Help, 2018).*
+- Bosch Thermotechnik / Buderus (2022). *Logamatic MM100 Installationsanleitung*, 6721842828
+  (2022/07), pp. 3–5, 10: underfloor heating only with an extra temperature limiter that cuts the
+  circuit's pump; on a fault the mixer set to a fixed position. The required limiter; why the
+  plugin closes rather than leaves a position.
+- Viessmann. *Fehlercodes Vitodens 200-W und 300-W*, above: codes 40, 44, 48 and 4C, a mixed
+  circuit's flow sensor shorted or open: "Mischer wird zugefahren". The valve closed on a lost
+  sensor.
+- Viessmann. *Anlagenbeispiel Vitocal 200-A/200-S, Heizkreise mit und ohne Mischer*,
+  4804107_2108_02: underfloor circuits must have a temperature limiter for their maximum. The
+  required limiter.
+- ESPHome. *Preferences component* ([esphome.io](https://esphome.io/components/preferences/)):
+  stored values written to flash at most once a minute by default, against wear. Drive A's
+  ordinary writes at most once a minute.
+- Caparroz, M., Soltesz, K., Hägglund, T., Guzmán, J. L. (2026). Anti-windup in PID control:
+  review, analysis, and new tuning directions. arXiv:2606.01959, preprint. Conditional
+  integration and the incremental PI as standard answers to windup. Drive B's incremental loop.
+- Åström, K. J., Hägglund, T. (2006). *Advanced PID Control*. ISA, ch. 3: integrator windup;
+  incremental algorithms for motor-driven actuators. Drive B's incremental loop. *Not re-read for
+  I28.*
+- Skogestad, S. (2003). Simple analytic rules for model reduction and PID controller tuning.
+  *Journal of Process Control* 13(4), 291–309.
+  [doi:10.1016/S0959-1524(02)00062-8](https://doi.org/10.1016/S0959-1524(02)00062-8). The SIMC
+  rules: a rough gain of 2.5–5 % per K for a mixing loop. *Not re-read for I28.*
+- IEC 60751, platinum sensors: class B within ±(0.3 + 0.005·|t|) °C, about ±0.5 K at 40 °C — 2 K
+  above the maximum is no sensor error. *Not re-read for I28.*
+
+**The floor's protection**
+
+- CEN. EN 1264-4:2021, *Water based surface embedded heating and cooling systems — Part 4:
+  Installation*, §4.2.2.5.1 "Safety": a safety device, independent of the control unit and
+  working without electric power, cuts the floor circuit's heat. The required limiter. *Read in
+  the free preview of the final draft, kSIST FprEN 1264-4:2021; the published clause number may
+  differ.*
+- DIN 18560-2 with EN 1264-4, as summarised by Baunetz Wissen, *Estrichkonstruktion:
+  Heizestrich*: the heating elements' zone at most 45 °C in mastic asphalt screed, 55 °C in
+  calcium-sulphate and cement screeds. The 45 °C offered for a floor, and the 55 °C named.
+  *Extract: a secondary source; the standards' own text not read.*
+- BEAMA Underfloor Heating (2019). *BEAMA Underfloor Heating Controls Guide for Domestic
+  Properties*, p. 5: a blending device for 40–55 °C water, and a high-limit thermostat where the
+  heat source can exceed 60 °C. The floor's water and its limiter.
+- EN 14597:2012, temperature control devices and limiters for heat generators: the classes TW,
+  STW and STB. *Extract.*

@@ -37,6 +37,16 @@ from homeassistant.helpers import llm as ha_llm
 from homeassistant.util import dt as dt_util
 
 from .binary_sensor import ALARM_LIMIT_UNITS
+from .config import (
+    FLOOR_LIMITER,
+    MIXING_DRIVE,
+    MIXING_SHIFT,
+    MIXING_SLOPE,
+    MIXING_TARGET,
+    MIXING_TARGET_ENTITY,
+    MIXING_TEMPERATURE,
+    MIXING_VALVE_ENTITY,
+)
 from .config_flow import (
     INTERFACE,
     OFF_SETPOINT,
@@ -66,9 +76,10 @@ from .control_config import (
     comfort_correction_offered,
 )
 from .core.controller import fallback_setpoint
-from .core.curve import CURVE_BEND
-from .core.installation import DhwType
+from .core.curve import CURVE_BEND, slope_of
+from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
+from .core.mixing import MIXING_MARGIN_K
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
 from .entity import code_text, feature_configured, in_system_units
@@ -490,7 +501,9 @@ class BoilerStatusTool(ReadTool):
         "burner is on and its modulation, flow and return water, the boiler's own water "
         "setpoint, outdoor temperature, water pressure in bar, hot water, and the plugin's "
         "control — its state with the reasons, whether it calls the boiler for heat and why "
-        "not, the water it asks and the boiler confirmed, the water the heating curve gives now. "
+        "not, the water it asks and the boiler confirmed, the water the heating curve gives now, "
+        "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
+        "valve was told, whether the valve is closed for safety). "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
@@ -543,6 +556,27 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         "curve_water_now": ask.temperature(
             curve_water_now(control.options, status.outdoor_effective)
         ),
+        # I28.5: each circuit behind a mixing valve the plugin runs, as Control state shows it.
+        "mixing_circuits": [_mixing_now(ask, item) for item in status.mixing],
+    }
+
+
+def _mixing_now(ask: Ask, item: Mapping[str, Any]) -> dict[str, Any]:
+    """I28.5: a mixing valve the plugin runs now — its target and mixed water in Home
+    Assistant's unit, what its drive last wrote (a temperature for a controller, a position in %
+    for a valve), the drive's state and a safety close's cause."""
+    target = item.get("drive") == "target"
+    command = item.get("command")
+    return {
+        "circuit": ask.coordinator.config.circuit_names.get(item["circuit"], item["circuit"]),
+        "drive": item.get("drive"),
+        "target": ask.temperature(item.get("target")),
+        "mixed_water": ask.temperature(item.get("mixed_water")),
+        "command": ask.temperature(command) if target else command,
+        "command_unit": ask.system if target else "%",
+        "state": item.get("state"),
+        "safety_closed": item.get("safety"),
+        "valve_not_closing": item.get("valve_not_closing"),
     }
 
 
@@ -701,8 +735,9 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     def degrees(found: float | None) -> str:
         return "?" if found is None else f"{found:g} {ask.system}"
 
-    if kind == "water":
-        key = "journal.water_first" if previous is None else "journal.water"
+    if kind in ("water", "mixing_target"):
+        # The first value journaled has none before it: "set to", never "(was ?)" (I28.5).
+        key = f"journal.{kind}_first" if previous is None else f"journal.{kind}"
     elif kind == "alarm_on":
         key = f"journal.raised_{level if level == 'warning' else 'alarm'}"
     elif kind == "alarm_changed":
@@ -835,7 +870,9 @@ class HeatingCurveTool(ReadTool):
         "Smart Boiler for Versatile Thermostat's heating curve, which sets the boiler's water "
         "temperature from the outdoor temperature: its slope and shift, the water it gives now "
         "and the outdoor temperature used, the lowest and highest water, whether it drives the "
-        "boiler now, and the suggested minimum flow temperature for mild days with its evidence. "
+        "boiler now, and the suggested minimum flow temperature for mild days with its evidence; "
+        "and each circuit behind a mixing valve the plugin runs: its own fixed water or curve, its "
+        "highest water and its water now — the boiler then gives at least that plus a margin. "
         "Use it for 'how is the heating curve set?'. set false: control sets no water here "
         "(not set up, or a relay switching the boiler). Temperatures and the shift in "
         "temperature_unit."
@@ -874,7 +911,33 @@ class HeatingCurveTool(ReadTool):
                 }
             )
         told["mild_days_lowest_water"] = _suggestion(ask)
+        told["mixing_circuits"] = [] if control is None else _mixing_curves(ask, control)
         return told
+
+
+def _mixing_curves(ask: Ask, control: Any) -> list[dict[str, Any]]:
+    """I28.5: each circuit behind a mixing valve the plugin runs — what its water follows, its
+    fixed temperature or its curve's slope and shift, its highest water, its water now, and the
+    margin the boiler's water keeps above it while it calls."""
+    now = {item["circuit"]: item for item in control.status.mixing}
+    found: list[dict[str, Any]] = []
+    for circuit in control.options.loop.control.mixing:
+        curve = circuit.curve
+        found.append(
+            {
+                "circuit": ask.coordinator.config.circuit_names.get(
+                    circuit.circuit_id, circuit.circuit_id
+                ),
+                "follows": circuit.target_mode.value,
+                "fixed_water": ask.temperature(circuit.fixed),
+                "slope": None if curve is None else round(slope_of(curve), 2),
+                "shift": None if curve is None else ask.difference(curve.offset),
+                "highest_water": ask.temperature(circuit.maximum),
+                "water_now": ask.temperature(now.get(circuit.circuit_id, {}).get("target")),
+                "margin": ask.difference(MIXING_MARGIN_K),
+            }
+        )
+    return found
 
 
 def _suggestion(ask: Ask) -> dict[str, Any] | None:
@@ -1053,7 +1116,10 @@ class SettingsTool(ReadTool):
         "Thermostat. Each value with its unit, its default and whether it differs; source: "
         "yours (stored), default, or measured (the building's values). worked_out: values the "
         "plugin reads or works out, each with where it comes from (vt: Versatile Thermostat's "
-        "own settings). An entity is named only where it is exposed to this assistant; the MQTT "
+        "own settings; vt_off_hold_default, _learned, _minimum or _none: how long control holds "
+        "VT's off — the default, learned from how soon the rooms called again over the last "
+        "week, the shortest, or none, followed at once). An entity is named only where it is "
+        "exposed to this assistant; the MQTT "
         "top topic and node say only set or empty. Use it for 'how is the boiler set up?', "
         "'what is the lowest water temperature?'. Give group to tell one group only. "
         "Temperatures in temperature_unit."
@@ -1113,6 +1179,50 @@ _SOURCES = {
 def _place(name: str) -> int:
     """A circuit field's place in the list; 0 for any other field."""
     return next((int(part) for part in name.split(".") if part.isdigit()), 0)
+
+
+# F35 (J4 on qas bdc1a78, 2026-12-10): a mixing valve's fields belong to a circuit behind one the
+# plugin runs — and of those, each only where its choice uses it: the fixed water for a fixed
+# target, the curve's slope and shift for its own curve, each drive's entity for that drive.
+_MIXING_FIELDS = frozenset(
+    {
+        MIXING_TARGET,
+        MIXING_TEMPERATURE,
+        MIXING_SLOPE,
+        MIXING_SHIFT,
+        MIXING_DRIVE,
+        MIXING_TARGET_ENTITY,
+        MIXING_VALVE_ENTITY,
+        FLOOR_LIMITER,
+    }
+)
+_MIXING_USES: dict[str, tuple[str, str, str]] = {
+    MIXING_TEMPERATURE: (MIXING_TARGET, MixingTarget.CURVE.value, MixingTarget.FIXED.value),
+    MIXING_SLOPE: (MIXING_TARGET, MixingTarget.CURVE.value, MixingTarget.CURVE.value),
+    MIXING_SHIFT: (MIXING_TARGET, MixingTarget.CURVE.value, MixingTarget.CURVE.value),
+    MIXING_TARGET_ENTITY: (MIXING_DRIVE, MixingDrive.TARGET.value, MixingDrive.TARGET.value),
+    MIXING_VALVE_ENTITY: (MIXING_DRIVE, MixingDrive.TARGET.value, MixingDrive.POSITION.value),
+}
+
+
+def _circuit_field_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
+    """F35: whether a circuit's field is in force for ``circuit`` — a mixing valve's only behind
+    one the plugin runs, and only where its target or its drive uses it (each choice its form's
+    default where none is stored); every other field is."""
+    if key not in _MIXING_FIELDS:
+        return True
+    if circuit.get("control") != CircuitControl.MIXING_VALVE.value:
+        return False
+    uses = _MIXING_USES.get(key)
+    if uses is None:
+        return True
+    choice, default, wanted = uses
+    return bool(circuit.get(choice, default) == wanted)
+
+
+def _key_of(name: str) -> str:
+    """A circuit field's key: "circuits.2.mixing_slope" → "mixing_slope"."""
+    return name.rsplit(".", 1)[-1]
 
 
 def _differs(value: Any, default: Any) -> bool | None:
@@ -1229,12 +1339,16 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
         setting = _setting_of(name)
         place = _place(name)
         scope = listed[place - 1] if place and place <= len(listed) else options
+        if place and scope is not options and not _circuit_field_in_force(_key_of(name), scope):
+            continue  # F35: stored, but not in force for this circuit
         add(name, setting, value, scope, "yours")
     for setting in SETTINGS:
         if setting.field.startswith(f"{CIRCUITS}."):
             key = setting.field.removeprefix(f"{CIRCUITS}.")
             for place, circuit in enumerate(listed, start=1):
                 name = f"{CIRCUITS}.{place}.{key}"
+                if not _circuit_field_in_force(key, circuit):
+                    continue  # F35: not this circuit's
                 default = setting.default_for(circuit)
                 if name not in stored and default is not None:
                     add(name, setting, default, circuit, "default")
@@ -1320,11 +1434,21 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
         fallback = fallback_setpoint(loop) if stored_curve(options) is not None else None
     except Exception:  # control's options of a shape it cannot read: unknown
         constant = fallback = None
-    add("outdoor_time_constant", constant, "h", "circuit_emitters")
+    add("outdoor_time_constant", constant, "h", "house_emitters")
     add("curve_bend", CURVE_BEND, None, "constant")
     add("setpoint_without_outdoor", fallback, "°C", "curve_design_point")
     rooms = coordinator.link.not_counted()
     add("rooms_not_counted_by_vt", rooms, None, "vt")
+    # I26.2: the hold of VT's "off" in force — the default, learned from how soon the rooms
+    # called again over the last week, or where they seldom did the shortest, or none.
+    control = coordinator.control
+    hold = None if control is None else control.off_hold
+    add(
+        "vt_off_hold",
+        None if hold is None else hold.hold_s,
+        "s",
+        "control" if hold is None else f"vt_off_hold_{hold.source.value}",
+    )
     return told
 
 

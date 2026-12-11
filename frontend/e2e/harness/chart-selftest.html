@@ -1,0 +1,147 @@
+<!doctype html>
+<!--
+  The chart checks (frontend/e2e/chart.mjs, I27) on purpose-made defects, for selftest.mjs: two
+  groups of three charts on one time axis, drawn here with the hooks the Overview's chart carries
+  (data-chart, data-series, data-line, rect.charge, data-lane, data-moment, data-moment-label,
+  data-hour-mark, data-now). `vtherm-smart-boiler-chart-good` has none of the defects the checks
+  look for; `vtherm-smart-boiler-chart-bad` has each of these once: no hot-water chart (so no legend
+  buttons for the tank), no charge shaded, a legend button 30 px tall, one whose click hides its
+  line but leaves aria-pressed, one whose click flips aria-pressed but hides nothing, two hour marks
+  overlapping, one past the right side of its card, "now" over an hour mark, the work chart's
+  moment line 10 px off the others', the moment's time under the first chart, no lane for heating,
+  and a box that scrolls sideways. Its lines carry no data-line: a hidden one is found by what its
+  chart no longer draws. No moment line or time shows until a moment is picked on the scrubber.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chart checks: self-test</title>
+<style>
+  body { margin: 0; font: 12px/16px sans-serif; color: #222; background: #fafafa; }
+</style>
+</head>
+<body>
+<vtherm-smart-boiler-chart-good></vtherm-smart-boiler-chart-good>
+<vtherm-smart-boiler-chart-bad></vtherm-smart-boiler-chart-bad>
+<script type="module">
+  const STYLE = `
+    :host { display: block; width: 600px; margin: 20px; }
+    section.card { position: relative; box-sizing: border-box; width: 600px; padding: 8px 16px; border: 1px solid #999; background: #fff; }
+    .chart { position: relative; width: 560px; margin-bottom: 8px; }
+    .legend { display: flex; gap: 8px; }
+    .legend button { height: 44px; min-width: 44px; padding: 0 8px; font: inherit; }
+    .legend button.short { height: 30px; }
+    svg { display: block; width: 560px; height: 60px; }
+    path { fill: none; stroke-width: 2; }
+    path.flow { stroke: #eb6834; }
+    path.flow-band { fill: #f6c7b3; stroke: none; }
+    path.return { stroke: #2a78d6; }
+    path.setpoint, path.tank-setpoint { stroke: #777777; stroke-dasharray: 4 3; }
+    path.tank { stroke: #c2449f; }
+    rect.charge { fill: #f3dcef; }
+    .moment { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #333; display: none; }
+    .when { height: 16px; display: none; }
+    .lane { height: 16px; margin: 2px 0; background: #eee; }
+    .hours { position: relative; width: 560px; height: 16px; }
+    .hours span { position: absolute; top: 0; white-space: nowrap; }
+    .scroll { overflow-x: auto; width: 100px; height: 20px; }
+    .scroll div { width: 300px; height: 4px; background: #ccc; }
+    input { display: block; width: 560px; margin: 0; }
+  `;
+
+  /** A legend button: its line, its words, how it behaves ("ok", "short", "hides-only",
+   * "flips-only"). */
+  const button = ([series, label, how]) =>
+    `<button data-series="${series}" data-how="${how}" aria-pressed="true" class="${how === "short" ? "short" : ""}">${label}</button>`;
+
+  /** A line: with `marked`, its data-line (the flow its band too). */
+  const line = (series, i, marked) => {
+    const mark = (name) => (marked ? `data-line="${name}"` : "");
+    const band = series === "flow" ? `<path class="flow-band" ${mark("flow-band")} d="M0 4H560V16H0Z"></path>` : "";
+    return `${band}<path class="${series}" ${mark(series)} d="M0 ${10 + i * 20}H560"></path>`;
+  };
+
+  /** A chart's legend and lines; with `charge`, a hot-water charge shaded. */
+  const lines = (entries, { marked, charge = false }) => `
+    <div class="legend">${entries.map(button).join("")}</div>
+    <svg viewBox="0 0 560 60" aria-hidden="true">
+      ${charge ? `<rect class="charge" x="200" y="0" width="40" height="60"></rect>` : ""}
+      ${entries.map(([series], i) => line(series, i, marked)).join("")}
+    </svg>`;
+
+  const lanes = (keys) => keys.map((key) => `<div class="lane" data-lane="${key}"></div>`).join("");
+  const hours = (marks) => marks.map(([left, text]) => `<span data-hour-mark style="left: ${left}px">${text}</span>`).join("");
+
+  class Charts extends HTMLElement {
+    connectedCallback() {
+      const bad = this.localName.endsWith("-bad");
+      const when = `<div class="when" data-moment-label></div>`;
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = `<style>${STYLE}</style>
+        <section class="card">
+          ${bad ? "" : when}
+          <div class="chart" data-chart="water">
+            ${lines(
+              [
+                ["flow", "Flow", bad ? "hides-only" : "ok"],
+                ["return", "Return", bad ? "flips-only" : "ok"],
+                ["setpoint", "Setpoint", bad ? "short" : "ok"],
+              ],
+              { marked: !bad, charge: !bad },
+            )}
+            <span class="moment" data-moment></span>
+          </div>
+          ${bad ? "" : `<div class="chart" data-chart="hot-water">
+            ${lines([["tank", "Tank", "ok"], ["tank-setpoint", "Tank setpoint", "ok"]], { marked: true })}
+            <span class="moment" data-moment></span>
+          </div>`}
+          <div class="chart" data-chart="work">
+            ${bad ? when : ""}
+            ${lanes(bad ? ["demand", "flame", "dhw"] : ["demand", "flame", "ch", "dhw"])}
+            <span class="moment" data-moment data-off="${bad ? 10 : 0}"></span>
+          </div>
+          ${bad ? `<div class="scroll"><div></div></div>` : ""}
+          <div class="hours">
+            ${hours(
+              bad
+                ? [[0, "00:00"], [80, "03:00"], [160, "06:00"], [240, "12:00"], [250, "12:30"], [400, "18:00"], [590, "21:00"]]
+                : [[0, "00:00"], [80, "03:00"], [160, "06:00"], [240, "09:00"], [320, "12:00"], [400, "15:00"], [480, "18:00"]],
+            )}
+            <span data-now style="left: ${bad ? 410 : 530}px">now</span>
+          </div>
+          <input type="range" min="0" max="100" value="100" aria-label="Moment">
+        </section>`;
+      for (const pressed of root.querySelectorAll("button[data-series]")) {
+        pressed.addEventListener("click", () => {
+          const how = pressed.dataset.how;
+          if (how !== "hides-only") pressed.setAttribute("aria-pressed", pressed.getAttribute("aria-pressed") === "true" ? "false" : "true");
+          if (how === "flips-only") return;
+          // The tank's line emptied, the others hidden; the flow with its band.
+          const series = pressed.dataset.series;
+          for (const path of root.querySelectorAll(series === "flow" ? "path.flow, path.flow-band" : `path.${series}`)) {
+            if (series === "tank") {
+              path.dataset.d ??= path.getAttribute("d");
+              path.setAttribute("d", path.getAttribute("d") ? "" : path.dataset.d);
+            } else {
+              path.style.display = path.style.display === "none" ? "" : "none";
+            }
+          }
+        });
+      }
+      root.querySelector("input").addEventListener("input", (event) => {
+        for (const moment of root.querySelectorAll(".moment")) {
+          moment.style.display = "block";
+          moment.style.left = `calc(${event.target.value}% + ${Number(moment.dataset.off ?? 0)}px)`;
+        }
+        const time = root.querySelector("[data-moment-label]");
+        time.style.display = "block";
+        time.textContent = "12:00";
+      });
+    }
+  }
+  customElements.define("vtherm-smart-boiler-chart-good", class extends Charts {});
+  customElements.define("vtherm-smart-boiler-chart-bad", class extends Charts {});
+  window.ready = true;
+</script>
+</body>
+</html>

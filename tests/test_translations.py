@@ -841,6 +841,24 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     # I8 (decision F3): a circuit run by other automation's request and need.
     other = {"control": "separate"}
     fields["circuit"] |= {str(m) for m in flow.circuit_schema(advanced, {}, other).schema}
+    # I28.1: a mixing valve the plugin runs — a fixed water through a controller's target, a
+    # curve through a valve's position, a floor on it with its safety limiter.
+    for mixing in (
+        {"control": "mixing_valve", "mixing_target": "fixed", "mixing_drive": "target"},
+        {
+            "control": "mixing_valve",
+            "mixing_target": "curve",
+            "mixing_drive": "position",
+            "zones": ["climate.a"],
+            "underfloor": ["climate.a"],
+        },
+    ):
+        fields["circuit"] |= {str(m) for m in flow.circuit_schema(advanced, {}, mixing).schema}
+        schema = flow.circuit_schema(advanced, {}, mixing)
+        for validator in schema.schema.values():
+            config = getattr(validator, "config", {})
+            if config.get("translation_key"):
+                selectors.setdefault(config["translation_key"], set()).update(config["options"])
     # I8.8c: the zones' own devices, where VT's lists offer any.
     offered = flow.circuit_schema(advanced, {}, other, devices={"switch.x": "climate.a"})
     fields["circuit"] |= {str(m) for m in offered.schema}

@@ -46,7 +46,8 @@ templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the curren
 the plugin's values on published evidence and before 0.3, in
 [`plan-device-templates-2.md`][plan-device-templates-2] — it replaces
 [`plan-device-templates.md`][plan-device-templates], kept as history, and its T1 waits until there
-are testers; phases run in order. A 🔒 step whose plan says it holds nothing
+are testers; phases run in order. After 0.2.3's release, 0.3 is gathered in
+[`plan-0.3.md`][plan-0.3]: start at its "Start here". A 🔒 step whose plan says it holds nothing
 up is noted in the report and passed; work goes on with the next step. 0.1 and 0.2 are built in one
 go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; later betas
 `-beta.N`, release candidates `-rc.N` (the user, 2026-11-29; `plan-0.2.2.md`, decision 16).
@@ -80,6 +81,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
 [plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
 [plan-0.2.3]: docs/en/development/plans/plan-0.2.3.md
+[plan-0.3]: docs/en/development/plans/plan-0.3.md
 
 - **Documentation map** (every document, current or history):
   [`docs/en/README.md`](docs/en/README.md); what each reference code (`P-12`, `PB-25`, `Z4R-01` …)

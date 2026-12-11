@@ -16,7 +16,7 @@ from itertools import pairwise
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from options import VT_HELPER, VT_OFF_HOLD_S
+from options import VT_HELPER
 from run import (
     _NO_PLUGIN_DELAY,
     LOWEST,
@@ -28,8 +28,8 @@ from run import (
     main,
     period_path,
 )
-from vt_boiler import delay_hold
-from walk import save_options
+from vt_boiler import PROFILE_LOCKOUT_S, delay_hold
+from walk import options_shown, save_options
 
 RELAY = "switch.boiler_sim_relay"
 SETPOINT = "number.boiler_sim_flow_setpoint"
@@ -137,8 +137,9 @@ async def relay_is(r: Run, on: bool) -> bool:
 
 
 async def R1(r: Run):
-    """the relay follows VT's zones: on at once, off once VT's "off" has held 2 minutes (I12.23,
-    I17.1)"""
+    """the relay follows VT's zones: on at once, off once VT's "off" has held the plugin's hold in
+    force — 2 minutes by default (I12.23, I17.1, I26.2) — or sooner, where the burner went out
+    meanwhile (I26.1)"""
     t = time.time()
     await rooms_call(r, True)
     await r.switch(True)
@@ -153,7 +154,8 @@ async def R1(r: Run):
     )
     await rooms_call(r, False)
     closed = await r.ha.until(lambda: _no_valve(r), 420, 1)
-    off = await r.ha.until(lambda: relay_is(r, False), VT_OFF_HOLD_S + 60, 1)
+    hold = await r.vt_off_hold()  # I26.2: the hold in force, not the default
+    off = await r.ha.until(lambda: relay_is(r, False), hold + 60, 1)
     r.check(
         closed is not None and off is not None,
         f"relay off once the valves close ({off and round(off)} s after; the valves "
@@ -330,7 +332,7 @@ async def R8(r: Run):
 
 # --- the relay's own settings (instance 6, the simulator's relay_setup and set_lockout) --------
 
-PROFILE_LOCKOUT_S = 180.0  # condensing_small's restart lockout (sim/…/profiles.py)
+# condensing_small's restart lockout: ``vt_boiler.PROFILE_LOCKOUT_S`` (V7 puts it back too).
 
 
 async def fresh_control(r: Run) -> None:
@@ -539,7 +541,8 @@ async def R13(r: Run):
         )
         await rooms_call(r, False)
         t2 = time.time()
-        await r.ha.wait(630 + VT_OFF_HOLD_S)  # 660 s with the 30-s hold: VT, the hold, two repeats
+        hold = await r.vt_off_hold()  # I26.2: the hold in force
+        await r.ha.wait(630 + hold)  # 660 s with the 30-s hold: VT, the hold, two repeats
         c = relay_cmds(r, t2)
         r.check(c[-3:] == [False, False, False], f'"off" repeated too: {c}')
         r.check(await r.s("alarm_outside_change") == "off", "no outside change")
@@ -1067,7 +1070,8 @@ async def N9(r: Run):
         )
         await rooms_call(r, False)
         t = time.time()
-        got = await r.ha.until(lambda: _written(r, t, off), VT_OFF_HOLD_S + 600, 5)
+        hold = await r.vt_off_hold()  # I26.2: the hold in force
+        got = await r.ha.until(lambda: _written(r, t, off), hold + 600, 5)
         r.check(
             got is not None,
             f'"off" written as {off:g} once VT asks for no heat ({got and round(got)} s)',
@@ -1187,7 +1191,8 @@ async def N10(r: Run):
         r.check(await r.s("control_state") != "handed_back", f"state {await r.s('control_state')}")
         r.note(f"writes since the restart: {entity_cmds(r, t)}")
         await rooms_call(r, False)
-        off = await r.ha.until(lambda: _ch_written(r, t_on, False), VT_OFF_HOLD_S + 600, 5)
+        hold = await r.vt_off_hold()  # I26.2: the hold in force
+        off = await r.ha.until(lambda: _ch_written(r, t_on, False), hold + 600, 5)
         await r.ha.wait(60)
         r.check(
             off is not None and ("setpoint", 0.0) not in entity_cmds(r, t_on),
@@ -1211,16 +1216,30 @@ async def N10(r: Run):
         await _back_to_base(r)
 
 
+async def first_circuit_rooms(r: Run) -> set[str] | None:
+    """The rooms the first circuit's form lists — ``None`` where it is the only circuit and takes
+    every room (I12.11), so its form asks none."""
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    shown = await options_shown(r.ha.rest, entry["entry_id"], ITEM_OF["circuit"])
+    rooms = (shown or {}).get("zones")
+    return None if rooms is None else {str(room) for room in rooms}
+
+
 async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underfloor",) * 3):
     """underfloor heating on an unmixed loop, the circuit's maximum 40 °C below what the curve
     asks at −5 °C: every setpoint held at the maximum, said so; the measured flow over it by
     the boiler's stop hysteresis at most; the too-hot alarm (45 °C, pre-filled) stays off — the
     curve's outdoor mean starting at the scenario's temperature"""
+    # I28: on the entity instance the living room is the floor's, behind its mixing valve, on a
+    # circuit of its own — the first circuit's list offers only the rooms it feeds.
+    own = await first_circuit_rooms(r)
     underfloor = [
         f"climate.{zone}"
         for (zone, _t), e in zip(ZONES, emitters, strict=True)
-        if e == "underfloor"
+        if e == "underfloor" and (own is None or f"climate.{zone}" in own)
     ]
+    if own is not None:
+        r.note(f"the first circuit's rooms {sorted(own)}: underfloor {underfloor}")
     try:
         # The circuit lists its underfloor rooms (I8 F2); the only circuit's list offers every
         # room VT counts for its central boiler (I12.11).

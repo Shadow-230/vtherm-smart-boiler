@@ -61,6 +61,52 @@ def test_the_runner_times_the_plugin_s_hold_on_vt_s_off() -> None:
     assert _options().VT_OFF_HOLD_S == VT_OFF_HOLD_S == 120.0
 
 
+@pytest.mark.parametrize(
+    ("shown", "hold"),
+    [
+        (150, 150.0),  # learned
+        (30.0, 30.0),  # the minimum
+        (120.0, 120.0),  # the default, shown
+        (0, 0.0),  # none: VT's "off" applied at once (the owner's decision of 2026-12-09)
+        (0.0, 0.0),
+    ],
+)
+def test_the_runner_reads_the_hold_in_force(shown: object, hold: float) -> None:
+    """I26.2: the runner times its waits by the hold Control state shows, 0 s included."""
+    assert _options().hold_in_force(shown) == hold
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        None,  # missing: a plugin from before I26
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        -1,
+        -0.5,
+        "150",  # a string, even of a number
+        "",
+        "unknown",
+        True,  # a truth value is no number of seconds
+        False,
+        [150],
+        {"s": 150},
+    ],
+)
+def test_the_runner_falls_back_to_the_default_hold_on_mixed_up_input(shown: object) -> None:
+    """I26.2: missing, not a number, NaN, infinite or negative — the default, 120 s."""
+    options = _options()
+    assert options.hold_in_force(shown) == options.VT_OFF_HOLD_S == 120.0
+
+
+def test_the_runner_reads_the_hold_by_the_plugin_s_attribute_names() -> None:
+    """I26.2: Control state's ``vt_off_hold_s`` and ``vt_off_hold_source``."""
+    options = _options()
+    assert options.VT_OFF_HOLD_ATTRIBUTE == "vt_off_hold_s"
+    assert options.VT_OFF_HOLD_SOURCE_ATTRIBUTE == "vt_off_hold_source"
+
+
 def test_the_runner_waits_the_plugin_s_return_after_a_repeated_loss() -> None:
     """L43: the clean state after a lost link waits as long as the plugin before control takes
     the boiler again (I13.2)."""
@@ -179,6 +225,46 @@ def test_only_the_entity_instance_reads_ems_esp_over_mqtt() -> None:
     assert readings["fields"][n11["SIGNAL"]] == n11["FIELD"] == "rettemp"
     assert "value_json.rettemp is defined else ''" in sensor["value_template"]
     assert (sensor["device_class"], sensor["unit_of_measurement"]) == ("temperature", "°C")
+
+
+@pytest.fixture
+def setup_instance(monkeypatch: pytest.MonkeyPatch):
+    """The setup script, loaded from ``devenv/j4`` with its pure siblings; sys.modules as it was
+    after (as tests/integration/test_j4_setup.py loads it)."""
+    import importlib
+    import sys
+
+    monkeypatch.syspath_prepend(str(DEVENV / "j4"))
+    before = set(sys.modules)
+    yield importlib.import_module("setup_instance")
+    for name in set(sys.modules) - before:
+        del sys.modules[name]
+
+
+def test_the_mixing_roles_heat_the_floor_behind_a_valve(setup_instance) -> None:
+    """I28.6: the stand-alone and the entity configurations heat the living room's floor behind a
+    mixing valve — the layout with the living room underfloor, the valve on its room alone —, each
+    with the drive the setup script gives the plugin's circuit there (A, a target, on the
+    stand-alone; B, a position, on the entity path); no other role has one. The gateway's and the
+    starts' houses stay as their scenarios need them."""
+    drives = setup_instance.MIXING_ROLES
+    assert drives == {"standalone": "target", "entity": "position"}
+    for name, role in ROLES.items():
+        sim = _load(name)["boiler_sim"]
+        if role not in drives:
+            assert "mixing" not in sim, name
+            continue
+        assert sim["zones"] == "shared_loop", name
+        assert sim["mixing"]["zones"] == [setup_instance.MIXING_ZONE], name
+        assert sim["mixing"]["drive"] == drives[role], name
+    for drive, (key, entity) in setup_instance.MIXING_ENTITIES.items():
+        circuit = setup_instance.mixing_circuit(drive)
+        assert circuit[key] == entity
+        assert circuit["mixing_drive"] == drive
+        assert circuit["floor_limiter"] is True  # EN 1264-4: control is blocked without it
+        assert (
+            circuit["zones"] == circuit["underfloor"] == [f"climate.{setup_instance.MIXING_ZONE}"]
+        )
 
 
 def test_the_runner_waits_as_the_plugin_earns_and_judges_a_limit() -> None:

@@ -133,6 +133,7 @@ export class SmartBoilerSchematic extends LitElement {
               <path class="arrow blue" d=${paths.arrBlue}></path>
               <path class="valve off" d=${paths.valveOff}></path>
               <path class="valve on" d=${paths.valveOn}></path>
+              ${paths.valveWarn ? svg`<path class="valve warn" d=${paths.valveWarn}></path>` : nothing}
               <path class="pump" d=${paths.pumps}></path>
               <path class="pump-mark off" d=${paths.pumpOff}></path>
               <path class="pump-mark on" d=${paths.pumpOn}></path>
@@ -173,11 +174,29 @@ export class SmartBoilerSchematic extends LitElement {
         ${view.circuits.length && !this.bare
           ? html`<ul class="circuits">
               ${view.circuits.map(
-                (circuit) => html`<li class=${circuit.active ? "on" : ""}>
+                (circuit) => html`<li class="${circuit.active ? "on" : ""}${circuit.mixing ? " mixing" : ""}">
                   <span class="strong">${circuit.name}</span>
                   <span class=${circuit.active ? "takes" : "muted"}
                     >${circuit.active ? this.t("schematic.takes_heat") : this.t("schematic.no_heat")}</span
                   >
+                  ${circuit.mixing || circuit.water
+                    ? html`<span class="detail muted"
+                        >${[
+                          ...(circuit.mixing ? [circuit.mixing.fed, ...circuit.mixing.parts] : []),
+                          ...(circuit.water ? [circuit.water] : []),
+                        ].join(" · ")}</span
+                      >`
+                    : nothing}
+                </li>`,
+              )}
+            </ul>`
+          : nothing}
+        ${view.warnings.length && !this.bare
+          ? html`<ul class="warnings" role="status">
+              ${view.warnings.map(
+                (warning) => html`<li data-circuit=${warning.id}>
+                  <span class="mark" aria-hidden="true">!</span
+                  ><span>${this.t("schematic.mixing_warning", { name: warning.name, text: warning.text })}</span>
                 </li>`,
               )}
             </ul>`
@@ -345,6 +364,10 @@ export class SmartBoilerSchematic extends LitElement {
     .valve.off {
       fill: #d6d5cf;
     }
+    /* I28.5: a mixing valve closed for safety, or one that does not close. */
+    .valve.warn {
+      fill: var(--sb-hot);
+    }
     .pump {
       fill: #f4f4f2;
       stroke: var(--sb-line);
@@ -396,6 +419,10 @@ export class SmartBoilerSchematic extends LitElement {
     /* A value standing on its point: the flow's badge over the boiler's pump (I15). */
     .value.above {
       transform: translate(-50%, -100%);
+    }
+    /* I28.5: a value starting at its point: the mixed water right of its valve. */
+    .value.start {
+      transform: translate(0, -50%);
     }
     /* An emitter's name under it, in a circuit feeding both. */
     .text.small {
@@ -495,6 +522,42 @@ export class SmartBoilerSchematic extends LitElement {
     }
     .circuits li.on {
       border-color: var(--sb-mix);
+    }
+    /* I28.5: a mixing valve the plugin runs: what its drive does, on a line of its own. */
+    .circuits li.mixing {
+      flex-wrap: wrap;
+    }
+    .circuits .detail {
+      flex-basis: 100%;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+    /* I28.5: a safety close and a valve that does not close, plainly, at any width. */
+    .warnings {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 13px;
+    }
+    .warnings li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      color: var(--primary-text-color);
+      background: color-mix(in srgb, var(--error-color, #db4437) 12%, transparent);
+      border: 1px solid var(--error-color, #db4437);
+      overflow-wrap: anywhere;
+    }
+    .warnings .mark {
+      flex: none;
+      font-weight: 700;
+      color: var(--error-color, #db4437);
     }
     @container sb-card (max-width: 480px) {
       .minor {

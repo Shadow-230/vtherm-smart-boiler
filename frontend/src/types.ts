@@ -49,11 +49,32 @@ export interface ZoneInfo {
 export interface CircuitInfo {
   id: string;
   name: string;
-  control: "unmixed_shared" | "through_boiler" | "separate" | "passive_fixed";
+  /** I28: `mixing_valve`, a mixing valve the plugin runs (plan-0.2-i28.md). */
+  control: "unmixed_shared" | "through_boiler" | "separate" | "passive_fixed" | "mixing_valve";
   fixed_temperature: number | null;
   max_flow: number | null;
   needed: number | null;
   zones: ZoneInfo[];
+  /** I28.1: a mixing valve the plugin runs — what its water follows (one temperature, or a
+   * curve of its own), the temperature (°C), its curve's slope and shift (K), and how the valve
+   * is driven (A: a target written; B: a position). Read through `mixing.ts`'s
+   * `mixingSettings`; missing from a plugin that does not hand them over. */
+  mixing_target?: "fixed" | "curve" | null;
+  mixing_temperature?: number | null;
+  mixing_slope?: number | null;
+  mixing_shift?: number | null;
+  mixing_drive?: "target" | "position" | null;
+  /** I29.2: a mixing circuit's mixed water's sensor (the user's own) and its setpoint's sensor
+   * (the plugin's, recorded), whose histories the chart draws; missing from an older plugin. */
+  mixing_sensor?: string | null;
+  mixing_setpoint?: string | null;
+  /** I30 (the owner, 2026-12-11: every circuit has a supply and a return): the entities whose
+   * readings are its supply and return — a straight circuit's the boiler's, any other's its own
+   * sensors; `null` for one not picked; missing from an older plugin. */
+  supply_sensor?: string | null;
+  return_sensor?: string | null;
+  /** I30: whether they are the circuit's own (not the boiler's, as a straight circuit's are). */
+  own_water?: boolean;
 }
 
 export interface CurveSettings {

@@ -10,11 +10,13 @@
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { entityCelsius } from "./units";
 import { callingCircuits, type LiveInputs } from "./live";
+import { isMixing, mixingDetail, mixingFor, mixingNow, mixingSettings, ownWater, waterReading } from "./mixing";
 import type { CircuitInfo, Installation } from "./types";
 
 export type Mode = "heat" | "dhw" | "idle";
 export type HotWater = "tank" | "instant" | "none";
-export type CircuitKind = "direct" | "fixed_valve" | "other" | "boiler_mixed";
+/** I28: `plugin_valve`, a mixing valve the plugin runs. */
+export type CircuitKind = "direct" | "fixed_valve" | "other" | "boiler_mixed" | "plugin_valve";
 export type Emitter = "radiator" | "floor";
 
 /** The largest box: a tank and four or five circuits. */
@@ -70,6 +72,9 @@ const BYPASS_CLEAR = 6; // a mixer's emitters, clear of its bypass
 // Each circuit's name and how it is fed: one block hanging under the return pipe (y 470, 7 wide),
 // as wide as the circuit's share of the width less this, so two side by side keep it apart.
 const NAMES_Y = 478;
+// I30: a circuit's own return, left of its return pipe, between a mixer's bypass (y 432) and the
+// main return (y 470).
+const CIRCUIT_RETURN_Y = 448;
 const NAMES_GAP = 8;
 
 export interface Paths {
@@ -98,6 +103,8 @@ export interface Paths {
   arrBlue: string;
   valveOn: string;
   valveOff: string;
+  /** I28.5: a mixing valve closed for safety, or one that does not close — only where one is. */
+  valveWarn?: string;
   pumps: string;
   pumpOn: string;
   pumpOff: string;
@@ -119,6 +126,27 @@ export interface CircuitDraw {
   left: number;
   setting: number | null;
   need: number | null;
+  /** I28.5: a mixing valve the plugin runs — only on such a circuit, once `schematicView` has
+   * read what its drive does. */
+  mixing?: MixingView;
+  /** I30: a circuit's own supply (where the plugin does not run its valve) and return, in words,
+   * for the narrow card's list; absent for a circuit fed straight from the boiler. */
+  water?: string;
+}
+
+/** I28.5: a mixing valve the plugin runs, in words: how the circuit is fed with its target, the
+ * mixed water, the drive's command and its state where Control state says them, and what needs
+ * the user's eye — a safety close, a valve that does not close, a write that failed; the mixed
+ * water (°C, `null` where not known) and whether Control state says anything of it (`live`). */
+export interface MixingView {
+  fed: string;
+  parts: string[];
+  /** I29.5: the parts the drawing writes under the circuit while the mixed water stands at its
+   * valve — without it, and without A's command where it is the setpoint. */
+  brief: string[];
+  warning: string | null;
+  mixed: number | null;
+  live: boolean;
 }
 
 /** The two emitters of a circuit feeding both: each one's left and right x, its strokes and its
@@ -172,6 +200,9 @@ export interface Schematic {
   flame: boolean;
   /** The drawing's box, as wide as what it holds (`viewBoxOf`). */
   box: ViewBox;
+  /** I28.5: what needs the user's eye on a mixing valve, by circuit, in words: a safety close and
+   * its cause, a valve that does not close, a write that failed. None without one. */
+  warnings: { id: string; name: string; text: string }[];
 }
 
 export function hotWaterOf(boiler: Installation["boiler"]): HotWater {
@@ -195,6 +226,8 @@ export function circuitKind(circuit: Pick<CircuitInfo, "control">): CircuitKind 
       return "other";
     case "through_boiler":
       return "boiler_mixed";
+    case "mixing_valve":
+      return "plugin_valve";
     default:
       return "direct";
   }
@@ -406,8 +439,14 @@ export function viewBoxOf(installation: Installation): ViewBox {
 }
 
 /** The pipes, the boiler, the tank, the valves, the pumps and the emitters for `mode`, with the
- * circuits in `active` drawn as taking heat. */
-export function drawSchematic(installation: Installation, mode: Mode, active: Set<string>): {
+ * circuits in `active` drawn as taking heat, and the mixing valves of the circuits in `warn` in
+ * the warning's colour (I28.5: closed for safety, or not closing). */
+export function drawSchematic(
+  installation: Installation,
+  mode: Mode,
+  active: Set<string>,
+  warn: Set<string> = new Set(),
+): {
   paths: Paths;
   circuits: CircuitDraw[];
   hotWater: HotWater;
@@ -498,8 +537,10 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     if (mixing) {
       add(`M${sx} ${SUPPLY_Y}V${valveY - 11}`, on ? "red" : "gray", on);
       add(`M${sx} ${valveY + 11}V${fed}`, on ? "mix" : "gray", on);
+      const warned = warn.has(c.id);
       for (const port of ["top", "bottom", "left"] as const) {
-        p[on ? "valveOn" : "valveOff"] += valvePort(sx, valveY, port);
+        if (warned) p.valveWarn = (p.valveWarn ?? "") + valvePort(sx, valveY, port);
+        else p[on ? "valveOn" : "valveOff"] += valvePort(sx, valveY, port);
       }
       add(`M${rx} 432H${bx}V${valveY}H${sx - 11}`, on ? "blue" : "gray", on);
     } else {
@@ -553,10 +594,12 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
 /** How a circuit is fed, in words, as the drawing names it under the circuit: a thermostatic
  * valve with its setting, another automation with what it needs, else what it is. */
 export function circuitFed(
-  c: Pick<CircuitDraw, "kind" | "setting" | "need">,
+  c: Pick<CircuitDraw, "kind" | "setting" | "need" | "mixing">,
   language: string,
   t: (key: string, values?: Record<string, string>) => string,
 ): string {
+  // I28.5: a mixing valve the plugin runs — its target, then what its drive does now.
+  if (c.kind === "plugin_valve") return c.mixing ? [c.mixing.fed, ...c.mixing.parts].join(" · ") : t("schematic.plugin_valve");
   return c.kind === "fixed_valve" && c.setting != null
     ? t("schematic.fixed_valve", { value: formatTemperature(c.setting, language, 0) })
     : c.kind === "other" && c.need != null
@@ -575,13 +618,44 @@ export function schematicView(inputs: LiveInputs): Schematic {
   // else for it to go — also while VT has handed no rooms over and none is named (N22).
   const only = installation.circuits.length === 1 ? [installation.circuits[0].id] : [];
   const active = new Set([...callingCircuits(inputs), ...only]);
-  const drawn = drawSchematic(installation, mode, active);
+  // I28.5: each mixing valve the plugin runs, with what its drive does as Control state says it.
+  // A valve closed for safety lets no water into its circuit — unless it does not close; either
+  // is drawn in the warning's colour.
+  const drives = mixingNow(states[installation.entities.control_state ?? ""]);
+  const mixing = new Map<string, MixingView>();
+  const warn = new Set<string>();
+  for (const circuit of installation.circuits) {
+    if (!isMixing(circuit)) continue;
+    const now = mixingFor(drives, circuit.id);
+    const detail = mixingDetail(mixingSettings(circuit), now, language, t);
+    mixing.set(circuit.id, { ...detail, mixed: now?.mixed ?? null, live: now != null });
+    const closed = now != null && (now.state === "safety" || now.safety != null);
+    if (closed && !now.notClosing) active.delete(circuit.id);
+    if (closed || now?.notClosing) warn.add(circuit.id);
+  }
+  const drawn = drawSchematic(installation, mode, active, warn);
   const { paths, hotWater } = drawn;
   // A circuit without a name of its own is named by its number in the settings ("1"): shown as
   // "Circuit 1", how it is fed under it (U2, the owner, 2026-12-07: "Circuit: 1").
-  const circuits = drawn.circuits.map((c) =>
-    /^\d+$/.test(c.name) ? { ...c, name: t("schematic.circuit_number", { number: c.name }) } : c,
-  );
+  const circuits = drawn.circuits.map((c) => {
+    const named = /^\d+$/.test(c.name) ? { ...c, name: t("schematic.circuit_number", { number: c.name }) } : c;
+    const view = mixing.get(c.id);
+    const withMixing = view ? { ...named, mixing: view } : named;
+    // I30: its own supply and return in words, for the narrow card's list.
+    const info = installation.circuits.find((circuit) => circuit.id === c.id);
+    const water =
+      info && ownWater(info)
+        ? [
+            info.supply_sensor && !view?.live
+              ? t("schematic.circuit_supply", { value: formatTemperature(waterReading(states, info.supply_sensor), language) })
+              : null,
+            info.return_sensor
+              ? t("schematic.circuit_return", { value: formatTemperature(waterReading(states, info.return_sensor), language) })
+              : null,
+          ].filter((part): part is string => part != null)
+        : [];
+    return water.length ? { ...withMixing, water: water.join(" · ") } : withMixing;
+  });
   const box = viewBoxOf(installation);
   const { from, share, count } = circuitsArea(installation);
   const signal = (name: string) => states[installation.signals[name] ?? ""];
@@ -642,12 +716,46 @@ export function schematicView(inputs: LiveInputs): Schematic {
   // five circuits (the owner, 2026-11-30: with four or five they ran into each other).
   const crowded = circuits.length >= 4;
   for (const c of circuits) {
-    const fed = circuitFed(c, language, t);
+    // I29.5: under a mixing valve the plugin runs, beside which its mixed water stands, the
+    // shorter words, so its state is never cut; with four or five circuits, all of them.
+    const fed =
+      c.mixing?.live && !crowded ? [c.mixing.fed, ...c.mixing.brief].join(" · ") : circuitFed(c, language, t);
     // Below the return pipe, where nothing is drawn: under the circuit, clear of its pipes.
     labels.push({
       kind: "text", x: c.cx, y: NAMES_Y, text: c.name, detail: fed, room: share - NAMES_GAP, minor: true,
       ...(crowded ? { small: true } : {}),
     });
+    if (c.mixing?.live && !crowded) {
+      // I28.5: the mixed water at its valve, right of it, between the supply pipe and the
+      // circuit's pump: "—" where its sensor gives nothing. With four or five circuits there is
+      // no room beside the valve: the name's block under the circuit says it.
+      const valveY = c.branches ? BRANCH_VALVE_Y : VALVE_Y;
+      labels.push({
+        kind: "value", x: c.cx - 25 + 17, y: valveY, start: true, minor: true,
+        text: formatTemperature(c.mixing.mixed, language),
+      });
+    }
+    // I30: a circuit with water of its own — its supply at its valve, where the plugin does not
+    // run it (that one's mixed water is above), and its return left of its return pipe, between
+    // a mixer's bypass and the main return, inside its own share (right of it, the last circuit's
+    // ran past a widget's card): "—" where its sensor gives nothing. Not with four or five
+    // circuits: no room.
+    const info = installation.circuits.find((circuit) => circuit.id === c.id);
+    if (info && ownWater(info) && !crowded) {
+      if (info.supply_sensor && !c.mixing?.live) {
+        const valveY = c.branches ? BRANCH_VALVE_Y : VALVE_Y;
+        labels.push({
+          kind: "value", x: c.cx - 25 + 17, y: valveY, start: true, minor: true,
+          text: formatTemperature(waterReading(states, info.supply_sensor), language),
+        });
+      }
+      if (info.return_sensor) {
+        labels.push({
+          kind: "value", x: returnOf(c) - 6, y: CIRCUIT_RETURN_Y, end: true, minor: true,
+          text: formatTemperature(waterReading(states, info.return_sensor), language),
+        });
+      }
+    }
     if (c.branches) {
       // Each emitter's name under it, above the returns, held in from the branches' outer pipes:
       // the radiator's from its left, the floor's to its right — one row while the share of the
@@ -664,5 +772,8 @@ export function schematicView(inputs: LiveInputs): Schematic {
       });
     }
   }
-  return { paths, circuits, hotWater, mode, labels, flame, box };
+  const warnings = circuits.flatMap((c) =>
+    c.mixing?.warning ? [{ id: c.id, name: c.name, text: c.mixing.warning }] : [],
+  );
+  return { paths, circuits, hotWater, mode, labels, flame, box, warnings };
 }

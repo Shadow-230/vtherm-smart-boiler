@@ -6,6 +6,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { CHART_DAY_MODULE, chartDayHook } from "../e2e/chart.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -19,10 +20,18 @@ const FILES = {
   ),
   "/translations/en.json": join(root, "custom_components/vtherm_smart_boiler/translations/en.json"),
   "/translations/pl.json": join(root, "custom_components/vtherm_smart_boiler/translations/pl.json"),
+  // I27: the dense day the chart's views draw (e2e/chart.mjs).
+  [CHART_DAY_MODULE]: join(here, "../e2e/fixtures/chart-day.js"),
 };
 const VIEWS = [
   { name: "desktop-pl", width: 1280, height: 720, query: "", scale: 2, settings: true, preview: true, ranges: true },
   { name: "desktop-pl-day", width: 1280, height: 720, query: "", scale: 1, replay: 120 },
+  // I27: the Overview's three charts on a dense day (e2e/chart.mjs) — on a phone in Polish, on a
+  // desktop in English, on a phone in the dark without the tank's entities —, the chart alone, and
+  // played back to the middle of the day.
+  { name: "phone-pl-chart-day", width: 390, height: 844, query: "", scale: 2, chartDay: "hot-water", replay: 360 },
+  { name: "desktop-en-chart-day", width: 1280, height: 900, query: "?lang=en", scale: 1, chartDay: "hot-water", replay: 360 },
+  { name: "phone-en-chart-day-dark-no-hot-water", width: 390, height: 844, query: "?lang=en&dark=1", scale: 2, chartDay: "none", replay: 360 },
   { name: "desktop-pl-burner", width: 1280, height: 720, query: "#burner", scale: 1, ranges: true },
   { name: "phone-en-burner-dark", width: 390, height: 844, query: "?lang=en&dark=1#burner", scale: 1, ranges: true },
   // I18.3–I18.4: the page's time range — yesterday and the last 7 days — on the Overview and the
@@ -121,6 +130,12 @@ const VIEWS = [
   { name: "desktop-pl-separate-circuits", width: 1280, height: 900, query: "?separate=1", scale: 1 },
   { name: "column-520-en-separate-circuits", width: 900, height: 900, query: "?lang=en&separate=1&cards=1&column=520", scale: 2, cards: true, column: true },
   { name: "desktop-en-mixed-circuits-dark", width: 1280, height: 900, query: "?lang=en&mixed=1&dark=1", scale: 1 },
+  // I29: the floor behind a mixing valve the plugin runs — its tile, the words under the drawing,
+  // its own chart and its valve's lane, on a desktop in English and on a phone in Polish in the
+  // dark; its sensor among the signals.
+  { name: "desktop-en-plugin-mixing", width: 1280, height: 900, query: "?lang=en&plugmix=1", scale: 1, replay: 300 },
+  { name: "phone-pl-plugin-mixing-dark", width: 390, height: 844, query: "?plugmix=1&dark=1", scale: 2 },
+  { name: "desktop-pl-plugin-mixing-status", width: 1280, height: 720, query: "?plugmix=1#status", scale: 1 },
   { name: "column-520-pl-mixed-circuits", width: 900, height: 900, query: "?mixed=1&cards=1&column=520", scale: 2, cards: true, column: true },
   // I15 (decision 12): the curve card with control off — where the curve stands now, the boiler's
   // own water beside it, and its own setpoints as the week's dots — and with control on.
@@ -433,6 +448,8 @@ function rangeProblems() {
             problems.push(`${tag}: "${element.textContent.trim().replace(/\s+/g, " ")}" leaves its card`);
         }
         for (const axis of card.querySelectorAll(".xaxis")) apart([...axis.children], `${tag}'s axis`);
+        // I27: the Overview's chart's hour marks and its "now", wherever they stand.
+        apart([...card.querySelectorAll("[data-hour-mark], [data-now]")], `${tag}'s hour marks`);
         for (const row of card.querySelectorAll(".day-picks")) apart([...row.children], `${tag}'s days`);
       }
     }
@@ -468,6 +485,9 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
         : "text/html";
     return route.fulfill({ path: file, contentType });
   });
+  if (view.chartDay) {
+    await page.addInitScript(chartDayHook, { hotWater: view.chartDay === "hot-water", module: CHART_DAY_MODULE });
+  }
   await page.goto(`http://preview.local/index.html${view.query}`);
   if (view.drop) {
     await page.getByText("Ponowne łączenie z Home Assistant…").waitFor();
@@ -495,8 +515,19 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
                   : "vtherm-smart-boiler-overview .hero",
     )
     .waitFor();
+  if (view.chartDay) {
+    // I27: the dense day read and drawn.
+    await page.waitForFunction(() => (window.e2eChartDay?.served ?? 0) > 0, null, { timeout: 15000 });
+    await page.waitForTimeout(600);
+  }
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });
+  if (view.chartDay) {
+    const chart = page.locator("vtherm-smart-boiler-overview vtherm-smart-boiler-timeline");
+    await chart.scrollIntoViewIfNeeded();
+    await chart.screenshot({ path: join(out, `${view.name}-chart.png`) });
+    for (const problem of await page.evaluate(rangeProblems)) errors.push(`chart: ${problem}`);
+  }
   // I18.3–I18.4: a range picked by its button, on the tab shown; its screenshot in place of the
   // last 24 h's.
   const tab = view.query.includes("#burner") ? "vtherm-smart-boiler-burner" : "vtherm-smart-boiler-overview";
@@ -604,9 +635,14 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
     console.log(`${view.name}: confirmed, the button was pressed with`, JSON.stringify(await page.evaluate(() => window.lastCall)));
   }
   if (view.replay) {
-    await page.locator("vtherm-smart-boiler-timeline input.scrub").fill(String(view.replay));
+    await page.locator("vtherm-smart-boiler-timeline input[type=range]").first().fill(String(view.replay));
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(out, `${view.name}-replay.png`), fullPage: true });
+    if (view.chartDay) {
+      const chart = page.locator("vtherm-smart-boiler-overview vtherm-smart-boiler-timeline");
+      await chart.scrollIntoViewIfNeeded();
+      await chart.screenshot({ path: join(out, `${view.name}-replay-chart.png`) });
+    }
   }
   if (view.preview) {
     await page.locator("vtherm-smart-boiler-curve button.outline").click();

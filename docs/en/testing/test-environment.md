@@ -151,7 +151,9 @@ Proxmox host, so the firewall there is out of its reach.
 Set up in the user interface — or through the API by the J4 session you start (tests on the test
 instances are started by you), with `HA_INSTANCE=N scripts/env.sh python devenv/j4/setup_instance.py
 ROLE` (gateway, starts, relay, entity or standalone): it makes what is missing of items 1 to 5,
-restarts the instance once, and sets VT's device threshold at 1:
+restarts the instance once, and sets VT's device threshold at 1. On the stand-alone and entity
+roles it also gives the plugin a second circuit behind a mixing valve (see "The mixing circuit"
+below):
 
 1. **VT central configuration**: with the central mode select, and VT's central boiler on, its
    threshold of devices at 1 (VT's thresholds are 0 by default, and 0 turns a threshold off, so VT
@@ -271,6 +273,29 @@ from scratch ends in about 11 h in the simulator's model. A bedroom at the house
 about 20.0 °C, the top of SmartPI's learning band, and never ends a phase (L15). Q5 reads NOT RUN
 while that learning goes on.
 
+The mixing circuit (I28): the stand-alone configuration (`standalone.yaml`) and the entity
+configuration (`entity.yaml`) heat the living room with an underfloor loop behind a mixing valve
+(`zones: shared_loop`, `mixing:`). The bedroom and the bath keep their radiators, fed straight from
+the boiler. The valve mixes the boiler's water with the floor's return, and its water flows only
+while the boiler's pump runs. Its full stroke takes 120 s. The mixed water after the valve is
+`sensor.boiler_sim_mixed_water`; the floor's return and the valve's position are shown too
+(`sensor.boiler_sim_mixing_return`, `sensor.boiler_sim_mixing_valve_position`). The two roles drive
+the valve in the two ways the plugin offers:
+
+- stand-alone: drive A, a controller that takes a target, `number.boiler_sim_mixing_target`
+  (20–55 °C, starting at 30 °C); the controller moves the valve itself;
+- entity: drive B, a valve that takes a position, `number.boiler_sim_mixing_valve` (0–100 %,
+  starting closed); the plugin moves it with its own loop.
+
+On these two roles `setup_instance.py` adds the circuit "Floor" through the options' "Add circuit", once the
+plugin's entry exists and VT has handed it the rooms (tried every 5 s, up to 3 min): the living
+room, marked underfloor; "mixing valve run by the plugin"; highest water 45 °C; the mixed water's
+sensor above; its own curve (the slope its underfloor room gives, 0.5, stored at the save; no
+shift — the page's, I28.9); the drive and its entity; the floor's own
+safety limiter confirmed. The first circuit keeps the bedroom and the bath. The simulator keeps the
+valve's command and the controller's target through a restart. An instance set up before needs to
+be cleared, deployed with this configuration and set up again.
+
 ## 5. What runs at J4
 
 The runner is `devenv/j4/`, and its results make the version's test report
@@ -295,7 +320,11 @@ unseen), `relay_wifi_loss`, `relay_switch` (an automation or its button), `set_w
 them; without a temperature, back on its program), `set_fault`; with the tank, `draw_hot_water` (a tap runs, and the tank cools), `set_tank` (the
 tank's temperature, or the boiler's own setpoint or difference, set at once), `hold_dhw_charge` (no
 charge, as when the boiler's hot-water timer is outside its program) and `freeze_dhw_setpoint` (the
-confirmed setpoint stops following, at once or after a few more writes); and on any
+confirmed setpoint stops following, at once or after a few more writes); with the mixing circuit,
+`fail_signal` with `mixed_water` (the mixed water's sensor unavailable; also `mixing_return`,
+`mixing_valve`, `mixing_target`, the entity alone), `stick_mixing_valve` (the valve stuck where it
+is, commands still arriving) and `ignore_mixing_target` (the controller keeps its own target, with
+`read_back` shown on its entity); and on any
 configuration `ignition_faults` (failed starts and flame losses raise the counts) and
 `reset_ignition_counters` (both counts back to 0, as a service technician resets them) — the
 stub's own `opentherm_gw.reset_gateway`, the options (control switched through them: "Control mode", "Control on", I11), and
@@ -460,6 +489,116 @@ refuses every request to another address. Its tests (`tests/integration/test_j4_
 DB1 passes on the plugin, and fails where the plugin is not listed, where a command answers in
 another shape and where the console shows an error; without a browser it is not run.
 
+MV1 to MV8 (I28, `devenv/j4/mixing.py`) run on the two instances with the mixing circuit: the
+stand-alone one (drive A) and the entity one (drive B). Each scenario reads the drive from Control
+state's `mixing_circuits` and brings its situation about in that drive's way. Without the circuit
+it is not run, and says why. Each judges the simulator's entities and the plugin's own attributes:
+Control state's water and reasons, the circuit's target, state and safety, the alarms, the journal
+and the writes to the drive's entity. Control goes on only once no room outside the scenario's
+calls: a room calling at the first step would claim the radiators' water for 30 minutes. It also
+waits until VT runs every calling room at full duty through a cycle start — VT's `on_percent` at
+least 0.99 and the room's valve on for 70 s in a row, within 20 minutes (L52, J4 on `qas` bdc1a78):
+VT applies a room's new duty only at its next cycle, and the cycle running keeps its short on-part,
+after which VT's helper goes off and control lets the boiler go. A window the mixed water is held
+in is judged only on the looks while control heats, and the boiler must heat at 80 % of them.
+
+- MV1: every room calls. The boiler's water is the radiators' curve (Control state's target, the
+  sensor "Curve water now"), above the floor's target plus 5 K. The mixed water reaches the floor's
+  target within 1.5 K and stays within 2 K for 5 minutes. A: the controller's target is the
+  circuit's; B: the valve is neither shut nor fully open. No mixing alarm.
+- MV2: only the living room calls. The boiler's water is the floor's target plus 5 K, with the
+  reason `mixing_only`, below the radiators' curve, and the last setpoint written is that. The
+  mixed water reaches its target.
+- MV3: the claim. From MV2's state the bedroom calls for a few minutes: the water rises to the
+  radiators' curve. Then the bedroom stops calling: for 20 minutes the water stays at the curve,
+  never `mixing_only`. It falls back to the floor's need no earlier than 30 minutes after the
+  bedroom's last call.
+- MV4: the mixed water too hot. Outdoors at −15 °C, every room calls, the boiler's water at about
+  55 °C. The trip is timed from the start of the last unbroken stretch above 45 + 2 °C before the
+  alarm, not from the first pass (L52). A: the runner writes the controller's highest target and makes it ignore every target
+  after (`ignore_mixing_target`). B: the runner writes the valve fully open for 160 s, then sticks
+  it (`stick_mixing_valve`). About 60 s after the mixed water passes 45 + 2 °C the valve is
+  closed: the drive's state `safety`, `too_hot`, the close written (A: the controller's lowest,
+  20 °C; B: 0 %), `alarm_mixed_water_too_hot` on, the journal's `mixing_closed`. About 180 s after
+  that close, still hot: `alarm_mixing_valve_not_closing` on and the boiler's water capped at
+  45 °C. Then the fault ends; the mixed water must be back at or below 45 °C with both alarms off.
+  At the end the outdoor temperature goes back to +3 °C and the control memory is forgotten, so
+  the curve's outdoor mean starts there again.
+- MV5: `fail_signal` `mixed_water`. Within a minute `alarm_mixed_sensor_lost` is on, the drive's
+  state `safety`, `sensor_lost`, its command closed (B: the valve shut), the journal's
+  `mixing_closed`. The radiators still heat. The sensor back: the alarm off and the drive
+  regulating again.
+- MV6: the hand-back. A: the runner sets the controller's target to 50 °C, control takes it, and
+  control off writes back 45 °C, the circuit's maximum; then the same with the controller's own
+  30 °C, written back as 30 °C. B: control opens the valve, and control off writes 0 % and the
+  valve shuts. The controller's starting target is put back at the end.
+- MV7: the fixed target. The circuit's form is set to a fixed 35 °C. The circuit's target is 35 °C,
+  the boiler's water the higher of the radiators' curve and 40 °C, and the mixed water reaches
+  35 °C. The form is set back to the curve (slope 0.5, no shift) at the end.
+- MV8: the floor's own curve saved as the Smart Boiler page saves it (I28.9), with control off:
+  the plugin's `curve/save` with the circuit's slope and shift. A slope of 4.5 or 0.1, a shift of
+  +20 or −16 K, is refused and nothing is stored. 1.2 and +3 K are saved: the page shows them and
+  the circuit's target rises, never above 45 °C. The curve put back, the target returns.
+
+The runner's base check also reads the mixing circuit: its curve, slope, shift, 45 °C and the
+limiter, so an instance MV7 left with a fixed target runs nothing more; `base.py mixing` puts the
+circuit back (below). `scenario_roles` gives MV1 to MV8 both roles, and the stand-alone instance's topology check takes its own topology for them.
+Their in-process tests (`tests/integration/test_j4_mixing.py`) make each role's plugin entry through
+the plugin's real config flow with the setup script's own steps, on the role's simulator, and run
+the scenarios there. Each scenario passes on the plugin on both drives. Each fails where the
+plugin goes wrong: the floor alone given the radiators' curve (MV2), a claim that ends after a
+minute (MV3), a valve never closed for heat (MV4), a lost sensor taken for its last reading
+(MV5), a found target put back above the maximum, or a valve left open (MV6). On the entity
+instance the living room belongs to the floor's circuit, so U1 and U2 mark as underfloor only the
+rooms the first circuit feeds there, the bedroom and the bath. The same tests run U1, U2, N1 and
+S1 on these two instances and see them pass beside the floor.
+
+The hold of VT's "off" (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). The plugin holds
+VT's "off" only while the flame burns without hot water. It works the hold's length out from the
+installation's own data. Control state shows the hold in force (`vt_off_hold_s`) and where it
+comes from (`vt_off_hold_source`: `default`, `learned`, `minimum` or `none`). The runner reads it
+before each wait that follows VT's "off": R1, R13, N9, N10, E7, V3, L1, E5, V6, R19 and V7. Where
+Control state shows no hold, or no number of 0 or more, the runner takes the default, 120 s. A
+hold of 0 s is valid: VT's "off" then applies at once. A fresh instance shows 120 s until the
+plugin has enough samples.
+
+- E5, V6 and R19 wait for the burner to burn before VT's "off" or "Stopped": a hold only lets a
+  burn that is running go on.
+- E5 wants heating off after "Stopped" within 45 s, or within the hold in force less 5 s where
+  that is shorter. Where the hold leaves less than 15 s, E5 cannot tell "Stopped" from the hold
+  and says so. E5 fails a run where the flame went out before the gateway's CH enable: then any
+  hold would have ended too, and the run proves nothing.
+- V6 and R19 accept a flame that goes out during the hold: heating must then stop within 30 s.
+  The burner must have gone out by itself, its flow at least 4 K over the setpoint it works to
+  (the simulator stops the burner on its own only when it is too hot). Otherwise heating ended
+  while heat still flowed, and the scenario fails. It also fails where the burner never burned
+  on after VT's "off". With a hold of 0 s, they want heating off at VT's "off" and nothing held
+  through VT's wait.
+- L1 also fails on a burner start that only the hold could cause: the flame lit between two
+  looks, VT's helper and hot water off and unchanged, and the plugin's heating still on.
+
+V8 (gateway) starts hot water while VT's "off" is held (I26.1; J4 on `qas` bdc1a78 found that end
+of the hold never shown): the rooms call, the plugin heats with the burner burning, VT's threshold
+goes above any count, and 10 s into the hold, still heating, a hot-water run of 3 minutes starts
+(`boiler_sim.start_dhw`). Heating must be off within 30 s of the run's start, with an "off" to the
+boiler, sooner than the hold in force would have let go. Where the hold in force is shorter than
+55 s (a learned 30 s, or none) V8 is not run: its end by hot water cannot be told from its own.
+The burner's flame going out by itself during the hold stays covered by V6 where it happens and
+by the in-process tests.
+
+V7 (gateway) brings about VT's call of a few seconds that ends before the burner lights. VT's
+threshold goes above any count while the rooms call, so VT does not call and the plugin is idle.
+The simulator's restart lockout is set to 15 minutes (`boiler_sim.set_lockout`). A hot-water run of 30 s, shorter than the boiler's 60-s switch-over,
+starts the lockout without a flame. VT's threshold goes back for a call of about 5 s: the plugin
+heats and the gateway's CH enable reads on, but the burner cannot light. Then VT's "off", and the
+lockout is lifted (0 s). The gateway's CH enable must read off within 20 s (less where the hold in
+force is shorter), control must be idle with its CH command off, and no flame may light for the
+hold in force and 30 s more. At its end V7 puts back the boiler's own lockout (3 minutes), switches
+control off and puts VT's threshold back. The tests in `tests/integration/test_j4_hold.py` run V8,
+V7, V6 and E5 on a small stand-in instance. They pass on a plugin that follows I26 and fail on the rule
+before it, where the hold kept heating on whatever the flame. They also show in the simulator
+itself that the call ends before ignition, and that heating held on after it lights the burner.
+
 ### The starts criterion on four instances
 
 The criterion's four runs go side by side on instances 2 to 5, each deployed with
@@ -496,7 +635,11 @@ An instance that served the other scenarios meanwhile (`--config configuration`)
 its deploy, then its options walked to the starts base — control off and its hand-back finished
 first: `HA_INSTANCE=N scripts/env.sh python devenv/j4/base.py starts` (`--correction` for a run
 comparing the comfort correction, K4: F8 — refused while the correction is not offered, I22); `base.py gateway` walks one to instance 1's base
-(`devenv/j4/options.py`).
+(`devenv/j4/options.py`). On the stand-alone and the entity instances, `base.py mixing` puts the
+floor's circuit back to its base — its form back to its curve, 45 °C and the limiter, then its
+slope and shift saved as the page saves them (J4 on `qas` 284af33: a host stopped inside MV7 left
+it fixed). The set-up script adds the floor's circuit whenever the entry has none, also when run
+again after a failure (L53).
 
 ## 6. More instances (optional)
 

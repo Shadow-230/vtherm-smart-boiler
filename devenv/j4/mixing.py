@@ -1,0 +1,922 @@
+"""J4's scenarios for a circuit behind a mixing valve the plugin runs (I28.6,
+docs/en/development/plans/plan-0.2-i28.md), on the two instances whose simulator heats the living
+room's floor behind a mixing valve (``zones: shared_loop``, ``mixing:``) and whose plugin entry runs
+it as a second circuit, "Floor" (``setup_instance.MIXING_ROLES``): the stand-alone gateway's, where
+the valve's own controller takes a target (drive A, ``number.boiler_sim_mixing_target``), and the
+entity path's, where the valve takes a position (drive B, ``number.boiler_sim_mixing_valve``). The
+bedroom and the bath stay on radiators fed straight from the boiler. Each scenario reads which
+drive the instance has from Control state's ``mixing_circuits`` and brings its situation about with
+that drive's fault.
+
+- MV1: both circuits calling — the boiler's water at the radiators' curve, the floor's mixed water
+  at its own curve's target.
+- MV2: only the floor calling — the boiler's water at the floor's target plus the 5-K margin
+  (``mixing_only``), below the radiators' curve; the mixed water at its target.
+- MV3: the claim — a radiator room calling briefly raises the water to the radiators' curve at
+  once, and the water stays there for the claim's 30 minutes after its last call, then falls back
+  to the floor's need.
+- MV4: the mixed water too hot — the controller's target ignored at its highest (A) or the valve
+  stuck open (B), the boiler's water hot (the outdoor temperature at −15 °C): the valve closed
+  about 60 s after the water passes the maximum by 2 K, with its alarm and journal entry; still
+  hot 180 s later, the second stage — the boiler's water capped at the circuit's maximum, with its
+  alarm; the fault ended, both alarms end.
+- MV5: the mixed water's sensor lost — the valve closed at once, its alarm and journal entry; the
+  sensor back, regulating again.
+- MV6: the hand-back — A: the target found before control put back, capped at the circuit's
+  maximum (found above it, then below it); B: the valve left closed.
+- MV7: the fixed target — the circuit's water fixed at 35 °C through its form, the mixed water
+  there, the boiler's water at least 40 °C; the curve put back.
+
+Every scenario puts back what it changed: the faults, the outdoor temperature, the controller's
+target, the circuit's form.
+
+Usage: HA_INSTANCE=N scripts/env.sh python devenv/j4/mixing.py MV1... (N: the stand-alone or the
+entity instance)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import math
+import sys
+import time
+from collections.abc import Awaitable, Callable, Iterable
+from typing import Any
+
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from run import SCENARIO_ROLES, SCENARIOS, ZONES, NotRun, Run, forget_control_memory, main
+from setup_instance import MIXED_WATER, MIXING_ENTITIES, MIXING_MAX, MIXING_ROLES, MIXING_ZONE
+from walk import page_view, save_options
+
+PLUGIN = "vtherm_smart_boiler"
+VALVE_POSITION = "sensor.boiler_sim_mixing_valve_position"
+DRIVE_ENTITY = {drive: entity for drive, (_key, entity) in MIXING_ENTITIES.items()}
+BOILER_SETPOINT = "number.boiler_sim_flow_setpoint"  # the entity path's write
+CURVE_NOW = "curve_water_now"  # the radiators' curve at the outdoor temperature control uses
+ALARM_TOO_HOT = "alarm_mixed_water_too_hot"
+ALARM_LOST = "alarm_mixed_sensor_lost"
+ALARM_NOT_CLOSING = "alarm_mixing_valve_not_closing"
+# The circuit's menu item: the second circuit, after the radiators'.
+CIRCUIT_ITEM = "circuit_2"
+# The plugin's numbers (``core.mixing``, ``core.controller``; the in-process test,
+# tests/integration/test_j4_mixing.py, holds them equal): the margin above a mixed circuit's
+# target, the too-hot trip and its time, the second stage after the close, the claim's hold after
+# a circuit's last call.
+MARGIN_K = 5.0
+OVERHEAT_K = 2.0
+OVERHEAT_S = 60.0
+STUCK_S = 180.0
+CLAIM_HOLD_S = 1800.0
+# How the scenarios judge: a control step and the entity's report, at most; the shown values'
+# rounding (0.1 K); the mixed water at its target within this, held this long; a write on the
+# entity's step (0.5 K) or the gateway's display.
+STEP_S = 60.0
+ROUNDING_K = 0.15
+AT_TARGET_K = 1.5
+HELD_K = 2.0
+HELD_S = 300.0
+WRITTEN_K = 0.6
+SETTLE_S = 30 * 60.0  # control on to the ramp's end and the valve regulating
+REACH_S = 30 * 60.0  # the mixed water to its target, the floor's slow loop
+SATISFIED = 15.0  # a room's setpoint that makes it stop calling
+# L52 (J4 on qas bdc1a78, 2026-12-10): VT applies a room's new duty only at its next cycle's start;
+# the cycle running keeps its old on-part — about 54 s of 5 min for a room that was at its
+# setpoint —, then turns its helper off, and control lets the boiler go. Control goes on only once
+# VT runs every calling room at full duty through a cycle start: its duty at least this, its valve
+# on this long in a row (longer than such an on-part), within this wait (VT's cycle, 15 min at
+# most here, and the valve's run).
+FULL_DUTY = 0.99
+VALVE_ON_S = 70.0
+FULL_DUTY_WAIT_S = 20 * 60.0
+# L52: a hold window judged only while the boiler heats; at least this share of its looks.
+HEATED_SHARE = 0.8
+# MV4: the outdoor temperature that makes the radiators' curve hot enough (about 55 °C with the
+# base's curve) to push the mixed water past the floor's 45 °C + 2 K; the controller's target
+# written at its highest (A), the valve opened by hand to at least this (B).
+COLD = -15.0
+HOT_ENOUGH = MIXING_MAX + OVERHEAT_K + 4.0
+OPENED_PCT = 90.0
+FORCE_S = 160.0  # B: the valve held open by hand this long: its full stroke and more
+# MV6: a target found before control above the circuit's maximum, put back at the maximum.
+FOUND_ABOVE = 50.0
+# MV7: the fixed target, its boiler water at least this plus the margin.
+FIXED = 35.0
+# Back to its curve: the slope and shift stored stay through the fixed target (I28.9: the page's).
+CURVE_BACK = {"mixing_target": "curve"}
+
+
+# --- what the scenarios read ------------------------------------------------------------------
+
+
+def _number(value: Any) -> float | None:
+    """A finite number shown — a state's text or an attribute —, else ``None``: unknown,
+    unavailable, a truth value, NaN."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except TypeError, ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+async def circuit(r: Run) -> dict[str, Any]:
+    """The mixing circuit as Control state shows it (``mixing_circuits``); empty without one."""
+    shown = await r.attr("control_state", "mixing_circuits") or []
+    return dict(shown[0]) if shown else {}
+
+
+async def need_circuit(r: Run) -> str:
+    """The instance's drive (``target``: A, ``position``: B); not run without a mixing circuit."""
+    found = await circuit(r)
+    drive = found.get("drive")
+    if drive not in DRIVE_ENTITY or await r.ha.state(MIXED_WATER) is None:
+        raise NotRun(
+            "no mixing circuit on this instance (Control state's mixing_circuits, "
+            f"{MIXED_WATER}): deploy the stand-alone or entity configuration of this commit and "
+            "set the instance up again (setup_instance.py)"
+        )
+    if await r.ha.state(DRIVE_ENTITY[str(drive)]) is None:
+        raise NotRun(f"the simulator has no {DRIVE_ENTITY[str(drive)]} for drive {drive}")
+    r.note(f"drive {drive} on {DRIVE_ENTITY[str(drive)]}")
+    return str(drive)
+
+
+async def mixed(r: Run) -> float | None:
+    return _number(await r.s(MIXED_WATER))
+
+
+async def water(r: Run) -> tuple[float | None, list[str]]:
+    """The boiler's water control decided, and its reasons."""
+    st = await r.st("control_state")
+    return _number(st["attributes"].get("target")), list(st["attributes"].get("reasons") or [])
+
+
+async def curve_now(r: Run) -> float | None:
+    return _number(await r.s(CURVE_NOW))
+
+
+def _targets(data: dict[str, Any]) -> list[str]:
+    target = data.get("entity_id") or []
+    return [target] if isinstance(target, str) else list(target)
+
+
+def writes(r: Run, since: float, entity_id: str) -> list[float]:
+    """Every value written to ``entity_id`` since ``since`` (``number.set_value``)."""
+    return [
+        float(data["value"])
+        for t, domain, service, data in r.ha.calls
+        if t >= since and (domain, service) == ("number", "set_value")
+        if entity_id in _targets(data) and _number(data.get("value")) is not None
+    ]
+
+
+def boiler_setpoints(r: Run, since: float) -> list[float]:
+    """The boiler's setpoints written since ``since``: the gateway's, or the entity path's."""
+    sent = [float(v) for _k, v in r.cmds(since, "setpoint") if _number(v) is not None]
+    return sent or writes(r, since, BOILER_SETPOINT)
+
+
+async def lowest(r: Run, drive: str) -> float:
+    """What a safety close writes: A, the controller's own lowest (its ``min``); B, 0 %."""
+    if drive != "target":
+        return 0.0
+    shown = _number(await r.attr(DRIVE_ENTITY[drive], "min"))
+    return 10.0 if shown is None else shown
+
+
+async def closed_causes(r: Run, since: float) -> list[str]:
+    """The causes of the valve's safety closes the plugin's journal told since ``since``."""
+    d = await r.ha.ws_cmd({"type": f"{PLUGIN}/journal", "since": since - 5})
+    return [
+        str(entry.get("cause"))
+        for entry in (d or {}).get("entries", [])
+        if entry.get("kind") == "mixing_closed"
+    ]
+
+
+async def rooms(r: Run, calling: Iterable[str]) -> None:
+    """The rooms in ``calling`` calling (3 K below their setpoints); the others satisfied."""
+    wanted = set(calling)
+    for zone, target in ZONES:
+        entity_id = f"climate.{zone}"
+        if zone in wanted:
+            await r.sim("set_room_temperature", zone=zone, temperature=target - 3.0)
+            await r.ha.call("climate", "set_temperature", entity_id=entity_id, temperature=target)
+        else:
+            await r.ha.call(
+                "climate", "set_temperature", entity_id=entity_id, temperature=SATISFIED
+            )
+
+
+ALL = [zone for zone, _t in ZONES]
+FLOOR_ONLY = [MIXING_ZONE]
+
+
+async def calling(r: Run) -> list[str]:
+    return list(await r.attr("demand_count", "calling_zones") or [])
+
+
+async def until(
+    r: Run, predicate: Callable[[], Awaitable[bool]], within: float, poll: float = 10.0
+) -> float | None:
+    return await r.ha.until(predicate, within, poll)
+
+
+async def regulating(r: Run) -> bool:
+    """Control heats, its water past the ramp, and the valve's drive regulates."""
+    st = await r.st("control_state")
+    reasons = st["attributes"].get("reasons") or []
+    return (
+        st["state"] == "heating"
+        and "ramp" not in reasons
+        and (await circuit(r)).get("state") == "regulating"
+    )
+
+
+def _is_calling(zone: str, listed: Iterable[str]) -> bool:
+    return any(item in (zone, f"climate.{zone}") for item in listed)
+
+
+async def duties(r: Run, zones: Iterable[str]) -> dict[str, tuple[float | None, str | None]]:
+    """Each room's duty as VT's climate shows it (``on_percent``, 0–1; ``None`` where it shows
+    none) and its valve's state."""
+    shown: dict[str, tuple[float | None, str | None]] = {}
+    for zone in zones:
+        attributes = (await r.ha.state(f"climate.{zone}") or {}).get("attributes") or {}
+        shown[zone] = (
+            _number(attributes.get("on_percent")),
+            await r.s(f"switch.boiler_sim_{zone}_valve"),
+        )
+    return shown
+
+
+async def full_duty(r: Run, zones: Iterable[str]) -> float | None:
+    """L52: the seconds until VT runs every room in ``zones`` at full duty through a cycle start —
+    its duty at least ``FULL_DUTY`` (where its climate shows one) and its valve on for
+    ``VALVE_ON_S`` in a row —; ``None`` if it does not within ``FULL_DUTY_WAIT_S``."""
+    wanted = list(zones)
+    on_since: dict[str, float] = {}
+
+    async def ready() -> bool:
+        now = time.time()
+        for zone, (duty, valve) in (await duties(r, wanted)).items():
+            if valve == "on" and (duty is None or duty >= FULL_DUTY):
+                on_since.setdefault(zone, now)
+            else:
+                on_since.pop(zone, None)
+        return all(now - on_since.get(zone, now) >= VALVE_ON_S for zone in wanted)
+
+    return await until(r, ready, FULL_DUTY_WAIT_S, 5.0)
+
+
+async def start_heating(r: Run, zones: Iterable[str]) -> float:
+    """``zones`` calling, control on, until it heats past the ramp with the valve regulating.
+    Control goes on only once no other room calls: a room calling at its first step would claim
+    the boiler's water for the radiators' curve for the claim's 30 minutes."""
+    wanted = list(zones)
+    await rooms(r, wanted)
+    others = [zone for zone, _t in ZONES if zone not in wanted]
+
+    async def others_quiet() -> bool:
+        listed = await calling(r)
+        return not any(_is_calling(zone, listed) for zone in others)
+
+    if await until(r, others_quiet, 600, 10.0) is None:
+        raise AssertionError(f"the other rooms kept calling: {await calling(r)}")
+    took_vt = await full_duty(r, wanted)
+    if took_vt is None:
+        raise AssertionError(
+            f"VT never ran the calling rooms at full duty: {await duties(r, wanted)}"
+        )
+    r.note(f"VT at full duty, the valves on {VALVE_ON_S:g} s, after {round(took_vt)} s")
+    await r.switch(True)
+    took = await until(r, lambda: regulating(r), SETTLE_S, 30.0)
+    st = await r.st("control_state")
+    if took is None:
+        raise AssertionError(
+            f"control never heated with the valve regulating: {st['state']} "
+            f"{st['attributes'].get('reasons')} {await circuit(r)}"
+        )
+    r.note(f"heating, the valve regulating after {round(took)} s")
+    return took
+
+
+async def mixed_at_target(r: Run, what: str) -> None:
+    """The mixed water reaches the circuit's target within ``AT_TARGET_K`` and stays within
+    ``HELD_K`` of it for ``HELD_S``."""
+
+    async def near() -> bool:
+        target, now = _number((await circuit(r)).get("target")), await mixed(r)
+        return target is not None and now is not None and abs(now - target) <= AT_TARGET_K
+
+    reached = await until(r, near, REACH_S, 30.0)
+    target = _number((await circuit(r)).get("target"))
+    r.check(
+        reached is not None,
+        f"{what}: the mixed water at its target {target} within {AT_TARGET_K} K "
+        f"({reached and round(reached)} s): {await mixed(r)}",
+    )
+    if reached is None:
+        return
+    # L52: judged only while the boiler heats — between VT's cycles it lets go, and the mixed
+    # water then stands or cools; the boiler must heat through most of the window.
+    seen: list[float] = []
+    looks = int(HELD_S // 30)
+    for _ in range(looks):
+        await r.ha.wait(30)
+        now = await mixed(r)
+        if now is not None and await r.s("control_state") == "heating":
+            seen.append(now)
+    target = _number((await circuit(r)).get("target"))
+    r.check(
+        len(seen) >= HEATED_SHARE * looks,
+        f"{what}: the boiler heated through the window: {len(seen)} of {looks} looks",
+    )
+    r.check(
+        bool(seen) and target is not None and all(abs(v - target) <= HELD_K for v in seen),
+        f"{what}: held within {HELD_K} K of {target} for {HELD_S:g} s: "
+        f"{min(seen, default=None)}–{max(seen, default=None)}",
+    )
+
+
+async def check_drive(r: Run, drive: str) -> None:
+    """What the drive shows while it regulates: A, the controller's target the circuit's (on its
+    step); B, the valve neither shut nor fully open."""
+    found = await circuit(r)
+    target = _number(found.get("target"))
+    if drive == "target":
+        shown = _number(await r.s(DRIVE_ENTITY[drive]))
+        r.check(
+            shown is not None and target is not None and abs(shown - target) <= WRITTEN_K,
+            f"the controller's target {shown}, the circuit's {target}",
+        )
+    else:
+        position = _number(await r.s(VALVE_POSITION))
+        r.check(
+            position is not None and 0.0 < position < 100.0,
+            f"the valve between shut and fully open: {position} %",
+        )
+
+
+async def no_mixing_alarm(r: Run) -> None:
+    on = [a for a in await r.alarms_on() if a in (ALARM_TOO_HOT, ALARM_LOST, ALARM_NOT_CLOSING)]
+    r.check(on == [], f"no mixing alarm: {on}")
+
+
+async def switch_off(r: Run) -> None:
+    if await r.s("control") == "on":
+        await r.switch(False)
+        await r.ha.wait(10)
+
+
+# --- the scenarios ----------------------------------------------------------------------------
+
+
+async def MV1(r: Run):
+    """I28.6: both circuits calling — the boiler's water at the radiators' curve (the highest
+    claim), the floor's mixed water at its own curve's target, the drive regulating, no alarm"""
+    drive = await need_circuit(r)
+    try:
+        await start_heating(r, ALL)
+        target, reasons = await water(r)
+        curve = await curve_now(r)
+        floor = _number((await circuit(r)).get("target"))
+        r.check(
+            target is not None and curve is not None and abs(target - curve) <= ROUNDING_K,
+            f"the boiler's water at the radiators' curve: {target}, the curve {curve} {reasons}",
+        )
+        r.check(
+            "mixing_only" not in reasons
+            and floor is not None
+            and target is not None
+            and floor + MARGIN_K < target,
+            f"above the floor's need: the floor's target {floor} + {MARGIN_K:g} K",
+        )
+        await mixed_at_target(r, "the floor")
+        await check_drive(r, drive)
+        await no_mixing_alarm(r)
+    finally:
+        await switch_off(r)
+
+
+async def MV2(r: Run):
+    """I28.6: only the floor calling — the boiler's water at the floor's target plus the 5-K
+    margin (reason mixing_only), cooler than the radiators' curve, written so; the mixed water at
+    its target"""
+    await need_circuit(r)
+    try:
+        t = time.time()
+        await start_heating(r, FLOOR_ONLY)
+        await floor_only_water(r, t)
+        await mixed_at_target(r, "the floor alone")
+        await no_mixing_alarm(r)
+    finally:
+        await switch_off(r)
+
+
+async def floor_only_water(r: Run, since: float) -> None:
+    target, reasons = await water(r)
+    floor = _number((await circuit(r)).get("target"))
+    curve = await curve_now(r)
+    need = None if floor is None else floor + MARGIN_K
+    r.check(
+        "mixing_only" in reasons
+        and target is not None
+        and need is not None
+        and abs(target - need) <= ROUNDING_K,
+        f"the boiler's water at the floor's need: {target}, the floor's target {floor} + "
+        f"{MARGIN_K:g} K {reasons}",
+    )
+    r.check(
+        target is not None and curve is not None and target < curve,
+        f"cooler than the radiators' curve: {target} < {curve}",
+    )
+    sent = boiler_setpoints(r, since)
+    r.check(
+        bool(sent) and target is not None and abs(sent[-1] - target) <= WRITTEN_K,
+        f"written so: the last setpoint {sent[-1:]}",
+    )
+
+
+async def MV3(r: Run):
+    """I28.3: the claim — the floor alone calling (mixing_only), a radiator room calls briefly:
+    the water rises to the radiators' curve at once and stays there, never mixing_only, for 20 of
+    the claim's 30 minutes after the room's last call; then it falls back to the floor's need,
+    not before the 30 minutes"""
+    await need_circuit(r)
+    bedroom = "zone_bedroom"
+    target = dict(ZONES)[bedroom]
+    try:
+        await start_heating(r, FLOOR_ONLY)
+
+        async def floor_only() -> bool:
+            return "mixing_only" in (await water(r))[1]
+
+        if await until(r, floor_only, 600, 30.0) is None:
+            raise AssertionError(f"the floor alone never set the water: {await water(r)}")
+        await r.sim("set_room_temperature", zone=bedroom, temperature=target - 3.0)
+        await r.ha.call(
+            "climate", "set_temperature", entity_id=f"climate.{bedroom}", temperature=target
+        )
+
+        async def at_curve() -> bool:
+            shown, reasons = await water(r)
+            curve = await curve_now(r)
+            return (
+                "mixing_only" not in reasons
+                and "ramp" not in reasons
+                and shown is not None
+                and curve is not None
+                and shown >= curve - ROUNDING_K
+            )
+
+        rose = await until(r, at_curve, 900, 15.0)
+        r.check(
+            rose is not None,
+            f"the bedroom's call raises the water to the radiators' curve "
+            f"({rose and round(rose)} s): {await water(r)}, the curve {await curve_now(r)}",
+        )
+        await r.ha.call(
+            "climate", "set_temperature", entity_id=f"climate.{bedroom}", temperature=SATISFIED
+        )
+
+        async def bedroom_quiet() -> bool:
+            return not _is_calling(bedroom, await calling(r))
+
+        if await until(r, bedroom_quiet, 600, 10.0) is None:
+            raise AssertionError(f"the bedroom kept calling: {await calling(r)}")
+        ended = time.time()
+        r.note(f"the bedroom's last call ended; calling {await calling(r)}")
+        dropped: list[str] = []
+        while time.time() - ended < CLAIM_HOLD_S - 600:
+            await r.ha.wait(60)
+            if not await at_curve():
+                dropped.append(f"{round(time.time() - ended)} s: {await water(r)}")
+        r.check(
+            dropped == [],
+            f"held at the radiators' curve for {(CLAIM_HOLD_S - 600) / 60:g} min: {dropped[:3]}",
+        )
+        fell = await until(r, floor_only, 1200 + 600, 30.0)
+        after = time.time() - ended
+        r.check(
+            fell is not None and after >= CLAIM_HOLD_S - STEP_S,
+            f"back to the floor's need once the claim expired: {round(after)} s after the "
+            f"bedroom's last call (the hold {CLAIM_HOLD_S:g} s): {await water(r)}",
+        )
+    finally:
+        await switch_off(r)
+
+
+async def _hot(r: Run) -> bool:
+    now = await mixed(r)
+    return now is not None and now > MIXING_MAX + OVERHEAT_K
+
+
+class Watch:
+    """MV4's look every few seconds: when the mixed water's last unbroken stretch above the
+    circuit's maximum + 2 K began (L52), when each alarm first came on, the drive as the first close found it, and the boiler's
+    water after the second stage."""
+
+    def __init__(self, r: Run) -> None:
+        self.r = r
+        self.hot_at: float | None = None
+        self.on: dict[str, float] = {}
+        self.at_close: dict[str, Any] = {}
+        self.after_cap: list[float | None] = []
+
+    async def look(self) -> None:
+        r, now = self.r, time.time()
+        # L52: the trip is timed from the start of the last unbroken stretch above the limit
+        # before the close — a stretch broken by VT's off part starts again — not the first pass.
+        if ALARM_TOO_HOT not in self.on:
+            if await _hot(r):
+                if self.hot_at is None:
+                    self.hot_at = now
+            else:
+                self.hot_at = None
+        for key in (ALARM_TOO_HOT, ALARM_NOT_CLOSING):
+            if key not in self.on and await r.s(key) == "on":
+                self.on[key] = now
+        if ALARM_TOO_HOT in self.on and not self.at_close:
+            self.at_close = await circuit(r)
+        if ALARM_NOT_CLOSING in self.on:
+            self.after_cap.append((await water(r))[0])
+
+    def capped_long_enough(self) -> bool:
+        since = self.on.get(ALARM_NOT_CLOSING)
+        return since is not None and time.time() - since > 2 * STEP_S
+
+
+async def _force_open(r: Run, drive: str, watch: Watch) -> float:
+    """The valve opened against the plugin: A, the controller's target written at its highest
+    and its targets ignored from then on; B, the valve written fully open by hand for its full
+    stroke — the plugin's own writes overtaken, ``watch`` looking meanwhile —, then stuck. When
+    the fault began."""
+    entity = DRIVE_ENTITY[drive]
+    t = time.time()
+    if drive == "target":
+        highest = _number(await r.attr(entity, "max")) or 55.0
+        await r.ha.call("number", "set_value", entity_id=entity, value=highest)
+        await r.sim("ignore_mixing_target", enabled=True)
+        kept = await r.attr(entity, "target_in_force")
+        r.note(f"the controller's target {highest} °C, ignored from now on (in force: {kept})")
+        return t
+    while time.time() - t < FORCE_S:
+        await r.ha.call("number", "set_value", entity_id=entity, value=100.0)
+        await r.ha.wait(5)
+        await watch.look()
+    await r.sim("stick_mixing_valve", stuck=True)
+    position = _number(await r.s(VALVE_POSITION))
+    r.check(
+        position is not None and position >= OPENED_PCT,
+        f"the valve opened by hand and stuck at {position} %",
+    )
+    return t
+
+
+async def _release(r: Run, drive: str) -> None:
+    if drive == "target":
+        await r.sim("ignore_mixing_target", enabled=False)
+    await r.sim("stick_mixing_valve", stuck=False)
+
+
+def _within(delay: float | None, expected: float, slack: float) -> bool:
+    """A delay as the plugin's: not shorter than ``expected`` by more than a look and a report,
+    nor longer by more than ``slack``."""
+    return delay is not None and expected - 15.0 <= delay <= expected + slack
+
+
+async def MV4(r: Run):
+    """I28.4: the mixed water too hot — at −15 °C outdoors both circuits calling, the
+    controller's target held at its highest (A) or the valve stuck open (B): about 60 s after the
+    mixed water passes the circuit's maximum + 2 K the valve is closed (A: the controller's
+    lowest written; B: 0 %), alarm_mixed_water_too_hot on, journaled; still hot 180 s after the
+    close, alarm_mixing_valve_not_closing on and the boiler's water capped at the circuit's
+    maximum; the fault ended, the mixed water back and both alarms off"""
+    drive = await need_circuit(r)
+    try:
+        await r.sim("set_outdoor", temperature=COLD)
+        await start_heating(r, ALL)
+
+        async def boiler_hot() -> bool:
+            target, reasons = await water(r)
+            return target is not None and target >= HOT_ENOUGH and "ramp" not in reasons
+
+        if await until(r, boiler_hot, SETTLE_S, 30.0) is None:
+            raise AssertionError(f"the boiler's water never hot enough: {await water(r)}")
+        watch = Watch(r)
+        began = await _force_open(r, drive, watch)
+        deadline = time.time() + 900
+        while time.time() < deadline and not watch.capped_long_enough():
+            await watch.look()
+            await r.ha.wait(5)
+        hot_at, on = watch.hot_at, watch.on
+        r.check(hot_at is not None, f"the mixed water past {MIXING_MAX + OVERHEAT_K:g} °C")
+        trip = None if hot_at is None or ALARM_TOO_HOT not in on else on[ALARM_TOO_HOT] - hot_at
+        r.check(
+            _within(trip, OVERHEAT_S, STEP_S),
+            f"closed about {OVERHEAT_S:g} s after it passed the limit: the alarm after "
+            f"{trip and round(trip)} s",
+        )
+        found = watch.at_close
+        r.check(
+            found.get("state") == "safety" and found.get("safety") == "too_hot",
+            f"the drive closed for safety: {found.get('state')} {found.get('safety')}",
+        )
+        lowest_value = await lowest(r, drive)
+        sent = writes(r, began, DRIVE_ENTITY[drive])
+        r.check(lowest_value in sent, f"the close written ({lowest_value}): {sent[-4:]}")
+        causes = await closed_causes(r, began)
+        r.check("too_hot" in causes, f"journaled: {causes}")
+        stuck = (
+            None
+            if ALARM_TOO_HOT not in on or ALARM_NOT_CLOSING not in on
+            else on[ALARM_NOT_CLOSING] - on[ALARM_TOO_HOT]
+        )
+        r.check(
+            _within(stuck, STUCK_S, STEP_S),
+            f"the valve not closing {stuck and round(stuck)} s after the close",
+        )
+        capped = [t for t in watch.after_cap if t is not None]
+        r.check(
+            bool(capped) and min(capped) <= MIXING_MAX + 0.05,
+            f"the boiler's water capped at the circuit's maximum {MIXING_MAX:g}: "
+            f"{min(capped, default=None)}",
+        )
+        await _release(r, drive)
+
+        async def calm() -> bool:
+            now = await mixed(r)
+            return (
+                now is not None
+                and now <= MIXING_MAX
+                and await r.s(ALARM_TOO_HOT) == "off"
+                and await r.s(ALARM_NOT_CLOSING) == "off"
+            )
+
+        back = await until(r, calm, 900, 15.0)
+        r.check(
+            back is not None,
+            f"the fault ended: the mixed water {await mixed(r)} and both alarms off "
+            f"({back and round(back)} s)",
+        )
+    finally:
+        with contextlib.suppress(Exception):
+            await _release(r, drive)
+        await switch_off(r)
+        await r.sim("set_outdoor", temperature=3.0)
+        # The curve's outdoor mean, which the cold half hour lowered, starts again at +3 °C.
+        await forget_control_memory(r)
+
+
+async def MV5(r: Run):
+    """I28.4: the mixed water's sensor lost (fail_signal mixed_water) — the valve closed at once
+    (A: the controller's lowest; B: 0 %), alarm_mixed_sensor_lost on, journaled, the radiators
+    still heated; the sensor back, the alarm off and the drive regulating again"""
+    drive = await need_circuit(r)
+    try:
+        await start_heating(r, ALL)
+        t = time.time()
+        await r.sim("fail_signal", signal="mixed_water", failed=True)
+
+        async def lost() -> bool:
+            return await r.s(ALARM_LOST) == "on"
+
+        took = await until(r, lost, STEP_S, 2.0)
+        r.check(took is not None, f"the alarm at once: after {took and round(took)} s")
+        found = await circuit(r)
+        r.check(
+            found.get("state") == "safety" and found.get("safety") == "sensor_lost",
+            f"the drive closed for safety: {found.get('state')} {found.get('safety')}",
+        )
+        lowest_value = await lowest(r, drive)
+        command = _number(found.get("command"))
+        r.check(command == lowest_value, f"closed: its command {command}, {lowest_value} asked")
+        if drive == "position":
+            shut = await until(r, lambda: _valve_at(r, 0.0), 150, 5.0)
+            r.check(shut is not None, f"the valve shut: {await r.s(VALVE_POSITION)} %")
+        r.check(
+            "sensor_lost" in await closed_causes(r, t), f"journaled: {await closed_causes(r, t)}"
+        )
+        r.check(
+            await r.s("control_state") == "heating",
+            f"the radiators still heated: {await r.s('control_state')}",
+        )
+        await r.sim("fail_signal", signal="mixed_water", failed=False)
+
+        async def back() -> bool:
+            return (
+                await r.s(ALARM_LOST) == "off" and (await circuit(r)).get("state") == "regulating"
+            )
+
+        again = await until(r, back, 3 * STEP_S, 5.0)
+        r.check(
+            again is not None, f"the sensor back: regulating, the alarm off: {await circuit(r)}"
+        )
+    finally:
+        await r.sim("fail_signal", signal="mixed_water", failed=False)
+        await switch_off(r)
+
+
+async def _valve_at(r: Run, position: float) -> bool:
+    now = _number(await r.s(VALVE_POSITION))
+    return now is not None and abs(now - position) <= 0.5
+
+
+async def MV6(r: Run):
+    """I28.4: the hand-back — A: the controller's target found before control put back, capped
+    at the circuit's maximum (found at 50 °C: 45 °C back; found at its base: the base back); B:
+    the valve left closed, 0 % written and the valve shut"""
+    drive = await need_circuit(r)
+    entity = DRIVE_ENTITY[drive]
+    base = _number(await r.s(entity))
+    try:
+        if drive == "target":
+            for found in (FOUND_ABOVE, base):
+                await r.ha.call("number", "set_value", entity_id=entity, value=found)
+                await r.ha.wait(5)
+                await _handed_back(r, drive, None if found is None else min(found, MIXING_MAX))
+        else:
+            await _handed_back(r, drive, 0.0)
+    finally:
+        await switch_off(r)
+        if drive == "target" and base is not None and _number(await r.s(entity)) != base:
+            await r.ha.call("number", "set_value", entity_id=entity, value=base)
+
+
+async def _handed_back(r: Run, drive: str, expected: float | None) -> None:
+    entity = DRIVE_ENTITY[drive]
+    await start_heating(r, ALL)
+    if drive == "position":
+
+        async def opened() -> bool:
+            return (_number((await circuit(r)).get("command")) or 0.0) > 0.0
+
+        r.check(await until(r, opened, 600, 15.0) is not None, "the valve opened under control")
+    t = time.time()
+    await r.switch(False)
+    await r.ha.wait(30)
+    sent = writes(r, t, entity)
+    r.check(
+        expected is not None and sent[-1:] == [expected],
+        f"the hand-back wrote {expected}: {sent}",
+    )
+    r.check(
+        (await circuit(r)).get("state") == "off",
+        f"the drive let go: {(await circuit(r)).get('state')}",
+    )
+    if drive == "position":
+        shut = await until(r, lambda: _valve_at(r, 0.0), 150, 5.0)
+        r.check(shut is not None, f"the valve left shut: {await r.s(VALVE_POSITION)} %")
+
+
+async def _circuit_form(r: Run, changes: dict[str, Any]) -> dict[str, Any]:
+    entry = await r.ha.entry(PLUGIN)
+    d = await save_options(
+        r.ha.rest, entry["entry_id"], changes, (CIRCUIT_ITEM,), required=list(changes), note=r.note
+    )
+    await asyncio.sleep(15)  # the entry reloads
+    r.ent.update(await r.ha.entities())
+    return d
+
+
+async def MV7(r: Run):
+    """I28.1: the fixed target — the circuit's water fixed at 35 °C through its form: the
+    circuit's target 35 °C, the mixed water there, the boiler's water the higher of the
+    radiators' curve and 35 + 5 °C; the curve put back through the form"""
+    drive = await need_circuit(r)
+    try:
+        await _circuit_form(r, {"mixing_target": "fixed", "mixing_temperature": FIXED})
+        await start_heating(r, ALL)
+        floor = _number((await circuit(r)).get("target"))
+        r.check(floor == FIXED, f"the circuit's target fixed: {floor}")
+        target, reasons = await water(r)
+        curve = await curve_now(r)
+        need = None if curve is None else max(curve, FIXED + MARGIN_K)
+        r.check(
+            target is not None and need is not None and abs(target - need) <= ROUNDING_K,
+            f"the boiler's water the higher of the curve {curve} and {FIXED + MARGIN_K:g}: "
+            f"{target} {reasons}",
+        )
+        await mixed_at_target(r, "the fixed target")
+        await check_drive(r, drive)
+    finally:
+        await switch_off(r)
+        await _circuit_form(r, CURVE_BACK)
+
+
+# MV8 (J4 on qas 284af33, 2026-12-11: checked there by hand only): the floor's own curve saved as
+# the Boiler page saves it (I28.9) — the plugin's own command, as the page sends it. A slope or a
+# shift outside the circuit form's bounds (0.2–4; ±15 K) is refused; these are saved, then the
+# curve put back; control's circuit target follows each within PAGE_FOLLOW_S.
+PAGE_CURVE = {"mixing_slope": 1.2, "mixing_shift": 3.0}
+PAGE_REFUSED = (
+    {"mixing_slope": 4.5},
+    {"mixing_slope": 0.1},
+    {"mixing_shift": 20.0},
+    {"mixing_shift": -16.0},
+)
+PAGE_FOLLOW_S = 300.0
+RELOAD_S = 15.0  # the entry reloads after a save
+
+
+async def floor_on_page(r: Run) -> dict[str, Any]:
+    """The mixing circuit as the Boiler page reads it (its ID, its curve's slope and shift)."""
+    view = await page_view(r.ha.ws_cmd)
+    found = next((c for c in view.get("circuits", []) if c.get("control") == "mixing_valve"), None)
+    if found is None:
+        raise NotRun("the Boiler page shows no mixing circuit")
+    return dict(found)
+
+
+async def save_circuit(r: Run, circuit_id: str, values: dict[str, Any]) -> dict[str, Any]:
+    """The circuit's curve saved as the page saves it; a refusal as the plugin answers it — its
+    errors, or the command's own error."""
+    try:
+        answer = await r.ha.ws_cmd(
+            {"type": f"{PLUGIN}/curve/save", "circuits": {circuit_id: values}}
+        )
+    except RuntimeError as err:
+        return {"saved": False, "errors": {"base": str(err)}}
+    return dict(answer or {})
+
+
+def _curve_of(found: dict[str, Any]) -> dict[str, Any]:
+    return {key: found.get(key) for key in PAGE_CURVE}
+
+
+async def _reloaded(r: Run) -> None:
+    await asyncio.sleep(RELOAD_S)
+    r.ent.update(await r.ha.entities())
+
+
+async def MV8(r: Run):
+    """I28.9: the floor's own curve saved as the Boiler page saves it (the plugin's curve/save,
+    by the circuit's ID): a slope of 4.5 or 0.1, a shift of +20 or −16 K refused, nothing stored;
+    1.2 and +3 K saved — the page shows them, and control's circuit target rises with them, never
+    above the circuit's maximum; the curve put back — the target back where it was. Control off
+    throughout: the target is worked out all the same"""
+    await need_circuit(r)
+    floor = await floor_on_page(r)
+    if floor.get("mixing_target") != "curve":
+        raise NotRun(f"the floor does not follow its own curve: {floor.get('mixing_target')}")
+    base = _curve_of(floor)
+    before = _number((await circuit(r)).get("target"))
+    r.note(f"the floor's curve {base}, its target {before}")
+    try:
+        for bad in PAGE_REFUSED:
+            answer = await save_circuit(r, floor["id"], bad)
+            r.check(not answer.get("saved"), f"refused {bad}: {answer.get('errors')}")
+        shown = _curve_of(await floor_on_page(r))
+        r.check(shown == base, f"nothing stored by a refusal: {shown}")
+        answer = await save_circuit(r, floor["id"], PAGE_CURVE)
+        r.check(bool(answer.get("saved")), f"saved {PAGE_CURVE}: {answer.get('errors')}")
+        await _reloaded(r)
+        shown = _curve_of(await floor_on_page(r))
+        r.check(shown == PAGE_CURVE, f"the page shows what was saved: {shown}")
+
+        async def risen() -> bool:
+            now = _number((await circuit(r)).get("target"))
+            return now is not None and before is not None and now > before + ROUNDING_K
+
+        rose = await until(r, risen, PAGE_FOLLOW_S, 15.0)
+        now = _number((await circuit(r)).get("target"))
+        r.check(
+            rose is not None and now is not None and now <= MIXING_MAX + 0.05,
+            f"control's circuit target follows the curve saved: {before} → {now}, never above "
+            f"{MIXING_MAX:g}",
+        )
+    finally:
+        with contextlib.suppress(Exception):
+            await save_circuit(r, floor["id"], base)
+            await _reloaded(r)
+
+    async def back() -> bool:
+        now = _number((await circuit(r)).get("target"))
+        return now is not None and before is not None and abs(now - before) <= ROUNDING_K
+
+    shown = _curve_of(await floor_on_page(r))
+    r.check(shown == base, f"the curve put back: {shown}")
+    returned = await until(r, back, PAGE_FOLLOW_S, 15.0)
+    r.check(
+        returned is not None,
+        f"the target back where it was: {(await circuit(r)).get('target')}, before {before}",
+    )
+
+
+def _register() -> None:
+    new = {f.__name__: f for f in (MV1, MV2, MV3, MV4, MV5, MV6, MV7, MV8)}
+    taken = sorted(set(new) & set(SCENARIOS))
+    if taken:  # another module's scenario of the same name would be replaced without a word
+        raise RuntimeError(f"scenario names taken twice: {taken}")
+    SCENARIOS.update(new)
+    SCENARIO_ROLES.update(dict.fromkeys(new, frozenset(MIXING_ROLES)))
+
+
+_register()
+
+
+if __name__ == "__main__":
+    asyncio.run(main(sys.argv[1:]))

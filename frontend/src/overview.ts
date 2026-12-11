@@ -238,6 +238,8 @@ export class SmartBoilerOverview extends LitElement {
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
       reasonText: (code) =>
         entityText(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${code}`, ""),
+      blockerText: (code) =>
+        entityText(this.texts, "sensor", "control_state", `state_attributes.blockers.state.${code}`, ""),
     });
   }
 

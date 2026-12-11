@@ -5,8 +5,9 @@
 // (vtherm_smart_boiler/curve): the
 // page never computes a curve of its own — only where a draft's handle sits at the design point.
 import { numberOf } from "./format";
+import { colourOf, isMixing, mixingFor, mixingNow, mixingSettings, type MixingSettings } from "./mixing";
 import { sampleAt, type History, type Sample } from "./timeline";
-import type { CurveSettings, HassEntity, Installation, PageBound } from "./types";
+import type { CircuitInfo, CurveSettings, HassEntity, Installation, PageBound } from "./types";
 import {
   attributeCelsius,
   celsiusOf,
@@ -380,4 +381,159 @@ export function waterAt(points: Point[], outdoor: number): number | null {
     }
   }
   return null;
+}
+
+// ------------------------------------------------------------- the circuits behind a mixing valve
+
+/** I28.5: a circuit behind a mixing valve the plugin runs, as the curve card draws it: its own
+ * line — its water fixed, or on a curve of its own — beside the main curve, in a colour of its
+ * own, with its "where we are" at the house's one outdoor temperature (I28.2: every curve reads
+ * the same). */
+export interface MixingLine {
+  id: string;
+  /** The circuit's name as the installation gives it (a number for one without a name). */
+  name: string;
+  control: CircuitInfo["control"];
+  /** Its colour, in the order of the mixing circuits (`mixing.ts`, `MIXING_COLOURS`). */
+  colour: number;
+  settings: MixingSettings;
+  /** Its target now, °C, as Control state gives it; `null` where it does not. */
+  target: number | null;
+}
+
+/** The mixing circuits in the settings' order; none for an installation without one, whose card
+ * stays as it was. */
+export function mixingLines(installation: Installation, controlState: HassEntity | undefined): MixingLine[] {
+  const now = mixingNow(controlState);
+  return installation.circuits.filter(isMixing).map((circuit, k) => ({
+    id: circuit.id,
+    name: circuit.name,
+    control: circuit.control,
+    colour: colourOf(k),
+    settings: mixingSettings(circuit) as MixingSettings,
+    target: mixingFor(now, circuit.id)?.target ?? null,
+  }));
+}
+
+/** The lowest water a mixing circuit's curve is asked with (the settings' own lowest, `core/
+ * limits.py`): the main curve's lowest water does not hold a mixed circuit's water up. */
+export const MIXING_LOWEST = 10;
+
+/** What the plugin's `curve` command is asked for a mixing circuit's own curve — its slope and
+ * shift, its maximum as the highest water: the points are the plugin's (`core/curve.py`), never
+ * the page's. `null` for a fixed water, or a curve whose slope, shift or maximum is not known. */
+export function mixingAsk(settings: MixingSettings): Record<string, number> | null {
+  const { mode, slope, shift, maximum } = settings;
+  if (mode !== "curve" || slope == null || shift == null || maximum == null || maximum <= MIXING_LOWEST) return null;
+  return { slope, shift, hard_min: MIXING_LOWEST, hard_max: maximum };
+}
+
+/** A fixed water's line: flat across the chart, never above the circuit's maximum; `null` for a
+ * circuit whose water is not fixed, or whose temperature is not known. */
+export function fixedLine(chart: Chart, settings: MixingSettings): Point[] | null {
+  if (settings.mode !== "fixed" || settings.fixed == null) return null;
+  const water = settings.maximum == null ? settings.fixed : Math.min(settings.fixed, settings.maximum);
+  return [
+    [chart.outdoorFrom, water],
+    [chart.outdoorTo, water],
+  ];
+}
+
+/** A mixing circuit's "where we are": at the house's one outdoor temperature, its target now as
+ * Control state gives it, else its line's water there; `null` where neither is known. */
+export function mixingWhere(outdoor: number | null, target: number | null, points: Point[] | null): Where | null {
+  if (outdoor == null) return null;
+  const water = target ?? (points ? waterAt(points, outdoor) : null);
+  return water == null ? null : { outdoor, water };
+}
+
+/** The chart reaching down to the lowest water a mixing circuit's line or point shows, on the
+ * same 5-K steps; the same chart where none lies below it. */
+export function chartWith(chart: Chart, waters: number[]): Chart {
+  const lowest = Math.min(...waters.filter((w) => Number.isFinite(w)));
+  if (!Number.isFinite(lowest) || lowest - 2 >= chart.waterFrom) return chart;
+  return { ...chart, waterFrom: Math.max(0, Math.floor(lowest / 5) * 5 - 5) };
+}
+
+// ------------------------------------------- a mixing circuit's curve changed on the page (I28.9)
+
+/** I28.9 (the owner's decision of 2026-12-10, I14.12): a mixing circuit's own curve is set on the
+ * page, as the main curve's — its slope and shift. */
+export type CircuitParameter = "slope" | "shift";
+export const CIRCUIT_PARAMETERS: readonly CircuitParameter[] = ["slope", "shift"];
+/** A mixing circuit's curve as drafted on the page. */
+export interface CircuitDraft {
+  slope: number;
+  shift: number;
+}
+/** The settings' own name of each (`config_flow.py`, `PAGE_CIRCUIT_KEYS`). */
+const CIRCUIT_KEYS: Record<CircuitParameter, "mixing_slope" | "mixing_shift"> = {
+  slope: "mixing_slope",
+  shift: "mixing_shift",
+};
+
+/** The page's form's field of a circuit's slope or shift, by the circuit's ID (`config_flow.py`,
+ * `page_circuit_field`): `mixing_slope.circuit_2`. */
+export function circuitField(id: string, key: CircuitParameter): string {
+  return `${CIRCUIT_KEYS[key]}.${id}`;
+}
+
+/** The mixing circuits whose curve the page may change now: on a curve of their own, with a
+ * slope and a shift known, and both named by the plugin's page form — none from an older plugin,
+ * which names none. */
+export function curveCircuits(settings: CurveSettings, lines: MixingLine[]): MixingLine[] {
+  const page = settings.page;
+  if (!page) return [];
+  return lines.filter(
+    (line) =>
+      line.settings.mode === "curve" &&
+      line.settings.slope != null &&
+      line.settings.shift != null &&
+      CIRCUIT_PARAMETERS.every((key) => circuitField(line.id, key) in page),
+  );
+}
+
+/** A circuit parameter's bounds, step and unit as the settings give them (in Home Assistant's
+ * unit, I14.13); the main curve's where they send none. */
+export function circuitBound(settings: CurveSettings, id: string, key: CircuitParameter): PageBound {
+  return settings.page?.[circuitField(id, key)] ?? boundOf({ ...settings, page: undefined }, key);
+}
+
+/** Each circuit's draft at its saved curve: what control uses now. */
+export function circuitDraftsOf(lines: MixingLine[]): Record<string, CircuitDraft> {
+  const out: Record<string, CircuitDraft> = {};
+  for (const line of lines) {
+    const { slope, shift } = line.settings;
+    if (slope != null && shift != null) out[line.id] = { slope, shift };
+  }
+  return out;
+}
+
+/** What a circuit's draft changes, parameter by parameter, against its saved curve. */
+export function circuitDraftChanges(line: MixingLine, draft: CircuitDraft | undefined): Partial<CircuitDraft> {
+  const out: Partial<CircuitDraft> = {};
+  if (!draft) return out;
+  for (const key of CIRCUIT_PARAMETERS) {
+    if (draft[key] !== line.settings[key]) out[key] = draft[key];
+  }
+  return out;
+}
+
+/** What the save sends of the circuits' drafts: by circuit, each change under the settings' own
+ * name, in its bound's unit and on its step, as the settings' form takes it (I14.13). A circuit
+ * whose draft changes nothing is left out. */
+export function circuitSaves(
+  settings: CurveSettings,
+  lines: MixingLine[],
+  drafts: Record<string, CircuitDraft>,
+): Record<string, Partial<Record<"mixing_slope" | "mixing_shift", number>>> {
+  const out: Record<string, Partial<Record<"mixing_slope" | "mixing_shift", number>>> = {};
+  for (const line of lines) {
+    const changes = circuitDraftChanges(line, drafts[line.id]);
+    for (const [key, value] of Object.entries(changes) as [CircuitParameter, number][]) {
+      const bound = circuitBound(settings, line.id, key);
+      (out[line.id] ??= {})[CIRCUIT_KEYS[key]] = stepped(toBound(value, bound), bound);
+    }
+  }
+  return out;
 }

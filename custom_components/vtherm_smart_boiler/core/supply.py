@@ -56,7 +56,11 @@ def circuit_supply(
     lost = None
     if own_mapped:
         lost = SupplyReason.FLOW_STALE if own_stale else SupplyReason.FLOW_UNKNOWN
-    if circuit.control in (CircuitControl.THROUGH_BOILER, CircuitControl.SEPARATE):
+    if circuit.control in (
+        CircuitControl.THROUGH_BOILER,
+        CircuitControl.SEPARATE,
+        CircuitControl.MIXING_VALVE,  # I28: the boiler's flow says nothing of the mixed water
+    ):
         return Supply(None, lost or SupplyReason.CIRCUIT_NOT_MEASURED)
     if boiler_flow is None:
         if not flow_mapped:

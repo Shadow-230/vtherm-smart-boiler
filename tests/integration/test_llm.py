@@ -721,6 +721,16 @@ async def test_evidence_and_entries_are_told_field_by_field(
     assert entry["cause_text"] == "Still on after the restart"
     water = plugin_llm._entry(ask, {"at": 1.0, "kind": "water", "value": 40.0})
     assert water["text"] == "Water set to 104 °F"
+    first = plugin_llm._entry(
+        ask, {"at": 1.0, "kind": "mixing_target", "subject": "floor", "value": 30.0}
+    )
+    # I28.5: no "(was ?)" for the first value; I29.7: the circuit's setpoint, by that name.
+    assert first["text"] == "Mixed water setpoint set to 86 °F"
+    moved = plugin_llm._entry(
+        ask,
+        {"at": 1.0, "kind": "mixing_target", "subject": "floor", "value": 30.0, "previous": 25.0},
+    )
+    assert moved["text"] == "Mixed water setpoint 86 °F (was 77 °F)"
     raised = plugin_llm._entry(ask, {"at": 1.0, "kind": "alarm_on", "subject": "x"})
     assert raised["text"] == "Alarm raised"
     unknown = plugin_llm._entry(ask, {"at": 1.0, "kind": "something_new"})
@@ -970,6 +980,9 @@ async def test_the_settings_in_force_grouped_with_unit_default_and_source(rig: R
     assert worked["setpoint_without_outdoor"]["unit"] == "°C"
     assert worked["outdoor_time_constant"]["value"] in (3.0, 12.0)
     assert worked["vt_device_threshold"]["from"] == "vt"
+    # I26.2: the hold of VT's "off" in force, in seconds, with where it comes from.
+    hold = worked["vt_off_hold"]
+    assert (hold["value"], hold["unit"], hold["from"]) == (120.0, "s", "vt_off_hold_default")
     building = {item["key"]: item for item in found["building"]}
     assert building["design_outdoor"]["default"] == -15.0
     assert building["design_outdoor"]["source"] in ("default", "yours", "measured")
@@ -1018,6 +1031,109 @@ async def test_the_settings_never_tell_the_comfort_correction(rig: Rig, stored: 
     told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
     assert not [field for field in told if "comfort_correction" in field]
     assert told["control.hard_min"]["group"] == "control_curve"
+
+
+_RADIATORS = {"id": "main", "control": "unmixed_shared", "max_flow": 70.0}
+_FLOOR = {
+    "id": "circuit_2",
+    "control": "mixing_valve",
+    "max_flow": 45.0,
+    "mixing_target": "curve",
+    "mixing_temperature": 35.0,  # left by a fixed target before: not in force on its curve
+    "mixing_slope": 0.5,
+    "mixing_drive": "position",
+    "mixing_valve_entity": "valve.floor",
+    "mixing_target_entity": "number.left_over",  # drive A's, not this drive's
+    "floor_limiter": True,
+}
+_MIXING = (
+    "mixing_target",
+    "mixing_temperature",
+    "mixing_slope",
+    "mixing_shift",
+    "mixing_drive",
+    "mixing_target_entity",
+    "mixing_valve_entity",
+    "floor_limiter",
+)
+
+
+@pytest.mark.parametrize(
+    ("floor", "shown", "hidden"),
+    [
+        (
+            _FLOOR,
+            {
+                "mixing_target",
+                "mixing_slope",
+                "mixing_shift",
+                "mixing_drive",
+                "mixing_valve_entity",
+                "floor_limiter",
+            },
+            {"mixing_temperature", "mixing_target_entity"},
+        ),
+        (
+            _FLOOR | {"mixing_target": "fixed", "mixing_drive": "target"},
+            {
+                "mixing_target",
+                "mixing_temperature",
+                "mixing_drive",
+                "mixing_target_entity",
+                "floor_limiter",
+            },
+            {"mixing_slope", "mixing_shift", "mixing_valve_entity"},
+        ),
+        (
+            {k: v for k, v in _FLOOR.items() if k not in ("mixing_target", "mixing_drive")},
+            {
+                "mixing_target",
+                "mixing_slope",
+                "mixing_shift",
+                "mixing_drive",
+                "mixing_target_entity",
+                "floor_limiter",
+            },
+            {"mixing_temperature", "mixing_valve_entity"},
+        ),
+    ],
+    ids=["curve_position", "fixed_target", "defaults"],
+)
+async def test_the_settings_tell_a_mixing_valve_s_fields_only_where_in_force(
+    rig: Rig, floor: dict[str, Any], shown: set[str], hidden: set[str]
+) -> None:
+    """F35 (J4 on qas bdc1a78): the radiators' circuit tells none of a mixing valve's fields, not
+    even their defaults; the floor's tells only those its target and drive use — the fixed water
+    for a fixed target, the curve's slope and shift on its curve, its own drive's entity —, a
+    stored one not in force left out; each choice's default where none is stored."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    radiators = dict(coordinator.config_entry.options["circuits"][0]) | _RADIATORS
+    options = {**coordinator.config_entry.options, "circuits": [radiators, floor]}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    assert not [f for f in told if f.startswith("circuits.1.") and f.split(".")[-1] in _MIXING]
+    second = {f.split(".")[-1] for f in told if f.startswith("circuits.2.")}
+    assert shown <= second, second
+    assert not hidden & second, second
+    assert told["circuits.2.max_flow"]["value"] == 45.0
+
+
+async def test_the_settings_tell_each_circuit_s_own_return(rig: Rig) -> None:
+    """I30: a circuit's own return sensor is told wherever one is picked — a straight circuit's
+    behind a buffer too."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    radiators = dict(coordinator.config_entry.options["circuits"][0]) | _RADIATORS
+    radiators["return_entity"] = "sensor.stray"
+    floor = _FLOOR | {"return_entity": "sensor.floor_return"}
+    options = {**coordinator.config_entry.options, "circuits": [radiators, floor]}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    assert told["circuits.1.return_entity"]["source"] == "yours"
+    assert "circuits.2.return_entity" in told
 
 
 @pytest.mark.usefixtures("comfort_correction_offered")

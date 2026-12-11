@@ -1,0 +1,720 @@
+"""I28.6: J4's mixing scenarios (``devenv/j4/mixing.py``, MV1 to MV7) and the instances that carry
+a mixing circuit, held against the real plugin and the simulator in-process — nothing connects
+anywhere. Each bench is the role's instance as the setup script makes it: the simulator from the
+role's own configuration (``devenv/config/standalone.yaml``, drive A; ``entity.yaml``, drive B),
+VT's three rooms stood in for by the harness under the bench's names — a room's setpoint the
+simulated room's target, its valve the simulator's own, as VT's thermostat would drive it —, the
+simulated gateway, and the plugin's entry made through its real config flow by the setup script's
+own steps (``setup_instance.sb_gateway``, ``sb_entity``), the base's curve entered as the Boiler
+page enters it. VT's own flows are not walked here: they need the real VT under ``vendor/``
+(``test_j4_setup.py`` walks them). The runner's ``HA`` is the in-process one
+(``j4_inprocess.py``), its waits on the rig's clock. Every scenario passes on the plugin on both
+drives, and fails where the plugin goes wrong; the runner's own reading is held to the plugin's
+numbers and to wrong, missing and mixed-up input."""
+
+# The fixtures ``rig`` and ``runner`` are imported by name: each test's parameter of that name is
+# the fixture pytest injects, not a redefinition.
+# ruff: noqa: F811
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from homeassistant.core import ServiceCall
+from homeassistant.setup import async_setup_component
+
+from custom_components.vtherm_smart_boiler.const import DOMAIN
+
+from .harness import VT_HELPER
+from .j4_inprocess import InProcessHA, OverTheNetwork, RigAsyncio, runner, set_up_api  # noqa: F401
+from .test_acceptance import Rig, rig, setup_gateway  # noqa: F401
+from .test_j4_paths import bench_names
+
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+CONFIG = Path(__file__).resolve().parents[2] / "devenv" / "config"
+ROLES = ("standalone", "entity")
+DRIVES = {"standalone": "target", "entity": "position"}
+
+
+def load(role: str) -> dict[str, Any]:
+    return dict(yaml.safe_load((CONFIG / f"{role}.yaml").read_text(encoding="utf-8")))
+
+
+def vt_rooms(rig: Rig) -> None:
+    """VT's room setpoints and modes as the runner sets them (``climate.set_temperature``,
+    ``climate.set_hvac_mode``), on the simulated rooms: a setpoint is the room's target, which its
+    valve follows as VT's would; a mode is the room's own."""
+    hass = rig.hass
+
+    def zones_of(call: ServiceCall) -> list[str]:
+        target = call.data.get("entity_id") or []
+        listed = [target] if isinstance(target, str) else list(target)
+        return [e.removeprefix("climate.") for e in listed]
+
+    async def set_temperature(call: ServiceCall) -> None:
+        for zone in zones_of(call):
+            rig.sim.set_zone_target(zone, float(call.data["temperature"]))
+        rig.mirror_zones()
+
+    async def set_hvac_mode(call: ServiceCall) -> None:
+        for zone in zones_of(call):
+            rig.modes[zone] = str(call.data["hvac_mode"])
+        rig.mirror_zones()
+
+    hass.services.async_register("climate", "set_temperature", set_temperature)
+    hass.services.async_register("climate", "set_hvac_mode", set_hvac_mode)
+
+
+async def mixing_bench(
+    rig: Rig,
+    role: str,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    clients: tuple[Any, Any],
+    admin: tuple[Any, Any],
+) -> InProcessHA:
+    """The role's instance as the setup script makes it (the module's docstring), with the
+    runner's modules loaded, their sleeps on the rig's clock. The clock moves on in steps no
+    client reads between, so the WebSocket server's heartbeat would close the runner's connection
+    for a pong never read: none here, as in ``j4_inprocess.in_sequence``."""
+    from aiohttp.web import WebSocketResponse
+
+    opened = WebSocketResponse.__init__
+
+    def without_heartbeat(self: WebSocketResponse, *args: Any, **kwargs: Any) -> None:
+        opened(self, *args, **{**kwargs, "heartbeat": None})
+
+    monkeypatch.setattr(WebSocketResponse, "__init__", without_heartbeat)
+    hass = rig.hass
+    await set_up_api(hass)
+    assert await async_setup_component(hass, "j4_faults", {})
+    setup = runner("setup_instance")
+    # The harness's VT central boiler switches its own helper.
+    monkeypatch.setattr(setup, "VT_HELPER", VT_HELPER)
+    monkeypatch.setattr(setup, "BEHAVIOUR", {"vt_boiler_helper": VT_HELPER})
+    # The role's simulator, its rooms' valves the simulator's own: VT drives them on the bench.
+    sim = load(role)["boiler_sim"] | {"valves": "thermostatic"}
+    bench_names(rig)
+    assert await async_setup_component(hass, "boiler_sim", {"boiler_sim": sim})
+    await hass.async_block_till_done()
+    rig.hub = hass.data["boiler_sim"]
+    for zone in rig.sim.zones:
+        rig.zones.add(zone.zone_id)
+    rig.mirror_zones()
+    vt_rooms(rig)
+    await setup_gateway(hass)
+    ha = await OverTheNetwork(rig, *admin).open(*clients)
+    steps = setup.sb_entity() if role == "entity" else setup.sb_gateway(role, False)
+    await setup.run_flow(ha.rest, DOMAIN, steps)
+    await hass.async_block_till_done()
+    (rig.entry,) = hass.config_entries.async_entries(DOMAIN)
+    # I28: the floor's circuit through the options, once the entry hands the plugin its rooms.
+    assert await setup.add_mixing_circuit(ha.rest, rig.entry.entry_id, role, pause=rig.advance)
+    await hass.async_block_till_done()
+    (rig.entry,) = hass.config_entries.async_entries(DOMAIN)
+    await rig.advance(30)
+    assert await setup.enter_curve(ha.ws_cmd, role)
+    await rig.advance(30)
+    (rig.entry,) = hass.config_entries.async_entries(DOMAIN)
+    for name in ("run", "mixing"):
+        runner(name)
+        monkeypatch.setattr(sys.modules[name], "asyncio", RigAsyncio(rig))
+    # L52: on the bench control waits for VT to run the calling rooms at full duty through a
+    # cycle start, their valves on. Here VT's rooms are the harness's, which call at full duty at
+    # once and have no cycle; the simulator's valves are its own, thermostatic: only the duty is
+    # waited for (``test_control_waits_for_vt_at_full_duty`` holds the bench's wait).
+    mixing = sys.modules["mixing"]
+
+    async def duty_only(r: Any, zones: Any) -> float | None:
+        async def full() -> bool:
+            shown = await mixing.duties(r, zones)
+            return all(duty is None or duty >= mixing.FULL_DUTY for duty, _valve in shown.values())
+
+        return await mixing.until(r, full, mixing.FULL_DUTY_WAIT_S, 5.0)
+
+    monkeypatch.setattr(mixing, "full_duty", duty_only)
+    monkeypatch.setitem(sys.modules["run"].BASE_GATEWAY, "vt_boiler_helper", VT_HELPER)
+    return ha
+
+
+@dataclass
+class Bench:
+    rig: Rig
+    ha: InProcessHA
+    role: str
+
+    @property
+    def run(self) -> Any:
+        return sys.modules["run"]
+
+    async def scenario(self, sid: str) -> Any:
+        """The scenario between the runner's resets, as its main loop runs it."""
+        r = self.run.Run(self.ha, await self.ha.entities())
+        await r.reset()
+        try:
+            await self.run.SCENARIOS[sid](r)
+        except self.run.NotRun as reason:
+            r.ok = False
+            r.notes.append(f"NOT RUN — {reason}")
+        await r.zones_enabled()
+        await r.reset()
+        return r
+
+
+@pytest.fixture(params=ROLES)
+async def bench(
+    request: pytest.FixtureRequest,
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> Bench:
+    role = str(request.param)
+    ha = await mixing_bench(
+        rig,
+        role,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    return Bench(rig, ha, role)
+
+
+def passed(r: Any) -> None:
+    assert r.ok, "\n".join(r.notes)
+
+
+def failed(r: Any) -> list[str]:
+    """What failed of a scenario, each check's words before its colon."""
+    return [n.removeprefix("FAIL ").split(":")[0] for n in r.notes if n.startswith("FAIL")]
+
+
+SCENARIOS = ("MV1", "MV2", "MV3", "MV4", "MV5", "MV6", "MV7", "MV8")
+
+
+# --- the instances --------------------------------------------------------------------------
+
+
+async def test_the_setup_script_adds_the_mixing_circuit(bench: Bench) -> None:
+    """The role's entry as the setup script's steps make it through the plugin's real flow: the
+    radiators' circuit keeps the bedroom and the bath, the floor's circuit behind the valve takes
+    the living room with its drive's entity, its curve, 45 °C and the limiter confirmed — the base
+    the runner expects (``run.BASE_EXPECT``), and the circuit complete: Control state shows it,
+    with no blocker of its own."""
+    assert bench.rig.entry is not None
+    options = bench.rig.entry.options
+    first, floor = options["circuits"]
+    assert first["control"] == "unmixed_shared"
+    assert sorted(first["zones"]) == ["climate.zone_bath", "climate.zone_bedroom"]
+    drive = DRIVES[bench.role]
+    key, entity = sys.modules["setup_instance"].MIXING_ENTITIES[drive]
+    assert floor["control"] == "mixing_valve"
+    assert floor["zones"] == floor["underfloor"] == ["climate.zone_living"]
+    assert floor["mixing_drive"] == drive
+    assert floor[key] == entity
+    assert floor["flow_entity"] == "sensor.boiler_sim_mixed_water"
+    assert floor["return_entity"] == "sensor.boiler_sim_mixing_return"  # I30
+    assert (floor["max_flow"], floor["floor_limiter"]) == (45.0, True)
+    # Its curve from its underfloor room's slope, stored at the save; its shift 0 — stored once the
+    # set-up saves the page, which stores each of the page's values (I28.9).
+    assert (floor["mixing_target"], floor["mixing_slope"]) == ("curve", 0.5)
+    assert floor.get("mixing_shift", 0.0) == 0.0
+    run = bench.run
+    flat = run.flat_options(dict(options))
+    assert {k: flat[k] for k in run.MIXING_BASE} == run.MIXING_BASE
+    # The harness's VT central boiler has a helper of its own.
+    assert [d for d in run.base_drift(flat) if not d.startswith("vt_boiler_helper")] == []
+    assert run.topology_drift(flat, "MV1", bench.role) == []
+    r = run.Run(bench.ha, await bench.ha.entities())
+    shown = await r.attr("control_state", "mixing_circuits")
+    assert [(c["drive"], c["state"]) for c in shown] == [(drive, "off")]
+    blockers = await r.attr("control", "blockers") or []
+    assert not [b for b in blockers if b.startswith("mixing")], blockers
+
+
+async def test_a_set_up_run_again_adds_the_circuit_only_where_none_is(bench: Bench) -> None:
+    """L53: run again on an entry that has its floor's circuit, the set-up adds none: the circuit
+    is read from the real options and found a mixing valve."""
+    setup = sys.modules["setup_instance"]
+    assert bench.rig.entry is not None
+    entry_id = bench.rig.entry.entry_id
+    assert await setup.ensure_mixing_circuit(bench.ha.rest, entry_id, bench.role) is False
+    assert len(bench.rig.entry.options["circuits"]) == 2
+    assert await setup.ensure_mixing_circuit(bench.ha.rest, entry_id, "gateway") is False
+
+
+def _menu_rest(menu: list[str], control: str | None = None) -> Any:
+    """The options' REST as a stand-in: its menu, and the circuit item's form with ``control``."""
+
+    async def rest(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
+        if method == "POST" and body and "handler" in body:
+            return 200, {"type": "menu", "flow_id": "f", "menu_options": menu}
+        if method == "POST":
+            schema = [{"name": "control", "default": control}]
+            return 200, {"type": "form", "data_schema": schema}
+        return 200, {}
+
+    return rest
+
+
+async def test_a_set_up_that_failed_before_the_circuit_adds_it(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L53: an entry left without the floor's circuit — the first set-up died before its save —
+    gets it on the next run; a second circuit of another kind is refused, never doubled."""
+    setup = runner("setup_instance")
+    added: list[tuple[str, str]] = []
+
+    async def add(rest: Any, entry_id: str, role: str, pause: Any = None) -> bool:
+        added.append((entry_id, role))
+        return True
+
+    monkeypatch.setattr(setup, "add_mixing_circuit", add)
+    without = _menu_rest(["general", "circuit_1", "add_circuit"])
+    assert await setup.ensure_mixing_circuit(without, "e", "entity") is True
+    assert added == [("e", "entity")]
+    with_it = _menu_rest(["general", "circuit_1", "circuit_2"], "mixing_valve")
+    assert await setup.ensure_mixing_circuit(with_it, "e", "standalone") is False
+    other = _menu_rest(["general", "circuit_1", "circuit_2"], "unmixed_shared")
+    with pytest.raises(setup.FlowError, match="no mixing circuit"):
+        await setup.ensure_mixing_circuit(other, "e", "standalone")
+    assert added == [("e", "entity")]
+
+
+# --- the scenarios, passing on the real plugin -------------------------------------------------
+
+
+@pytest.mark.parametrize("sid", SCENARIOS)
+async def test_the_scenario_passes_on_the_plugin(bench: Bench, sid: str) -> None:
+    passed(await bench.scenario(sid))
+
+
+@pytest.mark.parametrize(
+    ("bench", "sid"),
+    [("entity", "U1"), ("entity", "U2"), ("entity", "N1"), ("standalone", "S1")],
+    indirect=["bench"],
+)
+async def test_the_role_s_own_scenarios_still_pass_beside_the_floor(
+    bench: Bench, sid: str, runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The two roles' own scenarios that run in-process, on the instance with the floor behind
+    its valve: U1 and U2 mark underfloor rooms on the radiators' circuit — the living room, which
+    is the floor's circuit's now, is left out of that list by the plugin itself —, N1 restarts the
+    setpoint's device, S1 hands back to a stand-alone gateway."""
+    runner("paths")
+    monkeypatch.setattr(sys.modules["paths"], "asyncio", RigAsyncio(bench.rig))
+    passed(await bench.scenario(sid))
+
+
+# --- and failing where the plugin goes wrong -----------------------------------------------------
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv2_fails_where_the_floor_alone_gets_the_radiators_curve(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plugin that keeps the radiators' curve while only the floor calls."""
+    from custom_components.vtherm_smart_boiler.core import controller
+
+    claims = controller._claims
+
+    def curve_always(*args: Any) -> tuple[bool, tuple[str, ...], float | None]:
+        _curve, claiming, need = claims(*args)
+        return True, claiming, need
+
+    monkeypatch.setattr(controller, "_claims", curve_always)
+    r = await bench.scenario("MV2")
+    assert "the boiler's water at the floor's need" in failed(r)
+    assert "cooler than the radiators' curve" in failed(r)
+
+
+@pytest.mark.parametrize("bench", ["standalone"], indirect=True)
+async def test_mv3_fails_where_the_claim_does_not_hold(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plugin whose radiators' claim ends a minute after the room's last call."""
+    from custom_components.vtherm_smart_boiler.core import controller
+
+    monkeypatch.setattr(controller, "CLAIM_HOLD_S", 60.0)
+    r = await bench.scenario("MV3")
+    assert "held at the radiators' curve for 20 min" in failed(r)
+
+
+@pytest.mark.parametrize("bench", ROLES, indirect=True)
+async def test_mv4_fails_where_the_valve_is_never_closed_for_heat(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plugin that watches the mixed water's sensor but never its heat."""
+    from custom_components.vtherm_smart_boiler import mixing_drive
+    from custom_components.vtherm_smart_boiler.core.mixing import Safety, usable
+
+    def sensor_only(safety: Safety, mixed: float | None, maximum: float, now: float) -> Safety:
+        return Safety(lost=usable(mixed) is None)
+
+    monkeypatch.setattr(mixing_drive, "follow_safety", sensor_only)
+    r = await bench.scenario("MV4")
+    for check in (
+        "closed about 60 s after it passed the limit",
+        "the drive closed for safety",
+        "journaled",
+        "the boiler's water capped at the circuit's maximum 45",
+    ):
+        assert check in failed(r), r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv5_fails_where_a_lost_sensor_leaves_the_valve_open(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plugin that takes a lost mixed water for its last reading."""
+    from custom_components.vtherm_smart_boiler import mixing_drive
+    from custom_components.vtherm_smart_boiler.core.mixing import follow_safety
+
+    def last_kept(safety: Any, mixed: float | None, maximum: float, now: float) -> Any:
+        return follow_safety(safety, 30.0 if mixed is None else mixed, maximum, now)
+
+    monkeypatch.setattr(mixing_drive, "follow_safety", last_kept)
+    r = await bench.scenario("MV5")
+    assert "the alarm at once" in failed(r)
+    assert "the drive closed for safety" in failed(r)
+
+
+@pytest.mark.parametrize("bench", ["standalone"], indirect=True)
+async def test_mv6_fails_where_a_found_target_comes_back_above_the_maximum(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Drive A: a plugin that puts back the target it found, uncapped."""
+    from custom_components.vtherm_smart_boiler import mixing_drive
+    from custom_components.vtherm_smart_boiler.core.mixing import TargetDrive
+
+    def uncapped(drive: Any, maximum: float) -> tuple[Any, float | None]:
+        return TargetDrive(), drive.found if drive.holding else None
+
+    monkeypatch.setattr(mixing_drive, "hand_back_target", uncapped)
+    r = await bench.scenario("MV6")
+    assert "the hand-back wrote 45.0" in failed(r)
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv6_fails_where_the_valve_is_left_open(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Drive B: a plugin that lets go of the valve where it stands."""
+    from custom_components.vtherm_smart_boiler import mixing_drive
+    from custom_components.vtherm_smart_boiler.core.mixing import ValveDrive
+
+    monkeypatch.setattr(mixing_drive, "hand_back_valve", lambda drive: (ValveDrive(), None))
+    r = await bench.scenario("MV6")
+    assert "the hand-back wrote 0.0" in failed(r)
+    assert "the valve left shut" in failed(r)
+
+
+# --- the runner's own reading ---------------------------------------------------------------------
+
+
+def test_the_runner_judges_by_the_plugin_s_numbers(runner: Any) -> None:
+    """The runner's numbers are the plugin's (``core.mixing``, ``core.controller``) and the
+    setup script's circuit (the 45 °C a floor behind a valve the plugin runs is offered)."""
+    from custom_components.vtherm_smart_boiler.config_flow import MIXING_FLOOR_MAX_C
+    from custom_components.vtherm_smart_boiler.core import controller, mixing
+
+    module = runner("mixing")
+    assert module.MARGIN_K == mixing.MIXING_MARGIN_K
+    assert (module.OVERHEAT_K, module.OVERHEAT_S) == (mixing.OVERHEAT_K, mixing.OVERHEAT_S)
+    assert module.STUCK_S == mixing.STUCK_S
+    assert module.CLAIM_HOLD_S == controller.CLAIM_HOLD_S
+    setup = sys.modules["setup_instance"]
+    assert setup.MIXING_MAX == MIXING_FLOOR_MAX_C
+    assert module.HOT_ENOUGH > setup.MIXING_MAX + mixing.OVERHEAT_K
+
+
+def test_the_runner_reads_only_finite_numbers_and_its_own_writes(runner: Any) -> None:
+    """What the scenarios read of a state or an attribute, and of the actions seen: a value that
+    is unknown, unavailable, a truth value, not finite or of another shape is no number; a write
+    is counted only on its entity, with a value, from the moment asked."""
+    from types import SimpleNamespace
+
+    mixing = runner("mixing")
+    for raw in (
+        None,
+        True,
+        False,
+        "unknown",
+        "unavailable",
+        "",
+        "nan",
+        "inf",
+        float("nan"),
+        [],
+        {},
+    ):
+        assert mixing._number(raw) is None, raw
+    assert (mixing._number("29.5"), mixing._number(30)) == (29.5, 30.0)
+    target = "number.boiler_sim_mixing_target"
+    calls = [
+        (9.0, "number", "set_value", {"entity_id": target, "value": 20}),  # before
+        (10.0, "number", "set_value", {"entity_id": target, "value": 29.5}),
+        (11.0, "number", "set_value", {"entity_id": [target], "value": "x"}),
+        (12.0, "number", "set_value", {"entity_id": "number.boiler_sim_mixing_valve", "value": 1}),
+        (13.0, "number", "set_value", {"entity_id": target}),
+        (14.0, "input_number", "set_value", {"entity_id": target, "value": 31}),
+        (15.0, "number", "set_value", {"entity_id": [target], "value": 30}),
+    ]
+    r = SimpleNamespace(ha=SimpleNamespace(calls=calls))
+    assert mixing.writes(r, 10.0, target) == [29.5, 30.0]
+
+
+def test_the_mixing_scenarios_run_on_the_two_mixing_roles(runner: Any) -> None:
+    """MV1 to MV7 run on the stand-alone and the entity instances only, the stand-alone one on its
+    own topology; the other scenarios keep their roles."""
+    runner("mixing")
+    run = sys.modules["run"]
+    gateway = {"write_path": "opentherm_gw", "topology": "gateway_standalone"}
+    for sid in SCENARIOS:
+        assert run.scenario_roles(sid) == {"standalone", "entity"}, sid
+        assert run.topology_drift(gateway, sid, "standalone") == []
+        assert run.topology_drift({"write_path": "entity"}, sid, "entity") == []
+    assert run.scenario_roles("S1") == {"standalone"}
+    assert run.scenario_roles("N1") == {"entity"}
+    assert run.scenario_roles("M1") == {"gateway"}
+    with_thermostat = {"write_path": "opentherm_gw", "topology": "gateway_with_thermostat"}
+    assert run.topology_drift(with_thermostat, "B1", "gateway") == []
+    assert run.topology_drift(with_thermostat, "MV1", "standalone") != []
+
+
+def test_the_base_check_finds_the_floor_s_curve_changed(runner: Any) -> None:
+    """MV7's fixed target left behind is a changed base: no later scenario runs on it; an entry
+    without a mixing circuit is not judged by its keys."""
+    run = runner("run")
+    floor = {
+        "id": "circuit_2",
+        "control": "mixing_valve",
+        "max_flow": 45.0,
+        "mixing_target": "fixed",
+        "mixing_temperature": 35.0,
+        "floor_limiter": True,
+    }
+    options = {"control": {"write_path": "entity"}, "circuits": [{"id": "main"}, floor]}
+    assert run.base_drift(run.flat_options(options)) == [
+        "mixing.mixing_target: 'fixed', the base 'curve'"
+    ]
+    plain = {"control": {"write_path": "opentherm_gw"}, "circuits": [{"id": "main"}]}
+    assert not [k for k in run.flat_options(plain) if k.startswith("mixing.")]
+
+
+async def test_a_mixing_scenario_is_not_run_without_a_mixing_circuit(runner: Any) -> None:
+    """An instance set up before this commit, or of another role: not run, with why."""
+    mixing = runner("mixing")
+    run = sys.modules["run"]
+
+    class NoCircuit:
+        def __init__(self) -> None:
+            self.calls: list[Any] = []
+
+        async def state(self, entity_id: str) -> dict[str, Any] | None:
+            return {"state": "idle", "attributes": {}} if "control_state" in entity_id else None
+
+    r = run.Run(NoCircuit(), {"control_state": "sensor.smart_boiler_control_state"})
+    with pytest.raises(run.NotRun, match="no mixing circuit"):
+        await mixing.need_circuit(r)
+
+
+# --- L52 (J4 on qas bdc1a78, 2026-12-10): VT's off part is not judged -------------------------
+
+
+class _Clock:
+    """The runner's clock and its waits on a timeline of the rooms' states, nothing connected:
+    ``rooms(t)`` gives each room's duty and valve at ``t``; ``hot(t)`` the mixed water's heat and
+    ``alarm`` when the too-hot alarm came on."""
+
+    def __init__(self, rooms: Any = None, hot: Any = None, alarm: float | None = None) -> None:
+        self.t = 0.0
+        self.rooms = rooms
+        self.hot = hot
+        self.alarm = alarm
+        self.calls: list[Any] = []
+
+    def time(self) -> float:
+        return self.t
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        zone = entity_id.removeprefix("climate.")
+        duty, _valve = self.rooms(self.t)[zone]
+        return {"state": "heat", "attributes": {} if duty is None else {"on_percent": duty}}
+
+    async def until(self, predicate: Any, within: float, poll: float) -> float | None:
+        start = self.t
+        while self.t - start <= within:
+            if await predicate():
+                return self.t - start
+            self.t += poll
+        return None
+
+
+def _runner_on(clock: _Clock, run: Any) -> Any:
+    """A ``Run`` whose states are the clock's: a room's valve, the mixed water, the alarms."""
+    from types import SimpleNamespace
+
+    async def s(entity: str) -> str | None:
+        if entity.startswith("switch.boiler_sim_"):
+            zone = entity.removeprefix("switch.boiler_sim_").removesuffix("_valve")
+            return clock.rooms(clock.t)[zone][1]
+        if entity == sys.modules["setup_instance"].MIXED_WATER:
+            return "52.0" if clock.hot(clock.t) else "44.0"
+        if entity == "alarm_mixed_water_too_hot":
+            return "on" if clock.alarm is not None and clock.t >= clock.alarm else "off"
+        return "off"
+
+    return SimpleNamespace(ha=clock, s=s)
+
+
+@pytest.mark.parametrize(
+    ("timeline", "ready"),
+    [
+        # The cycle running keeps its 54-s on-part, then VT's next cycle at 300 s runs at full
+        # duty: ready 70 s into it — never on the short on-part.
+        (lambda t: (1.0, "on" if t < 54 or t >= 300 else "off"), 370.0),
+        # Full duty and the valve on from the start: ready after the valve's 70 s.
+        (lambda t: (1.0, "on"), 70.0),
+        # A climate that shows no duty: the valve alone.
+        (lambda t: (None, "on"), 70.0),
+        # Below full duty, the valve unavailable, or off: never — the wait ends without.
+        (lambda t: (0.6, "on"), None),
+        (lambda t: (1.0, "unavailable"), None),
+        (lambda t: (1.0, "off"), None),
+    ],
+)
+async def test_control_waits_for_vt_at_full_duty(
+    runner: Any, monkeypatch: pytest.MonkeyPatch, timeline: Any, ready: float | None
+) -> None:
+    from types import SimpleNamespace
+
+    mixing = runner("mixing")
+    clock = _Clock(rooms=lambda t: {zone: timeline(t) for zone in ("zone_living", "zone_bath")})
+    monkeypatch.setattr(mixing, "time", SimpleNamespace(time=clock.time))
+    r = _runner_on(clock, sys.modules["run"])
+    assert await mixing.full_duty(r, ["zone_living", "zone_bath"]) == ready
+
+
+async def test_one_room_short_holds_both(runner: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every calling room must run at full duty: one still in its short on-part holds the start."""
+    from types import SimpleNamespace
+
+    mixing = runner("mixing")
+
+    def rooms(t: float) -> dict[str, tuple[float | None, str]]:
+        return {
+            "zone_living": (1.0, "on"),
+            "zone_bath": (1.0, "on" if t < 54 or t >= 200 else "off"),
+        }
+
+    clock = _Clock(rooms=rooms)
+    monkeypatch.setattr(mixing, "time", SimpleNamespace(time=clock.time))
+    assert await mixing.full_duty(_runner_on(clock, None), ["zone_living", "zone_bath"]) == 270.0
+
+
+async def test_mv4_times_the_trip_from_the_last_unbroken_stretch(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L52: the mixed water past the limit for 54 s, back below in VT's off part, then past it
+    again from 400 s, the alarm at 463 s: the trip is 63 s, not 463."""
+    from types import SimpleNamespace
+
+    mixing = runner("mixing")
+    clock = _Clock(hot=lambda t: t < 54 or t >= 400, alarm=463.0)
+    monkeypatch.setattr(mixing, "time", SimpleNamespace(time=clock.time))
+    r = _runner_on(clock, None)
+
+    async def circuit(_r: Any) -> dict[str, Any]:
+        return {"state": "safety", "safety": "too_hot"}
+
+    monkeypatch.setattr(mixing, "circuit", circuit)
+    watch = mixing.Watch(r)
+    while clock.t <= 500:
+        await watch.look()
+        clock.t += 5
+    assert watch.hot_at == 400.0
+    assert watch.on["alarm_mixed_water_too_hot"] - watch.hot_at == 65.0  # the look 5 s after
+    assert mixing._within(watch.on["alarm_mixed_water_too_hot"] - watch.hot_at, 60.0, 60.0)
+
+
+async def test_base_puts_the_floor_s_circuit_back(bench: Bench, runner: Any) -> None:
+    """J4 on qas 284af33: a host stopped inside MV7 leaves the floor fixed and its curve changed;
+    ``base.py mixing`` puts back the base the runner expects — its form as MV7's ``finally``
+    answers it, its curve as the page saves it — and the base check finds nothing changed. Not on
+    an instance of another role, nor while control is on."""
+    base = runner("base")
+    walk = sys.modules["walk"]
+    hass = bench.rig.hass
+    assert bench.rig.entry is not None
+    entry_id = bench.rig.entry.entry_id
+    # Its curve changed on the page while it follows it, then the circuit fixed, as MV7 leaves it.
+    view = await walk.page_view(bench.ha.ws_cmd)
+    (floor,) = [c for c in view["circuits"] if c["control"] == "mixing_valve"]
+    await bench.ha.ws_cmd(
+        {
+            "type": f"{DOMAIN}/curve/save",
+            "circuits": {floor["id"]: {"mixing_slope": 1.2, "mixing_shift": 3.0}},
+        }
+    )
+    await bench.rig.advance(30)
+    await walk.save_options(
+        bench.ha.rest,
+        entry_id,
+        {"mixing_target": "fixed", "mixing_temperature": 35.0},
+        ("circuit_2",),
+        required=["mixing_target"],
+    )
+    await bench.rig.advance(30)
+    run = bench.run
+    (bench.rig.entry,) = hass.config_entries.async_entries(DOMAIN)
+    drift = [
+        d
+        for d in run.base_drift(run.flat_options(dict(bench.rig.entry.options)))
+        if d.startswith("mixing.")
+    ]
+    assert drift, "the floor's circuit changed"
+    hass.states.async_set("input_text.j4_role", "gateway")
+    assert await base.mixing_base(bench.ha) == 1
+    hass.states.async_set("input_text.j4_role", bench.role)
+    assert await base.mixing_base(bench.ha) == 0
+    await bench.rig.advance(30)
+    (bench.rig.entry,) = hass.config_entries.async_entries(DOMAIN)
+    flat = run.flat_options(dict(bench.rig.entry.options))
+    assert {k: flat[k] for k in run.MIXING_BASE} == run.MIXING_BASE
+    assert [d for d in run.base_drift(flat) if d.startswith("mixing.")] == []
+    # Run again on the base: nothing to save.
+    assert await base.mixing_base(bench.ha) == 0
+
+
+def test_base_splits_the_floor_s_base_between_its_form_and_the_page(runner: Any) -> None:
+    run = runner("run")
+    base = runner("base")
+    form, page = base.mixing_changes(run.MIXING_BASE)
+    assert page == {"mixing_slope": 0.5, "mixing_shift": 0.0}
+    assert form == {"mixing_target": "curve", "max_flow": 45.0, "floor_limiter": True}
+
+
+async def test_mv8_fails_where_a_save_that_should_be_refused_is_stored(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """MV8 tells a curve the plugin stored where it should have refused it: a value inside the
+    bounds stands in for one the plugin lets through; the curve is put back all the same."""
+    mixing = sys.modules["mixing"]
+    monkeypatch.setattr(mixing, "PAGE_REFUSED", ({"mixing_slope": 1.0},))
+    r = await bench.scenario("MV8")
+    assert failed(r)[:2] == ["refused {'mixing_slope'", "nothing stored by a refusal"], r.notes
+    (bench.rig.entry,) = bench.rig.hass.config_entries.async_entries(DOMAIN)
+    run = bench.run
+    flat = run.flat_options(dict(bench.rig.entry.options))
+    assert flat["mixing.mixing_slope"] == 0.5

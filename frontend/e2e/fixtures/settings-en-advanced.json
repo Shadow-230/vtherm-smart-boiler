@@ -1194,7 +1194,8 @@
                       "unmixed_shared",
                       "through_boiler",
                       "separate",
-                      "passive_fixed"
+                      "passive_fixed",
+                      "mixing_valve"
                     ],
                     "translation_key": "circuit_control",
                     "mode": "dropdown",
@@ -1207,7 +1208,7 @@
                 "required": true,
                 "default": "unmixed_shared",
                 "label": "Circuit type",
-                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, or by a fixed mixing valve. Control allows at most one straight circuit and none mixed by the boiler."
+                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, by a fixed mixing valve, or by a mixing valve the plugin runs. Control allows at most one straight circuit and none mixed by the boiler."
               },
               {
                 "selector": {
@@ -1247,7 +1248,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Highest water temperature",
-                "helper": "70 °C if empty; too low: rooms stay cold. Unmixed floor: its limit from its installer or manual (EN 1264: a 29 °C surface at about 54 °C water). After a hand-back the boiler's own maximum is the only one."
+                "helper": "70 °C if empty; too low: rooms stay cold. A floor: at most 55 °C on cement or calcium-sulphate screed, 45 °C on mastic asphalt (EN 1264-4). After a hand-back the boiler's own maximum is the only one."
               },
               {
                 "selector": {
@@ -1297,7 +1298,7 @@
                 "optional": true,
                 "default": [],
                 "label": "Of them, underfloor",
-                "helper": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean."
+                "helper": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so with a floor anywhere in the house every curve follows a 12-hour outdoor mean."
               },
               {
                 "selector": {
@@ -1335,6 +1336,52 @@
               },
               {
                 "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow_entity",
+                "required": false,
+                "optional": true,
+                "label": "Circuit flow sensor",
+                "helper": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return_entity",
+                "required": false,
+                "optional": true,
+                "label": "Circuit return sensor",
+                "helper": "This circuit's own return, from its rooms. Empty: a straight circuit's is the boiler's. Shown on the Smart Boiler page beside its flow; control does not use it. Never the boiler's own return."
+              },
+              {
+                "selector": {
                   "boolean": {}
                 },
                 "name": "remove_circuit",
@@ -1358,7 +1405,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "08a3cad1e8a9ff39"
+            "token": "f8e665e7cb177a93"
           }
         ]
       },
@@ -1402,7 +1449,8 @@
                       "unmixed_shared",
                       "through_boiler",
                       "separate",
-                      "passive_fixed"
+                      "passive_fixed",
+                      "mixing_valve"
                     ],
                     "translation_key": "circuit_control",
                     "mode": "dropdown",
@@ -1415,7 +1463,7 @@
                 "required": true,
                 "default": "passive_fixed",
                 "label": "Circuit type",
-                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, or by a fixed mixing valve. Control allows at most one straight circuit and none mixed by the boiler."
+                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, by a fixed mixing valve, or by a mixing valve the plugin runs. Control allows at most one straight circuit and none mixed by the boiler."
               },
               {
                 "selector": {
@@ -1434,7 +1482,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Highest water temperature",
-                "helper": "70 °C if empty; too low: rooms stay cold. Unmixed floor: its limit from its installer or manual (EN 1264: a 29 °C surface at about 54 °C water). After a hand-back the boiler's own maximum is the only one."
+                "helper": "70 °C if empty; too low: rooms stay cold. A floor: at most 55 °C on cement or calcium-sulphate screed, 45 °C on mastic asphalt (EN 1264-4). After a hand-back the boiler's own maximum is the only one."
               },
               {
                 "selector": {
@@ -1486,7 +1534,7 @@
                   "climate.fake_living"
                 ],
                 "label": "Of them, underfloor",
-                "helper": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so the curve then follows a 12-hour outdoor mean."
+                "helper": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so with a floor anywhere in the house every curve follows a 12-hour outdoor mean."
               },
               {
                 "selector": {
@@ -1562,7 +1610,30 @@
                 "required": false,
                 "optional": true,
                 "label": "Circuit flow sensor",
-                "helper": "This mixed circuit's own flow temperature. Without it, the heat reaching the circuit cannot be seen."
+                "helper": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return_entity",
+                "required": false,
+                "optional": true,
+                "label": "Circuit return sensor",
+                "helper": "This circuit's own return, from its rooms. Empty: a straight circuit's is the boiler's. Shown on the Smart Boiler page beside its flow; control does not use it. Never the boiler's own return."
               },
               {
                 "selector": {
@@ -1592,7 +1663,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "196ef4569805bdb7"
+            "token": "cc0de6e6d1897259"
           }
         ]
       },
@@ -1633,7 +1704,8 @@
                       "unmixed_shared",
                       "through_boiler",
                       "separate",
-                      "passive_fixed"
+                      "passive_fixed",
+                      "mixing_valve"
                     ],
                     "translation_key": "circuit_control",
                     "mode": "dropdown",
@@ -1646,7 +1718,7 @@
                 "required": true,
                 "default": "unmixed_shared",
                 "label": "Circuit type",
-                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, or by a fixed mixing valve. Control allows at most one straight circuit and none mixed by the boiler."
+                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, by a fixed mixing valve, or by a mixing valve the plugin runs. Control allows at most one straight circuit and none mixed by the boiler."
               },
               {
                 "selector": {
@@ -1683,7 +1755,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Highest water temperature",
-                "helper": "70 °C if empty; too low: rooms stay cold. Unmixed floor: its limit from its installer or manual (EN 1264: a 29 °C surface at about 54 °C water). After a hand-back the boiler's own maximum is the only one."
+                "helper": "70 °C if empty; too low: rooms stay cold. A floor: at most 55 °C on cement or calcium-sulphate screed, 45 °C on mastic asphalt (EN 1264-4). After a hand-back the boiler's own maximum is the only one."
               },
               {
                 "selector": {
@@ -1732,6 +1804,52 @@
                 "default": [],
                 "label": "Outside the boiler on purpose",
                 "helper": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow_entity",
+                "required": false,
+                "optional": true,
+                "label": "Circuit flow sensor",
+                "helper": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return_entity",
+                "required": false,
+                "optional": true,
+                "label": "Circuit return sensor",
+                "helper": "This circuit's own return, from its rooms. Empty: a straight circuit's is the boiler's. Shown on the Smart Boiler page beside its flow; control does not use it. Never the boiler's own return."
               }
             ],
             "values": {
@@ -1741,7 +1859,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "7d718778e3b73853"
+            "token": "2750a5c62d459e0a"
           }
         ]
       },
@@ -2021,6 +2139,7 @@
       "circuit_control.options.through_boiler": "Mixed through the boiler",
       "circuit_control.options.separate": "Controlled by other automation (mixer, pump)",
       "circuit_control.options.passive_fixed": "Thermostatic mixing valve (fixed)",
+      "circuit_control.options.mixing_valve": "Mixing valve run by the plugin",
       "technology.options.condensing": "Condensing",
       "technology.options.low_temperature": "Low-temperature (does not condense)",
       "technology.options.standard": "Standard (does not condense)",
