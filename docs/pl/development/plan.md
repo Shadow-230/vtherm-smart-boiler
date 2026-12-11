@@ -396,6 +396,9 @@ sekcja 6).
   „Kocioł teraz”, jego czujnik wśród sygnałów, jego zadana zapisywana w historii i nazwana
   „zadana” (decyzje właściciela z 2026-12-11), z poprawkami po J4 na `qas` bdc1a78 (F35, L52, L53,
   baza podłogi, MV8, V8); wydane razem z I26, I27 i I28 jako 0.2.3-beta.8
+- 0.2, krok I30 — `docs/en/development/plans/plan-0.2-i30.md`: zasilanie i powrót każdego obiegu —
+  obiegu prosto z kotła to kocioł, każdego innego własny czujnik zasilania i nowy czujnik powrotu,
+  tylko do wyświetlania (decyzje właściciela z 2026-12-11); wydane razem z I26–I29 jako 0.2.3-beta.8
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: zebrany zakres 0.3 — wezwanie do grzania i
   przeciwdziałanie częstym startom, wybieg pompy kotła, temperatura wody, tryb podobny do
   termostatu, porządki —, z decyzjami właściciela, dowodami z jego kotła i otwartymi pytaniami

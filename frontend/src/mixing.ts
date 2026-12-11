@@ -234,11 +234,8 @@ export function mixingValues(
   states: Record<string, HassEntity>,
   now: MixingNow | null,
 ): { mixed: number | null; setpoint: number | null; state: MixingState | null } {
-  const reading = (id: string | null | undefined) => {
-    const entity = id ? states[id] : undefined;
-    // A sensor's state in its own unit, read as °C (`entityCelsius`) — not converted again.
-    return entity ? within(entityCelsius(entity), PLAUSIBLE) : null;
-  };
+  // A sensor's state in its own unit, read as °C (`entityCelsius`) — not converted again.
+  const reading = (id: string | null | undefined) => waterReading(states, id);
   const own = circuit.mixing_setpoint ? states[circuit.mixing_setpoint] : undefined;
   const code = circuit.mixing_setpoint ? own?.attributes.drive_state : now?.state;
   return {
@@ -246,6 +243,21 @@ export function mixingValues(
     setpoint: circuit.mixing_setpoint ? reading(circuit.mixing_setpoint) : (now?.target ?? null),
     state: MIXING_STATES.find((known) => known === code) ?? null,
   };
+}
+
+/** I30: whether a circuit's supply and return are its own — any circuit not fed straight from the
+ * boiler, or one with a sensor of its own (behind a buffer or a separator), as the plugin says
+ * (`own_water`); an older plugin's answer: by its type. A straight circuit's otherwise are the
+ * boiler's, on the boiler's chart. */
+export function ownWater(circuit: Pick<CircuitInfo, "control" | "own_water">): boolean {
+  return typeof circuit.own_water === "boolean" ? circuit.own_water : circuit.control !== "unmixed_shared";
+}
+
+/** I30: a water sensor's reading as °C, read in its own unit; `null` where it is not known or no
+ * plausible water temperature. */
+export function waterReading(states: Record<string, HassEntity>, id: string | null | undefined): number | null {
+  const entity = id ? states[id] : undefined;
+  return entity ? within(entityCelsius(entity), PLAUSIBLE) : null;
 }
 
 /** I29.4: a mixing circuit's own water in words — its own curve's slope, shift and highest

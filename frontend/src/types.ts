@@ -68,6 +68,13 @@ export interface CircuitInfo {
    * (the plugin's, recorded), whose histories the chart draws; missing from an older plugin. */
   mixing_sensor?: string | null;
   mixing_setpoint?: string | null;
+  /** I30 (the owner, 2026-12-11: every circuit has a supply and a return): the entities whose
+   * readings are its supply and return — a straight circuit's the boiler's, any other's its own
+   * sensors; `null` for one not picked; missing from an older plugin. */
+  supply_sensor?: string | null;
+  return_sensor?: string | null;
+  /** I30: whether they are the circuit's own (not the boiler's, as a straight circuit's are). */
+  own_water?: boolean;
 }
 
 export interface CurveSettings {

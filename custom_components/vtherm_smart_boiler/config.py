@@ -463,6 +463,8 @@ class EntryConfig:
     circuit_need_entities: dict[str, str] = field(default_factory=dict)
     # I28.1: each mixing circuit's drive entity — A's target entity, B's valve entity.
     mixing_drive_entities: dict[str, str] = field(default_factory=dict)
+    # I30: each circuit's own return sensor, for the page only — control never reads it.
+    circuit_return_entities: dict[str, str] = field(default_factory=dict)
     # I14.20: the user's own hot-water controls by their field (``const.HOT_WATER_CONTROLS``):
     # the Boiler page's, which nothing of the plugin's reads or writes.
     hot_water_controls: Mapping[str, str] = field(default_factory=dict)
@@ -599,6 +601,7 @@ class EntryConfig:
             circuit_names=circuit_names(options),
             circuit_need_entities=circuit_entities.needs,
             mixing_drive_entities=circuit_entities.drives,
+            circuit_return_entities=circuit_entities.returns,
             monitor=monitor,
             control=control,
             control_problem=control_problem,
@@ -677,6 +680,7 @@ def _circuit_entities(visit: EntityVisit, item: Any) -> Any:
         return item
     prefix = f"{CIRCUITS}.{item.get('id')}"
     result = _visit_item(visit, item, "flow_entity", f"{prefix}.flow_entity")
+    result = _visit_item(visit, result, RETURN_ENTITY, f"{prefix}.{RETURN_ENTITY}")  # I30
     for key in (REQUEST_ENTITY, NEEDED_ENTITY):  # I8 (F3)
         result = _visit_item(visit, result, key, f"{prefix}.{key}")
     for key in (CIRCUIT_ZONES, *CIRCUIT_EMITTERS):
@@ -841,6 +845,10 @@ MIXING_VALVE_ENTITY = "mixing_valve_entity"
 # which operates even in the absence of electric power" —, as the user confirms; without it,
 # control is blocked.
 FLOOR_LIMITER = "floor_limiter"
+# I30 (the owner, 2026-12-11: whoever has the sensors can add them): a circuit's own return sensor,
+# beside its own flow sensor (``flow_entity``), for every circuit — a straight one's left empty are
+# the boiler's. Shown on the page only: control never reads it.
+RETURN_ENTITY = "return_entity"
 MIXING_DRIVE_ENTITIES = {
     MixingDrive.TARGET: MIXING_TARGET_ENTITY,
     MixingDrive.POSITION: MIXING_VALVE_ENTITY,
@@ -856,6 +864,7 @@ class CircuitEntities:
     requests: dict[str, str] = field(default_factory=dict)
     needs: dict[str, str] = field(default_factory=dict)
     drives: dict[str, str] = field(default_factory=dict)  # I28.1: a mixing valve's drive entity
+    returns: dict[str, str] = field(default_factory=dict)  # I30: a circuit's own return sensor
 
 
 def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
@@ -915,6 +924,8 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
             entities.drives[circuit_id] = str(item[MIXING_DRIVE_ENTITIES[drive]])
         if item.get("flow_entity"):
             entities.flow[circuit_id] = str(item["flow_entity"])
+        if item.get(RETURN_ENTITY):
+            entities.returns[circuit_id] = str(item[RETURN_ENTITY])
         for key, found in ((REQUEST_ENTITY, entities.requests), (NEEDED_ENTITY, entities.needs)):
             if other and item.get(key):
                 found[circuit_id] = str(item[key])

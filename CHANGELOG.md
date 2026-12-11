@@ -11,8 +11,8 @@ are GitHub pre-releases.
 ## [0.2.3-beta.8] — 2026-12-11 — beta
 
 The eighth beta: a circuit behind a mixing valve run by the plugin, with its own curve set on the
-Smart Boiler page and its water on every view; the boiler's water from the warmest circuit that
-calls; one slowed outdoor
+Smart Boiler page and its water on every view; every circuit's flow and return, where you have
+the sensors; the boiler's water from the warmest circuit that calls; one slowed outdoor
 temperature for the whole house; VT's "off" held only while the burner burns, for a length worked
 out from your installation; and the Overview's chart as three charts on one time axis, readable
 on a phone. Control is still experimental and stays off until an administrator switches it on in
@@ -26,6 +26,8 @@ the plugin's settings.
 - **A house with underfloor heating on another circuit than the curve's** now slows the outdoor
   temperature over about 12 hours instead of 3, for every curve: when it gets mild, the water
   stays a little warmer for longer.
+- **Every circuit's form now asks its flow and return sensors**, both optional: add them where
+  you have them — left empty, a circuit fed straight from the boiler shows the boiler's.
 - **The hold of VT's "off" changes length by itself:** 2 minutes until your installation's last
   7 days give enough samples, then from 30 seconds to 3 minutes, or none. **Control state** shows
   it.
@@ -41,6 +43,15 @@ the plugin's settings.
 
 ### Added
 
+- **Every circuit's flow and return.** Every circuit asks, at every level, its own **Circuit flow
+  sensor** and a new **Circuit return sensor**, both optional: whoever has the sensors adds them.
+  Left empty, a circuit fed straight from the boiler shows the boiler's — pick its own behind a
+  buffer or a separator. Each circuit with its own has a chart in **The last 24 h** — its flow,
+  its return in the return's blue and, behind a mixing valve the plugin runs, its setpoint —;
+  **Boiler now** shows its flow and return (with several circuits, a straight one's too); the
+  installation's drawing shows them at its valve and beside its return pipe. The return is shown
+  only: control never reads it. The form refuses a boiler signal as a circuit's own flow or
+  return, and the circuit's flow sensor or another circuit's entity as its return.
 - **The Smart Boiler page names what blocks control.** While control may not run, the status
   under **Not allowed** lists each blocker — for example a floor's safety limiter not confirmed —
   so the page says what to fix; before, it said only **Not allowed**.

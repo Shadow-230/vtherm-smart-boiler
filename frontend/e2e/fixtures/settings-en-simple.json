@@ -1037,6 +1037,52 @@
               },
               {
                 "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow_entity",
+                "required": false,
+                "optional": true,
+                "label": "Circuit flow sensor",
+                "helper": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return_entity",
+                "required": false,
+                "optional": true,
+                "label": "Circuit return sensor",
+                "helper": "This circuit's own return, from its rooms. Empty: a straight circuit's is the boiler's. Shown on the Smart Boiler page beside its flow; control does not use it. Never the boiler's own return."
+              },
+              {
+                "selector": {
                   "boolean": {}
                 },
                 "name": "remove_circuit",
@@ -1060,7 +1106,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "69985053f80a8f38"
+            "token": "f8e665e7cb177a93"
           }
         ]
       },

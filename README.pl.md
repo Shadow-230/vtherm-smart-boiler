@@ -171,7 +171,7 @@ z pierwszym wydaniem.
 | 0.2.3-beta.5: pliki urządzeń dla każdego połączenia, zakresy czasu na stronie Smart Boiler, strona w menu bocznym jako ustawienie | wydanie wstępne na GitHubie |
 | 0.2.3-beta.6: wtyczka w VTherm Dashboard, dane kotła dla asystentów AI, wychwytywanie błędnych danych, jaśniejsze teksty monitora, wejścia SmartPI 1.0 | wydanie wstępne na GitHubie |
 | 0.2.3-beta.7: „grzej wodę teraz” jako prośba, na którą odpowiada Twoja automatyzacja, trwałe zgłoszenia w Naprawach osobno dla każdego pokoju, grzanie przez opóźnienie włączenia VT, wycofana korekta komfortu | wydanie wstępne na GitHubie |
-| 0.2.3-beta.8: obieg za zaworem mieszającym prowadzonym przez wtyczkę i widoczny na każdym ekranie, woda z kotła według najcieplejszego proszącego obiegu, „wyłącz” z VT wstrzymywane tylko, gdy palnik się pali, wykres w Przeglądzie czytelny na telefonie | wydanie wstępne na GitHubie |
+| 0.2.3-beta.8: obieg za zaworem mieszającym prowadzonym przez wtyczkę i widoczny na każdym ekranie, zasilanie i powrót każdego obiegu, woda z kotła według najcieplejszego proszącego obiegu, „wyłącz” z VT wstrzymywane tylko, gdy palnik się pali, wykres w Przeglądzie czytelny na telefonie | wydanie wstępne na GitHubie |
 | Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
 
 # Plan rozwoju

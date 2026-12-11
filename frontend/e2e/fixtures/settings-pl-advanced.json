@@ -1336,6 +1336,52 @@
               },
               {
                 "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow_entity",
+                "required": false,
+                "optional": true,
+                "label": "Czujnik zasilania obiegu",
+                "helper": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return_entity",
+                "required": false,
+                "optional": true,
+                "label": "Czujnik powrotu obiegu",
+                "helper": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła."
+              },
+              {
+                "selector": {
                   "boolean": {}
                 },
                 "name": "remove_circuit",
@@ -1359,7 +1405,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "69985053f80a8f38"
+            "token": "f8e665e7cb177a93"
           }
         ]
       },
@@ -1564,7 +1610,30 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Temperatura zasilania tego obiegu z mieszaniem, za zaworem. Zawór mieszający prowadzony przez wtyczkę jej potrzebuje: za gorąca przez minutę albo utracona — zawór się zamyka. Nigdy czujnik zasilania samego kotła."
+                "helper": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return_entity",
+                "required": false,
+                "optional": true,
+                "label": "Czujnik powrotu obiegu",
+                "helper": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła."
               },
               {
                 "selector": {
@@ -1594,7 +1663,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "b4c920678ec96ea0"
+            "token": "cc0de6e6d1897259"
           }
         ]
       },
@@ -1735,6 +1804,52 @@
                 "default": [],
                 "label": "Celowo poza kotłem",
                 "helper": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "flow_entity",
+                "required": false,
+                "optional": true,
+                "label": "Czujnik zasilania obiegu",
+                "helper": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka."
+              },
+              {
+                "selector": {
+                  "entity": {
+                    "filter": [
+                      {
+                        "domain": [
+                          "sensor"
+                        ],
+                        "device_class": [
+                          "temperature"
+                        ]
+                      }
+                    ],
+                    "multiple": false,
+                    "reorder": false
+                  }
+                },
+                "name": "return_entity",
+                "required": false,
+                "optional": true,
+                "label": "Czujnik powrotu obiegu",
+                "helper": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła."
               }
             ],
             "values": {
@@ -1744,7 +1859,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "4452cf6e51687d44"
+            "token": "2750a5c62d459e0a"
           }
         ]
       },

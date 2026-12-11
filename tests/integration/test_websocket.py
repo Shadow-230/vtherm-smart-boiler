@@ -120,7 +120,7 @@ async def test_the_installation_of_a_monitor_only_entry(
         assert set(circuit) == {
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",
             "mixing_target", "mixing_temperature", "mixing_slope", "mixing_shift", "mixing_drive",
-            "mixing_sensor", "mixing_setpoint",
+            "mixing_sensor", "mixing_setpoint", "supply_sensor", "return_sensor", "own_water",
         }  # fmt: skip
         assert {key: circuit[key] for key in MIXING_VIEW_KEYS} == dict.fromkeys(MIXING_VIEW_KEYS)
         # I29.2: no mixing circuit, so neither of its entities.

@@ -1120,6 +1120,22 @@ async def test_the_settings_tell_a_mixing_valve_s_fields_only_where_in_force(
     assert told["circuits.2.max_flow"]["value"] == 45.0
 
 
+async def test_the_settings_tell_each_circuit_s_own_return(rig: Rig) -> None:
+    """I30: a circuit's own return sensor is told wherever one is picked — a straight circuit's
+    behind a buffer too."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    radiators = dict(coordinator.config_entry.options["circuits"][0]) | _RADIATORS
+    radiators["return_entity"] = "sensor.stray"
+    floor = _FLOOR | {"return_entity": "sensor.floor_return"}
+    options = {**coordinator.config_entry.options, "circuits": [radiators, floor]}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    assert told["circuits.1.return_entity"]["source"] == "yours"
+    assert "circuits.2.return_entity" in told
+
+
 @pytest.mark.usefixtures("comfort_correction_offered")
 async def test_the_settings_tell_the_comfort_correction_where_it_is_offered(rig: Rig) -> None:
     """I22: where it is offered again (a later re-enable), its stored fields are told like any

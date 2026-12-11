@@ -388,6 +388,8 @@ def _sb_circuit() -> list[Step]:
 MIXING_ROLES = {"standalone": "target", "entity": "position"}
 MIXING_ZONE = "zone_living"
 MIXED_WATER = "sensor.boiler_sim_mixed_water"
+# I30: the floor's own return, the simulator's (``boiler_sim`` ``mixing_return``): shown only.
+MIXED_RETURN = "sensor.boiler_sim_mixing_return"
 MIXING_ENTITIES = {
     "target": ("mixing_target_entity", "number.boiler_sim_mixing_target"),
     "position": ("mixing_valve_entity", "number.boiler_sim_mixing_valve"),
@@ -409,6 +411,7 @@ def mixing_circuit(drive: str) -> dict[str, Any]:
         "underfloor": [room],
         "max_flow": MIXING_MAX,
         "flow_entity": MIXED_WATER,
+        "return_entity": MIXED_RETURN,  # I30
         "mixing_target": "curve",
         "mixing_drive": drive,
         key: entity,

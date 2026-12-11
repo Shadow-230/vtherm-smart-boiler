@@ -259,6 +259,7 @@
           "needed_temperature": "Water temperature needed",
           "needed_entity": "Water temperature needed (entity)",
           "flow_entity": "Circuit flow sensor",
+          "return_entity": "Circuit return sensor",
           "remove_circuit": "Remove this circuit",
           "mixing_target": "Its water follows",
           "mixing_temperature": "Fixed water temperature",
@@ -282,7 +283,8 @@
           "request_entity": "An entity that is on while this circuit's own controller wants heat; the boiler then heats for it as for a room. If it cannot be read, it asks for nothing.",
           "needed_temperature": "Only for a circuit that always needs water hotter than the curve, e.g. a fan heater or a tank: while it asks, the water stays at least this. Leave empty for a floor behind a mixer.",
           "needed_entity": "An entity giving the water this circuit needs now; used before the value above, which stands in when it cannot be read.",
-          "flow_entity": "This mixed circuit's own flow temperature, after the valve. A mixing valve the plugin runs needs it: too hot for a minute, or lost, and the valve closes. Never the boiler's own flow.",
+          "flow_entity": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow.",
+          "return_entity": "This circuit's own return, from its rooms. Empty: a straight circuit's is the boiler's. Shown on the Smart Boiler page beside its flow; control does not use it. Never the boiler's own return.",
           "remove_circuit": "Removes this circuit and its room list at the save. The last circuit left takes every room.",
           "mixing_target": "One fixed temperature, or a curve of its own on the outdoor temperature, set like the boiler's curve on the Smart Boiler page. Either way the plugin never asks for more than the highest water temperature above.",
           "mixing_temperature": "The water the valve gives this circuit, whatever the weather. Too high: rooms too warm and, on a floor, a hot screed; too low: rooms stay cold.",
@@ -506,7 +508,11 @@
       "mixing_sensor_is_boiler_flow": "This is the boiler's own flow sensor: the plugin would read the boiler's water as the mixed water. Pick the sensor after the valve.",
       "mixing_entity_twice": "This entity already has another role: the other field, another circuit, a boiler signal or a room.",
       "mixing_target_cannot_take": "This entity cannot take the circuit's water: it takes no temperature, or nothing at or below the highest water temperature.",
-      "mixing_valve_cannot_take": "This entity cannot take a position from 0 to 100 %."
+      "mixing_valve_cannot_take": "This entity cannot take a position from 0 to 100 %.",
+      "circuit_return_is_flow": "The return sensor is this circuit's flow sensor: pick the sensor on its return pipe.",
+      "circuit_return_is_boiler": "This is one of the boiler's own signals: a circuit with its own mixing has its own return — pick the sensor on its return pipe.",
+      "circuit_return_twice": "This entity already serves another role: another circuit's sensor or entity, this circuit's valve, or a room.",
+      "circuit_flow_is_boiler": "This is the boiler's own signal: leave the field empty and the boiler's is used — pick a sensor only where the circuit has its own, after a buffer, a separator or a valve."
     },
     "create_entry": {
       "reload_vt": "Done. Now restart Home Assistant, or reload Versatile Thermostat's entries in Settings → Devices & services: VT hands its rooms to the plugin only when it starts. Until then the plugin knows no room."
@@ -774,6 +780,7 @@
           "needed_temperature": "Water temperature needed",
           "needed_entity": "Water temperature needed (entity)",
           "flow_entity": "Circuit flow sensor",
+          "return_entity": "Circuit return sensor",
           "remove_circuit": "Remove this circuit",
           "mixing_target": "Its water follows",
           "mixing_temperature": "Fixed water temperature",
@@ -797,7 +804,8 @@
           "request_entity": "An entity that is on while this circuit's own controller wants heat; the boiler then heats for it as for a room. If it cannot be read, it asks for nothing.",
           "needed_temperature": "Only for a circuit that always needs water hotter than the curve, e.g. a fan heater or a tank: while it asks, the water stays at least this. Leave empty for a floor behind a mixer.",
           "needed_entity": "An entity giving the water this circuit needs now; used before the value above, which stands in when it cannot be read.",
-          "flow_entity": "This mixed circuit's own flow temperature, after the valve. A mixing valve the plugin runs needs it: too hot for a minute, or lost, and the valve closes. Never the boiler's own flow.",
+          "flow_entity": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow.",
+          "return_entity": "This circuit's own return, from its rooms. Empty: a straight circuit's is the boiler's. Shown on the Smart Boiler page beside its flow; control does not use it. Never the boiler's own return.",
           "remove_circuit": "Removes this circuit and its room list at the save. The last circuit left takes every room.",
           "mixing_target": "One fixed temperature, or a curve of its own on the outdoor temperature, set like the boiler's curve on the Smart Boiler page. Either way the plugin never asks for more than the highest water temperature above.",
           "mixing_temperature": "The water the valve gives this circuit, whatever the weather. Too high: rooms too warm and, on a floor, a hot screed; too low: rooms stay cold.",
@@ -1036,7 +1044,11 @@
       "mixing_sensor_is_boiler_flow": "This is the boiler's own flow sensor: the plugin would read the boiler's water as the mixed water. Pick the sensor after the valve.",
       "mixing_entity_twice": "This entity already has another role: the other field, another circuit, a boiler signal or a room.",
       "mixing_target_cannot_take": "This entity cannot take the circuit's water: it takes no temperature, or nothing at or below the highest water temperature.",
-      "mixing_valve_cannot_take": "This entity cannot take a position from 0 to 100 %."
+      "mixing_valve_cannot_take": "This entity cannot take a position from 0 to 100 %.",
+      "circuit_return_is_flow": "The return sensor is this circuit's flow sensor: pick the sensor on its return pipe.",
+      "circuit_return_is_boiler": "This is one of the boiler's own signals: a circuit with its own mixing has its own return — pick the sensor on its return pipe.",
+      "circuit_return_twice": "This entity already serves another role: another circuit's sensor or entity, this circuit's valve, or a room.",
+      "circuit_flow_is_boiler": "This is the boiler's own signal: leave the field empty and the boiler's is used — pick a sensor only where the circuit has its own, after a buffer, a separator or a valve."
     },
     "abort": {
       "changed_meanwhile": "The settings changed while this window was open — for example from the Smart Boiler page, a repair or a renamed entity. Nothing was saved: close this window and open the settings again.",
