@@ -135,6 +135,9 @@ export interface CircuitDraw {
 export interface MixingView {
   fed: string;
   parts: string[];
+  /** I29.5: the parts the drawing writes under the circuit while the mixed water stands at its
+   * valve — without it, and without A's command where it is the setpoint. */
+  brief: string[];
   warning: string | null;
   mixed: number | null;
   live: boolean;
@@ -693,7 +696,10 @@ export function schematicView(inputs: LiveInputs): Schematic {
   // five circuits (the owner, 2026-11-30: with four or five they ran into each other).
   const crowded = circuits.length >= 4;
   for (const c of circuits) {
-    const fed = circuitFed(c, language, t);
+    // I29.5: under a mixing valve the plugin runs, beside which its mixed water stands, the
+    // shorter words, so its state is never cut; with four or five circuits, all of them.
+    const fed =
+      c.mixing?.live && !crowded ? [c.mixing.fed, ...c.mixing.brief].join(" · ") : circuitFed(c, language, t);
     // Below the return pipe, where nothing is drawn: under the circuit, clear of its pipes.
     labels.push({
       kind: "text", x: c.cx, y: NAMES_Y, text: c.name, detail: fed, room: share - NAMES_GAP, minor: true,

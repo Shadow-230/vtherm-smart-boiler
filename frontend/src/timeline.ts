@@ -4,6 +4,7 @@
 // calling at a moment are the plugin's own count and circuits, the call its "Heat call"
 // (plan-0.2-i12.md, decision 6).
 import { numberOf } from "./format";
+import { MIXING_STATES, colourOf, isMixing, type MixingState } from "./mixing";
 import { dayOfMonth, nextMidnight, uses12Hours, wallClock } from "./time";
 import { attributeCelsius, celsiusOf, toShown } from "./units";
 import type { HassEntity, Installation } from "./types";
@@ -33,6 +34,10 @@ export function watchedEntities(installation: Installation): string[] {
   const own = ["control_state", "control_setpoint", "demand_count", "boiler_called", "control"]
     .map((key) => installation.entities[key])
     .filter((id): id is string => Boolean(id));
+  // I29.3: each mixing circuit's mixed water and setpoint, for its own chart and lane.
+  const mixing = installation.circuits.flatMap((circuit) =>
+    isMixing(circuit) ? [circuit.mixing_sensor, circuit.mixing_setpoint] : [],
+  );
   const controls = installation.hot_water_controls ?? {};
   const hotWater = [controls.dhw_setpoint_control, controls.dhw_enable_control].filter(
     (id): id is string => Boolean(id),
@@ -44,6 +49,7 @@ export function watchedEntities(installation: Installation): string[] {
       ...(installation.weather ? [installation.weather] : []),
       ...(installation.heat_demand ? [installation.heat_demand] : []),
       ...hotWater,
+      ...mixing.filter((id): id is string => typeof id === "string" && id.length > 0),
     ]),
   ];
 }
@@ -68,7 +74,7 @@ export function hotWaterSeries(
   };
 }
 
-export type LaneKey = "demand" | "flame" | "ch" | "dhw";
+export type LaneKey = "demand" | "flame" | "ch" | "dhw" | "mixing";
 
 /** One of the boiler's states over the day (I14.16, N29): when it was on, and whether it is on
  * at the moment shown (`null` where unknown then). */
@@ -76,6 +82,9 @@ export interface Lane {
   key: LaneKey;
   stretches: [start: number, end: number][];
   on: boolean | null;
+  /** I29.3: a mixing circuit's lane — its ID, its name, its colour (`mixing.ts`), the stretches
+   * its valve was closed for safety, and the drive's state at the moment. */
+  circuit?: { id: string; name: string; colour: number; safety: [start: number, end: number][]; state: MixingState | null };
 }
 
 /** The boiler's states, one lane each, in this order: heat demand — when VT asked for heat, by
@@ -107,6 +116,60 @@ export function stateLanes(
     });
   }
   return out;
+}
+
+/** I29.3: what a mixing circuit's chart and lane draw — its mixed water from its sensor, read
+ * in the sensor's own unit, its setpoint from the plugin's recorded sensor, the stretches its
+ * drive ran the valve and those it was closed for safety (the setpoint's recorded
+ * `drive_state`), and the drive's state at `at`. Each `null` or empty where its entity is not
+ * named or has no history: the first hours after an update, an older plugin. */
+export interface MixingDay {
+  id: string;
+  name: string;
+  colour: number;
+  mixed: Series;
+  setpoint: Series;
+  driven: [start: number, end: number][];
+  safety: [start: number, end: number][];
+  state: MixingState | null;
+  /** Whether the plugin names its setpoint's sensor: without it (an older plugin) no lane. */
+  recorded: boolean;
+}
+
+/** The drive's states that run the valve (`core/mixing.py`): regulating, fully open, held. */
+const DRIVEN: ReadonlySet<string> = new Set(["regulating", "full_open", "held"]);
+
+/** I29.3: each mixing circuit's day, in the settings' order and its colour as on the curve
+ * card; none for an installation without one, whose chart stays as it was. */
+export function mixingDays(installation: Installation, history: History, from: number, to: number, at: number): MixingDay[] {
+  return installation.circuits.filter(isMixing).map((circuit, k) => {
+    const sensor = typeof circuit.mixing_sensor === "string" ? history[circuit.mixing_sensor] : undefined;
+    const own = typeof circuit.mixing_setpoint === "string" ? history[circuit.mixing_setpoint] : undefined;
+    const drive = (s: Sample) => s.attributes.drive_state;
+    const state = sampleAt(own, at);
+    const code = state ? drive(state) : null;
+    return {
+      id: circuit.id,
+      name: circuit.name,
+      colour: colourOf(k),
+      mixed: temperatures(sensor),
+      setpoint: temperatures(own),
+      driven: stretchesBy(own, from, to, (s) => DRIVEN.has(String(drive(s)))),
+      safety: stretchesBy(own, from, to, (s) => drive(s) === "safety"),
+      state: MIXING_STATES.find((known) => known === code) ?? null,
+      recorded: typeof circuit.mixing_setpoint === "string" && circuit.mixing_setpoint.length > 0,
+    };
+  });
+}
+
+/** I29.3: a mixing circuit's lane among the boiler's work: driven, closed for safety. */
+export function mixingLane(day: MixingDay): Lane {
+  return {
+    key: "mixing",
+    stretches: day.driven,
+    on: day.state == null ? null : DRIVEN.has(day.state),
+    circuit: { id: day.id, name: day.name, colour: day.colour, safety: day.safety, state: day.state },
+  };
 }
 
 /** The history in time order, each sample carrying the attributes in force then. */
@@ -255,15 +318,25 @@ export function stretches(
   to: number,
   on: (state: string) => boolean,
 ): [start: number, end: number][] {
+  return stretchesBy(samples, from, to, (sample) => on(sample.state));
+}
+
+/** I29.3: the same, judged on the whole sample — its attributes too. */
+export function stretchesBy(
+  samples: Sample[] | undefined,
+  from: number,
+  to: number,
+  on: (sample: Sample) => boolean,
+): [start: number, end: number][] {
   const out: [number, number][] = [];
   let start: number | null = null;
   const list = samples ?? [];
   const before = sampleAt(list, from);
-  if (before && on(before.state)) start = from;
+  if (before && on(before)) start = from;
   for (const sample of list) {
     if (sample.t <= from || sample.t > to) continue;
-    if (on(sample.state) && start == null) start = sample.t;
-    if (!on(sample.state) && start != null) {
+    if (on(sample) && start == null) start = sample.t;
+    if (!on(sample) && start != null) {
       out.push([start, sample.t]);
       start = null;
     }

@@ -16,6 +16,8 @@ import { hourOf, profileZone, userLocale, uses12Hours } from "./time";
 import {
   HOUR_MS,
   barStyle,
+  mixingDays,
+  mixingLane,
   clock,
   dayLabel,
   hotWaterSeries,
@@ -40,9 +42,11 @@ export const TIMELINE_TAG = "vtherm-smart-boiler-timeline";
 const STEPS = 720; // the scrubber's steps over the window: two minutes each over a day
 const TICK_MS = 100;
 
-/** The charts' heights, px: the boiler's water, and hot water's lower one. */
+/** The charts' heights, px: the boiler's water, and hot water's and each mixing circuit's lower
+ * ones. */
 export const WATER_HEIGHT = 150;
 export const HOT_WATER_HEIGHT = 80;
+export const MIXING_HEIGHT = 80;
 /** The least room between two hour marks' starts, px: "08:00 PM" never touches the next. */
 export const MARK_GAP_PX = 40;
 
@@ -59,20 +63,26 @@ export function hourMarkLabel(t: number, lang: string, zone?: string): string {
 /** The plot's width before the card is laid out, px. */
 const FALLBACK_WIDTH = 600;
 
-/** A line of the two temperature charts, as its legend button names it (`data-series`). */
-export type SeriesKey = "flow" | "return" | "setpoint" | "tank" | "tank-setpoint";
-type TemperatureChart = "water" | "hot-water";
+/** What a line of the temperature charts is: its colour, its name and how it is drawn. I29.3: a
+ * mixing circuit's mixed water and setpoint, in the circuit's colour. */
+export type SeriesKind = "flow" | "return" | "setpoint" | "tank" | "tank-setpoint" | "mixed" | "mixed-setpoint";
+/** A line as its legend button names it (`data-series`): its kind, and for a mixing circuit's
+ * line its kind and the circuit's ID ("mixed:floor"), so each hides alone. */
+export type SeriesKey = string;
+type TemperatureChart = "water" | "hot-water" | "mixing";
 
-const NAMES: Record<SeriesKey, string> = {
+const NAMES: Record<SeriesKind, string> = {
   flow: "timeline.legend_flow",
   return: "timeline.legend_return",
   setpoint: "timeline.legend_setpoint",
   tank: "timeline.legend_dhw",
   "tank-setpoint": "timeline.legend_dhw_setpoint",
+  mixed: "timeline.legend_mixed",
+  "mixed-setpoint": "timeline.legend_setpoint",
 };
 
 /** The setpoints: a dashed step line, as Home Assistant holds each value until the next. */
-const DASHED: ReadonlySet<SeriesKey> = new Set(["setpoint", "tank-setpoint"]);
+const DASHED: ReadonlySet<SeriesKind> = new Set(["setpoint", "tank-setpoint", "mixed-setpoint"]);
 
 export interface AxisOptions {
   round: number;
@@ -86,6 +96,12 @@ export interface AxisOptions {
  * 5 °C. In °F the same scaled by 9/5, rounded to whole tens: 9 → 10, 36 → 40, 18 → 20. With
  * nothing to show, 20–60 °C and 30–60 °C (68–140 °F and 86–140 °F, rounded out). */
 export function axisOptions(chart: TemperatureChart, unit: TemperatureUnit): AxisOptions {
+  // I29.3: a mixing circuit's water as hot water's: at least 10 K, lines every 5 °C.
+  if (chart === "mixing") {
+    return unit === "°F"
+      ? { round: 10, minSpan: 20, tickStep: 10, fallback: [70, 110] }
+      : { round: 5, minSpan: 10, tickStep: 5, fallback: [20, 40] };
+  }
   if (unit === "°F") {
     return chart === "water"
       ? { round: 10, minSpan: 40, tickStep: 20, fallback: [60, 140] }
@@ -99,6 +115,9 @@ export function axisOptions(chart: TemperatureChart, unit: TemperatureUnit): Axi
 /** One line: its values in °C, in the unit shown, and in slices of the window. */
 interface Line {
   key: SeriesKey;
+  kind: SeriesKind;
+  /** I29.3: a mixing circuit's colour (`mixing.ts`); none for the boiler's and hot water's. */
+  colour?: number;
   celsius: Series;
   shown: Series;
   slices: Slice[];
@@ -109,6 +128,8 @@ interface Line {
 interface Drawing {
   water: Line[];
   hotWater: Line[];
+  /** I29.3: each mixing circuit's chart — its ID, name and colour, and its two lines. */
+  mixing: { id: string; name: string; colour: number; lines: Line[] }[];
 }
 
 export class SmartBoilerTimeline extends LitElement {
@@ -182,6 +203,11 @@ export class SmartBoilerTimeline extends LitElement {
     this.stop();
     this.resize?.disconnect();
     this.measured = undefined;
+  }
+
+  protected willUpdate(): void {
+    // I29.3: Home Assistant's dark theme — the mixing circuits' colours have their own steps there.
+    this.toggleAttribute("dark", this.hass?.themes?.darkMode === true);
   }
 
   protected updated(): void {
@@ -321,9 +347,10 @@ export class SmartBoilerTimeline extends LitElement {
     const signals = installation.signals;
     const own = (name: string) => history[installation.entities[name] ?? ""];
     const signal = (name: string) => (signals[name] ? temperatures(history[signals[name]]) : []);
-    const line = (key: SeriesKey, celsius: Series): Line => {
+    const line = (kind: SeriesKind, celsius: Series, circuit?: { id: string; colour: number }): Line => {
       const shown = shownSeries(celsius);
-      return { key, celsius, shown, slices: slices(shown, from, to, count) };
+      const key = circuit ? `${kind}:${circuit.id}` : kind;
+      return { key, kind, colour: circuit?.colour, celsius, shown, slices: slices(shown, from, to, count) };
     };
     // I14.13: each in °C, read in its own unit; drawn in Home Assistant's. The setpoint: as the
     // open page hears it, and before, the confirmed setpoint the recorder keeps (I15.2).
@@ -338,7 +365,16 @@ export class SmartBoilerTimeline extends LitElement {
     const hotWater: Line[] = [];
     if (signals.dhw_temperature) hotWater.push(line("tank", tank));
     if (signals.dhw_setpoint || tankSetpoint.length) hotWater.push(line("tank-setpoint", tankSetpoint));
-    const drawing = { water, hotWater };
+    // I29.3: each mixing circuit's mixed water and setpoint, where its entity is named.
+    const circuits = new Map(installation.circuits.map((c) => [c.id, c]));
+    const mixing = mixingDays(installation, history, from, to, to).map((day) => {
+      const circuit = circuits.get(day.id);
+      const lines: Line[] = [];
+      if (circuit?.mixing_sensor) lines.push(line("mixed", day.mixed, day));
+      if (circuit?.mixing_setpoint) lines.push(line("mixed-setpoint", day.setpoint, day));
+      return { id: day.id, name: day.name, colour: day.colour, lines };
+    });
+    const drawing = { water, hotWater, mixing };
     this.drawn = { key, drawing };
     return drawing;
   }
@@ -348,13 +384,15 @@ export class SmartBoilerTimeline extends LitElement {
     const history = this.history ?? {};
     const { from, to } = this;
     const width = this.plotWidth > 0 ? this.plotWidth : FALLBACK_WIDTH;
-    const { water, hotWater } = this.drawing(installation, history, width);
+    const { water, hotWater, mixing } = this.drawing(installation, history, width);
     // A window in the past: no line until a moment is picked, the legends at its end.
     const moment = this.at ?? to;
-    const lanes = stateLanes(installation, history, from, to, moment);
+    // I29.3: each mixing circuit's lane after the boiler's, its safety closes shaded on its chart.
+    const days = mixingDays(installation, history, from, to, moment);
+    const lanes = [...stateLanes(installation, history, from, to, moment), ...days.filter((day) => day.recorded).map(mixingLane)];
     // Nothing known in the window — or a window of no length — draws no empty charts.
     const anything =
-      [...water, ...hotWater].some((line) => known(line.celsius)) ||
+      [...water, ...hotWater, ...mixing.flatMap((m) => m.lines)].some((line) => known(line.celsius)) ||
       lanes.some((lane) => lane.stretches.length || lane.on != null);
     if (!anything || !(to > from)) return html`<p class="muted">${this.t("timeline.no_history")}</p>`;
 
@@ -383,6 +421,11 @@ export class SmartBoilerTimeline extends LitElement {
     const charges = lanes.find((lane) => lane.key === "dhw")?.stretches ?? [];
     const blocks: (() => TemplateResult)[] = [];
     if (water.length) blocks.push(() => this.plotBlock("water", water, WATER_HEIGHT, view, null, charges));
+    for (const chart of mixing) {
+      if (!chart.lines.length) continue;
+      const safety = days.find((day) => day.id === chart.id)?.safety ?? [];
+      blocks.push(() => this.plotBlock("mixing", chart.lines, MIXING_HEIGHT, view, null, safety, chart));
+    }
     if (hotWater.length) blocks.push(() => this.plotBlock("hot-water", hotWater, HOT_WATER_HEIGHT, view, null, []));
     if (lanes.length) blocks.push(() => this.workBlock(lanes, view, null));
     return html`
@@ -421,7 +464,8 @@ export class SmartBoilerTimeline extends LitElement {
   }
 
   /** A temperature chart: its legend — one button a line, its value at the moment —, its axis
-   * fitted to the lines shown, the lines, and the moment's line. */
+   * fitted to the lines shown, the lines, and the moment's line. `charges`: hot water's charges
+   * on the boiler's water; on a mixing circuit's (`circuit`, I29.3), its safety closes. */
   private plotBlock(
     chart: TemperatureChart,
     lines: Line[],
@@ -429,6 +473,7 @@ export class SmartBoilerTimeline extends LitElement {
     view: View,
     momentRow: TemplateResult | null,
     charges: [number, number][],
+    circuit?: { id: string; name: string; colour: number },
   ) {
     const { from, to, width, moment, lang, marks } = view;
     const shown = lines.filter((line) => !this.hiddenLines.has(line.key));
@@ -442,11 +487,17 @@ export class SmartBoilerTimeline extends LitElement {
     const grid =
       ticks.map((v) => `M0 ${y(v).toFixed(1)}H${width}`).join("") +
       marks.map((t) => `M${x(t).toFixed(1)} 0V${height}`).join("");
-    const title = this.t(chart === "water" ? "timeline.chart_water" : "timeline.chart_hot_water");
+    const title = circuit
+      ? this.t("timeline.chart_mixing", { name: circuit.name })
+      : this.t(chart === "water" ? "timeline.chart_water" : "timeline.chart_hot_water");
     const valueOf = (line: Line) => formatTemperature(valueAt(line.celsius, moment), lang);
-    const drawn = [...shown.filter((line) => !DASHED.has(line.key)), ...shown.filter((line) => DASHED.has(line.key))];
-    return html`<div class="block" data-chart=${chart}>
+    const nameOf = (line: Line) => this.t(NAMES[line.kind]);
+    const tone = (line: Line) => (line.colour == null ? "" : ` c${line.colour}`);
+    const shade = circuit ? "safety" : "charge";
+    const drawn = [...shown.filter((line) => !DASHED.has(line.kind)), ...shown.filter((line) => DASHED.has(line.kind))];
+    return html`<div class="block" data-chart=${chart} data-circuit=${circuit?.id ?? nothing}>
       <div class="legend" role="group" aria-label=${title}>
+        ${circuit ? html`<span class="key title">${circuit.name}</span>` : nothing}
         ${lines.map((line) => {
           const on = !this.hiddenLines.has(line.key);
           return html`<button
@@ -455,15 +506,17 @@ export class SmartBoilerTimeline extends LitElement {
             aria-pressed=${on ? "true" : "false"}
             @click=${() => this.toggle(line.key)}
           >
-            <i class="swatch ${line.key}" aria-hidden="true"></i>
+            <i class="swatch ${line.kind}${tone(line)}" aria-hidden="true"></i>
             <span class="text">
-              <span class="name">${this.t(NAMES[line.key])}</span>
+              <span class="name">${nameOf(line)}</span>
               <span class="value">${valueOf(line)}</span>
             </span>
           </button>`;
         })}
         ${charges.length
-          ? html`<span class="key"><i class="swatch charge" aria-hidden="true"></i>${this.t("timeline.legend_dhw_charge")}</span>`
+          ? html`<span class="key"><i class="swatch ${shade}" aria-hidden="true"></i>${this.t(
+              circuit ? "timeline.legend_safety" : "timeline.legend_dhw_charge",
+            )}</span>`
           : nothing}
       </div>
       ${momentRow ?? nothing}
@@ -475,22 +528,22 @@ export class SmartBoilerTimeline extends LitElement {
           class="plot"
           style="height: ${height}px"
           role="img"
-          aria-label=${`${title}: ${lines.map((line) => `${this.t(NAMES[line.key])} ${valueOf(line)}`).join(", ")}`}
+          aria-label=${`${title}: ${lines.map((line) => `${nameOf(line)} ${valueOf(line)}`).join(", ")}`}
         >
           <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
             ${charges.map(([a, b]) => {
               const w = Math.max(1, x(b) - x(a));
-              return svg`<rect class="charge" x=${Math.min(x(a), width - w).toFixed(1)} y="0" width=${w.toFixed(1)} height=${height}></rect>`;
+              return svg`<rect class=${shade} x=${Math.min(x(a), width - w).toFixed(1)} y="0" width=${w.toFixed(1)} height=${height}></rect>`;
             })}
             ${svg`<path class="grid" d=${grid}></path>`}
             ${drawn.map((line) => {
-              if (DASHED.has(line.key)) {
-                return svg`<path class="line dashed" data-line=${line.key} d=${stepPath(line.shown, from, to, low, high, width, height)}></path>`;
+              if (DASHED.has(line.kind)) {
+                return svg`<path class="line dashed${tone(line)}" data-line=${line.key} d=${stepPath(line.shown, from, to, low, high, width, height)}></path>`;
               }
               const paths = slicePaths(line.slices, x, y);
-              return line.key === "flow"
+              return line.kind === "flow"
                 ? svg`<path class="band" data-line="flow-band" d=${paths.band}></path><path class="line flow" data-line="flow" d=${paths.mean}></path>`
-                : svg`<path class="line ${line.key}" data-line=${line.key} d=${paths.mean}></path>`;
+                : svg`<path class="line ${line.kind}${tone(line)}" data-line=${line.key} d=${paths.mean}></path>`;
             })}
           </svg>
           ${view.cursor ? html`<span class="cursor" data-moment style="left: ${view.cursor}"></span>` : nothing}
@@ -508,15 +561,30 @@ export class SmartBoilerTimeline extends LitElement {
         <span></span>
         <div class="lanes" role="group" aria-label=${this.t("timeline.chart_work")}>
           ${lanes.map((lane) => {
-            const name = this.t(`timeline.lane_${lane.key}`);
-            const state = lane.on == null ? "—" : this.t(lane.on ? "timeline.lane_on" : "timeline.lane_off");
-            return html`<div class="lane ${lane.key}" data-lane=${lane.key}>
+            const own = lane.circuit;
+            // I29.3: a mixing circuit's valve, named by its circuit, its drive's state at the end.
+            const name = own ? this.t("timeline.lane_mixing", { name: own.name }) : this.t(`timeline.lane_${lane.key}`);
+            const state = own
+              ? own.state == null
+                ? "—"
+                : this.t(`mixing.short_${own.state}`)
+              : lane.on == null
+                ? "—"
+                : this.t(lane.on ? "timeline.lane_on" : "timeline.lane_off");
+            return html`<div
+              class="lane ${lane.key}${own ? ` c${own.colour}` : ""}"
+              data-lane=${own ? `mixing:${own.id}` : lane.key}
+            >
               <div class="lane-name" aria-hidden="true">
-                <span>${name}</span><span class="lane-now ${lane.on ? "on" : ""}">${state}</span>
+                <span>${name}</span
+                ><span class="lane-now ${lane.on ? "on" : ""} ${own?.state === "safety" ? "alert" : ""}">${state}</span>
               </div>
               <div class="strip" role="img" aria-label=${`${name}: ${state}`}>
                 ${lane.stretches.map(
                   ([a, b]) => html`<span class="burn" style=${barStyle(a, b, from, to)}></span>`,
+                )}
+                ${(own?.safety ?? []).map(
+                  ([a, b]) => html`<span class="burn safety" style=${barStyle(a, b, from, to)}></span>`,
                 )}
               </div>
             </div>`;
@@ -541,6 +609,14 @@ export class SmartBoilerTimeline extends LitElement {
       --sb-flame: #e34948;
       --sb-ch: #2a78d6;
       --sb-dhw: #c2449f; /* I14.20: hot water's lane */
+      /* I29.3: the mixing circuits' colours, as on the curve card (I28.5); a safety close red. */
+      --sb-mixing-0: #1baf7a;
+      --sb-mixing-1: #7f56d9;
+      --sb-mixing-2: #c2449f;
+      --sb-safety: #e34948;
+    }
+    :host([dark]) {
+      --sb-mixing-1: #a68af0;
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -742,6 +818,37 @@ export class SmartBoilerTimeline extends LitElement {
       background: var(--sb-tank);
       opacity: 0.25;
     }
+    /* I29.3: a mixing circuit's chart — its name first, its lines in its colour, the setpoint
+       dashed, a safety close shaded red. */
+    .key.title {
+      color: var(--primary-text-color);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .c0 {
+      --sb-mixing: var(--sb-mixing-0);
+    }
+    .c1 {
+      --sb-mixing: var(--sb-mixing-1);
+    }
+    .c2 {
+      --sb-mixing: var(--sb-mixing-2);
+    }
+    .swatch.mixed {
+      border-color: var(--sb-mixing);
+    }
+    .swatch.mixed-setpoint {
+      border-top-style: dashed;
+      border-color: var(--sb-mixing);
+    }
+    .swatch.safety {
+      width: 12px;
+      height: 12px;
+      border: 0;
+      border-radius: 2px;
+      background: var(--sb-safety);
+      opacity: 0.3;
+    }
     .moment-at {
       position: relative;
       height: 18px;
@@ -807,6 +914,16 @@ export class SmartBoilerTimeline extends LitElement {
       stroke: var(--sb-setpoint);
       stroke-dasharray: 6 4;
     }
+    .line.mixed,
+    .line.dashed.c0,
+    .line.dashed.c1,
+    .line.dashed.c2 {
+      stroke: var(--sb-mixing);
+    }
+    .safety {
+      fill: var(--sb-safety);
+      fill-opacity: 0.25;
+    }
     .charge {
       fill: var(--sb-tank);
       fill-opacity: 0.25;
@@ -829,6 +946,16 @@ export class SmartBoilerTimeline extends LitElement {
     }
     .lane.dhw {
       --sb-lane: var(--sb-dhw);
+    }
+    .lane.mixing {
+      --sb-lane: var(--sb-mixing);
+    }
+    .burn.safety {
+      background: var(--sb-safety);
+    }
+    .lane-now.alert {
+      color: var(--sb-safety);
+      font-weight: 600;
     }
     /* Its state at its right end, clear of the moment's line when that stands at now. */
     .lane-name {

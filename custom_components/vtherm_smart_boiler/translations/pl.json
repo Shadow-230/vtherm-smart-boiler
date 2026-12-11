@@ -1977,6 +1977,31 @@
           }
         }
       },
+      "mixing_setpoint": {
+        "name": "Zadana wody zmieszanej, obieg {circuit}",
+        "state_attributes": {
+          "drive_state": {
+            "name": "Zawór mieszający",
+            "state": {
+              "off": "Sterowanie go nie prowadzi",
+              "recognition": "Rozpoznanie",
+              "idle": "Zamknięty: żaden pokój nie prosi o ciepło",
+              "safety": "Zamknięty dla bezpieczeństwa",
+              "regulating": "Reguluje",
+              "held": "Wstrzymany: kocioł nie grzeje",
+              "full_open": "Otwarty w pełni, poniżej zadanej",
+              "no_value": "Sterownik nie przyjmuje wartości"
+            }
+          },
+          "safety": {
+            "name": "Zamknięty dla bezpieczeństwa, bo",
+            "state": {
+              "too_hot": "Woda zmieszana jest za gorąca",
+              "sensor_lost": "Utracony czujnik wody zmieszanej"
+            }
+          }
+        }
+      },
       "features": {
         "name": "Funkcje",
         "state_attributes": {

@@ -724,12 +724,13 @@ async def test_evidence_and_entries_are_told_field_by_field(
     first = plugin_llm._entry(
         ask, {"at": 1.0, "kind": "mixing_target", "subject": "floor", "value": 30.0}
     )
-    assert first["text"] == "Mixed water set to 86 °F"  # I28.5: no "(was ?)" for the first value
+    # I28.5: no "(was ?)" for the first value; I29.7: the circuit's setpoint, by that name.
+    assert first["text"] == "Mixed water setpoint set to 86 °F"
     moved = plugin_llm._entry(
         ask,
         {"at": 1.0, "kind": "mixing_target", "subject": "floor", "value": 30.0, "previous": 25.0},
     )
-    assert moved["text"] == "Mixed water 86 °F (was 77 °F)"
+    assert moved["text"] == "Mixed water setpoint 86 °F (was 77 °F)"
     raised = plugin_llm._entry(ask, {"at": 1.0, "kind": "alarm_on", "subject": "x"})
     assert raised["text"] == "Alarm raised"
     unknown = plugin_llm._entry(ask, {"at": 1.0, "kind": "something_new"})

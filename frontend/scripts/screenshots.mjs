@@ -130,6 +130,12 @@ const VIEWS = [
   { name: "desktop-pl-separate-circuits", width: 1280, height: 900, query: "?separate=1", scale: 1 },
   { name: "column-520-en-separate-circuits", width: 900, height: 900, query: "?lang=en&separate=1&cards=1&column=520", scale: 2, cards: true, column: true },
   { name: "desktop-en-mixed-circuits-dark", width: 1280, height: 900, query: "?lang=en&mixed=1&dark=1", scale: 1 },
+  // I29: the floor behind a mixing valve the plugin runs — its tile, the words under the drawing,
+  // its own chart and its valve's lane, on a desktop in English and on a phone in Polish in the
+  // dark; its sensor among the signals.
+  { name: "desktop-en-plugin-mixing", width: 1280, height: 900, query: "?lang=en&plugmix=1", scale: 1, replay: 300 },
+  { name: "phone-pl-plugin-mixing-dark", width: 390, height: 844, query: "?plugmix=1&dark=1", scale: 2 },
+  { name: "desktop-pl-plugin-mixing-status", width: 1280, height: 720, query: "?plugmix=1#status", scale: 1 },
   { name: "column-520-pl-mixed-circuits", width: 900, height: 900, query: "?mixed=1&cards=1&column=520", scale: 2, cards: true, column: true },
   // I15 (decision 12): the curve card with control off — where the curve stands now, the boiler's
   // own water beside it, and its own setpoints as the week's dots — and with control on.

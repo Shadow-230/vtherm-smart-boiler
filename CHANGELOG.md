@@ -35,9 +35,20 @@ are GitHub pre-releases.
   shift; you change both on the Smart Boiler page, as the main curve's: in **Preview changes**,
   pick the curve to change above the sliders — **Main** or the circuit's name —, see its new line
   drawn in its colour, and save it with the main curve's.
+- **A mixing circuit on every view.** A sensor per circuit behind a mixing valve the plugin runs,
+  **Mixed water setpoint, circuit N**, kept in history with its valve's state. The chart **The
+  last 24 h** draws the circuit's own chart under the boiler's water — its mixed water and its
+  setpoint, in the circuit's colour, a close for safety shaded — and a lane for its valve; the
+  Overview has a tile with its mixed water, setpoint and state; **Boiler now** in the VTherm
+  Dashboard shows its mixed water and setpoint as figures and its own curve in words, and the
+  circuit straight from the boiler names the main curve; **Status and alarms → Signals** has a row
+  for its mixed water's sensor. Its chart fills from the update on.
 
 ### Changed
 
+- **A mixing circuit's target is named setpoint**, as the boiler's water is, on the page, in the
+  VTherm Dashboard and in the journal. The words under the installation's drawing leave out what
+  stands beside the valve already, so the valve's state is no longer cut off.
 - **The boiler's water with several circuits.** The boiler gives the water the warmest circuit
   that calls needs: the straight circuit's curve, a mixed circuit's own water plus 5 °C, or the
   need of a circuit run by other automation. With only the floor calling, the boiler runs cooler:

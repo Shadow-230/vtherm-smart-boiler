@@ -283,7 +283,8 @@ describe("the installation's drawing (I28.5)", () => {
     const floor = view.circuits.find((c) => c.id === "floor");
     expect(floor?.active).toBe(true);
     const block = view.labels.find((l) => l.text === "Floor" && l.detail != null);
-    expect(block?.detail).toBe("mixing valve · target 32.0 °C · mixed 31.6 °C · valve open 40 % · regulating");
+    // I29.5: the mixed water stands at its valve, so the words under the circuit leave it out.
+    expect(block?.detail).toBe("mixing valve · setpoint 32.0 °C · valve open 40 % · regulating");
     const badge = view.labels.find((l) => l.kind === "value" && l.text === "31.6 °C");
     expect(badge).toMatchObject({ x: floor!.cx - 25 + 17, y: 205, start: true, minor: true });
     expect(view.warnings).toEqual([]);
@@ -313,7 +314,7 @@ describe("the installation's drawing (I28.5)", () => {
 
   it("names its setting where Control state says nothing, and puts no value at its valve", () => {
     const view = schematicView(inputs([], [RADIATORS, STUDIO]));
-    expect(view.labels.find((l) => l.text === "Circuit 2")?.detail).toBe("mixing valve · target 30 °C");
+    expect(view.labels.find((l) => l.text === "Circuit 2")?.detail).toBe("mixing valve · setpoint 30 °C");
     expect(view.labels.filter((l) => l.kind === "value" && l.y === 205)).toEqual([]);
   });
 
@@ -340,7 +341,7 @@ describe("the installation's drawing (I28.5)", () => {
     );
     expect(root.querySelector("path.valve.warn")).not.toBeNull();
     const item = root.querySelector(".circuits li.mixing .detail")?.textContent ?? "";
-    expect(item).toBe("mixing valve · target 32.0 °C · mixed 48.0 °C · valve open 0 %");
+    expect(item).toBe("mixing valve · setpoint 32.0 °C · mixed 48.0 °C · valve open 0 %");
     // Bare, in Boiler now: the widget's own circuits say it.
     card.bare = true;
     await card.updateComplete;
@@ -365,7 +366,11 @@ describe("Boiler now's circuits (I28.5)", () => {
     const stuck = { ...FLOOR_NOW, valve_not_closing: true };
     const now = circuitsNow(inputs([...heating, controlState([stuck])], [RADIATORS, FLOOR]));
     expect(now[0]).not.toHaveProperty("warning");
-    expect(now[1].fed).toBe("mixing valve · target 32.0 °C · mixed 31.6 °C · valve open 40 %");
+    // I29.4: its kind and its valve's state in words, its water as figures, its own curve.
+    expect(now[1].fed).toBe("mixing valve · regulating");
+    expect(now[1].figures).toEqual({ mixed: "31.6 °C", setpoint: "32.0 °C" });
+    expect(now[1].setting).toBe("its own curve: slope 0.50 · shift 0.0 °C · up to 45 °C");
+    expect(now[0].setting).toBe("the main curve: slope 1.20 · shift 0.0 °C");
     expect(now[1].warning).toMatch(/^the valve does not close/);
     const failed = circuitsNow(inputs([controlState([{ ...FLOOR_NOW, drive_failed: true }])], [RADIATORS, FLOOR]));
     expect(failed[1].warning).toBe("the last command to the valve did not go through");

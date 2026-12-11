@@ -16,7 +16,9 @@
   change the hot-water setpoint, the entity unavailable, or giving no range), ?f=1 (Home Assistant in °F: its
   converted states and the plugin's attributes in °F, the boiler's own sensors in their °C),
   ?separate=1 (radiators and underfloor on two circuits straight from the boiler), ?mixed=1 (the
-  same two each behind a mixer the boiler drives), ?off=1 (control switched off: the boiler sets
+  same two each behind a mixer the boiler drives), ?plugmix=1 (I29: the underfloor behind a
+  mixing valve the plugin runs, on its own curve, its valve's controller taking a setpoint, with
+  a day of its mixed water and setpoint and one close for safety), ?off=1 (control switched off: the boiler sets
   its own water, a little above the curve, and the week's dots are its own setpoints),
   ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
   themselves under VT's thresholds, with their waits; "partial": the power threshold not read),
@@ -66,6 +68,8 @@
   const f = Boolean(query.get("f"));
   const T = (c) => (f ? Math.round((c * 1.8 + 32) * 10) / 10 : c);
   const U = f ? "°F" : "°C";
+  // I29: ?plugmix=1, the underfloor behind a mixing valve the plugin runs (see above).
+  const plugmix = query.get("plugmix");
   const entity = (id, state, attributes = {}) =>
     [id, { entity_id: id, state, attributes, last_changed: "", last_updated: "" }];
   // The rooms VT hands over, as the plugin's installation names them; the page reads none of
@@ -86,7 +90,17 @@
       : entity("sensor.control_state", "heating", {
           reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
           target: T(41.1), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21,
+          ...(plugmix
+            ? { mixing_circuits: [{ circuit: "floor", drive: "target", target: T(29.6), mixed_water: T(29.1), command: T(29.6), read_back: T(29.6), state: "regulating", safety: null, valve_not_closing: false, drive_failed: false }] }
+            : {}),
         }),
+    // I29: the floor's mixed water (the user's sensor) and its setpoint (the plugin's, recorded).
+    ...(plugmix
+      ? [
+          entity("sensor.floor_mixed", String(T(29.1)), { unit_of_measurement: U, device_class: "temperature" }),
+          entity("sensor.floor_mixed_setpoint", String(T(29.6)), { unit_of_measurement: U, drive_state: "regulating", safety: null }),
+        ]
+      : []),
     entity("switch.control", off ? "off" : "on"),
     entity("sensor.ch_setpoint", "42.0", { unit_of_measurement: "°C" }),
     // VT's central boiler's two thresholds (I14.12): VT's own number entities.
@@ -247,8 +261,14 @@
       },
       {
         id: "floor", name: lang === "pl" ? "Podłogówka" : "Underfloor",
-        control: separate ? "unmixed_shared" : mixed ? "through_boiler" : "passive_fixed",
-        fixed_temperature: separate || mixed ? null : 35, max_flow: 45, needed: null,
+        control: plugmix ? "mixing_valve" : separate ? "unmixed_shared" : mixed ? "through_boiler" : "passive_fixed",
+        fixed_temperature: separate || mixed || plugmix ? null : 35, max_flow: 45, needed: null,
+        ...(plugmix
+          ? {
+              mixing_target: "curve", mixing_slope: 0.5, mixing_shift: 0, mixing_drive: "target",
+              mixing_sensor: "sensor.floor_mixed", mixing_setpoint: "sensor.floor_mixed_setpoint",
+            }
+          : {}),
         zones: [zones[0], zones[3]].map((z) => ({ entity_id: z, emitter: "underfloor" })),
       },
     ].slice(0, one || many ? 1 : 2).concat(many ? [
@@ -435,6 +455,19 @@
       const decides = calls.length && !off; // ?off=1: control decides nothing
       // As the recorder keeps it: the confirmed setpoint, without `requested` and `read_back`.
       push("sensor.control_setpoint", decides ? String(T(sp)) : "unknown", { unit_of_measurement: U }, lu);
+      if (plugmix) {
+        // I29: the floor's water follows its own curve while it calls; closed for safety for
+        // half an hour in the afternoon, the sensor lost; nothing driven at night.
+        const floorCalls = calls.includes(zones[0]);
+        const safety = c >= 14 && c < 14.5;
+        const setpoint = 20 + 0.5 * 35 * Math.pow(Math.max(0, (20 - o) / 35), 1 / 1.2);
+        const drive = off ? "off" : safety ? "safety" : floorCalls ? "regulating" : "idle";
+        const mixedNow = safety ? null : floorCalls && !off ? setpoint - 0.4 + 0.5 * Math.sin(k) : room + 3;
+        push("sensor.floor_mixed", mixedNow == null ? "unavailable" : String(T(mixedNow)), celsius && { unit_of_measurement: U }, lu);
+        push("sensor.floor_mixed_setpoint", drive === "off" ? "unknown" : String(T(setpoint)), {
+          unit_of_measurement: U, drive_state: drive, safety: safety ? "sensor_lost" : null,
+        }, lu);
+      }
       push("sensor.control_state", off ? "disabled" : calls.length ? "heating" : "idle", {
         reasons_text: calls.length ? (lang === "pl" ? "pokoje wołają o ciepło" : "rooms call for heat") : (lang === "pl" ? "żaden pokój nie woła" : "no room calls"),
         target: decides ? sp : null, curve_outdoor: off ? null : o, curve_room: room,
