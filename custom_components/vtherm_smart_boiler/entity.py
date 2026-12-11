@@ -179,8 +179,10 @@ class SmartBoilerEntity(CoordinatorEntity[SmartBoilerCoordinator]):
 class ControlEntity(SmartBoilerEntity):
     """An entity showing control; it updates whenever control's status changes."""
 
-    def __init__(self, coordinator: SmartBoilerCoordinator, key: str) -> None:
-        super().__init__(coordinator, key)
+    def __init__(
+        self, coordinator: SmartBoilerCoordinator, key: str, *, circuit: str | None = None
+    ) -> None:
+        super().__init__(coordinator, key, circuit=circuit)
         control = coordinator.control
         if control is None:
             raise ValueError("control is not set up")

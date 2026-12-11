@@ -3,9 +3,9 @@
 // its maximum, how the valve is driven — from the installation, and what its drive does now from
 // Control state's `mixing_circuits`. The plugin decides everything; this reads and checks what
 // it says, so a wrong, missing or mixed-up value shows as not known, never as a figure. Pure.
-import { formatNumber, formatTemperature } from "./format";
+import { formatDifference, formatNumber, formatTemperature } from "./format";
 import type { CircuitInfo, HassEntity } from "./types";
-import { attributeCelsius } from "./units";
+import { attributeCelsius, entityCelsius } from "./units";
 
 /** What a mixing circuit's drive does now (`core/mixing.py`, `DriveState`). */
 export const MIXING_STATES = [
@@ -187,7 +187,7 @@ export function mixingDetail(
   now: MixingNow | null,
   language: string,
   t: Words,
-): { fed: string; parts: string[]; warning: string | null } {
+): { fed: string; parts: string[]; brief: string[]; warning: string | null } {
   // The target now to a tenth, as the mixed water beside it; a fixed setting as the settings hold it.
   const live = now?.target ?? null;
   const target = live ?? (settings?.mode === "fixed" ? settings.fixed : null);
@@ -198,12 +198,22 @@ export function mixingDetail(
         ? t("schematic.plugin_valve_curve")
         : t("schematic.plugin_valve");
   const parts: string[] = [];
+  // I29.5: what the drawing writes under the circuit, where the mixed water stands at its valve:
+  // without it, and without A's command where it is the setpoint itself — never cut.
+  const brief: string[] = [];
   if (now) {
     if (now.mixed != null) parts.push(t("mixing.mixed", { value: formatTemperature(now.mixed, language) }));
     const command = commandWords(now, language, t);
-    if (command) parts.push(command);
+    if (command) {
+      parts.push(command);
+      const same = now.drive === "target" && now.target != null && Math.abs((now.command ?? 0) - now.target) < 0.05;
+      if (!same) brief.push(command);
+    }
     const state = stateWords(now, t);
-    if (state && !needsAttention(now)) parts.push(state);
+    if (state && !needsAttention(now)) {
+      parts.push(state);
+      brief.push(state);
+    }
   }
   const warning = !now
     ? null
@@ -212,5 +222,74 @@ export function mixingDetail(
       : now.driveFailed
         ? t("mixing.drive_failed")
         : null;
-  return { fed, parts, warning };
+  return { fed, parts, brief, warning };
+}
+
+/** I29.4: a mixing circuit's water now — its mixed water and its setpoint (°C) and its drive's
+ * state — from its two sensors where the plugin names them, so a past moment shows them as they
+ * were; else from Control state (an older plugin). `null` for what is not known or not a
+ * plausible water temperature. */
+export function mixingValues(
+  circuit: CircuitInfo,
+  states: Record<string, HassEntity>,
+  now: MixingNow | null,
+): { mixed: number | null; setpoint: number | null; state: MixingState | null } {
+  const reading = (id: string | null | undefined) => {
+    const entity = id ? states[id] : undefined;
+    // A sensor's state in its own unit, read as °C (`entityCelsius`) — not converted again.
+    return entity ? within(entityCelsius(entity), PLAUSIBLE) : null;
+  };
+  const own = circuit.mixing_setpoint ? states[circuit.mixing_setpoint] : undefined;
+  const code = circuit.mixing_setpoint ? own?.attributes.drive_state : now?.state;
+  return {
+    mixed: circuit.mixing_sensor ? reading(circuit.mixing_sensor) : (now?.mixed ?? null),
+    setpoint: circuit.mixing_setpoint ? reading(circuit.mixing_setpoint) : (now?.target ?? null),
+    state: MIXING_STATES.find((known) => known === code) ?? null,
+  };
+}
+
+/** I29.4: a mixing circuit's own water in words — its own curve's slope, shift and highest
+ * water, or its fixed water and highest water; `null` where its settings say neither. */
+export function settingWords(settings: MixingSettings | null, language: string, t: Words): string | null {
+  if (!settings) return null;
+  const top = settings.maximum == null ? null : formatTemperature(settings.maximum, language, 0);
+  if (settings.mode === "curve" && settings.slope != null && settings.shift != null) {
+    const values = { slope: formatNumber(settings.slope, language, 2), shift: formatDifference(settings.shift, language, 1) };
+    return top == null ? t("mixing.own_curve", values) : t("mixing.own_curve_max", { ...values, max: top });
+  }
+  if (settings.mode === "fixed" && settings.fixed != null) {
+    const value = formatTemperature(settings.fixed, language, 0);
+    return top == null ? t("mixing.own_fixed", { value }) : t("mixing.own_fixed_max", { value, max: top });
+  }
+  return null;
+}
+
+/** I29.6: a mixing circuit's sensor in the Signals list — fine while the drive reads it, lost when
+ * its safety closed the valve for a lost sensor or the sensor says it is unavailable, not known
+ * otherwise (no drive yet, an older plugin). */
+export interface MixingSignal {
+  id: string;
+  name: string;
+  entity: string | null;
+  status: "ok" | "unavailable" | "unknown";
+}
+
+export function mixingSignals(
+  circuits: readonly CircuitInfo[],
+  controlState: HassEntity | undefined,
+  states: Record<string, HassEntity>,
+): MixingSignal[] {
+  const now = mixingNow(controlState);
+  return circuits.filter(isMixing).map((circuit) => {
+    const told = mixingFor(now, circuit.id);
+    const entity = typeof circuit.mixing_sensor === "string" && circuit.mixing_sensor ? circuit.mixing_sensor : null;
+    const reported = entity ? states[entity]?.state : undefined;
+    const status =
+      told?.safety === "sensor_lost" || reported === "unavailable"
+        ? "unavailable"
+        : told?.mixed != null
+          ? "ok"
+          : "unknown";
+    return { id: circuit.id, name: circuit.name, entity, status };
+  });
 }

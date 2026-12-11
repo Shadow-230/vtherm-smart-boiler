@@ -1977,6 +1977,31 @@
           }
         }
       },
+      "mixing_setpoint": {
+        "name": "Mixed water setpoint, circuit {circuit}",
+        "state_attributes": {
+          "drive_state": {
+            "name": "Mixing valve",
+            "state": {
+              "off": "Not driven by control",
+              "recognition": "Settling in",
+              "idle": "Closed: no room calls",
+              "safety": "Closed for safety",
+              "regulating": "Regulating",
+              "held": "Held: the boiler does not heat",
+              "full_open": "Fully open, below its setpoint",
+              "no_value": "The controller takes no value"
+            }
+          },
+          "safety": {
+            "name": "Closed for safety because",
+            "state": {
+              "too_hot": "The mixed water is too hot",
+              "sensor_lost": "The mixed water's sensor is lost"
+            }
+          }
+        }
+      },
       "features": {
         "name": "Features",
         "state_attributes": {

@@ -267,22 +267,22 @@ describe("a circuit behind a mixing valve (I28.5)", () => {
   it("tells the circuit's target, its first and each change with the one before, by the circuit's name", () => {
     const journal = withCircuits();
     expect(journal.entryText(target({ value: 32 }))).toEqual({
-      title: "Floor: Mixed water set to 32.0 °C",
-      detail: "the target the plugin gives the mixing valve",
+      title: "Floor: Mixed water setpoint set to 32.0 °C",
+      detail: "the setpoint the plugin gives the mixing valve",
     });
-    expect(journal.entryText(target({ value: 30, previous: 32 })).title).toBe("Floor: Mixed water 30.0 °C (was 32.0 °C)");
+    expect(journal.entryText(target({ value: 30, previous: 32 })).title).toBe("Floor: Mixed water setpoint 30.0 °C (was 32.0 °C)");
     expect(journal.entryText(target({ subject: "2", value: 30 })).title).toBe(
-      "Circuit 2 · mixing valve run by the plugin: Mixed water set to 30.0 °C",
+      "Circuit 2 · mixing valve run by the plugin: Mixed water setpoint set to 30.0 °C",
     );
     expect(withCircuits("pl").entryText(target({ value: 30, previous: 32 })).title).toBe(
-      "Floor: Woda zmieszana 30,0 °C (było 32,0 °C)",
+      "Floor: Zadana wody zmieszanej 30,0 °C (było 32,0 °C)",
     );
   });
 
   it("tells it in Home Assistant's unit", () => {
     followUnit({ config: { unit_system: { temperature: "°F" } } });
     try {
-      expect(withCircuits().entryText(target({ value: 30, previous: 35 })).title).toBe("Floor: Mixed water 86.0 °F (was 95.0 °F)");
+      expect(withCircuits().entryText(target({ value: 30, previous: 35 })).title).toBe("Floor: Mixed water setpoint 86.0 °F (was 95.0 °F)");
     } finally {
       followUnit(undefined);
     }
@@ -304,12 +304,12 @@ describe("a circuit behind a mixing valve (I28.5)", () => {
 
   it("says nothing it cannot read: a value of the wrong type, a circuit no longer there or none", () => {
     const journal = withCircuits();
-    expect(journal.entryText(target({ value: Number.NaN, previous: 30 })).title).toBe("Floor: The mixed water's target changed");
+    expect(journal.entryText(target({ value: Number.NaN, previous: 30 })).title).toBe("Floor: The mixed water's setpoint changed");
     const wrong = { at: AT, kind: "mixing_target", subject: "floor", value: "32", previous: "30" } as unknown as JournalEntry;
-    expect(journal.entryText(wrong).title).toBe("Floor: The mixed water's target changed");
-    expect(journal.entryText(target({ value: 30, previous: Number.POSITIVE_INFINITY })).title).toBe("Floor: Mixed water set to 30.0 °C");
-    expect(journal.entryText(target({ subject: "gone", value: 30 })).title).toBe("gone: Mixed water set to 30.0 °C");
-    expect(journal.entryText(target({ subject: undefined, value: 30 })).title).toBe("A mixed circuit: Mixed water set to 30.0 °C");
+    expect(journal.entryText(wrong).title).toBe("Floor: The mixed water's setpoint changed");
+    expect(journal.entryText(target({ value: 30, previous: Number.POSITIVE_INFINITY })).title).toBe("Floor: Mixed water setpoint set to 30.0 °C");
+    expect(journal.entryText(target({ subject: "gone", value: 30 })).title).toBe("gone: Mixed water setpoint set to 30.0 °C");
+    expect(journal.entryText(target({ subject: undefined, value: 30 })).title).toBe("A mixed circuit: Mixed water setpoint set to 30.0 °C");
     // A journal of an installation the page does not have: the entry's own ID.
     expect(tab().entryText(closed({ cause: "too_hot" })).title).toBe("floor: Mixing valve closed for safety");
   });

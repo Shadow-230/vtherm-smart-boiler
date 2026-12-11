@@ -1168,9 +1168,29 @@ step and shown in **Control state** (`drive_failed`); it never stops the boiler'
 **What you see.** **Control state** lists each such circuit in its attribute `mixing_circuits`:
 its water now, the mixed water, what the plugin last wrote (°C for a controller, % for a valve),
 what the entity shows, the drive's state (`regulating`, `idle`, `held`, `full_open`, `safety`,
-`recognition`, `no_value` or `off`) and a safety close's cause (`too_hot`, `sensor_lost`). The
-journal notes the circuit's water written (changes of 1 °C or more) and each safety close
+`recognition`, `no_value` or `off`) and a safety close's cause (`too_hot`, `sensor_lost`). Its
+water now is also a sensor of its own, **Mixed water setpoint, circuit N**, kept in Home
+Assistant's history with the drive's state and a safety close's cause. The journal notes the
+circuit's setpoint written (changes of 1 °C or more) and each safety close
 ([4.12](#412-the-smart-boiler-page-and-cards)).
+
+On the Smart Boiler page and in the VTherm Dashboard, each such circuit has:
+
+- a tile on the Overview, **<circuit> — mixed water**, with its setpoint and its valve's state
+  under it;
+- its words under the installation's drawing — its setpoint and its valve's state; the mixed
+  water stands at the valve;
+- its own chart in **The last 24 h**, under the boiler's water: the mixed water, its setpoint
+  dashed, in the circuit's colour from the heating curve, and the times its valve was closed for
+  safety shaded red; and a lane **<circuit>: valve** with the boiler's work — green while the
+  plugin drives the valve, red while it is closed for safety. The chart fills from the update on:
+  the hours before it are not there;
+- in **Boiler now**, its mixed water and setpoint as figures and its own curve in words (slope,
+  shift and highest water, or its fixed water); the circuit straight from the boiler names the
+  main curve's slope and shift;
+- a row **<circuit>: mixed water** under **Status and alarms → Signals**: **Fine** while the
+  plugin reads it, **Lost** when it is unavailable or the valve was closed for it, **Not known**
+  before control has read it.
 
 A valve left closed all summer may stick: boiler makers move theirs briefly every day, and the
 plugin does not yet. Move it by hand now and then, or let its controller do it.
@@ -1506,7 +1526,9 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
   - **Outdoor and rooms**: the outdoor temperature, and how many rooms call of how many there are
     (each room once);
   - **Circuits**: each circuit by its name — one without a name by its number —, how it is fed,
-    whether it takes heat now, and its rooms, those calling marked.
+    whether it takes heat now, and its rooms, those calling marked. A circuit behind a mixing
+    valve the plugin runs shows its mixed water and setpoint as figures and its own curve in
+    words; beside it, the circuit straight from the boiler names the main curve.
 
   On a phone the groups go under the drawing.
 - **The last 24 h**, the whole width: the same charts as on the Smart Boiler page.
@@ -2458,6 +2480,7 @@ disabled by default.
 | Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; the hold of VT's "off" in force and where it comes from ([4.3](#43-when-heating-goes-on-and-off)); a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)); each circuit behind a mixing valve the plugin runs, in `mixing_circuits` ([4.10](#a-circuit-behind-a-mixing-valve)) |
 | Control flow setpoint | the setpoint as the boiler confirms it; unknown otherwise, never the value asked for. "Confirmed by the gateway" is what the gateway sends, not what the boiler accepted |
 | Curve outdoor temperature | the outdoor temperature the curve uses — the lower of now and the mean — with the mean, the last reading, its source and the hours the mean covers ([4.4](#44-the-water-temperature)); not with a relay |
+| Mixed water setpoint, circuit N | a circuit behind a mixing valve the plugin runs: its setpoint now, unknown while control gives none; with the drive's state and a safety close's cause — kept in history, so the page draws its day ([A circuit behind a mixing valve](#a-circuit-behind-a-mixing-valve)) |
 | Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source; the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |

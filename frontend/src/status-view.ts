@@ -8,6 +8,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { errorText } from "./errors";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { localize } from "./localize";
+import { mixingSignals, type MixingSignal } from "./mixing";
 import {
   alarmList,
   breakBand,
@@ -389,6 +390,19 @@ export class SmartBoilerStatus extends LitElement {
     const name = (signal: string) =>
       entityText(this.texts, "binary_sensor", "connection", `state_attributes.problems.state.${signal}`, signal);
     const link = this.entity("connection");
+    // I29.6: each mixing circuit's mixed water's sensor, whose loss closes its valve.
+    const mixing = this.installation
+      ? mixingSignals(this.installation.circuits, this.entity("control_state"), this.hass?.states ?? {})
+      : [];
+    const mixingRow = (m: MixingSignal) => html`<li data-mixing-signal=${m.id}>
+      <button class="row action" @click=${() => this.moreInfo(m.entity ?? undefined)}>
+        <span class="mark ${m.status}" aria-hidden="true">${ICONS[m.status]}</span>
+        <span class="what"><span>${this.t("checks.mixing_signal", { name: m.name })}</span></span>
+        <span class="chip ${m.status}">${this.t(
+          m.status === "ok" ? "checks.signal_ok" : m.status === "unavailable" ? "checks.mixing_lost" : "checks.not_known",
+        )}</span>
+      </button>
+    </li>`;
     return html`<section class="card">
       <div class="head">
         <h3>${this.t("checks.signals")}</h3>
@@ -398,7 +412,7 @@ export class SmartBoilerStatus extends LitElement {
             </span>`
           : nothing}
       </div>
-      ${mapped.length
+      ${mapped.length || mixing.length
         ? html`<ul class="rows">
             ${mapped.map(
               (s) => html`<li>
@@ -409,6 +423,7 @@ export class SmartBoilerStatus extends LitElement {
                 </button>
               </li>`,
             )}
+            ${mixing.map(mixingRow)}
           </ul>`
         : html`<p class="muted">${this.t("checks.no_signal")}</p>`}
       ${unmapped.length

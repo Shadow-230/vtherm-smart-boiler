@@ -23,6 +23,7 @@ from custom_components.vtherm_smart_boiler.core.daily import DaySummary
 from custom_components.vtherm_smart_boiler.core.limits import FlowLimits, limit_flow
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.websocket_api import (
+    MIXING_ENTITY_KEYS,
     MIXING_VIEW_KEYS,
     async_setup_websocket,
     installation_view,
@@ -119,8 +120,12 @@ async def test_the_installation_of_a_monitor_only_entry(
         assert set(circuit) == {
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",
             "mixing_target", "mixing_temperature", "mixing_slope", "mixing_shift", "mixing_drive",
+            "mixing_sensor", "mixing_setpoint",
         }  # fmt: skip
         assert {key: circuit[key] for key in MIXING_VIEW_KEYS} == dict.fromkeys(MIXING_VIEW_KEYS)
+        # I29.2: no mixing circuit, so neither of its entities.
+        entities = {key: circuit[key] for key in MIXING_ENTITY_KEYS}
+        assert entities == dict.fromkeys(MIXING_ENTITY_KEYS)
 
     reply = await client.ask("curve")
     assert reply["success"] is False

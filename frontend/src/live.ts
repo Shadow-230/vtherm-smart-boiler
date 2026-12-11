@@ -4,6 +4,7 @@
 // read (plan-0.2-i12.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
 import { formatNumber, formatTemperature, numberOf } from "./format";
+import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
 import { attributeCelsius, entityCelsius, weatherCelsius } from "./units";
 import type { HassEntity, Installation } from "./types";
 
@@ -252,6 +253,11 @@ function tiles(inputs: LiveInputs): Tile[] {
     });
   }
 
+  // I29.4: each mixing circuit the plugin runs — its mixed water, then its setpoint and its
+  // valve's state — read from its two sensors, so a moment of the day shows them as they were;
+  // from Control state where the plugin names no sensors (an older one).
+  out.push(...mixingTiles(inputs));
+
   // How many rooms call, as the plugin counts them — each room once, two thermostats a parent
   // drives being one room named by it (I14.8); the rooms themselves are VT's, on its page. While
   // VT has handed no room over, the tile says to reload VT once (I14.4, N23).
@@ -273,6 +279,28 @@ function tiles(inputs: LiveInputs): Tile[] {
     });
   }
   return out;
+}
+
+/** I29.4: a tile per circuit behind a mixing valve the plugin runs; none without one. */
+function mixingTiles(inputs: LiveInputs): Tile[] {
+  const { t, language, installation, states } = inputs;
+  const now = mixingNow(plugin(inputs, "control_state"));
+  return installation.circuits.filter(isMixing).map((circuit) => {
+    const { mixed, setpoint, state } = mixingValues(circuit, states, mixingFor(now, circuit.id));
+    const words = state ? t(`mixing.short_${state}`) : null;
+    const value = formatTemperature(setpoint, language);
+    return {
+      key: `mixing:${circuit.id}`,
+      label: t("tiles.mixing", { name: circuit.name }),
+      value: formatTemperature(mixed, language),
+      detail:
+        setpoint != null && words
+          ? t("tiles.mixing_detail", { setpoint: value, state: words })
+          : setpoint != null
+            ? t("tiles.mixing_setpoint", { setpoint: value })
+            : (words ?? ""),
+    };
+  });
 }
 
 /** The rooms calling, by their names, each once (I14.8) — `null` where the plugin gives no

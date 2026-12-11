@@ -208,19 +208,21 @@ describe("a mixing valve in words", () => {
     expect(needsAttention(null)).toBe(false);
   });
 
-  it("says A's command as the target sent and B's as the valve's position", () => {
-    expect(commandWords(now(), "en", en)).toBe("target sent 32.5 °C");
+  it("says A's command as the setpoint sent and B's as the valve's position", () => {
+    expect(commandWords(now(), "en", en)).toBe("setpoint sent 32.5 °C");
     expect(commandWords(now({ drive: "position", command: 40 }), "en", en)).toBe("valve open 40 %");
     expect(commandWords(now({ command: null }), "en", en)).toBeNull();
     followUnit({ config: { unit_system: { temperature: "°F" } } });
-    expect(commandWords(now({ command: 35 }), "en", en)).toBe("target sent 95.0 °F");
+    expect(commandWords(now({ command: 35 }), "en", en)).toBe("setpoint sent 95.0 °F");
   });
 
   it("names the circuit's target, then the mixed water, the command and the state", () => {
     const settings = mixingSettings(circuit({ mixing_target: "fixed", mixing_temperature: 30 }));
     expect(mixingDetail(settings, now(), "en", en)).toEqual({
-      fed: "mixing valve · target 32.5 °C",
-      parts: ["mixed 31.8 °C", "target sent 32.5 °C", "regulating"],
+      fed: "mixing valve · setpoint 32.5 °C",
+      parts: ["mixed 31.8 °C", "setpoint sent 32.5 °C", "regulating"],
+      // I29.5: A's command is the setpoint itself, and the mixed water stands at the valve.
+      brief: ["regulating"],
       warning: null,
     });
     expect(mixingDetail(settings, now({ drive: "position", command: 40 }), "en", en).parts).toEqual([
@@ -229,12 +231,13 @@ describe("a mixing valve in words", () => {
       "regulating",
     ]);
     expect(mixingDetail(settings, now({ state: "held", command: 25 }), "pl", pl)).toEqual({
-      fed: "zawór mieszający · cel 32,5 °C",
-      parts: ["zmieszana 31,8 °C", "wysłany cel 25,0 °C", "wstrzymany: kocioł teraz nie grzeje"],
+      fed: "zawór mieszający · zadana 32,5 °C",
+      parts: ["zmieszana 31,8 °C", "wysłana zadana 25,0 °C", "wstrzymany: kocioł teraz nie grzeje"],
+      brief: ["wysłana zadana 25,0 °C", "wstrzymany: kocioł teraz nie grzeje"],
       warning: null,
     });
     // Without what the drive does — control off, an older plugin, a past moment — its setting.
-    expect(mixingDetail(settings, null, "en", en)).toEqual({ fed: "mixing valve · target 30 °C", parts: [], warning: null });
+    expect(mixingDetail(settings, null, "en", en)).toEqual({ fed: "mixing valve · setpoint 30 °C", parts: [], brief: [], warning: null });
     const curve = mixingSettings(circuit({ mixing_target: "curve", mixing_slope: 0.5, mixing_shift: 0 }));
     expect(mixingDetail(curve, null, "en", en).fed).toBe("mixing valve · its own curve");
     expect(mixingDetail(mixingSettings(circuit()), null, "en", en).fed).toBe("mixing valve run by the plugin");
@@ -245,7 +248,7 @@ describe("a mixing valve in words", () => {
     // A closed for safety: its target to its lowest, said beside the mixed water.
     const hot = mixingDetail(null, now({ state: "safety", safety: "too_hot", mixed: 49, command: 10 }), "en", en);
     expect(hot.warning).toBe("valve closed for safety: the mixed water is too hot");
-    expect(hot.parts).toEqual(["mixed 49.0 °C", "target sent 10.0 °C"]);
+    expect(hot.parts).toEqual(["mixed 49.0 °C", "setpoint sent 10.0 °C"]);
     const lost = mixingDetail(null, now({ state: "safety", safety: "sensor_lost", mixed: null }), "en", en);
     expect(lost.warning).toBe("valve closed for safety: the mixed water's sensor is lost");
     expect(lost.parts).not.toContain("mixed —");
