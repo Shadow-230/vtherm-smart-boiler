@@ -8,6 +8,12 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A circuit is shown by the name you gave it.** A circuit named "Dom" in the settings is "Dom"
+  on every view; one given no name is "Circuit 1", as the settings' menu calls it — no longer a
+  bare "1" on the chart **The last 24 h**, its valve's lane, the Overview's tile or the signals.
+
 ## [0.2.3-beta.8] — 2026-12-11 — beta
 
 The eighth beta: a circuit behind a mixing valve run by the plugin, with its own curve set on the
