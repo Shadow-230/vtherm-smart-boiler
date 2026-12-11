@@ -4,7 +4,7 @@
 // calling at a moment are the plugin's own count and circuits, the call its "Heat call"
 // (plan-0.2-i12.md, decision 6).
 import { numberOf } from "./format";
-import { MIXING_STATES, colourOf, isMixing, type MixingState } from "./mixing";
+import { MIXING_STATES, colourOf, isMixing, ownWater, type MixingState } from "./mixing";
 import { dayOfMonth, nextMidnight, uses12Hours, wallClock } from "./time";
 import { attributeCelsius, celsiusOf, toShown } from "./units";
 import type { HassEntity, Installation } from "./types";
@@ -34,10 +34,12 @@ export function watchedEntities(installation: Installation): string[] {
   const own = ["control_state", "control_setpoint", "demand_count", "boiler_called", "control"]
     .map((key) => installation.entities[key])
     .filter((id): id is string => Boolean(id));
-  // I29.3: each mixing circuit's mixed water and setpoint, for its own chart and lane.
-  const mixing = installation.circuits.flatMap((circuit) =>
-    isMixing(circuit) ? [circuit.mixing_sensor, circuit.mixing_setpoint] : [],
-  );
+  // I29.3: each mixing circuit's mixed water and setpoint, for its own chart and lane; I30: every
+  // circuit's own supply and return (a straight circuit's are the boiler's, read already).
+  const mixing = installation.circuits.flatMap((circuit) => [
+    ...(isMixing(circuit) ? [circuit.mixing_sensor, circuit.mixing_setpoint] : []),
+    ...(ownWater(circuit) ? [circuit.supply_sensor, circuit.return_sensor] : []),
+  ]);
   const controls = installation.hot_water_controls ?? {};
   const hotWater = [controls.dhw_setpoint_control, controls.dhw_enable_control].filter(
     (id): id is string => Boolean(id),
@@ -159,6 +161,48 @@ export function mixingDays(installation: Installation, history: History, from: n
       state: MIXING_STATES.find((known) => known === code) ?? null,
       recorded: typeof circuit.mixing_setpoint === "string" && circuit.mixing_setpoint.length > 0,
     };
+  });
+}
+
+/** I30: a circuit's day on its own chart — its supply (a mixing valve the plugin runs: its mixed
+ * water) and its return from its own sensors, and for a mixing valve the plugin runs its setpoint,
+ * lane and safety closes (`MixingDay`). In the settings' order; a mixing valve the plugin runs in
+ * its colour on the curve card, the others after them. Each series empty where its entity is not
+ * named or has no history. A circuit fed straight from the boiler has none: the boiler's chart is
+ * its. */
+export interface CircuitDay {
+  id: string;
+  name: string;
+  colour: number;
+  supply: Series;
+  ret: Series;
+  supplyNamed: boolean;
+  returnNamed: boolean;
+  mixing: MixingDay | null;
+}
+
+export function circuitDays(installation: Installation, history: History, from: number, to: number, at: number): CircuitDay[] {
+  const mixing = new Map(mixingDays(installation, history, from, to, at).map((day) => [day.id, day]));
+  let next = mixing.size;
+  const named = (id: string | null | undefined): id is string => typeof id === "string" && id.length > 0;
+  return installation.circuits.flatMap((circuit) => {
+    if (!ownWater(circuit)) return [];
+    const day = mixing.get(circuit.id) ?? null;
+    const supply = named(circuit.supply_sensor) ? circuit.supply_sensor : circuit.mixing_sensor;
+    const ret = circuit.return_sensor;
+    if (!named(supply) && !named(ret) && !day) return [];
+    return [
+      {
+        id: circuit.id,
+        name: circuit.name,
+        colour: day ? day.colour : colourOf(next++),
+        supply: named(supply) ? temperatures(history[supply]) : [],
+        ret: named(ret) ? temperatures(history[ret]) : [],
+        supplyNamed: named(supply),
+        returnNamed: named(ret),
+        mixing: day,
+      },
+    ];
   });
 }
 

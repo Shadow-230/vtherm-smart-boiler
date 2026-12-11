@@ -8,6 +8,18 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Added
+
+- **Every circuit's flow and return.** Every circuit asks, at every level, its own **Circuit flow
+  sensor** and a new **Circuit return sensor**, both optional: whoever has the sensors adds them.
+  Left empty, a circuit fed straight from the boiler shows the boiler's — pick its own behind a
+  buffer or a separator. Each circuit with its own has a chart in **The last 24 h** — its flow,
+  its return in the return's blue and, behind a mixing valve the plugin runs, its setpoint —;
+  **Boiler now** shows its flow and return (with several circuits, a straight one's too); the
+  installation's drawing shows them at its valve and beside its return pipe. The return is shown
+  only: control never reads it. The form refuses a boiler signal as a circuit's own flow or
+  return, and the circuit's flow sensor or another circuit's entity as its return.
+
 ## [0.2.3-beta.8] — 2026-12-11 — beta
 
 The eighth beta: a circuit behind a mixing valve run by the plugin, with its own curve set on the

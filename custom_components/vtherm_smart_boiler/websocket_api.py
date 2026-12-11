@@ -202,6 +202,25 @@ def mixing_entities(
 MIXING_ENTITY_KEYS = ("mixing_sensor", "mixing_setpoint")
 
 
+def circuit_water_entities(circuit: Circuit, config: Any) -> dict[str, Any]:
+    """I30 (the owner, 2026-12-11): the entities whose readings are a circuit's supply and return
+    — its own sensors where picked; a circuit fed straight from the boiler without them shares the
+    boiler's flow and return; any other ``None`` for one not picked. ``own_water``: whether they
+    are the circuit's own — any circuit not fed straight, or one with a sensor of its own (behind
+    a buffer or a separator)."""
+    own_flow = config.circuit_flow_entities.get(circuit.circuit_id)
+    own_return = config.circuit_return_entities.get(circuit.circuit_id)
+    straight = circuit.control is CircuitControl.UNMIXED_SHARED
+    return {
+        "supply_sensor": own_flow or (config.signals.get(Signal.FLOW) if straight else None),
+        "return_sensor": own_return or (config.signals.get(Signal.RETURN) if straight else None),
+        "own_water": not straight or bool(own_flow or own_return),
+    }
+
+
+CIRCUIT_WATER_KEYS = ("supply_sensor", "return_sensor", "own_water")
+
+
 MIXING_VIEW_KEYS = (
     "mixing_target",
     "mixing_temperature",
@@ -250,6 +269,8 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 # I29.2: a mixing circuit's mixed water's sensor (the user's own) and its
                 # setpoint's sensor (I29.1), whose histories the page's chart draws.
                 **mixing_entities(circuit, mixed_sensors, entities),
+                # I30: every circuit's supply and return — a straight one's the boiler's.
+                **circuit_water_entities(circuit, config),
                 "zones": [
                     {"entity_id": zone.zone_id, "emitter": zone.emitter.value}
                     for zone in installation.zones

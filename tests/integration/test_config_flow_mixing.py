@@ -346,3 +346,121 @@ def test_a_mixing_circuits_slope_left_empty_comes_from_its_rooms() -> None:
         "floor",
     )
     assert "mixing_slope" not in fixed
+
+
+# --- I30: every circuit has a supply and a return (the owner, 2026-12-11) ---------------------
+
+RETURN = "sensor.floor_return"
+
+
+def _return_sensor(hass: HomeAssistant) -> None:
+    hass.states.async_set(
+        RETURN, "26.0", {"unit_of_measurement": "°C", "device_class": "temperature"}
+    )
+
+
+@pytest.mark.parametrize(
+    "control", ["unmixed_shared", "mixing_valve", "passive_fixed", "through_boiler", "separate"]
+)
+async def test_every_circuit_asks_its_flow_and_return(
+    hass: HomeAssistant, entities: dict[str, str], control: str
+) -> None:
+    """At the simple level too, every circuit asks its own flow and return sensors (the owner,
+    2026-12-11: whoever has them can add them) — one fed straight from the boiler too, whose water
+    behind a buffer or a separator is not the boiler's."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    assert {"flow_entity", "return_entity"} <= shown(result)  # straight from the boiler
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert {"flow_entity", "return_entity"} <= flow.circuit_fields(
+        entry.options, {"control": control}
+    )
+
+
+async def test_a_circuit_s_return_is_saved_and_read(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    _devices(hass)
+    _return_sensor(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    answer = BASE | {"flow_entity": MIXED, "mixing_target_entity": TARGET, "return_entity": RETURN}
+    result = await fill(hass, result, answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    [circuit] = circuits_of(hass, entry_id)
+    assert circuit["return_entity"] == RETURN
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    config = EntryConfig.from_options(dict(entry.options))
+    assert config.circuit_return_entities == {circuit["id"]: RETURN}
+    # Control never reads it: not among the entities the plugin follows.
+    assert RETURN not in config.watched_entities
+
+
+@pytest.mark.parametrize(
+    ("picked", "error"),
+    [
+        (MIXED, "circuit_return_is_flow"),  # the circuit's own flow sensor
+        ("boiler_flow", "circuit_return_is_boiler"),  # the boiler's own flow
+        (TARGET, "entity_not_suitable"),  # no temperature sensor: the form's filter refuses it
+        ("living", "entity_not_suitable"),  # a room: no sensor at all
+    ],
+)
+async def test_a_circuit_s_return_mixed_up_is_refused(
+    hass: HomeAssistant, entities: dict[str, str], picked: str, error: str
+) -> None:
+    """Wrong or mixed up: refused by name, nothing saved."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    named = {
+        "boiler_flow": entities["flow"],
+        "boiler_return": entities["return"],
+        "living": entities["living"],
+    }
+    answer = BASE | {
+        "flow_entity": MIXED,
+        "mixing_target_entity": TARGET,
+        "return_entity": named.get(picked, picked),
+    }
+    result = await fill(hass, result, answer)
+    assert result["errors"] == {"return_entity": error}
+    assert circuits_of(hass, entry_id) == [] or all(
+        "return_entity" not in c for c in circuits_of(hass, entry_id)
+    )
+
+
+def test_the_boiler_s_flow_as_a_circuit_s_own_is_refused(hass: HomeAssistant) -> None:
+    """Left empty, a straight circuit's flow is the boiler's: the boiler's own signal picked as
+    the circuit's is refused, on any circuit but a mixing valve the plugin runs (its own check)."""
+    boiler = {"signals": {"flow": "sensor.boiler_flow"}}
+    for control in ("unmixed_shared", "passive_fixed"):
+        circuit = {"control": control, "flow_entity": "sensor.boiler_flow"}
+        assert flow.circuit_return_error(hass, boiler, circuit, []) == {
+            "flow_entity": "circuit_flow_is_boiler"
+        }
+    own = {"control": "unmixed_shared", "flow_entity": "sensor.after_buffer"}
+    assert flow.circuit_return_error(hass, boiler, own, []) == {}
+
+
+def test_another_circuit_s_sensor_as_a_return_is_refused(hass: HomeAssistant) -> None:
+    """Another circuit's flow or return, or this circuit's valve: one entity in two roles."""
+    circuit = {"control": "passive_fixed", "flow_entity": MIXED, "return_entity": "sensor.x"}
+    other = {"control": "mixing_valve", "flow_entity": "sensor.y", "return_entity": "sensor.x"}
+    assert flow.circuit_return_error(hass, {}, circuit, [other]) == {
+        "return_entity": "circuit_return_twice"
+    }
+    valve = {**circuit, "return_entity": VALVE, "mixing_valve_entity": VALVE}
+    assert flow.circuit_return_error(hass, {}, valve, []) == {
+        "return_entity": "circuit_return_twice"
+    }
+    assert flow.circuit_return_error(hass, {}, {**circuit, "return_entity": None}, []) == {}
+    # The boiler's own return, wherever it is mapped: a straight circuit's, never this one's.
+    boiler = {"signals": {"return": "sensor.boiler_return", "flow": "sensor.boiler_flow"}}
+    back = {**circuit, "return_entity": "sensor.boiler_return"}
+    assert flow.circuit_return_error(hass, boiler, back, []) == {
+        "return_entity": "circuit_return_is_boiler"
+    }

@@ -158,7 +158,9 @@
     "legend_moving": "white dashes — the water flows · green — a pump or valve at work",
     "aria": "Installation: {status}. Circuits taking heat: {circuits}.",
     "nobody": "none",
-    "mixing_warning": "{name}: {text}"
+    "mixing_warning": "{name}: {text}",
+    "circuit_supply": "flow {value}",
+    "circuit_return": "return {value}"
   },
   "mixing": {
     "state_off": "control does not drive it",
@@ -191,7 +193,9 @@
     "main_curve": "the main curve: slope {slope} · shift {shift}",
     "kind": "mixing valve",
     "mixed_label": "Mixed water",
-    "setpoint_label": "Setpoint"
+    "setpoint_label": "Setpoint",
+    "supply_label": "Flow",
+    "return_label": "Return"
   },
   "curve": {
     "title": "Heating curve",
@@ -296,8 +300,8 @@
     "error": "The history could not be read: {message}",
     "legend_mixed": "mixed water",
     "legend_safety": "valve closed for safety",
-    "chart_mixing": "{name}: mixed water",
-    "lane_mixing": "{name}: valve"
+    "lane_mixing": "{name}: valve",
+    "chart_circuit": "{name}: its water"
   },
   "tabs": {
     "overview": "Overview",

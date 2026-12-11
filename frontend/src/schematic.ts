@@ -10,7 +10,7 @@
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { entityCelsius } from "./units";
 import { callingCircuits, type LiveInputs } from "./live";
-import { isMixing, mixingDetail, mixingFor, mixingNow, mixingSettings } from "./mixing";
+import { isMixing, mixingDetail, mixingFor, mixingNow, mixingSettings, ownWater, waterReading } from "./mixing";
 import type { CircuitInfo, Installation } from "./types";
 
 export type Mode = "heat" | "dhw" | "idle";
@@ -72,6 +72,9 @@ const BYPASS_CLEAR = 6; // a mixer's emitters, clear of its bypass
 // Each circuit's name and how it is fed: one block hanging under the return pipe (y 470, 7 wide),
 // as wide as the circuit's share of the width less this, so two side by side keep it apart.
 const NAMES_Y = 478;
+// I30: a circuit's own return, left of its return pipe, between a mixer's bypass (y 432) and the
+// main return (y 470).
+const CIRCUIT_RETURN_Y = 448;
 const NAMES_GAP = 8;
 
 export interface Paths {
@@ -126,6 +129,9 @@ export interface CircuitDraw {
   /** I28.5: a mixing valve the plugin runs — only on such a circuit, once `schematicView` has
    * read what its drive does. */
   mixing?: MixingView;
+  /** I30: a circuit's own supply (where the plugin does not run its valve) and return, in words,
+   * for the narrow card's list; absent for a circuit fed straight from the boiler. */
+  water?: string;
 }
 
 /** I28.5: a mixing valve the plugin runs, in words: how the circuit is fed with its target, the
@@ -634,7 +640,21 @@ export function schematicView(inputs: LiveInputs): Schematic {
   const circuits = drawn.circuits.map((c) => {
     const named = /^\d+$/.test(c.name) ? { ...c, name: t("schematic.circuit_number", { number: c.name }) } : c;
     const view = mixing.get(c.id);
-    return view ? { ...named, mixing: view } : named;
+    const withMixing = view ? { ...named, mixing: view } : named;
+    // I30: its own supply and return in words, for the narrow card's list.
+    const info = installation.circuits.find((circuit) => circuit.id === c.id);
+    const water =
+      info && ownWater(info)
+        ? [
+            info.supply_sensor && !view?.live
+              ? t("schematic.circuit_supply", { value: formatTemperature(waterReading(states, info.supply_sensor), language) })
+              : null,
+            info.return_sensor
+              ? t("schematic.circuit_return", { value: formatTemperature(waterReading(states, info.return_sensor), language) })
+              : null,
+          ].filter((part): part is string => part != null)
+        : [];
+    return water.length ? { ...withMixing, water: water.join(" · ") } : withMixing;
   });
   const box = viewBoxOf(installation);
   const { from, share, count } = circuitsArea(installation);
@@ -714,6 +734,27 @@ export function schematicView(inputs: LiveInputs): Schematic {
         kind: "value", x: c.cx - 25 + 17, y: valveY, start: true, minor: true,
         text: formatTemperature(c.mixing.mixed, language),
       });
+    }
+    // I30: a circuit with water of its own — its supply at its valve, where the plugin does not
+    // run it (that one's mixed water is above), and its return left of its return pipe, between
+    // a mixer's bypass and the main return, inside its own share (right of it, the last circuit's
+    // ran past a widget's card): "—" where its sensor gives nothing. Not with four or five
+    // circuits: no room.
+    const info = installation.circuits.find((circuit) => circuit.id === c.id);
+    if (info && ownWater(info) && !crowded) {
+      if (info.supply_sensor && !c.mixing?.live) {
+        const valveY = c.branches ? BRANCH_VALVE_Y : VALVE_Y;
+        labels.push({
+          kind: "value", x: c.cx - 25 + 17, y: valveY, start: true, minor: true,
+          text: formatTemperature(waterReading(states, info.supply_sensor), language),
+        });
+      }
+      if (info.return_sensor) {
+        labels.push({
+          kind: "value", x: returnOf(c) - 6, y: CIRCUIT_RETURN_Y, end: true, minor: true,
+          text: formatTemperature(waterReading(states, info.return_sensor), language),
+        });
+      }
     }
     if (c.branches) {
       // Each emitter's name under it, above the returns, held in from the branches' outer pipes:

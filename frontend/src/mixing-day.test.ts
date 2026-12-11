@@ -154,8 +154,8 @@ describe("the last 24 h with a mixing circuit (I29.3)", () => {
   it("draws the circuit's own chart under the boiler's water, and its valve's lane", async () => {
     const card = await chart([RADIATORS, FLOOR], FROM + 30 * MIN);
     const charts = [...root(card).querySelectorAll<HTMLElement>("[data-chart]")].map((e) => e.dataset.chart);
-    expect(charts).toEqual(["water", "mixing", "work"]);
-    const block = root(card).querySelector('[data-chart="mixing"][data-circuit="floor"]') as HTMLElement;
+    expect(charts).toEqual(["water", "circuit", "work"]);
+    const block = root(card).querySelector('[data-chart="circuit"][data-circuit="floor"]') as HTMLElement;
     expect(block.querySelector(".key.title")?.textContent).toBe("Floor");
     const keys = [...block.querySelectorAll<HTMLElement>("[data-series]")].map((e) => e.dataset.series);
     expect(keys).toEqual(["mixed:floor", "mixed-setpoint:floor"]);
@@ -183,7 +183,7 @@ describe("the last 24 h with a mixing circuit (I29.3)", () => {
   it("draws nothing of it for an installation without one, or an older plugin's answer", async () => {
     for (const circuits of [[RADIATORS], [RADIATORS, FLOOR_OLD]]) {
       const card = await chart(circuits);
-      expect(root(card).querySelector('[data-chart="mixing"]')).toBeNull();
+      expect(root(card).querySelector('[data-chart="circuit"]')).toBeNull();
       expect(root(card).querySelector('[data-lane^="mixing"]')).toBeNull();
       document.body.innerHTML = "";
     }
@@ -258,7 +258,10 @@ describe("the Overview's tile and Boiler now (I29.4)", () => {
     const [straight, floor] = circuitsNow(inputs([...sensors, told(NOW)], [RADIATORS, FLOOR]));
     expect(floor).toMatchObject({
       fed: "mixing valve · regulating",
-      figures: { mixed: "29.1 °C", setpoint: "29.6 °C" },
+      figures: [
+        { key: "mixed", value: "29.1 °C" },
+        { key: "setpoint", value: "29.6 °C" },
+      ],
       setting: "its own curve: slope 0.50 · shift 0.0 °C · up to 45 °C",
     });
     expect(straight.setting).toBe("the main curve: slope 1.20 · shift 0.0 °C");
@@ -271,7 +274,10 @@ describe("the Overview's tile and Boiler now (I29.4)", () => {
 
   it("Boiler now: figures as dashes and no words for what is not known", () => {
     const [, floor] = circuitsNow(inputs([], [RADIATORS, { ...FLOOR, mixing_slope: Number.NaN }]));
-    expect(floor.figures).toEqual({ mixed: "—", setpoint: "—" });
+    expect(floor.figures).toEqual([
+      { key: "mixed", value: "—" },
+      { key: "setpoint", value: "—" },
+    ]);
     expect(floor.fed).toBe("mixing valve");
     expect(floor).not.toHaveProperty("setting");
     const t = (key: string, values?: Record<string, string>) => localize("en", key, values);

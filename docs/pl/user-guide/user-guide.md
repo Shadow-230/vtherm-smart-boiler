@@ -1194,6 +1194,8 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 - **Czujnik zasilania obiegu** — wymagany: temperatura wody zmieszanej, za zaworem. Nigdy własny
   czujnik zasilania kotła: wtyczka czytałaby wodę kotła jako wodę zmieszaną, więc formularz go
   odrzuca. Na tym czujniku opiera się bezpieczeństwo zaworu (niżej).
+- **Czujnik powrotu obiegu** — nieobowiązkowy: powrót podłogi, pokazywany obok wody zmieszanej
+  (niżej); sterowanie go nie używa.
 - **Jak sterowany jest zawór** — jeden z dwóch sposobów:
   - **Regulator, który przyjmuje temperaturę zadaną** (domyślnie): moduł albo regulator
     mieszacza z własną pętlą, widoczny w Home Assistancie jako encja `number`, `input_number` albo
@@ -1268,6 +1270,18 @@ Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
   czyta, **Utracony**, gdy jest niedostępny albo zawór zamknięto z jego powodu, **Nieznany**,
   zanim sterowanie go odczyta.
 
+**Zasilanie i powrót każdego obiegu** (I30). Kto ma czujniki, może je dodać przy każdym obiegu.
+Obieg, który bierze wodę prosto z kotła, ma zasilanie i powrót kotła, chyba że wybierzesz jego
+własne — przy kilku obiegach za buforem albo sprzęgłem jego woda nie jest wodą kotła. Każdy inny
+obieg ma własne: swój **Czujnik zasilania obiegu** i, jeśli go wybierzesz, **Czujnik powrotu
+obiegu**. Każdy obieg z własnymi czujnikami ma wykres w
+**Ostatnich 24 h** — zasilanie (przy zaworze prowadzonym przez wtyczkę: wodę zmieszaną) w kolorze
+obiegu, powrót w niebieskim kolorze powrotu i przerywaną zadaną tego zaworu —; **Kocioł teraz**
+pokazuje jego zasilanie i powrót jako liczby (przy więcej niż jednym obiegu także obiegu prosto
+z kotła, czyli kotła); rysunek pokazuje zasilanie przy zaworze i powrót obok rury powrotnej, a na
+wąskiej karcie wymienia oba pod rysunkiem. Powrót służy tylko do wyświetlania: sterowanie nigdy
+go nie czyta.
+
 Zawór zostawiony zamknięty przez całe lato może się zaciąć: producenci kotłów codziennie krótko
 nim ruszają, a wtyczka jeszcze tego nie robi. Poruszaj nim czasem ręcznie albo zostaw to jego
 regulatorowi.
@@ -1305,6 +1319,7 @@ pomieszczenia, tej samej dla całego obiegu. Według obiegu pomieszczenia:
 | Grzejniki, bez zaworu mieszającego | **Temperatura zasilania** kotła | grzejniki |
 | Podłogówka bez własnego zaworu mieszającego | **Temperatura zasilania** kotła | podłogówka |
 | Zawór mieszający z własnym czujnikiem zasilania | **Czujnik zasilania obiegu** tego obiegu | jak grzejniki obiegu |
+| Prosto z kotła, za buforem albo sprzęgłem, z własnym czujnikiem zasilania (I30) | **Czujnik zasilania obiegu** tego obiegu | jak grzejniki obiegu |
 | Zawór mieszający bez własnego czujnika zasilania | żaden: zostaw **Hot-water heating** wyłączone | — |
 
 Obieg za zaworem mieszającym dostaje chłodniejszą wodę niż zasilanie kotła, więc odczyt z kotła
@@ -2824,9 +2839,16 @@ bezpieczeństwa podłogi, z ryzykiem każdego — w [4.10](#obieg-za-zaworem-mie
   ([4.10](#410-obiegi-i-strefy)). Obieg za zaworem mieszającym prowadzonym przez wtyczkę jej
   potrzebuje; dla podłogi formularz proponuje 45 °C, granicę asfaltu lanego — 55 °C dla
   jastrychów cementowych i anhydrytowych.
-- **Czujnik zasilania obiegu** — własna woda obiegu mieszanego, za jego zaworem. Wymagany dla
+- **Czujnik zasilania obiegu** — własna woda obiegu: za jego zaworem, jeśli go ma; dla obiegu
+  prosto z kotła — za buforem albo sprzęgłem. Pytany przy każdym obiegu na każdym poziomie,
+  nieobowiązkowy — puste pole przy obiegu prosto z kotła oznacza zasilanie kotła. Wymagany dla
   zaworu mieszającego prowadzonego przez wtyczkę, którego bezpieczeństwo się na nim opiera;
   nigdy własne zasilanie kotła.
+- **Czujnik powrotu obiegu** — woda wracająca z pomieszczeń obiegu, przy każdym obiegu,
+  nieobowiązkowy: puste pole przy obiegu prosto z kotła oznacza powrót kotła. Tylko do
+  wyświetlania: strona Smart Boiler i VTherm Dashboard rysują go obok zasilania obiegu; sterowanie
+  go nie używa. Formularz odrzuca czujnik zasilania tego obiegu, któryś z sygnałów kotła albo
+  encję innego obiegu czy innej roli.
 - **Ogranicznik bezpieczeństwa podłogi jest zamontowany** — wymagany dla podłogi za zaworem
   mieszającym prowadzonym przez wtyczkę: sterowanie zostaje wyłączone, dopóki go nie zaznaczysz
   (EN 1264-4). Zaznacz go dopiero wtedy, gdy ogranicznik jest na miejscu.

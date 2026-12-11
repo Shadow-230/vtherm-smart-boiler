@@ -394,6 +394,9 @@ section 6).
   now, its sensor among the signals, its setpoint recorded and named setpoint (the owner's
   decisions of 2026-12-11), with the fixes after J4 on `qas` bdc1a78 (F35, L52, L53, the floor's
   base, MV8, V8); released with I26, I27 and I28 as 0.2.3-beta.8
+- 0.2, step I30 — `docs/en/development/plans/plan-0.2-i30.md`: every circuit's supply and return —
+  a straight circuit's the boiler's, any other's its own flow and a new return sensor, shown only
+  (the owner's decisions of 2026-12-11); after 0.2.3-beta.8
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: the scope of 0.3 gathered — the heat call and
   anti-cycling, the boiler pump's overrun, the water temperature, the thermostat-like mode,
   housekeeping —, with the owner's decisions, the evidence of the owner's boiler and the open

@@ -75,6 +75,7 @@ from .config import (
     NEEDED_TEMPERATURE,
     OUTSIDE_BOILER,
     REQUEST_ENTITY,
+    RETURN_ENTITY,
     SECTION_CODES,
     TECHNOLOGY,
     UNMIXED_UNDERFLOOR,
@@ -1805,6 +1806,8 @@ def circuit_schema(
         fields[_optional(NEEDED_ENTITY, given)] = _entity(_NEEDED_FILTER)
     if "flow_entity" in shown:
         fields[_optional("flow_entity", given)] = _entity(_TEMPERATURE)
+    if RETURN_ENTITY in shown:  # I30: beside its flow, the circuit's own return
+        fields[_optional(RETURN_ENTITY, given)] = _entity(_TEMPERATURE)
     if removable:
         fields[vol.Required(REMOVE_CIRCUIT, default=False)] = selector.BooleanSelector()
     return vol.Schema(fields)
@@ -1927,8 +1930,11 @@ def circuit_fields(
         shown.add(MIXING_DRIVE_ENTITIES[drive])
         if _mixing_floor(circuit):  # EN 1264-4: the floor's own safety limiter, confirmed
             shown.add(FLOOR_LIMITER)
-    if _advanced(options) and kind is not CircuitControl.UNMIXED_SHARED:
-        shown.add("flow_entity")
+    # I30 (the owner, 2026-12-11: whoever has the sensors can add them): every circuit asks its own
+    # flow and return sensors, at every level — also one fed straight from the boiler, whose water
+    # behind a buffer or a separator is not the boiler's; left empty, a straight circuit's are the
+    # boiler's.
+    shown |= {"flow_entity", RETURN_ENTITY}
     return shown
 
 
@@ -2145,10 +2151,54 @@ MIXING_ENTITY_FILTERS: Mapping[str, Mapping[str, Any]] = {
 # The circuit form's entity fields and what each takes (checked again on submit, P-79).
 _CIRCUIT_ENTITY_FIELDS: Mapping[str, EntityFilter] = {
     "flow_entity": _TEMPERATURE,
+    RETURN_ENTITY: _TEMPERATURE,  # I30
     REQUEST_ENTITY: _REQUEST_FILTER,
     NEEDED_ENTITY: _NEEDED_FILTER,
     **MIXING_ENTITY_FILTERS,
 }
+
+
+def circuit_return_error(
+    hass: HomeAssistant,
+    options: Mapping[str, Any],
+    circuit: Mapping[str, Any],
+    others: Sequence[Any],
+) -> dict[str, str]:
+    """I30: a circuit's own flow or return sensor mixed up — one of the boiler's signals as its
+    flow (left empty, a straight circuit's is the boiler's; a mixing valve the plugin runs has its
+    own check), as its return the circuit's own flow sensor, a boiler signal, another circuit's
+    sensor or entity, a room. Nothing refused without one."""
+    signals = {str(e) for e in _stored_signals(options).values() if e}
+    flow = circuit.get("flow_entity")
+    if flow and flow in signals and circuit.get("control") != CircuitControl.MIXING_VALVE:
+        return {"flow_entity": "circuit_flow_is_boiler"}
+    picked = circuit.get(RETURN_ENTITY)
+    if not picked:
+        return {}
+    if picked == circuit.get("flow_entity"):
+        return {RETURN_ENTITY: "circuit_return_is_flow"}
+    if picked in signals:
+        return {RETURN_ENTITY: "circuit_return_is_boiler"}
+    taken: set[str] = set()
+    for other in others:
+        if not isinstance(other, Mapping):
+            continue
+        for field in (
+            "flow_entity",
+            RETURN_ENTITY,
+            REQUEST_ENTITY,
+            NEEDED_ENTITY,
+            *MIXING_DRIVE_ENTITIES.values(),
+        ):
+            if other.get(field):
+                taken.add(str(other[field]))
+        taken |= {str(z) for z in _listed(other.get(CIRCUIT_ZONES))}
+    taken |= {str(z) for z in _listed(circuit.get(CIRCUIT_ZONES))}
+    taken |= {str(circuit[k]) for k in MIXING_DRIVE_ENTITIES.values() if circuit.get(k)}
+    taken |= set(rooms(hass))
+    if picked in taken:
+        return {RETURN_ENTITY: "circuit_return_twice"}
+    return {}
 
 
 def circuit_mixing_error(
@@ -3686,7 +3736,7 @@ def circuit_from_input(
     current = current or {}
     circuit: dict[str, Any] = {"id": circuit_id, "control": user_input["control"]}
     for key in (
-        "name", "max_flow", "fixed_temperature", "flow_entity",
+        "name", "max_flow", "fixed_temperature", "flow_entity", RETURN_ENTITY,
         REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY, UNMIXED_UNDERFLOOR, OUTSIDE_BOILER,
         MIXING_TARGET, MIXING_TEMPERATURE, MIXING_SLOPE, MIXING_SHIFT, MIXING_DRIVE,
         MIXING_TARGET_ENTITY, MIXING_VALVE_ENTITY, FLOOR_LIMITER,
@@ -4594,6 +4644,10 @@ class _Steps:
                 hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
             ):
                 errors = mixing_error
+            elif return_error := circuit_return_error(
+                hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
+            ):
+                errors = return_error
             elif alarm_error := circuit_alarm_error(circuit):
                 errors = alarm_error
             elif (warning := circuit_need_warning(circuit)) and self._circuit_warned != circuit:
@@ -5846,6 +5900,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{CIRCUITS}.{NEEDED_TEMPERATURE}", "circuit", "circuit", "°C"),
     Setting(f"{CIRCUITS}.{NEEDED_ENTITY}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.flow_entity", "circuit", "circuit", entity=True),
+    Setting(f"{CIRCUITS}.{RETURN_ENTITY}", "circuit", "circuit", entity=True),  # I30
     Setting(f"{CIRCUITS}.{MAX_FLOW_CONFIRMED}", "circuit", "circuit", "°C"),
     # I28.1: a mixing valve the plugin runs.
     Setting(f"{CIRCUITS}.{MIXING_TARGET}", "circuit", "circuit", default=MixingTarget.CURVE.value),

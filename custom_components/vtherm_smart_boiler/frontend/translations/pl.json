@@ -158,7 +158,9 @@
     "legend_moving": "białe kreski — woda płynie · zielone — pompa lub zawór pracuje",
     "aria": "Instalacja: {status}. Ciepło biorą obiegi: {circuits}.",
     "nobody": "żaden",
-    "mixing_warning": "{name}: {text}"
+    "mixing_warning": "{name}: {text}",
+    "circuit_supply": "zasilanie {value}",
+    "circuit_return": "powrót {value}"
   },
   "mixing": {
     "state_off": "sterowanie go nie prowadzi",
@@ -191,7 +193,9 @@
     "main_curve": "krzywa główna: nachylenie {slope} · przesunięcie {shift}",
     "kind": "zawór mieszający",
     "mixed_label": "Woda zmieszana",
-    "setpoint_label": "Zadana"
+    "setpoint_label": "Zadana",
+    "supply_label": "Zasilanie",
+    "return_label": "Powrót"
   },
   "curve": {
     "title": "Krzywa grzewcza",
@@ -296,8 +300,8 @@
     "error": "Nie udało się odczytać historii: {message}",
     "legend_mixed": "woda zmieszana",
     "legend_safety": "zawór zamknięty dla bezpieczeństwa",
-    "chart_mixing": "{name}: woda zmieszana",
-    "lane_mixing": "{name}: zawór"
+    "lane_mixing": "{name}: zawór",
+    "chart_circuit": "{name}: woda obiegu"
   },
   "tabs": {
     "overview": "Przegląd",

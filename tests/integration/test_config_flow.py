@@ -2497,10 +2497,16 @@ async def _section(hass: HomeAssistant, entry_id: str, section: str, *answers: d
 async def test_the_simple_level_keeps_what_it_does_not_show(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """P38: at the simple level an edit changes only what its form shows — the second circuit and
-    a circuit's flow sensor stay."""
+    """P38: at the simple level an edit changes only what its form shows — the second circuit
+    stays; I30: a circuit's flow sensor is asked at every level now, and answered as the form
+    suggests it, stays."""
     entry_id = await _entry(hass, _rich_options(entities))
-    options = await _section(hass, entry_id, "circuit_1", {"control": "unmixed_shared"})
+    options = await _section(
+        hass,
+        entry_id,
+        "circuit_1",
+        {"control": "unmixed_shared", "flow_entity": entities["return"]},
+    )
     assert [c["id"] for c in options["circuits"]] == ["main", "circuit_2"]
     assert options["circuits"][0]["flow_entity"] == entities["return"]
     # I8 (F4), I12.11: with several circuits each keeps the rooms it lists — the mapping; no

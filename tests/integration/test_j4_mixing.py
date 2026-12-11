@@ -223,6 +223,7 @@ async def test_the_setup_script_adds_the_mixing_circuit(bench: Bench) -> None:
     assert floor["mixing_drive"] == drive
     assert floor[key] == entity
     assert floor["flow_entity"] == "sensor.boiler_sim_mixed_water"
+    assert floor["return_entity"] == "sensor.boiler_sim_mixing_return"  # I30
     assert (floor["max_flow"], floor["floor_limiter"]) == (45.0, True)
     # Its curve from its underfloor room's slope, stored at the save; its shift 0 — stored once the
     # set-up saves the page, which stores each of the page's values (I28.9).
