@@ -14891,52 +14891,52 @@ var $u = class {
 	}
 };
 function ad(e) {
-	let { installation: t, states: n, language: r, t: i } = e, a = n[t.entities.demand_count ?? ""]?.attributes.calling_zones, o = Array.isArray(a) ? new Set(a.filter((e) => typeof e == "string")) : null, s = t.room_names ?? {}, c = Zt(n[t.entities.control_state ?? ""]), l = t.circuits.some(Jt), u = t.circuits.length > 1, d = od(e);
+	let { installation: t, states: n, language: r, t: i } = e, a = n[t.entities.demand_count ?? ""]?.attributes.calling_zones, o = Array.isArray(a) ? new Set(a.filter((e) => typeof e == "string")) : null, s = t.room_names ?? {}, c = Zt(n[t.entities.control_state ?? ""]), l = t.circuits.some(Jt), u = od(e);
 	return To(e).circuits.map((e) => {
-		let a = t.circuits.find((t) => t.id === e.id), f = a?.zones ?? [], p = /* @__PURE__ */ new Map();
-		for (let e of f) {
-			let t = s[e.entity_id] ?? e.entity_id, n = o ? o.has(e.entity_id) : null, r = p.get(t);
-			p.set(t, r === !0 || n === !0 ? !0 : n ?? r ?? null);
+		let a = t.circuits.find((t) => t.id === e.id), d = a?.zones ?? [], f = /* @__PURE__ */ new Map();
+		for (let e of d) {
+			let t = s[e.entity_id] ?? e.entity_id, n = o ? o.has(e.entity_id) : null, r = f.get(t);
+			f.set(t, r === !0 || n === !0 ? !0 : n ?? r ?? null);
 		}
-		let m = e.mixing?.warning, h = wo(e, r, i), g, _ = null, v = a?.return_sensor ? q(sn(n, a.return_sensor), r) : null;
+		let p = e.mixing?.warning, m = wo(e, r, i), h, g = null, _ = a?.return_sensor ? q(sn(n, a.return_sensor), r) : null;
 		if (a && Jt(a)) {
 			let e = an(a, n, Qt(c, a.id));
-			h = [i("mixing.kind"), e.state ? i(`mixing.short_${e.state}`) : null].filter(Boolean).join(" · "), g = [
+			m = [i("mixing.kind"), e.state ? i(`mixing.short_${e.state}`) : null].filter(Boolean).join(" · "), h = [
 				{
 					key: "mixed",
 					value: q(e.mixed, r)
 				},
-				...v == null ? [] : [{
+				..._ == null ? [] : [{
 					key: "return",
-					value: v
+					value: _
 				}],
 				{
 					key: "setpoint",
 					value: q(e.setpoint, r)
 				}
-			], _ = cn(Yt(a), r, i);
-		} else if (a && (a.supply_sensor || a.return_sensor) && (u || on(a))) {
+			], g = cn(Yt(a), r, i);
+		} else if (a && (a.supply_sensor || a.return_sensor) && on(a)) {
 			let e = a.supply_sensor ? q(sn(n, a.supply_sensor), r) : null;
-			g = [...e == null ? [] : [{
+			h = [...e == null ? [] : [{
 				key: "supply",
 				value: e
-			}], ...v == null ? [] : [{
+			}], ..._ == null ? [] : [{
 				key: "return",
-				value: v
+				value: _
 			}]];
 		}
-		return l && e.kind === "direct" && (_ = d), {
+		return l && e.kind === "direct" && (g = u), {
 			id: e.id,
 			name: e.name,
-			fed: h,
+			fed: m,
 			active: e.active,
-			rooms: [...p].map(([e, t]) => ({
+			rooms: [...f].map(([e, t]) => ({
 				name: e,
 				calls: t
 			})),
-			...m ? { warning: m } : {},
-			...g ? { figures: g } : {},
-			..._ ? { setting: _ } : {}
+			...p ? { warning: p } : {},
+			...h ? { figures: h } : {},
+			...g ? { setting: g } : {}
 		};
 	});
 }
