@@ -8,6 +8,37 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.8] — 2026-12-11 — beta
+
+The eighth beta: a circuit behind a mixing valve run by the plugin, with its own curve set on the
+Smart Boiler page and its water on every view; the boiler's water from the warmest circuit that
+calls; one slowed outdoor
+temperature for the whole house; VT's "off" held only while the burner burns, for a length worked
+out from your installation; and the Overview's chart as three charts on one time axis, readable
+on a phone. Control is still experimental and stays off until an administrator switches it on in
+the plugin's settings.
+
+### Upgrading from 0.2.3-beta.7
+
+- **Reload the browser page** after the update.
+- **Nothing else needs doing.** Without a mixing valve run by the plugin, the boiler's water is
+  worked out as before.
+- **A house with underfloor heating on another circuit than the curve's** now slows the outdoor
+  temperature over about 12 hours instead of 3, for every curve: when it gets mild, the water
+  stays a little warmer for longer.
+- **The hold of VT's "off" changes length by itself:** 2 minutes until your installation's last
+  7 days give enough samples, then from 30 seconds to 3 minutes, or none. **Control state** shows
+  it.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3, and the test bench
+  ran on 2026.12.1.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the suite runs on VT
+  12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1, and the test bench ran on VT 12.0.0 with SmartPI
+  1.0.2.
+- The VTherm Dashboard, where you use it: 0.3.0 or later, before 1.0; checked with 0.3.1.
+
 ### Added
 
 - **The Smart Boiler page names what blocks control.** While control may not run, the status
