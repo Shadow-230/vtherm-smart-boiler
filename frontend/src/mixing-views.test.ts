@@ -368,7 +368,10 @@ describe("Boiler now's circuits (I28.5)", () => {
     expect(now[0]).not.toHaveProperty("warning");
     // I29.4: its kind and its valve's state in words, its water as figures, its own curve.
     expect(now[1].fed).toBe("mixing valve · regulating");
-    expect(now[1].figures).toEqual({ mixed: "31.6 °C", setpoint: "32.0 °C" });
+    expect(now[1].figures).toEqual([
+      { key: "mixed", value: "31.6 °C" },
+      { key: "setpoint", value: "32.0 °C" },
+    ]);
     expect(now[1].setting).toBe("its own curve: slope 0.50 · shift 0.0 °C · up to 45 °C");
     expect(now[0].setting).toBe("the main curve: slope 1.20 · shift 0.0 °C");
     expect(now[1].warning).toMatch(/^the valve does not close/);

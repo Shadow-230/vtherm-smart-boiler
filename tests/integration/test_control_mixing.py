@@ -554,3 +554,50 @@ async def test_the_page_gets_each_mixing_circuits_sensor_and_setpoint(rig: Rig) 
     straight = next(c for c in view["circuits"] if c["id"] != "floor")
     assert straight["mixing_sensor"] is None
     assert straight["mixing_setpoint"] is None
+
+
+async def test_the_page_gets_every_circuit_s_supply_and_return(rig: Rig) -> None:
+    """I30: the straight circuit's supply and return are the boiler's signals; the floor's its
+    own sensors — its return where one is picked, else none."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    await start_mixing(rig, return_entity="sensor.floor_return")
+    coordinator = rig.entry.runtime_data
+    view = installation_view(rig.hass, coordinator)
+    floor = next(c for c in view["circuits"] if c["id"] == "floor")
+    assert (floor["supply_sensor"], floor["return_sensor"]) == (MIXED, "sensor.floor_return")
+    assert floor["own_water"] is True
+    straight = next(c for c in view["circuits"] if c["id"] != "floor")
+    signals = coordinator.config.signals
+    assert straight["supply_sensor"] == signals.get(Signal.FLOW)
+    assert straight["return_sensor"] == signals.get(Signal.RETURN)
+    # Shown only: control does not follow it.
+    assert "sensor.floor_return" not in coordinator.config.watched_entities
+
+
+async def test_a_straight_circuit_with_sensors_of_its_own_shows_them(rig: Rig) -> None:
+    """A circuit fed straight from the boiler behind a buffer: its own return picked is its,
+    ``own_water`` set, its flow still the boiler's; without one, the boiler's, ``own_water``
+    false."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    await set_up(rig, add_entry(rig, options(rig.zones)))
+    coordinator = rig.entry.runtime_data
+    view = installation_view(rig.hass, coordinator)
+    assert all(c["own_water"] is False for c in view["circuits"])
+    signals = coordinator.config.signals
+    assert view["circuits"][0]["return_sensor"] == signals.get(Signal.RETURN)
+    entry = rig.entry
+    circuits = [
+        dict(c) | {"return_entity": "sensor.after_buffer"} for c in entry.options["circuits"]
+    ]
+    rig.hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "circuits": circuits}
+    )
+    await rig.hass.async_block_till_done()
+    coordinator = rig.entry.runtime_data
+    view = installation_view(rig.hass, coordinator)
+    first = view["circuits"][0]
+    assert first["return_sensor"] == "sensor.after_buffer"
+    assert first["supply_sensor"] == coordinator.config.signals.get(Signal.FLOW)
+    assert first["own_water"] is True

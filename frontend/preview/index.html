@@ -101,6 +101,9 @@
           entity("sensor.floor_mixed_setpoint", String(T(29.6)), { unit_of_measurement: U, drive_state: "regulating", safety: null }),
         ]
       : []),
+    // I30: the floor's own return; a thermostatic floor's own flow.
+    entity("sensor.floor_return", String(T(25.4)), { unit_of_measurement: U, device_class: "temperature" }),
+    entity("sensor.floor_flow", String(T(34.6)), { unit_of_measurement: U, device_class: "temperature" }),
     entity("switch.control", off ? "off" : "on"),
     entity("sensor.ch_setpoint", "42.0", { unit_of_measurement: "°C" }),
     // VT's central boiler's two thresholds (I14.12): VT's own number entities.
@@ -254,6 +257,8 @@
       {
         id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: mixed ? "through_boiler" : "unmixed_shared",
         fixed_temperature: null, max_flow: null, needed: null,
+        // I30: a straight circuit's supply and return are the boiler's.
+        ...(mixed ? {} : { supply_sensor: "sensor.flow", return_sensor: "sensor.return" }),
         zones: [
           ...[zones[1], zones[2], zones[4]].map((z) => ({ entity_id: z, emitter: "radiator" })),
           ...(one ? [zones[0], zones[3]] : []).map((z) => ({ entity_id: z, emitter: "underfloor" })),
@@ -267,8 +272,11 @@
           ? {
               mixing_target: "curve", mixing_slope: 0.5, mixing_shift: 0, mixing_drive: "target",
               mixing_sensor: "sensor.floor_mixed", mixing_setpoint: "sensor.floor_mixed_setpoint",
+              supply_sensor: "sensor.floor_mixed", return_sensor: "sensor.floor_return",
             }
-          : {}),
+          : separate || mixed
+            ? {}
+            : { supply_sensor: "sensor.floor_flow", return_sensor: "sensor.floor_return" }),
         zones: [zones[0], zones[3]].map((z) => ({ entity_id: z, emitter: "underfloor" })),
       },
     ].slice(0, one || many ? 1 : 2).concat(many ? [
@@ -467,6 +475,13 @@
         push("sensor.floor_mixed_setpoint", drive === "off" ? "unknown" : String(T(setpoint)), {
           unit_of_measurement: U, drive_state: drive, safety: safety ? "sensor_lost" : null,
         }, lu);
+      }
+      {
+        // I30: the floor's return, a few kelvin under its supply while it takes heat, and a
+        // thermostatic floor's own flow at its fixed 35 °C while the boiler heats.
+        const takes = calls.includes(zones[0]) && !off;
+        push("sensor.floor_return", String(T(takes ? 25.5 + 0.4 * Math.sin(k / 3) : room + 2.5)), celsius && { unit_of_measurement: U }, lu);
+        push("sensor.floor_flow", String(T(on ? Math.min(35, flow) : room + 4)), celsius && { unit_of_measurement: U }, lu);
       }
       push("sensor.control_state", off ? "disabled" : calls.length ? "heating" : "idle", {
         reasons_text: calls.length ? (lang === "pl" ? "pokoje wołają o ciepło" : "rooms call for heat") : (lang === "pl" ? "żaden pokój nie woła" : "no room calls"),

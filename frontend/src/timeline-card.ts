@@ -16,6 +16,7 @@ import { hourOf, profileZone, userLocale, uses12Hours } from "./time";
 import {
   HOUR_MS,
   barStyle,
+  circuitDays,
   mixingDays,
   mixingLane,
   clock,
@@ -65,11 +66,20 @@ const FALLBACK_WIDTH = 600;
 
 /** What a line of the temperature charts is: its colour, its name and how it is drawn. I29.3: a
  * mixing circuit's mixed water and setpoint, in the circuit's colour. */
-export type SeriesKind = "flow" | "return" | "setpoint" | "tank" | "tank-setpoint" | "mixed" | "mixed-setpoint";
+export type SeriesKind =
+  | "flow"
+  | "return"
+  | "setpoint"
+  | "tank"
+  | "tank-setpoint"
+  | "mixed"
+  | "mixed-setpoint"
+  | "supply"
+  | "circuit-return";
 /** A line as its legend button names it (`data-series`): its kind, and for a mixing circuit's
  * line its kind and the circuit's ID ("mixed:floor"), so each hides alone. */
 export type SeriesKey = string;
-type TemperatureChart = "water" | "hot-water" | "mixing";
+type TemperatureChart = "water" | "hot-water" | "circuit";
 
 const NAMES: Record<SeriesKind, string> = {
   flow: "timeline.legend_flow",
@@ -79,6 +89,9 @@ const NAMES: Record<SeriesKind, string> = {
   "tank-setpoint": "timeline.legend_dhw_setpoint",
   mixed: "timeline.legend_mixed",
   "mixed-setpoint": "timeline.legend_setpoint",
+  // I30: a circuit's own supply and return, named as the boiler's.
+  supply: "timeline.legend_flow",
+  "circuit-return": "timeline.legend_return",
 };
 
 /** The setpoints: a dashed step line, as Home Assistant holds each value until the next. */
@@ -96,8 +109,8 @@ export interface AxisOptions {
  * 5 °C. In °F the same scaled by 9/5, rounded to whole tens: 9 → 10, 36 → 40, 18 → 20. With
  * nothing to show, 20–60 °C and 30–60 °C (68–140 °F and 86–140 °F, rounded out). */
 export function axisOptions(chart: TemperatureChart, unit: TemperatureUnit): AxisOptions {
-  // I29.3: a mixing circuit's water as hot water's: at least 10 K, lines every 5 °C.
-  if (chart === "mixing") {
+  // I29.3, I30: a circuit's own water as hot water's: at least 10 K, lines every 5 °C.
+  if (chart === "circuit") {
     return unit === "°F"
       ? { round: 10, minSpan: 20, tickStep: 10, fallback: [70, 110] }
       : { round: 5, minSpan: 10, tickStep: 5, fallback: [20, 40] };
@@ -128,7 +141,7 @@ interface Line {
 interface Drawing {
   water: Line[];
   hotWater: Line[];
-  /** I29.3: each mixing circuit's chart — its ID, name and colour, and its two lines. */
+  /** I29.3, I30: each circuit's own chart — its ID, name and colour, and its lines. */
   mixing: { id: string; name: string; colour: number; lines: Line[] }[];
 }
 
@@ -365,13 +378,13 @@ export class SmartBoilerTimeline extends LitElement {
     const hotWater: Line[] = [];
     if (signals.dhw_temperature) hotWater.push(line("tank", tank));
     if (signals.dhw_setpoint || tankSetpoint.length) hotWater.push(line("tank-setpoint", tankSetpoint));
-    // I29.3: each mixing circuit's mixed water and setpoint, where its entity is named.
-    const circuits = new Map(installation.circuits.map((c) => [c.id, c]));
-    const mixing = mixingDays(installation, history, from, to, to).map((day) => {
-      const circuit = circuits.get(day.id);
+    // I29.3, I30: each circuit with water of its own — its supply (a mixing valve the plugin
+    // runs: its mixed water), its return and, for that valve, its setpoint — where named.
+    const mixing = circuitDays(installation, history, from, to, to).map((day) => {
       const lines: Line[] = [];
-      if (circuit?.mixing_sensor) lines.push(line("mixed", day.mixed, day));
-      if (circuit?.mixing_setpoint) lines.push(line("mixed-setpoint", day.setpoint, day));
+      if (day.supplyNamed) lines.push(line(day.mixing ? "mixed" : "supply", day.supply, day));
+      if (day.returnNamed) lines.push(line("circuit-return", day.ret, day));
+      if (day.mixing?.recorded) lines.push(line("mixed-setpoint", day.mixing.setpoint, day));
       return { id: day.id, name: day.name, colour: day.colour, lines };
     });
     const drawing = { water, hotWater, mixing };
@@ -424,7 +437,7 @@ export class SmartBoilerTimeline extends LitElement {
     for (const chart of mixing) {
       if (!chart.lines.length) continue;
       const safety = days.find((day) => day.id === chart.id)?.safety ?? [];
-      blocks.push(() => this.plotBlock("mixing", chart.lines, MIXING_HEIGHT, view, null, safety, chart));
+      blocks.push(() => this.plotBlock("circuit", chart.lines, MIXING_HEIGHT, view, null, safety, chart));
     }
     if (hotWater.length) blocks.push(() => this.plotBlock("hot-water", hotWater, HOT_WATER_HEIGHT, view, null, []));
     if (lanes.length) blocks.push(() => this.workBlock(lanes, view, null));
@@ -488,7 +501,7 @@ export class SmartBoilerTimeline extends LitElement {
       ticks.map((v) => `M0 ${y(v).toFixed(1)}H${width}`).join("") +
       marks.map((t) => `M${x(t).toFixed(1)} 0V${height}`).join("");
     const title = circuit
-      ? this.t("timeline.chart_mixing", { name: circuit.name })
+      ? this.t("timeline.chart_circuit", { name: circuit.name })
       : this.t(chart === "water" ? "timeline.chart_water" : "timeline.chart_hot_water");
     const valueOf = (line: Line) => formatTemperature(valueAt(line.celsius, moment), lang);
     const nameOf = (line: Line) => this.t(NAMES[line.kind]);
@@ -834,8 +847,13 @@ export class SmartBoilerTimeline extends LitElement {
     .c2 {
       --sb-mixing: var(--sb-mixing-2);
     }
-    .swatch.mixed {
+    .swatch.mixed,
+    .swatch.supply {
       border-color: var(--sb-mixing);
+    }
+    /* I30: a circuit's return in the return's colour, as on the boiler's water. */
+    .swatch.circuit-return {
+      border-color: var(--sb-return);
     }
     .swatch.mixed-setpoint {
       border-top-style: dashed;
@@ -914,7 +932,11 @@ export class SmartBoilerTimeline extends LitElement {
       stroke: var(--sb-setpoint);
       stroke-dasharray: 6 4;
     }
+    .line.circuit-return {
+      stroke: var(--sb-return);
+    }
     .line.mixed,
+    .line.supply,
     .line.dashed.c0,
     .line.dashed.c1,
     .line.dashed.c2 {

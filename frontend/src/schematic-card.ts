@@ -179,9 +179,12 @@ export class SmartBoilerSchematic extends LitElement {
                   <span class=${circuit.active ? "takes" : "muted"}
                     >${circuit.active ? this.t("schematic.takes_heat") : this.t("schematic.no_heat")}</span
                   >
-                  ${circuit.mixing
+                  ${circuit.mixing || circuit.water
                     ? html`<span class="detail muted"
-                        >${[circuit.mixing.fed, ...circuit.mixing.parts].join(" · ")}</span
+                        >${[
+                          ...(circuit.mixing ? [circuit.mixing.fed, ...circuit.mixing.parts] : []),
+                          ...(circuit.water ? [circuit.water] : []),
+                        ].join(" · ")}</span
                       >`
                     : nothing}
                 </li>`,

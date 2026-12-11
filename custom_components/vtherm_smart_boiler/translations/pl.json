@@ -259,6 +259,7 @@
           "needed_temperature": "Potrzebna temperatura wody",
           "needed_entity": "Potrzebna temperatura wody (encja)",
           "flow_entity": "Czujnik zasilania obiegu",
+          "return_entity": "Czujnik powrotu obiegu",
           "remove_circuit": "Usuń ten obieg",
           "mixing_target": "Jego woda podąża za",
           "mixing_temperature": "Stała temperatura wody",
@@ -282,7 +283,8 @@
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
           "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
           "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz; ma pierwszeństwo przed wartością wyżej, która ją zastępuje, gdy nie da się jej odczytać.",
-          "flow_entity": "Temperatura zasilania tego obiegu z mieszaniem, za zaworem. Zawór mieszający prowadzony przez wtyczkę jej potrzebuje: za gorąca przez minutę albo utracona — zawór się zamyka. Nigdy czujnik zasilania samego kotła.",
+          "flow_entity": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka.",
+          "return_entity": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła.",
           "remove_circuit": "Usuwa ten obieg i jego listę pokoi przy zapisie. Ostatni pozostały obieg dostaje wszystkie pokoje.",
           "mixing_target": "Jedna stała temperatura albo własna krzywa od temperatury zewnętrznej, ustawiana jak krzywa kotła na stronie Smart Boiler. Tak czy inaczej wtyczka nigdy nie prosi o więcej niż najwyższa temperatura wody powyżej.",
           "mixing_temperature": "Woda, którą zawór daje temu obiegowi, bez względu na pogodę. Za wysoka: za ciepło w pokojach, a przy podłodze gorący jastrych; za niska: pokoje marzną.",
@@ -506,7 +508,11 @@
       "mixing_sensor_is_boiler_flow": "To czujnik zasilania samego kotła: wtyczka czytałaby wodę kotła jako wodę zmieszaną. Wybierz czujnik za zaworem.",
       "mixing_entity_twice": "Ta encja ma już inną rolę: drugie pole, inny obieg, sygnał kotła albo pokój.",
       "mixing_target_cannot_take": "Ta encja nie przyjmie wody obiegu: nie przyjmuje temperatury albo niczego nie wyższego niż najwyższa temperatura wody.",
-      "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %."
+      "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %.",
+      "circuit_return_is_flow": "Czujnik powrotu to czujnik zasilania tego obiegu: wybierz czujnik na jego rurze powrotnej.",
+      "circuit_return_is_boiler": "To jeden z sygnałów samego kotła: obieg z własnym mieszaniem ma własny powrót — wybierz czujnik na jego rurze powrotnej.",
+      "circuit_return_twice": "Ta encja pełni już inną rolę: czujnik lub encja innego obiegu, zawór tego obiegu albo pomieszczenie.",
+      "circuit_flow_is_boiler": "To sygnał samego kotła: zostaw pole puste, a użyty zostanie kocioł — wybierz czujnik tylko wtedy, gdy obieg ma własny, za buforem, sprzęgłem albo zaworem."
     },
     "create_entry": {
       "reload_vt": "Gotowe. Teraz uruchom ponownie Home Assistant albo przeładuj wpisy Versatile Thermostat w Ustawienia → Urządzenia oraz usługi: VT przekazuje wtyczce pokoje dopiero przy starcie. Do tego czasu wtyczka nie zna żadnego pokoju."
@@ -774,6 +780,7 @@
           "needed_temperature": "Potrzebna temperatura wody",
           "needed_entity": "Potrzebna temperatura wody (encja)",
           "flow_entity": "Czujnik zasilania obiegu",
+          "return_entity": "Czujnik powrotu obiegu",
           "remove_circuit": "Usuń ten obieg",
           "mixing_target": "Jego woda podąża za",
           "mixing_temperature": "Stała temperatura wody",
@@ -797,7 +804,8 @@
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
           "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
           "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz; ma pierwszeństwo przed wartością wyżej, która ją zastępuje, gdy nie da się jej odczytać.",
-          "flow_entity": "Temperatura zasilania tego obiegu z mieszaniem, za zaworem. Zawór mieszający prowadzony przez wtyczkę jej potrzebuje: za gorąca przez minutę albo utracona — zawór się zamyka. Nigdy czujnik zasilania samego kotła.",
+          "flow_entity": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka.",
+          "return_entity": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła.",
           "remove_circuit": "Usuwa ten obieg i jego listę pokoi przy zapisie. Ostatni pozostały obieg dostaje wszystkie pokoje.",
           "mixing_target": "Jedna stała temperatura albo własna krzywa od temperatury zewnętrznej, ustawiana jak krzywa kotła na stronie Smart Boiler. Tak czy inaczej wtyczka nigdy nie prosi o więcej niż najwyższa temperatura wody powyżej.",
           "mixing_temperature": "Woda, którą zawór daje temu obiegowi, bez względu na pogodę. Za wysoka: za ciepło w pokojach, a przy podłodze gorący jastrych; za niska: pokoje marzną.",
@@ -1036,7 +1044,11 @@
       "mixing_sensor_is_boiler_flow": "To czujnik zasilania samego kotła: wtyczka czytałaby wodę kotła jako wodę zmieszaną. Wybierz czujnik za zaworem.",
       "mixing_entity_twice": "Ta encja ma już inną rolę: drugie pole, inny obieg, sygnał kotła albo pokój.",
       "mixing_target_cannot_take": "Ta encja nie przyjmie wody obiegu: nie przyjmuje temperatury albo niczego nie wyższego niż najwyższa temperatura wody.",
-      "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %."
+      "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %.",
+      "circuit_return_is_flow": "Czujnik powrotu to czujnik zasilania tego obiegu: wybierz czujnik na jego rurze powrotnej.",
+      "circuit_return_is_boiler": "To jeden z sygnałów samego kotła: obieg z własnym mieszaniem ma własny powrót — wybierz czujnik na jego rurze powrotnej.",
+      "circuit_return_twice": "Ta encja pełni już inną rolę: czujnik lub encja innego obiegu, zawór tego obiegu albo pomieszczenie.",
+      "circuit_flow_is_boiler": "To sygnał samego kotła: zostaw pole puste, a użyty zostanie kocioł — wybierz czujnik tylko wtedy, gdy obieg ma własny, za buforem, sprzęgłem albo zaworem."
     },
     "abort": {
       "changed_meanwhile": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Smart Boiler, przez naprawę albo encję o zmienionej nazwie. Nic nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie.",

@@ -18,7 +18,7 @@ import { formatDifference, formatNumber, formatTemperature, numberOf } from "./f
 import { hotWaterShown } from "./hot-water";
 import { liveView, type LiveInputs } from "./live";
 import { localize } from "./localize";
-import { isMixing, mixingFor, mixingNow, mixingSettings, mixingValues, settingWords } from "./mixing";
+import { isMixing, mixingFor, mixingNow, mixingSettings, mixingValues, ownWater, settingWords, waterReading } from "./mixing";
 import "./overview";
 import { Reconnect } from "./reconnect";
 import { circuitFed, schematicView, viewBoxOf } from "./schematic";
@@ -575,8 +575,10 @@ export interface CircuitNow {
   /** I28.5: a mixing valve the plugin runs that needs the user's eye — closed for safety, not
    * closing, a write that failed — in words; absent otherwise. */
   warning?: string;
-  /** I29.4: a mixing circuit's mixed water and setpoint now, as figures ("—" where not known). */
-  figures?: { mixed: string; setpoint: string };
+  /** I29.4, I30: the circuit's water now as figures ("—" where not known): its supply — a mixing
+   * valve the plugin runs: its mixed water — and its return, and that valve's setpoint. A straight
+   * circuit's are the boiler's, shown where there is more than one circuit. */
+  figures?: { key: "mixed" | "supply" | "return" | "setpoint"; value: string }[];
   /** I29.4: the curve the circuit's water follows, in words — a mixing circuit's own curve or
    * fixed water; the straight circuit's the main curve, where a mixing circuit is beside it. */
   setting?: string;
@@ -593,6 +595,7 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
   const names = installation.room_names ?? {};
   const drives = mixingNow(states[installation.entities.control_state ?? ""]);
   const anyMixing = installation.circuits.some(isMixing);
+  const several = installation.circuits.length > 1;
   const main = mainCurveWords(inputs);
   return schematicView(inputs).circuits.map((drawn) => {
     const circuit = installation.circuits.find((c) => c.id === drawn.id);
@@ -610,14 +613,25 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
     let fed = circuitFed(drawn, language, t);
     let figures: CircuitNow["figures"];
     let setting: string | null = null;
+    const back = circuit?.return_sensor ? formatTemperature(waterReading(states, circuit.return_sensor), language) : null;
     if (circuit && isMixing(circuit)) {
       const values = mixingValues(circuit, states, mixingFor(drives, circuit.id));
       fed = [t("mixing.kind"), values.state ? t(`mixing.short_${values.state}`) : null].filter(Boolean).join(" · ");
-      figures = { mixed: formatTemperature(values.mixed, language), setpoint: formatTemperature(values.setpoint, language) };
+      figures = [
+        { key: "mixed", value: formatTemperature(values.mixed, language) },
+        ...(back == null ? [] : [{ key: "return" as const, value: back }]),
+        { key: "setpoint", value: formatTemperature(values.setpoint, language) },
+      ];
       setting = settingWords(mixingSettings(circuit), language, t);
-    } else if (anyMixing && drawn.kind === "direct") {
-      setting = main;
+    } else if (circuit && (circuit.supply_sensor || circuit.return_sensor) && (several || ownWater(circuit))) {
+      // I30: every circuit's supply and return — a straight one's the boiler's.
+      const supply = circuit.supply_sensor ? formatTemperature(waterReading(states, circuit.supply_sensor), language) : null;
+      figures = [
+        ...(supply == null ? [] : [{ key: "supply" as const, value: supply }]),
+        ...(back == null ? [] : [{ key: "return" as const, value: back }]),
+      ];
     }
+    if (anyMixing && drawn.kind === "direct") setting = main;
     return {
       id: drawn.id,
       name: drawn.name,
@@ -774,16 +788,14 @@ export class DashboardBoilerNow extends WidgetView {
               >
             </div>
             <div class="muted small">${circuit.fed}</div>
-            ${circuit.figures
+            ${circuit.figures?.length
               ? html`<dl class="figures">
-                  <div>
-                    <dt>${this.t("mixing.mixed_label")}</dt>
-                    <dd>${circuit.figures.mixed}</dd>
-                  </div>
-                  <div>
-                    <dt>${this.t("mixing.setpoint_label")}</dt>
-                    <dd>${circuit.figures.setpoint}</dd>
-                  </div>
+                  ${circuit.figures.map(
+                    (figure) => html`<div data-figure=${figure.key}>
+                      <dt>${this.t(`mixing.${figure.key}_label`)}</dt>
+                      <dd>${figure.value}</dd>
+                    </div>`,
+                  )}
                 </dl>`
               : nothing}
             ${circuit.setting ? html`<div class="muted small setting">${circuit.setting}</div>` : nothing}

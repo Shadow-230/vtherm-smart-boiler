@@ -1128,6 +1128,8 @@ The form asks, besides the rooms and which of them have underfloor heating:
 - **Circuit flow sensor** — required: the mixed water's temperature, after the valve. Never the
   boiler's own flow sensor: the plugin would read the boiler's water as the mixed water, and the
   form refuses it. The valve's safety rests on this sensor (below).
+- **Circuit return sensor** — optional: the floor's return, shown beside its mixed water (below);
+  control does not use it.
 - **How the valve is driven** — one of two:
   - **A controller that takes a target temperature** (the default): a mixing module or
     controller with its own loop, shown in Home Assistant as a `number`, an `input_number` or a
@@ -1202,6 +1204,16 @@ On the Smart Boiler page and in the VTherm Dashboard, each such circuit has:
   plugin reads it, **Lost** when it is unavailable or the valve was closed for it, **Not known**
   before control has read it.
 
+**Every circuit's supply and return** (I30). Whoever has the sensors can add them, for every
+circuit. A circuit fed straight from the boiler shares the boiler's flow and return, unless you
+pick its own — with several circuits behind a buffer or a separator, its water is not the
+boiler's. Every other circuit has its own: its **Circuit flow sensor** and, where you pick one,
+its **Circuit return sensor**. Each circuit with its own has a chart in **The last 24 h** — its supply (a mixing valve the plugin runs: its mixed water) in its colour, its return
+in the return's blue, and that valve's setpoint dashed —; **Boiler now** shows its supply and
+return as figures (with more than one circuit, the straight one's too, the boiler's); the
+drawing shows its supply at its valve and its return beside its return pipe, and on a narrow card
+names both under it. The return is shown only: control never reads it.
+
 A valve left closed all summer may stick: boiler makers move theirs briefly every day, and the
 plugin does not yet. Move it by hand now and then, or let its controller do it.
 
@@ -1237,6 +1249,7 @@ whole circuit. By the room's circuit:
 | Radiators, no mixing valve | the boiler's **Flow temperature** | radiators |
 | Underfloor without its own mixing valve | the boiler's **Flow temperature** | a heated floor |
 | A mixing valve with its own flow sensor | that circuit's **Circuit flow sensor** | as the circuit's emitters |
+| Straight from the boiler, behind a buffer or a separator, with its own flow sensor (I30) | that circuit's **Circuit flow sensor** | as the circuit's emitters |
 | A mixing valve without its own flow sensor | none: leave **Hot-water heating** off | — |
 
 A circuit behind a mixing valve gets cooler water than the boiler's flow, so the boiler's reading
@@ -2715,8 +2728,15 @@ limiter, with what each risks — in [4.10](#a-circuit-behind-a-mixing-valve). B
   ([4.10](#410-circuits-and-zones)). A circuit behind a mixing valve the plugin runs needs it;
   for a floor the form offers 45 °C, mastic asphalt's limit — 55 °C for cement and
   calcium-sulphate screeds.
-- **Circuit flow sensor** — a mixed circuit's own water, after its valve. Required for a mixing
+- **Circuit flow sensor** — the circuit's own water: after its valve where it has one; for a
+  circuit fed straight from the boiler, after a buffer or a separator. Asked for every circuit at
+  every level, optional — left empty, a straight circuit's is the boiler's. Required for a mixing
   valve the plugin runs, whose safety rests on it; never the boiler's own flow.
+- **Circuit return sensor** — the water coming back from the circuit's rooms, for every circuit,
+  optional: left empty, a straight circuit's is the boiler's. Shown only: the Smart Boiler page and
+  the VTherm Dashboard draw it beside the circuit's flow; control does not use it. The form
+  refuses the circuit's own flow sensor, one of the boiler's signals, or another circuit's or
+  role's entity.
 - **The floor's safety limiter is fitted** — required for a floor behind a mixing valve the
   plugin runs: control stays off until you tick it (EN 1264-4). Tick it only once the limiter is
   there.

@@ -154,6 +154,9 @@ export function inspectCharts(options) {
   const MIN_GAP = 2;
   const NAMES = ["water", "hot-water", "work"];
   const SERIES = { flow: "water", return: "water", setpoint: "water", tank: "hot-water", "tank-setpoint": "hot-water" };
+  // I29.3, I30: a circuit's own chart, as many as the installation has: its supply (a mixing
+  // valve the plugin runs: its mixed water), its return and that valve's setpoint, by circuit.
+  const CIRCUIT_SERIES = /^(mixed|supply|circuit-return|mixed-setpoint):.+$/;
   /** The lines each legend button shows and hides, by their `data-line`. */
   const LINES = { flow: ["flow", "flow-band"], return: ["return"], setpoint: ["setpoint"], tank: ["tank"], "tank-setpoint": ["tank-setpoint"] };
   const LANES = ["demand", "flame", "ch", "dhw"];
@@ -315,7 +318,7 @@ export function inspectCharts(options) {
       if (found.length) shown[name] = found[0];
     }
     for (const chart of own) {
-      if (!NAMES.includes(chart.getAttribute("data-chart"))) problems.push(`${label}: an unknown chart data-chart="${chart.getAttribute("data-chart")}"`);
+      if (!NAMES.includes(chart.getAttribute("data-chart")) && chart.getAttribute("data-chart") !== "circuit") problems.push(`${label}: an unknown chart data-chart="${chart.getAttribute("data-chart")}"`);
     }
     const order = NAMES.filter((name) => shown[name]);
     for (let i = 1; i < order.length; i += 1) {
@@ -381,7 +384,13 @@ export function inspectCharts(options) {
       legend.push(series);
     }
     for (const button of buttons) {
-      if (!(button.getAttribute("data-series") in SERIES)) problems.push(`${label}: a legend button for an unknown line "${button.getAttribute("data-series")}"`);
+      const series = button.getAttribute("data-series");
+      if (CIRCUIT_SERIES.test(series)) {
+        const home = own.find((c) => inside(c, button));
+        if (!home || home.getAttribute("data-chart") !== "circuit") problems.push(`${label}: the legend button ${series} outside a circuit's chart`);
+        continue;
+      }
+      if (!(series in SERIES)) problems.push(`${label}: a legend button for an unknown line "${series}"`);
     }
 
     // The lanes, each once, in the boiler's work.
