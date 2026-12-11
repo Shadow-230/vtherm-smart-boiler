@@ -4,7 +4,7 @@ Status: planned 2026-12-11 with the owner's decisions of the same day and built 
 on its own branch with one pull request to `dev`, before 0.2.3-beta.8, which waits for it (the
 owner, 2026-12-11). History once built: only the ✅ of a finished step is added.
 
-**Release (the owner, 2026-12-11).** 0.2.3-beta.8 is the plugin's code of `qas` 284af33 with I29 (#455, and #456: the fixes after that J4) and the version: I26, I27, I28 and I28.9 in one beta, as I28 was built and through J4 before the beta of I26 and I27 went out, and I29 at the owner's word; its J4 the whole pack on `qas` bdc1a78 and the change's scenarios on 284af33, I29's (MV1, MV2, MV4, MV5, MV8, V8, DB1) once deployed.
+**Release (the owner, 2026-12-11).** 0.2.3-beta.8 is the plugin's code of `qas` 284af33 with I29 (#455, and #456: the fixes after that J4), I30 (#459, every circuit's flow and return) and the version: I26, I27, I28 and I28.9 in one beta, as I28 was built and through J4 before the beta of I26 and I27 went out, and I29 at the owner's word; its J4 the whole pack on `qas` bdc1a78 and the change's scenarios on 284af33, I29's (MV1, MV2, MV4, MV5, MV8, V8, DB1) once deployed.
 
 ## Where this comes from
 
