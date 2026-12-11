@@ -548,7 +548,11 @@ czasu zapisu; nieudany jest raz logowany, pokazywany (`drive_failed`) i ponawian
 kroku i nigdy nie zatrzymuje sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut
 `mixing_circuits` Stanu sterowania (niezapisywany w historii; nieobecny bez takiego obiegu:
 `circuit`, `drive`, `target`, `mixed_water`, `command`, `read_back`, `state`, `safety`,
-`valve_not_closing`, `drive_failed`); jej bezpieczeństwo — alarmy `mixed_water_too_hot`,
+`valve_not_closing`, `drive_failed`), a od I29.1 zapisywany w historii czujnik
+`mixing_setpoint_<obieg>` dla każdego takiego obiegu (`MixingSetpointSensor`: zadana w °C,
+nieznana, gdy jej nie ma; `drive_state` i `safety` jako atrybuty), którego historię, razem z
+historią czujnika wody zmieszanej, rysuje strona — instalacja, którą czyta strona, podaje oba dla
+każdego obiegu (`mixing_sensor`, `mixing_setpoint`, I29.2); jej bezpieczeństwo — alarmy `mixed_water_too_hot`,
 `mixed_sensor_lost` i `mixing_valve_not_closing`, które istnieją tylko wtedy, gdy opcje mają taki
 obieg (`control_alarms_for`), i włączają się tylko wtedy, gdy sterowanie trzyma kocioł; jej
 obiegi zamknięte i ograniczone idą do sterownika (`ControlInputs.mixing_closed`,

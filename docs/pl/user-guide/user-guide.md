@@ -4,7 +4,7 @@
 
 Status: aktualny.
 
-> **Beta, do testów.** 0.2.3-beta.7 to siódma publiczna beta. Jej sterowanie jest testowane z
+> **Beta, do testów.** 0.2.3-beta.8 to ósma publiczna beta. Jej sterowanie jest testowane z
 > symulowanym kotłem. Sterowanie jest eksperymentalne i pozostaje
 > wyłączone, dopóki go nie włączysz. Używaj jej tylko w ogrzewaniu, które możesz obserwować, i
 > zgłaszaj, co widzisz.
@@ -82,7 +82,7 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 ## 2. Instalacja
 
 Dotychczasowe wersje to **bety**, wydania wstępne (pre-release) na GitHubie; najnowsza to
-0.2.3-beta.7. Home
+0.2.3-beta.8. Home
 Assistant proponuje wydanie wstępne dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
 Kolejne bety to `-beta.2`, `-beta.3` i tak dalej, potem kandydaci do wydania (RC) `-rc.1` i tak
 dalej, potem wydanie `0.2.3`.
@@ -100,7 +100,7 @@ interfejsie mogą brzmieć inaczej.
    repozytorium → **Pre-release**. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Na stronie repozytorium otwórz menu (trzy kropki, prawy górny róg) → **Install another
-   version** i wybierz `v0.2.3-beta.7`.
+   version** i wybierz `v0.2.3-beta.8`.
 5. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS)**
@@ -113,7 +113,7 @@ interfejsie mogą brzmieć inaczej.
    → jego przełącznik wydań wstępnych. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Otwórz repozytorium jeszcze raz, wybierz **Redownload** i w **Need a different version?**
-   wybierz `v0.2.3-beta.7`.
+   wybierz `v0.2.3-beta.8`.
 5. Uruchom ponownie Home Assistant.
 
 Dlaczego najpierw instalacja, a wersja potem: dopóki nie ma zwykłego wydania, pierwsza instalacja
@@ -136,6 +136,16 @@ kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotem
 standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
 ustawione przez Ciebie dostaje raz naprawę „Sprawdź ostrzeżenie spalin: zmieniła się wartość
 domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
+
+**Aktualizacja z 0.2.3-beta.7:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
+trzeba robić. Gdy któryś pokój domu ma ogrzewanie podłogowe w innym obiegu niż obieg krzywej,
+każda krzywa czyta teraz temperaturę zewnętrzną uśrednioną z około 12 godzin zamiast 3: przy
+ociepleniu woda zostaje dłużej nieco cieplejsza ([4.4](#44-temperatura-wody)). Przytrzymanie
+„wyłącz” z VT działa tylko wtedy, gdy palnik pali się dla ogrzewania, a jego długość wynika z
+ostatnich 7 dni Twojej instalacji; **Stan sterowania** ją pokazuje
+([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Podłogę za zaworem mieszającym może teraz
+prowadzić wtyczka, jako nowy rodzaj obiegu
+([Obieg za zaworem mieszającym](#obieg-za-zaworem-mieszającym)). Resztę podają notatki wydania.
 
 **Aktualizacja z 0.2.3-beta.6:** po aktualizacji odśwież stronę przeglądarki. **Grzej wodę
 teraz** jest teraz prośbą: włącza czujnik **Ciepła woda: prośba o grzanie teraz**, a Twoja własna
@@ -183,7 +193,7 @@ palnik się pali ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Resztę z
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.7` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.8` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
 ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
@@ -1236,9 +1246,27 @@ zatrzymuje sterowania kotłem.
 **Co widzisz.** **Stan sterowania** wymienia każdy taki obieg w atrybucie `mixing_circuits`: jego
 wodę teraz, wodę zmieszaną, co wtyczka ostatnio zapisała (°C dla regulatora, % dla zaworu), co
 pokazuje encja, stan napędu (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`,
-`no_value` albo `off`) i przyczynę zamknięcia dla bezpieczeństwa (`too_hot`, `sensor_lost`).
-Dziennik zapisuje wodę obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla bezpieczeństwa
+`no_value` albo `off`) i przyczynę zamknięcia dla bezpieczeństwa (`too_hot`, `sensor_lost`). Jego
+wodę teraz pokazuje też osobny czujnik, **Zadana wody zmieszanej, obieg N**, zapisywany w historii
+Home Assistanta razem ze stanem napędu i przyczyną zamknięcia dla bezpieczeństwa. Dziennik
+zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla bezpieczeństwa
 ([4.12](#412-strona-smart-boiler-i-karty)).
+
+Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
+
+- kafelek w Przeglądzie, **<obieg> — woda zmieszana**, a pod nim zadaną i stan zaworu;
+- swój opis pod rysunkiem instalacji — zadaną i stan zaworu; wodę zmieszaną widać przy zaworze;
+- własny wykres w **Ostatnich 24 h**, pod wodą kotła: wodę zmieszaną i zadaną (przerywaną), w
+  kolorze obiegu z krzywej grzewczej, z czasem zamknięcia zaworu dla bezpieczeństwa zaznaczonym
+  na czerwono; i tor **<obieg>: zawór** obok pracy kotła — zielony, gdy wtyczka prowadzi zawór,
+  czerwony, gdy jest zamknięty dla bezpieczeństwa. Wykres wypełnia się od aktualizacji: godzin
+  sprzed niej na nim nie ma;
+- w **Kocioł teraz** wodę zmieszaną i zadaną jako liczby oraz własną krzywą słowami (nachylenie,
+  przesunięcie i najwyższa woda albo stała woda); obieg prosto z kotła podaje nachylenie i
+  przesunięcie krzywej głównej;
+- wiersz **<obieg>: woda zmieszana** w **Status i alarmy → Sygnały**: **Działa**, gdy wtyczka go
+  czyta, **Utracony**, gdy jest niedostępny albo zawór zamknięto z jego powodu, **Nieznany**,
+  zanim sterowanie go odczyta.
 
 Zawór zostawiony zamknięty przez całe lato może się zaciąć: producenci kotłów codziennie krótko
 nim ruszają, a wtyczka jeszcze tego nie robi. Poruszaj nim czasem ręcznie albo zostaw to jego
@@ -1579,7 +1607,9 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
   - **Woda**: zasilanie i powrót, ciśnienie wody, ciepła woda;
   - **Na zewnątrz i pokoje**: temperatura na zewnątrz i ile pokoi woła z ilu (każdy pokój raz);
   - **Obiegi**: każdy obieg po nazwie — bez nazwy po numerze —, skąd bierze wodę, czy bierze teraz
-    ciepło, i jego pokoje, z zaznaczeniem tych, które wołają.
+    ciepło, i jego pokoje, z zaznaczeniem tych, które wołają. Obieg za zaworem mieszającym
+    prowadzonym przez wtyczkę pokazuje wodę zmieszaną i zadaną jako liczby oraz własną krzywą
+    słowami; obieg prosto z kotła obok niego podaje krzywą główną.
 
   Na telefonie grupy są pod rysunkiem.
 - **Ostatnie 24 h**, na całą szerokość: te same wykresy co na stronie Smart Boiler.
@@ -2563,6 +2593,7 @@ domyślnie wyłączone.
 | Stan sterowania | wyłączone, niedozwolone, oddane kotłu, czeka na dane, grzanie, postój, nastawa awaryjna albo usterka kotła — z przyczynami; temperatura na zewnątrz, z którą ustalono wodę; obowiązujące przytrzymanie „wyłącz” z VT i to, skąd pochodzi ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)); ograniczenie modulacji zostawione przez wcześniejszą wersję, dopóki nie zostanie zdjęte ([4.13](#413-ograniczenie-modulacji-usunięte)); każdy obieg za zaworem mieszającym prowadzonym przez wtyczkę, w `mixing_circuits` ([4.10](#obieg-za-zaworem-mieszającym)) |
 | Nastawa zasilania ze sterowania | nastawa, jaką potwierdza kocioł; inaczej nieznana, nigdy wartość żądana. „Potwierdzone przez bramkę” to to, co wysyła bramka, nie to, co przyjął kocioł |
 | Temperatura zewnętrzna dla krzywej | temperatura zewnętrzna, której używa krzywa — niższa z bieżącej i średniej — ze średnią, ostatnim odczytem, jego źródłem i liczbą godzin średniej ([4.4](#44-temperatura-wody)); nie przy przekaźniku |
+| Zadana wody zmieszanej, obieg N | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego zadana teraz, nieznana, gdy sterowanie jej nie daje; ze stanem napędu i przyczyną zamknięcia dla bezpieczeństwa — zapisywana w historii, więc strona rysuje jej dobę ([Obieg za zaworem mieszającym](#obieg-za-zaworem-mieszającym)) |
 | Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |

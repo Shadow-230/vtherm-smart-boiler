@@ -14,10 +14,11 @@ import { alarmsOf, counts, summaryOf, type AlarmNow, type AlarmsView, type Check
 import { DashboardView } from "./dashboard-views";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
-import { formatNumber, formatTemperature, numberOf } from "./format";
+import { formatDifference, formatNumber, formatTemperature, numberOf } from "./format";
 import { hotWaterShown } from "./hot-water";
 import { liveView, type LiveInputs } from "./live";
 import { localize } from "./localize";
+import { isMixing, mixingFor, mixingNow, mixingSettings, mixingValues, settingWords } from "./mixing";
 import "./overview";
 import { Reconnect } from "./reconnect";
 import { circuitFed, schematicView, viewBoxOf } from "./schematic";
@@ -574,6 +575,11 @@ export interface CircuitNow {
   /** I28.5: a mixing valve the plugin runs that needs the user's eye — closed for safety, not
    * closing, a write that failed — in words; absent otherwise. */
   warning?: string;
+  /** I29.4: a mixing circuit's mixed water and setpoint now, as figures ("—" where not known). */
+  figures?: { mixed: string; setpoint: string };
+  /** I29.4: the curve the circuit's water follows, in words — a mixing circuit's own curve or
+   * fixed water; the straight circuit's the main curve, where a mixing circuit is beside it. */
+  setting?: string;
 }
 
 /** The circuits now, in the settings' order: the drawing's own (`schematicView`) — its names,
@@ -585,8 +591,12 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
   const calling = states[installation.entities.demand_count ?? ""]?.attributes.calling_zones;
   const callingZones = Array.isArray(calling) ? new Set(calling.filter((z): z is string => typeof z === "string")) : null;
   const names = installation.room_names ?? {};
+  const drives = mixingNow(states[installation.entities.control_state ?? ""]);
+  const anyMixing = installation.circuits.some(isMixing);
+  const main = mainCurveWords(inputs);
   return schematicView(inputs).circuits.map((drawn) => {
-    const zones = installation.circuits.find((c) => c.id === drawn.id)?.zones ?? [];
+    const circuit = installation.circuits.find((c) => c.id === drawn.id);
+    const zones = circuit?.zones ?? [];
     const rooms = new Map<string, boolean | null>();
     for (const zone of zones) {
       const name = names[zone.entity_id] ?? zone.entity_id;
@@ -595,14 +605,41 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
       rooms.set(name, before === true || calls === true ? true : (calls ?? before ?? null));
     }
     const warning = drawn.mixing?.warning;
+    // I29.4: a mixing circuit — its kind and its valve's state in words, its mixed water and
+    // setpoint as figures, its own curve or fixed water; the straight circuit's main curve.
+    let fed = circuitFed(drawn, language, t);
+    let figures: CircuitNow["figures"];
+    let setting: string | null = null;
+    if (circuit && isMixing(circuit)) {
+      const values = mixingValues(circuit, states, mixingFor(drives, circuit.id));
+      fed = [t("mixing.kind"), values.state ? t(`mixing.short_${values.state}`) : null].filter(Boolean).join(" · ");
+      figures = { mixed: formatTemperature(values.mixed, language), setpoint: formatTemperature(values.setpoint, language) };
+      setting = settingWords(mixingSettings(circuit), language, t);
+    } else if (anyMixing && drawn.kind === "direct") {
+      setting = main;
+    }
     return {
       id: drawn.id,
       name: drawn.name,
-      fed: circuitFed(drawn, language, t),
+      fed,
       active: drawn.active,
       rooms: [...rooms].map(([name, calls]) => ({ name, calls })),
       ...(warning ? { warning } : {}),
+      ...(figures ? { figures } : {}),
+      ...(setting ? { setting } : {}),
     };
+  });
+}
+
+/** I29.4: the main curve's slope and shift in words; `null` without a curve or with a value that
+ * is no number. */
+function mainCurveWords(inputs: LiveInputs): string | null {
+  const curve = inputs.installation.curve;
+  const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  if (!curve || !finite(curve.slope) || !finite(curve.shift)) return null;
+  return inputs.t("mixing.main_curve", {
+    slope: formatNumber(curve.slope, inputs.language, 2),
+    shift: formatDifference(curve.shift, inputs.language, 1),
   });
 }
 
@@ -737,6 +774,19 @@ export class DashboardBoilerNow extends WidgetView {
               >
             </div>
             <div class="muted small">${circuit.fed}</div>
+            ${circuit.figures
+              ? html`<dl class="figures">
+                  <div>
+                    <dt>${this.t("mixing.mixed_label")}</dt>
+                    <dd>${circuit.figures.mixed}</dd>
+                  </div>
+                  <div>
+                    <dt>${this.t("mixing.setpoint_label")}</dt>
+                    <dd>${circuit.figures.setpoint}</dd>
+                  </div>
+                </dl>`
+              : nothing}
+            ${circuit.setting ? html`<div class="muted small setting">${circuit.setting}</div>` : nothing}
             ${circuit.warning
               ? html`<p class="mixing-warning small" role="status">
                   <span class="mark" aria-hidden="true">!</span><span>${circuit.warning}</span>
@@ -947,6 +997,26 @@ export class DashboardBoilerNow extends WidgetView {
       padding: 10px 12px;
       min-width: 0;
       overflow-wrap: anywhere;
+    }
+    /* I29.4: a mixing circuit's mixed water and setpoint, as the water group's figures. */
+    .figures {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 24px;
+      margin: 6px 0 2px;
+    }
+    .figures dt {
+      font-size: 12px;
+      color: var(--secondary-text-color);
+    }
+    .figures dd {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .setting {
+      margin-bottom: 2px;
     }
     .circuit-head {
       display: flex;

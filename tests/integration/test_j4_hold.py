@@ -548,6 +548,64 @@ def test_v7_is_registered_for_the_gateway(j4: Any) -> None:
     assert j4.run.scenario_roles("V7") == {"gateway"}
 
 
+# --- V8: hot water during the hold of VT's "off" ends it (I26.1; J4 on qas bdc1a78) ------------
+
+
+async def _v8(j4: Any, bench: Bench) -> Any:
+    r = runner_on(j4, bench)
+    await j4.vt.V8(r)
+    return r
+
+
+async def test_v8_passes_where_hot_water_ends_the_hold_at_once(j4: Any) -> None:
+    bench = Bench()
+    r = await _v8(j4, bench)
+    assert r.ok, r.notes
+    assert bench.services("start_dhw") == [{"minutes": j4.vt.DHW_HOLD_RUN_MIN}]
+    off = [t for t, kind, value in bench.gw if kind == "ch" and value is False]
+    dhw_at = next(t for t, _d, name, _data in bench.calls if name == "start_dhw")
+    assert off
+    assert off[0] - dhw_at <= j4.vt.HOLD_END_S
+    assert not bench.control
+    assert bench.threshold == 1.0
+
+
+async def test_v8_fails_where_the_hold_goes_on_through_hot_water(j4: Any) -> None:
+    """The rule before I26: VT's "off" held for its time whatever the burner heats — heating on
+    through the hot-water run until the hold is over."""
+    bench = Bench(needs_flame=False)
+    r = await _v8(j4, bench)
+    fails = failed(r)
+    assert fails
+    assert fails[0].startswith("FAIL heating off within 30 s of hot water starting"), fails
+    assert not bench.control
+    assert bench.threshold == 1.0
+
+
+async def test_v8_fails_where_vt_s_off_is_not_held_before_hot_water(j4: Any) -> None:
+    """A 0-s hold shown as 120 s: heating off at VT's "off" — nothing to end, said so, no run."""
+    bench = Bench(hold=0.0, shown=120.0)
+    r = await _v8(j4, bench)
+    assert failed(r)[0].startswith("FAIL VT's 'off' held while the burner burns"), r.notes
+    assert bench.services("start_dhw") == []
+
+
+@pytest.mark.parametrize("hold", [30.0, 0.0])
+async def test_v8_is_not_run_where_the_hold_is_too_short_to_tell(j4: Any, hold: float) -> None:
+    bench = Bench(hold=hold)
+    r = runner_on(j4, bench)
+    with pytest.raises(j4.run.NotRun, match="too short to tell"):
+        await j4.vt.V8(r)
+    assert bench.services("start_dhw") == []
+    assert not bench.control
+    assert bench.threshold == 1.0
+
+
+def test_v8_is_registered_for_the_gateway(j4: Any) -> None:
+    assert j4.run.SCENARIOS["V8"] is j4.vt.V8
+    assert j4.run.scenario_roles("V8") == {"gateway"}
+
+
 # --- E5: "Stopped" told from the hold in force, the burner burning (I26.1, I26.2) -------------
 
 

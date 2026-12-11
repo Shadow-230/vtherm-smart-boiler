@@ -536,7 +536,11 @@ number) or `number.set_value` (%) for B — services the control unit allows fro
 (`drive_failed`) and tried again at the next step, and never stops the boiler's control. Its
 status (`MixingDrives.status`) gives Control state's `mixing_circuits` (not recorded; absent
 without such a circuit: `circuit`, `drive`, `target`, `mixed_water`, `command`, `read_back`,
-`state`, `safety`, `valve_not_closing`, `drive_failed`); its safety the alarms
+`state`, `safety`, `valve_not_closing`, `drive_failed`) and, since I29.1, the recorded sensor
+`mixing_setpoint_<circuit>` per such circuit (`MixingSetpointSensor`: the setpoint in °C, unknown
+without one; `drive_state` and `safety` as attributes), whose history and the mixed water's sensor's
+the page draws — the installation the page reads names both per circuit (`mixing_sensor`,
+`mixing_setpoint`, I29.2); its safety the alarms
 `mixed_water_too_hot`, `mixed_sensor_lost` and `mixing_valve_not_closing`, which exist only
 where the options have such a circuit (`control_alarms_for`) and are raised only while control
 holds the boiler; its closed and capped circuits go to the controller

@@ -206,7 +206,9 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    (właściciel: budowane naraz, więc w jednej becie) i od razu wgrane na kocioł właściciela, dla
    poprawki podtrzymania. Potem I28 (`docs/en/development/plans/plan-0.2-i28.md`: obieg za
    zaworem mieszającym sterowany przez wtyczkę), wydane jako kolejna beta (właściciel,
-   2026-12-09).
+   2026-12-09). I28 był zbudowany i przeszedł J4, zanim tamta beta wyszła, więc wszystkie trzy
+   wyszły razem jako 0.2.3-beta.8, z I29 (obieg z zaworem mieszającym na każdym widoku) na słowo
+   właściciela (właściciel, 2026-12-11).
 2. Beta z I28 steruje kotłem właściciela przez 3 do 7 spokojnych dni, bez zmian ustawień: I28
    przepisuje liczenie wody z kotła, więc tydzień liczy się od niej (właściciel, 2026-12-09).
 3. Po tych dniach jedno sprawdzenie tylko do odczytu przez sesję z dostępem do Home Assistanta
@@ -379,15 +381,21 @@ sekcja 6).
 - 0.2, krok I26 — `docs/en/development/plans/plan-0.2-i26.md`: podtrzymanie po „wyłącz” od VT —
   nigdy nie zapala palnika, tylko przedłuża trwające palenie, a jego długość wtyczka dobiera z
   danych instalacji, z wartością domyślną (decyzje właściciela z 2026-12-09); przed kandydatem do
-  wydania 0.2.3
+  wydania 0.2.3; wydane jako 0.2.3-beta.8
 - 0.2, krok I27 — `docs/en/development/plans/plan-0.2-i27.md`: wykres w Przeglądzie czytelny na
   telefonie — trzy wykresy na jednej osi czasu (woda kotła, ciepła woda, praca kotła), zasilanie
   jako pasmo, osie dopasowane do wartości, prośba wtyczki nazwana „zadana” (decyzje właściciela z
-  2026-12-09, z zatwierdzoną makietą); w następnej becie, razem z I26
+  2026-12-09, z zatwierdzoną makietą); w następnej becie, razem z I26; wydane jako 0.2.3-beta.8
 - 0.2, krok I28 — `docs/en/development/plans/plan-0.2-i28.md`: obieg za zaworem mieszającym,
   sterowany przez wtyczkę — stała temperatura albo własna krzywa, woda z kotła jako najwyższa
   potrzeba wołających obiegów, zawór przez temperaturę docelową sterownika albo pozycję z własną
-  pętlą wtyczki (decyzje właściciela z 2026-12-09); beta po I26 i I27
+  pętlą wtyczki (decyzje właściciela z 2026-12-09); beta po I26 i I27; wydane razem z nimi jako
+  0.2.3-beta.8
+- 0.2, krok I29 — `docs/en/development/plans/plan-0.2-i29.md`: obieg z zaworem mieszającym na
+  każdym widoku — własny wykres i tor zaworu w ostatnich 24 h, kafelek, jego woda i krzywa w
+  „Kocioł teraz”, jego czujnik wśród sygnałów, jego zadana zapisywana w historii i nazwana
+  „zadana” (decyzje właściciela z 2026-12-11), z poprawkami po J4 na `qas` bdc1a78 (F35, L52, L53,
+  baza podłogi, MV8, V8); wydane razem z I26, I27 i I28 jako 0.2.3-beta.8
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: zebrany zakres 0.3 — wezwanie do grzania i
   przeciwdziałanie częstym startom, wybieg pompy kotła, temperatura wody, tryb podobny do
   termostatu, porządki —, z decyzjami właściciela, dowodami z jego kotła i otwartymi pytaniami

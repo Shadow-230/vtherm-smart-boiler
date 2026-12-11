@@ -205,7 +205,9 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    owner's screenshot and approved mock-up), released together as the next beta (the owner: built at
    once, so in one beta) and installed on the owner's boiler at once, for the hold's fix. Then I28
    (`docs/en/development/plans/plan-0.2-i28.md`: a circuit behind a mixing valve, controlled by
-   the plugin), released as the beta after it (the owner, 2026-12-09).
+   the plugin), released as the beta after it (the owner, 2026-12-09). I28 was built and through
+   J4 before that beta went out, so all three went out together as 0.2.3-beta.8, with I29 (a mixing
+   circuit shown on every view) at the owner's word (the owner, 2026-12-11).
 2. The beta with I28 controls the owner's boiler for 3 to 7 quiet days, with no settings changed:
    I28 rewrites how the boiler's water is worked out, so the week counts from it (the owner,
    2026-12-09).
@@ -376,15 +378,22 @@ section 6).
   Dashboard (the owner's decisions of 2026-12-09); released as 0.2.3-beta.7
 - 0.2, step I26 — `docs/en/development/plans/plan-0.2-i26.md`: the hold of VT's "off" — never a
   start, only a running burn goes on, and its length picked from the installation's own data,
-  with a default (the owner's decisions of 2026-12-09); before 0.2.3's release candidate
+  with a default (the owner's decisions of 2026-12-09); before 0.2.3's release candidate; released
+  as 0.2.3-beta.8
 - 0.2, step I27 — `docs/en/development/plans/plan-0.2-i27.md`: the Overview's chart readable on a
   phone — three charts on one time axis (the boiler's water, hot water, the boiler's work), flow
   as a band, fitted axes, the plugin's request named setpoint (the owner's decisions of
-  2026-12-09, with the mock-up approved); in the next beta, with I26
+  2026-12-09, with the mock-up approved); in the next beta, with I26; released as 0.2.3-beta.8
 - 0.2, step I28 — `docs/en/development/plans/plan-0.2-i28.md`: a circuit behind a mixing valve,
   controlled by the plugin — a fixed water or a curve of its own, the boiler's water the highest
   need of the calling circuits, the valve driven through a controller's target or its position
-  with the plugin's own loop (the owner's decisions of 2026-12-09); the beta after I26 and I27
+  with the plugin's own loop (the owner's decisions of 2026-12-09); the beta after I26 and I27;
+  released with them as 0.2.3-beta.8
+- 0.2, step I29 — `docs/en/development/plans/plan-0.2-i29.md`: a mixing circuit shown on every
+  view — its own chart and its valve's lane on the last 24 h, a tile, its water and curve in Boiler
+  now, its sensor among the signals, its setpoint recorded and named setpoint (the owner's
+  decisions of 2026-12-11), with the fixes after J4 on `qas` bdc1a78 (F35, L52, L53, the floor's
+  base, MV8, V8); released with I26, I27 and I28 as 0.2.3-beta.8
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: the scope of 0.3 gathered — the heat call and
   anti-cycling, the boiler pump's overrun, the water temperature, the thermostat-like mode,
   housekeeping —, with the owner's decisions, the evidence of the owner's boiler and the open

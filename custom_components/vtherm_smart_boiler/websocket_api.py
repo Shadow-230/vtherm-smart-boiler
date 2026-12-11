@@ -24,7 +24,7 @@ registered once per run of Home Assistant — one cannot be taken back. The AI a
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
@@ -177,6 +177,31 @@ def mixing_view(circuit: Circuit, installation: Installation) -> dict[str, Any]:
     }
 
 
+def mixing_sensors(coordinator: SmartBoilerCoordinator) -> dict[str, str]:
+    """I29.2: each mixing circuit's mixed water's sensor as control's options hold it; none
+    without control or a sensor picked."""
+    control = coordinator.control
+    if control is None:
+        return {}
+    return {item.circuit_id: item.sensor for item in control.options.mixing if item.sensor}
+
+
+def mixing_entities(
+    circuit: Circuit, sensors: Mapping[str, str], entities: Mapping[str, str]
+) -> dict[str, str | None]:
+    """I29.2: a circuit behind a mixing valve the plugin runs — its mixed water's sensor and its
+    setpoint's sensor (``None`` for one not there); both ``None`` for every other circuit."""
+    if circuit.control is not CircuitControl.MIXING_VALVE:
+        return dict.fromkeys(MIXING_ENTITY_KEYS)
+    return {
+        "mixing_sensor": sensors.get(circuit.circuit_id),
+        "mixing_setpoint": entities.get(f"mixing_setpoint_{circuit.circuit_id}"),
+    }
+
+
+MIXING_ENTITY_KEYS = ("mixing_sensor", "mixing_setpoint")
+
+
 MIXING_VIEW_KEYS = (
     "mixing_target",
     "mixing_temperature",
@@ -195,6 +220,7 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
     # rooms are I12.12's).
     installation = config.installation.with_rooms(coordinator.link.rooms())
     entities = own_entities(hass, coordinator)
+    mixed_sensors = mixing_sensors(coordinator)
     boiler = installation.boiler
     picked = picked_vt_thresholds(entry.options)
     return {
@@ -221,6 +247,9 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 "max_flow": circuit.max_flow,
                 "needed": circuit.needed,
                 **mixing_view(circuit, installation),
+                # I29.2: a mixing circuit's mixed water's sensor (the user's own) and its
+                # setpoint's sensor (I29.1), whose histories the page's chart draws.
+                **mixing_entities(circuit, mixed_sensors, entities),
                 "zones": [
                     {"entity_id": zone.zone_id, "emitter": zone.emitter.value}
                     for zone in installation.zones

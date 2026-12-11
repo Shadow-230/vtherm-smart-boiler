@@ -345,7 +345,7 @@ async def bench(
         return None if found is None else {"state": found.state}
 
     made = await setup.set_up(rest, state, "standalone")
-    assert made[-1] == "Smart Boiler: standalone"
+    assert made[-2:] == ["Smart Boiler: standalone", "Smart Boiler: the mixing circuit"]  # L53
     await settle(hass)
     ws = await hass_ws_client(hass)
     conf = CONFIG_SCHEMA({"boiler_sim": config["boiler_sim"]})["boiler_sim"]

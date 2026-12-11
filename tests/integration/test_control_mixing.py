@@ -7,11 +7,13 @@ Control state's attributes, the store and the settings check."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from itertools import pairwise
 from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
@@ -452,3 +454,103 @@ async def test_the_page_gets_each_mixing_circuits_target_and_drive(rig: Rig) -> 
     straight = next(c for c in view["circuits"] if c["id"] != "floor")
     assert straight["mixing_target"] is None
     assert straight["mixing_drive"] is None
+
+
+# --- I29.1–I29.2: the circuit's setpoint recorded, and the page told its entities ----------------
+
+
+async def test_the_setpoint_sensor_follows_the_drive_and_its_state(rig: Rig) -> None:
+    """I29.1: the setpoint control gives the valve, in °C, with the drive's state and a safety
+    close's cause as recorded attributes; unknown while control drives nothing."""
+    await start_mixing(rig)
+    sensor = rig.state("sensor", "mixing_setpoint_floor")
+    assert sensor.attributes["unit_of_measurement"] == "°C"
+    assert sensor.attributes["device_class"] == "temperature"
+    assert sensor.attributes["state_class"] == "measurement"
+    assert "Mixed water setpoint, circuit 2" in sensor.attributes["friendly_name"]
+    await rig.switch(True)
+    await rig.advance(60)
+    sensor = rig.state("sensor", "mixing_setpoint_floor")
+    assert float(sensor.state) == FLOOR_TARGET
+    assert sensor.attributes["drive_state"] == mixing_state(rig)["state"]
+    assert sensor.attributes["safety"] is None
+    mixed(rig, "unavailable")
+    await rig.advance(10)
+    sensor = rig.state("sensor", "mixing_setpoint_floor")
+    assert sensor.attributes["drive_state"] == "safety"
+    assert sensor.attributes["safety"] == "sensor_lost"
+
+
+async def test_the_setpoint_sensor_is_recorded_with_its_attributes(rig: Rig) -> None:
+    """I29.1: nothing of it is kept out of the recorder — the page draws its day from it."""
+    from custom_components.vtherm_smart_boiler.sensor import MixingSetpointSensor
+
+    assert not getattr(MixingSetpointSensor, "_unrecorded_attributes", frozenset())
+    await start_mixing(rig)
+    assert rig.state("sensor", "mixing_setpoint_floor").state == "unknown"  # control off
+
+
+async def test_the_setpoint_sensor_is_in_fahrenheit_where_home_assistant_is(rig: Rig) -> None:
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+    await start_mixing(rig, "target")
+    rig.hass.config.units = US_CUSTOMARY_SYSTEM
+    await rig.switch(True)
+    await rig.advance(30)
+    sensor = rig.state("sensor", "mixing_setpoint_floor")
+    assert float(sensor.state) == pytest.approx(86.0)
+    assert sensor.attributes["unit_of_measurement"] == "°F"
+
+
+async def test_no_setpoint_sensor_without_a_mixing_valve(rig: Rig) -> None:
+    await set_up(rig, add_entry(rig, options(rig.zones)))
+    registry = er.async_get(rig.hass)
+    assert not [
+        e
+        for e in er.async_entries_for_config_entry(registry, rig.entry.entry_id)
+        if "mixing_setpoint" in e.unique_id
+    ]
+
+
+@pytest.mark.parametrize(
+    ("item", "value", "state", "safety"),
+    [
+        ({"circuit": "floor", "target": float("nan"), "state": "odd"}, None, None, None),
+        ({"circuit": "floor", "target": "30", "state": 3, "safety": "cold"}, None, None, None),
+        ({"circuit": "floor", "target": True, "state": None, "safety": None}, None, None, None),
+        ({"circuit": "other", "target": 30.0, "state": "regulating"}, None, None, None),
+        ({"circuit": "floor", "target": 31.26, "state": "held"}, 31.3, "held", None),
+        (
+            {"circuit": "floor", "target": 25, "state": "safety", "safety": "too_hot"},
+            25.0,
+            "safety",
+            "too_hot",
+        ),
+    ],
+)
+async def test_the_setpoint_sensor_shows_nothing_wrong(
+    rig: Rig, item: dict[str, Any], value: float | None, state: str | None, safety: str | None
+) -> None:
+    """I29.8: a target that is no temperature, a state or cause it does not know, another
+    circuit's item — nothing wrong shown, no crash."""
+    from custom_components.vtherm_smart_boiler.sensor import MixingSetpointSensor
+
+    await start_mixing(rig)
+    control = rig.entry.runtime_data.control
+    control._status = replace(control.status, mixing=(item,))  # what the drive told, as is
+    sensor = MixingSetpointSensor(rig.entry.runtime_data, "floor")
+    assert sensor.native_value == value
+    assert sensor.extra_state_attributes == {"drive_state": state, "safety": safety}
+
+
+async def test_the_page_gets_each_mixing_circuits_sensor_and_setpoint(rig: Rig) -> None:
+    """I29.2: the mixed water's sensor and the setpoint's sensor, for the chart's history; none
+    for the straight circuit."""
+    await start_mixing(rig)
+    view = installation_view(rig.hass, rig.entry.runtime_data)
+    floor = next(c for c in view["circuits"] if c["id"] == "floor")
+    assert floor["mixing_sensor"] == MIXED
+    assert floor["mixing_setpoint"] == rig.entity("sensor", "mixing_setpoint_floor")
+    straight = next(c for c in view["circuits"] if c["id"] != "floor")
+    assert straight["mixing_sensor"] is None
+    assert straight["mixing_setpoint"] is None

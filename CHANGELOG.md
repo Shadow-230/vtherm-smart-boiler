@@ -8,6 +8,37 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.8] — 2026-12-11 — beta
+
+The eighth beta: a circuit behind a mixing valve run by the plugin, with its own curve set on the
+Smart Boiler page and its water on every view; the boiler's water from the warmest circuit that
+calls; one slowed outdoor
+temperature for the whole house; VT's "off" held only while the burner burns, for a length worked
+out from your installation; and the Overview's chart as three charts on one time axis, readable
+on a phone. Control is still experimental and stays off until an administrator switches it on in
+the plugin's settings.
+
+### Upgrading from 0.2.3-beta.7
+
+- **Reload the browser page** after the update.
+- **Nothing else needs doing.** Without a mixing valve run by the plugin, the boiler's water is
+  worked out as before.
+- **A house with underfloor heating on another circuit than the curve's** now slows the outdoor
+  temperature over about 12 hours instead of 3, for every curve: when it gets mild, the water
+  stays a little warmer for longer.
+- **The hold of VT's "off" changes length by itself:** 2 minutes until your installation's last
+  7 days give enough samples, then from 30 seconds to 3 minutes, or none. **Control state** shows
+  it.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3, and the test bench
+  ran on 2026.12.1.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the suite runs on VT
+  12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1, and the test bench ran on VT 12.0.0 with SmartPI
+  1.0.2.
+- The VTherm Dashboard, where you use it: 0.3.0 or later, before 1.0; checked with 0.3.1.
+
 ### Added
 
 - **The Smart Boiler page names what blocks control.** While control may not run, the status
@@ -35,9 +66,20 @@ are GitHub pre-releases.
   shift; you change both on the Smart Boiler page, as the main curve's: in **Preview changes**,
   pick the curve to change above the sliders — **Main** or the circuit's name —, see its new line
   drawn in its colour, and save it with the main curve's.
+- **A mixing circuit on every view.** A sensor per circuit behind a mixing valve the plugin runs,
+  **Mixed water setpoint, circuit N**, kept in history with its valve's state. The chart **The
+  last 24 h** draws the circuit's own chart under the boiler's water — its mixed water and its
+  setpoint, in the circuit's colour, a close for safety shaded — and a lane for its valve; the
+  Overview has a tile with its mixed water, setpoint and state; **Boiler now** in the VTherm
+  Dashboard shows its mixed water and setpoint as figures and its own curve in words, and the
+  circuit straight from the boiler names the main curve; **Status and alarms → Signals** has a row
+  for its mixed water's sensor. Its chart fills from the update on.
 
 ### Changed
 
+- **A mixing circuit's target is named setpoint**, as the boiler's water is, on the page, in the
+  VTherm Dashboard and in the journal. The words under the installation's drawing leave out what
+  stands beside the valve already, so the valve's state is no longer cut off.
 - **The boiler's water with several circuits.** The boiler gives the water the warmest circuit
   that calls needs: the straight circuit's curve, a mixed circuit's own water plus 5 °C, or the
   need of a circuit run by other automation. With only the floor calling, the boiler runs cooler:
@@ -75,6 +117,13 @@ are GitHub pre-releases.
   temperature axes fit the values shown, and the time axis has more hour marks. The water the
   plugin asks for is named **setpoint** now, on the chart and on the tile **Water — setpoint**.
   The card **Boiler: last 24 h** and the VTherm Dashboard show the same.
+
+### Fixed
+
+- **The AI assistants' Settings tool tells a mixing valve's settings only where they apply.**
+  A circuit without a mixing valve run by the plugin no longer lists the valve's fields with their
+  defaults; a circuit with one lists only what its choices use — the fixed water for a fixed
+  setpoint, the curve's slope and shift on its own curve, the entity of its own drive.
 
 ## [0.2.3-beta.7] — 2026-12-09 — beta
 

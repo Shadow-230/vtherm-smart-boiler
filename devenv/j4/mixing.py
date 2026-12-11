@@ -47,7 +47,7 @@ from typing import Any
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from run import SCENARIO_ROLES, SCENARIOS, ZONES, NotRun, Run, forget_control_memory, main
 from setup_instance import MIXED_WATER, MIXING_ENTITIES, MIXING_MAX, MIXING_ROLES, MIXING_ZONE
-from walk import save_options
+from walk import page_view, save_options
 
 PLUGIN = "vtherm_smart_boiler"
 VALVE_POSITION = "sensor.boiler_sim_mixing_valve_position"
@@ -80,6 +80,17 @@ WRITTEN_K = 0.6
 SETTLE_S = 30 * 60.0  # control on to the ramp's end and the valve regulating
 REACH_S = 30 * 60.0  # the mixed water to its target, the floor's slow loop
 SATISFIED = 15.0  # a room's setpoint that makes it stop calling
+# L52 (J4 on qas bdc1a78, 2026-12-10): VT applies a room's new duty only at its next cycle's start;
+# the cycle running keeps its old on-part — about 54 s of 5 min for a room that was at its
+# setpoint —, then turns its helper off, and control lets the boiler go. Control goes on only once
+# VT runs every calling room at full duty through a cycle start: its duty at least this, its valve
+# on this long in a row (longer than such an on-part), within this wait (VT's cycle, 15 min at
+# most here, and the valve's run).
+FULL_DUTY = 0.99
+VALVE_ON_S = 70.0
+FULL_DUTY_WAIT_S = 20 * 60.0
+# L52: a hold window judged only while the boiler heats; at least this share of its looks.
+HEATED_SHARE = 0.8
 # MV4: the outdoor temperature that makes the radiators' curve hot enough (about 55 °C with the
 # base's curve) to push the mixed water past the floor's 45 °C + 2 K; the controller's target
 # written at its highest (A), the valve opened by hand to at least this (B).
@@ -228,6 +239,38 @@ def _is_calling(zone: str, listed: Iterable[str]) -> bool:
     return any(item in (zone, f"climate.{zone}") for item in listed)
 
 
+async def duties(r: Run, zones: Iterable[str]) -> dict[str, tuple[float | None, str | None]]:
+    """Each room's duty as VT's climate shows it (``on_percent``, 0–1; ``None`` where it shows
+    none) and its valve's state."""
+    shown: dict[str, tuple[float | None, str | None]] = {}
+    for zone in zones:
+        attributes = (await r.ha.state(f"climate.{zone}") or {}).get("attributes") or {}
+        shown[zone] = (
+            _number(attributes.get("on_percent")),
+            await r.s(f"switch.boiler_sim_{zone}_valve"),
+        )
+    return shown
+
+
+async def full_duty(r: Run, zones: Iterable[str]) -> float | None:
+    """L52: the seconds until VT runs every room in ``zones`` at full duty through a cycle start —
+    its duty at least ``FULL_DUTY`` (where its climate shows one) and its valve on for
+    ``VALVE_ON_S`` in a row —; ``None`` if it does not within ``FULL_DUTY_WAIT_S``."""
+    wanted = list(zones)
+    on_since: dict[str, float] = {}
+
+    async def ready() -> bool:
+        now = time.time()
+        for zone, (duty, valve) in (await duties(r, wanted)).items():
+            if valve == "on" and (duty is None or duty >= FULL_DUTY):
+                on_since.setdefault(zone, now)
+            else:
+                on_since.pop(zone, None)
+        return all(now - on_since.get(zone, now) >= VALVE_ON_S for zone in wanted)
+
+    return await until(r, ready, FULL_DUTY_WAIT_S, 5.0)
+
+
 async def start_heating(r: Run, zones: Iterable[str]) -> float:
     """``zones`` calling, control on, until it heats past the ramp with the valve regulating.
     Control goes on only once no other room calls: a room calling at its first step would claim
@@ -242,6 +285,12 @@ async def start_heating(r: Run, zones: Iterable[str]) -> float:
 
     if await until(r, others_quiet, 600, 10.0) is None:
         raise AssertionError(f"the other rooms kept calling: {await calling(r)}")
+    took_vt = await full_duty(r, wanted)
+    if took_vt is None:
+        raise AssertionError(
+            f"VT never ran the calling rooms at full duty: {await duties(r, wanted)}"
+        )
+    r.note(f"VT at full duty, the valves on {VALVE_ON_S:g} s, after {round(took_vt)} s")
     await r.switch(True)
     took = await until(r, lambda: regulating(r), SETTLE_S, 30.0)
     st = await r.st("control_state")
@@ -271,13 +320,20 @@ async def mixed_at_target(r: Run, what: str) -> None:
     )
     if reached is None:
         return
+    # L52: judged only while the boiler heats — between VT's cycles it lets go, and the mixed
+    # water then stands or cools; the boiler must heat through most of the window.
     seen: list[float] = []
-    for _ in range(int(HELD_S // 30)):
+    looks = int(HELD_S // 30)
+    for _ in range(looks):
         await r.ha.wait(30)
         now = await mixed(r)
-        if now is not None:
+        if now is not None and await r.s("control_state") == "heating":
             seen.append(now)
     target = _number((await circuit(r)).get("target"))
+    r.check(
+        len(seen) >= HEATED_SHARE * looks,
+        f"{what}: the boiler heated through the window: {len(seen)} of {looks} looks",
+    )
     r.check(
         bool(seen) and target is not None and all(abs(v - target) <= HELD_K for v in seen),
         f"{what}: held within {HELD_K} K of {target} for {HELD_S:g} s: "
@@ -459,8 +515,8 @@ async def _hot(r: Run) -> bool:
 
 
 class Watch:
-    """MV4's look every few seconds: when the mixed water first passed the circuit's maximum +
-    2 K, when each alarm first came on, the drive as the first close found it, and the boiler's
+    """MV4's look every few seconds: when the mixed water's last unbroken stretch above the
+    circuit's maximum + 2 K began (L52), when each alarm first came on, the drive as the first close found it, and the boiler's
     water after the second stage."""
 
     def __init__(self, r: Run) -> None:
@@ -472,8 +528,14 @@ class Watch:
 
     async def look(self) -> None:
         r, now = self.r, time.time()
-        if self.hot_at is None and await _hot(r):
-            self.hot_at = now
+        # L52: the trip is timed from the start of the last unbroken stretch above the limit
+        # before the close — a stretch broken by VT's off part starts again — not the first pass.
+        if ALARM_TOO_HOT not in self.on:
+            if await _hot(r):
+                if self.hot_at is None:
+                    self.hot_at = now
+            else:
+                self.hot_at = None
         for key in (ALARM_TOO_HOT, ALARM_NOT_CLOSING):
             if key not in self.on and await r.s(key) == "on":
                 self.on[key] = now
@@ -745,8 +807,107 @@ async def MV7(r: Run):
         await _circuit_form(r, CURVE_BACK)
 
 
+# MV8 (J4 on qas 284af33, 2026-12-11: checked there by hand only): the floor's own curve saved as
+# the Boiler page saves it (I28.9) — the plugin's own command, as the page sends it. A slope or a
+# shift outside the circuit form's bounds (0.2–4; ±15 K) is refused; these are saved, then the
+# curve put back; control's circuit target follows each within PAGE_FOLLOW_S.
+PAGE_CURVE = {"mixing_slope": 1.2, "mixing_shift": 3.0}
+PAGE_REFUSED = (
+    {"mixing_slope": 4.5},
+    {"mixing_slope": 0.1},
+    {"mixing_shift": 20.0},
+    {"mixing_shift": -16.0},
+)
+PAGE_FOLLOW_S = 300.0
+RELOAD_S = 15.0  # the entry reloads after a save
+
+
+async def floor_on_page(r: Run) -> dict[str, Any]:
+    """The mixing circuit as the Boiler page reads it (its ID, its curve's slope and shift)."""
+    view = await page_view(r.ha.ws_cmd)
+    found = next((c for c in view.get("circuits", []) if c.get("control") == "mixing_valve"), None)
+    if found is None:
+        raise NotRun("the Boiler page shows no mixing circuit")
+    return dict(found)
+
+
+async def save_circuit(r: Run, circuit_id: str, values: dict[str, Any]) -> dict[str, Any]:
+    """The circuit's curve saved as the page saves it; a refusal as the plugin answers it — its
+    errors, or the command's own error."""
+    try:
+        answer = await r.ha.ws_cmd(
+            {"type": f"{PLUGIN}/curve/save", "circuits": {circuit_id: values}}
+        )
+    except RuntimeError as err:
+        return {"saved": False, "errors": {"base": str(err)}}
+    return dict(answer or {})
+
+
+def _curve_of(found: dict[str, Any]) -> dict[str, Any]:
+    return {key: found.get(key) for key in PAGE_CURVE}
+
+
+async def _reloaded(r: Run) -> None:
+    await asyncio.sleep(RELOAD_S)
+    r.ent.update(await r.ha.entities())
+
+
+async def MV8(r: Run):
+    """I28.9: the floor's own curve saved as the Boiler page saves it (the plugin's curve/save,
+    by the circuit's ID): a slope of 4.5 or 0.1, a shift of +20 or −16 K refused, nothing stored;
+    1.2 and +3 K saved — the page shows them, and control's circuit target rises with them, never
+    above the circuit's maximum; the curve put back — the target back where it was. Control off
+    throughout: the target is worked out all the same"""
+    await need_circuit(r)
+    floor = await floor_on_page(r)
+    if floor.get("mixing_target") != "curve":
+        raise NotRun(f"the floor does not follow its own curve: {floor.get('mixing_target')}")
+    base = _curve_of(floor)
+    before = _number((await circuit(r)).get("target"))
+    r.note(f"the floor's curve {base}, its target {before}")
+    try:
+        for bad in PAGE_REFUSED:
+            answer = await save_circuit(r, floor["id"], bad)
+            r.check(not answer.get("saved"), f"refused {bad}: {answer.get('errors')}")
+        shown = _curve_of(await floor_on_page(r))
+        r.check(shown == base, f"nothing stored by a refusal: {shown}")
+        answer = await save_circuit(r, floor["id"], PAGE_CURVE)
+        r.check(bool(answer.get("saved")), f"saved {PAGE_CURVE}: {answer.get('errors')}")
+        await _reloaded(r)
+        shown = _curve_of(await floor_on_page(r))
+        r.check(shown == PAGE_CURVE, f"the page shows what was saved: {shown}")
+
+        async def risen() -> bool:
+            now = _number((await circuit(r)).get("target"))
+            return now is not None and before is not None and now > before + ROUNDING_K
+
+        rose = await until(r, risen, PAGE_FOLLOW_S, 15.0)
+        now = _number((await circuit(r)).get("target"))
+        r.check(
+            rose is not None and now is not None and now <= MIXING_MAX + 0.05,
+            f"control's circuit target follows the curve saved: {before} → {now}, never above "
+            f"{MIXING_MAX:g}",
+        )
+    finally:
+        with contextlib.suppress(Exception):
+            await save_circuit(r, floor["id"], base)
+            await _reloaded(r)
+
+    async def back() -> bool:
+        now = _number((await circuit(r)).get("target"))
+        return now is not None and before is not None and abs(now - before) <= ROUNDING_K
+
+    shown = _curve_of(await floor_on_page(r))
+    r.check(shown == base, f"the curve put back: {shown}")
+    returned = await until(r, back, PAGE_FOLLOW_S, 15.0)
+    r.check(
+        returned is not None,
+        f"the target back where it was: {(await circuit(r)).get('target')}, before {before}",
+    )
+
+
 def _register() -> None:
-    new = {f.__name__: f for f in (MV1, MV2, MV3, MV4, MV5, MV6, MV7)}
+    new = {f.__name__: f for f in (MV1, MV2, MV3, MV4, MV5, MV6, MV7, MV8)}
     taken = sorted(set(new) & set(SCENARIOS))
     if taken:  # another module's scenario of the same name would be replaced without a word
         raise RuntimeError(f"scenario names taken twice: {taken}")
