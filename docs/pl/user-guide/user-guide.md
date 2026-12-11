@@ -1614,7 +1614,8 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
   a jeśli takiego nie ma, każdy, którego nie da się teraz sprawdzić. Pod nim alarmy włączone teraz,
   alarmy nad ostrzeżeniami. **Dlaczego?** obok każdego rozwija to, czego alarm pilnuje, dlaczego jest
   włączony, co znalazł, jego próg, od kiedy trwa i dowody, które wtyczka zachowała. Alarmy, których
-  nie da się teraz ocenić, są wymienione pod nimi. Potem sześć punktów kontrolnych: **Łączność z
+  nie da się teraz ocenić, są wymienione pod nimi; nie ma wśród nich alarmu, którego funkcja jest
+  wyłączona — np. dlatego, że żaden pokój nie podaje otwarcia zaworu. Potem sześć punktów kontrolnych: **Łączność z
   kotłem**, **Sygnały**, **Usterka kotła**, **Ciśnienie wody**, **Sterowanie** i **Diagnoza
   kotła**; gdy diagnoza mówi, że warto się przyjrzeć kotłowi, wymienia znalezione problemy, np.
   częste starty. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.

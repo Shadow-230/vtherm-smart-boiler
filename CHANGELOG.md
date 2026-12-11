@@ -23,6 +23,10 @@ are GitHub pre-releases.
 - **A circuit is shown by the name you gave it.** A circuit named "Dom" in the settings is "Dom"
   on every view; one given no name is "Circuit 1", as the settings' menu calls it — no longer a
   bare "1" on the chart **The last 24 h**, its valve's lane, the Overview's tile or the signals.
+- **An alarm that is off is not "cannot be judged".** The VTherm Dashboard's alarms widget no
+  longer lists, among the alarms that cannot be judged now, one whose feature is off because the
+  rooms do not report what it needs — such as **No flow: valves closed, pump running** where no
+  room reports its valve opening.
 
 ## [0.2.3-beta.8] — 2026-12-11 — beta
 

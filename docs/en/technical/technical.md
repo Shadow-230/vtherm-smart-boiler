@@ -224,7 +224,8 @@ docs/                                     the documentation, one folder per lang
   `cut_by_stop` — and `charge_at`); `vtherm_smart_boiler/alarms` (the VTherm Dashboard's
   Overview, below) — the alarms on now as the journal sees them (`journal.observed`), alarms
   above warnings, each with its entity, why it is held or what it found, its limit in Home
-  Assistant's unit, when it came on and its evidence; the alarms that cannot be judged now; and
+  Assistant's unit, when it came on and its evidence; the alarms that cannot be judged now — not
+  one whose feature is inactive, by the settings or by the rooms as they report now (F37) —; and
   six check points — the boiler link, the signals, the boiler's own fault, the water pressure,
   control's state, the boiler diagnosis —, each `ok`, `problem`, `off`, `not_set_up` or
   `unknown`, never `ok` where an input is not known; the diagnosis's codes are its verdict, then,

@@ -17,6 +17,8 @@ After 0.2.3-beta.8 was tagged, the owner sent two screenshots from the real boil
 The owner then asked what is left before the release candidate and answered the list point by
 point.
 
+The read-only session's result came the same day (I31.4, I31.5).
+
 ## The owner's decisions (2026-12-11)
 
 1. F36 and L54 (#465) go to `dev`, then to `qas` with what follows.
@@ -54,14 +56,26 @@ point.
   reset included. `device-connections.md` (EN, PL) says the same. The owner declared it done
   after three days under control instead of the week I22.16 asked for; the deliberate hand-back
   is checked by the read-only check of step 4's criteria (decision 7).
-- **I31.4 The Burner tab's burns cut by a gap** — waits for the read-only session's result
-  (decision 2). If it finds the plugin cuts burns the flame did not end, the fix and its tests
-  come before the release candidate; if not, this step is marked ✅ with the reason.
+- **I31.4 ✅ The Burner tab's burns cut by a gap** — waited for the read-only session's result
+  (decision 2; `research/2026-12-11-alarms-burner-tab-check.md`). No fault of the plugin: each of
+  the four cut burns ends at the second the plugin stopped — a host's hang and three restarts of
+  Home Assistant on 2026-12-11 —, and the flame's history is unknown only there. The long burns
+  were real (the boiler's own start counter stood still through them), and each restart really
+  stopped the burner: control hands the boiler back when Home Assistant stops, as designed, and
+  the stand-alone gateway's boiler, released, stops heating until control takes it again. The
+  change between two looks at 23:20 and 23:23 was the last 24 h moving past a burn's start, which
+  the tiles then counted from one complete burn — I31.1's case. Marked done with that reason.
+- **I31.5 ✅ F37: an alarm that is off is not "cannot be judged".** The same check found
+  `alarm_low_flow` among the alarms that cannot be judged now on the owner's boiler, whose rooms
+  report no valve opening: its entity is created (its feature is not off by the settings), then
+  unavailable while the rooms tell it nothing. `vtherm_smart_boiler/alarms` now leaves out an
+  alarm whose feature is inactive at run time too (`feature_active`), as its comment always
+  meant; the in-process test of a zone reporting no valve asks the command.
 
 ## J4 impact
 
-I31.1 and I31.2 are the page's and the alarms command's words only; I31.3 changes fields no code
-reads but the loader. DB1 (`devenv/j4/vt_dashboard.py`) reads `vtherm_smart_boiler/alarms` as the
+I31.1, I31.2 and I31.5 are the page's and the alarms command's words only; I31.3 changes fields no
+code reads but the loader. DB1 (`devenv/j4/vt_dashboard.py`) reads `vtherm_smart_boiler/alarms` as the
 widget does and checks every check point's codes are strings, as the verdict's added codes are.
 No scenario brings about fewer than 5 complete burns on the Burner tab nor a diagnosis worth a
 look: the vitest and in-process tests cover both.

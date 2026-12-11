@@ -1540,7 +1540,8 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
   needs a look or is unknown. With no alarm or warning on, it says where to look: each check point
   that needs a look, with what it found, else each check point that cannot be checked now. Below it, the alarms on now, alarms above warnings. **Why?** beside
   each unfolds what the alarm watches, why it is on, what it found, its limit, since when, and the
-  evidence the plugin kept. Alarms that cannot be judged now are named under them. Then six check
+  evidence the plugin kept. Alarms that cannot be judged now are named under them; one whose
+  feature is off — for example because no room reports its valve opening — is not. Then six check
   points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**, **Control** and
   **Boiler diagnosis**; when the diagnosis says the boiler is worth a look, it names the problems
   it found, such as frequent starts. A check point the plugin cannot judge shows **Not known**,

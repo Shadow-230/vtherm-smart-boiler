@@ -87,7 +87,7 @@ from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
 from .core.why import why_to_stored
 from .core.zones import SelectionStatus
-from .entity import in_system_units
+from .entity import feature_active, in_system_units
 from .feature_manager import reload_needed
 from .journal import observed
 from .panel import served_version
@@ -1065,9 +1065,13 @@ def alarms_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dic
     active.sort(key=lambda found: (order.get(str(found["level"]), len(LEVELS)), str(found["key"])))
     return {
         "alarms": active,
-        # Those this run has an entity for: an alarm whose feature is inactive is not one.
+        # Those this run has an entity for: an alarm whose feature is inactive is not one — by
+        # the configuration (no entity), nor by the zones as they report now (its entity
+        # unavailable; F37: rooms that report no valve leave "low flow" off, not unknown).
         "unknown": sorted(
-            key for key, level in seen.alarms.items() if level is None and key in entities
+            key
+            for key, level in seen.alarms.items()
+            if level is None and key in entities and feature_active(coordinator, key)
         ),
         "checks": _checks(coordinator, seen),
     }

@@ -402,8 +402,8 @@ section 6).
   (the owner's decisions of 2026-12-11); released with I26 to I29 as 0.2.3-beta.8
 - 0.2, step I31 — `docs/en/development/plans/plan-0.2-i31.md`: before the release candidate — the
   Burner tab's "too few full burns", the alarms' summary naming the check point, I22.16 at the
-  owner's word, the Burner tab's cut burns waiting for the read-only check (the owner's decisions
-  of 2026-12-11)
+  owner's word, the Burner tab's cut burns found no fault, F37 (the owner's decisions of
+  2026-12-11)
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: the scope of 0.3 gathered — the heat call and
   anti-cycling, the boiler pump's overrun, the water temperature, the thermostat-like mode,
   housekeeping —, with the owner's decisions, the evidence of the owner's boiler and the open
