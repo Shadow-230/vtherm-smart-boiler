@@ -4,6 +4,8 @@ Status: planned 2026-12-11 with the owner's decision of the same day and built t
 owner's word, on its own branch with one pull request to `dev`, after 0.2.3-beta.8's code reached
 `qas`. History once built: only the ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-11).** I30 goes out in 0.2.3-beta.8, with I26 to I29: the owner put it into `qas` before the beta was tagged.
+
 ## Where this comes from
 
 The owner's screenshot of the floor's new chart on a test instance (2026-12-11): the floor shows
