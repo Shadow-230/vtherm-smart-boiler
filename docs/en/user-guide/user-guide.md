@@ -1210,7 +1210,8 @@ pick its own — with several circuits behind a buffer or a separator, its water
 boiler's. Every other circuit has its own: its **Circuit flow sensor** and, where you pick one,
 its **Circuit return sensor**. Each circuit with its own has a chart in **The last 24 h** — its supply (a mixing valve the plugin runs: its mixed water) in its colour, its return
 in the return's blue, and that valve's setpoint dashed —; **Boiler now** shows its supply and
-return as figures (with more than one circuit, the straight one's too, the boiler's); the
+return as figures under the circuit — a straight circuit without its own shows none: its water
+is the boiler's, in the **Water** group; the
 drawing shows its supply at its valve and its return beside its return pipe, and on a narrow card
 names both under it. The return is shown only: control never reads it.
 

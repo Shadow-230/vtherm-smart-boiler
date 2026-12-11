@@ -576,8 +576,8 @@ export interface CircuitNow {
    * closing, a write that failed — in words; absent otherwise. */
   warning?: string;
   /** I29.4, I30: the circuit's water now as figures ("—" where not known): its supply — a mixing
-   * valve the plugin runs: its mixed water — and its return, and that valve's setpoint. A straight
-   * circuit's are the boiler's, shown where there is more than one circuit. */
+   * valve the plugin runs: its mixed water — and its return, and that valve's setpoint; only where
+   * they are its own — a straight circuit's otherwise are the boiler's, in the water group. */
   figures?: { key: "mixed" | "supply" | "return" | "setpoint"; value: string }[];
   /** I29.4: the curve the circuit's water follows, in words — a mixing circuit's own curve or
    * fixed water; the straight circuit's the main curve, where a mixing circuit is beside it. */
@@ -595,7 +595,6 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
   const names = installation.room_names ?? {};
   const drives = mixingNow(states[installation.entities.control_state ?? ""]);
   const anyMixing = installation.circuits.some(isMixing);
-  const several = installation.circuits.length > 1;
   const main = mainCurveWords(inputs);
   return schematicView(inputs).circuits.map((drawn) => {
     const circuit = installation.circuits.find((c) => c.id === drawn.id);
@@ -623,8 +622,9 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
         { key: "setpoint", value: formatTemperature(values.setpoint, language) },
       ];
       setting = settingWords(mixingSettings(circuit), language, t);
-    } else if (circuit && (circuit.supply_sensor || circuit.return_sensor) && (several || ownWater(circuit))) {
-      // I30: every circuit's supply and return — a straight one's the boiler's.
+    } else if (circuit && (circuit.supply_sensor || circuit.return_sensor) && ownWater(circuit)) {
+      // I30: a circuit's own flow and return; a straight one without its own shows none — they
+      // are the boiler's, in the water group beside (the owner, 2026-12-11: no duplicates).
       const supply = circuit.supply_sensor ? formatTemperature(waterReading(states, circuit.supply_sensor), language) : null;
       figures = [
         ...(supply == null ? [] : [{ key: "supply" as const, value: supply }]),

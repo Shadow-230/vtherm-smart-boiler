@@ -1277,8 +1277,8 @@ obieg ma własne: swój **Czujnik zasilania obiegu** i, jeśli go wybierzesz, **
 obiegu**. Każdy obieg z własnymi czujnikami ma wykres w
 **Ostatnich 24 h** — zasilanie (przy zaworze prowadzonym przez wtyczkę: wodę zmieszaną) w kolorze
 obiegu, powrót w niebieskim kolorze powrotu i przerywaną zadaną tego zaworu —; **Kocioł teraz**
-pokazuje jego zasilanie i powrót jako liczby (przy więcej niż jednym obiegu także obiegu prosto
-z kotła, czyli kotła); rysunek pokazuje zasilanie przy zaworze i powrót obok rury powrotnej, a na
+pokazuje jego zasilanie i powrót jako liczby pod obiegiem — obieg prosto z kotła bez własnych
+czujników nie pokazuje żadnych: jego woda to woda kotła z grupy **Woda**; rysunek pokazuje zasilanie przy zaworze i powrót obok rury powrotnej, a na
 wąskiej karcie wymienia oba pod rysunkiem. Powrót służy tylko do wyświetlania: sterowanie nigdy
 go nie czyta.
 
