@@ -458,6 +458,8 @@ def test_another_circuit_s_sensor_as_a_return_is_refused(hass: HomeAssistant) ->
         "return_entity": "circuit_return_twice"
     }
     assert flow.circuit_return_error(hass, {}, {**circuit, "return_entity": None}, []) == {}
+    # Another circuit stored in a shape the form does not read is passed over, not a crash.
+    assert flow.circuit_return_error(hass, {}, circuit, ["circuit_9", None]) == {}
     # The boiler's own return, wherever it is mapped: a straight circuit's, never this one's.
     boiler = {"signals": {"return": "sensor.boiler_return", "flow": "sensor.boiler_flow"}}
     back = {**circuit, "return_entity": "sensor.boiler_return"}

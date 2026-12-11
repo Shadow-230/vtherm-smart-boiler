@@ -1722,8 +1722,8 @@ def circuit_schema(
     taken; the internal ID is never shown —, its type, for one fed straight from the boiler
     whether it feeds underfloor loops without their own mixer (I14.1), and its highest water
     temperature beside them (N11); a field shows where it can work: the fixed temperature for a
-    fixed valve; at the advanced level the circuit's own flow sensor for a mixed or fixed-valve
-    circuit. Its too-hot alarm is asked in "Faults and safety" (I15.4, the owner's decision 3).
+    fixed valve; every circuit's own flow and return sensors, optional (I30). Its too-hot alarm
+    is asked in "Faults and safety" (I15.4, the owner's decision 3).
     ``answers``: the form's so far, which may reveal fields (A2). ``removable``: a tick that
     removes it — never the only one. ``current`` as the form shows it (``circuit_form_view``).
     ``rooms``: VT's rooms now (I12.11). ``every_room``: the only circuit, which every room is
@@ -1804,10 +1804,9 @@ def circuit_schema(
             *CIRCUIT_BOUNDS[NEEDED_TEMPERATURE], 1, "°C"
         )
         fields[_optional(NEEDED_ENTITY, given)] = _entity(_NEEDED_FILTER)
-    if "flow_entity" in shown:
-        fields[_optional("flow_entity", given)] = _entity(_TEMPERATURE)
-    if RETURN_ENTITY in shown:  # I30: beside its flow, the circuit's own return
-        fields[_optional(RETURN_ENTITY, given)] = _entity(_TEMPERATURE)
+    # I30: every circuit's own flow and return sensors (``circuit_fields`` shows them always).
+    fields[_optional("flow_entity", given)] = _entity(_TEMPERATURE)
+    fields[_optional(RETURN_ENTITY, given)] = _entity(_TEMPERATURE)
     if removable:
         fields[vol.Required(REMOVE_CIRCUIT, default=False)] = selector.BooleanSelector()
     return vol.Schema(fields)
