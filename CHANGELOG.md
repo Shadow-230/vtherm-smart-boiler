@@ -87,6 +87,13 @@ are GitHub pre-releases.
   plugin asks for is named **setpoint** now, on the chart and on the tile **Water — setpoint**.
   The card **Boiler: last 24 h** and the VTherm Dashboard show the same.
 
+### Fixed
+
+- **The AI assistants' Settings tool tells a mixing valve's settings only where they apply.**
+  A circuit without a mixing valve run by the plugin no longer lists the valve's fields with their
+  defaults; a circuit with one lists only what its choices use — the fixed water for a fixed
+  setpoint, the curve's slope and shift on its own curve, the entity of its own drive.
+
 ## [0.2.3-beta.7] — 2026-12-09 — beta
 
 The seventh beta: "Heat hot water now" becomes a request that your own automation answers, with

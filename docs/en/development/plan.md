@@ -388,7 +388,8 @@ section 6).
 - 0.2, step I29 — `docs/en/development/plans/plan-0.2-i29.md`: a mixing circuit shown on every
   view — its own chart and its valve's lane on the last 24 h, a tile, its water and curve in Boiler
   now, its sensor among the signals, its setpoint recorded and named setpoint (the owner's
-  decisions of 2026-12-11); before 0.2.3-beta.8
+  decisions of 2026-12-11), with the fixes after J4 on `qas` bdc1a78 (F35, L52, L53, the floor's
+  base, MV8, V8); before 0.2.3-beta.8
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: the scope of 0.3 gathered — the heat call and
   anti-cycling, the boiler pump's overrun, the water temperature, the thermostat-like mode,
   housekeeping —, with the owner's decisions, the evidence of the owner's boiler and the open

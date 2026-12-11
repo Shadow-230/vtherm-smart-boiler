@@ -40,7 +40,7 @@ from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import BASE_GATEWAY, CORRECTION_OFFERED, VT_HELPER
-from walk import MAX_SHOWINGS, WsCmd, save_options, save_page, shown
+from walk import MAX_SHOWINGS, WsCmd, options_shown, save_options, save_page, shown
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, Any]]]
 State = Callable[[str], Awaitable[dict[str, Any] | None]]
@@ -456,6 +456,27 @@ async def add_mixing_circuit(
 
 
 ADD_CIRCUIT = "add_circuit"
+# The mixing circuit's own menu item once added: the second circuit, after the radiators'.
+MIXING_ITEM = "circuit_2"
+
+
+async def ensure_mixing_circuit(
+    rest: Rest,
+    entry_id: str,
+    role: str,
+    pause: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+) -> bool:
+    """L53 (J4 on qas bdc1a78): the mixing circuit added wherever the role has one and the entry
+    none yet — also on a set-up run again after one that failed before the circuit was saved.
+    True where it was added; a second circuit of another kind is refused, never doubled."""
+    if role not in MIXING_ROLES:
+        return False
+    form = await options_shown(rest, entry_id, MIXING_ITEM)
+    if form is not None:
+        if form.get("control") != "mixing_valve":
+            raise FlowError(f"{SB}: {MIXING_ITEM} is no mixing circuit: {form.get('control')}")
+        return False
+    return await add_mixing_circuit(rest, entry_id, role, pause)
 
 
 def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
@@ -590,8 +611,9 @@ async def set_up(rest: Rest, state: State, role: str) -> list[str]:
             steps = sb_gateway(role, reading not in (None, "unknown", "unavailable"))
         await run_flow(rest, SB, steps)
         made.append(f"Smart Boiler: {role}")
-        (entry,) = await entries(rest, SB)
-        await add_mixing_circuit(rest, entry["entry_id"], role)
+    (entry,) = await entries(rest, SB)
+    if await ensure_mixing_circuit(rest, entry["entry_id"], role):
+        made.append("Smart Boiler: the mixing circuit")
     return made
 
 

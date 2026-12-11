@@ -1033,6 +1033,93 @@ async def test_the_settings_never_tell_the_comfort_correction(rig: Rig, stored: 
     assert told["control.hard_min"]["group"] == "control_curve"
 
 
+_RADIATORS = {"id": "main", "control": "unmixed_shared", "max_flow": 70.0}
+_FLOOR = {
+    "id": "circuit_2",
+    "control": "mixing_valve",
+    "max_flow": 45.0,
+    "mixing_target": "curve",
+    "mixing_temperature": 35.0,  # left by a fixed target before: not in force on its curve
+    "mixing_slope": 0.5,
+    "mixing_drive": "position",
+    "mixing_valve_entity": "valve.floor",
+    "mixing_target_entity": "number.left_over",  # drive A's, not this drive's
+    "floor_limiter": True,
+}
+_MIXING = (
+    "mixing_target",
+    "mixing_temperature",
+    "mixing_slope",
+    "mixing_shift",
+    "mixing_drive",
+    "mixing_target_entity",
+    "mixing_valve_entity",
+    "floor_limiter",
+)
+
+
+@pytest.mark.parametrize(
+    ("floor", "shown", "hidden"),
+    [
+        (
+            _FLOOR,
+            {
+                "mixing_target",
+                "mixing_slope",
+                "mixing_shift",
+                "mixing_drive",
+                "mixing_valve_entity",
+                "floor_limiter",
+            },
+            {"mixing_temperature", "mixing_target_entity"},
+        ),
+        (
+            _FLOOR | {"mixing_target": "fixed", "mixing_drive": "target"},
+            {
+                "mixing_target",
+                "mixing_temperature",
+                "mixing_drive",
+                "mixing_target_entity",
+                "floor_limiter",
+            },
+            {"mixing_slope", "mixing_shift", "mixing_valve_entity"},
+        ),
+        (
+            {k: v for k, v in _FLOOR.items() if k not in ("mixing_target", "mixing_drive")},
+            {
+                "mixing_target",
+                "mixing_slope",
+                "mixing_shift",
+                "mixing_drive",
+                "mixing_target_entity",
+                "floor_limiter",
+            },
+            {"mixing_temperature", "mixing_valve_entity"},
+        ),
+    ],
+    ids=["curve_position", "fixed_target", "defaults"],
+)
+async def test_the_settings_tell_a_mixing_valve_s_fields_only_where_in_force(
+    rig: Rig, floor: dict[str, Any], shown: set[str], hidden: set[str]
+) -> None:
+    """F35 (J4 on qas bdc1a78): the radiators' circuit tells none of a mixing valve's fields, not
+    even their defaults; the floor's tells only those its target and drive use — the fixed water
+    for a fixed target, the curve's slope and shift on its curve, its own drive's entity —, a
+    stored one not in force left out; each choice's default where none is stored."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    radiators = dict(coordinator.config_entry.options["circuits"][0]) | _RADIATORS
+    options = {**coordinator.config_entry.options, "circuits": [radiators, floor]}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    assert not [f for f in told if f.startswith("circuits.1.") and f.split(".")[-1] in _MIXING]
+    second = {f.split(".")[-1] for f in told if f.startswith("circuits.2.")}
+    assert shown <= second, second
+    assert not hidden & second, second
+    assert told["circuits.2.max_flow"]["value"] == 45.0
+
+
 @pytest.mark.usefixtures("comfort_correction_offered")
 async def test_the_settings_tell_the_comfort_correction_where_it_is_offered(rig: Rig) -> None:
     """I22: where it is offered again (a later re-enable), its stored fields are told like any

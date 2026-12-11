@@ -737,7 +737,94 @@ async def V5(r: Run):
     await r.switch(False)
 
 
-SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7)})
+# I26.1's other end (J4 on qas bdc1a78, 2026-12-10): "the flame going out, or hot water starting,
+# during a hold ends it at that step" was never shown on the bench — in V6 and R19 the burner
+# burned through the hold, and E6's "offs" all came with the flame already off. V8 starts hot water
+# while VT's "off" is held: the burner then heats water, not the house, and the hold ends at the
+# plugin's step. Hot water starts DHW_AFTER_OFF_S into the hold, and the hold in force must leave
+# HOLD_END_S and DHW_MARGIN_S after it, so that its end by hot water is told from its own.
+DHW_AFTER_OFF_S = 10.0
+DHW_MARGIN_S = 15.0
+DHW_HOLD_RUN_MIN = 3.0  # past the hold in force; the boiler's water for the tank meanwhile
+
+
+async def heating_ended(r: Run) -> bool:
+    return await r.s("control_state") != "heating"
+
+
+async def V8(r: Run):
+    """I26.1: hot water starting while VT's "off" is held ends the hold at that step — the rooms
+    calling, the plugin heating on VT's call with the burner burning; VT's threshold raised above
+    any count: VT's "off", held (heating on, no "off" to the boiler) DHW_AFTER_OFF_S into it;
+    then a hot-water run: heating off within HOLD_END_S of the run's start, an "off" to the boiler
+    since, sooner than the hold in force would have let go — not held on through hot water. Not
+    run where the hold in force is too short to tell (a learned 30 s, or 0 s). Put back: VT's
+    threshold as it was, the run over, control off"""
+    threshold = await vt_threshold(r)
+    before = (await r.ha.state(threshold) or {}).get("state")
+
+    def sent_off(t: float) -> list[object]:
+        return [c for c in r.cmds(t, "ch") if c[1] is False]
+
+    try:
+        await rooms(r, calling=True)
+        await r.switch(True)
+        heats = await r.ha.until(lambda: heats_on_vts_call(r), 600, 10)
+        if not r.check(heats is not None, f"heating on VT's call: {await r.s('control_state')}"):
+            return
+        burns = await r.ha.until(lambda: heats_and_burns(r), BURN_S, LOOK_S)
+        if not r.check(
+            burns is not None,
+            f"the burner burning on VT's call, no hot water (I26.1): flame {await r.s(FLAME)}, "
+            f"hot water {await r.s(DHW_ACTIVE)}, {await r.s('control_state')}",
+        ):
+            return
+        hold = await r.vt_off_hold()
+        if hold < DHW_AFTER_OFF_S + HOLD_END_S + DHW_MARGIN_S:
+            raise NotRun(
+                f"the hold in force is {hold:g} s: too short to tell its end by hot water from "
+                f"its own (at least {DHW_AFTER_OFF_S + HOLD_END_S + DHW_MARGIN_S:g} s)"
+            )
+        await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
+        off = await r.ha.until(lambda: helper_is(r, "off"), 60, 2)
+        if not r.check(off is not None, "VT's helper off at once: VT's 'off'"):
+            return
+        off_at = time.time()
+        await r.ha.wait(DHW_AFTER_OFF_S)
+        held = await look(r)
+        if not r.check(
+            held.state == "heating" and held.flows is not False and not sent_off(off_at),
+            f"VT's 'off' held while the burner burns, {DHW_AFTER_OFF_S:g} s into it: "
+            f"{held.state}, heat flowing {held.flows}, 'off' sent {sent_off(off_at)}",
+        ):
+            return
+        started = time.time()
+        await r.sim("start_dhw", minutes=DHW_HOLD_RUN_MIN)
+        ran = await r.ha.until(lambda: dhw_is(r, "on"), 30, 1)
+        if not r.check(ran is not None, f"hot water started: {await r.s(DHW_ACTIVE)}"):
+            return
+        ended = await r.ha.until(lambda: heating_ended(r), HOLD_END_S, 2)
+        r.check(
+            ended is not None,
+            f"heating off within {HOLD_END_S:g} s of hot water starting, not held through it "
+            f"(I26.1): {await r.s('control_state')}",
+        )
+        r.check(bool(sent_off(started)), f"an 'off' to the boiler since: {sent_off(started)}")
+        if ended is not None:
+            gone = time.time() - off_at
+            r.check(
+                gone < hold - DHW_MARGIN_S,
+                f"let go {gone:.0f} s after VT's 'off', sooner than the hold in force ({hold:g} s)",
+            )
+    finally:
+        with contextlib.suppress(Exception):
+            await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
+        await r.ha.until(lambda: dhw_is(r, "off"), DHW_HOLD_RUN_MIN * 60 + 60, 5)
+        await r.switch(False)
+        await r.zones()
+
+
+SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7, V8)})
 
 
 if __name__ == "__main__":
