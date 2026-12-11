@@ -500,7 +500,9 @@ waits until VT runs every calling room at full duty through a cycle start — VT
 least 0.99 and the room's valve on for 70 s in a row, within 20 minutes (L52, J4 on `qas` bdc1a78):
 VT applies a room's new duty only at its next cycle, and the cycle running keeps its short on-part,
 after which VT's helper goes off and control lets the boiler go. A window the mixed water is held
-in is judged only on the looks while control heats, and the boiler must heat at 80 % of them.
+in is judged only on the looks while control heats, and the boiler must heat at 80 % of them; of
+those, only the looks while the burner burns count (L54, J4 on `qas` f2aec5b: in a pause of the
+burner's own the boiler's water falls), at least three.
 
 - MV1: every room calls. The boiler's water is the radiators' curve (Control state's target, the
   sensor "Curve water now"), above the floor's target plus 5 K. The mixed water reaches the floor's
