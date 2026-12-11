@@ -391,7 +391,8 @@ sekcja 6).
 - 0.2, krok I29 — `docs/en/development/plans/plan-0.2-i29.md`: obieg z zaworem mieszającym na
   każdym widoku — własny wykres i tor zaworu w ostatnich 24 h, kafelek, jego woda i krzywa w
   „Kocioł teraz”, jego czujnik wśród sygnałów, jego zadana zapisywana w historii i nazwana
-  „zadana” (decyzje właściciela z 2026-12-11); przed 0.2.3-beta.8
+  „zadana” (decyzje właściciela z 2026-12-11), z poprawkami po J4 na `qas` bdc1a78 (F35, L52, L53,
+  baza podłogi, MV8, V8); przed 0.2.3-beta.8
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: zebrany zakres 0.3 — wezwanie do grzania i
   przeciwdziałanie częstym startom, wybieg pompy kotła, temperatura wody, tryb podobny do
   termostatu, porządki —, z decyzjami właściciela, dowodami z jego kotła i otwartymi pytaniami

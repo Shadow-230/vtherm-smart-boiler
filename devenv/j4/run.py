@@ -1397,9 +1397,16 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
         await asyncio.sleep(BASE_READ_WAIT_S)
     r.note(f"base: {base_line(control)}")
     if drift:
+        # The floor's circuit has a tool of its own (J4 on qas 284af33): base.py mixing.
+        mixing = any(item.startswith("mixing.") for item in drift)
         return (
             "the instance is not in its base state (an earlier scenario left it changed; "
-            "restore it first): " + "; ".join(drift)
+            + (
+                "restore it first, the floor's circuit with base.py mixing): "
+                if mixing
+                else "restore it first): "
+            )
+            + "; ".join(drift)
         )
     return None
 

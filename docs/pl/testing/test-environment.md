@@ -501,14 +501,19 @@ przeglądarki: DB1 przechodzi na wtyczce i nie przechodzi, gdy wtyczki nie ma na
 polecenie odpowiada w innym kształcie i gdy konsola pokazuje błąd; bez przeglądarki się nie
 uruchamia.
 
-MV1 do MV7 (I28, `devenv/j4/mixing.py`) działają na dwóch instancjach z obiegiem za zaworem
+MV1 do MV8 (I28, `devenv/j4/mixing.py`) działają na dwóch instancjach z obiegiem za zaworem
 mieszającym: stand-alone (napęd A) i encji (napęd B). Każdy scenariusz odczytuje napęd z
 `mixing_circuits` stanu sterowania i wywołuje swoją sytuację tak, jak pozwala ten napęd. Bez
 takiego obiegu się nie uruchamia i mówi dlaczego. Każdy ocenia encje symulatora i atrybuty samej
 wtyczki: wodę i powody w stanie sterowania, temperaturę docelową obiegu, jego stan i
 bezpieczeństwo, alarmy, dziennik i zapisy do encji napędu. Sterowanie włącza się dopiero wtedy,
 gdy nie wzywa żaden pokój spoza scenariusza: pokój, który wzywa w pierwszym kroku, zajmuje wodę
-dla grzejników na 30 minut.
+dla grzejników na 30 minut. Czeka też, aż VT prowadzi każdy wzywający pokój pełną mocą od początku
+cyklu — `on_percent` VT co najmniej 0,99 i zawór pokoju włączony 70 s bez przerwy, w ciągu 20 minut
+(L52, J4 na `qas` bdc1a78): VT stosuje nową moc pokoju dopiero od następnego cyklu, a trwający cykl
+zachowuje swoją krótką część „wł.”, po której pomocnik VT się wyłącza, a sterowanie puszcza kocioł.
+Okno, w którym woda zmieszana ma się trzymać, ocenia się tylko w odczytach, gdy sterowanie grzeje,
+a kocioł musi grzać w 80 % z nich.
 
 - MV1: wzywają wszystkie pokoje. Woda z kotła to krzywa grzejników (cel w stanie sterowania,
   czujnik „Woda z krzywej teraz”), wyżej niż cel podłogi plus 5 K. Woda zmieszana dochodzi do celu
@@ -522,7 +527,8 @@ dla grzejników na 30 minut.
   `mixing_only`. Wraca do potrzeby podłogi nie wcześniej niż 30 minut po ostatnim wezwaniu
   sypialni.
 - MV4: za gorąca woda zmieszana. Na zewnątrz −15 °C, wzywają wszystkie pokoje, woda z kotła ma
-  około 55 °C. A: skrypt zapisuje najwyższy cel sterownika i każe mu pomijać każdy następny
+  około 55 °C. Czas do zamknięcia liczy się od początku ostatniego nieprzerwanego odcinka powyżej
+  45 + 2 °C przed alarmem, nie od pierwszego przekroczenia (L52). A: skrypt zapisuje najwyższy cel sterownika i każe mu pomijać każdy następny
   (`ignore_mixing_target`). B: skrypt przez 160 s zapisuje zawór całkiem otwarty, potem go blokuje
   (`stick_mixing_valve`). Około 60 s po tym, jak woda zmieszana przekroczy 45 + 2 °C, zawór jest
   zamknięty: stan napędu `safety`, `too_hot`, zamknięcie zapisane (A: najniższy cel sterownika,
@@ -541,10 +547,16 @@ dla grzejników na 30 minut.
 - MV7: stały cel. Formularz obiegu dostaje stałe 35 °C. Cel obiegu to 35 °C, woda z kotła to
   wyższa z krzywej grzejników i 40 °C, a woda zmieszana dochodzi do 35 °C. Na końcu formularz
   wraca do krzywej (nachylenie 0.5, bez przesunięcia).
+- MV8: własna krzywa podłogi zapisana tak, jak zapisuje ją strona Smart Boiler (I28.9), przy
+  wyłączonym sterowaniu: `curve/save` wtyczki z nachyleniem i przesunięciem obiegu. Nachylenie 4,5
+  albo 0,1 i przesunięcie +20 albo −16 K są odrzucane i nic się nie zapisuje. 1,2 i +3 K się
+  zapisują: strona je pokazuje, a zadana obiegu rośnie, nigdy powyżej 45 °C. Po przywróceniu
+  krzywej zadana wraca.
 
 Sprawdzenie bazy w skrypcie odczytuje też obieg z zaworem mieszającym: krzywą, nachylenie,
 przesunięcie, 45 °C i ogranicznik, więc na instancji, którą MV7 zostawiłby ze stałym celem, nic
-więcej się nie uruchamia. `scenario_roles` daje MV1 do MV7 obie role, a sprawdzenie topologii na
+więcej się nie uruchamia; `base.py mixing` przywraca obieg (niżej). `scenario_roles` daje MV1 do
+MV8 obie role, a sprawdzenie topologii na
 instancji stand-alone bierze dla nich jej własną topologię. Ich testy w procesie
 (`tests/integration/test_j4_mixing.py`) tworzą wpis wtyczki każdej roli przez prawdziwy kreator
 konfiguracji wtyczki, krokami samego skryptu konfiguracji, na symulatorze tej roli, i tam
@@ -581,6 +593,15 @@ instancja pokazuje 120 s, dopóki wtyczka nie zbierze dość próbek.
   zapalił się między dwoma odczytami, pomocnik VT i ciepła woda wyłączone i bez zmiany, a grzanie
   wtyczki wciąż włączone.
 
+V8 (bramka) uruchamia ciepłą wodę, gdy „wyłącz” VT jest przytrzymane (I26.1; J4 na `qas` bdc1a78
+wykazał, że tego końca przytrzymania nigdy nie pokazano): pokoje wzywają, wtyczka grzeje przy
+palącym się palniku, próg VT idzie ponad każdą liczbę, a 10 s w przytrzymanie, wciąż przy
+grzaniu, rusza 3-minutowe grzanie ciepłej wody (`boiler_sim.start_dhw`). Grzanie musi się wyłączyć
+w ciągu 30 s od startu ciepłej wody, z poleceniem „wyłącz” do kotła, wcześniej niż puściłoby
+przytrzymanie w mocy. Gdy przytrzymanie w mocy jest krótsze niż 55 s (wyuczone 30 s albo brak),
+V8 się nie uruchamia: jego końca przez ciepłą wodę nie da się odróżnić od własnego. Samoczynne
+zgaśnięcie płomienia w czasie przytrzymania pokrywa V6, gdy się zdarzy, i testy w procesie.
+
 V7 (bramka) wywołuje kilkusekundowe wezwanie VT, które kończy się, zanim palnik się zapali. Próg
 VT idzie ponad każdą liczbę, gdy pokoje wzywają, więc VT nie wzywa, a wtyczka jest bezczynna.
 Blokada ponownego startu w symulatorze dostaje 15 minut (`boiler_sim.set_lockout`). Pobór ciepłej wody przez 30 s, krótszy niż 60 s
@@ -590,7 +611,7 @@ Potem „wyłącz” VT i zdjęcie blokady (0 s). CH na bramce musi się wyłąc
 gdy podtrzymanie w mocy jest krótsze), sterowanie musi być bezczynne z poleceniem CH wyłączonym,
 a żaden płomień nie może się zapalić przez czas podtrzymania w mocy i 30 s dłużej. Na końcu V7
 przywraca kotłowi jego własną blokadę (3 minuty), wyłącza sterowanie i przywraca próg VT. Testy w
-`tests/integration/test_j4_hold.py` uruchamiają V7, V6 i E5 na małej zastępczej instancji.
+`tests/integration/test_j4_hold.py` uruchamiają V8, V7, V6 i E5 na małej zastępczej instancji.
 Przechodzą na wtyczce zgodnej z I26 i nie przechodzą na regule sprzed niego, gdy podtrzymanie
 trzymało grzanie bez względu na płomień. Pokazują też w samym symulatorze, że wezwanie kończy się
 przed zapłonem, a grzanie podtrzymane po nim zapala palnik.
@@ -632,7 +653,11 @@ Instancję, która w międzyczasie obsługiwała inne scenariusze (`--config con
 jej wdrożeniem, a potem jej opcje przeprowadza się do bazy dla startów — najpierw sterowanie wyłączone
 i jego oddanie zakończone: `HA_INSTANCE=N scripts/env.sh python devenv/j4/base.py starts`
 (`--correction` dla przebiegu porównującego korektę komfortu, K4: F8 — odrzucane, dopóki korekta jest niedostępna, I22); `base.py gateway` przeprowadza
-instancję do bazy instancji 1 (`devenv/j4/options.py`).
+instancję do bazy instancji 1 (`devenv/j4/options.py`). Na instancjach stand-alone i encji
+`base.py mixing` przywraca obieg podłogi do bazy — jego formularz z powrotem na krzywą, 45 °C i
+ogranicznik, potem nachylenie i przesunięcie zapisane tak, jak zapisuje je strona (J4 na `qas`
+284af33: host zatrzymany w trakcie MV7 zostawił go ze stałym celem). Skrypt konfiguracji dodaje
+obieg podłogi zawsze, gdy wpis go nie ma, także przy ponownym uruchomieniu po błędzie (L53).
 
 ## 6. Więcej instancji (opcjonalnie)
 

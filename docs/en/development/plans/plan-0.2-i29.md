@@ -78,9 +78,38 @@ sample data with such a circuit and in the code (2026-12-11):
 - **I29.9 ✅ Docs.** The user guide (EN, PL) where it describes the chart, Boiler now, the tiles, the
   drawing and the signals, and the new sensor; `CHANGELOG.md` [Unreleased].
 
+## After J4 on `qas` bdc1a78 and 284af33 (the owner, 2026-12-11)
+
+The testing session's report for the coding session (on the bench,
+`results/vtherm_smart_boiler/2026-12-10-prompt-j4-bdc1a78.md`, read at the owner's word): no fault
+in control; F35 in the plugin; L52 and L53 in the pack; two gaps — the page's save of a circuit's
+curve and hot water during the hold of VT's "off" never brought about —, and the floor's base
+with no tool to put it back. The owner's decision: these first, then 0.2.3-beta.8.
+
+- **I29.10 ✅ F35.** The AI assistants' Settings tool tells a mixing valve's fields only for a
+  circuit behind one the plugin runs, and of those only what its target and its drive use; a
+  stored field not in force is left out.
+- **I29.11 ✅ L52.** The mixing scenarios start control only once VT runs every calling room at
+  full duty through a cycle start (`on_percent` ≥ 0.99, the valve on 70 s in a row); a hold window
+  is judged on the looks while control heats; MV4 times the trip from the last unbroken stretch
+  above the limit.
+- **I29.12 ✅ L53.** The set-up adds the floor's circuit whenever the entry has none.
+- **I29.13 ✅ The floor's base.** `base.py mixing`: the circuit's form back to its curve, its
+  highest water and the limiter, its slope and shift saved as the page saves them; the runner's
+  refusal names it.
+- **I29.14 ✅ MV8.** The floor's curve saved through the page's command: out of bounds refused,
+  saved and shown, the circuit's target following, put back.
+- **I29.15 ✅ V8.** Hot water started while VT's "off" is held ends the hold at that step; not run
+  where the hold in force is too short to tell. The flame going out by itself during the hold
+  stays V6's, where it happens, and the in-process tests'.
+
 ## J4
 
 None of J4's scenarios checks a view. MV1 (both circuits calling), MV4 (the mixed water too hot,
 the valve closed) and MV5 (the sensor lost) of `devenv/j4/mixing.py` bring about the situations
 the new chart, lane, tile and signal row show, on the two instances with a mixing circuit; the
 views are then looked at by hand, as for I27.
+
+I29.10 to I29.15: MV1, MV2 and MV4 with the wait of L52; MV8; V8 on the gateway; the set-up on the
+stand-alone and entity instances; `base.py mixing` where an MV scenario is refused for the floor's
+base; the Settings tool by hand (F35).

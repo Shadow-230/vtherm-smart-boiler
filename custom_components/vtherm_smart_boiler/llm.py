@@ -37,6 +37,16 @@ from homeassistant.helpers import llm as ha_llm
 from homeassistant.util import dt as dt_util
 
 from .binary_sensor import ALARM_LIMIT_UNITS
+from .config import (
+    FLOOR_LIMITER,
+    MIXING_DRIVE,
+    MIXING_SHIFT,
+    MIXING_SLOPE,
+    MIXING_TARGET,
+    MIXING_TARGET_ENTITY,
+    MIXING_TEMPERATURE,
+    MIXING_VALVE_ENTITY,
+)
 from .config_flow import (
     INTERFACE,
     OFF_SETPOINT,
@@ -67,7 +77,7 @@ from .control_config import (
 )
 from .core.controller import fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
-from .core.installation import DhwType
+from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
 from .core.mixing import MIXING_MARGIN_K
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
@@ -1171,6 +1181,50 @@ def _place(name: str) -> int:
     return next((int(part) for part in name.split(".") if part.isdigit()), 0)
 
 
+# F35 (J4 on qas bdc1a78, 2026-12-10): a mixing valve's fields belong to a circuit behind one the
+# plugin runs — and of those, each only where its choice uses it: the fixed water for a fixed
+# target, the curve's slope and shift for its own curve, each drive's entity for that drive.
+_MIXING_FIELDS = frozenset(
+    {
+        MIXING_TARGET,
+        MIXING_TEMPERATURE,
+        MIXING_SLOPE,
+        MIXING_SHIFT,
+        MIXING_DRIVE,
+        MIXING_TARGET_ENTITY,
+        MIXING_VALVE_ENTITY,
+        FLOOR_LIMITER,
+    }
+)
+_MIXING_USES: dict[str, tuple[str, str, str]] = {
+    MIXING_TEMPERATURE: (MIXING_TARGET, MixingTarget.CURVE.value, MixingTarget.FIXED.value),
+    MIXING_SLOPE: (MIXING_TARGET, MixingTarget.CURVE.value, MixingTarget.CURVE.value),
+    MIXING_SHIFT: (MIXING_TARGET, MixingTarget.CURVE.value, MixingTarget.CURVE.value),
+    MIXING_TARGET_ENTITY: (MIXING_DRIVE, MixingDrive.TARGET.value, MixingDrive.TARGET.value),
+    MIXING_VALVE_ENTITY: (MIXING_DRIVE, MixingDrive.TARGET.value, MixingDrive.POSITION.value),
+}
+
+
+def _circuit_field_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
+    """F35: whether a circuit's field is in force for ``circuit`` — a mixing valve's only behind
+    one the plugin runs, and only where its target or its drive uses it (each choice its form's
+    default where none is stored); every other field is."""
+    if key not in _MIXING_FIELDS:
+        return True
+    if circuit.get("control") != CircuitControl.MIXING_VALVE.value:
+        return False
+    uses = _MIXING_USES.get(key)
+    if uses is None:
+        return True
+    choice, default, wanted = uses
+    return bool(circuit.get(choice, default) == wanted)
+
+
+def _key_of(name: str) -> str:
+    """A circuit field's key: "circuits.2.mixing_slope" → "mixing_slope"."""
+    return name.rsplit(".", 1)[-1]
+
+
 def _differs(value: Any, default: Any) -> bool | None:
     """Whether a value differs from its default; ``None`` without a default."""
     if default is None:
@@ -1285,12 +1339,16 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
         setting = _setting_of(name)
         place = _place(name)
         scope = listed[place - 1] if place and place <= len(listed) else options
+        if place and scope is not options and not _circuit_field_in_force(_key_of(name), scope):
+            continue  # F35: stored, but not in force for this circuit
         add(name, setting, value, scope, "yours")
     for setting in SETTINGS:
         if setting.field.startswith(f"{CIRCUITS}."):
             key = setting.field.removeprefix(f"{CIRCUITS}.")
             for place, circuit in enumerate(listed, start=1):
                 name = f"{CIRCUITS}.{place}.{key}"
+                if not _circuit_field_in_force(key, circuit):
+                    continue  # F35: not this circuit's
                 default = setting.default_for(circuit)
                 if name not in stored and default is not None:
                     add(name, setting, default, circuit, "default")

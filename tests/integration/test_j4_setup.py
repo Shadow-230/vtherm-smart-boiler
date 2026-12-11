@@ -91,7 +91,9 @@ async def test_the_setup_script_sets_up_a_role_through_the_real_flows(
     made = await setup_script.set_up(rest, state, role)
     zones = [f"VT: {zone} (tpi)" for zone in setup_script.ZONES]
     gateway = [] if role == "relay" else ["the simulated gateway"]
-    assert made == ["VT: Central configuration", *zones, *gateway, f"Smart Boiler: {role}"]
+    # I28, L53: the floor's circuit on a role whose simulator has one, named among what was made.
+    floor = ["Smart Boiler: the mixing circuit"] if role in setup_script.MIXING_ROLES else []
+    assert made == ["VT: Central configuration", *zones, *gateway, f"Smart Boiler: {role}", *floor]
     await hass.async_block_till_done()
 
     vt = {entry.title: entry for entry in hass.config_entries.async_entries("versatile_thermostat")}
@@ -114,7 +116,8 @@ async def test_the_setup_script_sets_up_a_role_through_the_real_flows(
     control = plugin.options["control"]
     assert control["vt_device_threshold_entity"].startswith("number.")
     assert control["vt_power_threshold_entity"].startswith("number.")
-    assert await setup_script.set_up(rest, state, role) == []  # everything there: nothing made
+    # Everything there: nothing made — L53: the floor's circuit read and not doubled.
+    assert await setup_script.set_up(rest, state, role) == []
     # I14.12: the curve entered as the Boiler page enters it, once; the relay has none.
     page = OverWebSocket(await connect(hass, hass_ws_client)).ws_cmd
     assert await setup_script.enter_curve(page, role) is (role != "relay")
