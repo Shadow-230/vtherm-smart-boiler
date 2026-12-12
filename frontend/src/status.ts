@@ -539,14 +539,24 @@ function severityOf(key: string, entity: HassEntity): Severity {
 }
 
 /** Every alarm the plugin has, active ones first (alarms, then warnings), then the ones that
- * cannot be judged now, then the clear ones; by key within each. */
-export function alarmList(entities: Record<string, string>, states: Record<string, HassEntity>): AlarmInfo[] {
+ * cannot be judged now, then the clear ones; by key within each. F39: one whose feature is off
+ * now — its entity unavailable, its feature `inactive` on the Features sensor (`featuresOf`, the
+ * plugin's map of an entity's key to its feature) — is no alarm that cannot be judged: it is left
+ * out, as the plugin's alarms command leaves it out (F37). */
+export function alarmList(
+  entities: Record<string, string>,
+  states: Record<string, HassEntity>,
+  featuresOf: Record<string, string> = {},
+): AlarmInfo[] {
   const keys = Object.keys(entities).filter(
     (key) => key.startsWith("alarm_") || (OTHER_ALARMS as readonly string[]).includes(key),
   );
+  const features = states[entities.features ?? ""]?.attributes ?? {};
+  const off = (key: string, entity: HassEntity) =>
+    entity.state === "unavailable" && featuresOf[key] != null && features[featuresOf[key]] === "inactive";
   const found = keys.flatMap((key): AlarmInfo[] => {
     const entity = states[entities[key]];
-    if (!entity) return [];
+    if (!entity || off(key, entity)) return [];
     const attributes = entity.attributes;
     const reason =
       typeof attributes.reason === "string"

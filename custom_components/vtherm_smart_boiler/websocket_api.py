@@ -87,7 +87,7 @@ from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
 from .core.why import why_to_stored
 from .core.zones import SelectionStatus
-from .entity import feature_active, in_system_units
+from .entity import feature_active, feature_of, in_system_units
 from .feature_manager import reload_needed
 from .journal import observed
 from .panel import served_version
@@ -288,6 +288,13 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         # page's lane; the user's own entity, none of VT's data (I12). None without control.
         "heat_demand": config.vt_boiler_helper,
         "entities": dict(sorted(entities.items())),
+        # F39: the feature each of those entities belongs to, so the page tells an alarm whose
+        # feature is off now (the Features sensor's `inactive`) from one that cannot be judged.
+        "features_of": {
+            key: feature.value
+            for key in sorted(entities)
+            if (feature := feature_of(key)) is not None
+        },
         "curve": _curve_settings(coordinator),
         # The monitor's own short-burn length, so the page marks short burns as the monitor does.
         "short_burn_min": config.monitor.monitor.short_burn_s / 60.0,

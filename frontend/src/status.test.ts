@@ -652,6 +652,33 @@ describe("the alarms", () => {
     ]);
   });
 
+  it("leaves out an alarm whose feature is off now, never one only unknown (F39)", () => {
+    // The testing session, 2026-12-12: "Low flow" read "Unknown" on the Status tab where no room
+    // reports its valve opening — its entity unavailable as its feature is off (F37's case).
+    const features = { alarm_low_flow: "low_flow", alarm_pressure_falling: "pressure_trend" };
+    const shown = { ...entities, alarm_low_flow: "binary_sensor.low_flow", alarm_pressure_falling: "binary_sensor.falling", features: "sensor.features" };
+    const states = Object.fromEntries(
+      [
+        entity("binary_sensor.low_flow", "unavailable"),
+        entity("binary_sensor.falling", "unavailable"),
+        entity("sensor.features", "5", { low_flow: "inactive", pressure_trend: "available" }),
+      ].map((e) => [e.entity_id, e]),
+    );
+    const keys = (found: ReturnType<typeof alarmList>) => found.map((a) => [a.key, a.severity]);
+    // The falling pressure is unknown for a while (its feature works): it stays.
+    expect(keys(alarmList(shown, states, features))).toEqual([["alarm_pressure_falling", "unknown"]]);
+    // Without the plugin's map (an older plugin) or the features sensor, as before: unknown.
+    expect(keys(alarmList(shown, states))).toEqual([
+      ["alarm_low_flow", "unknown"],
+      ["alarm_pressure_falling", "unknown"],
+    ]);
+    const { features: _gone, ...withoutSensor } = shown;
+    expect(keys(alarmList(withoutSensor, states, features))).toHaveLength(2);
+    // Its feature back, its entity known: listed as it reads.
+    const back = { ...states, "binary_sensor.low_flow": entity("binary_sensor.low_flow", "off") };
+    expect(keys(alarmList(shown, back, features))).toContainEqual(["alarm_low_flow", "clear"]);
+  });
+
   it("carries frequent starts' likely cause while they are raised (I16.4)", () => {
     const states = {
       "binary_sensor.frequent_starts": entity("binary_sensor.frequent_starts", "on", {
