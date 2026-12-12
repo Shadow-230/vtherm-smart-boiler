@@ -2,10 +2,10 @@
 
 Status: history — kept as it was written, in English only. The current documents: [the documentation map](../../README.md).
 
-**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 10 to 12 December 2026, on the `qas` branch from commit bdc1a78 to 582a19b (I26 to I31), on Home Assistant 2026.12.1, Versatile Thermostat 12.0.0 and SmartPI 1.0.2**
+**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 10 to 12 December 2026, on the `qas` branch from commit bdc1a78 to ef3e819, the release candidate 0.2.3-rc.1 (I26 to I31), on Home Assistant 2026.12.1, Versatile Thermostat 12.0.0 and SmartPI 1.0.2**
 
 This is the plain-language report. The detailed technical report is [`unreleased.md`](unreleased.md):
-- section 4.22 for bdc1a78, and 4.23 for the six versions after it;
+- section 4.22 for bdc1a78, and 4.23 for the seven versions after it;
 - section 5 for the burner's starts;
 - L52–L54, F35, F36, F38 and O3–O6 in section 7.
 
@@ -17,7 +17,7 @@ The report of the tests before it is [`2026-12-09-test-report.md`](2026-12-09-te
   version number.
 - **Beta 8 came out on 11 December from f2aec5b**, one of the versions tested here. Its released
   files are exactly that code. We checked this a day late, on 12 December.
-- **How the plugin drives the boiler has not changed since bdc1a78.** The six later versions changed
+- **How the plugin drives the boiler has not changed since bdc1a78.** The seven later versions changed
   the pages, the settings and the tests. So bdc1a78 got the full set of tests, and each later version
   got the tests for what it changed.
 - **bdc1a78: 41 tests, all passed.**
@@ -48,6 +48,9 @@ The report of the tests before it is [`2026-12-09-test-report.md`](2026-12-09-te
     The alarms' summary names what it cannot check yet (a3c6d52).
   - **New tests:** hot water starting while VT's "off" is held (f4de7f2), and the burner going out
     by itself then (582a19b). Both end the wait at once.
+  - **The release candidate 0.2.3-rc.1** (ef3e819): texts with a number now read right for any
+    number, for example "short (under 10 min): 2". It was checked in Polish and English, on a
+    computer and a phone-sized screen, with no error.
 - **Small things we found, all fixed before the last version:**
   - the AI assistants' settings list showed fields that did not belong;
   - a circuit without a name had a chart called "1" instead of "Circuit 1";
@@ -75,6 +78,9 @@ The report of the tests before it is [`2026-12-09-test-report.md`](2026-12-09-te
     did not run until we put the floor back by hand.
   - Twice we first looked at a page in the wrong language, and repeated it. This changed no
     result.
+  - Our page check opened some tabs by their address, which kept showing the first tab. So in
+    Polish we did not look at the Use, Analyses and Journal tabs of two versions. Another test
+    checked them for errors, and on the release candidate we looked at every tab.
 
 ## What we tested
 
@@ -90,6 +96,7 @@ The report of the tests before it is [`2026-12-09-test-report.md`](2026-12-09-te
 | The floor, and every circuit's water, on the views; the new sensor | works |
 | The Burner tab, the alarms' summary, the AI assistants' tools | works |
 | The pages in Polish and English, on a computer and a phone-sized screen | no error |
+| The release candidate's texts with numbers | read right |
 | The older tests on the changed houses | works |
 | The burner's starts at +8 °C | 50 against 82 starts in 24 h: passes |
 
