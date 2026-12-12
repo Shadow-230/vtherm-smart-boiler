@@ -4,10 +4,10 @@
 
 Status: aktualny.
 
-> **Beta, do testów.** 0.2.3-beta.8 to ósma publiczna beta. Jej sterowanie jest testowane z
-> symulowanym kotłem. Sterowanie jest eksperymentalne i pozostaje
-> wyłączone, dopóki go nie włączysz. Używaj jej tylko w ogrzewaniu, które możesz obserwować, i
-> zgłaszaj, co widzisz.
+> **Kandydat do wydania, do testów.** 0.2.3-rc.1 to pierwszy kandydat do wydania 0.2.3. Jego
+> sterowanie jest testowane z symulowanym kotłem i prowadzi kocioł autora. Sterowanie jest
+> eksperymentalne i pozostaje wyłączone, dopóki go nie włączysz. Używaj go tylko w ogrzewaniu,
+> które możesz obserwować, i zgłaszaj, co widzisz.
 
 Smart Boiler for Versatile Thermostat to wtyczka (nie jest częścią VT ani dziełem jego autorów) do
 Versatile Thermostat (VT), integracji Home Assistant, która steruje pomieszczeniami w domu. VT
@@ -81,11 +81,10 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 
 ## 2. Instalacja
 
-Dotychczasowe wersje to **bety**, wydania wstępne (pre-release) na GitHubie; najnowsza to
-0.2.3-beta.8. Home
-Assistant proponuje wydanie wstępne dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
-Kolejne bety to `-beta.2`, `-beta.3` i tak dalej, potem kandydaci do wydania (RC) `-rc.1` i tak
-dalej, potem wydanie `0.2.3`.
+Dotychczasowe wersje to **bety** i **kandydat do wydania**, wydania wstępne (pre-release) na
+GitHubie; najnowsza to 0.2.3-rc.1. Home Assistant proponuje wydanie wstępne dopiero, gdy włączysz
+wydania wstępne dla tego repozytorium. Bety to `-beta.1` do `-beta.8`; kandydaci do wydania (RC)
+to `-rc.1` i tak dalej, potem przychodzi wydanie `0.2.3`.
 
 Nazwy menu i przycisków podano po angielsku, jak w dokumentacji Home Assistanta; w polskim
 interfejsie mogą brzmieć inaczej.
@@ -100,7 +99,7 @@ interfejsie mogą brzmieć inaczej.
    repozytorium → **Pre-release**. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Na stronie repozytorium otwórz menu (trzy kropki, prawy górny róg) → **Install another
-   version** i wybierz `v0.2.3-beta.8`.
+   version** i wybierz `v0.2.3-rc.1`.
 5. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS)**
@@ -113,12 +112,12 @@ interfejsie mogą brzmieć inaczej.
    → jego przełącznik wydań wstępnych. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Otwórz repozytorium jeszcze raz, wybierz **Redownload** i w **Need a different version?**
-   wybierz `v0.2.3-beta.8`.
+   wybierz `v0.2.3-rc.1`.
 5. Uruchom ponownie Home Assistant.
 
 Dlaczego najpierw instalacja, a wersja potem: dopóki nie ma zwykłego wydania, pierwsza instalacja
-może pobrać najnowszy kod gałęzi `main` zamiast bety. Wybranie bety trzyma cię na numerowanej
-wersji. Z włączonymi wydaniami wstępnymi Home Assistant proponuje kolejną betę albo kandydata do
+może pobrać najnowszy kod gałęzi `main` zamiast kandydata do wydania. Wybranie go trzyma cię na
+numerowanej wersji. Z włączonymi wydaniami wstępnymi Home Assistant proponuje kolejną betę albo kandydata do
 wydania jako aktualizację.
 
 **Aktualizacja z 0.2.3-beta.1:** każdy obieg zasilany prosto z kotła dostaje pytanie, czy zasila
@@ -136,6 +135,10 @@ kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotem
 standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
 ustawione przez Ciebie dostaje raz naprawę „Sprawdź ostrzeżenie spalin: zmieniła się wartość
 domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
+
+**Aktualizacja z 0.2.3-beta.8:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
+trzeba robić: żadne ustawienie się nie zmienia, a sterowanie działa jak w ósmej becie. Notatki
+wydania wymieniają, co strona mówi teraz jaśniej.
 
 **Aktualizacja z 0.2.3-beta.7:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
 trzeba robić. Gdy któryś pokój domu ma ogrzewanie podłogowe w innym obiegu niż obieg krzywej,
@@ -193,7 +196,7 @@ palnik się pali ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Resztę z
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.8` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-rc.1` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
 ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.

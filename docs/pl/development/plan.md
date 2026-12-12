@@ -231,9 +231,15 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    uruchomiony w czasie jej spokojnych dni na kotle właściciela (właściciel, 2026-12-09: równolegle,
    nie po nich). Nie uruchamiamy go ponownie: pełny pakiet na `qas` bdc1a78 i scenariusze zmian od
    tamtej pory wystarczą (właściciel, 2026-12-11). Potem kandydat do wydania, `0.2.3-rc.1`: ten kod
-   z I22.16, I31 i numerem wersji, a jego J4 tylko to, co one zmieniają.
+   z I22.16, I31 i numerem wersji, a jego J4 tylko to, co one zmieniają. Wydany jako 0.2.3-rc.1 z
+   `qas` 582a19b (właściciel, 2026-12-12: „wypychamy i publikujemy wersję RC”); tydzień z kroku 4
+   liczy się na nim, z celowym oddaniem kotła i odczytami gazomierza (kontrola tylko do odczytu z
+   2026-12-12, `plan-0.2-i31.md`).
 7. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
-   dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie.
+   dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie. 0.2.3 to
+   pierwsze wydanie wtyczki, a nie kolejny krok po betach: jego sekcja w changelogu — notatki
+   wydania — opisuje całą wtyczkę (czym jest i co robi, wymagania, instalację, aktualizację z bety,
+   co przetestowano i jej granice), tak jak już robi to sekcja rc.1 (właściciel, 2026-12-12).
 
 **Odłożone przez właściciela (2026-12-08):** zgłoszenie do autora SmartPI. SmartPI 1.0 czyta swój
 czujnik wody jako zwykłą liczbę ze stałymi w °C (`smartpi/water_curve.py`, `water_value`), więc
@@ -408,7 +414,7 @@ sekcja 6).
   „za mało pełnych paleń” na karcie Palnik, podsumowanie alarmów z nazwą punktu kontrolnego,
   I22.16 na słowo właściciela, ucięte palenia na karcie Palnik bez błędu wtyczki, F37 (decyzje
   właściciela z 2026-12-11); po J4 do a3c6d52 F38, scenariusz V9 i DB1, który tylko ogląda
-  (2026-12-12)
+  (2026-12-12); wydane jako 0.2.3-rc.1
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: zebrany zakres 0.3 — wezwanie do grzania i
   przeciwdziałanie częstym startom, wybieg pompy kotła, temperatura wody, tryb podobny do
   termostatu, porządki —, z decyzjami właściciela, dowodami z jego kotła i otwartymi pytaniami

@@ -18,9 +18,10 @@ Runs a central heating boiler from what Versatile Thermostat's rooms need, and a
 back safely.
 </b></p>
 
-> **Beta — for testing, not yet for a heating system you rely on.**
-> 0.2.3-beta.8 is the eighth public beta. Its control is tested against a simulated boiler on test
-> Home Assistant instances. Monitoring only reads; control is experimental
+> **Release candidate — for testing, not yet for a heating system you rely on.**
+> 0.2.3-rc.1 is the first release candidate of 0.2.3, given a week on a real boiler before the
+> release. Its control is tested against a simulated boiler on test Home Assistant instances and
+> has run the author's boiler since 2026-12-08. Monitoring only reads; control is experimental
 > and stays off until you switch it on in the plugin's settings. Please report what you see:
 > [issues][issues].
 > Where it stands: [Status](#status) · what comes next: [Roadmap](#roadmap).
@@ -115,13 +116,13 @@ is tested against a simulated boiler. What each connection writes and what it do
 
 # Installation
 
-The first version is a **beta**, a pre-release on GitHub: Home Assistant offers it only once you
-switch pre-releases on for this repository. In short:
+The versions so far are **pre-releases** on GitHub — betas, and now a release candidate: Home
+Assistant offers them only once you switch pre-releases on for this repository. In short:
 
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
    and later) or as a custom repository in HACS (2026.10 and earlier).
 2. Install it, switch on the repository's pre-release switch, then pick the version
-   `v0.2.3-beta.8`.
+   `v0.2.3-rc.1`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -159,7 +160,7 @@ reaches `main` with the first release.
 |---|---|
 | 0.1 Monitor (read-only) | built, published together with 0.2 |
 | 0.2 Control base | built; corrected after three full reviews (0.2.1, 0.2.2, 0.2.3) |
-| Tests on a test Home Assistant | done for the beta; nothing open in the plugin |
+| Tests on a test Home Assistant | done for the release candidate; nothing open in the plugin |
 | First pre-release: 0.2.3-beta.1, a beta | published as a GitHub pre-release |
 | 0.2.3-beta.2: corrections after the owner's first configuration | a GitHub pre-release |
 | 0.2.3-beta.3: the curve, hot water, units, a lighter start, values on published evidence | a GitHub pre-release |
@@ -168,6 +169,7 @@ reaches `main` with the first release.
 | 0.2.3-beta.6: the plugin in the VTherm Dashboard, the boiler's data for AI assistants, wrong input caught, plainer monitor texts, SmartPI 1.0's inputs | a GitHub pre-release |
 | 0.2.3-beta.7: hot water now as a request your automation answers, repairs that last and one per room, heating held through VT's activation delay, the comfort correction withdrawn | a GitHub pre-release |
 | 0.2.3-beta.8: a circuit behind a mixing valve run by the plugin and shown on every view, every circuit's flow and return, the boiler's water from the warmest calling circuit, VT's "off" held only while the burner burns, the Overview's chart readable on a phone | a GitHub pre-release |
+| 0.2.3-rc.1: the first release candidate — the alarms' summary naming the check point, "too few full burns" on the Burner tab, each circuit by its own name | a GitHub pre-release |
 | On a real boiler | the author's installation since 2026-12-08, through an OTGW over MQTT; the testers' next |
 
 # Roadmap
