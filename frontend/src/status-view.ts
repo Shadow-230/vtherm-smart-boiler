@@ -357,7 +357,7 @@ export class SmartBoilerStatus extends LitElement {
   }
 
   private alarmsCard(): TemplateResult {
-    const alarms = alarmList(this.installation?.entities ?? {}, this.hass?.states ?? {});
+    const alarms = alarmList(this.installation?.entities ?? {}, this.hass?.states ?? {}, this.installation?.features_of);
     const shown = alarms.filter((a) => a.severity !== "clear");
     const clear = alarms.filter((a) => a.severity === "clear");
     const active = shown.filter((a) => a.severity === "alarm" || a.severity === "warning").length;
