@@ -23,15 +23,18 @@ Step by step:
    dashboard loaded the plugin, which declares every contribution DB1 knows (``CONTRIBUTIONS``) and
    no other; each expected contribution mounted with the host's props, drawn, showing no error;
    no "could not be shown", no error in the browser's console or the page.
-5. The plugin's entry reloaded (control is off — the runner's clean state): the dashboard lists
-   the plugin again, and the widgets and the room's widget still mount.
+5. The plugin's entry reloaded, only with control off: the dashboard lists the plugin again, and
+   the widgets and the room's widget still mount. With control on it is left out and said so — a
+   reload hands the boiler back, and DB1 never touches control.
 
 What it needs on the machine that runs J4: Node.js (``scripts/bootstrap_node.sh``), the page's
 packages (``npm ci`` in ``frontend/``) and the headless Chromium
 (``scripts/bootstrap_browser.sh``), run through ``scripts/env.sh``. The browser reaches only the
 instance's own address (``lib.URL``), signed in with its token (``lib.TOKEN``), both handed to the
 script in its environment; a request to another address is refused and noted. It changes nothing
-on the instance but the reload, and runs on an instance of any role.
+on the instance but the reload, made only with control off, and runs on an instance of any role,
+as it finds it: the runner neither switches control off before it nor resets after it
+(``LOOKS_ONLY``; on 2026-12-10 that switch-off cost a starts measurement its window).
 
 Usage: HA_INSTANCE=N scripts/env.sh python devenv/j4/vt_dashboard.py DB1
 """
@@ -52,7 +55,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import lib
-from run import ANY_ROLE, SCENARIOS, NotRun, Run, main
+from run import ANY_ROLE, LOOKS_ONLY, SCENARIOS, NotRun, Run, main
 
 PLUGIN = "vtherm_smart_boiler"
 DASHBOARD = "vtherm_dashboard"
@@ -561,8 +564,8 @@ async def DB1(r: Run):
     """the plugin in the real VTherm Dashboard: the dashboard lists it, installed and ready; the
     commands its widgets send answer as its frontend reads them, a save left unanswered refused;
     every contribution mounted by the dashboard in a real browser at 1280 px and 390 px — the
-    host's whole props, language included (F33) —, drawn, with no error; and again after a
-    reload of the plugin's entry (the owner, 2026-12-09)"""
+    host's whole props, language included (F33) —, drawn, with no error; and, control off, again
+    after a reload of the plugin's entry (the owner, 2026-12-09)"""
 
     def told(what: str, problems: list[str]) -> bool:
         return r.check(not problems, f"{what}: {problems or 'as the frontend reads it'}")
@@ -636,7 +639,13 @@ async def DB1(r: Run):
     # The contributions mounted by the real dashboard.
     await _views(r, views_plan(rooms), "mounted")
 
-    # The plugin's entry reloaded: listed again, its widgets mounted again.
+    # The plugin's entry reloaded: listed again, its widgets mounted again — only with control
+    # off, as a reload hands the boiler back (a starts measurement running beside it).
+    if await r.s("control") != "off":
+        r.note(
+            "the plugin's entry not reloaded: control is on, and a reload would hand the boiler back"
+        )
+        return
     plugin = await r.ha.entry(PLUGIN)
     await r.ha.rest("POST", f"/api/config/config_entries/entry/{plugin['entry_id']}/reload")
 
@@ -666,6 +675,7 @@ def _register() -> None:
         raise RuntimeError(f"scenario names taken twice: {taken}")
     SCENARIOS.update(new)
     ANY_ROLE.update(new)
+    LOOKS_ONLY.update(new)
 
 
 _register()

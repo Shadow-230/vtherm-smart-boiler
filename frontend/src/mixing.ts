@@ -180,7 +180,7 @@ export function needsAttention(now: MixingNow | null): boolean {
 /** What the drawing and the lists say of a mixing circuit, in words: how it is fed with its
  * target ("mixing valve · target 32.5 °C"), then — where Control state says it — the mixed water,
  * the drive's command (A: the target written, its lowest while closed for safety; B: the valve's
- * position) and its state. A circuit whose drive says nothing names its setting: the fixed
+ * position) and its state; `brief`, under the drawing's circuit, its state in short words. A circuit whose drive says nothing names its setting: the fixed
  * temperature, or its own curve. */
 export function mixingDetail(
   settings: MixingSettings | null,
@@ -212,7 +212,9 @@ export function mixingDetail(
     const state = stateWords(now, t);
     if (state && !needsAttention(now)) {
       parts.push(state);
-      brief.push(state);
+      // F38: the drawing's block holds three lines, so its state in the short words the tile
+      // and the chart's lane use ("not driven"); the whole words are its tooltip and the list's.
+      brief.push(now.state ? t(`mixing.short_${now.state}`) : state);
     }
   }
   const warning = !now

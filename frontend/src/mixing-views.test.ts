@@ -290,6 +290,17 @@ describe("the installation's drawing (I28.5)", () => {
     expect(view.warnings).toEqual([]);
   });
 
+  it("says its state in short words under the drawing, the whole words in the block's tooltip (F38)", () => {
+    const off = { ...FLOOR_NOW, state: "off", command: null };
+    const view = schematicView(inputs([...heating, controlState([off])], [RADIATORS, FLOOR]));
+    const block = view.labels.find((l) => l.text === "Floor" && l.detail != null);
+    // Three lines hold it: "control does not drive it" cut the Polish words at the fourth.
+    expect(block?.detail).toBe("mixing valve · setpoint 32.0 °C · not driven");
+    expect(block?.full).toBe("mixing valve · setpoint 32.0 °C · mixed 31.6 °C · control does not drive it");
+    // A circuit not on a mixing valve run by the plugin keeps one text.
+    expect(view.labels.find((l) => l.text === "Radiators" && l.detail != null)?.full).toBeUndefined();
+  });
+
   it("shows a safety close plainly: the valve in the warning's colour, no water taken, its words", () => {
     const hot = { ...FLOOR_NOW, state: "safety", safety: "too_hot", mixed_water: 48, command: 0 };
     const view = schematicView(inputs([...heating, controlState([hot])], [RADIATORS, FLOOR]));

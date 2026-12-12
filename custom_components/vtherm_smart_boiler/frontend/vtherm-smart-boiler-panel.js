@@ -3110,7 +3110,7 @@ function rn(e, t, n, r) {
 		let e = tn(t, n, r);
 		e && (s.push(e), t.drive === "target" && t.target != null && Math.abs((t.command ?? 0) - t.target) < .05 || c.push(e));
 		let i = en(t, r);
-		i && !nn(t) && (s.push(i), c.push(i));
+		i && !nn(t) && (s.push(i), c.push(t.state ? r(`mixing.short_${t.state}`) : i));
 	}
 	return {
 		fed: o,
@@ -6146,7 +6146,8 @@ function Oo(e) {
 			detail: a,
 			room: _ - io,
 			minor: !0,
-			...T ? { small: !0 } : {}
+			...T ? { small: !0 } : {},
+			...e.mixing?.live && !T ? { full: [e.mixing.fed, ...e.mixing.parts].join(" · ") } : {}
 		}), e.mixing?.live && !T) {
 			let t = e.branches ? Ga : Ha;
 			x.push({
@@ -8506,7 +8507,7 @@ var Ls = class extends j {
 				return O`<span
                 class="text named${e.minor ? " minor" : ""}${e.small ? " small" : ""}"
                 style=${n}
-                title=${`${e.text}\n${e.detail}`}
+                title=${`${e.text}\n${e.full ?? e.detail}`}
                 ><span class="name">${e.text}</span><span class="fed">${t}</span></span
               >`;
 			}

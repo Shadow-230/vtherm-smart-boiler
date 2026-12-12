@@ -233,7 +233,8 @@ describe("a mixing valve in words", () => {
     expect(mixingDetail(settings, now({ state: "held", command: 25 }), "pl", pl)).toEqual({
       fed: "zawór mieszający · zadana 32,5 °C",
       parts: ["zmieszana 31,8 °C", "wysłana zadana 25,0 °C", "wstrzymany: kocioł teraz nie grzeje"],
-      brief: ["wysłana zadana 25,0 °C", "wstrzymany: kocioł teraz nie grzeje"],
+      // F38: under the drawing, the state's short words; the whole ones in the list.
+      brief: ["wysłana zadana 25,0 °C", "wstrzymany"],
       warning: null,
     });
     // Without what the drive does — control off, an older plugin, a past moment — its setting.

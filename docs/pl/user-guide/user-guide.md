@@ -1257,7 +1257,9 @@ zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla be
 Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
 
 - kafelek w Przeglądzie, **<obieg> — woda zmieszana**, a pod nim zadaną i stan zaworu;
-- swój opis pod rysunkiem instalacji — zadaną i stan zaworu; wodę zmieszaną widać przy zaworze;
+- swój opis pod rysunkiem instalacji — zadaną i stan zaworu krótkimi słowami, np. **nie
+  prowadzi**; pełne słowa widać po wskazaniu opisu i na liście pod wąskim rysunkiem; wodę zmieszaną
+  widać przy zaworze;
 - własny wykres w **Ostatnich 24 h**, pod wodą kotła: wodę zmieszaną i zadaną (przerywaną), w
   kolorze obiegu z krzywej grzewczej, z czasem zamknięcia zaworu dla bezpieczeństwa zaznaczonym
   na czerwono; i tor **<obieg>: zawór** obok pracy kotła — zielony, gdy wtyczka prowadzi zawór,

@@ -136,6 +136,9 @@ const VIEWS = [
   { name: "desktop-en-plugin-mixing", width: 1280, height: 900, query: "?lang=en&plugmix=1", scale: 1, replay: 300 },
   { name: "phone-pl-plugin-mixing-dark", width: 390, height: 844, query: "?plugmix=1&dark=1", scale: 2 },
   { name: "desktop-pl-plugin-mixing-status", width: 1280, height: 720, query: "?plugmix=1#status", scale: 1 },
+  // F38: the valve control does not drive, in Polish at 1280 px — its state's words under the
+  // drawing within three lines.
+  { name: "desktop-pl-plugin-mixing-off", width: 1280, height: 900, query: "?plugmix=1&mixstate=off", scale: 1 },
   { name: "column-520-pl-mixed-circuits", width: 900, height: 900, query: "?mixed=1&cards=1&column=520", scale: 2, cards: true, column: true },
   // I15 (decision 12): the curve card with control off — where the curve stands now, the boiler's
   // own water beside it, and its own setpoints as the week's dots — and with control on.

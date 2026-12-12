@@ -1336,6 +1336,10 @@ STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z
 # A scenario whose module adds it here runs on an instance of any role: what it checks is the same
 # on every configuration (DB1, the plugin in the VTherm Dashboard the bench deploys on all eight).
 ANY_ROLE: set[str] = set()
+# A scenario whose module adds it here only looks: it runs on the instance as it is — no clean
+# state before it, no reset after, control never switched (DB1: on 2026-12-10 its switch-off cost
+# a running starts measurement its window).
+LOOKS_ONLY: set[str] = set()
 # A scenario whose module names its roles here runs on an instance of one of them (I28: MV1 to
 # MV7, mixing.py, on the two instances whose simulator has a mixing valve).
 SCENARIO_ROLES: dict[str, frozenset[str]] = {}
@@ -1546,8 +1550,10 @@ async def run_batch(ha: HA, ids: list[str]) -> None:
                 verdict = "NOT RUN"
             else:
                 not_run = False
+                looks = sid in LOOKS_ONLY  # run on the instance as it is (DB1)
                 try:
-                    await r.start_clean()
+                    if not looks:
+                        await r.start_clean()
                     await fn(r)
                 except NotSettled as reason:
                     not_run = True
@@ -1562,7 +1568,9 @@ async def run_batch(ha: HA, ids: list[str]) -> None:
                     r.notes.append(f"FAIL exception: {last}")
                     traceback.print_exc()
                 finally:
-                    if unsettled is None:  # nothing ran on an instance that did not settle
+                    # Nothing ran on an instance that did not settle; one that only looked is
+                    # left as it was.
+                    if unsettled is None and not looks:
                         try:
                             await r.zones_enabled()
                             await r.reset()
