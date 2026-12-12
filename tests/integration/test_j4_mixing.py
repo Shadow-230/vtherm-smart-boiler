@@ -253,6 +253,28 @@ async def test_a_set_up_run_again_adds_the_circuit_only_where_none_is(bench: Ben
     assert await setup.ensure_mixing_circuit(bench.ha.rest, entry_id, "gateway") is False
 
 
+async def test_a_circuit_added_on_a_set_up_run_again_stores_its_shift(bench: Bench) -> None:
+    """J4 of 2026-12-12 (its point 7): a set-up run again finds the main curve there and saves no
+    page, which stored the circuit's shift with it; the circuit it added stores its slope and its
+    shift 0.0 as a fresh set-up does, through the page's own save."""
+    setup = sys.modules["setup_instance"]
+    rig = bench.rig
+    assert rig.entry is not None
+    circuits = [dict(c) for c in rig.entry.options["circuits"]]
+    circuits[1].pop("mixing_shift", None)  # as the circuit's own form stores it
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options={**rig.entry.options, "circuits": circuits}
+    )
+    await rig.advance(30)
+    (rig.entry,) = rig.hass.config_entries.async_entries(DOMAIN)
+    assert "mixing_shift" not in rig.entry.options["circuits"][1]
+    assert await setup.enter_mixing_curve(bench.ha.ws_cmd)
+    await rig.advance(30)
+    (rig.entry,) = rig.hass.config_entries.async_entries(DOMAIN)
+    floor = rig.entry.options["circuits"][1]
+    assert (floor["mixing_slope"], floor["mixing_shift"]) == (0.5, 0.0)
+
+
 def _menu_rest(menu: list[str], control: str | None = None) -> Any:
     """The options' REST as a stand-in: its menu, and the circuit item's form with ``control``."""
 

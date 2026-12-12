@@ -156,7 +156,7 @@ export class SmartBoilerSchematic extends LitElement {
               return html`<span
                 class="text named${label.minor ? " minor" : ""}${label.small ? " small" : ""}"
                 style=${style}
-                title=${`${label.text}\n${label.detail}`}
+                title=${`${label.text}\n${label.full ?? label.detail}`}
                 ><span class="name">${label.text}</span><span class="fed">${detail}</span></span
               >`;
             }

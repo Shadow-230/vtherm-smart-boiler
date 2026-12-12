@@ -1190,8 +1190,9 @@ On the Smart Boiler page and in the VTherm Dashboard, each such circuit has:
 
 - a tile on the Overview, **<circuit> — mixed water**, with its setpoint and its valve's state
   under it;
-- its words under the installation's drawing — its setpoint and its valve's state; the mixed
-  water stands at the valve;
+- its words under the installation's drawing — its setpoint and its valve's state in short words,
+  such as **not driven**; the whole words show when you point at them, and in the list under a
+  narrow drawing; the mixed water stands at the valve;
 - its own chart in **The last 24 h**, under the boiler's water: the mixed water, its setpoint
   dashed, in the circuit's colour from the heating curve, and the times its valve was closed for
   safety shaded red; and a lane **<circuit>: valve** with the boiler's work — green while the

@@ -72,10 +72,50 @@ The read-only session's result came the same day (I31.4, I31.5).
   alarm whose feature is inactive at run time too (`feature_active`), as its comment always
   meant; the in-process test of a zone reporting no valve asks the command.
 
+## After J4 on `qas` bdc1a78 to a3c6d52 (2026-12-12)
+
+The testing session's list of 2026-12-12, none of it holding the beta up. The owner, the same day:
+"make the corrections, then the next tests on `qas`, and if all is well the release candidate
+goes". Points 3 and 4 stay as they are, as proposed: O5's margin of 5 K, decided on 2026-12-11
+(decision 4), looked at again with data in 0.3 — tying it to the boiler's hysteresis needs that
+hysteresis, unknown for most boilers; and the Burner tab's histogram keeps its count of short
+burns beside the tiles' "too few full burns", a count and not a judgement.
+
+- **I31.6 ✅ F38: a mixing valve's words under the drawing cut in Polish.** Under the circuit the
+  drawing holds three lines; "zawór mieszający · zadana 29,6 °C · sterowanie go nie prowadzi"
+  needed four, cut with no full text seen (1280 px, the page and the dashboard). Under the drawing
+  the valve's state is now said in the short words its tile and its lane use ("nie prowadzi",
+  `mixing.short_<state>`); the block's tooltip holds the whole words with the mixed water
+  (`Label.full`), as does the list under a narrow drawing. The preview takes `?mixstate=off`, and
+  the screenshot `desktop-pl-plugin-mixing-off` shows the three lines whole.
+- **I31.7 ✅ The empty state of the mixing setpoint's sensor in the history** (instance 6,
+  2026-12-11 20:38): Home Assistant's recorder writes an empty state when an entity leaves the
+  state machine without an entity registry entry kept (`recorder/db_schema.py`,
+  `States.from_event`); an entry unloaded with its entities kept writes "unavailable"
+  (`helpers/entity.py`, `async_remove`). The plugin removes the sensor from the registry only
+  where the saved options no longer create it (`_remove_stale_entities`): the circuit not a
+  mixing valve the plugin runs, or control not set up. No fault; no change. Which save it followed
+  is for the bench's log of that minute to say.
+- **I31.8 ✅ The pack.**
+  - V9 (`devenv/j4/vt_boiler.py`, I26.1): the burner going out by itself while VT's "off" is held
+    — the boiler's setpoint clipped to 20 °C behind the gateway (`clip_setpoint`, `at: boiler`),
+    too hot, its heating still enabled — ends the hold at that step; neither V6 nor R19 ever saw
+    it. Its tests on the stand-in instance pass on I26 and fail on the rule before it.
+  - DB1 only looks (`LOOKS_ONLY`, `run.py`): no clean state before it, no reset after, and its
+    reload of the plugin's entry only with control off — on 2026-12-10 its switch-off cost a
+    starts measurement its window.
+  - The set-up script run again stores the mixing circuit it adds with its slope and shift as the
+    page saves them (`enter_mixing_curve`): a fresh set-up stored them with the main curve's save,
+    one run again found that curve there and saved no page.
+  - Not now (0.3): checking I26.2's learned hold against the returns it learns from, which needs
+    days of data, and MV3's branch for VT cycles over 30 min, which needs a bench whose cycles are
+    that long.
+
 ## J4 impact
 
-I31.1, I31.2 and I31.5 are the page's and the alarms command's words only; I31.3 changes fields no
-code reads but the loader. DB1 (`devenv/j4/vt_dashboard.py`) reads `vtherm_smart_boiler/alarms` as the
+I31.1, I31.2, I31.5 and I31.6 are the page's and the alarms command's words only; I31.3 changes
+fields no code reads but the loader. I31.8: V9 brings about the burner going out during the hold
+on the gateway instances, and DB1 runs as the instance is. DB1 (`devenv/j4/vt_dashboard.py`) reads `vtherm_smart_boiler/alarms` as the
 widget does and checks every check point's codes are strings, as the verdict's added codes are.
 No scenario brings about fewer than 5 complete burns on the Burner tab nor a diagnosis worth a
 look: the vitest and in-process tests cover both.

@@ -407,7 +407,8 @@ sekcja 6).
 - 0.2, krok I31 — `docs/en/development/plans/plan-0.2-i31.md`: przed kandydatem do wydania —
   „za mało pełnych paleń” na karcie Palnik, podsumowanie alarmów z nazwą punktu kontrolnego,
   I22.16 na słowo właściciela, ucięte palenia na karcie Palnik bez błędu wtyczki, F37 (decyzje
-  właściciela z 2026-12-11)
+  właściciela z 2026-12-11); po J4 do a3c6d52 F38, scenariusz V9 i DB1, który tylko ogląda
+  (2026-12-12)
 - 0.3 — `docs/en/development/plans/plan-0.3.md`: zebrany zakres 0.3 — wezwanie do grzania i
   przeciwdziałanie częstym startom, wybieg pompy kotła, temperatura wody, tryb podobny do
   termostatu, porządki —, z decyzjami właściciela, dowodami z jego kotła i otwartymi pytaniami
