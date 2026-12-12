@@ -236,7 +236,10 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    liczy się na nim, z celowym oddaniem kotła i odczytami gazomierza (kontrola tylko do odczytu z
    2026-12-12, `plan-0.2-i31.md`).
 7. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
-   dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie.
+   dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie. 0.2.3 to
+   pierwsze wydanie wtyczki, a nie kolejny krok po betach: jego sekcja w changelogu — notatki
+   wydania — opisuje całą wtyczkę (czym jest i co robi, wymagania, instalację, aktualizację z bety,
+   co przetestowano i jej granice), tak jak już robi to sekcja rc.1 (właściciel, 2026-12-12).
 
 **Odłożone przez właściciela (2026-12-08):** zgłoszenie do autora SmartPI. SmartPI 1.0 czyta swój
 czujnik wody jako zwykłą liczbę ze stałymi w °C (`smartpi/water_curve.py`, `water_value`), więc

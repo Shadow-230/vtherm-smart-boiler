@@ -234,7 +234,11 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    RC"); the week of step 4 runs on it, with the deliberate hand-back and the gas meter's readings
    (the read-only check of 2026-12-12, `plan-0.2-i31.md`).
 7. The release (K7): the version, the test report complete and renamed, no open plugin finding,
-   the "Beta" notice in the README and the user guide reworded, a regular release.
+   the "Beta" notice in the README and the user guide reworded, a regular release. 0.2.3 is the
+   plugin's first release, not one more step after the betas: its changelog section — the
+   release's notes — describes the whole plugin (what it is and does, the requirements, installing,
+   upgrading from a beta, what was tested and its limits), as rc.1's does already (the owner,
+   2026-12-12).
 
 **Deferred by the owner (2026-12-08):** an issue to SmartPI's author. SmartPI 1.0 reads its water
 sensor as a plain number with its constants in °C (`smartpi/water_curve.py`, `water_value`), so a
