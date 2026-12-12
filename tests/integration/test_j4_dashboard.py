@@ -201,9 +201,11 @@ async def _db1(
     declared: bool = True,
     errors: dict[str, str] | None = None,
     started: Callable[[], None] = lambda: None,
+    control_on: bool = False,
 ) -> tuple[Any, UiRegistry, list[str], list[dict[str, Any]]]:
     """DB1 on the rig with the dashboard's and the browser's stand-ins; ``declared``: whether the
-    plugin's declaration reaches VT's API; ``started``: run once the plugin runs."""
+    plugin's declaration reaches VT's API; ``started``: run once the plugin runs; ``control_on``:
+    control switched on before DB1 runs."""
     hass = rig.hass
     await set_up_api(hass)
     Panels().install(hass, monkeypatch)
@@ -212,6 +214,9 @@ async def _db1(
     monkeypatch.setattr(plugin_dashboard, "_api", lambda _hass: registry if declared else None)
     dashboard_stand_in(hass, registry)
     await start(rig)
+    if control_on:
+        await rig.switch(True)
+        await rig.advance(60)
     vt_entries(hass)
     started()
     ha = await InProcessHA(rig, *admin).open(*clients)
@@ -273,6 +278,38 @@ async def test_db1_passes_on_the_plugin(
     assert any("settings/save with level's form unanswered, refused" in n for n in r.notes)
     assert rig.entry is not None
     assert rig.entry.state is ConfigEntryState.LOADED
+
+
+async def test_db1_never_touches_control_and_reloads_only_with_it_off(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """With control on — a starts measurement running beside it (J4 of 2026-12-10) —, DB1 checks
+    everything but the reload, which would hand the boiler back: it is left out and said so, and
+    control is still on, never handed back."""
+    r, registry, asked, plans = await _db1(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        control_on=True,
+    )
+    assert r.ok, failed(r)
+    assert any("not reloaded: control is on" in n for n in r.notes), r.notes
+    assert registry.calls == [("register", DOMAIN)]  # no reload: never withdrawn
+    assert asked.count(f"{DASHBOARD}/get_ui_plugins") == 1
+    assert len(plans) == 1  # the views once, none after a reload
+    assert rig.entry is not None
+    control = rig.entry.runtime_data.control
+    assert control is not None
+    assert control.enabled
+    assert await r.s("control") == "on"
 
 
 async def test_db1_fails_where_the_plugin_is_not_listed(

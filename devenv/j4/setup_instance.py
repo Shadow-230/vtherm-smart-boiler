@@ -40,7 +40,16 @@ from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import BASE_GATEWAY, CORRECTION_OFFERED, VT_HELPER
-from walk import MAX_SHOWINGS, WsCmd, options_shown, save_options, save_page, shown
+from walk import (
+    MAX_SHOWINGS,
+    PAGE_COMMAND,
+    WsCmd,
+    options_shown,
+    page_view,
+    save_options,
+    save_page,
+    shown,
+)
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, Any]]]
 State = Callable[[str], Awaitable[dict[str, Any] | None]]
@@ -459,6 +468,7 @@ async def add_mixing_circuit(
 
 
 ADD_CIRCUIT = "add_circuit"
+MIXING_MADE = "Smart Boiler: the mixing circuit"
 # The mixing circuit's own menu item once added: the second circuit, after the radiators'.
 MIXING_ITEM = "circuit_2"
 
@@ -616,7 +626,7 @@ async def set_up(rest: Rest, state: State, role: str) -> list[str]:
         made.append(f"Smart Boiler: {role}")
     (entry,) = await entries(rest, SB)
     if await ensure_mixing_circuit(rest, entry["entry_id"], role):
-        made.append("Smart Boiler: the mixing circuit")
+        made.append(MIXING_MADE)
     return made
 
 
@@ -637,6 +647,25 @@ async def enter_curve(page: WsCmd, role: str) -> bool:
     if role == "relay":
         return False
     return (await save_page(page, PAGE_CURVE)).get("type") == "saved"
+
+
+async def enter_mixing_curve(page: WsCmd) -> bool:
+    """J4 of 2026-12-12 (its point 7): the mixing circuit's slope and shift stored as the Boiler
+    page stores them — the base's (``run.MIXING_BASE``). The page's save stores each of its
+    values, so a set-up that saved the main curve stored them; one run again finds that curve
+    there and saves nothing, and a circuit it added then kept no shift (0.0 all the same, but
+    not as a fresh set-up stores it). Whether it was saved."""
+    from run import MIXING_BASE
+
+    view = await page_view(page)
+    circuit = next(
+        (c for c in view.get("circuits", []) if c.get("control") == "mixing_valve"), None
+    )
+    if circuit is None:
+        return False
+    values = {key: MIXING_BASE[f"mixing.{key}"] for key in ("mixing_slope", "mixing_shift")}
+    answer = await page({"type": f"{PAGE_COMMAND}/curve/save", "circuits": {circuit["id"]: values}})
+    return bool(answer.get("saved"))
 
 
 async def vt_threshold(ws_cmd: Callable[[dict[str, Any]], Awaitable[Any]]) -> str | None:
@@ -699,6 +728,8 @@ async def main(argv: Sequence[str]) -> None:
         print(f"Home Assistant back in {round(up)} s; VT's device threshold {threshold} at 1")
         if await enter_curve(ha.ws_cmd, role):
             print(f"the base's curve set on the Boiler page: {PAGE_CURVE}")
+        elif MIXING_MADE in made and await enter_mixing_curve(ha.ws_cmd):
+            print("the mixing circuit's curve stored as the Boiler page stores it")
 
 
 if __name__ == "__main__":

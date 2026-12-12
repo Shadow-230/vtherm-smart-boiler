@@ -101,6 +101,7 @@ class Bench:
         self.too_hot = False
         self.last_stop = -math.inf
         self.dhw_until: float | None = None
+        self.clipped = False  # the boiler's setpoint clipped behind the gateway (V9): too hot
         self.gw: list[tuple[float, str, object]] = []
         self.calls: list[tuple[float, str, str, dict[str, Any]]] = []
         self.kinds: list[tuple[float, str]] = []
@@ -156,7 +157,7 @@ class Bench:
             return
         out_at = None if self.first_off is None else self.first_off + (self.flame_out_after or 0)
         too_hot = self.flame_out_after is not None and out_at is not None and self.now >= out_at
-        if self.flame and too_hot:  # out by itself, and not lit again
+        if self.flame and (too_hot or self.clipped):  # out by itself, and not lit again
             self.flame, self.too_hot, self.last_stop = False, True, self.now
             return
         if self.flame and not self.heating:
@@ -235,6 +236,11 @@ class Bench:
             self.lockout_s = float(data["seconds"])
         elif (domain, service) == ("boiler_sim", "start_dhw"):
             self.dhw_until = self.now + float(data["minutes"]) * 60.0
+        elif (domain, service) == ("boiler_sim", "clip_setpoint"):
+            assert data.get("at") == "boiler"  # behind the gateway: it shows control's setpoint
+            self.clipped = data.get("value") is not None
+            if not self.clipped:
+                self.too_hot = False
         self.settle()
 
     async def ws_cmd(self, payload: dict[str, Any]) -> Any:
@@ -604,6 +610,67 @@ async def test_v8_is_not_run_where_the_hold_is_too_short_to_tell(j4: Any, hold: 
 def test_v8_is_registered_for_the_gateway(j4: Any) -> None:
     assert j4.run.SCENARIOS["V8"] is j4.vt.V8
     assert j4.run.scenario_roles("V8") == {"gateway"}
+
+
+# --- V9: the burner going out by itself during the hold ends it (I26.1; the list of 2026-12-12) --
+
+
+async def _v9(j4: Any, bench: Bench) -> Any:
+    r = runner_on(j4, bench)
+    await j4.vt.V9(r)
+    return r
+
+
+async def test_v9_passes_where_the_flame_going_out_ends_the_hold_at_once(j4: Any) -> None:
+    bench = Bench()
+    r = await _v9(j4, bench)
+    assert r.ok, r.notes
+    vt = j4.vt
+    clips = bench.services("clip_setpoint")
+    assert clips == [{"at": "boiler", "value": vt.CLIP_C}, {"at": "boiler"}]
+    clipped_at = next(t for t, _d, name, _data in bench.calls if name == "clip_setpoint")
+    off = [t for t, kind, value in bench.gw if kind == "ch" and value is False]
+    assert off
+    assert off[0] - clipped_at <= vt.FLAME_OUT_S + vt.HOLD_END_S
+    assert bench.services("start_dhw") == []  # the burner's own stop, not hot water
+    assert not bench.control
+    assert bench.threshold == 1.0
+    assert not bench.clipped
+
+
+async def test_v9_fails_where_the_hold_goes_on_after_the_flame_went_out(j4: Any) -> None:
+    """The rule before I26: VT's "off" held for its time whatever the burner does — heating on
+    with no flame until the hold is over."""
+    bench = Bench(needs_flame=False)
+    r = await _v9(j4, bench)
+    fails = failed(r)
+    assert fails
+    assert fails[0].startswith("FAIL heating off within 30 s of the flame going out"), fails
+    assert not bench.control
+    assert not bench.clipped
+
+
+async def test_v9_fails_where_vt_s_off_is_not_held_before_the_flame_goes_out(j4: Any) -> None:
+    """A 0-s hold shown as 120 s: heating off at VT's "off" — nothing to end, said so, no clip."""
+    bench = Bench(hold=0.0, shown=120.0)
+    r = await _v9(j4, bench)
+    assert failed(r)[0].startswith("FAIL VT's 'off' held while the burner burns"), r.notes
+    assert [c for c in bench.services("clip_setpoint") if c.get("value") is not None] == []
+
+
+@pytest.mark.parametrize("hold", [30.0, 0.0])
+async def test_v9_is_not_run_where_the_hold_is_too_short_to_tell(j4: Any, hold: float) -> None:
+    bench = Bench(hold=hold)
+    r = runner_on(j4, bench)
+    with pytest.raises(j4.run.NotRun, match="too short to tell"):
+        await j4.vt.V9(r)
+    assert not bench.control
+    assert bench.threshold == 1.0
+
+
+def test_v9_is_registered_for_the_gateway(j4: Any) -> None:
+    assert j4.run.SCENARIOS["V9"] is j4.vt.V9
+    assert j4.run.scenario_roles("V9") == {"gateway"}
 
 
 # --- E5: "Stopped" told from the hold in force, the burner burning (I26.1, I26.2) -------------

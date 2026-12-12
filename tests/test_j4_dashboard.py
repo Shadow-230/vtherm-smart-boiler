@@ -113,9 +113,12 @@ async def test_db1_is_not_run_without_a_browser(
 async def test_db1_reads_not_run_in_the_results(
     j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """In the runner's batch: NOT RUN with the reason, never a pass."""
+    """In the runner's batch: NOT RUN with the reason, never a pass. It only looks: the runner
+    neither brings the instance to its clean state — control switched off — before it nor resets
+    it after (J4 of 2026-12-10: that switch-off cost a starts measurement its window)."""
     run, module = j4
     written: list[str] = []
+    touched: list[str] = []
 
     async def no_browser(plan: dict[str, Any]) -> dict[str, Any]:
         assert plan == {"probe": True}
@@ -124,10 +127,15 @@ async def test_db1_reads_not_run_in_the_results(
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None
 
+    def recorded(name: str) -> Any:
+        async def call(*_args: Any, **_kwargs: Any) -> None:
+            touched.append(name)
+
+        return call
+
     monkeypatch.setattr(module, "browse", no_browser)
-    monkeypatch.setattr(run.Run, "start_clean", nothing)
-    monkeypatch.setattr(run.Run, "reset", nothing)
-    monkeypatch.setattr(run.Run, "zones_enabled", nothing)
+    for name in ("start_clean", "reset", "zones_enabled", "switch"):
+        monkeypatch.setattr(run.Run, name, recorded(name))
     monkeypatch.setattr(run, "base_problem", nothing)
     monkeypatch.setattr(run, "append_result", written.append)
 
@@ -139,6 +147,9 @@ async def test_db1_reads_not_run_in_the_results(
     (text,) = written
     assert "### DB1 — NOT RUN" in text
     assert "NOT RUN — no browser on the machine that runs J4: Chromium does not start" in text
+    assert touched == []
+    assert "DB1" in run.LOOKS_ONLY
+    assert run.LOOKS_ONLY <= run.ANY_ROLE
 
 
 # --- what DB1 knows of the plugin's frontend ------------------------------------------------

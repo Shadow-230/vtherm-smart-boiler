@@ -824,7 +824,100 @@ async def V8(r: Run):
         await r.zones()
 
 
-SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7, V8)})
+# V9 (I26.1; J4 on qas bdc1a78, and the testing session's list of 2026-12-12: the burner going out
+# by itself during the hold was never shown — V6's and R19's burned through it): the boiler behind
+# the gateway works to a setpoint clipped this low while the gateway still shows control's, so its
+# water is too hot and its burner stops by itself, its heating still enabled — the burner's own
+# stop, not hot water, not a fault (``plant.py``: too hot past its stop hysteresis at its lowest
+# power). Its flame is seen out within FLAME_OUT_S: a step of the simulator, its report, the look.
+CLIP_C = 20.0
+FLAME_OUT_S = 30.0
+
+
+async def flame_is(r: Run, state: str) -> bool:
+    return await r.s(FLAME) == state
+
+
+async def V9(r: Run):
+    """I26.1: the burner going out by itself while VT's "off" is held ends the hold at that step —
+    the rooms calling, the plugin heating on VT's call with the burner burning; VT's threshold
+    raised above any count: VT's "off", held (heating on, no "off" to the boiler) DHW_AFTER_OFF_S
+    into it; then the boiler's setpoint clipped behind the gateway to CLIP_C: too hot, its flame
+    out, its heating still enabled; heating off within HOLD_END_S of the flame going out, an "off"
+    to the boiler since, sooner than the hold in force would have let go — not held on with no
+    flame. Not run where the hold in force is too short to tell. Put back: the clip lifted, VT's
+    threshold as it was, control off"""
+    threshold = await vt_threshold(r)
+    before = (await r.ha.state(threshold) or {}).get("state")
+    least = DHW_AFTER_OFF_S + FLAME_OUT_S + HOLD_END_S + DHW_MARGIN_S
+
+    def sent_off(t: float) -> list[object]:
+        return [c for c in r.cmds(t, "ch") if c[1] is False]
+
+    try:
+        await rooms(r, calling=True)
+        await r.switch(True)
+        heats = await r.ha.until(lambda: heats_on_vts_call(r), 600, 10)
+        if not r.check(heats is not None, f"heating on VT's call: {await r.s('control_state')}"):
+            return
+        burns = await r.ha.until(lambda: heats_and_burns(r), BURN_S, LOOK_S)
+        if not r.check(
+            burns is not None,
+            f"the burner burning on VT's call, no hot water (I26.1): flame {await r.s(FLAME)}, "
+            f"hot water {await r.s(DHW_ACTIVE)}, {await r.s('control_state')}",
+        ):
+            return
+        hold = await r.vt_off_hold()
+        if hold < least:
+            raise NotRun(
+                f"the hold in force is {hold:g} s: too short to tell its end by the flame from its "
+                f"own (at least {least:g} s)"
+            )
+        await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
+        off = await r.ha.until(lambda: helper_is(r, "off"), 60, 2)
+        if not r.check(off is not None, "VT's helper off at once: VT's 'off'"):
+            return
+        off_at = time.time()
+        await r.ha.wait(DHW_AFTER_OFF_S)
+        held = await look(r)
+        if not r.check(
+            held.state == "heating" and held.flows is not False and not sent_off(off_at),
+            f"VT's 'off' held while the burner burns, {DHW_AFTER_OFF_S:g} s into it: "
+            f"{held.state}, heat flowing {held.flows}, 'off' sent {sent_off(off_at)}",
+        ):
+            return
+        clipped_at = time.time()
+        await r.sim("clip_setpoint", at="boiler", value=CLIP_C)
+        out = await r.ha.until(lambda: flame_is(r, "off"), FLAME_OUT_S, 1)
+        if not r.check(
+            out is not None,
+            f"the burner out by itself, too hot for the boiler's setpoint clipped to {CLIP_C:g} °C "
+            f"behind the gateway: flame {await r.s(FLAME)}, hot water {await r.s(DHW_ACTIVE)}",
+        ):
+            return
+        ended = await r.ha.until(lambda: heating_ended(r), HOLD_END_S, 2)
+        r.check(
+            ended is not None,
+            f"heating off within {HOLD_END_S:g} s of the flame going out, not held on without it "
+            f"(I26.1): {await r.s('control_state')}",
+        )
+        r.check(bool(sent_off(clipped_at)), f"an 'off' to the boiler since: {sent_off(clipped_at)}")
+        if ended is not None:
+            gone = time.time() - off_at
+            r.check(
+                gone < hold - DHW_MARGIN_S,
+                f"let go {gone:.0f} s after VT's 'off', sooner than the hold in force ({hold:g} s)",
+            )
+    finally:
+        with contextlib.suppress(Exception):
+            await r.sim("clip_setpoint", at="boiler")
+        with contextlib.suppress(Exception):
+            await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
+        await r.switch(False)
+        await r.zones()
+
+
+SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7, V8, V9)})
 
 
 if __name__ == "__main__":

@@ -489,9 +489,12 @@ wtyczki, karta wtyczki z jej siedmioma stronami, przegląd termostatu każdego p
 kocioł” oraz Konfiguracja z ustawieniami wtyczki. W każdym widoku dashboard załadował wtyczkę,
 wtyczka deklaruje części, które DB1 zna, i żadnych innych, każda część jest zamontowana z
 właściwościami gospodarza, narysowana i nie pokazuje błędu, nigdzie nie ma „could not be shown”, a
-konsola przeglądarki i strona nie pokazują błędu. Na końcu DB1 przeładowuje wpis wtyczki
-(sterowanie jest wyłączone) i sprawdza, że dashboard znów wymienia wtyczkę, a widżety i widżet
-pokoju nadal się montują. Czego potrzebuje na maszynie, która uruchamia J4: Node.js, pakietów
+konsola przeglądarki i strona nie pokazują błędu. Na końcu, przy wyłączonym sterowaniu, DB1
+przeładowuje wpis wtyczki i sprawdza, że dashboard znów wymienia wtyczkę, a widżety i widżet pokoju
+nadal się montują; przy włączonym sterowaniu pomija przeładowanie i mówi o tym, bo przeładowanie
+oddaje kocioł. DB1 tylko ogląda: runner ani nie wyłącza przed nim sterowania, ani nie przywraca po
+nim instancji (`LOOKS_ONLY` w `run.py`; 2026-12-10 takie wyłączenie zabrało pomiarowi startów jego
+okno). Czego potrzebuje na maszynie, która uruchamia J4: Node.js, pakietów
 strony (`npm ci` w `frontend/`) i Chromium (`scripts/bootstrap_browser.sh`). Bez nich DB1 się nie
 uruchamia i mówi, czego brakuje; tak samo na instancji bez wpisu dashboardu. Skrypt przeglądarki
 (`devenv/j4/vt_dashboard.mjs`) dostaje adres instancji i token w swoim środowisku i odrzuca każde
@@ -499,7 +502,8 @@ uruchamia i mówi, czego brakuje; tak samo na instancji bez wpisu dashboardu. Sk
 `tests/test_j4_dashboard.py`) uruchamiają DB1 w jednym procesie, z zastępnikami dashboardu i
 przeglądarki: DB1 przechodzi na wtyczce i nie przechodzi, gdy wtyczki nie ma na liście, gdy
 polecenie odpowiada w innym kształcie i gdy konsola pokazuje błąd; bez przeglądarki się nie
-uruchamia.
+uruchamia; przy włączonym sterowaniu przechodzi bez przeładowania, sterowanie zostaje włączone, a w
+serii nic nie przełącza sterowania.
 
 MV1 do MV8 (I28, `devenv/j4/mixing.py`) działają na dwóch instancjach z obiegiem za zaworem
 mieszającym: stand-alone (napęd A) i encji (napęd B). Każdy scenariusz odczytuje napęd z
@@ -600,8 +604,17 @@ palącym się palniku, próg VT idzie ponad każdą liczbę, a 10 s w przytrzyma
 grzaniu, rusza 3-minutowe grzanie ciepłej wody (`boiler_sim.start_dhw`). Grzanie musi się wyłączyć
 w ciągu 30 s od startu ciepłej wody, z poleceniem „wyłącz” do kotła, wcześniej niż puściłoby
 przytrzymanie w mocy. Gdy przytrzymanie w mocy jest krótsze niż 55 s (wyuczone 30 s albo brak),
-V8 się nie uruchamia: jego końca przez ciepłą wodę nie da się odróżnić od własnego. Samoczynne
-zgaśnięcie płomienia w czasie przytrzymania pokrywa V6, gdy się zdarzy, i testy w procesie.
+V8 się nie uruchamia: jego końca przez ciepłą wodę nie da się odróżnić od własnego.
+
+V9 (bramka) gasi palnik samoczynnie, gdy „wyłącz” VT jest przytrzymane (I26.1; ani V6, ani R19
+nigdy tego nie widziały, bo ich palniki paliły się przez całe przytrzymanie): jak w V8 do 10 s w
+przytrzymanie, potem zadana kotła zostaje przycięta do 20 °C za bramką (`boiler_sim.clip_setpoint`,
+`at: boiler`), która wciąż pokazuje zadaną sterowania. Woda kotła jest wtedy za gorąca i palnik
+staje, a grzanie kotła wciąż jest włączone: to własne zatrzymanie palnika, nie ciepła woda ani
+usterka. Płomień musi zgasnąć w ciągu 30 s, a grzanie wyłączyć się w ciągu 30 s od tego, z
+poleceniem „wyłącz” do kotła, wcześniej niż puściłoby przytrzymanie w mocy. Gdy przytrzymanie w
+mocy jest krótsze niż 85 s, V9 się nie uruchamia. Na końcu zdejmuje przycięcie, przywraca próg VT i
+wyłącza sterowanie.
 
 V7 (bramka) wywołuje kilkusekundowe wezwanie VT, które kończy się, zanim palnik się zapali. Próg
 VT idzie ponad każdą liczbę, gdy pokoje wzywają, więc VT nie wzywa, a wtyczka jest bezczynna.
@@ -612,7 +625,7 @@ Potem „wyłącz” VT i zdjęcie blokady (0 s). CH na bramce musi się wyłąc
 gdy podtrzymanie w mocy jest krótsze), sterowanie musi być bezczynne z poleceniem CH wyłączonym,
 a żaden płomień nie może się zapalić przez czas podtrzymania w mocy i 30 s dłużej. Na końcu V7
 przywraca kotłowi jego własną blokadę (3 minuty), wyłącza sterowanie i przywraca próg VT. Testy w
-`tests/integration/test_j4_hold.py` uruchamiają V8, V7, V6 i E5 na małej zastępczej instancji.
+`tests/integration/test_j4_hold.py` uruchamiają V9, V8, V7, V6 i E5 na małej zastępczej instancji.
 Przechodzą na wtyczce zgodnej z I26 i nie przechodzą na regule sprzed niego, gdy podtrzymanie
 trzymało grzanie bez względu na płomień. Pokazują też w samym symulatorze, że wezwanie kończy się
 przed zapłonem, a grzanie podtrzymane po nim zapala palnik.
@@ -658,7 +671,9 @@ instancję do bazy instancji 1 (`devenv/j4/options.py`). Na instancjach stand-al
 `base.py mixing` przywraca obieg podłogi do bazy — jego formularz z powrotem na krzywą, 45 °C i
 ogranicznik, potem nachylenie i przesunięcie zapisane tak, jak zapisuje je strona (J4 na `qas`
 284af33: host zatrzymany w trakcie MV7 zostawił go ze stałym celem). Skrypt konfiguracji dodaje
-obieg podłogi zawsze, gdy wpis go nie ma, także przy ponownym uruchomieniu po błędzie (L53).
+obieg podłogi zawsze, gdy wpis go nie ma, także przy ponownym uruchomieniu po błędzie (L53);
+dodany wtedy obieg dostaje też nachylenie i przesunięcie zapisane tak, jak zapisuje je strona, jak
+przy świeżej konfiguracji razem z krzywą główną (sesja testowa, 2026-12-12).
 
 ## 6. Więcej instancji (opcjonalnie)
 

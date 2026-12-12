@@ -189,6 +189,8 @@ export interface Label {
    * three (four, `small`), is cut with an ellipsis, as is a word wider than the share; the whole
    * text is the block's tooltip. */
   detail?: string;
+  /** F38: the whole of `detail` for the tooltip, where the block says it in shorter words. */
+  full?: string;
 }
 
 export interface Schematic {
@@ -727,6 +729,7 @@ export function schematicView(inputs: LiveInputs): Schematic {
     labels.push({
       kind: "text", x: c.cx, y: NAMES_Y, text: c.name, detail: fed, room: share - NAMES_GAP, minor: true,
       ...(crowded ? { small: true } : {}),
+      ...(c.mixing?.live && !crowded ? { full: [c.mixing.fed, ...c.mixing.parts].join(" · ") } : {}),
     });
     if (c.mixing?.live && !crowded) {
       // I28.5: the mixed water at its valve, right of it, between the supply pipe and the
