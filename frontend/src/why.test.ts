@@ -400,7 +400,7 @@ describe("the Journal tab", () => {
     for (const text of ["What to look at", "VT's device threshold", "800 W", "Bathroom", "Starts the boiler alone"]) {
       expect(shown).toContain(text);
     }
-    for (const text of ["Why it started", "VT called", "lit again", "Pause before", "1 earlier starts not shown"]) {
+    for (const text of ["Why it started", "VT called", "lit again", "Pause before", "Earlier starts, not shown: 1"]) {
       expect(shown).toContain(text);
     }
     expect(shown.match(/class="scroll"/g)).toHaveLength(2); // the rooms and the starts, each scrolling

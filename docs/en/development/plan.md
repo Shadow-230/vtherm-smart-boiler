@@ -230,8 +230,8 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    2026-12-09: side by side, not after). Not run again: the full pack on `qas` bdc1a78 and the
    changes' scenarios since are enough (the owner, 2026-12-11). Then a release candidate,
    `0.2.3-rc.1`: that code with I22.16, I31 and the version, its J4 only what they change.
-   Released as 0.2.3-rc.1 from `qas` 582a19b (the owner, 2026-12-12: "we push and publish the
-   RC"); the week of step 4 runs on it, with the deliberate hand-back and the gas meter's readings
+   Released as 0.2.3-rc.1 from `qas` 582a19b with the version and #472 (the owner, 2026-12-12:
+   "we push and publish the RC"); the week of step 4 runs on it, with the deliberate hand-back and the gas meter's readings
    (the read-only check of 2026-12-12, `plan-0.2-i31.md`).
 7. The release (K7): the version, the test report complete and renamed, no open plugin finding,
    the "Beta" notice in the README and the user guide reworded, a regular release. 0.2.3 is the

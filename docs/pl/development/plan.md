@@ -232,8 +232,8 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    nie po nich). Nie uruchamiamy go ponownie: pełny pakiet na `qas` bdc1a78 i scenariusze zmian od
    tamtej pory wystarczą (właściciel, 2026-12-11). Potem kandydat do wydania, `0.2.3-rc.1`: ten kod
    z I22.16, I31 i numerem wersji, a jego J4 tylko to, co one zmieniają. Wydany jako 0.2.3-rc.1 z
-   `qas` 582a19b (właściciel, 2026-12-12: „wypychamy i publikujemy wersję RC”); tydzień z kroku 4
-   liczy się na nim, z celowym oddaniem kotła i odczytami gazomierza (kontrola tylko do odczytu z
+   `qas` 582a19b z numerem wersji i #472 (właściciel, 2026-12-12: „wypychamy i publikujemy wersję
+   RC”); tydzień z kroku 4 liczy się na nim, z celowym oddaniem kotła i odczytami gazomierza (kontrola tylko do odczytu z
    2026-12-12, `plan-0.2-i31.md`).
 7. Wydanie (K7): numer wersji, raport z testów kompletny i przemianowany, żadne otwarte ustalenie
    dotyczące wtyczki, przeredagowana uwaga „Beta” w README i instrukcji, zwykłe wydanie. 0.2.3 to

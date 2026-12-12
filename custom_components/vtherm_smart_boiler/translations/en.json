@@ -907,7 +907,7 @@
       },
       "confirm_blocking": {
         "title": "This change stops control",
-        "description": "With this change control cannot run: {first} ({more} other reasons). Saving hands the boiler back now.",
+        "description": "With this change control cannot run: {first} (other reasons: {more}). Saving hands the boiler back now.",
         "data": {
           "save_anyway": "Save anyway"
         },
@@ -917,7 +917,7 @@
       },
       "control_blocked": {
         "title": "Control not switched on",
-        "description": "Control cannot be switched on yet: {first} ({more} other reasons, all listed on the control state). Nothing was changed."
+        "description": "Control cannot be switched on yet: {first} (other reasons: {more}, all listed on the control state). Nothing was changed."
       },
       "control_relay": {
         "title": "Relay",
@@ -1255,14 +1255,14 @@
       "options": {
         "general": "Now: watching the boiler since {since}.",
         "connection_none": "Now: no boiler signal is mapped.",
-        "connection_current": "Now: all {total} boiler signals are current.",
-        "connection_stale": "Now: {count} of {total} boiler signals are not current.",
+        "connection_current": "Now: every boiler signal is current ({total}).",
+        "connection_stale": "Now: boiler signals not current: {count} of {total}.",
         "heating": "Now: flow {flow}, return {return}, flame {flame}, modulation {modulation}.",
         "hot_water": "Now: hot water {temperature}, confirmed setpoint {setpoint}, {charging}.",
         "faults": "Now: pressure {pressure}, alarms on {alarms}, burner starts in the last 24 hours {starts}.",
         "gas_power": "Now: gas in the last 24 hours {gas}.",
         "wired_thermostat": "Now: thermostat setpoint {setpoint}, room {room}.",
-        "circuit": "Now: {calling} of {rooms} rooms call for heat, water {water}.",
+        "circuit": "Now: rooms calling for heat {calling} of {rooms}, water {water}.",
         "control_none": "Now: no control, monitoring only.",
         "control_off": "Now: control off.",
         "control_off_blocked": "Now: control off; it could not run now: {why}.",
@@ -3386,7 +3386,7 @@
     },
     "zone_cycle_short": {
       "title": "Short cycles in Versatile Thermostat for {zone}: many boiler starts",
-      "description": "{zone} ({entity}): VT switches this room in cycles of {cycle} minutes, shorter than {shortest} minutes, so the boiler starts often, which wastes gas and wears the burner. In VT, set its cycle to at least {shortest} minutes and the minimal activation time to at least {min_on} seconds."
+      "description": "{zone} ({entity}): VT switches this room in cycles of {cycle} min, shorter than {shortest} min, so the boiler starts often, which wastes gas and wears the burner. In VT, set its cycle to at least {shortest} minutes and the minimal activation time to at least {min_on} seconds."
     },
     "room_cannot_call": {
       "title": "{room} can never start the boiler alone",
@@ -3437,7 +3437,7 @@
     },
     "dhw_split_suspect": {
       "title": "Hot water and heating may be told apart wrongly",
-      "description": "The gas counted as hot water follows the weather ({change} % per degree over {days} days), so some burns may be counted on the wrong side; control does not change. Check that the hot-water and heating signals are the right entities and that they report."
+      "description": "The gas counted as hot water follows the weather ({change} % per degree, days: {days}), so some burns may be counted on the wrong side; control does not change. Check that the hot-water and heating signals are the right entities and that they report."
     },
     "entity_removed": {
       "title": "An entity the plugin uses is gone",
@@ -3543,11 +3543,11 @@
     },
     "lowest_water_suggestion": {
       "title": "The boiler keeps stopping at the lowest water temperature",
-      "description": "In {days} days, {short} of {burns} heating burns at about {reference} stopped within {limit} min because the water got warm enough, while rooms still wanted heat. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
+      "description": "Over the last days ({days}), heating burns at about {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
     },
     "lowest_water_suggestion_boiler": {
       "title": "The boiler keeps stopping at its lowest water temperature",
-      "description": "In {days} days, {short} of {burns} heating burns at about {reference} stopped within {limit} min because the water got warm enough, while rooms still wanted heat. Raise the lowest flow temperature (or the curve's foot point) to about {value} on the device that sets the water; the plugin changes nothing there."
+      "description": "Over the last days ({days}), heating burns at about {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. Raise the lowest flow temperature (or the curve's foot point) to about {value} on the device that sets the water; the plugin changes nothing there."
     },
     "read_back_waiting": {
       "title": "Control waits for the gateway's confirmation",
