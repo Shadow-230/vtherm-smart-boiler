@@ -199,7 +199,10 @@ dopiero, gdy uruchamia swoje termostaty.
 **Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-rc.1` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
-ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
+ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie. Samo wydanie `v0.2.3-rc.1` nie
+ma takiego zipa (zostało opublikowane, zanim plik mógł zostać dołączony): pobierz jego **Source
+code (zip)** i skopiuj z niego folder `custom_components/vtherm_smart_boiler/` do swojej
+konfiguracji.
 
 Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 

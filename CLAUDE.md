@@ -237,7 +237,12 @@ Each topic lives only in its file; do not copy it here.
      the workflow stops and drafts nothing). From Windows `cmd`, without the project's folder:
      `for /f %i in ('gh api repos/Shadow-230/vtherm-smart-boiler/commits/main --jq .sha') do gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/vX.Y.Z-beta.N -f sha=%i`
      (PowerShell: `$sha = gh api repos/Shadow-230/vtherm-smart-boiler/commits/main --jq .sha`,
-     then the same `gh api …/git/refs` with `sha=$sha`).
+     then the same `gh api …/git/refs` with `sha=$sha`). Only so, never by GitHub's "Draft a new
+     release" with a new tag: the repository's releases are immutable — once published, no file
+     can be added, and a deleted release's tag name cannot be used again — and a tag made on the
+     page is made at publication, before the workflow runs, so that release has no zip
+     (0.2.3-rc.1, 2026-12-12). The publication itself (step 5) may be clicked: "Publish release"
+     on the workflow's draft, once the zip is on it.
   5. **The workflow Release** drafts the pre-release: the changelog's section as its notes, the
      zip. The owner checks it (`gh run list -R Shadow-230/vtherm-smart-boiler --workflow
      release.yml --limit 1`, `gh release view vX.Y.Z-beta.N -R Shadow-230/vtherm-smart-boiler`),
