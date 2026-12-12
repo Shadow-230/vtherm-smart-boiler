@@ -41,8 +41,9 @@ sends no data outside your Home Assistant.
   activation delay, switches an on/off helper and the plugin follows it; the rooms are VT's
   thermostats marked "Used by central boiler". VT's "off" is held only while the burner burns,
   for a length worked out from your installation.
-- **Circuits as you have them:** straight from the boiler, behind the boiler's own mixer, separate,
-  behind a fixed valve, or behind a mixing valve the plugin runs — its own water, fixed or on a
+- **Circuits as you have them:** straight from the boiler — also behind a buffer or a low-loss
+  header, with its own flow and return —, behind the boiler's own mixer, separate, behind a fixed
+  valve, or behind a mixing valve the plugin runs — its own water, fixed or on a
   curve of its own, the valve driven through a controller that takes a target or by its position,
   closed when the mixed water is too hot or its sensor is lost. The boiler gets the water the
   warmest calling circuit needs. Each circuit's flow and return, where you have the sensors.
@@ -69,6 +70,18 @@ sends no data outside your Home Assistant.
   water, the settings. None changes anything; what a tool answers goes to the AI provider you chose.
 - In English and Polish, as Home Assistant's language; every option has a cautious default and a
   text that says what it does and what it risks.
+
+### How it looks
+
+Screenshots from a test Home Assistant, its boiler simulated — a hot-water tank, radiators
+straight from the boiler and a floor behind a mixing valve the plugin runs: the Smart Boiler page's
+top, and its last 24 h.
+
+![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.3-rc.1/docs/images/overview-en.png)
+
+![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.3-rc.1/docs/images/chart-en.png)
+
+More in the [README](https://github.com/Shadow-230/vtherm-smart-boiler#how-it-looks).
 
 ### Requirements
 
@@ -121,6 +134,12 @@ it, control. Step by step: the user guide, sections 2 (installation) and 3 (quic
 - **A mixing valve's words under the drawing are no longer cut.** In Polish its state ran past the
   three lines under the circuit ("sterowanie go nie…"); it is now said in short words, as on its
   tile ("nie prowadzi"), and the whole words show when you point at them.
+- **Texts with a count read right for any number.** A noun changes with the number — in Polish
+  for 1, for 2 to 4 and for 5 and more — and a text has one form, so the Burner tab said "1
+  krótkich" and "1 paleń", and early on the diagnosis "w ostatnich 1 dniach" or "over the last 1
+  days". Wherever a count can be 1 or 2 to 4 it now follows its words, as in "krótkie (poniżej 10
+  min): 1": the Burner tab, the boiler diagnosis's reasons and figures, the journal, the
+  settings' "Now:" lines, VT's cycle and the lowest-water advice in the repairs.
 - **An alarm that is off is not "cannot be judged".** The VTherm Dashboard's alarms widget no
   longer lists, among the alarms that cannot be judged now, one whose feature is off because the
   rooms do not report what it needs — such as **No flow: valves closed, pump running** where no

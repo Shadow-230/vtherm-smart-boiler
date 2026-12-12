@@ -339,7 +339,7 @@ describe("the Burner tab over a range", () => {
     expect(shown).not.toContain("2.5");
     expect(shown).toContain("50 %");
     expect(shown).toContain("heating, over the time shown");
-    expect(shown).toContain("Yesterday: 2 burns — 2 heating, 0 hot water, 0 of unknown kind.");
+    expect(shown).toContain("Yesterday: burns 2 — heating 2, hot water 0, of unknown kind 0.");
     expect(shown).toContain("Worked out at 10:00");
     // No tile for a metric whose sensor the installation does not have.
     expect(shown).not.toContain("Burner hours");
@@ -485,8 +485,8 @@ describe("the Burner tab over a range", () => {
     const shown = drawn(burner.render());
     expect(shown).toContain("Day by day");
     expect(shown).toContain("The last 7 days");
-    expect(shown).toContain(": 24 starts, 6 short burns, mean burn 15 min. Show its burns.");
-    expect(shown).toContain(": 5 starts, 1 short burns, mean burn 10 min. Show its burns."); // today so far
+    expect(shown).toContain(": starts 24, short burns 6, mean burn 15 min. Show its burns.");
+    expect(shown).toContain(": starts 5, short burns 1, mean burn 10 min. Show its burns."); // today so far
     expect(shown).toContain(": no summary kept. Show its burns.");
     expect(shown).toContain("A day without bars has no summary");
   });
