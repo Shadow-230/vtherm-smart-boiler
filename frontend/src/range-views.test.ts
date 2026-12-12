@@ -485,8 +485,8 @@ describe("the Burner tab over a range", () => {
     const shown = drawn(burner.render());
     expect(shown).toContain("Day by day");
     expect(shown).toContain("The last 7 days");
-    expect(shown).toContain(": 24 starts, 6 short burns, mean burn 15 min. Show its burns.");
-    expect(shown).toContain(": 5 starts, 1 short burns, mean burn 10 min. Show its burns."); // today so far
+    expect(shown).toContain(": starts 24, short burns 6, mean burn 15 min. Show its burns.");
+    expect(shown).toContain(": starts 5, short burns 1, mean burn 10 min. Show its burns."); // today so far
     expect(shown).toContain(": no summary kept. Show its burns.");
     expect(shown).toContain("A day without bars has no summary");
   });

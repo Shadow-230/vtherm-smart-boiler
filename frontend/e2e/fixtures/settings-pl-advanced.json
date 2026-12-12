@@ -100,7 +100,7 @@
           {
             "step_id": "connection",
             "title": "Jak kocioł jest podłączony?",
-            "description": "Now: all 7 boiler signals are current.\n\nJak Home Assistant łączy się z kotłem i jaki to kocioł. Te odpowiedzi niczego nie włączają.",
+            "description": "Now: every boiler signal is current (7).\n\nJak Home Assistant łączy się z kotłem i jaki to kocioł. Te odpowiedzi niczego nie włączają.",
             "fields": [
               {
                 "selector": {
@@ -215,7 +215,7 @@
           {
             "step_id": "interface",
             "title": "Interfejs kotła",
-            "description": "Now: all 7 boiler signals are current.\n\nUrządzenie między Home Assistant a kotłem. Pytamy tylko o to, czego używa Twoje połączenie.",
+            "description": "Now: every boiler signal is current (7).\n\nUrządzenie między Home Assistant a kotłem. Pytamy tylko o to, czego używa Twoje połączenie.",
             "fields": [
               {
                 "selector": {
@@ -1163,7 +1163,7 @@
           {
             "step_id": "circuit",
             "title": "Obieg grzewczy: Radiators",
-            "description": "Now: 0 of 1 rooms call for heat, water 35 °C.\n\nJak ustalana jest woda w tym obiegu i które pokoje zasila. Przy jednym obiegu są w nim wszystkie pokoje, które VT liczy dla kotła centralnego.",
+            "description": "Now: rooms calling for heat 0 of 1, water 35 °C.\n\nJak ustalana jest woda w tym obiegu i które pokoje zasila. Przy jednym obiegu są w nim wszystkie pokoje, które VT liczy dla kotła centralnego.",
             "fields": [
               {
                 "selector": {
@@ -1418,7 +1418,7 @@
           {
             "step_id": "circuit",
             "title": "Obieg grzewczy: Underfloor",
-            "description": "Now: 1 of 1 rooms call for heat, water 35 °C.\n\nJak ustalana jest woda w tym obiegu i które pokoje zasila. Przy jednym obiegu są w nim wszystkie pokoje, które VT liczy dla kotła centralnego.",
+            "description": "Now: rooms calling for heat 1 of 1, water 35 °C.\n\nJak ustalana jest woda w tym obiegu i które pokoje zasila. Przy jednym obiegu są w nim wszystkie pokoje, które VT liczy dla kotła centralnego.",
             "fields": [
               {
                 "selector": {

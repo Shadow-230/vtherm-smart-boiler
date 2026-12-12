@@ -258,13 +258,13 @@ describe("Status and alarms", () => {
     const text = element.shadowRoot?.textContent?.replace(/\s+/g, " ") ?? "";
     expect(text).toContain("Provisional: some of its days were read back from Home Assistant's history");
     expect(text).toContain("the days kept from before it (6) were read back from Home Assistant's history");
-    expect(text).toContain("4.2 starts an hour of heating over the last 29 days: frequent above 3.0.");
+    expect(text).toContain("4.2 starts an hour of heating (days: 29): frequent above 3.0.");
     expect(text).toContain("Not weighted to a season:");
     expect(text).not.toMatch(/(?<!Not )weighted to a whole/);
     expect(text).toContain("in the last 24 h: 2.1 an hour");
-    expect(text).toContain("over 8 days: VT called 30 · lit again 5 · after hot water 2 · after the boiler's interface restarted 1");
-    expect(text).toContain("for 95 % of the burn time over the last 29 days");
-    expect(text).toContain("mean return 41 °C over 12 days");
+    expect(text).toContain("days: 8 — VT called 30 · lit again 5 · after hot water 2 · after the boiler's interface restarted 1");
+    expect(text).toContain("for 95 % of the burn time (days: 29)");
+    expect(text).toContain("mean return 41 °C (days: 12)");
     expect(text).toContain("across a restart of Home Assistant: 1 · across a restart of the boiler's interface: 2");
     element.remove();
   });

@@ -17,17 +17,34 @@ describe("localize", () => {
     expect(localize(undefined, "panel.loading")).toBe("Loading…");
   });
 
-  it("never puts a count before a Polish noun that must agree with it", () => {
-    // "1 krótkich", "1 paleń", "1 dni" (the testing session's screenshot, 2026-12-12): Polish nouns
-    // change with the number, and a text has one form; a count goes after a colon or in brackets.
-    // Allowed: a count that is never 1 — the hot-water start's charges, at least 3.
-    const allowed = new Set(["seen_none"]);
-    const agreeing = keysOf(LANGUAGES.pl).filter((key) => {
-      const text = localize("pl", key);
-      return /\{(count|n|starts|short)\} \p{L}/u.test(text) && !allowed.has(key.split(".").pop() as string);
-    });
-    expect(agreeing).toEqual([]);
+  it("never puts a count that may be 1 or 2 before a noun that must agree with it", () => {
+    // "1 krótkich", "1 paleń", "1 dni", "1 burns" (the testing session's screenshot, 2026-12-12):
+    // a noun changes with the number — in Polish for 1, for 2 to 4 and for 5 and more — and a
+    // text has one form, so a count goes after its words, after a colon or in brackets. Allowed:
+    // a number that is never 1 nor 2 to 4 — a constant (the days kept, the journal's days and
+    // entries, the request's 5 minutes), a minimum (3 charges, the days a line needs), a limit of
+    // the diagnosis's, or a decimal (starts an hour).
+    const nouns: Record<string, RegExp> = {
+      pl: /\{\w+\} (dni|dniach|dniami|godzin|godziny|minut|minuty|minutach|sekund|paleń|pokoi|sygnałów|startów|wpisów|ładowań)\b/u,
+      en: /\{\w+\} (days|hours|minutes|seconds|entries|alarms|starts|burns|rooms|charges|reasons|signals|heating burns|heat calls)\b/,
+    };
+    const allowed = new Set([
+      "analyses.line", "analyses.no_line_too_few_days", "checks.why_few_starts", "checks.why_frequent_starts",
+      "checks.why_heating_burns", "checks.why_monitored_days", "checks.why_some_starts", "hot_water.request_hint",
+      "hot_water.request_state.asked", "hot_water.request_state.no_charge", "hot_water.request_state.unknown",
+      "hot_water.seen_detail", "hot_water.seen_none", "journal.hint", "range.own_hint",
+      "range.refused.window_outside", "range.refused.window_too_long",
+    ]); // prettier-ignore
+    for (const language of ["pl", "en"] as const) {
+      const agreeing = keysOf(LANGUAGES[language]).filter(
+        (key) => nouns[language].test(localize(language, key)) && !allowed.has(key),
+      );
+      expect(agreeing, language).toEqual([]);
+    }
     expect(localize("pl", "burner.short", { count: "1", value: "10" })).toBe("krótkie (poniżej 10 min): 1");
+    expect(localize("en", "burner.day_button", { day: "Mon", starts: "1", short: "0", mean: "20" })).toBe(
+      "Mon: starts 1, short burns 0, mean burn 20 min. Show its burns.",
+    );
   });
 
   it("names the page Smart Boiler in every language (the owner, 2026-12-08)", () => {

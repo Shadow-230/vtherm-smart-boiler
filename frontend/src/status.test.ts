@@ -249,18 +249,18 @@ describe("what each figure means (I15.3)", () => {
   it("says above which outdoor temperature the boiler heats in rounds, and why that is fine", () => {
     expect(reasonSentence(load, SIZING, EN)).toBe(
       "Above about 4 °C the house needs less than the boiler's smallest flame (3.0 kW), so the boiler heats " +
-        "in rounds: 54 % of the heating time over the 29 days kept. In the last days the boiler went out under a " +
+        "in rounds: 54 % of the heating time over the days kept (29). In the last days the boiler went out under a " +
         "call mostly above that temperature. Fine while the rounds are long: here about 19 min each on average " +
-        "over the last 7 days.",
+        "over the last days (7).",
     );
     expect(reasonSentence(load, SIZING, PL)).toContain("Powyżej około 4 °C dom potrzebuje mniej");
-    expect(reasonSentence(load, SIZING, PL)).toContain("w ciągu 29 zachowanych dni");
+    expect(reasonSentence(load, SIZING, PL)).toContain("w zachowanych dniach (29)");
   });
 
   it("names the cause that leads the last days' breaks where it is not mild days (I20.2)", () => {
     const rooms = { ...load, code: "load_below_min_room_control" };
     expect(reasonSentence(rooms, SIZING, EN)).toContain(
-      "over the 29 days kept. But in the last days most breaks came from the rooms' control",
+      "over the days kept (29). But in the last days most breaks came from the rooms' control",
     );
     expect(reasonSentence(rooms, SIZING, EN)).not.toContain("mostly above that temperature");
     const water = { ...load, code: "load_below_min_warm_water", kind: "problem" as const };
@@ -281,7 +281,7 @@ describe("what each figure means (I15.3)", () => {
     const unknown = { ...load, code: "load_below_min_cause_unknown" };
     expect(reasonSentence(unknown, SIZING, EN)).toContain("What ended the burns of the last days is not known");
     const bare: ReasonInfo = { code: "load_often_below_min_power", kind: "info", value: 0.4, limit: 0.3 };
-    expect(reasonSentence(bare, null, EN)).toContain("over the — days kept");
+    expect(reasonSentence(bare, null, EN)).toContain("over the days kept (—)");
   });
 
   it("says a boiler too large with its share of the design load, from the sizing", () => {
@@ -352,29 +352,29 @@ describe("what each figure means (I15.3)", () => {
     };
     const season = { window: 29, method: "season" as const, day: 2.1 };
     expect(reasonSentence(frequent, null, EN, season)).toBe(
-      "4.2 starts an hour of heating over the last 29 days: frequent above 3.0. Each start costs a little fuel " +
+      "4.2 starts an hour of heating (days: 29): frequent above 3.0. Each start costs a little fuel " +
         "and wears the boiler. Weighted to a whole heating season by the outdoor temperature.",
     );
     expect(reasonSentence(frequent, null, EN, { ...season, method: "plain" })).toContain(
-      "over the last 29 days: frequent above 3.0. Each start costs a little fuel and wears the boiler. Not weighted to a season:",
+      "(days: 29): frequent above 3.0. Each start costs a little fuel and wears the boiler. Not weighted to a season:",
     );
     // An older plugin names no method: none is said — never "weighted" as a given.
     const older = reasonSentence(frequent, null, EN, { ...season, method: null });
     expect(older).not.toMatch(/weighted/i);
     expect(reasonFigures(frequent, EN, season)).toEqual([
       "in the last 24 h: 2.1 an hour",
-      "over 8 days: VT called 41 · lit again 9 · after hot water 4 · not told 2",
+      "days: 8 — VT called 41 · lit again 9 · after hot water 4 · not told 2",
     ]);
     // The window not known: the sentence as before, without a span.
     expect(reasonSentence(frequent, null, EN, { window: null, method: null, day: null })).toBe(
       "4.2 starts an hour of heating: frequent above 3.0. Each start costs a little fuel and wears the boiler.",
     );
     const good: ReasonInfo = { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.2, mean_return_days: 12 };
-    expect(reasonSentence(good, null, EN, season)).toContain("for 95 % of the burn time over the last 29 days: good from");
+    expect(reasonSentence(good, null, EN, season)).toContain("for 95 % of the burn time (days: 29): good from");
     expect(reasonSentence(good, null, EN, season)).not.toMatch(/weighted/i); // the method is the starts' only
-    expect(reasonFigures(good, EN, season)).toEqual(["mean return 41 °C over 12 days"]);
+    expect(reasonFigures(good, EN, season)).toEqual(["mean return 41 °C (days: 12)"]);
     const loss: ReasonInfo = { code: "start_loss_low", kind: "fine", value: 0.0018, limit: 0.01 };
-    expect(reasonSentence(loss, null, PL, season)).toContain("w ostatnich 29 dniach");
+    expect(reasonSentence(loss, null, PL, season)).toContain("(dni: 29)");
     // A reason not over the window names none, and has no 24 h figure.
     const days: ReasonInfo = { code: "monitored_days", kind: "data", value: 5, limit: 7 };
     expect(reasonSentence(days, null, EN, season)).not.toContain("29");

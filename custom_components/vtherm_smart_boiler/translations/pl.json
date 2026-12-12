@@ -1256,13 +1256,13 @@
         "general": "Teraz: wtyczka obserwuje kocioł od {since}.",
         "connection_none": "Teraz: żaden sygnał kotła nie jest przypisany.",
         "connection_current": "Teraz: wszystkie sygnały kotła ({total}) są aktualne.",
-        "connection_stale": "Teraz: {count} z {total} sygnałów kotła nie jest aktualnych.",
+        "connection_stale": "Teraz: nieaktualne sygnały kotła: {count} z {total}.",
         "heating": "Teraz: zasilanie {flow}, powrót {return}, płomień {flame}, modulacja {modulation}.",
         "hot_water": "Teraz: ciepła woda {temperature}, potwierdzona nastawa {setpoint}, {charging}.",
         "faults": "Teraz: ciśnienie {pressure}, włączone alarmy {alarms}, starty palnika w ostatnich 24 godzinach {starts}.",
         "gas_power": "Teraz: gaz w ostatnich 24 godzinach {gas}.",
         "wired_thermostat": "Teraz: nastawa termostatu {setpoint}, pokój {room}.",
-        "circuit": "Teraz: {calling} z {rooms} pokoi prosi o ciepło, woda {water}.",
+        "circuit": "Teraz: pokoje proszące o ciepło: {calling} z {rooms}, woda {water}.",
         "control_none": "Teraz: bez sterowania, tylko obserwacja.",
         "control_off": "Teraz: sterowanie wyłączone.",
         "control_off_blocked": "Teraz: sterowanie wyłączone; teraz nie mogłoby działać: {why}.",
@@ -3386,7 +3386,7 @@
     },
     "zone_cycle_short": {
       "title": "Krótkie cykle w Versatile Thermostat dla {zone}: dużo startów kotła",
-      "description": "{zone} ({entity}): VT przełącza ten pokój w cyklach {cycle} minut, krótszych niż {shortest} minut, więc kocioł często startuje, co marnuje gaz i zużywa palnik. Ustaw w VT jego cykl na co najmniej {shortest} minut, a minimalny czas włączenia na co najmniej {min_on} sekund."
+      "description": "{zone} ({entity}): VT przełącza ten pokój w cyklach {cycle} min, krótszych niż {shortest} min, więc kocioł często startuje, co marnuje gaz i zużywa palnik. Ustaw w VT jego cykl na co najmniej {shortest} minut, a minimalny czas włączenia na co najmniej {min_on} sekund."
     },
     "room_cannot_call": {
       "title": "Pokój {room} nigdy sam nie wezwie kotła",
@@ -3437,7 +3437,7 @@
     },
     "dhw_split_suspect": {
       "title": "Ciepła woda i ogrzewanie mogą być źle rozdzielone",
-      "description": "Gaz liczony jako ciepła woda zmienia się z pogodą ({change} % na stopień przez {days} dni), więc część paleń może być liczona po złej stronie; sterowanie się nie zmienia. Sprawdź, czy sygnały ciepłej wody i ogrzewania to właściwe encje i czy raportują."
+      "description": "Gaz liczony jako ciepła woda zmienia się z pogodą ({change} % na stopień, dni: {days}), więc część paleń może być liczona po złej stronie; sterowanie się nie zmienia. Sprawdź, czy sygnały ciepłej wody i ogrzewania to właściwe encje i czy raportują."
     },
     "entity_removed": {
       "title": "Encja używana przez wtyczkę zniknęła",
@@ -3543,11 +3543,11 @@
     },
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
-      "description": "W ciągu {days} dni {short} z {burns} paleń na ogrzewanie przy około {reference} skończyło się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
-      "description": "W ciągu {days} dni {short} z {burns} paleń na ogrzewanie przy około {reference} skończyło się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Podnieś najniższą temperaturę zasilania (albo punkt początkowy krzywej) do około {value} w urządzeniu, które ustawia wodę; wtyczka nic tam nie zmienia."
+      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Podnieś najniższą temperaturę zasilania (albo punkt początkowy krzywej) do około {value} w urządzeniu, które ustawia wodę; wtyczka nic tam nie zmienia."
     },
     "read_back_waiting": {
       "title": "Sterowanie czeka na potwierdzenie z bramki",

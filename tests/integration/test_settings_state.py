@@ -261,8 +261,8 @@ async def test_every_options_screen_opens_with_the_line_and_the_setup_with_none(
     for item, start in (
         ("heating", "Now: flow 45 °C, return —, flame on, modulation —."),
         ("level", "Now: watching the boiler since "),
-        ("connection", "Now: all 2 boiler signals are current."),
-        ("circuit_1", "Now: 0 of 0 rooms call for heat, water 45 °C."),
+        ("connection", "Now: every boiler signal is current (2)."),
+        ("circuit_1", "Now: rooms calling for heat 0 of 0, water 45 °C."),
         ("mode", "Now: no control, monitoring only."),
     ):
         menu = await options.async_init(entry.entry_id)

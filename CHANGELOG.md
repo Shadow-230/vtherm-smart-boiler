@@ -134,9 +134,12 @@ it, control. Step by step: the user guide, sections 2 (installation) and 3 (quic
 - **A mixing valve's words under the drawing are no longer cut.** In Polish its state ran past the
   three lines under the circuit ("sterowanie go nie…"); it is now said in short words, as on its
   tile ("nie prowadzi"), and the whole words show when you point at them.
-- **Texts with a count read right for any number.** In Polish a noun changes with the number, so
-  the Burner tab said "1 krótkich" and "1 paleń": a count now follows its words, as in "krótkie
-  (poniżej 10 min): 1"; in English "burns 1" no longer reads "1 burns".
+- **Texts with a count read right for any number.** A noun changes with the number — in Polish
+  for 1, for 2 to 4 and for 5 and more — and a text has one form, so the Burner tab said "1
+  krótkich" and "1 paleń", and early on the diagnosis "w ostatnich 1 dniach" or "over the last 1
+  days". Wherever a count can be 1 or 2 to 4 it now follows its words, as in "krótkie (poniżej 10
+  min): 1": the Burner tab, the boiler diagnosis's reasons and figures, the journal, the
+  settings' "Now:" lines, VT's cycle and the lowest-water advice in the repairs.
 - **An alarm that is off is not "cannot be judged".** The VTherm Dashboard's alarms widget no
   longer lists, among the alarms that cannot be judged now, one whose feature is off because the
   rooms do not report what it needs — such as **No flow: valves closed, pump running** where no
