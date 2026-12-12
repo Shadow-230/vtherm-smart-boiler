@@ -5404,16 +5404,17 @@ function wi(e, t) {
 	let n = t.state;
 	return n === "unavailable" || n === "unknown" ? "unknown" : e === "connection" ? n === "off" ? "alarm" : "clear" : n === "on" ? t.attributes.level === "warning" || e === "long_burn" || e === "outdoor_sensor_problem" ? "warning" : "alarm" : "clear";
 }
-function Ti(e, t) {
-	return Object.keys(e).filter((e) => e.startsWith("alarm_") || Si.includes(e)).flatMap((n) => {
+function Ti(e, t, n = {}) {
+	let r = Object.keys(e).filter((e) => e.startsWith("alarm_") || Si.includes(e)), i = t[e.features ?? ""]?.attributes ?? {}, a = (e, t) => t.state === "unavailable" && n[e] != null && i[n[e]] === "inactive";
+	return r.flatMap((n) => {
 		let r = t[e[n]];
-		if (!r) return [];
-		let i = r.attributes, a = typeof i.reason == "string" ? i.reason : n === "outdoor_sensor_problem" && typeof i.status == "string" ? i.status : null;
+		if (!r || a(n, r)) return [];
+		let i = r.attributes, o = typeof i.reason == "string" ? i.reason : n === "outdoor_sensor_problem" && typeof i.status == "string" ? i.status : null;
 		return [{
 			key: n,
 			entityId: r.entity_id,
 			severity: wi(n, r),
-			reason: a,
+			reason: o,
 			limit: typeof i.limit == "number" ? i.limit : null,
 			cause: typeof i.cause == "string" ? i.cause : null
 		}];
@@ -13291,7 +13292,7 @@ var gu = "vtherm-smart-boiler-status", _u = [[
     </li>`;
 	}
 	alarmsCard() {
-		let e = Ti(this.installation?.entities ?? {}, this.hass?.states ?? {}), t = e.filter((e) => e.severity !== "clear"), n = e.filter((e) => e.severity === "clear"), r = t.filter((e) => e.severity === "alarm" || e.severity === "warning").length;
+		let e = Ti(this.installation?.entities ?? {}, this.hass?.states ?? {}, this.installation?.features_of), t = e.filter((e) => e.severity !== "clear"), n = e.filter((e) => e.severity === "clear"), r = t.filter((e) => e.severity === "alarm" || e.severity === "warning").length;
 		return O`<section class="card">
       <div class="head">
         <h3>${this.t("checks.alarms")}</h3>
