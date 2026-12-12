@@ -2,12 +2,12 @@
 
 Status: history — kept as it was written, in English only. The current documents: [the documentation map](../../README.md).
 
-**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 10 to 12 December 2026, on the `qas` branch from commit bdc1a78 to ef3e819, the release candidate 0.2.3-rc.1 (I26 to I31), on Home Assistant 2026.12.1, Versatile Thermostat 12.0.0 and SmartPI 1.0.2**
+**Tests in real Home Assistant installations with a simulated boiler, gateway and house, 10 to 12 December 2026, on the `qas` branch from commit bdc1a78 to ef3e819, 0.2.3-rc.1's code (I26 to I31), on Home Assistant 2026.12.1, Versatile Thermostat 12.0.0 and SmartPI 1.0.2**
 
 This is the plain-language report. The detailed technical report is [`unreleased.md`](unreleased.md):
 - section 4.22 for bdc1a78, and 4.23 for the seven versions after it;
 - section 5 for the burner's starts;
-- L52–L54, F35, F36, F38 and O3–O6 in section 7.
+- L52–L54, F35, F36, F38, F39 and O3–O6 in section 7.
 
 The report of the tests before it is [`2026-12-09-test-report.md`](2026-12-09-test-report.md).
 
@@ -48,9 +48,9 @@ The report of the tests before it is [`2026-12-09-test-report.md`](2026-12-09-te
     The alarms' summary names what it cannot check yet (a3c6d52).
   - **New tests:** hot water starting while VT's "off" is held (f4de7f2), and the burner going out
     by itself then (582a19b). Both end the wait at once.
-  - **The release candidate 0.2.3-rc.1** (ef3e819): texts with a number now read right for any
-    number, for example "short (under 10 min): 2". It was checked in Polish and English, on a
-    computer and a phone-sized screen, with no error.
+  - **0.2.3-rc.1's code** (ef3e819): texts with a number now read right for any number. In Polish,
+    for example, "krótkie (poniżej 10 min): 3" instead of "3 krótkich". It was checked in Polish
+    and English, on a computer and a phone-sized screen, with no error.
 - **Small things we found, all fixed before the last version:**
   - the AI assistants' settings list showed fields that did not belong;
   - a circuit without a name had a chart called "1" instead of "Circuit 1";
@@ -78,9 +78,10 @@ The report of the tests before it is [`2026-12-09-test-report.md`](2026-12-09-te
     did not run until we put the floor back by hand.
   - Twice we first looked at a page in the wrong language, and repeated it. This changed no
     result.
-  - Our page check opened some tabs by their address, which kept showing the first tab. So in
-    Polish we did not look at the Use, Analyses and Journal tabs of two versions. Another test
-    checked them for errors, and on the release candidate we looked at every tab.
+  - Our page check opened some tabs by their address, which kept showing the tab already open.
+    So on two versions we did not look at the Status tab, nor, in Polish, at the Use, Analyses and
+    Journal tabs. Other checks found no error on them. On 0.2.3-rc.1's code we looked at every tab
+    in both languages.
 
 ## What we tested
 
@@ -96,20 +97,23 @@ The report of the tests before it is [`2026-12-09-test-report.md`](2026-12-09-te
 | The floor, and every circuit's water, on the views; the new sensor | works |
 | The Burner tab, the alarms' summary, the AI assistants' tools | works |
 | The pages in Polish and English, on a computer and a phone-sized screen | no error |
-| The release candidate's texts with numbers | read right |
+| 0.2.3-rc.1's texts with numbers | read right |
 | The older tests on the changed houses | works |
 | The burner's starts at +8 °C | 50 against 82 starts in 24 h: passes |
 
 ## What is left
 
-- **Nothing in the plugin.** No fault was found in what it does with the boiler or the valve, and
-  the small things found are fixed.
+- **Nothing in the plugin's control.** No fault was found in what it does with the boiler or the
+  valve, and the small things found during these days are fixed.
+- **One small thing found on the last version, for the coding session (F39):** the page's alarm
+  list calls "no flow" "unknown" on an installation where that alarm is switched off. The dashboard
+  and the AI assistants' tool already leave it out.
 - **Decided, nothing to do now** (plan I31):
   - the floor's 5 °C margin stays. It is looked at again with data in 0.3 (O5);
   - the Burner tab's histogram keeps its count of short burns (O6);
   - two cases no test covers yet go to 0.3: the learned wait checked against the house's data, and
     VT cycles longer than 30 minutes.
-- **Waiting for you before the release candidate.** These are not the test bench's:
+- **Waiting for you before the release candidate goes out.** These are not the test bench's:
   - leaving the host's stop out of criterion 5;
   - a trial of switching control off;
   - gas meter readings for a week.

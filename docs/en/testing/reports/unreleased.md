@@ -55,12 +55,14 @@ diff is empty over `core/`, `control_config.py`, `coordinator.py`, `__init__.py`
     run again, and F38 by hand. All passed.
   - ai (#471: 0.2.3-rc.1's preparation; #473: texts with a count that read right for any number,
     and screenshots in the README): DB1 on 6, and by hand the page's six tabs, the dashboard and Home
-    Assistant's repairs page in Polish and English. All passed.
+    Assistant's repairs page in Polish and English. All passed. F39 (low) was found: it is older than
+    this code.
 - No fault in control.
   - The findings, all low, were fixed before 582a19b: F35 (#456), F36 (#465) and F38 (#468).
   - The pack's L52 and L53 were fixed in #456, L54 in #465.
   - O5 and O6 stay, and the two gaps no scenario covers go to 0.3: the owner's decisions, in plan
     I31 (sections 6 and 7).
+  - F39 (low, found on code ai) is open, for the coding session.
   - Three items of the criteria check wait for the owner before the release candidate. They are
     not the bench's: the host's stop left out of criterion 5, a trial of switching control off,
     and gas meter readings for a week.
@@ -85,10 +87,16 @@ diff is empty over `core/`, `control_config.py`, `coordinator.py`, `__init__.py`
     2026-12-12.
   - **A slip found on code ai:** the bench opened some of the page's tabs by their address
     (`#burner`, `#status`). On a page already loaded this does not switch the tab, and the
-    screenshots showed the first tab again. So on codes ad and ae the Polish Use, Analyses and
-    Journal tabs were not looked at, and on 5 and 6 neither was the Polish Status tab on code ae.
-    DB1 mounts every tab in Polish at 390 px, so their errors were checked. On code ai every tab was
-    opened by a click and seen.
+    screenshots showed the tab already open. These views were not looked at:
+    - on code ad, the Status tab in Polish on 5 and 6, in English on 6, and on 5 at 390 px; and the
+      Polish Use, Analyses and Journal tabs;
+    - on code ae, the Status tab on 5, 6 and 7, in both languages.
+
+    The dashboard check rendered every plugin tab on those instances, in Polish at 1280 and 390 px,
+    with no error (`dashboard-after/*/pl`). DB1 mounted them in Polish at 390 px.
+
+    The slip happened again in code ai's first English render. It was replaced: every tab was then
+    opened by a click and seen, in both languages.
 
 **Earlier status: `qas` a7ed18f (code y: 0.2.3-beta.6's code), d501a71 (code z: I22 to I24, the hot-water
 request, lasting repair issues, heating held through VT's delay) and 7834ab2 (code aa: I25, L50's and
@@ -2820,10 +2828,13 @@ and `sim/`. So:
   - The plugin's 8 tools answered without error.
   - The answer holds no password, token or user name.
   - The MCP entry was removed afterwards.
-- **I29, by hand on 5 and 6.** Headless Chromium: in English at 1280 and 390 px, the six tabs (by
-  click) and the dashboard; in Polish, the Overview, the dashboard and, on 6, the Burner and Status
-  tabs. The other Polish tabs were opened by their address, which does not switch a loaded page's
-  tab (the bench's slip, found on code ai), so they were not looked at; DB1 checked them for errors.
+- **I29, by hand on 5 and 6, in headless Chromium:**
+  - English: the six tabs by click and the dashboard. The Status tab, opened by its address on 6
+    and on 5 at 390 px, showed the tab already open.
+  - Polish: the Overview and the dashboard, and on 6 the Burner tab. The other Polish tabs were
+    opened by their address and showed the tab already open (the bench's slip, found on code ai), so
+    they were not looked at. The dashboard check and DB1 checked them for errors.
+
   All that was seen showed no console, page or DOM error:
   - the floor's tile;
   - the drawing's words: whole in English at 1280 px, and listed under the drawing at 390 px. Polish
@@ -2860,8 +2871,8 @@ and `sim/`. So:
     - a return that equals its flow (`circuit_return_is_flow`).
   - A pair of stand-in sensors (the rooms' thermometers; the simulator has no buffer) was saved,
     then cleared through the form.
-- **On the views** (6, 5 and 7; English and Polish, 1280 and 390 px; no error; on 5 and 6 the Polish
-  Status tab, opened by its address, showed the Overview again):
+- **On the views** (6, 5 and 7; English and Polish, 1280 and 390 px; no error). The Status tab,
+  opened by its address, showed the Overview again on 5, 6 and 7, in both languages:
   - the floor's chart, with its return in blue and its setpoint;
   - Boiler now's flow and return for each circuit;
   - the drawing's values;
@@ -2954,20 +2965,30 @@ and `sim/`. So:
 
   Plugin files: the manifest, the translations and the page. Control, `transport/`, `vtherm_link.py`
   and `sim/` are unchanged from 582a19b.
-- 4, 5 and 6 in place (14:37–14:39 UTC). On all three the page's file equals the stage's; 4's
-  control is on.
+- 4, 5 and 6 in place (14:36–14:39 UTC). On all three the page's file equals the stage's.
+  - 4's update stopped at its last step, the base walk, which refuses while control is on.
+  - Nothing in the base changed from 582a19b to ef3e819 (`devenv/` is unchanged), and control
+    stayed on.
 - DB1 passed on 6 (14:39–14:40).
-- **By hand on 6** (`ef3e819/byhand/`), with no console or page error and all 16 views distinct:
-  - the six tabs, each opened by a click, plus the dashboard and Home Assistant's repairs page, in
-    Polish at 1280 and 390 px;
-  - the same in English at 1280 px.
-- **The new words read right:**
-  - "krótkie (poniżej 10 min): 2";
-  - "Starty ogrzewania: 31 · pełne palenia ogrzewania: 28 · palenia na osi czasu, każdego rodzaju:
-    35, z tego zaczęte przed pokazanym czasem: 1";
-  - "ucięte przez pokazany czas: 2";
-  - the repair issue `zone_cycle_short` with its placeholders: "w cyklach 5 min, krótszych niż
-    10 min".
+- **By hand on 6** (`ef3e819/byhand/look-6-pl`, `look-6-en`): the six tabs, each opened by a
+  click, plus the dashboard and Home Assistant's repairs page, in Polish and English, at 1280 and
+  390 px. 32 views, all distinct, with no console or page error. A first English render opened
+  tabs by address and repeated the Burner tab; it was replaced by this one.
+- **The new words read right** (the Polish screenshots, the monitor's analysis of 14:41 UTC):
+  - "krótkie (poniżej 10 min): 3", before "3 krótkich";
+  - "Starty na godzinę grzania: 1,1 — mało do 1,5";
+  - "średni powrót 42 °C (dni: 8)";
+  - "zachowane dni sprzed niej (6) odczytano z historii Home Assistanta";
+  - "w ostatnich dniach (8)";
+  - the repair issue `zone_cycle_short`, its placeholders put into the Polish template
+    (`ef3e819/byhand/repair-zone_cycle_short-pl.txt`): "w cyklach 5 min, krótszych niż 10 min".
+- **F39 (low), on 6** (`ef3e819/byhand/f39-low-flow-6.txt`):
+  - The page's Status tab, in its Alarms card, lists "Brak przepływu: zawory zamknięte, pompa
+    pracuje" (Low flow) as "Nieznany" (unknown).
+  - Its entity is `unavailable`: the feature is off at run time, F37's case.
+  - The alarms command that the dashboard widget and the MCP tool read lists only Water pressure
+    falling as unknown. After F37 (#466) it leaves Low flow out.
+  - So the page's card still does what F37 fixed elsewhere. This is not new in ef3e819.
 - The dashboard check passed on 4, 5 and 6. The logs had no error and no warning from the plugin.
 - 1 run, passed.
 
@@ -3484,7 +3505,8 @@ analyser's output: `bdc1a78/starts-2026-12-11-0942-24h.txt`; the interim's:
       burner-only judging (code ag).
     - So they have not run on the fixed pack.
   - Codes ae to ah: only what each change brings about; MV3–MV7 not repeated.
-  - Code ai: texts, the version and the README only. DB1 and the views by hand; no runner scenario.
+  - Code ai: texts, the version and the README only. DB1 and the views by hand; no runner scenario
+    besides DB1.
 - Still with no scenario, after V9 covered the flame going out during a hold (code ah). Both go
   to 0.3 (plan I31, the owner, 2026-12-12):
   - I26.2's learned hold checked against the returns it learns from. It was only seen: 130 s on 1
@@ -3594,6 +3616,7 @@ Status on the morning of 2026-10-11: N2 passed again (code c); N8 running again 
 | F38 | code ag, by hand on 7: in Polish the words under the drawing for a valve the plugin runs ("zawór mieszający · zadana 29,6 °C · sterowanie go nie prowadzi") need four lines but were cut at three with an ellipsis and no tooltip, on the page and in the dashboard at 1280 px; English fit three lines exactly. The words date from I29; the Polish strings were the same on code ad, where Polish at 1280 px was checked for errors only, so it was missed there | low, cosmetic | fixed in #468 (code ah): the tile's short words ("nie prowadzi") fit, the whole words in the block's tooltip |
 | O5 | code ad, L54's runs: with only the floor calling, the boiler's water is the floor's target + 5 K (I28.6), and the simulated boiler lights again only 5 K under its setpoint; between burns its water sank to the floor's target and the mixed water 2–2.4 K under it. A real boiler's hysteresis or anti-cycling time can be larger | observation; a floor's mass rides a few minutes out | stays: the owner's decision of 2026-12-11 (plan I31, decision 4), looked at again with data in 0.3 — tying it to the boiler's hysteresis needs that hysteresis, unknown for most boilers |
 | O6 | code ag, on 4: the Burner tab's Typical burn and Short burns read "too few full burns to judge: 4 (at least 5)" while the histogram beside them still shows the badge "2 short (under 10 min)" — a count, not a judgement | observation, cosmetic | stays (plan I31, 2026-12-12): a count, not a judgement |
+| F39 | code ai, by hand on 6: the page's Status tab lists Low flow ("Brak przepływu: zawory zamknięte, pompa pracuje") as "Unknown" in its Alarms card while the alarm's entity is `unavailable` (the feature off at run time, F37's case); the alarms command behind the dashboard widget and the MCP tool lists only Water pressure falling as unknown — F37 (#466) left Low flow out there, not on the page. Older than ef3e819 | low, cosmetic | for the coding session |
 
 **Under L34** (code q): on 9924a54 D1's night run came right after C3 on the same instance, the
 order in which D1 failed on code q for C3's owed hand-back (L43), on the same three checks. So L34's
@@ -3665,7 +3688,7 @@ by DB1. The bench's own slip on code aa
 
 **Codes ac to ai:** no fault in control; its code is code ab's. F35, L52 and L53 were fixed in #456;
 F36 and F38 (low, cosmetic) were found and fixed (#465, #468); L54 was found and fixed (#465). O5
-and O6 stay, by the owner's decisions in plan I31. The host's stop of 2026-12-10/11 (section 4.23)
+and O6 stay, by the owner's decisions in plan I31. F39 (low, cosmetic, found on code ai) is open. The host's stop of 2026-12-10/11 (section 4.23)
 changed no result.
 
 The runner's own faults found and fixed during J4, none the plugin's: timings inside the relay
