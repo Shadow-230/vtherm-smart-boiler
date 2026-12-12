@@ -242,7 +242,10 @@ Each topic lives only in its file; do not copy it here.
      can be added, and a deleted release's tag name cannot be used again — and a tag made on the
      page is made at publication, before the workflow runs, so that release has no zip
      (0.2.3-rc.1, 2026-12-12). The publication itself (step 5) may be clicked: "Publish release"
-     on the workflow's draft, once the zip is on it.
+     on the workflow's draft, once the zip is on it. From a phone, without `gh`: "Draft a new
+     release" with the new tag, the notes Claude gives, and the zip Claude builds from `main`
+     (`scripts/release.py <tag> --package <file>`) attached to the draft before "Publish
+     release" — the workflow then fails to attach its own, which changes nothing.
   5. **The workflow Release** drafts the pre-release: the changelog's section as its notes, the
      zip. The owner checks it (`gh run list -R Shadow-230/vtherm-smart-boiler --workflow
      release.yml --limit 1`, `gh release view vX.Y.Z-beta.N -R Shadow-230/vtherm-smart-boiler`),
