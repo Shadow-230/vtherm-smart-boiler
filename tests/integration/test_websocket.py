@@ -116,6 +116,14 @@ async def test_the_installation_of_a_monitor_only_entry(
     assert view["vt_reload_needed"] is False  # I14.4: VT handed its rooms over
     assert view["vt_thresholds"] is None  # I14.12: not asked without control, no tile
     assert view["zones_call"] is None  # I16.3: no thresholds, no helper: nothing to judge
+    # F39: the feature of each entity this run created that belongs to one, by its key — the
+    # burner's figures and the frequent starts to the cycles; none for an entity of no feature,
+    # none for one not created.
+    features_of = view["features_of"]
+    assert features_of["alarm_frequent_starts"] == features_of["starts_per_hour"] == "cycles"
+    assert set(features_of) <= set(view["entities"])
+    assert "connection" not in features_of
+    assert "alarm_low_flow" not in features_of  # no pump signal: not created
     for circuit in view["circuits"]:
         assert set(circuit) == {
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",

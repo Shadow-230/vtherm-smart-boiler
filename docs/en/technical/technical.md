@@ -180,7 +180,9 @@ docs/                                     the documentation, one folder per lang
   (the page draws the emitters; the rooms' IDs serve J4's check), the boiler's condensing return
   for its heat source (`boiler.condensing_return`, I22.9: the tile and the Overview draw it),
   the picked entity of every signal, the user's own hot-water controls (I14.20), the plugin's
-  entities by key and the curve's settings;
+  entities by key with, for each that belongs to a feature, that feature (`features_of`, F39: the
+  Status tab leaves out an alarm whose feature the Features sensor shows `inactive` now, as the
+  alarms command does), and the curve's settings;
   `vtherm_smart_boiler/curve` — the curve's points for the settings in use or for draft values,
   nothing saved, from `core/curve_view.py` (the curve at the room temperature in use, then the
   limits, as control decides it before a circuit's need and the ramp),

@@ -180,7 +180,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej błąd
   `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
   grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), temperatura powrotu, poniżej której kocioł kondensuje, dla jego źródła ciepła (`boiler.condensing_return`, I22.9: rysują ją kafelek i Przegląd), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
-  (I14.20), encje wtyczki według klucza i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
+  (I14.20), encje wtyczki według klucza wraz z funkcją, do której należy każda z nich (`features_of`,
+  F39: zakładka Stan pomija alarm, którego funkcję czujnik Funkcje pokazuje teraz jako `inactive`,
+  tak jak polecenie alarmów), i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
   roboczych, bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu,
   potem limity, tak jak decyduje sterowanie przed potrzebą obiegu i rampą), ze
   sprawdzeniami z ustawień według ich kluczy tłumaczeń; `vtherm_smart_boiler/days` — podsumowania

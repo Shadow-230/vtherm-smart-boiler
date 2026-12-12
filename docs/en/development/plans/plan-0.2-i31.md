@@ -112,6 +112,13 @@ burns beside the tiles' "too few full burns", a count and not a judgement.
   - Not now (0.3): checking I26.2's learned hold against the returns it learns from, which needs
     days of data, and MV3's branch for VT cycles over 30 min, which needs a bench whose cycles are
     that long.
+- **I31.9 ✅ F39: the Status tab's alarms.** The testing session's report of J4 through `qas`
+  ef3e819 (#474): the Smart Boiler page's Status tab still listed "Low flow" as unknown where its
+  feature is off — F37's case, which the alarms command fixed but the page reads the entities
+  itself. The installation answer now names the feature of each of the plugin's entities
+  (`features_of`); the page leaves out an alarm whose entity is unavailable while the Features
+  sensor shows its feature `inactive`, and keeps one only unknown. Before the release candidate,
+  at the owner's word ("option A", 2026-12-12).
 
 ## J4 impact
 

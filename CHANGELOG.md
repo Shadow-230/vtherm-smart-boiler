@@ -140,10 +140,10 @@ it, control. Step by step: the user guide, sections 2 (installation) and 3 (quic
   days". Wherever a count can be 1 or 2 to 4 it now follows its words, as in "krótkie (poniżej 10
   min): 1": the Burner tab, the boiler diagnosis's reasons and figures, the journal, the
   settings' "Now:" lines, VT's cycle and the lowest-water advice in the repairs.
-- **An alarm that is off is not "cannot be judged".** The VTherm Dashboard's alarms widget no
-  longer lists, among the alarms that cannot be judged now, one whose feature is off because the
-  rooms do not report what it needs — such as **No flow: valves closed, pump running** where no
-  room reports its valve opening.
+- **An alarm that is off is not "cannot be judged".** Neither the VTherm Dashboard's alarms widget
+  nor the Smart Boiler page's Status tab lists, among the alarms that cannot be judged now, one
+  whose feature is off because the rooms do not report what it needs — such as **No flow: valves
+  closed, pump running** where no room reports its valve opening.
 
 ## [0.2.3-beta.8] — 2026-12-11 — beta
 
