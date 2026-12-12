@@ -49,10 +49,14 @@ provider you chose.
   control on, the boiler runs as before; you may switch it on from the first day.
 - **Weather-compensated water temperature** on a curve you enter, bounded by the lowest and
   highest water temperature and each circuit's maximum.
-- **A circuit behind a mixing valve**, such as underfloor heating beside radiators: its own water,
-  fixed or on a curve of its own; the plugin drives the valve — through a controller that takes a
-  target, or by the valve's position — closes it when the mixed water is too hot or its sensor is
-  lost, and gives the boiler's water the warmest calling circuit needs.
+- **Every circuit as you have it:** straight from the boiler, behind a buffer or a low-loss header
+  with its own flow and return, behind the boiler's own mixer, separate, behind a fixed valve — or
+  **behind a mixing valve the plugin runs**, such as underfloor heating beside radiators: its own
+  water, fixed or on a curve of its own; the plugin drives the valve — through a controller that
+  takes a target, or by the valve's position — closes it when the mixed water is too hot or its
+  sensor is lost, and gives the boiler's water the warmest calling circuit needs.
+- **Hot water:** a combi boiler or a tank, its temperature and setpoint where the boiler gives
+  them, and "Heat hot water now" as a request your own automation answers.
 - **Heating on and off as VT decides:** VT's central boiler, with its own thresholds and
   activation delay, switches an on/off helper, and the plugin follows it. The rooms are VT's
   thermostats marked "Used by central boiler"; frost protection is VT's too.
@@ -77,6 +81,33 @@ provider you chose.
   hot water, the settings — offered while one of the plugin's entities is exposed to voice assistants. None
   changes anything; what a tool answers goes to the AI provider you chose.
 - Every option has a cautious default and a text that says what it does and what it risks.
+
+# How it looks
+
+Sample data: radiators behind a buffer, a floor behind a mixing valve the plugin runs, and a
+hot-water tank.
+
+**The Smart Boiler page.** The status and whether control is on, the tiles, and the installation
+drawn from your settings: the boiler, the tank, each circuit with its own flow and return, the
+water moving where a circuit takes heat.
+
+![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](docs/images/overview-en.png)
+
+**The last 24 h.** The boiler's water, each circuit's own water — the floor's mixed water with
+its setpoint and the times its valve closed for safety —, hot water, and the boiler's work, on
+one time axis; play it back and the page shows that moment.
+
+![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](docs/images/chart-en.png)
+
+**The heating curve**, drawn as boiler manuals draw it, with where it stands now, the last 7 days,
+and the floor's own curve; an administrator changes it here, before and after drawn.
+
+![The heating curve with where it stands now and the floor's own curve](docs/images/curve-en.png)
+
+**The Burner tab.** Starts per hour, the typical burn, short burns, burner hours and condensing,
+for the last 24 h, a day or several; the burns on a timeline, and how long they lasted.
+
+![The Burner tab: the burner's tiles, its burns on a timeline and how long they lasted](docs/images/burner-en.png)
 
 # Use cases
 
@@ -151,8 +182,8 @@ Everything a user needs is in the **user guide** — 🇬🇧 [User guide][guide
 The specification, the technical documentation, the plans and the test reports are listed in
 the [documentation map][docs-map].
 
-`main` holds these documents; the code under development lives on the [`dev`][dev] branch and
-reaches `main` with the first release.
+`main` holds the released code and these documents; the code under development lives on the
+[`dev`][dev] branch.
 
 # Status
 
@@ -231,7 +262,7 @@ If Smart Boiler for Versatile Thermostat is useful to you, you can support its d
 [guide-removal]: docs/en/user-guide/user-guide.md#16-removal
 [guide-pl]: docs/pl/user-guide/user-guide.md
 [docs-map]: docs/en/README.md
-[status-shield]: https://img.shields.io/badge/status-beta-orange.svg?style=for-the-badge
+[status-shield]: https://img.shields.io/badge/status-release%20candidate-orange.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?include_prereleases&style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge
