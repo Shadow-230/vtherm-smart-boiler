@@ -168,7 +168,7 @@ reaches `main` with the first release.
 | 0.2.3-beta.6: the plugin in the VTherm Dashboard, the boiler's data for AI assistants, wrong input caught, plainer monitor texts, SmartPI 1.0's inputs | a GitHub pre-release |
 | 0.2.3-beta.7: hot water now as a request your automation answers, repairs that last and one per room, heating held through VT's activation delay, the comfort correction withdrawn | a GitHub pre-release |
 | 0.2.3-beta.8: a circuit behind a mixing valve run by the plugin and shown on every view, every circuit's flow and return, the boiler's water from the warmest calling circuit, VT's "off" held only while the burner burns, the Overview's chart readable on a phone | a GitHub pre-release |
-| On a real boiler | next, with the beta: the author's installation, then the testers' |
+| On a real boiler | the author's installation since 2026-12-08, through an OTGW over MQTT; the testers' next |
 
 # Roadmap
 

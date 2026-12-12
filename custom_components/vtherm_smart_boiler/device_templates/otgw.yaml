@@ -36,7 +36,9 @@ behaviour:
   dhw:
     write: none
     active_source: status_bit
-    enable_kept_by: {gateway_with_thermostat: thermostat, gateway_standalone: not_kept}
+    # A stand-alone gateway kept HW=1 through its own restart, PIC reset included (a real
+    # boiler, 2026-12-08; I22.16).
+    enable_kept_by: {gateway_with_thermostat: thermostat, gateway_standalone: device}
     flow_during_draw: unknown
     signals: [active, enable, setpoint, setpoint_bounds, temperature]
     # SW= is stored in the gateway's EEPROM.
@@ -82,7 +84,8 @@ access:
     texts: {hint: selector.signal_hint.options.opentherm_gw}
   - id: otgw_mqtt
     integration: mqtt
-    verified: documents
+    # Under control on a real boiler since 2026-12-08, a gateway restart included (I22.16).
+    verified: real_device
     boiler_class: flow_setpoint
     control_modes: [full, monitor]
     setup_fields: [mqtt_top, mqtt_node]

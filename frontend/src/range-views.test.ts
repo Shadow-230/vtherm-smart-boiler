@@ -328,7 +328,9 @@ describe("the Burner tab over a range", () => {
   });
 
   it("shows the window's burns and the tiles the plugin worked out for it, not the sensors' 24 h", async () => {
-    const { burner } = burnerWith(() => WINDOW_ANSWER, YESTERDAY);
+    // Enough complete burns for the typical burn and the short burns (I31.1).
+    const enough = { ...WINDOW_ANSWER, heating: { ...(WINDOW_ANSWER.heating as NonNullable<BurnsAnswer["heating"]>), complete_burns: 6 } };
+    const { burner } = burnerWith(() => enough, YESTERDAY);
     await burner.fetchBurns();
     const shown = drawn(burner.render());
     expect(shown).toContain("14 min"); // the window's typical burn, not the sensor's 99
@@ -371,9 +373,51 @@ describe("the Burner tab over a range", () => {
     const { burner } = burnerWith(() => ({ at: NOW / 1000 - 60, burns: [] }), LAST_24H);
     await burner.fetchBurns();
     const shown = drawn(burner.render());
-    expect(shown).toContain("99 min");
+    expect(shown).toContain(">2.5<");
     expect(shown).toContain("heating, the last 24 h");
     expect(shown).toContain("No burns in the time shown.");
+  });
+
+  it("says too few full burns instead of a typical burn or a share from fewer than 5 (I31.1)", async () => {
+    const at = NOW / 1000 - 60;
+    const heating = (n: number): BurnsAnswer["burns"] =>
+      Array.from({ length: n }, (_, i) => ({
+        start: at - 3600 * (i + 1),
+        end: at - 3600 * (i + 1) + 900,
+        kind: "ch" as const,
+        start_seen: true,
+        end_seen: true,
+      }));
+    // A tile's part of the page, up to the next tile.
+    const tile = (shown: string, key: string) =>
+      shown.split('class="card tile" data-key=').find((part) => part.startsWith(`${key}>`)) ?? "";
+    // The last 24 h, four complete heating burns: the sensors' figures are not shown for the
+    // two tiles that rest on them; the starts keep theirs.
+    const four = burnerWith(() => ({ at, burns: heating(4) }), LAST_24H).burner;
+    await four.fetchBurns();
+    let shown = drawn(four.render());
+    expect(tile(shown, "median_burn")).toContain("too few full burns to judge: 4 (at least 5)");
+    expect(tile(shown, "median_burn")).not.toContain("99 min");
+    expect(tile(shown, "starts_per_hour")).toContain(">2.5<");
+    expect(tile(shown, "starts_per_hour")).not.toContain("too few");
+    // Five: the figure.
+    const five = burnerWith(() => ({ at, burns: heating(5) }), LAST_24H).burner;
+    await five.fetchBurns();
+    shown = drawn(five.render());
+    expect(tile(shown, "median_burn")).toContain("99 min");
+    expect(shown).not.toContain("too few");
+    // A window the plugin worked out, two complete burns: neither 14 min nor 50 % from them.
+    const window = burnerWith(() => WINDOW_ANSWER, YESTERDAY).burner;
+    await window.fetchBurns();
+    shown = drawn(window.render());
+    expect(tile(shown, "median_burn")).toContain("too few full burns to judge: 2 (at least 5)");
+    expect(tile(shown, "short_burn_share")).toContain("too few full burns to judge: 2 (at least 5)");
+    expect(shown).not.toContain("14 min");
+    expect(shown).not.toContain("50 %");
+    // Before the plugin has answered, the counts are not known: nothing is said either way.
+    const waiting = burnerWith(() => new Promise(() => {}), LAST_24H).burner;
+    void waiting.fetchBurns();
+    expect(drawn(waiting.render())).not.toContain("too few");
   });
 
   it("says what the tiles count: heating starts and complete heating burns, beside the burns shown", async () => {

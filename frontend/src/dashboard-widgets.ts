@@ -10,7 +10,7 @@
 // (its `vtherm-widget-card`, 0.3.1: 16 px all round, a 1rem title in semi-bold), which the host
 // leaves to each widget. Each only shows; none changes anything.
 import { LitElement, css, html, nothing, type ReactiveController, type TemplateResult } from "lit";
-import { alarmsOf, counts, summaryOf, type AlarmNow, type AlarmsView, type CheckPoint } from "./alarms";
+import { alarmsOf, counts, summaryOf, type AlarmNow, type AlarmsView, type CheckPoint, type Summary } from "./alarms";
 import { DashboardView } from "./dashboard-views";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
@@ -305,12 +305,31 @@ export class DashboardAlarms extends LitElement {
     const text =
       kind === "alarm" || kind === "warning"
         ? this.t("dashboard.widget.alarms.summary_counts", { alarms: String(alarms), warnings: String(warnings) })
-        : this.t(`dashboard.widget.alarms.summary_${kind}`);
+        : this.summaryText(kind, view);
     const mark = kind === "well" ? "✓" : kind === "unknown" ? "?" : "!";
     const markKind = kind === "attention" ? "problem" : kind;
     return html`<p class="summary ${kind}" role="status">
       <span class="mark ${markKind}" aria-hidden="true">${mark}</span><span>${text}</span>
     </p>`;
+  }
+
+  /** I31.2 (the owner, 2026-12-11): with no alarm on, the summary says where to look — each check
+   * point that needs a look with what it found, else each that cannot be checked now; the
+   * alarms that cannot be judged are listed below it. */
+  private summaryText(kind: Summary, view: AlarmsView): string {
+    const label = (check: CheckPoint) => this.t(`dashboard.widget.alarms.check_${check.key}`);
+    if (kind === "attention") {
+      const names = view.checks
+        .filter((check) => check.state === "problem")
+        .map((check) => `${label(check)} (${this.checkDetail(check)})`)
+        .join("; ");
+      return this.t("dashboard.widget.alarms.summary_attention", { names });
+    }
+    if (kind === "unknown") {
+      const names = view.checks.filter((check) => check.state === "unknown").map(label).join(", ");
+      if (names) return this.t("dashboard.widget.alarms.summary_unknown_checks", { names });
+    }
+    return this.t(`dashboard.widget.alarms.summary_${kind}`);
   }
 
   private alarmRow(alarm: AlarmNow): TemplateResult {
@@ -399,7 +418,12 @@ export class DashboardAlarms extends LitElement {
       return entityText(this.texts, "sensor", "control_state", `state.${codes[0]}`, codes[0]);
     }
     if (key === "verdict" && codes.length) {
-      return entityText(this.texts, "sensor", "verdict", `state.${codes[0]}`, codes[0]);
+      // I31.2: worth a look names, after its verdict, the problems the diagnosis found.
+      const verdict = entityText(this.texts, "sensor", "verdict", `state.${codes[0]}`, codes[0]);
+      const found = codes
+        .slice(1)
+        .map((code) => entityText(this.texts, "sensor", "verdict", `state_attributes.reasons.state.${code}`, code));
+      return found.length ? `${verdict}: ${found.join(", ")}` : verdict;
     }
     if (state === "not_set_up") return key === "control" ? this.t("status.monitoring") : this.t("dashboard.widget.alarms.not_set_up");
     if (state === "unknown") return this.t("checks.not_known");

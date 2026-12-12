@@ -513,7 +513,8 @@ cyklu — `on_percent` VT co najmniej 0,99 i zawór pokoju włączony 70 s bez p
 (L52, J4 na `qas` bdc1a78): VT stosuje nową moc pokoju dopiero od następnego cyklu, a trwający cykl
 zachowuje swoją krótką część „wł.”, po której pomocnik VT się wyłącza, a sterowanie puszcza kocioł.
 Okno, w którym woda zmieszana ma się trzymać, ocenia się tylko w odczytach, gdy sterowanie grzeje,
-a kocioł musi grzać w 80 % z nich.
+a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali się palnik (L54, J4 na
+`qas` f2aec5b: w przerwie samego palnika woda kotła spada), co najmniej trzy.
 
 - MV1: wzywają wszystkie pokoje. Woda z kotła to krzywa grzejników (cel w stanie sterowania,
   czujnik „Woda z krzywej teraz”), wyżej niż cel podłogi plus 5 K. Woda zmieszana dochodzi do celu

@@ -265,7 +265,7 @@ stays out of the repository; the steps are general.
     (removal). The next controller sends "heating on" (`CH=1`; over MQTT `chenable` 1) first,
     or the gateway is restarted; the plugin's "Heating on/off the boiler received" shows which.
   - `CHANGELOG.md` [Unreleased].
-- **I22.16 The OTGW's MQTT route checked on a real boiler** — not before 2026-12-15 (the owner,
+- **I22.16 ✅ The OTGW's MQTT route checked on a real boiler** — not before 2026-12-15 (the owner,
   2026-12-08). The route `otgw_mqtt` of the device template `otgw` says `verified: documents`.
   - It becomes `real_device` only once a week under control has passed on a real boiler, with
     the hand-back test and one gateway restart, at the owner's word.

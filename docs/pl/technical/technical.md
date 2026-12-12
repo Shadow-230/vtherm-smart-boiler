@@ -224,10 +224,12 @@ docs/                                     dokumentacja, osobny katalog na każdy
   (Overview VTherm Dashboard, niżej) — alarmy włączone teraz tak, jak widzi je dziennik
   (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem, dla którego jest
   utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta, chwilą, w której się
-  włączył, i dowodami; alarmy, których nie da się teraz ocenić; oraz sześć punktów kontrolnych —
-  łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
+  włączył, i dowodami; alarmy, których nie da się teraz ocenić — bez tych, których funkcja jest
+  nieaktywna z powodu ustawień albo tego, co pokoje podają teraz (F37) —; oraz sześć punktów
+  kontrolnych — łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
   kotła —, każdy `ok`, `problem`, `off`, `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś
-  wejście jest nieznane: nic nie jest tam oceniane, czego wtyczka już nie ocenia;
+  wejście jest nieznane; kody diagnozy to jej werdykt, a przy „warto się przyjrzeć” po nim kody
+  znalezionych problemów (I31.2): nic nie jest tam oceniane, czego wtyczka już nie ocenia;
   `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego
   wpisu konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu
   znaleziona w rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla

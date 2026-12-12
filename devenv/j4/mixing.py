@@ -45,7 +45,16 @@ from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from run import SCENARIO_ROLES, SCENARIOS, ZONES, NotRun, Run, forget_control_memory, main
+from run import (
+    SCENARIO_ROLES,
+    SCENARIOS,
+    ZONES,
+    NotRun,
+    Run,
+    forget_control_memory,
+    heat_flows,
+    main,
+)
 from setup_instance import MIXED_WATER, MIXING_ENTITIES, MIXING_MAX, MIXING_ROLES, MIXING_ZONE
 from walk import page_view, save_options
 
@@ -89,8 +98,11 @@ SATISFIED = 15.0  # a room's setpoint that makes it stop calling
 FULL_DUTY = 0.99
 VALVE_ON_S = 70.0
 FULL_DUTY_WAIT_S = 20 * 60.0
-# L52: a hold window judged only while the boiler heats; at least this share of its looks.
+# L52, L54: a hold window judged only while the boiler heats and its burner burns; at least this
+# share of its looks.
 HEATED_SHARE = 0.8
+# L54: the burner's own pauses are left out of the judging, so at least this many looks remain.
+BURNING_LOOKS = 3
 # MV4: the outdoor temperature that makes the radiators' curve hot enough (about 55 °C with the
 # base's curve) to push the mixed water past the floor's 45 °C + 2 K; the controller's target
 # written at its highest (A), the valve opened by hand to at least this (B).
@@ -321,21 +333,34 @@ async def mixed_at_target(r: Run, what: str) -> None:
     if reached is None:
         return
     # L52: judged only while the boiler heats — between VT's cycles it lets go, and the mixed
-    # water then stands or cools; the boiler must heat through most of the window.
+    # water then stands or cools; the boiler must heat through most of the window. L54 (J4 on
+    # qas f2aec5b): and only while heat flows — in a pause of the burner's own (its switching
+    # difference) the boiler's water falls, and a controller fed it (drive A) mixes less.
     seen: list[float] = []
+    heated = 0
     looks = int(HELD_S // 30)
     for _ in range(looks):
         await r.ha.wait(30)
         now = await mixed(r)
-        if now is not None and await r.s("control_state") == "heating":
+        if await r.s("control_state") != "heating":
+            continue
+        heated += 1
+        if now is not None and await heat_flows(r) is not False:
             seen.append(now)
     target = _number((await circuit(r)).get("target"))
     r.check(
-        len(seen) >= HEATED_SHARE * looks,
-        f"{what}: the boiler heated through the window: {len(seen)} of {looks} looks",
+        heated >= HEATED_SHARE * looks,
+        f"{what}: the boiler heated through the window: {heated} of {looks} looks",
     )
     r.check(
-        bool(seen) and target is not None and all(abs(v - target) <= HELD_K for v in seen),
+        len(seen) >= BURNING_LOOKS,
+        f"{what}: the burner burning at {len(seen)} of the {heated} looks while heating, at least "
+        f"{BURNING_LOOKS}",
+    )
+    r.check(
+        len(seen) >= BURNING_LOOKS
+        and target is not None
+        and all(abs(v - target) <= HELD_K for v in seen),
         f"{what}: held within {HELD_K} K of {target} for {HELD_S:g} s: "
         f"{min(seen, default=None)}–{max(seen, default=None)}",
     )

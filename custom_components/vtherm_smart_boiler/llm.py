@@ -641,8 +641,10 @@ def _check(ask: Ask, check: dict[str, Any]) -> dict[str, Any]:
         texts = [ask.name("binary_sensor", code) for code in codes]
     elif key == "control":
         texts = [ask.state_text("sensor", "control_state", code) for code in codes]
-    else:
-        texts = [ask.state_text("sensor", "verdict", code) for code in codes]
+    else:  # the verdict, then the problems it found by their reason's words (I31.2)
+        texts = [ask.state_text("sensor", "verdict", code) for code in codes[:1]] + [
+            ask.text("sensor", "verdict", "reasons", code) for code in codes[1:]
+        ]
     widget = "dashboard.widget.alarms"
     return {
         "key": key,
