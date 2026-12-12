@@ -3,6 +3,7 @@
 // whose entity is not picked in the settings is not shown; nothing is filled in. Nothing of VT is
 // read (plan-0.2-i12.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
+import { circuitName } from "./circuit-name";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
 import { attributeCelsius, entityCelsius, weatherCelsius } from "./units";
@@ -291,7 +292,7 @@ function mixingTiles(inputs: LiveInputs): Tile[] {
     const value = formatTemperature(setpoint, language);
     return {
       key: `mixing:${circuit.id}`,
-      label: t("tiles.mixing", { name: circuit.name }),
+      label: t("tiles.mixing", { name: circuitName(circuit.name, t) }),
       value: formatTemperature(mixed, language),
       detail:
         setpoint != null && words

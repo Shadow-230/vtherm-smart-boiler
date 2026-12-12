@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { CUT_EDGE_S, cutCauses, dayFigures, histogram, minutesOf, recentBurns, tileBasis, veryShortShare, type BurnInfo } from "./burner";
+import {
+  CUT_EDGE_S,
+  FULL_BURNS_NEEDED,
+  cutCauses,
+  dayFigures,
+  histogram,
+  minutesOf,
+  recentBurns,
+  tileBasis,
+  tooFewBurns,
+  veryShortShare,
+  type BurnInfo,
+} from "./burner";
 import { daysIn } from "./range";
 
 const burn = (start: number, minutes: number, kind: BurnInfo["kind"] = "ch"): BurnInfo => ({
@@ -147,3 +159,16 @@ describe("the days of several (I18.4)", () => {
   });
 });
 
+describe("too few full burns (I31.1)", () => {
+  it("holds back the typical burn and the short burns below 5 complete burns, never the others", () => {
+    expect(FULL_BURNS_NEEDED).toBe(5);
+    const basis = (complete: number) => ({ starts: 9, complete, shown: 9 });
+    expect(tooFewBurns("median_burn", basis(4))).toBe(true);
+    expect(tooFewBurns("short_burn_share", basis(0))).toBe(true);
+    expect(tooFewBurns("median_burn", basis(5))).toBe(false);
+    expect(tooFewBurns("starts_per_hour", basis(0))).toBe(false);
+    expect(tooFewBurns("burner_hours", basis(1))).toBe(false);
+    // Counts not known yet: nothing held back.
+    expect(tooFewBurns("median_burn", null)).toBe(false);
+  });
+});

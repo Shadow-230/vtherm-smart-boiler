@@ -11,6 +11,7 @@
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import { fittedAxis, hourMarks, sliceCount, slicePaths, slices, type Slice } from "./chart-slices";
 import { formatTemperature } from "./format";
+import { circuitName } from "./circuit-name";
 import { localize } from "./localize";
 import { hourOf, profileZone, userLocale, uses12Hours } from "./time";
 import {
@@ -501,7 +502,7 @@ export class SmartBoilerTimeline extends LitElement {
       ticks.map((v) => `M0 ${y(v).toFixed(1)}H${width}`).join("") +
       marks.map((t) => `M${x(t).toFixed(1)} 0V${height}`).join("");
     const title = circuit
-      ? this.t("timeline.chart_circuit", { name: circuit.name })
+      ? this.t("timeline.chart_circuit", { name: circuitName(circuit.name, (k, v) => this.t(k, v)) })
       : this.t(chart === "water" ? "timeline.chart_water" : "timeline.chart_hot_water");
     const valueOf = (line: Line) => formatTemperature(valueAt(line.celsius, moment), lang);
     const nameOf = (line: Line) => this.t(NAMES[line.kind]);
@@ -510,7 +511,7 @@ export class SmartBoilerTimeline extends LitElement {
     const drawn = [...shown.filter((line) => !DASHED.has(line.kind)), ...shown.filter((line) => DASHED.has(line.kind))];
     return html`<div class="block" data-chart=${chart} data-circuit=${circuit?.id ?? nothing}>
       <div class="legend" role="group" aria-label=${title}>
-        ${circuit ? html`<span class="key title">${circuit.name}</span>` : nothing}
+        ${circuit ? html`<span class="key title">${circuitName(circuit.name, (k, v) => this.t(k, v))}</span>` : nothing}
         ${lines.map((line) => {
           const on = !this.hiddenLines.has(line.key);
           return html`<button
@@ -576,7 +577,9 @@ export class SmartBoilerTimeline extends LitElement {
           ${lanes.map((lane) => {
             const own = lane.circuit;
             // I29.3: a mixing circuit's valve, named by its circuit, its drive's state at the end.
-            const name = own ? this.t("timeline.lane_mixing", { name: own.name }) : this.t(`timeline.lane_${lane.key}`);
+            const name = own
+              ? this.t("timeline.lane_mixing", { name: circuitName(own.name, (k, v) => this.t(k, v)) })
+              : this.t(`timeline.lane_${lane.key}`);
             const state = own
               ? own.state == null
                 ? "—"

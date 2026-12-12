@@ -223,7 +223,9 @@ installation, not to how it is connected.
 | `documents` | read from the device's source or documents, and tested in-process |
 | `none` | not checked |
 
-**No route has run on a real boiler yet.** The first will be at step K6.
+**One route has run on a real boiler:** the OTGW's MQTT route (`otgw_mqtt`), under the plugin's
+control from 2026-12-08, a gateway restart included (I22.16, at the owner's word of 2026-12-11).
+No other has yet.
 
 ## 5. The cards
 
@@ -261,7 +263,7 @@ behaviour:
   dhw:
     write: none
     active_source: status_bit
-    enable_kept_by: {gateway_with_thermostat: thermostat, gateway_standalone: not_kept}
+    enable_kept_by: {gateway_with_thermostat: thermostat, gateway_standalone: device}
     flow_during_draw: unknown
     signals: [active, enable, setpoint, setpoint_bounds, temperature]
     setpoint_control_stored: gateway_eeprom
@@ -303,7 +305,7 @@ access:
     texts: {hint: selector.signal_hint.options.opentherm_gw}
   - id: otgw_mqtt
     integration: mqtt
-    verified: documents
+    verified: real_device
     boiler_class: flow_setpoint
     control_modes: [full, monitor]
     setup_fields: [mqtt_top, mqtt_node]
@@ -346,7 +348,8 @@ access:
 
 `CS` lapses unless repeated, and 0 releases it; a value between 0 and 8 °C would never lapse. `CH=0`
 stays through `CS=0` and the lapse, until `CH=1` or a gateway reset. Without a thermostat the
-gateway does not keep hot water allowed. The gateway keeps every `SW=` in its EEPROM.
+gateway keeps hot water allowed (`HW=1`) itself, through its own restart and its PIC's reset
+(seen on a real boiler on 2026-12-08). The gateway keeps every `SW=` in its EEPROM.
 
 On the service route the form suggests the integration's own entities, by their unique IDs
 (`<gateway>-boiler-<key>`). On the MQTT route the plugin listens to one list of topics: it tells

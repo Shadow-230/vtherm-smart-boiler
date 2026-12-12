@@ -180,7 +180,9 @@ docs/                                     the documentation, one folder per lang
   (the page draws the emitters; the rooms' IDs serve J4's check), the boiler's condensing return
   for its heat source (`boiler.condensing_return`, I22.9: the tile and the Overview draw it),
   the picked entity of every signal, the user's own hot-water controls (I14.20), the plugin's
-  entities by key and the curve's settings;
+  entities by key with, for each that belongs to a feature, that feature (`features_of`, F39: the
+  Status tab leaves out an alarm whose feature the Features sensor shows `inactive` now, as the
+  alarms command does), and the curve's settings;
   `vtherm_smart_boiler/curve` — the curve's points for the settings in use or for draft values,
   nothing saved, from `core/curve_view.py` (the curve at the room temperature in use, then the
   limits, as control decides it before a circuit's need and the ramp),
@@ -224,10 +226,12 @@ docs/                                     the documentation, one folder per lang
   `cut_by_stop` — and `charge_at`); `vtherm_smart_boiler/alarms` (the VTherm Dashboard's
   Overview, below) — the alarms on now as the journal sees them (`journal.observed`), alarms
   above warnings, each with its entity, why it is held or what it found, its limit in Home
-  Assistant's unit, when it came on and its evidence; the alarms that cannot be judged now; and
+  Assistant's unit, when it came on and its evidence; the alarms that cannot be judged now — not
+  one whose feature is inactive, by the settings or by the rooms as they report now (F37) —; and
   six check points — the boiler link, the signals, the boiler's own fault, the water pressure,
   control's state, the boiler diagnosis —, each `ok`, `problem`, `off`, `not_set_up` or
-  `unknown`, never `ok` where an input is not known: nothing is judged there that the plugin does
+  `unknown`, never `ok` where an input is not known; the diagnosis's codes are its verdict, then,
+  worth a look, the codes of the problems it found (I31.2): nothing is judged there that the plugin does
   not judge already; `vtherm_smart_boiler/zone` (the dashboard's thermostat widget) — one of VT's
   thermostats by its config entry (`vt_entry_id`, the `thermostatId` the dashboard gives), its
   climate entity found in Home Assistant's entity registry (`vtherm_link.thermostat_of_entry`):

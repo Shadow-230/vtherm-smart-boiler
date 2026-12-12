@@ -140,6 +140,9 @@ export interface Installation {
    * (I14.16). Missing from an older plugin. */
   heat_demand?: string | null;
   entities: Record<string, string>;
+  /** F39: each of the plugin's entities that belongs to a feature, by key, and that feature (the
+   * Features sensor's attribute); absent from an older plugin. */
+  features_of?: Record<string, string>;
   curve: CurveSettings | null;
   /** The monitor's short-burn length, minutes. */
   short_burn_min: number;

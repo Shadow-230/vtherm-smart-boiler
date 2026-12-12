@@ -233,7 +233,9 @@ a nie do sposobu podłączenia.
 | `documents` | odczytana ze źródeł lub dokumentów urządzenia i przetestowana w kodzie |
 | `none` | niesprawdzona |
 
-**Żadna droga nie działała jeszcze na prawdziwym kotle.** Pierwsza będzie na etapie K6.
+**Jedna droga działała na prawdziwym kotle:** droga MQTT bramki OTGW (`otgw_mqtt`), pod
+sterowaniem wtyczki od 2026-12-08, z restartem bramki (I22.16, na słowo właściciela z
+2026-12-11). Żadna inna jeszcze nie.
 
 ## 5. Karty
 
@@ -270,7 +272,7 @@ behaviour:
   dhw:
     write: none
     active_source: status_bit
-    enable_kept_by: {gateway_with_thermostat: thermostat, gateway_standalone: not_kept}
+    enable_kept_by: {gateway_with_thermostat: thermostat, gateway_standalone: device}
     flow_during_draw: unknown
     signals: [active, enable, setpoint, setpoint_bounds, temperature]
     setpoint_control_stored: gateway_eeprom
@@ -312,7 +314,7 @@ access:
     texts: {hint: selector.signal_hint.options.opentherm_gw}
   - id: otgw_mqtt
     integration: mqtt
-    verified: documents
+    verified: real_device
     boiler_class: flow_setpoint
     control_modes: [full, monitor]
     setup_fields: [mqtt_top, mqtt_node]
@@ -355,7 +357,8 @@ access:
 
 `CS` wygasa, jeśli nie jest powtarzane, a 0 je zwalnia; wartość między 0 a 8 °C nigdy by nie
 wygasła. `CH=0` trwa mimo `CS=0` i wygaśnięcia, do `CH=1` albo resetu bramki. Bez termostatu bramka
-nie utrzymuje zezwolenia na ciepłą wodę. Bramka zapisuje każde `SW=` w swoim EEPROM.
+sama utrzymuje zezwolenie na ciepłą wodę (`HW=1`), także przez swój restart i reset swojego PIC
+(widziane na prawdziwym kotle 2026-12-08). Bramka zapisuje każde `SW=` w swoim EEPROM.
 
 Na drodze przez usługę formularz podpowiada własne encje integracji, po ich unikalnych ID
 (`<gateway>-boiler-<key>`). Na drodze MQTT wtyczka słucha jednej listy tematów: z niej wie, kiedy

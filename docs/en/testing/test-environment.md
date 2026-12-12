@@ -478,16 +478,20 @@ plugin's three widgets, the plugin's tab with its seven pages, each room's therm
 "This room and the boiler", and Configuration with the plugin's settings. In each view the
 dashboard has loaded the plugin, the plugin declares the parts DB1 knows and no other, each part is
 mounted with the host's props, drawn and shows no error, nothing reads "could not be shown", and
-the browser's console and the page show no error. Last, DB1 reloads the plugin's entry (control is
-off) and checks that the dashboard lists the plugin again and that the widgets and the room's
-widget still mount. What it needs on the machine that runs J4: Node.js, the page's packages
+the browser's console and the page show no error. Last, with control off, DB1 reloads the plugin's
+entry and checks that the dashboard lists the plugin again and that the widgets and the room's
+widget still mount; with control on it leaves the reload out and says so, as a reload hands the
+boiler back. DB1 only looks: the runner neither switches control off before it nor resets the
+instance after it (`LOOKS_ONLY` in `run.py`; on 2026-12-10 that switch-off cost a starts
+measurement its window). What it needs on the machine that runs J4: Node.js, the page's packages
 (`npm ci` in `frontend/`) and Chromium (`scripts/bootstrap_browser.sh`). Without them DB1 is not
 run and says what is missing; the same on an instance without the dashboard's entry. The browser
 script (`devenv/j4/vt_dashboard.mjs`) gets the instance's address and token in its environment and
 refuses every request to another address. Its tests (`tests/integration/test_j4_dashboard.py`,
 `tests/test_j4_dashboard.py`) run DB1 in-process, with stand-ins for the dashboard and the browser:
 DB1 passes on the plugin, and fails where the plugin is not listed, where a command answers in
-another shape and where the console shows an error; without a browser it is not run.
+another shape and where the console shows an error; without a browser it is not run; with control
+on it passes without the reload, control still on, and in a batch nothing switches control.
 
 MV1 to MV8 (I28, `devenv/j4/mixing.py`) run on the two instances with the mixing circuit: the
 stand-alone one (drive A) and the entity one (drive B). Each scenario reads the drive from Control
@@ -500,7 +504,9 @@ waits until VT runs every calling room at full duty through a cycle start — VT
 least 0.99 and the room's valve on for 70 s in a row, within 20 minutes (L52, J4 on `qas` bdc1a78):
 VT applies a room's new duty only at its next cycle, and the cycle running keeps its short on-part,
 after which VT's helper goes off and control lets the boiler go. A window the mixed water is held
-in is judged only on the looks while control heats, and the boiler must heat at 80 % of them.
+in is judged only on the looks while control heats, and the boiler must heat at 80 % of them; of
+those, only the looks while the burner burns count (L54, J4 on `qas` f2aec5b: in a pause of the
+burner's own the boiler's water falls), at least three.
 
 - MV1: every room calls. The boiler's water is the radiators' curve (Control state's target, the
   sensor "Curve water now"), above the floor's target plus 5 K. The mixed water reaches the floor's
@@ -583,8 +589,15 @@ goes above any count, and 10 s into the hold, still heating, a hot-water run of 
 (`boiler_sim.start_dhw`). Heating must be off within 30 s of the run's start, with an "off" to the
 boiler, sooner than the hold in force would have let go. Where the hold in force is shorter than
 55 s (a learned 30 s, or none) V8 is not run: its end by hot water cannot be told from its own.
-The burner's flame going out by itself during the hold stays covered by V6 where it happens and
-by the in-process tests.
+
+V9 (gateway) puts the burner out by itself while VT's "off" is held (I26.1; neither V6 nor R19
+ever saw it, their burners burned through the hold): as in V8 up to 10 s into the hold, then the
+boiler's setpoint is clipped to 20 °C behind the gateway (`boiler_sim.clip_setpoint`, `at:
+boiler`), which still shows control's. The boiler's water is then too hot and its burner stops,
+its heating still enabled: the burner's own stop, not hot water, not a fault. The flame must read
+off within 30 s, and heating must be off within 30 s of that, with an "off" to the boiler, sooner
+than the hold in force would have let go. Where the hold in force is shorter than 85 s V9 is not
+run. It lifts the clip, puts VT's threshold back and switches control off.
 
 V7 (gateway) brings about VT's call of a few seconds that ends before the burner lights. VT's
 threshold goes above any count while the rooms call, so VT does not call and the plugin is idle.
@@ -594,8 +607,8 @@ heats and the gateway's CH enable reads on, but the burner cannot light. Then VT
 lockout is lifted (0 s). The gateway's CH enable must read off within 20 s (less where the hold in
 force is shorter), control must be idle with its CH command off, and no flame may light for the
 hold in force and 30 s more. At its end V7 puts back the boiler's own lockout (3 minutes), switches
-control off and puts VT's threshold back. The tests in `tests/integration/test_j4_hold.py` run V8,
-V7, V6 and E5 on a small stand-in instance. They pass on a plugin that follows I26 and fail on the rule
+control off and puts VT's threshold back. The tests in `tests/integration/test_j4_hold.py` run V9,
+V8, V7, V6 and E5 on a small stand-in instance. They pass on a plugin that follows I26 and fail on the rule
 before it, where the hold kept heating on whatever the flame. They also show in the simulator
 itself that the call ends before ignition, and that heating held on after it lights the burner.
 
@@ -639,7 +652,8 @@ comparing the comfort correction, K4: F8 — refused while the correction is not
 floor's circuit back to its base — its form back to its curve, 45 °C and the limiter, then its
 slope and shift saved as the page saves them (J4 on `qas` 284af33: a host stopped inside MV7 left
 it fixed). The set-up script adds the floor's circuit whenever the entry has none, also when run
-again after a failure (L53).
+again after a failure (L53); a circuit it adds then also gets its slope and shift saved as the
+page saves them, as a fresh set-up's are with the main curve (the testing session, 2026-12-12).
 
 ## 6. More instances (optional)
 

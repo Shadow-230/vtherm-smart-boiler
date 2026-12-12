@@ -69,6 +69,45 @@ def test_every_entity_key_has_a_name() -> None:
 ONE_DESCRIPTION: set[str] = set()
 
 
+# A count before a noun that changes with the number — in Polish for 1, for 2 to 4 and for 5 and
+# more; in English for 1 — reads wrong for some counts with one form of the text ("1 paleń",
+# "1 rooms"; the testing session's screenshot, 2026-12-12): it goes after its words. Allowed: a
+# number that is never 1 nor 2 to 4 — each a constant of the plugin's: 24 h, 2 h, 6 h, 30 min,
+# 5 min, VT's shortest cycle and its activation time.
+AGREEING_NOUNS = {
+    "pl": re.compile(
+        r"\{\w+\} (dni|dniach|godzin|godziny|minut|minuty|sekund|paleń|pokoi|sygnałów|startów)\b"
+    ),
+    "en": re.compile(
+        r"\{\w+\} (days|hours|minutes|seconds|burns|rooms|signals|boiler signals|reasons)\b"
+    ),
+}
+CONSTANT_COUNTS = {
+    "issues.circuit_request_stuck.description",
+    "issues.control_state_not_saved.description",
+    "issues.heating_signal_stuck_off.description",
+    "issues.hot_water_signal_stuck.description",
+    "issues.no_sign_boiler_heats.description",
+    "issues.outdoor_sensor_indoor.description",
+    "issues.outdoor_sensor_indoor_weather.description",
+    "issues.zone_cycle_short.description",
+}
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_no_count_that_may_be_1_stands_before_a_noun(language: str) -> None:
+    texts = flatten(json.loads((TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8")))
+    agreeing = sorted(
+        key
+        for key, text in texts.items()
+        if AGREEING_NOUNS[language].search(text) and key not in CONSTANT_COUNTS
+    )
+    assert agreeing == []
+    # The constants' own texts keep the counts they were written for.
+    shown = texts["issues.zone_cycle_short.description"]
+    assert "{cycle} min" in shown  # VT's cycle is the room's own: any number
+
+
 def test_every_form_field_and_select_option_is_translated() -> None:
     from custom_components.vtherm_smart_boiler import config_flow as flow
 

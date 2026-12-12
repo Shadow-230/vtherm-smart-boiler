@@ -180,7 +180,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej błąd
   `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
   grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), temperatura powrotu, poniżej której kocioł kondensuje, dla jego źródła ciepła (`boiler.condensing_return`, I22.9: rysują ją kafelek i Przegląd), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
-  (I14.20), encje wtyczki według klucza i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
+  (I14.20), encje wtyczki według klucza wraz z funkcją, do której należy każda z nich (`features_of`,
+  F39: zakładka Stan pomija alarm, którego funkcję czujnik Funkcje pokazuje teraz jako `inactive`,
+  tak jak polecenie alarmów), i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
   roboczych, bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu,
   potem limity, tak jak decyduje sterowanie przed potrzebą obiegu i rampą), ze
   sprawdzeniami z ustawień według ich kluczy tłumaczeń; `vtherm_smart_boiler/days` — podsumowania
@@ -224,10 +226,12 @@ docs/                                     dokumentacja, osobny katalog na każdy
   (Overview VTherm Dashboard, niżej) — alarmy włączone teraz tak, jak widzi je dziennik
   (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem, dla którego jest
   utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta, chwilą, w której się
-  włączył, i dowodami; alarmy, których nie da się teraz ocenić; oraz sześć punktów kontrolnych —
-  łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
+  włączył, i dowodami; alarmy, których nie da się teraz ocenić — bez tych, których funkcja jest
+  nieaktywna z powodu ustawień albo tego, co pokoje podają teraz (F37) —; oraz sześć punktów
+  kontrolnych — łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
   kotła —, każdy `ok`, `problem`, `off`, `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś
-  wejście jest nieznane: nic nie jest tam oceniane, czego wtyczka już nie ocenia;
+  wejście jest nieznane; kody diagnozy to jej werdykt, a przy „warto się przyjrzeć” po nim kody
+  znalezionych problemów (I31.2): nic nie jest tam oceniane, czego wtyczka już nie ocenia;
   `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego
   wpisu konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu
   znaleziona w rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla

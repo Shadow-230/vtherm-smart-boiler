@@ -7,6 +7,7 @@
 // circuits — 1000 wide (x 0–1000) with a tank and four or five circuits, narrower with fewer, so
 // the parts stay close together and the drawing grows with the circuits (U4, the owner,
 // 2026-12-07: one boiler and one radiator drawn far apart, the middle empty).
+import { circuitName } from "./circuit-name";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { entityCelsius } from "./units";
 import { callingCircuits, type LiveInputs } from "./live";
@@ -188,6 +189,8 @@ export interface Label {
    * three (four, `small`), is cut with an ellipsis, as is a word wider than the share; the whole
    * text is the block's tooltip. */
   detail?: string;
+  /** F38: the whole of `detail` for the tooltip, where the block says it in shorter words. */
+  full?: string;
 }
 
 export interface Schematic {
@@ -232,6 +235,8 @@ export function circuitKind(circuit: Pick<CircuitInfo, "control">): CircuitKind 
       return "direct";
   }
 }
+
+export { circuitName };
 
 /** A circuit as the user knows it (U2, the owner, 2026-12-07: "Circuit: 1"): its own name, else
  * — named by its number in the settings ("1") — "Circuit 1" and how its water is made, in the
@@ -638,7 +643,7 @@ export function schematicView(inputs: LiveInputs): Schematic {
   // A circuit without a name of its own is named by its number in the settings ("1"): shown as
   // "Circuit 1", how it is fed under it (U2, the owner, 2026-12-07: "Circuit: 1").
   const circuits = drawn.circuits.map((c) => {
-    const named = /^\d+$/.test(c.name) ? { ...c, name: t("schematic.circuit_number", { number: c.name }) } : c;
+    const named = { ...c, name: circuitName(c.name, t) };
     const view = mixing.get(c.id);
     const withMixing = view ? { ...named, mixing: view } : named;
     // I30: its own supply and return in words, for the narrow card's list.
@@ -724,6 +729,7 @@ export function schematicView(inputs: LiveInputs): Schematic {
     labels.push({
       kind: "text", x: c.cx, y: NAMES_Y, text: c.name, detail: fed, room: share - NAMES_GAP, minor: true,
       ...(crowded ? { small: true } : {}),
+      ...(c.mixing?.live && !crowded ? { full: [c.mixing.fed, ...c.mixing.parts].join(" · ") } : {}),
     });
     if (c.mixing?.live && !crowded) {
       // I28.5: the mixed water at its valve, right of it, between the supply pipe and the

@@ -249,3 +249,24 @@ describe("a circuit fed straight from the boiler with sensors of its own (I30: a
     expect(only).not.toHaveProperty("figures");
   });
 });
+
+describe("F36: a circuit by the name its user gave it", () => {
+  const named = (name: string): CircuitInfo => ({ ...FLOOR, name });
+
+  it("shows a name given in the settings as it is, everywhere", async () => {
+    const card = await chart([RADIATORS, named("Dom")]);
+    const root = card.shadowRoot as ShadowRoot;
+    expect(root.querySelector('[data-circuit="floor"] .key.title')?.textContent).toBe("Dom");
+    expect(root.querySelector('[data-lane="mixing:floor"]')?.textContent).toContain("Dom: valve");
+    expect(schematicView(inputs(NOW, [RADIATORS, named("Dom")])).circuits[1].name).toBe("Dom");
+  });
+
+  it("names a circuit given no name as the settings do, never by its bare number", async () => {
+    const card = await chart([RADIATORS, named("2")]);
+    const root = card.shadowRoot as ShadowRoot;
+    expect(root.querySelector('[data-circuit="floor"] .key.title')?.textContent).toBe("Circuit 2");
+    expect(root.querySelector('[data-lane="mixing:floor"]')?.textContent).toContain("Circuit 2: valve");
+    const pl = schematicView(inputs(NOW, [RADIATORS, named("2")], "pl")).circuits[1].name;
+    expect(pl).toBe(localize("pl", "schematic.circuit_number", { number: "2" }));
+  });
+});

@@ -100,7 +100,7 @@
           {
             "step_id": "connection",
             "title": "How is the boiler connected?",
-            "description": "Now: all 7 boiler signals are current.\n\nHow Home Assistant reaches the boiler, and what kind of boiler it is. These answers switch nothing on.",
+            "description": "Now: every boiler signal is current (7).\n\nHow Home Assistant reaches the boiler, and what kind of boiler it is. These answers switch nothing on.",
             "fields": [
               {
                 "selector": {
@@ -215,7 +215,7 @@
           {
             "step_id": "interface",
             "title": "Boiler interface",
-            "description": "Now: all 7 boiler signals are current.\n\nThe device between Home Assistant and the boiler. Only what your connection uses is asked.",
+            "description": "Now: every boiler signal is current (7).\n\nThe device between Home Assistant and the boiler. Only what your connection uses is asked.",
             "fields": [
               {
                 "selector": {
@@ -1163,7 +1163,7 @@
           {
             "step_id": "circuit",
             "title": "Heating circuit: Radiators",
-            "description": "Now: 0 of 1 rooms call for heat, water 35 °C.\n\nHow this circuit's water is set, and which rooms it feeds. With one circuit, every room VT counts for its central boiler is on it.",
+            "description": "Now: rooms calling for heat 0 of 1, water 35 °C.\n\nHow this circuit's water is set, and which rooms it feeds. With one circuit, every room VT counts for its central boiler is on it.",
             "fields": [
               {
                 "selector": {
@@ -1418,7 +1418,7 @@
           {
             "step_id": "circuit",
             "title": "Heating circuit: Underfloor",
-            "description": "Now: 1 of 1 rooms call for heat, water 35 °C.\n\nHow this circuit's water is set, and which rooms it feeds. With one circuit, every room VT counts for its central boiler is on it.",
+            "description": "Now: rooms calling for heat 1 of 1, water 35 °C.\n\nHow this circuit's water is set, and which rooms it feeds. With one circuit, every room VT counts for its central boiler is on it.",
             "fields": [
               {
                 "selector": {

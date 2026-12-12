@@ -4,9 +4,10 @@
 
 Status: current.
 
-> **Beta, for testing.** 0.2.3-beta.8 is the eighth public beta. Its control is tested against
-> a simulated boiler. Control is experimental and stays off until
-> you switch it on. Use it only on a heating system you can watch, and report what you see.
+> **Release candidate, for testing.** 0.2.3-rc.1 is the first release candidate of 0.2.3. Its
+> control is tested against a simulated boiler and runs the author's boiler. Control is
+> experimental and stays off until you switch it on. Use it only on a heating system you can watch,
+> and report what you see.
 
 Smart Boiler for Versatile Thermostat is a plugin (not part of VT and not made by its authors) for
 Versatile Thermostat (VT), a Home Assistant integration that runs the rooms of a house. VT decides
@@ -74,9 +75,10 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.8. Home Assistant offers a
-pre-release only once you switch pre-releases on for this repository. Later betas are `-beta.2`,
-`-beta.3` and so on, then the release candidates `-rc.1` and so on, then the release `0.2.3`.
+The versions so far are **betas** and a **release candidate**, pre-releases on GitHub; the newest
+is 0.2.3-rc.1. Home Assistant offers a pre-release only once you switch pre-releases on for this
+repository. The betas were `-beta.1` to `-beta.8`; the release candidates are `-rc.1` and so on,
+then comes the release `0.2.3`.
 
 **Home Assistant 2026.11 and later (the Marketplace)**
 
@@ -87,7 +89,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **Marketplace** → this repository's
    device → **Pre-release**. The entity is disabled at first: enable it, then turn the switch on.
 4. On the repository's page, open the menu (three dots, upper right) → **Install another
-   version** and pick `v0.2.3-beta.8`.
+   version** and pick `v0.2.3-rc.1`.
 5. Restart Home Assistant.
 
 **Home Assistant 2026.10 and earlier (HACS)**
@@ -98,12 +100,12 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **HACS** → this repository's device →
    its pre-release switch. The entity is disabled at first: enable it, then turn the switch on.
 4. Open the repository again, select **Redownload**, and under **Need a different version?** pick
-   `v0.2.3-beta.8`.
+   `v0.2.3-rc.1`.
 5. Restart Home Assistant.
 
 Why install first and pick the version after: until there is a regular release, the first install
-may take the newest code of the `main` branch instead of the beta. Picking the beta keeps you on a
-numbered version. With pre-releases on, Home Assistant offers the next beta or release candidate
+may take the newest code of the `main` branch instead of the release candidate. Picking it keeps
+you on a numbered version. With pre-releases on, Home Assistant offers the next beta or release candidate
 as an update.
 
 **Updating from 0.2.3-beta.1:** each circuit fed straight from the boiler is now asked whether
@@ -121,6 +123,10 @@ condensing" gets the repair "Control waits: is the boiler low-temperature or sta
 water-temperature control waits for your answer. A flue-gas warning you set yourself gets the
 repair "Check your flue-gas warning: its default changed" once; one still at the old 85 °C moves
 to 90 °C by itself.
+
+**Updating from 0.2.3-beta.8:** reload the browser page after the update. Nothing else needs
+doing: no setting changes, and control works as in the eighth beta. The release's notes list what
+the page now says more clearly.
 
 **Updating from 0.2.3-beta.7:** reload the browser page after the update. Nothing else needs
 doing. Where a room of the house has underfloor heating on another circuit than the curve's, every
@@ -176,7 +182,7 @@ its new ones. VT's "off" is followed after a short hold while the burner burns
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.8` on
+**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-rc.1` on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
 restart Home Assistant. Updates are then up to you.
@@ -1190,8 +1196,9 @@ On the Smart Boiler page and in the VTherm Dashboard, each such circuit has:
 
 - a tile on the Overview, **<circuit> — mixed water**, with its setpoint and its valve's state
   under it;
-- its words under the installation's drawing — its setpoint and its valve's state; the mixed
-  water stands at the valve;
+- its words under the installation's drawing — its setpoint and its valve's state in short words,
+  such as **not driven**; the whole words show when you point at them, and in the list under a
+  narrow drawing; the mixed water stands at the valve;
 - its own chart in **The last 24 h**, under the boiler's water: the mixed water, its setpoint
   dashed, in the circuit's colour from the heating curve, and the times its valve was closed for
   safety shaded red; and a lane **<circuit>: valve** with the boiler's work — green while the
@@ -1467,7 +1474,9 @@ the Overview and the Burner tab as they were.
   the heating starts, the complete heating burns, and the burns on the timeline, of every kind,
   with how many of them began before the time shown. So the tiles may count 1 complete burn while
   the timeline shows 3. The typical burn is the median: the middle burn, or with an even count the
-  mean of the two middle ones. The condensing line, on the Burner tab and on the Overview's return
+  mean of the two middle ones. With fewer than 5 complete heating burns, the typical burn and the
+  short burns say **too few full burns to judge** and how many there are, not a figure: a single
+  burn would read 100 %. The sensors keep their values. The condensing line, on the Burner tab and on the Overview's return
   tile, is the one for your fuel: 55 °C for natural gas, 51 °C for LPG, 47 °C for oil.
 
 **Why 8 days.** The plugin keeps its own copy of the boiler's history for 8 days. Within it, the
@@ -1535,11 +1544,15 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
 
 - **Boiler: alarms and warnings**, first and the whole width. At the top, a summary: how many
   alarms and warnings are on, or **Everything works as it should** in green when nothing is on,
-  needs a look or is unknown. Below it, the alarms on now, alarms above warnings. **Why?** beside
+  needs a look or is unknown. With no alarm or warning on, it says where to look: each check point
+  that needs a look, with what it found, else each check point that cannot be checked now. Below it, the alarms on now, alarms above warnings. **Why?** beside
   each unfolds what the alarm watches, why it is on, what it found, its limit, since when, and the
-  evidence the plugin kept. Alarms that cannot be judged now are named under them. Then six check
+  evidence the plugin kept. Alarms that cannot be judged now are named under them; one whose
+  feature is off — for example because no room reports its valve opening — is not. Then six check
   points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**, **Control** and
-  **Boiler diagnosis**. A check point the plugin cannot judge shows **Not known**, never "fine".
+  **Boiler diagnosis**; when the diagnosis says the boiler is worth a look, it names the problems
+  it found, such as frequent starts. A check point the plugin cannot judge shows **Not known**,
+  never "fine".
   The widget reads the plugin's own alarms; it adds none.
 - **Boiler now**, after VT's own central-boiler widget, the whole width: on the left the same
   drawing of the installation as on the Smart Boiler page, drawn larger so its words read, with its legend; beside it what

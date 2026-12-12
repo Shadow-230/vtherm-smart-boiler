@@ -13,8 +13,10 @@ import {
   dayFigures,
   histogram,
   minutesOf,
+  FULL_BURNS_NEEDED,
   recentBurns,
   tileBasis,
+  tooFewBurns,
   veryShortShare,
   type BurnInfo,
   type BurnsAnswer,
@@ -228,22 +230,29 @@ export class SmartBoilerBurner extends LitElement {
     const shortMin = formatNumber(installation.short_burn_min, lang, 0);
     const ownWindow = !sameRange(this.range, DEFAULT_RANGE);
     const digits = new Map(METRICS);
+    // I31.1: the counts the tiles rest on, once the plugin has answered for the time shown.
+    const basis = answer?.at != null ? tileBasis(answer, 0) : null;
     return this.tileValues(answer).map(({ key, value, unit, under }) => {
+      const few = tooFewBurns(key, basis);
       const shown =
-        value == null
+        value == null || few
           ? "—"
           : `${formatNumber(value, lang, digits.get(key) ?? 0)}${typeof unit === "string" && unit !== "/h" ? ` ${unit}` : ""}`;
       const detail =
         ownWindow && OVER_TIME.has(key)
           ? this.t("burner.heating_shown")
           : this.t(`burner.${key}_detail`, { value: shortMin, return: condensingBelow });
-      return html`<div class="card tile">
+      return html`<div class="card tile" data-key=${key}>
         <div class="tile-label">${this.t(`burner.${key}`)}</div>
         <div class="tile-value">${shown}</div>
         <div class="muted small">${detail}</div>
-        ${under == null
-          ? nothing
-          : html`<div class="muted small">${this.t("burner.under_3_min", { value: formatNumber(under, lang, 0) })}</div>`}
+        ${few
+          ? html`<div class="muted small few">
+              ${this.t("burner.too_few_burns", { count: String(basis?.complete ?? 0), least: String(FULL_BURNS_NEEDED) })}
+            </div>`
+          : under == null
+            ? nothing
+            : html`<div class="muted small">${this.t("burner.under_3_min", { value: formatNumber(under, lang, 0) })}</div>`}
       </div>`;
     });
   }

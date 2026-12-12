@@ -18,7 +18,8 @@
   ?separate=1 (radiators and underfloor on two circuits straight from the boiler), ?mixed=1 (the
   same two each behind a mixer the boiler drives), ?plugmix=1 (I29: the underfloor behind a
   mixing valve the plugin runs, on its own curve, its valve's controller taking a setpoint, with
-  a day of its mixed water and setpoint and one close for safety), ?off=1 (control switched off: the boiler sets
+  a day of its mixed water and setpoint and one close for safety; with ?mixstate=off, its valve
+  in that drive state now), ?off=1 (control switched off: the boiler sets
   its own water, a little above the curve, and the week's dots are its own setpoints),
   ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
   themselves under VT's thresholds, with their waits; "partial": the power threshold not read),
@@ -70,6 +71,8 @@
   const U = f ? "°F" : "°C";
   // I29: ?plugmix=1, the underfloor behind a mixing valve the plugin runs (see above).
   const plugmix = query.get("plugmix");
+  // F38: ?mixstate=off (or another drive state) — the plugin's valve in that state now.
+  const mixState = query.get("mixstate") || "regulating";
   const entity = (id, state, attributes = {}) =>
     [id, { entity_id: id, state, attributes, last_changed: "", last_updated: "" }];
   // The rooms VT hands over, as the plugin's installation names them; the page reads none of
@@ -91,14 +94,14 @@
           reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
           target: T(41.1), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21,
           ...(plugmix
-            ? { mixing_circuits: [{ circuit: "floor", drive: "target", target: T(29.6), mixed_water: T(29.1), command: T(29.6), read_back: T(29.6), state: "regulating", safety: null, valve_not_closing: false, drive_failed: false }] }
+            ? { mixing_circuits: [{ circuit: "floor", drive: "target", target: T(29.6), mixed_water: T(29.1), command: mixState === "off" ? null : T(29.6), read_back: T(29.6), state: mixState, safety: null, valve_not_closing: false, drive_failed: false }] }
             : {}),
         }),
     // I29: the floor's mixed water (the user's sensor) and its setpoint (the plugin's, recorded).
     ...(plugmix
       ? [
           entity("sensor.floor_mixed", String(T(29.1)), { unit_of_measurement: U, device_class: "temperature" }),
-          entity("sensor.floor_mixed_setpoint", String(T(29.6)), { unit_of_measurement: U, drive_state: "regulating", safety: null }),
+          entity("sensor.floor_mixed_setpoint", String(T(29.6)), { unit_of_measurement: U, drive_state: mixState, safety: null }),
         ]
       : []),
     // I30: the floor's own return; a thermostatic floor's own flow.

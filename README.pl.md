@@ -18,9 +18,10 @@ Prowadzi kocioł centralnego ogrzewania według potrzeb pomieszczeń z Versatile
 bezpiecznie go oddaje.
 </b></p>
 
-> **Beta — do testów, jeszcze nie do ogrzewania, na którym polegasz.**
-> 0.2.3-beta.8 to ósma publiczna beta. Jej sterowanie jest testowane z symulowanym kotłem na
-> testowych instancjach Home Assistant. Monitor tylko czyta; sterowanie jest
+> **Kandydat do wydania — do testów, jeszcze nie do ogrzewania, na którym polegasz.**
+> 0.2.3-rc.1 to pierwszy kandydat do wydania 0.2.3, który przed wydaniem przez tydzień steruje
+> prawdziwym kotłem. Jego sterowanie jest testowane z symulowanym kotłem na testowych instancjach
+> Home Assistant i od 2026-12-08 prowadzi kocioł autora. Monitor tylko czyta; sterowanie jest
 > eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go w ustawieniach wtyczki. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
 > Gdzie jesteśmy: [Stan](#stan) · co dalej: [Plan rozwoju](#plan-rozwoju).
@@ -50,10 +51,15 @@ wybranego przez ciebie dostawcy AI.
   włączyć je możesz od pierwszego dnia.
 - **Temperatura wody zależna od pogody** według krzywej, którą wpisujesz, ograniczona najniższą
   i najwyższą temperaturą wody oraz maksimum każdego obiegu.
-- **Obieg za zaworem mieszającym**, np. podłogówka obok grzejników: własna woda, stała albo
-  według własnej krzywej; wtyczka prowadzi zawór — przez regulator, który przyjmuje temperaturę
-  zadaną, albo położeniem zaworu — zamyka go, gdy woda zmieszana jest za gorąca albo zginie jej
-  czujnik, i daje kotłowi wodę, jakiej potrzebuje najcieplejszy proszący obieg.
+- **Każdy obieg taki, jaki masz:** prosto z kotła, za buforem albo sprzęgłem hydraulicznym z
+  własnym zasilaniem i powrotem, za mieszaczem samego kotła, osobny, za zaworem stałym — albo
+  **za zaworem mieszającym prowadzonym przez wtyczkę**, np. podłogówka obok grzejników: własna
+  woda, stała albo według własnej krzywej; wtyczka prowadzi zawór — przez regulator, który
+  przyjmuje temperaturę zadaną, albo położeniem zaworu — zamyka go, gdy woda zmieszana jest za
+  gorąca albo zginie jej czujnik, i daje kotłowi wodę, jakiej potrzebuje najcieplejszy proszący
+  obieg.
+- **Ciepła woda:** kocioł dwufunkcyjny albo zasobnik, jego temperatura i zadana, gdzie kocioł je
+  podaje, oraz „Grzej wodę teraz” jako prośba, na którą odpowiada Twoja automatyzacja.
 - **Grzanie włącza się i wyłącza tak, jak decyduje VT:** kocioł centralny VT, z własnymi progami
   i opóźnieniem włączenia, przełącza pomocnika wł./wył., a wtyczka idzie za nim. Pomieszczenia to
   termostaty VT z zaznaczonym „Używane przez kocioł centralny”; ochrona przed mrozem też należy
@@ -80,6 +86,42 @@ wybranego przez ciebie dostawcy AI.
   dostępnych, gdy któraś encja wtyczki jest udostępniona asystentom głosowym. Żadne niczego nie
   zmienia; to, co narzędzie odpowie, trafia do wybranego przez ciebie dostawcy AI.
 - Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje.
+
+# Jak to wygląda
+
+Zrzuty z testowego Home Assistanta z wtyczką, Versatile Thermostat i VTherm Dashboard, z
+symulowanym kotłem: zasobnik ciepłej wody, grzejniki prosto z kotła i podłoga za zaworem
+mieszającym prowadzonym przez wtyczkę.
+
+**Strona Smart Boiler.** Stan i to, czy sterowanie jest włączone, kafelki oraz instalacja
+narysowana z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda płynąca tam, gdzie obieg bierze
+ciepło.
+
+![Strona Smart Boiler: stan, kafelki i instalacja narysowana z ustawień](docs/images/overview-pl.png)
+
+**Ostatnie 24 h.** Woda kotła, własna woda każdego obiegu — woda zmieszana podłogi z jej zadaną i
+chwilami, gdy zawór zamknął się dla bezpieczeństwa —, ciepła woda i praca kotła na jednej osi
+czasu; po odtworzeniu strona pokazuje tamtą chwilę.
+
+![Ostatnie 24 h: woda kotła, woda każdego obiegu, ciepła woda i praca kotła](docs/images/chart-pl.png)
+
+**Krzywa grzewcza**, narysowana tak jak w instrukcjach kotłów, z tym, gdzie jest teraz, ostatnimi
+7 dniami i własną krzywą podłogi; administrator zmienia ją tutaj, z rysunkiem przed i po.
+
+![Krzywa grzewcza z tym, gdzie jest teraz, i własną krzywą podłogi](docs/images/curve-pl.png)
+
+**Zakładka Palnik.** Starty na godzinę, typowe palenie, krótkie palenia, godziny palnika i
+kondensacja — za ostatnie 24 h, jeden dzień albo kilka; palenia na osi czasu i to, jak długo
+trwały.
+
+![Zakładka Palnik: kafelki palnika, palenia na osi czasu i ich długość](docs/images/burner-pl.png)
+
+**W VTherm Dashboard**, jeśli jest zainstalowany: alarmy i ostrzeżenia kotła z punktami
+kontrolnymi oraz kocioł teraz — jego rysunek, woda, pokoje, które wołają, i każdy obieg.
+
+![VTherm Dashboard: alarmy i ostrzeżenia kotła z punktami kontrolnymi](docs/images/dashboard-alarms-pl.png)
+
+![VTherm Dashboard: kocioł teraz, z rysunkiem i każdym obiegiem](docs/images/dashboard-boiler-now-pl.png)
 
 # Do czego się przydaje
 
@@ -119,13 +161,14 @@ sterowania: [przewodnik, część 5][guide-connect].
 
 # Instalacja
 
-Pierwsza wersja to **beta**, wydanie wstępne (pre-release) na GitHubie: Home Assistant proponuje
-ją dopiero, gdy włączysz wydania wstępne dla tego repozytorium. W skrócie:
+Dotychczasowe wersje to **wydania wstępne** (pre-release) na GitHubie — bety, a teraz kandydat do
+wydania: Home Assistant proponuje je dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
+W skrócie:
 
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy).
 2. Zainstaluj, włącz przełącznik wydań wstępnych tego repozytorium, potem wybierz wersję
-   `v0.2.3-beta.8`.
+   `v0.2.3-rc.1`.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -154,8 +197,7 @@ użytkownika][guide] · 🇬🇧 [User guide][guide-en]:
 Specyfikacja, dokumentacja techniczna, plany i raporty z testów są wymienione na
 [mapie dokumentacji][docs-map].
 
-Gałąź `main` zawiera te dokumenty; rozwijany kod jest na gałęzi [`dev`][dev] i trafi do `main`
-z pierwszym wydaniem.
+Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęzi [`dev`][dev].
 
 # Stan
 
@@ -163,7 +205,7 @@ z pierwszym wydaniem.
 |---|---|
 | 0.1 Monitor (tylko odczyt) | zbudowany, wydany razem z 0.2 |
 | 0.2 Podstawa sterowania | zbudowana; poprawiona po trzech pełnych przeglądach (0.2.1, 0.2.2, 0.2.3) |
-| Testy na testowym Home Assistant | zrobione dla bety; nic otwartego we wtyczce |
+| Testy na testowym Home Assistant | zrobione dla kandydata do wydania; nic otwartego we wtyczce |
 | Pierwsze wydanie wstępne: 0.2.3-beta.1, beta | wydane na GitHubie jako pre-release |
 | 0.2.3-beta.2: poprawki po pierwszej konfiguracji u właściciela | wydanie wstępne na GitHubie |
 | 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
@@ -172,7 +214,8 @@ z pierwszym wydaniem.
 | 0.2.3-beta.6: wtyczka w VTherm Dashboard, dane kotła dla asystentów AI, wychwytywanie błędnych danych, jaśniejsze teksty monitora, wejścia SmartPI 1.0 | wydanie wstępne na GitHubie |
 | 0.2.3-beta.7: „grzej wodę teraz” jako prośba, na którą odpowiada Twoja automatyzacja, trwałe zgłoszenia w Naprawach osobno dla każdego pokoju, grzanie przez opóźnienie włączenia VT, wycofana korekta komfortu | wydanie wstępne na GitHubie |
 | 0.2.3-beta.8: obieg za zaworem mieszającym prowadzonym przez wtyczkę i widoczny na każdym ekranie, zasilanie i powrót każdego obiegu, woda z kotła według najcieplejszego proszącego obiegu, „wyłącz” z VT wstrzymywane tylko, gdy palnik się pali, wykres w Przeglądzie czytelny na telefonie | wydanie wstępne na GitHubie |
-| Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
+| 0.2.3-rc.1: pierwszy kandydat do wydania — podsumowanie alarmów z nazwą punktu kontrolnego, „za mało pełnych paleń” na karcie Palnik, każdy obieg pod własną nazwą | wydanie wstępne na GitHubie |
+| Z prawdziwym kotłem | instalacja autora od 2026-12-08, przez OTGW po MQTT; potem testujący |
 
 # Plan rozwoju
 
@@ -233,7 +276,7 @@ Jeśli Smart Boiler for Versatile Thermostat Ci się przydaje, możesz wesprzeć
 [guide-removal]: docs/pl/user-guide/user-guide.md#16-usuwanie
 [guide-en]: docs/en/user-guide/user-guide.md
 [docs-map]: docs/pl/README.md
-[status-shield]: https://img.shields.io/badge/status-beta-orange.svg?style=for-the-badge
+[status-shield]: https://img.shields.io/badge/status-kandydat%20do%20wydania-orange.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?include_prereleases&style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge

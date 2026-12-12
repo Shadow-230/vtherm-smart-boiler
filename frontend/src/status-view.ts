@@ -7,6 +7,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { errorText } from "./errors";
 import { formatNumber, formatTemperature, numberOf } from "./format";
+import { circuitName } from "./circuit-name";
 import { localize } from "./localize";
 import { mixingSignals, type MixingSignal } from "./mixing";
 import {
@@ -356,7 +357,7 @@ export class SmartBoilerStatus extends LitElement {
   }
 
   private alarmsCard(): TemplateResult {
-    const alarms = alarmList(this.installation?.entities ?? {}, this.hass?.states ?? {});
+    const alarms = alarmList(this.installation?.entities ?? {}, this.hass?.states ?? {}, this.installation?.features_of);
     const shown = alarms.filter((a) => a.severity !== "clear");
     const clear = alarms.filter((a) => a.severity === "clear");
     const active = shown.filter((a) => a.severity === "alarm" || a.severity === "warning").length;
@@ -397,7 +398,9 @@ export class SmartBoilerStatus extends LitElement {
     const mixingRow = (m: MixingSignal) => html`<li data-mixing-signal=${m.id}>
       <button class="row action" @click=${() => this.moreInfo(m.entity ?? undefined)}>
         <span class="mark ${m.status}" aria-hidden="true">${ICONS[m.status]}</span>
-        <span class="what"><span>${this.t("checks.mixing_signal", { name: m.name })}</span></span>
+        <span class="what"
+          ><span>${this.t("checks.mixing_signal", { name: circuitName(m.name, (k, v) => this.t(k, v)) })}</span></span
+        >
         <span class="chip ${m.status}">${this.t(
           m.status === "ok" ? "checks.signal_ok" : m.status === "unavailable" ? "checks.mixing_lost" : "checks.not_known",
         )}</span>

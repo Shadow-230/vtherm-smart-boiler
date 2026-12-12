@@ -21,6 +21,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.signals import SIGNAL_SPECS, Signal, SignalKind
 from custom_components.vtherm_smart_boiler.entity import FEATURE_ENTITIES
+from custom_components.vtherm_smart_boiler.journal import observed
 
 from .harness import (
     BOILER_ENTITIES,
@@ -29,6 +30,7 @@ from .harness import (
     FakeZones,
     left_control_store,
 )
+from .test_websocket import connect
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -635,12 +637,13 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_a_path_for_the_water(
 
 
 async def test_a_zone_reporting_late_does_not_keep_an_entity_from_being_created(
-    hass: HomeAssistant, zones: FakeZones, forecasts: FakeForecasts
+    hass: HomeAssistant, zones: FakeZones, forecasts: FakeForecasts, hass_ws_client: Any
 ) -> None:
     """Negative: at setup the zone does not report its valve opening yet (VT still starting).
     What only the running zones tell never keeps an entity from being created — nor removes it
     from the registry: the low-flow alarm is there, unavailable, and available once the valve
-    reports."""
+    reports. Inactive so, it is no alarm that "cannot be judged now" on the dashboard's Overview
+    (F37: the owner's boiler, 2026-12-11, whose rooms report no valve): its feature is off."""
     MockConfigEntry(domain="opentherm_gw", data={"id": "gw"}).add_to_hass(hass)
     zone = zones.add("living", hvac_action="heating", on_percent=0.6)  # no valve opening yet
     set_signals(hass)
@@ -658,6 +661,11 @@ async def test_a_zone_reporting_late_does_not_keep_an_entity_from_being_created(
     state = hass.states.get(alarm)
     assert state is not None
     assert state.state == "unavailable"
+    assert observed(entry.runtime_data).alarms["alarm_low_flow"] is None  # not judged
+    client = await connect(hass, hass_ws_client)
+    reply = await client.ask("alarms")
+    assert reply["success"] is True, reply
+    assert "alarm_low_flow" not in reply["result"]["unknown"]
     zones.set("living", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()

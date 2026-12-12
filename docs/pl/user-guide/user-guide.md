@@ -4,10 +4,10 @@
 
 Status: aktualny.
 
-> **Beta, do testów.** 0.2.3-beta.8 to ósma publiczna beta. Jej sterowanie jest testowane z
-> symulowanym kotłem. Sterowanie jest eksperymentalne i pozostaje
-> wyłączone, dopóki go nie włączysz. Używaj jej tylko w ogrzewaniu, które możesz obserwować, i
-> zgłaszaj, co widzisz.
+> **Kandydat do wydania, do testów.** 0.2.3-rc.1 to pierwszy kandydat do wydania 0.2.3. Jego
+> sterowanie jest testowane z symulowanym kotłem i prowadzi kocioł autora. Sterowanie jest
+> eksperymentalne i pozostaje wyłączone, dopóki go nie włączysz. Używaj go tylko w ogrzewaniu,
+> które możesz obserwować, i zgłaszaj, co widzisz.
 
 Smart Boiler for Versatile Thermostat to wtyczka (nie jest częścią VT ani dziełem jego autorów) do
 Versatile Thermostat (VT), integracji Home Assistant, która steruje pomieszczeniami w domu. VT
@@ -81,11 +81,10 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 
 ## 2. Instalacja
 
-Dotychczasowe wersje to **bety**, wydania wstępne (pre-release) na GitHubie; najnowsza to
-0.2.3-beta.8. Home
-Assistant proponuje wydanie wstępne dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
-Kolejne bety to `-beta.2`, `-beta.3` i tak dalej, potem kandydaci do wydania (RC) `-rc.1` i tak
-dalej, potem wydanie `0.2.3`.
+Dotychczasowe wersje to **bety** i **kandydat do wydania**, wydania wstępne (pre-release) na
+GitHubie; najnowsza to 0.2.3-rc.1. Home Assistant proponuje wydanie wstępne dopiero, gdy włączysz
+wydania wstępne dla tego repozytorium. Bety to `-beta.1` do `-beta.8`; kandydaci do wydania (RC)
+to `-rc.1` i tak dalej, potem przychodzi wydanie `0.2.3`.
 
 Nazwy menu i przycisków podano po angielsku, jak w dokumentacji Home Assistanta; w polskim
 interfejsie mogą brzmieć inaczej.
@@ -100,7 +99,7 @@ interfejsie mogą brzmieć inaczej.
    repozytorium → **Pre-release**. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Na stronie repozytorium otwórz menu (trzy kropki, prawy górny róg) → **Install another
-   version** i wybierz `v0.2.3-beta.8`.
+   version** i wybierz `v0.2.3-rc.1`.
 5. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS)**
@@ -113,12 +112,12 @@ interfejsie mogą brzmieć inaczej.
    → jego przełącznik wydań wstępnych. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Otwórz repozytorium jeszcze raz, wybierz **Redownload** i w **Need a different version?**
-   wybierz `v0.2.3-beta.8`.
+   wybierz `v0.2.3-rc.1`.
 5. Uruchom ponownie Home Assistant.
 
 Dlaczego najpierw instalacja, a wersja potem: dopóki nie ma zwykłego wydania, pierwsza instalacja
-może pobrać najnowszy kod gałęzi `main` zamiast bety. Wybranie bety trzyma cię na numerowanej
-wersji. Z włączonymi wydaniami wstępnymi Home Assistant proponuje kolejną betę albo kandydata do
+może pobrać najnowszy kod gałęzi `main` zamiast kandydata do wydania. Wybranie go trzyma cię na
+numerowanej wersji. Z włączonymi wydaniami wstępnymi Home Assistant proponuje kolejną betę albo kandydata do
 wydania jako aktualizację.
 
 **Aktualizacja z 0.2.3-beta.1:** każdy obieg zasilany prosto z kotła dostaje pytanie, czy zasila
@@ -136,6 +135,10 @@ kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotem
 standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
 ustawione przez Ciebie dostaje raz naprawę „Sprawdź ostrzeżenie spalin: zmieniła się wartość
 domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
+
+**Aktualizacja z 0.2.3-beta.8:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
+trzeba robić: żadne ustawienie się nie zmienia, a sterowanie działa jak w ósmej becie. Notatki
+wydania wymieniają, co strona mówi teraz jaśniej.
 
 **Aktualizacja z 0.2.3-beta.7:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
 trzeba robić. Gdy któryś pokój domu ma ogrzewanie podłogowe w innym obiegu niż obieg krzywej,
@@ -193,7 +196,7 @@ palnik się pali ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Resztę z
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.8` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-rc.1` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
 ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
@@ -1257,7 +1260,9 @@ zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla be
 Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
 
 - kafelek w Przeglądzie, **<obieg> — woda zmieszana**, a pod nim zadaną i stan zaworu;
-- swój opis pod rysunkiem instalacji — zadaną i stan zaworu; wodę zmieszaną widać przy zaworze;
+- swój opis pod rysunkiem instalacji — zadaną i stan zaworu krótkimi słowami, np. **nie
+  prowadzi**; pełne słowa widać po wskazaniu opisu i na liście pod wąskim rysunkiem; wodę zmieszaną
+  widać przy zaworze;
 - własny wykres w **Ostatnich 24 h**, pod wodą kotła: wodę zmieszaną i zadaną (przerywaną), w
   kolorze obiegu z krzywej grzewczej, z czasem zamknięcia zaworu dla bezpieczeństwa zaznaczonym
   na czerwono; i tor **<obieg>: zawór** obok pracy kotła — zielony, gdy wtyczka prowadzi zawór,
@@ -1539,7 +1544,9 @@ Przegląd ani karty Palnik.
   ogrzewania, pełne palenia ogrzewania oraz palenia na osi czasu, wszystkich rodzajów, z tym, ile
   z nich zaczęło się przed pokazanym czasem. Kafelki mogą więc liczyć 1 pełne palenie, gdy oś
   czasu pokazuje 3. Typowe palenie to mediana: środkowe palenie, a przy parzystej liczbie średnia
-  z dwóch środkowych. Linia kondensacji, na karcie Palnik i na kafelku powrotu w Przeglądzie, to ta dla
+  z dwóch środkowych. Przy mniej niż 5 pełnych paleniach ogrzewania kafelki typowego i krótkich
+  paleń piszą **za mało pełnych paleń, by ocenić** i ile ich jest, zamiast liczby: jedno palenie
+  dałoby 100 %. Czujniki zachowują swoje wartości. Linia kondensacji, na karcie Palnik i na kafelku powrotu w Przeglądzie, to ta dla
   Twojego paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla oleju.
 
 **Dlaczego 8 dni.** Wtyczka trzyma własną kopię historii kotła przez 8 dni. W niej palenia z
@@ -1607,12 +1614,16 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
 
 - **Kocioł: alarmy i ostrzeżenia**, pierwszy i na całą szerokość. Na górze podsumowanie: ile
   alarmów i ostrzeżeń jest włączonych albo, na zielono, **Wszystko działa jak należy**, gdy nic
-  nie jest włączone, nie wymaga uwagi ani nie jest nieznane. Pod nim alarmy włączone teraz,
+  nie jest włączone, nie wymaga uwagi ani nie jest nieznane. Gdy żaden alarm ani ostrzeżenie nie
+  jest włączone, mówi, gdzie patrzeć: każdy punkt kontrolny, który wymaga uwagi, z tym, co znalazł,
+  a jeśli takiego nie ma, każdy, którego nie da się teraz sprawdzić. Pod nim alarmy włączone teraz,
   alarmy nad ostrzeżeniami. **Dlaczego?** obok każdego rozwija to, czego alarm pilnuje, dlaczego jest
   włączony, co znalazł, jego próg, od kiedy trwa i dowody, które wtyczka zachowała. Alarmy, których
-  nie da się teraz ocenić, są wymienione pod nimi. Potem sześć punktów kontrolnych: **Łączność z
+  nie da się teraz ocenić, są wymienione pod nimi; nie ma wśród nich alarmu, którego funkcja jest
+  wyłączona — np. dlatego, że żaden pokój nie podaje otwarcia zaworu. Potem sześć punktów kontrolnych: **Łączność z
   kotłem**, **Sygnały**, **Usterka kotła**, **Ciśnienie wody**, **Sterowanie** i **Diagnoza
-  kotła**. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
+  kotła**; gdy diagnoza mówi, że warto się przyjrzeć kotłowi, wymienia znalezione problemy, np.
+  częste starty. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
   Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
 - **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość: po lewej ten sam
   rysunek instalacji co na stronie Smart Boiler, większy, żeby napisy były czytelne, z legendą; obok to, co kocioł robi teraz, w

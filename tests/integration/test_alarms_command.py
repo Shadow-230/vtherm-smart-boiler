@@ -17,11 +17,18 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.alarms import Alarm, AlarmKind, Level
+from custom_components.vtherm_smart_boiler.core.diagnosis import (
+    Diagnosis,
+    DiagnosisResult,
+    Reason,
+    ReasonCode,
+    ReasonKind,
+)
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.core.why import Fact, Unit, Why
 from custom_components.vtherm_smart_boiler.websocket_api import async_setup_websocket
 
-from .harness import BOILER_ENTITIES, FakeBoiler
+from .harness import BOILER_ENTITIES, FakeBoiler, analyse_now
 from .test_alarms import LOW_WATER, set_pressure
 from .test_control import (  # the rig fixture comes with them
     SIGNALS,
@@ -213,3 +220,34 @@ async def test_unknown_data_is_unknown_never_ok(rig: Rig, hass_ws_client: Any) -
     assert result["alarms"] == []
     for key in ("link", "signals", "boiler_fault", "pressure", "verdict"):
         assert check(result, key)["state"] == "unknown", key
+
+
+async def found_problems(rig: Rig) -> None:
+    """The monitor's diagnosis "worth a look", with two problems and a finding that is none."""
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    await analyse_now(coordinator)
+    data = coordinator.data
+    analysis = data.analysis or coordinator.analysis
+    assert analysis is not None
+    reasons = (
+        Reason(ReasonCode.FREQUENT_STARTS, ReasonKind.PROBLEM, 4.0, 3.0),
+        Reason(ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER, ReasonKind.INFO, 0.5, 0.3),
+        Reason(ReasonCode.START_LOSS_HIGH, ReasonKind.PROBLEM, 0.012, 0.01),
+    )
+    found = DiagnosisResult(Diagnosis.WORTH_A_LOOK, reasons)
+    coordinator.data = replace(data, analysis=replace(analysis, diagnosis=found))
+
+
+async def test_a_diagnosis_worth_a_look_names_its_problems(rig: Rig, hass_ws_client: Any) -> None:
+    """I31.2 (the owner, 2026-12-11): the Overview says where to look — the diagnosis's check
+    point names, after its verdict, the problems it found, never a finding that is none."""
+    await start(rig)
+    await found_problems(rig)
+    result = await alarms(rig, hass_ws_client)
+    assert check(result, "verdict") == {
+        "key": "verdict",
+        "state": "problem",
+        "codes": ["worth_a_look", "frequent_starts", "start_loss_high"],
+        "value": None,
+    }

@@ -67,7 +67,7 @@ from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
 from .core.daily import DAY, burn_search, summarize_window
 from .core.demand import zone_wants_heat
-from .core.diagnosis import Diagnosis
+from .core.diagnosis import Diagnosis, ReasonKind
 from .core.hot_water import (
     MIN_CHARGES,
     Charge,
@@ -87,7 +87,7 @@ from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
 from .core.why import why_to_stored
 from .core.zones import SelectionStatus
-from .entity import in_system_units
+from .entity import feature_active, feature_of, in_system_units
 from .feature_manager import reload_needed
 from .journal import observed
 from .panel import served_version
@@ -288,6 +288,13 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         # page's lane; the user's own entity, none of VT's data (I12). None without control.
         "heat_demand": config.vt_boiler_helper,
         "entities": dict(sorted(entities.items())),
+        # F39: the feature each of those entities belongs to, so the page tells an alarm whose
+        # feature is off now (the Features sensor's `inactive`) from one that cannot be judged.
+        "features_of": {
+            key: feature.value
+            for key in sorted(entities)
+            if (feature := feature_of(key)) is not None
+        },
         "curve": _curve_settings(coordinator),
         # The monitor's own short-burn length, so the page marks short burns as the monitor does.
         "short_burn_min": config.monitor.monitor.short_burn_s / 60.0,
@@ -1065,9 +1072,13 @@ def alarms_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dic
     active.sort(key=lambda found: (order.get(str(found["level"]), len(LEVELS)), str(found["key"])))
     return {
         "alarms": active,
-        # Those this run has an entity for: an alarm whose feature is inactive is not one.
+        # Those this run has an entity for: an alarm whose feature is inactive is not one — by
+        # the configuration (no entity), nor by the zones as they report now (its entity
+        # unavailable; F37: rooms that report no valve leave "low flow" off, not unknown).
         "unknown": sorted(
-            key for key, level in seen.alarms.items() if level is None and key in entities
+            key
+            for key, level in seen.alarms.items()
+            if level is None and key in entities and feature_active(coordinator, key)
         ),
         "checks": _checks(coordinator, seen),
     }
@@ -1133,13 +1144,20 @@ def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[st
         mode = status.mode
         state = PROBLEM if status.alarms else OFF if mode is ControlMode.DISABLED else OK
         checks.append(_check("control", state, [mode.value]))
-    # The boiler diagnosis: fine, worth a look, or not enough data yet.
+    # The boiler diagnosis: fine, worth a look, or not enough data yet. Worth a look names, after
+    # its verdict, the problems it found, so the Overview says where to look (the owner,
+    # 2026-12-11, I31.2).
     analysis = None if data is None else data.analysis
     if analysis is None:
         checks.append(_check("verdict", UNKNOWN))
     else:
         verdict = analysis.diagnosis.diagnosis
-        checks.append(_check("verdict", _VERDICT_STATES[verdict], [verdict.value]))
+        found = (
+            [r.code.value for r in analysis.diagnosis.reasons if r.kind is ReasonKind.PROBLEM]
+            if verdict is Diagnosis.WORTH_A_LOOK
+            else []
+        )
+        checks.append(_check("verdict", _VERDICT_STATES[verdict], [verdict.value, *found]))
     return checks
 
 

@@ -18,9 +18,10 @@ Runs a central heating boiler from what Versatile Thermostat's rooms need, and a
 back safely.
 </b></p>
 
-> **Beta — for testing, not yet for a heating system you rely on.**
-> 0.2.3-beta.8 is the eighth public beta. Its control is tested against a simulated boiler on test
-> Home Assistant instances. Monitoring only reads; control is experimental
+> **Release candidate — for testing, not yet for a heating system you rely on.**
+> 0.2.3-rc.1 is the first release candidate of 0.2.3, given a week on a real boiler before the
+> release. Its control is tested against a simulated boiler on test Home Assistant instances and
+> has run the author's boiler since 2026-12-08. Monitoring only reads; control is experimental
 > and stays off until you switch it on in the plugin's settings. Please report what you see:
 > [issues][issues].
 > Where it stands: [Status](#status) · what comes next: [Roadmap](#roadmap).
@@ -48,10 +49,14 @@ provider you chose.
   control on, the boiler runs as before; you may switch it on from the first day.
 - **Weather-compensated water temperature** on a curve you enter, bounded by the lowest and
   highest water temperature and each circuit's maximum.
-- **A circuit behind a mixing valve**, such as underfloor heating beside radiators: its own water,
-  fixed or on a curve of its own; the plugin drives the valve — through a controller that takes a
-  target, or by the valve's position — closes it when the mixed water is too hot or its sensor is
-  lost, and gives the boiler's water the warmest calling circuit needs.
+- **Every circuit as you have it:** straight from the boiler, behind a buffer or a low-loss header
+  with its own flow and return, behind the boiler's own mixer, separate, behind a fixed valve — or
+  **behind a mixing valve the plugin runs**, such as underfloor heating beside radiators: its own
+  water, fixed or on a curve of its own; the plugin drives the valve — through a controller that
+  takes a target, or by the valve's position — closes it when the mixed water is too hot or its
+  sensor is lost, and gives the boiler's water the warmest calling circuit needs.
+- **Hot water:** a combi boiler or a tank, its temperature and setpoint where the boiler gives
+  them, and "Heat hot water now" as a request your own automation answers.
 - **Heating on and off as VT decides:** VT's central boiler, with its own thresholds and
   activation delay, switches an on/off helper, and the plugin follows it. The rooms are VT's
   thermostats marked "Used by central boiler"; frost protection is VT's too.
@@ -76,6 +81,41 @@ provider you chose.
   hot water, the settings — offered while one of the plugin's entities is exposed to voice assistants. None
   changes anything; what a tool answers goes to the AI provider you chose.
 - Every option has a cautious default and a text that says what it does and what it risks.
+
+# How it looks
+
+Screenshots from a test Home Assistant with the plugin, Versatile Thermostat and the VTherm
+Dashboard, its boiler simulated: a hot-water tank, radiators straight from the boiler, and a floor
+behind a mixing valve the plugin runs.
+
+**The Smart Boiler page.** The status and whether control is on, the tiles, and the installation
+drawn from your settings: the boiler, the tank and each circuit, the water moving where a circuit
+takes heat.
+
+![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](docs/images/overview-en.png)
+
+**The last 24 h.** The boiler's water, each circuit's own water — the floor's mixed water with
+its setpoint and the times its valve closed for safety —, hot water, and the boiler's work, on
+one time axis; play it back and the page shows that moment.
+
+![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](docs/images/chart-en.png)
+
+**The heating curve**, drawn as boiler manuals draw it, with where it stands now, the last 7 days,
+and the floor's own curve; an administrator changes it here, before and after drawn.
+
+![The heating curve with where it stands now and the floor's own curve](docs/images/curve-en.png)
+
+**The Burner tab.** Starts per hour, the typical burn, short burns, burner hours and condensing,
+for the last 24 h, a day or several; the burns on a timeline, and how long they lasted.
+
+![The Burner tab: the burner's tiles, its burns on a timeline and how long they lasted](docs/images/burner-en.png)
+
+**In the VTherm Dashboard**, where it is installed: the boiler's alarms and warnings with each check
+point, and the boiler now — its drawing, the water, the rooms calling and each circuit.
+
+![The VTherm Dashboard: the boiler's alarms and warnings with its check points](docs/images/dashboard-alarms-en.png)
+
+![The VTherm Dashboard: the boiler now, with its drawing and each circuit](docs/images/dashboard-boiler-now-en.png)
 
 # Use cases
 
@@ -115,13 +155,13 @@ is tested against a simulated boiler. What each connection writes and what it do
 
 # Installation
 
-The first version is a **beta**, a pre-release on GitHub: Home Assistant offers it only once you
-switch pre-releases on for this repository. In short:
+The versions so far are **pre-releases** on GitHub — betas, and now a release candidate: Home
+Assistant offers them only once you switch pre-releases on for this repository. In short:
 
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
    and later) or as a custom repository in HACS (2026.10 and earlier).
 2. Install it, switch on the repository's pre-release switch, then pick the version
-   `v0.2.3-beta.8`.
+   `v0.2.3-rc.1`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -150,8 +190,8 @@ Everything a user needs is in the **user guide** — 🇬🇧 [User guide][guide
 The specification, the technical documentation, the plans and the test reports are listed in
 the [documentation map][docs-map].
 
-`main` holds these documents; the code under development lives on the [`dev`][dev] branch and
-reaches `main` with the first release.
+`main` holds the released code and these documents; the code under development lives on the
+[`dev`][dev] branch.
 
 # Status
 
@@ -159,7 +199,7 @@ reaches `main` with the first release.
 |---|---|
 | 0.1 Monitor (read-only) | built, published together with 0.2 |
 | 0.2 Control base | built; corrected after three full reviews (0.2.1, 0.2.2, 0.2.3) |
-| Tests on a test Home Assistant | done for the beta; nothing open in the plugin |
+| Tests on a test Home Assistant | done for the release candidate; nothing open in the plugin |
 | First pre-release: 0.2.3-beta.1, a beta | published as a GitHub pre-release |
 | 0.2.3-beta.2: corrections after the owner's first configuration | a GitHub pre-release |
 | 0.2.3-beta.3: the curve, hot water, units, a lighter start, values on published evidence | a GitHub pre-release |
@@ -168,7 +208,8 @@ reaches `main` with the first release.
 | 0.2.3-beta.6: the plugin in the VTherm Dashboard, the boiler's data for AI assistants, wrong input caught, plainer monitor texts, SmartPI 1.0's inputs | a GitHub pre-release |
 | 0.2.3-beta.7: hot water now as a request your automation answers, repairs that last and one per room, heating held through VT's activation delay, the comfort correction withdrawn | a GitHub pre-release |
 | 0.2.3-beta.8: a circuit behind a mixing valve run by the plugin and shown on every view, every circuit's flow and return, the boiler's water from the warmest calling circuit, VT's "off" held only while the burner burns, the Overview's chart readable on a phone | a GitHub pre-release |
-| On a real boiler | next, with the beta: the author's installation, then the testers' |
+| 0.2.3-rc.1: the first release candidate — the alarms' summary naming the check point, "too few full burns" on the Burner tab, each circuit by its own name | a GitHub pre-release |
+| On a real boiler | the author's installation since 2026-12-08, through an OTGW over MQTT; the testers' next |
 
 # Roadmap
 
@@ -229,7 +270,7 @@ If Smart Boiler for Versatile Thermostat is useful to you, you can support its d
 [guide-removal]: docs/en/user-guide/user-guide.md#16-removal
 [guide-pl]: docs/pl/user-guide/user-guide.md
 [docs-map]: docs/en/README.md
-[status-shield]: https://img.shields.io/badge/status-beta-orange.svg?style=for-the-badge
+[status-shield]: https://img.shields.io/badge/status-release%20candidate-orange.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?include_prereleases&style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge

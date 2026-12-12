@@ -45,7 +45,7 @@ one day of 0.2.3-beta.6 against two weeks of the owner's earlier logic:
 
 ## Steps
 
-- **I26.1 The hold never lights the burner.** VT's "off" is held, and VT's activation delay held
+- **I26.1 ✅ The hold never lights the burner.** VT's "off" is held, and VT's activation delay held
   through (I23), only while heat flows — the flame burning without hot water (S-24, as
   `core/controller.py` already reads it):
   - the flame off, or hot water on, at VT's "off" or at the step VT's wait is seen: nothing is
@@ -59,7 +59,7 @@ one day of 0.2.3-beta.6 against two weeks of the owner's earlier logic:
     unavailable, stale, flickering on and off between steps, hot water on with the flame, the two
     holds chained with the flame going out between them; and through `control.py` with the flame
     signal fresh, stale and unavailable.
-- **I26.2 The hold's length from the installation's data.** Provisional values (K4), each a named
+- **I26.2 ✅ The hold's length from the installation's data.** Provisional values (K4), each a named
   constant with its reason:
   - **Default:** 120 s, the hold today, until there are enough samples, and wherever VT's
     activation delay is not known (the returns cannot then be told from VT's own wait).
@@ -88,12 +88,12 @@ one day of 0.2.3-beta.6 against two weeks of the owner's earlier logic:
     short or gappy one, the helper unknown for a while, VT's delay unknown, NaN, negative or above
     600 s, the flame unknown at an "off", a clock set back, an "on" without an "off" before it,
     duplicated points; and through `control.py` that the length in force reaches `follow_vt`.
-- **I26.3 J4.** The runner reads the hold in force from Control state's attribute instead of the
+- **I26.3 ✅ J4.** The runner reads the hold in force from Control state's attribute instead of the
   constant (`devenv/j4/`: `options.py`, `vt_boiler.py`, `run.py`), so its waits follow a learned
   hold. Where the simulator can bring about a VT call that ends before the burner lights, a
   scenario checks that no ignition follows; where it cannot, the pull request's J4 section says so
   and names the tests that cover it instead.
-- **I26.4 Docs.** The user guide (EN, PL) where it says VT's "off" is followed after 2 minutes;
+- **I26.4 ✅ Docs.** The user guide (EN, PL) where it says VT's "off" is followed after 2 minutes;
   `technical.md` and `scope.md` (EN, PL) where they describe the hold; `test-environment.md` (EN,
   PL) for I26.3; `CHANGELOG.md` [Unreleased].
 
