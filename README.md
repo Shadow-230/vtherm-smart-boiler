@@ -84,12 +84,13 @@ provider you chose.
 
 # How it looks
 
-Sample data: radiators behind a buffer, a floor behind a mixing valve the plugin runs, and a
-hot-water tank.
+Screenshots from a test Home Assistant with the plugin, Versatile Thermostat and the VTherm
+Dashboard, its boiler simulated: a hot-water tank, radiators straight from the boiler, and a floor
+behind a mixing valve the plugin runs.
 
 **The Smart Boiler page.** The status and whether control is on, the tiles, and the installation
-drawn from your settings: the boiler, the tank, each circuit with its own flow and return, the
-water moving where a circuit takes heat.
+drawn from your settings: the boiler, the tank and each circuit, the water moving where a circuit
+takes heat.
 
 ![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](docs/images/overview-en.png)
 
@@ -108,6 +109,13 @@ and the floor's own curve; an administrator changes it here, before and after dr
 for the last 24 h, a day or several; the burns on a timeline, and how long they lasted.
 
 ![The Burner tab: the burner's tiles, its burns on a timeline and how long they lasted](docs/images/burner-en.png)
+
+**In the VTherm Dashboard**, where it is installed: the boiler's alarms and warnings with each check
+point, and the boiler now — its drawing, the water, the rooms calling and each circuit.
+
+![The VTherm Dashboard: the boiler's alarms and warnings with its check points](docs/images/dashboard-alarms-en.png)
+
+![The VTherm Dashboard: the boiler now, with its drawing and each circuit](docs/images/dashboard-boiler-now-en.png)
 
 # Use cases
 

@@ -257,7 +257,7 @@ describe("Status and alarms", () => {
     await mounted(element);
     const text = element.shadowRoot?.textContent?.replace(/\s+/g, " ") ?? "";
     expect(text).toContain("Provisional: some of its days were read back from Home Assistant's history");
-    expect(text).toContain("the 6 days kept from before it were read back from Home Assistant's history");
+    expect(text).toContain("the days kept from before it (6) were read back from Home Assistant's history");
     expect(text).toContain("4.2 starts an hour of heating over the last 29 days: frequent above 3.0.");
     expect(text).toContain("Not weighted to a season:");
     expect(text).not.toMatch(/(?<!Not )weighted to a whole/);

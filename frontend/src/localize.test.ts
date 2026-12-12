@@ -17,6 +17,19 @@ describe("localize", () => {
     expect(localize(undefined, "panel.loading")).toBe("Loading…");
   });
 
+  it("never puts a count before a Polish noun that must agree with it", () => {
+    // "1 krótkich", "1 paleń", "1 dni" (the testing session's screenshot, 2026-12-12): Polish nouns
+    // change with the number, and a text has one form; a count goes after a colon or in brackets.
+    // Allowed: a count that is never 1 — the hot-water start's charges, at least 3.
+    const allowed = new Set(["seen_none"]);
+    const agreeing = keysOf(LANGUAGES.pl).filter((key) => {
+      const text = localize("pl", key);
+      return /\{(count|n|starts|short)\} \p{L}/u.test(text) && !allowed.has(key.split(".").pop() as string);
+    });
+    expect(agreeing).toEqual([]);
+    expect(localize("pl", "burner.short", { count: "1", value: "10" })).toBe("krótkie (poniżej 10 min): 1");
+  });
+
   it("names the page Smart Boiler in every language (the owner, 2026-12-08)", () => {
     for (const language of ["en", "pl", "de", undefined]) {
       expect(localize(language, "panel.title")).toBe("Smart Boiler");

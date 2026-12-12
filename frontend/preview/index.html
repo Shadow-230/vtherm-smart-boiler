@@ -19,8 +19,7 @@
   same two each behind a mixer the boiler drives), ?plugmix=1 (I29: the underfloor behind a
   mixing valve the plugin runs, on its own curve, its valve's controller taking a setpoint, with
   a day of its mixed water and setpoint and one close for safety; with ?mixstate=off, its valve
-  in that drive state now), ?buffer=1 (the radiators behind a buffer: their own flow and return),
-  ?off=1 (control switched off: the boiler sets
+  in that drive state now), ?off=1 (control switched off: the boiler sets
   its own water, a little above the curve, and the week's dots are its own setpoints),
   ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
   themselves under VT's thresholds, with their waits; "partial": the power threshold not read),
@@ -74,9 +73,6 @@
   const plugmix = query.get("plugmix");
   // F38: ?mixstate=off (or another drive state) — the plugin's valve in that state now.
   const mixState = query.get("mixstate") || "regulating";
-  // ?buffer=1: the radiators behind a buffer — their own flow and return, a little under the
-  // boiler's (I30: a straight circuit with sensors of its own).
-  const buffer = query.get("buffer");
   const entity = (id, state, attributes = {}) =>
     [id, { entity_id: id, state, attributes, last_changed: "", last_updated: "" }];
   // The rooms VT hands over, as the plugin's installation names them; the page reads none of
@@ -111,12 +107,6 @@
     // I30: the floor's own return; a thermostatic floor's own flow.
     entity("sensor.floor_return", String(T(25.4)), { unit_of_measurement: U, device_class: "temperature" }),
     entity("sensor.floor_flow", String(T(34.6)), { unit_of_measurement: U, device_class: "temperature" }),
-    ...(buffer
-      ? [
-          entity("sensor.radiators_flow", String(T(38.9)), { unit_of_measurement: U, device_class: "temperature" }),
-          entity("sensor.radiators_return", String(T(32.7)), { unit_of_measurement: U, device_class: "temperature" }),
-        ]
-      : []),
     entity("switch.control", off ? "off" : "on"),
     entity("sensor.ch_setpoint", "42.0", { unit_of_measurement: "°C" }),
     // VT's central boiler's two thresholds (I14.12): VT's own number entities.
@@ -270,12 +260,8 @@
       {
         id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: mixed ? "through_boiler" : "unmixed_shared",
         fixed_temperature: null, max_flow: null, needed: null,
-        // I30: a straight circuit's supply and return are the boiler's; behind a buffer, its own.
-        ...(mixed
-          ? {}
-          : buffer
-            ? { supply_sensor: "sensor.radiators_flow", return_sensor: "sensor.radiators_return", own_water: true }
-            : { supply_sensor: "sensor.flow", return_sensor: "sensor.return" }),
+        // I30: a straight circuit's supply and return are the boiler's.
+        ...(mixed ? {} : { supply_sensor: "sensor.flow", return_sensor: "sensor.return" }),
         zones: [
           ...[zones[1], zones[2], zones[4]].map((z) => ({ entity_id: z, emitter: "radiator" })),
           ...(one ? [zones[0], zones[3]] : []).map((z) => ({ entity_id: z, emitter: "underfloor" })),
@@ -499,13 +485,6 @@
         const takes = calls.includes(zones[0]) && !off;
         push("sensor.floor_return", String(T(takes ? 25.5 + 0.4 * Math.sin(k / 3) : room + 2.5)), celsius && { unit_of_measurement: U }, lu);
         push("sensor.floor_flow", String(T(on ? Math.min(35, flow) : room + 4)), celsius && { unit_of_measurement: U }, lu);
-        if (buffer) {
-          // The radiators behind the buffer: its water a little under the boiler's flow while
-          // they take heat, cooling slowly between; none of the tank's water while it charges.
-          const radTakes = calls.some((z) => z !== zones[0] && z !== zones[3]) && !off && !dhw;
-          push("sensor.radiators_flow", String(T(radTakes ? flow - 1.8 : room + 6)), celsius && { unit_of_measurement: U }, lu);
-          push("sensor.radiators_return", String(T(radTakes ? flow - 7.5 : room + 4)), celsius && { unit_of_measurement: U }, lu);
-        }
       }
       push("sensor.control_state", off ? "disabled" : calls.length ? "heating" : "idle", {
         reasons_text: calls.length ? (lang === "pl" ? "pokoje wołają o ciepło" : "rooms call for heat") : (lang === "pl" ? "żaden pokój nie woła" : "no room calls"),

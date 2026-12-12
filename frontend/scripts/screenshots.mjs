@@ -139,30 +139,6 @@ const VIEWS = [
   // F38: the valve control does not drive, in Polish at 1280 px — its state's words under the
   // drawing within three lines.
   { name: "desktop-pl-plugin-mixing-off", width: 1280, height: 900, query: "?plugmix=1&mixstate=off", scale: 1 },
-  // The README's pictures (docs/images/), the owner's request of 2026-12-12: radiators behind a
-  // buffer, a floor behind a mixing valve the plugin runs, and a hot-water tank — the page's top,
-  // the last 24 h, the curve, the Burner tab — yesterday's, its tiles worked out from the burns it
-  // shows; in English and in Polish. `readme` names what each picture takes: the window as it is,
-  // or one card; "click:<selector>" clicks first.
-  ...["en", "pl"].flatMap((lang) => [
-    {
-      name: `readme-${lang}-overview`, width: 1280, height: 1000, scale: 1,
-      query: `?lang=${lang}&plugmix=1&buffer=1`,
-      readme: [
-        ["window", `overview-${lang}`],
-        ["vtherm-smart-boiler-overview vtherm-smart-boiler-timeline", `chart-${lang}`],
-        ["vtherm-smart-boiler-curve", `curve-${lang}`],
-      ],
-    },
-    {
-      name: `readme-${lang}-burner`, width: 1280, height: 900, scale: 1,
-      query: `?lang=${lang}&plugmix=1&buffer=1#burner`,
-      readme: [
-        ["click:vtherm-smart-boiler-burner vtherm-smart-boiler-range button.preset >> nth=2", null],
-        ["window", `burner-${lang}`],
-      ],
-    },
-  ]),
   { name: "column-520-pl-mixed-circuits", width: 900, height: 900, query: "?mixed=1&cards=1&column=520", scale: 2, cards: true, column: true },
   // I15 (decision 12): the curve card with control off — where the curve stands now, the boiler's
   // own water beside it, and its own setpoints as the week's dots — and with control on.
@@ -549,20 +525,6 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
   }
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });
-  for (const [what, file] of view.readme ?? []) {
-    const path = join(root, "docs/images", `${file}.png`);
-    if (what.startsWith("click:")) {
-      await page.locator(what.slice("click:".length)).click();
-      await page.waitForTimeout(600);
-    } else if (what === "window") {
-      await page.screenshot({ path });
-    } else {
-      const card = page.locator(what).first();
-      await card.scrollIntoViewIfNeeded();
-      await page.waitForTimeout(200);
-      await card.screenshot({ path });
-    }
-  }
   if (view.chartDay) {
     const chart = page.locator("vtherm-smart-boiler-overview vtherm-smart-boiler-timeline");
     await chart.scrollIntoViewIfNeeded();

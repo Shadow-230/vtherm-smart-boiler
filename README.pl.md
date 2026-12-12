@@ -89,12 +89,13 @@ wybranego przez ciebie dostawcy AI.
 
 # Jak to wygląda
 
-Przykładowe dane: grzejniki za buforem, podłoga za zaworem mieszającym prowadzonym przez wtyczkę
-i zasobnik ciepłej wody.
+Zrzuty z testowego Home Assistanta z wtyczką, Versatile Thermostat i VTherm Dashboard, z
+symulowanym kotłem: zasobnik ciepłej wody, grzejniki prosto z kotła i podłoga za zaworem
+mieszającym prowadzonym przez wtyczkę.
 
 **Strona Smart Boiler.** Stan i to, czy sterowanie jest włączone, kafelki oraz instalacja
-narysowana z Twoich ustawień: kocioł, zasobnik, każdy obieg z własnym zasilaniem i powrotem,
-woda płynąca tam, gdzie obieg bierze ciepło.
+narysowana z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda płynąca tam, gdzie obieg bierze
+ciepło.
 
 ![Strona Smart Boiler: stan, kafelki i instalacja narysowana z ustawień](docs/images/overview-pl.png)
 
@@ -114,6 +115,13 @@ kondensacja — za ostatnie 24 h, jeden dzień albo kilka; palenia na osi czasu 
 trwały.
 
 ![Zakładka Palnik: kafelki palnika, palenia na osi czasu i ich długość](docs/images/burner-pl.png)
+
+**W VTherm Dashboard**, jeśli jest zainstalowany: alarmy i ostrzeżenia kotła z punktami
+kontrolnymi oraz kocioł teraz — jego rysunek, woda, pokoje, które wołają, i każdy obieg.
+
+![VTherm Dashboard: alarmy i ostrzeżenia kotła z punktami kontrolnymi](docs/images/dashboard-alarms-pl.png)
+
+![VTherm Dashboard: kocioł teraz, z rysunkiem i każdym obiegiem](docs/images/dashboard-boiler-now-pl.png)
 
 # Do czego się przydaje
 

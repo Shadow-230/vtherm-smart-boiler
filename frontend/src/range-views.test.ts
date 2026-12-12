@@ -339,7 +339,7 @@ describe("the Burner tab over a range", () => {
     expect(shown).not.toContain("2.5");
     expect(shown).toContain("50 %");
     expect(shown).toContain("heating, over the time shown");
-    expect(shown).toContain("Yesterday: 2 burns — 2 heating, 0 hot water, 0 of unknown kind.");
+    expect(shown).toContain("Yesterday: burns 2 — heating 2, hot water 0, of unknown kind 0.");
     expect(shown).toContain("Worked out at 10:00");
     // No tile for a metric whose sensor the installation does not have.
     expect(shown).not.toContain("Burner hours");

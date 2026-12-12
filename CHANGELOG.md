@@ -73,8 +73,9 @@ sends no data outside your Home Assistant.
 
 ### How it looks
 
-Sample data: radiators behind a buffer, a floor behind a mixing valve the plugin runs, and a
-hot-water tank — the Smart Boiler page's top, and its last 24 h.
+Screenshots from a test Home Assistant, its boiler simulated — a hot-water tank, radiators
+straight from the boiler and a floor behind a mixing valve the plugin runs: the Smart Boiler page's
+top, and its last 24 h.
 
 ![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.3-rc.1/docs/images/overview-en.png)
 
@@ -133,6 +134,9 @@ it, control. Step by step: the user guide, sections 2 (installation) and 3 (quic
 - **A mixing valve's words under the drawing are no longer cut.** In Polish its state ran past the
   three lines under the circuit ("sterowanie go nie…"); it is now said in short words, as on its
   tile ("nie prowadzi"), and the whole words show when you point at them.
+- **Texts with a count read right for any number.** In Polish a noun changes with the number, so
+  the Burner tab said "1 krótkich" and "1 paleń": a count now follows its words, as in "krótkie
+  (poniżej 10 min): 1"; in English "burns 1" no longer reads "1 burns".
 - **An alarm that is off is not "cannot be judged".** The VTherm Dashboard's alarms widget no
   longer lists, among the alarms that cannot be judged now, one whose feature is off because the
   rooms do not report what it needs — such as **No flow: valves closed, pump running** where no
