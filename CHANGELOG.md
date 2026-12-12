@@ -8,6 +8,29 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-rc.1] — 2026-12-12 — release candidate
+
+The first release candidate of 0.2.3: the code meant for the release, given a week on a real boiler
+before it. Since the eighth beta it says more clearly what it sees — the alarms' summary names the
+check point that needs a look, the Burner tab says when there are too few full burns to judge, a
+circuit is shown by the name you gave it — and its OpenTherm Gateway route over MQTT has run a real
+boiler since 2026-12-08. Control does not change. It is still experimental and stays off until an
+administrator switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.8
+
+- **Reload the browser page** after the update.
+- **Nothing else needs doing.** No setting changes, and control works as in the eighth beta.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3, the test bench on
+  2026.12.1 and the author's boiler on 2026.12.2.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the suite runs on VT
+  12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1, and the test bench ran on VT 12.0.0 with SmartPI
+  1.0.2.
+- The VTherm Dashboard, where you use it: 0.3.0 or later, before 1.0; checked with 0.3.1.
+
 ### Changed
 
 - **The alarms' summary says where to look.** With no alarm or warning on, the VTherm Dashboard's
@@ -17,6 +40,8 @@ are GitHub pre-releases.
 - **The Burner tab says when there are too few full burns.** With fewer than 5 complete heating
   burns in the time shown, **Typical burn** and **Short burns** say so and how many there are,
   instead of a figure such as 100 % from a single burn.
+- **The OpenTherm Gateway over MQTT is checked on a real boiler.** Its device file says so, and
+  that a gateway without a thermostat keeps hot water allowed through its own restart.
 
 ### Fixed
 
