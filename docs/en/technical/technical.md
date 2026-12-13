@@ -227,8 +227,11 @@ docs/                                     the documentation, one folder per lang
   Overview, below) — the alarms on now as the journal sees them (`journal.observed`), alarms
   above warnings, each with its entity, why it is held or what it found, its limit in Home
   Assistant's unit, when it came on and its evidence; the alarms that cannot be judged now — not
-  one whose feature is inactive, by the settings or by the rooms as they report now (F37) —; and
-  six check points — the boiler link, the signals, the boiler's own fault, the water pressure,
+  one whose feature is inactive, by the settings or by the rooms as they report now (F37) —, and
+  for a trend among them short of samples what it lacks (`shortfalls`, by key: `window` —
+  `recent` or `baseline` —, `samples`, `needed` and the recent window's `hours`; I31.10; the
+  alarm's entity shows the same as `samples`, `samples_needed`, `samples_window` and
+  `samples_hours`); and six check points — the boiler link, the signals, the boiler's own fault, the water pressure,
   control's state, the boiler diagnosis —, each `ok`, `problem`, `off`, `not_set_up` or
   `unknown`, never `ok` where an input is not known; the diagnosis's codes are its verdict, then,
   worth a look, the codes of the problems it found (I31.2): nothing is judged there that the plugin does
@@ -396,8 +399,9 @@ thresholds — and the rooms only where it is not, or where no helper is set (mo
 a circuit run by other automation asking through its request entity (`History.circuits_asking`,
 the user's entity, from the recorder and live) counts as a call whatever VT's (I12.18).
 It tells heating burns from hot water (every day summary, the diagnosis, the building fit), the
-pauses the hysteresis drift may judge, the short burns unstable ignition counts and the burns the
-lowest water temperature's evidence takes. The rooms' own details — the mean target of the
+pauses the hysteresis drift may judge — and whether the burns end with the call, where the drift
+does not apply (`burns_follow_call`, I31.10) —, the short burns unstable ignition counts and the
+burns the lowest water temperature's evidence takes. The rooms' own details — the mean target of the
 report, the valve openings of that evidence — come from the rooms' store alone, so they start
 from the installation.
 

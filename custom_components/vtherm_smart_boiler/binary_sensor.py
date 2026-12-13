@@ -252,6 +252,14 @@ class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
         }
         if alarm.basis is not None:  # I13.5: the hysteresis drift's last day, or its weeks
             shown["basis"] = alarm.basis
+        if (short := alarm.shortfall) is not None:  # I31.10: what a trend lacks to be judged
+            shown |= {
+                "samples": short.samples,
+                "samples_needed": short.needed,
+                "samples_window": short.window,
+            }
+            if short.hours is not None:
+                shown["samples_hours"] = round(short.hours)
         if self.kind is AlarmKind.FREQUENT_STARTS:
             shown |= starts_attributes(self.coordinator.data.starts)
         unit = ALARM_LIMIT_UNITS.get(self.kind)

@@ -2,6 +2,7 @@
 // diagnosis's reasons in order and what each means, the alarms with the active ones first, the
 // signals' health and the building values with where they come from. Nothing is judged here:
 // the plugin's entities say it all; the page only puts their figures into words.
+import { shortfallOf, type Shortfall } from "./alarms";
 import { numberOf } from "./format";
 import type { HassEntity } from "./types";
 
@@ -509,7 +510,9 @@ export function breakBand(row: BreakRow, f: ReasonFormat): string {
  * boiler link is fine, the others are on while there is a problem. */
 const OTHER_ALARMS = ["connection", "long_burn", "outdoor_sensor_problem"] as const;
 
-export type Severity = "alarm" | "warning" | "unknown" | "clear";
+/** I31.10: `not_applicable` — off because it cannot apply here, not because all is well (ISA-18.2's
+ * "suppressed by design", a state of its own). */
+export type Severity = "alarm" | "warning" | "unknown" | "not_applicable" | "clear";
 
 export interface AlarmInfo {
   key: string;
@@ -522,14 +525,23 @@ export interface AlarmInfo {
   limit: number | null;
   /** I16.4: frequent starts' likely cause while raised (`core/starts.py`'s `Cause`); else `null`. */
   cause: string | null;
+  /** I31.10: what a trend lacks to be judged, from its entity's attributes; else `null`. */
+  shortfall: Shortfall | null;
 }
 
-const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "clear"];
+const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "not_applicable", "clear"];
+
+/** I31.10: the reasons an alarm that is off gives when it cannot apply here — the burns end with
+ * VT's call (the hysteresis drift), no circuit's own flow is ever measured (a circuit's water too
+ * hot). Low flow with a bypass has no entity at all: its feature is inactive by the settings. */
+export const NOT_APPLICABLE_REASONS: ReadonlySet<string> = new Set(["burns_follow_call", "circuit_not_measured"]);
 
 function severityOf(key: string, entity: HassEntity): Severity {
   const state = entity.state;
   if (state === "unavailable" || state === "unknown") return "unknown";
   if (key === "connection") return state === "off" ? "alarm" : "clear";
+  const reason = entity.attributes.reason;
+  if (state === "off" && typeof reason === "string" && NOT_APPLICABLE_REASONS.has(reason)) return "not_applicable";
   if (state !== "on") return "clear";
   // A monitor alarm says its level; the long burn and the outdoor sensor are warnings: the
   // plugin's control changes nothing for them. A control alarm is an alarm.
@@ -572,6 +584,15 @@ export function alarmList(
         reason,
         limit: typeof attributes.limit === "number" ? attributes.limit : null,
         cause: typeof attributes.cause === "string" ? attributes.cause : null,
+        shortfall:
+          attributes.samples_window == null
+            ? null
+            : shortfallOf({
+                window: attributes.samples_window,
+                samples: attributes.samples,
+                needed: attributes.samples_needed,
+                hours: attributes.samples_hours,
+              }),
       },
     ];
   });

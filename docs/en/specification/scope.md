@@ -1117,7 +1117,9 @@ How control decides (principle 12):
   to do: read the safety valve's rating; let water out only with the heating off and cold. With
   enough data a warning comes earlier — "your pressure keeps falling — there is a risk of a
   leak" — judged with the water temperature taken into account, since heating the water changes
-  the pressure.
+  the pressure, and only at still moments, the flame off; where the pump's signal or the boiler's
+  heating mode is known, moments with the pump still and with it running are never compared with
+  each other, as the pump's push adds to the reading (I31.10).
 
 Fixed safeguards (principle 11), for every write — flow setpoint, CH on/off,
 the thermostat-like mode's values (0.3) and a relay:
@@ -1646,6 +1648,8 @@ own, not found in any publication: the 30-minute claim, the valve's step bounds,
 | A mixed circuit's target journaled from its first value, then on each change of 1 K or more | `core/journal.py` (`MIXING_STEP_K`) | as the water setpoint's entries (1 K); provisional, K4 |
 | A restart of the boiler's interface: changes of the restart indicator within 10 min are one restart; a flame out from 5 min before to 1 min after it is the restart's; 200 moments kept | `core/interface_restart.py` | I22.19 (the owner, 2026-12-08): the plugin's choice, so a counter that goes back or a sensor that keeps changing is one restart, and the device's own stop and the boiler's late report both count. Provisional, K4 |
 | The hysteresis drift over weeks: the last 7 days' daily medians against days 21–42 before; 5 pauses a day, 4 and 10 days; 3 K or twice the base's robust scatter | `core/alarms.py` | I13.5: the windows' middles 28 days apart, so 1 K a week shows as 4 K; no domestic-boiler source gives limits (general control-chart practice). Provisional, K4 |
+| The pressure trend: moments with the pump — its own signal, else the boiler's heating mode — still for the 10 min before, as the flame, compared apart from those with it running; the still ones first, the running ones where those are too few (a pump that runs all season); the recent window grows from 24 h to 48 h, then 72 h, until it has 15 samples, never into the baseline, which keeps 20 | `core/alarms.py` (`MIN_RECENT_PRESSURE`, `PRESSURE_RECENT_HOURS`) | I31.10 (a real boiler's history, 2026-12-13): the pump's push read some 0.45 bar higher, and mixed with still moments it made the slope negative; over 291 hours the trend was judged in 288 instead of 158, with no warning; with 10 samples it warned falsely for 45 hours. Provisional, K4 |
+| The hysteresis drift does not apply where the burns end with the call: at least 10 burns ended with it, and the burner stopping by itself while asked — the call still on 60 s after the flame went out — in no more than 20 % of the burns that had a call | `core/alarms.py` (`burns_follow_call`) | I31.10 (a real boiler under control, 2026-12-13): 1 burn in 20 stopped by itself, never 10 pauses a day — the drift would stay unknown for good. Provisional, K4 |
 | Burns under 3 minutes shown beside the fuel lost to starts | `core/metrics.py` | I13.5: the efficiency cost of cycling sits under 3 minutes (Bennett et al. 2019, from Orr et al. 2009) — 1.5 % lost at 3 minutes in the EST/GASTEC field trial (2009, Table 3) |
 | "The rest" of the day-to-day change within 15 % of the day before shown as normal variation | `core/report.py` | K4 (the user, 2026-11-17): daily figures are mostly noise and thermal lag; the 15 % provisional — no published number, 0.4's regression gives the house's own scatter |
 | Forecast call timeout 30 s | forecasts (Y4) | provisional, K4 (reason to confirm) |

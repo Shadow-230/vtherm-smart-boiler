@@ -74,6 +74,23 @@ class Level(StrEnum):
     ALARM = "alarm"
 
 
+# I31.10: the window a trend lacked samples in — the recent one (its length in ``hours``) or the
+# baseline, days 4 to 8 before.
+RECENT_WINDOW = "recent"
+BASELINE_WINDOW = "baseline"
+
+
+@dataclass(frozen=True, slots=True)
+class Shortfall:
+    """I31.10: what a trend lacked to be judged — the window short of samples, how many it had
+    and how many it needs; ``hours``: the recent window's length, ``None`` for the baseline."""
+
+    window: str
+    samples: int
+    needed: int
+    hours: float | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class Alarm:
     kind: AlarmKind
@@ -87,6 +104,8 @@ class Alarm:
     # I13.5: what a trend compared — the hysteresis drift's last day (``LAST_DAY``) or its
     # weeks of daily medians (``WEEKS``); ``None`` for any other alarm.
     basis: str | None = None
+    # I31.10: a trend that cannot be judged for too few samples — which window and how many.
+    shortfall: Shortfall | None = None
 
 
 def settle(alarm: Alarm, previous: Alarm | None, now: float) -> Alarm:
@@ -94,7 +113,8 @@ def settle(alarm: Alarm, previous: Alarm | None, now: float) -> Alarm:
     (``active is None``, its reason saying why) keeps the last known state for
     ``UNKNOWN_HOLD_S`` after it was last known — reason ``held``, and whatever it was waiting
     for starts again (``since``) — then is unknown; with nothing known before, unknown at once.
-    A moment known later than now (the clock set back) is held."""
+    A moment known later than now (the clock set back) is held. A held trend says what it lacks
+    now (I31.10)."""
     if alarm.active is not None:
         return replace(alarm, known_at=now)
     known_at = None if previous is None else previous.known_at
@@ -104,7 +124,7 @@ def settle(alarm: Alarm, previous: Alarm | None, now: float) -> Alarm:
         and known_at is not None
         and now - known_at < UNKNOWN_HOLD_S
     ):
-        return replace(previous, reason=HELD, since=None)
+        return replace(previous, reason=HELD, since=None, shortfall=alarm.shortfall)
     return replace(alarm, known_at=known_at)
 
 
@@ -528,12 +548,42 @@ def compare_windows(
     return Trend(statistics.median(baseline), statistics.median(recent))
 
 
-def trend_warning(kind: AlarmKind, trend: Trend | None, max_change: float, direction: int) -> Alarm:
+def shortfall_of(
+    baseline: int,
+    recent: int,
+    *,
+    baseline_needed: int,
+    recent_needed: int,
+    recent_hours: float,
+) -> Shortfall | None:
+    """I31.10: the window a comparison lacks samples in — the baseline first, as nothing can be
+    judged until it fills —, ``None`` where both have enough."""
+    if baseline < baseline_needed:
+        return Shortfall(BASELINE_WINDOW, baseline, baseline_needed)
+    if recent < recent_needed:
+        return Shortfall(RECENT_WINDOW, recent, recent_needed, recent_hours)
+    return None
+
+
+# I31.10: the change is compared as rounded to this many decimals, so a change of exactly the
+# limit — two steps of a reading in 0.1 bar — is never past it by a floating-point remainder
+# (1.4 − 1.6 is −0.2000…02, 1.5 − 1.7 is −0.1999…96).
+CHANGE_DECIMALS = 6
+
+
+def trend_warning(
+    kind: AlarmKind,
+    trend: Trend | None,
+    max_change: float,
+    direction: int,
+    shortfall: Shortfall | None = None,
+) -> Alarm:
     """Warning when the change exceeds ``max_change`` in ``direction`` (+1 up, −1 down, 0 any);
-    without a trend it cannot be judged (``settle`` holds it, then shows it unknown)."""
+    without a trend it cannot be judged (``settle`` holds it, then shows it unknown), with what
+    it lacks where the caller knows it (``shortfall``, I31.10)."""
     if trend is None:
-        return Alarm(kind, None, limit=max_change, reason=UNKNOWN_INPUT)
-    change = trend.change
+        return Alarm(kind, None, limit=max_change, reason=UNKNOWN_INPUT, shortfall=shortfall)
+    change = round(trend.change, CHANGE_DECIMALS)
     exceeded = abs(change) > max_change if direction == 0 else change * direction > max_change
     return Alarm(kind, exceeded, Level.WARNING if exceeded else None, change, max_change)
 
@@ -559,11 +609,24 @@ STEADY_AFTER_S = 3 * MIN
 # rise per kelvin of water fitted over the whole history and used only where the flow spans at
 # least 10 K and the fit lies within 0 to 0.05 bar/K; the pressure corrected to a 40 °C loop
 # (each provisional, K4). Without a usable slope, only cold samples count, as before.
+# I31.10 (a real boiler's history, 2026-12-13, `research/2026-12-13-alarm-trends-check.md`): with
+# the pump running — the boiler in heating mode, its flame off — the sensor read the pump's head
+# too, some 0.45 bar more: such moments made the fitted slope negative and the trend unknown for
+# days, or compared the pump's moments with still ones. Where the pump or the boiler's heating mode
+# is known, moments with the pump still and with it running — each so for the 10 min before — are
+# never mixed: the still ones first, the running ones where those are too few (a pump that runs
+# all season adds the same push to every reading, as before). And where the boiler
+# burns nearly all day, few still moments come: the recent window grows from 24 h to 48 h, then
+# 72 h — never into the baseline, which ends 4 days back — until it has ``MIN_RECENT_PRESSURE``
+# samples; the baseline keeps ``MIN_TREND_SAMPLES``. Over 291 hours of that history the trend was
+# judged in 288 instead of 158, with no warning.
 PRESSURE_SAMPLE_S = 10 * MIN
 QUIET_FLAME_S = 10 * MIN
 SLOPE_MIN_SPAN_K = 10.0
 SLOPE_MAX_BAR_PER_K = 0.05
 REFERENCE_FLOW = 40.0
+PRESSURE_RECENT_HOURS = (24.0, 48.0, 72.0)
+MIN_RECENT_PRESSURE = 15
 _EPSILON = 1e-6
 
 
@@ -581,16 +644,23 @@ def pressure_samples(
     start: float,
     end: float,
     step: float = PRESSURE_SAMPLE_S,
+    pump: Series[bool] | None = None,
+    pump_on: bool = False,
 ) -> list[PressureSample]:
     """The pressure every ``step`` in ``[start, end)`` where the flame is known off and has been
-    for ``QUIET_FLAME_S`` before — no burn heating the water just then — and pressure and flow
-    are known."""
+    for ``QUIET_FLAME_S`` before — no burn heating the water just then —, and pressure and flow
+    are known. Where the ``pump`` is given (I31.10: the pump-running or heating-mode signal; its
+    push adds to the reading), it too has been known as ``pump_on`` says for that time."""
+
+    def held(series: Series[bool], t: float, value: bool) -> bool:
+        lasted = duration_where(series, t - QUIET_FLAME_S, t, lambda state: state is value)
+        return series.value_at(t) is value and lasted >= QUIET_FLAME_S - _EPSILON
+
     samples: list[PressureSample] = []
     t = start
     while t < end:
         p, w = pressure.value_at(t), flow.value_at(t)
-        off = duration_where(flame, t - QUIET_FLAME_S, t, lambda on: on is False)
-        quiet = flame.value_at(t) is False and off >= QUIET_FLAME_S - _EPSILON
+        quiet = held(flame, t, False) and (pump is None or held(pump, t, pump_on))
         if p is not None and w is not None and quiet:
             samples.append(PressureSample(t, p, w))
         t += step
@@ -622,15 +692,42 @@ def pressure_trend(
     flame: Series[bool],
     flow: Series[float],
     baseline: tuple[float, float],
-    recent: tuple[float, float],
+    now: float,
+    pump: Series[bool] | None = None,
 ) -> Alarm:
     """ "Your pressure keeps falling — there is a risk of a leak": the median pressure of the
-    ``recent`` window against the ``baseline`` window, each with at least ``MIN_TREND_SAMPLES``
-    samples, falling by more than ``DEFAULT_PRESSURE_DROP_BAR``. With a usable slope over the
-    whole history every quiet sample counts, corrected to a ``REFERENCE_FLOW`` loop — so a slow
-    leak shows in winter too; without one only cold samples (flow below ``COLD_FLOW``). Too few
-    samples: it cannot be judged."""
-    samples = pressure_samples(pressure, flame, flow, baseline[0], recent[1])
+    recent window against the ``baseline`` window, falling by more than
+    ``DEFAULT_PRESSURE_DROP_BAR``. The baseline needs ``MIN_TREND_SAMPLES`` samples; the recent
+    window is the last 24 h, else 48 h, else 72 h, whichever first has ``MIN_RECENT_PRESSURE``
+    (I31.10). With a usable slope over the whole history every quiet sample counts, corrected to
+    a ``REFERENCE_FLOW`` loop — so a slow leak shows in winter too; without one only cold samples
+    (flow below ``COLD_FLOW``). Where the ``pump`` is known, moments with it still and with it
+    running are never compared with each other, its push adding to the reading: the still ones
+    first, the running ones where the still ones are too few — a pump that runs all season.
+    Too few samples: it cannot be judged, saying which window lacks how many — of the set that
+    came closest."""
+    lacking: list[tuple[int, Shortfall]] = []
+    for running in (False, True) if pump is not None else (False,):
+        samples = pressure_samples(
+            pressure, flame, flow, baseline[0], now, pump=pump, pump_on=running
+        )
+        trend, short, count = _pressure_windows(samples, baseline, now)
+        if trend is not None:
+            return trend_warning(AlarmKind.PRESSURE_FALLING, trend, DEFAULT_PRESSURE_DROP_BAR, -1)
+        if short is not None:
+            lacking.append((count, short))
+    closest = max(lacking, key=lambda found: found[0])[1] if lacking else None
+    return trend_warning(
+        AlarmKind.PRESSURE_FALLING, None, DEFAULT_PRESSURE_DROP_BAR, -1, shortfall=closest
+    )
+
+
+def _pressure_windows(
+    samples: Sequence[PressureSample], baseline: tuple[float, float], now: float
+) -> tuple[Trend | None, Shortfall | None, int]:
+    """One set of quiet samples compared: the baseline's median against the recent window's —
+    24 h, 48 h or 72 h, the first with ``MIN_RECENT_PRESSURE`` —, with the slope fitted on that
+    set alone; else what it lacks. Also the samples the comparison had, to tell sets apart."""
     slope = pressure_slope(samples)
 
     def values(window: tuple[float, float]) -> list[float]:
@@ -639,8 +736,21 @@ def pressure_trend(
             return [s.pressure - slope * (s.flow - REFERENCE_FLOW) for s in inside]
         return [s.pressure for s in inside if s.flow < COLD_FLOW]
 
-    trend = compare_windows(values(baseline), values(recent))
-    return trend_warning(AlarmKind.PRESSURE_FALLING, trend, DEFAULT_PRESSURE_DROP_BAR, -1)
+    before = values(baseline)
+    hours, recent = PRESSURE_RECENT_HOURS[0], list[float]()
+    for hours in PRESSURE_RECENT_HOURS:
+        recent = values((max(now - hours * HOUR, baseline[1]), now))
+        if len(recent) >= MIN_RECENT_PRESSURE:
+            break
+    short = shortfall_of(
+        len(before),
+        len(recent),
+        baseline_needed=MIN_TREND_SAMPLES,
+        recent_needed=MIN_RECENT_PRESSURE,
+        recent_hours=hours,
+    )
+    trend = None if short else Trend(statistics.median(before), statistics.median(recent))
+    return trend, short, len(before) + len(recent)
 
 
 def _flue_points(
@@ -813,6 +923,47 @@ def slow_hysteresis_drift(
     change = statistics.median(recent) - middle
     exceeded = abs(change) > limit
     return Alarm(kind, exceeded, Level.WARNING if exceeded else None, change, limit, basis=WEEKS)
+
+
+# I31.10: the drift's samples are pauses the burner made itself while asked for heat. Where VT's
+# call — or control's hold of it — ends the burns, the burner seldom stops while still asked, so
+# such pauses hardly ever come and the drift would stay unknown for good (a real boiler under
+# control, 2026-12-13: 1 burn in 20, never 10 pauses a day). Then the drift does not apply: off,
+# with ``BURNS_FOLLOW_CALL``. A burn's end is the burner's own where the call stays on for
+# ``OWN_STOP_AFTER_S`` after it (so a call ending a few seconds after the flame, its report late,
+# is no own stop), the call's where it is off within that time; a burn with no call at all, or
+# with the call unknown, tells nothing. It applies again once own stops pass
+# ``MAX_OWN_STOP_SHARE`` of those burns; ``MIN_CALL_ENDED_BURNS`` burns ended with the call are
+# needed to tell (each provisional, K4).
+BURNS_FOLLOW_CALL = "burns_follow_call"
+OWN_STOP_AFTER_S = 60.0
+MAX_OWN_STOP_SHARE = 0.2
+MIN_CALL_ENDED_BURNS = 10
+MIN_HYSTERESIS_PAUSES = 10
+
+
+def burns_follow_call(burns: Iterable[ClassifiedBurn], demand: Series[bool] | None) -> bool:
+    """I31.10: whether the heating burns end with the call for heat — at least
+    ``MIN_CALL_ENDED_BURNS`` ended with it, and the burner stopped by itself while still asked
+    in no more than ``MAX_OWN_STOP_SHARE`` of the burns that had a call; ``False`` without the
+    call (``demand``)."""
+    if demand is None:
+        return False
+    own = ended = 0
+    for classified in burns:
+        burn = classified.burn
+        if classified.kind not in CH_KINDS or not burn.end_seen:
+            continue
+        if duration_where(demand, burn.start, burn.end, lambda calling: calling is True) <= 0.0:
+            continue  # no call during the burn: nothing it could follow
+        after = (burn.end, burn.end + OWN_STOP_AFTER_S)
+        if duration_where(demand, *after, lambda calling: calling is True) >= (
+            OWN_STOP_AFTER_S - _EPSILON
+        ):
+            own += 1
+        elif duration_where(demand, *after, lambda calling: calling is False) > 0.0:
+            ended += 1
+    return ended >= MIN_CALL_ENDED_BURNS and own <= MAX_OWN_STOP_SHARE * (own + ended)
 
 
 def either_drift(fast: Alarm, slow: Alarm) -> Alarm:

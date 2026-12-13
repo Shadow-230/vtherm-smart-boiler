@@ -8,6 +8,35 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Water pressure falling is judged when the boiler burns nearly all day.** It reads the pressure
+  only at still moments, the flame off for 10 minutes. The pump's push raises the reading: mixing
+  moments with the pump standing and running made the warning unknown for days, or could have
+  shown a drop that was not there. Where the pump's signal or the boiler's heating mode is
+  mapped, the two are now never compared — the standing moments first, the running ones where
+  those are too few, as with a pump that runs all season. Where the last day holds too few still
+  moments, the last 48 or 72 hours are taken.
+- **Heating hysteresis drifting shows "does not apply"** where the burns end with VT's call, as
+  under the plugin's control, instead of "cannot be judged" for good: it is measured on the pauses
+  the burner makes by itself while asked, and those then hardly ever come.
+- **An early warning that cannot be judged says what it lacks**, as "still readings in the last
+  72 h: 7, needed: 15": on its entity, in the VTherm Dashboard's **Boiler: alarms and warnings**,
+  on the Smart Boiler page's Status tab and to an AI assistant.
+- **An alarm that does not apply is no longer shown as clear** on the Smart Boiler page's Status
+  tab: the hysteresis drift where the burns end with the call, and a circuit's water too hot
+  where no circuit's own flow is measured, are folded apart as **not applicable**, each with why.
+- **The installation's drawing is bigger, and the same size everywhere.** On a laptop it was
+  small: it is now drawn at its full size, up to 820 × 500 px, on the Smart Boiler page, in the
+  VTherm Dashboard's Boiler tab and in its **Boiler now** widget alike — the widget's drawing was
+  smaller than the tab's. Below 1300 px of width the boiler's values go under the drawing instead
+  of beside it, so the drawing keeps its size. On a phone the screen's width still sets it.
+
+### Fixed
+
+- **A water pressure change of exactly 0.2 bar** no longer warns or not by a floating-point
+  remainder: a change must be more than the limit, for every trend.
+
 ## [0.2.3-rc.1] — 2026-12-12 — release candidate
 
 The first release candidate of 0.2.3, the plugin's first release: the code meant for the release,

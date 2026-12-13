@@ -625,8 +625,11 @@ class AlarmsTool(ReadTool):
         return {
             "temperature_unit": ask.system,
             "alarms": alarms,
+            # I31.10: a trend short of samples says which window lacks how many.
             "cannot_be_judged": [
-                {"key": key, "name": ask.name("binary_sensor", key)} for key in view["unknown"]
+                {"key": key, "name": ask.name("binary_sensor", key)}
+                | ({"short_of": short} if (short := view["shortfalls"].get(key)) else {})
+                for key in view["unknown"]
             ],
             "checks": [_check(ask, check) for check in view["checks"]],
         }
