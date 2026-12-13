@@ -440,6 +440,27 @@ async def test_alarms_with_names_reasons_and_check_points(rig: Rig) -> None:
     assert checks["control"]["codes_text"] == ["Off"]
 
 
+async def test_a_trend_short_of_samples_says_what_it_lacks(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I31.10: an alarm that cannot be judged for too few samples says which window lacks how
+    many, as the alarms command does; one that cannot be judged otherwise carries nothing."""
+    await exposed_rig(rig)
+    short = {"window": "recent", "samples": 7, "needed": 15, "hours": 72.0}
+    view = {
+        "alarms": [],
+        "unknown": ["alarm_pressure_falling", "alarm_frequent_starts"],
+        "shortfalls": {"alarm_pressure_falling": short},
+        "checks": [],
+    }
+    monkeypatch.setattr(plugin_llm, "alarms_view", lambda _hass, _coordinator: view)
+    found = await answer(rig.hass, "alarms")
+    falling, starts = found["cannot_be_judged"]
+    assert (falling["key"], falling["short_of"]) == ("alarm_pressure_falling", short)
+    assert starts["key"] == "alarm_frequent_starts"
+    assert "short_of" not in starts
+
+
 async def test_the_diagnosis_check_names_its_problems_in_words(rig: Rig) -> None:
     """I31.2: the diagnosis's check point gives its verdict, then each problem it found, in Home
     Assistant's language."""

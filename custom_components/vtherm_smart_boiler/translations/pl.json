@@ -2781,6 +2781,22 @@
           },
           "limit": {
             "name": "Próg: spadek (bar)"
+          },
+          "samples": {
+            "name": "Spokojne odczyty"
+          },
+          "samples_needed": {
+            "name": "Potrzeba"
+          },
+          "samples_window": {
+            "name": "Okno, w którym ich brakuje",
+            "state": {
+              "recent": "Ostatnie godziny",
+              "baseline": "Od 4 do 8 dni wstecz"
+            }
+          },
+          "samples_hours": {
+            "name": "Ostatnie godziny (h)"
           }
         }
       },
@@ -2843,7 +2859,8 @@
             "state": {
               "held": "Stan zachowany: dane wejściowe chwilowo nieznane (do godziny)",
               "unknown_input": "Nieznany: brak danych wejściowych albo jest ich za mało",
-              "no_zone_data": "Jeszcze brak danych o wezwaniach ciepła: brak pomocnika VT i historii pokoi"
+              "no_zone_data": "Jeszcze brak danych o wezwaniach ciepła: brak pomocnika VT i historii pokoi",
+              "burns_follow_call": "Nie dotyczy: palenia kończą się z wezwaniem VT, a palnik rzadko gaśnie sam w trakcie wezwania"
             }
           },
           "basis": {
@@ -2855,6 +2872,22 @@
           },
           "limit": {
             "name": "Próg: zmiana"
+          },
+          "samples": {
+            "name": "Przerwy palnika w trakcie wezwania"
+          },
+          "samples_needed": {
+            "name": "Potrzeba"
+          },
+          "samples_window": {
+            "name": "Okno, w którym ich brakuje",
+            "state": {
+              "recent": "Ostatnie godziny",
+              "baseline": "Od 4 do 8 dni wstecz"
+            }
+          },
+          "samples_hours": {
+            "name": "Ostatnie godziny (h)"
           }
         }
       },

@@ -8,6 +8,27 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Water pressure falling is judged when the boiler burns nearly all day.** It reads the pressure
+  only at still moments, the flame off for 10 minutes. The pump's push raises the reading: mixing
+  moments with the pump standing and running made the warning unknown for days, or could have
+  shown a drop that was not there. Where the pump's signal or the boiler's heating mode is
+  mapped, the two are now never compared — the standing moments first, the running ones where
+  those are too few, as with a pump that runs all season. Where the last day holds too few still
+  moments, the last 48 or 72 hours are taken.
+- **Heating hysteresis drifting shows "does not apply"** where the burns end with VT's call, as
+  under the plugin's control, instead of "cannot be judged" for good: it is measured on the pauses
+  the burner makes by itself while asked, and those then hardly ever come.
+- **An early warning that cannot be judged says what it lacks**, as "still readings in the last
+  72 h: 7, needed: 15": on its entity, in the VTherm Dashboard's **Boiler: alarms and warnings**,
+  on the Smart Boiler page's Status tab and to an AI assistant.
+
+### Fixed
+
+- **A water pressure change of exactly 0.2 bar** no longer warns or not by a floating-point
+  remainder: a change must be more than the limit, for every trend.
+
 ## [0.2.3-rc.1] — 2026-12-12 — release candidate
 
 The first release candidate of 0.2.3, the plugin's first release: the code meant for the release,

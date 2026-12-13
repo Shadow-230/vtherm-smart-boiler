@@ -11,17 +11,21 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from .alarms import (
+    BURNS_FOLLOW_CALL,
     DEFAULT_HYSTERESIS_DRIFT_K,
     LAST_DAY,
+    MIN_HYSTERESIS_PAUSES,
     NO_ZONE_DATA,
     Alarm,
     AlarmKind,
+    burns_follow_call,
     compare_windows,
     either_drift,
     flue_gas_rising,
     hysteresis_samples,
     pressure_trend,
     settle,
+    shortfall_of,
     slow_hysteresis_drift,
     trend_warning,
 )
@@ -47,6 +51,7 @@ from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
 from .signals import Signal
 from .starts import Start, classify_starts
 
+HOUR = 3600.0
 DAY = 86400.0
 HISTORY_DAYS = 8.0
 
@@ -240,17 +245,24 @@ def _trends(
     (a slow drift, I13.5), whichever warns.
     A non-condensing boiler's flue temperature follows the return, and so the weather: its
     trend, like its absolute flue gas alarm, is left out. A trend that cannot be judged keeps
-    its last state for an hour, then is unknown (S-16)."""
+    its last state for an hour, then is unknown (S-16).
+    I31.10: the pressure's moments with the pump still and running — its own signal, else the
+    boiler's heating mode, where mapped — are never compared with each other, and its recent
+    window grows to 72 h for enough of them; the drift does not apply where the burns end with
+    the call; a trend short of samples says which window lacks how many."""
     baseline = (now - HISTORY_DAYS * DAY, now - 4 * DAY)
     recent = (now - DAY, now)
     trends: dict[AlarmKind, Alarm] = {}
     if all(history.is_mapped(s) for s in (Signal.PRESSURE, Signal.FLAME, Signal.FLOW)):
+        pumps = (Signal.PUMP_RUNNING, Signal.CH_ACTIVE)
+        pump = next((history.signal(s) for s in pumps if history.is_mapped(s)), None)
         trends[AlarmKind.PRESSURE_FALLING] = pressure_trend(
             history.signal(Signal.PRESSURE),
             history.signal(Signal.FLAME),
             history.signal(Signal.FLOW),
             baseline,
-            recent,
+            now,
+            pump=pump,
         )
 
     def burns_in(window: tuple[float, float]) -> list[ClassifiedBurn]:
@@ -273,12 +285,24 @@ def _trends(
         else:
             flow = history.signal(Signal.FLOW)
             setpoint = history.signals.get(Signal.CH_SETPOINT)
-            trend = compare_windows(
-                hysteresis_samples(flow, burns_in(baseline), setpoint, demand=demand),
-                hysteresis_samples(flow, burns_in(recent), setpoint, demand=demand),
-                min_samples=10,
-            )
-            fast = trend_warning(kind, trend, DEFAULT_HYSTERESIS_DRIFT_K, direction=0)
+            base_pauses = hysteresis_samples(flow, burns_in(baseline), setpoint, demand=demand)
+            last_pauses = hysteresis_samples(flow, burns_in(recent), setpoint, demand=demand)
+            trend = compare_windows(base_pauses, last_pauses, min_samples=MIN_HYSTERESIS_PAUSES)
+            if trend is None and burns_follow_call(burns_in((baseline[0], recent[1])), demand):
+                fast = Alarm(
+                    kind, False, limit=DEFAULT_HYSTERESIS_DRIFT_K, reason=BURNS_FOLLOW_CALL
+                )
+            else:
+                short = shortfall_of(
+                    len(base_pauses),
+                    len(last_pauses),
+                    baseline_needed=MIN_HYSTERESIS_PAUSES,
+                    recent_needed=MIN_HYSTERESIS_PAUSES,
+                    recent_hours=(recent[1] - recent[0]) / HOUR,
+                )
+                fast = trend_warning(
+                    kind, trend, DEFAULT_HYSTERESIS_DRIFT_K, direction=0, shortfall=short
+                )
         medians = [(d.start, d.hysteresis_median) for d in days if d.hysteresis_median is not None]
         trends[kind] = either_drift(
             replace(fast, basis=LAST_DAY), slow_hysteresis_drift(medians, now)

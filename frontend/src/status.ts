@@ -2,6 +2,7 @@
 // diagnosis's reasons in order and what each means, the alarms with the active ones first, the
 // signals' health and the building values with where they come from. Nothing is judged here:
 // the plugin's entities say it all; the page only puts their figures into words.
+import { shortfallOf, type Shortfall } from "./alarms";
 import { numberOf } from "./format";
 import type { HassEntity } from "./types";
 
@@ -522,6 +523,8 @@ export interface AlarmInfo {
   limit: number | null;
   /** I16.4: frequent starts' likely cause while raised (`core/starts.py`'s `Cause`); else `null`. */
   cause: string | null;
+  /** I31.10: what a trend lacks to be judged, from its entity's attributes; else `null`. */
+  shortfall: Shortfall | null;
 }
 
 const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "clear"];
@@ -572,6 +575,15 @@ export function alarmList(
         reason,
         limit: typeof attributes.limit === "number" ? attributes.limit : null,
         cause: typeof attributes.cause === "string" ? attributes.cause : null,
+        shortfall:
+          attributes.samples_window == null
+            ? null
+            : shortfallOf({
+                window: attributes.samples_window,
+                samples: attributes.samples,
+                needed: attributes.samples_needed,
+                hours: attributes.samples_hours,
+              }),
       },
     ];
   });

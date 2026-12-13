@@ -120,6 +120,37 @@ burns beside the tiles' "too few full burns", a count and not a judgement.
   sensor shows its feature `inactive`, and keeps one only unknown. Before the release candidate,
   at the owner's word ("option A", 2026-12-12).
 
+## After the release candidate on the owner's boiler (2026-12-13)
+
+The owner saw "Cannot be judged now: Heating hysteresis drifting, Water pressure falling" on the
+VTherm Dashboard after weeks of running. A read-only session on the owner's Home Assistant counted
+both rules on the plugin's own history copy and the owner's database: no data was missing and the
+plugin counted right; the rules themselves could not be met (`research/2026-12-13-alarm-trends-check.md`).
+
+- **I31.10 ✅ Two early warnings that could not be judged.** At the owner's word (2026-12-13), each
+  change checked first on the owner's history, hour by hour over 291 hours.
+  - *Water pressure falling.* With the boiler burning 87 % of the day only 7 still readings came
+    in a day, 20 needed. And with the pump running, the flame off, the sensor read some 0.45 bar
+    more: such moments made the fitted slope negative for days and would have compared the pump's
+    moments with still ones. Where the pump's own signal, else the boiler's heating mode, is
+    known, moments with the pump still and with it running — each so for the 10 min before — are
+    now compared apart: the still ones first, the running ones where those are too few (a pump
+    that runs all season, as the simulated boiler's, keeps being judged as before); the recent
+    window grows from 24 h to 48 h, then 72 h, until it has 15 samples, never into the baseline,
+    which keeps 20. Judged in 288 of 291 hours instead of 158, with no warning; a slope fitted
+    within each day gained nothing, and 10 samples warned falsely for 45 hours.
+  - *A change of exactly the limit.* 1.4 − 1.6 bar is −0.2000…02 as floating point and warned,
+    1.5 − 1.7 is −0.1999…96 and did not: every trend's change is compared rounded to 6 decimals.
+  - *Heating hysteresis drifting.* Under control 95 % of the burns end with VT's call; the burner
+    stopped by itself while asked in 1 burn in 20, never 10 pauses a day. Where the burns end with
+    the call — at least 10 ended with it, own stops in no more than 20 % — the drift is off with
+    the reason "does not apply"; a call still on 60 s after the flame is an own stop, so the
+    plugin's hold of VT's "off" counts as the call's end, whatever its length.
+  - *What a trend lacks.* While a trend cannot be judged for too few samples, its entity, the
+    alarms command (`shortfalls`), the VTherm Dashboard's alarms widget, the Smart Boiler page's
+    Status tab and the AI tool say which window lacks how many, as "still readings in the last
+    72 h: 7, needed: 15".
+
 ## J4 impact
 
 I31.1, I31.2, I31.5 and I31.6 are the page's and the alarms command's words only; I31.3 changes
@@ -127,4 +158,7 @@ fields no code reads but the loader. I31.8: V9 brings about the burner going out
 on the gateway instances, and DB1 runs as the instance is. DB1 (`devenv/j4/vt_dashboard.py`) reads `vtherm_smart_boiler/alarms` as the
 widget does and checks every check point's codes are strings, as the verdict's added codes are.
 No scenario brings about fewer than 5 complete burns on the Burner tab nor a diagnosis worth a
-look: the vitest and in-process tests cover both.
+look: the vitest and in-process tests cover both. I31.10: DB1 reads `shortfalls` as the widget
+does and checks their shape; an instance set up afresh lacks its trends' baseline, so DB1 meets
+them. No scenario brings about 8 days of burns ending with the call, nor a recent window short
+while the baseline is full, nor the pump's push on the pressure: the core tests cover them.

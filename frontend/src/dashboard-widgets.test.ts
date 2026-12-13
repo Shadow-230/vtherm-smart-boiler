@@ -54,6 +54,7 @@ function checks(over: Partial<Record<string, Partial<CheckPoint>>> = {}): CheckP
 const ALL_WELL: AlarmsView = {
   alarms: [],
   unknown: [],
+  shortfalls: {},
   checks: checks({ pressure: { value: 1.5 }, control: { codes: ["heating"] }, verdict: { codes: ["fine"] } }),
 };
 
@@ -81,6 +82,7 @@ const ALARM_AND_WARNING: AlarmsView = {
     },
   ],
   unknown: ["alarm_pressure_falling"],
+  shortfalls: {},
   checks: checks({ pressure: { state: "problem", value: 0.5, codes: ["alarm_pressure_low"] } }),
 };
 
@@ -132,6 +134,30 @@ describe("the alarms' answer", () => {
     expect(alarmsOf(ALL_WELL)).toEqual(ALL_WELL);
     expect(() => alarmsOf({ alarms: [] })).toThrow("unknown");
     expect(() => alarmsOf({ alarms: [{ key: "x", level: "loud" }], unknown: [], checks: [] })).toThrow("alarms");
+  });
+
+  it("keeps what each unknown trend lacks, and leaves out a wrong one (I31.10)", () => {
+    const short = { window: "recent", samples: 7, needed: 15, hours: 72 };
+    const base = { ...ALL_WELL, unknown: ["alarm_pressure_falling", "alarm_hysteresis_drift"] };
+    const read = (shortfalls: unknown) => alarmsOf({ ...base, shortfalls }).shortfalls;
+    expect(read({ alarm_pressure_falling: short })).toEqual({ alarm_pressure_falling: short });
+    // A plugin from before sends none; a wrong part is no list of them.
+    const { shortfalls: _none, ...before } = base;
+    expect(alarmsOf(before).shortfalls).toEqual({});
+    expect(read([short])).toEqual({});
+    expect(read(null)).toEqual({});
+    // Negative: one for an alarm that is not unknown; a wrong window; counts that are no whole
+    // numbers; needing no more than it has; hours that are no number.
+    expect(read({ alarm_frequent_starts: short })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, window: "week" } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, samples: true } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, needed: 1.5 } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, needed: 7 } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, hours: "72" } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, hours: -24 } })).toEqual({});
+    // A good one beside a wrong one is kept.
+    const both = read({ alarm_pressure_falling: short, alarm_hysteresis_drift: { ...short, samples: -1 } });
+    expect(both).toEqual({ alarm_pressure_falling: short });
   });
 
   it("is summed up: all well only when nothing is on, wrong or unknown", () => {
@@ -243,6 +269,22 @@ describe("the alarms and warnings widget", () => {
     );
     const alarmsOnly = await show({ ...ALL_WELL, unknown: ["alarm_pressure_falling"] });
     expect(alarmsOnly.root.querySelector(".summary")?.textContent).toContain("some things cannot be checked now");
+
+    // I31.10 (the owner, 2026-12-13): each trend says which window lacks how many.
+    const lacking: AlarmsView = {
+      ...ALL_WELL,
+      unknown: ["alarm_frequent_starts", "alarm_hysteresis_drift", "alarm_pressure_falling"],
+      shortfalls: {
+        alarm_pressure_falling: { window: "recent", samples: 7, needed: 15, hours: 72 },
+        alarm_hysteresis_drift: { window: "baseline", samples: 4, needed: 10, hours: null },
+      },
+    };
+    const english = (await show(lacking)).root.textContent ?? "";
+    expect(english).toContain("still readings in the last 72 h: 7, needed: 15");
+    expect(english).toContain("burner pauses while asked, 4 to 8 days ago: 4, needed: 10");
+    const polish = (await show(lacking, "pl")).root.textContent ?? "";
+    expect(polish).toContain("spokojne odczyty z ostatnich 72 h: 7, potrzeba: 15");
+    expect(polish).toContain("przerwy palnika w trakcie wezwania sprzed 4–8 dni: 4, potrzeba: 10");
 
     async function show(view: AlarmsView, language = "en") {
       const { show: render } = overview(answering(view), language);

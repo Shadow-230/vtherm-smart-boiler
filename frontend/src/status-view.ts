@@ -5,6 +5,7 @@
 // administrator can forget a measured building value with the plugin's own buttons, after
 // confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
+import { shortfallText } from "./alarms";
 import { errorText } from "./errors";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { circuitName } from "./circuit-name";
@@ -343,7 +344,12 @@ export class SmartBoilerStatus extends LitElement {
         : "";
     // I16.4: frequent starts' likely cause, as their why names it.
     const cause = alarm.cause && alarm.severity !== "clear" ? this.t(`why.finding_${alarm.cause}`) : "";
-    const detail = [reason, limit, cause].filter(Boolean).join(" · ");
+    // I31.10: a trend short of samples, which window lacks how many.
+    const short =
+      alarm.shortfall && alarm.severity !== "clear"
+        ? shortfallText((k, v) => this.t(k, v), alarm.key, alarm.shortfall)
+        : "";
+    const detail = [reason, short, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>

@@ -1171,7 +1171,10 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   powiadomieniem, które mówi, co zrobić: odczytaj ciśnienie, na jakie ustawiony jest zawór
   bezpieczeństwa; wypuszczaj wodę tylko przy wyłączonym i wystudzonym ogrzewaniu. Gdy jest dość
   danych, ostrzeżenie przychodzi wcześniej — „ciśnienie ciągle spada — grozi nieszczelność” —
-  oceniane z uwzględnieniem temperatury wody, bo ogrzewanie wody zmienia ciśnienie.
+  oceniane z uwzględnieniem temperatury wody, bo ogrzewanie wody zmienia ciśnienie, i tylko
+  w spokojnych chwilach, przy zgaszonym płomieniu; gdy znany jest sygnał pompy albo tryb c.o.
+  kotła, chwile ze stojącą i z pracującą pompą nigdy nie są ze sobą porównywane, bo tłoczenie
+  pompy podnosi odczyt (I31.10).
 
 Stałe zabezpieczenia (zasada 11) przy każdym zapisie — nastawa zasilania, włączanie i wyłączanie
 c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
@@ -1735,6 +1738,8 @@ roszczenie przez 30 minut, granice kroków zaworu, 2 K przez 60 s.
 | Restart interfejsu kotła: zmiany wskaźnika restartu w ciągu 10 min to jeden restart; płomień zgaszony od 5 min przed do 1 min po nim to ten restart; trzymanych 200 chwil | `core/interface_restart.py` | I22.19 (właściciel, 2026-12-08): wybór wtyczki, żeby licznik, który się cofa, albo czujnik, który ciągle się zmienia, był jednym restartem i żeby liczyło się zarówno własne zatrzymanie urządzenia, jak i spóźnione zgłoszenie kotła. Tymczasowe, K4 |
 | Kontrola ciepłej wody: 28 dni, rozrzut temperatury zewnętrznej 8 K, nachylenie o 3 poszerzone błędy standardowe i 3 % średniej na K | `core/dhw_check.py` | I13.5: ciepła woda mniej więcej stała przez rok (Phillips i Wilson 2024); zimniejsza woda z sieci tłumaczy 1–1,5 % na K, 3 % to dwa razy tyle. Tymczasowe, K4 |
 | Dryf histerezy w ciągu tygodni: mediany dzienne z ostatnich 7 dni wobec dni 21–42 wcześniej; 5 przerw na dzień, 4 i 10 dni; 3 K albo dwa razy odporny rozrzut bazy | `core/alarms.py` | I13.5: środki okien 28 dni od siebie, więc 1 K na tydzień daje 4 K; żadne źródło o kotłach domowych nie podaje granic (ogólna praktyka kart kontrolnych). Tymczasowe, K4 |
+| Trend ciśnienia: chwile ze stojącą pompą — według jej sygnału, a bez niego trybu c.o. kotła — przez 10 min wcześniej, tak jak płomień, porównywane osobno od chwil z pracującą pompą; najpierw te ze stojącą, z pracującą, gdy tamtych jest za mało (pompa chodząca cały sezon); okno ostatnie rośnie z 24 h do 48 h, potem 72 h, aż ma 15 próbek, nigdy nie wchodząc w okres bazowy, który ma ich 20 | `core/alarms.py` (`MIN_RECENT_PRESSURE`, `PRESSURE_RECENT_HOURS`) | I31.10 (historia prawdziwego kotła, 2026-12-13): tłoczenie pompy podnosiło odczyt o około 0,45 bar, a zmieszane ze spokojnymi chwilami dawało ujemne nachylenie; na 291 godzinach trend miał ocenę w 288 zamiast 158, bez ostrzeżenia; przy 10 próbkach fałszywie ostrzegał przez 45 godzin. Tymczasowe, K4 |
+| Dryf histerezy nie dotyczy, gdy palenia kończą się z wezwaniem: co najmniej 10 paleń zakończonych z nim, a palnik gaśnie sam w trakcie wezwania — wezwanie trwa jeszcze 60 s po zgaśnięciu płomienia — w nie więcej niż 20 % paleń, w których było wezwanie | `core/alarms.py` (`burns_follow_call`) | I31.10 (prawdziwy kocioł pod sterowaniem, 2026-12-13): 1 palenie na 20 kończyło się samo, nigdy 10 przerw na dobę — dryf zostałby nieznany na zawsze. Tymczasowe, K4 |
 | Palenia krótsze niż 3 minuty pokazywane obok paliwa traconego na startach | `core/metrics.py` | I13.5: koszt sprawności taktowania leży poniżej 3 minut (Bennett i inni 2019, za Orr i inni 2009) — 1,5 % straty przy 3 minutach w badaniu terenowym EST/GASTEC (2009, tabela 3) |
 | „Reszta” zmiany z dnia na dzień w granicach 15 % dnia poprzedniego pokazywana jako normalna zmienność | `core/report.py` | K4 (użytkownik, 2026-11-17): dzienne liczby to głównie szum i bezwładność cieplna; 15 % tymczasowe — brak opublikowanej liczby, regresja z 0.4 da rozrzut własny domu |
 | Limit czasu wywołania prognozy 30 s | prognozy (Y4) | tymczasowe, K4 (powód do potwierdzenia) |

@@ -648,8 +648,29 @@ describe("the alarms", () => {
         reason: "unknown_input",
         limit: null,
         cause: null,
+        shortfall: null,
       },
     ]);
+  });
+
+  it("says which window a trend lacks samples in, and how many (I31.10)", () => {
+    const shown = { alarm_pressure_falling: "binary_sensor.falling" };
+    const short = (attributes: Record<string, unknown>) =>
+      alarmList(shown, { "binary_sensor.falling": entity("binary_sensor.falling", "unknown", attributes) })[0].shortfall;
+    const recent = { reason: "unknown_input", samples: 7, samples_needed: 15, samples_window: "recent", samples_hours: 72 };
+    expect(short(recent)).toEqual({ window: "recent", samples: 7, needed: 15, hours: 72 });
+    const baseline = { samples: 0, samples_needed: 20, samples_window: "baseline" };
+    expect(short(baseline)).toEqual({ window: "baseline", samples: 0, needed: 20, hours: null });
+    // Negative: none said; a wrong window; a count that is no whole number or a text; needing
+    // no more than it has; hours that are no number — each read as not said.
+    expect(short({ reason: "unknown_input" })).toBeNull();
+    expect(short({ ...recent, samples_window: "today" })).toBeNull();
+    expect(short({ ...recent, samples: 7.5 })).toBeNull();
+    expect(short({ ...recent, samples: "7" })).toBeNull();
+    expect(short({ ...recent, samples: -1 })).toBeNull();
+    expect(short({ ...recent, samples_needed: 7 })).toBeNull();
+    expect(short({ ...recent, samples_hours: "72" })).toBeNull();
+    expect(short({ ...recent, samples_hours: Number.NaN })).toBeNull();
   });
 
   it("leaves out an alarm whose feature is off now, never one only unknown (F39)", () => {
