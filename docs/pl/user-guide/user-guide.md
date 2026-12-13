@@ -1371,7 +1371,8 @@ podaje (`activation_delay`).
 
 Gdy sterowanie jest wyłączone, czujnik jest niedostępny: wtyczka wtedy nie steruje kotłem i nie
 może tego ocenić. Gdy wtyczka czeka na dane (połączenie z kotłem na chwilę nieświeże) i gdy Home
-Assistant się uruchamia, zostawia ostatnią wartość. Wtyczka sama nie wstrzymuje nauki żadnej
+Assistant się uruchamia — pomocnik VT może wtedy na chwilę pokazać „wyłączony” —, zostawia
+ostatnią wartość (po restarcie nieznaną, dopóki start się nie skończy). Wtyczka sama nie wstrzymuje nauki żadnej
 strefy; użyj czujnika tak:
 
 - **SmartPI 1.0:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating unavailable

@@ -220,6 +220,18 @@ def test_the_journal_tells_every_alarm_cause_and_end(language: str) -> None:
         assert found[f"journal.ended_{ended.value}"].strip(), ended
 
 
+def test_the_page_knows_every_kind_the_journal_keeps() -> None:
+    """Every kind the plugin's journal keeps is one the page knows and puts in a group — so no
+    entry the plugin writes is shown as an unknown kind (as the AI tools' words are checked for
+    every kind in ``tests/integration/test_llm.py``)."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    for kind in Kind:
+        assert f'| "{kind.value}"' in page, kind
+        assert f'{kind.value}: "' in page, kind
+
+
 @pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_journal_tells_heating_held_through_vts_delay(language: str) -> None:
     """I23.2: the journal's entry for heating held through VT's activation delay has its title,

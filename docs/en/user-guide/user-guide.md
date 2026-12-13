@@ -1302,7 +1302,8 @@ names it (`activation_delay`).
 
 It is unavailable while control is off: the plugin then does not drive the boiler and cannot
 tell. While the plugin waits for data (a boiler link stale for a moment), and while Home
-Assistant starts, it keeps its last value. The plugin pauses no zone's learning itself; use the
+Assistant starts — VT's helper may come up off for a moment then —, it keeps its last value
+(unknown after a restart until the start is over). The plugin pauses no zone's learning itself; use the
 sensor as follows.
 
 - **SmartPI 1.0:** pick the sensor in SmartPI's per-thermostat setting **Heating unavailable

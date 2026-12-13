@@ -16,6 +16,7 @@ pieces gets no tools, never an error."""
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from dataclasses import replace
 from typing import Any
@@ -768,6 +769,24 @@ async def test_evidence_and_entries_are_told_field_by_field(
     assert raised["text"] == "Alarm raised"
     unknown = plugin_llm._entry(ask, {"at": 1.0, "kind": "something_new"})
     assert unknown["text"] == "something_new"
+    # The hold of VT's "off" (I26.2): seconds, never a temperature — in °F too (the owner's
+    # boiler, 2026-12-13: "held 60 °C"); its rule in the page's words, as the page tells it.
+    hold = plugin_llm._entry(
+        ask,
+        {"at": 1.0, "kind": "vt_off_hold", "value": 60.0, "previous": 90.0, "reasons": ["learned"]},
+    )
+    assert hold["text"] == 'VT\'s "off" now held 60 s'
+    assert (hold["value_s"], hold["previous_s"], hold["previous_text"]) == (60.0, 90.0, "was 90 s")
+    assert "value" not in hold
+    assert "previous" not in hold
+    assert hold["reasons_text"] == ["learned: how soon the rooms called again over the last week"]
+    at_once = plugin_llm._entry(ask, {"at": 1.0, "kind": "vt_off_hold", "value": 0.0})
+    assert at_once["text"] == 'VT\'s "off" now followed at once'
+    # Negative: no value, or one that is no number of seconds, tells only that the hold moved.
+    for wrong in (None, "60", float("nan"), True):
+        plain = plugin_llm._entry(ask, {"at": 1.0, "kind": "vt_off_hold", "value": wrong})
+        assert plain["text"] == 'The hold of VT\'s "off" changed', wrong
+        assert "value_s" not in plain
 
     def reasons(*_args: Any) -> dict[str, Any]:
         return {
@@ -790,6 +809,48 @@ async def test_evidence_and_entries_are_told_field_by_field(
 
     with pytest.raises(NotImplementedError):
         plugin_llm.ReadTool(None).answer(ask, {})
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+async def test_every_journal_kind_is_told_with_its_words_and_its_unit(
+    rig: Rig, language: str
+) -> None:
+    """Every kind the journal keeps is told by the AI tools in the page's words, no placeholder
+    left; a water value in Home Assistant's unit (°F here), the hold of VT's "off" in seconds. A
+    kind whose page text names a value is a water or a seconds kind — so a new kind with another
+    unit cannot slip through as a temperature, as the hold did (2026-12-13)."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    rig.hass.config.units = US_CUSTOMARY_SYSTEM
+    texts = page_texts(language)
+    ask = plugin_llm.Ask(rig.hass, coordinator, texts, "°F", ASSISTANT)
+    water, seconds = plugin_llm.JOURNAL_WATER_KINDS, plugin_llm.JOURNAL_SECONDS_KINDS
+    assert not water & seconds
+    for kind in Kind:
+        stored: dict[str, Any] = {"at": 1.0, "kind": kind.value, "subject": "long_burn"}
+        if kind.value in water:
+            stored |= {"value": 40.0, "previous": 35.0}
+        elif kind.value in seconds:
+            stored |= {"value": 60.0, "previous": 90.0}
+        told = plugin_llm._entry(ask, stored)
+        text = told["text"]
+        assert text, kind
+        assert text != kind.value, kind
+        assert "{" not in text, (kind, text)
+        named = [
+            key
+            for key, words in texts.items()
+            if key.startswith(f"journal.{kind.value}") and re.search(r"\{(value|previous)\}", words)
+        ]
+        if named:
+            assert kind.value in water | seconds, (kind, named)
+        if kind.value in water:
+            assert told["value"] == 104.0, kind  # 40 °C in Home Assistant's °F
+            assert "°F" in text or f"journal.{kind.value}" not in named, (kind, text)
+        elif kind.value in seconds:
+            assert "60 s" in text, (kind, text)
+            assert "°" not in text, (kind, text)
 
 
 async def test_without_a_journal_or_a_hot_water_request_yet(rig: Rig) -> None:

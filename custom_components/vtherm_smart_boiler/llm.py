@@ -686,7 +686,8 @@ class JournalTool(ReadTool):
         "only as changed). Use it for 'why did the boiler stop?', 'what happened last night?', "
         "'what did the last settings save change?'. Give hours to look back (default 24, at "
         "most 168) and a limit on the entries told (default 50, at most 200); left_out counts "
-        "the older ones in the window not told. Temperatures in temperature_unit."
+        "the older ones in the window not told. Temperatures in temperature_unit; the hold of "
+        "VT's off in seconds (value_s, previous_s)."
     )
     settings_texts = True
     parameters = probatio.Schema(
@@ -727,20 +728,52 @@ class JournalTool(ReadTool):
 
 
 _ALARM_KINDS = frozenset({"alarm_on", "alarm_changed", "alarm_off"})
+# The journal's kinds whose value and the one before are a water temperature (°C as kept), and
+# the one whose are seconds — the hold of VT's "off" (I26.2): never a temperature, whatever Home
+# Assistant's unit. Every kind whose page text names a value is in one of the two (a test checks).
+JOURNAL_WATER_KINDS = frozenset({"water", "circuit_need", "circuit_need_end", "mixing_target"})
+JOURNAL_SECONDS_KINDS = frozenset({"vt_off_hold"})
+
+
+def _seconds(value: Any) -> float | None:
+    """A journaled length of time in whole seconds; anything that is no finite number unknown."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return float(round(value))
 
 
 def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     """A journal entry told: its time, its kind in the page's words, and what it carries, each
-    code with its text — the water in Home Assistant's unit."""
+    code with its text — the water in Home Assistant's unit, the hold of VT's "off" in seconds
+    (``value_s``, ``previous_s``), as the page tells it."""
     kind: str = stored["kind"]
     subject, level, cause = stored.get("subject"), stored.get("level"), stored.get("cause")
-    value, previous = ask.temperature(stored.get("value")), ask.temperature(stored.get("previous"))
+    seconds = kind in JOURNAL_SECONDS_KINDS
+    if seconds:
+        value, previous = _seconds(stored.get("value")), _seconds(stored.get("previous"))
+    else:
+        value = ask.temperature(stored.get("value"))
+        previous = ask.temperature(stored.get("previous"))
     told: dict[str, Any] = {"time": _time(stored["at"]), "kind": kind}
 
     def degrees(found: float | None) -> str:
-        return "?" if found is None else f"{found:g} {ask.system}"
+        if found is None:
+            return "?"
+        if seconds:
+            text = ask.page_text("why.duration_s") or "{s} s"
+            return text.replace("{s}", f"{found:g}")
+        return f"{found:g} {ask.system}"
 
-    if kind in ("water", "mixing_target"):
+    if seconds:
+        # I26.2, as the page: none told, followed at once (0), or held so long.
+        key = (
+            "journal.vt_off_hold_plain"
+            if value is None
+            else "journal.vt_off_hold_at_once"
+            if value == 0
+            else "journal.vt_off_hold"
+        )
+    elif kind in ("water", "mixing_target"):
         # The first value journaled has none before it: "set to", never "(was ?)" (I28.5).
         key = f"journal.{kind}_first" if previous is None else f"journal.{kind}"
     elif kind == "alarm_on":
@@ -757,10 +790,18 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     if reasons:
         told["reasons"] = reasons
         told["reasons_text"] = [_reason_text(ask, kind, subject, code) for code in reasons]
-    if value is not None:
-        told["value"] = value
-    if previous is not None:
-        told["previous"] = previous
+    if seconds:
+        if value is not None:
+            told["value_s"] = value
+        if previous is not None:
+            told["previous_s"] = previous
+            was = ask.page_text("journal.vt_off_hold_was") or "{previous}"
+            told["previous_text"] = was.replace("{previous}", degrees(previous))
+    else:
+        if value is not None:
+            told["value"] = value
+        if previous is not None:
+            told["previous"] = previous
     if subject is not None:
         told["subject"] = subject
         if kind in _ALARM_KINDS:
@@ -804,6 +845,8 @@ def _reason_text(ask: Ask, kind: str, subject: str | None, code: str) -> str | N
         return ask.page_text(f"journal.section_{code}", code)
     if kind in _ALARM_KINDS:
         return _finding_text(ask, subject, code)
+    if kind in JOURNAL_SECONDS_KINDS:  # I26.2: the rule the hold follows, in the page's words
+        return ask.page_text(f"journal.vt_off_hold_{code}", code)
     return ask.text("sensor", "control_state", "reasons", code)
 
 
