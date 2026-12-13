@@ -54,6 +54,7 @@ function checks(over: Partial<Record<string, Partial<CheckPoint>>> = {}): CheckP
 const ALL_WELL: AlarmsView = {
   alarms: [],
   unknown: [],
+  shortfalls: {},
   checks: checks({ pressure: { value: 1.5 }, control: { codes: ["heating"] }, verdict: { codes: ["fine"] } }),
 };
 
@@ -81,6 +82,7 @@ const ALARM_AND_WARNING: AlarmsView = {
     },
   ],
   unknown: ["alarm_pressure_falling"],
+  shortfalls: {},
   checks: checks({ pressure: { state: "problem", value: 0.5, codes: ["alarm_pressure_low"] } }),
 };
 
@@ -132,6 +134,30 @@ describe("the alarms' answer", () => {
     expect(alarmsOf(ALL_WELL)).toEqual(ALL_WELL);
     expect(() => alarmsOf({ alarms: [] })).toThrow("unknown");
     expect(() => alarmsOf({ alarms: [{ key: "x", level: "loud" }], unknown: [], checks: [] })).toThrow("alarms");
+  });
+
+  it("keeps what each unknown trend lacks, and leaves out a wrong one (I31.10)", () => {
+    const short = { window: "recent", samples: 7, needed: 15, hours: 72 };
+    const base = { ...ALL_WELL, unknown: ["alarm_pressure_falling", "alarm_hysteresis_drift"] };
+    const read = (shortfalls: unknown) => alarmsOf({ ...base, shortfalls }).shortfalls;
+    expect(read({ alarm_pressure_falling: short })).toEqual({ alarm_pressure_falling: short });
+    // A plugin from before sends none; a wrong part is no list of them.
+    const { shortfalls: _none, ...before } = base;
+    expect(alarmsOf(before).shortfalls).toEqual({});
+    expect(read([short])).toEqual({});
+    expect(read(null)).toEqual({});
+    // Negative: one for an alarm that is not unknown; a wrong window; counts that are no whole
+    // numbers; needing no more than it has; hours that are no number.
+    expect(read({ alarm_frequent_starts: short })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, window: "week" } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, samples: true } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, needed: 1.5 } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, needed: 7 } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, hours: "72" } })).toEqual({});
+    expect(read({ alarm_pressure_falling: { ...short, hours: -24 } })).toEqual({});
+    // A good one beside a wrong one is kept.
+    const both = read({ alarm_pressure_falling: short, alarm_hysteresis_drift: { ...short, samples: -1 } });
+    expect(both).toEqual({ alarm_pressure_falling: short });
   });
 
   it("is summed up: all well only when nothing is on, wrong or unknown", () => {
@@ -243,6 +269,22 @@ describe("the alarms and warnings widget", () => {
     );
     const alarmsOnly = await show({ ...ALL_WELL, unknown: ["alarm_pressure_falling"] });
     expect(alarmsOnly.root.querySelector(".summary")?.textContent).toContain("some things cannot be checked now");
+
+    // I31.10 (the owner, 2026-12-13): each trend says which window lacks how many.
+    const lacking: AlarmsView = {
+      ...ALL_WELL,
+      unknown: ["alarm_frequent_starts", "alarm_hysteresis_drift", "alarm_pressure_falling"],
+      shortfalls: {
+        alarm_pressure_falling: { window: "recent", samples: 7, needed: 15, hours: 72 },
+        alarm_hysteresis_drift: { window: "baseline", samples: 4, needed: 10, hours: null },
+      },
+    };
+    const english = (await show(lacking)).root.textContent ?? "";
+    expect(english).toContain("still readings in the last 72 h: 7, needed: 15");
+    expect(english).toContain("burner pauses while asked, 4 to 8 days ago: 4, needed: 10");
+    const polish = (await show(lacking, "pl")).root.textContent ?? "";
+    expect(polish).toContain("spokojne odczyty z ostatnich 72 h: 7, potrzeba: 15");
+    expect(polish).toContain("przerwy palnika w trakcie wezwania sprzed 4–8 dni: 4, potrzeba: 10");
 
     async function show(view: AlarmsView, language = "en") {
       const { show: render } = overview(answering(view), language);
@@ -392,12 +434,15 @@ describe("the Boiler now widget", () => {
     const { show } = overview(answering(ALL_WELL));
     const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG, true);
     // The drawing's column: the drawing's size in the widget, at least 500 px for the schematic to
-    // name its circuits on the drawing (no circuit: a narrow box), at most 720 px (five circuits),
-    // so the groups keep their room.
-    expect((root.querySelector(".now") as HTMLElement).getAttribute("style")).toContain("--sb-drawing: 500px");
+    // name its circuits on the drawing (no circuit: a narrow box), at most 820 px — the page's size
+    // for two or three circuits (the owner, 2026-12-13: the same as the dashboard's tab).
+    // No circuit: a narrow box, 580 px wide at the page's scale — above the 500 the names need.
+    const narrow = Math.max(500, Math.ceil(drawingSize(viewBoxOf(INSTALLATION), WIDGET_SCALE).width));
+    expect(narrow).toBe(580);
+    expect((root.querySelector(".now") as HTMLElement).getAttribute("style")).toContain(`--sb-drawing: ${narrow}px`);
     for (const [count, width] of [
       [2, Math.ceil(drawingSize(viewBoxOf(WITH_CIRCUITS), WIDGET_SCALE).width)],
-      [5, 720],
+      [5, 820],
     ] as const) {
       const circuits = Array.from({ length: count }, (_, i) => ({ ...WITH_CIRCUITS.circuits[0], id: `c${i}`, name: `C${i}` }));
       const many = overview(answering(ALL_WELL, { ...WITH_CIRCUITS, circuits } as Installation));
@@ -408,7 +453,7 @@ describe("the Boiler now widget", () => {
     const css = String(DashboardBoilerNow.styles);
     expect(css).toMatch(/:host \{[^}]*container: sb-now \/ inline-size/);
     expect(css).toMatch(/\.now \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-    expect(css).toMatch(/@container sb-now \(min-width: 1080px\) \{\s*\.now \{[^}]*grid-template-columns: minmax\(0, var\(--sb-drawing, 500px\)\) minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@container sb-now \(min-width: 1300px\) \{\s*\.now \{[^}]*grid-template-columns: minmax\(0, var\(--sb-drawing, 500px\)\) minmax\(0, 1fr\)/);
     // A value never breaks across lines, nor runs out of its card: it ends with an ellipsis.
     expect(css).toMatch(/dd \{[^}]*white-space: nowrap;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis/);
     // The three groups in a grid of their own, none of its columns left empty; the circuits under it.

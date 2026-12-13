@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.alarms import (
+    BASELINE_WINDOW,
+    BURNS_FOLLOW_CALL,
     DEFAULT_FLUE_RISE_K,
     DEFAULT_HYSTERESIS_DRIFT_K,
     DEFAULT_PRESSURE_DROP_BAR,
@@ -17,11 +19,13 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     HELD,
     LAST_DAY,
     NO_ZONE_DATA,
+    RECENT_WINDOW,
     UNKNOWN_INPUT,
     WEEKS,
     Alarm,
     AlarmKind,
     Level,
+    Shortfall,
 )
 from custom_components.vtherm_smart_boiler.core.analysis import (
     HISTORY_DAYS,
@@ -170,6 +174,14 @@ UNKNOWN_HYSTERESIS = Alarm(
     reason=UNKNOWN_INPUT,
     basis=LAST_DAY,
 )
+
+
+def unknown_hysteresis(window: str, samples: int) -> Alarm:
+    """I31.10: the drift unknown, saying which window lacks pauses — 10 needed in each."""
+    hours = 24.0 if window == RECENT_WINDOW else None
+    return replace(UNKNOWN_HYSTERESIS, shortfall=Shortfall(window, samples, 10, hours))
+
+
 NO_ZONES_HYSTERESIS = Alarm(
     AlarmKind.HYSTERESIS_DRIFT,
     None,
@@ -206,7 +218,7 @@ def test_the_hysteresis_drift_is_judged_from_vts_call_alone() -> None:
     assert trends_of(on)[AlarmKind.HYSTERESIS_DRIFT] == JUDGED[AlarmKind.HYSTERESIS_DRIFT]
     off = trend_history([*BASELINE, *RECENT])
     off.vt_called.append(0.0, False)
-    assert trends_of(off)[AlarmKind.HYSTERESIS_DRIFT] == UNKNOWN_HYSTERESIS
+    assert trends_of(off)[AlarmKind.HYSTERESIS_DRIFT] == unknown_hysteresis(BASELINE_WINDOW, 0)
 
 
 def test_the_pressure_trend_compares_the_medians_of_its_windows() -> None:
@@ -224,7 +236,7 @@ def test_the_pressure_trend_compares_the_medians_of_its_windows() -> None:
             AlarmKind.PRESSURE_FALLING,
             True,
             Level.WARNING,
-            1.2 - 1.5,
+            -0.3,
             DEFAULT_PRESSURE_DROP_BAR,
             known_at=NOW,
         ),
@@ -243,14 +255,78 @@ def test_a_pause_with_the_setpoint_moving_is_no_hysteresis_sample(
     """Negative (PB-67): where the CH setpoint moves in every pause of one window, that window
     has no sample: the drift cannot be judged."""
     history = trend_history([*BASELINE, *RECENT], moving_setpoint=window)
-    assert trends_of(history)[AlarmKind.HYSTERESIS_DRIFT] == UNKNOWN_HYSTERESIS
+    short = RECENT_WINDOW if window[0] > 4 * DAY else BASELINE_WINDOW
+    assert trends_of(history)[AlarmKind.HYSTERESIS_DRIFT] == unknown_hysteresis(short, 0)
 
 
 def test_a_burn_starting_at_the_baselines_end_is_in_neither_window() -> None:
     """Negative: nine pauses before the baseline's end and a burn starting just at it: the
     pause before that burn is not the tenth sample — too few, the drift is not judged."""
     starts = [*half_hourly(3 * DAY, 10), 4 * DAY, *RECENT]
-    assert trends_of(trend_history(starts))[AlarmKind.HYSTERESIS_DRIFT] == UNKNOWN_HYSTERESIS
+    drift = trends_of(trend_history(starts))[AlarmKind.HYSTERESIS_DRIFT]
+    assert drift == unknown_hysteresis(BASELINE_WINDOW, 9)
+
+
+def called_history(own_every: int | None = None) -> History:
+    """The trend's burns, each inside one of VT's calls: the call comes a minute before the burn
+    and ends a minute before its end, control holding the boiler on — or, every ``own_every``
+    burn, 5 min after it, the burner having stopped by itself while asked."""
+    starts = [*BASELINE, *RECENT]
+    history = trend_history(starts)
+    history.zones.clear()
+    for k, start in enumerate(starts):
+        own = own_every is not None and k % own_every == 0
+        history.vt_called.append(start - MIN, True)
+        history.vt_called.append(start + (15 if own else 9) * MIN, False)
+    return history
+
+
+def test_the_drift_does_not_apply_where_the_burns_end_with_the_call() -> None:
+    """I31.10: every burn ends with VT's call, so no pause with the call on throughout comes:
+    the drift does not apply — off, saying why —, rather than unknown for good."""
+    drift = trends_of(called_history())[AlarmKind.HYSTERESIS_DRIFT]
+    assert drift == Alarm(
+        AlarmKind.HYSTERESIS_DRIFT,
+        False,
+        limit=DEFAULT_HYSTERESIS_DRIFT_K,
+        reason=BURNS_FOLLOW_CALL,
+        known_at=NOW,
+        basis=LAST_DAY,
+    )
+
+
+def test_the_drift_applies_where_the_burner_often_stops_by_itself() -> None:
+    """Negative: 8 of 23 burns stopped by the burner while asked (over 20 %): the drift applies,
+    and with no pause asked throughout it cannot be judged — saying the baseline has none."""
+    drift = trends_of(called_history(own_every=3))[AlarmKind.HYSTERESIS_DRIFT]
+    assert drift == unknown_hysteresis(BASELINE_WINDOW, 0)
+
+
+def pressure_history(**extra: Series[Any]) -> History:
+    """The quiet, cold pressure 1.5 bar in the baseline's last day and 1.2 bar since."""
+    signals: dict[Signal, Series[Any]] = {
+        Signal.FLAME: Series([(0, False)]),
+        Signal.FLOW: Series([(0, 30.0)]),
+        Signal.PRESSURE: Series([(3 * DAY, 1.5), (4 * DAY, 1.2)]),
+    }
+    signals.update({Signal(name): series for name, series in extra.items()})
+    return History(signals=signals)
+
+
+def test_the_pressure_trend_takes_the_pump_or_else_the_heating_mode() -> None:
+    """I31.10: the pump's push adds to the reading, so moments with it running and with it still
+    are never compared — the pump's own signal where mapped, else the boiler's heating mode.
+    Heating mode on in the baseline and off since: neither set has both windows — unknown. The
+    pump known off throughout is taken first, and finds the drop. A pump running all season is
+    judged on its running moments, as before."""
+    off = Series([(0, False)])
+    switched = Series([(0, True), (4 * DAY, False)])
+    heating = trends_of(pressure_history(ch_active=switched))[AlarmKind.PRESSURE_FALLING]
+    assert (heating.active, heating.reason) == (None, UNKNOWN_INPUT)
+    pump = trends_of(pressure_history(pump_running=off, ch_active=switched))
+    assert pump[AlarmKind.PRESSURE_FALLING].active is True
+    season = trends_of(pressure_history(ch_active=Series([(0, True)])))
+    assert season[AlarmKind.PRESSURE_FALLING].active is True
 
 
 def without(history: History, *signals: Signal) -> History:

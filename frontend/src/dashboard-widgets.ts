@@ -10,7 +10,16 @@
 // (its `vtherm-widget-card`, 0.3.1: 16 px all round, a 1rem title in semi-bold), which the host
 // leaves to each widget. Each only shows; none changes anything.
 import { LitElement, css, html, nothing, type ReactiveController, type TemplateResult } from "lit";
-import { alarmsOf, counts, summaryOf, type AlarmNow, type AlarmsView, type CheckPoint, type Summary } from "./alarms";
+import {
+  alarmsOf,
+  counts,
+  shortfallText,
+  summaryOf,
+  type AlarmNow,
+  type AlarmsView,
+  type CheckPoint,
+  type Summary,
+} from "./alarms";
 import { DashboardView } from "./dashboard-views";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
@@ -34,9 +43,10 @@ const FLAME_PATH =
 
 /** The schematic names its circuits on the drawing only in a card wider than 480 px
  * (`schematic-card.ts`): Boiler now's drawing column is at least this wide beside the groups —
- * and at most WIDEST_DRAWING_PX, so four or five circuits leave the groups their room. */
+ * and at most WIDEST_DRAWING_PX, the size the page draws two or three circuits at (the owner,
+ * 2026-12-13: the same drawing here as on the dashboard's Smart Boiler tab). */
 const NAMED_DRAWING_PX = 500;
-const WIDEST_DRAWING_PX = 720;
+const WIDEST_DRAWING_PX = 820;
 
 /** Asked again at least this often while the dashboard hands a new `hass`: the pressure and the
  * verdict change without an alarm's state changing. */
@@ -287,7 +297,14 @@ export class DashboardAlarms extends LitElement {
   }
 
   private content(view: AlarmsView): TemplateResult {
-    const unknown = view.unknown.map((key) => this.alarmName(key)).join(", ");
+    // I31.10: a trend short of samples says which window lacks how many.
+    const unknown = view.unknown
+      .map((key) => {
+        const short = view.shortfalls[key];
+        const name = this.alarmName(key);
+        return short ? `${name} (${shortfallText((k, v) => this.t(k, v), key, short)})` : name;
+      })
+      .join(", ");
     return html`
       ${this.summary(view)}
       ${view.alarms.length ? html`<ul class="alarms">${view.alarms.map((alarm) => this.alarmRow(alarm))}</ul>` : nothing}
@@ -908,14 +925,15 @@ export class DashboardBoilerNow extends WidgetView {
     :host {
       container: sb-now / inline-size;
     }
-    /* The drawing above the groups; side by side where both fit (a desktop). */
+    /* The drawing above the groups; side by side where both fit — a wide screen: the drawing up to
+       820 px and the groups beside it (2026-12-13; at 1080 px the groups were left too little). */
     .now {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       gap: 20px 32px;
       align-items: start;
     }
-    @container sb-now (min-width: 1080px) {
+    @container sb-now (min-width: 1300px) {
       .now {
         grid-template-columns: minmax(0, var(--sb-drawing, 500px)) minmax(0, 1fr);
       }

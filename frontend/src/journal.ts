@@ -25,6 +25,9 @@ export type Kind =
   | "circuit_need"
   | "circuit_need_end"
   | "handed_back"
+  // The stop's own hand-back not shown by the boiler's device before the stop: control let go,
+  // the hand-back stays owed and the next start sends it again. Never said to be made.
+  | "hand_back_unconfirmed"
   | "took_over"
   | "alarm_on"
   | "alarm_changed"
@@ -98,6 +101,7 @@ const GROUP_OF: Record<Kind, Group> = {
   stopped: "control",
   took_over: "control",
   handed_back: "control",
+  hand_back_unconfirmed: "control",
   call_on: "call",
   call_off: "call",
   delay_hold: "call",

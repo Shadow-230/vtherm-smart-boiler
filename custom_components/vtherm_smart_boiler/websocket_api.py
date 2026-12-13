@@ -1070,16 +1070,24 @@ def alarms_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dic
         )
     order = {level: index for index, level in enumerate(LEVELS)}
     active.sort(key=lambda found: (order.get(str(found["level"]), len(LEVELS)), str(found["key"])))
+    # Those this run has an entity for: an alarm whose feature is inactive is not one — by the
+    # configuration (no entity), nor by the zones as they report now (its entity unavailable;
+    # F37: rooms that report no valve leave "low flow" off, not unknown).
+    unknown = sorted(
+        key
+        for key, level in seen.alarms.items()
+        if level is None and key in entities and feature_active(coordinator, key)
+    )
     return {
         "alarms": active,
-        # Those this run has an entity for: an alarm whose feature is inactive is not one — by
-        # the configuration (no entity), nor by the zones as they report now (its entity
-        # unavailable; F37: rooms that report no valve leave "low flow" off, not unknown).
-        "unknown": sorted(
-            key
-            for key, level in seen.alarms.items()
-            if level is None and key in entities and feature_active(coordinator, key)
-        ),
+        "unknown": unknown,
+        # I31.10: what each trend among them lacks — the window short of samples, how many it
+        # has and how many it needs.
+        "shortfalls": {
+            key: asdict(short)
+            for key in unknown
+            if (alarm := monitor.get(key)) is not None and (short := alarm.shortfall) is not None
+        },
         "checks": _checks(coordinator, seen),
     }
 

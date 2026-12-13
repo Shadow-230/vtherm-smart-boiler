@@ -100,7 +100,8 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł
   centralny VT nie wzywa ciepła, ciepła woda, usterka kotła albo wtyczka nie może ręczyć za ciepło;
   wyłączony w czasie opóźnienia włączenia VT (I21.3). Wyliczany z decyzji sterowania w każdym kroku; niedostępny,
-  gdy sterowanie jest wyłączone. Użytkownik wybiera go w ustawieniu „heating unavailable” w
+  gdy sterowanie jest wyłączone; trzyma ostatnią wartość, dopóki stoją tylko blokady startu, cokolwiek
+  zdecyduje sterowanie, poza oddaniem kotła i usterką kotła (I12.16, F30). Użytkownik wybiera go w ustawieniu „heating unavailable” w
   SmartPI 1.0 albo używa w automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy
   (I12.9).
 
@@ -227,7 +228,10 @@ docs/                                     dokumentacja, osobny katalog na każdy
   (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem, dla którego jest
   utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta, chwilą, w której się
   włączył, i dowodami; alarmy, których nie da się teraz ocenić — bez tych, których funkcja jest
-  nieaktywna z powodu ustawień albo tego, co pokoje podają teraz (F37) —; oraz sześć punktów
+  nieaktywna z powodu ustawień albo tego, co pokoje podają teraz (F37) —, a dla trendu wśród nich,
+  któremu brakuje próbek, czego mu brakuje (`shortfalls`, według klucza: `window` — `recent` albo
+  `baseline` —, `samples`, `needed` i `hours` okna ostatniego; I31.10; encja alarmu pokazuje to
+  samo jako `samples`, `samples_needed`, `samples_window` i `samples_hours`); oraz sześć punktów
   kontrolnych — łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
   kotła —, każdy `ok`, `problem`, `off`, `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś
   wejście jest nieznane; kody diagnozy to jej werdykt, a przy „warto się przyjrzeć” po nim kody
@@ -401,7 +405,8 @@ przez swoją encję żądania (`History.circuits_asking`, encja użytkownika, z 
 bieżąco), liczy się jako wezwanie bez względu na VT (I12.18).
 Odróżnia palenia na grzanie od ciepłej wody
 (każde podsumowanie dnia, diagnoza, dopasowanie budynku), przerwy, które może ocenić dryf
-histerezy, krótkie palenia liczone przez niestabilny zapłon i palenia brane przez dowody
+histerezy — i to, czy palenia kończą się z wezwaniem, gdy dryf nie dotyczy (`burns_follow_call`,
+I31.10) —, krótkie palenia liczone przez niestabilny zapłon i palenia brane przez dowody
 najniższej temperatury wody. Własne szczegóły pokoi — średnia nastawa w raporcie, otwarcia
 zaworów w tych dowodach — pochodzą tylko z magazynu pokoi, więc zaczynają się od instalacji.
 
@@ -797,8 +802,11 @@ podrzędnej 33 usuwa pole `dhw_heat_now`.
 **Zatrzymanie HA.** Oddanie kotła działa w zadaniu zamknięcia (`hass.async_add_shutdown_job`),
 które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamknięcia mają wspólny
 limit 20 sekund, po którym HA anuluje te, które wciąż trwają; oddanie kotła jest zbudowane tak,
-żeby się w nim zmieścić. Oddanie niepotwierdzone do tego czasu zostaje zaległe w magazynie
-sterowania i jest ponawiane przy następnym starcie. Własne zadanie zamknięcia koordynatora
+żeby się w nim zmieścić: jego zapisy, potem do 10 s (`STOP_REPORT_WAIT_S`) na urządzenie, które
+raportuje z opóźnieniem, wszystko w 15 s. Oddanie niepotwierdzone do tego czasu zostaje zaległe w
+magazynie sterowania i jest ponawiane przy następnym starcie; zatrzymanie zapisuje je raz w logu
+jako ostrzeżenie, z encjami, które go nie pokazały, a dziennik notuje je jako jeszcze
+niepotwierdzone (`hand_back_unconfirmed`), nigdy jako wykonane. Własne zadanie zamknięcia koordynatora
 zapisuje obok niego i obok końca prośby o ciepłą wodę zapis ostatniego działania, historię pokoi i
 kopię historii; tekst i JSON kopii powstają poza pętlą zdarzeń, a jej zapis jest przerywany po
 5 s (`STOP_COPY_TIMEOUT_S`), więc nigdy nie sięga limitu — po przerwaniu zostaje poprzednia kopia,

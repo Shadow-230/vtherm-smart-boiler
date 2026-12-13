@@ -333,17 +333,19 @@ class Journal:
     def _handed_back_at_stop(self) -> list[Entry]:
         """The stop's own hand-back — an unload, a reload, Home Assistant stopping — which
         control makes before the stop is journaled, without a look of its own: journaled when
-        the last look saw control holding the boiler and nothing is owed (J4 I10.10, F18). One
-        still owed is not said to be made; its repair issue tells."""
+        the last look saw control holding the boiler (J4 I10.10, F18). One still owed is never
+        said to be made: it is journaled as not confirmed yet — control let go, and the next
+        start sends it again — so the stop leaves a trace beside its repair issue."""
         last = self._state.last
         coordinator = self._coordinator
         control = None if coordinator is None else coordinator.control
-        if last is None or not last.controlling or control is None or control.hand_back_owed:
+        if last is None or not last.controlling or control is None:
             return []
         if self._state.stopped:
             return []
         self._state = replace(self._state, last=replace(last, controlling=False), water=None)
-        return [Entry(self._now(), Kind.HANDED_BACK)]
+        kind = Kind.HAND_BACK_UNCONFIRMED if control.hand_back_owed else Kind.HANDED_BACK
+        return [Entry(self._now(), kind)]
 
     def _add(self, entries: Iterable[Entry], *, save: bool = True) -> None:
         added = list(entries)

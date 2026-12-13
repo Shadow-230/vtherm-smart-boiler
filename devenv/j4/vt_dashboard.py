@@ -98,6 +98,7 @@ WINDOWS = ((1280, "en"), (390, "pl"))
 # ``settings.ts``).
 ALARM_LEVELS = frozenset({"alarm", "warning"})
 CHECK_STATES = frozenset({"ok", "problem", "unknown", "off", "not_set_up"})
+SHORTFALL_WINDOWS = frozenset({"recent", "baseline"})
 ROLES = frozenset({"room", "outside", "parent", "unknown"})
 WINDOW_STATES = frozenset({"open", "warming_back", "closed"})
 ITEM_STATES = frozenset({"ok", "missing", "off"})
@@ -131,6 +132,22 @@ def _strings(value: Any) -> bool:
 
 def _short(value: Any) -> str:
     return repr(value)[:200]
+
+
+def _shortfall(value: Any) -> bool:
+    """I31.10: what a trend lacks — its window, the samples it has and needs, the recent
+    window's hours."""
+    return (
+        isinstance(value, Mapping)
+        and value.get("window") in SHORTFALL_WINDOWS
+        and isinstance(value.get("samples"), int)
+        and not isinstance(value.get("samples"), bool)
+        and value["samples"] >= 0
+        and isinstance(value.get("needed"), int)
+        and not isinstance(value.get("needed"), bool)
+        and value["needed"] > value["samples"]
+        and (value.get("hours") is None or _number(value.get("hours")))
+    )
 
 
 def listing_problems(answer: Any) -> list[str]:
@@ -183,6 +200,13 @@ def alarms_problems(answer: Any) -> list[str]:
             problems.append(f"an alarm: {_short(alarm)}")
     if not _strings(answer["unknown"]):
         problems.append(f"unknown: {_short(answer['unknown'])}")
+    # I31.10: what each unknown trend lacks; a plugin from before has none.
+    shortfalls = answer.get("shortfalls", {})
+    if not (
+        isinstance(shortfalls, Mapping)
+        and all(key in answer["unknown"] and _shortfall(v) for key, v in shortfalls.items())
+    ):
+        problems.append(f"shortfalls: {_short(shortfalls)}")
     for check in answer["checks"]:
         if not (
             isinstance(check, Mapping)

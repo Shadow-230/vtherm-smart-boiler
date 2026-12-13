@@ -1098,6 +1098,11 @@ export class SmartBoilerJournal extends LitElement {
       border: 2px solid var(--sb-bad);
       box-sizing: border-box;
     }
+    /* The stop's hand-back not confirmed yet: owed, sent again at the next start. */
+    .marker.hand_back_unconfirmed {
+      border: 2px dashed var(--sb-bad);
+      box-sizing: border-box;
+    }
     .marker.took_over {
       border: 2px solid var(--sb-good);
       box-sizing: border-box;

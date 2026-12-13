@@ -32,6 +32,7 @@ the same place under `docs/pl/`.
 | [Test environment](testing/test-environment.md) | current | [yes](../pl/testing/test-environment.md) |
 | [Test reports: how they are made](testing/reports/README.md) | current | [yes](../pl/testing/reports/README.md) |
 | [Test report in progress](testing/reports/unreleased.md) | current | [yes](../pl/testing/reports/unreleased.md) |
+| [Test report of 0.2.3](testing/reports/0.2.3.md) | current | [yes](../pl/testing/reports/0.2.3.md) |
 | [Release plans](development/plans/) | history | no |
 | [Code reviews](development/reviews/) | history | no |
 | [Test report of 2026-10-11](testing/reports/2026-10-11-test-report.md) | history | no |
@@ -46,6 +47,9 @@ the same place under `docs/pl/`.
 | [Test report of 2026-12-07](testing/reports/2026-12-07-test-report.md) | history | no |
 | [Test report of 2026-12-09](testing/reports/2026-12-09-test-report.md) | history | no |
 | [Test report of 2026-12-12](testing/reports/2026-12-12-test-report.md) | history | no |
+| [Test report of 2026-12-13](testing/reports/2026-12-13-test-report.md) | history | no |
+| [Test report of 2026-12-13, code ak](testing/reports/2026-12-13-ak-test-report.md) | history | no |
+| [Test report of 2026-12-13, code al](testing/reports/2026-12-13-al-test-report.md) | history | no |
 
 **Current** documents change together with the code, in both languages in the same pull
 request. **History** is the record of how the plugin was built. It stays in English only and is

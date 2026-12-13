@@ -241,6 +241,7 @@ def test_the_listing(j4: tuple[Any, Any]) -> None:
     ]
 
 
+SHORT = {"window": "recent", "samples": 7, "needed": 15, "hours": 72.0}
 ALARMS = {
     "alarms": [
         {
@@ -255,6 +256,7 @@ ALARMS = {
         }
     ],
     "unknown": ["frequent_starts"],
+    "shortfalls": {"frequent_starts": SHORT},
     "checks": [{"key": "link", "state": "ok", "codes": [], "value": None}],
 }
 
@@ -264,7 +266,13 @@ ALARMS = {
     [
         ({"checks": None}, "no list 'checks'"),
         ({"checks": []}, "no check point"),
-        ({"unknown": [1]}, "unknown: [1]"),
+        ({"unknown": [1], "shortfalls": {}}, "unknown: [1]"),
+        ({"shortfalls": []}, "shortfalls: []"),
+        ({"shortfalls": {"pressure_falling": SHORT}}, "shortfalls: "),  # not among the unknown
+        ({"shortfalls": {"frequent_starts": {**SHORT, "window": "today"}}}, "shortfalls: "),
+        ({"shortfalls": {"frequent_starts": {**SHORT, "samples": True}}}, "shortfalls: "),
+        ({"shortfalls": {"frequent_starts": {**SHORT, "needed": 7}}}, "shortfalls: "),  # not short
+        ({"shortfalls": {"frequent_starts": {**SHORT, "hours": "72"}}}, "shortfalls: "),
         ({"alarms": [{**ALARMS["alarms"][0], "level": "info"}]}, "an alarm: "),
         ({"alarms": [{**ALARMS["alarms"][0], "since": "today"}]}, "an alarm: "),
         ({"checks": [{"key": "link", "state": "fine", "codes": []}]}, "a check point: "),

@@ -5,6 +5,7 @@
 // administrator can forget a measured building value with the plugin's own buttons, after
 // confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
+import { shortfallText } from "./alarms";
 import { errorText } from "./errors";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { circuitName } from "./circuit-name";
@@ -53,6 +54,7 @@ const ICONS: Record<Severity | SignalStatus | ReasonInfo["kind"], string> = {
   alarm: "!",
   warning: "!",
   unknown: "?",
+  not_applicable: "–",
   clear: "✓",
   ok: "✓",
   stale: "!",
@@ -337,13 +339,19 @@ export class SmartBoilerStatus extends LitElement {
   private alarmRow(alarm: AlarmInfo): TemplateResult {
     const reason = alarm.severity === "clear" ? "" : this.alarmReason(alarm);
     const limitName = entityText(this.texts, "binary_sensor", alarm.key, "state_attributes.limit.name", "");
+    const judged = alarm.severity !== "clear" && alarm.severity !== "not_applicable";
     const limit =
-      alarm.limit != null && alarm.severity !== "clear" && limitName
+      alarm.limit != null && judged && limitName
         ? `${limitName}: ${this.number(alarm.limit, alarm.limit % 1 === 0 ? 0 : 1)}`
         : "";
     // I16.4: frequent starts' likely cause, as their why names it.
     const cause = alarm.cause && alarm.severity !== "clear" ? this.t(`why.finding_${alarm.cause}`) : "";
-    const detail = [reason, limit, cause].filter(Boolean).join(" · ");
+    // I31.10: a trend short of samples, which window lacks how many.
+    const short =
+      alarm.shortfall && alarm.severity !== "clear"
+        ? shortfallText((k, v) => this.t(k, v), alarm.key, alarm.shortfall)
+        : "";
+    const detail = [reason, short, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>
@@ -358,7 +366,9 @@ export class SmartBoilerStatus extends LitElement {
 
   private alarmsCard(): TemplateResult {
     const alarms = alarmList(this.installation?.entities ?? {}, this.hass?.states ?? {}, this.installation?.features_of);
-    const shown = alarms.filter((a) => a.severity !== "clear");
+    // I31.10: one that does not apply is neither shown with the rest nor among the clear ones.
+    const shown = alarms.filter((a) => a.severity !== "clear" && a.severity !== "not_applicable");
+    const notApplicable = alarms.filter((a) => a.severity === "not_applicable");
     const clear = alarms.filter((a) => a.severity === "clear");
     const active = shown.filter((a) => a.severity === "alarm" || a.severity === "warning").length;
     return html`<section class="card">
@@ -370,6 +380,12 @@ export class SmartBoilerStatus extends LitElement {
         ? html`<p class="calm"><span class="mark clear" aria-hidden="true">✓</span>${this.t("checks.no_alarm")}</p>`
         : nothing}
       ${shown.length ? html`<ul class="rows">${shown.map((a) => this.alarmRow(a))}</ul>` : nothing}
+      ${notApplicable.length
+        ? html`<details class="not-applicable">
+            <summary>${this.t("checks.not_applicable", { count: String(notApplicable.length) })}</summary>
+            <ul class="rows">${notApplicable.map((a) => this.alarmRow(a))}</ul>
+          </details>`
+        : nothing}
       ${clear.length
         ? html`<details>
             <summary>${this.t("checks.clear", { count: String(clear.length) })}</summary>

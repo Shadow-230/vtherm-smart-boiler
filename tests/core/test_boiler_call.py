@@ -224,6 +224,34 @@ def test_a_start_keeps_the_last_value() -> None:
     )
 
 
+@pytest.mark.parametrize("previous", [GIVEN, ON_BEFORE, NO_HEAT_UNKNOWN])
+def test_vts_helper_coming_up_off_at_a_start_is_no_cut(previous: NoHeat) -> None:
+    """F30 (J4 B3, code ak): a command kept through the recognition period lets control decide
+    while Home Assistant starts; VT's helper came up "off" for 0.1 s until VT set it on again,
+    and "gives no heat" went on, ``vt_not_calling``, for that moment. While a start's blockers
+    alone stand, the last value holds whatever control decides — unknown if none."""
+    for mode, reasons in (
+        (ControlMode.IDLE, (Reason.NO_DEMAND,)),
+        (ControlMode.HEATING, (Reason.DEMAND,)),
+        (ControlMode.FALLBACK, ()),
+        (ControlMode.NOT_ALLOWED, (Reason.PRECONDITION,)),
+    ):
+        held = no_heat(mode, reasons, previous, starting=True, rooms_calling=True)
+        assert held == previous, mode
+        assert no_heat(mode, reasons, previous, starting=True, rooms_calling=False) == previous
+
+
+def test_a_start_still_tells_a_fault_and_a_hand_back() -> None:
+    """F30, negative: a start's blockers do not hide what is its own — the boiler's fault, a
+    hand-back — and once they are gone VT not calling is told again."""
+    fault = no_heat(ControlMode.BOILER_FAULT, (), GIVEN, starting=True, rooms_calling=True)
+    assert fault == on(NoHeatReason.BOILER_FAULT)
+    back = no_heat(ControlMode.HANDED_BACK, (), GIVEN, starting=True, rooms_calling=True)
+    assert back == on(NoHeatReason.HANDED_BACK)
+    after = no_heat(ControlMode.IDLE, (Reason.NO_DEMAND,), GIVEN, rooms_calling=True)
+    assert after == on(NoHeatReason.VT_NOT_CALLING)
+
+
 def test_vt_activation_delay_is_no_cut() -> None:
     """I21.3 (the owner's decision of 2026-12-08): VT's activation delay is part of every start,
     as a valve head's own opening time, which a zone algorithm learns as dead time — not a cut.

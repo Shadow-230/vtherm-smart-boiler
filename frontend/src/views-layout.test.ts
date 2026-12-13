@@ -30,20 +30,21 @@ async function mounted<T extends HTMLElement & { updateComplete: Promise<boolean
 }
 
 describe("the installation's schematic, sized to what it holds", () => {
-  it("is at most 300 px high on the page, 384 wide for one circuit and 600 for four; 400 high in the dashboard", () => {
-    expect(drawingSize(viewBoxOf(installation(1)))).toEqual({ width: 384, height: 300 });
-    expect(drawingSize(viewBoxOf(installation(4)))).toEqual({ width: 600, height: 300 });
-    expect(drawingSize(viewBoxOf(installation(1)), WIDGET_SCALE)).toEqual({ width: 512, height: 400 });
+  it("is at most 500 px high, 640 wide for one circuit and 1000 for four, the same on the page and in the dashboard", () => {
+    // The owner, 2026-12-13: too small on a laptop at 300 px, and smaller on the dashboard's Smart
+    // Boiler tab than in Boiler now — one size in both places.
+    expect(drawingSize(viewBoxOf(installation(1)))).toEqual({ width: 640, height: 500 });
+    expect(drawingSize(viewBoxOf(installation(4)))).toEqual({ width: 1000, height: 500 });
     for (const n of [1, 2, 3, 4, 5]) {
       const page = drawingSize(viewBoxOf(installation(n)));
-      expect(page.height).toBeLessThanOrEqual(300);
-      expect(page.width).toBeLessThanOrEqual(n === 1 ? 400 : 600);
-      expect(drawingSize(viewBoxOf(installation(n)), WIDGET_SCALE).height).toBeLessThanOrEqual(400);
+      expect(page.height).toBeLessThanOrEqual(500);
+      expect(page.width).toBeLessThanOrEqual(n === 1 ? 667 : 1000);
+      expect(drawingSize(viewBoxOf(installation(n)), WIDGET_SCALE)).toEqual(page);
     }
-    // In the dashboard its words reach their largest: 12 px, the values 13 (15.5 and 17 units).
-    expect(15.5 * WIDGET_SCALE).toBeGreaterThanOrEqual(12);
-    expect(17 * WIDGET_SCALE).toBeGreaterThanOrEqual(13);
-    expect(WIDGET_SCALE).toBeGreaterThan(SCALE);
+    // Its words at their largest: 15.5 px, the values 17 (15.5 and 17 units).
+    expect(15.5 * SCALE).toBeGreaterThanOrEqual(12);
+    expect(17 * SCALE).toBeGreaterThanOrEqual(13);
+    expect(WIDGET_SCALE).toBe(SCALE);
   });
 
   it("draws its box, at most its size, centred, its words in its own units", async () => {
@@ -224,6 +225,52 @@ describe("Status and alarms", () => {
     expect(css).toMatch(/\.grid \{[^}]*columns: 440px 3/);
     expect(css).toMatch(/\.grid > \.card \{[^}]*break-inside: avoid/);
     expect(css).not.toMatch(/\.grid \{[^}]*display: grid/);
+    element.remove();
+  });
+
+  it("lists an alarm that does not apply apart, with why, and no limit (I31.10)", async () => {
+    await import("./status-view");
+    const element = document.createElement("vtherm-smart-boiler-status") as HTMLElement & {
+      hass: unknown; installation: unknown; updateComplete: Promise<boolean>;
+    };
+    const base = verdict("en");
+    const drift = { reason: "burns_follow_call", limit: 3, basis: "last_day" };
+    element.hass = {
+      ...base,
+      states: {
+        ...base.states,
+        "binary_sensor.drift": { entity_id: "binary_sensor.drift", state: "off", attributes: drift, last_changed: "", last_updated: "" },
+      },
+    };
+    element.installation = { ...installation(0), entities: { verdict: "sensor.verdict", alarm_hysteresis_drift: "binary_sensor.drift" } };
+    await mounted(element);
+    const root = element.shadowRoot as ShadowRoot;
+    const group = root.querySelector("details.not-applicable");
+    expect(group?.querySelector("summary")?.textContent).toContain("1 not applicable");
+    expect(group?.querySelector(".chip.not_applicable")?.textContent).toContain("Does not apply");
+    expect(group?.textContent).not.toContain("Limit");
+    expect(root.textContent?.replace(/\s+/g, " ")).toContain("0 active of 1");
+    element.remove();
+  });
+
+  it("says in an unknown trend's row which window lacks how many samples (I31.10)", async () => {
+    await import("./status-view");
+    const element = document.createElement("vtherm-smart-boiler-status") as HTMLElement & {
+      hass: unknown; installation: unknown; updateComplete: Promise<boolean>;
+    };
+    const base = verdict("en");
+    const falling = { reason: "unknown_input", samples: 7, samples_needed: 15, samples_window: "recent", samples_hours: 72 };
+    element.hass = {
+      ...base,
+      states: {
+        ...base.states,
+        "binary_sensor.falling": { entity_id: "binary_sensor.falling", state: "unknown", attributes: falling, last_changed: "", last_updated: "" },
+      },
+    };
+    element.installation = { ...installation(0), entities: { verdict: "sensor.verdict", alarm_pressure_falling: "binary_sensor.falling" } };
+    await mounted(element);
+    const text = element.shadowRoot?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(text).toContain("still readings in the last 72 h: 7, needed: 15");
     element.remove();
   });
 

@@ -33,14 +33,42 @@ export interface CheckPoint {
   value: number | null;
 }
 
+/** I31.10: what a trend lacks to be judged — the window short of samples (the recent one, its
+ * length in hours, or the baseline, days 4 to 8 before), how many it has and how many it needs. */
+export interface Shortfall {
+  window: "recent" | "baseline";
+  samples: number;
+  needed: number;
+  hours: number | null;
+}
+
 export interface AlarmsView {
   alarms: AlarmNow[];
   /** The alarms that cannot be judged now, by key. */
   unknown: string[];
+  /** I31.10: what each of them that is a trend lacks, by key. */
+  shortfalls: Record<string, Shortfall>;
   checks: CheckPoint[];
 }
 
-/** The plugin's answer, with every part the widgets read; any other is incomplete. */
+const count = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/** I31.10: a shortfall as the plugin sends it, or `null` for anything else — a wrong window, a
+ * count that is no whole number, needing no more than it has, hours that are no number. */
+export function shortfallOf(value: unknown): Shortfall | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const { window, samples, needed, hours } = value as Record<string, unknown>;
+  if (window !== "recent" && window !== "baseline") return null;
+  if (!count(samples) || !count(needed) || needed <= samples) return null;
+  const length = typeof hours === "number" && Number.isFinite(hours) && hours > 0 ? hours : null;
+  if (hours != null && length == null) return null;
+  return { window, samples, needed, hours: length };
+}
+
+/** The plugin's answer, with every part the widgets read; any other is incomplete. The
+ * shortfalls are a help, not a part: a plugin from before has none, and a wrong one is left
+ * out. */
 export function alarmsOf(answer: unknown): AlarmsView {
   const alarms = listIn<AlarmNow>(answer, "alarms");
   const unknown = listIn<string>(answer, "unknown");
@@ -51,7 +79,28 @@ export function alarmsOf(answer: unknown): AlarmsView {
   if (!checks.every((c) => typeof c?.key === "string" && typeof c.state === "string" && Array.isArray(c.codes))) {
     throw new IncompleteAnswer("checks");
   }
-  return { alarms, unknown, checks };
+  const sent = (answer as Record<string, unknown>).shortfalls;
+  const shortfalls: Record<string, Shortfall> = {};
+  if (typeof sent === "object" && sent !== null && !Array.isArray(sent)) {
+    for (const [key, value] of Object.entries(sent)) {
+      const short = unknown.includes(key) ? shortfallOf(value) : null;
+      if (short) shortfalls[key] = short;
+    }
+  }
+  return { alarms, unknown, shortfalls, checks };
+}
+
+/** I31.10: the words for what a trend lacks — still readings for the pressure, the burner's
+ * pauses while asked for the hysteresis, samples for any other. */
+export function shortfallText(
+  t: (key: string, values?: Record<string, string>) => string,
+  key: string,
+  short: Shortfall,
+): string {
+  const what = key === "alarm_pressure_falling" ? "readings" : key === "alarm_hysteresis_drift" ? "pauses" : "samples";
+  const values = { samples: String(short.samples), needed: String(short.needed) };
+  if (short.window === "baseline") return t(`checks.shortfall_baseline_${what}`, values);
+  return t(`checks.shortfall_recent_${what}`, { ...values, hours: String(Math.round(short.hours ?? 24)) });
 }
 
 export function counts(view: AlarmsView): { alarms: number; warnings: number } {

@@ -23,6 +23,20 @@
       "alarm_unstable_ignition",
       "rooms_keep_calling"
     ],
+    "shortfalls": {
+      "alarm_hysteresis_drift": {
+        "window": "baseline",
+        "samples": 0,
+        "needed": 10,
+        "hours": null
+      },
+      "alarm_pressure_falling": {
+        "window": "baseline",
+        "samples": 0,
+        "needed": 20,
+        "hours": null
+      }
+    },
     "checks": [
       {
         "key": "link",

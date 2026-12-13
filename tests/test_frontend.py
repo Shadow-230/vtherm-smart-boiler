@@ -220,6 +220,18 @@ def test_the_journal_tells_every_alarm_cause_and_end(language: str) -> None:
         assert found[f"journal.ended_{ended.value}"].strip(), ended
 
 
+def test_the_page_knows_every_kind_the_journal_keeps() -> None:
+    """Every kind the plugin's journal keeps is one the page knows and puts in a group — so no
+    entry the plugin writes is shown as an unknown kind (as the AI tools' words are checked for
+    every kind in ``tests/integration/test_llm.py``)."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    for kind in Kind:
+        assert f'| "{kind.value}"' in page, kind
+        assert f'{kind.value}: "' in page, kind
+
+
 @pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_journal_tells_heating_held_through_vts_delay(language: str) -> None:
     """I23.2: the journal's entry for heating held through VT's activation delay has its title,
@@ -230,6 +242,23 @@ def test_the_journal_tells_heating_held_through_vts_delay(language: str) -> None
     page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
     assert f'| "{Kind.DELAY_HOLD.value}"' in page
     assert f'{Kind.DELAY_HOLD.value}: "call"' in page
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_tells_a_hand_back_not_confirmed_at_the_stop(language: str) -> None:
+    """The stop's own hand-back that its device did not show before the stop has its own title,
+    never "handed back"; the page knows the kind, puts it with control and marks it."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    kind = Kind.HAND_BACK_UNCONFIRMED.value
+    found = texts(language)
+    assert found[f"journal.{kind}"].strip()
+    assert found[f"journal.{kind}"] != found[f"journal.{Kind.HANDED_BACK.value}"]
+    page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    assert f'| "{kind}"' in page
+    assert f'{kind}: "control"' in page
+    view = (ROOT / "frontend" / "src" / "journal-view.ts").read_text(encoding="utf-8")
+    assert f".marker.{kind} {{" in view
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])

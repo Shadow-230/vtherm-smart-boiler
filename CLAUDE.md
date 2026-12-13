@@ -225,7 +225,14 @@ Each topic lives only in its file; do not copy it here.
      above it; the version to pick in README and the user guide (EN, PL) and their upgrade note;
      the test report's header (EN, PL): the code released and its tests, J4 or none; the plan's
      note on what the release holds. `scripts/release.py`'s `prepare()` shows the notes the
-     workflow will draft, before anything is tagged.
+     workflow will draft, before anything is tagged. A regular release after 0.2.3 takes the
+     owner's format (2026-12-13, after SmartPI 1.1.1's notes): `X.Y.Z - Smart Boiler X.Y.Z`, then
+     **Changed**, **Fixed** and **Diagnostics** — only those that apply —, each item "Topic: what
+     it does now, with its numbers and conditions. Before, how it was and what went wrong. What
+     keeps its rules.", no pull request numbers or step codes, the diagnostics' attributes and
+     values in backticks, and a closing line on a companion's version where it matters; 0.2.3,
+     the first release, describes the whole plugin. Betas and release candidates keep the format
+     above.
   2. **`dev` → `qas`**, opened only on the owner's word, after nothing else is merged into `dev`
      until it is merged: its description lists the pull requests, the checks and the J4 impact.
      That pull request runs every test and the early warnings itself.
@@ -237,7 +244,15 @@ Each topic lives only in its file; do not copy it here.
      the workflow stops and drafts nothing). From Windows `cmd`, without the project's folder:
      `for /f %i in ('gh api repos/Shadow-230/vtherm-smart-boiler/commits/main --jq .sha') do gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/vX.Y.Z-beta.N -f sha=%i`
      (PowerShell: `$sha = gh api repos/Shadow-230/vtherm-smart-boiler/commits/main --jq .sha`,
-     then the same `gh api …/git/refs` with `sha=$sha`).
+     then the same `gh api …/git/refs` with `sha=$sha`). Only so, never by GitHub's "Draft a new
+     release" with a new tag: the repository's releases are immutable — once published, no file
+     can be added, and a deleted release's tag name cannot be used again — and a tag made on the
+     page is made at publication, before the workflow runs, so that release has no zip
+     (0.2.3-rc.1, 2026-12-12). The publication itself (step 5) may be clicked: "Publish release"
+     on the workflow's draft, once the zip is on it. From a phone, without `gh`: "Draft a new
+     release" with the new tag, the notes Claude gives, and the zip Claude builds from `main`
+     (`scripts/release.py <tag> --package <file>`) attached to the draft before "Publish
+     release" — the workflow then fails to attach its own, which changes nothing.
   5. **The workflow Release** drafts the pre-release: the changelog's section as its notes, the
      zip. The owner checks it (`gh run list -R Shadow-230/vtherm-smart-boiler --workflow
      release.yml --limit 1`, `gh release view vX.Y.Z-beta.N -R Shadow-230/vtherm-smart-boiler`),
