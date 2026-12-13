@@ -8,12 +8,15 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-12-14
+
 ### Changed
 
-- **The license is now the GNU Affero General Public License v3.0 (AGPL-3.0-only).** Anyone
-  may use, change and share the plugin for free; whoever builds it into their own software or
-  offers it over a network shares their source under the same license. Before, it was the
-  Apache License 2.0, which stays with 0.2.3 and every version before it.
+* License: Smart Boiler is now under the GNU Affero General Public License v3.0
+  (AGPL-3.0-only). Anyone may use, change and share it for free; whoever builds it into their own
+  software or offers it over a network shares their source under the same license. Before, it was
+  the Apache License 2.0, which stays with 0.2.3 and the versions before it. The code is 0.2.3's:
+  nothing else changes, and nothing needs doing after the update.
 
 ## [0.2.3] — 2026-12-14
 

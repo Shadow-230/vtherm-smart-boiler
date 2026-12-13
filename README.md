@@ -18,9 +18,9 @@ Runs a central heating boiler from what Versatile Thermostat's rooms need, and a
 back safely.
 </b></p>
 
-> **First release — control is experimental.**
-> 0.2.3 is the plugin's first release. Its control is tested against a simulated boiler on test
-> Home Assistant instances and has run the author's boiler since 2026-12-08. Monitoring only
+> **Control is experimental.**
+> Smart Boiler's control is tested against a simulated boiler on test Home Assistant instances
+> and has run the author's boiler since 2026-12-08. Monitoring only
 > reads; control is experimental and stays off until you switch it on in the plugin's settings.
 > Switch it on where you can watch the heating at first. Please report what you see:
 > [issues][issues].
@@ -155,12 +155,11 @@ is tested against a simulated boiler. What each connection writes and what it do
 
 # Installation
 
-The first release is 0.2.3; the betas and the release candidate before it are pre-releases on
-GitHub. In short:
+Install the newest release, 0.2.4. In short:
 
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
    and later) or as a custom repository in HACS (2026.10 and earlier).
-2. Install it: Home Assistant offers `v0.2.3`.
+2. Install it: Home Assistant offers `v0.2.4`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -208,7 +207,8 @@ the [documentation map][docs-map].
 | 0.2.3-beta.7: hot water now as a request your automation answers, repairs that last and one per room, heating held through VT's activation delay, the comfort correction withdrawn | a GitHub pre-release |
 | 0.2.3-beta.8: a circuit behind a mixing valve run by the plugin and shown on every view, every circuit's flow and return, the boiler's water from the warmest calling circuit, VT's "off" held only while the burner burns, the Overview's chart readable on a phone | a GitHub pre-release |
 | 0.2.3-rc.1: the first release candidate — the alarms' summary naming the check point, "too few full burns" on the Burner tab, each circuit by its own name | a GitHub pre-release |
-| 0.2.3: the first release — the drawing at full size, early warnings judged where the boiler burns nearly all day and saying what they lack, "gives no heat" steady through a start | a GitHub release |
+| 0.2.3: the first release — the drawing at full size, early warnings judged where the boiler burns nearly all day and saying what they lack, "gives no heat" steady through a start | a GitHub release, replaced by 0.2.4 |
+| 0.2.4: 0.2.3's code under the AGPL-3.0 | a GitHub release |
 | On a real boiler | the author's installation since 2026-12-08, through an OTGW over MQTT; the testers' next |
 
 # Roadmap

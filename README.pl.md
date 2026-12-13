@@ -18,9 +18,9 @@ Prowadzi kocioł centralnego ogrzewania według potrzeb pomieszczeń z Versatile
 bezpiecznie go oddaje.
 </b></p>
 
-> **Pierwsze wydanie — sterowanie jest eksperymentalne.**
-> 0.2.3 to pierwsze wydanie wtyczki. Jej sterowanie jest testowane z symulowanym kotłem na
-> testowych instancjach Home Assistant i od 2026-12-08 prowadzi kocioł autora. Monitor tylko
+> **Sterowanie jest eksperymentalne.**
+> Sterowanie Smart Boiler jest testowane z symulowanym kotłem na testowych instancjach Home
+> Assistant i od 2026-12-08 prowadzi kocioł autora. Monitor tylko
 > czyta; sterowanie jest eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go
 > w ustawieniach wtyczki. Na początku włączaj je tam, gdzie możesz obserwować ogrzewanie. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
@@ -161,12 +161,11 @@ sterowania: [przewodnik, część 5][guide-connect].
 
 # Instalacja
 
-Pierwsze wydanie to 0.2.3; bety i kandydat do wydania przed nim to wydania wstępne (pre-release)
-na GitHubie. W skrócie:
+Zainstaluj najnowsze wydanie, 0.2.4. W skrócie:
 
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy).
-2. Zainstaluj: Home Assistant proponuje `v0.2.3`.
+2. Zainstaluj: Home Assistant proponuje `v0.2.4`.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -213,7 +212,8 @@ Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęz
 | 0.2.3-beta.7: „grzej wodę teraz” jako prośba, na którą odpowiada Twoja automatyzacja, trwałe zgłoszenia w Naprawach osobno dla każdego pokoju, grzanie przez opóźnienie włączenia VT, wycofana korekta komfortu | wydanie wstępne na GitHubie |
 | 0.2.3-beta.8: obieg za zaworem mieszającym prowadzonym przez wtyczkę i widoczny na każdym ekranie, zasilanie i powrót każdego obiegu, woda z kotła według najcieplejszego proszącego obiegu, „wyłącz” z VT wstrzymywane tylko, gdy palnik się pali, wykres w Przeglądzie czytelny na telefonie | wydanie wstępne na GitHubie |
 | 0.2.3-rc.1: pierwszy kandydat do wydania — podsumowanie alarmów z nazwą punktu kontrolnego, „za mało pełnych paleń” na karcie Palnik, każdy obieg pod własną nazwą | wydanie wstępne na GitHubie |
-| 0.2.3: pierwsze wydanie — rysunek w pełnym rozmiarze, wczesne ostrzeżenia oceniane także, gdy kocioł pali prawie całą dobę, i mówiące, czego im brakuje, „Nie daje ciepła” stały przez start | wydanie na GitHubie |
+| 0.2.3: pierwsze wydanie — rysunek w pełnym rozmiarze, wczesne ostrzeżenia oceniane także, gdy kocioł pali prawie całą dobę, i mówiące, czego im brakuje, „Nie daje ciepła” stały przez start | wydanie na GitHubie, zastąpione przez 0.2.4 |
+| 0.2.4: kod 0.2.3 na licencji AGPL-3.0 | wydanie na GitHubie |
 | Z prawdziwym kotłem | instalacja autora od 2026-12-08, przez OTGW po MQTT; potem testujący |
 
 # Plan rozwoju
