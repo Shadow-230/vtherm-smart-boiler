@@ -11,12 +11,13 @@ section 4.26. The report of the tests before it is [`2026-12-13-ak-test-report.m
 
 - **The small thing found last time is fixed (F30).** Right after a restart, the "gives no heat"
   signal no longer shows "on" for a tenth of a second when the thermostats were between calls. We
-  restarted four times, each time in exactly that situation, and it stayed "off" every time.
-- **The restart test is easier to read.** When it fails, it now says which check failed, and it
-  reads the hand-back from the plugin's own record instead of a log line.
-- **The AI assistants' record tool** now gives the thermostat's waiting time in seconds. There was
-  no such wait in the last 24 hours on our test installation, so we could not see it. The
-  automated tests cover it.
+  restarted four times, each time in exactly that situation, and it never turned on.
+- **The restart test is easier to read.** When it fails, it can now say which check failed. It
+  passed every time here, so we did not see that message. It can also read the hand-back from the
+  plugin's own record instead of a log line.
+- **The AI assistants' record tool** now gives in seconds how long the plugin waits before it
+  follows the thermostat's "off". We checked it on an entry from 11 December: "now 100 s, was
+  130 s".
 - **Everything else checked passed:** the dashboard, and the update of the installation you look
   at, with the boiler handed back and taken again. No new problem was found.
 
@@ -26,7 +27,7 @@ section 4.26. The report of the tests before it is [`2026-12-13-ak-test-report.m
 |---|---|
 | "Gives no heat" steady across a restart between VT's calls (F30) | fixed: 4 of 4 |
 | The restart test names its checks and reads the record | works |
-| The AI tools' record of the wait, in seconds | not seen (no wait in the window) |
+| The AI tools' record of the wait, in seconds | works |
 | The dashboard and the pages | no error |
 
 ## What is left

@@ -25,7 +25,7 @@ after it to 7a25dcf, 2026-12-05 to 2026-12-08), and [`2026-12-09-test-report.md`
 
 **Status: `qas` 1ff1d19 (code al) was checked on 2026-12-13 on Home Assistant 2026.12.1, VT 12.0.0,
 SmartPI 1.0.2 and the VTherm Dashboard 0.3.1 (section 4.26).**
-- **What changed** (#490): #489, I31.11, and #485's report.
+- **What changed** (#490): #489, I31.11, and #488, this report's code ak.
   - F30's fix: "gives no heat" keeps its last value while a start's blockers alone stand, but tells
     a hand-back or the boiler's fault at once (`core/boiler_call.py`).
   - The pack's B3 gives its verdict from named checks (L55), and reads the hand-back from the
@@ -35,15 +35,20 @@ SmartPI 1.0.2 and the VTherm Dashboard 0.3.1 (section 4.26).**
 - **F30 is fixed.** B3 passed 4 of 4 on 1.
   - Every restart fell in F30's case: VT's helper came up off, and control had the blockers
     `ha_starting` and `vt_central_boiler_unknown`.
-  - "Gives no heat" stayed off each time.
-- **L55 and L56 are fixed.** B3 prints "checks failed (L55): none" and "log, warnings and above only
-  (L56): none". Its journal read `handed_back, stopped, started, took_over` each time.
+  - "Gives no heat" never turned on: it was unavailable for about 0.13 s at the start, then off.
+- **L55 and L56 are fixed, shown in part.** B3 prints "checks failed (L55): none" and "log,
+  warnings and above only (L56): none". Its journal read `handed_back, stopped, started,
+  took_over` each time.
+  - A FAIL naming its checks was not seen, since all four runs passed.
+  - The captured `setpoint 0` decided the hand-back each time, so the journal was never the
+    deciding path.
 - **Also passed:**
   - DB1 on 1;
   - the dashboard check on 1 and 4;
   - 4's own update, a stop with control on: `handed_back`, then `took_over`.
-- The journal tool's hold in seconds was not seen: there was no hold in its 24-h window on 1. The
-  integration tests cover it.
+- **The AI journal tool gives the hold in seconds, as seen on 1.** Asked for 70 h, it gave the hold's
+  change of 2026-12-11 as "„Wyłącz” VT przytrzymywane teraz 100 s", with `value_s` 100 and
+  `previous_s` 130.
 - No finding.
 
 **Earlier status: `qas` de7e9ac (code ak) was checked on 2026-12-13 on Home Assistant 2026.12.1, VT 12.0.0,
@@ -3246,7 +3251,8 @@ as before.
   back, with the reason `vt_not_calling` (20:58:44.505–.629 and 21:02:40.834–.948).
 - Control state was `idle` then, with the blockers `ha_starting` and `vt_central_boiler_unknown`.
 - VT's helper `input_boolean.j4_vt_central_boiler` had been off just before the restart: VT's
-  off-part. It came up off, until VT set it on 0.1 s later (20:58:44.614, 21:02:40.937).
+  off-part. It came up off (20:58:42.364, 21:02:39.179). VT set it on about 2 s later
+  (20:58:44.614, 21:02:40.937), 0.1 s after control's first decision.
 - At the first restart VT's helper was on, and this check passed.
 - Both restarts that fell in VT's off-part showed it.
 - In the code, `core/boiler_call.py` keeps the last value while starting only for the
@@ -3299,8 +3305,8 @@ as before.
 **`qas` 1ff1d19** (#490, merged 2026-12-13 22:08 UTC, 28 checks passed):
 - **#488:** this report's code ak. Documents only.
 - **#489, I31.11:**
-  - **F30:** "gives no heat" keeps its last value whenever a start's blockers alone stand, whatever
-    the mode, except a hand-back or the boiler's fault, which it tells at once
+  - **F30:** "gives no heat" keeps its last value whenever a start's blockers alone stand, in every
+    mode but `DISABLED`, except a hand-back or the boiler's fault, which it tells at once
     (`core/boiler_call.py`: `_ITS_OWN_AT_A_START`). Before, it kept it only for `WAITING_DATA`, or
     for `NOT_ALLOWED` while starting.
   - **The pack's B3:** its verdict comes from named checks, and a FAIL names them (L55). It reads
@@ -3311,33 +3317,48 @@ as before.
     untouched. "Gives no heat" is a signal for the rooms' algorithms; it is not a write.
 
 **The bench:**
-- 1 and 4 were updated in place, 22:13–22:15 UTC (`config/.pre-1ff1d19-2026-12-13`). On both,
+- 1 and 4 were updated in place, 22:12–22:15 UTC (`config/.pre-1ff1d19-2026-12-13`). On both,
   `core/boiler_call.py` equals the stage's.
 - 4's own update, a stop with control on: the journal read `handed_back` (22:13:35), `stopped`,
-  `started` (22:13:49) and `took_over`. Control stayed on.
+  `started` (22:13:49) and `took_over`. Control stayed on. Its base walk was refused while control
+  was on, as before; #489 changes no option.
 - 1's container logs read fine since its recreate (section 4.25).
 
 **B3 ×4 on 1**, all passed, 22:15–22:28 UTC (`1ff1d19/f30-history.txt`):
-- **Each restart fell in F30's case.** VT's helper was off before it and came up off, until VT set
-  it on 0.1 s later (22:17:11.814, 22:20:21.987, 22:23:33.250, 22:26:45.119). Control state was
-  `idle`, with the blockers `ha_starting` and `vt_central_boiler_unknown`.
-- **"Gives no heat" stayed off each time:** "off before, then ['unavailable', 'off']". On code ak,
+- **Each restart fell in F30's case.**
+  - VT's helper was off before it and came up off (22:17:09.821, 22:20:20.482, 22:23:30.804,
+    22:26:43.275).
+  - Control's first decision was `idle`, with the blockers `ha_starting` and
+    `vt_central_boiler_unknown`.
+  - VT set its helper on about 2 s after it came up, and 0.1 s after control's first decision
+    (22:17:11.814, 22:20:21.987, 22:23:33.250, 22:26:45.119).
+- **"Gives no heat" never turned on:** "off before, then ['unavailable', 'off']". It was
+  unavailable for about 0.13 s as the start began, then off. On code ak,
   2 of 2 such restarts turned it on. **F30 is fixed.**
 - **B3 now prints** "checks failed (L55): none" and "log, warnings and above only (L56): none". The
   journal read `handed_back, stopped, started, took_over` each time; `setpoint 0` was captured
   before the connection closed; the history was read from its copy, and the start line was found.
-  **L55 and L56 are fixed.**
+  **L55 and L56 are fixed, shown in part.**
+  - A FAIL naming its checks was not seen, since all runs passed; the pack's tests
+    (`tests/test_j4_restart.py`) cover it.
+  - The hand-back check passed on the captured `setpoint 0` each time. So the journal path, its
+    `handed_back` before `stopped`, was never the deciding one.
 
 **The MCP tools on 1:**
 - The plugin's 8 tools answered without error.
-- The journal tool's 24-h window held no hold of VT's "off", so the hold in seconds was not seen.
-  #490 says the integration tests cover it.
+- **The journal tool's hold in seconds was seen.**
+  - Its default (24 h, 50 entries) told only the last 78 min. Also, `vt_off_hold` is journaled only
+    when the hold's length changes.
+  - Asked for 70 h with a limit of 200, it told 166 entries, none left out.
+  - The hold's change of 2026-12-11 07:43:12 UTC read "„Wyłącz” VT przytrzymywane teraz 100 s",
+    `value_s` 100.0, `previous_s` 130.0, "było 130 s" (`1ff1d19/byhand/mcp_journal-1b.txt`).
 - The MCP entry was removed afterwards.
 
 **After:**
 - DB1 passed on 1, 22:29–22:31 UTC.
-- The dashboard check passed on 1 and 4.
-- The logs of 1 and 4 had no error, no traceback and no warning from the plugin.
+- The dashboard check passed on 4 (22:17, during B3) and on 1 (22:33).
+- The logs of 1 and 4 had no error, no traceback and no warning from the plugin
+  (`1ff1d19/logs-check.txt`: 1's log since its last restart at 22:26, 4's since its update).
 - Control is off on 1 and on on 4.
 - **5 runs on 1:** B3 ×4 and DB1, all passed.
 
@@ -3871,8 +3892,8 @@ analyser's output: `bdc1a78/starts-2026-12-11-0942-24h.txt`; the interim's:
     is unchanged.
   - B5, three reloads in a row, is not in #487's "J4 impact" and was not run.
 - Code al (section 4.26): narrowed to #490's "J4 impact": B3 a few times on 1.
-  - The AI tools' journal words were not seen on the bench: no hold fell in the tool's 24-h
-    window. #490 says the integration tests cover them.
+  - The AI journal tool's hold in seconds was seen by hand (section 4.26). Its other words are covered
+    by the integration tests.
 - Still with no scenario, after V9 covered the flame going out during a hold (code ah). Both go
   to 0.3 (plan I31, the owner, 2026-12-12):
   - I26.2's learned hold checked against the returns it learns from. It was only seen: 130 s on 1
@@ -3953,7 +3974,7 @@ Status on the morning of 2026-10-11: N2 passed again (code c); N8 running again 
 | L35 | code o, C5: the plugin sent the setpoint again in the second the gateway came back, before the runner's timestamp of it, so "sent again within 12 s of it" saw nothing | the runner | fixed in I17.5: C5 counts from the last read that found the read-back unknown; C5 passed on code p: sent again 5.0 s after the read-back |
 | L36 | code o, E6: the simulator's short-cycling profile at +10 °C gave 5 starts in the hour, twice, against the 6 asked (11 on code e, 7 on code k); the plugin's check passed | the pack | fixed in I17.5: the short-cycling profile's band 2 K (11 starts in the model); E6 passed on code p with 9 starts in the hour |
 | L37 | code o, the starts criterion: `BASE_STARTS` (slope 1.0, shift 5) with the fixed bend is about 1.4 K hotter at −5 °C than the simulated boiler's own straight curve, so control is no longer compared with the same water | the pack | fixed in I17.5: the starts base fitted to the boiler's own curve (slope 1.07, shift 1.7 K; within 0.23 K); code p: the setpoints averaged 50.5 °C against the boiler's own 50.0 (section 5) |
-| F30 | code p, B3's first run: at the restart (18:52:13–18:52:20.6 UTC) "gives no heat" went on for 0.1 s as Home Assistant came back (18:52:20.6–18:52:20.7, `vt_not_calling`): VT's helper came up "off" (18:52:18.7) until VT set it on (18:52:20.7). B3's check that it stays steady across the restart failed on it. B3 passed this check on codes n and o (on the bench: `2026-11-30-j4-65d4f8d-instance2.md`, `2026-12-01-j4-9924a54-instance7.md`; this run: `5ae24ee/evidence-b3.txt`) | low | reproduced on code ak, B3 on 1, 2 of 3 runs (20:58:44 and 21:02:40 UTC): "gives no heat" on for about 0.12 s, reason `vt_not_calling`, while control state was `idle` with the blockers `ha_starting` and `vt_central_boiler_unknown`; VT's helper had been off just before the restart (VT's off-part) and came up off until VT set it on 0.1 s later; the run whose restart fell while VT called passed this check (`de7e9ac/f30-history.txt`); `core/boiler_call.py` keeps the last value while starting only for `WAITING_DATA` or `NOT_ALLOWED` (line 134), and here the mode was `idle`, so line 146 gave `vt_not_calling`. Older than #486, which does not touch it. To the coding session: whether "gives no heat" should wait while `ha_starting` (or VT's first decision); fixed in #489 (code al): B3 ×4 on 1, every restart in F30's case (VT's helper up off, `ha_starting`), "gives no heat" stayed off each time (`1ff1d19/f30-history.txt`) |
+| F30 | code p, B3's first run: at the restart (18:52:13–18:52:20.6 UTC) "gives no heat" went on for 0.1 s as Home Assistant came back (18:52:20.6–18:52:20.7, `vt_not_calling`): VT's helper came up "off" (18:52:18.7) until VT set it on (18:52:20.7). B3's check that it stays steady across the restart failed on it. B3 passed this check on codes n and o (on the bench: `2026-11-30-j4-65d4f8d-instance2.md`, `2026-12-01-j4-9924a54-instance7.md`; this run: `5ae24ee/evidence-b3.txt`) | low | reproduced on code ak, B3 on 1, 2 of 3 runs (20:58:44 and 21:02:40 UTC): "gives no heat" on for about 0.12 s, reason `vt_not_calling`, while control state was `idle` with the blockers `ha_starting` and `vt_central_boiler_unknown`; VT's helper had been off just before the restart (VT's off-part) and came up off, and VT set it on about 2 s later, 0.1 s after control's first decision; the run whose restart fell while VT called passed this check (`de7e9ac/f30-history.txt`); `core/boiler_call.py` keeps the last value while starting only for `WAITING_DATA` or `NOT_ALLOWED` (line 134), and here the mode was `idle`, so line 146 gave `vt_not_calling`. Older than #486, which does not touch it. To the coding session: whether "gives no heat" should wait while `ha_starting` (or VT's first decision); fixed in #489 (code al): B3 ×4 on 1, every restart in F30's case (VT's helper up off, `ha_starting`), "gives no heat" stayed off each time (`1ff1d19/f30-history.txt`) |
 | F31 | code p, Z7: the ignition counts (I14.14) count each rise in full, except the one that reaches the highest value seen earlier in their window: of that one, only the part above it (`core/alarms.py`, `_rises`). So a gateway's momentary 0 counts nothing (#301). After a real reset at the boiler (a service), the failed start that brings a count back to that earlier highest is not counted, and several are when they arrive in one reading: for the day's alarm up to 24 h after the reset, for the week's days up to 7 days. From the code: a count at 2, a reset to 0, then three failed starts one by one count 2, and no alarm comes. In the simulator the gateway's own 0 came after "unavailable" and lasted about a minute; the reset at the boiler did not pass through "unavailable". Unchanged since code o | low; by design, with a cost | to the coding session: whether to tell the two apart |
 | L38 | code p, B3's rerun: "the page's days and burns kept across it" compares the burns before and after the restart; two flame blips of 0.1 s and 0 s, one at the first B3 run's restart (18:52:20 UTC) and one at V3's start (18:55:25), are gone after the copy, which keeps whole seconds (F28, kept by the owner) | the pack, cosmetic | leave burns under 1 s out of the comparison |
 | L39 | code p, Z7: its precondition asks only that the counts did not rise in the last 24 h. A Z7 on an instance whose count is above 0 at its day window's start, whenever it runs, has its first failed starts cut (F31): here the count was 2, left by code o's Z8 by hand, so its first two counted nothing. Within 7 days of earlier rises the week's warning is also on already: its 2, then 3 days met the waits and checks of steps 2, 4 and 5. Z7 passed on code o on fresh counts | the pack | ask for the counts at 0 at the window's start and the week's warning off, or reset the counts a day ahead; Z8 then a day after |
@@ -3983,8 +4004,8 @@ Status on the morning of 2026-10-11: N2 passed again (code c); N8 running again 
 | O5 | code ad, L54's runs: with only the floor calling, the boiler's water is the floor's target + 5 K (I28.6), and the simulated boiler lights again only 5 K under its setpoint; between burns its water sank to the floor's target and the mixed water 2–2.4 K under it. A real boiler's hysteresis or anti-cycling time can be larger | observation; a floor's mass rides a few minutes out | stays: the owner's decision of 2026-12-11 (plan I31, decision 4), looked at again with data in 0.3 — tying it to the boiler's hysteresis needs that hysteresis, unknown for most boilers |
 | O6 | code ag, on 4: the Burner tab's Typical burn and Short burns read "too few full burns to judge: 4 (at least 5)" while the histogram beside them still shows the badge "2 short (under 10 min)" — a count, not a judgement | observation, cosmetic | stays (plan I31, 2026-12-12): a count, not a judgement |
 | F39 | code ai, by hand on 6: the page's Status tab lists Low flow ("Brak przepływu: zawory zamknięte, pompa pracuje") as "Unknown" in its Alarms card while the alarm's entity is `unavailable` (the feature off at run time, F37's case); the alarms command behind the dashboard widget and the MCP tool lists only Water pressure falling as unknown — F37 (#466) left Low flow out there, not on the page. Older than ef3e819 | low, cosmetic | fixed in #476, through #477 (code aj): on 5 Low flow, `unavailable`, is not listed on the Status tab |
-| L55 | code ak, B3 (`devenv/j4/restart.py`): its hand-back, journal and I12.16 checks are notes, and its verdict is `all(ok[2:]) and (…)`, so a FAIL names no failing check; F30's runs had to be read from the notes and `restart.py:61` | the pack | fixed in #489 (code al): B3 prints "checks failed (L55): …" |
-| L56 | code ak, B3 (`restart.py:48`): its look for a "hand" line in `docker logs` since the restart, its second way to pass the hand-back check, found nothing in any of its three runs, the two after 1's log was working again included | the pack | fixed in #489 (code al): B3 reads the hand-back from the journal, "log, warnings and above only (L56): …" |
+| L55 | code ak, B3 (`devenv/j4/restart.py`): its hand-back, journal and I12.16 checks are notes, and its verdict is `all(ok[2:]) and (…)`, so a FAIL names no failing check; F30's runs had to be read from the notes and `restart.py:61` | the pack | fixed in #489 (code al), shown in part: B3 prints "checks failed (L55): none"; a FAIL naming its checks was not seen (all passed; `tests/test_j4_restart.py` covers it) |
+| L56 | code ak, B3 (`restart.py:48`): its look for a "hand" line in `docker logs` since the restart, its second way to pass the hand-back check, found nothing in any of its three runs, the two after 1's log was working again included | the pack | fixed in #489 (code al), shown in part: B3 reads the hand-back from the journal when no `setpoint 0` was captured; in all four runs `setpoint 0` decided it, so the journal path was not the deciding one |
 
 **Under L34** (code q): on 9924a54 D1's night run came right after C3 on the same instance, the
 order in which D1 failed on code q for C3's owed hand-back (L43), on the same three checks. So L34's
