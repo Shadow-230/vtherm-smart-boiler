@@ -3178,9 +3178,9 @@ as before.
   - On 1, 2, 3, 4, 6 and 7 the containers' json logs end at 2026-12-10 23:22–23:23 UTC, the host's
     stop. The files were damaged then; `--tail` still reads the end. 5 and 8 are fine
     (`de7e9ac/docker-logs-check.txt`).
-  - The pack reads `docker logs` only to require the start line (B1, B3 and the three-reload
-    scenario) and for notes (`restart.py`, the failures' diagnosis). So no check passed on it unseen,
-    and no B scenario had run since 2026-12-11.
+  - The pack reads `docker logs` only to require the start line (B1, B3 and B5) and for notes
+    (`restart.py`, the failures' diagnosis). So no check passed on it unseen, and no B scenario had
+    run since 2026-12-11.
   - 1's container was recreated at 20:54 UTC, with its config and state kept as bind mounts. Its
     logs read again; 2, 3, 4, 6 and 7 are still to be done.
 
@@ -3779,7 +3779,7 @@ analyser's output: `bdc1a78/starts-2026-12-11-0942-24h.txt`; the interim's:
   - The new branch was checked by hand, since no scenario can delay the simulator's read-back.
   - The repair issue's own path, a hand-back still owed after the start, was not brought about. It
     is unchanged.
-  - B4, three reloads in a row, is not in #487's "J4 impact" and was not run.
+  - B5, three reloads in a row, is not in #487's "J4 impact" and was not run.
 - Still with no scenario, after V9 covered the flame going out during a hold (code ah). Both go
   to 0.3 (plan I31, the owner, 2026-12-12):
   - I26.2's learned hold checked against the returns it learns from. It was only seen: 130 s on 1
