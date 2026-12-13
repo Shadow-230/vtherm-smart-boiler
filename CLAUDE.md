@@ -225,7 +225,14 @@ Each topic lives only in its file; do not copy it here.
      above it; the version to pick in README and the user guide (EN, PL) and their upgrade note;
      the test report's header (EN, PL): the code released and its tests, J4 or none; the plan's
      note on what the release holds. `scripts/release.py`'s `prepare()` shows the notes the
-     workflow will draft, before anything is tagged.
+     workflow will draft, before anything is tagged. A regular release after 0.2.3 takes the
+     owner's format (2026-12-13, after SmartPI 1.1.1's notes): `X.Y.Z - Smart Boiler X.Y.Z`, then
+     **Changed**, **Fixed** and **Diagnostics** — only those that apply —, each item "Topic: what
+     it does now, with its numbers and conditions. Before, how it was and what went wrong. What
+     keeps its rules.", no pull request numbers or step codes, the diagnostics' attributes and
+     values in backticks, and a closing line on a companion's version where it matters; 0.2.3,
+     the first release, describes the whole plugin. Betas and release candidates keep the format
+     above.
   2. **`dev` → `qas`**, opened only on the owner's word, after nothing else is merged into `dev`
      until it is merged: its description lists the pull requests, the checks and the J4 impact.
      That pull request runs every test and the early warnings itself.

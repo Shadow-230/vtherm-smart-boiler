@@ -4,10 +4,10 @@
 
 Status: aktualny.
 
-> **Kandydat do wydania, do testów.** 0.2.3-rc.1 to pierwszy kandydat do wydania 0.2.3. Jego
-> sterowanie jest testowane z symulowanym kotłem i prowadzi kocioł autora. Sterowanie jest
-> eksperymentalne i pozostaje wyłączone, dopóki go nie włączysz. Używaj go tylko w ogrzewaniu,
-> które możesz obserwować, i zgłaszaj, co widzisz.
+> **Pierwsze wydanie.** 0.2.3 to pierwsze wydanie wtyczki. Jej sterowanie jest testowane
+> z symulowanym kotłem i prowadzi kocioł autora. Sterowanie jest eksperymentalne i pozostaje
+> wyłączone, dopóki go nie włączysz. Na początku włączaj je tam, gdzie możesz obserwować
+> ogrzewanie, i zgłaszaj, co widzisz.
 
 Smart Boiler for Versatile Thermostat to wtyczka (nie jest częścią VT ani dziełem jego autorów) do
 Versatile Thermostat (VT), integracji Home Assistant, która steruje pomieszczeniami w domu. VT
@@ -81,10 +81,10 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 
 ## 2. Instalacja
 
-Dotychczasowe wersje to **bety** i **kandydat do wydania**, wydania wstępne (pre-release) na
-GitHubie; najnowsza to 0.2.3-rc.1. Home Assistant proponuje wydanie wstępne dopiero, gdy włączysz
-wydania wstępne dla tego repozytorium. Bety to `-beta.1` do `-beta.8`; kandydaci do wydania (RC)
-to `-rc.1` i tak dalej, potem przychodzi wydanie `0.2.3`.
+Pierwsze wydanie to **0.2.3**. Przed nim były bety (`-beta.1` do `-beta.8`) i kandydat do wydania
+(`-rc.1`), wydania wstępne (pre-release) na GitHubie, które Home Assistant proponuje dopiero, gdy
+włączysz wydania wstępne dla tego repozytorium; nie musisz, bo wydanie jest proponowane tak, jak
+jest.
 
 Nazwy menu i przycisków podano po angielsku, jak w dokumentacji Home Assistanta; w polskim
 interfejsie mogą brzmieć inaczej.
@@ -94,31 +94,21 @@ interfejsie mogą brzmieć inaczej.
 1. Settings → **Marketplace** → **Add from link** (w prawym górnym rogu), wpisz
    `Shadow-230/vtherm-smart-boiler` i wybierz **Add**. Repozytorium dodane z linku wymaga
    połączenia z GitHubem; Home Assistant poprosi o nie za pierwszym razem.
-2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj.
-3. Włącz wydania wstępne: Settings → Devices & services → **Marketplace** → urządzenie tego
-   repozytorium → **Pre-release**. Encja jest na początku wyłączona: włącz ją, potem włącz
-   przełącznik.
-4. Na stronie repozytorium otwórz menu (trzy kropki, prawy górny róg) → **Install another
-   version** i wybierz `v0.2.3-rc.1`.
-5. Uruchom ponownie Home Assistant.
+2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje `v0.2.3`.
+3. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS)**
 
 1. W HACS otwórz menu (trzy kropki) → **Custom repositories** („Niestandardowe repozytoria”),
    dodaj `https://github.com/Shadow-230/vtherm-smart-boiler` z typem **Integration**
    („Integracja”).
-2. Otwórz **Smart Boiler for Versatile Thermostat** i wybierz **Download**.
-3. Włącz wydania wstępne: Settings → Devices & services → **HACS** → urządzenie tego repozytorium
-   → jego przełącznik wydań wstępnych. Encja jest na początku wyłączona: włącz ją, potem włącz
-   przełącznik.
-4. Otwórz repozytorium jeszcze raz, wybierz **Redownload** i w **Need a different version?**
-   wybierz `v0.2.3-rc.1`.
-5. Uruchom ponownie Home Assistant.
+2. Otwórz **Smart Boiler for Versatile Thermostat** i wybierz **Download**: proponuje `v0.2.3`.
+3. Uruchom ponownie Home Assistant.
 
-Dlaczego najpierw instalacja, a wersja potem: dopóki nie ma zwykłego wydania, pierwsza instalacja
-może pobrać najnowszy kod gałęzi `main` zamiast kandydata do wydania. Wybranie go trzyma cię na
-numerowanej wersji. Z włączonymi wydaniami wstępnymi Home Assistant proponuje kolejną betę albo kandydata do
-wydania jako aktualizację.
+Home Assistant proponuje potem każde nowe wydanie jako aktualizację. Z włączonym przełącznikiem
+wydań wstępnych tego repozytorium (Settings → Devices & services → **Marketplace** albo **HACS** →
+urządzenie tego repozytorium; encja jest na początku wyłączona) proponuje też bety i kandydatów do
+wydania następnej wersji — do testów.
 
 **Aktualizacja z 0.2.3-beta.1:** każdy obieg zasilany prosto z kotła dostaje pytanie, czy zasila
 pętle podłogówki bez własnego mieszacza. Dopóki nie ma odpowiedzi, sterowanie pozostaje wyłączone,
@@ -135,6 +125,12 @@ kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotem
 standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
 ustawione przez Ciebie dostaje raz naprawę „Sprawdź ostrzeżenie spalin: zmieniła się wartość
 domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
+
+**Aktualizacja z 0.2.3-rc.1:** po aktualizacji odśwież stronę w przeglądarce. Nic więcej nie
+trzeba robić: żadne ustawienie się nie zmienia, a sterowanie działa jak w kandydacie do wydania.
+Notatki wydania wymieniają, co się zmieniło: rysunek w pełnym rozmiarze, wczesne ostrzeżenia
+mówiące, czego im brakuje, „Nie daje ciepła” stały przez start. Jeśli dla kandydata do wydania
+włączyłeś przełącznik wydań wstępnych, możesz go wyłączyć.
 
 **Aktualizacja z 0.2.3-beta.8:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
 trzeba robić: żadne ustawienie się nie zmienia, a sterowanie działa jak w ósmej becie. Notatki
@@ -196,12 +192,12 @@ palnik się pali ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Resztę z
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-rc.1` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
-ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie. Samo wydanie `v0.2.3-rc.1` nie
-ma takiego zipa (zostało opublikowane, zanim plik mógł zostać dołączony): pobierz jego **Source
-code (zip)** i skopiuj z niego folder `custom_components/vtherm_smart_boiler/` do swojej
+ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie. Wydanie bez takiego zipa
+(kandydat do wydania `v0.2.3-rc.1`, opublikowany, zanim plik mógł zostać dołączony): pobierz jego
+**Source code (zip)** i skopiuj z niego folder `custom_components/vtherm_smart_boiler/` do swojej
 konfiguracji.
 
 Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.

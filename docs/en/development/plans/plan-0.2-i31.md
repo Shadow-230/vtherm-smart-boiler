@@ -7,6 +7,14 @@ added.
 
 **Release (the owner, 2026-12-12).** 0.2.3-rc.1, the first release candidate, is the plugin's code of `qas` 582a19b — beta.8's with F36 and L54 (#465), I31.1 to I31.5 (#466) and I31.6 to I31.8 (#468) — with the version, and #472 at the owner's word: the texts with a count, right for any number, and real screenshots in the README and the release's notes; its J4 the testing session's runs on `qas` bdc1a78 to 582a19b (no fault in control).
 
+**Release (the owner, 2026-12-13).** 0.2.3, the first release, is the plugin's code of `qas`
+1ff1d19 — the release candidate's with F39's fix (#476), I31.10 (#482, #483), the stop's
+hand-back wait (#486) and I31.11 (#489) — with the version; its J4 the testing session's codes aj,
+ak and al (no fault in control; F39 and F30 fixed and checked). The criteria on the owner's boiler:
+4 and 7 suffice as they are, 6 is shown by the host's outage, the hand-backs at every stop and the
+bench (the owner, 2026-12-13). Its notes describe the whole plugin, as the first release; the
+releases after it take the owner's Changed / Fixed / Diagnostics format.
+
 ## Where this comes from
 
 After 0.2.3-beta.8 was tagged, the owner sent two screenshots from the real boiler (2026-12-11):

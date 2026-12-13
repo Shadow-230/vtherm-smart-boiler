@@ -240,6 +240,13 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    pierwsze wydanie wtyczki, a nie kolejny krok po betach: jego sekcja w changelogu — notatki
    wydania — opisuje całą wtyczkę (czym jest i co robi, wymagania, instalację, aktualizację z bety,
    co przetestowano i jej granice), tak jak już robi to sekcja rc.1 (właściciel, 2026-12-12).
+   Przygotowane 2026-12-13 z `qas` 1ff1d19 — kodu kandydata do wydania z #476, #482, #483, #486
+   i #489 —, jego J4 to kody aj, ak i al: żadne otwarte ustalenie dotyczące wtyczki. Kryteria
+   sprawdzone na kotle właściciela (`plan-0.2-i31.md`): 1–3, 5, 8 i 9 spełnione; 4 i 7 w obecnym
+   kształcie, bo za palenia odpowiada też logika SmartPI (właściciel, 2026-12-13); 6 pokazane przez
+   awarię serwera, oddania kotła przy każdym zatrzymaniu i stanowisko (właściciel, 2026-12-13). Od
+   następnego wydania notatki mają format Changed / Fixed / Diagnostics podany przez właściciela
+   (CLAUDE.md, „How a release is made”).
 
 **Odłożone przez właściciela (2026-12-08):** zgłoszenie do autora SmartPI. SmartPI 1.0 czyta swój
 czujnik wody jako zwykłą liczbę ze stałymi w °C (`smartpi/water_curve.py`, `water_value`), więc
