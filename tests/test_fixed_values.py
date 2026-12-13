@@ -141,7 +141,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the late report's wait 60 s at the start", control.START_GRACE_S, 60.0),
     ("the stop's whole hand-back within 15 s", control.STOP_BUDGET_S, 15.0),
     ("each write at the stop capped at 3 s", control.STOP_WRITE_TIMEOUT_S, 3.0),
-    ("the stop's read-back wait 5 s", control.STOP_REPORT_WAIT_S, 5.0),
+    ("the stop's read-back wait 10 s", control.STOP_REPORT_WAIT_S, 10.0),
     ("a held release's alarm after 10 s", hand_back.HELD_UNCONFIRMED_S, 10.0),
     ("3 checks with hot water unknown", hand_back.FOREIGN_CHECKS_DHW_UNKNOWN, 3),
     ("none within 120 s of a draw", hand_back.DHW_QUIET_S, 120.0),

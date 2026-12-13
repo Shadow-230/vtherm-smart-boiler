@@ -578,6 +578,7 @@
     "delay_hold": "Grzanie podtrzymane przez opóźnienie włączenia VT",
     "took_over": "Sterowanie trzyma kocioł",
     "handed_back": "Sterowanie oddało kocioł",
+    "hand_back_unconfirmed": "Oddanie kotła wysłane, jeszcze niepotwierdzone: wtyczka ponowi je po starcie",
     "raised_alarm": "Alarm",
     "raised_warning": "Ostrzeżenie",
     "cleared": "Ustąpił",

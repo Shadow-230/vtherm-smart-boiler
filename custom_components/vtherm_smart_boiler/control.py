@@ -360,10 +360,13 @@ TARGET_MISSING_S = START_GRACE_S
 # The stop's hand-back — its writes and a short wait for a device that reports late — ends
 # within this: Home Assistant cancels every shutdown job at 20 s (provisional, K4;
 # Q3.3). Each write at a stop is capped at 3 s (pyotgw gives each command 3 s itself), and the
-# wait is 5 s at most.
+# wait is 10 s at most, within what is left of the budget. A real OTGW over its firmware's MQTT
+# showed the hand-back 3.1-5.2 s after the stop began (2026-12-13): the 5 s waited before left
+# it owed at 3 of 7 Home Assistant stops and 1 of 4 reloads, each with its repair issue up until
+# control took the boiler again after the start.
 STOP_BUDGET_S = 15.0
 STOP_WRITE_TIMEOUT_S = 3.0
-STOP_REPORT_WAIT_S = 5.0
+STOP_REPORT_WAIT_S = 10.0
 # I24.2: every repair issue of control is live state — a hand-back owed, a latch, a blocker,
 # what control does or sees now — each kept by its own rule below, as before.
 OWED_ISSUE = "hand_back_owed"  # a repair issue, fixable by saying the boiler was returned
@@ -4841,15 +4844,24 @@ class ControlUnit:
             self._checks_seen.set()
 
     async def _async_wait_for_checks(self, until: float) -> None:
-        """At a stop: the hand-back's targets get until ``until`` (the loop's clock) to show it."""
+        """At a stop: the hand-back's targets get until ``until`` (the loop's clock) to show it.
+        One that does not is told once, with the targets and the time waited: the debt is
+        stored, its repair issue raised, and the next start sends it again."""
         seen = asyncio.Event()
         self._checks_seen = seen
+        waited = max(0.0, until - self._hass.loop.time())
         try:
             if not self._all_done():
                 async with asyncio.timeout_at(until):
                     await seen.wait()
         except TimeoutError:
-            _LOGGER.debug("The hand-back at the stop was not shown in time; it stays owed")
+            unshown = ", ".join(sorted(key for key, t in self._targets.items() if not t.done))
+            _LOGGER.warning(
+                "The hand-back at the stop went out, but %s did not show it within %.0f s; it "
+                "stays owed and is sent again at the next start",
+                unshown,
+                waited,
+            )
             return
         finally:
             self._checks_seen = None

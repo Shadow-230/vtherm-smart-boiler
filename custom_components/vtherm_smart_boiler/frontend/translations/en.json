@@ -578,6 +578,7 @@
     "delay_hold": "Heating held on through VT's activation delay",
     "took_over": "Control holds the boiler",
     "handed_back": "Control handed the boiler back",
+    "hand_back_unconfirmed": "Hand-back sent, not confirmed yet: sent again at the next start",
     "raised_alarm": "Alarm raised",
     "raised_warning": "Warning raised",
     "cleared": "Cleared",

@@ -1089,6 +1089,7 @@ var Fe = {
 			delay_hold: "Heating held on through VT's activation delay",
 			took_over: "Control holds the boiler",
 			handed_back: "Control handed the boiler back",
+			hand_back_unconfirmed: "Hand-back sent, not confirmed yet: sent again at the next start",
 			raised_alarm: "Alarm raised",
 			raised_warning: "Warning raised",
 			cleared: "Cleared",
@@ -2000,6 +2001,7 @@ var Fe = {
 			delay_hold: "Grzanie podtrzymane przez opóźnienie włączenia VT",
 			took_over: "Sterowanie trzyma kocioł",
 			handed_back: "Sterowanie oddało kocioł",
+			hand_back_unconfirmed: "Oddanie kotła wysłane, jeszcze niepotwierdzone: wtyczka ponowi je po starcie",
 			raised_alarm: "Alarm",
 			raised_warning: "Ostrzeżenie",
 			cleared: "Ustąpił",
@@ -3330,6 +3332,7 @@ var Rn = 36e5, zn = 24 * Rn, Bn = [
 	stopped: "control",
 	took_over: "control",
 	handed_back: "control",
+	hand_back_unconfirmed: "control",
 	call_on: "call",
 	call_off: "call",
 	delay_hold: "call",
@@ -11906,6 +11909,11 @@ var kl = "vtherm-smart-boiler-journal", Al = 6e4, jl = 100, Ml = 12, Nl = 1e3, P
     }
     .marker.handed_back {
       border: 2px solid var(--sb-bad);
+      box-sizing: border-box;
+    }
+    /* The stop's hand-back not confirmed yet: owed, sent again at the next start. */
+    .marker.hand_back_unconfirmed {
+      border: 2px dashed var(--sb-bad);
       box-sizing: border-box;
     }
     .marker.took_over {

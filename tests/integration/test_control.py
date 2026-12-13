@@ -7162,45 +7162,62 @@ async def test_a_stop_during_the_save_leaves_no_unawaited_write(
 
 @pytest.mark.parametrize(
     ("after_s", "shown", "done"),
-    [(3.0, "value", True), (8.0, "value", False), (3.0, "unknown", False)],
-    ids=["within_the_wait", "after_it", "unknown"],
+    [(3.0, "value", True), (6.0, "value", True), (12.0, "value", False), (3.0, "unknown", False)],
+    ids=["within_the_wait", "a_slow_gateway", "after_it", "unknown"],
 )
 @pytest.mark.usefixtures("low_setpoint_off")
 async def test_a_late_echo_at_stop_counts_within_the_wait(
-    rig: Rig, hass_storage: dict[str, Any], after_s: float, shown: str, done: bool
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    after_s: float,
+    shown: str,
+    done: bool,
 ) -> None:
     """P-50 (R6, Open after R6 #8): a held entity shows a new value only when its device reports
     again (ESPHome, MQTT). Home Assistant stops: after the hand-back's writes the stop waits up
-    to 5 s for the report. Within it the hand-back counts, with no persistent issue; after it,
-    or with a report of no value, the hand-back stays owed, with the persistent issue."""
+    to 10 s for the report — a real OTGW over MQTT showed it 3.1-5.2 s after the stop began
+    (2026-12-13), past the 5 s waited before. Within it the hand-back counts, with no persistent
+    issue and no warning; after it, or with a report of no value, the hand-back stays owed, with
+    the persistent issue and one warning naming the target."""
     number = FakeNumber(rig.hass, echo_later=True)
     number.register()
     await start(rig, **held_entity(number))
     await rig.switch(True)
     number.publish(number.value)
+    caplog.clear()
     stop = asyncio.ensure_future(rig.hass.async_stop())
     await settle(rounds=100)
     assert number.writes[-1] == 50.0  # written, not shown yet
     assert not stop.done()  # waiting for the report
     rig.freezer.tick(after_s)
+    late = after_s >= control_module.STOP_REPORT_WAIT_S
     if shown == "unknown":
         rig.hass.states.async_set(number.entity_id, "unknown", {"unit_of_measurement": "°C"})
-    elif after_s < 5.0:
+    elif not late:
         number.publish(number.value)
     await settle(rounds=100)
-    if after_s >= 5.0:
+    if late:
         number.publish(number.value)  # too late
     rig.freezer.tick(10.0)
     await stop
     found = issue(rig, "hand_back_owed")
     stored = stored_control(hass_storage, rig)
+    told = [
+        r
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "The hand-back at the stop went out" in r.getMessage()
+    ]
     if done:
         assert found is None
         assert stored["hand_back_pending"] is False
+        assert told == []
     else:
         assert found is not None
         assert found.is_persistent
         assert stored["hand_back_pending"] is True
+        assert len(told) == 1
+        assert number.entity_id in told[0].getMessage()
 
 
 def owed_with_command(rig: Rig, hass_storage: dict[str, Any], **extra: Any) -> MockConfigEntry:
