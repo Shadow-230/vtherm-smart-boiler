@@ -4,10 +4,9 @@
 
 Status: current.
 
-> **Release candidate, for testing.** 0.2.3-rc.1 is the first release candidate of 0.2.3. Its
-> control is tested against a simulated boiler and runs the author's boiler. Control is
-> experimental and stays off until you switch it on. Use it only on a heating system you can watch,
-> and report what you see.
+> **First release.** 0.2.3 is the plugin's first release. Its control is tested against a
+> simulated boiler and runs the author's boiler. Control is experimental and stays off until you
+> switch it on. Switch it on where you can watch the heating at first, and report what you see.
 
 Smart Boiler for Versatile Thermostat is a plugin (not part of VT and not made by its authors) for
 Versatile Thermostat (VT), a Home Assistant integration that runs the rooms of a house. VT decides
@@ -75,38 +74,29 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-The versions so far are **betas** and a **release candidate**, pre-releases on GitHub; the newest
-is 0.2.3-rc.1. Home Assistant offers a pre-release only once you switch pre-releases on for this
-repository. The betas were `-beta.1` to `-beta.8`; the release candidates are `-rc.1` and so on,
-then comes the release `0.2.3`.
+The first release is **0.2.3**. Before it came betas (`-beta.1` to `-beta.8`) and a release
+candidate (`-rc.1`), pre-releases on GitHub, which Home Assistant offers only once you switch
+pre-releases on for this repository; you need not, as a release is offered as it is.
 
 **Home Assistant 2026.11 and later (the Marketplace)**
 
 1. Settings → **Marketplace** → **Add from link** (upper right), enter
    `Shadow-230/vtherm-smart-boiler` and select **Add**. A repository added from its link needs the
    GitHub connection; Home Assistant asks for it the first time.
-2. Open **Smart Boiler for Versatile Thermostat** and install it.
-3. Switch pre-releases on: Settings → Devices & services → **Marketplace** → this repository's
-   device → **Pre-release**. The entity is disabled at first: enable it, then turn the switch on.
-4. On the repository's page, open the menu (three dots, upper right) → **Install another
-   version** and pick `v0.2.3-rc.1`.
-5. Restart Home Assistant.
+2. Open **Smart Boiler for Versatile Thermostat** and install it: it offers `v0.2.3`.
+3. Restart Home Assistant.
 
 **Home Assistant 2026.10 and earlier (HACS)**
 
 1. In HACS, open the menu (three dots) → **Custom repositories**, add
    `https://github.com/Shadow-230/vtherm-smart-boiler` with the type **Integration**.
-2. Open **Smart Boiler for Versatile Thermostat** and select **Download**.
-3. Switch pre-releases on: Settings → Devices & services → **HACS** → this repository's device →
-   its pre-release switch. The entity is disabled at first: enable it, then turn the switch on.
-4. Open the repository again, select **Redownload**, and under **Need a different version?** pick
-   `v0.2.3-rc.1`.
-5. Restart Home Assistant.
+2. Open **Smart Boiler for Versatile Thermostat** and select **Download**: it offers `v0.2.3`.
+3. Restart Home Assistant.
 
-Why install first and pick the version after: until there is a regular release, the first install
-may take the newest code of the `main` branch instead of the release candidate. Picking it keeps
-you on a numbered version. With pre-releases on, Home Assistant offers the next beta or release candidate
-as an update.
+Home Assistant then offers each new release as an update. With the repository's pre-release
+switch on (Settings → Devices & services → **Marketplace** or **HACS** → this repository's device;
+the entity is disabled at first), it offers the betas and release candidates of the next version
+too — for testing.
 
 **Updating from 0.2.3-beta.1:** each circuit fed straight from the boiler is now asked whether
 it feeds underfloor loops without their own mixer. Until it is answered, control stays off and a
@@ -123,6 +113,11 @@ condensing" gets the repair "Control waits: is the boiler low-temperature or sta
 water-temperature control waits for your answer. A flue-gas warning you set yourself gets the
 repair "Check your flue-gas warning: its default changed" once; one still at the old 85 °C moves
 to 90 °C by itself.
+
+**Updating from 0.2.3-rc.1:** reload the browser page after the update. Nothing else needs doing:
+no setting changes, and control works as in the release candidate. The release's notes list what
+changed: the drawing at full size, early warnings that say what they lack, "Gives no heat" steady
+through a start. With the pre-release switch on for the release candidate, you may switch it off.
 
 **Updating from 0.2.3-beta.8:** reload the browser page after the update. Nothing else needs
 doing: no setting changes, and control works as in the eighth beta. The release's notes list what
@@ -182,12 +177,13 @@ its new ones. VT's "off" is followed after a short hold while the burner burns
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-rc.1` on
+**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3` on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
-restart Home Assistant. Updates are then up to you. The release `v0.2.3-rc.1` itself has no such
-zip (it was published before the file could be attached): download its **Source code (zip)** and
-copy the folder `custom_components/vtherm_smart_boiler/` from it into your configuration instead.
+restart Home Assistant. Updates are then up to you. A release without that zip (the release
+candidate `v0.2.3-rc.1`, published before the file could be attached): download its **Source code
+(zip)** and copy the folder `custom_components/vtherm_smart_boiler/` from it into your
+configuration instead.
 
 Only one entry of the integration can exist: it runs one boiler.
 

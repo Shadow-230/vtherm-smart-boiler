@@ -94,7 +94,7 @@ odwołania nadal da się odnaleźć; tego, co opisują, nie ma już we wtyczce.
 
 | Kod | Przykład | Co to jest | Gdzie jest wyjaśniony |
 |---|---|---|---|
-| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4 | `devenv/j4/run.py`; wyniki w [raporcie z testów w trakcie](../testing/reports/unreleased.md), §4 |
+| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4 | `devenv/j4/run.py`; wyniki w [raporcie z testów 0.2.3](../testing/reports/0.2.3.md), §4, potem w [raporcie w trakcie](../testing/reports/unreleased.md) |
 | `F-n` w ustaleniach raportu | `F7` | ustalenie z przebiegu J4 | raport z testów, §7 |
 | `L-n` w ustaleniach raportu | `L6` | znane ograniczenie znalezione w przebiegu J4 | raport z testów, §7 |
 
