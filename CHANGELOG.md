@@ -26,6 +26,11 @@ are GitHub pre-releases.
 - **An alarm that does not apply is no longer shown as clear** on the Smart Boiler page's Status
   tab: the hysteresis drift where the burns end with the call, and a circuit's water too hot
   where no circuit's own flow is measured, are folded apart as **not applicable**, each with why.
+- **The installation's drawing is bigger, and the same size everywhere.** On a laptop it was
+  small: it is now drawn at its full size, up to 820 × 500 px, on the Smart Boiler page, in the
+  VTherm Dashboard's Boiler tab and in its **Boiler now** widget alike — the widget's drawing was
+  smaller than the tab's. Below 1300 px of width the boiler's values go under the drawing instead
+  of beside it, so the drawing keeps its size. On a phone the screen's width still sets it.
 
 ### Fixed
 

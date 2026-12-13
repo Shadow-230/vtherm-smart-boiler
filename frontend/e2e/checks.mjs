@@ -43,20 +43,21 @@ export const PAGE_GUTTER_PX = 16;
  * card's height at most, in px, by the number of circuits it draws, at any width: its drawing
  * (SCHEMATIC_DRAWING_MAX_PX) with its heading and its legend, and on a narrow screen the list of
  * its circuits (about 30 px each), which there stands for the names the drawing leaves out.
- * Measured with 0.6 px a unit: 385 px on a desktop whatever the circuits; at 390 px 392 for one
- * circuit (the tallest drawing there: the narrowest box), 388 for four. */
-export const SCHEMATIC_MAX_HEIGHT_PX = { 1: 400, 2: 440, 4: 560 };
+ * Measured with 1.0 px a unit (the owner, 2026-12-13; 0.6 before): 585 px on a desktop whatever
+ * the circuits; at 390 px the card's width rules, about 390–410. */
+export const SCHEMATIC_MAX_HEIGHT_PX = { 1: 600, 2: 600, 4: 600 };
 
 /** The schematic's drawing itself, in px at most, at any width: its box is 500 units high, drawn
- * at most 0.6 px a unit on the page (`schematic-card.ts`, SCALE) — "a compact height, a few
- * hundred px on a desktop" (the owner, 2026-12-07; 375 px at 0.75 before). */
-export const SCHEMATIC_DRAWING_MAX_PX = 300;
+ * at most 1.0 px a unit on the page (`schematic-card.ts`, SCALE) — the owner, 2026-12-13: at 0.6
+ * (300 px, "a compact height", 2026-12-07) simply too small on a laptop. */
+export const SCHEMATIC_DRAWING_MAX_PX = 500;
 
 /** The schematic in the dashboard's Boiler now (plan-dashboard-boiler-now.md), in px at most, for
- * the sample's two circuits: its drawing at 0.8 px a unit (WIDGET_SCALE, its words at their
- * largest — at 0.55 they were too small to read), 400 px, with its legend under it. */
-export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 480;
-export const SCHEMATIC_WIDGET_DRAWING_MAX_PX = 400;
+ * the sample's two circuits: its drawing at the page's 1.0 px a unit (WIDGET_SCALE, the same as
+ * the dashboard's Smart Boiler tab, the owner, 2026-12-13), 500 px, with its legend under it —
+ * measured 526. */
+export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 540;
+export const SCHEMATIC_WIDGET_DRAWING_MAX_PX = 500;
 
 /** The checks, run in the page. `options`: `{ circuits, schematicMax, drawingMax, inset,
  * sidewaysScroll }` — the schematic's number of circuits, its bound and its drawing's, the least

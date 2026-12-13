@@ -221,8 +221,9 @@ function schematicProblems({ BOILER, TANK }) {
         return box({ x1: cx - radius, x2: cx + radius, y1: cy - radius, y2: cy + radius });
       },
     );
-    // U4: drawn at most 0.75 px a unit (0.55 compact), never wider than its box at that scale.
-    const scale = schematic.hasAttribute("compact") ? 0.55 : 0.75;
+    // Drawn at most 1.0 px a unit (schematic-card.ts, SCALE; the owner, 2026-12-13), never wider
+    // than its box at that scale.
+    const scale = 1.0;
     if (d.height > 500 * scale + 1) problems.push(`the drawing is ${Math.round(d.height)} px high`);
     if (d.width > vw * scale + 1) problems.push(`the drawing is ${Math.round(d.width)} px wide for a box ${vw} wide`);
     const host = schematic.getBoundingClientRect();
