@@ -227,6 +227,31 @@ describe("Status and alarms", () => {
     element.remove();
   });
 
+  it("lists an alarm that does not apply apart, with why, and no limit (I31.10)", async () => {
+    await import("./status-view");
+    const element = document.createElement("vtherm-smart-boiler-status") as HTMLElement & {
+      hass: unknown; installation: unknown; updateComplete: Promise<boolean>;
+    };
+    const base = verdict("en");
+    const drift = { reason: "burns_follow_call", limit: 3, basis: "last_day" };
+    element.hass = {
+      ...base,
+      states: {
+        ...base.states,
+        "binary_sensor.drift": { entity_id: "binary_sensor.drift", state: "off", attributes: drift, last_changed: "", last_updated: "" },
+      },
+    };
+    element.installation = { ...installation(0), entities: { verdict: "sensor.verdict", alarm_hysteresis_drift: "binary_sensor.drift" } };
+    await mounted(element);
+    const root = element.shadowRoot as ShadowRoot;
+    const group = root.querySelector("details.not-applicable");
+    expect(group?.querySelector("summary")?.textContent).toContain("1 not applicable");
+    expect(group?.querySelector(".chip.not_applicable")?.textContent).toContain("Does not apply");
+    expect(group?.textContent).not.toContain("Limit");
+    expect(root.textContent?.replace(/\s+/g, " ")).toContain("0 active of 1");
+    element.remove();
+  });
+
   it("says in an unknown trend's row which window lacks how many samples (I31.10)", async () => {
     await import("./status-view");
     const element = document.createElement("vtherm-smart-boiler-status") as HTMLElement & {

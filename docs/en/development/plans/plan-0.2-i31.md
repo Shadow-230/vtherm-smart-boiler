@@ -150,6 +150,18 @@ plugin counted right; the rules themselves could not be met (`research/2026-12-1
     alarms command (`shortfalls`), the VTherm Dashboard's alarms widget, the Smart Boiler page's
     Status tab and the AI tool say which window lacks how many, as "still readings in the last
     72 h: 7, needed: 15".
+  - *Against the literature* (the owner's request, 2026-12-13;
+    `research/2026-12-13-alarm-trends-literature.md`; the sources added to
+    `docs/en/specification/literature.md`): the pump's push and its sign by the sensor's place
+    (the point of no pressure change), the slope fitted per installation (EN 12828, Boyle's law),
+    the 0.2 bar against normal loss and the 0.05 bar/K guard (Worcester Bosch), the windows'
+    trade-off (change detection), "does not apply" (ISA-18.2's suppressed by design, NIST APAR,
+    Guideline 36), the rounding (Goldberg 1991) — all supported; no source for the figures 15,
+    20, 72 h, 20 %, 60 s, nor for the boiler's flow at rest standing for the system's water.
+    One gap fixed at the owner's word: ISA-18.2 makes a suppressed alarm a state of its own, and
+    the Status tab listed one among the clear ones without why. An alarm that is off with a
+    reason that says it cannot apply — `burns_follow_call`, `bypass`, `circuit_not_measured` —
+    is now folded apart as **not applicable**, with its reason and without its limit.
 
 ## J4 impact
 
@@ -161,4 +173,5 @@ No scenario brings about fewer than 5 complete burns on the Burner tab nor a dia
 look: the vitest and in-process tests cover both. I31.10: DB1 reads `shortfalls` as the widget
 does and checks their shape; an instance set up afresh lacks its trends' baseline, so DB1 meets
 them. No scenario brings about 8 days of burns ending with the call, nor a recent window short
-while the baseline is full, nor the pump's push on the pressure: the core tests cover them.
+while the baseline is full, nor the pump's push on the pressure: the core tests cover them. The
+Status tab's "not applicable" group is the page's alone: the vitest tests cover it.

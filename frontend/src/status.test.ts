@@ -653,6 +653,38 @@ describe("the alarms", () => {
     ]);
   });
 
+  it("tells an alarm that does not apply from a clear one, after the unknown ones (I31.10)", () => {
+    // ISA-18.2's "suppressed by design": off because it cannot apply here, not because all is well.
+    const shown = {
+      alarm_hysteresis_drift: "binary_sensor.drift",
+      alarm_low_flow: "binary_sensor.low_flow",
+      alarm_circuit_too_hot: "binary_sensor.too_hot",
+      alarm_pressure_falling: "binary_sensor.falling",
+      alarm_pressure_low: "binary_sensor.low",
+    };
+    const states = Object.fromEntries(
+      [
+        entity("binary_sensor.drift", "off", { reason: "burns_follow_call", limit: 3 }),
+        entity("binary_sensor.low_flow", "off", { reason: "bypass" }),
+        entity("binary_sensor.too_hot", "off", { reason: "circuit_not_measured" }),
+        entity("binary_sensor.falling", "unknown", { reason: "unknown_input" }),
+        entity("binary_sensor.low", "off", { reason: "held" }),
+      ].map((e) => [e.entity_id, e]),
+    );
+    expect(alarmList(shown, states).map((a) => [a.key, a.severity])).toEqual([
+      ["alarm_pressure_falling", "unknown"],
+      ["alarm_circuit_too_hot", "not_applicable"],
+      ["alarm_hysteresis_drift", "not_applicable"],
+      ["alarm_low_flow", "not_applicable"],
+      ["alarm_pressure_low", "clear"],
+    ]);
+    // Negative: such a reason on an alarm that is on, or one not known, is no "does not apply".
+    const on = { "binary_sensor.low_flow": entity("binary_sensor.low_flow", "on", { reason: "bypass", level: "warning" }) };
+    expect(alarmList({ alarm_low_flow: "binary_sensor.low_flow" }, on)[0].severity).toBe("warning");
+    const odd = { "binary_sensor.low_flow": entity("binary_sensor.low_flow", "off", { reason: ["bypass"] }) };
+    expect(alarmList({ alarm_low_flow: "binary_sensor.low_flow" }, odd)[0].severity).toBe("clear");
+  });
+
   it("says which window a trend lacks samples in, and how many (I31.10)", () => {
     const shown = { alarm_pressure_falling: "binary_sensor.falling" };
     const short = (attributes: Record<string, unknown>) =>

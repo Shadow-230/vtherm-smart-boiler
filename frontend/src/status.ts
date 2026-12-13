@@ -510,7 +510,9 @@ export function breakBand(row: BreakRow, f: ReasonFormat): string {
  * boiler link is fine, the others are on while there is a problem. */
 const OTHER_ALARMS = ["connection", "long_burn", "outdoor_sensor_problem"] as const;
 
-export type Severity = "alarm" | "warning" | "unknown" | "clear";
+/** I31.10: `not_applicable` — off because it cannot apply here, not because all is well (ISA-18.2's
+ * "suppressed by design", a state of its own). */
+export type Severity = "alarm" | "warning" | "unknown" | "not_applicable" | "clear";
 
 export interface AlarmInfo {
   key: string;
@@ -527,12 +529,23 @@ export interface AlarmInfo {
   shortfall: Shortfall | null;
 }
 
-const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "clear"];
+const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "not_applicable", "clear"];
+
+/** I31.10: the reasons an alarm that is off gives when it cannot apply here — the burns end with
+ * VT's call (the hysteresis drift), a bypass keeps water flowing (low flow), the circuit's own
+ * flow is never measured (its water too hot). */
+export const NOT_APPLICABLE_REASONS: ReadonlySet<string> = new Set([
+  "burns_follow_call",
+  "bypass",
+  "circuit_not_measured",
+]);
 
 function severityOf(key: string, entity: HassEntity): Severity {
   const state = entity.state;
   if (state === "unavailable" || state === "unknown") return "unknown";
   if (key === "connection") return state === "off" ? "alarm" : "clear";
+  const reason = entity.attributes.reason;
+  if (state === "off" && typeof reason === "string" && NOT_APPLICABLE_REASONS.has(reason)) return "not_applicable";
   if (state !== "on") return "clear";
   // A monitor alarm says its level; the long burn and the outdoor sensor are warnings: the
   // plugin's control changes nothing for them. A control alarm is an alarm.
