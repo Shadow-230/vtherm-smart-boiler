@@ -34,6 +34,12 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **"The boiler could not be handed back yet" no longer comes up for a minute after a restart**
+  where the boiler's device confirms the hand-back slowly. At a stop the plugin now waits up to
+  10 s for the confirmation, not 5 s: an OTGW over MQTT confirmed it in 3–5 s and missed the 5 s
+  at 3 of 7 Home Assistant restarts, its repair issue then up until control took the boiler again.
+  A hand-back the stop still does not see confirmed is now logged as a warning and shown in the
+  journal as **Hand-back sent, not confirmed yet**; before, it left no trace.
 - **A water pressure change of exactly 0.2 bar** no longer warns or not by a floating-point
   remainder: a change must be more than the limit, for every trend.
 

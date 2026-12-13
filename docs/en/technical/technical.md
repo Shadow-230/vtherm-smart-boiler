@@ -775,8 +775,11 @@ The options migration to minor version 33 drops the field `dhw_heat_now`.
 
 **HA stop.** The hand-back runs in a shutdown job (`hass.async_add_shutdown_job`), which HA runs
 before its stop event. All shutdown jobs share one 20-second limit, after which HA cancels those
-still running; the hand-back is built to end within it. A hand-back not confirmed by then stays
-owed in the control store and is retried at the next start. The coordinator's own shutdown job
+still running; the hand-back is built to end within it: its writes, then up to 10 s
+(`STOP_REPORT_WAIT_S`) for a device that reports late, all within 15 s. A hand-back not confirmed
+by then stays owed in the control store and is retried at the next start; the stop logs it once
+as a warning, naming the targets that did not show it, and the journal notes it as not confirmed
+yet (`hand_back_unconfirmed`), never as made. The coordinator's own shutdown job
 writes the last-run record, the rooms' history and the history's copy, side by side with it and
 with the hot-water request's end; the copy's text and JSON are built off the event loop, and its write is
 cut off at 5 s (`STOP_COPY_TIMEOUT_S`), so it never reaches the limit — cut off, the copy left is

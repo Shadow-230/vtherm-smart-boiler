@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from homeassistant.helpers.issue_registry import async_get as issue_registry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.journal import entry_to_stored
@@ -204,9 +205,10 @@ async def test_a_new_version_starts_as_an_update(rig: Rig) -> None:
     assert entry.runtime_data.journal.entries[-1].cause == Cause.UPDATE
 
 
-async def test_a_hand_back_still_owed_at_the_stop_is_not_journaled(rig: Rig) -> None:
+async def test_a_hand_back_still_owed_at_the_stop_is_journaled_as_not_confirmed(rig: Rig) -> None:
     """The gateway gone at the unload: the hand-back stays owed (a repair issue says so), and
-    the journal does not say it was made."""
+    the journal never says it was made — it says it is not confirmed yet, so the stop leaves a
+    trace beside its issue."""
     from custom_components.vtherm_smart_boiler.core.journal import Kind
 
     await start(rig)
@@ -217,8 +219,31 @@ async def test_a_hand_back_still_owed_at_the_stop_is_not_journaled(rig: Rig) -> 
     rig.hass.services.async_remove("opentherm_gw", "set_control_setpoint")
     assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
     await rig.hass.async_block_till_done()
-    assert [e.kind for e in journal.entries][-1] == Kind.STOPPED
+    assert issue_registry(rig.hass).async_get_issue(DOMAIN, f"hand_back_owed_{rig.entry.entry_id}")
+    assert [e.kind for e in journal.entries][-2:] == [Kind.HAND_BACK_UNCONFIRMED, Kind.STOPPED]
     assert Kind.HANDED_BACK not in [e.kind for e in journal.entries]
+
+
+async def test_a_hand_back_owed_from_before_the_stop_is_not_journaled_at_it(rig: Rig) -> None:
+    """Negative: control no longer held the boiler when the stop came — its hand-back was made
+    and journaled before — so the stop journals no hand-back of either kind."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    await start(rig)
+    await rig.switch(True)
+    await rig.advance(60)
+    await rig.switch(False)
+    await rig.advance(60)
+    assert rig.entry is not None
+    journal = rig.entry.runtime_data.journal
+    made = [e.kind for e in journal.entries].count(Kind.HANDED_BACK)
+    assert made == 1
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    await rig.hass.async_block_till_done()
+    kinds_now = [e.kind for e in journal.entries]
+    assert kinds_now[-1] == Kind.STOPPED
+    assert kinds_now.count(Kind.HANDED_BACK) == made
+    assert Kind.HAND_BACK_UNCONFIRMED not in kinds_now
 
 
 async def test_a_journal_that_cannot_be_written_at_the_unload_stops_nothing(

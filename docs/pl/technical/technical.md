@@ -801,8 +801,11 @@ podrzędnej 33 usuwa pole `dhw_heat_now`.
 **Zatrzymanie HA.** Oddanie kotła działa w zadaniu zamknięcia (`hass.async_add_shutdown_job`),
 które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamknięcia mają wspólny
 limit 20 sekund, po którym HA anuluje te, które wciąż trwają; oddanie kotła jest zbudowane tak,
-żeby się w nim zmieścić. Oddanie niepotwierdzone do tego czasu zostaje zaległe w magazynie
-sterowania i jest ponawiane przy następnym starcie. Własne zadanie zamknięcia koordynatora
+żeby się w nim zmieścić: jego zapisy, potem do 10 s (`STOP_REPORT_WAIT_S`) na urządzenie, które
+raportuje z opóźnieniem, wszystko w 15 s. Oddanie niepotwierdzone do tego czasu zostaje zaległe w
+magazynie sterowania i jest ponawiane przy następnym starcie; zatrzymanie zapisuje je raz w logu
+jako ostrzeżenie, z encjami, które go nie pokazały, a dziennik notuje je jako jeszcze
+niepotwierdzone (`hand_back_unconfirmed`), nigdy jako wykonane. Własne zadanie zamknięcia koordynatora
 zapisuje obok niego i obok końca prośby o ciepłą wodę zapis ostatniego działania, historię pokoi i
 kopię historii; tekst i JSON kopii powstają poza pętlą zdarzeń, a jej zapis jest przerywany po
 5 s (`STOP_COPY_TIMEOUT_S`), więc nigdy nie sięga limitu — po przerwaniu zostaje poprzednia kopia,

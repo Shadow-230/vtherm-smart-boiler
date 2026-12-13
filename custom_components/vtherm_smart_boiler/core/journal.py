@@ -81,6 +81,10 @@ class Kind(StrEnum):
     # wait; its end is VT's "on" (nothing to journal) or the call going off (``CALL_OFF``).
     DELAY_HOLD = "delay_hold"
     HANDED_BACK = "handed_back"  # control no longer holds the boiler
+    # The stop's own hand-back went out, or was tried, and the boiler's device did not show it
+    # before the stop: control let go, the hand-back stays owed and the next start sends it
+    # again (its repair issue tells meanwhile). Never said to be made.
+    HAND_BACK_UNCONFIRMED = "hand_back_unconfirmed"
     TOOK_OVER = "took_over"  # control holds the boiler again
     ALARM_ON = "alarm_on"  # an alarm raised, or still on after a start (``STILL_ON``)
     ALARM_CHANGED = "alarm_changed"  # I20.5: its level or finding changed while it stays on
