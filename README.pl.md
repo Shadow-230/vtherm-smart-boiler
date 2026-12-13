@@ -18,11 +18,11 @@ Prowadzi kocioł centralnego ogrzewania według potrzeb pomieszczeń z Versatile
 bezpiecznie go oddaje.
 </b></p>
 
-> **Kandydat do wydania — do testów, jeszcze nie do ogrzewania, na którym polegasz.**
-> 0.2.3-rc.1 to pierwszy kandydat do wydania 0.2.3, który przed wydaniem przez tydzień steruje
-> prawdziwym kotłem. Jego sterowanie jest testowane z symulowanym kotłem na testowych instancjach
-> Home Assistant i od 2026-12-08 prowadzi kocioł autora. Monitor tylko czyta; sterowanie jest
-> eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go w ustawieniach wtyczki. Zgłaszaj,
+> **Pierwsze wydanie — sterowanie jest eksperymentalne.**
+> 0.2.3 to pierwsze wydanie wtyczki. Jej sterowanie jest testowane z symulowanym kotłem na
+> testowych instancjach Home Assistant i od 2026-12-08 prowadzi kocioł autora. Monitor tylko
+> czyta; sterowanie jest eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go
+> w ustawieniach wtyczki. Na początku włączaj je tam, gdzie możesz obserwować ogrzewanie. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
 > Gdzie jesteśmy: [Stan](#stan) · co dalej: [Plan rozwoju](#plan-rozwoju).
 
@@ -161,14 +161,12 @@ sterowania: [przewodnik, część 5][guide-connect].
 
 # Instalacja
 
-Dotychczasowe wersje to **wydania wstępne** (pre-release) na GitHubie — bety, a teraz kandydat do
-wydania: Home Assistant proponuje je dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
-W skrócie:
+Pierwsze wydanie to 0.2.3; bety i kandydat do wydania przed nim to wydania wstępne (pre-release)
+na GitHubie. W skrócie:
 
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy).
-2. Zainstaluj, włącz przełącznik wydań wstępnych tego repozytorium, potem wybierz wersję
-   `v0.2.3-rc.1`.
+2. Zainstaluj: Home Assistant proponuje `v0.2.3`.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -205,7 +203,7 @@ Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęz
 |---|---|
 | 0.1 Monitor (tylko odczyt) | zbudowany, wydany razem z 0.2 |
 | 0.2 Podstawa sterowania | zbudowana; poprawiona po trzech pełnych przeglądach (0.2.1, 0.2.2, 0.2.3) |
-| Testy na testowym Home Assistant | zrobione dla kandydata do wydania; nic otwartego we wtyczce |
+| Testy na testowym Home Assistant | zrobione dla wydania; nic otwartego we wtyczce |
 | Pierwsze wydanie wstępne: 0.2.3-beta.1, beta | wydane na GitHubie jako pre-release |
 | 0.2.3-beta.2: poprawki po pierwszej konfiguracji u właściciela | wydanie wstępne na GitHubie |
 | 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
@@ -215,6 +213,7 @@ Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęz
 | 0.2.3-beta.7: „grzej wodę teraz” jako prośba, na którą odpowiada Twoja automatyzacja, trwałe zgłoszenia w Naprawach osobno dla każdego pokoju, grzanie przez opóźnienie włączenia VT, wycofana korekta komfortu | wydanie wstępne na GitHubie |
 | 0.2.3-beta.8: obieg za zaworem mieszającym prowadzonym przez wtyczkę i widoczny na każdym ekranie, zasilanie i powrót każdego obiegu, woda z kotła według najcieplejszego proszącego obiegu, „wyłącz” z VT wstrzymywane tylko, gdy palnik się pali, wykres w Przeglądzie czytelny na telefonie | wydanie wstępne na GitHubie |
 | 0.2.3-rc.1: pierwszy kandydat do wydania — podsumowanie alarmów z nazwą punktu kontrolnego, „za mało pełnych paleń” na karcie Palnik, każdy obieg pod własną nazwą | wydanie wstępne na GitHubie |
+| 0.2.3: pierwsze wydanie — rysunek w pełnym rozmiarze, wczesne ostrzeżenia oceniane także, gdy kocioł pali prawie całą dobę, i mówiące, czego im brakuje, „Nie daje ciepła” stały przez start | wydanie na GitHubie |
 | Z prawdziwym kotłem | instalacja autora od 2026-12-08, przez OTGW po MQTT; potem testujący |
 
 # Plan rozwoju
@@ -276,8 +275,8 @@ Jeśli Smart Boiler for Versatile Thermostat Ci się przydaje, możesz wesprzeć
 [guide-removal]: docs/pl/user-guide/user-guide.md#16-usuwanie
 [guide-en]: docs/en/user-guide/user-guide.md
 [docs-map]: docs/pl/README.md
-[status-shield]: https://img.shields.io/badge/status-kandydat%20do%20wydania-orange.svg?style=for-the-badge
-[release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?include_prereleases&style=for-the-badge
+[status-shield]: https://img.shields.io/badge/status-pierwsze%20wydanie-green.svg?style=for-the-badge
+[release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge
 [hacs-shield]: https://img.shields.io/badge/HACS-custom%20repository-orange.svg?style=for-the-badge
