@@ -8,12 +8,19 @@ added.
 **Release (the owner, 2026-12-12).** 0.2.3-rc.1, the first release candidate, is the plugin's code of `qas` 582a19b — beta.8's with F36 and L54 (#465), I31.1 to I31.5 (#466) and I31.6 to I31.8 (#468) — with the version, and #472 at the owner's word: the texts with a count, right for any number, and real screenshots in the README and the release's notes; its J4 the testing session's runs on `qas` bdc1a78 to 582a19b (no fault in control).
 
 **Release (the owner, 2026-12-13).** 0.2.3, the first release, is the plugin's code of `qas`
-1ff1d19 — the release candidate's with F39's fix (#476), I31.10 (#482, #483), the stop's
+1ff1d19 — the release candidate's (which already held F39's fix, #476) with I31.10 (#482, #483), the stop's
 hand-back wait (#486) and I31.11 (#489) — with the version; its J4 the testing session's codes aj,
 ak and al (no fault in control; F39 and F30 fixed and checked). The criteria on the owner's boiler:
 4 and 7 suffice as they are, 6 is shown by the host's outage, the hand-backs at every stop and the
 bench (the owner, 2026-12-13). Its notes describe the whole plugin, as the first release; the
 releases after it take the owner's Changed / Fixed / Diagnostics format.
+
+**Release (the owner, 2026-12-14).** 0.2.4 is 0.2.3's code under the GNU Affero General Public
+License v3.0 (AGPL-3.0-only): free only for open-source projects, no commercial offer for now; the
+license's text in the integration's folder too, the release script titling a regular release
+"X.Y.Z - Smart Boiler X.Y.Z". 0.2.3 and the pre-releases before it stay under the Apache License
+2.0, which cannot be taken back from a copy anyone took; the owner removes them from the releases
+page.
 
 ## Where this comes from
 

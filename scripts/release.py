@@ -28,6 +28,7 @@ TAG = re.compile(
     r"v(?P<version>(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)"
     r"(?:-(?P<kind>beta|rc)\.(?P<number>\d+))?)"
 )
+PRODUCT = "Smart Boiler"
 REPOSITORY = "https://github.com/Shadow-230/vtherm-smart-boiler"
 GUIDE = REPOSITORY + "/blob/{tag}/docs/en/user-guide/user-guide.md#2-installation"
 # A line that starts a block of its own in Markdown, rather than going on with the one above.
@@ -136,7 +137,10 @@ def prepare(tag: str, root: Path = ROOT, tags: Iterable[str] = ()) -> Release:
             f"{tag}: manifest.json says {manifest.get('version')!r}, the tag {version!r}"
         )
     section = changelog_section((root / "CHANGELOG.md").read_text(encoding="utf-8"), version)
-    notes = [f"## {version}", ""]
+    # A regular release: "X.Y.Z - Smart Boiler X.Y.Z" (the owner's format, 2026-12-13); a beta or a
+    # release candidate: the version alone (the user, 2026-11-29).
+    title = version if kind else f"{version} - {PRODUCT} {version}"
+    notes = [f"## {title}", ""]
     if kind:
         notes += [
             "A pre-release, for testing. Home Assistant offers it only once the repository's "
@@ -146,7 +150,7 @@ def prepare(tag: str, root: Path = ROOT, tags: Iterable[str] = ()) -> Release:
     notes += [unwrap(section), ""]
     if (previous := previous_tag(tag, tags)) is not None:
         notes += [f"**Full Changelog**: {REPOSITORY}/compare/{previous}...{tag}", ""]
-    return Release(tag, version, kind is not None, version, "\n".join(notes))
+    return Release(tag, version, kind is not None, title, "\n".join(notes))
 
 
 def git_tags(root: Path = ROOT) -> list[str]:

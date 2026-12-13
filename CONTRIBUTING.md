@@ -93,4 +93,5 @@ Every pull request runs these checks on GitHub Actions:
 - Do not copy, adapt or translate code from other applications; describe what you need and
   write it anew.
 
-By contributing you agree that your contribution is licensed under the Apache License 2.0.
+By contributing you agree that your contribution is licensed under the GNU Affero General Public
+License v3.0 only (AGPL-3.0-only), the project's license from the version after 0.2.3.

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "The Boiler page and cards of Smart Boiler for Versatile Thermostat",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "engines": {
     "node": ">=24.22.3"

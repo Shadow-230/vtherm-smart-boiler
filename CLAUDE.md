@@ -511,4 +511,6 @@ Each topic lives only in its file; do not copy it here.
 - **Nest** sources: Google Nest Help pages on OpenTherm, True Radiant and Seasonal Savings. What we
   take: `docs/en/specification/scope.md` §8.
 - **Licenses**: VT, `vtherm_api` MIT; `vtherm_hysteresis`, SmartPI Apache-2.0; SAT GPL-3.0.
-  This plugin: Apache-2.0.
+  This plugin: AGPL-3.0-only from the version after 0.2.3 (the owner, 2026-12-14: free only for
+  open-source projects; no commercial offer for now); 0.2.3 and earlier Apache-2.0, which stays
+  with them.
