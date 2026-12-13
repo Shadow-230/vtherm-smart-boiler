@@ -24,9 +24,8 @@ are GitHub pre-releases.
   72 h: 7, needed: 15": on its entity, in the VTherm Dashboard's **Boiler: alarms and warnings**,
   on the Smart Boiler page's Status tab and to an AI assistant.
 - **An alarm that does not apply is no longer shown as clear** on the Smart Boiler page's Status
-  tab: the hysteresis drift where the burns end with the call, low flow with a bypass, a
-  circuit's water too hot where its own flow is never measured are folded apart as **not
-  applicable**, each with why.
+  tab: the hysteresis drift where the burns end with the call, and a circuit's water too hot
+  where no circuit's own flow is measured, are folded apart as **not applicable**, each with why.
 
 ### Fixed
 

@@ -5340,11 +5340,7 @@ var Oi = [
 	"unknown",
 	"not_applicable",
 	"clear"
-], Ai = /* @__PURE__ */ new Set([
-	"burns_follow_call",
-	"bypass",
-	"circuit_not_measured"
-]);
+], Ai = /* @__PURE__ */ new Set(["burns_follow_call", "circuit_not_measured"]);
 function ji(e, t) {
 	let n = t.state;
 	if (n === "unavailable" || n === "unknown") return "unknown";

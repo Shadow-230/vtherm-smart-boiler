@@ -160,8 +160,10 @@ plugin counted right; the rules themselves could not be met (`research/2026-12-1
     20, 72 h, 20 %, 60 s, nor for the boiler's flow at rest standing for the system's water.
     One gap fixed at the owner's word: ISA-18.2 makes a suppressed alarm a state of its own, and
     the Status tab listed one among the clear ones without why. An alarm that is off with a
-    reason that says it cannot apply — `burns_follow_call`, `bypass`, `circuit_not_measured` —
-    is now folded apart as **not applicable**, with its reason and without its limit.
+    reason that says it cannot apply — `burns_follow_call`, or `circuit_not_measured` where no
+    circuit's own flow is measured — is now folded apart as **not applicable**, with its reason
+    and without its limit. Low flow with a bypass needs nothing: its feature is inactive by the
+    settings, so it has no entity.
 
 ## J4 impact
 

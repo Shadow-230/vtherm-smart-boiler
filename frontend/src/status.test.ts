@@ -665,7 +665,7 @@ describe("the alarms", () => {
     const states = Object.fromEntries(
       [
         entity("binary_sensor.drift", "off", { reason: "burns_follow_call", limit: 3 }),
-        entity("binary_sensor.low_flow", "off", { reason: "bypass" }),
+        entity("binary_sensor.low_flow", "off", { reason: "no_fresh_zone" }),
         entity("binary_sensor.too_hot", "off", { reason: "circuit_not_measured" }),
         entity("binary_sensor.falling", "unknown", { reason: "unknown_input" }),
         entity("binary_sensor.low", "off", { reason: "held" }),
@@ -675,14 +675,15 @@ describe("the alarms", () => {
       ["alarm_pressure_falling", "unknown"],
       ["alarm_circuit_too_hot", "not_applicable"],
       ["alarm_hysteresis_drift", "not_applicable"],
-      ["alarm_low_flow", "not_applicable"],
+      ["alarm_low_flow", "clear"],
       ["alarm_pressure_low", "clear"],
     ]);
-    // Negative: such a reason on an alarm that is on, or one not known, is no "does not apply".
-    const on = { "binary_sensor.low_flow": entity("binary_sensor.low_flow", "on", { reason: "bypass", level: "warning" }) };
-    expect(alarmList({ alarm_low_flow: "binary_sensor.low_flow" }, on)[0].severity).toBe("warning");
-    const odd = { "binary_sensor.low_flow": entity("binary_sensor.low_flow", "off", { reason: ["bypass"] }) };
-    expect(alarmList({ alarm_low_flow: "binary_sensor.low_flow" }, odd)[0].severity).toBe("clear");
+    // Negative: off with any other reason is clear; such a reason on an alarm that is on, or one
+    // that is no text, is no "does not apply".
+    const drift = (state: string, attributes: Record<string, unknown>) =>
+      alarmList({ alarm_hysteresis_drift: "binary_sensor.drift" }, { "binary_sensor.drift": entity("binary_sensor.drift", state, attributes) })[0].severity;
+    expect(drift("on", { reason: "burns_follow_call", level: "warning" })).toBe("warning");
+    expect(drift("off", { reason: ["burns_follow_call"] })).toBe("clear");
   });
 
   it("says which window a trend lacks samples in, and how many (I31.10)", () => {

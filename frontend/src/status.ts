@@ -532,13 +532,9 @@ export interface AlarmInfo {
 const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "not_applicable", "clear"];
 
 /** I31.10: the reasons an alarm that is off gives when it cannot apply here — the burns end with
- * VT's call (the hysteresis drift), a bypass keeps water flowing (low flow), the circuit's own
- * flow is never measured (its water too hot). */
-export const NOT_APPLICABLE_REASONS: ReadonlySet<string> = new Set([
-  "burns_follow_call",
-  "bypass",
-  "circuit_not_measured",
-]);
+ * VT's call (the hysteresis drift), no circuit's own flow is ever measured (a circuit's water too
+ * hot). Low flow with a bypass has no entity at all: its feature is inactive by the settings. */
+export const NOT_APPLICABLE_REASONS: ReadonlySet<string> = new Set(["burns_follow_call", "circuit_not_measured"]);
 
 function severityOf(key: string, entity: HassEntity): Severity {
   const state = entity.state;
