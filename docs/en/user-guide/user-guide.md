@@ -185,7 +185,9 @@ only when its thermostats start.
 **Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-rc.1` on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
-restart Home Assistant. Updates are then up to you.
+restart Home Assistant. Updates are then up to you. The release `v0.2.3-rc.1` itself has no such
+zip (it was published before the file could be attached): download its **Source code (zip)** and
+copy the folder `custom_components/vtherm_smart_boiler/` from it into your configuration instead.
 
 Only one entry of the integration can exist: it runs one boiler.
 

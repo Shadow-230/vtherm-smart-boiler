@@ -95,6 +95,10 @@ async def mixing_bench(
     await set_up_api(hass)
     assert await async_setup_component(hass, "j4_faults", {})
     setup = runner("setup_instance")
+    # The page's reads wait on the rig's clock as the runner's do: ``walk.page_view`` sleeps while
+    # a save reloads the entry, and a sleep of the real clock left the frozen one standing — the
+    # reload never ended and the test hung (CI, 2026-12-12: ``base.py mixing`` 300 s).
+    monkeypatch.setattr(sys.modules["walk"], "asyncio", RigAsyncio(rig))
     # The harness's VT central boiler switches its own helper.
     monkeypatch.setattr(setup, "VT_HELPER", VT_HELPER)
     monkeypatch.setattr(setup, "BEHAVIOUR", {"vt_boiler_helper": VT_HELPER})
