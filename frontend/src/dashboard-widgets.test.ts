@@ -392,12 +392,15 @@ describe("the Boiler now widget", () => {
     const { show } = overview(answering(ALL_WELL));
     const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG, true);
     // The drawing's column: the drawing's size in the widget, at least 500 px for the schematic to
-    // name its circuits on the drawing (no circuit: a narrow box), at most 720 px (five circuits),
-    // so the groups keep their room.
-    expect((root.querySelector(".now") as HTMLElement).getAttribute("style")).toContain("--sb-drawing: 500px");
+    // name its circuits on the drawing (no circuit: a narrow box), at most 820 px — the page's size
+    // for two or three circuits (the owner, 2026-12-13: the same as the dashboard's tab).
+    // No circuit: a narrow box, 580 px wide at the page's scale — above the 500 the names need.
+    const narrow = Math.max(500, Math.ceil(drawingSize(viewBoxOf(INSTALLATION), WIDGET_SCALE).width));
+    expect(narrow).toBe(580);
+    expect((root.querySelector(".now") as HTMLElement).getAttribute("style")).toContain(`--sb-drawing: ${narrow}px`);
     for (const [count, width] of [
       [2, Math.ceil(drawingSize(viewBoxOf(WITH_CIRCUITS), WIDGET_SCALE).width)],
-      [5, 720],
+      [5, 820],
     ] as const) {
       const circuits = Array.from({ length: count }, (_, i) => ({ ...WITH_CIRCUITS.circuits[0], id: `c${i}`, name: `C${i}` }));
       const many = overview(answering(ALL_WELL, { ...WITH_CIRCUITS, circuits } as Installation));
@@ -408,7 +411,7 @@ describe("the Boiler now widget", () => {
     const css = String(DashboardBoilerNow.styles);
     expect(css).toMatch(/:host \{[^}]*container: sb-now \/ inline-size/);
     expect(css).toMatch(/\.now \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-    expect(css).toMatch(/@container sb-now \(min-width: 1080px\) \{\s*\.now \{[^}]*grid-template-columns: minmax\(0, var\(--sb-drawing, 500px\)\) minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@container sb-now \(min-width: 1300px\) \{\s*\.now \{[^}]*grid-template-columns: minmax\(0, var\(--sb-drawing, 500px\)\) minmax\(0, 1fr\)/);
     // A value never breaks across lines, nor runs out of its card: it ends with an ellipsis.
     expect(css).toMatch(/dd \{[^}]*white-space: nowrap;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis/);
     // The three groups in a grid of their own, none of its columns left empty; the circuits under it.

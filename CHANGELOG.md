@@ -8,6 +8,14 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **The installation's drawing is bigger, and the same size everywhere.** On a laptop it was
+  small: it is now drawn at its full size, up to 820 × 500 px, on the Smart Boiler page, in the
+  VTherm Dashboard's Boiler tab and in its **Boiler now** widget alike — the widget's drawing was
+  smaller than the tab's. Below 1300 px of width the boiler's values go under the drawing instead
+  of beside it, so the drawing keeps its size. On a phone the screen's width still sets it.
+
 ## [0.2.3-rc.1] — 2026-12-12 — release candidate
 
 The first release candidate of 0.2.3, the plugin's first release: the code meant for the release,
