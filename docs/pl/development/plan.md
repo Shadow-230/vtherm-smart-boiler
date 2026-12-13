@@ -129,7 +129,7 @@ i nazywa się Marketplace. Repozytorium spoza jego listy nadal można dodać z l
 - Instrukcja (§2) i README opisują obie drogi instalacji: HACS do Home Assistanta 2026.10,
   Marketplace od 2026.11 (zrobione dla bety).
 - Domyślna lista Marketplace (`hacs/default`) wymaga wydania, przechodzących kontroli i licencji
-  open source (Apache-2.0 przechodzi); kolejka trwa miesiące. Lista wtyczek VT to formularz na
+  open source (AGPL-3.0 przechodzi, jak wcześniej Apache-2.0); kolejka trwa miesiące. Lista wtyczek VT to formularz na
   stronie VT.
 
 **Wersje.** Testy przechodzą na najnowsze wersje; kod wtyczki musi z nimi działać (decyzja

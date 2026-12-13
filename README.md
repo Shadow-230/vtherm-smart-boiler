@@ -243,7 +243,10 @@ If Smart Boiler for Versatile Thermostat is useful to you, you can support its d
 
 # License
 
-[Apache License 2.0][license].
+[GNU Affero General Public License v3.0][license] (AGPL-3.0-only), from the version after 0.2.3:
+anyone may use, change and share it for free, and whoever builds it into their own software or
+offers it over a network shares their source under the same license. Versions up to and
+including 0.2.3 were released under the Apache License 2.0, and stay under it.
 
 [vt]: https://github.com/jmcollin78/versatile_thermostat
 [dev]: https://github.com/Shadow-230/vtherm-smart-boiler/tree/dev
@@ -273,6 +276,6 @@ If Smart Boiler for Versatile Thermostat is useful to you, you can support its d
 [status-shield]: https://img.shields.io/badge/status-first%20release-green.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
-[license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge
+[license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=for-the-badge
 [hacs-shield]: https://img.shields.io/badge/HACS-custom%20repository-orange.svg?style=for-the-badge
 [bmc-shield]: https://img.shields.io/badge/buy%20me%20a%20coffee-shadow23-ffdd00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=black

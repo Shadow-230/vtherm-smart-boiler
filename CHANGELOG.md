@@ -8,6 +8,13 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **The license is now the GNU Affero General Public License v3.0 (AGPL-3.0-only).** Anyone
+  may use, change and share the plugin for free; whoever builds it into their own software or
+  offers it over a network shares their source under the same license. Before, it was the
+  Apache License 2.0, which stays with 0.2.3 and every version before it.
+
 ## [0.2.3] — 2026-12-14
 
 The plugin's first release. These notes describe the whole plugin; what changed since the release

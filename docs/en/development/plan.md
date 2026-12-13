@@ -129,7 +129,7 @@ named the Marketplace. A repository that is not on its list can still be added f
 - The user guide (§2) and the README describe both ways to install: HACS up to Home Assistant
   2026.10, the Marketplace from 2026.11 (done for the beta).
 - The Marketplace's default list (`hacs/default`) needs a release, passing checks and an
-  open-source licence (Apache-2.0 passes); its queue takes months. VT's list of plugins is a
+  open-source licence (AGPL-3.0 passes, as Apache-2.0 did); its queue takes months. VT's list of plugins is a
   form on VT's website.
 
 **Versions.** The tests move to the newest versions; the plugin's code must work with them (the
