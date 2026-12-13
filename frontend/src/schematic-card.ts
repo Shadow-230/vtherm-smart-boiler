@@ -13,13 +13,15 @@ import { userLocale } from "./time";
 
 export const SCHEMATIC_TAG = "vtherm-smart-boiler-schematic";
 
-/** Px a unit of the drawing at most: on the page 0.6 (300 px high: the card about 385 px on a
- * desktop, "a compact height, a few hundred px", the owner, 2026-12-07; at 0.75 it was 456 px).
- * In the dashboard's Boiler now, beside the boiler's values, 0.8 (400 px high): at 0.55 its words
- * were 7–9 px, "very small" (the owner, 2026-12-07), at 0.8 they reach their largest, 12 px and
- * the values 13 px. Its words keep at least 8 px (their clamp), as on a phone. */
-export const SCALE = 0.6;
-export const WIDGET_SCALE = 0.8;
+/** Px a unit of the drawing at most: 1.0 (500 px high) on the page — the dashboard's Smart Boiler
+ * tab is the page — and in the dashboard's Boiler now alike. The owner, 2026-12-13: at 0.6 (300 px
+ * high, "a compact height", 2026-12-07) it was simply too small on a laptop, and smaller on the tab
+ * than in Boiler now (0.8): the same in both places, its words up to 15.5 px and its values 17. A
+ * narrower card draws it narrower: on a phone the card's width rules, and the drawing cannot reach
+ * past the card's padding without its outer words coming within 16 px of the card's edge. Its
+ * words keep at least 8 px (their clamp). */
+export const SCALE = 1.0;
+export const WIDGET_SCALE = SCALE;
 
 /** The largest the drawing is drawn, in px: its box at its scale. A narrower card draws it
  * narrower, keeping its proportions. */

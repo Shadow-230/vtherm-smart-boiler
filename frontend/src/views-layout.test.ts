@@ -30,20 +30,21 @@ async function mounted<T extends HTMLElement & { updateComplete: Promise<boolean
 }
 
 describe("the installation's schematic, sized to what it holds", () => {
-  it("is at most 300 px high on the page, 384 wide for one circuit and 600 for four; 400 high in the dashboard", () => {
-    expect(drawingSize(viewBoxOf(installation(1)))).toEqual({ width: 384, height: 300 });
-    expect(drawingSize(viewBoxOf(installation(4)))).toEqual({ width: 600, height: 300 });
-    expect(drawingSize(viewBoxOf(installation(1)), WIDGET_SCALE)).toEqual({ width: 512, height: 400 });
+  it("is at most 500 px high, 640 wide for one circuit and 1000 for four, the same on the page and in the dashboard", () => {
+    // The owner, 2026-12-13: too small on a laptop at 300 px, and smaller on the dashboard's Smart
+    // Boiler tab than in Boiler now — one size in both places.
+    expect(drawingSize(viewBoxOf(installation(1)))).toEqual({ width: 640, height: 500 });
+    expect(drawingSize(viewBoxOf(installation(4)))).toEqual({ width: 1000, height: 500 });
     for (const n of [1, 2, 3, 4, 5]) {
       const page = drawingSize(viewBoxOf(installation(n)));
-      expect(page.height).toBeLessThanOrEqual(300);
-      expect(page.width).toBeLessThanOrEqual(n === 1 ? 400 : 600);
-      expect(drawingSize(viewBoxOf(installation(n)), WIDGET_SCALE).height).toBeLessThanOrEqual(400);
+      expect(page.height).toBeLessThanOrEqual(500);
+      expect(page.width).toBeLessThanOrEqual(n === 1 ? 667 : 1000);
+      expect(drawingSize(viewBoxOf(installation(n)), WIDGET_SCALE)).toEqual(page);
     }
-    // In the dashboard its words reach their largest: 12 px, the values 13 (15.5 and 17 units).
-    expect(15.5 * WIDGET_SCALE).toBeGreaterThanOrEqual(12);
-    expect(17 * WIDGET_SCALE).toBeGreaterThanOrEqual(13);
-    expect(WIDGET_SCALE).toBeGreaterThan(SCALE);
+    // Its words at their largest: 15.5 px, the values 17 (15.5 and 17 units).
+    expect(15.5 * SCALE).toBeGreaterThanOrEqual(12);
+    expect(17 * SCALE).toBeGreaterThanOrEqual(13);
+    expect(WIDGET_SCALE).toBe(SCALE);
   });
 
   it("draws its box, at most its size, centred, its words in its own units", async () => {
