@@ -15,8 +15,16 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from homeassistant.helpers import entity_registry as er
 
-from custom_components.vtherm_smart_boiler.core.alarms import Alarm, AlarmKind, Level
+from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.core.alarms import (
+    RECENT_WINDOW,
+    Alarm,
+    AlarmKind,
+    Level,
+    Shortfall,
+)
 from custom_components.vtherm_smart_boiler.core.diagnosis import (
     Diagnosis,
     DiagnosisResult,
@@ -54,7 +62,7 @@ async def alarms(rig: Rig, hass_ws_client: Any) -> dict[str, Any]:
     reply = await client.ask("alarms")
     assert reply["success"] is True, reply
     result: dict[str, Any] = reply["result"]
-    assert set(result) == {"alarms", "unknown", "checks"}
+    assert set(result) == {"alarms", "unknown", "shortfalls", "checks"}
     assert [check["key"] for check in result["checks"]] == CHECKS
     for check in result["checks"]:
         assert set(check) == {"key", "state", "codes", "value"}
@@ -111,6 +119,19 @@ async def test_none_active_is_all_well(rig: Rig, hass_ws_client: Any) -> None:
     }  # fmt: skip
 
 
+SAMPLES = ("samples", "samples_needed", "samples_window", "samples_hours")
+
+
+def entity_of(rig: Rig, key: str) -> str:
+    """The entity of one of the plugin's own keys."""
+    assert rig.entry is not None
+    found = er.async_get(rig.hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{rig.entry.entry_id}_{key}"
+    )
+    assert found is not None
+    return found
+
+
 async def test_an_alarm_above_a_warning(rig: Rig, hass_ws_client: Any) -> None:
     """The plugin's own levels (the journal's): a monitor alarm by its level, the long burn and
     the outdoor sensor warnings, control's alarms alarms. Alarms first, then warnings, each by
@@ -130,7 +151,14 @@ async def test_an_alarm_above_a_warning(rig: Rig, hass_ws_client: Any) -> None:
                 AlarmKind.PRESSURE_LOW, True, Level.ALARM, value=0.5, limit=0.8, reason="held"
             ),
             AlarmKind.UNSTABLE_IGNITION: Alarm(AlarmKind.UNSTABLE_IGNITION, False),
-            AlarmKind.PRESSURE_FALLING: Alarm(AlarmKind.PRESSURE_FALLING, None, reason="held"),
+            # I31.10: short of still readings in the recent window.
+            AlarmKind.PRESSURE_FALLING: Alarm(
+                AlarmKind.PRESSURE_FALLING,
+                None,
+                limit=0.2,
+                reason="unknown_input",
+                shortfall=Shortfall(RECENT_WINDOW, 7, 15, 72.0),
+            ),
             # Not set up here (no circuit maximum): no entity, so not listed as unknown.
             AlarmKind.CIRCUIT_TOO_HOT: Alarm(AlarmKind.CIRCUIT_TOO_HOT, None),
         },
@@ -148,6 +176,20 @@ async def test_an_alarm_above_a_warning(rig: Rig, hass_ws_client: Any) -> None:
     assert (flue["reason"], flue["limit"], flue["why"]) == (None, 90.0, None)
     assert "alarm_pressure_falling" in result["unknown"]
     assert "alarm_circuit_too_hot" not in result["unknown"]
+    # I31.10: what it lacks, for it alone — the other unknown ones have no samples to count.
+    assert result["shortfalls"] == {
+        "alarm_pressure_falling": {"window": "recent", "samples": 7, "needed": 15, "hours": 72.0}
+    }
+    coordinator.async_update_listeners()
+    await rig.hass.async_block_till_done()
+    falling = rig.hass.states.get(entity_of(rig, "alarm_pressure_falling"))
+    assert falling is not None
+    assert {k: falling.attributes.get(k) for k in SAMPLES} == {
+        "samples": 7, "samples_needed": 15, "samples_window": "recent", "samples_hours": 72,
+    }  # fmt: skip
+    low_state = rig.hass.states.get(entity_of(rig, "alarm_pressure_low"))
+    assert low_state is not None
+    assert not set(SAMPLES) & set(low_state.attributes)
     assert low["entity_id"] is not None  # its entity, for its own name
 
     # A control alarm is an alarm, before the monitor's alarms by its key.

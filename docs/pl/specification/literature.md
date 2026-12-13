@@ -202,6 +202,56 @@ Przeczytane do decyzji właściciela z 2026-11-30: „aktualizujemy według publ
   i z powrotem w krótkim czasie; opóźnienie wyłączenia, którego licznik rusza od nowa, gdy alarm
   wraca, zamienia go w jeden. *Czytane w sieci.* Trzymanie przyczyny długiego palenia to takie
   opóźnienie wyłączenia.
+- Siegenthaler, J. *Modern Hydronic Heating* oraz jego felieton w *PM Engineer*, październik 2019
+  ([pmmag.com](https://www.pmmag.com/ext/resources/PM/2019/October/014-020-1019-Siggy.pdf));
+  prasa branżowa o punkcie bez zmiany ciśnienia
+  ([heatinghelp.com](https://heatinghelp.com/systems-help-center/the-point-of-no-pressure-change/),
+  [Contractor](https://www.contractormag.com/management/article/20881400/what-is-the-point-of-no-pressure-change-and-why-should-you-care)).
+  Tam, gdzie naczynie wzbiorcze łączy się z obiegiem, ciśnienie nie zmienia się po starcie pompy;
+  za pompą rośnie mniej więcej o jej wysokość podnoszenia — 4 m to około 0,4 bar —, przed nią może
+  spaść. *Czytane w sieci (wyciągi z wyszukiwania).* Trend ciśnienia porównuje osobno chwile
+  z pracującą i ze stojącą pompą, niezależnie od tego, w którą stronę zmienia się odczyt czujnika
+  kotła (I31.10).
+- EN 12828, *Instalacje ogrzewcze w budynkach — projektowanie wodnych instalacji centralnego
+  ogrzewania*, jej załącznik o naczyniu wzbiorczym, z porównaniem z BS 7074 w CIBSE Journal
+  ([cibsejournal.com](https://www.cibsejournal.com/technical/beware-double-standards-pressurisation-design-and-expansion-vessel-sizing/))
+  i doborem naczynia z prawa Boyle'a u Siegenthalera
+  ([pmmag.com](https://www.pmmag.com/articles/106103-john-siegenthaler-why-geothermal-earth-loops-need-expansion-tanks)).
+  O ile ciśnienie rośnie z temperaturą wody, zależy od ilości wody w instalacji i od naczynia: nie
+  ma stałej wartości bar na kelwin. *Czytane w sieci (wyciągi z wyszukiwania).* Nachylenie jest
+  wyliczane z odczytów każdej instalacji.
+- Worcester Bosch. *How often should I need to top up the pressure in the heating system?* (FAQ,
+  [worcester-bosch.co.uk](https://www.worcester-bosch.co.uk/support/troubleshooting/faqs/home-heating-faqs/how-often-should-i-need-to-top-up-the-pressure-in-the-heating-system));
+  Ageas. *Everything about boiler pressure*. 1–1,5 bar na zimno; dolewanie raz lub dwa razy w roku
+  jest normalne; wzrost o ponad 1 bar po nagrzaniu oznacza, że naczynie trzeba dopompować.
+  *Czytane w sieci (wyciągi z wyszukiwania).* Spadek o ponad 0,2 bar w ciągu kilku dni to dużo
+  więcej niż normalny ubytek; zdrowa instalacja rośnie najwyżej o około 0,02 bar/K, więc granica
+  nachylenia 0,05 bar/K odrzuca tylko dopasowanie bez sensu.
+- Patenty o wykrywaniu wycieków w zamkniętych instalacjach wodnych: US 10677674, US 11293170,
+  US 12000600 (wczesne wykrycie utraty płynu) i US 12590711 (dolewana woda śledzona pod kątem
+  wycieków). Przebieg ciśnienia oglądany mniej więcej raz na dobę, by ocenić tempo wycieku; utrata
+  pół litra może zbić ciśnienie w domowej instalacji poniżej minimum. *Czytane w sieci (wyciągi
+  z wyszukiwania).* Szybki wyciek to sprawa alarmu „dolej wody”; trend służy powolnym, przy których
+  doba czy dwie opóźnienia niewiele zmienia.
+- Tartakovsky, A., Nikiforov, I., Basseville, M. (2014). *Sequential Analysis: Hypothesis Testing
+  and Changepoint Detection*. CRC Press; za Basseville, M., Nikiforov, I. (1993). *Detection of
+  Abrupt Changes: Theory and Application*. Prentice Hall. Dłuższe okno albo wyższy próg dają mniej
+  fałszywych alarmów i późniejsze wykrycie. *Czytane w sieci (wyciągi z wyszukiwania).* Okno
+  ostatnie trendu ciśnienia rośnie do 72 h i wymaga co najmniej 15 próbek: na historii
+  prawdziwego kotła 10 próbek fałszywie ostrzegało przez 45 godzin (I31.10).
+- ISA-18.2, *Management of Alarm Systems for the Process Industries*: alarm „wyłączony z założenia”
+  (suppressed by design), wśród nich taki, który w danym trybie pracy nie ma sensu (alarmy zależne
+  od stanu) — to osobny stan, a nie normalny; tak opisują to white paper Siemensa wyżej i *InTech*
+  ISA (styczeń 2019, „Applying alarm management”). Schein, J., Bushby, S. T., Castro, N. S., House,
+  J. M. (2006). A rule-based fault detection method for air handling units. *Energy and Buildings*
+  38(12), 1485–1492 (APAR z NIST), oraz wykrywanie usterek w ASHRAE Guideline 36: tryb pracy
+  wybiera reguły usterek, które są sprawdzane. *Czytane w sieci (wyciągi z wyszukiwania).* Dryf
+  histerezy „nie dotyczy”, gdy palenia kończą się z wezwaniem, a zakładka Stan pokazuje alarm, który
+  nie dotyczy, osobno od tych bez problemu, z powodem (I31.10).
+- GASTEC at CRE (2009), *In-situ monitoring*, wyżej, s. 79, i BRE (2017), wyżej, s. 25: kocioł
+  taktujący na własnym termostacie, gdy termostat pokojowy woła — przerwy, które mierzy dryf
+  histerezy —, i mniej taktowania przy krzywej grzewczej: niewiele takich przerw pod sterowaniem
+  jest spodziewane (I31.10).
 
 ## Diagnoza kotła
 
@@ -325,6 +375,14 @@ i rokiem.
   Mieszkania: pokoje dzienne 21 °C, sypialnie 18 °C, łazienki 22 °C: po 2 K w obie strony od
   środka zakresu, więc termometr pokoju pokazuje do 3 K od średniej pokoi: pasmo
   czujnika wewnętrznego wybranego jako zewnętrzny (I19.11).
+- Goldberg, D. (1991). What every computer scientist should know about floating-point
+  arithmetic. *ACM Computing Surveys* 23(1), 5–48; podręcznik Stan, *Comparing floating-point
+  numbers*
+  ([mc-stan.org](https://mc-stan.org/docs/2_28/stan-users-guide/comparing-floating-point-numbers.html)),
+  i porównywanie liczb w Boost.Math. Wynik jest zaokrąglany do najbliższej liczby binarnej, więc
+  ścisłe porównanie rzadko jest dobre; przy znanej skali — tolerancja bezwzględna. *Czytane
+  w sieci (wyciągi z wyszukiwania).* Zmiana trendu jest porównywana po zaokrągleniu do 6 miejsc po
+  przecinku: zmiana równa granicy nigdy jej nie przekracza o resztę (I31.10).
 
 ## Kocioł i regulatory pokoi
 

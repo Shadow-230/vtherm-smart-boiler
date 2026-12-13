@@ -227,7 +227,10 @@ docs/                                     dokumentacja, osobny katalog na każdy
   (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem, dla którego jest
   utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta, chwilą, w której się
   włączył, i dowodami; alarmy, których nie da się teraz ocenić — bez tych, których funkcja jest
-  nieaktywna z powodu ustawień albo tego, co pokoje podają teraz (F37) —; oraz sześć punktów
+  nieaktywna z powodu ustawień albo tego, co pokoje podają teraz (F37) —, a dla trendu wśród nich,
+  któremu brakuje próbek, czego mu brakuje (`shortfalls`, według klucza: `window` — `recent` albo
+  `baseline` —, `samples`, `needed` i `hours` okna ostatniego; I31.10; encja alarmu pokazuje to
+  samo jako `samples`, `samples_needed`, `samples_window` i `samples_hours`); oraz sześć punktów
   kontrolnych — łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
   kotła —, każdy `ok`, `problem`, `off`, `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś
   wejście jest nieznane; kody diagnozy to jej werdykt, a przy „warto się przyjrzeć” po nim kody
@@ -401,7 +404,8 @@ przez swoją encję żądania (`History.circuits_asking`, encja użytkownika, z 
 bieżąco), liczy się jako wezwanie bez względu na VT (I12.18).
 Odróżnia palenia na grzanie od ciepłej wody
 (każde podsumowanie dnia, diagnoza, dopasowanie budynku), przerwy, które może ocenić dryf
-histerezy, krótkie palenia liczone przez niestabilny zapłon i palenia brane przez dowody
+histerezy — i to, czy palenia kończą się z wezwaniem, gdy dryf nie dotyczy (`burns_follow_call`,
+I31.10) —, krótkie palenia liczone przez niestabilny zapłon i palenia brane przez dowody
 najniższej temperatury wody. Własne szczegóły pokoi — średnia nastawa w raporcie, otwarcia
 zaworów w tych dowodach — pochodzą tylko z magazynu pokoi, więc zaczynają się od instalacji.
 

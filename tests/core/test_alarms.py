@@ -8,6 +8,7 @@ import pytest
 
 from custom_components.vtherm_smart_boiler.core.alarms import (
     ALARM_HOLD_S,
+    BASELINE_WINDOW,
     CALL,
     CIRCUIT_NOT_MEASURED,
     COUNTER_RISES_PER_DAY,
@@ -19,9 +20,12 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     HOT_WATER_UNKNOWN,
     LAST_DAY,
     LOW_FLOW_HOLD_S,
+    MIN_RECENT_PRESSURE,
+    MIN_TREND_SAMPLES,
     NO_FLOW_READING,
     NO_ZONE_DATA,
     PRESSURE_HIGH_HYSTERESIS_BAR,
+    RECENT_WINDOW,
     SUSTAINED_S,
     SUSTAINED_STARTS_PER_HOUR,
     UNKNOWN_HOLD_S,
@@ -34,9 +38,11 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     Band,
     Level,
     PressureSample,
+    Shortfall,
     Trend,
     add_water_band,
     banded_alarm,
+    burns_follow_call,
     circuit_flow,
     circuit_too_hot,
     compare_windows,
@@ -502,7 +508,6 @@ def quiet_series(start: float, end: float, flow_at, pressure_at, step: float = 1
 
 NOW = 8 * DAY
 BASELINE = (0.0, NOW - 4 * DAY)
-RECENT = (NOW - DAY, NOW)
 
 
 def warm_flow(t: float) -> float:
@@ -536,13 +541,13 @@ def test_the_pressure_trend_sees_a_leak_with_warm_water() -> None:
         loss = 0.3 if t >= NOW - 3 * DAY else 0.0
         return 1.5 + 0.01 * (flow - 40.0) - loss
 
-    alarm = pressure_trend(*quiet_series(0.0, NOW, warm_flow, leaking), BASELINE, RECENT)
+    alarm = pressure_trend(*quiet_series(0.0, NOW, warm_flow, leaking), BASELINE, NOW)
     assert alarm.active is True
     assert alarm.value == pytest.approx(-0.3, abs=0.02)
     steady = pressure_trend(
         *quiet_series(0.0, NOW, warm_flow, lambda _t, flow: 1.5 + 0.01 * (flow - 40.0)),
         BASELINE,
-        RECENT,
+        NOW,
     )
     assert steady.active is False
     assert steady.value == pytest.approx(0.0, abs=0.02)
@@ -555,9 +560,9 @@ def test_the_pressure_trend_without_a_slope_falls_back_to_cold_samples() -> None
     def leaking(t: float, _flow: float) -> float:
         return 1.2 if t >= NOW - 3 * DAY else 1.5
 
-    cold = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 30.0, leaking), BASELINE, RECENT)
+    cold = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 30.0, leaking), BASELINE, NOW)
     assert cold.active is True
-    warm = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 45.0, leaking), BASELINE, RECENT)
+    warm = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 45.0, leaking), BASELINE, NOW)
     assert (warm.active, warm.reason) == (None, UNKNOWN_INPUT)  # no cold sample at all
 
     def sparse(t: float, _flow: float) -> float | None:
@@ -565,23 +570,184 @@ def test_the_pressure_trend_without_a_slope_falls_back_to_cold_samples() -> None
             return 1.2 if t < NOW - DAY + 2 * HOUR else None
         return 1.5
 
-    few = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 30.0, sparse), BASELINE, RECENT)
-    assert few.active is None  # 12 samples in the last day: not enough
+    # I31.10: 12 samples in the last day are too few, but the 48 h hold enough: judged from them.
+    few = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 30.0, sparse), BASELINE, NOW)
+    assert (few.active, few.shortfall) == (False, None)
+    assert few.value == pytest.approx(0.0)  # 1.5 bar in the 48 h's median, as in the baseline
 
     def steep(t: float, flow: float) -> float:  # 0.08 bar/K: no system swells that much
         return 1.5 + 0.08 * (flow - 40.0) - (0.3 if t >= NOW - 3 * DAY else 0.0)
 
-    out_of_range = pressure_trend(*quiet_series(0.0, NOW, warm_flow, steep), BASELINE, RECENT)
+    out_of_range = pressure_trend(*quiet_series(0.0, NOW, warm_flow, steep), BASELINE, NOW)
     assert out_of_range.active is None  # the slope is not used, and no sample is cold
 
 
 def test_the_pressure_trend_is_unknown_without_flow_or_flame() -> None:
     """Negative: without flow readings, or with the flame never known, no sample — unknown."""
     pressure, flame, flow = quiet_series(0.0, NOW, warm_flow, lambda _t, _f: 1.5)
-    no_flow = pressure_trend(pressure, flame, Series(), BASELINE, RECENT)
+    no_flow = pressure_trend(pressure, flame, Series(), BASELINE, NOW)
     assert (no_flow.active, no_flow.reason) == (None, UNKNOWN_INPUT)
-    no_flame = pressure_trend(pressure, Series(), flow, BASELINE, RECENT)
+    no_flame = pressure_trend(pressure, Series(), flow, BASELINE, NOW)
     assert no_flame.active is None
+    # I31.10: neither window has a sample — the baseline, which must fill first, is named.
+    assert no_flow.shortfall == Shortfall(BASELINE_WINDOW, 0, MIN_TREND_SAMPLES)
+
+
+def test_pressure_samples_need_the_pump_as_asked_for_ten_minutes() -> None:
+    """I31.10: where the pump's signal is given, a sample needs it known still — or running, when
+    asked for those — for the 10 min before as well: its push adds to the reading. Negative: the
+    pump the other way, or not known, or so only just now, gives no sample."""
+    flame = Series([(-HOUR, False)])
+    flow = Series([(-HOUR, 40.0)])
+    pressure = Series([(-HOUR, 1.5)])
+    pump = Series([(-HOUR, False), (HOUR, True), (HOUR + 30 * MIN, False), (3 * HOUR, None)])
+    times = [s.t for s in pressure_samples(pressure, flame, flow, 0.0, 4 * HOUR, pump=pump)]
+    assert 0.0 in times
+    assert HOUR not in times  # the pump came on at that moment
+    assert HOUR + 30 * MIN not in times  # off only just now
+    assert HOUR + 40 * MIN in times  # off for the ten minutes before
+    assert all(t < 3 * HOUR for t in times)  # the pump unknown from 3 h
+    assert len(pressure_samples(pressure, flame, flow, 0.0, 4 * HOUR)) == 24  # without it, all
+    running = pressure_samples(pressure, flame, flow, 0.0, 4 * HOUR, pump=pump, pump_on=True)
+    assert [s.t for s in running] == [HOUR + 10 * MIN, HOUR + 20 * MIN]
+
+
+def pump_on_baseline(t: float) -> bool:
+    """The pump on for 40 min of each hour within the baseline, off since."""
+    return t < BASELINE[1] and t % HOUR < 40 * MIN
+
+
+def test_the_pressure_trend_leaves_out_the_pumps_moments() -> None:
+    """I31.10 (a real boiler's history): with its pump running, the flame off, the sensor reads
+    the pump's push too, 0.45 bar more. Such moments in the baseline only made the pressure seem
+    to fall by that much; with the pump's signal they are never compared with still ones, and
+    the steady pressure stays off. Without the signal, as before, they count."""
+    pressure, flame, flow = quiet_series(
+        0.0, NOW, warm_flow, lambda t, f: 1.5 + 0.01 * (f - 40.0) + 0.45 * pump_on_baseline(t)
+    )
+    times = [k * 10 * MIN for k in range(int(NOW // (10 * MIN)))]
+    pump = Series([(t, pump_on_baseline(t)) for t in times])
+    misled = pressure_trend(pressure, flame, flow, BASELINE, NOW)
+    assert misled.active is True  # the pump's head taken for water lost
+    steady = pressure_trend(pressure, flame, flow, BASELINE, NOW, pump=pump)
+    assert steady.active is False
+    assert steady.value == pytest.approx(0.0, abs=0.02)
+
+
+def test_a_pump_running_all_season_is_judged_on_its_running_moments() -> None:
+    """I31.10: a pump that runs throughout adds the same push to every reading: its running
+    moments are compared with each other, as before, and a real loss shows. Negative: still in
+    the baseline and running since, the two are never compared — unknown, saying what the set
+    that came closest lacks."""
+
+    def leaking(t: float, flow: float) -> float:
+        return 1.5 + 0.01 * (flow - 40.0) - (0.3 if t >= NOW - 3 * DAY else 0.0)
+
+    series = quiet_series(0.0, NOW, warm_flow, leaking)
+    running = pressure_trend(*series, BASELINE, NOW, pump=Series([(-HOUR, True)]))
+    assert running.active is True
+    switched = Series([(-HOUR, False), (BASELINE[1], True)])
+    apart = pressure_trend(*series, BASELINE, NOW, pump=switched)
+    assert (apart.active, apart.reason) == (None, UNKNOWN_INPUT)
+    assert apart.shortfall is not None
+
+
+def test_the_recent_window_grows_to_72_hours_for_enough_samples() -> None:
+    """I31.10: a boiler that burns nearly all day leaves few still moments — 7 in each of the
+    last three days here. The recent window grows from 24 h to 48 h, then 72 h, until it holds
+    ``MIN_RECENT_PRESSURE``; 1.2 bar there against 1.5 in the baseline is a warning. Negative:
+    with 4 a day even 72 h hold too few — unknown, saying the recent window had 12 of 15 in 72 h;
+    never past the baseline, which ends 4 days back."""
+
+    def still_moments(per_day: int):
+        def at(t: float, _flow: float) -> float | None:
+            if t < NOW - 3 * DAY:
+                return 1.5
+            return 1.2 if (t % DAY) < per_day * 10 * MIN else None
+
+        return at
+
+    assert MIN_RECENT_PRESSURE == 15
+    found = pressure_trend(
+        *quiet_series(0.0, NOW, lambda _t: 30.0, still_moments(7)), BASELINE, NOW
+    )
+    assert found.active is True
+    assert found.value == pytest.approx(-0.3)
+    few = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 30.0, still_moments(4)), BASELINE, NOW)
+    assert (few.active, few.reason) == (None, UNKNOWN_INPUT)
+    assert few.shortfall == Shortfall(RECENT_WINDOW, 12, MIN_RECENT_PRESSURE, 72.0)
+
+
+def test_a_change_of_exactly_the_limit_is_no_warning_whatever_the_rounding() -> None:
+    """I31.10: in 0.1 bar steps, 1.6 → 1.4 is −0.2000…02 and 1.7 → 1.5 is −0.1999…96 as
+    floating point: each is exactly the 0.2 bar limit, and neither is a warning. A change past
+    it is."""
+    for before, after in ((1.6, 1.4), (1.7, 1.5), (1.4, 1.2)):
+        exact = trend_warning(AlarmKind.PRESSURE_FALLING, Trend(before, after), 0.2, -1)
+        assert (exact.active, exact.value) == (False, -0.2)
+    past = trend_warning(AlarmKind.PRESSURE_FALLING, Trend(1.65, 1.4), 0.2, -1)
+    assert past.active is True
+
+
+def test_a_held_trend_says_what_it_lacks_now() -> None:
+    """I31.10: a trend known, then short of samples, is held an hour with what it lacks now."""
+    kind = AlarmKind.PRESSURE_FALLING
+    known = settle(trend_warning(kind, Trend(1.5, 1.2), 0.2, -1), None, 0.0)
+    short = Shortfall(RECENT_WINDOW, 7, 15, 72.0)
+    held = settle(trend_warning(kind, None, 0.2, -1, shortfall=short), known, 30 * MIN)
+    assert (held.active, held.reason, held.shortfall) == (True, HELD, short)
+    gone = settle(trend_warning(kind, None, 0.2, -1, shortfall=short), held, HOUR)
+    assert (gone.active, gone.shortfall) == (None, short)
+
+
+def burn_at(start: float, minutes: float, kind: BurnKind = BurnKind.CH) -> ClassifiedBurn:
+    return ClassifiedBurn(Burn(start, start + minutes * MIN, True, True), kind, 1.0)
+
+
+def calls_and_burns(count: int, own_stops: int) -> tuple[list[ClassifiedBurn], Series[bool]]:
+    """``count`` heating burns of 20 min, one an hour, each inside a call: the first
+    ``own_stops`` end with the call still on for 10 min more; the others a minute after the
+    call ended (control's hold)."""
+    burns, call = [], Series[bool]([(0.0, False)])
+    for k in range(count):
+        start = k * HOUR + 5 * MIN
+        burns.append(burn_at(start, 20))
+        call.append(start - MIN, True)
+        call.append(start + (30 if k < own_stops else 19) * MIN, False)
+    return burns, call
+
+
+def test_burns_follow_the_call_where_they_end_with_it() -> None:
+    """I31.10: 10 heating burns ending a minute after the call — none stopped by the burner while
+    asked — follow the call; with 3 own stops in 15 burns (20 %, the limit) they still do; 3 in
+    13 (23 %) do not."""
+    assert burns_follow_call(*calls_and_burns(10, 0))
+    assert burns_follow_call(*calls_and_burns(15, 3))
+    assert not burns_follow_call(*calls_and_burns(13, 3))
+
+
+def test_burns_follow_the_call_negatives() -> None:
+    """Negative: too few burns ended with the call (9); no call known (``None``); a call that
+    never came during the burns (another controller lit them); the call unknown at their ends;
+    hot-water burns and burns whose end was not seen tell nothing; a call ending 30 s after the
+    flame — its report late — is no own stop."""
+    assert not burns_follow_call(*calls_and_burns(9, 0))
+    burns, _call = calls_and_burns(12, 0)
+    assert not burns_follow_call(burns, None)
+    assert not burns_follow_call(burns, Series([(0.0, False)]))
+    unknown_at_ends = Series[bool]([(0.0, True), (5 * MIN + 20 * MIN, None)])
+    assert not burns_follow_call(burns[:1] * 12, unknown_at_ends)
+    dhw = [burn_at(b.burn.start, 20, BurnKind.DHW) for b in burns]
+    assert not burns_follow_call(dhw, calls_and_burns(12, 0)[1])
+    unseen = [
+        ClassifiedBurn(Burn(b.burn.start, b.burn.end, True, False), b.kind, 1.0) for b in burns
+    ]
+    assert not burns_follow_call(unseen, calls_and_burns(12, 0)[1])
+    late = Series[bool]([(0.0, False)])
+    for b in burns:
+        late.append(b.burn.start - MIN, True)
+        late.append(b.burn.end + 30.0, False)
+    assert burns_follow_call(burns, late)
 
 
 def test_flue_excess_during_steady_heating_burns() -> None:
@@ -1213,10 +1379,11 @@ def test_a_pressure_sample_belongs_to_the_window_it_starts() -> None:
     first — give none."""
     step = 10 * MIN
     series = quiet_series(0.0, 40 * step, lambda _t: 30.0, lambda _t, _f: 1.5)
-    judged = pressure_trend(*series, (0.0, 20 * step), (20 * step, 40 * step))
+    judged = pressure_trend(*series, (0.0, 20 * step), 40 * step)
     assert (judged.active, judged.value) == (False, 0.0)
-    short = pressure_trend(*series, (0.0, 19 * step), (19 * step, 39 * step))
+    short = pressure_trend(*series, (0.0, 19 * step), 39 * step)
     assert (short.active, short.reason) == (None, UNKNOWN_INPUT)
+    assert short.shortfall == Shortfall(BASELINE_WINDOW, 19, MIN_TREND_SAMPLES)
 
 
 def test_the_pressure_trend_corrects_cooler_water_rather_than_seeing_a_leak() -> None:
@@ -1228,7 +1395,7 @@ def test_the_pressure_trend_corrects_cooler_water_rather_than_seeing_a_leak() ->
         return 60.0 if t < NOW - 2 * DAY else 35.0
 
     series = quiet_series(0.0, NOW, flow_at, lambda _t, flow: 1.5 + 0.01 * (flow - 40.0))
-    alarm = pressure_trend(*series, BASELINE, RECENT)
+    alarm = pressure_trend(*series, BASELINE, NOW)
     assert (alarm.kind, alarm.active) == (AlarmKind.PRESSURE_FALLING, False)
     assert alarm.value == pytest.approx(0.0, abs=1e-9)
 
@@ -1240,7 +1407,7 @@ def test_water_at_exactly_35_degrees_is_not_cold() -> None:
     def leaking(t: float, _flow: float) -> float:
         return 1.2 if t >= NOW - 3 * DAY else 1.5
 
-    alarm = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 35.0, leaking), BASELINE, RECENT)
+    alarm = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 35.0, leaking), BASELINE, NOW)
     assert (alarm.active, alarm.reason) == (None, UNKNOWN_INPUT)
 
 
@@ -1250,7 +1417,7 @@ def test_a_pressure_drop_under_its_limit_is_no_warning() -> None:
     def dropping(t: float, _flow: float) -> float:
         return 1.35 if t >= NOW - 3 * DAY else 1.5
 
-    alarm = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 30.0, dropping), BASELINE, RECENT)
+    alarm = pressure_trend(*quiet_series(0.0, NOW, lambda _t: 30.0, dropping), BASELINE, NOW)
     assert alarm.active is False
     assert alarm.value == pytest.approx(-0.15)
 

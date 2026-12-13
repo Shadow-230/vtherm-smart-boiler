@@ -10,7 +10,16 @@
 // (its `vtherm-widget-card`, 0.3.1: 16 px all round, a 1rem title in semi-bold), which the host
 // leaves to each widget. Each only shows; none changes anything.
 import { LitElement, css, html, nothing, type ReactiveController, type TemplateResult } from "lit";
-import { alarmsOf, counts, summaryOf, type AlarmNow, type AlarmsView, type CheckPoint, type Summary } from "./alarms";
+import {
+  alarmsOf,
+  counts,
+  shortfallText,
+  summaryOf,
+  type AlarmNow,
+  type AlarmsView,
+  type CheckPoint,
+  type Summary,
+} from "./alarms";
 import { DashboardView } from "./dashboard-views";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
@@ -288,7 +297,14 @@ export class DashboardAlarms extends LitElement {
   }
 
   private content(view: AlarmsView): TemplateResult {
-    const unknown = view.unknown.map((key) => this.alarmName(key)).join(", ");
+    // I31.10: a trend short of samples says which window lacks how many.
+    const unknown = view.unknown
+      .map((key) => {
+        const short = view.shortfalls[key];
+        const name = this.alarmName(key);
+        return short ? `${name} (${shortfallText((k, v) => this.t(k, v), key, short)})` : name;
+      })
+      .join(", ");
     return html`
       ${this.summary(view)}
       ${view.alarms.length ? html`<ul class="alarms">${view.alarms.map((alarm) => this.alarmRow(alarm))}</ul>` : nothing}

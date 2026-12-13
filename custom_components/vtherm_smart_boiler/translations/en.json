@@ -2781,6 +2781,22 @@
           },
           "limit": {
             "name": "Limit: drop (bar)"
+          },
+          "samples": {
+            "name": "Still readings"
+          },
+          "samples_needed": {
+            "name": "Needed"
+          },
+          "samples_window": {
+            "name": "Window short of them",
+            "state": {
+              "recent": "The last hours",
+              "baseline": "Days 4 to 8 before"
+            }
+          },
+          "samples_hours": {
+            "name": "Last hours looked at"
           }
         }
       },
@@ -2843,7 +2859,8 @@
             "state": {
               "held": "Held: its input is unknown for now (up to an hour)",
               "unknown_input": "Unknown: its input is missing or not enough",
-              "no_zone_data": "No data on calls for heat yet: no VT helper and no room history"
+              "no_zone_data": "No data on calls for heat yet: no VT helper and no room history",
+              "burns_follow_call": "Does not apply: the burns end with VT's call, and the burner seldom stops by itself while asked"
             }
           },
           "basis": {
@@ -2855,6 +2872,22 @@
           },
           "limit": {
             "name": "Limit: change"
+          },
+          "samples": {
+            "name": "Burner pauses while asked"
+          },
+          "samples_needed": {
+            "name": "Needed"
+          },
+          "samples_window": {
+            "name": "Window short of them",
+            "state": {
+              "recent": "The last hours",
+              "baseline": "Days 4 to 8 before"
+            }
+          },
+          "samples_hours": {
+            "name": "Last hours looked at"
           }
         }
       },

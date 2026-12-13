@@ -193,6 +193,54 @@ Read for the owner's decision of 2026-11-30, "we update according to the publica
 - Siemens (2021). *Alarm management* white paper on ISA-18.2, p. 8: a chattering alarm goes back
   and forth in a short time; an off-delay, its timer starting again when the alarm returns,
   turns it into one. *Read online.* The hold on the long burn's cause is such an off-delay.
+- Siegenthaler, J. *Modern Hydronic Heating*, and his column in *PM Engineer*, October 2019
+  ([pmmag.com](https://www.pmmag.com/ext/resources/PM/2019/October/014-020-1019-Siggy.pdf));
+  the trade press on the point of no pressure change
+  ([heatinghelp.com](https://heatinghelp.com/systems-help-center/the-point-of-no-pressure-change/),
+  [Contractor](https://www.contractormag.com/management/article/20881400/what-is-the-point-of-no-pressure-change-and-why-should-you-care)).
+  Where the expansion tank joins the circuit the pressure does not change when the pump starts;
+  on the pump's outlet side it rises by about the pump's head — 4 m, about 0.4 bar —, near its
+  inlet it can fall. *Read online (search extracts).* The pressure trend compares moments with the
+  pump running and standing apart, whichever way the boiler's sensor moves (I31.10).
+- EN 12828, *Heating systems in buildings — design for water-based heating systems*, its
+  expansion vessel annex, with CIBSE Journal's comparison with BS 7074
+  ([cibsejournal.com](https://www.cibsejournal.com/technical/beware-double-standards-pressurisation-design-and-expansion-vessel-sizing/)),
+  and Siegenthaler's tank sizing from Boyle's law
+  ([pmmag.com](https://www.pmmag.com/articles/106103-john-siegenthaler-why-geothermal-earth-loops-need-expansion-tanks)).
+  How much the pressure rises with the water depends on the system's volume and its vessel: no
+  fixed bar per kelvin. *Read online (search extracts).* The slope is fitted from each
+  installation's own readings.
+- Worcester Bosch. *How often should I need to top up the pressure in the heating system?* (FAQ,
+  [worcester-bosch.co.uk](https://www.worcester-bosch.co.uk/support/troubleshooting/faqs/home-heating-faqs/how-often-should-i-need-to-top-up-the-pressure-in-the-heating-system));
+  Ageas. *Everything about boiler pressure*. 1–1.5 bar cold; a top-up once or twice a year is
+  normal; a rise of more than 1 bar when hot means the vessel needs its charge. *Read online
+  (search extracts).* A drop of more than 0.2 bar in days is far beyond normal loss; a healthy
+  system rises by about 0.02 bar/K at most, so the slope's 0.05 bar/K limit only rejects a fit
+  that makes no sense.
+- Patents on leak detection in closed hydronic loops: US 10677674, US 11293170, US 12000600
+  (early detection of fluid loss) and US 12590711 (make-up water monitored for leaks). The
+  pressure's time series looked at about once a day to estimate the leak rate; a pint lost can
+  take a home system below its minimum pressure. *Read online (search extracts).* A fast leak is
+  for the "add water" alarm; the trend is for slow ones, where a day or two of delay matters little.
+- Tartakovsky, A., Nikiforov, I., Basseville, M. (2014). *Sequential Analysis: Hypothesis Testing
+  and Changepoint Detection*. CRC Press; after Basseville, M., Nikiforov, I. (1993). *Detection of
+  Abrupt Changes: Theory and Application*. Prentice Hall. A longer window or a higher threshold
+  gives fewer false alarms and a later detection. *Read online (search extracts).* The pressure
+  trend's recent window growing to 72 h with at least 15 samples: on a real boiler's history 10
+  samples warned falsely for 45 hours (I31.10).
+- ISA-18.2, *Management of Alarm Systems for the Process Industries*: an alarm "suppressed by
+  design", among them one not meaningful in an operating state (state-based alarming) — a state of
+  its own, not a normal one; as the Siemens white paper above and ISA's *InTech* (January 2019,
+  "Applying alarm management") describe it. Schein, J., Bushby, S. T., Castro, N. S., House, J. M.
+  (2006). A rule-based fault detection method for air handling units. *Energy and Buildings*
+  38(12), 1485–1492 (NIST's APAR), and ASHRAE Guideline 36's fault detection: the operating mode
+  picks the fault rules evaluated. *Read online (search extracts).* The hysteresis drift "does not
+  apply" where the burns end with the call, and the Status tab shows an alarm that does not apply
+  apart from the clear ones, with why (I31.10).
+- GASTEC at CRE (2009), *In-situ monitoring*, above, p. 79, and BRE (2017), above, p. 25: the boiler
+  cycling on its own thermostat while the room thermostat calls — the pauses the hysteresis drift
+  measures —, and less cycling with compensation: few of those pauses under control is expected
+  (I31.10).
 
 ## The boiler diagnosis
 
@@ -310,6 +358,14 @@ by author and year.
   Flats and residences: living rooms 21 °C, bedrooms 18 °C, bathrooms 22 °C: 2 K either side of
   the span's middle, so a room's thermometer reads within 3 K of the rooms' mean: the band
   of an indoor sensor picked as outdoor (I19.11).
+- Goldberg, D. (1991). What every computer scientist should know about floating-point
+  arithmetic. *ACM Computing Surveys* 23(1), 5–48; the Stan user's guide, *Comparing
+  floating-point numbers*
+  ([mc-stan.org](https://mc-stan.org/docs/2_28/stan-users-guide/comparing-floating-point-numbers.html)),
+  and Boost.Math's float comparison. A result is rounded to the nearest binary number, so an exact
+  comparison is rarely right; where the scale is known, an absolute tolerance. *Read online
+  (search extracts).* A trend's change is compared rounded to 6 decimals: a change of exactly its
+  limit is never past it by a remainder (I31.10).
 
 ## The boiler and the rooms' controllers
 
