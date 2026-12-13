@@ -34,6 +34,14 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **Gives no heat no longer turns on for a moment at Home Assistant's start.** VT's helper comes
+  up off for a tenth of a second while VT starts; with a command kept through the start the
+  plugin took that for VT not calling, and a zone algorithm reading the sensor (SmartPI's "heating
+  unavailable") saw a cut. It now keeps its last value until the start is over, but for a
+  hand-back or the boiler's fault, told at once.
+- **An AI assistant reads the hold of VT's "off" in seconds.** The journal tool told it as a
+  temperature ("held 60 °C", and with Home Assistant in °F a number turned into degrees); it now
+  says "held 60 s", as the page does, with its rule in words.
 - **"The boiler could not be handed back yet" no longer comes up for a minute after a restart**
   where the boiler's device confirms the hand-back slowly. At a stop the plugin now waits up to
   10 s for the confirmation, not 5 s: an OTGW over MQTT confirmed it in 3–5 s and missed the 5 s

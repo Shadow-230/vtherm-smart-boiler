@@ -100,7 +100,8 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł
   centralny VT nie wzywa ciepła, ciepła woda, usterka kotła albo wtyczka nie może ręczyć za ciepło;
   wyłączony w czasie opóźnienia włączenia VT (I21.3). Wyliczany z decyzji sterowania w każdym kroku; niedostępny,
-  gdy sterowanie jest wyłączone. Użytkownik wybiera go w ustawieniu „heating unavailable” w
+  gdy sterowanie jest wyłączone; trzyma ostatnią wartość, dopóki stoją tylko blokady startu, cokolwiek
+  zdecyduje sterowanie, poza oddaniem kotła i usterką kotła (I12.16, F30). Użytkownik wybiera go w ustawieniu „heating unavailable” w
   SmartPI 1.0 albo używa w automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy
   (I12.9).
 

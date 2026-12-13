@@ -97,6 +97,9 @@ class NoHeat:
 NO_HEAT_UNKNOWN = NoHeat(None)
 _HEAT_GIVEN = frozenset({ControlMode.HEATING, ControlMode.FALLBACK})
 _NOT_VOUCHED = frozenset({ControlMode.NOT_ALLOWED, ControlMode.HANDED_BACK})
+# Told at once even while a start's blockers alone stand: each is its own, a hand-back or the
+# boiler's fault, not VT's settling state.
+_ITS_OWN_AT_A_START = frozenset({ControlMode.HANDED_BACK, ControlMode.BOILER_FAULT})
 
 
 def no_heat(
@@ -122,8 +125,12 @@ def no_heat(
     Control switched off by the user: unknown — the plugin does not drive the boiler, and an "on"
     would hold a zone algorithm's learning back for as long as control stays off. Waiting for data
     (a stale link short of a loss, a read-back unknown, the recognition period with nothing held),
-    or not allowed only for a start: the last value, nothing being written meanwhile — so a zone
-    algorithm does not hold its integral at each start. Handed back, blocked, writes stopped, or
+    or a start's blockers alone (``starting``), whatever the mode but a hand-back or the boiler's
+    fault: the last value, nothing being written meanwhile — so a zone algorithm does not hold its
+    integral at each start. F30 (J4, code ak): with a command kept through the recognition period
+    control decides while Home Assistant starts, and VT's helper comes up "off" for a moment
+    until VT sets it again — that moment is no "VT not calling". Handed back, blocked, writes
+    stopped, or
     VT's decision unknown: on, ``handed_back``. Then the boiler's fault; heating wanted (the
     recognition period's kept "on" included): off, or on for hot water; VT's activation delay:
     off — part of every start, as a valve head's own opening time, not a cut (I21.3: SmartPI 1.0
@@ -131,7 +138,7 @@ def no_heat(
     wanted: on, VT not calling."""
     if mode is ControlMode.DISABLED:
         return NO_HEAT_UNKNOWN
-    if mode is ControlMode.WAITING_DATA or (mode is ControlMode.NOT_ALLOWED and starting):
+    if mode is ControlMode.WAITING_DATA or (starting and mode not in _ITS_OWN_AT_A_START):
         return previous
     if rooms_calling is False:
         return NoHeat(False)

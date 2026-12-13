@@ -29,6 +29,26 @@ async def wait_running(limit: float = 300) -> float | None:
     return None
 
 
+def named_verdict(checks: dict[str, bool]) -> tuple[bool, list[str]]:
+    """L55 (J4, code ak): a scenario's verdict from its named checks, with the names of those that
+    failed — a FAIL says which check, not only the notes."""
+    failed = [name for name, passed in checks.items() if not passed]
+    return not failed, failed
+
+
+def handed_back_at_the_stop(captured: list, kinds: list[str]) -> bool:
+    """B3's hand-back at the stop: a setpoint 0 seen before the connection closed, or the
+    journal's own ``handed_back`` — confirmed — before ``stopped``. L56 (J4, code ak): the look for
+    a "hand" line in ``docker logs`` found none in any run, as Home Assistant logs warnings and
+    above by default and a confirmed hand-back logs none; an unconfirmed one is journaled as
+    ``hand_back_unconfirmed`` (#486), which is no pass."""
+    if ("setpoint", 0) in captured:
+        return True
+    return "handed_back" in kinds and (
+        "stopped" not in kinds or kinds.index("handed_back") < kinds.index("stopped")
+    )
+
+
 async def B3(notes):
     async with HA() as ha:
         r = Run(ha, await ha.entities())
@@ -62,26 +82,30 @@ async def B3(notes):
         # I14.23: the start read the history from the copy the stop wrote; the page's days and
         # burns as before.
         await history_copy.check_kept(r, entry_id, before, t, log=lambda: start_log(t))
-        ok = [
-            held,
-            ("setpoint", 0) in captured,
-            await r.s("control") == "on",
-            await r.override(),
-            journaled,
-            steady,
-            r.ok,
-        ]
+        passed, failed = named_verdict(
+            {
+                "the hand-back at the stop (a setpoint 0 sent, or journaled handed_back)": (
+                    handed_back_at_the_stop(captured, kinds)
+                ),
+                "control on after the start": await r.s("control") == "on",
+                "the boiler taken again": await r.override(),
+                "the journal in order (F18)": journaled,
+                "gives no heat steady across the restart (I12.16)": steady,
+                "the run's own checks (the history kept, I14.23)": r.ok,
+            }
+        )
         notes += [
+            f"checks failed (L55): {'; '.join(failed) or 'none'}",
             f"override held before: {held}",
             f"captured before the connection closed: {captured}",
-            f"log: {log.strip()[:600]}",
+            f"log, warnings and above only (L56): {log.strip()[:600] or 'none'}",
             f"up again in {up and round(up)} s; control {await r.s('control')}, state {await r.s('control_state')}, override {await r.override()}",
             f"journal (F18): {kinds}",
             f"gives no heat (I12.16): {no_heat_before} before, then {no_heat}",
             *(note.strip() for note in r.notes),
         ]
         await r.reset()
-    return all(ok[2:]) and (ok[1] or "hand" in log.lower())
+    return passed
 
 
 async def B6(notes):

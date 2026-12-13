@@ -165,6 +165,32 @@ plugin counted right; the rules themselves could not be met (`research/2026-12-1
     and without its limit. Low flow with a bypass needs nothing: its feature is inactive by the
     settings, so it has no entity.
 
+## After J4 on `qas` de7e9ac and the release criteria check (2026-12-13)
+
+The testing session's J4 on `qas` de7e9ac (code ak, #488) reproduced F30 with its cause and found
+the pack's L55 and L56; the owner's read-only session checking the release criteria on the
+owner's boiler found the AI tools telling the hold of VT's "off" as a temperature. The owner
+(2026-12-13): fix what was found, update the tests widely; criteria 4 and 7 suffice as they are.
+
+- **I31.11 ✅ F30, L55, L56 and the hold's unit.**
+  - *F30* (`core/boiler_call.py`): with a command kept through the recognition period, control
+    decides while Home Assistant starts; VT's helper came up "off" for 0.1 s until VT set it on,
+    and "gives no heat" went on, `vt_not_calling`, for that moment. While a start's blockers alone
+    stand (`starting`), it keeps its last value whatever control decides, but for a hand-back or
+    the boiler's fault, told at once.
+  - *L55* (`devenv/j4/restart.py`): B3's verdict from named checks (`named_verdict`); a FAIL
+    names each check that failed in the notes.
+  - *L56*: B3's second way to pass the hand-back, a "hand" line in `docker logs`, never found one
+    — Home Assistant logs warnings and above, and a confirmed hand-back logs none. It now reads
+    the journal's `handed_back` before `stopped`; `hand_back_unconfirmed` (#486) is no pass.
+  - *The hold's unit* (`llm.py`): the journal tool told `vt_off_hold`'s seconds as a temperature,
+    converted to °F where Home Assistant shows °F, and its rule through control's reasons. It
+    now tells `value_s` and `previous_s` with "held 60 s" and "was 90 s", the rule in the page's
+    words. Widely: every journal kind is told in both languages with its words and no
+    placeholder left, a water value in Home Assistant's unit, and a kind whose text names a value
+    must be a water or a seconds kind (`JOURNAL_WATER_KINDS`, `JOURNAL_SECONDS_KINDS`); the
+    page knows every kind the journal keeps.
+
 ## J4 impact
 
 I31.1, I31.2, I31.5 and I31.6 are the page's and the alarms command's words only; I31.3 changes
@@ -176,4 +202,8 @@ look: the vitest and in-process tests cover both. I31.10: DB1 reads `shortfalls`
 does and checks their shape; an instance set up afresh lacks its trends' baseline, so DB1 meets
 them. No scenario brings about 8 days of burns ending with the call, nor a recent window short
 while the baseline is full, nor the pump's push on the pressure: the core tests cover them. The
-Status tab's "not applicable" group is the page's alone: the vitest tests cover it.
+Status tab's "not applicable" group is the page's alone: the vitest tests cover it. I31.11: B3
+(`devenv/j4/restart.py`) restarts Home Assistant with control on, and checks "gives no heat"
+steady across it — where VT's helper was off just before the restart, F30's case; its named
+checks and its hand-back from the journal are the pack's own. The AI tools' words are not run on
+the bench: the integration tests cover them.
