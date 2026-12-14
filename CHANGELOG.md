@@ -10,13 +10,105 @@ are GitHub pre-releases.
 
 ## [0.2.4] — 2026-12-14
 
-### Changed
+These notes describe the whole plugin. Control is experimental and stays off until an
+administrator switches it on in the plugin's settings.
 
-* License: Smart Boiler is now under the GNU Affero General Public License v3.0
-  (AGPL-3.0-only). Anyone may use, change and share it for free; whoever builds it into their own
-  software or offers it over a network shares their source under the same license. Before, it was
-  the Apache License 2.0, which stays with 0.2.3 and the versions before it. The code is 0.2.3's:
-  nothing else changes, and nothing needs doing after the update.
+### What it is
+
+Smart Boiler for Versatile Thermostat is a plugin for
+[Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) (VT) that runs a
+central heating boiler from what the rooms actually need: fewer and longer burns, more condensing
+where the boiler condenses, less fuel per degree-day, with the same room comfort. Gas, oil,
+electric or another fuel: any boiler Home Assistant can talk to, not a heat pump. VT's central
+boiler still decides when the boiler heats; the plugin sets the boiler's water temperature, and
+always knows how to hand the boiler back to its own control. It is not a room controller — the
+rooms stay with VT and its algorithms — and it sends no data outside your Home Assistant.
+
+### What it does
+
+- **Monitor, and control when you choose.** It watches the boiler — burns and their length,
+  starts per hour, condensing, hot-water draws, gas per degree-day, signal problems — and after 7
+  days of data diagnoses it: fine, or worth a look and why. It tells why the burner stopped and
+  why a burn ran long, names a sensor that cannot be what it was picked for, and suggests the
+  lowest flow temperature for mild weather. An early warning that cannot be judged yet says what
+  it lacks. Until you switch control on, the boiler runs as before.
+- **Weather-compensated water temperature** on a curve of a slope and a shift, bounded by the
+  lowest and the highest water temperature and by each circuit's maximum; the outdoor temperature
+  slowed to the house's pace.
+- **Heating on and off as VT decides.** VT's central boiler, with its own thresholds and
+  activation delay, switches an on/off helper and the plugin follows it; the rooms are VT's
+  thermostats marked "Used by central boiler". VT's "off" is held only while the burner burns,
+  for a length worked out from your installation.
+- **Circuits as you have them:** straight from the boiler — also behind a buffer or a low-loss
+  header, with its own flow and return —, behind the boiler's own mixer, separate, behind a fixed
+  valve, or behind a mixing valve the plugin runs — its own water, fixed or on a
+  curve of its own, the valve driven through a controller that takes a target or by its position,
+  closed when the mixed water is too hot or its sensor is lost. The boiler gets the water the
+  warmest calling circuit needs. Each circuit's flow and return, where you have the sensors.
+- **Writes through what you have:** the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its
+  firmware over MQTT), ESPHome OpenTherm, EMS-ESP, a relay for an on/off boiler, or another
+  writable entity you pick — each connection described by a device file.
+- **Hot water:** the boiler's own hot water and its setpoint where the connection has them, and a
+  "Heat hot water now" request that your own automation answers, with an event at each end.
+- **Safety first:** protection against short cycling, read-back of every write, never fighting
+  another controller, nothing written to the boiler's permanent memory, and a safe hand-back to
+  the boiler's own control on every exit — retried until confirmed. An entity picked for two roles
+  or missing blocks control with its reason; alarms for the water pressure, the flue gas, a
+  circuit too hot and control's own writes; repairs that say what to fix, one per room or sensor.
+- **A Smart Boiler page in the sidebar:** the boiler at a glance — its status, the installation
+  drawn from your settings, the heating curve with where it is now, the last 24 h as three charts
+  to replay — then the burner, gas use, analyses, a journal of what the plugin decided and why,
+  and the alarms, over a time range you pick. An administrator changes the curve
+  there; control is switched in the plugin's settings.
+- **In the VTherm Dashboard**, where it is installed: the alarms with what each check point
+  found, the boiler now with its drawing, a Boiler tab, a widget on each thermostat and the
+  plugin's settings — with nothing to set up.
+- **Ask an AI assistant about the boiler:** eight read-only tools in Home Assistant's Assist set
+  — the status, the alarms, the journal, the burner and the diagnosis, the curve, the rooms, hot
+  water, the settings. None changes anything; what a tool answers goes to the AI provider you chose.
+- In English and Polish, as Home Assistant's language; every option has a cautious default and a
+  text that says what it does and what it risks.
+
+### How it looks
+
+Screenshots from a test Home Assistant, its boiler simulated — a hot-water tank, radiators
+straight from the boiler and a floor behind a mixing valve the plugin runs: the Smart Boiler page's
+top, and its last 24 h.
+
+![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.4/docs/images/overview-en.png)
+
+![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.4/docs/images/chart-en.png)
+
+More in the [README](https://github.com/Shadow-230/vtherm-smart-boiler#how-it-looks).
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3, the test bench on
+  2026.12.1 and the author's boiler on 2026.12.2.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the suite runs on VT
+  12.0.0 and `vtherm_api` 0.14.1, its early warnings on the newest releases of each, and the test
+  bench ran on VT 12.0.0. Any VT zone algorithm works.
+- The VTherm Dashboard, where you use it: 0.3.0 or later, before 1.0; checked with 0.3.1.
+
+### Installing
+
+Add `Shadow-230/vtherm-smart-boiler` in the Marketplace (Home Assistant 2026.11 and later) or as a
+custom repository in HACS, install it — Home Assistant offers `v0.2.4` —, and restart Home
+Assistant; then the plugin's setup asks for the boiler's signals, the circuits and, when you want
+it, control. Step by step: the user guide, sections 2 (installation) and 3 (quick start).
+
+### Tested, and its limits
+
+- Every connection is tested against a simulated boiler on test Home Assistant instances; the
+  OpenTherm Gateway over MQTT, stand-alone, has run the author's boiler since 2026-12-08, with no
+  fault in control. The release's criteria were checked there before it: control's alarms, every
+  setpoint confirmed, no hand-back but at the plugin's stops, starts, the rooms' comfort and gas
+  per degree-day.
+- What happens while Home Assistant is stopped depends on the connection: an OpenTherm Gateway
+  without a thermostat stops heating within a minute, ESPHome keeps its last setpoint until it
+  restarts, EMS-ESP returns to the boiler's own setting (the user guide, section 5).
+- A floor behind a mixing valve the plugin runs needs its own safety limiter, independent of any
+  control: control stays off until you confirm it is fitted.
 
 ## [0.2.3] — 2026-12-14
 
@@ -87,9 +179,9 @@ Screenshots from a test Home Assistant, its boiler simulated — a hot-water tan
 straight from the boiler and a floor behind a mixing valve the plugin runs: the Smart Boiler page's
 top, and its last 24 h.
 
-![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.3/docs/images/overview-en.png)
+![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.4/docs/images/overview-en.png)
 
-![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.3/docs/images/chart-en.png)
+![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.4/docs/images/chart-en.png)
 
 More in the [README](https://github.com/Shadow-230/vtherm-smart-boiler#how-it-looks).
 
@@ -239,9 +331,9 @@ Screenshots from a test Home Assistant, its boiler simulated — a hot-water tan
 straight from the boiler and a floor behind a mixing valve the plugin runs: the Smart Boiler page's
 top, and its last 24 h.
 
-![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.3-rc.1/docs/images/overview-en.png)
+![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.4/docs/images/overview-en.png)
 
-![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.3-rc.1/docs/images/chart-en.png)
+![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/v0.2.4/docs/images/chart-en.png)
 
 More in the [README](https://github.com/Shadow-230/vtherm-smart-boiler#how-it-looks).
 
