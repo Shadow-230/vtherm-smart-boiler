@@ -524,26 +524,26 @@ The release.
 def test_a_release_tag_is_checked_against_the_manifest_and_the_changelog(tmp_path: Path) -> None:
     """The release workflow drafts only a tag v<version> the project uses (-beta.N, -rc.N), the
     manifest's version, with its own section of the changelog as the notes; a beta or a release
-    candidate is a pre-release whose notes say how to get it (the user, 2026-11-29). A beta's or a
-    release candidate's title is the version alone, no kind in brackets (the user, 2026-11-29); a
-    regular release's is "X.Y.Z - Smart Boiler X.Y.Z", its notes' first line too (the owner's
-    format, 2026-12-13)."""
+    candidate is a pre-release whose notes say how to get it (the user, 2026-11-29). Every title is
+    "Smart Boiler v<version>", no kind in brackets (the owner, 2026-12-14), and the notes begin with
+    their sections, no heading repeating the version."""
     release = _release_script()
     root = _release_root(tmp_path, "0.2.3-beta.1", _CHANGELOG)
     beta = release.prepare("v0.2.3-beta.1", root)
-    assert (beta.version, beta.prerelease, beta.title) == ("0.2.3-beta.1", True, "0.2.3-beta.1")
-    assert beta.notes.startswith("## 0.2.3-beta.1\n")
+    assert (beta.version, beta.prerelease) == ("0.2.3-beta.1", True)
+    assert beta.title == "Smart Boiler v0.2.3-beta.1"
+    assert beta.notes.startswith("A pre-release, for testing.")
     assert "pre-release switch" in beta.notes
     assert "The first beta." in beta.notes
     assert "The release." not in beta.notes
     assert "Nothing yet." not in beta.notes
     root = _release_root(tmp_path / "rc", "0.2.3-rc.2", _CHANGELOG + "\n## [0.2.3-rc.2]\n\nRC.\n")
     rc = release.prepare("v0.2.3-rc.2", root)
-    assert (rc.prerelease, rc.title) == (True, "0.2.3-rc.2")
+    assert (rc.prerelease, rc.title) == (True, "Smart Boiler v0.2.3-rc.2")
     root = _release_root(tmp_path / "final", "0.2.3", _CHANGELOG)
     final = release.prepare("v0.2.3", root)
-    assert (final.prerelease, final.title) == (False, "0.2.3 - Smart Boiler 0.2.3")
-    assert final.notes.startswith("## 0.2.3 - Smart Boiler 0.2.3\n")
+    assert (final.prerelease, final.title) == (False, "Smart Boiler v0.2.3")
+    assert final.notes.startswith("The release.")  # its sections at once: the title has the version
     assert "pre-release switch" not in final.notes
     assert "The release." in final.notes
     assert "The first beta." not in final.notes
