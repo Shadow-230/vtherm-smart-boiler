@@ -158,7 +158,10 @@ is tested against a simulated boiler. What each connection writes and what it do
 Install the newest release, 0.2.4. In short:
 
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
-   and later) or as a custom repository in HACS (2026.10 and earlier).
+   and later) or as a custom repository in HACS (2026.10 and earlier). This button opens it in
+   your Home Assistant:
+
+   [![Open this repository in your Home Assistant's Marketplace][marketplace-badge]][marketplace-link]
 2. Install it: Home Assistant offers `v0.2.4`.
 3. Restart Home Assistant.
 
@@ -254,6 +257,7 @@ including 0.2.3 were released under the Apache License 2.0, and stay under it.
 [contributing]: CONTRIBUTING.md
 [license]: LICENSE
 [releases]: https://github.com/Shadow-230/vtherm-smart-boiler/releases
+[marketplace-link]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=Shadow-230&repository=vtherm-smart-boiler&category=integration
 [issues]: https://github.com/Shadow-230/vtherm-smart-boiler/issues
 [commits]: https://github.com/Shadow-230/vtherm-smart-boiler/commits/dev
 [bmc]: https://buymeacoffee.com/shadow23
@@ -278,4 +282,5 @@ including 0.2.3 were released under the Apache License 2.0, and stay under it.
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=for-the-badge
 [hacs-shield]: https://img.shields.io/badge/HACS-custom%20repository-orange.svg?style=for-the-badge
+[marketplace-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
 [bmc-shield]: https://img.shields.io/badge/buy%20me%20a%20coffee-shadow23-ffdd00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=black
