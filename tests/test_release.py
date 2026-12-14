@@ -27,7 +27,7 @@ from homeassistant.helpers import config_validation as cv
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/vtherm_smart_boiler"
 TRANSLATIONS = sorted((COMPONENT / "translations").glob("*.json"))
-RELEASE = "0.2.3"  # the first release (the owner, 2026-12-13); K7 moves it
+RELEASE = "0.2.4"  # 0.2.3's code under the AGPL-3.0 (the owner, 2026-12-14)
 # The newest VT (12.0.0, as 10.6.5 before) needs Home Assistant 2026.10.4 (its hacs.json): the
 # plugin's minimum follows it (the user, 2026-11-17; 2026.9.0 from 2026-09-25).
 MIN_HOME_ASSISTANT = "2026.10.4"
@@ -222,6 +222,15 @@ def test_the_release_holds_only_the_plugin() -> None:
     ``opentherm_gw`` stub and ``boiler_sim`` stay in ``sim/`` (P-37). An ``opentherm_gw`` shipped
     there would override Home Assistant's own on the user's system."""
     assert _release_problems(ROOT) == []
+
+
+def test_the_license_travels_with_the_integration() -> None:
+    """The AGPL-3.0 (the owner, 2026-12-14) asks that a copy given on carries the license: HACS
+    and the release's zip give the integration's folder alone, so its own LICENSE is the
+    repository's, word for word."""
+    folder = COMPONENT / "LICENSE"
+    assert folder.read_bytes() == (ROOT / "LICENSE").read_bytes()
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in folder.read_text(encoding="utf-8")
 
 
 def test_the_release_check_finds_a_stub(tmp_path: Path) -> None:
@@ -515,8 +524,10 @@ The release.
 def test_a_release_tag_is_checked_against_the_manifest_and_the_changelog(tmp_path: Path) -> None:
     """The release workflow drafts only a tag v<version> the project uses (-beta.N, -rc.N), the
     manifest's version, with its own section of the changelog as the notes; a beta or a release
-    candidate is a pre-release whose notes say how to get it (the user, 2026-11-29). The title is
-    the version alone, no kind in brackets (the user, 2026-11-29)."""
+    candidate is a pre-release whose notes say how to get it (the user, 2026-11-29). A beta's or a
+    release candidate's title is the version alone, no kind in brackets (the user, 2026-11-29); a
+    regular release's is "X.Y.Z - Smart Boiler X.Y.Z", its notes' first line too (the owner's
+    format, 2026-12-13)."""
     release = _release_script()
     root = _release_root(tmp_path, "0.2.3-beta.1", _CHANGELOG)
     beta = release.prepare("v0.2.3-beta.1", root)
@@ -531,7 +542,8 @@ def test_a_release_tag_is_checked_against_the_manifest_and_the_changelog(tmp_pat
     assert (rc.prerelease, rc.title) == (True, "0.2.3-rc.2")
     root = _release_root(tmp_path / "final", "0.2.3", _CHANGELOG)
     final = release.prepare("v0.2.3", root)
-    assert (final.prerelease, final.title) == (False, "0.2.3")
+    assert (final.prerelease, final.title) == (False, "0.2.3 - Smart Boiler 0.2.3")
+    assert final.notes.startswith("## 0.2.3 - Smart Boiler 0.2.3\n")
     assert "pre-release switch" not in final.notes
     assert "The release." in final.notes
     assert "The first beta." not in final.notes
@@ -642,7 +654,12 @@ def test_the_release_package_holds_the_integration_folder(tmp_path: Path) -> Non
     with zipfile.ZipFile(tmp_path / "a.zip") as archive:
         assert archive.namelist() == names
     names = release.package(ROOT, tmp_path / "b.zip")
-    for name in ("manifest.json", "__init__.py", "frontend/vtherm-smart-boiler-panel.js"):
+    for name in (
+        "manifest.json",
+        "__init__.py",
+        "frontend/vtherm-smart-boiler-panel.js",
+        "LICENSE",
+    ):
         assert name in names
     assert not [n for n in names if "__pycache__" in n or n.startswith("custom_components/")]
 

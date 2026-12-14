@@ -1961,9 +1961,11 @@ było ogrzewanie.
 
 **Postanowione**
 
-- Licencja: **Apache-2.0** (2026-09-24). Cała logika i kod są pisane od zera; żaden kod nie jest
-  kopiowany z żadnego projektu, inne projekty są tylko źródłem pomysłów. Plik `NOTICE` zawiera
-  uznanie autorstwa, które muszą zachować kopie i prace pochodne.
+- Licencja: **AGPL-3.0-only** od wersji po 0.2.3 (właściciel, 2026-12-14): darmowa dla każdego,
+  a kto wbuduje wtyczkę we własne oprogramowanie albo udostępni ją przez sieć, udostępnia swój kod
+  na tej samej licencji. 0.2.3 i wcześniejsze: **Apache-2.0** (2026-09-24), która przy nich
+  zostaje. Cała logika i kod są pisane od zera; żaden kod nie jest kopiowany z żadnego projektu,
+  inne projekty są tylko źródłem pomysłów.
 - Pasmo dostrajania: Niskie / Średnie / Wysokie = 3 / 8 / 15 % różnicy między zasilaniem a pokojem
   przy bieżącej temperaturze zewnętrznej, nigdy poniżej 1 K; Własne dla zaawansowanych
   użytkowników. Poza pasmem: tylko sugestie (tymczasowe, K4).

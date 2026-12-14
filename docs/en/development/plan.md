@@ -129,7 +129,7 @@ named the Marketplace. A repository that is not on its list can still be added f
 - The user guide (§2) and the README describe both ways to install: HACS up to Home Assistant
   2026.10, the Marketplace from 2026.11 (done for the beta).
 - The Marketplace's default list (`hacs/default`) needs a release, passing checks and an
-  open-source licence (Apache-2.0 passes); its queue takes months. VT's list of plugins is a
+  open-source licence (AGPL-3.0 passes, as Apache-2.0 did); its queue takes months. VT's list of plugins is a
   form on VT's website.
 
 **Versions.** The tests move to the newest versions; the plugin's code must work with them (the
@@ -239,12 +239,15 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    release's notes — describes the whole plugin (what it is and does, the requirements, installing,
    upgrading from a beta, what was tested and its limits), as rc.1's does already (the owner,
    2026-12-12). Prepared on 2026-12-13 from `qas` 1ff1d19 — the release candidate's code with
-   #476, #482, #483, #486 and #489 —, its J4 the codes aj, ak and al: no open plugin finding. The
+   #482, #483, #486 and #489 (F39's fix, #476, was already in it) —, its J4 the codes aj, ak and al: no open plugin finding. The
    criteria checked on the owner's boiler (`plan-0.2-i31.md`): 1–3, 5, 8 and 9 passed; 4 and 7 as
    they are, the burns shared with SmartPI's own logic (the owner, 2026-12-13); 6 shown by the
    host's outage, the hand-backs at every stop and the bench (the owner, 2026-12-13). From the
    next release on, the notes take the format of Changed / Fixed / Diagnostics the owner gave
-   (CLAUDE.md, "How a release is made").
+   (CLAUDE.md, "How a release is made"). Released as 0.2.3 on 2026-12-13. Then 0.2.4, 0.2.3's code
+   under the AGPL-3.0, free only for open-source projects (the owner, 2026-12-14); 0.2.3 and the
+   pre-releases before it, under the Apache License 2.0, removed from the releases page by the
+   owner.
 
 **Deferred by the owner (2026-12-08):** an issue to SmartPI's author. SmartPI 1.0 reads its water
 sensor as a plain number with its constants in °C (`smartpi/water_curve.py`, `water_value`), so a
