@@ -1867,9 +1867,11 @@ Starts per hour count the hours with heating.
 
 **Decided**
 
-- License: **Apache-2.0** (2026-09-24). All logic and code are written from scratch; no code is
-  copied from any project, other projects are sources of ideas only. A `NOTICE` file carries
-  the attribution that copies and derivatives must keep.
+- License: **AGPL-3.0-only** from the version after 0.2.3 (the owner, 2026-12-14): free for
+  anyone, and whoever builds it into their own software or offers it over a network shares their
+  source under the same license. 0.2.3 and earlier: **Apache-2.0** (2026-09-24), which stays with
+  them. All logic and code are written from scratch; no code is copied from any project, other
+  projects are sources of ideas only.
 - Tuning band: Low / Medium / High = 3 / 8 / 15 % of the flow-over-room difference at the current
   outdoor temperature, never below 1 K; Custom for power users. Beyond the band: suggestions only
   (provisional, K4).

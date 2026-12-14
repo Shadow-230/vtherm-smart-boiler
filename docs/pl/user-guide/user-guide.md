@@ -4,8 +4,8 @@
 
 Status: aktualny.
 
-> **Pierwsze wydanie.** 0.2.3 to pierwsze wydanie wtyczki. Jej sterowanie jest testowane
-> z symulowanym kotłem i prowadzi kocioł autora. Sterowanie jest eksperymentalne i pozostaje
+> **Sterowanie jest eksperymentalne.** Sterowanie wtyczki jest testowane z symulowanym kotłem
+> i prowadzi kocioł autora. Sterowanie jest eksperymentalne i pozostaje
 > wyłączone, dopóki go nie włączysz. Na początku włączaj je tam, gdzie możesz obserwować
 > ogrzewanie, i zgłaszaj, co widzisz.
 
@@ -81,10 +81,9 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 
 ## 2. Instalacja
 
-Pierwsze wydanie to **0.2.3**. Przed nim były bety (`-beta.1` do `-beta.8`) i kandydat do wydania
-(`-rc.1`), wydania wstępne (pre-release) na GitHubie, które Home Assistant proponuje dopiero, gdy
-włączysz wydania wstępne dla tego repozytorium; nie musisz, bo wydanie jest proponowane tak, jak
-jest.
+Najnowsze wydanie to **0.2.4**: kod pierwszego wydania (0.2.3) na licencji AGPL-3.0. Home
+Assistant proponuje wydanie tak, jak jest; bety i kandydatów do wydania następnej wersji, jeśli będą,
+dopiero gdy włączysz wydania wstępne dla tego repozytorium.
 
 Nazwy menu i przycisków podano po angielsku, jak w dokumentacji Home Assistanta; w polskim
 interfejsie mogą brzmieć inaczej.
@@ -94,7 +93,7 @@ interfejsie mogą brzmieć inaczej.
 1. Settings → **Marketplace** → **Add from link** (w prawym górnym rogu), wpisz
    `Shadow-230/vtherm-smart-boiler` i wybierz **Add**. Repozytorium dodane z linku wymaga
    połączenia z GitHubem; Home Assistant poprosi o nie za pierwszym razem.
-2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje `v0.2.3`.
+2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje `v0.2.4`.
 3. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS)**
@@ -102,7 +101,7 @@ interfejsie mogą brzmieć inaczej.
 1. W HACS otwórz menu (trzy kropki) → **Custom repositories** („Niestandardowe repozytoria”),
    dodaj `https://github.com/Shadow-230/vtherm-smart-boiler` z typem **Integration**
    („Integracja”).
-2. Otwórz **Smart Boiler for Versatile Thermostat** i wybierz **Download**: proponuje `v0.2.3`.
+2. Otwórz **Smart Boiler for Versatile Thermostat** i wybierz **Download**: proponuje `v0.2.4`.
 3. Uruchom ponownie Home Assistant.
 
 Home Assistant proponuje potem każde nowe wydanie jako aktualizację. Z włączonym przełącznikiem
@@ -125,6 +124,9 @@ kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotem
 standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
 ustawione przez Ciebie dostaje raz naprawę „Sprawdź ostrzeżenie spalin: zmieniła się wartość
 domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
+
+**Aktualizacja z 0.2.3:** nic nie trzeba robić — kod jest ten sam; zmieniła się tylko licencja, na
+AGPL-3.0.
 
 **Aktualizacja z 0.2.3-rc.1:** po aktualizacji odśwież stronę w przeglądarce. Nic więcej nie
 trzeba robić: żadne ustawienie się nie zmienia, a sterowanie działa jak w kandydacie do wydania.
@@ -192,13 +194,10 @@ palnik się pali ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Resztę z
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.4` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
-ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie. Wydanie bez takiego zipa
-(kandydat do wydania `v0.2.3-rc.1`, opublikowany, zanim plik mógł zostać dołączony): pobierz jego
-**Source code (zip)** i skopiuj z niego folder `custom_components/vtherm_smart_boiler/` do swojej
-konfiguracji.
+ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
 
 Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 
