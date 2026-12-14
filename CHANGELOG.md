@@ -18,11 +18,11 @@ administrator switches it on in the plugin's settings.
 Smart Boiler for Versatile Thermostat is a plugin for
 [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) (VT) that runs a
 central heating boiler from what the rooms actually need: fewer and longer burns, more condensing
-where the boiler condenses, less fuel per degree-day, with the same room comfort. Gas, oil, electric or another fuel: any boiler Home
-Assistant can talk to, not a heat pump. VT's central boiler still decides when the boiler heats;
-the plugin sets the boiler's water temperature, and always knows how to hand the boiler back to
-its own control. It is not a room controller — the rooms stay with VT and its algorithms — and it
-sends no data outside your Home Assistant.
+where the boiler condenses, less fuel per degree-day, with the same room comfort. Gas, oil,
+electric or another fuel: any boiler Home Assistant can talk to, not a heat pump. VT's central
+boiler still decides when the boiler heats; the plugin sets the boiler's water temperature, and
+always knows how to hand the boiler back to its own control. It is not a room controller — the
+rooms stay with VT and its algorithms — and it sends no data outside your Home Assistant.
 
 ### What it does
 
