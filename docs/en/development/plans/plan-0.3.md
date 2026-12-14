@@ -182,6 +182,30 @@ in the simulator first, with the owner's decisions at the start.
   clocks, `vtherm_api` 0.12.0); one signal for every zone algorithm, "this zone gets heat now"
   (SmartPI's author, 2026-11-22) — talked over with VT's and SmartPI's authors before any pull
   request.
+- **W22 ✅ Release naming, ready and held for 0.3** (the owner, 2026-12-14: "these corrections are
+  small and can go in later; keep them for 0.3"). Built on the branch `claude/release-naming`
+  (pull request #498, kept open and not merged until 0.3):
+  - `scripts/release.py` titles every release "Smart Boiler v<version>", a beta's and a release
+    candidate's too, and the notes begin with their sections, no heading repeating the version (the
+    owner, 2026-12-14; the newest release's "0.2.4 - Smart Boiler 0.2.4" broke the convention);
+  - `CHANGELOG.md`: 0.2.4's section the whole plugin's description, as its release's notes on
+    GitHub now are; the older sections' pictures, linked through the removed tags v0.2.3 and
+    v0.2.3-rc.1, taken from v0.2.4;
+  - CLAUDE.md's release rule (the title, the notes' start, the owner's Changed / Fixed /
+    Diagnostics format from the release after 0.2.4 on), the I31 plan's note, the release test.
+  Merged into `dev` on 2026-12-14 at the owner's word, as the work on 0.3 began. Until a release
+  takes it to `main`, a release drafted from `main` gets the old title — correct it by hand to
+  "Smart Boiler v<version>" and drop the notes' first heading before publishing.
+- **W23 The demand now against VT's thresholds on the Overview** (the owner, 2026-12-14: the
+  Overview does not show how many watts call against the watt threshold). The VT thresholds tile
+  shows VT's two thresholds and the rooms that cannot start the boiler alone (I14.12, I16.3), not
+  the count or the power calling now. VT 12 has both: its sensors `nb_device_active_boiler` and
+  `total_power_active_boiler`, and the central boiler's attributes
+  (`feature_central_boiler_manager.py`, `sensor.py`); its power is each zone's `mean_cycle_power`
+  summed. To decide in its step: read VT's own figures from entities the user picks — beyond the
+  owner's exception for the thresholds (CLAUDE.md, "Code conventions") — or work them out from the
+  zones' data the plugin has through `vtherm_api`. Information only, nothing for control. The heat
+  call's analysis (W1) may change what the tile compares.
 
 ## Before 0.3, and beside it
 
