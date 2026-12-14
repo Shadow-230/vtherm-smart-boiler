@@ -137,10 +137,10 @@ def prepare(tag: str, root: Path = ROOT, tags: Iterable[str] = ()) -> Release:
             f"{tag}: manifest.json says {manifest.get('version')!r}, the tag {version!r}"
         )
     section = changelog_section((root / "CHANGELOG.md").read_text(encoding="utf-8"), version)
-    # A regular release: "X.Y.Z - Smart Boiler X.Y.Z" (the owner's format, 2026-12-13); a beta or a
-    # release candidate: the version alone (the user, 2026-11-29).
-    title = version if kind else f"{version} - {PRODUCT} {version}"
-    notes = [f"## {title}", ""]
+    # "Smart Boiler v<version>", a beta's and a release candidate's too (the owner, 2026-12-14); the
+    # notes begin with their sections, the title saying the version already.
+    title = f"{PRODUCT} {tag}"
+    notes: list[str] = []
     if kind:
         notes += [
             "A pre-release, for testing. Home Assistant offers it only once the repository's "
