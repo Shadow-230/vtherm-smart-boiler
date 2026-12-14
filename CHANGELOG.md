@@ -10,15 +10,13 @@ are GitHub pre-releases.
 
 ## [0.2.4] — 2026-12-14
 
-The plugin's first release. These notes describe the whole plugin; what changed since the release
-candidate is at the end. Control is experimental and stays off until an administrator switches it
-on in the plugin's settings.
+These notes describe the whole plugin. Control is experimental and stays off until an
+administrator switches it on in the plugin's settings.
 
 ### What it is
 
 Smart Boiler for Versatile Thermostat is a plugin for
-[Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) (VT) — not part of VT
-and not made by its authors — that runs a central heating boiler from what the rooms actually
+[Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) (VT) that runs a central heating boiler from what the rooms actually
 need: fewer and longer burns, more condensing where the boiler condenses, less fuel per
 degree-day, with the same room comfort. Gas, oil, electric or another fuel: any boiler Home
 Assistant can talk to, not a heat pump. VT's central boiler still decides when the boiler heats;
@@ -88,9 +86,8 @@ More in the [README](https://github.com/Shadow-230/vtherm-smart-boiler#how-it-lo
 - Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3, the test bench on
   2026.12.1 and the author's boiler on 2026.12.2.
 - Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the suite runs on VT
-  12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1, its early warnings on the newest releases of each,
-  and the test bench ran on VT 12.0.0 with SmartPI 1.0.2. Any VT zone algorithm works; SmartPI and
-  Auto-TPI are optional.
+  12.0.0 and `vtherm_api` 0.14.1, its early warnings on the newest releases of each, and the test
+  bench ran on VT 12.0.0. Any VT zone algorithm works.
 - The VTherm Dashboard, where you use it: 0.3.0 or later, before 1.0; checked with 0.3.1.
 
 ### Installing
@@ -99,13 +96,6 @@ Add `Shadow-230/vtherm-smart-boiler` in the Marketplace (Home Assistant 2026.11 
 custom repository in HACS, install it — Home Assistant offers `v0.2.4` —, and restart Home
 Assistant; then the plugin's setup asks for the boiler's signals, the circuits and, when you want
 it, control. Step by step: the user guide, sections 2 (installation) and 3 (quick start).
-
-### Upgrading from the release candidate or a beta
-
-- **From 0.2.3-rc.1:** reload the browser page after the update. Nothing else needs doing: no
-  setting changes, and control works as in the release candidate.
-- **From a beta:** the user guide's update notes (section 2) say what each step needs; each
-  version's section below lists its changes.
 
 ### Tested, and its limits
 
@@ -119,46 +109,6 @@ it, control. Step by step: the user guide, sections 2 (installation) and 3 (quic
   restarts, EMS-ESP returns to the boiler's own setting (the user guide, section 5).
 - A floor behind a mixing valve the plugin runs needs its own safety limiter, independent of any
   control: control stays off until you confirm it is fitted.
-
-### Since 0.2.3-rc.1
-
-- **Water pressure falling is judged when the boiler burns nearly all day.** It reads the pressure
-  only at still moments, the flame off for 10 minutes. The pump's push raises the reading: mixing
-  moments with the pump standing and running made the warning unknown for days, or could have
-  shown a drop that was not there. Where the pump's signal or the boiler's heating mode is
-  mapped, the two are now never compared — the standing moments first, the running ones where
-  those are too few, as with a pump that runs all season. Where the last day holds too few still
-  moments, the last 48 or 72 hours are taken.
-- **Heating hysteresis drifting shows "does not apply"** where the burns end with VT's call, as
-  under the plugin's control, instead of "cannot be judged" for good: it is measured on the pauses
-  the burner makes by itself while asked, and those then hardly ever come.
-- **An early warning that cannot be judged says what it lacks**, as "still readings in the last
-  72 h: 7, needed: 15": on its entity, in the VTherm Dashboard's **Boiler: alarms and warnings**,
-  on the Smart Boiler page's Status tab and to an AI assistant.
-- **An alarm that does not apply is no longer shown as clear** on the Smart Boiler page's Status
-  tab: the hysteresis drift where the burns end with the call, and a circuit's water too hot
-  where no circuit's own flow is measured, are folded apart as **not applicable**, each with why.
-- **The installation's drawing is bigger, and the same size everywhere.** On a laptop it was
-  small: it is now drawn at its full size, up to 820 × 500 px, on the Smart Boiler page, in the
-  VTherm Dashboard's Boiler tab and in its **Boiler now** widget alike — the widget's drawing was
-  smaller than the tab's. Below 1300 px of width the boiler's values go under the drawing instead
-  of beside it, so the drawing keeps its size. On a phone the screen's width still sets it.
-- **Gives no heat no longer turns on for a moment at Home Assistant's start.** VT's helper comes
-  up off for a tenth of a second while VT starts; with a command kept through the start the
-  plugin took that for VT not calling, and a zone algorithm reading the sensor (SmartPI's "heating
-  unavailable") saw a cut. It now keeps its last value until the start is over, but for a
-  hand-back or the boiler's fault, told at once.
-- **An AI assistant reads the hold of VT's "off" in seconds.** The journal tool told it as a
-  temperature ("held 60 °C", and with Home Assistant in °F a number turned into degrees); it now
-  says "held 60 s", as the page does, with its rule in words.
-- **"The boiler could not be handed back yet" no longer comes up for a minute after a restart**
-  where the boiler's device confirms the hand-back slowly. At a stop the plugin now waits up to
-  10 s for the confirmation, not 5 s: an OTGW over MQTT confirmed it in 3–5 s and missed the 5 s
-  at 3 of 7 Home Assistant restarts, its repair issue then up until control took the boiler again.
-  A hand-back the stop still does not see confirmed is now logged as a warning and shown in the
-  journal as **Hand-back sent, not confirmed yet**; before, it left no trace.
-- **A water pressure change of exactly 0.2 bar** no longer warns or not by a floating-point
-  remainder: a change must be more than the limit, for every trend.
 
 ## [0.2.3] — 2026-12-14
 
