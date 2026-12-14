@@ -10,10 +10,9 @@ are GitHub pre-releases.
 
 ## [0.2.4] — 2026-12-14
 
-The plugin's first release under the GNU Affero General Public License v3.0: the code of 0.2.3, the
-first release, which was under the Apache License 2.0. These notes describe the whole plugin; what
-changed since the release candidate is at the end. Control is experimental and stays off until an
-administrator switches it on in the plugin's settings.
+The plugin's first release. These notes describe the whole plugin; what changed since the release
+candidate is at the end. Control is experimental and stays off until an administrator switches it
+on in the plugin's settings.
 
 ### What it is
 
@@ -101,14 +100,12 @@ custom repository in HACS, install it — Home Assistant offers `v0.2.4` —, an
 Assistant; then the plugin's setup asks for the boiler's signals, the circuits and, when you want
 it, control. Step by step: the user guide, sections 2 (installation) and 3 (quick start).
 
-### Upgrading
+### Upgrading from the release candidate or a beta
 
-- **From 0.2.3:** nothing needs doing: the code is the same, only the license changed.
 - **From 0.2.3-rc.1:** reload the browser page after the update. Nothing else needs doing: no
   setting changes, and control works as in the release candidate.
-- **From a beta:** the user guide's update notes (section 2) say what each step needs; the
-  [changelog](https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/CHANGELOG.md) lists each
-  version's changes.
+- **From a beta:** the user guide's update notes (section 2) say what each step needs; each
+  version's section below lists its changes.
 
 ### Tested, and its limits
 
@@ -123,14 +120,7 @@ it, control. Step by step: the user guide, sections 2 (installation) and 3 (quic
 - A floor behind a mixing valve the plugin runs needs its own safety limiter, independent of any
   control: control stays off until you confirm it is fitted.
 
-### License
-
-The GNU Affero General Public License v3.0 (AGPL-3.0-only): anyone may use, change and share the
-plugin for free; whoever builds it into their own software or offers it over a network shares their
-source under the same license. 0.2.3 and the versions before it were released under the Apache
-License 2.0.
-
-### Since the release candidate (0.2.3-rc.1)
+### Since 0.2.3-rc.1
 
 - **Water pressure falling is judged when the boiler burns nearly all day.** It reads the pressure
   only at still moments, the flame off for 10 minutes. The pump's push raises the reading: mixing
