@@ -1,10 +1,11 @@
-# Plan 0.3 — Fewer starts, the heat call, and the thermostat-like mode
+# Plan 0.3 — Fewer starts, the boiler's data, and the thermostat-like mode
 
 Status: scope gathered on 2026-12-09 at the owner's request, from every item the repository put
 into 0.3 or deferred to it, and from the evidence of control's first days on the owner's real
 boiler. Nothing here is started. Each work item is planned in detail in a step plan of its own
 (`plan-0.3-<item>.md`) and built only at the owner's word. History once built: only the ✅ of a
-finished item is added.
+finished item is added. Reshaped on 2026-12-14/15 by the owner's decisions (below): the heat call
+went to a separate plugin, anti-cycling stays here, and more of the boiler's data came in.
 
 ## Start here
 
@@ -15,12 +16,39 @@ For a session that picks 0.3 up:
 2. Read this plan whole, then scope §3 (principles 11–14) in `docs/en/specification/scope.md`:
    most of 0.3 acts against principle 12, "heating follows VT at once", or reverses I12's "VT
    decides whether to heat" (`plan-0.2-i12.md`). Those are the owner's decisions, listed under
-   "Open decisions" below.
+   "Open decisions" below. The heat call (W1, W3) no longer does: it left for a separate plugin
+   that decides through VT ("The owner's decisions of 2026-12-14/15").
 3. The evidence is summarised under "What the owner's boiler showed". The raw notes are in
    `research/` on the owner's machine only (git-ignored; named there); a session elsewhere works
    from the summary.
 4. Work in the order proposed below. Every item first gets a step plan, with the owner's answers to
    its open decisions, its tests and its J4 scenarios; then the build.
+
+## The owner's decisions of 2026-12-14/15
+
+- **The heat call is a separate plugin, VTherm Fine-Grained Demand**
+  (`Shadow-230/vtherm-fine-grained-demand`, the owner, 2026-12-14). It decides when the house needs
+  heat — which rooms count, their weights, each room's request with hysteresis, the bounded wait of
+  a small room, the house's limits — and gives VT's central boiler its decision through a new
+  extension point in `vtherm_api` that VT asks at each decision (VT issue #2352; pull requests to VT
+  and `vtherm_api`). VT's central boiler stays the base: without that plugin it decides by its
+  thresholds as today; with it, VT still sends the commands. So W1 and W3 leave this plan. Smart
+  Boiler keeps following the helper VT's central boiler commands (I12, principle 12) and needs no
+  change for that plugin to work.
+- **Anti-cycling is boiler control and stays in Smart Boiler** (the owner, 2026-12-15: that plugin
+  sees the rooms, not the boiler's starts and burns): W2 and W4–W8 below, with the water
+  temperature (C).
+- **The warning that a room never calls the boiler alone moves to that plugin** (I16.3: the "rooms
+  cannot call" repair, the waits at full demand, the list under the VT thresholds tile). Smart
+  Boiler drops its own version when it is updated after that plugin's release.
+- **Smart Boiler is updated after that plugin's release** (the owner, 2026-12-15), not before, and
+  its current features are no requirement for the plugin: then the texts and analyses built on VT's
+  thresholds — the call reason "rooms call, VT's central boiler does not", the start causes "VT
+  calls / VT setup", the VT thresholds tile and W23 — are brought in line.
+- **Any circuit layout at once** — a circuit the boiler mixes (OpenTherm CH2, EMS-ESP HC2–HC4), two
+  circuits fed straight from the boiler, more mixing valves, a three-point actuator on two switches,
+  a circuit's pump (W14's rest) — is the owner's second priority, scheduled later (2026-12-14).
+- **More of the boiler's data** as optional signals (the owner, 2026-12-15): group F below.
 
 ## Where 0.3 comes from
 
@@ -29,6 +57,7 @@ For a session that picks 0.3 up:
 - **The owner's decisions of 2026-12-06 to 2026-12-09**, after control's first run on a real boiler
   (from 2026-12-08): the minimum burn, "Gives no heat" held, the heat call, the valves through the
   pump's overrun, the flow diagnostics, the hold's cost (`plan-0.2-i25.md`, `plan-0.2-i26.md`).
+- **The owner's decisions of 2026-12-14/15** (above).
 - **Older decisions** that named 0.3: decision 13 (duty cycling, the user, 2026-09-27;
   `plan-0.2.2.md`), the thermostat-like mode (`plan-0.2-i8.md` G, 2026-10-10), the wall thermostat
   as a fallback (`plan-0.2-i8.md` I1), the "apply" mode of the lowest water temperature
@@ -65,12 +94,14 @@ VT's central boiler on a power threshold with an activation delay of 120 s.
 
 ## Work items
 
-### A. The heat call and anti-cycling (one design)
+### A. Anti-cycling (the heat call left for a separate plugin)
 
 All of these change when the burner runs, against principle 12 or I12. They are designed together,
-in the simulator first, with the owner's decisions at the start.
+in the simulator first, with the owner's decisions at the start. W1 and W3 went to VTherm
+Fine-Grained Demand on 2026-12-14 and are kept here as the record.
 
-- **W1 The heat call: the plugin's own approach to VT's thresholds** (the owner, 2026-12-09:
+- **W1 → VTherm Fine-Grained Demand (2026-12-14). The heat call: the plugin's own approach to VT's
+  thresholds** (the owner, 2026-12-09:
   "better than VT's"). To weigh:
   - a room calling by its own need after a bounded wait — its shortfall and how long it waited,
     whatever its power;
@@ -86,14 +117,15 @@ in the simulator first, with the owner's decisions at the start.
   "Stopped", a fault or control off (the owner, 2026-12-09). It reverses the user's removal of the
   anti-cycling timers on 2026-09-25 (`plan-0.2.1.md`) and SAT's 3-min minimum burn listed as "not
   taken" (scope §8): the owner's later decision stands; scope §8 and §11 follow it.
-- **W3 Hysteresis on the heat call** (K4, 2026-11-17; ASHRAE Guideline 36): part of W1.
+- **W3 → VTherm Fine-Grained Demand (2026-12-14). Hysteresis on the heat call** (K4, 2026-11-17;
+  ASHRAE Guideline 36): part of W1.
 - **W4 The restart pause** of 3–5 min after a heating stop (K4, 2026-11-17). Tried on the
   simulator at I13.6 (2026-11-26) and not built: it cut no start; the plugin's advice is a longer
   VT cycle (10–15 min). Recommendation: dropped from 0.3 unless W1's design brings new evidence.
   Still open in scope §11: whether a boiler's own timer acts after an OpenTherm "heating off", and
   rooms with fan convectors.
-- **W5 Duty cycling and a starts budget** (decision 13, the user, 2026-09-27): decided with W1–W4;
-  likely covered by them.
+- **W5 Duty cycling and a starts budget** (decision 13, the user, 2026-09-27): decided with W2 and
+  W4.
 - **W6 "Gives no heat" held a few minutes after heat comes,** so a zone algorithm learns on real
   heating periods only (the owner, 2026-12-09, after SmartPI's author's view).
 - **W7 The hold's cost in the burner statistics:** the burner minutes spent in holds and the starts
@@ -101,7 +133,8 @@ in the simulator first, with the owner's decisions at the start.
 - **W8 The zones' pulses known ahead** (an idea of 2026-11-22): VT tells a feature manager when
   each zone's cycle starts and how long it heats (`async_on_underlying_power`), so a short gap
   between two zones could be told from a real end of demand. Its gain is measured in the simulator
-  first; it may serve W1.
+  first; it may serve the hold of VT's "off" (I26) and W2 — anti-cycling, so Smart Boiler's
+  (2026-12-15).
 
 ### B. Hydraulics and the pump
 
@@ -204,8 +237,34 @@ in the simulator first, with the owner's decisions at the start.
   (`feature_central_boiler_manager.py`, `sensor.py`); its power is each zone's `mean_cycle_power`
   summed. To decide in its step: read VT's own figures from entities the user picks — beyond the
   owner's exception for the thresholds (CLAUDE.md, "Code conventions") — or work them out from the
-  zones' data the plugin has through `vtherm_api`. Information only, nothing for control. The heat
-  call's analysis (W1) may change what the tile compares.
+  zones' data the plugin has through `vtherm_api`. Information only, nothing for control.
+  Reconsidered when Smart Boiler is updated after VTherm Fine-Grained Demand's release (the owner,
+  2026-12-15).
+
+### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
+
+Each is an entity the user picks: optional, shown and judged only where mapped, with no
+installation's values in code, defaults, tests or docs. Gathered from a read-only list of what one
+OpenTherm Gateway installation exposes in Home Assistant (2026-12-15).
+
+- **W24 The boiler's electrical power and current,** from a smart plug, or from the boiler or its
+  interface where it reports them. Today the boiler's power (`boiler_power`) only proves that a
+  relay's boiler heats (X8). Here, for every connection: the power and the current shown, standby
+  told from a burn, the pump's running and overrun (W10), an ignition's draw, and the electricity
+  the boiler uses.
+- **W25 The flame's ionisation current (OpenTherm ID 36)** as an optional signal where an entity has
+  it: a trend of the flame's quality beside the failed ignitions and flame losses (IDs 113, 114;
+  I14.14). The "Later" row's request to the gateway stays only for gateways that do not report it.
+- **W26 The boiler's own counters:** the burner's starts and hours, for heating and hot water (IDs
+  116, 119, 120, 123), to check the plugin's own count of starts; the pumps' starts and hours (IDs
+  117, 118, 121, 122), the pump's running time for W10 without a smart plug.
+- **W27 The boiler's maximum heating setpoint (ID 57):** the plugin's highest water checked against
+  the boiler's own limit.
+- **W28 The maker's fault and diagnostic codes** (ID 5's low byte, ID 115) shown as numbers. The
+  fault code is read only while the fault bit is on (a value such as 255 with the bit off means
+  nothing); a code's meaning comes only from the maker's published table, e.g. in a device template.
+- **W29 The gateway's health** (OTGW: firmware and PIC versions, uptime, restarts, dropped
+  publications), for the interface-restart detection and the OTGW device template.
 
 ## Before 0.3, and beside it
 
@@ -225,30 +284,35 @@ in the simulator first, with the owner's decisions at the start.
 
 ## Open decisions for the owner
 
-1. **Principle 12 and I12.** Does the plugin's heat call replace VT's helper, add to it, or stay
-   within it? Recommendation: add to it first (W1).
+1. **Principle 12 and I12** — answered (2026-12-14/15): the heat call went to a separate plugin
+   that decides through VT; Smart Boiler keeps following VT.
 2. **The restart pause (W4):** dropped from 0.3, as I13.6 found it cut no start?
-3. **Duty cycling (W5):** kept as an item, or covered by W1–W3?
-4. **Two circuits at once:** in 0.3, or later with CH2?
+3. **Duty cycling (W5):** kept as an item, or covered by W2 and W4?
+4. **Two circuits at once** — answered (2026-12-14): any layout, the owner's second priority,
+   later.
 5. **The comfort correction (W11):** after its analysis.
 6. **The thermostat-like mode:** which of W15, W16 and W17 in 0.3; W15 needs boilers shown to react.
 7. **The order below.**
+8. **Group F:** which items, and in what order.
 
 ## Proposed order
 
 1. The decision gate, on the weeks of 0.2.3's data.
 2. E (W18, W19): small, no risk to control.
-3. The literature: the heat call, hysteresis and minimum burns (W1–W3), and the pump's overrun
-   (W9); kept in `research/literature/` (git-ignored), referenced in
+3. The literature (done 2026-12-09 for W1–W3, W9 and the water): the heat call, hysteresis and
+   minimum burns (W1–W3), and the pump's overrun (W9); kept in `research/literature/`
+   (git-ignored), referenced in
    `docs/en/specification/literature.md`.
-4. A (W1–W8): designed in the simulator, the owner's decisions, then built as one or two steps.
+4. A (W2, W4–W8): designed in the simulator, the owner's decisions, then built as one or two
+   steps.
 5. B (W9, W10).
 6. C (W11–W14): W11 after its analysis.
 7. D (W15–W17): after the checks on real gateways and boilers.
+8. F (W24–W29): small and read-only; any time, at the owner's word.
 
 ## J4
 
-Each step plan names its scenarios from the runner's code (`devenv/j4/*.py`). Expected new ones: the
-heat call against VT's thresholds (a small room, a large room at a low opening), a minimum burn
-against "Stopped" and a fault, the valves held through a simulated overrun, and the
-thermostat-like mode on the simulated gateway.
+Each step plan names its scenarios from the runner's code (`devenv/j4/*.py`). Expected new ones: a
+minimum burn against "Stopped" and a fault, the valves held through a simulated overrun, the
+thermostat-like mode on the simulated gateway, and the boiler's optional data (F) on the simulated
+gateway.
