@@ -967,11 +967,12 @@ Three layers ([`docs/en/development/plan.md`, "Test environment"](../development
 
 1. **Core tests** (`tests/core/`) — plain pytest, no HA, no network.
 2. **Integration tests** — `pytest-homeassistant` 2026.11.3 (Home Assistant 2026.11.3) and, on the
-   oldest version supported, its predecessor `pytest-homeassistant-custom-component` 0.13.375 (Home
-   Assistant 2026.10.4); the tests import the new name, which the old package serves on the oldest
-   version (`tests/conftest.py`). HA runs inside the test process; no instance, no network. Continuous integration (CI) also fetches the newest VT, 12.0.0,
-   by its release commit, so the tests with a real VT run on every change. It fetches the newest SmartPI, 1.0.2, too, only for
-   the test HA's deploy: the plugin reads nothing of SmartPI.
+   oldest version supported, `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; up to
+   2026-12-15 its predecessor `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
+   2026.10.4). HA runs inside the test process; no instance, no network. Continuous integration
+   (CI) also fetches the newest VT, 12.1.1, by its release commit, so the tests with a real VT run
+   on every change. It fetches the newest SmartPI, 1.1.3, too, only for the test HA's deploy: the
+   plugin reads nothing of SmartPI.
 3. **Test HA** — a dedicated container (`devenv/`) running the plugin, VT, SmartPI and the
    simulator, where the acceptance scenarios run before anything reaches a real boiler.
 

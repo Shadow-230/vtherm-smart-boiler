@@ -131,7 +131,8 @@ Each topic lives only in its file; do not copy it here.
   and SmartPI 0.4.0 sources in `vendor/` (A5; VT 10.5.1 there since 2026-10-13, put in by the
   user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-0.2-i12.md` I12.6;
   VT 12.0.0 and SmartPI 1.0.2 fetched by Claude by their release commits, the owner's consent of
-  2026-12-07 with the rule "always the newest", below).
+  2026-12-07 with the rule "always the newest", below; VT 12.1.1 and SmartPI 1.1.3 likewise, the
+  owner's word of 2026-12-15).
   Consented 2026-11-18 for the Boiler page (`plan-0.2-i10.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
@@ -154,9 +155,9 @@ Each topic lives only in its file; do not copy it here.
   and license in `research/diy/INDEX.md` — rather than left by a tool outside the project; read
   for interface facts only (the user's decision, 2026-09-24). The official license text only
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
-  12.0.0 (10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) for the real-VT
-  tests and SmartPI 1.0.2 (0.4.0 until 2026-12-07) only for the test bench's deploy, both by their
-  release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md`
+  12.1.1 (12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
+  2026-10-13) for the real-VT tests and SmartPI 1.1.3 (1.0.2 until 2026-12-15, 0.4.0 until
+  2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md`
   I12.6, I12.9).
 - **Always the newest** (the owner's rule, 2026-12-07): the tests, CI and the test Home Assistant
   run the newest released VT, SmartPI and `vtherm_api`. When an early warning fails on a new
@@ -389,13 +390,26 @@ Each topic lives only in its file; do not copy it here.
   `research/2026-09-25-l3-device-facts.md`). VT's central boiler manager
   (`feature_central_boiler_manager.py`) is the same from 10.6.5 to 12.0.0; since 11.0.0 its device
   count follows each thermostat's `specific_states.nb_device_actives`, not its underlyings' state.
+  12.1.0 (its #2332) cancels a pending activation delay as the call ends — with no event, as up to
+  12.0.0 at the delay's end — and begins a fresh, full delay, announced anew
+  (`delayed_activation_sec`), once the call is back; up to 12.0.0 the first delay ran on and VT
+  switched its helper on at its end where the call was back by then. 12.1.0 also keeps the
+  periods its boiler was on, for Auto-TPI. VT 12.1.1 needs Home Assistant 2026.11.0 (its
+  `hacs.json`; `vtherm_api` 0.14.1 still); 12.1.0 changes a VT entity's ID in place
+  (`async_entity_id_changed`: no removal and adding again, its central boiler following the new
+  ID) — up to 12.0.0 a VT thermostat renamed left the plugin's rooms until VT's reload (seen
+  in-process, 2026-12-15) —, and serves its temperatures through Home Assistant's `native_*`
+  properties while keeping `current_temperature` and `target_temperature` for plugins; 12.1.0's
+  device-model lookup failed on a foreign climate in VT's start-up, central-mode and
+  power-shedding loops, fixed in 12.1.1 (`research/2026-12-15-vt-12.1.1-impact.md`).
   VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
   the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
   that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,
   heating failure detection, following the underlyings; not the central boiler). VT 10.4.0's central boiler (`vendor/`,
   `config_schema.py`, `const.py`, `feature_central_boiler_manager.py`): activation delay 0–600 s
-  in steps of 10, default 0 — a drop during the wait does not cancel it, and demand is checked
-  again at its end; repeat interval `keep_alive_boiler_delay_sec` 0–3600 s, default 0; its
+  in steps of 10, default 0 (the same in 12.1.1) — up to 12.0.0 a drop during the wait does not
+  cancel it, and demand is checked again at its end (12.1.0 cancels it, above); repeat interval
+  `keep_alive_boiler_delay_sec` 0–3600 s, default 0; its
   commands are free-form actions; its power criterion uses each zone's `mean_cycle_power`
   (`sensor.py`); it counts heating devices, not zones. Unticking it deletes its two commands
   (`config_flow.py`); that its keep-alive keeps resending the old command until Home Assistant
@@ -435,8 +449,18 @@ Each topic lives only in its file; do not copy it here.
   "Hot-water heating" with a water sensor works in power at a reference water temperature (75 °C
   radiators, 45 °C floor) and sends VT the power divided by the radiator's share at the measured
   water; without a sensor its outdoor feed-forward is off. It calibrates by itself after an
-  upgrade or a learning stage that kept nothing. The plugin no longer pauses SmartPI nor reads it
-  (I12); the user guide recommends hot-water heating with the circuit's flow (I21).
+  upgrade or a learning stage that kept nothing. SmartPI 1.1 (1.1.0 released 2026-12-11; checked
+  in 1.1.3's documentation, `documentation/en/vtherm_smartpi.md` "Pausing the learning"): the
+  "heating unavailable" entity no longer holds the learning — it counts no power delivered while
+  on, a learning window spans at least one whole on/off cycle of the entity and is skipped where
+  heat was missing most of it; measurement and calibration pulses go on, a calibration's pulses
+  still waiting where a cut was logged at that hour on either of the two days before; the
+  integral is held while it is on and for the effective dead time after. The disturbance entity
+  still holds every learning; `set_smartpi_learning` is deprecated (it still works). 1.1.1 starts
+  an automatic calibration on a quiet night while a mode's response is not confirmed; 1.1.3's
+  screens in the VTherm Dashboard need its 0.4 (its release notes). The plugin no longer pauses
+  SmartPI nor reads it (I12); the user guide recommends hot-water heating with the circuit's flow
+  (I21).
 - **HA forecasts**: only through `weather.get_forecasts`, not in entity state — the recorder
   does not keep them. HACS inclusion has no license requirement.
 - **Home Assistant 2026.9.3**: shutdown jobs (`hass.async_add_shutdown_job`) run before

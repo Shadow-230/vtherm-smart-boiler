@@ -3427,7 +3427,7 @@
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat jest za stary dla wtyczki",
-      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 12.0.0)."
+      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 12.1.1)."
     },
     "vt_reload_once": {
       "title": "Przeładuj raz Versatile Thermostat",

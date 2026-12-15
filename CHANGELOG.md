@@ -8,6 +8,22 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Home Assistant 2026.11.0 or later:** the plugin needs Home Assistant 2026.11.0, as the newest
+  Versatile Thermostat, 12.1.1, does, and its tests run on it. Before, 2026.10.4 was enough; 0.2.4
+  still runs there. The oldest VT supported stays 10.6.5.
+- **Tested on Versatile Thermostat 12.1.1 and SmartPI 1.1.3:** the tests run on the newest VT and
+  SmartPI. VT 12.1 cancels its activation delay when the rooms stop calling during it, without a
+  word to the plugin, and starts a fresh delay when they call again: the plugin heats no sooner
+  than VT's helper, and heating it holds through VT's delay still ends at the latest VT's delay and
+  30 s after VT announced it. A VT thermostat renamed in Home Assistant stays a room of the
+  plugin's under its new name; with VT 12.0.0 and earlier it left the rooms until VT's next reload.
+  Before, the tests ran on VT 12.0.0 and SmartPI 1.0.2.
+- **User guide on SmartPI 1.1:** with **Gives no heat** picked as SmartPI's heating unavailable
+  entity, SmartPI 1.1 keeps learning while it is on, counting that no heat reached the room, and
+  holds its integral. Before, the guide said SmartPI stops learning then, as SmartPI 1.0 did.
+
 ## [0.2.4] — 2026-12-14
 
 These notes describe the whole plugin. Control is experimental and stays off until an

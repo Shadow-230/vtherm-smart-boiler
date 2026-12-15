@@ -253,9 +253,11 @@ VT_OFF_HOLD_S = OFF_HOLD_DEFAULT_S
 # the wait (provisional, K4). VT's timer and then its command to the helper run in Home
 # Assistant's event loop, which lags under load — most at a start, when VT's own start waits its
 # delay — and the plugin sees the helper's change at its next step. 30 s covers such a lag; it is
-# a quarter of a usual 120-s delay, and the most heating the hold adds where VT decides at the
-# delay's end not to heat (its rooms no longer calling); half the minute the control unit keeps
-# showing a wait past its announced end (``control.VT_DELAY_SLACK_S``).
+# a quarter of a usual 120-s delay, and the most heating the hold adds where VT does not heat at
+# the delay's end — its rooms no longer calling: VT up to 12.0.0 decided so at the delay's end,
+# 12.1.0 cancels the delay as the call ends, and neither tells the plugin; demand back, 12.1.0
+# begins a fresh delay, announced anew, which the hold counts from —; half the minute the control
+# unit keeps showing a wait past its announced end (``control.VT_DELAY_SLACK_S``).
 VT_DELAY_MARGIN_S = 30.0
 # I28.3 (the owner's decisions of 2026-12-09, with the literature): a circuit that called keeps
 # its claim on the boiler's water this long after its last call — and at least ``CLAIM_CYCLES`` of

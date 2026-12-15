@@ -9,7 +9,7 @@ SmartPI and the test-only boiler simulator (`sim/custom_components/boiler_sim`).
 instances' versions change only on the user's word (the user, 2026-11-17): Home Assistant with
 `--ha VERSION` at a deploy, VT and SmartPI either as vendored or the instance's own
 (`--own-vt`, §3); each test report records the versions its run found. The plugin needs Home
-Assistant 2026.10.4 or later. The acceptance scenarios run here
+Assistant 2026.11.0 or later (2026.10.4 up to 0.2.4). The acceptance scenarios run here
 (`docs/en/development/plans/plan-0.2.md`, J4) before anything reaches a real boiler.
 
 Claude connects to this instance only after you say to start, only at the address in
@@ -563,7 +563,7 @@ The hold of VT's "off" (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). 
 VT's "off" only while the flame burns without hot water. It works the hold's length out from the
 installation's own data. Control state shows the hold in force (`vt_off_hold_s`) and where it
 comes from (`vt_off_hold_source`: `default`, `learned`, `minimum` or `none`). The runner reads it
-before each wait that follows VT's "off": R1, R13, N9, N10, E7, V3, L1, E5, V6, R19 and V7. Where
+before each wait that follows VT's "off": R1, R13, N9, N10, E7, V3, L1, E5, V6, R19, V7 and V10. Where
 Control state shows no hold, or no number of 0 or more, the runner takes the default, 120 s. A
 hold of 0 s is valid: VT's "off" then applies at once. A fresh instance shows 120 s until the
 plugin has enough samples.
@@ -598,6 +598,18 @@ its heating still enabled: the burner's own stop, not hot water, not a fault. Th
 off within 30 s, and heating must be off within 30 s of that, with an "off" to the boiler, sooner
 than the hold in force would have let go. Where the hold in force is shorter than 85 s V9 is not
 run. It lifts the clip, puts VT's threshold back and switches control off.
+
+V10 (gateway) checks VT 12.1.0's activation delay: VT cancels a delay once its central boiler no
+longer calls, and begins a fresh one when it calls again (VT's pull request #2332). VT's delay is
+set to 120 s and its threshold goes above any count while the rooms call, the plugin not heating.
+The threshold is put back: VT's delay begins, Control state shows `activation_delay` and VT's
+helper is off. 30 s into the delay the threshold goes up again, and 30 s later it is put back. Until
+30 s past the first delay's end, VT's helper must stay off and the plugin must not heat; VT's
+helper must then come on no sooner than 120 s after the call came back (5 s allowed for the
+runner's own calls), and the boiler heat. Up to VT 12.0.0 the first delay ran on, so V10 fails
+there. It puts VT's threshold back, sets the delay to 0 and switches control off. Its tests on the
+small stand-in instance (`tests/integration/test_j4_hold.py`) pass on VT 12.1's behaviour and
+fail on 12.0.0's and on a plugin that heats while VT waits.
 
 V7 (gateway) brings about VT's call of a few seconds that ends before the burner lights. VT's
 threshold goes above any count while the rooms call, so VT does not call and the plugin is idle.

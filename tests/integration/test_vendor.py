@@ -25,11 +25,11 @@ from .harness import FakeBoiler
 pytestmark = [requires_vendor, pytest.mark.usefixtures("enable_custom_integrations")]
 
 
-# The pinned VT is the newest release, 12.0.0 (the owner's rule of 2026-12-07: always the newest;
-# 10.6.5 before, I12.6), whose manifest says 12.0.0.
+# The pinned VT is the newest release, 12.1.1 (the owner's rule of 2026-12-07: always the newest;
+# 12.0.0 until 2026-12-15, 10.6.5 before, I12.6), whose manifest says 12.1.1.
 async def test_vendored_integration_loads(hass: HomeAssistant) -> None:
     integration = await async_get_integration(hass, "versatile_thermostat")
-    version = "12.0.0"
+    version = "12.1.1"
     # CI's early warning runs the newest releases instead of the pinned ones (VENDOR_VERSIONS_PINNED
     # "0"): there only the loading is checked.
     if os.environ.get("VENDOR_VERSIONS_PINNED", "1") != "0":
@@ -125,13 +125,12 @@ async def heat_to(hass: HomeAssistant, target: float, zone: str = LIVING) -> Non
 async def test_at_start_a_real_vt_thermostat_is_read_through_the_plugins_manager(
     hass: HomeAssistant,
 ) -> None:
-    """P59: VT itself (the pinned 12.0.0; 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25,
-    10.4.0 until 2026-10-13), not a
-    state standing in for it, through Home Assistant's start (VT starts its thermostats once Home
-    Assistant has started): VT hands the thermostat to the plugin's feature manager, and the
-    plugin reads the room temperature, target, heating mode and duty cycle of an over_switch
-    thermostat below its target through it. The manager publishes nothing on the thermostat
-    (I12.9: the water interface went)."""
+    """P59: VT itself (the pinned 12.1.1; 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07,
+    10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13), not a state standing in for it, through
+    Home Assistant's start (VT starts its thermostats once Home Assistant has started): VT hands
+    the thermostat to the plugin's feature manager, and the plugin reads the room temperature,
+    target, heating mode and duty cycle of an over_switch thermostat below its target through it.
+    The manager publishes nothing on the thermostat (I12.9: the water interface went)."""
     entry = await room_and_boiler(hass)
     hass.set_state(CoreState.starting)
     await setup(hass, entry)
@@ -274,8 +273,8 @@ class Shown:
 async def test_what_a_vt_zone_shows_before_its_start_during_a_reload_and_after(
     hass: HomeAssistant,
 ) -> None:
-    """Decision 3's rules are written against this (VT 10.4.0, 10.5.1, 10.6.5 and the pinned
-    12.0.0 alike,
+    """Decision 3's rules are written against this (VT 10.4.0, 10.5.1, 10.6.5, 12.0.0 and the
+    pinned 12.1.1 alike,
     over_switch and over_climate), with the plugin's manager registered (I12.7: a zone is
     started from VT's first ``refresh_state`` on it, which VT calls only once the thermostat is
     ready):
@@ -400,7 +399,7 @@ async def test_a_vt_thermostat_whose_devices_never_report_stays_unknown(
 ) -> None:
     """Check C's F1 (SB-02): the devices' integration never sets up after a restart — Home
     Assistant shows their entities restored "unavailable", and no state event ever comes. VT
-    (10.4.0 to the pinned 12.0.0) keeps its placeholder "off", with neither ``is_ready`` nor
+    (10.4.0 to the pinned 12.1.1) keeps its placeholder "off", with neither ``is_ready`` nor
     ``specific_states``, for good — through 30 minutes of its cycles and room readings; the
     over_climate thermostat shows "off", with ``is_ready`` false before VT 12.0.0 and, since it
     no longer follows an over_climate's underlying, without it. VT hands both to the plugin's
@@ -663,7 +662,7 @@ async def test_vt_power_shedding_removes_demand(hass: HomeAssistant, freezer: An
 async def test_vts_power_hook_gives_the_applied_duty_of_an_over_switch_zone(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """I12.7 against the pinned VT (12.0.0; read in 10.6.5): VT calls the plugin's manager's
+    """I12.7 against the pinned VT (12.1.1; read in 10.6.5): VT calls the plugin's manager's
     power hook
     ``async_on_underlying_power`` at each cycle start of an over_switch thermostat (its manager
     is configured), and the zone's duty is the share VT applied — not what TPI asked: a request
@@ -689,7 +688,7 @@ async def test_vts_power_hook_gives_the_applied_duty_of_an_over_switch_zone(
 
 
 async def test_entry_infos_carry_a_thermostats_own_settings(hass: HomeAssistant) -> None:
-    """I12.7 against the pinned VT (12.0.0; read in 10.6.5): the ``entry_infos`` of the
+    """I12.7 against the pinned VT (12.1.1; read in 10.6.5): the ``entry_infos`` of the
     thermostat VT hands the
     plugin's manager carry its type, cycle, devices and whether VT's central boiler counts it
     (VT 10.6.5 ``const.py``: ``thermostat_type``, ``cycle_min``, ``underlying_entity_ids``,
@@ -743,7 +742,7 @@ def vt_central_with_boiler(helper: str = VT_HELPER) -> MockConfigEntry:
 async def test_a_real_vts_central_boiler_reaches_the_plugin_through_its_thermostats(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """I12 against the pinned VT (12.0.0; read in 10.6.5): VT's central boiler settings reach
+    """I12 against the pinned VT (12.1.1; read in 10.6.5): VT's central boiler settings reach
     the plugin in the
     ``entry_infos`` of the thermostat VT hands its feature manager — its commands, which switch
     the helper; and VT's central boiler switches the helper on while the room calls, firing its
@@ -1023,6 +1022,237 @@ async def test_gives_no_heat_does_not_blink_as_a_real_vt_starts_and_stops_the_bo
     assert all(state != "on" for state, _ in seen), f"blinked: {seen}"
     assert hass.states.get(no_heat).state == "off"
     assert hass.states.get(control_state).state != "heating"
+
+
+# --- VT 12.1: its activation delay cancelled, a thermostat renamed in place ------------------
+
+THRESHOLD = "number.central_number_activation_threshold"  # VT's count of devices for its boiler
+ABOVE_ANY_COUNT = 9  # VT's highest; one device never reaches it: VT's central boiler does not call
+VT_DELAY_S = 120.0  # VT's activation delay in these tests, as J4 sets it (``vt_boiler.py``)
+
+
+def vt_central_with_delay(seconds: float = VT_DELAY_S) -> MockConfigEntry:
+    """VT's central configuration with its central boiler switching the helper once its
+    activation delay of ``seconds`` is over."""
+    from custom_components.versatile_thermostat import const as vt
+
+    central = vt_central_with_boiler()
+    return MockConfigEntry(
+        domain=central.domain,
+        title=central.title,
+        unique_id=central.unique_id,
+        data={**central.data, vt.CONF_CENTRAL_BOILER_ACTIVATION_DELAY_SEC: int(seconds)},
+    )
+
+
+async def vt_threshold(hass: HomeAssistant, count: int) -> None:
+    """VT's own count of devices for its central boiler, as a user sets it: VT's central boiler
+    calls while the devices on reach it."""
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": THRESHOLD, "value": count}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+def steady_room() -> MockConfigEntry:
+    """The room thermostat, its sensor steady for the test's half hour: VT's safety, which
+    otherwise starts after 5 minutes without a reading at a full call, after 2 hours."""
+    from custom_components.versatile_thermostat import const as vt
+
+    return vt_thermostat(**{vt.CONF_SAFETY_DELAY_MIN: 120})
+
+
+def plugin_entity(hass: HomeAssistant, entry: MockConfigEntry, platform: str, key: str) -> str:
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}")
+    assert entity_id is not None
+    return entity_id
+
+
+def note_announcements(hass: HomeAssistant) -> list[float]:
+    """When VT's central boiler announced each activation delay it began (its event's
+    ``delayed_activation_sec``), by the test's clock — filled as the events come."""
+    from homeassistant.core import Event, callback
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.vtherm_smart_boiler.vtherm_link import (
+        central_boiler_event,
+        read_central_boiler_event,
+    )
+
+    announced: list[float] = []
+
+    @callback
+    def note(event: Event) -> None:
+        said = read_central_boiler_event(event.data)
+        if said is not None and said.delay_s is not None:
+            announced.append(dt_util.utcnow().timestamp())
+
+    hass.bus.async_listen(central_boiler_event(), note)
+    return announced
+
+
+async def test_vts_delay_cancelled_and_begun_anew_starts_no_heating_before_vts_helper(
+    hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    """VT 12.1.0 (its pull request #2332): VT's central boiler no longer calling during its
+    activation delay cancels the delay, with no event; calling again begins a fresh, full delay,
+    announced anew. Up to 12.0.0 the first delay ran on, and VT switched its helper on at its
+    first end where the call was back by then. The plugin, not heating (I23: the valves open
+    first), shows the wait VT announces and heats only once VT's helper is on: never at the end
+    of a wait VT gave up, never before the fresh one is over."""
+    from homeassistant.util import dt as dt_util
+
+    celsius = {"unit_of_measurement": "°C", "device_class": "temperature"}
+    entry, _boiler = await controlling_with_the_plugin(
+        hass, hass_storage, vt_central_with_delay(), steady_room()
+    )
+    await vt_threshold(hass, ABOVE_ANY_COUNT)  # VT's central boiler does not call yet
+    hass.states.async_set("sensor.living_temperature", "17.0", celsius)  # a full call: 100 %
+    control_state = plugin_entity(hass, entry, "sensor", "control_state")
+    announced = note_announcements(hass)
+
+    def now() -> float:
+        return dt_util.utcnow().timestamp()
+
+    def reasons() -> list[str]:
+        return list(hass.states.get(control_state).attributes.get("reasons") or [])
+
+    def heating() -> bool:
+        return hass.states.get(control_state).state == "heating"
+
+    await later(hass, freezer, 600.0)  # VT's cycles: the room's valve open, VT not calling
+    assert hass.states.get("input_boolean.living_valve").state == "on"
+    assert hass.states.get(VT_HELPER).state == "off"
+    assert not heating()
+
+    await vt_threshold(hass, 1)  # VT calls: its delay begins, announced
+    assert len(announced) == 1, announced
+    first = announced[0]
+    await later(hass, freezer, 10.0)
+    assert "activation_delay" in reasons(), reasons()
+    assert not heating()
+    await later(hass, freezer, 20.0)
+    await vt_threshold(hass, ABOVE_ANY_COUNT)  # VT calls no more: it cancels its delay
+    assert len(announced) == 1, announced  # with no event
+    await later(hass, freezer, 30.0)
+    await vt_threshold(hass, 1)  # VT calls again: a fresh delay, announced anew
+    assert len(announced) == 2, announced
+    fresh = announced[1]
+    assert fresh - first >= 60.0
+    # Past the first delay's end, where VT up to 12.0.0 switched its helper on: VT's helper
+    # stays off, and the plugin heats on no wait VT gave up.
+    while now() < first + VT_DELAY_S + 30.0:
+        await later(hass, freezer, 10.0)
+        assert hass.states.get(VT_HELPER).state == "off", now() - first
+        assert not heating(), now() - first
+    assert "activation_delay" in reasons(), reasons()  # the fresh wait, shown
+    while hass.states.get(VT_HELPER).state != "on" and now() < fresh + VT_DELAY_S + 60.0:
+        await later(hass, freezer, 10.0)
+        assert not heating() or hass.states.get(VT_HELPER).state == "on", now() - fresh
+    assert hass.states.get(VT_HELPER).state == "on"
+    assert now() - fresh >= VT_DELAY_S  # the fresh delay, in full
+    await later(hass, freezer, 30.0)
+    assert heating()
+
+
+async def test_vts_delay_cancelled_while_the_plugin_heats_is_held_no_longer_than_its_bound(
+    hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    """I23 under VT 12.1.0's cancelled delay. The plugin heats on VT's call, the burner burning;
+    VT's "off", held; VT calls again and begins its delay — heating held through it
+    (``activation_delay_held``); then VT calls no more within the delay and cancels it, with no
+    event the plugin could hear. The plugin holds no longer than its bound — VT's delay as
+    configured and ``VT_DELAY_MARGIN_S`` from VT's announcement —: by then heating is off, and
+    stays off while VT does not call."""
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.vtherm_smart_boiler.const import CONTROL_TICK_SECONDS
+    from custom_components.vtherm_smart_boiler.core.controller import VT_DELAY_MARGIN_S
+
+    celsius = {"unit_of_measurement": "°C", "device_class": "temperature"}
+    entry, boiler = await controlling_with_the_plugin(
+        hass, hass_storage, vt_central_with_delay(), steady_room()
+    )
+    hass.states.async_set("sensor.living_temperature", "17.0", celsius)  # a full call: 100 %
+    await vt_threshold(hass, 1)
+    control_state = plugin_entity(hass, entry, "sensor", "control_state")
+    announced = note_announcements(hass)
+
+    def now() -> float:
+        return dt_util.utcnow().timestamp()
+
+    def reasons() -> list[str]:
+        return list(hass.states.get(control_state).attributes.get("reasons") or [])
+
+    def heating() -> bool:
+        return hass.states.get(control_state).state == "heating"
+
+    waited = 0.0
+    while hass.states.get(VT_HELPER).state != "on" and waited < 900.0:
+        await later(hass, freezer, 10.0)
+        waited += 10.0
+    assert hass.states.get(VT_HELPER).state == "on"
+    boiler.set(Signal.FLAME, True)  # I26.1: the holds only let a burning burner go on
+    await later(hass, freezer, 600.0)  # past the recognition period after the start
+    assert heating(), hass.states.get(control_state)
+
+    await vt_threshold(hass, ABOVE_ANY_COUNT)  # VT's "off": its helper off at once
+    assert hass.states.get(VT_HELPER).state == "off"
+    await later(hass, freezer, 20.0)
+    assert heating()  # VT's "off" held (I12.23)
+    announced.clear()
+    await vt_threshold(hass, 1)  # VT calls again: its delay begins, announced
+    assert len(announced) == 1, announced
+    start = announced[0]
+    await later(hass, freezer, 10.0)
+    assert heating()
+    assert "activation_delay_held" in reasons(), reasons()
+    await later(hass, freezer, 10.0)
+    await vt_threshold(hass, ABOVE_ANY_COUNT)  # VT calls no more: it cancels its delay
+    assert len(announced) == 1, announced  # with no event
+    bound = start + VT_DELAY_S + VT_DELAY_MARGIN_S
+    while now() < bound + 2 * CONTROL_TICK_SECONDS:
+        await later(hass, freezer, 10.0)
+    assert hass.states.get(VT_HELPER).state == "off"
+    assert not heating(), (now() - start, hass.states.get(control_state))
+    for _ in range(30):  # 5 minutes more: nothing heats while VT does not call
+        await later(hass, freezer, 10.0)
+        assert not heating(), now() - start
+    assert "activation_delay_held" not in reasons(), reasons()
+
+
+async def test_a_vt_thermostat_renamed_in_place_stays_the_plugins_room(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """VT 12.1.0 (its pull request #2342): a VT thermostat whose entity ID is changed in Home
+    Assistant is changed in place — VT neither removes nor adds it again —, and VT's central
+    boiler follows the new ID. The plugin reads each thermostat's ID as VT declares it now
+    (``vtherm_link``): the room keeps its place under its new ID, read through the plugin's
+    manager, and VT's central boiler still calls for it."""
+    helpers = {"vt_boiler": {}, "living_valve": {}}
+    assert await async_setup_component(hass, "input_boolean", {"input_boolean": helpers})
+    entry = await started_with_the_plugin(hass, vt_central_with_boiler(), vt_thermostat())
+    link = entry.runtime_data.link
+    assert link.rooms() == [LIVING]
+
+    lounge = "climate.lounge"
+    er.async_get(hass).async_update_entity(LIVING, new_entity_id=lounge)
+    await hass.async_block_till_done()
+    await later(hass, freezer, 30.0)
+    assert hass.states.get(LIVING) is None
+    assert hass.states.get(lounge) is not None
+    assert link.rooms() == [lounge]
+    await heat_to(hass, 21.0, lounge)
+    zone = link.zone(lounge)
+    assert (zone.temperature, zone.target, zone.heating_enabled) == (19.0, 21.0, True)
+    assert zone.calling is True
+
+    await vt_threshold(hass, 1)  # VT's own count: one device
+    for _ in range(12):  # within VT's 5-minute cycle, the room's device goes on
+        await later(hass, freezer, 30.0)
+        if hass.states.get(VT_HELPER).state == "on":
+            break
+    assert hass.states.get(VT_HELPER).state == "on"  # VT's central boiler counts it still
 
 
 async def test_a_vt_central_entry_update_reloads_every_zone_without_a_hand_back(

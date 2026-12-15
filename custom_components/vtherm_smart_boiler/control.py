@@ -454,8 +454,9 @@ WRITE_RECOVERED_S = 5 * 60.0
 # I12: VT's central boiler commands switch anything but the helper — two controllers: a repair
 # issue names the entity, with the way out for a relay VT switches today.
 VT_COMMAND_ISSUE = "vt_command_not_helper"
-# VT sends no event when it cancels its activation delay (``vtherm_link.central_boiler_event``),
-# so the wait shown ends at the latest this long after its end.
+# VT sends no event when it cancels its activation delay (``vtherm_link.central_boiler_event``) —
+# at its end, the call gone, up to 12.0.0; as the call ends from 12.1.0, which begins a fresh delay,
+# announced anew, once it is back —, so the wait shown ends at the latest this long after its end.
 VT_DELAY_SLACK_S = 60.0
 # Control switched on but waiting this long for the gateway's setpoint read-back to hold a value
 # — it does not take the boiler until then (P-21) — raises a repair issue saying so and what to

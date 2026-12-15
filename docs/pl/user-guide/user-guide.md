@@ -44,8 +44,8 @@ opisuje [dokumentacja techniczna](../technical/technical.md).
 
 ## 1. Wymagania
 
-- **Home Assistant 2026.10.4 lub nowszy** — wymaga go najnowszy Versatile Thermostat (12.0.0), a
-  wtyczka jest na nim testowana.
+- **Home Assistant 2026.11.0 lub nowszy** — wymaga go najnowszy Versatile Thermostat (12.1.1), a
+  wtyczka jest na nim testowana. Wydanie 0.2.4 działa jeszcze na 2026.10.4.
 - **Versatile Thermostat 10.6.5 lub nowszy**, z termostatami (wtyczka nazywa je strefami albo
   pokojami) ustawionymi dla pomieszczeń ogrzewanych przez ten kocioł i z zaznaczonym w każdym
   **Używane przez kocioł centralny**: pokoje wtyczki to termostaty, które liczy kocioł centralny
@@ -96,7 +96,7 @@ interfejsie mogą brzmieć inaczej.
 2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje `v0.2.4`.
 3. Uruchom ponownie Home Assistant.
 
-**Home Assistant 2026.10 i starszy (HACS)**
+**Home Assistant 2026.10 i starszy (HACS; 0.2.4 i starsze)**
 
 1. W HACS otwórz menu (trzy kropki) → **Custom repositories** („Niestandardowe repozytoria”),
    dodaj `https://github.com/Shadow-230/vtherm-smart-boiler` z typem **Integration**
@@ -167,8 +167,8 @@ włączone** jest teraz odrzucane albo sterowanie oddaje kocioł, z powodem doty
 wody, odczytu zwrotnego albo encji nastawy lub przełącznika ogrzewania, których Home Assistant nie
 ma, to w ustawieniach jedna encja ma dwie role albo jej brakuje: wybierz właściwą w formularzu, który
 wskazuje powód. Naprawa, która wskazuje sygnał ciepłej wody, znaczy, że był „włączony” dłużej niż 2
-godziny: sprawdź encję wybraną jako **Ciepła woda użytkowa (c.w.u.) aktywna**. Z VT 12.0.0
-działający już termostat dołącza bez przeładowania VT. Gdzie jest zainstalowany VTherm Dashboard,
+godziny: sprawdź encję wybraną jako **Ciepła woda użytkowa (c.w.u.) aktywna**. Z VT 12.0.0 lub
+nowszym działający już termostat dołącza bez przeładowania VT. Gdzie jest zainstalowany VTherm Dashboard,
 wtyczka pokazuje się w nim sama. Asystent AI, który używa **Assist** Home Assistanta, może czytać
 dane kotła, gdy któraś encja wtyczki jest udostępniona asystentom głosowym; to, co przeczyta, trafia
 do wybranego przez Ciebie dostawcy AI. Resztę zmian wymieniają informacje o wydaniu.
@@ -1301,17 +1301,17 @@ stref też liczą temperaturę zewnętrzną, więc pogoda działa wtedy dwa razy
   temperatura zewnętrzna) do czasu grzania każdej strefy. Z krzywą wtyczki chłodniejsza pogoda
   daje i cieplejszą wodę, i dłuższe grzanie. To ustawienie VT, osobne w każdej strefie; wtyczka go
   nie zmienia.
-- **SmartPI** (sprawdzone w 0.6.7 i 1.0.2) uczy się własnego członu zewnętrznego (`u_ff1` w 0.6.x;
-  w 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. W SmartPI 1.0 zmienia to
-  opcja **Hot-water heating** (niżej).
+- **SmartPI** (sprawdzone w 0.6.7, 1.0.2 i 1.1.3) uczy się własnego członu zewnętrznego (`u_ff1`
+  w 0.6.x; od 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. Od SmartPI 1.0
+  zmienia to opcja **Hot-water heating** (niżej).
 
 Jak strefa zachowuje się przy obu, zależy od pomieszczenia i algorytmu; wtyczka to opisuje i nie
 doradza ustawień TPI.
 
 #### SmartPI 1.0 i temperatura wody
 
-SmartPI 1.0 (sprawdzone w 1.0.2) ma w każdym termostacie opcję **Hot-water heating** („ogrzewanie
-wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
+SmartPI 1.0 i nowsze (sprawdzone w 1.0.2 i 1.1.3) ma w każdym termostacie opcję **Hot-water
+heating** („ogrzewanie wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
 każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki i którego wodę pokazuje jakiś czujnik.
 W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**; na jej drugim ekranie, **Boiler
 / supply water**, zaznacz **Use a water-temperature sensor**. SmartPI chce wody przed zaworem samego
@@ -1370,22 +1370,23 @@ Assistant się uruchamia — pomocnik VT może wtedy na chwilę pokazać „wył
 ostatnią wartość (po restarcie nieznaną, dopóki start się nie skończy). Wtyczka sama nie wstrzymuje nauki żadnej
 strefy; użyj czujnika tak:
 
-- **SmartPI 1.0:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating unavailable
-  entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI (sprawdzone w
-  SmartPI 1.0.2). Gdy jest włączony, SmartPI przestaje się uczyć i trzyma człon całkujący; po
-  wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. Kalibracja jest odkładana, nie
-  kasowana: jej impulsy czekają, aż czujnik się wyłączy. SmartPI zapamiętuje też, kiedy brakowało
+- **SmartPI 1.0 i nowsze:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating
+  unavailable entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI
+  (sprawdzone w SmartPI 1.0.2 i 1.1.3). Gdy jest włączony, SmartPI trzyma człon całkujący; po
+  wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. SmartPI 1.1 uczy się w tym
+  czasie dalej i liczy, że do pomieszczenia nie doszło ciepło; SmartPI 1.0 przestawał się uczyć i
+  odkładał impulsy kalibracji, aż czujnik się wyłączy. SmartPI zapamiętuje też, kiedy brakowało
   ciepła, i nie startuje impulsu kalibracji o godzinie, o której brakowało go w jednym z dwóch
-  poprzednich dni. Liczy się tylko „włączony”, więc „niedostępny” pozwala mu się uczyć. Po oddaniu
-  kotła (`handed_back`) człon całkujący jest trzymany tak długo, jak trwa oddanie; pomieszczenie
-  trzymają w tym czasie pozostałe człony SmartPI.
+  poprzednich dni. Liczy się tylko „włączony”, więc przy „niedostępny” uczy się jak zwykle. Po
+  oddaniu kotła (`handed_back`) człon całkujący jest trzymany tak długo, jak trwa oddanie;
+  pomieszczenie trzymają w tym czasie pozostałe człony SmartPI.
 - **SmartPI 0.6.x** nie ma takiego ustawienia. Automatyzacja może wyłączać jego naukę, gdy czujnik
   jest włączony, i włączać ją w pozostałych przypadkach, własną akcją SmartPI
   `vtherm_smartpi.set_smartpi_learning` (pole `learning_enabled`; sprawdzone w SmartPI 0.6.7).
   Wpisz swoje termostaty ze SmartPI w `entity_id`. `to: null` reaguje na włączenie i wyłączenie,
   nie na zmianę powodu. Włącza też naukę wyłączoną ręcznie. **Usuń tę automatyzację, gdy
-  przejdziesz na SmartPI 1.0:** tam pauza tą akcją kasuje trwającą kalibrację i odrzuca nowe;
-  zamiast tego wybierz czujnik w ustawieniu SmartPI.
+  przejdziesz na SmartPI 1.0 lub nowsze:** tam pauza tą akcją kasuje trwającą kalibrację i odrzuca
+  nowe, a od 1.1 ta akcja jest wycofywana; zamiast tego wybierz czujnik w ustawieniu SmartPI.
 
   ```yaml
   automation:
@@ -1432,8 +1433,8 @@ binarnego, z takim stanem, z twoimi encjami w miejscu trzech przykładowych:
 Jest włączony, gdy urządzenie liczone przez VT woła o ciepło, a kocioł centralny VT nie wzywa (bez
 jego opóźnienia włączenia), kocioł grzeje ciepłą wodę albo zgłasza usterkę; pomiń wiersz ciepłej
 wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie. Wybierz go w SmartPI 1.0
-jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5 i 12.0.0); wtyczka
-go nie czyta.
+lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5,
+12.0.0 i 12.1.1); wtyczka go nie czyta.
 
 **Gdy czujnik milczy.** VT przełącza strefę w tryb bezpieczny, gdy przez czas opóźnienia
 bezpieczeństwa, domyślnie 60 minut, nie dostaje nowej wartości z czujnika pokojowego albo

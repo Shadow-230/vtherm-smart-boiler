@@ -48,11 +48,17 @@ class Bench:
 
     - VT's central boiler: its helper on while the three rooms reach its threshold, after its
       activation delay (``delay_s``), at once without one; off at once below it, or "Stopped".
+      Below it during the delay, the delay is cancelled and begins anew once the rooms reach it
+      again (VT 12.1.0); ``vt_cancels_delay`` False: it runs on, the helper on at its end where
+      the rooms reach the threshold by then (up to VT 12.0.0).
     - The plugin's control (``control``): heating on VT's helper; VT's "off" held ``hold`` s and
       VT's wait held through (at most its delay and 30 s) where the last step heated — only while
       heat flows (I26.1, ``needs_flame``), or by time alone as before I26; ``holds_wait`` False: a
-      plugin that never holds through VT's wait. It steps every ``tick_s`` and at once on VT's
-      helper. Control state shows ``shown`` (the hold's attribute; ``MISSING``: none).
+      plugin that never holds through VT's wait; ``heats_on_wait``: a plugin that heats as soon
+      as VT waits. It steps every ``tick_s`` and at once on VT's helper. Control state shows
+      ``shown`` (the hold's attribute; ``MISSING``: none), and the reason ``activation_delay``
+      while VT waits and nothing heats; "Gives no heat", ``vt_not_calling`` while the rooms call
+      under VT's threshold.
     - The burner: lit while heating is enabled and its restart lockout (``lockout_s``, from its
       last stop) is over, unless ``ignores_lockout``; out with heating off; out by itself, too
       hot, ``flame_out_after`` s after VT's first "off" (or "Stopped"), then not lit again; off
@@ -73,6 +79,8 @@ class Bench:
         flame_shown: bool = True,
         vt_follows_threshold: bool = True,
         stopped_held: bool = False,
+        vt_cancels_delay: bool = True,
+        heats_on_wait: bool = False,
     ) -> None:
         self.now = START
         self.hold = hold
@@ -87,6 +95,8 @@ class Bench:
         self.flame_shown = flame_shown
         self.vt_follows_threshold = vt_follows_threshold
         self.stopped_held = stopped_held
+        self.vt_cancels_delay = vt_cancels_delay
+        self.heats_on_wait = heats_on_wait
         self.threshold = 1.0
         self.stopped = False
         self.helper = "on"
@@ -116,7 +126,10 @@ class Bench:
         before = self.helper
         wants = not self.stopped and (ROOMS >= self.threshold or not self.vt_follows_threshold)
         if not wants:
-            self.helper, self.wait_until, self.wait_since = "off", None, None
+            runs_on = not self.vt_cancels_delay and self.wait_until is not None
+            if not runs_on or self.now >= self.wait_until:  # up to 12.0.0: no call at its end
+                self.wait_until, self.wait_since = None, None
+            self.helper = "off"
         elif self.helper == "off":
             if self.delay_s <= 0:
                 self.helper = "on"
@@ -134,7 +147,7 @@ class Bench:
         heat, reasons = False, ["no_demand"]
         if not self.control:
             heat, reasons = False, []
-        elif self.helper == "on":
+        elif self.helper == "on" or (self.heats_on_wait and self.wait_since is not None):
             heat, reasons = True, ["demand"]
         elif self.heating and not (self.stopped and not self.stopped_held):
             may = flows or not self.needs_flame or not self.flame_shown
@@ -145,6 +158,8 @@ class Bench:
                     self.kinds.append((self.now, "delay_hold"))
             elif may and self.off_since is not None and self.now - self.off_since < self.hold:
                 heat, reasons = True, ["demand"]
+        if self.control and not heat and self.wait_since is not None:
+            reasons = [*reasons, "activation_delay"]
         if heat != self.heating:
             self.gw.append((self.now, "ch", heat))
             if not heat:
@@ -213,6 +228,11 @@ class Bench:
             "boiler_called": (on[self.heating], {}),
             HELPER: (self.helper, {}),
             THRESHOLD: (str(self.threshold), {}),
+            "no_heat": (
+                ("on", {"reason": "vt_not_calling"})
+                if self.control and self.helper == "off" and ROOMS < self.threshold
+                else ("off", {})
+            ),
             CH: (on[self.heating], {}),
             DHW: (on[self._dhw()], {}),
             FLOW: (str(WATER + (5.5 if self.flame_out_after is not None else -3.0)), {}),
@@ -671,6 +691,64 @@ async def test_v9_is_not_run_where_the_hold_is_too_short_to_tell(j4: Any, hold: 
 def test_v9_is_registered_for_the_gateway(j4: Any) -> None:
     assert j4.run.SCENARIOS["V9"] is j4.vt.V9
     assert j4.run.scenario_roles("V9") == {"gateway"}
+
+
+# --- V10: VT's activation delay cancelled and begun anew (VT 12.1.0; the owner, 2026-12-15) ----
+
+
+async def _v10(j4: Any, bench: Bench) -> Any:
+    r = runner_on(j4, bench)
+    await j4.vt.V10(r)
+    return r
+
+
+async def test_v10_passes_where_vt_cancels_its_delay_and_the_plugin_waits_the_fresh_one(
+    j4: Any,
+) -> None:
+    bench = Bench()
+    r = await _v10(j4, bench)
+    assert r.ok, r.notes
+    vt = j4.vt
+    thresholds = [(t, data["value"]) for t, _d, name, data in bench.calls if name == "set_value"]
+    assert [value for _t, value in thresholds[:4]] == [
+        vt.ABOVE_ANY_COUNT,
+        1.0,
+        vt.ABOVE_ANY_COUNT,
+        1.0,
+    ]
+    came_back = thresholds[3][0]
+    lit = [t for t, kind, value in bench.gw if kind == "ch" and value is True]
+    assert lit[-1] - came_back >= vt.DELAY_S  # heating only once the fresh delay is over
+    assert not bench.control
+    assert bench.threshold == 1.0
+    assert bench.delay_s == 0.0
+
+
+async def test_v10_fails_where_vts_first_delay_runs_on(j4: Any) -> None:
+    """Up to VT 12.0.0: the first delay runs on through the call's end, VT's helper on at its
+    end."""
+    bench = Bench(vt_cancels_delay=False)
+    r = await _v10(j4, bench)
+    fails = failed(r)
+    assert fails
+    assert fails[0].startswith("FAIL past the first delay's end"), fails
+    assert "VT's helper on 1" in fails[0], fails  # 120 s into the first delay
+    assert not bench.control
+    assert bench.threshold == 1.0
+
+
+async def test_v10_fails_where_the_plugin_heats_on_vts_wait(j4: Any) -> None:
+    """A plugin that heats as soon as VT waits, not heating before (I23: the valves first)."""
+    bench = Bench(heats_on_wait=True)
+    r = await _v10(j4, bench)
+    fails = failed(r)
+    assert any("the plugin heating" in fail for fail in fails), fails
+    assert not bench.control
+
+
+def test_v10_is_registered_for_the_gateway(j4: Any) -> None:
+    assert j4.run.SCENARIOS["V10"] is j4.vt.V10
+    assert j4.run.scenario_roles("V10") == {"gateway"}
 
 
 # --- E5: "Stopped" told from the hold in force, the burner burning (I26.1, I26.2) -------------
