@@ -250,6 +250,19 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   stretched to the warmest mark; and the README's curve pictures, real screenshots retaken in a
   session the owner starts. A draft step plan and its critique: `research/2026-12-15-curve-axis/`
   (git-ignored).
+- **W31 "Boiler now" drawn as the boiler really is** (the owner, 2026-12-15, after a case: VT's
+  power threshold met at 290 W against 200 W with no room device open, the boiler called and its
+  burner off for minutes, while the drawing showed heating — `research/2026-12-15-case-vt-calls-no-room.md`):
+  - **a call is not heating:** heating is drawn only while the burner burns for heating (the
+    flame, hot water apart); called with the burner off, the boiler is drawn called and waiting,
+    its water not as being heated — reaching VT's threshold does not mean the boiler started;
+  - **water flows where it really goes:** it is drawn moving only while a pump runs (the pump
+    signal, or the boiler's heating active where that means its pump), and into a room's
+    radiators or floor only while a room device of that kind in that circuit is open; with none
+    open, the circuit says it circulates with no room taking heat, not "takes heat";
+  - it replaces two rules of `frontend/src/schematic.ts` — the call as heating (`modeOf`) and the
+    only circuit taking the boiler's water whenever the boiler heats (N22) — on the Boiler page
+    and in the VTherm Dashboard's "Boiler now".
 
 ### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
 
