@@ -140,10 +140,10 @@ point, and the boiler now — its drawing, the water, the rooms calling and each
 
 | Requirement | Version |
 |---|---|
-| Home Assistant | 2026.10.4 or later — the newest VT (12.0.0) needs it |
-| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.0.0, which needs Home Assistant 2026.10.4 and `vtherm_api` 0.14.1 |
+| Home Assistant | 2026.11.0 or later — the newest VT (12.1.1) needs it; 0.2.4 still runs on 2026.10.4 |
+| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.1.1, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
-| SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.0.2 |
+| SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.1.3 |
 | VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (checked with 0.3.1) |
 
 Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the

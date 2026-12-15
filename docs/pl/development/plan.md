@@ -36,9 +36,10 @@ obiegów prowadzonych przez kocioł przychodzą z CH2 (`docs/pl/specification/sc
 Trzy warstwy:
 
 1. Testy `core/` — zwykły pytest, bez Home Assistanta.
-2. Testy integracji — `pytest-homeassistant` (Home Assistant 2026.11), a na najstarszej obsługiwanej
-   wersji `pytest-homeassistant-custom-component` (2026.10.4): Home Assistant działa wewnątrz procesu
-   testowego; bez instancji, bez sieci.
+2. Testy integracji — `pytest-homeassistant` (Home Assistant 2026.11.3), a na najstarszej
+   obsługiwanej wersji `pytest-homeassistant` 2026.11.0 (`pytest-homeassistant-custom-component`,
+   2026.10.4, do 2026-12-15): Home Assistant działa wewnątrz procesu testowego; bez instancji, bez
+   sieci.
 3. Testowy HA — dedykowany LXC w Proxmox z oficjalnym kontenerem Home Assistanta w przypiętej wersji,
    przygotowany przez użytkownika (`devenv/`). Wtyczka, VT i SmartPI pochodzą z tego projektu;
    kocioł, pokoje i pogoda pochodzą z naszego własnego symulatora fizyki, komponentu tylko do testów
@@ -51,7 +52,8 @@ Sterowanie jest testowane tylko na symulatorze: scenariusze akceptacyjne działa
 potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J.
 
 Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (reguła właściciela,
-2026-12-07): dziś VT 12.0.0, SmartPI 1.0.2 i `vtherm_api` 0.14.1. CI pobiera VT i SmartPI na
+2026-12-07): dziś VT 12.1.1, SmartPI 1.1.3 i `vtherm_api` 0.14.1 (VT 12.0.0 i SmartPI 1.0.2 do
+2026-12-15). CI pobiera VT i SmartPI na
 serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie
 (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
 wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie razem z testami, które
@@ -127,7 +129,8 @@ i nazywa się Marketplace. Repozytorium spoza jego listy nadal można dodać z l
 - Po instalacji trzeba zrestartować Home Assistanta albo przeładować VT: VT znajduje wtyczkę
   dopiero, gdy uruchamia swoje termostaty.
 - Instrukcja (§2) i README opisują obie drogi instalacji: HACS do Home Assistanta 2026.10,
-  Marketplace od 2026.11 (zrobione dla bety).
+  Marketplace od 2026.11 (zrobione dla bety). HACS na 2026.10 tylko dla 0.2.4 i starszych: minimum
+  idzie za VT 12.1.1 do 2026.11.0 (właściciel, 2026-12-15).
 - Domyślna lista Marketplace (`hacs/default`) wymaga wydania, przechodzących kontroli i licencji
   open source (AGPL-3.0 przechodzi, jak wcześniej Apache-2.0); kolejka trwa miesiące. Lista wtyczek VT to formularz na
   stronie VT.
@@ -136,8 +139,9 @@ i nazywa się Marketplace. Repozytorium spoza jego listy nadal można dodać z l
 użytkownika, 2026-11-16). VT 10.6.5 i `vtherm_api` 0.9.0 weszły z I12.6; SmartPI wyszedł z testów z
 I12.9, bo wtyczka nic z niego nie czyta. Home Assistant 2026.11.3 jest wersją testowaną od
 2026-11-26, z nowym narzędziem testowym `pytest-homeassistant`. Najstarszy obsługiwany Home
-Assistant idzie za najnowszym VT: 2026.10.4, jak wymaga VT 10.6.5 (użytkownik, 2026-11-17;
-`hacs.json`, dwie wersje środowiska testowego w CI).
+Assistant idzie za najnowszym VT (użytkownik, 2026-11-17; `hacs.json`, dwie wersje środowiska
+testowego w CI): 2026.11.0, jak wymaga VT 12.1.1 (właściciel, 2026-12-15); wcześniej 2026.10.4, jak
+wymagały VT 12.0.0 i 10.6.5.
 
 **Home Assistant 2027.11** usuwa pięć starych interfejsów. Wtyczka używała jednego — starego
 sposobu zmiany ID encji — i jest gotowa na nowy (#147, 2026-11-16). VT 10.6.5 nadal używa starych

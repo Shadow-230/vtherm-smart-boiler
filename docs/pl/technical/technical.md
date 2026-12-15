@@ -1005,11 +1005,12 @@ Trzy warstwy ([`docs/pl/development/plan.md`, „Test environment”](../develop
 
 1. **Testy rdzenia** (`tests/core/`) — zwykły pytest, bez HA, bez sieci.
 2. **Testy integracyjne** — `pytest-homeassistant` 2026.11.3 (Home Assistant 2026.11.3), a na
-   najstarszej obsługiwanej wersji jego poprzednik `pytest-homeassistant-custom-component` 0.13.375
-   (Home Assistant 2026.10.4); testy importują nową nazwę, którą na najstarszej wersji obsługuje
-   stary pakiet (`tests/conftest.py`). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI) pobiera też najnowsze VT, 12.0.0,
-   po commicie jego wydania, więc testy z prawdziwym VT działają przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.0.2, tylko do
-   wdrożenia na testowy HA: wtyczka nie czyta niczego ze SmartPI.
+   najstarszej obsługiwanej wersji `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; do
+   2026-12-15 jego poprzednik `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
+   2026.10.4). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI)
+   pobiera też najnowsze VT, 12.1.1, po commicie jego wydania, więc testy z prawdziwym VT działają
+   przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.1.3, tylko do wdrożenia na testowy HA:
+   wtyczka nie czyta niczego ze SmartPI.
 3. **Testowy HA** — osobny kontener (`devenv/`) z wtyczką, VT, SmartPI i symulatorem, w którym
    scenariusze odbiorcze są uruchamiane, zanim cokolwiek trafi do prawdziwego kotła.
 

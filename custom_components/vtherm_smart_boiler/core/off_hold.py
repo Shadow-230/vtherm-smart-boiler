@@ -72,7 +72,7 @@ ROUND_S = 10.0  # the hold in whole tens of seconds, rounded up
 DAY_STEP_S = 30.0  # the most the hold moves in a day
 WINDOW_S = 7 * DAY  # the samples' days: a week, every weekday once
 # VT's activation delay at most, as VT's form takes it (0–600 s in steps of 10; VT 10.4.0 to
-# 12.0.0 ``config_schema.py``): a larger value read is mixed-up input.
+# 12.1.1 ``config_schema.py``): a larger value read is mixed-up input.
 VT_DELAY_MAX_S = 600.0
 
 

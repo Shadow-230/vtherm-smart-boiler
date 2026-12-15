@@ -36,9 +36,9 @@ per-circuit curves through the boiler come with CH2 (`docs/en/specification/scop
 Three layers:
 
 1. `core/` tests — plain pytest, no Home Assistant.
-2. Integration tests — `pytest-homeassistant` (Home Assistant 2026.11) and, on the oldest version
-   supported, `pytest-homeassistant-custom-component` (2026.10.4): Home Assistant runs inside the
-   test process; no instance, no network.
+2. Integration tests — `pytest-homeassistant` (Home Assistant 2026.11.3) and, on the oldest version
+   supported, `pytest-homeassistant` 2026.11.0 (`pytest-homeassistant-custom-component`, 2026.10.4,
+   until 2026-12-15): Home Assistant runs inside the test process; no instance, no network.
 3. Test HA — a dedicated Proxmox LXC running the official Home Assistant container at a pinned
    version, set up by the user (`devenv/`). The plugin, VT and SmartPI come from this project;
    boiler, rooms and weather come from our own physics simulator, a test-only component
@@ -51,7 +51,8 @@ Control is tested only against the simulator: acceptance scenarios run first in-
 the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J.
 
 The tests run on the newest released versions of VT, SmartPI and `vtherm_api` (the owner's rule,
-2026-12-07): today VT 12.0.0, SmartPI 1.0.2 and `vtherm_api` 0.14.1. CI fetches VT and SmartPI on
+2026-12-07): today VT 12.1.1, SmartPI 1.1.3 and `vtherm_api` 0.14.1 (VT 12.0.0 and SmartPI 1.0.2
+until 2026-12-15). CI fetches VT and SmartPI on
 GitHub's servers by the commits of their releases, so the real-VT tests run on every change
 (`docs/en/development/plans/plan-0.2.2.md`, decision 14). The early warnings run the newest
 releases out: when one fails on a new release, the pins move to it, with the tests that the new
@@ -127,7 +128,8 @@ named the Marketplace. A repository that is not on its list can still be added f
 - After installing, Home Assistant is restarted or VT reloaded: VT finds the plugin only when its
   thermostats start.
 - The user guide (§2) and the README describe both ways to install: HACS up to Home Assistant
-  2026.10, the Marketplace from 2026.11 (done for the beta).
+  2026.10, the Marketplace from 2026.11 (done for the beta). HACS on 2026.10 only for 0.2.4 and
+  earlier: the minimum follows VT 12.1.1 to 2026.11.0 (the owner, 2026-12-15).
 - The Marketplace's default list (`hacs/default`) needs a release, passing checks and an
   open-source licence (AGPL-3.0 passes, as Apache-2.0 did); its queue takes months. VT's list of plugins is a
   form on VT's website.
@@ -136,8 +138,8 @@ named the Marketplace. A repository that is not on its list can still be added f
 user's decision, 2026-11-16). VT 10.6.5 and `vtherm_api` 0.9.0 came with I12.6; SmartPI left the
 tests with I12.9, as the plugin reads nothing of it. Home Assistant 2026.11.3 is the version tested
 since 2026-11-26, with the new harness `pytest-homeassistant`. The oldest Home Assistant supported
-follows the newest VT: 2026.10.4, as VT 10.6.5 needs (the user, 2026-11-17; `hacs.json`, CI's two
-harness pins).
+follows the newest VT (the user, 2026-11-17; `hacs.json`, CI's two harness pins): 2026.11.0, as VT
+12.1.1 needs (the owner, 2026-12-15); 2026.10.4 before, as VT 12.0.0 and 10.6.5 needed.
 
 **Home Assistant 2027.11** removes five old interfaces. The plugin used one — the old way an
 entity's ID is renamed — and is ready for the new one (#147, 2026-11-16). VT 10.6.5 still uses the old

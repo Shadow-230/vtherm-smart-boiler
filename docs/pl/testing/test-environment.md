@@ -9,7 +9,7 @@ SmartPI i symulatorem kotła tylko do testów (`sim/custom_components/boiler_sim
 testowych zmieniają się tylko na polecenie użytkownika (użytkownik, 2026-11-17): Home Assistant przez
 `--ha WERSJA` przy wdrożeniu, VT i SmartPI albo dołączone do projektu, albo własne instancji (`--own-vt`,
 §3); każdy raport z testów zapisuje wersje, które zastał jego przebieg. Wtyczka wymaga Home Assistanta
-2026.10.4 lub nowszego. Scenariusze akceptacyjne działają tu
+2026.11.0 lub nowszego (2026.10.4 do 0.2.4). Scenariusze akceptacyjne działają tu
 (`docs/en/development/plans/plan-0.2.md`, J4), zanim cokolwiek trafi do prawdziwego kotła.
 
 Claude łączy się z tą instancją dopiero po tym, jak powiesz, że zaczynamy, tylko pod adresem z
@@ -577,7 +577,7 @@ Podtrzymanie „wyłącz” VT (I26; `devenv/j4/options.py`, `run.py`, `vt_boile
 podtrzymuje „wyłącz” VT tylko wtedy, gdy płomień pali się bez ciepłej wody. Długość podtrzymania
 wylicza z danych samej instalacji. Stan sterowania pokazuje podtrzymanie w mocy (`vt_off_hold_s`)
 i jego źródło (`vt_off_hold_source`: `default`, `learned`, `minimum` albo `none`). Skrypt odczytuje
-je przed każdym czekaniem po „wyłącz” VT: R1, R13, N9, N10, E7, V3, L1, E5, V6, R19 i V7. Gdy stan
+je przed każdym czekaniem po „wyłącz” VT: R1, R13, N9, N10, E7, V3, L1, E5, V6, R19, V7 i V10. Gdy stan
 sterowania nie pokazuje podtrzymania albo nie pokazuje liczby 0 lub większej, skrypt bierze
 wartość domyślną, 120 s. Podtrzymanie 0 s jest poprawne: wtedy „wyłącz” VT działa od razu. Nowa
 instancja pokazuje 120 s, dopóki wtyczka nie zbierze dość próbek.
@@ -615,6 +615,19 @@ usterka. Płomień musi zgasnąć w ciągu 30 s, a grzanie wyłączyć się w ci
 poleceniem „wyłącz” do kotła, wcześniej niż puściłoby przytrzymanie w mocy. Gdy przytrzymanie w
 mocy jest krótsze niż 85 s, V9 się nie uruchamia. Na końcu zdejmuje przycięcie, przywraca próg VT i
 wyłącza sterowanie.
+
+V10 (bramka) sprawdza opóźnienie włączenia w VT 12.1.0: VT kasuje opóźnienie, gdy jego kocioł
+centralny przestaje wzywać, i zaczyna nowe, gdy wzywa znowu (pull request VT #2332). Opóźnienie VT
+dostaje 120 s, a próg VT idzie ponad każdą liczbę, gdy pokoje wzywają, a wtyczka nie grzeje. Próg
+wraca: zaczyna się opóźnienie VT, Stan sterowania pokazuje `activation_delay`, a pomocnik VT jest
+wyłączony. 30 s po starcie opóźnienia próg znowu idzie w górę, a 30 s później wraca. Do 30 s po
+końcu pierwszego opóźnienia pomocnik VT musi zostać wyłączony, a wtyczka nie może grzać; potem
+pomocnik VT musi się włączyć nie wcześniej niż 120 s od powrotu wezwania (z zapasem 5 s na własne
+wywołania skryptu), a kocioł grzać. Do VT 12.0.0 pierwsze opóźnienie biegło dalej, więc tam V10
+nie przechodzi. Na końcu przywraca próg VT, ustawia opóźnienie na 0 i wyłącza sterowanie. Jego
+testy na małej zastępczej instancji (`tests/integration/test_j4_hold.py`) przechodzą przy
+zachowaniu VT 12.1, a nie przechodzą przy zachowaniu 12.0.0 i przy wtyczce, która grzeje, gdy VT
+czeka.
 
 V7 (bramka) wywołuje kilkusekundowe wezwanie VT, które kończy się, zanim palnik się zapali. Próg
 VT idzie ponad każdą liczbę, gdy pokoje wzywają, więc VT nie wzywa, a wtyczka jest bezczynna.
