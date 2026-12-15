@@ -260,9 +260,16 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     signal, or the boiler's heating active where that means its pump), and into a room's
     radiators or floor only while a room device of that kind in that circuit is open; with none
     open, the circuit says it circulates with no room taking heat, not "takes heat";
+  - **the words and icons say the same as the drawing** (the owner, same day: "that is not true
+    either"): with the burner off, the boiler's status shows no lit flame and does not read as
+    heating — "Control: Heating" names the command passed on, not the boiler at work, and says
+    so, or gives way to "called — the burner waits"; a circuit reads "takes heat" only while the
+    burner burns for heating and a room device in it is open, otherwise "circulates, no room
+    takes heat" or "takes no heat";
   - it replaces two rules of `frontend/src/schematic.ts` — the call as heating (`modeOf`) and the
-    only circuit taking the boiler's water whenever the boiler heats (N22) — on the Boiler page
-    and in the VTherm Dashboard's "Boiler now".
+    only circuit taking the boiler's water whenever the boiler heats (N22) — and the status and
+    circuit texts built on them, on the Boiler page, its cards and the VTherm Dashboard's
+    "Boiler now".
 
 ### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
 
