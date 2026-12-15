@@ -240,6 +240,16 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   zones' data the plugin has through `vtherm_api`. Information only, nothing for control.
   Reconsidered when Smart Boiler is updated after VTherm Fine-Grained Demand's release (the owner,
   2026-12-15).
+- **W30 The heating curve drawn with the usual axes** (the owner, 2026-12-15): the outdoor
+  temperature rising from left to right and the water upwards, so the curve falls to the right —
+  reversing I10's "as boiler manuals draw it, warmer on the left" (`plan-0.2-i10.md`). One function
+  sets the direction (`frontend/src/curve.ts`, `place()`); the card, a mixing circuit's curve and the
+  VTherm Dashboard's tab use it. To decide in its step: the axis's hint ("warmer to the right"); the
+  "lowest" label's place, which the curve's warm end would cover; marks above +20 °C outdoors (the
+  boiler's mark with control off in summer), which would fall past the right edge — the drawn axis
+  stretched to the warmest mark; and the README's curve pictures, real screenshots retaken in a
+  session the owner starts. A draft step plan and its critique: `research/2026-12-15-curve-axis/`
+  (git-ignored).
 
 ### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
 
