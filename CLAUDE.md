@@ -268,9 +268,22 @@ Each topic lives only in its file; do not copy it here.
   found unnecessary is marked ✅ with the reason.
   Subagents may be used and are bound by these rules; a multi-agent workflow only when the user
   asks for one.
-- Tokens (the user's rule, 2026-10-05/06): work is cut into small pieces — a subagent gets a few
-  problems at a time, told to read only what it needs and to keep its report short — and every
-  stop reports the tokens the subagents used.
+- Small pieces (the user's rule, 2026-10-05/06): work is cut into small pieces — a subagent gets a
+  few problems at a time, told to read only what it needs and to keep its report short. The
+  subagents' tokens are no longer reported at each stop (the owner, 2026-12-15).
+- **Building a step with subagents** (the owner, 2026-12-15). A work item is built by seven
+  subagents, each with its own role, model and guard (defined on this machine; `CLAUDE.local.md`
+  lists them): `sb-planner` writes the step plan; `sb-plan-critic` challenges it; the owner
+  approves the plan (🔒); `sb-coder` writes the code and `sb-test-writer` the tests — positive,
+  and negative at every input boundary — side by side from the same plan, each in its own
+  worktree; `sb-code-critic` challenges the code and the tests; `sb-docs-writer` brings the docs
+  in line (English and Polish); `sb-docs-critic` challenges them. A critic gets the work, the
+  rules and the sources, never its author's reasoning; the test writer works from the plan, not
+  from the new code. A finding's fix goes to a new subagent of the role that owns the files (a
+  small one to the same). The main session checks every finding before it reaches the owner,
+  merges the branches, runs the full checks and opens one pull request. Up to five subagents run
+  at once, at most two of them on heavy work (the full test suite, the page's build, the tests in
+  a browser).
 - Parallel agents (the owner, 2026-12-07): where the owner asks for agents, independent work runs
   side by side — one agent per area of files, each in its own git worktree under
   `.claude/worktrees/` on its own branch, its files named in its task as its own and the others'
