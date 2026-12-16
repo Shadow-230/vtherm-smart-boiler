@@ -13,7 +13,8 @@ they stay checks by hand, as an entry from before I12 does.
 
 I23 (docs/en/development/plans/plan-0.2-i23.md): VT's activation delay while the plugin heats is
 held through (V6; ``delay_hold``, which ``paths.py`` R19 runs on the relay path); while it does not
-heat, VT's delay holds the start as before (V3). A restart while heating is not among them: when
+heat, VT's delay holds the start as before (V3; ``delay_start``, which ``paths.py`` R18 runs on
+the relay path). A restart while heating is not among them: when
 VT, starting, waits its delay against the plugin's recognition period is VT's own timing, which
 the runner cannot bring about; the in-process tests cover it.
 
@@ -70,6 +71,9 @@ DELAY_S = 120
 # 2026-12-09) holds nothing to meet: heating goes off at VT's "off", and VT's wait then finds the
 # plugin not heating, which holds nothing through it either (``judge_unheld``).
 HELD = "activation_delay_held"
+# R18 (L58): the path's "on" to the boiler awaited this long once heating is shown — the
+# call's event reaches the runner apart from the state it set.
+ON_SEEN_S = 30
 HOLD_ENTRY = "delay_hold"
 GAP_S = 20
 GAP_MARGIN_S = 10.0
@@ -175,11 +179,16 @@ async def helper_is(r: Run, state: str) -> bool:
     return (await r.ha.state(VT_HELPER) or {}).get("state") == state
 
 
-async def V3(r: Run):
-    """VT's own activation delay (I12.8), set at 120 s in VT's central configuration, the plugin
-    not heating (I23: the valves open first): the rooms calling wait it — the control state's
-    reason says ``activation_delay``, VT's helper off, "Gives no heat" off, the delay being part
-    of every start (I21.3) — then the boiler heats; put back to 0"""
+async def delay_start(r: Run, turned_on: Callable[[float], list[float]] | None = None) -> None:
+    """VT's own activation delay (I12.8) on any path, set at 120 s in VT's central configuration,
+    the plugin not heating (I23: the valves open first): the rooms calling wait it — the control
+    state's reason says ``activation_delay``, VT's helper off, "Gives no heat" off, the delay being
+    part of every start (I21.3) — then the boiler heats; put back to 0. ``turned_on``, where given
+    (R18 on the relay path), the times on the runner's clock of the path's "on" commands to the
+    boiler since a moment: from the rooms' call on, none may come before the last look that saw
+    VT's helper off — the start waits VT's delay — and one must come after it. Each look takes its time before it reads
+    the helper, so an "on" sent once VT's helper is on always comes after it (L58, J4 on qas
+    67dc3dee: R18 ran the plugin's own delay, gone since I12.8, and never ran)."""
     central, _zones = await vt_entries(r)
 
     async def reasons() -> list[str]:
@@ -193,6 +202,14 @@ async def V3(r: Run):
 
     async def not_heating() -> bool:
         return not await heating()
+
+    helper_off_at: list[float] = []  # each look that saw VT's helper off, from the delay shown
+
+    async def heating_looked() -> bool:
+        at = time.time()
+        if await helper_is(r, "off"):
+            helper_off_at.append(at)
+        return await heating()
 
     try:
         await rooms(r, calling=False)
@@ -208,6 +225,7 @@ async def V3(r: Run):
         # first.
         idle = await r.ha.until(not_heating, await r.vt_off_hold() + 180, 10)
         r.check(idle is not None, f"the plugin not heating first: {await r.s('control_state')}")
+        called = time.time()  # R18: an "on" from the call on is judged, the delay not shown yet
         await rooms(r, calling=True)  # a full call: the valves stay open, VT's delay runs through
         got = await r.ha.until(waiting, 420, 5)
         shown = await r.st("no_heat")
@@ -219,15 +237,44 @@ async def V3(r: Run):
         r.check(await helper_is(r, "off"), "VT's helper off while its delay runs")
         r.check(HELD not in await reasons(), f"nothing held through VT's delay: {await reasons()}")
         t = time.time()
-        heats = await r.ha.until(heating, DELAY_S + 180, 5)
+        heats = await r.ha.until(heating_looked, DELAY_S + 180, 5)
         r.check(heats is not None, f"then the boiler heats ({heats and round(heats)} s after)")
         r.note(f"waited {round(time.time() - t)} s after the delay was first shown")
+        if turned_on is not None:
+            last_off = helper_off_at[-1] if helper_off_at else t
+
+            async def on_after() -> bool:  # the call's event may follow the state it set
+                return any(at > last_off for at in turned_on(called))
+
+            await r.ha.until(on_after, ON_SEEN_S, 1)
+            judge_start(r, turned_on(called), helper_off_at, t)
     finally:
         with contextlib.suppress(Exception):
             await set_vt_fields(r.ha.rest, central["entry_id"], "central_boiler", {DELAY: 0})
         await r.ha.wait(60)
         await r.switch(False)
         await r.zones()
+
+
+def judge_start(r: Run, ons: list[float], helper_off_at: list[float], since: float) -> None:
+    """``delay_start``'s verdict on the path's "on" commands since the rooms' call (``ons``;
+    ``since``: the delay first shown, VT's helper off from the call until then): none up to the
+    last look that saw VT's helper off, one after it."""
+    last_off = helper_off_at[-1] if helper_off_at else since
+    early = [round(at - since) for at in ons if at <= last_off]
+    later = [round(at - since) for at in ons if at > last_off]
+    r.check(
+        bool(helper_off_at) and not early,
+        f"no 'on' to the boiler while VT waits: VT's helper off at {len(helper_off_at)} looks, up "
+        f"to {last_off - since:.0f} s after the delay was first shown; 'on' at {early} s",
+    )
+    r.check(bool(later), f"an 'on' to the boiler once VT's helper is on: at {later} s")
+
+
+async def V3(r: Run):
+    """VT's own activation delay (I12.8) on the gateway, as ``delay_start`` says; R18 runs it on
+    the relay path"""
+    await delay_start(r)
 
 
 async def heats_on_vts_call(r: Run) -> bool:
@@ -290,6 +337,17 @@ def stopped_by_itself(seen: Look) -> bool:
     )
 
 
+def held_where(looks: list[Look], since: float) -> str:
+    """Where the reason ``HELD`` was among ``looks``: at how many, and from when to when after
+    VT's "off" (``since``); at none, the reasons the looks saw, each run counted (L59, J4 on qas
+    67dc3dee: the first three looks were printed, not those that held it)."""
+    at = [seen.at - since for seen in looks if HELD in seen.reasons]
+    if not at:
+        seen_reasons = counted([", ".join(seen.reasons) or "none" for seen in looks])
+        return f"at none of {len(looks)} looks; the reasons seen: {seen_reasons}"
+    return f"at {len(at)} of {len(looks)} looks, {at[0]:.0f} to {at[-1]:.0f} s after VT's 'off'"
+
+
 def judge_unheld(
     r: Run, looks: list[Look], sent_off: Callable[[float], list[object]], since: float
 ) -> None:
@@ -312,7 +370,7 @@ def judge_unheld(
     )
     r.check(
         not any(HELD in seen.reasons for seen in looks),
-        f"nothing held through VT's wait: {[seen.reasons for seen in looks][:3]}",
+        f"nothing held through VT's wait: {HELD} {held_where(looks, since)}",
     )
 
 
@@ -342,7 +400,7 @@ def judge_held(
         )
         r.check(
             any(HELD in seen.reasons for seen in looks),
-            f"the reason {HELD} while VT waits: {[seen.reasons for seen in looks][:3]}",
+            f"the reason {HELD} while VT waits: {held_where(looks, since)}",
         )
         called = [seen.called for seen in looks]
         r.check(set(called) == {"on"}, f"Heat call on at every look: {counted(called)}")

@@ -8,6 +8,7 @@ its place here, as in ``tests/test_j4_q5.py``: nothing connects anywhere."""
 from __future__ import annotations
 
 import importlib
+import math
 import shutil
 import subprocess
 import sys
@@ -967,3 +968,679 @@ async def test_a_start_that_does_not_settle_stops_the_batch(
         assert "did not settle (L43): a hand-back owed (not_confirmed)" in text
     for text in written[2:]:
         assert "at A92's start; the batch stopped there" in text
+
+
+# --- L58, L59 (J4 on qas 67dc3dee): VT's delay on the relay path; where the reason was held -----
+
+RELAY = "switch.boiler_sim_relay"
+VT_HELPER = "input_boolean.j4_vt_central_boiler"
+CLOCK0 = 1_000_000.0
+
+
+def _paths(j4) -> Any:
+    run, _vt_boiler = j4
+    assert run is sys.modules["run"]
+    return importlib.import_module("paths")
+
+
+def test_r18_runs_vts_delay_on_the_relay_path(j4) -> None:
+    """R18 is V3's body, shared, on the relay: it no longer raises NotRun at its start."""
+    run, vt_boiler = j4
+    paths = _paths(j4)
+    assert paths.delay_start is vt_boiler.delay_start
+    assert run.SCENARIOS["R18"] is paths.R18
+    assert run.scenario_roles("R18") == {"relay"}
+    assert run.scenario_roles("V3") == {"gateway"}
+
+
+async def test_r6_is_not_run_and_points_to_r18(j4) -> None:
+    run, _vt_boiler = j4
+    paths = _paths(j4)
+    ha = FakeHA([], ZONES)
+    with pytest.raises(run.NotRun) as why:
+        await paths.R6(run.Run(ha, {}))
+    assert str(why.value).endswith("R18 runs VT's delay on the relay path")
+    assert ha.calls == []  # nothing changed
+
+
+# --- relay_on_times: the path's "on" commands to the relay ----------------------------------------
+
+
+def _calls(*calls: tuple[float, str, str, Any]) -> Any:
+    return types.SimpleNamespace(ha=types.SimpleNamespace(calls=list(calls)))
+
+
+def _on(at: float, entity: Any = RELAY, domain: str = "switch", service: str = "turn_on") -> Any:
+    return (at, domain, service, {"entity_id": entity})
+
+
+@pytest.mark.parametrize(
+    ("calls", "since", "expected"),
+    [
+        pytest.param([_on(110.0)], 100.0, [110.0], id="one_on"),
+        pytest.param([_on(110.0), _on(130.0)], 100.0, [110.0, 130.0], id="every_on_in_order"),
+        pytest.param([_on(110.0, [RELAY])], 100.0, [110.0], id="a_list_of_one"),
+        pytest.param(
+            [_on(110.0, ["switch.other", RELAY])], 100.0, [110.0], id="a_list_with_the_relay"
+        ),
+        pytest.param([_on(100.0)], 100.0, [100.0], id="exactly_at_since"),
+        pytest.param([_on(99.9)], 100.0, [], id="before_since"),
+        pytest.param([_on(110.0, service="turn_off")], 100.0, [], id="turn_off"),
+        pytest.param([_on(110.0, service="toggle")], 100.0, [], id="toggle"),
+        pytest.param([_on(110.0, domain="light")], 100.0, [], id="another_domain"),
+        pytest.param([_on(110.0, domain="input_boolean")], 100.0, [], id="a_helper"),
+        pytest.param([_on(110.0, "switch.other")], 100.0, [], id="another_entity"),
+        pytest.param([_on(110.0, ["switch.other"])], 100.0, [], id="a_list_without_the_relay"),
+        pytest.param([_on(110.0, [])], 100.0, [], id="an_empty_list"),
+        pytest.param([_on(110.0, "switch.boiler_sim_relay_2")], 100.0, [], id="a_longer_name"),
+        pytest.param([_on(110.0, RELAY.upper())], 100.0, [], id="another_case"),
+        pytest.param([], 100.0, [], id="no_calls"),
+        pytest.param(
+            [_on(95.0), _on(110.0, service="turn_off"), _on(120.0), _on(130.0, "switch.other")],
+            100.0,
+            [120.0],
+            id="a_mix",
+        ),
+    ],
+)
+def test_relay_on_times_takes_the_relays_on_commands_since_the_moment(
+    j4, calls: list[Any], since: float, expected: list[float]
+) -> None:
+    paths = _paths(j4)
+    assert paths.relay_on_times(_calls(*calls), since) == expected
+
+
+def test_relay_on_times_reads_a_call_with_no_target_as_none(j4) -> None:
+    """A call whose data names no entity is no "on" to the relay: no crash."""
+    paths = _paths(j4)
+    r = _calls((110.0, "switch", "turn_on", {}))
+    assert paths.relay_on_times(r, 100.0) == []
+
+
+# --- judge_start: the verdict on the relay's "on" commands ------------------------------------
+
+
+def _verdict(j4, ons: list[float], helper_off_at: list[float], since: float = 1000.0) -> Any:
+    run, vt_boiler = j4
+    r = run.Run(FakeHA([]), {})
+    vt_boiler.judge_start(r, ons, helper_off_at, since)
+    return r
+
+
+def _early(r: Any) -> str:
+    (note,) = [n for n in r.notes if "'on' to the boiler while VT waits" in n]
+    return note
+
+
+def _after(r: Any) -> str:
+    (note,) = [n for n in r.notes if "once VT's helper is on" in n]
+    return note
+
+
+OFF_LOOKS = [1000.0, 1005.0, 1010.0, 1115.0]  # the last look that saw VT's helper off: 1115
+
+
+def test_a_start_after_vts_wait_passes(j4) -> None:
+    r = _verdict(j4, [1121.0], OFF_LOOKS)
+    assert r.ok, r.notes
+    assert _early(r).startswith("ok   no 'on' to the boiler while VT waits")
+    assert _after(r).startswith("ok   an 'on' to the boiler once VT's helper is on")
+
+
+def test_more_than_one_on_after_vts_wait_passes(j4) -> None:
+    assert _verdict(j4, [1121.0, 1151.0, 1181.0], OFF_LOOKS).ok
+
+
+def test_an_on_while_vt_waits_fails_the_first_check_only(j4) -> None:
+    r = _verdict(j4, [1060.0, 1121.0], OFF_LOOKS)
+    assert _early(r).startswith("FAIL no 'on' to the boiler while VT waits")
+    assert _after(r).startswith("ok   an 'on'")
+    assert not r.ok
+
+
+def test_an_on_at_exactly_the_last_off_look_counts_as_early(j4) -> None:
+    """VT's helper was off when the look was made: an "on" at that very moment came while VT
+    waited. Another "on" after it passes the second check alone."""
+    r = _verdict(j4, [1115.0, 1121.0], OFF_LOOKS)
+    assert _early(r).startswith("FAIL no 'on' to the boiler while VT waits")
+    assert _after(r).startswith("ok   an 'on'")
+
+
+def test_an_on_just_after_the_last_off_look_is_not_early(j4) -> None:
+    assert _verdict(j4, [1115.001], OFF_LOOKS).ok
+
+
+def test_an_on_before_the_last_off_look_is_early(j4) -> None:
+    r = _verdict(j4, [1114.9, 1121.0], OFF_LOOKS)
+    assert _early(r).startswith("FAIL")
+    assert _after(r).startswith("ok   an 'on'")
+
+
+def test_an_on_before_the_delay_was_first_shown_is_early_too(j4) -> None:
+    """``ons`` are taken since the moment the delay was shown; one at or before it still fails."""
+    assert _early(_verdict(j4, [1000.0, 1121.0], OFF_LOOKS)).startswith("FAIL")
+    assert _early(_verdict(j4, [990.0, 1121.0], OFF_LOOKS)).startswith("FAIL")
+
+
+def test_no_on_after_vts_wait_fails_the_second_check_only(j4) -> None:
+    r = _verdict(j4, [], OFF_LOOKS)
+    assert _early(r).startswith("ok   no 'on'")
+    assert _after(r).startswith("FAIL an 'on' to the boiler once VT's helper is on")
+    assert not r.ok
+
+
+def test_only_an_early_on_fails_both_checks_and_both_are_reported(j4) -> None:
+    r = _verdict(j4, [1060.0], OFF_LOOKS)
+    assert _early(r).startswith("FAIL")
+    assert _after(r).startswith("FAIL")
+    assert len([n for n in r.notes if n.startswith("FAIL")]) == 2
+
+
+def test_no_look_that_saw_vts_helper_off_fails_the_first_check(j4) -> None:
+    """The wait was never seen: an "on" after the delay was shown proves nothing about it."""
+    r = _verdict(j4, [1050.0], [])
+    assert _early(r).startswith("FAIL no 'on' to the boiler while VT waits")
+    assert _after(r).startswith("ok   an 'on'")  # later than the moment the delay was shown
+    assert not r.ok
+
+
+def test_no_look_and_no_on_fail_both(j4) -> None:
+    r = _verdict(j4, [], [])
+    assert len([n for n in r.notes if n.startswith("FAIL")]) == 2
+
+
+def test_with_no_look_an_on_at_the_moment_the_delay_was_shown_is_early(j4) -> None:
+    r = _verdict(j4, [1000.0], [])
+    assert _early(r).startswith("FAIL")
+    assert _after(r).startswith("FAIL")
+
+
+def test_a_time_that_is_not_a_number_is_no_on_after_the_wait(j4) -> None:
+    """A time that cannot be told from another proves no start: not a pass."""
+    r = _verdict(j4, [math.nan], OFF_LOOKS)
+    assert _after(r).startswith("FAIL")
+    assert not r.ok
+
+
+# --- delay_start: R18 and V3 on a scripted instance --------------------------------------------
+
+
+class StartHA:
+    """The instance as ``delay_start`` meets it, on a clock only its waits and polls move: VT's
+    central configuration and three zones; with no room calling VT's helper is off and the plugin
+    idle; once the rooms call, VT waits ``wait_s`` (helper off, reason ``activation_delay``, "Gives
+    no heat" off), then its helper is on and the plugin heats. ``sent``: what the plugin sent
+    through the captured calls, each ``(seconds after VT's helper turned on, domain, service,
+    entity)`` — in the runner it is the event of the call, so one may come after the state it
+    set. ``slow_read``: reading VT's helper takes that long, the clock moving after the value was
+    taken."""
+
+    def __init__(
+        self,
+        sent: list[tuple[float, str, str, Any]] | None = None,
+        wait_s: float = 120.0,
+        slow_read: float = 0.0,
+        show_lag: float = 0.0,
+    ) -> None:
+        self.now = CLOCK0
+        self.wait_s = wait_s
+        self.slow_read = slow_read
+        self.show_lag = show_lag  # the delay is shown (the reason) this long after the call
+        self.sent = [(0.0, "switch", "turn_on", RELAY)] if sent is None else sent
+        self.calling = False
+        self.call_at: float | None = None
+        self.off_reads: list[tuple[float, float]] = []  # (taken at, read done at) where "off"
+
+    def _on(self) -> bool:
+        return self.calling and self.call_at is not None and self.now >= self.call_at + self.wait_s
+
+    async def rest(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+        assert (method, path) == ("GET", "/api/config/config_entries/entry")
+        return 200, [_vt("Central"), *ZONES]
+
+    async def call(self, domain: str, service: str, **data: Any) -> None:
+        if (domain, service) != ("climate", "set_temperature"):
+            return
+        if data["temperature"] == 15.0:
+            self.calling = False
+        elif not self.calling:
+            self.calling, self.call_at = True, self.now
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        if entity_id == VT_HELPER:
+            taken = self.now
+            on = self._on()
+            self.now += self.slow_read
+            if not on:
+                self.off_reads.append((taken, self.now))
+            return {"state": "on" if on else "off", "attributes": {}}
+        if entity_id == "control_state":
+            if self._on():
+                return {"state": "heating", "attributes": {"reasons": ["demand"]}}
+            shown = self.calling and self.now >= (self.call_at or 0.0) + self.show_lag
+            reasons = ["no_demand", "activation_delay"] if shown else []
+            return {"state": "idle", "attributes": {"reasons": reasons}}
+        if entity_id == "no_heat":
+            return {"state": "off", "attributes": {}}
+        return None
+
+    @property
+    def calls(self) -> list[tuple[float, str, str, dict[str, Any]]]:
+        """What was captured so far, as the runner's ``calls``: (time, domain, service, data)."""
+        if self.call_at is None:
+            return []
+        out = []
+        for offset, domain, service, entity in self.sent:
+            at = self.call_at + self.wait_s + offset
+            if at <= self.now:
+                out.append((at, domain, service, {"entity_id": entity}))
+        return out
+
+    async def wait(self, seconds: float) -> None:
+        self.now += seconds
+
+    async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
+        began = self.now
+        while self.now - began < within:
+            if await predicate():
+                return self.now - began
+            self.now += poll
+        return None
+
+
+def _start_run(j4, monkeypatch: pytest.MonkeyPatch, ha: StartHA) -> Any:
+    run, vt_boiler = j4
+    paths = _paths(j4)
+    monkeypatch.setattr(vt_boiler, "time", types.SimpleNamespace(time=lambda: ha.now))
+
+    class Switched(run.Run):
+        async def switch(self, on: bool, refusal_ok: bool = False) -> dict:
+            return {}
+
+    return Switched(ha, {}), paths
+
+
+def _fails(r: Any) -> list[str]:
+    return [n for n in r.notes if n.startswith("FAIL")]
+
+
+async def test_r18_passes_where_the_relay_is_switched_on_only_after_vts_wait(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA()
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    assert r.ok, r.notes
+    assert any(n.startswith("ok   no 'on' to the boiler while VT waits") for n in r.notes)
+    assert any(n.startswith("ok   an 'on' to the boiler once VT's helper is on") for n in r.notes)
+    # VT's delay is set to 120 s for the run and put back to 0.
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+
+
+async def test_r18_fails_where_the_relay_is_switched_on_while_vt_waits(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The plugin sends "on" to the relay as soon as the rooms call, VT's helper still off: the
+    start did not wait VT's delay."""
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-110.0, "switch", "turn_on", RELAY), (0.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL no 'on' to the boiler while VT waits")
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+
+
+async def test_r18_fails_where_the_only_on_came_while_vt_waited(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-100.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    assert len(_fails(r)) == 2, r.notes  # an early "on" and none after: both said
+
+
+async def test_r18_fails_where_no_on_ever_comes(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL an 'on' to the boiler once VT's helper is on")
+    # It waited the "on" for ON_SEEN_S, and no longer, before it gave its verdict.
+    assert ha.now >= CLOCK0 + 120  # the wait ran
+
+
+@pytest.mark.parametrize("late", [0.0, 1.0, 3.0, 12.0, 29.0])
+async def test_r18_passes_where_the_ons_event_arrives_after_heating_is_shown(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, late: float
+) -> None:
+    """The call's event reaches the runner apart from the state it set: the runner waits it."""
+    run, vt_boiler = j4
+    assert late < vt_boiler.ON_SEEN_S
+    ha = StartHA(sent=[(late, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    assert r.ok, r.notes
+
+
+async def test_r18_fails_where_the_ons_event_arrives_after_the_runner_gave_up(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, vt_boiler = j4
+    ha = StartHA(sent=[(vt_boiler.ON_SEEN_S + 20.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    assert any(n.startswith("FAIL an 'on' to the boiler once") for n in r.notes), r.notes
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        pytest.param([(0.0, "switch", "turn_off", RELAY)], id="only_an_off"),
+        pytest.param([(0.0, "switch", "turn_on", "switch.other")], id="another_entity"),
+        pytest.param([(0.0, "light", "turn_on", RELAY)], id="another_domain"),
+    ],
+)
+async def test_r18_takes_no_other_call_for_the_relays_on(
+    j4,
+    vt_fields: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[tuple[float, str, str, Any]],
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA(sent=sent)
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    assert any(n.startswith("FAIL an 'on' to the boiler once") for n in r.notes), r.notes
+
+
+async def test_r18_takes_no_early_off_for_an_early_on(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An "off" while VT waits is no start; the "on" after the wait is: a pass."""
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-100.0, "switch", "turn_off", RELAY), (0.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    assert r.ok, r.notes
+
+
+async def test_r18_counts_an_on_at_the_last_off_look_as_early(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The looks are 5 s apart: the last that saw VT's helper off is 5 s before it turned on, and
+    an "on" sent then is VT's wait still running."""
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-5.0, "switch", "turn_on", RELAY), (0.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL no 'on' to the boiler while VT waits")
+
+
+async def test_r18_judges_an_on_sent_between_the_rooms_call_and_the_delay_shown(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The "on" judged are those since the rooms' call, not since the delay was first shown: one
+    sent while the delay is still to appear is the start not waiting VT's delay. The first check
+    names it, in seconds from the moment the delay was shown (before it: negative)."""
+    run, _vt_boiler = j4
+    # The delay shows 8 s after the call (the runner's look at 10 s); an "on" 4 s after the call.
+    ha = StartHA(
+        sent=[(4.0 - 120.0, "switch", "turn_on", RELAY), (0.0, "switch", "turn_on", RELAY)],
+        show_lag=8.0,
+    )
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL no 'on' to the boiler while VT waits")
+    assert "'on' at [-6] s" in fail
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+
+
+async def test_r18_judges_an_on_at_the_moment_of_the_rooms_call(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-120.0, "switch", "turn_on", RELAY), (0.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL no 'on' to the boiler while VT waits")
+
+
+async def test_r18_does_not_judge_an_on_from_before_the_rooms_call(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An "on" of the run before: no part of this start, whatever the wait ends with."""
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-150.0, "switch", "turn_on", RELAY), (0.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    assert r.ok, r.notes
+    assert any("'on' at [] s" in n for n in r.notes)  # none early
+
+
+async def test_r18_with_only_an_on_from_before_the_rooms_call_finds_no_start(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-150.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL an 'on' to the boiler once VT's helper is on")
+
+
+async def test_r18_takes_the_looks_time_before_it_reads_vts_helper(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A read of VT's helper takes time. An "on" sent the moment the helper turned on is after the
+    last look that saw it off, whatever the read took: a look's time is taken before the read. The
+    waits differ by a second, so that some look's read straddles the moment the helper turned on —
+    a time taken after the read would then see the "on" as early."""
+    run, _vt_boiler = j4
+    straddled = 0
+    for wait_s in range(112, 128):
+        ha = StartHA(sent=[(0.0, "switch", "turn_on", RELAY)], wait_s=float(wait_s), slow_read=2.0)
+        r, _paths_module = _start_run(j4, monkeypatch, ha)
+        await run.SCENARIOS["R18"](r)
+        assert r.ok, (wait_s, r.notes)
+        on_at = ha.call_at + wait_s  # type: ignore[operator]
+        straddled += any(taken < on_at <= done for taken, done in ha.off_reads)
+    assert straddled, "no wait made a read straddle the helper's turning on: the script is idle"
+
+
+async def test_v3_still_judges_only_its_own_checks(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """V3 does not gain R18's two checks: the relay's calls are not read, whatever they hold."""
+    run, vt_boiler = j4
+    ha = StartHA(sent=[(-100.0, "switch", "turn_on", RELAY)])  # an "on" while VT waits
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await vt_boiler.V3(r)
+    assert r.ok, r.notes
+    assert not any("'on' to the boiler" in n for n in r.notes)
+    ha_r18 = StartHA()
+    r18, _m = _start_run(j4, monkeypatch, ha_r18)
+    await run.SCENARIOS["R18"](r18)
+    assert len(r18.notes) == len(r.notes) + 2  # the two verdicts, nothing else
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0, 120, 0]
+
+
+async def test_v3_registered_and_passes_the_same_way(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, vt_boiler = j4
+    ha = StartHA()
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["V3"](r)
+    assert r.ok, r.notes
+    assert any(n.startswith("ok   VT's delay shown") for n in r.notes)
+    assert any(n.startswith("ok   then the boiler heats") for n in r.notes)
+    assert vt_boiler.V3.__name__ == "V3"
+
+
+async def test_r18_puts_vts_delay_back_when_the_run_fails(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA()
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+
+    def broken(_r: Any, _since: float) -> list[float]:
+        raise RuntimeError("the calls could not be read")
+
+    monkeypatch.setattr(_paths_module, "relay_on_times", broken)
+    with pytest.raises(RuntimeError, match="could not be read"):
+        await run.SCENARIOS["R18"](r)
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+
+
+# --- held_where and the two messages that print it ---------------------------------------------
+
+
+def _looks(vt_boiler: Any, rows: list[tuple[float, list[str]]]) -> list[Any]:
+    return [
+        vt_boiler.Look(at, "off", "heating", reasons, "on", True, 40.0, 50.0)
+        for at, reasons in rows
+    ]
+
+
+HELD = "activation_delay_held"
+
+
+def test_held_where_reports_a_reason_held_only_in_later_looks(j4) -> None:
+    """L59: the reason came after the first three looks, which are not what was printed."""
+    _run, vt_boiler = j4
+    rows = [(1000.0 + 5.0 * k, ["demand"]) for k in range(3)]
+    rows += [(1040.4, [HELD]), (1050.0, [HELD]), (1059.6, [HELD])]
+    assert vt_boiler.held_where(_looks(vt_boiler, rows), 1000.0) == (
+        "at 3 of 6 looks, 40 to 60 s after VT's 'off'"
+    )
+
+
+def test_held_where_counts_a_reason_among_others(j4) -> None:
+    _run, vt_boiler = j4
+    rows = [(1010.0, ["outdoor_sensor", HELD]), (1020.0, ["demand"]), (1030.0, [HELD, "x"])]
+    assert vt_boiler.held_where(_looks(vt_boiler, rows), 1000.0) == (
+        "at 2 of 3 looks, 10 to 30 s after VT's 'off'"
+    )
+
+
+def test_held_where_at_every_look_and_at_one_look(j4) -> None:
+    _run, vt_boiler = j4
+    every = [(1000.0, [HELD]), (1010.0, [HELD])]
+    assert vt_boiler.held_where(_looks(vt_boiler, every), 1000.0) == (
+        "at 2 of 2 looks, 0 to 10 s after VT's 'off'"
+    )
+    one = [(1000.0, ["demand"]), (1030.0, [HELD]), (1040.0, ["demand"])]
+    assert vt_boiler.held_where(_looks(vt_boiler, one), 1000.0) == (
+        "at 1 of 3 looks, 30 to 30 s after VT's 'off'"
+    )
+
+
+def test_held_where_says_the_reasons_seen_where_none_was_held(j4) -> None:
+    _run, vt_boiler = j4
+    rows = [
+        (1000.0, ["demand"]),
+        (1005.0, ["demand"]),
+        (1010.0, ["demand"]),
+        (1015.0, ["demand", "x"]),
+        (1020.0, ["demand", "x"]),
+        (1025.0, []),
+    ]
+    assert vt_boiler.held_where(_looks(vt_boiler, rows), 1000.0) == (
+        "at none of 6 looks; the reasons seen: demand 3 times, demand, x 2 times, none 1 times"
+    )
+
+
+def test_held_where_counts_each_run_of_the_same_reasons_apart(j4) -> None:
+    _run, vt_boiler = j4
+    rows = [(1000.0, ["a"]), (1005.0, ["b"]), (1010.0, ["a"])]
+    assert vt_boiler.held_where(_looks(vt_boiler, rows), 1000.0) == (
+        "at none of 3 looks; the reasons seen: a 1 times, b 1 times, a 1 times"
+    )
+
+
+def test_held_where_takes_a_similar_reason_for_none_held(j4) -> None:
+    """``activation_delay`` (VT waits, nothing held) is not ``activation_delay_held``."""
+    _run, vt_boiler = j4
+    rows = [(1000.0, ["activation_delay"]), (1005.0, ["activation_delay"])]
+    said = vt_boiler.held_where(_looks(vt_boiler, rows), 1000.0)
+    assert said == "at none of 2 looks; the reasons seen: activation_delay 2 times"
+
+
+def test_held_where_without_looks_says_none_not_a_crash(j4) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.held_where([], 1000.0) == "at none of 0 looks; the reasons seen: none"
+
+
+def test_held_where_takes_no_reasons_at_a_look_as_none(j4) -> None:
+    _run, vt_boiler = j4
+    looks = [vt_boiler.Look(1000.0, "off", "idle", [], "off", None)]
+    assert vt_boiler.held_where(looks, 1000.0) == (
+        "at none of 1 looks; the reasons seen: none 1 times"
+    )
+
+
+def _held_run(j4, rows: list[tuple[float, list[str]]], since: float = 1000.0) -> Any:
+    """``judge_held`` on looks where heat flows at every look: only the reason may fail."""
+    run, vt_boiler = j4
+    r = run.Run(FakeHA([]), {})
+    vt_boiler.judge_held(r, _looks(vt_boiler, rows), lambda _since: [], since, ["delay_hold"])
+    return r
+
+
+def test_judge_held_prints_where_the_reason_was_held(j4) -> None:
+    rows = [(1000.0 + 5.0 * k, ["demand"]) for k in range(3)] + [(1040.0, [HELD]), (1060.0, [HELD])]
+    r = _held_run(j4, rows)
+    assert r.ok, r.notes
+    assert (
+        "ok   the reason activation_delay_held while VT waits: "
+        "at 2 of 5 looks, 40 to 60 s after VT's 'off'"
+    ) in r.notes
+
+
+def test_judge_held_fails_with_the_reasons_seen_where_it_was_never_held(j4) -> None:
+    rows = [(1000.0 + 5.0 * k, ["demand"]) for k in range(4)]
+    r = _held_run(j4, rows)
+    (fail,) = _fails(r)
+    assert fail == (
+        "FAIL the reason activation_delay_held while VT waits: "
+        "at none of 4 looks; the reasons seen: demand 4 times"
+    )
+
+
+def _unheld_run(j4, rows: list[tuple[float, list[str]]], since: float = 1000.0) -> Any:
+    run, vt_boiler = j4
+    r = run.Run(FakeHA([]), {})
+    looks = [
+        vt_boiler.Look(at, "off", "idle", reasons, "off", False, 40.0, 50.0) for at, reasons in rows
+    ]
+    vt_boiler.judge_unheld(r, looks, lambda _since: [("ch", False)], since)
+    return r
+
+
+def test_judge_unheld_prints_the_reasons_where_nothing_was_held(j4) -> None:
+    rows = [(1000.0 + 10.0 * k, ["no_demand", "activation_delay"]) for k in range(6)]
+    r = _unheld_run(j4, rows)
+    assert r.ok, r.notes
+    assert (
+        "ok   nothing held through VT's wait: activation_delay_held "
+        "at none of 6 looks; the reasons seen: no_demand, activation_delay 6 times"
+    ) in r.notes
+
+
+def test_judge_unheld_fails_with_the_count_and_span_where_a_look_held_it(j4) -> None:
+    rows = [(1000.0 + 10.0 * k, ["no_demand"]) for k in range(5)] + [(1070.0, [HELD])]
+    r = _unheld_run(j4, rows)
+    assert (
+        "FAIL nothing held through VT's wait: activation_delay_held "
+        "at 1 of 6 looks, 70 to 70 s after VT's 'off'"
+    ) in r.notes

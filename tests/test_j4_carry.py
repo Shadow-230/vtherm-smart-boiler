@@ -1,6 +1,9 @@
 """J4's scenarios for a settings save that keeps control (``devenv/j4/run.py`` and ``paths.py``):
 S3 on the stand-alone gateway and B7 on the gateway with a thermostat — the override held through
-the save, no hand-back — and N12 on the entity path, where the same save still hands back.
+the save, no hand-back — and N12 on the entity path, where the same save still hands back. S3 runs
+without the stand-alone instance's floor circuit behind its mixing valve — taken off first, put
+back last, whatever fails — because a held valve refuses the carry by design (L57); S4 shows that
+refusal with the floor's circuit in place: the same save hands back.
 
 What each must prove is tested here against a scripted instance, not against the scenario's code:
 the verdict of ``kept_through_save`` for every way the carry can fail alone, the settings put
@@ -11,6 +14,7 @@ fails any attempt to connect: nothing here reaches a host or a Home Assistant.""
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import importlib
 import socket
 import sys
@@ -27,6 +31,9 @@ SETPOINT = "number.boiler_sim_flow_setpoint"
 START = 1_000_000.0
 SLOPE = 0.5
 STEPPED = round(SLOPE + 0.02, 2)  # what each scenario saves: the slope, a little changed
+ABSENT: Any = object()  # an attribute Control state does not show
+ENTRY_ID = "entry-boiler"
+MIXING_FORM: dict[str, Any] = {"control": "mixing_valve"}
 
 
 @pytest.fixture(autouse=True)
@@ -111,6 +118,15 @@ class CarryHA:
         self.sim_calls: list[tuple[Any, ...]] = []
         self.journal_asks: list[dict[str, Any]] = []
         self.waits: list[float] = []
+        self.events: list[tuple[Any, ...]] = []  # what the scenario did, in order
+        self.ch_active = True  # the simulator's CH flag: False, the boiler never heats
+        # Control state's ``mixing_circuits``: the states of the floor's drive, "script" for the
+        # one that regulates from ``regulating_after`` seconds after START (None: never, "off"),
+        # or any value to show as it is; ABSENT leaves the attribute out.
+        self.mixing_circuits: Any = "script"
+        self.regulating_after: float | None = 0.0
+        self.drive_failed_until: float | None = None  # its write fails until then (None: never)
+        self.until_asked: list[tuple[float, float]] = []  # (within, poll) of each wait
 
     async def state(self, entity_id: str) -> dict[str, Any] | None:
         if entity_id == OVERRIDE_SENSOR:
@@ -122,13 +138,29 @@ class CarryHA:
         if entity_id == "control":
             return {"state": self.control, "attributes": {}}
         if entity_id == "control_state":
-            return {"state": self.control_state, "attributes": {}}
+            attributes: dict[str, Any] = {}
+            shown = self.mixing_circuits
+            if shown == "script":
+                regulating = (
+                    self.regulating_after is not None
+                    and self.clock.now >= START + self.regulating_after
+                )
+                shown = [{"drive": "valve", "state": "regulating" if regulating else "off"}]
+                if self.drive_failed_until is not None:
+                    # the state is set before the write: regulating, its write not through yet
+                    failed = self.clock.now < START + self.drive_failed_until
+                    shown[0]["drive_failed"] = failed
+            if shown is not ABSENT:
+                attributes["mixing_circuits"] = shown
+            return {"state": self.control_state, "attributes": attributes}
         if entity_id == "binary_sensor.boiler_sim_ch_active":
-            return {"state": "on", "attributes": {}}
+            return {"state": "on" if self.ch_active else "off", "attributes": {}}
         return None
 
     def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
-        return [c for c in self.commands if c[0] >= t and kind in (None, c[1])]
+        """What the simulator has logged from ``t`` until now: a command is seen only once the
+        clock has passed its time."""
+        return [c for c in self.commands if t <= c[0] <= self.clock.now and kind in (None, c[1])]
 
     async def ws_cmd(self, payload: dict[str, Any]) -> Any:
         if payload["type"].endswith("/journal"):
@@ -143,10 +175,89 @@ class CarryHA:
 
     async def wait(self, seconds: float) -> None:
         self.waits.append(seconds)
+        self.events.append(("wait", seconds))
         self.clock.now += seconds
 
     async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
-        return 5.0
+        """The runner's wait for a state, on the scripted clock: the predicate read every
+        ``poll`` seconds while the clock moves, up to ``within``; None where it never held."""
+        self.until_asked.append((within, poll))
+        began = self.clock.now
+        while self.clock.now - began < within:
+            if await predicate():
+                return self.clock.now - began
+            self.clock.now += poll
+        return None
+
+    async def entry(self, domain: str, title: str | None = None) -> dict[str, Any]:
+        assert domain == "vtherm_smart_boiler"
+        return {"entry_id": ENTRY_ID}
+
+    async def rest(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
+        raise AssertionError("the floor's set-up is stubbed: nothing reads the REST API here")
+
+
+class Floor:
+    """The stand-alone instance's second circuit as the options show it (``form``: None where the
+    entry has none) and as the scenarios take it off and put it back: each change noted in the
+    run's ``events``, nothing saved anywhere."""
+
+    def __init__(self, events: list[tuple[Any, ...]]) -> None:
+        self.events = events
+        self.form: dict[str, Any] | None = dict(MIXING_FORM)
+        self.removal_raises = False
+        self.asked: list[tuple[str, str]] = []
+
+    async def shown(self, _rest: Any, entry_id: str, item: str) -> dict[str, Any] | None:
+        self.asked.append((entry_id, item))
+        return self.form
+
+    async def circuit_options(self, _r: Any, changes: dict[str, Any], item: str) -> None:
+        self.events.append(("remove", changes, item))
+        if self.removal_raises:
+            raise RuntimeError("the options did not save the removal")
+        self.form = None
+
+    async def ensure(self, _rest: Any, entry_id: str, role: str) -> bool:
+        self.events.append(("add", entry_id, role))
+        self.form = dict(MIXING_FORM)
+        return True
+
+
+SAVE_LINE = "The settings save hands the boiler back"
+
+
+def refusal(reason: str, level: str = "WARNING") -> str:
+    """A line of the plugin's log as the save's hand-back writes it."""
+    return (
+        f"2026-12-16 10:00:00.000 {level} (MainThread) [custom_components.vtherm_smart_boiler] "
+        f"{SAVE_LINE}: {reason}"
+    )
+
+
+def plugin_line(reason: str) -> str:
+    """The plugin's line exactly as its log writes it: an INFO, the reason in parentheses."""
+    return (
+        "2026-12-16 14:00:23.123 INFO (MainThread) [custom_components.vtherm_smart_boiler] "
+        f"{SAVE_LINE} ({reason})"
+    )
+
+
+class Log:
+    """The test Home Assistant's log as ``paths.save_refusals`` reads it over SSH, scripted: the
+    command asked is noted, the text answered is ``text`` (``raises``: the read fails). Nothing
+    connects."""
+
+    def __init__(self) -> None:
+        self.text = refusal("mixing_holding")  # the floor's valve held: the reason S4 wants
+        self.raises = False
+        self.commands: list[str] = []
+
+    def ssh(self, command: str) -> str:
+        self.commands.append(command)
+        if self.raises:
+            raise RuntimeError("the log could not be read")
+        return self.text
 
 
 @pytest.fixture
@@ -170,23 +281,39 @@ def world(j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch) -> types.SimpleN
 
         async def switch(self, on: bool, refusal_ok: bool = False) -> dict[str, Any]:
             self.switched.append(on)
+            ha.events.append(("switch", on))
             return {}
 
         async def options(self, **changes: Any) -> dict[str, Any]:
             self.options_saved.append(changes)
             return {}
 
-    async def nothing(*_args: Any, **_kwargs: Any) -> None:
-        return None
+    async def rooms_calling(*_args: Any, **_kwargs: Any) -> None:
+        ha.events.append(("rooms",))
 
     async def slope(_r: Any) -> float:
         return SLOPE
 
     monkeypatch.setattr(run, "page_slope", slope)
     monkeypatch.setattr(paths, "page_slope", slope)
-    monkeypatch.setattr(paths, "rooms_call", nothing)
+    monkeypatch.setattr(paths, "rooms_call", rooms_calling)
+    floor = Floor(ha.events)
+    monkeypatch.setattr(paths, "options_shown", floor.shown)
+    monkeypatch.setattr(paths, "_circuit_options", floor.circuit_options)
+    monkeypatch.setattr(paths, "ensure_mixing_circuit", floor.ensure)
+    log = Log()
+    monkeypatch.setattr(paths, "ssh", log.ssh)
     return types.SimpleNamespace(
-        run=run, paths=paths, clock=clock, ha=ha, r=Instance(), walks=walks, Instance=Instance
+        log=log,
+        run=run,
+        paths=paths,
+        clock=clock,
+        ha=ha,
+        r=Instance(),
+        walks=walks,
+        Instance=Instance,
+        floor=floor,
+        events=ha.events,
     )
 
 
@@ -204,14 +331,18 @@ async def noop_save() -> None:
 def test_the_carry_scenarios_are_registered_for_their_roles(j4: tuple[Any, Any]) -> None:
     run, paths = j4
     assert run.SCENARIOS["S3"] is paths.S3
+    assert run.SCENARIOS["S4"] is paths.S4
     assert run.SCENARIOS["B7"] is run.B7
     assert run.SCENARIOS["N12"] is paths.N12
     assert run.scenario_roles("S3") == {"standalone"}
+    assert run.scenario_roles("S4") == {"standalone"}
     assert run.scenario_roles("B7") == {"gateway"}
     assert run.scenario_roles("N12") == {"entity"}
     assert "S3" in run.STANDALONE
+    assert "S4" in run.STANDALONE
     assert "B7" not in run.STANDALONE
     assert "N12" not in run.STANDALONE
+    assert paths.STANDALONE_ROLE == "standalone"
 
 
 @pytest.mark.parametrize(
@@ -219,6 +350,9 @@ def test_the_carry_scenarios_are_registered_for_their_roles(j4: tuple[Any, Any])
     [
         ("S3", "gateway_standalone", False),
         ("S3", "gateway_with_thermostat", True),  # S3 on the thermostat topology: not run
+        ("S4", "gateway_standalone", False),
+        ("S4", "gateway_with_thermostat", True),
+        ("S4", None, True),
         ("B7", "gateway_with_thermostat", False),
         ("B7", "gateway_standalone", True),
         ("S3", None, True),
@@ -430,6 +564,7 @@ async def test_a_save_that_raises_stops_the_watch_and_raises(world: types.Simple
 def _walker(world: types.SimpleNamespace, raises_first: bool = False) -> Callable[..., Any]:
     async def options_walk(r: Any, answers: dict[str, Any], strict: bool = True) -> dict[str, Any]:
         world.walks.append(answers)
+        world.events.append(("walk", answers))
         if raises_first and len(world.walks) == 1:
             raise RuntimeError("the save did not take")
         return {}
@@ -447,8 +582,268 @@ async def test_s3_saves_the_curve_and_puts_it_back(
     monkeypatch.setattr(world.paths, "options_walk", _walker(world))
     await world.paths.S3(world.r)
     assert world.walks == [CHANGED, RESTORED]
-    assert world.r.switched == [True]
+    assert world.r.switched == [True, False]  # on for the run, off before the floor comes back
     assert world.r.ok, world.r.notes
+
+
+REMOVED = ("remove", {"remove_circuit": True}, "circuit_2")
+ADDED = ("add", ENTRY_ID, "standalone")
+
+
+async def test_s3_takes_the_floor_off_first_and_puts_it_back_last(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L57: the floor's circuit off before the rooms call and before control is switched on;
+    after the run the slope back, control off (its hand-back let finish), then the floor back."""
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    await world.paths.S3(world.r)
+    assert world.events == [
+        REMOVED,
+        ("rooms",),
+        ("switch", True),
+        ("walk", CHANGED),
+        ("walk", RESTORED),
+        ("switch", False),
+        ("wait", 10),
+        ADDED,
+    ]
+    assert world.floor.asked[0] == (ENTRY_ID, "circuit_2")
+    assert world.floor.form == MIXING_FORM  # the floor is there again
+    assert world.r.ok, world.r.notes
+
+
+@pytest.mark.parametrize(
+    "how", ["save_raises", "check_raises", "verdict_fails", "switch_raises", "rooms_raise"]
+)
+async def test_s3_puts_the_floor_back_whatever_fails_after_its_removal(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    monkeypatch.setattr(
+        world.paths, "options_walk", _walker(world, raises_first=how == "save_raises")
+    )
+    if how == "check_raises":
+
+        async def broken(r: Any, save: Callable[[], Any]) -> None:
+            await save()
+            raise RuntimeError("the check could not read the instance")
+
+        monkeypatch.setattr(world.paths, "kept_through_save", broken)
+    if how == "switch_raises":
+        switch_as_it_is = world.r.switch
+
+        async def refused(on: bool, refusal_ok: bool = False) -> dict[str, Any]:
+            if on:
+                raise RuntimeError("control would not switch on")
+            return await switch_as_it_is(on, refusal_ok)
+
+        monkeypatch.setattr(world.r, "switch", refused)
+    if how == "rooms_raise":
+
+        async def unreachable(*_args: Any, **_kwargs: Any) -> None:
+            raise RuntimeError("the rooms could not be set")
+
+        monkeypatch.setattr(world.paths, "rooms_call", unreachable)
+    if how == "verdict_fails":
+        world.ha.lapse_at = {20}
+        await world.paths.S3(world.r)
+        assert not world.r.ok
+    else:
+        with pytest.raises(RuntimeError):
+            await world.paths.S3(world.r)
+    assert world.events[0] == REMOVED
+    assert world.events[-1] == ADDED
+    assert world.events.count(REMOVED) == 1
+    assert world.events.count(ADDED) == 1
+    assert world.floor.form == MIXING_FORM
+    if how in ("save_raises", "check_raises", "verdict_fails"):
+        # slope back first, then control off, then the floor
+        order = [e for e in world.events if e[0] in ("walk", "switch", "add")]
+        assert order[-3:] == [("walk", RESTORED), ("switch", False), ADDED]
+
+
+async def test_s3_does_not_put_back_a_floor_it_did_not_take_off(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No circuit behind a mixing valve on the instance: nothing removed, nothing added."""
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    world.floor.form = None
+    await world.paths.S3(world.r)
+    assert [e for e in world.events if e[0] in ("remove", "add")] == []
+    assert world.walks == [CHANGED, RESTORED]
+    assert world.r.switched == [True]
+    assert world.floor.form is None
+    assert world.r.ok, world.r.notes
+
+
+@pytest.mark.parametrize("how", ["save_raises", "verdict_fails"])
+async def test_s3_adds_no_floor_where_there_was_none_even_when_it_fails(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    monkeypatch.setattr(
+        world.paths, "options_walk", _walker(world, raises_first=how == "save_raises")
+    )
+    world.floor.form = None
+    if how == "verdict_fails":
+        world.ha.lapse_at = {20}
+        await world.paths.S3(world.r)
+        assert not world.r.ok
+    else:
+        with pytest.raises(RuntimeError, match="did not take"):
+            await world.paths.S3(world.r)
+    assert [e for e in world.events if e[0] in ("remove", "add")] == []
+    assert world.walks[-1] == RESTORED
+
+
+async def test_s3_switches_nothing_on_where_the_removal_raises(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The floor not off, the carry would be refused by design: no rooms call, control never
+    switched on, no save, and no floor put back that was not taken off."""
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    world.floor.removal_raises = True
+    with pytest.raises(RuntimeError, match="removal"):
+        await world.paths.S3(world.r)
+    assert world.events == [REMOVED]
+    assert world.r.switched == []
+    assert world.walks == []
+    assert world.floor.form == MIXING_FORM  # untouched
+
+
+@pytest.mark.parametrize("control", ["heat_pump", "relay", "", None])
+async def test_s3_refuses_a_circuit_of_another_kind_before_anything_else(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, control: object
+) -> None:
+    """Another kind of circuit at the floor's place must never be taken for the floor's: S3
+    raises before it removes it, calls the rooms, switches control on or saves."""
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    world.floor.form = {"control": control}
+    with pytest.raises(RuntimeError, match="circuit_2 is no mixing circuit"):
+        await world.paths.S3(world.r)
+    assert world.events == []
+    assert world.walks == []
+    assert world.r.switched == []
+
+
+async def test_s3_refuses_a_circuit_form_with_no_kind(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    world.floor.form = {}
+    with pytest.raises(RuntimeError, match="no mixing circuit"):
+        await world.paths.S3(world.r)
+    assert world.events == []
+
+
+async def test_s3_runs_on_where_the_boiler_does_not_heat_and_fails_it(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The simulator's CH never active: a failed verdict, not a crash — the floor back all the
+    same."""
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    world.ha.ch_active = False
+    await world.paths.S3(world.r)
+    assert any(n.startswith("FAIL the boiler heats under control") for n in failed(world.r))
+    assert world.events[-1] == ADDED
+
+
+# --- the floor's circuit: shown, taken off, put back -------------------------------------------
+
+
+async def test_the_floor_is_shown_where_the_circuit_is_a_mixing_valve(
+    world: types.SimpleNamespace,
+) -> None:
+    assert await world.paths.floor_shown(world.r) == MIXING_FORM
+    assert world.floor.asked == [(ENTRY_ID, "circuit_2")]
+
+
+async def test_no_floor_is_shown_where_the_entry_has_no_such_item(
+    world: types.SimpleNamespace,
+) -> None:
+    world.floor.form = None
+    assert await world.paths.floor_shown(world.r) is None
+
+
+@pytest.mark.parametrize(
+    "form",
+    [{"control": "relay"}, {"control": None}, {"control": "MIXING_VALVE"}, {"other": 1}, {}],
+)
+async def test_another_kind_of_circuit_is_never_taken_for_the_floor(
+    world: types.SimpleNamespace, form: dict[str, Any]
+) -> None:
+    world.floor.form = form
+    with pytest.raises(RuntimeError, match="circuit_2 is no mixing circuit"):
+        await world.paths.floor_shown(world.r)
+    with pytest.raises(RuntimeError, match="no mixing circuit"):
+        await world.paths.floor_off(world.r)
+    assert world.events == []
+
+
+async def test_floor_off_removes_the_circuit_and_says_so(world: types.SimpleNamespace) -> None:
+    assert await world.paths.floor_off(world.r) is True
+    assert world.events == [REMOVED]
+
+
+async def test_floor_off_changes_nothing_where_there_is_none(
+    world: types.SimpleNamespace,
+) -> None:
+    world.floor.form = None
+    assert await world.paths.floor_off(world.r) is False
+    assert world.events == []
+
+
+async def test_floor_off_lets_a_failed_removal_through(world: types.SimpleNamespace) -> None:
+    world.floor.removal_raises = True
+    with pytest.raises(RuntimeError, match="removal"):
+        await world.paths.floor_off(world.r)
+
+
+async def test_floor_back_switches_control_off_before_it_adds_the_circuit(
+    world: types.SimpleNamespace,
+) -> None:
+    world.floor.form = None
+    world.ha.control = "on"
+    await world.paths.floor_back(world.r)
+    assert world.events == [("switch", False), ("wait", 10), ADDED]
+    assert world.floor.form == MIXING_FORM
+
+
+@pytest.mark.parametrize("control", ["off", "unavailable", "unknown", None])
+async def test_floor_back_switches_nothing_where_control_is_not_on(
+    world: types.SimpleNamespace, control: object
+) -> None:
+    world.floor.form = None
+    world.ha.control = control
+    await world.paths.floor_back(world.r)
+    assert world.events == [ADDED]
+    assert world.r.switched == []
+
+
+async def test_floor_back_lets_a_refused_switch_through_and_adds_nothing(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A circuit added while control holds the boiler would be refused or carried wrongly: where
+    control cannot be switched off, the floor is not put back behind its back."""
+
+    async def refused(on: bool, refusal_ok: bool = False) -> dict[str, Any]:
+        raise RuntimeError("control would not switch off")
+
+    monkeypatch.setattr(world.r, "switch", refused)
+    world.ha.control = "on"
+    with pytest.raises(RuntimeError, match="switch off"):
+        await world.paths.floor_back(world.r)
+    assert [e for e in world.events if e[0] == "add"] == []
+
+
+async def test_floor_back_lets_a_failed_add_through(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def failing(_rest: Any, _entry_id: str, _role: str) -> bool:
+        raise RuntimeError("the circuit was refused")
+
+    monkeypatch.setattr(world.paths, "ensure_mixing_circuit", failing)
+    world.ha.control = "off"
+    with pytest.raises(RuntimeError, match="refused"):
+        await world.paths.floor_back(world.r)
 
 
 @pytest.mark.parametrize("how", ["save_raises", "check_raises", "verdict_fails"])
@@ -549,6 +944,7 @@ def _handing_back_walker(
 
     async def options_walk(r: Any, answers: dict[str, Any], strict: bool = True) -> dict[str, Any]:
         world.walks.append(answers)
+        world.events.append(("walk", answers))
         if len(world.walks) == 1:
             if setpoint is not None:
                 world.ha.calls.append(
@@ -631,6 +1027,587 @@ async def test_n12_puts_the_curve_back_when_a_check_cannot_read(
     with pytest.raises(RuntimeError, match="journal"):
         await world.paths.N12(world.r)
     assert world.walks == [CHANGED, RESTORED]
+
+
+# --- S4: the same save with the floor's circuit in place hands back ------------------------------
+
+
+def _hand_back_commands(world: types.SimpleNamespace, *, kind: str, value: object, at: float):
+    """A command the simulator logs, ``at`` seconds from the moment the scenario starts."""
+    world.ha.commands.append((world.clock.now + at, kind, value))
+
+
+def _s4_save(
+    world: types.SimpleNamespace,
+    *,
+    command: tuple[str, object] | None = ("setpoint", 0),
+    at: float = 1.0,
+    journal: list[str] | None = None,
+    raises: bool = False,
+) -> Callable[..., Any]:
+    """The first save's reload as the simulator and the journal show it: ``command`` logged ``at``
+    seconds after the save (None: none), the journal as given; the restore changes nothing."""
+
+    async def options_walk(r: Any, answers: dict[str, Any], strict: bool = True) -> dict[str, Any]:
+        world.walks.append(answers)
+        world.events.append(("walk", answers))
+        if len(world.walks) == 1:
+            if command is not None:
+                _hand_back_commands(world, kind=command[0], value=command[1], at=at)
+            world.ha.journal = journal if journal is not None else ["handed_back", "took_over"]
+            if raises:
+                raise RuntimeError("the save did not take")
+        return {}
+
+    return options_walk
+
+
+async def test_s4_passes_where_the_save_hands_back(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+    assert world.walks == [CHANGED, RESTORED]
+    assert world.r.switched == [True]
+    # The floor's circuit stays: S4 never takes it off or puts it back.
+    assert [e for e in world.events if e[0] in ("remove", "add")] == []
+    assert world.events[:3] == [("rooms",), ("switch", True), ("walk", CHANGED)]
+    assert 30 in world.ha.waits  # the hand-back is given 30 s
+    assert any(n.strip().startswith("control ") for n in world.r.notes)  # a note of the state
+
+
+@pytest.mark.parametrize(
+    ("save", "expected"),
+    [
+        pytest.param({"command": None}, "FAIL the save handed back", id="no_command_at_all"),
+        pytest.param(
+            {"command": ("setpoint", 38.0)}, "FAIL the save handed back", id="setpoint_not_zero"
+        ),
+        pytest.param(
+            {"command": ("ch", False)}, "FAIL the save handed back", id="zero_on_another_command"
+        ),
+        pytest.param(
+            {"command": ("setpoint", 0), "at": -20.0},
+            "FAIL the save handed back",
+            id="zero_before_the_save",
+        ),
+        pytest.param({"journal": ["took_over"]}, "FAIL the journal since", id="no_handed_back"),
+        pytest.param({"journal": []}, "FAIL the journal since", id="empty_journal"),
+        pytest.param(
+            {"journal": ["handed_back", "kept_at_save", "took_over"]},
+            "FAIL the journal since",
+            id="the_save_was_kept",
+        ),
+        pytest.param(
+            {"journal": ["kept_at_save", "took_over"]}, "FAIL the journal since", id="kept_alone"
+        ),
+    ],
+)
+async def test_s4_fails_where_the_save_does_not_hand_back(
+    world: types.SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    save: dict[str, Any],
+    expected: str,
+) -> None:
+    # The sim's older commands are before the save: only what the save brought counts.
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world, **save))
+    await world.paths.S4(world.r)
+    assert not world.r.ok
+    assert [n for n in failed(world.r) if n.startswith(expected)], world.r.notes
+    assert world.walks[-1] == RESTORED
+
+
+async def test_s4_reports_both_failures_not_only_the_first(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        world.paths, "options_walk", _s4_save(world, command=None, journal=["kept_at_save"])
+    )
+    await world.paths.S4(world.r)
+    assert len(failed(world.r)) == 2, world.r.notes
+
+
+async def test_s4_fails_where_the_boiler_never_heats_before_the_save(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.ch_active = False
+    await world.paths.S4(world.r)
+    assert not world.r.ok
+    assert any(n.startswith("FAIL the boiler heats under control") for n in failed(world.r))
+    assert world.walks[-1] == RESTORED
+
+
+async def test_s4_is_not_run_without_a_floor(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.floor.form = None
+    with pytest.raises(world.run.NotRun, match="MIXING_ROLES"):
+        await world.paths.S4(world.r)
+    assert world.events == []  # nothing called, switched, saved, added or removed
+    assert world.walks == []
+    assert world.r.switched == []
+
+
+@pytest.mark.parametrize("control", ["relay", None])
+async def test_s4_refuses_a_circuit_of_another_kind(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, control: object
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.floor.form = {"control": control}
+    with pytest.raises(RuntimeError, match="no mixing circuit"):
+        await world.paths.S4(world.r)
+    assert world.events == []
+    assert world.walks == []
+
+
+async def test_s4_puts_the_curve_back_when_the_save_raises(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world, raises=True))
+    with pytest.raises(RuntimeError, match="did not take"):
+        await world.paths.S4(world.r)
+    assert world.walks == [CHANGED, RESTORED]
+    assert failed(world.r) == []  # no verdict on a save that did not happen
+    assert [e for e in world.events if e[0] in ("remove", "add")] == []
+
+
+async def test_s4_puts_the_curve_back_when_a_check_cannot_read(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+
+    async def unreadable(_since: float) -> list[str]:
+        raise RuntimeError("the journal could not be read")
+
+    monkeypatch.setattr(world.r, "journal", unreadable)
+    with pytest.raises(RuntimeError, match="journal"):
+        await world.paths.S4(world.r)
+    assert world.walks == [CHANGED, RESTORED]
+
+
+# --- S4: the hand-back's time limit, the held valve first, the plugin's own reason ----------------
+
+
+@pytest.mark.parametrize("at", [1.0, 15.0, 29.0])
+async def test_s4_takes_a_hand_back_within_its_30_s(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, at: float
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world, at=at))
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+
+
+@pytest.mark.parametrize("at", [31.0, 35.0, 40.0, 300.0])
+async def test_s4_fails_a_hand_back_that_comes_after_its_30_s(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, at: float
+) -> None:
+    """The simulator logs the command, but only once the clock has passed its time: the check
+    after the 30 s wait does not see it."""
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world, at=at))
+    await world.paths.S4(world.r)
+    (fail,) = failed(world.r)
+    assert fail.startswith("FAIL the save handed back")
+    assert world.walks[-1] == RESTORED
+
+
+def test_the_floors_hold_is_awaited_for_five_minutes(j4: tuple[Any, Any]) -> None:
+    _run, paths = j4
+    assert paths.FLOOR_HELD_S == 300
+    assert paths.HELD_VALVE == "mixing_holding"
+    assert paths.SAVE_HANDS_BACK == "The settings save hands the boiler back"
+
+
+async def test_s4_waits_for_the_floors_valve_before_it_saves(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The drive regulates 120 s after the boiler heats: S4 waits it, polling every 5 s, then
+    saves — never before."""
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.regulating_after = 120.0
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+    assert (300, 5) in world.ha.until_asked
+    assert world.clock.now >= START + 120.0 + 30.0  # the wait, then the save's 30 s
+    assert world.walks == [CHANGED, RESTORED]
+
+
+async def test_s4_saves_where_the_valve_regulates_just_inside_the_wait(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.regulating_after = 290.0
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+    assert world.walks == [CHANGED, RESTORED]
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        pytest.param([{"drive": "valve", "state": "off"}], id="off"),
+        pytest.param([{"drive": "valve", "state": "holding"}], id="another_state"),
+        pytest.param([{"drive": "valve", "state": None}], id="no_state"),
+        pytest.param([{"drive": "valve"}], id="item_without_state"),
+        pytest.param([], id="empty_list"),
+        pytest.param(None, id="none"),
+        pytest.param(ABSENT, id="attribute_missing"),
+        pytest.param([{"drive": "valve", "state": "Regulating"}], id="another_case"),
+        pytest.param(
+            [{"drive": "a", "state": "off"}, {"drive": "b", "state": "regulating"}],
+            id="not_the_first",
+        ),
+        pytest.param(
+            [{"drive": "valve", "state": "regulating", "drive_failed": True}],
+            id="regulating_its_write_failed",
+        ),
+        pytest.param(
+            [{"drive": "valve", "state": "regulating", "drive_failed": 1}],
+            id="regulating_its_write_failed_as_a_number",
+        ),
+        pytest.param(
+            [{"drive": "valve", "state": "regulating", "drive_failed": "yes"}],
+            id="regulating_its_write_failed_as_text",
+        ),
+        pytest.param(["regulating"], id="item_is_a_string"),
+        pytest.param([5], id="item_is_a_number"),
+        pytest.param([None], id="item_is_none"),
+        pytest.param([["state", "regulating"]], id="item_is_a_list"),
+        pytest.param("regulating", id="attribute_is_a_string"),
+        pytest.param(5, id="attribute_is_a_number"),
+        pytest.param({"state": "regulating"}, id="attribute_is_a_mapping"),
+    ],
+)
+async def test_s4_does_not_save_where_the_floors_valve_is_never_held(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, shown: Any
+) -> None:
+    """No hold of the valve, so the save's refusal would be another or none: one failed check,
+    nothing saved, the slope untouched, the log never read."""
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.mixing_circuits = shown
+    await world.paths.S4(world.r)
+    (fail,) = failed(world.r)
+    assert fail.startswith("FAIL the floor's valve held first")
+    assert world.walks == []
+    assert world.r.switched == [True]
+    assert world.log.commands == []
+    assert world.ha.journal_asks == []
+    assert world.clock.now >= START + 300  # it waited the whole time before it gave up
+
+
+@pytest.mark.parametrize("failed_flag", [False, None, ABSENT])
+async def test_s4_saves_where_the_drive_regulates_with_no_failed_write(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, failed_flag: Any
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    drive: dict[str, Any] = {"drive": "valve", "state": "regulating"}
+    if failed_flag is not ABSENT:
+        drive["drive_failed"] = failed_flag
+    world.ha.mixing_circuits = [drive]
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+    assert world.walks == [CHANGED, RESTORED]
+
+
+async def test_s4_waits_until_the_drives_write_is_through(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regulating from the start, but its write fails until 120 s: S4 saves only after it."""
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.drive_failed_until = 120.0
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+    assert world.clock.now >= START + 120.0 + 30.0
+    assert world.walks == [CHANGED, RESTORED]
+
+
+async def test_s4_does_not_save_where_the_drives_write_never_goes_through(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.drive_failed_until = 10_000.0
+    await world.paths.S4(world.r)
+    (fail,) = failed(world.r)
+    assert fail.startswith("FAIL the floor's valve held first")
+    assert "drive_failed" in fail  # the message shows the drive's mapping, not only its state
+    assert world.walks == []
+    assert world.log.commands == []
+
+
+async def test_s4_says_the_drive_as_shown_where_the_valve_is_not_held(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.mixing_circuits = [{"drive": "valve", "state": "off", "reason": "idle"}]
+    await world.paths.S4(world.r)
+    (fail,) = failed(world.r)
+    assert "'state': 'off'" in fail
+    assert "'reason': 'idle'" in fail
+
+
+async def test_s4_does_not_save_where_the_valve_regulates_only_after_the_wait(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.regulating_after = 400.0
+    await world.paths.S4(world.r)
+    (fail,) = failed(world.r)
+    assert fail.startswith("FAIL the floor's valve held first")
+    assert world.walks == []
+
+
+async def test_s4_reports_the_boiler_not_heating_and_the_valve_not_held_apart(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.ch_active = False
+    world.ha.regulating_after = None
+    await world.paths.S4(world.r)
+    first, second = failed(world.r)
+    assert first.startswith("FAIL the boiler heats under control")
+    assert second.startswith("FAIL the floor's valve held first")
+    assert world.walks == []
+
+
+# --- S4: the plugin's own reason, read from its log ---------------------------------------------
+
+
+async def test_s4_reads_the_log_since_the_save_for_the_hand_back_lines(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved_at: list[float] = []
+    walker = _s4_save(world)
+
+    async def noting(r: Any, answers: dict[str, Any], strict: bool = True) -> dict[str, Any]:
+        saved_at.append(world.clock.now)
+        return await walker(r, answers, strict)
+
+    monkeypatch.setattr(world.paths, "options_walk", noting)
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+    when = dt.datetime.fromtimestamp(saved_at[0] - 5, dt.UTC)  # the save, a few seconds of slack
+    assert world.log.commands == [
+        world.paths.diagnosis_log(when, world.paths.CONTAINER, world.paths.SAVE_HANDS_BACK)
+    ]
+    assert world.log.commands[0].count("docker logs") == 1
+
+
+async def test_s4_passes_where_the_valve_held_is_the_reason(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.log.text = "\n".join(
+        [refusal("last_write_old"), refusal("mixing_holding"), refusal("not_lapsing")]
+    )
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(plugin_line("not_lapsing"), id="the_plugins_exact_line_another_reason"),
+        pytest.param(refusal("not_lapsing"), id="another_reason_not_lapsing"),
+        pytest.param(refusal("last_write_old"), id="another_reason_last_write_old"),
+        pytest.param(
+            refusal("not_lapsing") + "\n" + refusal("last_write_old"), id="two_other_reasons"
+        ),
+        pytest.param("", id="no_line_at_all"),
+        pytest.param("\n  \n", id="blank_lines"),
+        pytest.param(
+            "2026-12-16 10:00:00 WARNING [custom_components.vtherm_smart_boiler] "
+            "the valve is mixing_holding",
+            id="a_warning_of_another_kind_naming_the_reason",
+        ),
+        pytest.param(
+            "2026-12-16 10:00:00 WARNING [custom_components.vtherm_smart_boiler] Some other "
+            "warning\n" + refusal("not_lapsing"),
+            id="other_warnings_beside_another_reason",
+        ),
+        pytest.param(refusal("MIXING_HOLDING"), id="another_case"),
+        pytest.param(refusal("mixing hold"), id="a_similar_reason"),
+    ],
+)
+async def test_s4_fails_where_the_plugins_reason_is_not_the_held_valve(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    """The save did hand back — the journal and the setpoint say so — but for another reason, or
+    the log says nothing: the held valve was not the cause."""
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.log.text = text
+    await world.paths.S4(world.r)
+    (fail,) = failed(world.r)
+    assert "mixing_holding" in fail
+    assert world.walks[-1] == RESTORED
+
+
+async def test_s4_passes_on_the_plugins_exact_line(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.log.text = plugin_line("mixing_holding")
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+
+
+async def test_s4_takes_the_held_valve_in_any_line_that_names_the_save(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.log.text = refusal("mixing_holding", level="INFO") + "\nnoise"
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+
+
+async def test_s4_raises_and_puts_the_curve_back_where_the_log_cannot_be_read(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.log.raises = True
+    with pytest.raises(RuntimeError, match="log could not be read"):
+        await world.paths.S4(world.r)
+    assert world.walks == [CHANGED, RESTORED]
+
+
+async def test_s4_does_not_read_the_log_where_the_floor_is_not_shown(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.floor.form = None
+    with pytest.raises(world.run.NotRun):
+        await world.paths.S4(world.r)
+    assert world.log.commands == []
+
+
+def test_a_failed_s3_or_s4_keeps_the_plugins_reason_for_a_save_that_handed_back(
+    j4: tuple[Any, Any],
+) -> None:
+    run, paths = j4
+    assert run.DIAGNOSIS_LINES["S3"] == run.DIAGNOSIS_LINES["S4"] == paths.SAVE_HANDS_BACK
+    assert paths.SAVE_HANDS_BACK == "The settings save hands the boiler back"
+    assert "S1" not in run.DIAGNOSIS_LINES
+
+
+def test_the_diagnosis_command_keeps_the_save_lines_beside_warnings(j4: tuple[Any, Any]) -> None:
+    run, paths = j4
+    when = dt.datetime.fromtimestamp(START, dt.UTC)
+    command = run.diagnosis_log(when, "ha-test", run.DIAGNOSIS_LINES["S4"])
+    assert "docker logs --since 1970-01-12T13:46:40Z ha-test" in command
+    assert paths.SAVE_HANDS_BACK in command
+    assert "WARNING|ERROR" in command
+
+
+# --- the floor's circuit as the base: a standalone or entity instance without it is refused ----
+
+
+@pytest.mark.parametrize("role", ["standalone", "entity"])
+def test_the_base_wants_the_floor_on_the_roles_that_hold_it(j4: tuple[Any, Any], role: str) -> None:
+    run, _paths = j4
+    assert run.floor_drift({"mixing.control": "mixing_valve"}, role) == []
+    for control in (
+        {},
+        {"mixing.control": None},
+        {"mixing.control": "relay"},
+        {"mixing.control": ""},
+        {"mixing.control": "MIXING_VALVE"},
+        {"mixing.max_flow": 45.0},
+    ):
+        drift = run.floor_drift(control, role)
+        assert len(drift) == 1, control
+        assert "floor" in drift[0]
+
+
+@pytest.mark.parametrize("role", ["gateway", "relay", "starts", None, "other"])
+def test_the_base_wants_no_floor_on_the_other_roles(j4: tuple[Any, Any], role: str | None) -> None:
+    run, _paths = j4
+    assert run.floor_drift({}, role) == []
+    assert run.floor_drift({"mixing.control": None}, role) == []
+    assert run.floor_drift({"mixing.control": "mixing_valve"}, role) == []
+
+
+def test_the_floor_is_read_from_a_stored_mixing_circuit(j4: tuple[Any, Any]) -> None:
+    run, _paths = j4
+    floor = {"id": "circuit_2", "control": "mixing_valve", "max_flow": 45.0}
+    flat = run.flat_options({"control": {}, "circuits": [{"id": "main"}, floor]})
+    assert flat["mixing.control"] == "mixing_valve"
+    assert run.floor_drift(flat, "standalone") == []
+    plain = run.flat_options({"control": {}, "circuits": [{"id": "main"}]})
+    assert "mixing.control" not in plain
+    assert len(run.floor_drift(plain, "standalone")) == 1
+    other = run.flat_options({"control": {}, "circuits": [{"id": "main"}, {"id": "c2"}]})
+    assert len(run.floor_drift(other, "standalone")) == 1
+
+
+class _Role:
+    def __init__(self, role: object) -> None:
+        self.role = role
+
+    async def state(self, entity_id: str) -> dict[str, Any]:
+        return {"state": self.role}
+
+
+async def _base(
+    run: Any, monkeypatch: pytest.MonkeyPatch, role: str, sid: str, stored: dict[str, object]
+) -> str | None:
+    monkeypatch.setattr(run, "stored_control", lambda: stored)
+    monkeypatch.setattr(run, "BASE_READ_WAIT_S", 0.0)
+    return await run.base_problem(run.Run(_Role(role), {}), sid)
+
+
+STAND_ALONE = {"write_path": "opentherm_gw", "topology": "gateway_standalone"}
+
+
+async def test_a_stand_alone_instance_without_the_floor_is_refused_for_s1(
+    j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S3 takes the floor off for its run: one that failed before it put it back must not leave
+    the next scenario to run on an instance of another base."""
+    run, _paths = j4
+    problem = await _base(run, monkeypatch, "standalone", "S1", dict(STAND_ALONE))
+    assert problem is not None
+    assert "not in its base state" in problem
+    assert "floor" in problem
+
+
+async def test_a_stand_alone_instance_with_the_floor_is_in_its_base(
+    j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _paths = j4
+    stored = {**STAND_ALONE, "mixing.control": "mixing_valve"}
+    assert await _base(run, monkeypatch, "standalone", "S1", stored) is None
+
+
+async def test_an_entity_instance_without_the_floor_is_refused(
+    j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _paths = j4
+    stored = {"write_path": "entity"}
+    problem = await _base(run, monkeypatch, "entity", "N12", stored)
+    assert problem is not None
+    assert "floor" in problem
+    assert (
+        await _base(run, monkeypatch, "entity", "N12", {**stored, "mixing.control": "mixing_valve"})
+        is None
+    )
+
+
+async def test_a_gateway_without_a_floor_is_in_its_base(
+    j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _paths = j4
+    stored = {"write_path": "opentherm_gw", "topology": "gateway_with_thermostat"}
+    assert await _base(run, monkeypatch, "gateway", "B7", stored) is None
+
+
+async def test_a_scenario_of_any_role_does_not_ask_for_the_floor(
+    j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such a scenario takes each role's base as it is: only noted, never refused."""
+    run, _paths = j4
+    monkeypatch.setattr(run, "ANY_ROLE", {"DB1"})
+    assert await _base(run, monkeypatch, "standalone", "DB1", dict(STAND_ALONE)) is None
 
 
 # --- nothing connects ---------------------------------------------------------------------------
