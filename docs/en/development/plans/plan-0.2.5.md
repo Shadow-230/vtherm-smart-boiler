@@ -155,7 +155,7 @@ From `plan-0.2-i23.md` (I23.5); built at the owner's decision of 2026-12-15.
 - Old stores and options must still load. Tests: the in-process upgrade tests.
 - J4: none.
 
-### 6. W19 The documents brought in line
+### 6. W19 The documents brought in line ✅
 
 From `plan-0.3.md` (W19):
 
@@ -173,7 +173,7 @@ From `plan-0.3.md` (W19):
   failure the valves follow VT. Everything else about the rooms' valves stays excluded.
 - EN and PL alike. J4: none.
 
-### 7. Example automations "heat hot water now", per route
+### 7. Example automations "heat hot water now", per route ✅
 
 - The rule stays (I22): a press raises the request (the binary sensor "Hot water: heat-now
   request", the button, the action); the user's automation acts; the plugin writes nothing to hot
