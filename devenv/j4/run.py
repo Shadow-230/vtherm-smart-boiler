@@ -1457,7 +1457,8 @@ def floor_drift(control: dict[str, object], role: str | None) -> list[str]:
     if role in MIXING_ROLES and control.get("mixing.control") != "mixing_valve":
         return [
             "the floor's circuit behind its mixing valve is missing: put it back with "
-            "setup_instance.ensure_mixing_circuit, as S3's floor_back does"
+            "setup_instance.ensure_mixing_circuit, then its curve with enter_mixing_curve, as "
+            "S3's floor_back does"
         ]
     return []
 

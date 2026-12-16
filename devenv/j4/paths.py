@@ -1557,6 +1557,7 @@ async def floor_back(r: Run) -> None:
         await r.ha.wait(10)
     entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
     await ensure_mixing_circuit(r.ha.rest, entry_id, STANDALONE_ROLE)
+    await r.ha.wait(15)  # the entry reloads after the add (as ``_circuit_options`` waits)
     if not await enter_mixing_curve(r.ha.ws_cmd):
         raise RuntimeError("the floor's circuit is back, its curve not stored as the set-up does")
 

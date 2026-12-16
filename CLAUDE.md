@@ -213,8 +213,9 @@ Each topic lives only in its file; do not copy it here.
   simulator; where none can, the section says so and names what covers the change instead (the
   user's rule, 2026-10-14, after J4 found seven sections naming scenarios that could not).
   It names every scenario whose code the change touches, also where its checks stay the same —
-  a step moved into a shared function changes how the scenario runs (L60, J4 on `qas` 46eb16c2:
-  #520 left out V3, whose steps #519 had moved).
+  a step moved into a shared function changes how the scenario runs, and for a change to the
+  runner that run is the changed situation (L60, J4 on `qas` 46eb16c2: #520 left out V3, whose
+  steps #519 had moved).
   A pull request names no release — no "beta", no version in its title or description: the
   release decides what goes into which version. A change's changelog entry goes under
   `[Unreleased]`; only the release's preparation gives entries a version (the owner, 2026-11-30).
