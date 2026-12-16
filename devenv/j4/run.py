@@ -481,7 +481,7 @@ async def kept_through_save(r: Run, save) -> None:
     run while the override is watched every second through ``CARRY_WATCH_S`` after it. Checked:
     the override held at every poll; no setpoint 0 (the hand-back's last command) since the
     save; the journal since the save names the save kept (``kept_at_save``) and ``took_over``,
-    and no ``handed_back``; control still on and not handed back. Logged: the time from the save
+    and no ``handed_back``; control still on, not handed back and heating. Logged: the time from the save
     to each setpoint command in that window (the final keep-alive, then the new run's first
     write) and, as a note only, the simulator's CH flag — it also drops for hot water or
     control's own "off"."""
@@ -518,10 +518,12 @@ async def kept_through_save(r: Run, save) -> None:
         "kept_at_save" in kinds and "took_over" in kinds and "handed_back" not in kinds,
         f"the journal since the save: {kinds}",
     )
+    # The rooms still call: control must read "heating" — an unknown or unavailable state is no
+    # proof that the save kept control, and fails as a hand-back does.
     state = await r.s("control_state")
     r.check(
-        await r.s("control") == "on" and state != "handed_back",
-        f"control on and not handed back: {state}",
+        await r.s("control") == "on" and state == "heating",
+        f"control on and not handed back, still heating: {state}",
     )
     r.note(f"the simulator's CH flag: {await r.s('binary_sensor.boiler_sim_ch_active')}")
 
