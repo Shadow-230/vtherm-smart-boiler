@@ -100,8 +100,8 @@ one time axis; play it back and the page shows that moment.
 
 ![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](docs/images/chart-en.png)
 
-**The heating curve**, drawn as an ordinary chart (the outdoor temperature rises to the right and the water upwards, so the curve falls to the right), with where it stands now, the last 7 days,
-and the floor's own curve; an administrator changes it here, before and after drawn.
+**The heating curve**, drawn as an ordinary chart (the outdoor temperature rises to the right and the water upwards, so the
+curve falls to the right), with where it stands now, the last 7 days, and the floor's own curve; an administrator changes it here, before and after drawn.
 
 ![The heating curve with where it stands now and the floor's own curve](docs/images/curve-en.png)
 

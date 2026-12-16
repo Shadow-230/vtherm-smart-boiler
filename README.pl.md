@@ -105,8 +105,8 @@ czasu; po odtworzeniu strona pokazuje tamtą chwilę.
 
 ![Ostatnie 24 h: woda kotła, woda każdego obiegu, ciepła woda i praca kotła](docs/images/chart-pl.png)
 
-**Krzywa grzewcza**, narysowana jak zwykły wykres (temperatura na zewnątrz rośnie w prawo, a woda w górę, więc krzywa opada w prawo), z tym, gdzie jest teraz, ostatnimi
-7 dniami i własną krzywą podłogi; administrator zmienia ją tutaj, z rysunkiem przed i po.
+**Krzywa grzewcza**, narysowana jak zwykły wykres (temperatura na zewnątrz rośnie w prawo, a woda w górę, więc krzywa opada
+w prawo), z tym, gdzie jest teraz, ostatnimi 7 dniami i własną krzywą podłogi; administrator zmienia ją tutaj, z rysunkiem przed i po.
 
 ![Krzywa grzewcza z tym, gdzie jest teraz, i własną krzywą podłogi](docs/images/curve-pl.png)
 
