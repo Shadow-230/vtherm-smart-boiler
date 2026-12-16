@@ -12,12 +12,14 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from .const import (
+    CAP_NOT_RELEASED_DEVICE,
     CAP_NOT_RELEASED_ISSUE,
     CONTROL,
     DOMAIN,
     UNREADABLE_ISSUE,
     has_control_section,
     owes_hand_back,
+    stored_flag,
 )
 
 if TYPE_CHECKING:
@@ -181,6 +183,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             coordinator.hand_back_unit = _hand_back_unit(
                 hass, coordinator, config, coordinator.stored_control, carry
             )
+            if coordinator.hand_back_unit is None:
+                # No unit's restore reads the store: the cap's flag is told here (W18).
+                _warn_cap_left(coordinator, config, coordinator.stored_control)
             await _async_forget_control_session(coordinator)
             _forget_latch_issue(hass, entry)
         for unit in _units(coordinator):
@@ -1706,6 +1711,24 @@ def _hand_back_unit(
     unit = ControlUnit(hass, coordinator, options, raw=taken_with, hand_back_only=True)
     unit.restore(stored, carry)
     return unit
+
+
+def _warn_cap_left(
+    coordinator: SmartBoilerCoordinator, config: EntryConfig, stored: Mapping[str, Any]
+) -> None:
+    """W18 (W18-D2 b), where no control unit restores the store — control not in the options, or
+    a hand-back owed through options that cannot be read: a set ``modulation_cap_in_force``
+    (read cautiously) raises the same one-time warning as a unit's restore, its text by the
+    options the boiler was taken with where they can be read, else any device's. Nothing is
+    written to the boiler."""
+    from .control import cap_left_key, warn_cap_left
+    from .control_config import options_taken_with
+
+    if not stored_flag(stored.get("modulation_cap_in_force")):
+        return
+    taken = options_taken_with(stored.get("taken_with"), config.installation, coordinator.options)
+    key = CAP_NOT_RELEASED_DEVICE if taken is None else cap_left_key(taken)
+    warn_cap_left(coordinator.hass, coordinator.config_entry.entry_id, key)
 
 
 async def _async_forget_control_session(coordinator: SmartBoilerCoordinator) -> None:
