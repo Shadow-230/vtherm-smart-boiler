@@ -22,7 +22,8 @@ i sygnałów dla nich.
 
 Jej przewaga nad samym kotłem: wie z VT, czego naprawdę potrzebują pokoje.
 
-**Czym nie jest:** regulatorem pokojów (pokoje należą do VT i jego algorytmów stref), sterowaniem zaworami,
+**Czym nie jest:** regulatorem pokojów (pokoje należą do VT i jego algorytmów stref), sterowaniem zaworami
+(jeden wąski wyjątek, budowany później: §9),
 sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz. Asystent AI, którego
 użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narzędzia tylko do odczytu
 (§7, „We wszystkich etapach”) i wysyła to, co przeczyta, do wybranego przez użytkownika dostawcy AI.
@@ -442,7 +443,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     Zigbee może wyglądać na dostępny jeszcze długo po awarii; własny czasomierz wyłączenia
     przekaźnika, odnawiany każdym „włączony”, jest ustawiany dopiero po starcie sterowania — czy
     czasomierz Shelly uruchamia się od nowa przy powtórzonym „włączony”, nie jest udokumentowane.
-- Drugi obieg sterowany przez kocioł (np. OpenTherm CH2) pojawi się później. Wersja 0.2 steruje
+- Drugi obieg sterowany przez kocioł (np. OpenTherm CH2, EMS-ESP HC2 do HC4) pojawi się później,
+  z dowolnym układem obiegów, jako drugi priorytet właściciela po 0.4. Wersja 0.2 steruje
   najwyżej jednym obiegiem zasilanym prosto z kotła, a obok niego mogą być obiegi za stałym
   zaworem, sterowane przez inną automatykę albo za zaworem mieszającym prowadzonym przez wtyczkę
   (w sumie do czterech; I8, decyzja F6; I28): obieg, który miesza kocioł, albo drugi zasilany
@@ -763,7 +765,7 @@ wersja podrzędna 14), co właśnie robił.
 | **Monitor** | starty na godzinę, czas palenia, udział kondensacji, gaz na stopniodzień, stan łączności; alarmy — informacyjne, z reakcją w postaci oddania sterowania tylko tam, gdzie pozwala na nią decyzja 7 (§7); **wczesne ostrzeżenie** (spaliny, zapłony, ciśnienie, histereza); **długie palenie bez ocieplania** — płomień pali się 3 h, a temperatura w pokojach nie rośnie: woda za chłodna dla pokoi, którym brakuje ciepła, kocioł na granicy swojej mocy (ostrzeżenie), woda za gorąca (`docs/en/development/plans/plan-0.2-g11.md` E); **raport wyjaśniający zmiany** (pogoda / c.w.u. / ustawienia); kontrola czujnika zewnętrznego; wykrywanie c.w.u.; **zapis prognozy** (FC0); **kontrola sygnałów** — które opcjonalne sygnały są obecne i świeże | nie |
 | **Doradca** | podpowiedzi dotyczące krzywej i ochrony przed częstymi startami, z uzasadnieniem i przyciskiem „zastosuj” | nie |
 | **Krzywa (strategia A)** | temperatura wody obok włącz/wyłącz VT, zamiast automatyzacji użytkownika; krzywa dla każdego obiegu; efektywna temperatura zewnętrzna; rampa; podtrzymanie; czujnik „nie daje ciepła” dla algorytmów stref (tylko pod sterowaniem) | tak |
-| **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasad 12 i 14, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; **planowanie według prognozy** — przed nami łagodne godziny → długie cykle od początku (FC2) | tak |
+| **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasad 12 i 14, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; planowanie według prognozy (FC2: przed nami łagodne godziny → długie cykle od początku) jest odłożone i nie ma wydania | tak |
 | **Strojenie krzywej (strategia B)** | pasmo strojenia Niskie / Średnie / Wysokie / Własne (domyślnie 3 / 8 / 15 %); ręczne / półautomatyczne / automatyczne; **sezonowe dostrajanie** — każdego dnia trochę niżej, dopóki pokoje trzymają komfort; dla każdego obiegu | tak |
 | **Prognoza** | **wyprzedzanie dla wolnych odbiorników ciepła** — podnieść wodę wcześniej przed mrozem, obniżyć ją wcześniej przed ciepłym lub słonecznym dniem (FC3); czas wyprzedzenia uczony dla każdego obiegu | tak |
 | **C.w.u.** (opcjonalnie) | pokazana tak, jak robi to kocioł; „grzej wodę teraz” jako prośba, na którą reagują automatyzacje użytkownika (I22); bez harmonogramu | tak |
@@ -1767,8 +1769,8 @@ wartość, której krok potrzebuje poza tą tabelą, jest dodawana z „powód d
 |---|---|---|---|
 | FC0 | zapisywanie migawek prognozy od pierwszego dnia | Monitor | 0.1 |
 | FC1 | ~~przełączanie lato/zima na podstawie prognozy na kilka dni~~ — skreślone przez użytkownika 2026-10-10: lato i zima zostają po stronie VT | — | — |
-| FC2 | planowanie przeciwdziałania cyklowaniu na łagodne godziny z wyprzedzeniem (do rozstrzygnięcia wobec zasady 12, decyzja 13) | Przeciwdziałanie cyklowaniu | 0.3 |
-| FC3 | wyprzedzanie dla wolnych grzejników (podłogówka) | Prognoza | 0.5 |
+| FC2 | planowanie przeciwdziałania cyklowaniu na łagodne godziny z wyprzedzeniem — odłożone (właściciel, 2026-12-15); trzeba by je rozstrzygnąć wobec zasady 12 i decyzji 13 | Przeciwdziałanie cyklowaniu | brak |
+| FC3 | wyprzedzanie dla wolnych grzejników (podłogówka) | Prognoza | później, po temperaturze wody i obiegach (`docs/en/development/plans/plan-0.3.md`) |
 | FC4 | korekta krzywej o wiatr i słońce | później | później |
 
 FC0 jest pierwszy, bo rejestrator nie przechowuje prognoz: HA udostępnia je tylko przez usługę
@@ -1777,8 +1779,8 @@ migawki, żeby mierzyć błąd prognozy dla każdego horyzontu i uczyć się cza
 nich nie ma z czego się uczyć. Prognozy są czytane z encji pogody HA; sama wtyczka nigdy nie łączy
 się z internetem.
 
-Źródło: dowolna encja pogody HA, którą wybierze użytkownik. Prognoza godzinowa włącza FC2 i FC3;
-źródło z samą prognozą dzienną wyłącza je i pokazuje widoczny powód.
+Źródło: dowolna encja pogody HA, którą wybierze użytkownik. Prognoza godzinowa włącza FC3 (i FC2, jeśli
+kiedyś wróci); źródło z samą prognozą dzienną wyłącza je i pokazuje widoczny powód.
 
 ## 8. Istniejące rozwiązania — co z nich bierzemy
 
@@ -1861,6 +1863,15 @@ zasila, propozycja dla autorów SmartPI i adaptacyjnego TPI, pole okablowania dl
 **Wyłączone:** pompy ciepła, regulacja pokojowa, sterowanie zaworami (zaworami pomieszczeń; zawór
 mieszający obiegu jest prowadzony od I28, §5), wysyłanie danych na zewnątrz.
 
+**Jeden wąski wyjątek, budowany później (właściciel, 2026-12-15):** trzymanie zaworów pomieszczeń
+otwartych przez wybieg pompy kotła po grzaniu, żeby pompa nie pracowała na zamknięte zawory. Jego
+celem jest pompa (mniejsze zużycie) i obejście, nie gaz. Jest do włączenia przez użytkownika i
+domyślnie wyłączony, a zawory trzyma otwarte tylko przez czas wybiegu po grzaniu. Przy każdej awarii
+— zawór nie odpowiada, utrata sygnału, zatrzymanie, oddanie sterowania — zawory znów idą za VT.
+Wszystko inne o zaworach pomieszczeń zostaje wykluczone: wtyczka nigdy nie otwiera ich ani nie
+zamyka dla ogrzewania, nie decyduje o cieple w pokoju i nie trzyma zaworu wbrew VT poza tym
+wybiegiem. Nie jest jeszcze zbudowany.
+
 ## 10. Ocena obok sterowania
 
 Etap Monitor pozwala każdemu użytkownikowi ocenić swoją instalację, przed sterowaniem lub obok
@@ -1932,7 +1943,7 @@ było ogrzewanie.
 - Z I6 (`docs/en/development/plans/plan-0.2-i6.md`, „Open after I6”): wartości tabeli połączeń (K4);
   scalenie trzech pól najwyższej temperatury wody — kotła, obiegu i sterowania — które krzywa na
   razie podaje osobno (K4; pola obiegu i sterowania scalone w I8, decyzja F2); pelet i biomasa jako
-  źródła ciepła; sterowanie dwoma obiegami naraz (0.3; zapisane odpowiedzi zostawiają miejsce na
+  źródła ciepła; sterowanie dwoma obiegami naraz (później, z dowolnym układem obiegów, drugi priorytet właściciela po 0.4 — `docs/en/development/plans/plan-0.3.md`; zapisane odpowiedzi zostawiają miejsce na
   drugą konfigurację sterowania — obiegi za stałym zaworem albo sterowane przez inną automatykę obok
   obiegu zasilanego prosto z kotła są sterowane od I8.8, a obiegi za zaworem mieszającym
   prowadzonym przez wtyczkę, każdy z własną wodą, od I28); sam tryb temperatury pokojowej (0.3);
@@ -2121,8 +2132,7 @@ było ogrzewanie.
   zapisów, które dotykają sterowania, Z4-08); 11 — ograniczona nauka obejmuje to, czego używa
   sterowanie, a model budynku zasila tylko monitor i jest widoczny i można go zresetować; 12 —
   wpisane obciążenie projektowe zawsze wygrywa; 19 — wybór strefy przyjmuje tylko klimaty VT,
-  sprawdzane po stronie serwera (ostrzeżenie o strefach, których kocioł nie zasila, przyjdzie w
-  0.3); 20 — diagnostyka działa dla wpisu z błędem konfiguracji.
+  sprawdzane po stronie serwera (ostrzeżenie o strefach, których kocioł nie zasila, skreślono 2026-10-10, §9); 20 — diagnostyka działa dla wpisu z błędem konfiguracji.
 
 ## 12. Wydanie
 

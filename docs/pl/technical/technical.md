@@ -81,8 +81,8 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   progi centralnego kotła VT (urządzeń, mocy) są czytane z encji `number`, które użytkownik
   wskazuje w **Powiązaniu z Versatile Thermostat** (I14.12), bo `vtherm_api` 0.13.1 nie niesie
   ani ich, ani stanu okna. Służą tylko analizom i poradom (`core/zone_call.py`,
-  `core/starts.py`), nigdy sterowaniu. Prośba do autora VT dotyczy obu w API; wyjątek zniknie,
-  gdy je będzie miało.
+  `core/starts.py`), nigdy sterowaniu. Prośba do autora VT o oba w API została napisana i nigdy
+  nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
   `register_feature_manager` z `vtherm_api`) to kanał, którym VT przekazuje każdy termostat.
   Zachowuje to, co mówi mu VT — jego `refresh_state` i hak mocy `async_on_underlying_power` — i

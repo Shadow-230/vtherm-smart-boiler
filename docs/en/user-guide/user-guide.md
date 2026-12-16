@@ -966,7 +966,7 @@ request ([below](#heat-now)).
 OpenTherm has no "charge the tank now", and each boiler interface does it its own way. So
 **Heat hot water now** only asks: it turns on the binary sensor **Hot water: heat-now request**.
 Your own automation acts on it, the way your boiler needs — it raises the setpoint for a while,
-presses an interface's own "charge once", or starts your script ([13](#13-automation-examples)).
+or starts your script ([13](#13-automation-examples)).
 The plugin writes nothing to the boiler for it.
 
 You make a request with:
@@ -3005,25 +3005,170 @@ Where your entity is a water heater or a climate, use `water_heater.set_temperat
 until the helper holds a number. The put-back also waits while your entity's value is not known,
 as just after a start.
 
-Use the boiler interface's own one-time charge, where it has one. EMS-ESP, for a boiler on the EMS
-bus, lists the boiler command `dhw.onetime` (`on` or `off`) on its documentation page "Supported
-Boilers" (docs.emsesp.org/Boilers). Not every boiler has it, and some thermostats override it, so
-check that your device lists it: EMS-ESP's page "Commands and API Reference" says how to list a
-device's commands. Over MQTT a command goes to the base topic, `ems-esp` by default:
+The generic example above fits any entity that takes a number. Each boiler interface also has its
+own way in, so here is one variant per route. All keep the same safety net: the normal value is put
+back when the request ends, at Home Assistant's start, and after 10 minutes above it with no
+request on. All raise by a step but never above the entity's own highest value, and write only
+where the value differs. Replace the placeholder names (`your_…`) with your own; the helper
+`input_number.hot_water_setpoint_normal` is the one created above. In these variants the put-back
+triggers when the request sensor goes from on to off, which is when the plugin ends a request; the
+event above works the same.
+
+**Pick the step.** Read your boiler's own switch-on difference for the tank in its settings: the
+tank is charged only when it is that much below its setpoint. Use that difference plus a margin of
+1 °C or so. Makers' defaults are 5 K (Vaillant), 5 K with a range of 2 to 20 K (Buderus) and 6
+with a range of 2 to 15 (Remeha); yours may differ, so do not copy them. A step below the
+difference starts no charge, and a much larger one only brings the water nearer to the tap's
+scalding limit. The examples use 6.
+
+**OpenTherm Gateway (the main example).** Raise the hot-water setpoint and put it back, through the
+action `opentherm_gw.set_hot_water_setpoint`. Read the setpoint from the sensor that shows what the
+boiler reports as its hot-water setpoint, and the highest value from the sensor that shows the
+boiler's upper bound for it (OpenTherm ID 48). After a gateway reset such a bound may read 0 until
+the boiler is asked again, so the raise waits until it is above the normal value. Both sensors
+belong to the gateway integration; check their names on its device.
 
 ```yaml
 automation:
-  - alias: "Hot water now: EMS-ESP's one-time charge"
+  - alias: "Hot water now (OTGW): raise the setpoint"
     triggers:
       - trigger: state
         entity_id: binary_sensor.boiler_hot_water_heat_now_request
         to: "on"
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      highest: "{{ states('sensor.your_hot_water_setpoint_upper_bound') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
+      - "{{ states('sensor.your_hot_water_setpoint_reported') | float(0) != raised }}"
+    actions:
+      - action: opentherm_gw.set_hot_water_setpoint
+        data:
+          gateway_id: your_gateway_id
+          temperature: "{{ raised }}"
+  - alias: "Hot water now (OTGW): put the setpoint back"
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        from: "on"
+        to: "off"
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {{ states('sensor.your_hot_water_setpoint_reported') | float(0)
+             > states('input_number.hot_water_setpoint_normal') | float(999)
+             and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      current: "{{ states('sensor.your_hot_water_setpoint_reported') }}"
+    conditions:
+      - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
+      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+    actions:
+      - action: opentherm_gw.set_hot_water_setpoint
+        data:
+          gateway_id: your_gateway_id
+          temperature: "{{ normal }}"
+```
+
+With the gateway's firmware on MQTT, give both automations this action instead, with the command
+`maxdhwsetpt` on the topic `<top topic>/set/<node>/maxdhwsetpt` and the temperature as the payload:
+
+```yaml
+      - action: mqtt.publish
+        data:
+          topic: your_top_topic/set/your_node_id/maxdhwsetpt
+          payload: "{{ raised }}"  # "{{ normal }}" in the put-back
+```
+
+The gateway stores every hot-water setpoint it is given (`SW=`) in its own EEPROM, and that memory
+wears with writes. A request therefore costs two writes: do not ask every few minutes, and do not
+write the setpoint from a loop. Two more gateway commands are not for an automation. `HW=0`,
+`HW=1` and `HW=A` (hot water off, on or automatic) are stored in the same EEPROM too. `HW=P`, the
+gateway's own one-time charge, is not stored, but its author calls it experimental, it exists only
+in the firmware for the PIC16F1847 chip, and it was not tried here. The action
+`opentherm_gw.set_hot_water_ovrd` takes no `P`; it would go through
+`opentherm_gw.send_transparent_command` (`HW`, argument `P`) or, over MQTT, the command `hotwater`
+with the payload `P`.
+
+**EMS-ESP.** Raise the selected hot-water temperature, `dhw/seltemp` (EMS-ESP 3.8.6), and put it
+back. This is EMS-ESP's own advice: its boiler command `dhw.onetime` does not recharge on call as
+most people expect. It checks the tank's temperature and recharges only when it is below the
+setpoint by more than the switch-on difference, so as a "heat now" it does nothing in a tank that
+is only a little cool. The command goes to the base topic, `ems-esp` by default; the value is read
+from the number EMS-ESP gives Home Assistant for the selected hot-water temperature (its attribute
+`max` is the highest value).
+
+```yaml
+automation:
+  - alias: "Hot water now (EMS-ESP): raise the selected temperature"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        to: "on"
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      highest: "{{ state_attr('number.your_selected_hot_water_temperature', 'max') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
+      - "{{ states('number.your_selected_hot_water_temperature') | float(0) != raised }}"
     actions:
       - action: mqtt.publish
         data:
           topic: ems-esp/boiler
-          payload: '{"cmd": "dhw.onetime", "data": "on"}'
+          payload: '{"cmd": "dhw.seltemp", "data": {{ raised }}}'
+  - alias: "Hot water now (EMS-ESP): put the selected temperature back"
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        from: "on"
+        to: "off"
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {{ states('number.your_selected_hot_water_temperature') | float(0)
+             > states('input_number.hot_water_setpoint_normal') | float(999)
+             and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      current: "{{ states('number.your_selected_hot_water_temperature') }}"
+    conditions:
+      - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
+      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: ems-esp/boiler
+          payload: '{"cmd": "dhw.seltemp", "data": {{ normal }}}'
 ```
+
+EMS-ESP's commands and its entities in Home Assistant differ a little between versions: check the
+command for your device in EMS-ESP's page "Commands and API Reference". Where EMS-ESP's number is
+in Home Assistant, the generic example above does the same through `number.set_value`.
+
+**ESPHome OpenTherm.** The component has no one-time charge. Raise its hot-water setpoint number
+(the one set up with `t_dhw_set`) and put it back: that is the generic example above, with this
+number as your entity and no other change. ESPHome sends the value to the boiler on every cycle
+and holds it, so the put-back must happen: a value left raised stays raised. Give the number a safe
+`initial_value` (the normal setpoint), so that after the device restarts the boiler gets that value
+and not the last raise.
+
+**Not checked.** Whether a boiler keeps the hot-water setpoint (OpenTherm ID 56, EMS-ESP's
+`seltemp`) in memory that survives a power cut, and how wear on it adds up, is not known for any
+boiler: treat every write as a cost, as above. Nor is it known how long a raised setpoint must
+hold before a charge starts: the plugin ends the request once the boiler heats hot water, which is
+why the put-back waits for that. The commands above come from the interfaces' documents and source;
+they were not tried on a real boiler.
 
 Where you picked a "heat hot water now" script before the update, start it the same way: an
 automation on the request whose action is `script.turn_on` with your script.

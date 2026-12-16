@@ -80,8 +80,8 @@ is, writes that to the boiler and hands the boiler back on every exit.
   thresholds (devices, power) are read from the `number` entities the user picks in **Link with
   Versatile Thermostat** (I14.12), because `vtherm_api` 0.13.1 carries neither them nor a window
   state. They feed the analyses and the advice only (`core/zone_call.py`, `core/starts.py`),
-  never control. The request to VT's author asks for both in the API; the exception goes once
-  it has them.
+  never control. A request to VT's author for both in the API was drafted and never sent; if VT's
+  API ever carries them, the exception goes.
 - **A feature manager registered with VT** (`feature_manager.py`, through `vtherm_api`'s
   `register_feature_manager`) is the channel VT hands each thermostat through. It keeps what VT
   tells it — its `refresh_state` and its power hook `async_on_underlying_power` — and publishes

@@ -22,7 +22,8 @@ and the signals for them.
 
 Its edge over the boiler alone: it knows from VT what the rooms actually need.
 
-**What it is not:** a room controller (rooms belong to VT and its zone algorithms), valve control,
+**What it is not:** a room controller (rooms belong to VT and its zone algorithms), valve control
+(one narrow exception, built later: §9),
 a heat pump controller (excluded), or anything that sends data outside. An AI assistant the user
 sets up in Home Assistant can read the plugin's data through its read-only tools (§7, "Across all
 stages"), and sends what it reads to the AI provider the user chose.
@@ -418,7 +419,8 @@ What the plugin can do depends on what the integration can write:
     terminals may carry mains voltage; a Zigbee relay may look available long after it dies;
     the relay's own switch-off timer, renewed by every "on", is set only once control starts —
     whether a Shelly's timer restarts on a repeated "on" is not documented.
-- A second circuit controlled through the boiler (e.g. OpenTherm CH2) comes later. 0.2 controls
+- A second circuit controlled through the boiler (e.g. OpenTherm CH2, EMS-ESP HC2 to HC4) comes later,
+  with any circuit layout, the owner's second priority after 0.4. 0.2 controls
   at most one circuit fed straight from the boiler, with any circuits behind a fixed valve, run
   by other automation or behind a mixing valve the plugin runs beside it (up to four in all; I8,
   decision F6; I28): a circuit the boiler mixes, or a second one fed straight, keeps the monitor
@@ -729,7 +731,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
 | **Monitor** | starts per hour, burn time, condensing share, gas per degree-day, connection state; alarms — information, with a hand-back reaction only where decision 7 allows one (§7); **early warning** (flue gas, ignitions, pressure, hysteresis); **a long burn without warming** — the flame on for 3 h with the rooms not rising: the water too cool for the rooms short, the boiler at its power limit (a warning), the water too hot (`docs/en/development/plans/plan-0.2-g11.md` E); **report explaining changes** (weather / DHW / settings); outdoor sensor check; DHW detection; **forecast recording** (FC0); **signal check** — which optional signals are present and fresh | no |
 | **Advisor** | curve and anti-cycling suggestions with rationale and an "apply" button | no |
 | **Curve (strategy A)** | the water temperature beside VT's on/off, in place of user automations; curve per circuit; effective outdoor temperature; ramp; keep-alive; the "gives no heat" sensor for zone algorithms (under control only) | yes |
-| **Anti-cycling** (to be decided against principles 12 and 14, decision 13) | duty cycling at low load, starts-per-hour budget; **planning from the forecast** — mild hours ahead → long cycles from the start (FC2) | yes |
+| **Anti-cycling** (to be decided against principles 12 and 14, decision 13) | duty cycling at low load, starts-per-hour budget; planning from the forecast (FC2: mild hours ahead → long cycles from the start) is parked and has no release | yes |
 | **Curve tuning (strategy B)** | tuning band Low / Medium / High / Custom (3 / 8 / 15 % defaults); manual / semi-automatic / automatic; **seasonal tune-up** — a little lower each day while rooms hold comfort; per circuit | yes |
 | **Forecast** | **anticipation for slow emitters** — raise water earlier before frost, lower it earlier before a warm or sunny day (FC3); lead time learned per circuit | yes |
 | **DHW** (optional) | shown as the boiler does it; "heat hot water now" as a request the user's automations act on (I22); no schedule | yes |
@@ -1678,8 +1680,8 @@ finds it needs beyond this table is added with "reason to confirm at K4", as a d
 |---|---|---|---|
 | FC0 | record forecast snapshots from day one | Monitor | 0.1 |
 | FC1 | ~~summer/winter switch from a multi-day forecast~~ — struck by the user on 2026-10-10: summer and winter stay VT's | — | — |
-| FC2 | anti-cycling planning for mild hours ahead (to be decided against principle 12, decision 13) | Anti-cycling | 0.3 |
-| FC3 | anticipation for slow emitters (underfloor) | Forecast | 0.5 |
+| FC2 | anti-cycling planning for mild hours ahead — parked (the owner, 2026-12-15); it would have to be decided against principle 12 and decision 13 | Anti-cycling | none |
+| FC3 | anticipation for slow emitters (underfloor) | Forecast | later, after the water temperature and the circuits (`docs/en/development/plans/plan-0.3.md`) |
 | FC4 | wind and sun correction of the curve | later | later |
 
 FC0 comes first because the recorder does not keep forecasts: HA provides them only through the
@@ -1688,8 +1690,8 @@ stores snapshots itself to measure forecast error per horizon and learn the lead
 nothing to learn from without them. Forecasts are read from HA weather entities; the plugin
 itself never goes online.
 
-Source: any HA weather entity the user picks. An hourly forecast enables FC2 and FC3; a daily-only
-source switches them off with a visible reason.
+Source: any HA weather entity the user picks. An hourly forecast enables FC3 (and FC2, if it is ever
+taken up); a daily-only source switches them off with a visible reason.
 
 ## 8. Prior art — what we take
 
@@ -1771,6 +1773,15 @@ adaptive TPI authors, a wiring field for the relay.
 **Excluded:** heat pumps, room regulation, valve control (the rooms' valves; a circuit's mixing
 valve is run since I28, §5), sending data outside.
 
+**One narrow exception, built later (the owner, 2026-12-15):** holding the rooms' valves open
+through the boiler pump's overrun after a heating burn, so that the pump does not run on against
+closed valves. Its aim is the pump (less wear) and the bypass, not gas. It is opt-in and off by
+default, and it holds the valves open only for the length of the overrun after a heating burn. On
+any failure — a valve that does not answer, a lost signal, a stop, a hand-back — the valves follow
+VT again. Everything else about the rooms' valves stays excluded: the plugin never opens or closes
+them for heating, never decides a room's heat, and never holds a valve against VT outside that
+overrun. It is not built yet.
+
 ## 10. Assess alongside control
 
 The Monitor stage lets any user assess their installation, before control or alongside it:
@@ -1839,7 +1850,7 @@ Starts per hour count the hours with heating.
 - From I6 (`docs/en/development/plans/plan-0.2-i6.md`, "Open after I6"): the connection table's values (K4); merging
   the three highest-water-temperature fields — the boiler's, the circuit's, control's — which
   the curve names meanwhile (K4; the circuit's and control's merged in I8, decision F2);
-  pellet and biomass as heat sources; controlling two circuits at once (0.3; the stored answers
+  pellet and biomass as heat sources; controlling two circuits at once (later, with any circuit layout, the owner's second priority after 0.4 — `docs/en/development/plans/plan-0.3.md`; the stored answers
   leave room for a second control configuration — circuits behind a fixed valve or run by
   other automation beside the straight one are controlled since I8.8, and circuits behind a
   mixing valve the plugin runs, each with its own target, since I28); the
@@ -2012,7 +2023,7 @@ Starts per hour count the hours with heating.
   options say so (as built; K4 may narrow it to saves that touch control, Z4-08); 11 — bounded learning covers what control uses, while the building model feeds the
   monitor only and is visible and resettable; 12 — an entered design load always wins; 19 — the
   zone pick accepts only VT climates, checked on the server (the warning for zones the boiler does
-  not feed comes in 0.3); 20 — diagnostics work for an entry in setup error.
+  not feed was struck on 2026-10-10, §9); 20 — diagnostics work for an entry in setup error.
 
 ## 12. Release
 

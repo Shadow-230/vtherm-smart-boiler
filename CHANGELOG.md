@@ -23,6 +23,24 @@ are GitHub pre-releases.
 - **User guide on SmartPI 1.1:** with **Gives no heat** picked as SmartPI's heating unavailable
   entity, SmartPI 1.1 keeps learning while it is on, counting that no heat reached the room, and
   holds its integral. Before, the guide said SmartPI stops learning then, as SmartPI 1.0 did.
+- **Documents brought in line:** the scope and the README's roadmap follow the plan of the releases
+  after this one: forecast planning for anti-cycling is parked, a second circuit through the boiler
+  and any circuit layout come later, and the warning for zones the boiler does not feed, struck
+  earlier, is no longer promised. The technical documentation says that the request to VT's author
+  for its two thresholds was never sent. The scope now allows one narrow exception to "no valve
+  control", not built yet: holding the rooms' valves open through the boiler pump's overrun after a
+  heating burn, opt-in and off by default, the valves following VT again on any failure. Before,
+  these documents still promised the old plan.
+- **Hot water, an example per boiler interface:** the user guide's "heat hot water now" examples
+  now cover the OpenTherm Gateway (raise the hot-water setpoint and put it back, through the
+  gateway's action or its firmware over MQTT), EMS-ESP (raise `dhw/seltemp` and put it back) and
+  ESPHome OpenTherm (its hot-water setpoint number), each with the generic example's safety net —
+  put back when the request ends, at Home Assistant's start and after 10 minutes above the normal
+  value with no request on — and a raise kept under the entity's highest value. They write only
+  where the value differs, as the gateway's memory wears with writes. The guide says how to pick
+  the step from the boiler's own switch-on difference, and what was not checked. The plugin still
+  writes nothing to hot water. Before, the guide had the generic example and EMS-ESP's
+  `dhw.onetime`, which EMS-ESP's own documents say does not recharge on call; it is gone.
 
 ## [0.2.4] — 2026-12-14
 
