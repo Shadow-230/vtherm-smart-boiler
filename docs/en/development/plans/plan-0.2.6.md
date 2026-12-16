@@ -292,7 +292,7 @@ cautious default is the one that fails towards heat.
   the changelog under `[Unreleased]`. A docs writer also updates `docs/en/development/plan.md`
   and its Polish twin.
 
-## W35 "Boiler now": the water drawn moving again
+## W35 ✅ "Boiler now": the water drawn moving again
 
 The owner, 2026-12-16, after 0.2.5 on the owner's installation: "we must restore the
 visualisation (the valve changes colour, the white lines run)". 0.2.5's W31 draws water moving
