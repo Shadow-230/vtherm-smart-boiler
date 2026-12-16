@@ -6,8 +6,9 @@
 // they cannot disagree. Pure; nothing of VT; no Home Assistant call.
 //
 // A call is not heating: the burner counts as heating only where the flame and the boiler's own
-// modes say so, never from the call alone. Water is drawn moving only where a pump signal the
-// user mapped says a pump runs, and into a circuit only where a room device in it is open. A
+// modes say so, never from the call alone. Water is drawn moving where a pump signal the user
+// mapped says a pump runs; with no pump signal picked, while the burner burns on that side
+// (`movesOn`, plan-0.2.6.md W35-D1); and into a circuit only where a room device in it is open. A
 // signal the page cannot read as on or off, or that Signal problems calls stale or unavailable
 // (now only: it is always today's), or that shares its entity with another signal, is not known —
 // never on and never off. Wrong, missing and mixed-up input reads as not known or not picked,
@@ -57,7 +58,7 @@ export interface CircuitHeat {
   state: CircuitState;
   /** Drawn in the heated colours: `state === "heat"`. */
   heated: boolean;
-  /** Drawn with the dashes: pump "on", valve "heating", `open === "open"`. */
+  /** Drawn with the dashes: the water moves on the heating side (`movesOn`) and `open === "open"`. */
   moving: boolean;
 }
 
@@ -75,11 +76,11 @@ export interface BoilerNow {
   valve: ValveSide;
   /** The boiler's supply and return headers heated: burner "heating". */
   heatingHeated: boolean;
-  /** The headers moving: pump "on" and valve "heating". */
+  /** The headers moving: the water moves on the heating side (`movesOn`). */
   heatingMoving: boolean;
   /** The tank's loop heated: burner "hot_water". */
   tankHeated: boolean;
-  /** The tank's loop moving: pump "on" and valve "hot_water". */
+  /** The tank's loop moving: the water moves on the hot-water side (`movesOn`). */
   tankMoving: boolean;
   /** Calling for heat there with a number as its state. */
   roomsKnown: boolean;
@@ -255,6 +256,16 @@ function circuitStateOf(
   return roomsKnown ? "heat_unknown" : "rooms_unknown";
 }
 
+/** W35-D1, the one rule for water drawn moving on a side (the heating headers, or the tank's
+ * loop): a pump signal picked and "on" says it moves where the valve sends the water; with no pump
+ * signal picked it moves while the burner burns on that side; with a pump signal off or not known,
+ * none is drawn moving, the flame burning or not. */
+export function movesOn(side: "heating" | "hot_water", pump: Reading, burner: Burner, valve: ValveSide): boolean {
+  if (pump === "on") return valve === side;
+  if (pump === "none") return burner === side && valve === side;
+  return false;
+}
+
 /** R1–R4: the boiler now, from the states (`live`: now, else a past moment's). */
 export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
   const { installation } = inputs;
@@ -269,8 +280,8 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
   const valve = valveOf(burner, hotWater, noHotWater);
   const heatingHeated = burner === "heating";
   const tankHeated = burner === "hot_water";
-  const heatingMoving = pump === "on" && valve === "heating";
-  const tankMoving = pump === "on" && valve === "hot_water";
+  const heatingMoving = movesOn("heating", pump, burner, valve);
+  const tankMoving = movesOn("hot_water", pump, burner, valve);
 
   // The rooms: "Calling for heat" with a number as its state.
   const entities = installation.entities;
@@ -360,9 +371,9 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
       safetyClosed: rooms.safetyClosed,
       state,
       heated: state === "heat",
-      // Water moves into the circuit only with a pump signal on, the valve on the heating side
-      // and a room device open.
-      moving: pump === "on" && valve === "heating" && rooms.open === "open",
+      // Water moves into the circuit only where it moves on the heating side (`movesOn`) and a
+      // room device is open.
+      moving: heatingMoving && rooms.open === "open",
     });
   }
 
