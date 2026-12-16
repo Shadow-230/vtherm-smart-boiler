@@ -87,13 +87,14 @@ class CarryFacts:
 
     ``heats``: the last command's heating (``None``: none known). ``last_write_failed``: a write
     failed after the last setpoint write that went through, or none went through in this
-    session. ``last_write_age_s``: that write's age at the stop on the wall clock (``None``: not
-    known). ``window_s``: ``carry_window_s`` of the route (``None``: none). ``read_back``: the
-    route's setpoint read-back as reported (``None``: unavailable, unknown, or one that shows
-    only what it was given); ``last_written``: the value that write gave. ``lapses``:
-    ``control_config.lapses_by_itself``. ``saved_readable``, ``saved_blocked``, ``route_same``:
-    the saved options as the listener judged them. ``requested``, ``same_task``: the reload is
-    the settings save's own, in its own task."""
+    session. ``last_write_age_s``: that write's age at the stop, the older of its monotonic and
+    wall-clock ages (``None``: not known). ``window_s``: ``carry_window_s`` of the route
+    (``None``: none). ``read_back``: the route's setpoint read-back as reported (``None``:
+    unavailable, unknown, or one that shows only what it was given); ``last_written``: the
+    value that write gave. ``lapses``: ``control_config.lapses_by_itself``.
+    ``saved_readable``, ``saved_blocked``, ``route_same``: the saved options as the listener
+    judged them. ``requested``, ``same_task``: the reload is the settings save's own, in its
+    own task."""
 
     controlling: bool
     enabled: bool
