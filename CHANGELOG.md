@@ -18,8 +18,8 @@ are GitHub pre-releases.
 - **Tested on Versatile Thermostat 12.1.1 and SmartPI 1.1.3:** the tests run on the newest VT and
   SmartPI. VT 12.1 cancels its activation delay when the rooms stop calling during it, without a
   word to the plugin, and starts a fresh delay when they call again: the plugin heats no sooner
-  than VT's helper, and heating it holds through VT's delay still ends at the latest VT's delay and
-  30 s after VT announced it. A VT thermostat renamed in Home Assistant stays a room of the
+  than VT's helper, and heating the plugin holds through VT's delay still ends at the latest 30 s
+  after VT's delay, counted from VT's announcement of the wait. A VT thermostat renamed in Home Assistant stays a room of the
   plugin's under its new name; with VT 12.0.0 and earlier it left the rooms until VT's next reload.
   Before, the tests ran on VT 12.0.0 and SmartPI 1.0.2.
 - **Settings save:** while control heats the boiler through a setpoint that lapses by itself within
@@ -137,8 +137,8 @@ are GitHub pre-releases.
 - The control entity is now called **Control** (Polish **Sterowanie**). An existing installation
   keeps its entity id, so automations keep working.
 
-Made for the VTherm Dashboard 0.3.0 up to 1.0 (not 1.0 itself); tested with 0.4.0, which SmartPI
-1.1.3's screens need.
+Works with the VTherm Dashboard 0.3.0 or later, before 1.0; checked on the test Home Assistant
+with 0.4.0, which SmartPI 1.1.3's screens in the dashboard need.
 
 ## [0.2.4] — 2026-12-14
 
