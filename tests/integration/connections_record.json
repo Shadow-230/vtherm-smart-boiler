@@ -3,7 +3,7 @@
     "covers": [
       "connections: for each connection, the modes offered, the boiler class by mode, the write path, the topologies its write path takes, what the interface form asks with each mode, and the write types the connection fixes.",
       "walks: for each connection x topology x mode the code allows (a topology only where the interface asks it), the options flow walked from an entry with no answers yet: the connection, the mode, then every item the menu shows, then Save. Every form shown, in order, with its fields, errors, hint keys and the answer given; the menu; the boiler, control and signals sections saved; the blockers; control as the plugin reads the saved options; the signals the coordinator counts as the gateway's own and the MQTT topics it listens to for report times; and every call the writer makes. A route kept only as another name for one the form offers (T11: boiler_module) is walked from an entry that stored it: its first panel shows the route it is offered as, and is answered so.",
-      "writer calls: write_setpoint(55), write_heating(on), write_heating(off), off as the loop writes it without a heating switch (off_as_setpoint), keep_alive at once, after 30 s and after 300 s, keep_alive(returned), renew_external, hand_back(release_from=55), a gateway's retry with its read-back left out, hand_back(once=True), and the release of a modulation cap an earlier version left: service and data (for MQTT the topic and payload, for an entity the entity and value), a refused write, and the checks each hand-back returns.",
+      "writer calls: write_setpoint(55), write_heating(on), write_heating(off), off as the loop writes it without a heating switch (off_as_setpoint), keep_alive at once, after 30 s and after 300 s, keep_alive(returned), renew_external, hand_back(release_from=55), a gateway's retry with its read-back left out, hand_back(once=True), a refused write, and the checks each hand-back returns.",
       "suggestions: the OpenTherm Gateway integration's from a fake entity registry (every entity it names, under one gateway); the OTGW firmware's from fake MQTT debug data (every topic it names, its DHW Control climate beside the hot-water setpoint). gateway_interface: the gateway's interface form and Heating with no gateway set up, one and two.",
       "before_the_question: an entry stored before the connection question (a write path, no connection) for each write path: its menu and its connection, mode, interface and control forms.",
       "entity_writer: the entity path's writer apart from any connection, for each hand-back method, with and without a heating switch, expiring and held."
@@ -2066,7 +2066,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -2419,7 +2418,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -2935,7 +2933,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -3302,7 +3299,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": true,
@@ -3764,7 +3760,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -4240,7 +4235,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -4571,7 +4565,6 @@
       },
       "writer": {
         "actions": {
-          "cap_release": {"calls": [["opentherm_gw.set_max_modulation", {"gateway_id": "gateway_1", "level": -1}]]},
           "hand_back": {
             "calls": [
               ["opentherm_gw.set_control_setpoint", {"gateway_id": "gateway_1", "temperature": 20.0}],
@@ -4631,7 +4624,6 @@
           "write_heating_on": {"calls": [["opentherm_gw.set_central_heating_ovrd", {"ch_override": true, "gateway_id": "gateway_1"}]]},
           "write_setpoint": {"calls": [["opentherm_gw.set_control_setpoint", {"gateway_id": "gateway_1", "temperature": 55.0}]]}
         },
-        "cap_services": [["opentherm_gw", "set_max_modulation"]],
         "class": "OpenthermGwWriter",
         "entities": [],
         "services": [["opentherm_gw", "set_central_heating_ovrd"], ["opentherm_gw", "set_control_setpoint"]]
@@ -4688,7 +4680,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -5048,7 +5039,6 @@
       },
       "writer": {
         "actions": {
-          "cap_release": {"calls": [["opentherm_gw.set_max_modulation", {"gateway_id": "gateway_1", "level": -1}]]},
           "hand_back": {
             "calls": [
               ["opentherm_gw.set_control_setpoint", {"gateway_id": "gateway_1", "temperature": 20.0}],
@@ -5108,7 +5098,6 @@
           "write_heating_on": {"calls": [["opentherm_gw.set_central_heating_ovrd", {"ch_override": true, "gateway_id": "gateway_1"}]]},
           "write_setpoint": {"calls": [["opentherm_gw.set_control_setpoint", {"gateway_id": "gateway_1", "temperature": 55.0}]]}
         },
-        "cap_services": [["opentherm_gw", "set_max_modulation"]],
         "class": "OpenthermGwWriter",
         "entities": [],
         "services": [["opentherm_gw", "set_central_heating_ovrd"], ["opentherm_gw", "set_control_setpoint"]]
@@ -5419,7 +5408,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": "otgw-1",
         "mqtt_top": "OTGW",
         "off_as_low_setpoint_allowed": false,
@@ -5757,7 +5745,6 @@
       },
       "writer": {
         "actions": {
-          "cap_release": {"calls": [["mqtt.publish", {"payload": "-", "topic": "OTGW/set/otgw-1/maxmodulation"}]]},
           "hand_back": {
             "calls": [
               ["mqtt.publish", {"payload": "20.0", "topic": "OTGW/set/otgw-1/ctrlsetpt"}],
@@ -5817,7 +5804,6 @@
           "write_heating_on": {"calls": [["mqtt.publish", {"payload": "1", "topic": "OTGW/set/otgw-1/chenable"}]]},
           "write_setpoint": {"calls": [["mqtt.publish", {"payload": "55.0", "topic": "OTGW/set/otgw-1/ctrlsetpt"}]]}
         },
-        "cap_services": [["mqtt", "publish"]],
         "class": "OtgwMqttWriter",
         "entities": [],
         "services": [["mqtt", "publish"]]
@@ -5874,7 +5860,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": "otgw-1",
         "mqtt_top": "OTGW",
         "off_as_low_setpoint_allowed": false,
@@ -6253,7 +6238,6 @@
       },
       "writer": {
         "actions": {
-          "cap_release": {"calls": [["mqtt.publish", {"payload": "-", "topic": "OTGW/set/otgw-1/maxmodulation"}]]},
           "hand_back": {
             "calls": [
               ["mqtt.publish", {"payload": "20.0", "topic": "OTGW/set/otgw-1/ctrlsetpt"}],
@@ -6313,7 +6297,6 @@
           "write_heating_on": {"calls": [["mqtt.publish", {"payload": "1", "topic": "OTGW/set/otgw-1/chenable"}]]},
           "write_setpoint": {"calls": [["mqtt.publish", {"payload": "55.0", "topic": "OTGW/set/otgw-1/ctrlsetpt"}]]}
         },
-        "cap_services": [["mqtt", "publish"]],
         "class": "OtgwMqttWriter",
         "entities": [],
         "services": [["mqtt", "publish"]]
@@ -6651,7 +6634,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -7004,7 +6986,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -7520,7 +7501,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
@@ -8112,7 +8092,6 @@
         "lowest_water_from_manual": false,
         "lowest_water_stand_in": false,
         "mixing": [],
-        "modulation_cap_entity": null,
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,

@@ -2115,9 +2115,8 @@ async def test_only_allowed_services_are_called(rig: Rig) -> None:
     assert unit.allowed_services == {
         ("opentherm_gw", "set_control_setpoint"),
         ("opentherm_gw", "set_central_heating_ovrd"),
-        # I14.3: the release of a modulation cap an earlier version may have left.
-        ("opentherm_gw", "set_max_modulation"),
     }
+    # W18: the plugin never writes a modulation cap, nor releases one.
     assert ("opentherm_gw", "set_max_modulation") not in rig.plugin_calls()
 
 
@@ -15282,100 +15281,6 @@ async def test_gives_no_heat_exists_only_with_control(rig: Rig) -> None:
         )
         is None
     )
-
-
-# --- I14.3: the release of a modulation cap an earlier version left ------------------------------
-
-
-def record_cap(rig: Rig) -> list[int]:
-    """The gateway's ``set_max_modulation``: each level it gets (``-1`` clears the cap)."""
-    levels: list[int] = []
-
-    async def set_max_modulation(call: ServiceCall) -> None:
-        levels.append(int(call.data["level"]))
-
-    rig.hass.services.async_register("opentherm_gw", "set_max_modulation", set_max_modulation)
-    return levels
-
-
-def cap_state(rig: Rig) -> Any:
-    return rig.state("sensor", "control_state").attributes.get("modulation_cap_state")
-
-
-async def test_a_cap_the_last_run_left_is_released_at_the_start(
-    rig: Rig, hass_storage: dict[str, Any]
-) -> None:
-    """I14.3: the store says the boiler may hold a cap an earlier version applied: released at
-    the first step, once, through the gateway; nothing more is written, and the store forgets
-    it."""
-    levels = record_cap(rig)
-    entry = add_entry(rig, options(rig.zones))
-    ran_before(rig, entry, {"modulation_cap_in_force": True})
-    await set_up(rig, entry)
-    await rig.advance(30)
-    assert levels == [-1]
-    await rig.switch(True)
-    await rig.advance(600)
-    assert levels == [-1]
-    assert cap_state(rig) is None
-    await rig.switch(False)
-    assert "modulation_cap_in_force" not in stored_control(hass_storage, rig)
-
-
-@dataclass
-class FakeCap:
-    """A number entity that took the cap (ESPHome's maximum relative modulation, say): records its
-    writes and shows them, unless ``stuck`` (a device that keeps its own value)."""
-
-    hass: HomeAssistant
-    entity_id: str = "number.fake_max_modulation"
-    writes: list[float] = field(default_factory=list)
-    stuck: bool = False
-    value: float = 50.0
-
-    def register(self) -> None:
-        async def set_value(call: ServiceCall) -> None:
-            self.writes.append(float(call.data["value"]))
-            if not self.stuck:
-                self.value = float(call.data["value"])
-            self.publish()
-
-        self.hass.services.async_register("number", "set_value", set_value)
-        self.publish()
-
-    def publish(self) -> None:
-        attributes = {"unit_of_measurement": "%", "min": 0, "max": 100, "step": 1}
-        self.hass.states.async_set(self.entity_id, str(self.value), attributes)
-
-
-async def test_a_held_cap_left_is_released_until_its_entity_shows_it(rig: Rig) -> None:
-    """I14.3 on the entity path, the cap's number entity holding its value: released to 100 % at
-    the start and read back — a release the entity does not show is sent again every minute,
-    named, and raises a repair issue; once it shows, done, and the issue goes."""
-    flow = FakeNumber(rig.hass)
-    flow.register()
-    switch = FakeSwitch(rig.hass)
-    switch.register()
-    cap = FakeCap(rig.hass, stuck=True)
-    cap.register()
-    section = held_entity(flow, ch_entity=switch.entity_id, ch_write_type="held")
-    entry = add_entry(rig, options(rig.zones, **section, modulation_cap_entity=cap.entity_id))
-    ran_before(rig, entry, {"modulation_cap_in_force": True})
-    await set_up(rig, entry)
-    await rig.advance(10)
-    assert cap.writes == [100.0]
-    await rig.advance(60)
-    assert cap.writes == [100.0, 100.0]  # not shown: sent again a minute later
-    await rig.advance(70)
-    assert cap_state(rig) == "not_shown"
-    assert issue(rig, "modulation_cap_not_released") is not None
-    cap.stuck = False
-    await rig.advance(60)
-    count = len(cap.writes)
-    await rig.advance(180)
-    assert len(cap.writes) == count  # shown: done
-    assert cap_state(rig) is None
-    assert issue(rig, "modulation_cap_not_released") is None
 
 
 def test_an_outdoor_state_stored_before_i14_11_reads_as_the_cold_day() -> None:

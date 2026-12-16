@@ -17,7 +17,6 @@ from custom_components.vtherm_smart_boiler import (
     control,
     control_config,
     feature_manager,
-    modulation_cap,
     vtherm_link,
 )
 from custom_components.vtherm_smart_boiler import forecasts as forecasts_module
@@ -45,7 +44,6 @@ from custom_components.vtherm_smart_boiler.core import (
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import heat_now_return as old_heat_now
-from custom_components.vtherm_smart_boiler.core import modulation_cap as core_cap
 from custom_components.vtherm_smart_boiler.transport import writers
 
 H = 3600.0
@@ -181,9 +179,6 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("after 1 min where Home Assistant already ran", feature_manager.RELOAD_GRACE_RUNNING_S, 60),
     ("a day counts when 90 % of it is known", daily.FIT_COVERAGE, 0.9),
     ("the read-back waiting issue after 5 min", control.READ_BACK_WAIT_S, 300.0),
-    # I14.3: the release of a modulation cap an earlier version left.
-    ("a failed release sent again after 60 s", modulation_cap.CAP_RETRY_S, 60.0),
-    ("the release's read-back judged after 120 s", core_cap.READ_BACK_WAIT_S, 120.0),
     # I14.15: the boiler stops once the rooms are warm.
     # I20.1: a stop is a rest longer than one room-control period, 10 min at the least.
     ("a stop: nothing asks for heat over 10 min at least", stops.REST_MIN_S, 10 * 60.0),
