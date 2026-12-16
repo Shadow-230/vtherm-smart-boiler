@@ -10,6 +10,17 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **Heating curve:** drawn as an ordinary chart — the outdoor temperature rises to the right and
+  the water upwards, so the curve falls to the right; the axis says "warmer to the right", "lowest"
+  sits at the left end and "highest" at the right. A mark beyond the chart's ends widens the axis,
+  up to ±40 °C, instead of falling outside the card: the cold end starts at −20 °C or colder, set
+  by the design frost, the warm end at +20 °C; the curve's lines still end at +20 °C. Before, it was drawn warmer on the left, as some controllers draw it, and such a mark
+  fell outside the chart.
+- **Control's name:** the entity **Control** (Polish **Sterowanie**) and the settings no longer say
+  "experimental". Control still stays off until an administrator switches it on, and "Monitoring
+  only" stays. An existing installation keeps the entity's id
+  (`binary_sensor.<device>_control_experimental`), so automations keep working; a new one gets
+  `binary_sensor.<device>_control`. Before, the entity was **Control (experimental)**.
 - **The installation's drawing says only what the plugin knows:** the Smart Boiler page, its
   cards and the VTherm Dashboard's **Boiler now** draw the water heated only while the burner
   burns for heating (the flame on, hot water apart), and moving only while the **Pump running**
@@ -85,6 +96,7 @@ are GitHub pre-releases.
   devices only), each kind once, sorted. The page reads it to draw which branch of a circuit that
   feeds both radiators and a floor took water, also for a past moment. Nothing in control reads it.
   History from before it was recorded has none: there the page draws the circuit's supply only.
+- **Control:** the attribute `experimental` is gone. Before, it was always `true`.
 
 ## [0.2.4] — 2026-12-14
 

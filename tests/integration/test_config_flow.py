@@ -8456,3 +8456,68 @@ async def test_a_standard_boiler_is_asked_its_manuals_lowest_water(
     await hass.async_block_till_done()
     control = hass.config_entries.async_get_entry(entry_id).options["control"]
     assert (control["hard_min"], control["hard_min_for"]) == (62.0, "standard")
+
+
+CONTROL_TEXTS = {
+    "en": {
+        "menu": "Control device",
+        "title": "Control",
+        "control_on": (
+            "On: the plugin controls the boiler; off: it hands the boiler back at once. "
+            "Applied at “Save and finish”; if something blocks control, the control state "
+            "says why."
+        ),
+    },
+    "pl": {
+        "menu": "Urządzenie sterujące",
+        "title": "Sterowanie",
+        "control_on": (
+            "Włączone: wtyczka steruje kotłem; wyłączone: od razu oddaje kocioł. Działa po "
+            "„Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego."
+        ),
+    },
+}
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_settings_say_control_without_the_word_experimental(language: str) -> None:
+    """Item 3 of 0.2.5: the settings' texts, word for word — the menu's "Control device" in the
+    setup and in the options, the control step's title in both, and "Control on"'s description,
+    which says what it does without the word. Control itself is as before: the same field."""
+    import json
+
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+
+    path = Path(flow.__file__).parent / "translations" / f"{language}.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))
+    expected = CONTROL_TEXTS[language]
+    assert texts["config"]["step"]["menu"]["menu_options"]["control"] == expected["menu"]
+    assert texts["options"]["step"]["init"]["menu_options"]["control"] == expected["menu"]
+    assert texts["config"]["step"]["control"]["title"] == expected["title"]
+    assert texts["options"]["step"]["control"]["title"] == expected["title"]
+    mode = texts["options"]["step"]["mode"]
+    assert mode["data_description"]["control_on"] == expected["control_on"]
+    assert "control_on" in mode["data"]  # the field is still asked, under its own label
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_no_text_of_the_flows_says_experimental(language: str) -> None:
+    """Negative, over the setup's and the options' own steps: every title, label, description
+    and menu entry, none with "experimental" or "eksperyment" in any case."""
+    import json
+    import re
+
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+
+    path = Path(flow.__file__).parent / "translations" / f"{language}.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))
+
+    def walk(node: Any) -> list[str]:
+        if isinstance(node, dict):
+            return [text for value in node.values() for text in walk(value)]
+        return [str(node)]
+
+    word = re.compile(r"experimental|eksperyment", re.IGNORECASE)
+    for flow_name in ("config", "options"):
+        found = [text for text in walk(texts[flow_name]) if word.search(text)]
+        assert found == [], (language, flow_name)

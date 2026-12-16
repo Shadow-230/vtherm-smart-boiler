@@ -231,7 +231,7 @@
           "circuit_3": "Circuit: {circuit_3}",
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
-          "control": "Control device (experimental)",
+          "control": "Control device",
           "mode": "Control mode",
           "control_curve": "Lowest water temperature",
           "control_behaviour": "Link with Versatile Thermostat",
@@ -295,7 +295,7 @@
         }
       },
       "control": {
-        "title": "Control (experimental)",
+        "title": "Control",
         "description": "How the plugin writes to the boiler. Until you switch control on, nothing changes; you may switch it on from the first day.",
         "data": {
           "write_path": "Write path"
@@ -539,7 +539,7 @@
           "circuit_3": "Circuit: {circuit_3}",
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
-          "control": "Control device (experimental)",
+          "control": "Control device",
           "mode": "Control mode",
           "control_curve": "Lowest water temperature",
           "control_behaviour": "Link with Versatile Thermostat",
@@ -572,7 +572,7 @@
           "off_setpoint": "Off setpoint"
         },
         "data_description": {
-          "control_on": "On: the plugin controls the boiler (experimental); off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why.",
+          "control_on": "On: the plugin controls the boiler; off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why.",
           "control_mode": "No default: chosen on purpose. Only the modes your connection can do are offered.",
           "off_setpoint": "The setpoint meant to switch heating off where there is no heating switch; default {off_setpoint_default}. A low setpoint may not stop the pump. Not written yet: this version needs a heating switch."
         }
@@ -816,7 +816,7 @@
         }
       },
       "control": {
-        "title": "Control (experimental)",
+        "title": "Control",
         "description": "{now}How the plugin writes to the boiler. Until you switch control on, nothing changes; you may switch it on from the first day.",
         "data": {
           "write_path": "Write path"
@@ -2418,7 +2418,7 @@
     },
     "binary_sensor": {
       "control": {
-        "name": "Control (experimental)",
+        "name": "Control",
         "state_attributes": {
           "hand_back_effect": {
             "name": "On hand-back",
@@ -2566,9 +2566,6 @@
           },
           "allowed_services": {
             "name": "Services control may call"
-          },
-          "experimental": {
-            "name": "Experimental"
           }
         }
       },

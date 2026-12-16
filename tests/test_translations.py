@@ -1207,10 +1207,71 @@ def test_entity_names_do_not_repeat_the_device(language: str) -> None:
     assert not [name for name in names if name.split()[0].lower() in ("boiler", "kocioł")]
     entity = _texts(language)["entity"]
     assert entity["binary_sensor"]["connection"]["name"] in ("Signals", "Sygnały")
-    assert entity["binary_sensor"]["control"]["name"] in (
+    named = {"en.json": "Control", "pl.json": "Sterowanie"}
+    if language in named:  # a language added later is held to the scan below, not to a word
+        assert entity["binary_sensor"]["control"]["name"] == named[language]
+
+
+# Item 3 of 0.2.5 (the owner, 2026-12-15): "experimental" goes from every text of the plugin.
+FRONTEND_TRANSLATIONS = (
+    Path(__file__).resolve().parents[1]
+    / "custom_components/vtherm_smart_boiler/frontend/translations"
+)
+EXPERIMENTAL = re.compile(r"experimental|eksperyment", re.IGNORECASE)
+
+
+def _every_text_file() -> list[Path]:
+    return sorted([*TRANSLATIONS.glob("*.json"), *FRONTEND_TRANSLATIONS.glob("*.json")])
+
+
+def test_the_word_finder_finds_the_word_in_either_language_and_any_case() -> None:
+    """The finder of the test below is not blind: it names each form the plugin had, in any
+    case, and passes the plain texts."""
+    for found in (
         "Control (experimental)",
         "Sterowanie (eksperymentalne)",
-    )
+        "EXPERIMENTAL",
+        "Eksperymentalne",
+        "an Experimentally tested thing",
+    ):
+        assert EXPERIMENTAL.search(found), found
+    for plain in ("Control", "Sterowanie", "Control device", "Urządzenie sterujące", ""):
+        assert not EXPERIMENTAL.search(plain), plain
+
+
+def test_both_sets_of_translations_are_found() -> None:
+    """The scan below must not pass for want of files: English and Polish, backend and page."""
+    found = {(path.parent.name, path.name) for path in _every_text_file()}
+    assert {
+        ("translations", "en.json"),
+        ("translations", "pl.json"),
+    } <= found
+    assert len([path for path in _every_text_file() if path.parent == FRONTEND_TRANSLATIONS]) >= 2
+
+
+@pytest.mark.parametrize(
+    "path",
+    _every_text_file(),
+    ids=lambda p: f"{'page' if p.parent == FRONTEND_TRANSLATIONS else 'backend'}/{p.name}",
+)
+def test_no_text_says_experimental(path: Path) -> None:
+    """Item 3 of 0.2.5: no value — and no key — of any translation file, the backend's or the
+    page's, in any language, holds "experimental" or "eksperyment", in any case. Control works
+    as it did; only the word goes."""
+    flat = flatten(json.loads(path.read_text(encoding="utf-8")))
+    assert flat, "an empty file proves nothing"
+    found = {key: text for key, text in flat.items() if EXPERIMENTAL.search(text)}
+    assert found == {}
+    assert [key for key in flat if EXPERIMENTAL.search(key)] == []
+
+
+def test_control_has_no_text_for_the_removed_attribute() -> None:
+    """The control entity's attribute ``experimental`` is gone, and so is its translated name
+    (P-76: a text nothing uses is a fault); every other attribute keeps its name."""
+    for language in ALL_LANGUAGES:
+        attributes = _texts(language)["entity"]["binary_sensor"]["control"]["state_attributes"]
+        assert "experimental" not in attributes, language
+        assert {"blockers", "blocked_by", "hand_back_effect", "off_by"} <= set(attributes), language
 
 
 def test_y4_texts_are_translated() -> None:

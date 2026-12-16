@@ -28,7 +28,6 @@
   },
   "control": {
     "label": "Sterowanie",
-    "experimental": "(eksperymentalne)",
     "on": "Włączone",
     "off": "Wyłączone",
     "settings": "Zmień w ustawieniach",
@@ -235,7 +234,7 @@
     "legend_draft": "robocza",
     "legend_mixing": "{name}: własna woda",
     "legend_mixing_fixed": "{name}: stała {value}",
-    "axis": "Temperatura na zewnątrz ({unit}), zimniej w prawo — w górę: woda ({unit})",
+    "axis": "Temperatura na zewnątrz ({unit}), cieplej w prawo — w górę: woda ({unit})",
     "highest": "najwyższa {value}",
     "lowest": "najniższa {value}",
     "lowest_none": "najniższa —: wpisz wartość z instrukcji kotła",

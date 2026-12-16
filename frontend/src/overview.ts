@@ -386,7 +386,7 @@ export class SmartBoilerOverview extends LitElement {
         ${control
           ? html`<div class="control">
               <div class="label">
-                <div>${this.t("control.label")} <span class="muted">${this.t("control.experimental")}</span></div>
+                <div>${this.t("control.label")}</div>
                 <div class="muted small">${hint}</div>
               </div>
               <span class="pill ${control.on ? "on" : ""}" role="status">
