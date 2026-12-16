@@ -8,6 +8,8 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.6] — 2026-12-16
+
 ### Changed
 
 - **Boiler drawing**: with no pump signal picked, the page draws the boiler's water moving while the

@@ -51,8 +51,9 @@ the plugin's values on published evidence and before 0.3, in
 [`plan-device-templates.md`][plan-device-templates], kept as history, and its T1 waits until there
 are testers; phases run in order. After 0.2.4's release, 0.2.5 — the fixes before 0.3 (the owner's
 decisions of 2026-12-15) — is in [`plan-0.2.5.md`][plan-0.2.5]: start at its "Start here"; then
-0.2.6 — the central heating switched off above an outdoor temperature (the owner's decisions of
-2026-12-16) — in [`plan-0.2.6.md`][plan-0.2.6]; then 0.3 and the releases after it, gathered in
+W33 — the central heating switched off above an outdoor temperature (the owner's decisions of
+2026-12-16) — in [`plan-0.2.6.md`][plan-0.2.6], a release of its own after 0.2.6 (released with
+W35, "Boiler now", alone; the owner, 2026-12-16); then 0.3 and the releases after it, gathered in
 [`plan-0.3.md`][plan-0.3], whose "Releases after 0.2.5" says which item goes where. A 🔒 step whose plan says it holds nothing
 up is noted in the report and passed; work goes on with the next step. 0.1 and 0.2 are built in one
 go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; later betas
