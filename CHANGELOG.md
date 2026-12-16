@@ -8,6 +8,14 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Boiler drawing**: with no pump signal picked, the page draws the boiler's water moving while the
+  burner burns: to the heating side while it heats, to the tank while it heats hot water, with the
+  valve's port and the pump green and the dashes running. Water still goes only into circuits with a
+  room open. Before, with no pump signal nothing was drawn moving, and most installations have none.
+  A pump signal still decides when picked. Colours, states and every value written stay as they were.
+
 ## [0.2.5] — 2026-12-16
 
 ### Changed

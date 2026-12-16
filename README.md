@@ -91,7 +91,7 @@ behind a mixing valve the plugin runs.
 
 **The Smart Boiler page.** The status and whether control is on, the tiles, and the installation
 drawn from your settings: the boiler, the tank and each circuit, the water heated where a room the
-plugin sees takes heat, and moving where a pump signal says so.
+plugin sees takes heat, and moving while the burner burns, or where a pump signal says so.
 
 ![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](docs/images/overview-en.png)
 
