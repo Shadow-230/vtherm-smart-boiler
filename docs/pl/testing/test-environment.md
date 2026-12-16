@@ -391,7 +391,7 @@ poprawne raporty przez 5 min, potem puste, ucięte i bez pola wiadomości, aż p
 nieświeży wśród problemów z sygnałami, potem jeden poprawny: za raport liczy się tylko
 wiadomość z wartością. Na końcu przywraca mapowanie i bazę. Jego test w procesie uruchamia go z
 atrapą MQTT Home Assistanta (`tests/integration/test_j4_mqtt.py`; scenariusz:
-`devenv/j4/ems_esp_mqtt.py`). Zapis ustawień, przy którym sterowanie trzyma kocioł, ma trzy scenariusze: S3
+`devenv/j4/ems_esp_mqtt.py`). Zapis ustawień, przy którym sterowanie trzyma kocioł, ma cztery scenariusze: S3 i S4
 na instancji samodzielnej, B7 na instancji bramki z termostatem OpenTherm i N12 na instancji
 ścieżki przez encje. S3 i B7 sprawiają, że pokoje wołają, i włączają sterowanie; S3 czeka do 300 s,
 aż kocioł zacznie grzać pod sterowaniem, B7 czeka 60 s i sprawdza, że nadpisanie trwa. Każdy
@@ -404,7 +404,15 @@ scenariusz), a nie tylko nie jest oddane. Zapisywane w dzienniku scenariusza: cz
 każdego polecenia nastawy (ostatnie podtrzymanie, potem pierwszy zapis nowego uruchomienia) oraz
 znacznik CH symulatora, tylko jako uwaga, bo spada także przy ciepłej wodzie i przy własnym
 „wyłączone” sterowania. Symulator gasi nastawę po 60 s i zatrzymuje samodzielny kocioł bez niej,
-więc pominięte przeniesienie widać w nadpisaniu. Nachylenie wraca na koniec. N12 sprawdza drugą
+więc pominięte przeniesienie widać w nadpisaniu. Nachylenie wraca na koniec. Na instancji samodzielnej napęd zaworu obiegu „Floor” (za zaworem
+mieszającym) trzyma się, gdy sterowanie trzyma kocioł, a wtyczka z założenia odmawia przeniesienia
+sterowania przez zapis, gdy zawór jest trzymany. Dlatego S3 na czas przebiegu zdejmuje ten obieg
+przez opcje wtyczki, tak jak robi to użytkownik, a potem przywraca go tak, jak dodaje go
+przygotowanie instancji, przy wyłączonym sterowaniu. S4 to ten sam zapis z obiegiem Floor na
+miejscu: nadal oddaje sterowanie, z nastawą 0 wysłaną w ciągu 30 s, a dziennik od zapisu ma
+`handed_back` i nie ma `kept_at_save`. S4 nie biegnie na instancji bez obiegu podłogowego za
+zaworem mieszającym; nachylenie wraca na jego końcu. S4 to odpowiednik N12 dla bramki
+samodzielnej: odmowa na ścieżce przez encje. N12 sprawdza drugą
 stronę: trzymana encja z oddaniem wartością nadal oddaje sterowanie przy tym samym zapisie —
 wartość 0,0 trafia do encji w ciągu 30 s, a dziennik ma `handed_back` i nie ma `kept_at_save`.
 Stanowisko nie ma instancji EMS-ESP pod sterowaniem (N11 tylko czyta), więc żaden scenariusz nie
@@ -605,6 +613,8 @@ instancja pokazuje 120 s, dopóki wtyczka nie zbierze dość próbek.
   minus 5 s, jeśli to krócej. Gdy podtrzymanie zostawia mniej niż 15 s, E5 nie odróżni „Stopped”
   od podtrzymania i mówi to. E5 nie przechodzi, gdy płomień zgasł przed wyłączeniem CH na bramce:
   wtedy każde podtrzymanie też by się skończyło i przebieg niczego nie dowodzi.
+- V6 i R19 podają, przy ilu odczytach pokazał się powód `activation_delay_held` i od kiedy do
+  kiedy po „wyłącz” VT; gdy nie pokazał się ani razu, podają zobaczone powody.
 - V6 i R19 przyjmują płomień, który gaśnie w czasie podtrzymania: grzanie musi wtedy ustać w ciągu
   30 s. Palnik musi zgasnąć sam, przy zasilaniu co najmniej 4 K ponad nastawą, do której pracuje
   (symulator sam gasi palnik tylko wtedy, gdy jest za gorąco). Inaczej grzanie skończyło się,
@@ -614,6 +624,12 @@ instancja pokazuje 120 s, dopóki wtyczka nie zbierze dość próbek.
 - L1 nie przechodzi też przy starcie palnika, który mogło wywołać tylko podtrzymanie: płomień
   zapalił się między dwoma odczytami, pomocnik VT i ciepła woda wyłączone i bez zmiany, a grzanie
   wtyczki wciąż włączone.
+
+Własne opóźnienie włączenia VT, 120 s, ustawione w centralnej konfiguracji VT przy wtyczce, która
+nie grzeje, uruchamiają V3 (bramka) i R18 (instancja z przekaźnikiem) jedną wspólną funkcją. Kroki
+i sprawdzenia są te same. R18 dodaje dwa: żadnego „włącz” do przekaźnika, gdy pomocnik VT jest
+wyłączony, i „włącz”, gdy już jest włączony (szukane do 30 s po pokazaniu się grzania). R6 nie
+biegnie i odsyła do R18.
 
 V8 (bramka) uruchamia ciepłą wodę, gdy „wyłącz” VT jest przytrzymane (I26.1; J4 na `qas` bdc1a78
 wykazał, że tego końca przytrzymania nigdy nie pokazano): pokoje wzywają, wtyczka grzeje przy

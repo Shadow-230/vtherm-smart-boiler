@@ -384,7 +384,7 @@ field-less messages until the return reads stale among the signal problems, then
 a message that holds the value counts as a report. It puts the mapping and the base back at its
 end. Its in-process test runs it against Home Assistant's MQTT test double
 (`tests/integration/test_j4_mqtt.py`; the scenario: `devenv/j4/ems_esp_mqtt.py`).
-A settings save that keeps control has three scenarios: S3 on the stand-alone instance, B7 on the
+A settings save that keeps control has four scenarios: S3 and S4 on the stand-alone instance, B7 on the
 gateway instance with the OpenTherm thermostat, and N12 on the entity instance. S3 and B7 make the
 rooms call and switch control on; S3 waits up to 300 s until the boiler heats under control, B7
 waits 60 s and checks the override is held. Each then saves a curve slope 0.02 steeper (S3 through
@@ -396,7 +396,15 @@ control state reads "heating"; an unknown state fails), not just not handed back
 the time from the save to each setpoint command (the final keep-alive, then the new run's first
 write), and the simulator's CH flag as a note only, as it also drops for hot water or control's own
 "off". The simulator lapses the setpoint at 60 s and stops a stand-alone boiler without it, so a
-missed carry shows in the override. The slope is put back at the end. N12 checks the other side: a
+missed carry shows in the override. The slope is put back at the end. On the stand-alone instance the valve's drive of the "Floor"
+circuit (behind a mixing valve) holds while control holds the boiler, and the plugin refuses by design
+to carry control through a save while a valve is held. So S3 takes that circuit off for its run,
+through the plugin's options as a user removes it, and puts it back after, as the instance's set-up
+adds it, control switched off first. S4 is the same save with the Floor circuit in place: it still
+hands back, with setpoint 0 sent within 30 s, and the journal since the save holds `handed_back`
+and no `kept_at_save`. S4 is not run where the instance has no floor circuit behind a mixing
+valve; the slope is put back at its end. S4 is the stand-alone gateway's counterpart of N12's
+refusal on the entity path. N12 checks the other side: a
 held entity with a value hand-back still hands back at the same save — the value 0.0 is sent to the
 entity within 30 s, and the journal holds `handed_back` and no `kept_at_save`. The bench has no
 EMS-ESP instance under control (N11 only reads), so no scenario brings its carry about.
@@ -590,6 +598,8 @@ plugin has enough samples.
   that is shorter. Where the hold leaves less than 15 s, E5 cannot tell "Stopped" from the hold
   and says so. E5 fails a run where the flame went out before the gateway's CH enable: then any
   hold would have ended too, and the run proves nothing.
+- V6 and R19 say at how many looks the reason `activation_delay_held` was shown, and from when to
+  when after VT's "off"; where it was shown at none, they say the reasons seen instead.
 - V6 and R19 accept a flame that goes out during the hold: heating must then stop within 30 s.
   The burner must have gone out by itself, its flow at least 4 K over the setpoint it works to
   (the simulator stops the burner on its own only when it is too hot). Otherwise heating ended
@@ -598,6 +608,11 @@ plugin has enough samples.
   through VT's wait.
 - L1 also fails on a burner start that only the hold could cause: the flame lit between two
   looks, VT's helper and hot water off and unchanged, and the plugin's heating still on.
+
+VT's own activation delay of 120 s, set in VT's central configuration with the plugin not heating,
+is run by V3 (gateway) and R18 (relay instance) through one shared function. The same steps and
+checks hold on both. R18 adds two: no "on" to the relay while VT's helper is off, and an "on" once
+it is on (looked for up to 30 s after heating shows). R6 is not run and points to R18.
 
 V8 (gateway) starts hot water while VT's "off" is held (I26.1; J4 on `qas` bdc1a78 found that end
 of the hold never shown): the rooms call, the plugin heats with the burner burning, VT's threshold
