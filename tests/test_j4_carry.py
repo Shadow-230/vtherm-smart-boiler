@@ -207,6 +207,10 @@ class Floor:
         self.form: dict[str, Any] | None = dict(MIXING_FORM)
         self.removal_raises = False
         self.asked: list[tuple[str, str]] = []
+        # The curve save (``setup_instance.enter_mixing_curve``): the argument of each call, and
+        # what it answers (True: stored, False: not stored, an exception: raised).
+        self.curve_args: list[Any] = []
+        self.curve_answer: Any = True
 
     async def shown(self, _rest: Any, entry_id: str, item: str) -> dict[str, Any] | None:
         self.asked.append((entry_id, item))
@@ -222,6 +226,13 @@ class Floor:
         self.events.append(("add", entry_id, role))
         self.form = dict(MIXING_FORM)
         return True
+
+    async def curve(self, page: Any) -> Any:
+        self.events.append(("curve",))
+        self.curve_args.append(page)
+        if isinstance(self.curve_answer, Exception):
+            raise self.curve_answer
+        return self.curve_answer
 
 
 SAVE_LINE = "The settings save hands the boiler back"
@@ -301,6 +312,7 @@ def world(j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch) -> types.SimpleN
     monkeypatch.setattr(paths, "options_shown", floor.shown)
     monkeypatch.setattr(paths, "_circuit_options", floor.circuit_options)
     monkeypatch.setattr(paths, "ensure_mixing_circuit", floor.ensure)
+    monkeypatch.setattr(paths, "enter_mixing_curve", floor.curve)
     log = Log()
     monkeypatch.setattr(paths, "ssh", log.ssh)
     return types.SimpleNamespace(
@@ -588,6 +600,8 @@ async def test_s3_saves_the_curve_and_puts_it_back(
 
 REMOVED = ("remove", {"remove_circuit": True}, "circuit_2")
 ADDED = ("add", ENTRY_ID, "standalone")
+CURVE = ("curve",)  # the floor's slope and shift stored through the Boiler page
+CURVE_NOT_STORED = "curve not stored as the set-up does"
 
 
 async def test_s3_takes_the_floor_off_first_and_puts_it_back_last(
@@ -606,6 +620,7 @@ async def test_s3_takes_the_floor_off_first_and_puts_it_back_last(
         ("switch", False),
         ("wait", 10),
         ADDED,
+        CURVE,
     ]
     assert world.floor.asked[0] == (ENTRY_ID, "circuit_2")
     assert world.floor.form == MIXING_FORM  # the floor is there again
@@ -651,14 +666,15 @@ async def test_s3_puts_the_floor_back_whatever_fails_after_its_removal(
         with pytest.raises(RuntimeError):
             await world.paths.S3(world.r)
     assert world.events[0] == REMOVED
-    assert world.events[-1] == ADDED
+    assert world.events[-2:] == [ADDED, CURVE]
     assert world.events.count(REMOVED) == 1
     assert world.events.count(ADDED) == 1
+    assert world.events.count(CURVE) == 1
     assert world.floor.form == MIXING_FORM
     if how in ("save_raises", "check_raises", "verdict_fails"):
         # slope back first, then control off, then the floor
-        order = [e for e in world.events if e[0] in ("walk", "switch", "add")]
-        assert order[-3:] == [("walk", RESTORED), ("switch", False), ADDED]
+        order = [e for e in world.events if e[0] in ("walk", "switch", "add", "curve")]
+        assert order[-4:] == [("walk", RESTORED), ("switch", False), ADDED, CURVE]
 
 
 async def test_s3_does_not_put_back_a_floor_it_did_not_take_off(
@@ -668,7 +684,8 @@ async def test_s3_does_not_put_back_a_floor_it_did_not_take_off(
     monkeypatch.setattr(world.paths, "options_walk", _walker(world))
     world.floor.form = None
     await world.paths.S3(world.r)
-    assert [e for e in world.events if e[0] in ("remove", "add")] == []
+    assert [e for e in world.events if e[0] in ("remove", "add", "curve")] == []
+    assert world.floor.curve_args == []
     assert world.walks == [CHANGED, RESTORED]
     assert world.r.switched == [True]
     assert world.floor.form is None
@@ -690,7 +707,8 @@ async def test_s3_adds_no_floor_where_there_was_none_even_when_it_fails(
     else:
         with pytest.raises(RuntimeError, match="did not take"):
             await world.paths.S3(world.r)
-    assert [e for e in world.events if e[0] in ("remove", "add")] == []
+    assert [e for e in world.events if e[0] in ("remove", "add", "curve")] == []
+    assert world.floor.curve_args == []
     assert world.walks[-1] == RESTORED
 
 
@@ -743,7 +761,7 @@ async def test_s3_runs_on_where_the_boiler_does_not_heat_and_fails_it(
     world.ha.ch_active = False
     await world.paths.S3(world.r)
     assert any(n.startswith("FAIL the boiler heats under control") for n in failed(world.r))
-    assert world.events[-1] == ADDED
+    assert world.events[-2:] == [ADDED, CURVE]
 
 
 # --- the floor's circuit: shown, taken off, put back -------------------------------------------
@@ -803,7 +821,7 @@ async def test_floor_back_switches_control_off_before_it_adds_the_circuit(
     world.floor.form = None
     world.ha.control = "on"
     await world.paths.floor_back(world.r)
-    assert world.events == [("switch", False), ("wait", 10), ADDED]
+    assert world.events == [("switch", False), ("wait", 10), ADDED, CURVE]
     assert world.floor.form == MIXING_FORM
 
 
@@ -814,7 +832,7 @@ async def test_floor_back_switches_nothing_where_control_is_not_on(
     world.floor.form = None
     world.ha.control = control
     await world.paths.floor_back(world.r)
-    assert world.events == [ADDED]
+    assert world.events == [ADDED, CURVE]
     assert world.r.switched == []
 
 
@@ -831,7 +849,7 @@ async def test_floor_back_lets_a_refused_switch_through_and_adds_nothing(
     world.ha.control = "on"
     with pytest.raises(RuntimeError, match="switch off"):
         await world.paths.floor_back(world.r)
-    assert [e for e in world.events if e[0] == "add"] == []
+    assert [e for e in world.events if e[0] in ("add", "curve")] == []
 
 
 async def test_floor_back_lets_a_failed_add_through(
@@ -844,6 +862,97 @@ async def test_floor_back_lets_a_failed_add_through(
     world.ha.control = "off"
     with pytest.raises(RuntimeError, match="refused"):
         await world.paths.floor_back(world.r)
+    assert world.floor.curve_args == []  # no add, no curve to store
+
+
+async def test_floor_back_stores_the_curve_after_the_add_through_the_page(
+    world: types.SimpleNamespace,
+) -> None:
+    """L61: the add stores no shift; the curve is stored as the set-up does, through the Boiler
+    page's command (the run's ``ws_cmd``), once, after the circuit is there."""
+    world.floor.form = None
+    world.ha.control = "on"
+    await world.paths.floor_back(world.r)
+    assert world.floor.curve_args == [world.ha.ws_cmd]
+    assert world.events.index(CURVE) == world.events.index(ADDED) + 1
+    assert world.events.index(("switch", False)) < world.events.index(ADDED)
+
+
+async def test_floor_back_stores_the_curve_where_control_was_not_on(
+    world: types.SimpleNamespace,
+) -> None:
+    world.floor.form = None
+    world.ha.control = "off"
+    await world.paths.floor_back(world.r)
+    assert world.events == [ADDED, CURVE]
+    assert world.floor.curve_args == [world.ha.ws_cmd]
+
+
+@pytest.mark.parametrize("answer", [False, None, 0])
+async def test_floor_back_raises_where_the_curve_is_not_stored(
+    world: types.SimpleNamespace, answer: Any
+) -> None:
+    world.floor.curve_answer = answer
+    world.ha.control = "off"
+    with pytest.raises(RuntimeError, match=CURVE_NOT_STORED):
+        await world.paths.floor_back(world.r)
+    assert world.events == [ADDED, CURVE]  # the circuit is back: only its curve is not
+
+
+async def test_floor_back_lets_a_curve_save_that_raises_through(
+    world: types.SimpleNamespace,
+) -> None:
+    world.floor.curve_answer = RuntimeError("the page would not save")
+    world.ha.control = "off"
+    with pytest.raises(RuntimeError, match="would not save"):
+        await world.paths.floor_back(world.r)
+    assert world.events == [ADDED, CURVE]
+
+
+async def test_s3_raises_where_the_floors_curve_is_not_stored_after_the_slope_is_back(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    world.floor.curve_answer = False
+    with pytest.raises(RuntimeError, match=CURVE_NOT_STORED):
+        await world.paths.S3(world.r)
+    assert world.walks == [CHANGED, RESTORED]  # the slope was put back first
+    order = [e for e in world.events if e[0] in ("walk", "switch", "add", "curve")]
+    assert order[-4:] == [("walk", RESTORED), ("switch", False), ADDED, CURVE]
+
+
+async def test_s3_lets_a_curve_save_that_raises_through(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    world.floor.curve_answer = RuntimeError("the page would not save")
+    with pytest.raises(RuntimeError, match="would not save"):
+        await world.paths.S3(world.r)
+    assert world.walks == [CHANGED, RESTORED]
+    assert world.events[-2:] == [ADDED, CURVE]
+
+
+async def test_s3_adds_no_curve_where_the_add_raises(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+
+    async def failing(_rest: Any, _entry_id: str, _role: str) -> bool:
+        raise RuntimeError("the circuit was refused")
+
+    monkeypatch.setattr(world.paths, "ensure_mixing_circuit", failing)
+    with pytest.raises(RuntimeError, match="refused"):
+        await world.paths.S3(world.r)
+    assert world.walks == [CHANGED, RESTORED]
+    assert world.floor.curve_args == []
+
+
+async def test_s3_stores_the_curve_through_the_runs_page_command(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _walker(world))
+    await world.paths.S3(world.r)
+    assert world.floor.curve_args == [world.ha.ws_cmd]
 
 
 @pytest.mark.parametrize("how", ["save_raises", "check_raises", "verdict_fails"])
@@ -1071,7 +1180,8 @@ async def test_s4_passes_where_the_save_hands_back(
     assert world.walks == [CHANGED, RESTORED]
     assert world.r.switched == [True]
     # The floor's circuit stays: S4 never takes it off or puts it back.
-    assert [e for e in world.events if e[0] in ("remove", "add")] == []
+    assert [e for e in world.events if e[0] in ("remove", "add", "curve")] == []
+    assert world.floor.curve_args == []
     assert world.events[:3] == [("rooms",), ("switch", True), ("walk", CHANGED)]
     assert 30 in world.ha.waits  # the hand-back is given 30 s
     assert any(n.strip().startswith("control ") for n in world.r.notes)  # a note of the state
