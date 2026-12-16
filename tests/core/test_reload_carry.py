@@ -1,9 +1,10 @@
 """I23.5.6 (a): the pure rules of a settings save that carries control — ``core/reload_carry.py``.
 
-Written from ``docs/en/development/plans/plan-0.2.5-i23-5.md`` (R1, R3, decisions D2-D4), not from
-the code. Where the plan leaves a name open, the one used here is named at its place and in
-``FIELD``: ``CarryFacts``, the plain facts ``carry_refusal`` judges, with one field per condition
-of R1 — a different field name is changed in ``FIELD`` only.
+Written from ``docs/en/development/plans/plan-0.2.5-i23-5.md`` (R1, R3, decisions D2-D4), aligned
+afterwards with the code's interface: ``CarryFacts`` holds the plain facts ``carry_refusal``
+judges, one field per condition of R1 (the read-back as values: what it reported, what the last
+write gave, the tolerance), and ``carry_refusal`` returns a ``Refusal`` (a ``StrEnum``) in the
+documented order of its members, or ``None``.
 
 A carry is control's level: ``carry_refusal`` returning ``None`` is "the stop makes no hand-back",
 anything else is the hand-back as today. Every wrong, missing or mixed-up input must come out as a
@@ -12,6 +13,7 @@ refusal, never as a carry and never as a crash.
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import math
 from typing import Any
@@ -20,9 +22,11 @@ import pytest
 
 from custom_components.vtherm_smart_boiler.const import CONTROL_TICK_SECONDS
 from custom_components.vtherm_smart_boiler.core import reload_carry
+from custom_components.vtherm_smart_boiler.core.hand_back import RELEASE_TOLERANCE_K
 from custom_components.vtherm_smart_boiler.core.reload_carry import (
     CARRY_LAPSE_MAX_S,
     CarryFacts,
+    Refusal,
     carry_fresh,
     carry_refusal,
     carry_taken,
@@ -271,58 +275,19 @@ def test_every_condition_of_the_acceptance_is_needed_and_none_is_enough_alone() 
 
 # --- the stop: the verdict --------------------------------------------------------------------
 
-# The plain facts of R1, one field each, in the plan's order. The first column is the plan's
-# wording; ``FIELD`` maps it to ``CarryFacts``'s field.
-FIELD: dict[str, str] = {
-    name: name
-    for name in (
-        # R1.1
-        "controlling",
-        "control_on",
-        "wish_off",
-        "hand_back_only",
-        "owed_earlier_route",
-        # R1.2
-        "heats",
-        # R1.3
-        "owed",
-        "latched",
-        "failed",
-        "restore_pending",
-        "fault_stop",
-        "last_write_failed",
-        "last_write_age_s",
-        "window_s",
-        "read_back_reported",
-        "read_back_matches",
-        # R1.4
-        "store_failing",
-        # R1.5
-        "cap_in_force",
-        "mixing_holds",
-        # R1.6
-        "lapses_by_itself",
-        # R1.7
-        "options_readable",
-        "options_blocked",
-        "route_same",
-        # R1.8
-        "request_exists",
-        "same_task",
-        "entry_disabled",
-        "hass_running",
-        "shutdown_begun",
-        "step_cancelled",
-    )
-}
-
+# The plain facts of R1, one field of ``CarryFacts`` each, in the plan's order (R1.1-R1.8). The
+# read-back of R1.3 is values, not a flag: ``read_back`` as reported (``None``: unavailable),
+# ``last_written`` the value the last write gave, ``tolerance_k`` what "shows it" allows.
 GOOD: dict[str, Any] = {
+    # R1.1
     "controlling": True,
-    "control_on": True,
-    "wish_off": False,
+    "enabled": True,
+    "next_wish_off": False,
     "hand_back_only": False,
-    "owed_earlier_route": False,
+    "earlier_route": False,
+    # R1.2
     "heats": True,
+    # R1.3
     "owed": False,
     "latched": False,
     "failed": False,
@@ -331,102 +296,152 @@ GOOD: dict[str, Any] = {
     "last_write_failed": False,
     "last_write_age_s": 25.0,
     "window_s": 50.0,
-    "read_back_reported": True,
-    "read_back_matches": True,
+    "read_back": 50.0,
+    "last_written": 50.0,
+    "tolerance_k": RELEASE_TOLERANCE_K,
+    # R1.4
     "store_failing": False,
+    # R1.5
     "cap_in_force": False,
-    "mixing_holds": False,
-    "lapses_by_itself": True,
-    "options_readable": True,
-    "options_blocked": False,
+    "mixing_holding": False,
+    # R1.6
+    "lapses": True,
+    # R1.7
+    "saved_readable": True,
+    "saved_blocked": False,
     "route_same": True,
-    "request_exists": True,
+    # R1.8
+    "requested": True,
     "same_task": True,
-    "entry_disabled": False,
-    "hass_running": True,
+    "disabled": False,
+    "running": True,
     "shutdown_begun": False,
     "step_cancelled": False,
 }
 
-# Every refusal alone: (id, the facts changed, the R1 condition it belongs to). The order is the
-# plan's R1.1-R1.8; the groups' numbers give the documented order of the verdict.
-REFUSALS: list[tuple[str, dict[str, Any], int]] = [
-    ("not_controlling", {"controlling": False}, 1),
-    ("control_off", {"control_on": False}, 1),
-    ("wish_off", {"wish_off": True}, 1),
-    ("hand_back_only_unit", {"hand_back_only": True}, 1),
-    ("earlier_route_owing", {"owed_earlier_route": True}, 1),
-    ("last_command_off", {"heats": False}, 2),
-    ("last_command_unknown", {"heats": None}, 2),
-    ("owed", {"owed": True}, 3),
-    ("latched", {"latched": True}, 3),
-    ("internal_error", {"failed": True}, 3),
-    ("restore_pending", {"restore_pending": True}, 3),
-    ("boiler_fault_stop", {"fault_stop": True}, 3),
-    ("last_write_failed", {"last_write_failed": True}, 3),
-    ("age_negative", {"last_write_age_s": -1.0}, 3),
-    ("age_nan", {"last_write_age_s": NAN}, 3),
-    ("age_infinite", {"last_write_age_s": INF}, 3),
-    ("age_unknown", {"last_write_age_s": None}, 3),
-    ("age_at_window", {"last_write_age_s": 50.0}, 3),
-    ("age_above_window", {"last_write_age_s": 50.001}, 3),
-    ("age_far_above_window", {"last_write_age_s": 3600.0}, 3),
-    ("read_back_unavailable", {"read_back_reported": False}, 3),
-    ("read_back_other_value", {"read_back_matches": False}, 3),
-    ("window_unknown", {"window_s": None}, 3),
-    ("window_nan", {"window_s": NAN}, 3),
-    ("window_zero", {"window_s": 0.0}, 3),
-    ("window_negative", {"window_s": -10.0}, 3),
-    ("window_infinite", {"window_s": INF}, 3),
-    ("store_failing", {"store_failing": True}, 4),
-    ("cap_in_force", {"cap_in_force": True}, 5),
-    ("mixing_holds", {"mixing_holds": True}, 5),
-    ("not_lapsing", {"lapses_by_itself": False}, 6),
-    ("options_unreadable", {"options_readable": False}, 7),
-    ("options_blocked", {"options_blocked": True}, 7),
-    ("route_changed", {"route_same": False}, 7),
-    ("no_request", {"request_exists": False}, 8),
-    ("another_task", {"same_task": False}, 8),
-    ("entry_disabled", {"entry_disabled": True}, 8),
-    ("home_assistant_not_running", {"hass_running": False}, 8),
-    ("shutdown_job_begun", {"shutdown_begun": True}, 8),
-    ("step_cancelled", {"step_cancelled": True}, 8),
+# Every refusal alone: (id, the facts changed, the R1 condition it belongs to, the reason named).
+# The groups' numbers give the documented order of the verdict (R1.1-R1.8); inside a group the
+# order is the enum's.
+REFUSALS: list[tuple[str, dict[str, Any], int, Refusal]] = [
+    ("not_controlling", {"controlling": False}, 1, Refusal.NOT_CONTROLLING),
+    ("control_off", {"enabled": False}, 1, Refusal.CONTROL_OFF),
+    ("wish_off", {"next_wish_off": True}, 1, Refusal.NEXT_WISH_OFF),
+    ("hand_back_only_unit", {"hand_back_only": True}, 1, Refusal.HAND_BACK_ONLY),
+    ("earlier_route_owing", {"earlier_route": True}, 1, Refusal.EARLIER_ROUTE),
+    ("last_command_off", {"heats": False}, 2, Refusal.NOT_HEATING),
+    ("last_command_unknown", {"heats": None}, 2, Refusal.NOT_HEATING),
+    ("owed", {"owed": True}, 3, Refusal.OWED),
+    ("latched", {"latched": True}, 3, Refusal.LATCHED),
+    ("internal_error", {"failed": True}, 3, Refusal.FAILED),
+    ("restore_pending", {"restore_pending": True}, 3, Refusal.RESTORE_PENDING),
+    ("boiler_fault_stop", {"fault_stop": True}, 3, Refusal.FAULT_STOP),
+    ("last_write_failed", {"last_write_failed": True}, 3, Refusal.LAST_WRITE_FAILED),
+    ("age_negative", {"last_write_age_s": -1.0}, 3, Refusal.LAST_WRITE_AGE),
+    ("age_nan", {"last_write_age_s": NAN}, 3, Refusal.LAST_WRITE_AGE),
+    ("age_infinite", {"last_write_age_s": INF}, 3, Refusal.LAST_WRITE_AGE),
+    ("age_unknown", {"last_write_age_s": None}, 3, Refusal.LAST_WRITE_AGE),
+    ("age_at_window", {"last_write_age_s": 50.0}, 3, Refusal.LAST_WRITE_OLD),
+    ("age_above_window", {"last_write_age_s": 50.001}, 3, Refusal.LAST_WRITE_OLD),
+    ("age_far_above_window", {"last_write_age_s": 3600.0}, 3, Refusal.LAST_WRITE_OLD),
+    ("read_back_unavailable", {"read_back": None}, 3, Refusal.READ_BACK_UNAVAILABLE),
+    ("read_back_nan", {"read_back": NAN}, 3, Refusal.READ_BACK_UNAVAILABLE),
+    ("read_back_infinite", {"read_back": INF}, 3, Refusal.READ_BACK_UNAVAILABLE),
+    ("last_written_unknown", {"last_written": None}, 3, Refusal.READ_BACK_UNAVAILABLE),
+    ("last_written_nan", {"last_written": NAN}, 3, Refusal.READ_BACK_UNAVAILABLE),
+    ("read_back_other_value", {"read_back": 60.0}, 3, Refusal.READ_BACK_DIFFERS),
+    ("read_back_zero", {"read_back": 0.0}, 3, Refusal.READ_BACK_DIFFERS),  # a reset gateway
+    (
+        "read_back_just_above_tolerance",
+        {"read_back": 50.0 + RELEASE_TOLERANCE_K + 0.001},
+        3,
+        Refusal.READ_BACK_DIFFERS,
+    ),
+    (
+        "read_back_just_below_tolerance",
+        {"read_back": 50.0 - RELEASE_TOLERANCE_K - 0.001},
+        3,
+        Refusal.READ_BACK_DIFFERS,
+    ),
+    ("tolerance_negative", {"tolerance_k": -0.5}, 3, Refusal.READ_BACK_DIFFERS),
+    ("tolerance_nan", {"tolerance_k": NAN}, 3, Refusal.READ_BACK_DIFFERS),
+    ("tolerance_unknown", {"tolerance_k": None}, 3, Refusal.READ_BACK_DIFFERS),
+    ("window_unknown", {"window_s": None}, 3, Refusal.NO_WINDOW),
+    ("window_nan", {"window_s": NAN}, 3, Refusal.NO_WINDOW),
+    ("window_zero", {"window_s": 0.0}, 3, Refusal.NO_WINDOW),
+    ("window_negative", {"window_s": -10.0}, 3, Refusal.NO_WINDOW),
+    ("window_infinite", {"window_s": INF}, 3, Refusal.NO_WINDOW),
+    ("store_failing", {"store_failing": True}, 4, Refusal.STORE_FAILING),
+    ("cap_in_force", {"cap_in_force": True}, 5, Refusal.CAP_IN_FORCE),
+    ("mixing_holding", {"mixing_holding": True}, 5, Refusal.MIXING_HOLDING),
+    ("not_lapsing", {"lapses": False}, 6, Refusal.NOT_LAPSING),
+    ("options_unreadable", {"saved_readable": False}, 7, Refusal.SAVED_UNREADABLE),
+    ("options_blocked", {"saved_blocked": True}, 7, Refusal.SAVED_BLOCKED),
+    ("route_changed", {"route_same": False}, 7, Refusal.ROUTE_CHANGED),
+    ("no_request", {"requested": False}, 8, Refusal.NO_REQUEST),
+    ("another_task", {"same_task": False}, 8, Refusal.ANOTHER_TASK),
+    ("entry_disabled", {"disabled": True}, 8, Refusal.DISABLED),
+    ("home_assistant_not_running", {"running": False}, 8, Refusal.NOT_RUNNING),
+    ("shutdown_job_begun", {"shutdown_begun": True}, 8, Refusal.SHUTDOWN_BEGUN),
+    ("step_cancelled", {"step_cancelled": True}, 8, Refusal.STEP_CANCELLED),
 ]
 
 
 def _facts(**changes: Any) -> Any:
     unknown = set(changes) - set(GOOD)
     assert not unknown, unknown
-    return CarryFacts(**{FIELD[key]: value for key, value in {**GOOD, **changes}.items()})
+    return CarryFacts(**{**GOOD, **changes})
 
 
 def _all_bad() -> dict[str, Any]:
     merged: dict[str, Any] = {}
-    for _, changes, _ in REFUSALS:
+    for _, changes, _, _ in REFUSALS:
         for key, value in changes.items():
             merged.setdefault(key, value)
     return merged
 
 
+def _order(reason: Refusal) -> int:
+    return list(Refusal).index(reason)
+
+
 def test_the_plan_names_each_condition_once() -> None:
-    """The table itself: every fact is judged by at least one refusal, ids are unique."""
-    assert len({name for name, _, _ in REFUSALS}) == len(REFUSALS)
-    judged = {key for _, changes, _ in REFUSALS for key in changes}
-    assert judged == set(GOOD)
+    """The table itself: every field of ``CarryFacts`` is given in the good case and judged by at
+    least one refusal, ids are unique, and no field is judged without being a field."""
+    fields = {field.name for field in dataclasses.fields(CarryFacts)}
+    assert set(GOOD) == fields
+    assert len({name for name, _, _, _ in REFUSALS}) == len(REFUSALS)
+    judged = {key for _, changes, _, _ in REFUSALS for key in changes}
+    assert judged == fields
+
+
+def test_every_reason_of_the_enum_is_named_by_a_refusal() -> None:
+    """Every ``Refusal`` member is reached by some facts: none is dead, none is missing here."""
+    assert {reason for _, _, _, reason in REFUSALS} == set(Refusal)
+
+
+def test_the_groups_follow_the_enums_order() -> None:
+    """The documented order is R1.1 to R1.8: the reasons' groups never go back in the enum."""
+    groups = [(group, _order(reason)) for _, _, group, reason in REFUSALS]
+    for (g1, o1), (g2, o2) in itertools.pairwise(sorted(set(groups), key=lambda p: p[1])):
+        assert g1 <= g2, (g1, g2)
+        assert o1 < o2
 
 
 def test_every_condition_holding_carries() -> None:
     assert carry_refusal(_facts()) is None
 
 
-@pytest.mark.parametrize(("name", "changes", "group"), REFUSALS, ids=[r[0] for r in REFUSALS])
+@pytest.mark.parametrize(
+    ("name", "changes", "group", "expected"), REFUSALS, ids=[r[0] for r in REFUSALS]
+)
 def test_each_condition_alone_refuses_the_carry(
-    name: str, changes: dict[str, Any], group: int
+    name: str, changes: dict[str, Any], group: int, expected: Refusal
 ) -> None:
     """R1.1-R1.8: any one missing, the stop hands back exactly as today — with a named reason."""
     reason = carry_refusal(_facts(**changes))
     assert isinstance(reason, str), name
     assert reason.strip() != ""
+    assert reason is expected, name
 
 
 def test_the_age_just_below_the_window_still_carries() -> None:
@@ -447,21 +462,21 @@ def test_the_age_is_judged_against_the_routes_own_window() -> None:
 def test_each_numbered_condition_has_a_reason_of_its_own() -> None:
     """The reasons name which condition refused: one example of each of R1.1-R1.8 differ."""
     reasons = {}
-    for _, changes, group in REFUSALS:
+    for _, changes, group, _ in REFUSALS:
         reasons.setdefault(group, carry_refusal(_facts(**changes)))
     assert sorted(reasons) == list(range(1, 9))
     assert len(set(reasons.values())) == 8
 
 
 def test_the_same_reason_for_the_same_condition_every_time() -> None:
-    for _, changes, _ in REFUSALS:
+    for _, changes, _, _ in REFUSALS:
         assert carry_refusal(_facts(**changes)) == carry_refusal(_facts(**changes))
 
 
 def test_several_refusals_at_once_name_the_first_by_the_documented_order() -> None:
     """Never none, and the first of R1's order wins: a pair from two numbered conditions gives
     the earlier one's reason."""
-    singles = [(g, c) for _, c, g in REFUSALS]
+    singles = [(g, c) for _, c, g, _ in REFUSALS]
     checked = 0
     for (g1, c1), (g2, c2) in itertools.combinations(singles, 2):
         if g1 == g2:
@@ -474,10 +489,26 @@ def test_several_refusals_at_once_name_the_first_by_the_documented_order() -> No
     assert checked > 100
 
 
+def test_two_refusals_at_once_name_the_one_first_in_the_enums_order() -> None:
+    """Inside a group too: of two refusals on different facts the verdict is the member that
+    comes first in ``Refusal``, whichever way the facts are given."""
+    checked = 0
+    for (_, c1, _, r1), (_, c2, _, r2) in itertools.combinations(REFUSALS, 2):
+        if set(c1) & set(c2):
+            continue  # two values of one fact cannot hold together
+        want = min(r1, r2, key=_order)
+        assert carry_refusal(_facts(**c1, **c2)) is want, (c1, c2)
+        assert carry_refusal(_facts(**c2, **c1)) is want, (c1, c2)
+        checked += 1
+    assert checked > 500
+
+
 def test_everything_wrong_at_once_is_still_a_refusal_with_the_first_reason() -> None:
     reason = carry_refusal(_facts(**_all_bad()))
     assert reason is not None
+    assert reason is Refusal.NOT_CONTROLLING
     assert reason == carry_refusal(_facts(controlling=False))
+    assert _order(reason) == 0
 
 
 @pytest.mark.parametrize("age", [-1e-9, -60.0, NAN, INF, -INF, None])
@@ -492,8 +523,44 @@ def test_a_failed_last_write_refuses_even_when_its_age_is_young() -> None:
 
 def test_a_read_back_that_shows_another_value_refuses_even_when_everything_else_holds() -> None:
     """A device that lapsed already (A4) is never carried: today's hand-back runs."""
-    assert carry_refusal(_facts(read_back_matches=False)) is not None
-    assert carry_refusal(_facts(read_back_reported=False, read_back_matches=True)) is not None
+    assert carry_refusal(_facts(read_back=60.0)) is Refusal.READ_BACK_DIFFERS
+    assert carry_refusal(_facts(read_back=None)) is Refusal.READ_BACK_UNAVAILABLE
+    assert carry_refusal(_facts(last_written=None)) is Refusal.READ_BACK_UNAVAILABLE
+
+
+def test_the_read_back_shows_the_value_within_the_tolerance_only() -> None:
+    """The boundary pinned on both sides: exactly at the tolerance still shows it, just beyond
+    does not — above and below the value written, with the real tolerance and a smaller one."""
+    tolerance = RELEASE_TOLERANCE_K
+    assert tolerance > 0
+    for written in (50.0, 35.5, 80.0):
+        for shown, carries in (
+            (written, True),
+            (written + tolerance, True),
+            (written - tolerance, True),
+            (written + tolerance + 0.01, False),
+            (written - tolerance - 0.01, False),
+            (written + 2 * tolerance, False),
+        ):
+            facts = _facts(read_back=shown, last_written=written, tolerance_k=tolerance)
+            assert (carry_refusal(facts) is None) is carries, (written, shown)
+    # a smaller tolerance (a binary-exact one) moves the boundary with it
+    assert carry_refusal(_facts(read_back=50.25, tolerance_k=0.25)) is None
+    assert carry_refusal(_facts(read_back=49.75, tolerance_k=0.25)) is None
+    assert carry_refusal(_facts(read_back=50.26, tolerance_k=0.25)) is Refusal.READ_BACK_DIFFERS
+    assert carry_refusal(_facts(read_back=49.74, tolerance_k=0.25)) is Refusal.READ_BACK_DIFFERS
+    # no tolerance: only the very value shows it
+    assert carry_refusal(_facts(read_back=50.0, tolerance_k=0.0)) is None
+    assert carry_refusal(_facts(read_back=50.01, tolerance_k=0.0)) is Refusal.READ_BACK_DIFFERS
+
+
+def test_a_read_back_that_shows_what_it_was_given_is_not_a_witness_without_a_value() -> None:
+    """Unavailable is told from "another value": the first is a hand-back owed, the second a
+    lapse already — but both refuse, whatever the age."""
+    for age in (0.0, 25.0, 49.0):
+        assert carry_refusal(_facts(last_write_age_s=age, read_back=None)) is not None
+        assert carry_refusal(_facts(last_write_age_s=age, read_back=NAN)) is not None
+        assert carry_refusal(_facts(last_write_age_s=age, read_back=0.0)) is not None
 
 
 def test_the_verdict_never_raises_on_facts_of_the_wrong_type() -> None:
@@ -505,6 +572,17 @@ def test_the_verdict_never_raises_on_facts_of_the_wrong_type() -> None:
         except Exception as error:
             pytest.fail(f"raised on age {bad!r}: {error!r}")
         assert reason is not None, bad
+
+
+@pytest.mark.parametrize("key", ["read_back", "last_written", "tolerance_k", "window_s"])
+def test_the_verdict_never_raises_nor_carries_on_a_wrong_type_number(key: str) -> None:
+    """A text, a flag-like or a container where a number belongs: refused, no crash."""
+    for bad in ("25", "", b"x", [], {}, object()):
+        try:
+            reason = carry_refusal(_facts(**{key: bad}))
+        except Exception as error:
+            pytest.fail(f"raised on {key} {bad!r}: {error!r}")
+        assert reason is not None, (key, bad)
 
 
 def test_the_module_names_what_the_plan_names() -> None:
