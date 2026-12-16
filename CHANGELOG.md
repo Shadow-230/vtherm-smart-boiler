@@ -10,6 +10,23 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The installation's drawing says only what the plugin knows:** the Smart Boiler page, its
+  cards and the VTherm Dashboard's **Boiler now** draw the water heated only while the burner
+  burns for heating (the flame on, hot water apart), and moving only while the **Pump running**
+  signal says a pump runs; without that signal, or while it is not known, no water is drawn
+  moving, and the legend says where to pick one. Water goes into a circuit only where a room
+  device in it is open, as the plugin counts the rooms. A circuit reads **takes heat** only then;
+  else **circulates, not heated now**, **circulates, no room the plugin sees takes heat**,
+  **takes no heat**, or that the plugin does not see it — never a guess. A call for heat with the
+  burner not lit reads "called · the burner is not lit", and the flame icon is outlined, not
+  filled. Control's two calling states read **Calls the boiler for heat** (with "fallback
+  setpoint" while it uses the fallback) on the page, in **Boiler now** and in the alarms widget;
+  the entity's own state and text in Home Assistant are as they were. The description of **Pump
+  running** says it decides whether the water is drawn moving. Before, the boiler was drawn
+  heating whenever the plugin's **Heat call** was on, and the only circuit took its water then,
+  whatever the rooms said, so a call that VT's power criterion made with no room open drew heated
+  water flowing while the burner was off. What keeps its rules: control, its decisions and every
+  value written to the boiler do not change; the page only reads.
 - **Home Assistant 2026.11.0 or later:** the plugin needs Home Assistant 2026.11.0, as the newest
   Versatile Thermostat, 12.1.1, does, and its tests run on it. Before, 2026.10.4 was enough; 0.2.4
   still runs there. The oldest VT supported stays 10.6.5.
@@ -46,6 +63,15 @@ are GitHub pre-releases.
   the step from the boiler's own switch-on difference, and what was not checked. The plugin still
   writes nothing to hot water. Before, the guide had the generic example and EMS-ESP's
   `dhw.onetime`, which EMS-ESP's own documents say does not recharge on call; it is gone.
+
+### Diagnostics
+
+- **`calling_emitters` on Calling for heat:** a new attribute, recorded like `calling_circuits`:
+  for each circuit that has a room calling, the kinds of what the calling rooms there heat,
+  `floor`, `radiator` or `unknown` (a room on more than one circuit, or fed there by some of its
+  devices only), each kind once, sorted. The page reads it to draw which branch of a circuit that
+  feeds both radiators and a floor took water, also for a past moment. Nothing in control reads it.
+  History from before it was recorded has none: there the page draws the circuit's supply only.
 
 ## [0.2.4] — 2026-12-14
 

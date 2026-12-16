@@ -82,7 +82,7 @@
           "ch_setpoint": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing.",
           "ch_enabled": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal.",
-          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs.",
+          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs. The Boiler page draws the water moving only while it is on; without it, no water is drawn moving.",
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
@@ -630,7 +630,7 @@
           "ch_setpoint": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing.",
           "ch_enabled": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal.",
-          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs.",
+          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs. The Boiler page draws the water moving only while it is on; without it, no water is drawn moving.",
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
@@ -1897,6 +1897,9 @@
           },
           "calling_circuits": {
             "name": "Circuits calling"
+          },
+          "calling_emitters": {
+            "name": "Emitters calling, by circuit"
           }
         }
       },
