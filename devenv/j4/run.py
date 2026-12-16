@@ -1413,7 +1413,7 @@ BASE_READ_WAIT_S = 10.0
 # 2026-11-18: no scenario's role was checked).
 # The stand-alone instance's simulator holds the hot-water tank: the hot-water request (I22) and
 # the ignition counts run there too (tank.py, Z1 to Z8).
-STANDALONE = frozenset({"S1", "S2", "S3", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
+STANDALONE = frozenset({"S1", "S2", "S3", "S4", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
 # The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
 # gateway or a starts instance, and the other way round (the test session's review of
@@ -1445,6 +1445,21 @@ def scenario_roles(sid: str | None) -> set[str]:
     if sid == "L1" and os.environ.get("J4_WRITE_PATH") == "entity":
         return {"entity"}
     return {"gateway"}
+
+
+def floor_drift(control: dict[str, object], role: str | None) -> list[str]:
+    """The floor's circuit behind its mixing valve, which every role of ``MIXING_ROLES`` holds as
+    set up: ``base_drift`` compares the ``mixing.x`` keys only where stored, so an entry left
+    without it — S3 takes it off for its run and puts it back — would pass unseen (L57's review,
+    J4 on qas 67dc3dee)."""
+    from setup_instance import MIXING_ROLES
+
+    if role in MIXING_ROLES and control.get("mixing.control") != "mixing_valve":
+        return [
+            "the floor's circuit behind its mixing valve is missing: put it back with "
+            "setup_instance.ensure_mixing_circuit, as S3's floor_back does"
+        ]
+    return []
 
 
 def topology_drift(
@@ -1480,7 +1495,13 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
             control = await asyncio.to_thread(stored_control)
         except Exception as err:
             return f"the base could not be read ({err}): check the instance, then run again"
-        drift = [] if sid in ANY_ROLE else base_drift(control) + topology_drift(control, sid, role)
+        drift = (
+            []
+            if sid in ANY_ROLE
+            else base_drift(control)
+            + topology_drift(control, sid, role)
+            + floor_drift(control, role)
+        )
         if not drift or attempt == BASE_READ_TRIES - 1:
             break
         await asyncio.sleep(BASE_READ_WAIT_S)
