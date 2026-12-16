@@ -414,12 +414,12 @@ gdy zawór jest trzymany. Dlatego S3 na czas przebiegu zdejmuje ten obieg przez 
 tak jak robi to użytkownik, a potem przywraca go tak, jak dodaje go przygotowanie instancji,
 przy wyłączonym sterowaniu, a potem zapisuje krzywą podłogi (nachylenie 0,5, przesunięcie 0,0)
 przez stronę kotła i kończy się błędem, gdy ten zapis się nie uda. S4 pokazuje odmowę, której S3
-unika: ten sam zapis z obiegiem Floor na miejscu. Tak jak S3, sprawia, że pokoje wołają, włącza sterowanie i czeka do 300 s, aż
-kocioł zacznie grzać pod sterowaniem. Potem czeka do 300 s, aż napęd obiegu Floor pokaże w stanie
-sterowania „regulating” (jego cel zapisany, zawór trzymany), a gdy nigdy tego nie pokaże, kończy
-się błędem bez zapisu. Po zapisie czeka 30 s, a nie 90 s pilnowania nadpisania jak S3, i
-sprawdza, że w tym czasie poszła nastawa 0, a dziennik od zapisu ma `handed_back` i nie ma
-`kept_at_save`. Czyta też dziennik wtyczki i chce, by wiersz „The settings save hands the boiler
+unika: ten sam zapis z obiegiem Floor na miejscu. Tak jak S3, sprawia, że pokoje wołają, włącza
+sterowanie i czeka do 300 s, aż kocioł zacznie grzać pod sterowaniem. Potem czeka do 300 s, aż
+napęd obiegu Floor pokaże w stanie sterowania „regulating” (jego cel zapisany, zawór trzymany),
+a gdy nigdy tego nie pokaże, kończy się błędem bez zapisu. Po zapisie czeka 30 s, a nie 90 s
+pilnowania nadpisania jak S3, i sprawdza, że w tym czasie poszła nastawa 0, a dziennik od zapisu
+ma `handed_back` i nie ma `kept_at_save`. Czyta też dziennik wtyczki i chce, by wiersz „The settings save hands the boiler
 back” podał jako powód trzymany zawór (`mixing_holding`). Nieudany S3 albo S4 zachowuje ten wiersz
 w swojej diagnozie. S4 nie biegnie na instancji bez obiegu podłogowego za zaworem
 mieszającym; nachylenie wraca na jego końcu. N12 sprawdza tę samą odmowę na ścieżce przez
