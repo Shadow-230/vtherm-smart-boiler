@@ -430,7 +430,7 @@ writing the Polish.
 Order: W31.1, then W31.2 (if D2 b) beside it, then W31.3 and W31.4 (one coder after the other: both
 change the page's translations); W31.5 beside W31.1–W31.4, from this plan; W31.6 and W31.7 last.
 
-- **W31.1 The reading, one pure function** (`sb-coder`; `frontend/src/boiler-now.ts`, new;
+- **W31.1 The reading, one pure function** ✅ (`sb-coder`; `frontend/src/boiler-now.ts`, new;
   `frontend/src/live.ts` for one optional field). No Home Assistant call, no write; nothing but the
   states and the installation. Its interface, exactly:
 
@@ -504,7 +504,7 @@ change the page's translations); W31.5 beside W31.1–W31.4, from this plan; W31
   Callers pass `live = inputs.past !== true`. The mixing valves' safety closes are read from
   **Control state** as `schematicView` reads them today (`mixingNow`, `mixingFor`). Exported for
   W31.3 and W31.4 alongside it: `heatStateOf(now: BoilerNow): HeatState` (R5's last column).
-- **W31.2 The branches recorded** (Opus coder: `control.py` is on the control path; Python; only
+- **W31.2 The branches recorded** ✅ (Opus coder: `control.py` is on the control path; Python; only
   with D2 b). `ControlStatus` (`control.py:920-935`) is frozen and holds tuples: it gains
   `calling_emitters: tuple[tuple[str, tuple[str, ...]], ...] = ()` — pairs of a circuit id and
   its sorted kinds, in the order of `calling_circuits`. `_call_shown` (`control.py:5176-5199`)
@@ -517,7 +517,7 @@ change the page's translations); W31.5 beside W31.1–W31.4, from this plan; W31
   (`diagnostics.py:112`), so `calling_emitters` appears there as pairs: its test
   (`tests/integration/test_diagnostics.py`) is updated (W31.5). The attribute's name in Home
   Assistant's translations is W31.7's.
-- **W31.3 The drawing** (`sb-coder`; `frontend/src/schematic.ts`, `schematic-card.ts`).
+- **W31.3 The drawing** ✅ (`sb-coder`; `frontend/src/schematic.ts`, `schematic-card.ts`).
   `modeOf` and N22 go; `drawSchematic(installation, now: BoilerNow, warn)` takes W31.1's result
   instead of a mode and a set of active circuits: heated and moving per R3 and R4, each circuit by
   its `CircuitHeat`, each branch on its own. `CircuitDraw` gains `state: CircuitState`; `active`
@@ -527,7 +527,7 @@ change the page's translations); W31.5 beside W31.1–W31.4, from this plan; W31
   (`.past=${replay}`, `overview.ts:297-301`) and gives `past: this.at != null` to `liveView`. The
   boiler's words per R5; the legend per R6; the narrow list's words per R4. Comments that name N22
   or the call as heating are brought in line.
-- **W31.4 The status and the words** (`sb-coder`; `frontend/src/live.ts`, `overview.ts`,
+- **W31.4 The status and the words** ✅ (`sb-coder`; `frontend/src/live.ts`, `overview.ts`,
   `dashboard-widgets.ts`, the page's translations EN and PL). `heatState` gives way to
   `heatStateOf(boilerNow(inputs, inputs.past !== true))` (R5); the two new classes styled
   (`called_unknown` as `called`, `unknown` as `off`) in both places that style the flame. D1.1 as
@@ -537,9 +537,9 @@ change the page's translations); W31.5 beside W31.1–W31.4, from this plan; W31
   434-435`), and nowhere else words **Control state**'s code; D1.2 as decided. **Boiler now**'s
   circuits (`circuitsNow`) and their pill per R4. Every new key of "The texts" in
   `frontend/translations/en.json` and `pl.json`; `schematic.pause` removed.
-- **W31.5 The tests** (per D3; from this plan, not from the code): below. With D2 b, the Python
+- **W31.5 The tests** ✅ (per D3; from this plan, not from the code): below. With D2 b, the Python
   tests in `tests/` (`sb-test-writer`).
-- **W31.6 The page in a browser** (the main session: it builds the page bundle where
+- **W31.6 The page in a browser** ✅ (the main session: it builds the page bundle where
   `frontend/node_modules` is a real folder, and runs the browser tests — heavy work). The preview
   (`frontend/preview/index.html`) maps a pump: `signals.pump_running` → a new entity
   `binary_sensor.pump`, **on by default**, beside `?flame=0`: `?pump=off|unknown|none` (`none`:
@@ -547,7 +547,7 @@ change the page's translations); W31.5 beside W31.1–W31.4, from this plan; W31
   `?dhwsignal=none` (the hot-water signal removed), `?rooms=0` (no **Calling for heat**),
   `?stale=pump` (Signal problems says the pump stale). `frontend/e2e/page.mjs` and `dashboard.mjs`
   open the cases below.
-- **W31.7 The docs** (`sb-docs-writer`): below, with Home Assistant's translations.
+- **W31.7 The docs** ✅ (`sb-docs-writer`): below, with Home Assistant's translations.
 
 ## Tests
 
