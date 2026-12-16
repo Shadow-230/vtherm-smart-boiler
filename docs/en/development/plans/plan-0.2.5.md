@@ -204,7 +204,7 @@ From `plan-0.3.md` (W19):
   `seltemp`) in persistent memory; how long the raised setpoint must hold before a charge starts.
 - Tests: the guide's examples run as written, EN and PL alike. J4: none.
 
-### 8. `tests.yml`'s header comment
+### 8. `tests.yml`'s header comment ✅
 
 - It still names VT 12.0.0 and SmartPI 1.0.2; #503 moved the pins to 12.1.1 and 1.1.3. A push that
   changes `.github/workflows/` needs the owner's one-time `workflow` scope (CLAUDE.md), consented on
