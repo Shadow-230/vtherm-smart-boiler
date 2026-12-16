@@ -6,8 +6,9 @@ migrations as at an upgrade; the instance's own entry is put back after
 (``j4_faults.restore_entry``).
 
 - Y1, from beta.1 (minor 25): the migrations to the current minor, the curve against the old one,
-  the flue-gas warning's default moved, the cap a crashed run left released with its hand-back,
-  and the underfloor question blocking control until its circuit answers it.
+  the flue-gas warning's default moved, the hand-back a crashed run owed made — the cap it left in
+  force no longer released (W18: no ``MM=`` at all), a one-time warning in Repairs instead —, and
+  the underfloor question blocking control until its circuit answers it.
 - Y2, from beta.2 (minor 27): the migrations, the curve, its hot-water section and entity left
   over and ignored — nothing written for hot water — and control as before.
 
@@ -30,7 +31,8 @@ PLUGIN = "vtherm_smart_boiler"
 FAULTS = "j4_faults"
 UNDERFLOOR_BLOCKER = "underfloor_not_answered"
 UNDERFLOOR_ISSUE = "installation_underfloor_not_answered_"
-CAP_CLEARED = -1  # opentherm_gw's set_max_modulation level that clears the gateway's MM=
+CAP_ISSUE = "modulation_cap_not_released_"  # W18-D2 (b): the one-time warning, per entry
+CAP_KEY = "modulation_cap_not_released"  # its text on a gateway (Y1 runs on opentherm_gw)
 START_S = 180.0  # the entry runs again within this after the restart
 HELPER = stores.VT_HELPER  # the helper VT's central boiler switches (options.VT_HELPER)
 
@@ -122,9 +124,10 @@ async def Y1(r: Run):
     modulation cap in force stopped without a clean stop: the migrations to the current minor —
     the curve as its slope and shift, within 1 K of the old one and never colder at the cold
     end, the monitor's lost values, the cap's tick, the flue-gas warning's old default (minor 30)
-    gone —; the hand-back owed made and the cap released with it; control blocked by the
-    unanswered underfloor question with its repair until the circuit answers "no", then control
-    takes the boiler"""
+    gone —; the hand-back owed made, and no modulation command at all (W18: the cap is no longer
+    released) but the one-time warning that a cap may still limit the boiler, with the gateway's
+    text; control blocked by the unanswered underfloor question with its repair until the circuit
+    answers "no", then control takes the boiler"""
     entry_id = (await r.ha.entry(PLUGIN))["entry_id"]
     try:
         t = await _started_as(
@@ -135,7 +138,13 @@ async def Y1(r: Run):
         c = r.cmds(t)
         r.note(f"commands since the start: {c}")
         r.check(c[:3] == SAFE, f"the hand-back the crashed run owed, first: {c[:3]}")
-        r.check(("max_modulation", CAP_CLEARED) in c, f"the cap released (MM cleared): {c[:6]}")
+        modulation = [x for x in c if x[0] == "max_modulation"]
+        r.check(not modulation, f"no modulation command since the start (W18): {modulation}")
+        cap = await _cap_issue(r, entry_id)
+        r.check(
+            cap is not None and cap.get("translation_key") == CAP_KEY,
+            f"the one-time cap warning, the gateway's text: {cap and cap.get('translation_key')}",
+        )
         r.check(
             UNDERFLOOR_BLOCKER in await _blockers(r),
             f"control blocked by the underfloor question: {await _blockers(r)}",
@@ -169,12 +178,19 @@ async def Y1(r: Run):
         await _restore(r)
 
 
+async def _cap_issue(r: Run, entry_id: str) -> dict | None:
+    """W18-D2 (b): the warning that a cap an earlier version left may still limit the boiler."""
+    return next((i for i in await r.ha.issues() if i["issue_id"] == CAP_ISSUE + entry_id), None)
+
+
 async def Y2(r: Run):
     """an upgrade from beta.2's storage (options minor 27), its hot-water setpoint switched on
     and one value written: the migrations to the current minor — the curve as its slope and
     shift, within 1 K of the old one and never colder at the cold end —; the hot-water section
     left as it was, ignored, its number entity left in the registry and not provided, nothing
-    written for hot water; no blocker, and control takes the boiler"""
+    written for hot water; no blocker, no warning of a modulation cap (beta.2 stored none), and
+    control takes the boiler"""
+    entry_id = (await r.ha.entry(PLUGIN))["entry_id"]
     try:
         t = await _started_as(
             r,
@@ -212,6 +228,8 @@ async def Y2(r: Run):
         r.check(not written, f"nothing written for hot water: {written}")
         issues = [i["issue_id"] for i in await r.ha.issues() if "hot_water" in i["issue_id"]]
         r.check(not issues, f"no issue for the leftovers: {issues}")
+        cap = await _cap_issue(r, entry_id)
+        r.check(cap is None, f"no modulation-cap warning: {cap and cap['issue_id']}")
     finally:
         await _restore(r)
 
