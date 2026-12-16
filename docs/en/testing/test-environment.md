@@ -409,10 +409,10 @@ Floor circuit in place. Like S3, it makes the rooms call, switches control on an
 drive shows "regulating" in Control state (its target written, the valve held), and fails
 without saving where it never does. After the save it waits 30 s, not S3's 90-s watch of the
 override, and checks that setpoint 0 was sent within that time and that the journal since the
-save holds `handed_back` and no `kept_at_save`. It also reads the plugin's log and wants the line "The
-settings save hands the boiler back" to give the held valve (`mixing_holding`) as the reason. A
-failed S3 or S4 keeps that log line in its diagnosis. S4 is not run where the instance has no
-floor circuit behind a mixing valve; the slope is put back at its end. N12 checks the same
+save holds `handed_back` and no `kept_at_save`. It also reads the plugin's log and wants the
+line "The settings save hands the boiler back" to give the held valve (`mixing_holding`) as the
+reason. A failed S3 or S4 keeps that log line in its diagnosis. S4 is not run where the instance
+has no floor circuit behind a mixing valve; the slope is put back at its end. N12 checks the same
 refusal on the entity path: a held entity with a value hand-back still hands back at the same
 save — the value 0.0 is sent to the entity within 30 s, and the journal holds `handed_back` and no
 `kept_at_save`. The bench has no EMS-ESP instance under control (N11 only reads), so no scenario

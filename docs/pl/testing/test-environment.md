@@ -419,9 +419,9 @@ sterowanie i czeka do 300 s, aż kocioł zacznie grzać pod sterowaniem. Potem c
 napęd obiegu Floor pokaże w stanie sterowania „regulating” (jego cel zapisany, zawór trzymany),
 a gdy nigdy tego nie pokaże, kończy się błędem bez zapisu. Po zapisie czeka 30 s, a nie 90 s
 pilnowania nadpisania jak S3, i sprawdza, że w tym czasie poszła nastawa 0, a dziennik od zapisu
-ma `handed_back` i nie ma `kept_at_save`. Czyta też dziennik wtyczki i chce, by wiersz „The settings save hands the boiler
-back” podał jako powód trzymany zawór (`mixing_holding`). Nieudany S3 albo S4 zachowuje ten wiersz
-w swojej diagnozie. S4 nie biegnie na instancji bez obiegu podłogowego za zaworem
+ma `handed_back` i nie ma `kept_at_save`. Czyta też dziennik wtyczki i chce, by wiersz „The settings save hands the
+boiler back” podał jako powód trzymany zawór (`mixing_holding`). Nieudany S3 albo S4 zachowuje
+ten wiersz w swojej diagnozie. S4 nie biegnie na instancji bez obiegu podłogowego za zaworem
 mieszającym; nachylenie wraca na jego końcu. N12 sprawdza tę samą odmowę na ścieżce przez
 encje: trzymana encja z oddaniem wartością nadal oddaje sterowanie przy tym samym zapisie —
 wartość 0,0 trafia do encji w ciągu 30 s, a dziennik ma `handed_back` i nie ma
