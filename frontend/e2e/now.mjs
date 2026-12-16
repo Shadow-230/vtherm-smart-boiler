@@ -75,9 +75,17 @@ export function pageText(lang, key) {
   return text;
 }
 
+/** What sits between two items in deepText's string: one text node, or one `aria-label`, each an
+ * item of the page. Not a character any page text holds. */
+const ITEM = "␞";
+
 /** In the page: every text under the first element `selector` names, through shadow roots, with
- * the `aria-label`s (the Overview's flame says its state only there), spaces folded. */
+ * the `aria-label`s (the Overview's flame says its state only there), spaces folded, each item
+ * (a text node, an `aria-label`) set off by the character ITEM — so a word can be matched as a
+ * whole item, never as a piece of a longer one (wordProblems). It runs in the page: it holds its
+ * own copy of the character. */
 export function deepText(selector) {
+  const item = "␞";
   const root = document.querySelector(selector) ?? findDeep(document, selector);
   if (!root) return null;
   const parts = [];
@@ -85,13 +93,16 @@ export function deepText(selector) {
     if (node.nodeType === Node.TEXT_NODE) parts.push(node.textContent);
     if (node.nodeType === Node.ELEMENT_NODE) {
       const label = node.getAttribute("aria-label");
-      if (label) parts.push(` ${label} `);
+      if (label) parts.push(label);
       if (node.shadowRoot) walk(node.shadowRoot);
     }
     for (const child of node.childNodes) walk(child);
   };
   walk(root);
-  return parts.join(" ").replace(/\s+/g, " ");
+  return parts
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(item);
 
   function findDeep(scope, wanted) {
     for (const el of scope.querySelectorAll("*")) {
@@ -103,16 +114,67 @@ export function deepText(selector) {
   }
 }
 
+const fold = (words) => words.replace(/\s+/g, " ").trim();
+
+/** The circuits' own words (R4): one of them is each circuit's whole item — the card's list item,
+ * Boiler now's pill — and several sit inside another ("takes heat" inside "no room the plugin
+ * sees takes heat" and inside "circulates, no room the plugin sees takes heat"; in Polish
+ * "bierze ciepło" inside the text of `heat_unknown`). */
+export const CIRCUIT_WORDS = [
+  "schematic.takes_heat",
+  "schematic.no_heat",
+  "schematic.circulates_not_heated",
+  "schematic.circulates_no_room",
+  "schematic.no_room_takes_heat",
+  "schematic.rooms_unknown",
+  "schematic.heat_unknown",
+];
+
+/** The page texts of a language the words of a case can sit inside: the drawing's and the
+ * status's. */
+function pageTexts(lang) {
+  pageText(lang, "schematic.takes_heat"); // loads the language
+  return ["schematic", "status"].flatMap((group) =>
+    Object.entries(texts[lang][group] ?? {})
+      .filter(([, value]) => typeof value === "string")
+      .map(([name, value]) => [`${group}.${name}`, fold(value)]),
+  );
+}
+
+/** A word is matched as a whole item where it is a circuit's word or sits inside another page text
+ * (in this language); only a text that cannot be inside another is looked for as a piece. */
+export function needsWholeItem(lang, key) {
+  if (CIRCUIT_WORDS.includes(key)) return true;
+  const own = fold(pageText(lang, key));
+  return pageTexts(lang).some(([other, text]) => other !== key && text !== own && text.includes(own));
+}
+
 /** What is wrong with the words of a case in `text` (deepText's), in a language. */
 export function wordProblems(nowCase, text, lang) {
   if (text == null) return ["the part to read is not on the page"];
-  const fold = (words) => words.replace(/\s+/g, " ");
-  return [
+  const items = text.split(ITEM).map(fold).filter(Boolean);
+  const joined = items.join(" ");
+  const seen = (key) => {
+    const words = fold(pageText(lang, key));
+    return needsWholeItem(lang, key) ? items.includes(words) : joined.includes(words);
+  };
+  const problems = [
     ...nowCase.words
-      .filter((key) => !text.includes(fold(pageText(lang, key))))
+      .filter((key) => !seen(key))
       .map((key) => `missing: “${pageText(lang, key)}” (${key})`),
     ...nowCase.absent
-      .filter((key) => text.includes(fold(pageText(lang, key))))
+      .filter((key) => seen(key))
       .map((key) => `says what this case rules out: “${pageText(lang, key)}” (${key})`),
   ];
+  // A circuit says only the words a case gives: any other of the circuits' words, as an item of its
+  // own, is a circuit that regressed, whatever the case's list of absent words holds.
+  const given = nowCase.words.filter((key) => CIRCUIT_WORDS.includes(key));
+  if (given.length) {
+    for (const key of CIRCUIT_WORDS.filter((k) => !given.includes(k) && !nowCase.absent.includes(k))) {
+      if (items.includes(fold(pageText(lang, key)))) {
+        problems.push(`a circuit says what this case does not give: “${pageText(lang, key)}” (${key})`);
+      }
+    }
+  }
+  return problems;
 }

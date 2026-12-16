@@ -769,6 +769,59 @@ describe("R3: a mixing valve the plugin closed for safety", () => {
     expect(m).toMatchObject({ open: "closed", state: "no_room" });
   });
 
+  // R3: rule 1 applies only where the rooms are known; rooms not known → every circuit not known.
+  it.each([
+    ["Calling for heat absent", null],
+    ["Calling for heat unavailable", { state: "unavailable", circuits: ["A", "M"] }],
+    ["Calling for heat unknown", { state: "unknown", circuits: ["A", "M"] }],
+    ["Calling for heat not a number", { state: "abc", circuits: ["A", "M"] }],
+  ])("reads every circuit as not known while the rooms are not known, a closed valve too (%s)", (_, calling) => {
+    const reading = now(
+      { ...HEATING, pump: "on", control: "heating", calling: calling as Rooms | null, ...drive({}) },
+      installation,
+    );
+    expect(reading.roomsKnown).toBe(false);
+    expect(reading.burner).toBe("heating");
+    const m = circuitOf(reading, "M");
+    expect(m).toMatchObject({ open: "unknown", state: "rooms_unknown", heated: false, moving: false });
+    expect(circuitOf(reading, "A")).toMatchObject({ open: "unknown", state: "rooms_unknown" });
+  });
+
+  it("reads the closed valve as closed again once the rooms are known", () => {
+    const reading = now({ ...heating, ...drive({}) }, installation);
+    expect(reading.roomsKnown).toBe(true);
+    expect(circuitOf(reading, "M")).toMatchObject({ open: "closed", safetyClosed: true });
+  });
+
+  it("reads a circuit named twice in Calling for heat once: the closed valve stays closed, the rest as said", () => {
+    const named = now(
+      { ...heating, calling: rooms(["M", "A", "M", "A"], ["climate.a", "climate.m"]), ...drive({}) },
+      installation,
+    );
+    expect(named.circuits.map((c) => c.id)).toEqual(["A", "M"]);
+    expect(circuitOf(named, "M")).toMatchObject({ open: "closed", safetyClosed: true, heated: false, moving: false });
+    expect(circuitOf(named, "A")).toMatchObject({ open: "open", state: "heat" });
+    // A valve that does not close, named twice, is open once.
+    const open = now(
+      { ...heating, calling: rooms(["M", "M"], ["climate.m"]), ...drive({ valve_not_closing: true }) },
+      installation,
+    );
+    expect(circuitOf(open, "M")).toMatchObject({ open: "open", state: "heat" });
+    expect(circuitOf(open, "A").open).toBe("closed");
+  });
+
+  it("reads a circuit named twice in the drive's list, both closed for safety, as closed once", () => {
+    const entry = {
+      circuit: "M", drive: "position", state: "safety", safety: "too_hot", valve_not_closing: false, drive_failed: false,
+    };
+    const m = circuitOf(
+      now({ ...heating, controlAttributes: { mixing_circuits: [entry, { ...entry }] } }, installation),
+      "M",
+    );
+    expect(m).toMatchObject({ open: "closed", safetyClosed: true, heated: false, moving: false });
+    expect(now({ ...heating, controlAttributes: { mixing_circuits: [entry, { ...entry }] } }, installation).circuits).toHaveLength(2);
+  });
+
   it("reads a valve that does not close as its rooms say: open, taking the water", () => {
     const m = circuitOf(now({ ...heating, ...drive({ valve_not_closing: true }) }, installation), "M");
     expect(m).toMatchObject({ open: "open", safetyClosed: false, state: "heat", heated: true, moving: true });
@@ -779,7 +832,7 @@ describe("R3: a mixing valve the plugin closed for safety", () => {
     expect(m).toMatchObject({ open: "open", safetyClosed: false, state: "heat" });
   });
 
-  it("reads wrong drive data as not closed: a safety of no known cause, a non-object, a circuit named twice", () => {
+  it("reads wrong drive data as not closed: a safety of no known cause, a non-object", () => {
     for (const mixing of [
       "safety", 7, [null, 3, "M"], [{ circuit: 3, state: "safety", safety: "too_hot" }], [{ state: "safety" }],
     ]) {

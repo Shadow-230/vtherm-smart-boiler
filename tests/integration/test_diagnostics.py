@@ -160,15 +160,13 @@ async def test_the_control_section_keeps_what_is_not_personal(
     assert control["enabled"] is False
     assert "opentherm_gw.set_control_setpoint" in control["allowed_services"]
     assert control["status"]["configured"] is True
-    # W31.2: the kinds of device that call, per circuit, are in the dump as pairs (here none:
-    # control is not switched on, so no call is shown); the room is not named beside them.
+    # W31.2: the dump carries the kinds of device that call, per circuit. Control is not switched
+    # on here, so no call is shown: the empty case, asserted as such — a list, no circuit named,
+    # nothing about the room. The populated case (pairs, redaction as before) is
+    # test_calling_emitters.py's, with control on.
     assert "calling_emitters" in control["status"]
-    pairs = control["status"]["calling_emitters"]
-    assert all(
-        isinstance(pair, tuple | list) and len(pair) == 2 and isinstance(pair[0], str)
-        for pair in pairs
-    )
-    assert [circuit for circuit, _ in pairs] == list(control["status"]["calling_circuits"])
+    assert control["status"]["calling_emitters"] == []
+    assert list(control["status"]["calling_circuits"]) == []
     assert "controlling" in control["stored"]
     assert "gw-in-the-cellar" not in text
     assert "sensor.gw_control_setpoint" not in text
