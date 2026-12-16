@@ -391,7 +391,23 @@ poprawne raporty przez 5 min, potem puste, ucięte i bez pola wiadomości, aż p
 nieświeży wśród problemów z sygnałami, potem jeden poprawny: za raport liczy się tylko
 wiadomość z wartością. Na końcu przywraca mapowanie i bazę. Jego test w procesie uruchamia go z
 atrapą MQTT Home Assistanta (`tests/integration/test_j4_mqtt.py`; scenariusz:
-`devenv/j4/ems_esp_mqtt.py`). Po pełnym J4 na
+`devenv/j4/ems_esp_mqtt.py`). Zapis ustawień, który zachowuje sterowanie, ma trzy scenariusze: S3
+na instancji samodzielnej, B7 na instancji bramki z termostatem OpenTherm i N12 na instancji
+ścieżki przez encje. S3 i B7 sprawiają, że pokoje wołają, i włączają sterowanie; S3 czeka do 300 s,
+aż kocioł zacznie grzać pod sterowaniem, B7 czeka 60 s i sprawdza, że nadpisanie trwa. Każdy
+zapisuje potem krzywą o nachyleniu większym o 0,02 (S3 przez przejście po opcjach, B7 przez opcje
+wtyczki) — zmianę poza ścieżką zapisu — i co sekundę przez 90 s pilnuje nadpisania bramki.
+Sprawdzane: nadpisanie trwa przy każdym odczycie; od zapisu żadnej nastawy 0 (ostatnie polecenie
+oddania sterowania); dziennik od zapisu ma `kept_at_save` i `took_over`, a nie ma `handed_back`;
+Sterowanie jest włączone i nie jest oddane. Zapisywane w dzienniku scenariusza: czas od zapisu do
+każdego polecenia nastawy (ostatnie podtrzymanie, potem pierwszy zapis nowego uruchomienia) oraz
+znacznik CH symulatora, tylko jako uwaga, bo spada także przy ciepłej wodzie i przy własnym
+„wyłączone” sterowania. Symulator gasi nastawę po 60 s i zatrzymuje samodzielny kocioł bez niej,
+więc pominięte przeniesienie widać w nadpisaniu. Nachylenie wraca na koniec. N12 sprawdza drugą
+stronę: trzymana encja z oddaniem wartością nadal oddaje sterowanie przy tym samym zapisie —
+wartość 0,0 trafia do encji w ciągu 30 s, a dziennik ma `handed_back` i nie ma `kept_at_save`.
+Stanowisko nie ma instancji EMS-ESP pod sterowaniem (N11 tylko czyta), więc żaden scenariusz nie
+wywołuje jego przeniesienia. Po pełnym J4 na
 `qas` 9924a54 (I17.5), każdy ze swoim testem w procesie (`tests/integration/test_j4_drops.py`,
 `test_j4_paths.py`, `test_j4_units.py`): D1 i D2 ustawiają termostat ścienny 1,5 K powyżej
 salonu, który mierzy, trzymają tę nastawę przez zmiany w jego programie, a potem przywracają

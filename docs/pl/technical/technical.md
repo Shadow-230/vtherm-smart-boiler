@@ -26,7 +26,8 @@ zapisuje, i sposób testowania. Co integracja robi dla użytkownika, opisuje
 
 Integracja (domena `vtherm_smart_boiler`) jest wtyczką VT. Kocioł centralny VT decyduje, kiedy
 kocioł grzeje, przez pomocnika, za którym idzie wtyczka; wtyczka decyduje, jak ciepła jest woda,
-zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
+zapisuje to do kotła i oddaje kocioł przy każdym wyjściu (poza zapisem ustawień, gdy nastawa sama
+wygasa i sterowanie zostaje włączone).
 
 - **Czysta logika w `core/`.** Każde prawo sterowania i uczenia, analiza monitora i diagnoza kotła
   to czysty Python bez importów HA — test parsuje importy `core/`, żeby to wymusić. Ten sam rdzeń
@@ -472,7 +473,7 @@ dni 4–8 wcześniej albo mediany dzienne z ostatniego tygodnia wobec tych z dni
 (`slow_hysteresis_drift`); jego atrybut `basis` mówi, która.
 
 **Jednostka sterowania (`control.py`, `ControlUnit`).** Strona HA sterowania: krok sterowania co
-kilka sekund, jego zapisy przez moduł zapisu, oddanie kotła przy każdym wyjściu i stan
+kilka sekund, jego zapisy przez moduł zapisu, oddanie kotła przy każdym wyjściu (poza przeniesionym zapisem ustawień, niżej) i stan
 pokazywany przez encje — w tym „Nie daje ciepła”. Zamienia zdarzenia zabezpieczeń i awarie
 na alarmy. Moduł zapisu istnieje tylko wtedy, gdy sterowanie jest włączone. Błąd wewnętrzny
 oddaje kocioł i blokuje sterowanie zatrzaskiem.
@@ -752,8 +753,21 @@ może pokazywać termostat, którego nie uruchomił, jako „wyłączony”; nig
 jako „brak zapotrzebowania”.
 
 **Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest
-on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem).
-Wyładowanie zapisuje kopię historii, więc następna konfiguracja czyta z rejestratora tylko sekundy
+on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem) — poza
+jednym przypadkiem, przeniesieniem (`core/reload_carry.py`, `carry_refusal`). Przeładowanie po
+zapisie nie jest wtedy oddaniem: wyładowywana jednostka sterowania zapisuje ostatnie podtrzymanie
+i puszcza kocioł bez oddania, a następne uruchomienie przejmuje sterowanie w czasie wygasania
+ścieżki pomniejszonym o jeden krok sterowania (50 s przy wygasaniu 60 s). Potrzebne jest spełnienie
+wszystkiego naraz: sterowanie jest włączone i grzeje, życzenie na następne uruchomienie nie jest
+„wyłączone”, nic nie jest zaległe, zatrzaśnięte ani nieudane, ostatni zapis nastawy się udał i jest
+młodszy niż okno, jego odczyt zwrotny go pokazuje, magazyn sterowania zapisuje, żaden napęd
+mieszający nie trzyma swojej encji, zapisane opcje czytają się bez blokady, a ścieżka zapisu i
+połączenie są te same (`carry_route`). Nastawa musi wygasać sama (`lapses_by_itself`): bramka
+OpenTherm, EMS-ESP albo wybrana encja zadeklarowana jako wygasająca z limitem czasu urządzenia
+jednej minuty; `CH=` i `MM=` bramki nigdy nie wygasają. Gdy czegokolwiek brakuje, zatrzymanie oddaje
+sterowanie jak wyżej — tak samo przy przeładowaniu ze strony integracji w Home Assistancie,
+wyłączeniu, usunięciu i zatrzymaniu samego Home Assistanta. Rodzaj dziennika `kept_at_save` zapisuje
+przeniesienie, a potem nowe uruchomienie dopisuje `took_over`. Wyładowanie zapisuje kopię historii, więc następna konfiguracja czyta z rejestratora tylko sekundy
 pomiędzy. Zapis samego poziomu niczego nie przeładowuje
 (`NOT_RELOADED`) i historia nie jest wtedy czytana wcale.
 
@@ -853,7 +867,7 @@ Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,
 `<domain>.<entry_id>.journal`, więc główny magazyn wpisu i jego wersja zostają bez zmian. Trzyma
 to, co wtyczka zdecydowała i dlaczego, dla strony „Smart Boiler”: starty i zatrzymania wtyczki,
-przejęcie kotła przez sterowanie i jego oddanie, włączenie i wyłączenie wezwania ciepła,
+przejęcie kotła przez sterowanie i jego oddanie (albo, przy zapisie ustawień, zachowanie go: `kept_at_save`), włączenie i wyłączenie wezwania ciepła,
 zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
 ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytrzymanie „wyłącz” VT,
 gdy zmienia się jego długość (`vt_off_hold`, I26.2), obieg za zaworem mieszającym prowadzonym

@@ -522,7 +522,7 @@
     "step": {
       "init": {
         "title": "Opcje Smart Boiler for Versatile Thermostat",
-        "description": "{changes}\n\nNic nie zostaje zapisane przed „Zapisz i zakończ”, które raz przeładowuje integrację. Gdy sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (OpenTherm Gateway, EMS-ESP albo encja tak opisana), a zapis zostawia sterowanie na tym samym połączeniu, sterowanie zatrzymuje kocioł przez zapis; w pozostałych przypadkach, gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem). Każde ustawienie jest opisane w [przewodniku]({guide}).",
+        "description": "{changes}\n\nNic nie zostaje zapisane przed „Zapisz i zakończ”, które raz przeładowuje integrację. Gdy sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (OpenTherm Gateway, EMS-ESP albo encja tak opisana), a zapis zostawia sterowanie włączone na tym samym połączeniu, sterowanie zachowuje kocioł przez zapis, bez oddania; w pozostałych przypadkach, gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem). Każde ustawienie jest opisane w [przewodniku]({guide}).",
         "menu_options": {
           "level": "Ogólne",
           "level_hidden": "Ogólne (aktywne są ukryte ustawienia zaawansowane)",

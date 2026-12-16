@@ -91,7 +91,8 @@ stages"), and sends what it reads to the AI provider the user chose.
     relay, though not that the boiler heats; a value changed from outside judged by four classes
     — a lost command is sent again, a value ignored from the start is no longer sent, a clip is
     accepted, and another controller is rewritten once, then the plugin steps aside with a full
-    safe hand-back — never a fight (§7); hand-back on every exit in a safe order, with every
+    safe hand-back — never a fight (§7); hand-back on every exit in a safe order (one exception: a
+    settings save while control heats through a setpoint that lapses by itself, §7), with every
     override cleared, never held back by a guard, and retried until it is confirmed — except a
     target another controller takes after the hand-back, which counts as handed back; control
     only with a known hand-back and, for setpoint control, a source for the confirmed setpoint;
@@ -287,6 +288,12 @@ What the plugin can do depends on what the integration can write:
   or the timeout. A relay goes to its rest state instead. The same order is followed when the
   plugin steps aside from another controller (§7, answer H): every target is handed back, even
   one the other controller holds, each part written once.
+  - Not made at one exit: a settings save while control heats through a setpoint that lapses by
+    itself within a minute — an OpenTherm Gateway, EMS-ESP, or a picked entity declared as
+    expiring after one minute — where the saved settings keep control on, on the same write path
+    and connection (§7). The new run takes control up within the lapse; if it does not, the
+    boiler's own control returns within the lapse (on a stand-alone gateway, heating stops). The
+    gateway's `CH=` and `MM=` never lapse.
   - Where a target is declared held (the device keeps the last value it was given: ESPHome,
     DIYLess and the like; not EMS-ESP's `selflowtemp`, which expires within about a minute) and
     the release is not confirmed, the boiler stays at the lowest water temperature: an alarm
@@ -568,7 +575,8 @@ no presence entity).
   (S-57; provisional, K4). A lost boiler link is no exception: in every
   gateway topology it raises an alarm and control hands back — stand-alone, heating stops (the
   user's decision, 2026-09-25). A relay is the exception: an alarm, and no hand-back (§5 class
-  3).
+  3). A settings save that keeps control is another (§7): no hand-back, and if the new run does
+  not come back within the lapse, a stand-alone gateway stops heating.
 - The plugin never changes the gateway mode on its own; the gateway stores its mode
   persistently (F3). The OTGW hand-back is the safe hand-back: `CS` at the lowest water
   temperature, `CH=1`, then `CS=0`.
@@ -1219,11 +1227,22 @@ the thermostat-like mode's values (later) and a relay:
   classes; the plugin never fights another controller. The matrix below says which is which.
 - Every exit — unload, reload, error, data loss, an alarm set to hand back, the plugin's own
   monitor failing for 5 min (answer I), a step aside — stops every control loop but the
-  hand-back's own retry, and makes the safe hand-back (§5), clearing every override. The checks
+  hand-back's own retry, and makes the safe hand-back (§5), clearing every override. One exit makes
+  none: a settings save while control heats through a setpoint that lapses by itself within a
+  minute (an OpenTherm Gateway, EMS-ESP, or a picked entity declared as expiring after one minute),
+  where the saved settings keep control on, the write path and the connection are the same and no
+  hand-back is owed. The old run writes its last keep-alive and stops; the new run takes control up
+  within the lapse. The journal reads "Control kept the boiler through the settings save (no
+  hand-back)", then "took over". If the new run does not come back in time, the boiler's own
+  control returns within the lapse; on a stand-alone gateway heating stops. Every other case hands
+  back as above: ESPHome, a held entity or one not declared expiring, a relay, a held mixing valve,
+  a save that switches control off or changes the write path or the connection, a hand-back owed, a
+  reload from Home Assistant's integrations page, a disable, a removal, and Home Assistant's own
+  restart. The checks
   that let control resume by itself keep running where an exit allows it: the plugin's own
   monitor (answer I), the lost boiler link, the return by itself after a step aside.
 - **A session** is one stretch of control, from switching control on to switching it off; the
-  return by itself starts a new one. A restart or a reload starts a new session too: what a
+  return by itself starts a new one. A restart or a reload starts a new session too (a settings save that keeps control, with no hand-back between): what a
   session holds begins afresh, while the control state — the wish, the latches, an owed hand-back, the
   last command restored in the recognition period — is kept (`docs/en/development/plans/plan-0.2.2.md`, Terms).
 - A hand-back write is not a control decision: no guard holds it back — not freshness or the
@@ -2020,7 +2039,8 @@ Starts per hour count the hours with heating.
   diagnosis's days count from the entry's creation; 6 — control comes back as the user left
   it, the wish saved at once; 8 — "pressure 0 = unknown" only for the gateway's sources; 9 — an
   alarm with an unknown input holds its state 60 min, then shows unknown; 10 — every options save
-  but the level reloads the entry, which hands back, and control then restores the boiler; the
+  but the level reloads the entry, which hands back (except where control keeps the boiler
+  through the save, §7), and control then restores the boiler; the
   options say so (as built; K4 may narrow it to saves that touch control, Z4-08); 11 — bounded learning covers what control uses, while the building model feeds the
   monitor only and is visible and resettable; 12 — an entered design load always wins; 19 — the
   zone pick accepts only VT climates, checked on the server (the warning for zones the boiler does

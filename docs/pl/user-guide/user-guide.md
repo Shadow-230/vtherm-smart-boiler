@@ -268,7 +268,11 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 **Późniejsze zmiany ustawień.** Opcje integracji otwierają to samo menu, z **Ogólne** (poziom
 szczegółowości i strona Smart Boiler w menu bocznym) na początku i **Zapisz i zakończ** na końcu. Nic
 nie jest zapisywane, dopóki tego nie wybierzesz: sprawdza wszystko, zapisuje i raz przeładowuje
-integrację — gdy sterowanie trzyma kocioł, oddaje go i przejmuje ponownie. Sama zmiana poziomu
+integrację — gdy sterowanie trzyma kocioł, oddaje go i przejmuje ponownie. Wyjątek: gdy sterowanie grzeje przez nastawę, która sama wygasa
+w ciągu minuty (bramka OpenTherm, EMS-ESP albo encja zadeklarowana jako wygasająca po minucie),
+a zapisane ustawienia zostawiają sterowanie włączone, na tej samej ścieżce zapisu i tym samym
+połączeniu, nic nie jest oddawane, a nowe uruchomienie przejmuje sterowanie w czasie wygasania
+([5.2](#52-co-oznacza-oddanie-sterowania)). Sama zmiana poziomu
 albo strony w menu bocznym niczego nie przeładowuje. Każdy ekran zaczyna się od tego, co wtyczka
 widzi teraz. Menu wymienia zmienione ekrany; zamknięcie okna je porzuca. Problem znaleziony przy
 zapisie otwiera swój ekran z powodem. Zmiana, która zatrzymałaby sterowanie, najpierw pyta. Jeśli
@@ -1511,7 +1515,7 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 | Palnik | Dla pokazanego zakresu czasu (niżej), doba lub mniej: metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok; palenia (ogrzewanie, ciepła woda, nieznane); jak długo trwały pełne palenia ogrzewania, z wyróżnionymi krótkimi — palenie ucięte przez początek albo koniec pokazanego czasu albo przez przerwę w zapisie kotła, np. restart Home Assistanta, nie ma prawdziwej długości, więc jest pominięte, jak w kafelkach, a ile ich było i dlaczego, jest tam podane. Kilka dni: metryki palnika z całego zakresu, pod nimi słupki dzień po dniu — starty grzania, krótkie palenia i średnie palenie — a wybrany dzień pokazuje swoje palenia |
 | Zużycie | Gaz na stopniodzień i stopniodni — dla każdego dnia, o ile stopni na dworze było zimniej niż próg grzania, zsumowane z ostatnich 7 dni; kafelek podaje obecny próg; gaz na stopniodzień z ostatnich 12 tygodni — pogoda wyrównuje się na stopień chłodu, więc tygodnie da się porównać, a niżej znaczy lepiej — każdy tydzień od 14 stopniodni i z prawdopodobnym pasmem z rozrzutu dni tego domu; zmianę wobec przedwczoraj według przyczyn: **Pogoda**, **Ciepła woda**, **Temperatury w pokojach** (średnia temperatura zadana w pokojach, ustawiana w VT, a nie ustawienia wtyczki) i **Reszta**. Przy nieznanej wartości mówi, dlaczego |
 | Analizy | Sygnaturę energetyczną: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej — zimniejsze dni biorą więcej, a linia mówi, o ile więcej na każdy stopień; bez wybranego licznika gazu gaz jest oszacowany z modulacji, w jednostce danych gazu kotła —, osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią, i obie porównane przy tej samej temperaturze, każda z prawdopodobnym zakresem; gdy oba zakresy na siebie zachodzą, mówi, że różnicy nie widać. Starty grzania palnika według godzin z ostatnich 4 tygodni, ciemniej znaczy więcej, dolny wiersz to średnia każdej godziny: wiele godzin z rzędu ze startami to taktowanie kotła. Dopóki żaden cały dzień się nie skończył i nie został zapisany, mówi, że nie ma jeszcze żadnego dnia |
-| Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Pokazuje jej starty i zatrzymania, przejęcie kotła przez sterowanie i jego oddanie — albo, przy zatrzymaniu, oddanie wysłane, ale jeszcze niepotwierdzone, które następny start ponawia — wezwanie ciepła, zapisaną nastawę wody (zmiany o 1 °C i więcej), potrzebę obiegu, wodę obiegu za zaworem mieszającym, dopóki prowadzi go sterowanie (pierwszą wartość, potem zmiany o 1 °C i więcej), i każde zamknięcie jego zaworu dla bezpieczeństwa, z przyczyną, przytrzymanie „wyłącz” z VT, gdy zmienia się jego długość, alarmy, każdą prośbę **Grzej wodę teraz** i to, jak się skończyła, restart interfejsu kotła z czasem, po którym sterowanie znów wysłało swoje polecenia, oraz zapisane ustawienia, każde zmienione pole z wartością przed i po (temat główny i węzeł MQTT tylko jako „zmienione”). Każdy start i zatrzymanie mówi, dlaczego: Home Assistant wystartował albo się zatrzymuje, przeładowanie, zapisanie ustawień, integracja wyłączona albo znów włączona, nowa wersja; gdy wtyczka tego nie wie, mówi to. Każdy alarm ma wpis, gdy się zaczyna — z tym, co ustalił, a bez tego z tym, czego pilnuje — gdy zmienia się jego poziom albo ustalenie, a on trwa, i gdy się kończy: ustąpił, wtyczka się zatrzymała albo zmieniono ustawienia, z tym, jak długo trwał. Przy zatrzymaniu każdy trwający alarm się kończy; po starcie ten, który nadal trwa, otwiera się znowu jako „nadal trwa po ponownym starcie”, liczony od chwili, gdy się zaczął. Wpisy zapisane przez wcześniejszą wersję zostają, jakie były. Widać to jako pasy, które przybliża się przeciągnięciem, i jako listę z filtrami. **Dlaczego:** wpis o długim paleniu, o pokojach, które ciągle wołają, albo o częstych startach rozwija się pod **Dlaczego**: co wtyczka zobaczyła w tej chwili — jej liczby, każdy pokój i jak się miał (niedogrzany i nienagrzewający się, pominięty z powodu okna, świeżo podniesiona nastawa i tak dalej; termometr, który zamilkł, z tym, jak dawno VT go zmierzyło), wartości reguły, a dla startów każdy start z tym, co go wywołało. **Pokaż na wykresie** przesuwa wykresy na karcie Przegląd do tej chwili, w ciągu ostatnich 24 godzin; gdy wybrany jest inny zakres czasu, który jej nie obejmuje, wykresy wracają do ostatnich 24 h. Dowody zbiera się tylko w chwili zdarzenia, na 100 najnowszych wpisach, i są też w diagnostyce |
+| Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Pokazuje jej starty i zatrzymania, przejęcie kotła przez sterowanie i jego oddanie — albo zachowanie go przy zapisie ustawień, bez oddania —, albo, przy zatrzymaniu, oddanie wysłane, ale jeszcze niepotwierdzone, które następny start ponawia — wezwanie ciepła, zapisaną nastawę wody (zmiany o 1 °C i więcej), potrzebę obiegu, wodę obiegu za zaworem mieszającym, dopóki prowadzi go sterowanie (pierwszą wartość, potem zmiany o 1 °C i więcej), i każde zamknięcie jego zaworu dla bezpieczeństwa, z przyczyną, przytrzymanie „wyłącz” z VT, gdy zmienia się jego długość, alarmy, każdą prośbę **Grzej wodę teraz** i to, jak się skończyła, restart interfejsu kotła z czasem, po którym sterowanie znów wysłało swoje polecenia, oraz zapisane ustawienia, każde zmienione pole z wartością przed i po (temat główny i węzeł MQTT tylko jako „zmienione”). Każdy start i zatrzymanie mówi, dlaczego: Home Assistant wystartował albo się zatrzymuje, przeładowanie, zapisanie ustawień, integracja wyłączona albo znów włączona, nowa wersja; gdy wtyczka tego nie wie, mówi to. Każdy alarm ma wpis, gdy się zaczyna — z tym, co ustalił, a bez tego z tym, czego pilnuje — gdy zmienia się jego poziom albo ustalenie, a on trwa, i gdy się kończy: ustąpił, wtyczka się zatrzymała albo zmieniono ustawienia, z tym, jak długo trwał. Przy zatrzymaniu każdy trwający alarm się kończy; po starcie ten, który nadal trwa, otwiera się znowu jako „nadal trwa po ponownym starcie”, liczony od chwili, gdy się zaczął. Wpisy zapisane przez wcześniejszą wersję zostają, jakie były. Widać to jako pasy, które przybliża się przeciągnięciem, i jako listę z filtrami. **Dlaczego:** wpis o długim paleniu, o pokojach, które ciągle wołają, albo o częstych startach rozwija się pod **Dlaczego**: co wtyczka zobaczyła w tej chwili — jej liczby, każdy pokój i jak się miał (niedogrzany i nienagrzewający się, pominięty z powodu okna, świeżo podniesiona nastawa i tak dalej; termometr, który zamilkł, z tym, jak dawno VT go zmierzyło), wartości reguły, a dla startów każdy start z tym, co go wywołało. **Pokaż na wykresie** przesuwa wykresy na karcie Przegląd do tej chwili, w ciągu ostatnich 24 godzin; gdy wybrany jest inny zakres czasu, który jej nie obejmuje, wykresy wracają do ostatnich 24 h. Dowody zbiera się tylko w chwili zdarzenia, na 100 najnowszych wpisach, i są też w diagnostyce |
 | Stan i alarmy | Diagnoza kotła, każdy powód prostymi słowami z jego liczbami i dniami, które każda liczba obejmuje, metoda, którą oceniono starty, powód, dla którego jest wstępna, oraz dzień początku monitorowania z liczbą dni odczytanych sprzed niego ([4.1](#41-monitorowanie-i-diagnoza-kotła)); moce kotła wobec tego, czego potrzebuje dom; wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię — ten, którego nie da się ocenić, mówi dlaczego, a trend, ile ma odczytów i ile potrzeba; ten, który tu nie ma zastosowania — dryf histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem; stan sygnałów; wartości budynku z ich źródłem — wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka dopasowuje z obserwowanych dni; minimalną temperaturę zasilania na łagodne dni z uzasadnieniem albo z powodem, dla którego teraz nic nie proponuje |
 
 **Zakres czasu.** Na karcie Przegląd, pod instalacją i krzywą grzewczą — tuż nad kartą
@@ -1885,7 +1889,14 @@ każdym powtórzeniu. Wtyczka nigdy nie zmienia trybu bramki.
 Przy każdym wyjściu — wyłączeniu sterowania, alarmie ustawionym na oddanie kotła, zatrzymaniu
 Home Assistant, utracie łączności z kotłem, błędzie — wtyczka oddaje kocioł (zobacz
 [Bezpieczeństwo i oddanie sterowania](#6-bezpieczeństwo-i-oddanie-sterowania)). Co dzieje się
-potem, zależy od twojej instalacji:
+potem, zależy od twojej instalacji.
+
+Jedno wyjście niczego nie oddaje: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama
+wygasa w ciągu minuty — bramka OpenTherm, EMS-ESP albo wybrana encja zadeklarowana jako wygasająca
+po minucie — a zapisane ustawienia zostawiają sterowanie włączone, na tej samej ścieżce zapisu i
+tym samym połączeniu. Nowe uruchomienie przejmuje sterowanie w czasie wygasania. Jeśli nie wróci
+na czas, własne sterowanie kotła wraca w czasie wygasania; przy samodzielnej bramce grzanie się
+zatrzymuje. Każdy inny zapis oddaje sterowanie tak, jak tu opisano.
 
 | Instalacja | Po oddaniu sterowania |
 |---|---|
@@ -1900,13 +1911,12 @@ Po oddaniu sterowania albo gdy Home Assistant nie działa, obowiązuje maksymaln
 ustawiona w kotle (albo w termostacie ściennym), a nie we wtyczce: na nim opiera się wtedy
 niezmieszany obieg podłogowy.
 
-**Bramka samodzielna trzyma „grzanie wyłączone”.** Jeśli grzanie było wyłączone, gdy wtyczka
-puściła kocioł — przy oddaniu sterowania, wyłączeniu sterowania albo usunięciu wtyczki — bramka
-trzyma to „grzanie wyłączone” (w OTGW `CH=0`). Trzyma je także po skasowaniu nastawy wtyczki i po
-wygaśnięciu nadpisania, dopóki coś nie wyśle „grzanie włączone” (`CH=1`; przez MQTT firmware OTGW
-`chenable` 1) albo bramka nie uruchomi się ponownie. Wtyczka celowo nie wysyła przy takim oddaniu
-„grzanie włączone”: bez sterownika kocioł grzałby według własnego pokrętła, choć żaden pokój nie
-prosi. Dlatego sterownik, który przyjdzie po wtyczce i wyśle tylko nastawę, nie dostanie ciepła:
+**Bramka samodzielna może trzymać „grzanie wyłączone”.** Każde oddanie sterowania na bramce wysyła
+najniższą wodę, potem „grzanie włączone” (`CH=1`; przez MQTT firmware OTGW `chenable` 1), potem
+kasuje nadpisanie (`CS=0`). Wtyczka nie zostawia więc przy oddaniu żadnego „grzania wyłączonego”.
+Bramka trzyma za to „grzanie wyłączone” (`CH=0`), które zostawił jakiś inny sterownik. Trzyma je
+także po wygaśnięciu nadpisania, dopóki coś nie wyśle „grzanie włączone” albo bramka nie uruchomi
+się ponownie. Sterownik, który przyjdzie po nim i wyśle tylko nastawę, nie dostanie wtedy ciepła:
 musi najpierw wysłać „grzanie włączone” albo trzeba ponownie uruchomić bramkę. **Włączenie grzania
 odebrane przez kocioł** (w **Ogrzewanie**, jeśli ją wskażesz) pokazuje, co ma kocioł.
 
@@ -2061,7 +2071,9 @@ Nastawa zasilania EMS-ESP (`selflowtemp`) wygasa w ciągu około minuty, a EMS-E
 więc wtyczka zapisuje ją co 30 sekund. Wybierz ją jako encję nastawy i jako jej odczyt zwrotny.
 Jest wygasająca, jak nastawa EMS-ESP — formularz nie pyta o jej typ zapisu —, a proponowane
 oddanie sterowania to „Limit czasu urządzenia” równy 1 minucie: wtyczka przestaje zapisywać, a
-kocioł w ciągu około minuty wraca do własnego ustawienia.
+kocioł w ciągu około minuty wraca do własnego ustawienia. Zapis ustawień, który zachowuje
+sterowanie, niczego tu nie oddaje: nowe uruchomienie zapisuje nastawę ponownie w ciągu tej minuty
+([5.2](#52-co-oznacza-oddanie-sterowania)).
 
 - **„Wyłącz grzanie” to nastawa 0** — sposób, który opisuje sama dokumentacja EMS-ESP („Force
   Heating Off”) — zapisywana co 30 sekund jak każda nastawa, i tylko przy nastawie pozostawionej
@@ -2097,6 +2109,14 @@ Wtyczka oddaje kocioł przy **każdym wyjściu**, na przykład gdy:
 - własny monitor wtyczki zawodzi przez 5 minut;
 - wystąpi błąd wewnętrzny;
 - wtyczka ustępuje innemu sterownikowi.
+
+Jeden zapis jest wyjątkiem: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama
+wygasa w ciągu minuty (bramka OpenTherm, EMS-ESP albo wybrana encja zadeklarowana jako wygasająca
+po minucie), a zapisane ustawienia zostawiają sterowanie włączone, na tej samej ścieżce zapisu i
+tym samym połączeniu. Nic nie jest oddawane; nowe uruchomienie przejmuje sterowanie w czasie
+wygasania ([5.2](#52-co-oznacza-oddanie-sterowania)). Usunięcie lub wyłączenie integracji,
+przeładowanie ze strony integracji w Home Assistancie i restart samego Home Assistanta nadal
+oddają sterowanie.
 
 Oddanie sterowania ma trzy części, wysyłane od razu jedna po drugiej, każda próbowana
 niezależnie od pozostałych:

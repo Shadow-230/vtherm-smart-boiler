@@ -65,7 +65,8 @@ provider you chose.
   writable entity you pick — each connection described by its own device file.
 - **Safety first:** protection against short cycling, read-back of every write, never fighting
   another controller, nothing written to the boiler's permanent memory, and a safe hand-back to
-  the boiler's own control on every exit — retried until confirmed. An entity picked for two
+  the boiler's own control on every exit — retried until confirmed; only a settings save, where the
+  setpoint lapses by itself and control stays on, hands nothing back. An entity picked for two
   roles, or one Home Assistant does not have, blocks control with its reason; a hot-water signal
   stuck on is named.
 - **A Smart Boiler page in the sidebar, and cards.** The boiler at a glance — its status, the
