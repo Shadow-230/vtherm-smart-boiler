@@ -109,7 +109,7 @@ From `plan-0.3.md` (W30, the owner, 2026-12-15). A draft step plan and its criti
 - Tests: the translation keys' parity, the settings' texts, the entity's attributes.
 - J4: none.
 
-### 4. I23.5 A settings save without a hand-back where the write path lapses by itself
+### 4. I23.5 A settings save without a hand-back where the write path lapses by itself ✅
 
 From `plan-0.2-i23.md` (I23.5); built at the owner's decision of 2026-12-15.
 

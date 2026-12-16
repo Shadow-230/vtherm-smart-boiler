@@ -429,7 +429,7 @@ hand-back owed, a latch or an error always hand back (R1).
 
 Each step is one agent's. `core/`-style rules first, with their tests; the control path in Opus.
 
-- **I23.5.1 — The pure rules** (`sb-coder`; `sb-test-writer` beside it). The loader passes on the
+- **I23.5.1 — The pure rules** ✅ (`sb-coder`; `sb-test-writer` beside it). The loader passes on the
   setpoint's `expires_after_s` from a checked device file (`device_template_loader.py`, the
   connection's writing in `control_config.py`). In `control_config.py` (no Home Assistant imports):
   `route_lapse_s(control) -> float | None` (the lapse `L`), `lapses_by_itself(control, lapse) ->
@@ -441,7 +441,7 @@ Each step is one agent's. `core/`-style rules first, with their tests; the contr
   bool`; and `carry_fresh(t0, now, window_s) -> bool` for R3.3 and R3.5. Constants with their
   reason: `CARRY_LAPSE_MAX_S = 60.0` (facts 24, 25, the device files), the step
   `CONTROL_TICK_SECONDS`. Provisional, K4.
-- **I23.5.2 — The unloading side** (`sb-coder`, Opus). `ControlUnit`: the listener's check against
+- **I23.5.2 — The unloading side** ✅ (`sb-coder`, Opus). `ControlUnit`: the listener's check against
   the saved options (R1.6–R1.7) returning the refusal or none; `async_stop(carry=False)` with its
   carry branch (R1 again under the lock, R2.1–R2.6, the fallback within the same deadline);
   `_async_shutdown` marking the unit before it waits; the time of the last write that went through
@@ -450,21 +450,21 @@ Each step is one agent's. `core/`-style rules first, with their tests; the contr
   recorded; none running, or any exception: no carry) and clears it in a `finally`;
   `async_unload_entry` passes the carry only as R1.8 says, and its fallback R4.1 for `False` and for
   a raise. `journal.py`: `_handed_back_at_stop` writes the new kind where the unit carried.
-- **I23.5.3 — The new side** (`sb-coder`, Opus). `async_setup_entry` takes the carry first (R3.1)
+- **I23.5.3 — The new side** ✅ (`sb-coder`, Opus). `async_setup_entry` takes the carry first (R3.1)
   and gives it to the control unit and to an `_earlier` unit; `restore` / `_plan_restore` accept it
   (R3.2); the freshness check before a pending restore's first write (R3.3); `_carried_whole` and
   its effect in `_async_try_hand_back` on every path (R3.5, R4.2, R4.5); log lines.
-- **I23.5.4 — What it shows** (`sb-coder`). `core/journal.py`: the new kind; the page's journal
+- **I23.5.4 — What it shows** ✅ (`sb-coder`). `core/journal.py`: the new kind; the page's journal
   (`frontend/src/journal.ts`, `frontend/src/journal-view.ts`) and its English key in
   `custom_components/vtherm_smart_boiler/frontend/translations/en.json`; the AI assistants' journal
   tool if it lists kinds. The page's bundle is rebuilt by the main session where
   `frontend/node_modules` is real (a linked one breaks CI's bundle check).
-- **I23.5.5 — The options text** (`sb-coder` for `translations/en.json`; the Polish wording by
+- **I23.5.5 — The options text** ✅ (`sb-coder` for `translations/en.json`; the Polish wording by
   `sb-docs-writer`). The menu's sentence "Saving reloads the integration: while control holds the
   boiler, it is handed back and taken again (a relay goes to its rest state and back)." says the
   new rule in plain words (where control carries on through the save, and that elsewhere it is
   handed back and taken again).
-- **I23.5.6 — The tests**, from this plan, not from the code; four parts, each one `sb-test-writer`
+- **I23.5.6 — The tests** ✅, from this plan, not from the code; four parts, each one `sb-test-writer`
   agent:
   - **(a) The core rules** — "`tests/core`" below.
   - **(b) The unloading side and the races** — the integration tests under "Positive" and
@@ -483,9 +483,9 @@ Each step is one agent's. `core/`-style rules first, with their tests; the contr
     `test_vendor.py`, `test_websocket.py`. Each is gone through; each change is listed in the
     agent's report with the rule that makes it. The tests that reload through `async_reload` (a
     manual reload, D1) stay.
-- **I23.5.7 — The docs** (`sb-docs-writer`): the list under "Docs to change", the user guide §5.2
+- **I23.5.7 — The docs** ✅ (`sb-docs-writer`): the list under "Docs to change", the user guide §5.2
   correction included.
-- **I23.5.8 — J4** (**the main session**: `devenv/j4/` is outside every `sb-*` role's paths): the
+- **I23.5.8 — J4** ✅ (**the main session**: `devenv/j4/` is outside every `sb-*` role's paths): the
   scenarios under "J4", registered where the runner lists them; the runner's own tests
   (`tests/test_j4_*.py`) by `sb-test-writer`.
 
