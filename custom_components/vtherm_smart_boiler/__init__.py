@@ -11,7 +11,14 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from .const import CONTROL, DOMAIN, UNREADABLE_ISSUE, has_control_section, owes_hand_back
+from .const import (
+    CAP_NOT_RELEASED_ISSUE,
+    CONTROL,
+    DOMAIN,
+    UNREADABLE_ISSUE,
+    has_control_section,
+    owes_hand_back,
+)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -642,8 +649,9 @@ def _migrate_curve_slope(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_modulation_cap(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I14.3 (minor version 26): the modulation cap is gone for good. Its tick and value go; on
-    the entity path its number entity stays, so a cap an earlier version left in the boiler is
-    released at the next start (its state is in the control store)."""
+    the entity path its number entity stays in the options, read by nothing since W18, which no
+    longer releases a cap an earlier version left (W18-D1 a): the control store's flag raises a
+    warning instead (``ControlUnit.restore``)."""
     from .control_config import MODULATION_CAP_REMOVED
 
     options = dict(entry.options)
@@ -1427,6 +1435,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         REACTIONS_REMOVED_ISSUE,
         VT_SETTINGS_ISSUE,
         FROST_ISSUE,
+        CAP_NOT_RELEASED_ISSUE,  # a modulation cap an earlier version may have left (W18)
         # P-94: the installation's warnings (Y3), and the setup left unfinished (I14.4).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
         SETUP_LEFT_ISSUE,

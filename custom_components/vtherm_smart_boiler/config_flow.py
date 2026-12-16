@@ -130,7 +130,6 @@ from .control_config import (
     HAND_BACK_TIMEOUT_MIN,
     HARD_MIN_FOR,
     INTERFACE_CONTROL_KEYS,
-    MODULATION_CAP_ENTITY,
     MQTT_TOPIC_KEYS,
     NO_CONTROL_MODES,
     PATH_TOPOLOGIES,
@@ -3769,7 +3768,6 @@ CONTROL_ENTITY_KEYS = (
     "thermostat_setpoint_entity",
     "restart_entity",
     "relay_entity",
-    MODULATION_CAP_ENTITY,
 )
 
 

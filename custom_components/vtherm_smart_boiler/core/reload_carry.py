@@ -63,8 +63,8 @@ class Refusal(StrEnum):
     READ_BACK_DIFFERS = "read_back_differs"
     # R1.4: the control store writes.
     STORE_FAILING = "store_failing"
-    # R1.5: nothing the boiler holds that does not lapse.
-    CAP_IN_FORCE = "cap_in_force"
+    # R1.5: nothing the boiler holds that does not lapse (W18: a modulation cap no longer counts
+    # — the plugin neither holds nor releases one).
     MIXING_HOLDING = "mixing_holding"
     # R1.6: the route lapses by itself.
     NOT_LAPSING = "not_lapsing"
@@ -113,7 +113,6 @@ class CarryFacts:
     last_written: float | None
     tolerance_k: float
     store_failing: bool
-    cap_in_force: bool
     mixing_holding: bool
     lapses: bool
     saved_readable: bool
@@ -217,7 +216,6 @@ def carry_refusal(facts: CarryFacts) -> Refusal | None:
         ),
         (not _shows(f.read_back, f.last_written, f.tolerance_k), Refusal.READ_BACK_DIFFERS),
         (f.store_failing, Refusal.STORE_FAILING),
-        (f.cap_in_force, Refusal.CAP_IN_FORCE),
         (f.mixing_holding, Refusal.MIXING_HOLDING),
         (not f.lapses, Refusal.NOT_LAPSING),
         (not f.saved_readable, Refusal.SAVED_UNREADABLE),
