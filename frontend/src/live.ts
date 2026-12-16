@@ -145,14 +145,14 @@ function statusView(inputs: LiveInputs): StatusView {
   }
   // The words say what the icon says: the flame as the plugin can know it (R1), not the entity's
   // raw state.
-  const flameEntity = signal(inputs, "flame");
-  const detail = !flameEntity
-    ? t("status.monitoring_detail")
-    : now.flame === "on"
-      ? t("status.burner_on")
-      : now.flame === "off"
-        ? t("status.burner_off")
-        : t("status.burner_not_seen");
+  const detail =
+    now.flame === "none"
+      ? t("status.monitoring_detail")
+      : now.flame === "on"
+        ? t("status.burner_on")
+        : now.flame === "off"
+          ? t("status.burner_off")
+          : t("status.burner_not_seen");
   return { title: t("status.monitoring"), detail, heat, code: "monitoring" };
 }
 
