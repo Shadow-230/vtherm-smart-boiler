@@ -81,9 +81,9 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 
 ## 2. Instalacja
 
-Najnowsze wydanie to **0.2.5**: wymaga Home Assistanta 2026.11.0 lub nowszego, jest testowane na
-VT 12.1.1 i SmartPI 1.1.3 i zachowuje sterowanie przy zapisie ustawień tam, gdzie zapis sam
-wygasa. Home Assistant proponuje wydanie tak, jak jest; bety i kandydatów do wydania następnej
+Najnowsze wydanie to **0.2.6**: wymaga Home Assistanta 2026.11.0 lub nowszego, jest testowane na
+VT 12.1.1 i SmartPI 1.1.3 i rysuje w **Kocioł teraz** płynącą wodę, gdy pali się palnik, tam
+gdzie nie wybrano sygnału pompy. Home Assistant proponuje wydanie tak, jak jest; bety i kandydatów do wydania następnej
 wersji, jeśli będą, dopiero gdy włączysz wydania wstępne dla tego repozytorium.
 
 Nazwy menu i przycisków podano po angielsku, jak w dokumentacji Home Assistanta; w polskim
@@ -94,7 +94,7 @@ interfejsie mogą brzmieć inaczej.
 1. Settings → **Marketplace** → **Add from link** (w prawym górnym rogu), wpisz
    `Shadow-230/vtherm-smart-boiler` i wybierz **Add**. Repozytorium dodane z linku wymaga
    połączenia z GitHubem; Home Assistant poprosi o nie za pierwszym razem.
-2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje `v0.2.5`.
+2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje `v0.2.6`.
 3. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS; 0.2.4 i starsze)**
@@ -109,6 +109,8 @@ Home Assistant proponuje potem każde nowe wydanie jako aktualizację. Z włącz
 wydań wstępnych tego repozytorium (Settings → Devices & services → **Marketplace** albo **HACS** →
 urządzenie tego repozytorium; encja jest na początku wyłączona) proponuje też bety i kandydatów do
 wydania następnej wersji — do testów.
+
+**Aktualizacja z 0.2.5:** wystarczy ponowne uruchomienie.
 
 **Aktualizacja z 0.2.4:** najpierw zaktualizuj Home Assistant do 2026.11.0 lub nowszego. To
 wydanie go wymaga, tak jak Versatile Thermostat 12.1.1. Na Home Assistancie 2026.10 zostań przy
@@ -204,7 +206,7 @@ palnik się pali ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Resztę z
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.5` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.6` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
 ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.

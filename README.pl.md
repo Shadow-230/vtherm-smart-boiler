@@ -162,14 +162,14 @@ sterowania: [przewodnik, część 5][guide-connect].
 
 # Instalacja
 
-Zainstaluj najnowsze wydanie, 0.2.5. W skrócie:
+Zainstaluj najnowsze wydanie, 0.2.6. W skrócie:
 
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy; proponuje tylko 0.2.4). Ten
    przycisk otwiera je w Twoim Home Assistancie:
 
    [![Otwórz to repozytorium w Marketplace Twojego Home Assistanta][marketplace-badge]][marketplace-link]
-2. Zainstaluj: Home Assistant proponuje `v0.2.5`.
+2. Zainstaluj: Home Assistant proponuje `v0.2.6`.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -219,6 +219,7 @@ Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęz
 | 0.2.3: pierwsze wydanie — rysunek w pełnym rozmiarze, wczesne ostrzeżenia oceniane także, gdy kocioł pali prawie całą dobę, i mówiące, czego im brakuje, „Nie daje ciepła” stały przez start | wydanie na GitHubie, zastąpione przez 0.2.4 |
 | 0.2.4: kod 0.2.3 na licencji AGPL-3.0; ostatnie wydanie dla Home Assistanta 2026.10 | wydanie na GitHubie |
 | 0.2.5: Home Assistant 2026.11.0 lub nowszy, testy na VT 12.1.1 i SmartPI 1.1.3, zapis ustawień bez oddania kotła tam, gdzie zapis sam wygasa, usunięte zwalnianie ograniczenia modulacji, poprawiony rysunek i krzywa grzewcza, „eksperymentalne” usunięte z nazwy sterowania | wydanie na GitHubie |
+| 0.2.6: „Kocioł teraz” rysuje płynącą wodę, gdy pali się palnik, tam gdzie nie wybrano sygnału pompy | wydanie na GitHubie |
 | Z prawdziwym kotłem | instalacja autora od 2026-12-08, przez OTGW po MQTT; potem testujący |
 
 # Plan rozwoju
@@ -227,6 +228,7 @@ Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęz
 |---|---|
 | 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, obieg za zaworem mieszającym, strona „Smart Boiler” i jej miejsce w panelu VT |
 | 0.2.5 Poprawki (wydane) | dokumenty uzgodnione z kodem, poprawiony rysunek „Kocioł teraz” i osie krzywej grzewczej, usunięte „eksperymentalne”, zapis ustawień bez oddania kotła tam, gdzie zapis sam wygasa, przykładowe automatyzacje „grzej wodę użytkową teraz” dla każdego interfejsu kotła |
+| 0.2.6 Rysunek (wydane) | „Kocioł teraz” rysuje płynącą wodę, gdy pali się palnik, tam gdzie nie wybrano sygnału pompy |
 | 0.3 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
 | 0.4 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
 | Później, w kolejności ustalanej przy planowaniu | dowolny układ obiegów (drugi obieg przez kocioł, więcej zaworów mieszających i pomp), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; domyślna lista Marketplace, więcej urządzeń |

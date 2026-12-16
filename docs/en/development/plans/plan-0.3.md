@@ -14,8 +14,9 @@ from; the order after that is set when those releases are planned.
 
 For a session that picks 0.3 up:
 
-1. 0.3 starts after 0.2.5 and 0.2.6 are released ([`plan-0.2.5.md`](plan-0.2.5.md),
-   [`plan-0.2.6.md`](plan-0.2.6.md), the owner's decision of 2026-12-16). Until then only
+1. 0.3 starts after 0.2.5, 0.2.6 and W33's release are out ([`plan-0.2.5.md`](plan-0.2.5.md),
+   [`plan-0.2.6.md`](plan-0.2.6.md), the owner's decision of 2026-12-16; 0.2.6 holds W35 alone, W33
+   a release of its own after it). Until then only
    reading, the literature and the simulator work of "Releases after 0.2.5" may go ahead.
 2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
    scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,
@@ -65,12 +66,12 @@ the water temperature after them).
 
 - **0.2.5 — the fixes:** [`plan-0.2.5.md`](plan-0.2.5.md) (W18, W19, W30, W31, "experimental"
   removed, I23.5, the hot-water example automations).
-- **0.2.6 — the central heating switched off above an outdoor temperature:**
+- **0.2.6 — "Boiler now" (released 2026-12-16):** W35 alone, the water drawn moving again
+  while the burner burns ([`plan-0.2.6.md`](plan-0.2.6.md)).
+- **After 0.2.6, before 0.3 — the central heating switched off above an outdoor temperature:**
   [`plan-0.2.6.md`](plan-0.2.6.md) (W33; the owner's decision of 2026-12-16: Smart Boiler gets
-  the function, only central heating, hot water as before, a release of its own right after
-  0.2.5). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
-  the strike of 2026-10-10 on summer/winter switching; its step plan comes first. With it, W35
-  (the owner, 2026-12-16): "Boiler now" draws the water moving again while the burner burns.
+  the function, only central heating, hot water as before, a release of its own). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
+  the strike of 2026-10-10 on summer/winter switching; its step plan comes first.
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode) and W23 (the
