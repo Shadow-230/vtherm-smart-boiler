@@ -8,6 +8,123 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Modulation cap:** the plugin no longer removes a cap the first beta (0.2.3-beta.1) may have
+  left in the boiler, and writes nothing to the boiler for it. Where the plugin's saved data
+  still says a cap may be in force, a warning in Repairs, "A modulation cap may still limit the
+  boiler", comes once, when that data is read at a start, stays until ignored and says what to
+  do: on an OpenTherm Gateway, clear its override (the action "Set maximum modulation" with
+  level −1) or switch the gateway off and on, never set it to 100 %; on another
+  device, set its maximum modulation back to its own value, usually 100 %; none where the
+  device's values lapse by themselves. From 0.2.3-beta.1 with the cap on, install 0.2.4 first and
+  let it run a few minutes. Before, control removed such a cap at its first start,
+  through the gateway or the cap's number entity, and kept trying every minute. What keeps its
+  rules: the stored options stay as they are.
+- **Heating curve:** drawn as an ordinary chart — the outdoor temperature rises to the right and
+  the water upwards, so the curve falls to the right; the axis says "warmer to the right", "lowest"
+  sits at the left end and "highest" at the right. A mark beyond the chart's ends widens the axis,
+  up to ±40 °C, instead of falling outside the card: the cold end starts at −20 °C or colder, set
+  by the design frost, the warm end at +20 °C; the curve's lines still end at
+  +20 °C. Before, it was drawn warmer on the left, as some controllers draw it, and such a mark fell
+  outside the chart.
+- **Control's name:** the entity **Control** (Polish **Sterowanie**) and the settings no longer say
+  "experimental". Control still stays off until an administrator switches it on, and "Monitoring
+  only" stays. An existing installation keeps the entity's id
+  (`binary_sensor.<device>_control_experimental`), so automations keep working; a new one gets
+  `binary_sensor.<device>_control`. Before, the entity was **Control (experimental)**.
+- **The installation's drawing says only what the plugin knows:** the Smart Boiler page, its
+  cards and the VTherm Dashboard's **Boiler now** draw the water heated only while the burner
+  burns for heating (the flame on, hot water apart), and moving only while the **Pump running**
+  signal says a pump runs; without that signal, or while it is not known, no water is drawn
+  moving, and the legend says where to pick one. Water goes into a circuit only where a room
+  device in it is open, as the plugin counts the rooms. A circuit reads **takes heat** only then;
+  else **circulates, not heated now**, **circulates, no room the plugin sees takes heat** (the
+  pump runs) or **no room the plugin sees takes heat** (the pump is off or not known),
+  **takes no heat**, or that the plugin does not see it — never a guess. A call for heat with the
+  burner not lit reads "called · the burner is not lit", and the flame icon is outlined, not
+  filled. Where the flame is not known, the status line says the plugin does not see the burner.
+  The plugin counts rooms only under control, so in Monitoring only the circuits read that the
+  plugin does not see their rooms wherever the burner may heat, and **takes no heat** where it is
+  known to be off. The description of **Pump running** says it decides whether the water is drawn
+  moving. Before, the boiler was drawn heating whenever the plugin's **Heat call** was on, and the
+  only circuit took its water then, whatever the rooms said, also in Monitoring only. What keeps
+  its rules: control, its decisions and every value written to the boiler do not change; the page
+  only reads.
+- **Control's calling states read "Calls the boiler for heat":** on the page, in **Boiler now**
+  and in the alarms widget, both states where control passes a call on read **Calls the boiler
+  for heat**, with "fallback setpoint" while it uses the fallback. Before, they read
+  "Heating", which suggested the boiler heats when it was only called. What keeps its rules: the
+  entity's own state and text in Home Assistant are as they were.
+- **Home Assistant 2026.11.0 or later:** the plugin needs Home Assistant 2026.11.0, as the newest
+  Versatile Thermostat, 12.1.1, does, and its tests run on it. Before, 2026.10.4 was enough; 0.2.4
+  still runs there. The oldest VT supported stays 10.6.5.
+- **Tested on Versatile Thermostat 12.1.1 and SmartPI 1.1.3:** the tests run on the newest VT and
+  SmartPI. VT 12.1 cancels its activation delay when the rooms stop calling during it, without a
+  word to the plugin, and starts a fresh delay when they call again: the plugin heats no sooner
+  than VT's helper, and heating it holds through VT's delay still ends at the latest VT's delay and
+  30 s after VT announced it. A VT thermostat renamed in Home Assistant stays a room of the
+  plugin's under its new name; with VT 12.0.0 and earlier it left the rooms until VT's next reload.
+  Before, the tests ran on VT 12.0.0 and SmartPI 1.0.2.
+- **User guide on SmartPI 1.1:** with **Gives no heat** picked as SmartPI's heating unavailable
+  entity, SmartPI 1.1 keeps learning while it is on, counting that no heat reached the room, and
+  holds its integral. Before, the guide said SmartPI stops learning then, as SmartPI 1.0 did.
+- **Documents brought in line with the roadmap:** the scope, the development plan and the README's
+  roadmap follow the plan of the releases after this one. Forecast planning for anti-cycling is
+  parked, a second circuit through the boiler and any circuit layout come later, and the
+  thermostat-like mode, "apply" learning, anti-cycling and synchronisation are promised "later",
+  in an order set when each is planned, not for a named release. The warning for zones the boiler
+  does not feed, struck earlier, is no longer promised. The technical documentation says that the
+  request to VT's author for its two thresholds was never sent. Before, these documents still
+  promised the old plan and its release numbers.
+- **Valves held open through the pump's overrun, an exception in the scope:** the scope allows one
+  narrow exception to "no valve control", not built yet: holding the rooms' valves open through the
+  boiler pump's overrun after a heating burn, opt-in and off by default, the valves following VT
+  again on any failure; its conditions are set when it is planned. Before, the scope excluded all
+  control of the rooms' valves.
+- **Hot water, an example per boiler interface:** the user guide's "heat hot water now" examples
+  now cover the OpenTherm Gateway (raise the hot-water setpoint and put it back, through the
+  gateway's action or its firmware over MQTT), EMS-ESP (raise `dhw/seltemp` and put it back) and
+  ESPHome OpenTherm (its hot-water setpoint number), each with the generic example's safety net —
+  put back when the request ends, at Home Assistant's start and after 10 minutes above the normal
+  value with no request on — and a raise kept under the entity's highest value. They write only
+  where the value differs, as the gateway's memory wears with writes. The guide says how to pick
+  the step from the boiler's own switch-on difference, and what was not checked. The plugin still
+  writes nothing to hot water. Before, the guide had the generic example and EMS-ESP's
+  `dhw.onetime`, which EMS-ESP's own documents say does not recharge on call; it is gone.
+- **Settings save:** while control heats the boiler through a setpoint that lapses by itself within
+  a minute — an OpenTherm Gateway, EMS-ESP, or a picked entity declared as expiring after one
+  minute — and the saved settings keep control on, on the same write path and connection, the
+  plugin hands nothing back. The old run writes its last keep-alive, and the new run takes control
+  up within the lapse less one control step (50 s for a 60 s lapse). The journal reads "Control
+  kept the boiler through the settings save (no hand-back)", then "Control holds the boiler". If
+  the new run does not come back in time, the boiler's own control returns within the lapse; on a
+  stand-alone gateway, heating stops. The gateway's `CH=` and `MM=` never lapse. Before, every
+  save handed back: a relay went to its rest state and back, and the boiler briefly returned to its
+  own control. A hand-back stays for ESPHome, a held entity or one not declared expiring, a relay, a
+  held mixing valve, a save that switches control off or changes the write path or the
+  connection, a hand-back still owed, a reload from Home Assistant's integrations page, a disable,
+  a removal and Home Assistant's own restart.
+
+### Fixed
+
+- **Heated water drawn with the burner off:** the drawing shows heated water in a circuit only
+  while the burner burns for heating and a room device in it is open. Before, a call that VT's
+  power criterion made with no room open drew heated water flowing while the burner was off.
+  What keeps its rules: control and every value written to the boiler do not change.
+
+### Diagnostics
+
+- **Control state:** the attribute `modulation_cap_state` is gone. Before, it showed whether a cap
+  an earlier version left was being released.
+- **`calling_emitters` on Calling for heat:** a new attribute, recorded like `calling_circuits`:
+  for each circuit that has a room calling, the kinds of what the calling rooms there heat,
+  `floor`, `radiator` or `unknown` (a room on more than one circuit, or fed there by some of its
+  devices only), each kind once, sorted. The page reads it to draw which branch of a circuit that
+  feeds both radiators and a floor took water, also for a past moment. Nothing in control reads it.
+  History from before it was recorded has none: there the page draws the circuit's supply only.
+- **Control:** the attribute `experimental` is gone. Before, it was always `true`.
+
 ## [0.2.4] — 2026-12-14
 
 These notes describe the whole plugin. Control is experimental and stays off until an

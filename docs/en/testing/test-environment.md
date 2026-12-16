@@ -9,7 +9,7 @@ SmartPI and the test-only boiler simulator (`sim/custom_components/boiler_sim`).
 instances' versions change only on the user's word (the user, 2026-11-17): Home Assistant with
 `--ha VERSION` at a deploy, VT and SmartPI either as vendored or the instance's own
 (`--own-vt`, §3); each test report records the versions its run found. The plugin needs Home
-Assistant 2026.10.4 or later. The acceptance scenarios run here
+Assistant 2026.11.0 or later (2026.10.4 up to 0.2.4). The acceptance scenarios run here
 (`docs/en/development/plans/plan-0.2.md`, J4) before anything reaches a real boiler.
 
 Claude connects to this instance only after you say to start, only at the address in
@@ -384,6 +384,22 @@ field-less messages until the return reads stale among the signal problems, then
 a message that holds the value counts as a report. It puts the mapping and the base back at its
 end. Its in-process test runs it against Home Assistant's MQTT test double
 (`tests/integration/test_j4_mqtt.py`; the scenario: `devenv/j4/ems_esp_mqtt.py`).
+A settings save that keeps control has three scenarios: S3 on the stand-alone instance, B7 on the
+gateway instance with the OpenTherm thermostat, and N12 on the entity instance. S3 and B7 make the
+rooms call and switch control on; S3 waits up to 300 s until the boiler heats under control, B7
+waits 60 s and checks the override is held. Each then saves a curve slope 0.02 steeper (S3 through
+the options walk, B7 through the plugin's options) — a change outside the write path — and
+watches the gateway's override every second for 90 s. Checked: the override held at every poll; no
+setpoint 0 (the hand-back's last command) since the save; the journal since the save holds
+`kept_at_save` and `took_over` and no `handed_back`; Control is on and still heating (the
+control state reads "heating"; an unknown state fails), not just not handed back. Logged:
+the time from the save to each setpoint command (the final keep-alive, then the new run's first
+write), and the simulator's CH flag as a note only, as it also drops for hot water or control's own
+"off". The simulator lapses the setpoint at 60 s and stops a stand-alone boiler without it, so a
+missed carry shows in the override. The slope is put back at the end. N12 checks the other side: a
+held entity with a value hand-back still hands back at the same save — the value 0.0 is sent to the
+entity within 30 s, and the journal holds `handed_back` and no `kept_at_save`. The bench has no
+EMS-ESP instance under control (N11 only reads), so no scenario brings its carry about.
 After the full J4 on `qas` 9924a54 (I17.5), each with its in-process test
 (`tests/integration/test_j4_drops.py`, `test_j4_paths.py`, `test_j4_units.py`): D1 and D2 set
 the wall thermostat 1.5 K above the living room it measures, held through its program's
@@ -563,7 +579,7 @@ The hold of VT's "off" (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). 
 VT's "off" only while the flame burns without hot water. It works the hold's length out from the
 installation's own data. Control state shows the hold in force (`vt_off_hold_s`) and where it
 comes from (`vt_off_hold_source`: `default`, `learned`, `minimum` or `none`). The runner reads it
-before each wait that follows VT's "off": R1, R13, N9, N10, E7, V3, L1, E5, V6, R19 and V7. Where
+before each wait that follows VT's "off": R1, R13, N9, N10, E7, V3, L1, E5, V6, R19, V7 and V10. Where
 Control state shows no hold, or no number of 0 or more, the runner takes the default, 120 s. A
 hold of 0 s is valid: VT's "off" then applies at once. A fresh instance shows 120 s until the
 plugin has enough samples.
@@ -598,6 +614,18 @@ its heating still enabled: the burner's own stop, not hot water, not a fault. Th
 off within 30 s, and heating must be off within 30 s of that, with an "off" to the boiler, sooner
 than the hold in force would have let go. Where the hold in force is shorter than 85 s V9 is not
 run. It lifts the clip, puts VT's threshold back and switches control off.
+
+V10 (gateway) checks VT 12.1.0's activation delay: VT cancels a delay once its central boiler no
+longer calls, and begins a fresh one when it calls again (VT's pull request #2332). VT's delay is
+set to 120 s and its threshold goes above any count while the rooms call, the plugin not heating.
+The threshold is put back: VT's delay begins, Control state shows `activation_delay` and VT's
+helper is off. 30 s into the delay the threshold goes up again, and 30 s later it is put back. Until
+30 s past the first delay's end, VT's helper must stay off and the plugin must not heat; VT's
+helper must then come on no sooner than 120 s after the call came back (5 s allowed for the
+runner's own calls), and the boiler heat. Up to VT 12.0.0 the first delay ran on, so V10 fails
+there. It puts VT's threshold back, sets the delay to 0 and switches control off. Its tests on the
+small stand-in instance (`tests/integration/test_j4_hold.py`) pass on VT 12.1's behaviour and
+fail on 12.0.0's and on a plugin that heats while VT waits.
 
 V7 (gateway) brings about VT's call of a few seconds that ends before the burner lights. VT's
 threshold goes above any count while the rooms call, so VT does not call and the plugin is idle.

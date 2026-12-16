@@ -146,6 +146,9 @@ const VIEWS = [
   { name: "phone-en-control-off-dark", width: 390, height: 844, query: "?lang=en&off=1&dark=1", scale: 2, curve: true },
   { name: "desktop-en-fahrenheit-control-off", width: 1280, height: 900, query: "?lang=en&f=1&off=1", scale: 1, curve: true },
   { name: "desktop-en-control-on", width: 1280, height: 900, query: "?lang=en", scale: 1, curve: true },
+  // W30: marks past the chart's own range — 26 °C outdoors now and a −28 °C dot — stretch the
+  // drawn axis to −30…+30; both inside the plot, nothing over the water axis' labels.
+  { name: "desktop-en-summer-control-off", width: 1280, height: 900, query: "?lang=en&off=1&summer=1", scale: 1, curve: true },
   // I16.3: the rooms that cannot start the boiler by themselves, under VT's thresholds — on a
   // desktop, on a phone in the dark with a long room name, and judged by one threshold alone.
   { name: "desktop-pl-alone", width: 1280, height: 900, query: "?alone=1", scale: 1, alone: true },

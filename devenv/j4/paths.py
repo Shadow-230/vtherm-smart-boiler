@@ -25,7 +25,9 @@ from run import (
     NotRun,
     Run,
     forget_control_memory,
+    kept_through_save,
     main,
+    page_slope,
     period_path,
 )
 from vt_boiler import PROFILE_LOCKOUT_S, delay_hold
@@ -1390,6 +1392,28 @@ async def N5(r: Run):
     await options_walk(r, {"control_entity": {"own_room_controller": False}})
 
 
+async def N12(r: Run):
+    """a curve saved on a held entity still hands back, as before: the value hand-back sent and
+    journaled, no save kept (I23.5: only a route that lapses by itself keeps control)"""
+    await rooms_call(r, True)
+    await r.switch(True)
+    await r.ha.wait(60)
+    slope = await page_slope(r)
+    t = time.time()
+    try:
+        await options_walk(r, {"control_curve": {"slope": round(slope + 0.02, 2)}})
+        await r.ha.wait(30)
+        c = entity_cmds(r, t)
+        r.check(("setpoint", 0.0) in c, f"the save handed back (setpoint 0 sent): {c[-6:]}")
+        kinds = await r.journal(t)
+        r.check(
+            "handed_back" in kinds and "kept_at_save" not in kinds,
+            f"the journal since the save: {kinds}",
+        )
+    finally:
+        await options_walk(r, {"control_curve": {"slope": slope}})
+
+
 # --- a stand-alone gateway (instance 8, --config standalone) -----------------------------------
 
 
@@ -1408,6 +1432,22 @@ async def S1(r: Run):
     r.check(
         stopped is not None, f"heating stops after the hand-back ({stopped and round(stopped)} s)"
     )
+
+
+async def S3(r: Run):
+    """a curve saved on a stand-alone gateway keeps control through the reload: the override
+    held, no hand-back, the boiler not stopped (I23.5)"""
+    await rooms_call(r, True)
+    await r.switch(True)
+    got = await r.ha.until(lambda: _ch_active(r, True), 300, 2)
+    r.check(got is not None, f"the boiler heats under control ({got and round(got)} s)")
+    slope = await page_slope(r)
+    try:
+        await kept_through_save(
+            r, lambda: options_walk(r, {"control_curve": {"slope": round(slope + 0.02, 2)}})
+        )
+    finally:
+        await options_walk(r, {"control_curve": {"slope": slope}})
 
 
 async def _ch_active(r: Run, on: bool) -> bool:
@@ -1437,8 +1477,8 @@ SCENARIOS.update(
         f.__name__: f
         for f in (
             *(R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18, R19),
-            *(N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, U1, U2),
-            *(S1, S2),
+            *(N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, N12, U1, U2),
+            *(S1, S2, S3),
         )
     }
 )

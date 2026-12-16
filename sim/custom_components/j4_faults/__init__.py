@@ -38,6 +38,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
@@ -160,6 +161,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             if registry.async_get(entity_id) is not None:
                 registry.async_remove(entity_id)
         before.clear()
+        # The one-time warning Y1 brings about (W18-D2 b): deleted, not ignored — an ignored issue
+        # stays ignored at the next Y1 run, which would then not see it raised.
+        ir.async_delete_issue(hass, entry.domain, f"modulation_cap_not_released_{entry.entry_id}")
         _LOGGER.warning("Test only: the plugin's entry restored as it was before")
         await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
 

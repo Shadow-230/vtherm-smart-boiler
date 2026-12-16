@@ -1,26 +1,115 @@
-# Plan 0.3 — Fewer starts, the heat call, and the thermostat-like mode
+# Plan 0.3 and after — the boiler's data, where the starts come from, and what follows
 
 Status: scope gathered on 2026-12-09 at the owner's request, from every item the repository put
 into 0.3 or deferred to it, and from the evidence of control's first days on the owner's real
 boiler. Nothing here is started. Each work item is planned in detail in a step plan of its own
 (`plan-0.3-<item>.md`) and built only at the owner's word. History once built: only the ✅ of a
-finished item is added.
+finished item is added. Reshaped on 2026-12-14/15 by the owner's decisions (below): the heat call
+went to a separate plugin, anti-cycling stays here, and more of the boiler's data came in.
+Reshaped again on 2026-12-15 into small releases ("Releases after 0.2.5", below): the fixes went
+to 0.2.5 ([`plan-0.2.5.md`](plan-0.2.5.md)); 0.3 is the boiler's data, 0.4 where the starts come
+from; the order after that is set when those releases are planned.
 
 ## Start here
 
 For a session that picks 0.3 up:
 
-1. 0.3 starts after 0.2.3 is released (`docs/en/development/plan.md`, "The way to 0.2.3"). Until
-   then only reading, the literature and the simulator work of the order below may go ahead.
-2. Read this plan whole, then scope §3 (principles 11–14) in `docs/en/specification/scope.md`:
-   most of 0.3 acts against principle 12, "heating follows VT at once", or reverses I12's "VT
-   decides whether to heat" (`plan-0.2-i12.md`). Those are the owner's decisions, listed under
-   "Open decisions" below.
+1. 0.3 starts after 0.2.5 is released ([`plan-0.2.5.md`](plan-0.2.5.md)). Until then only
+   reading, the literature and the simulator work of "Releases after 0.2.5" may go ahead.
+2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
+   scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,
+   W5, W8) goes against principle 12, "heating follows VT at once", or reverses I12's "VT decides
+   whether to heat" (`plan-0.2-i12.md`). The owner decides that later, ideally after VTherm
+   Fine-Grained Demand's release (2026-12-15); 0.3 and 0.4 only read and count. The heat call (W1,
+   W3) left for that separate plugin, which decides through VT ("The owner's decisions of
+   2026-12-14/15").
 3. The evidence is summarised under "What the owner's boiler showed". The raw notes are in
    `research/` on the owner's machine only (git-ignored; named there); a session elsewhere works
    from the summary.
-4. Work in the order proposed below. Every item first gets a step plan, with the owner's answers to
-   its open decisions, its tests and its J4 scenarios; then the build.
+4. Work in the order of "Releases after 0.2.5". Every item first gets a step plan, with the owner's
+   answers to its open decisions, its tests and its J4 scenarios; then the build.
+
+## The owner's decisions of 2026-12-14/15
+
+- **The heat call is a separate plugin, VTherm Fine-Grained Demand**
+  (`Shadow-230/vtherm-fine-grained-demand`, the owner, 2026-12-14). It decides when the house needs
+  heat — which rooms count, their weights, each room's request with hysteresis, the bounded wait of
+  a small room, the house's limits — and gives VT's central boiler its decision through a new
+  extension point in `vtherm_api` that VT asks at each decision (VT issue #2352; pull requests to VT
+  and `vtherm_api`). VT's central boiler stays the base: without that plugin it decides by its
+  thresholds as today; with it, VT still sends the commands. So W1 and W3 leave this plan. Smart
+  Boiler keeps following the helper VT's central boiler commands (I12, principle 12) and needs no
+  change for that plugin to work.
+- **Anti-cycling is boiler control and stays in Smart Boiler** (the owner, 2026-12-15: that plugin
+  sees the rooms, not the boiler's starts and burns): W2, W5, W7 and W8 below (W4 and W6 dropped on
+  2026-12-15), with the water temperature (C).
+- **The warning that a room never calls the boiler alone moves to that plugin** (I16.3: the "rooms
+  cannot call" repair, the waits at full demand, the list under the VT thresholds tile). Smart
+  Boiler drops its own version when it is updated after that plugin's release.
+- **Smart Boiler is updated after that plugin's release** (the owner, 2026-12-15), not before, and
+  its current features are no requirement for the plugin: then the texts and analyses built on VT's
+  thresholds — the call reason "rooms call, VT's central boiler does not", the start causes "VT
+  calls / VT setup", the VT thresholds tile and W23 — are brought in line.
+- **Any circuit layout at once** — a circuit the boiler mixes (OpenTherm CH2, EMS-ESP HC2–HC4), two
+  circuits fed straight from the boiler, more mixing valves, a three-point actuator on two switches,
+  a circuit's pump (W14's rest) — is the owner's second priority, scheduled later (2026-12-14).
+- **More of the boiler's data** as optional signals (the owner, 2026-12-15): group F below.
+
+## Releases after 0.2.5 (the owner, 2026-12-15)
+
+Small releases, each with one theme and one aim, one or two sessions each. Read-only first (0.3,
+0.4): they bring the evidence and touch no control. 0.3 and 0.4 are set; the order after them is
+set when those releases are planned (proposal: the circuits first, the owner's second priority;
+the water temperature after them).
+
+- **0.2.5 — the fixes:** [`plan-0.2.5.md`](plan-0.2.5.md) (W18, W19, W30, W31, "experimental"
+  removed, I23.5, the hot-water example automations).
+- **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
+  and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
+  W29 (group F); proposed: W21's first part (the warning before VT's safety mode) and W23 (the
+  demand now against VT's thresholds, after its open decision); the OTGW asking itself for IDs
+  113 and 114 last, once the gateway's priority-message command is checked in its documentation.
+- **0.4 — where the starts come from** (observes only; aim: every start and burner minute of a day
+  with its cause, and what anti-cycling would have saved counted): W10, W7, and the "would have"
+  counts of W2, W5 and W8 — W5's from the starts where the burner lit again while VT kept calling
+  (`core/starts.py`). Before it, beside 0.3, the simulator learns VT's power criterion with planned
+  duty, demand below a valve's opening, a bypass, a floor zone on a long relay cycle and the hook's
+  timing.
+- **Later, the order set when planned:**
+  - a second circuit through the boiler — OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight
+    from the boiler —, with W32 (the water following the emitters that call, in any layout);
+  - more mixing valves and pumps (W14's rest), with W9;
+  - the water temperature: W11's successor after its analysis, W12, W13;
+  - the thermostat-like mode: W16, then W17;
+  - the boiler known better: scope's S-60 read-only items (MemberID and supported messages, the
+    condensing indicator, the installer settings read), the gas estimated from the boiler's power
+    where no gas rate is given;
+  - the advisor (suggestions with their measured effect, the heating threshold by regression,
+    heat-up time after a setback), with I23.6;
+  - water-side learning (the curve's shift, then its slope), then the forecast for slow circuits
+    (`docs/en/development/plan.md`, the "Later" row);
+  - **no monitoring mode for the whole plugin** (the owner, 2026-12-15: Smart Boiler controls; an
+    off or suggest-only choice only per automatic feature, e.g. automatic curve changes). When it
+    is built: an installation on "Monitoring only" gets a notice after the upgrade and writes
+    nothing to the boiler until a control mode is chosen; "Control on" stays, as the stop that hands
+    the boiler back at once, on by default after the setup; the forced cases (a write path through
+    a cloud service, no checked device file) stay blockers.
+- **After VTherm Fine-Grained Demand's release:** Smart Boiler brought in line (its "rooms cannot
+  call" warning removed, the texts and analyses on VT's thresholds, W23); **fewer starts** — W5,
+  W2 and W8 acting, opt-in and off by default — only once the owner has decided whether Smart
+  Boiler may hold the burner against VT's call (principle 12; the owner, 2026-12-15: later,
+  ideally after that plugin), on 0.4's counts and the simulator; W21's second part, with VT's
+  author.
+- **Without a number:** other switches (a valve entity as the heating's switch, relay commands
+  beyond a switch), if a user asks; the control bench, [`plan-bench.md`](plan-bench.md), a
+  repository of its own, holding nothing up.
+- **Parked:** hot-water charging and control (the owner, 2026-12-15: nothing gained for the boiler
+  over the user's automation; back if testers ask; the example automations are in 0.2.5); MCP's M4
+  (deferred entirely, 2026-12-15); the issues to SmartPI's author (°F) and VT's author (the safety
+  state); more devices built in; device templates T1 (testers) and T12 (the owner starts it);
+  `DASHBOARD_VERSIONS` (when the dashboard moves into VT).
+- **Dropped (2026-12-15):** W4, W6, W15 (each says why). **Done:** the Marketplace's default list
+  and VT's plugin list (the owner).
 
 ## Where 0.3 comes from
 
@@ -29,6 +118,7 @@ For a session that picks 0.3 up:
 - **The owner's decisions of 2026-12-06 to 2026-12-09**, after control's first run on a real boiler
   (from 2026-12-08): the minimum burn, "Gives no heat" held, the heat call, the valves through the
   pump's overrun, the flow diagnostics, the hold's cost (`plan-0.2-i25.md`, `plan-0.2-i26.md`).
+- **The owner's decisions of 2026-12-14/15** (above).
 - **Older decisions** that named 0.3: decision 13 (duty cycling, the user, 2026-09-27;
   `plan-0.2.2.md`), the thermostat-like mode (`plan-0.2-i8.md` G, 2026-10-10), the wall thermostat
   as a fallback (`plan-0.2-i8.md` I1), the "apply" mode of the lowest water temperature
@@ -65,12 +155,14 @@ VT's central boiler on a power threshold with an activation delay of 120 s.
 
 ## Work items
 
-### A. The heat call and anti-cycling (one design)
+### A. Anti-cycling (the heat call left for a separate plugin)
 
 All of these change when the burner runs, against principle 12 or I12. They are designed together,
-in the simulator first, with the owner's decisions at the start.
+in the simulator first, with the owner's decisions at the start. W1 and W3 went to VTherm
+Fine-Grained Demand on 2026-12-14 and are kept here as the record.
 
-- **W1 The heat call: the plugin's own approach to VT's thresholds** (the owner, 2026-12-09:
+- **W1 → VTherm Fine-Grained Demand (2026-12-14). The heat call: the plugin's own approach to VT's
+  thresholds** (the owner, 2026-12-09:
   "better than VT's"). To weigh:
   - a room calling by its own need after a bounded wait — its shortfall and how long it waited,
     whatever its power;
@@ -86,22 +178,30 @@ in the simulator first, with the owner's decisions at the start.
   "Stopped", a fault or control off (the owner, 2026-12-09). It reverses the user's removal of the
   anti-cycling timers on 2026-09-25 (`plan-0.2.1.md`) and SAT's 3-min minimum burn listed as "not
   taken" (scope §8): the owner's later decision stands; scope §8 and §11 follow it.
-- **W3 Hysteresis on the heat call** (K4, 2026-11-17; ASHRAE Guideline 36): part of W1.
-- **W4 The restart pause** of 3–5 min after a heating stop (K4, 2026-11-17). Tried on the
-  simulator at I13.6 (2026-11-26) and not built: it cut no start; the plugin's advice is a longer
-  VT cycle (10–15 min). Recommendation: dropped from 0.3 unless W1's design brings new evidence.
+- **W3 → VTherm Fine-Grained Demand (2026-12-14). Hysteresis on the heat call** (K4, 2026-11-17;
+  ASHRAE Guideline 36): part of W1.
+- **W4 ✅ Dropped (the owner, 2026-12-15). The restart pause** of 3–5 min after a heating stop (K4,
+  2026-11-17). Tried on the simulator at I13.6 (2026-11-26) and not built: it cut no start; the
+  plugin's advice is a longer VT cycle (10–15 min).
   Still open in scope §11: whether a boiler's own timer acts after an OpenTherm "heating off", and
   rooms with fan convectors.
-- **W5 Duty cycling and a starts budget** (decision 13, the user, 2026-09-27): decided with W1–W4;
-  likely covered by them.
-- **W6 "Gives no heat" held a few minutes after heat comes,** so a zone algorithm learns on real
-  heating periods only (the owner, 2026-12-09, after SmartPI's author's view).
+- **W5 Duty cycling and a starts budget** (decision 13, the user, 2026-09-27): decided with W2 (W4
+  dropped). It serves a boiler too strong for the load that lights and stops by itself while VT
+  keeps calling (the 32-second burns of 2026-12-15), which a minimum burn of the call does not
+  cover; 0.4 counts those starts first (`core/starts.py`, "the burner lit again while VT kept
+  calling").
+- **W6 ✅ Dropped (the owner, 2026-12-15). "Gives no heat" held a few minutes after heat comes,** so
+  a zone algorithm learns on real heating periods only (the owner, 2026-12-09, after SmartPI's
+  author's view). SmartPI 1.1 does it itself: it holds its integral for its dead time after
+  "heating unavailable" ends, and no longer pauses its learning on that entity — it counts zero
+  power.
 - **W7 The hold's cost in the burner statistics:** the burner minutes spent in holds and the starts
   they saved (`plan-0.2-i26.md`, "For 0.3").
 - **W8 The zones' pulses known ahead** (an idea of 2026-11-22): VT tells a feature manager when
   each zone's cycle starts and how long it heats (`async_on_underlying_power`), so a short gap
   between two zones could be told from a real end of demand. Its gain is measured in the simulator
-  first; it may serve W1.
+  first; it may serve the hold of VT's "off" (I26) and W2 — anti-cycling, so Smart Boiler's
+  (2026-12-15).
 
 ### B. Hydraulics and the pump
 
@@ -120,6 +220,9 @@ in the simulator first, with the owner's decisions at the start.
     measured (SmartPI 1.0's "disturbance" input may hold it).
   - Never offered as a replacement for a bypass the boiler's maker asks for: on any failure the
     valves follow VT.
+  - Kept by the owner on 2026-12-15, with a narrow exception in scope §9 (written by 0.2.5's W19):
+    its aim is the pump (less wear) and the bypass, not gas. After 0.4, whose W10 counts how often
+    the pump runs on against closed valves.
 - **W10 The flow diagnostics** count the pump's overrun and its running on in frost; the boiler's
   power from a smart plug may be picked as the pump's signal (about 20 W for the pump there).
 
@@ -137,16 +240,31 @@ in the simulator first, with the owner's decisions at the start.
 - **W14 Radiators and underfloor behind a mixing valve:** moved into 0.2.3 as I28
   (`plan-0.2-i28.md`, the owner, 2026-12-09); what I28 leaves out — the three-point actuator on
   two switches, the circuit's pump — stays here.
+- **W32 The water follows the emitters that call** (the owner, 2026-12-16): in any layout where
+  high- and low-temperature emitters share the boiler's water — radiators and underfloor heating,
+  low-temperature radiators, fan convectors, a towel rail —, the boiler gives the water the
+  lowest-temperature group needs while only that group calls, and raises it to the water of the
+  highest-temperature group calling as soon as one of its rooms calls. I28 does this already for a
+  floor behind a mixing valve the plugin runs: the boiler's water is the highest need among the
+  circuits that claim it, held for a while after a circuit's last call so it does not swing at each
+  TPI cycle (`core/controller.py`, I28.3). W32 makes it the rule for every layout, with mixing
+  valves and without (the owner, 2026-12-16): circuits fed straight from the boiler, emitters of
+  both kinds in one circuit, circuits behind a fixed valve or one run by other automation, circuits
+  the boiler mixes. To
+  decide in its step: how the plugin knows each room's water need (a circuit per emitter group, or
+  a room's own emitter type and curve); the hold between two waters; a low-temperature emitter fed
+  at the higher water only behind its own protection (a fixed thermostatic valve, a limiter), as
+  scope already says of an unmixed floor (EN 1264; the confirmation above 55 °C, I22.18).
 
 ### D. The thermostat-like mode
 
-- **W15 IDs 24 and 16** (`plan-0.2-i8.md` G): the boiler gets the room temperature and setpoint, or
+- **W15 ✅ Dropped (the owner, 2026-12-15). IDs 24 and 16** (`plan-0.2-i8.md` G): the boiler gets the room temperature and setpoint, or
   their difference, of the zone asking for heat that lacks most, and sets its own water — through
   the OTGW's `RT`/`BS` (with `AA` where there is no thermostat) or entities the user picks. Off by
   default, only for a boiler shown to react to IDs 16/24; hidden in the options until it works
   (I8.4a). Checks first (scope §11): an OTGW with and without a thermostat, the firmware that added
   `RT`/`BS`, what ESPHome OpenTherm and EMS-ESP take. No published evidence was found that real
-  boilers use IDs 16/24.
+  boilers use IDs 16/24. W16 covers the need of a boiler that sets its own water.
 - **W16 A boiler's own thermostat entity** (the owner, 2026-12-06; VT issue #2154): a `climate`
   entity the user picks gets as its setpoint its own room temperature plus the zone's shortfall;
   heat and off stay VT's. Off by default, only where the boiler sets its water from that setpoint.
@@ -160,29 +278,26 @@ in the simulator first, with the owner's decisions at the start.
 
 ### E. Housekeeping and consistency
 
-- **W18 The legacy modulation-cap release code** (about 350 lines) goes, after a beta in which no
-  entry still owes a release (`plan-device-templates-2.md`).
-- **W19 The documents brought in line:**
-  - forecast planning (FC2) is parked (no evidence found), but scope §7 ("Features by stage" and
-    its forecast roadmap) and the README's roadmap still list it for 0.3; the README's 0.3 row also
-    lacks this plan's items;
-  - the warning for zones the boiler does not feed was struck (scope, 2026-10-10) but scope §11
-    still says it "comes in 0.3";
-  - "two circuits at once (0.3)" (scope §11, `plan-0.2-i6.md`) is in no 0.3 list, while a second
-    circuit through the boiler (CH2) is "later" (scope, "Boilers — any boiler that talks to HA"):
-    the owner decides (below);
-  - `technical.md` says a request to VT's author asks for VT's two thresholds, while I14 says the
-    draft was deleted and never sent.
-- **W20 For consideration from I23** (the owner decides before anything is built):
-  - I23.5, a settings save without a hand-back where the write path lapses by itself — it changes
-    the safe hand-back's "every exit";
-  - I23.6, the analyses' figures kept for a year in the daily summaries (VT's call gaps and the
-    starts they caused; per room, the hours fully open and short) — shaped after W11's analysis.
-- **W21 Ideas that need other authors first:** a warning before VT's safety mode (VT's freshness
-  clocks, `vtherm_api` 0.12.0); one signal for every zone algorithm, "this zone gets heat now"
-  (SmartPI's author, 2026-11-22) — talked over with VT's and SmartPI's authors before any pull
-  request.
-- **W22 ✅ Release naming, ready and held for 0.3** (the owner, 2026-12-14: "these corrections are
+- **W18 → 0.2.5** ([`plan-0.2.5.md`](plan-0.2.5.md), item 5). The legacy modulation-cap release
+  code goes.
+- **W19 → 0.2.5** ([`plan-0.2.5.md`](plan-0.2.5.md), item 6). The documents brought in line.
+- **W20 From I23** (the owner, 2026-12-15): I23.5, a settings save without a hand-back where the
+  write path lapses by itself, → 0.2.5 ([`plan-0.2.5.md`](plan-0.2.5.md), item 4); I23.6, the
+  analyses' figures kept for a year in the daily summaries (VT's call gaps and the starts they
+  caused; per room, the hours fully open and short), with the advisor, shaped after W11's analysis.
+- **W21 Two ideas from `vtherm_api`:**
+  - *A warning before VT's safety mode* — proposed for 0.3. `vtherm_api` 0.12.0 and later (0.14.1
+    checked) carry VT's freshness clocks (`InterfaceTemperatureTimestampRuntime`:
+    `last_temperature_measure`, `last_ext_temperature_measure`). VT 12.1.1's thermostat fills them,
+    and its safety rule compares them with `safety_delay_min` from `entry_infos`, the outdoor
+    sensor's too where it is checked (`feature_safety_manager.py`): a silent outdoor sensor sends
+    every room into safety at once. It likely needs no other author; to confirm in its step.
+  - *One signal for every zone algorithm, "this zone gets heat now"* (SmartPI's author,
+    2026-11-22): after VTherm Fine-Grained Demand, talked over with VT's and SmartPI's authors
+    before any pull request. When Smart Boiler holds the burner against a call (fewer starts,
+    later), its "Gives no heat" must say so, or the rooms' algorithms learn wrong: today it goes off
+    as soon as control's mode is heating, the command, not the flame (`core/boiler_call.py`).
+- **W22 ✅ Release naming, ready and held for 0.3, now shipping with 0.2.5** (the owner, 2026-12-14: "these corrections are
   small and can go in later; keep them for 0.3"). Built on the branch `claude/release-naming`
   (pull request #498, kept open and not merged until 0.3):
   - `scripts/release.py` titles every release "Smart Boiler v<version>", a beta's and a release
@@ -204,51 +319,80 @@ in the simulator first, with the owner's decisions at the start.
   (`feature_central_boiler_manager.py`, `sensor.py`); its power is each zone's `mean_cycle_power`
   summed. To decide in its step: read VT's own figures from entities the user picks — beyond the
   owner's exception for the thresholds (CLAUDE.md, "Code conventions") — or work them out from the
-  zones' data the plugin has through `vtherm_api`. Information only, nothing for control. The heat
-  call's analysis (W1) may change what the tile compares.
+  zones' data the plugin has through `vtherm_api`. Information only, nothing for control.
+  Reconsidered when Smart Boiler is updated after VTherm Fine-Grained Demand's release (the owner,
+  2026-12-15). Proposed for 0.3 (2026-12-15): small, information only; its open decision first.
+- **W30 → 0.2.5** ([`plan-0.2.5.md`](plan-0.2.5.md), item 2). The heating curve drawn with the
+  usual axes.
+- **W31 → 0.2.5** ([`plan-0.2.5.md`](plan-0.2.5.md), item 1). "Boiler now" drawn as the boiler
+  really is.
+
+### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
+
+Each is an entity the user picks: optional, shown and judged only where mapped, with no
+installation's values in code, defaults, tests or docs. Gathered from a read-only list of what one
+OpenTherm Gateway installation exposes in Home Assistant (2026-12-15).
+
+- **W24 The boiler's electrical power and current,** from a smart plug, or from the boiler or its
+  interface where it reports them. Today the boiler's power (`boiler_power`) only proves that a
+  relay's boiler heats (X8). Here, for every connection: the power and the current shown, standby
+  told from a burn, the pump's running and overrun (W10), an ignition's draw, and the electricity
+  the boiler uses.
+- **W25 The flame's ionisation current (OpenTherm ID 36)** as an optional signal where an entity has
+  it: a trend of the flame's quality beside the failed ignitions and flame losses (IDs 113, 114;
+  I14.14). The "Later" row's request to the gateway stays only for gateways that do not report it.
+- **W26 The boiler's own counters:** the burner's starts and hours, for heating and hot water (IDs
+  116, 119, 120, 123), to check the plugin's own count of starts; the pumps' starts and hours (IDs
+  117, 118, 121, 122), the pump's running time for W10 without a smart plug.
+- **W27 The boiler's maximum heating setpoint (ID 57),** read from the boiler. The water is already
+  capped at the boiler's maximum heating setpoint, a boiler parameter the user enters or confirms
+  (`core/parameters.py`, `MAX_CH_SETPOINT`; `core/controller.py`, `limit_flow`): W27 reads ID 57 as
+  a suggestion for it and a finding where the two differ — no new cap (the owner, 2026-12-15).
+- **W28 The maker's fault and diagnostic codes** (ID 5's low byte, ID 115) shown as numbers. The
+  fault code is read only while the fault bit is on (a value such as 255 with the bit off means
+  nothing); a code's meaning comes only from the maker's published table, e.g. in a device template.
+- **W29 The gateway's health** (OTGW: firmware and PIC versions, uptime, restarts, dropped
+  publications), for the interface-restart detection and the OTGW device template.
 
 ## Before 0.3, and beside it
 
 - **The decision gate:** after 2–4 weeks of heating data from 0.2 — full scope, a slimmer one, or
-  stop after 0.2 (`docs/en/development/plan.md`, "Before 0.3").
+  stop after 0.2 (`docs/en/development/plan.md`, "Before 0.3"). Whether Smart Boiler may hold the
+  burner against VT's call waits until after VTherm Fine-Grained Demand (the owner, 2026-12-15).
 - **Device templates** (`plan-device-templates-2.md`): T1, the testers' survey, waits until there
   are testers; T12, the whole J4, is open.
-- **MCP's M4** (`plan-mcp.md`) waits for the first stable release: a proposal to VT's author about
-  its assistant.
+- **MCP's M4** (`plan-mcp.md`): deferred entirely (the owner, 2026-12-15).
 - **The VTherm Dashboard's move into VT** (its author, 2026-12-07): when it moves, check which
   versions plugins are checked against and widen `DASHBOARD_VERSIONS`.
-- **Later, not 0.3:** 0.4's learning on the water side, 0.5's forecast, and the "Later" row
-  (`docs/en/development/plan.md`); the power-limit issue's "Ignore" across burns (`plan-0.2-i24.md`);
-  room relations as a separate plugin (`plan-0.2-i16.md`); the S-60 items that K4 named no release
-  for (scope); the issue to SmartPI's author about °F (deferred, 2026-12-08); I12.14, the issue to
-  VT's author on the safety state (the owner decides when).
+- **Later, not 0.3:** "Releases after 0.2.5"; the power-limit issue's "Ignore" across burns
+  (`plan-0.2-i24.md`), proposed with 0.4; room relations as a separate plugin (`plan-0.2-i16.md`).
 
 ## Open decisions for the owner
 
-1. **Principle 12 and I12.** Does the plugin's heat call replace VT's helper, add to it, or stay
-   within it? Recommendation: add to it first (W1).
-2. **The restart pause (W4):** dropped from 0.3, as I13.6 found it cut no start?
-3. **Duty cycling (W5):** kept as an item, or covered by W1–W3?
-4. **Two circuits at once:** in 0.3, or later with CH2?
+1. **Principle 12 and I12** — answered (2026-12-14/15): the heat call went to a separate plugin
+   that decides through VT; Smart Boiler keeps following VT.
+2. **The restart pause (W4)** — answered (2026-12-15): dropped.
+3. **Duty cycling (W5)** — kept as its own item (proposed, 2026-12-15); whether Smart Boiler may
+   hold the burner against VT's call is decided later, ideally after VTherm Fine-Grained Demand.
+4. **Two circuits at once** — answered (2026-12-14): any layout, the owner's second priority,
+   later.
 5. **The comfort correction (W11):** after its analysis.
-6. **The thermostat-like mode:** which of W15, W16 and W17 in 0.3; W15 needs boilers shown to react.
-7. **The order below.**
+6. **The thermostat-like mode** — answered (2026-12-15): W15 dropped; W16, then W17, in their
+   release.
+7. **The order** — 0.3 and 0.4 set (2026-12-15); after them, the circuits or the water temperature
+   first: when they are planned.
+8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap.
+9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures.
 
 ## Proposed order
 
-1. The decision gate, on the weeks of 0.2.3's data.
-2. E (W18, W19): small, no risk to control.
-3. The literature: the heat call, hysteresis and minimum burns (W1–W3), and the pump's overrun
-   (W9); kept in `research/literature/` (git-ignored), referenced in
-   `docs/en/specification/literature.md`.
-4. A (W1–W8): designed in the simulator, the owner's decisions, then built as one or two steps.
-5. B (W9, W10).
-6. C (W11–W14): W11 after its analysis.
-7. D (W15–W17): after the checks on real gateways and boilers.
+As "Releases after 0.2.5" says (2026-12-15). The literature for W1–W3, W9 and the water was read on
+2026-12-09: kept in `research/literature/` (git-ignored), referenced in
+`docs/en/specification/literature.md`.
 
 ## J4
 
-Each step plan names its scenarios from the runner's code (`devenv/j4/*.py`). Expected new ones: the
-heat call against VT's thresholds (a small room, a large room at a low opening), a minimum burn
-against "Stopped" and a fault, the valves held through a simulated overrun, and the
-thermostat-like mode on the simulated gateway.
+Each step plan names its scenarios from the runner's code (`devenv/j4/*.py`). Expected new ones: a
+minimum burn against "Stopped" and a fault, the valves held through a simulated overrun, the
+thermostat-like mode on the simulated gateway, and the boiler's optional data (F) on the simulated
+gateway.

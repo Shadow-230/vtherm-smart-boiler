@@ -18,10 +18,10 @@ Runs a central heating boiler from what Versatile Thermostat's rooms need, and a
 back safely.
 </b></p>
 
-> **Control is experimental.**
+> **Control is off until you switch it on.**
 > Smart Boiler's control is tested against a simulated boiler on test Home Assistant instances
 > and has run the author's boiler since 2026-12-08. Monitoring only
-> reads; control is experimental and stays off until you switch it on in the plugin's settings.
+> reads; control stays off until you switch it on in the plugin's settings.
 > Switch it on where you can watch the heating at first. Please report what you see:
 > [issues][issues].
 > Where it stands: [Status](#status) · what comes next: [Roadmap](#roadmap).
@@ -65,7 +65,8 @@ provider you chose.
   writable entity you pick — each connection described by its own device file.
 - **Safety first:** protection against short cycling, read-back of every write, never fighting
   another controller, nothing written to the boiler's permanent memory, and a safe hand-back to
-  the boiler's own control on every exit — retried until confirmed. An entity picked for two
+  the boiler's own control on every exit — retried until confirmed; only a settings save, where the
+  setpoint lapses by itself and control stays on, hands nothing back. An entity picked for two
   roles, or one Home Assistant does not have, blocks control with its reason; a hot-water signal
   stuck on is named.
 - **A Smart Boiler page in the sidebar, and cards.** The boiler at a glance — its status, the
@@ -89,8 +90,8 @@ Dashboard, its boiler simulated: a hot-water tank, radiators straight from the b
 behind a mixing valve the plugin runs.
 
 **The Smart Boiler page.** The status and whether control is on, the tiles, and the installation
-drawn from your settings: the boiler, the tank and each circuit, the water moving where a circuit
-takes heat.
+drawn from your settings: the boiler, the tank and each circuit, the water heated where a room the
+plugin sees takes heat, and moving where a pump signal says so.
 
 ![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](docs/images/overview-en.png)
 
@@ -100,8 +101,8 @@ one time axis; play it back and the page shows that moment.
 
 ![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](docs/images/chart-en.png)
 
-**The heating curve**, drawn as boiler manuals draw it, with where it stands now, the last 7 days,
-and the floor's own curve; an administrator changes it here, before and after drawn.
+**The heating curve**, drawn as an ordinary chart (the outdoor temperature rises to the right and the water upwards, so the
+curve falls to the right), with where it stands now, the last 7 days, and the floor's own curve; an administrator changes it here, before and after drawn.
 
 ![The heating curve with where it stands now and the floor's own curve](docs/images/curve-en.png)
 
@@ -140,10 +141,10 @@ point, and the boiler now — its drawing, the water, the rooms calling and each
 
 | Requirement | Version |
 |---|---|
-| Home Assistant | 2026.10.4 or later — the newest VT (12.0.0) needs it |
-| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.0.0, which needs Home Assistant 2026.10.4 and `vtherm_api` 0.14.1 |
+| Home Assistant | 2026.11.0 or later — the newest VT (12.1.1) needs it; 0.2.4 still runs on 2026.10.4 |
+| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.1.1, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
-| SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.0.2 |
+| SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.1.3 |
 | VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (checked with 0.3.1) |
 
 Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the
@@ -219,10 +220,10 @@ the [documentation map][docs-map].
 | Release | Content |
 |---|---|
 | 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, a circuit behind a mixing valve, the Smart Boiler page and its place in VT's dashboard |
-| 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode |
-| 0.4 Learning and tuning | water-side learning, suggestions, seasonal tune-up |
-| 0.5 Forecast | anticipation for slow emitters from recorded forecasts |
-| Later | the Marketplace's default list, more devices |
+| 0.2.5 The fixes | the documents brought in line, the "Boiler now" drawing and the heating curve's axes corrected, "experimental" removed, a settings save without a hand-back where the write lapses by itself, example automations for "heat hot water now" per boiler interface |
+| 0.3 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
+| 0.4 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
+| Later, in an order set when planned | any circuit layout (a second circuit through the boiler, more mixing valves and pumps), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; the Marketplace's default list, more devices |
 
 Targets are aims, not commitments; each release collects data for the next. Details:
 [`docs/en/development/plan.md`][plan].

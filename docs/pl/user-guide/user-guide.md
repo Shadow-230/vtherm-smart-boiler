@@ -4,8 +4,8 @@
 
 Status: aktualny.
 
-> **Sterowanie jest eksperymentalne.** Sterowanie wtyczki jest testowane z symulowanym kotłem
-> i prowadzi kocioł autora. Sterowanie jest eksperymentalne i pozostaje
+> **Sterowanie jest wyłączone, dopóki go nie włączysz.** Sterowanie wtyczki jest testowane z symulowanym kotłem
+> i prowadzi kocioł autora. Sterowanie pozostaje
 > wyłączone, dopóki go nie włączysz. Na początku włączaj je tam, gdzie możesz obserwować
 > ogrzewanie, i zgłaszaj, co widzisz.
 
@@ -44,8 +44,8 @@ opisuje [dokumentacja techniczna](../technical/technical.md).
 
 ## 1. Wymagania
 
-- **Home Assistant 2026.10.4 lub nowszy** — wymaga go najnowszy Versatile Thermostat (12.0.0), a
-  wtyczka jest na nim testowana.
+- **Home Assistant 2026.11.0 lub nowszy** — wymaga go najnowszy Versatile Thermostat (12.1.1), a
+  wtyczka jest na nim testowana. Wydanie 0.2.4 działa jeszcze na 2026.10.4.
 - **Versatile Thermostat 10.6.5 lub nowszy**, z termostatami (wtyczka nazywa je strefami albo
   pokojami) ustawionymi dla pomieszczeń ogrzewanych przez ten kocioł i z zaznaczonym w każdym
   **Używane przez kocioł centralny**: pokoje wtyczki to termostaty, które liczy kocioł centralny
@@ -96,7 +96,7 @@ interfejsie mogą brzmieć inaczej.
 2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje `v0.2.4`.
 3. Uruchom ponownie Home Assistant.
 
-**Home Assistant 2026.10 i starszy (HACS)**
+**Home Assistant 2026.10 i starszy (HACS; 0.2.4 i starsze)**
 
 1. W HACS otwórz menu (trzy kropki) → **Custom repositories** („Niestandardowe repozytoria”),
    dodaj `https://github.com/Shadow-230/vtherm-smart-boiler` z typem **Integration**
@@ -111,7 +111,11 @@ wydania następnej wersji — do testów.
 
 **Aktualizacja z 0.2.3-beta.1:** każdy obieg zasilany prosto z kotła dostaje pytanie, czy zasila
 pętle podłogówki bez własnego mieszacza. Dopóki nie ma odpowiedzi, sterowanie pozostaje wyłączone,
-a naprawa wskazuje obieg. Resztę zmian wymieniają informacje o wydaniu.
+a naprawa wskazuje obieg. Przy włączonym ograniczeniu modulacji najpierw zainstaluj 0.2.4 i zostaw
+je na kilka minut, aż zniknie naprawa o ograniczeniu modulacji; potem zaktualizuj do tej wersji.
+Żeby wybrać 0.2.4 w HACS, otwórz menu repozytorium, wybierz **Pobierz ponownie**, wskaż wersję
+w polu **Wybierz wersję** i uruchom ponownie Home Assistant
+([4.13](#413-ograniczenie-modulacji-usunięte)). Resztę zmian wymieniają informacje o wydaniu.
 
 **Aktualizacja z 0.2.3-beta.2:** krzywa przelicza się na nachylenie i przesunięcie. Od
 temperatury projektowej starej krzywej do +15 °C na zewnątrz woda zmienia się najwyżej o około
@@ -167,8 +171,8 @@ włączone** jest teraz odrzucane albo sterowanie oddaje kocioł, z powodem doty
 wody, odczytu zwrotnego albo encji nastawy lub przełącznika ogrzewania, których Home Assistant nie
 ma, to w ustawieniach jedna encja ma dwie role albo jej brakuje: wybierz właściwą w formularzu, który
 wskazuje powód. Naprawa, która wskazuje sygnał ciepłej wody, znaczy, że był „włączony” dłużej niż 2
-godziny: sprawdź encję wybraną jako **Ciepła woda użytkowa (c.w.u.) aktywna**. Z VT 12.0.0
-działający już termostat dołącza bez przeładowania VT. Gdzie jest zainstalowany VTherm Dashboard,
+godziny: sprawdź encję wybraną jako **Ciepła woda użytkowa (c.w.u.) aktywna**. Z VT 12.0.0 lub
+nowszym działający już termostat dołącza bez przeładowania VT. Gdzie jest zainstalowany VTherm Dashboard,
 wtyczka pokazuje się w nim sama. Asystent AI, który używa **Assist** Home Assistanta, może czytać
 dane kotła, gdy któraś encja wtyczki jest udostępniona asystentom głosowym; to, co przeczyta, trafia
 do wybranego przez Ciebie dostawcy AI. Resztę zmian wymieniają informacje o wydaniu.
@@ -260,13 +264,19 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    sprawdzeniami; wywołana przez osobę — z pulpitu, uruchomionego przez nią skryptu, narzędzi
    deweloperskich — jest odrzucana. Automatyzacja uruchomiona ręcznie („Uruchom”) też nie niesie
    osoby, więc każdy, kto może ją uruchomić, przełącza nią sterowanie: dawaj taką automatyzację
-   tylko tym, którzy mogą przełączać sterowanie. Encja **Sterowanie (eksperymentalne)** na
-   urządzeniu integracji pokazuje, czy sterowanie jest włączone; niczego nie przełącza.
+   tylko tym, którzy mogą przełączać sterowanie. Encja **Sterowanie** na
+   urządzeniu integracji pokazuje, czy sterowanie jest włączone; niczego nie przełącza. W instalacji
+   zrobionej przed tą wersją zachowuje stare id (`binary_sensor.<urządzenie>_control_experimental`)
+   pod nową nazwą. Nowa instalacja dostaje `binary_sensor.<urządzenie>_control`.
 
 **Późniejsze zmiany ustawień.** Opcje integracji otwierają to samo menu, z **Ogólne** (poziom
 szczegółowości i strona Smart Boiler w menu bocznym) na początku i **Zapisz i zakończ** na końcu. Nic
 nie jest zapisywane, dopóki tego nie wybierzesz: sprawdza wszystko, zapisuje i raz przeładowuje
-integrację — gdy sterowanie trzyma kocioł, oddaje go i przejmuje ponownie. Sama zmiana poziomu
+integrację — gdy sterowanie trzyma kocioł, oddaje go i przejmuje ponownie. Wyjątek: gdy sterowanie grzeje przez nastawę, która sama wygasa
+w ciągu minuty (bramka OpenTherm, EMS-ESP albo encja zadeklarowana jako wygasająca po minucie),
+a zapisane ustawienia zostawiają sterowanie włączone, na tej samej ścieżce zapisu i tym samym
+połączeniu, nic nie jest oddawane, a nowe uruchomienie przejmuje sterowanie w czasie wygasania
+([5.2](#52-co-oznacza-oddanie-sterowania)). Sama zmiana poziomu
 albo strony w menu bocznym niczego nie przeładowuje. Każdy ekran zaczyna się od tego, co wtyczka
 widzi teraz. Menu wymienia zmienione ekrany; zamknięcie okna je porzuca. Problem znaleziony przy
 zapisie otwiera swój ekran z powodem. Zmiana, która zatrzymałaby sterowanie, najpierw pyta. Jeśli
@@ -478,12 +488,12 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
 ### 4.2 Sterowanie włączasz sam
 
 Sterowanie jest **domyślnie wyłączone**. Włączasz je w opcjach integracji (**Tryb sterowania**,
-**Sterowanie włączone**, potem **Zapisz i zakończ**); encja **Sterowanie (eksperymentalne)**
+**Sterowanie włączone**, potem **Zapisz i zakończ**); encja **Sterowanie**
 pokazuje, czy jest włączone. Możesz je włączyć od pierwszego dnia, gdy wypełnione są wszystkie
 wymagane ustawienia, na przykład:
 
 - tryb sterowania „pełne sterowanie” albo „wł./wył.” (tylko monitorowanie i tylko temperatura
-  pokoju zostawiają sterowanie wyłączone, a **Sterowanie (eksperymentalne)** mówi dlaczego);
+  pokoju zostawiają sterowanie wyłączone, a **Sterowanie** mówi dlaczego);
 - sposób zapisu do kotła i sposób jego oddania (zobacz
   [Podłączenie kotła](#5-podłączenie-kotła)), pasujące do połączenia kotła;
 - najwyżej jeden obieg grzewczy zasilany wprost z kotła; obok niego obiegi za stałym
@@ -493,7 +503,7 @@ wymagane ustawienia, na przykład:
   w **Połączeniu z Versatile Thermostat** (zobacz
   [Kiedy grzanie się włącza i wyłącza](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
 
-Gdy czegoś brakuje, **Sterowanie (eksperymentalne)** mówi czego. Monitor dalej działa, a kocioł zostaje
+Gdy czegoś brakuje, **Sterowanie** mówi czego. Monitor dalej działa, a kocioł zostaje
 przy własnym sterowaniu albo przy swoim termostacie.
 
 ### 4.3 Kiedy grzanie się włącza i wyłącza
@@ -1025,7 +1035,7 @@ prośbę ([niżej](#grzej-wodę-teraz)).
 OpenTherm nie ma polecenia „naładuj zasobnik teraz”, a każdy interfejs kotła robi to po swojemu.
 Dlatego **Grzej wodę teraz** tylko prosi: włącza czujnik binarny **Ciepła woda: prośba o grzanie
 teraz**. Reaguje na niego Twoja własna automatyzacja, tak jak potrzebuje Twój kocioł — podnosi na
-chwilę zadaną, naciska własne „jednorazowe ładowanie” interfejsu albo uruchamia Twój skrypt
+chwilę zadaną albo uruchamia Twój skrypt
 ([13](#13-przykłady-automatyzacji)). Wtyczka nie zapisuje przy tym niczego do kotła.
 
 Prośbę składasz:
@@ -1301,17 +1311,17 @@ stref też liczą temperaturę zewnętrzną, więc pogoda działa wtedy dwa razy
   temperatura zewnętrzna) do czasu grzania każdej strefy. Z krzywą wtyczki chłodniejsza pogoda
   daje i cieplejszą wodę, i dłuższe grzanie. To ustawienie VT, osobne w każdej strefie; wtyczka go
   nie zmienia.
-- **SmartPI** (sprawdzone w 0.6.7 i 1.0.2) uczy się własnego członu zewnętrznego (`u_ff1` w 0.6.x;
-  w 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. W SmartPI 1.0 zmienia to
-  opcja **Hot-water heating** (niżej).
+- **SmartPI** (sprawdzone w 0.6.7, 1.0.2 i 1.1.3) uczy się własnego członu zewnętrznego (`u_ff1`
+  w 0.6.x; od 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. Od SmartPI 1.0
+  zmienia to opcja **Hot-water heating** (niżej).
 
 Jak strefa zachowuje się przy obu, zależy od pomieszczenia i algorytmu; wtyczka to opisuje i nie
 doradza ustawień TPI.
 
 #### SmartPI 1.0 i temperatura wody
 
-SmartPI 1.0 (sprawdzone w 1.0.2) ma w każdym termostacie opcję **Hot-water heating** („ogrzewanie
-wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
+SmartPI 1.0 i nowsze (sprawdzone w 1.0.2 i 1.1.3) ma w każdym termostacie opcję **Hot-water
+heating** („ogrzewanie wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
 każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki i którego wodę pokazuje jakiś czujnik.
 W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**; na jej drugim ekranie, **Boiler
 / supply water**, zaznacz **Use a water-temperature sensor**. SmartPI chce wody przed zaworem samego
@@ -1370,22 +1380,23 @@ Assistant się uruchamia — pomocnik VT może wtedy na chwilę pokazać „wył
 ostatnią wartość (po restarcie nieznaną, dopóki start się nie skończy). Wtyczka sama nie wstrzymuje nauki żadnej
 strefy; użyj czujnika tak:
 
-- **SmartPI 1.0:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating unavailable
-  entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI (sprawdzone w
-  SmartPI 1.0.2). Gdy jest włączony, SmartPI przestaje się uczyć i trzyma człon całkujący; po
-  wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. Kalibracja jest odkładana, nie
-  kasowana: jej impulsy czekają, aż czujnik się wyłączy. SmartPI zapamiętuje też, kiedy brakowało
+- **SmartPI 1.0 i nowsze:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating
+  unavailable entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI
+  (sprawdzone w SmartPI 1.0.2 i 1.1.3). Gdy jest włączony, SmartPI trzyma człon całkujący; po
+  wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. SmartPI 1.1 uczy się w tym
+  czasie dalej i liczy, że do pomieszczenia nie doszło ciepło; SmartPI 1.0 przestawał się uczyć i
+  odkładał impulsy kalibracji, aż czujnik się wyłączy. SmartPI zapamiętuje też, kiedy brakowało
   ciepła, i nie startuje impulsu kalibracji o godzinie, o której brakowało go w jednym z dwóch
-  poprzednich dni. Liczy się tylko „włączony”, więc „niedostępny” pozwala mu się uczyć. Po oddaniu
-  kotła (`handed_back`) człon całkujący jest trzymany tak długo, jak trwa oddanie; pomieszczenie
-  trzymają w tym czasie pozostałe człony SmartPI.
+  poprzednich dni. Liczy się tylko „włączony”, więc przy „niedostępny” uczy się jak zwykle. Po
+  oddaniu kotła (`handed_back`) człon całkujący jest trzymany tak długo, jak trwa oddanie;
+  pomieszczenie trzymają w tym czasie pozostałe człony SmartPI.
 - **SmartPI 0.6.x** nie ma takiego ustawienia. Automatyzacja może wyłączać jego naukę, gdy czujnik
   jest włączony, i włączać ją w pozostałych przypadkach, własną akcją SmartPI
   `vtherm_smartpi.set_smartpi_learning` (pole `learning_enabled`; sprawdzone w SmartPI 0.6.7).
   Wpisz swoje termostaty ze SmartPI w `entity_id`. `to: null` reaguje na włączenie i wyłączenie,
   nie na zmianę powodu. Włącza też naukę wyłączoną ręcznie. **Usuń tę automatyzację, gdy
-  przejdziesz na SmartPI 1.0:** tam pauza tą akcją kasuje trwającą kalibrację i odrzuca nowe;
-  zamiast tego wybierz czujnik w ustawieniu SmartPI.
+  przejdziesz na SmartPI 1.0 lub nowsze:** tam pauza tą akcją kasuje trwającą kalibrację i odrzuca
+  nowe, a od 1.1 ta akcja jest wycofywana; zamiast tego wybierz czujnik w ustawieniu SmartPI.
 
   ```yaml
   automation:
@@ -1432,8 +1443,8 @@ binarnego, z takim stanem, z twoimi encjami w miejscu trzech przykładowych:
 Jest włączony, gdy urządzenie liczone przez VT woła o ciepło, a kocioł centralny VT nie wzywa (bez
 jego opóźnienia włączenia), kocioł grzeje ciepłą wodę albo zgłasza usterkę; pomiń wiersz ciepłej
 wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie. Wybierz go w SmartPI 1.0
-jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5 i 12.0.0); wtyczka
-go nie czyta.
+lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5,
+12.0.0 i 12.1.1); wtyczka go nie czyta.
 
 **Gdy czujnik milczy.** VT przełącza strefę w tryb bezpieczny, gdy przez czas opóźnienia
 bezpieczeństwa, domyślnie 60 minut, nie dostaje nowej wartości z czujnika pokojowego albo
@@ -1504,11 +1515,11 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 
 | Zakładka | Co pokazuje |
 |---|---|
-| Przegląd | Od góry: stan, kafelki, instalacja, ciepła woda, krzywa grzewcza, potem zakres czasu z modulacją palnika i wykresami. Stan z przyczynami — gdy sterowanie nie może działać (**Niedozwolone**), to, co je blokuje, każda blokada z nazwy, żeby było wiadomo, co poprawić — i to, czy **Sterowanie** jest włączone — administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w ustawieniach Home Assistanta, gdzie przełącza się sterowanie; jego płomień jest wypełniony, gdy palnik pali, a obrysowany w kolorze grzania, gdy kocioł jest wezwany do grzania między paleniami. Kafelki z zadaną temperaturą wody, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem i liczbą wołających pokoi, tak jak liczy je wtyczka — każdy pokój raz, nazwany tak, jak nazywa go wtyczka: dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod nazwą nadrzędnego. Dopóki Versatile Thermostat nie przekazał żadnego pokoju, kafelek mówi, by raz go przeładować. Administrator dostaje też odnośnik do strony Versatile Thermostat, gdzie są pokoje. Instalację narysowaną z ustawień, z obiegami, które teraz biorą wodę: tymi z wołającym pokojem, gdy wtyczka wzywa kocioł albo palnik pali na grzanie — a jedyny obieg zawsze wtedy. Obieg, który zasila i grzejniki, i podłogówkę, rozgałęzia się pod pompą na dwie gałęzie: grzejnik i pętlę podłogówki, osobno, każde podpisane pod spodem w szerokiej karcie. W wąskiej karcie obiegi są wymienione z nazwy pod rysunkiem. Obieg, któremu nie nadano nazwy, ma swój numer i to, skąd bierze wodę, na przykład **Obieg 1 · prosto z kotła**. Tam, gdzie kocioł grzeje ciepłą wodę, kafelek **Ciepła woda** ([4.8](#48-ciepła-woda)). Modulację palnika: jej wartość teraz — **Palnik nie pali**, gdy sygnał płomienia mówi, że palnik nie pali, a nie 0 % —, najwyższą i średnią przy paleniu w pokazanym zakresie czasu, średnią ważoną czasem i liczoną tylko z czasu, gdy płomień palił — dla zakresu z przeszłości dużą liczbą jest ta średnia, tak podpisana, a obok stoi tylko najwyższa; pod nimi ten zakres czasu na wykresie 0–100 % z zaznaczonym najwyższym punktem. Linia urywa się, gdy palnik nie pali, więc kocioł, który podaje wtedy 0 %, nie pokazuje spadku do 0. Bez sygnału płomienia linia pokazuje wartości tak, jak je podaje kocioł, a średnia nie jest znana. Bez sygnału modulacji karta mówi, gdzie go przypisać: w ustawieniach wtyczki, **Ogrzewanie**, **Modulacja**. Krzywą grzewczą z „gdzie jesteśmy”, decyzjami z ostatnich 7 dni i podglądem zmian jej nachylenia i przesunięcia, rysowaną jak w instrukcjach kotłów: cieplej po lewej, zimniej po prawej; jej linie wyznaczają najniższą wodę i najwyższą, jaką przepuszcza instalacja — najniższą z maksimum obiegu (70 °C, gdy go nie ma), maksimum kotła i sterowania. Gdy najniższej wody nie wpisano — kocioł standardowy albo zapisany jako niekondensacyjny przed tym pytaniem — strona pokazuje „—” i prosi o wartość z instrukcji kotła, nigdy 20 °C, które tylko zastępuje ją, gdy sterowanie czeka. Przy wyłączonym sterowaniu karta krzywej pokazuje, gdzie krzywa jest teraz — przy temperaturze zewnętrznej, której by teraz użyła, wartość tylko do odczytu (atrybut `curve_outdoor_now` **Stanu sterowania**) — oraz, jako osobny znacznik, własną wodę kotła teraz; kropki z ostatnich 7 dni to własna woda kotła na tle temperatury zewnętrznej, godzina po godzinie. Pod wykresem panel zmienia to, co może zmienić strona — nachylenie i przesunięcie, a na poziomie zaawansowanym rampę i odstęp decyzji — każde własną kontrolką, z krótkim tekstem o tym, co robi i czym ryzykuje; nachylenie i przesunięcie są rysowane na wykresie, przed i po — przerywana linia to zapisana krzywa, ciągła to nowa — aż do zapisu; nachylenie można też zmienić, przeciągając niebieski punkt przy największym mrozie albo strzałkami w górę i w dół. Przy obiegu za zaworem mieszającym z własną krzywą najpierw wybierz krzywą do zmiany, **Główna** albo nazwę obiegu: nachylenie i przesunięcie zmieniają wtedy krzywą tego obiegu, rysowaną ciągłą linią w jego kolorze nad jego zapisaną, przerywaną, a jeden zapis zapisuje każdą zmienioną krzywą. Kafelek **Progi VT** pokazuje dwa progi VT, jeśli wybrałeś je w **Połączeniu z Versatile Thermostat**, z ich jednostkami; administrator zmienia je tam, przez własne `number.set_value` Home Assistanta; pod nimi wymienia pokoje, które same nie wezwą kotła i na niego czekały, a pozostałe zwija pod **Pokaż wszystkie** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)); próg 0 pokazuje jako wyłączony. Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła. Pokazany zakres czasu — ostatnie 24 h, chyba że wybierzesz inny (niżej) — z recordera, jako trzy wykresy na jednej osi czasu. Woda kotła: zasilanie jako pas od najniższego do najwyższego w każdym krótkim odcinku czasu, ze średnią jako linią; powrót; zadana, przerywana; i zacieniowany czas, gdy kocioł grzał ciepłą wodę. Ciepła woda, gdy jest wskazana: zasobnik i jego zadana, przerywana. Praca kotła: kiedy VT wołał o ciepło (pomocnik, który przełącza jego kocioł centralny), płomień, ogrzewanie i ciepła woda — każde na swoim pasku, gdy jego encja jest wskazana, ze stanem w zaznaczonej chwili. Osie temperatur są dopasowane do pokazanych wartości. Jedna linia zaznacza chwilę na wszystkich trzech, z jej godziną nad nimi; każda pozycja legendy pokazuje swoją wartość w tej chwili, a dotknięcie jej ukrywa jej linię albo znów ją pokazuje, póki strona jest otwarta. Wybierz albo odtwórz dowolną chwilę, a kafelki, schemat, krzywa i modulacja ją pokażą — modulacja ze znacznikiem w tej chwili i wartością z niej |
+| Przegląd | Od góry: stan, kafelki, instalacja, ciepła woda, krzywa grzewcza, potem zakres czasu z modulacją palnika i wykresami. Stan z przyczynami — gdy sterowanie nie może działać (**Niedozwolone**), to, co je blokuje, każda blokada z nazwy, żeby było wiadomo, co poprawić — i to, czy **Sterowanie** jest włączone — administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w ustawieniach Home Assistanta, gdzie przełącza się sterowanie; jego płomień jest wypełniony, gdy palnik pali, obrysowany w kolorze grzania, gdy kocioł jest wezwany do grzania, a palnik nie pali — także wtedy, gdy wtyczka nie widzi palnika — i szary w pozostałych przypadkach. Jego tytuł mówi **Wzywa kocioł do grzania**, gdy sterowanie przekazuje wezwanie dalej (z dopiskiem „temperatura awaryjna”, gdy używa temperatury awaryjnej): to polecenie, które wtyczka wydaje, a nie znak, że kocioł grzeje. Wiersz pod tytułem mówi, co robi palnik: **Kocioł wezwany do grzania — palnik w tej chwili nie pali**, **Kocioł wezwany do grzania — wtyczka nie widzi palnika** albo **Wtyczka nie widzi palnika**, gdy nie da się odczytać sygnału płomienia. Kafelki z zadaną temperaturą wody, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem i liczbą wołających pokoi, tak jak liczy je wtyczka — każdy pokój raz, nazwany tak, jak nazywa go wtyczka: dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod nazwą nadrzędnego. Dopóki Versatile Thermostat nie przekazał żadnego pokoju, kafelek mówi, by raz go przeładować. Administrator dostaje też odnośnik do strony Versatile Thermostat, gdzie są pokoje. Instalację narysowaną z ustawień i z sygnałów kotła, które wskazałeś. Woda jest rysowana jako podgrzana tylko wtedy, gdy palnik pali na ogrzewanie (płomień włączony, poza ciepłą wodą): samo wezwanie do grzania jej nie podgrzewa. Jest rysowana w ruchu tylko wtedy, gdy sygnał **Pompa pracuje** mówi, że pompa chodzi; bez tego sygnału albo gdy jest nieznany, żadna woda nie jest rysowana w ruchu, a legenda mówi, gdzie go wskazać. Woda wchodzi do obiegu tylko tam, gdzie jest otwarte urządzenie jakiegoś pokoju w nim, tak jak liczy pokoje wtyczka (**Wołające o ciepło**). Wtyczka liczy pokoje tylko przy sterowaniu, więc przy wyłączonym sterowaniu (**Tylko monitorowanie**) obieg mówi, że wtyczka nie widzi jego pokoi, wszędzie tam, gdzie palnik może grzać, a **nie bierze ciepła**, gdy wiadomo, że palnik nie pali. Każdy obieg mówi, co robi: **bierze ciepło** (podgrzany, a pokój w nim jest otwarty); **woda krąży, teraz niepodgrzana** (pompa chodzi, palnik nie pali, pokój jest otwarty); **woda krąży, żaden znany wtyczce pokój nie bierze ciepła** (widoczne, gdy pompa chodzi: woda krąży, żaden pokój w nim nie woła); **żaden znany wtyczce pokój nie bierze ciepła** (widoczne, gdy pompa nie chodzi albo nie wiadomo, czy chodzi); **nie bierze ciepła** (grzana jest ciepła woda albo wiadomo, że palnik nie pali); **wtyczka nie widzi, czy ten obieg bierze ciepło** albo **wtyczka teraz nie widzi pokoi tego obiegu**, gdy sygnał albo pokoje są nieznane. Sam kocioł mówi **pali · ogrzewanie**, **pali · ciepła woda**, **wezwany · palnik nie pali**, **ciepła woda · palnik nie pali**, **pali · ogrzewanie lub c.w.u., nie podano** albo **wtyczka nie widzi palnika**. Dla chwili z przeszłości rysunek bierze to, co zapisano: obiegi, które wołały, a przy obiegu zasilającym i grzejniki, i podłogówkę — jaki rodzaj pokoju wołał; historia sprzed tego zapisu pokazuje tylko zasilanie obiegu, bez gałęzi. Obieg, który zasila i grzejniki, i podłogówkę, rozgałęzia się pod pompą na dwie gałęzie: grzejnik i pętlę podłogówki, osobno, każde podpisane pod spodem w szerokiej karcie. W wąskiej karcie obiegi są wymienione z nazwy pod rysunkiem. Obieg, któremu nie nadano nazwy, ma swój numer i to, skąd bierze wodę, na przykład **Obieg 1 · prosto z kotła**. Tam, gdzie kocioł grzeje ciepłą wodę, kafelek **Ciepła woda** ([4.8](#48-ciepła-woda)). Modulację palnika: jej wartość teraz — **Palnik nie pali**, gdy sygnał płomienia mówi, że palnik nie pali, a nie 0 % —, najwyższą i średnią przy paleniu w pokazanym zakresie czasu, średnią ważoną czasem i liczoną tylko z czasu, gdy płomień palił — dla zakresu z przeszłości dużą liczbą jest ta średnia, tak podpisana, a obok stoi tylko najwyższa; pod nimi ten zakres czasu na wykresie 0–100 % z zaznaczonym najwyższym punktem. Linia urywa się, gdy palnik nie pali, więc kocioł, który podaje wtedy 0 %, nie pokazuje spadku do 0. Bez sygnału płomienia linia pokazuje wartości tak, jak je podaje kocioł, a średnia nie jest znana. Bez sygnału modulacji karta mówi, gdzie go przypisać: w ustawieniach wtyczki, **Ogrzewanie**, **Modulacja**. Krzywą grzewczą z „gdzie jesteśmy”, decyzjami z ostatnich 7 dni i podglądem zmian jej nachylenia i przesunięcia, rysowaną jak zwykły wykres: temperatura na zewnątrz rośnie w prawo, a woda w górę, więc krzywa opada w prawo (niektóre sterowniki kotłów rysują ją odwrotnie); znacznik poza końcami wykresu rozciąga oś, do ±40 °C — zimny koniec zaczyna się od −20 °C lub niżej, według projektowego mrozu, ciepły od +20 °C — a linie krzywej kończą się na +20 °C; jej linie wyznaczają najniższą wodę i najwyższą, jaką przepuszcza instalacja — najniższą z maksimum obiegu (70 °C, gdy go nie ma), maksimum kotła i sterowania. Gdy najniższej wody nie wpisano — kocioł standardowy albo zapisany jako niekondensacyjny przed tym pytaniem — strona pokazuje „—” i prosi o wartość z instrukcji kotła, nigdy 20 °C, które tylko zastępuje ją, gdy sterowanie czeka. Przy wyłączonym sterowaniu karta krzywej pokazuje, gdzie krzywa jest teraz — przy temperaturze zewnętrznej, której by teraz użyła, wartość tylko do odczytu (atrybut `curve_outdoor_now` **Stanu sterowania**) — oraz, jako osobny znacznik, własną wodę kotła teraz; kropki z ostatnich 7 dni to własna woda kotła na tle temperatury zewnętrznej, godzina po godzinie. Pod wykresem panel zmienia to, co może zmienić strona — nachylenie i przesunięcie, a na poziomie zaawansowanym rampę i odstęp decyzji — każde własną kontrolką, z krótkim tekstem o tym, co robi i czym ryzykuje; nachylenie i przesunięcie są rysowane na wykresie, przed i po — przerywana linia to zapisana krzywa, ciągła to nowa — aż do zapisu; nachylenie można też zmienić, przeciągając niebieski punkt przy największym mrozie albo strzałkami w górę i w dół. Przy obiegu za zaworem mieszającym z własną krzywą najpierw wybierz krzywą do zmiany, **Główna** albo nazwę obiegu: nachylenie i przesunięcie zmieniają wtedy krzywą tego obiegu, rysowaną ciągłą linią w jego kolorze nad jego zapisaną, przerywaną, a jeden zapis zapisuje każdą zmienioną krzywą. Kafelek **Progi VT** pokazuje dwa progi VT, jeśli wybrałeś je w **Połączeniu z Versatile Thermostat**, z ich jednostkami; administrator zmienia je tam, przez własne `number.set_value` Home Assistanta; pod nimi wymienia pokoje, które same nie wezwą kotła i na niego czekały, a pozostałe zwija pod **Pokaż wszystkie** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)); próg 0 pokazuje jako wyłączony. Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła. Pokazany zakres czasu — ostatnie 24 h, chyba że wybierzesz inny (niżej) — z recordera, jako trzy wykresy na jednej osi czasu. Woda kotła: zasilanie jako pas od najniższego do najwyższego w każdym krótkim odcinku czasu, ze średnią jako linią; powrót; zadana, przerywana; i zacieniowany czas, gdy kocioł grzał ciepłą wodę. Ciepła woda, gdy jest wskazana: zasobnik i jego zadana, przerywana. Praca kotła: kiedy VT wołał o ciepło (pomocnik, który przełącza jego kocioł centralny), płomień, ogrzewanie i ciepła woda — każde na swoim pasku, gdy jego encja jest wskazana, ze stanem w zaznaczonej chwili. Osie temperatur są dopasowane do pokazanych wartości. Jedna linia zaznacza chwilę na wszystkich trzech, z jej godziną nad nimi; każda pozycja legendy pokazuje swoją wartość w tej chwili, a dotknięcie jej ukrywa jej linię albo znów ją pokazuje, póki strona jest otwarta. Wybierz albo odtwórz dowolną chwilę, a kafelki, schemat, krzywa i modulacja ją pokażą — modulacja ze znacznikiem w tej chwili i wartością z niej |
 | Palnik | Dla pokazanego zakresu czasu (niżej), doba lub mniej: metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok; palenia (ogrzewanie, ciepła woda, nieznane); jak długo trwały pełne palenia ogrzewania, z wyróżnionymi krótkimi — palenie ucięte przez początek albo koniec pokazanego czasu albo przez przerwę w zapisie kotła, np. restart Home Assistanta, nie ma prawdziwej długości, więc jest pominięte, jak w kafelkach, a ile ich było i dlaczego, jest tam podane. Kilka dni: metryki palnika z całego zakresu, pod nimi słupki dzień po dniu — starty grzania, krótkie palenia i średnie palenie — a wybrany dzień pokazuje swoje palenia |
 | Zużycie | Gaz na stopniodzień i stopniodni — dla każdego dnia, o ile stopni na dworze było zimniej niż próg grzania, zsumowane z ostatnich 7 dni; kafelek podaje obecny próg; gaz na stopniodzień z ostatnich 12 tygodni — pogoda wyrównuje się na stopień chłodu, więc tygodnie da się porównać, a niżej znaczy lepiej — każdy tydzień od 14 stopniodni i z prawdopodobnym pasmem z rozrzutu dni tego domu; zmianę wobec przedwczoraj według przyczyn: **Pogoda**, **Ciepła woda**, **Temperatury w pokojach** (średnia temperatura zadana w pokojach, ustawiana w VT, a nie ustawienia wtyczki) i **Reszta**. Przy nieznanej wartości mówi, dlaczego |
 | Analizy | Sygnaturę energetyczną: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej — zimniejsze dni biorą więcej, a linia mówi, o ile więcej na każdy stopień; bez wybranego licznika gazu gaz jest oszacowany z modulacji, w jednostce danych gazu kotła —, osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią, i obie porównane przy tej samej temperaturze, każda z prawdopodobnym zakresem; gdy oba zakresy na siebie zachodzą, mówi, że różnicy nie widać. Starty grzania palnika według godzin z ostatnich 4 tygodni, ciemniej znaczy więcej, dolny wiersz to średnia każdej godziny: wiele godzin z rzędu ze startami to taktowanie kotła. Dopóki żaden cały dzień się nie skończył i nie został zapisany, mówi, że nie ma jeszcze żadnego dnia |
-| Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Pokazuje jej starty i zatrzymania, przejęcie kotła przez sterowanie i jego oddanie — albo, przy zatrzymaniu, oddanie wysłane, ale jeszcze niepotwierdzone, które następny start ponawia — wezwanie ciepła, zapisaną nastawę wody (zmiany o 1 °C i więcej), potrzebę obiegu, wodę obiegu za zaworem mieszającym, dopóki prowadzi go sterowanie (pierwszą wartość, potem zmiany o 1 °C i więcej), i każde zamknięcie jego zaworu dla bezpieczeństwa, z przyczyną, przytrzymanie „wyłącz” z VT, gdy zmienia się jego długość, alarmy, każdą prośbę **Grzej wodę teraz** i to, jak się skończyła, restart interfejsu kotła z czasem, po którym sterowanie znów wysłało swoje polecenia, oraz zapisane ustawienia, każde zmienione pole z wartością przed i po (temat główny i węzeł MQTT tylko jako „zmienione”). Każdy start i zatrzymanie mówi, dlaczego: Home Assistant wystartował albo się zatrzymuje, przeładowanie, zapisanie ustawień, integracja wyłączona albo znów włączona, nowa wersja; gdy wtyczka tego nie wie, mówi to. Każdy alarm ma wpis, gdy się zaczyna — z tym, co ustalił, a bez tego z tym, czego pilnuje — gdy zmienia się jego poziom albo ustalenie, a on trwa, i gdy się kończy: ustąpił, wtyczka się zatrzymała albo zmieniono ustawienia, z tym, jak długo trwał. Przy zatrzymaniu każdy trwający alarm się kończy; po starcie ten, który nadal trwa, otwiera się znowu jako „nadal trwa po ponownym starcie”, liczony od chwili, gdy się zaczął. Wpisy zapisane przez wcześniejszą wersję zostają, jakie były. Widać to jako pasy, które przybliża się przeciągnięciem, i jako listę z filtrami. **Dlaczego:** wpis o długim paleniu, o pokojach, które ciągle wołają, albo o częstych startach rozwija się pod **Dlaczego**: co wtyczka zobaczyła w tej chwili — jej liczby, każdy pokój i jak się miał (niedogrzany i nienagrzewający się, pominięty z powodu okna, świeżo podniesiona nastawa i tak dalej; termometr, który zamilkł, z tym, jak dawno VT go zmierzyło), wartości reguły, a dla startów każdy start z tym, co go wywołało. **Pokaż na wykresie** przesuwa wykresy na karcie Przegląd do tej chwili, w ciągu ostatnich 24 godzin; gdy wybrany jest inny zakres czasu, który jej nie obejmuje, wykresy wracają do ostatnich 24 h. Dowody zbiera się tylko w chwili zdarzenia, na 100 najnowszych wpisach, i są też w diagnostyce |
+| Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Pokazuje jej starty i zatrzymania, przejęcie kotła przez sterowanie, jego oddanie albo trzymanie go przez zapis ustawień, albo, przy zatrzymaniu, oddanie wysłane, ale jeszcze niepotwierdzone, które następny start ponawia — wezwanie ciepła, zapisaną nastawę wody (zmiany o 1 °C i więcej), potrzebę obiegu, wodę obiegu za zaworem mieszającym, dopóki prowadzi go sterowanie (pierwszą wartość, potem zmiany o 1 °C i więcej), i każde zamknięcie jego zaworu dla bezpieczeństwa, z przyczyną, przytrzymanie „wyłącz” z VT, gdy zmienia się jego długość, alarmy, każdą prośbę **Grzej wodę teraz** i to, jak się skończyła, restart interfejsu kotła z czasem, po którym sterowanie znów wysłało swoje polecenia, oraz zapisane ustawienia, każde zmienione pole z wartością przed i po (temat główny i węzeł MQTT tylko jako „zmienione”). Każdy start i zatrzymanie mówi, dlaczego: Home Assistant wystartował albo się zatrzymuje, przeładowanie, zapisanie ustawień, integracja wyłączona albo znów włączona, nowa wersja; gdy wtyczka tego nie wie, mówi to. Każdy alarm ma wpis, gdy się zaczyna — z tym, co ustalił, a bez tego z tym, czego pilnuje — gdy zmienia się jego poziom albo ustalenie, a on trwa, i gdy się kończy: ustąpił, wtyczka się zatrzymała albo zmieniono ustawienia, z tym, jak długo trwał. Przy zatrzymaniu każdy trwający alarm się kończy; po starcie ten, który nadal trwa, otwiera się znowu jako „nadal trwa po ponownym starcie”, liczony od chwili, gdy się zaczął. Wpisy zapisane przez wcześniejszą wersję zostają, jakie były. Widać to jako pasy, które przybliża się przeciągnięciem, i jako listę z filtrami. **Dlaczego:** wpis o długim paleniu, o pokojach, które ciągle wołają, albo o częstych startach rozwija się pod **Dlaczego**: co wtyczka zobaczyła w tej chwili — jej liczby, każdy pokój i jak się miał (niedogrzany i nienagrzewający się, pominięty z powodu okna, świeżo podniesiona nastawa i tak dalej; termometr, który zamilkł, z tym, jak dawno VT go zmierzyło), wartości reguły, a dla startów każdy start z tym, co go wywołało. **Pokaż na wykresie** przesuwa wykresy na karcie Przegląd do tej chwili, w ciągu ostatnich 24 godzin; gdy wybrany jest inny zakres czasu, który jej nie obejmuje, wykresy wracają do ostatnich 24 h. Dowody zbiera się tylko w chwili zdarzenia, na 100 najnowszych wpisach, i są też w diagnostyce |
 | Stan i alarmy | Diagnoza kotła, każdy powód prostymi słowami z jego liczbami i dniami, które każda liczba obejmuje, metoda, którą oceniono starty, powód, dla którego jest wstępna, oraz dzień początku monitorowania z liczbą dni odczytanych sprzed niego ([4.1](#41-monitorowanie-i-diagnoza-kotła)); moce kotła wobec tego, czego potrzebuje dom; wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię — ten, którego nie da się ocenić, mówi dlaczego, a trend, ile ma odczytów i ile potrzeba; ten, który tu nie ma zastosowania — dryf histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem; stan sygnałów; wartości budynku z ich źródłem — wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka dopasowuje z obserwowanych dni; minimalną temperaturę zasilania na łagodne dni z uzasadnieniem albo z powodem, dla którego teraz nic nie proponuje |
 
 **Zakres czasu.** Na karcie Przegląd, pod instalacją i krzywą grzewczą — tuż nad kartą
@@ -1627,12 +1638,15 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
 - **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość: po lewej ten sam
   rysunek instalacji co na stronie Smart Boiler, większy, żeby napisy były czytelne, z legendą; obok to, co kocioł robi teraz, w
   grupach, każda wartość tylko tam, gdzie wtyczka ją ma:
-  - **Kocioł**: czy grzeje, stan sterowania, modulacja palnika, woda z krzywej teraz i wiersz z
-    alarmami i ostrzeżeniami;
+  - **Kocioł**: co robi palnik — pali, jest wezwany do grzania i nie pali, albo wtyczka go nie
+    widzi, słowami Przeglądu —, wiersz „Sterowanie: …” ze stanem sterowania (**Wzywa kocioł do
+    grzania**, gdy sterowanie przekazuje wezwanie dalej: polecenie, a nie znak, że kocioł grzeje),
+    modulacja palnika, woda z krzywej teraz i wiersz z alarmami i ostrzeżeniami;
   - **Woda**: zasilanie i powrót, ciśnienie wody, ciepła woda;
   - **Na zewnątrz i pokoje**: temperatura na zewnątrz i ile pokoi woła z ilu (każdy pokój raz);
-  - **Obiegi**: każdy obieg po nazwie — bez nazwy po numerze —, skąd bierze wodę, czy bierze teraz
-    ciepło, i jego pokoje, z zaznaczeniem tych, które wołają. Obieg za zaworem mieszającym
+  - **Obiegi**: każdy obieg po nazwie — bez nazwy po numerze —, skąd bierze wodę, co robi teraz
+    słowami rysunku (**bierze ciepło** tylko wtedy, gdy palnik pali na ogrzewanie, a pokój w nim
+    jest otwarty), i jego pokoje, z zaznaczeniem tych, które wołają. Obieg za zaworem mieszającym
     prowadzonym przez wtyczkę pokazuje wodę zmieszaną i zadaną jako liczby oraz własną krzywą
     słowami; obieg prosto z kotła obok niego podaje krzywą główną.
 
@@ -1695,13 +1709,26 @@ sprawdzenia. Sposób, w jaki wtyczka steruje kotłem, się nie zmienia.
 ### 4.13 Ograniczenie modulacji (usunięte)
 
 Ograniczenia modulacji z pierwszej bety już nie ma: moc kotła należy do kotła — dopasowuje ją
-instalator w kotle — a ograniczenie ustawiane z Home Assistanta nie dało zysku. Jeśli wcześniejsza
-wersja zostawiła ograniczenie w kotle, wtyczka zdejmuje je raz, przy pierwszym starcie po
-aktualizacji — przez bramkę albo encję liczbową, do której szło ograniczenie — i sprawdza
-zdjęcie, gdzie ta encja je pokazuje. Dopóki zdjęcie nie jest zrobione, **Stan sterowania** to
-pokazuje (`modulation_cap_state`: zdjęcie się nie udaje albo nie jest widoczne), a po 2 minutach
-naprawa prosi o sprawdzenie maksymalnej modulacji kotła i przywrócenie jego własnej wartości
-(zwykle 100 %).
+instalator w kotle — a ograniczenie ustawiane z Home Assistanta nie dało zysku. Wtyczka nie zdejmuje
+już ograniczenia zostawionego przez wcześniejszą wersję. Nic w tej sprawie nie zapisuje do kotła.
+
+Jeśli używasz 0.2.3-beta.1 z włączonym ograniczeniem, najpierw zainstaluj 0.2.4 i zostaw je na
+kilka minut, aż zniknie naprawa o ograniczeniu modulacji. Dopiero potem zaktualizuj do tej wersji.
+W HACS otwórz menu repozytorium (trzy kropki), wybierz **Pobierz ponownie**, w polu **Wybierz
+wersję** wskaż `0.2.4` i uruchom ponownie Home Assistant.
+
+W innym razie pojawia się naprawa „Ograniczenie modulacji może nadal hamować kocioł” tam, gdzie
+magazyn wtyczki mówi, że ograniczenie mogło zostać. Przychodzi raz, gdy wtyczka odczyta swoje dane przy
+starcie, i zostaje, dopóki jej nie zignorujesz. Zdejmij ograniczenie ręcznie, drogą, którą
+zapisuje się do kotła:
+
+- **OpenTherm Gateway:** wyczyść nadpisanie maksymalnej modulacji w bramce. W Home Assistancie użyj
+  akcji OpenTherm Gateway „Set maximum modulation” z poziomem −1. Albo wyłącz bramkę i włącz ją
+  ponownie. Nigdy nie ustawiaj 100 %: to nadpisanie nigdy nie wygasa i zajmuje miejsce własnego
+  maksimum termostatu pokojowego.
+- **Inne urządzenie:** ustaw jego maksymalną modulację z powrotem na własną wartość, zwykle 100 %.
+- **Urządzenie, którego wartości wygasają same, jak EMS-ESP:** nic. Ograniczenie tam znikało po
+  około minucie i naprawa się nie pojawia.
 
 ### 4.14 °C albo °F
 
@@ -1882,7 +1909,18 @@ każdym powtórzeniu. Wtyczka nigdy nie zmienia trybu bramki.
 Przy każdym wyjściu — wyłączeniu sterowania, alarmie ustawionym na oddanie kotła, zatrzymaniu
 Home Assistant, utracie łączności z kotłem, błędzie — wtyczka oddaje kocioł (zobacz
 [Bezpieczeństwo i oddanie sterowania](#6-bezpieczeństwo-i-oddanie-sterowania)). Co dzieje się
-potem, zależy od twojej instalacji:
+potem, zależy od twojej instalacji.
+
+Jedno wyjście niczego nie oddaje: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama
+wygasa w ciągu minuty — bramka OpenTherm, EMS-ESP albo wybrana encja zadeklarowana jako wygasająca
+po minucie — a zapisane ustawienia zostawiają sterowanie włączone, na tej samej ścieżce zapisu i
+tym samym połączeniu. Nowe uruchomienie przejmuje sterowanie w czasie wygasania. Jeśli nie wróci
+na czas, własne sterowanie kotła wraca w czasie wygasania; przy samodzielnej bramce grzanie się
+zatrzymuje. Naprawy pokazują wtedy, że oddanie sterowania jest zaległe. Wybrana encja liczy się
+tylko wtedy, gdy jej nastawa jest zadeklarowana jako wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako 1 minuta, a przełącznik
+grzania nie jest wskazany albo jest zadeklarowany jako wygasający. Sterowanie musi też grzać, z
+ostatnią nastawą świeżą i odczytaną tak, jak zapisano. W przeciwnym razie zapis oddaje kocioł.
+Każdy inny zapis oddaje sterowanie tak, jak tu opisano.
 
 | Instalacja | Po oddaniu sterowania |
 |---|---|
@@ -1897,17 +1935,16 @@ Po oddaniu sterowania albo gdy Home Assistant nie działa, obowiązuje maksymaln
 ustawiona w kotle (albo w termostacie ściennym), a nie we wtyczce: na nim opiera się wtedy
 niezmieszany obieg podłogowy.
 
-**Bramka samodzielna trzyma „grzanie wyłączone”.** Jeśli grzanie było wyłączone, gdy wtyczka
-puściła kocioł — przy oddaniu sterowania, wyłączeniu sterowania albo usunięciu wtyczki — bramka
-trzyma to „grzanie wyłączone” (w OTGW `CH=0`). Trzyma je także po skasowaniu nastawy wtyczki i po
-wygaśnięciu nadpisania, dopóki coś nie wyśle „grzanie włączone” (`CH=1`; przez MQTT firmware OTGW
-`chenable` 1) albo bramka nie uruchomi się ponownie. Wtyczka celowo nie wysyła przy takim oddaniu
-„grzanie włączone”: bez sterownika kocioł grzałby według własnego pokrętła, choć żaden pokój nie
-prosi. Dlatego sterownik, który przyjdzie po wtyczce i wyśle tylko nastawę, nie dostanie ciepła:
+**Bramka samodzielna może trzymać „grzanie wyłączone”.** Każde oddanie sterowania na bramce wysyła
+najniższą wodę, potem „grzanie włączone” (`CH=1`; przez MQTT firmware OTGW `chenable` 1), potem
+kasuje nadpisanie (`CS=0`). Wtyczka nie zostawia więc przy oddaniu żadnego „grzania wyłączonego”.
+Bramka trzyma za to „grzanie wyłączone” (`CH=0`), które zostawił jakiś inny sterownik. Trzyma je
+także po wygaśnięciu nadpisania, dopóki coś nie wyśle „grzanie włączone” albo bramka nie uruchomi
+się ponownie. Sterownik, który przyjdzie po nim i wyśle tylko nastawę, nie dostanie wtedy ciepła:
 musi najpierw wysłać „grzanie włączone” albo trzeba ponownie uruchomić bramkę. **Włączenie grzania
 odebrane przez kocioł** (w **Ogrzewanie**, jeśli ją wskażesz) pokazuje, co ma kocioł.
 
-**Sterowanie (eksperymentalne)** pokazuje, co oddanie sterowania robi w twojej instalacji („Po
+**Sterowanie** pokazuje, co oddanie sterowania robi w twojej instalacji („Po
 oddaniu sterowania”).
 
 ### 5.3 Sposób podłączenia bramki
@@ -1938,18 +1975,16 @@ MQTT: główny temat to domyślnie `OTGW`, węzeł `otgw-` i identyfikator ukła
 `OTGW/value/otgw-AABBCCDDEEFF/Tboiler`. Jako **wskaźnik restartu** najlepiej wybrać jej licznik
 restartów (`…/otgw-firmware/reboot_count`), który rośnie przy każdym restarcie bramki.
 
-Dlaczego styk wł./wył. blokuje sterowanie: bramka zachowuje „wyłącz grzanie” wtyczki nawet po
-końcu nadpisania. Gdyby Home Assistant się zawiesił, gdy grzanie było wyłączone, termostat wł./wył.
-na bramce nie mógłby potem ogrzać domu. Termostatu OpenTherm to nie dotyczy.
+Dlaczego styk wł./wył. blokuje sterowanie: bramka trzyma „grzanie wyłączone” (`CH=0`), które
+zostawił inny sterownik, nawet po końcu nadpisania. Termostat wł./wył. na bramce nie mógłby
+wtedy ogrzać domu. Termostatu OpenTherm to nie dotyczy.
 
 Co warto wiedzieć przy bramce:
 
 - **Samodzielna:** jeśli Home Assistant stoi dłużej niż około minuty, nastawa wygasa i kocioł
   przestaje grzać. Po oddaniu sterowania przy bramce samodzielnej ochrona przed mrozem zależy od
-  własnej ochrony kotła, jeśli ją ma. Gdy grzanie było wyłączone, kiedy wtyczka puściła kocioł,
-  bramka trzyma „grzanie wyłączone” do „grzanie włączone” albo do własnego restartu
-  ([5.2](#52-co-oznacza-oddanie-sterowania)): kolejny sterownik najpierw wysyła „grzanie
-  włączone”.
+  własnej ochrony kotła, jeśli ją ma. Wtyczka nie zostawia „grzania wyłączonego”; bramka trzyma
+  tylko to, które zostawił inny sterownik ([5.2](#52-co-oznacza-oddanie-sterowania)).
 - **Z termostatem:** gdy steruje wtyczka, ustawienie grzania termostatu ściennego i jego
   wyłącznik nic nie robią (jego ustawienia ciepłej wody dalej działają). Po oddaniu sterowania
   grzeje według własnego ustawienia i programu. Wtyczka ostrzega, gdy nastawa termostatu ściennego jest nieznana albo niższa niż 18 °C,
@@ -2058,7 +2093,9 @@ Nastawa zasilania EMS-ESP (`selflowtemp`) wygasa w ciągu około minuty, a EMS-E
 więc wtyczka zapisuje ją co 30 sekund. Wybierz ją jako encję nastawy i jako jej odczyt zwrotny.
 Jest wygasająca, jak nastawa EMS-ESP — formularz nie pyta o jej typ zapisu —, a proponowane
 oddanie sterowania to „Limit czasu urządzenia” równy 1 minucie: wtyczka przestaje zapisywać, a
-kocioł w ciągu około minuty wraca do własnego ustawienia.
+kocioł w ciągu około minuty wraca do własnego ustawienia. Zapis ustawień, przy którym
+sterowanie trzyma kocioł, niczego tu nie oddaje: nowe uruchomienie zapisuje nastawę ponownie w ciągu tej minuty
+([5.2](#52-co-oznacza-oddanie-sterowania)).
 
 - **„Wyłącz grzanie” to nastawa 0** — sposób, który opisuje sama dokumentacja EMS-ESP („Force
   Heating Off”) — zapisywana co 30 sekund jak każda nastawa, i tylko przy nastawie pozostawionej
@@ -2066,8 +2103,8 @@ kocioł w ciągu około minuty wraca do własnego ustawienia.
   w ciągu około minuty. Przełącznik grzania nie jest przy tym połączeniu potrzebny; nigdy nie
   używaj do tego „heating activated” z EMS-ESP — kocioł zapisuje je w swojej pamięci. Co robi
   pompa kotła przy nastawie 0, nie wiadomo.
-- Jeśli kocioł od początku ignoruje 0, sterowanie staje i oddaje kocioł; **Sterowanie
-  (eksperymentalne)** podaje wtedy: Kocioł nie przyjął „wyłącz grzanie”: wyłącz i włącz sterowanie.
+- Jeśli kocioł od początku ignoruje 0, sterowanie staje i oddaje kocioł; **Sterowanie**
+  podaje wtedy: Kocioł nie przyjął „wyłącz grzanie”: wyłącz i włącz sterowanie.
 - Kocioł przyjmuje nastawę z magistrali tylko poniżej ustawienia na własnym panelu (dokumentacja
   EMS-ESP): przy tym ustawieniu poniżej najwyższej temperatury wody we wtyczce wyższe nastawy nie
   są przyjmowane, a wtyczka to zgłasza.
@@ -2094,6 +2131,14 @@ Wtyczka oddaje kocioł przy **każdym wyjściu**, na przykład gdy:
 - własny monitor wtyczki zawodzi przez 5 minut;
 - wystąpi błąd wewnętrzny;
 - wtyczka ustępuje innemu sterownikowi.
+
+Jeden zapis jest wyjątkiem: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama
+wygasa w ciągu minuty (bramka OpenTherm, EMS-ESP albo wybrana encja zadeklarowana jako wygasająca
+po minucie), a zapisane ustawienia zostawiają sterowanie włączone, na tej samej ścieżce zapisu i
+tym samym połączeniu. Nic nie jest oddawane; nowe uruchomienie przejmuje sterowanie w czasie
+wygasania ([5.2](#52-co-oznacza-oddanie-sterowania)). Usunięcie lub wyłączenie integracji,
+przeładowanie ze strony integracji w Home Assistancie i restart samego Home Assistanta nadal
+oddają sterowanie.
 
 Oddanie sterowania ma trzy części, wysyłane od razu jedna po drugiej, każda próbowana
 niezależnie od pozostałych:
@@ -2417,7 +2462,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Część reakcji na alarmy nie jest już dostępna | te alarmy teraz tylko informują; wtyczka wyłącza grzanie tylko wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje |
 | Woda kotła za niska dla zaworu mieszającego | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę: jego najwyższa temperatura wody plus 5 °C, których potrzebuje zawór, jest wyższa niż najwyższa temperatura wody kotła albo obiegu prosto z kotła. W najzimniejsze dni temu obiegowi może zabraknąć. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego. Jest sprawdzane przy każdym starcie wtyczki, także po zapisie ustawień, i znika przy jej zatrzymaniu |
 
-**Sterowanie (eksperymentalne)** podaje też odpowiedzi z kreatora, które zostawiają sterowanie wyłączone:
+**Sterowanie** podaje też odpowiedzi z kreatora, które zostawiają sterowanie wyłączone:
 tylko monitorowanie, sterowanie albo topologia
 niepasujące do połączenia kotła, a przy ESPHome niepotwierdzony bezpieczny start. Podaje też
 połączenie z kotłem, którego nie opisuje żaden sprawdzony plik urządzenia wtyczki: to połączenie
@@ -2511,7 +2556,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Wtyczka nie może zapisać swojej pamięci o kotle | pełny dysk albo pamięć tylko do odczytu (błąd jest w dzienniku). Sterowanie nie przejmuje kotła, bo restart mógłby zapomnieć, co zapisało; wtyczka próbuje co minutę, a sterowanie wraca, gdy zapis działa przez kilka minut |
 | Kocioł może nadal trzymać wartość ze Smart Boiler | oddaj kocioł ręcznie: ustaw na nowo encję nastawy albo wyczyść nadpisania bramki |
 | Ciepła woda i ogrzewanie mogą być źle rozdzielone | gaz liczony jako ciepła woda zmienia się z temperaturą zewnętrzną, a ciepłej wody używa się mniej więcej tyle samo przez cały rok: część paleń na ogrzewanie może być liczona jako ciepła woda albo odwrotnie, a straty ciepła budynku i gaz na stopniodzień mają ten sam błąd. Sprawdź sygnały ciepłej wody i ogrzewania. Tylko informacja; znika, gdy gaz na ciepłą wodę przestanie iść za pogodą |
-| Ograniczenie modulacji może nadal hamować kocioł | nie udało się zwolnić ograniczenia zostawionego przez wcześniejszą wersję ([4.13](#413-ograniczenie-modulacji-usunięte)); wtyczka próbuje co minutę. Przywróć maksymalną modulację kotła do jego własnej, zwykle 100 % |
+| Ograniczenie modulacji może nadal hamować kocioł | wcześniejsza wersja (0.2.3-beta.1) mogła zostawić ograniczenie, a wtyczka już go nie zdejmuje ([4.13](#413-ograniczenie-modulacji-usunięte)). W OpenTherm Gateway wyczyść nadpisanie (akcja „Set maximum modulation”, poziom −1) albo wyłącz i włącz bramkę; w innych urządzeniach ustaw maksymalną modulację z powrotem na własną wartość, zwykle 100 %. Potem zignoruj komunikat |
 | Plik urządzenia wtyczki nie przeszedł sprawdzenia | plik dostarczony z wtyczką, który mówi, co potrafi połączenie z kotłem, nie przeszedł sprawdzenia. Połączenia, które opisuje, zostają przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: sterowanie dla nich nie działa, a tam, gdzie działało, oddało kocioł. **Tryb sterowania** zachowuje zapisany tryb, z uwagą, że sterowanie czeka na plik urządzenia; nadal możesz tam wyłączyć sterowanie, a zapis zachowuje tryb. Gdy plik zostanie naprawiony, sterowanie wróci tak, jak je zostawiono. Zaktualizuj wtyczkę albo zainstaluj ją ponownie; jeśli komunikat zostanie, napisz do autora wtyczki |
 | Brakuje plików urządzeń wtyczki | folder plików urządzeń wtyczki nie ma żadnego pliku albo ma ich mniej, niż jest dostarczanych z wtyczką — aktualizacja mogła zostać przerwana w połowie. Komunikat podaje folder i połączenia, których żaden plik tam nie opisuje: zostają przy samym monitorowaniu, dopóki ich pliki nie wrócą, sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie; jeśli komunikat zostanie, napisz do autora wtyczki |
 | Konfiguracja Smart Boiler nie jest skończona | sekcje zostawione na później działają z wartościami domyślnymi, a sterowanie zostaje wyłączone tam, gdzie są potrzebne: potwierdź każdą w ustawieniach i wybierz **Zapisz i zakończ**. Pomieszczenia obiegu można wybrać, gdy Versatile Thermostat je przekaże |
@@ -2614,8 +2659,8 @@ domyślnie wyłączone.
 
 | Encja | Co pokazuje albo robi |
 |---|---|
-| Sterowanie (eksperymentalne) | czy sterowanie jest włączone; niczego nie przełącza (sterowanie przełącza się w opcjach). Jego atrybuty mówią, co je blokuje, co w twojej instalacji robi oddanie sterowania i co się dzieje, gdy Home Assistant nie działa: tam, gdzie bramka przy oddaniu zatrzymuje grzanie, porzuca nastawę wtyczki około minuty po zatrzymaniu Home Assistant, a kocioł grzeje znowu dopiero po powrocie sterowania |
-| Stan sterowania | wyłączone, niedozwolone, oddane kotłu, czeka na dane, grzanie, postój, nastawa awaryjna albo usterka kotła — z przyczynami; temperatura na zewnątrz, z którą ustalono wodę; obowiązujące przytrzymanie „wyłącz” z VT i to, skąd pochodzi ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)); ograniczenie modulacji zostawione przez wcześniejszą wersję, dopóki nie zostanie zdjęte ([4.13](#413-ograniczenie-modulacji-usunięte)); każdy obieg za zaworem mieszającym prowadzonym przez wtyczkę, w `mixing_circuits` ([4.10](#obieg-za-zaworem-mieszającym)) |
+| Sterowanie | czy sterowanie jest włączone; niczego nie przełącza (sterowanie przełącza się w opcjach). Jego atrybuty mówią, co je blokuje, co w twojej instalacji robi oddanie sterowania i co się dzieje, gdy Home Assistant nie działa: tam, gdzie bramka przy oddaniu zatrzymuje grzanie, porzuca nastawę wtyczki około minuty po zatrzymaniu Home Assistant, a kocioł grzeje znowu dopiero po powrocie sterowania |
+| Stan sterowania | wyłączone, niedozwolone, oddane kotłu, czeka na dane, grzanie, postój, nastawa awaryjna albo usterka kotła — z przyczynami; temperatura na zewnątrz, z którą ustalono wodę; obowiązujące przytrzymanie „wyłącz” z VT i to, skąd pochodzi ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)); każdy obieg za zaworem mieszającym prowadzonym przez wtyczkę, w `mixing_circuits` ([4.10](#obieg-za-zaworem-mieszającym)) |
 | Nastawa zasilania ze sterowania | nastawa, jaką potwierdza kocioł; inaczej nieznana, nigdy wartość żądana. „Potwierdzone przez bramkę” to to, co wysyła bramka, nie to, co przyjął kocioł |
 | Temperatura zewnętrzna dla krzywej | temperatura zewnętrzna, której używa krzywa — niższa z bieżącej i średniej — ze średnią, ostatnim odczytem, jego źródłem i liczbą godzin średniej ([4.4](#44-temperatura-wody)); nie przy przekaźniku |
 | Zadana wody zmieszanej, obieg N | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego zadana teraz, nieznana, gdy sterowanie jej nie daje; ze stanem napędu i przyczyną zamknięcia dla bezpieczeństwa — zapisywana w historii, więc strona rysuje jej dobę ([Obieg za zaworem mieszającym](#obieg-za-zaworem-mieszającym)) |
@@ -2772,6 +2817,8 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   Odczyt zwrotny może nadal być encją, do której pisze sterowanie: encją nastawy dla nastawy,
   przełącznikiem grzania dla włączenia grzania. Pokazuje wtedy wartość jako niepotwierdzoną.
 - **Pompa pracuje** — OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
+  Z nim rysunek instalacji pokazuje wodę w ruchu, gdy pompa chodzi; bez niego żadna woda nie jest
+  rysowana w ruchu, bo wtyczka nie może tego wiedzieć.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany,
@@ -3047,7 +3094,8 @@ za każdym razem, w stronę wartości, która parzy.
 Podniesienie ustawia zwykłą wartość plus krok, ale nigdy powyżej maksimum Twojej encji (jej
 atrybutu `max`). Podnieś o więcej niż histereza załączania kotła — tu o 6 °C przy histerezie 5 °C —
 i zostań poniżej wartości, która parzy w kranie. Prośba kończy się, gdy kocioł grzeje ciepłą wodę,
-więc kocioł grzeje dalej do przywróconej wartości.
+więc kocioł grzeje dalej do przywróconej wartości. Podniesienie czeka, dopóki maksimum nie jest
+powyżej zwykłej wartości.
 
 Przywracanie ma trzy wyzwalacze, każdy z innego powodu:
 
@@ -3061,7 +3109,9 @@ Przywracanie ma trzy wyzwalacze, każdy z innego powodu:
   bezpieczeństwa na wszystko inne, także na zadaną podniesioną ręcznie.
 
 Obie automatyzacje zapisują tylko wtedy, gdy wartość różni się od tej, którą pokazuje Twoja
-encja, a przywracanie tylko wtedy, gdy żadna prośba nie jest włączona: bramka może trzymać zadaną
+encja, o więcej niż 0,5, więc kocioł, który zaokrągla do pełnych stopni, nie wywołuje zapisu przy
+każdym wyzwoleniu; daj też pomocnikowi pełne stopnie. Przywracanie zapisuje ponadto tylko wtedy,
+gdy żadna prośba nie jest włączona: bramka może trzymać zadaną
 w pamięci, która zużywa się od zapisów. Każda prośba to dwa zapisy, więc nie proś co kilka minut.
 Zadana podniesiona ręcznie wraca do zwykłej wartości po 10 minutach: żeby zmienić zadaną zasobnika
 na stałe, zmień zamiast tego pomocnika.
@@ -3078,8 +3128,8 @@ automation:
       highest: "{{ state_attr('number.your_hot_water_setpoint', 'max') }}"
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
-      - "{{ is_number(normal) and is_number(highest) }}"
-      - "{{ states('number.your_hot_water_setpoint') | float(0) != raised }}"
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
+      - "{{ not is_number(states('number.your_hot_water_setpoint')) or (states('number.your_hot_water_setpoint') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -3096,7 +3146,7 @@ automation:
       - trigger: template
         value_template: >-
           {{ states('number.your_hot_water_setpoint') | float(0)
-             > states('input_number.hot_water_setpoint_normal') | float(999)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
              and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
         for:
           minutes: 10
@@ -3105,7 +3155,7 @@ automation:
       current: "{{ states('number.your_hot_water_setpoint') }}"
     conditions:
       - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
-      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -3120,26 +3170,197 @@ odczytuj z atrybutu `max_temp`, a zadaną z atrybutu `temperature`. Żadna autom
 zapisuje, dopóki pomocnik nie ma liczby. Przywracanie czeka też, dopóki wartość Twojej encji nie
 jest znana, jak tuż po starcie.
 
-Użyj własnego jednorazowego ładowania interfejsu kotła, jeśli je ma. EMS-ESP, dla kotła na
-magistrali EMS, wymienia polecenie kotła `dhw.onetime` (`on` albo `off`) na swojej stronie
-dokumentacji „Supported Boilers” (docs.emsesp.org/Boilers). Nie każdy kocioł je ma, a niektóre
-termostaty je nadpisują, więc sprawdź, czy Twoje urządzenie je wymienia: strona EMS-ESP „Commands
-and API Reference” mówi, jak wypisać polecenia urządzenia. Przez MQTT polecenie idzie na temat
-główny, domyślnie `ems-esp`:
+Przykład ogólny powyżej pasuje do każdej encji, która przyjmuje liczbę. Każdy interfejs kotła ma
+też własną drogę, więc oto po jednym wariancie na drogę. Wszystkie mają tę samą siatkę
+bezpieczeństwa: zwykła wartość wraca, gdy prośba się kończy, przy starcie Home Assistanta i po 10
+minutach powyżej niej bez prośby. Wszystkie podnoszą o krok, ale nigdy ponad największą wartość
+samej encji, i zapisują tylko tam, gdzie wartość się różni. Zamień nazwy zastępcze (`your_…`) na
+własne; pomocnik `input_number.hot_water_setpoint_normal` to ten utworzony wyżej. W tych wariantach
+przywracanie wyzwala przejście czujnika prośby z włączonego na wyłączony, a wtedy wtyczka kończy
+prośbę; zdarzenie z góry działa tak samo.
+
+**Wybierz krok.** Odczytaj w ustawieniach kotła jego własną różnicę załączenia dla zasobnika:
+zasobnik jest ładowany dopiero, gdy jest o tyle poniżej swojej wartości zadanej. Użyj tej różnicy
+plus zapasu około 1 °C. Domyślne wartości producentów to 5 K (Vaillant, dla kotła), 5 K z zakresem od 2 do 20
+K (Buderus) i 6 K z zakresem od 2 do 15 K (Remeha); Twoja może być inna, więc ich nie kopiuj. Krok
+mniejszy od różnicy nie zaczyna ładowania, a znacznie większy tylko zbliża wodę do granicy
+poparzenia przy kranie. W przykładach jest 6.
+
+**OpenTherm Gateway (główny przykład).** Podnieś zadaną temperaturę ciepłej wody i przywróć ją,
+akcją `opentherm_gw.set_hot_water_setpoint`. Wartość zadaną odczytaj z czujnika, który pokazuje to,
+co kocioł podaje jako swoją zadaną ciepłej wody, a największą wartość z czujnika, który pokazuje
+górną granicę kotła dla niej (OpenTherm ID 48). Po resecie bramki taka granica może pokazywać 0,
+dopóki kocioł nie zostanie zapytany ponownie, więc podniesienie czeka, aż będzie powyżej zwykłej
+wartości. Oba czujniki należą do integracji bramki; sprawdź ich nazwy na jej urządzeniu. Akcje
+bramki i EMS-ESP nie odrzucają żadnej wartości, więc ich przywracanie nic nie zapisuje, gdy
+poprawna największa wartość (powyżej 0) jest niższa od zwykłej: zwykła wartość byłaby powyżej tego,
+co kocioł przyjmuje, a każdy zapis powtarzałby się. Gdy największa wartość to 0 albo jest
+nieznana, przywracanie nadal zapisuje, żeby podniesiona zadana wróciła w dół.
 
 ```yaml
 automation:
-  - alias: "Ciepła woda teraz: jednorazowe ładowanie EMS-ESP"
+  - alias: "Ciepła woda teraz (OTGW): podnieś wartość zadaną"
     triggers:
       - trigger: state
         entity_id: binary_sensor.boiler_hot_water_heat_now_request
         to: "on"
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      highest: "{{ states('sensor.your_hot_water_setpoint_upper_bound') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
+      - "{{ not is_number(states('sensor.your_hot_water_setpoint_reported')) or (states('sensor.your_hot_water_setpoint_reported') | float(0) - raised | float(0)) | abs > 0.5 }}"
+    actions:
+      - action: opentherm_gw.set_hot_water_setpoint
+        data:
+          gateway_id: your_gateway_id
+          temperature: "{{ raised }}"
+  - alias: "Ciepła woda teraz (OTGW): przywróć wartość zadaną"
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        from: "on"
+        to: "off"
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {{ states('sensor.your_hot_water_setpoint_reported') | float(0)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
+             and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      current: "{{ states('sensor.your_hot_water_setpoint_reported') }}"
+      highest: "{{ states('sensor.your_hot_water_setpoint_upper_bound') }}"
+    conditions:
+      - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
+      - "{{ highest | float(0) <= 0 or highest | float >= normal | float(0) }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
+    actions:
+      - action: opentherm_gw.set_hot_water_setpoint
+        data:
+          gateway_id: your_gateway_id
+          temperature: "{{ normal }}"
+```
+
+Przy oprogramowaniu bramki na MQTT daj każdej automatyzacji tę akcję zamiast
+`opentherm_gw.set_hot_water_setpoint`, z poleceniem `maxdhwsetpt` na temacie
+`<temat główny>/set/<węzeł>/maxdhwsetpt` i temperaturą jako treścią. Przy podniesieniu:
+
+```yaml
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: your_top_topic/set/your_node_id/maxdhwsetpt
+          payload: "{{ raised }}"
+```
+
+Przy przywracaniu:
+
+```yaml
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: your_top_topic/set/your_node_id/maxdhwsetpt
+          payload: "{{ normal }}"
+```
+
+Bramka zapisuje każdą podaną jej zadaną ciepłej wody (`SW=`) we własnej pamięci EEPROM, a ta zużywa
+się od zapisów. Prośba kosztuje więc dwa zapisy: nie proś co kilka minut i nie zapisuj wartości
+zadanej w pętli. Dwa inne polecenia bramki nie są dla automatyzacji. `HW=0`, `HW=1` i `HW=A`
+(ciepła woda wyłączona, włączona albo automatyczna) też trafiają do tej samej pamięci EEPROM.
+`HW=P`, własne jednorazowe ładowanie bramki, nie jest zapisywane, ale jego autor nazywa je
+eksperymentalnym, istnieje tylko w oprogramowaniu dla układu PIC16F1847 i nie było tu próbowane.
+Akcja `opentherm_gw.set_hot_water_ovrd` nie przyjmuje `P`; poszłoby ono przez
+`opentherm_gw.send_transparent_command` (`HW`, argument `P`) albo, przez MQTT, polecenie `hotwater`
+z treścią `P`.
+
+**EMS-ESP.** Podnieś wybraną temperaturę ciepłej wody, `dhw/seltemp` (EMS-ESP 3.8.6), i przywróć
+ją. Tak radzi sam EMS-ESP: jego polecenie kotła `dhw.onetime` nie doładowuje na żądanie, jak
+większość oczekuje. Sprawdza temperaturę zasobnika i ładuje tylko wtedy, gdy jest poniżej wartości
+zadanej o więcej niż różnica załączenia, więc jako „grzej teraz” nic nie robi w zasobniku tylko
+trochę chłodnym. Polecenie idzie na temat główny, domyślnie `ems-esp`; wartość jest odczytywana z
+liczby, którą EMS-ESP udostępnia Home Assistantowi dla wybranej temperatury ciepłej wody (jej
+atrybut `max` to największa wartość).
+
+```yaml
+automation:
+  - alias: "Ciepła woda teraz (EMS-ESP): podnieś wybraną temperaturę"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        to: "on"
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      highest: "{{ state_attr('number.your_selected_hot_water_temperature', 'max') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
+      - "{{ not is_number(states('number.your_selected_hot_water_temperature')) or (states('number.your_selected_hot_water_temperature') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: mqtt.publish
         data:
           topic: ems-esp/boiler
-          payload: '{"cmd": "dhw.onetime", "data": "on"}'
+          payload: '{"cmd": "dhw.seltemp", "data": {{ raised }}}'
+  - alias: "Ciepła woda teraz (EMS-ESP): przywróć wybraną temperaturę"
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        from: "on"
+        to: "off"
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {{ states('number.your_selected_hot_water_temperature') | float(0)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
+             and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      current: "{{ states('number.your_selected_hot_water_temperature') }}"
+      highest: "{{ state_attr('number.your_selected_hot_water_temperature', 'max') }}"
+    conditions:
+      - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
+      - "{{ highest | float(0) <= 0 or highest | float >= normal | float(0) }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: ems-esp/boiler
+          payload: '{"cmd": "dhw.seltemp", "data": {{ normal }}}'
 ```
+
+Polecenia EMS-ESP i jego encje w Home Assistancie różnią się trochę między wersjami: sprawdź
+polecenie dla swojego urządzenia na stronie EMS-ESP „Commands and API Reference”. Tam, gdzie
+liczba EMS-ESP jest w Home Assistancie, przykład ogólny z góry robi to samo przez
+`number.set_value`.
+
+**ESPHome OpenTherm.** Komponent nie ma jednorazowego ładowania. Podnieś jego liczbę zadanej
+ciepłej wody (tę ustawioną przez `t_dhw_set`) i przywróć ją: to jest przykład ogólny z góry, z tą
+liczbą jako Twoją encją i bez innej zmiany. ESPHome wysyła wartość do kotła w każdym cyklu i ją
+trzyma, więc przywrócenie musi nastąpić: wartość zostawiona podniesiona zostaje podniesiona. Daj
+liczbie bezpieczne `initial_value` (zwykła wartość zadana), żeby po restarcie urządzenia kocioł
+dostał tę wartość, a nie ostatnie podniesienie.
+
+**Nie sprawdzono.** Czy kocioł trzyma zadaną ciepłej wody (OpenTherm ID 56, `seltemp` w EMS-ESP) w
+pamięci, która przeżywa zanik zasilania, i jak jej zużycie się sumuje, nie wiadomo dla żadnego
+kotła: traktuj każdy zapis jako koszt, jak wyżej. Nie wiadomo też, jak długo podniesiona wartość
+zadana musi się utrzymać, zanim ładowanie ruszy: wtyczka kończy prośbę, gdy kocioł zaczyna grzać
+wodę użytkową, dlatego przywracanie na to czeka. Polecenia powyżej pochodzą z dokumentów i kodu
+interfejsów; nie były próbowane na prawdziwym kotle.
+
+Przywracanie w przykładach OpenTherm Gateway i EMS-ESP porównuje z tym, co kocioł odczytuje z
+powrotem, a nie z tym, co zapisano. Tam, gdzie odczyt kotła nie podąża za zapisem, siatka
+bezpieczeństwa nie widzi podniesionej wartości: sprawdź raz ręcznie, czy odczyt podąża za zapisem.
+Nie sprawdzono też, czy liczba EMS-ESP w Home Assistancie ma atrybut `max`; obejrzyj atrybuty
+liczby, zanim na niej polegasz.
 
 Jeśli przed aktualizacją był wskazany skrypt „grzej wodę teraz”, uruchamiaj go tak samo:
 automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skryptem.
@@ -3147,7 +3368,7 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
 ## 14. Rozwiązywanie problemów
 
 - **Sterowanie się nie włącza albo stan sterowania mówi „Niedozwolone”.** Atrybuty encji
-  **Sterowanie (eksperymentalne)** (`blockers_text`, `blocked_by_text`) mówią, czego brakuje; zgłoszenie w Naprawach zwykle mówi,
+  **Sterowanie** (`blockers_text`, `blocked_by_text`) mówią, czego brakuje; zgłoszenie w Naprawach zwykle mówi,
   co zrobić.
 - **Stan sterowania zostaje „Oddane kotłu”.** Wtyczka się wycofała — inny sterownik, kocioł
   ignorujący „grzanie wył.”, alarm ustawiony na oddanie. Usuń przyczynę, potem wyłącz i włącz
@@ -3208,10 +3429,9 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
    Wtyczka oddaje kocioł, przywraca zadaną ciepłej wody, którą jej dawne wbudowane „grzej wodę
    teraz” wciąż zostawiło podniesioną, i usuwa swój zapisany stan, dziennik, historię pokoi i
    prognozy. Jeśli oddania nie dało się potwierdzić albo zadanej nie dało się przywrócić, po
-   usunięciu zostaje zgłoszenie w Naprawach: zrób to ręcznie. Przy bramce samodzielnej, gdy
-   grzanie było wyłączone w chwili usunięcia, bramka trzyma „grzanie wyłączone”
-   ([5.2](#52-co-oznacza-oddanie-sterowania)): kolejny sterownik najpierw wysyła „grzanie
-   włączone” albo uruchom bramkę ponownie.
+   usunięciu zostaje zgłoszenie w Naprawach: zrób to ręcznie. Zatrzymanie oddaje kocioł jak
+   każde inne wyjście, więc nie zostawia „grzania wyłączonego” na bramce
+   ([5.2](#52-co-oznacza-oddanie-sterowania)).
 3. Usuń ją w Marketplace albo w HACS (albo usuń jej folder) i uruchom ponownie Home Assistant.
 4. Aby kocioł centralny VT znów sterował kotłem, skieruj jego polecenia z powrotem na kocioł w
    centralnej konfiguracji VT.

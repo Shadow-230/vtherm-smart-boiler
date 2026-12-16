@@ -1470,98 +1470,77 @@ async def test_a_number_whose_device_unit_is_not_known_keeps_its_shown_step(
     assert plain.step == pytest.approx(0.5)
 
 
-# --- I14.3: the release of a modulation cap an earlier version left ------------------------------
+# --- W18: no release of a modulation cap an earlier version left --------------------------------
 
-CAP_ENTITY_PATH = {
+# The options an entity path stored while it still named the cap's number entity (0.2.3-beta.1,
+# kept by the migration): the writers read nothing of it.
+STORED_CAP_ENTITY_PATH = {
     "write_path": "entity",
     "setpoint_entity": "number.flow",
     "write_type": "expiring",
     "hand_back": "timeout",
     "modulation_cap_entity": "number.selburnpow",
 }
+CAP_NAMES = (
+    "OTGW_CAP_SERVICES",
+    "OTGW_CAP_CLEAR",
+    "MQTT_CAP_CLEAR",
+    "CapWriter",
+    "OpenthermGwCapWriter",
+    "OtgwMqttCapWriter",
+    "EntityCapWriter",
+    "make_cap_writer",
+    "cap_services",
+)
 
 
-async def test_the_gateways_release_of_a_cap(hass: HomeAssistant) -> None:
-    """I14.3: a cap an earlier version left is released — ``MM=`` cleared through opentherm_gw
-    (``-1``) and through the firmware's MQTT (a non-numeric value); a gateway read-back
-    unavailable makes it a failure."""
-    calls = record(hass, ("opentherm_gw", "set_max_modulation"), ("mqtt", "publish"))
-    hass.states.async_set(READ_BACK, "45.0", {"unit_of_measurement": "°C"})
-    otgw = writers.make_cap_writer(
-        hass, options(**GATEWAYS["opentherm_gw"], confirmed_entity=READ_BACK)
+def test_the_writers_have_no_modulation_cap_left() -> None:
+    """W18: the cap writers, their services and their clear values are gone from the writers'
+    module: nothing is left that could send ``MM=`` or a cap entity's value."""
+    assert [name for name in CAP_NAMES if hasattr(writers, name)] == []
+
+
+@pytest.mark.parametrize("path", list(GATEWAYS))
+def test_the_gateways_offer_their_own_services_only(path: str) -> None:
+    """W18: the allowed services of a gateway path are the setpoint's and heating's — no
+    ``set_max_modulation`` on ``opentherm_gw``; MQTT's publish alone on the firmware's path."""
+    services = writer_services(options(**GATEWAYS[path]))
+    if path == "opentherm_gw":
+        assert services == {
+            ("opentherm_gw", "set_control_setpoint"),
+            ("opentherm_gw", "set_central_heating_ovrd"),
+        }
+    else:
+        assert services == {("mqtt", "publish")}
+    assert ("opentherm_gw", "set_max_modulation") not in services
+
+
+@pytest.mark.parametrize(
+    "stored",
+    ["number.selburnpow", "", None, 5, "number.flow", "switch.ch", ["number.x"]],
+    ids=["number", "empty", "none", "number_value", "the_setpoints", "switch", "list"],
+)
+def test_a_stored_cap_entity_is_neither_a_target_nor_a_service(stored: Any) -> None:
+    """W18, wrong or mixed-up stored value: an entity path whose options still name a cap entity
+    — a number entity, an empty text, ``None``, a number, the setpoint's own entity, a switch, a
+    list — writes to its setpoint alone and offers that domain's service alone, as with no cap
+    entity at all. Nothing errors."""
+    plain = options(
+        **{k: v for k, v in STORED_CAP_ENTITY_PATH.items() if k != "modulation_cap_entity"}
     )
-    assert isinstance(otgw, writers.OpenthermGwCapWriter)
-    assert otgw.read_back is None
-    assert otgw.services == {("opentherm_gw", "set_max_modulation")}
-    assert await otgw.release() is None
-    mqtt = writers.make_cap_writer(
-        hass, options(**GATEWAYS["otgw_mqtt"], confirmed_entity=READ_BACK)
-    )
-    assert isinstance(mqtt, writers.OtgwMqttCapWriter)
-    assert mqtt.read_back is None
-    assert mqtt.services == {("mqtt", "publish")}
-    assert await mqtt.release() is None
-    assert calls == [
-        ("opentherm_gw", "set_max_modulation", {"gateway_id": "gw1", "level": -1}),
-        ("mqtt", "publish", {"topic": "OTGW/set/otgw-1/maxmodulation", "payload": "-"}),
-    ]
-    hass.states.async_set(READ_BACK, "unavailable")
-    with pytest.raises(WriteError, match="not connected"):
-        await otgw.release()
-
-
-async def test_the_cap_entity_is_released_as_it_takes_values(hass: HomeAssistant) -> None:
-    """I14.3: the cap's number entity is set to 100 %, or its maximum where lower; a unit that is
-    no percentage, or the entity away, is a failure."""
-    calls = record(hass, ("number", "set_value"))
-    writer = writers.make_cap_writer(hass, options(**CAP_ENTITY_PATH))
-    assert isinstance(writer, writers.EntityCapWriter)
-    assert writer.read_back == "number.selburnpow"
-    assert writer.services == {("number", "set_value")}
-    percent = {"unit_of_measurement": "%", "min": 0, "max": 254, "step": 1}
-    hass.states.async_set("number.selburnpow", "45", percent)
-    assert await writer.release() == 100.0
-    hass.states.async_set("number.selburnpow", "80", {"max": 80})
-    assert await writer.release() == 80.0
-    hass.states.async_set("number.selburnpow", "40", {"unit_of_measurement": "°C"})
-    with pytest.raises(WriteError, match="not a percentage"):
-        await writer.release()
-    hass.states.async_set("number.selburnpow", "unavailable")
-    with pytest.raises(WriteError, match="unavailable"):
-        await writer.release()
-    assert [call[2]["value"] for call in calls] == [100.0, 80.0]
-
-
-def test_the_caps_services_and_targets() -> None:
-    """I14.3: the release's service and entity count among a writer's wherever it has a target;
-    never for a relay, nor without one."""
-    entity = options(**CAP_ENTITY_PATH)
+    entity = options(**{**STORED_CAP_ENTITY_PATH, "modulation_cap_entity": stored})
     assert writer_services(entity) == {("number", "set_value")}
-    assert writer_entities(entity) == ("number.flow", "number.selburnpow")
-    no_target = options(**{**CAP_ENTITY_PATH, "modulation_cap_entity": None})
-    assert writers.cap_services(no_target) == frozenset()
-    assert writer_entities(no_target) == ("number.flow",)
-    gateway = options(**GATEWAYS["opentherm_gw"])
-    assert writer_services(gateway) == {
-        ("opentherm_gw", "set_control_setpoint"),
-        ("opentherm_gw", "set_central_heating_ovrd"),
-        ("opentherm_gw", "set_max_modulation"),
-    }
-    assert writers.cap_services(options(**GATEWAYS["otgw_mqtt"])) == {("mqtt", "publish")}
-    relay = options(write_path="relay", relay_entity="switch.relay")
-    assert writers.cap_services(relay) == frozenset()
+    assert writer_entities(entity) == ("number.flow",)
+    assert writer_entities(entity) == writer_entities(plain)
+    assert writer_services(entity) == writer_services(plain)
 
 
-async def test_no_cap_writer_without_a_target(hass: HomeAssistant) -> None:
-    assert (
-        writers.make_cap_writer(hass, options(write_path="relay", relay_entity="switch.r")) is None
-    )
-    assert (
-        writers.make_cap_writer(hass, options(**{**CAP_ENTITY_PATH, "modulation_cap_entity": None}))
-        is None
-    )
-    # Switched off, a writer is still made: a cap the last run left is released through it.
-    assert writers.make_cap_writer(hass, options(**CAP_ENTITY_PATH)) is not None
+def test_a_stored_cap_entity_in_another_domain_adds_no_service() -> None:
+    """W18: the cap's number entity used to add its own ``set_value`` where its domain differed
+    from the setpoint's; it adds none now."""
+    entity = options(**{**STORED_CAP_ENTITY_PATH, "setpoint_entity": "input_number.flow"})
+    assert writer_services(entity) == {("input_number", "set_value")}
+    assert writer_entities(entity) == ("input_number.flow",)
 
 
 # --- T6: the gateway's lowest lapsing setpoint from its device file ---------------------------

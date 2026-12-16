@@ -39,14 +39,10 @@ T7 of the device templates: a gateway writer takes from its device file the serv
 the two command names, or the MQTT command topic, the two commands and how a payload is written,
 and whether its writes need its read-back (``control_config.control_writing``); where no checked
 file gives the path, the path's own (``PATH_WRITING``). The writers, the data each call carries,
-the hand-back's steps and the release's ``0`` stay here; so does the cap's release.
+the hand-back's steps and the release's ``0`` stay here.
 
-The modulation cap (I13.7) has writers of its own (``CapWriter``), apart from the hand-back's:
-the gateway's ``MM=`` — Home Assistant's ``set_max_modulation``, ``-1`` clearing it, or the
-firmware's ``maxmodulation``, a non-numeric value clearing it (``MM=-``, as ``opentherm_gw``
-sends when it unloads) — or a number entity the user picks. Cleared, a gateway passes the
-thermostat's own value on again, or 100 % stand-alone (research/2026-09-24-otgw-topologies-f3-f7.md
-§5); a number entity is set back to 100 %, or its own maximum where that is lower.
+No writer touches the boiler's maximum modulation: the modulation cap of 0.2.3-beta.1 went in
+I14.3, and the release of a cap an earlier version left went in W18.
 """
 
 from __future__ import annotations
@@ -71,7 +67,6 @@ from ..control_config import (
     HandBack,
     HandBackEffect,
     WritePath,
-    cap_target,
     control_safety,
     control_writing,
     hand_back_effect,
@@ -89,7 +84,6 @@ from ..core.hand_back import (
     value_check_kind,
 )
 from ..core.limits import GRID_EPSILON, Grid, is_on_grid
-from ..core.modulation_cap import RELEASED_PCT
 from ..core.relay import CONTEXTS_KEPT
 from ..units import celsius_to, parse_number
 from .entities import grid_from_state, reported_at, shown_step, step_scale, unitless
@@ -120,10 +114,6 @@ def gateway_services(writing: ConnectionWriting) -> frozenset[tuple[str, str]]:
 # The opentherm_gw path's own services (``PATH_WRITING``), as its writer called them before the
 # device files.
 OTGW_SERVICES = gateway_services(PATH_WRITING[WritePath.OPENTHERM_GW])
-# I13.7: the gateway's maximum modulation (``MM=``), called only with the cap switched on.
-OTGW_CAP_SERVICES = frozenset({(OPENTHERM_GW, "set_max_modulation")})
-OTGW_CAP_CLEAR = -1  # Home Assistant's ``level`` that clears ``MM=``
-MQTT_CAP_CLEAR = "-"  # a non-numeric ``MM=`` clears it
 
 
 class WriteError(Exception):
@@ -346,24 +336,9 @@ def _domain(entity_id: str) -> str:
 
 
 def writer_services(options: ControlOptions) -> frozenset[tuple[str, str]]:
-    """Every service a writer for these options may call — the release of a modulation cap an
-    earlier version may have left among them (I14.3); empty when control is not set up."""
-    return _writer_services(options) | cap_services(options)
-
-
-def cap_services(options: ControlOptions) -> frozenset[tuple[str, str]]:
-    """The services the release of a modulation cap calls, where there is a target (I14.3)."""
-    if not cap_target(options):
-        return frozenset()
-    if options.write_path is WritePath.OPENTHERM_GW:
-        return OTGW_CAP_SERVICES
-    if options.write_path is WritePath.OTGW_MQTT:
-        return frozenset({("mqtt", "publish")})
-    entity = options.modulation_cap_entity or ""
-    return frozenset({(_domain(entity), "set_value")})
-
-
-def _writer_services(options: ControlOptions) -> frozenset[tuple[str, str]]:
+    """Every service a writer for these options may call — the setpoint's, heating's and the
+    hand-back's, nothing for the boiler's maximum modulation; empty when control is not set
+    up."""
     path = options.write_path
     if path is WritePath.RELAY:
         relay = options.relay.entity
@@ -403,8 +378,6 @@ def writer_entities(options: ControlOptions) -> tuple[str, ...]:
         found.append(options.ch_entity)
     if options.hand_back_entity and options.hand_back is HandBack.SWITCH:
         found.append(options.hand_back_entity)
-    if cap_target(options):
-        found.append(options.modulation_cap_entity or "")  # I14.3: a cap's release goes there
     return tuple(found)
 
 
@@ -701,11 +674,10 @@ class _GatewayWriter(_ServiceWriter):
     succeeds once the broker has it, the firmware offline or not. Where the gateway's own
     read-back shows it unavailable, a write, and above all a hand-back, is taken as failed:
     kept, shown and sent again once the gateway is back — where its device file says so
-    (``reachable_by: read_back``, T7; the check asks it of every gateway route). The cap's
-    release always does (I14.3)."""
+    (``reachable_by: read_back``, T7; the check asks it of every gateway route)."""
 
     def __init__(
-        self, hass: HomeAssistant, options: ControlOptions, reachable_by_read_back: bool = True
+        self, hass: HomeAssistant, options: ControlOptions, reachable_by_read_back: bool
     ) -> None:
         super().__init__(hass)
         self._read_back = options.confirmed_entity
@@ -1057,141 +1029,6 @@ async def _all_of(*steps: Callable[[], Awaitable[None]]) -> None:
             errors.append(err)
     if errors:
         raise WriteError("; ".join(str(err) for err in errors))
-
-
-# --- the release of a modulation cap an earlier version may have left (I13.7, I14.3) -----------
-
-
-class CapWriter(Protocol):
-    """Releases a cap on the boiler's maximum modulation."""
-
-    @property
-    def services(self) -> frozenset[tuple[str, str]]: ...
-
-    @property
-    def read_back(self) -> str | None:
-        """The entity that shows the cap the device holds; ``None``: none here."""
-        ...
-
-    async def release(self, timeout_s: float | None = None) -> float | None:
-        """The device's own maximum again; returns the value the read-back must show
-        (``None``: none to judge)."""
-        ...
-
-
-class OpenthermGwCapWriter(_GatewayWriter):
-    """``MM=`` through Home Assistant's opentherm_gw: ``set_max_modulation``, ``-1`` clears."""
-
-    def __init__(self, hass: HomeAssistant, options: ControlOptions) -> None:
-        super().__init__(hass, options)
-        if not options.gateway_id:
-            raise ValueError("no gateway id")
-        self._gateway = options.gateway_id
-
-    @property
-    def services(self) -> frozenset[tuple[str, str]]:
-        return OTGW_CAP_SERVICES
-
-    @property
-    def read_back(self) -> str | None:
-        return None
-
-    async def _level(self, level: int, timeout_s: float | None) -> None:
-        await self._call(
-            OPENTHERM_GW,
-            "set_max_modulation",
-            {"gateway_id": self._gateway, "level": level},
-            timeout_s=timeout_s,
-        )
-        self._require_connected()
-
-    async def release(self, timeout_s: float | None = None) -> float | None:
-        await self._level(OTGW_CAP_CLEAR, timeout_s)
-        return None
-
-
-class OtgwMqttCapWriter(_GatewayWriter):
-    """``MM=`` through the OTGW firmware: ``<top>/set/<node>/maxmodulation``; ``-`` clears."""
-
-    def __init__(self, hass: HomeAssistant, options: ControlOptions) -> None:
-        super().__init__(hass, options)
-        if not (options.mqtt_top and options.mqtt_node):
-            raise ValueError("no MQTT topic")
-        base = f"{options.mqtt_top.strip('/')}/set/{options.mqtt_node.strip('/')}"
-        self._topic = f"{base}/maxmodulation"
-
-    @property
-    def services(self) -> frozenset[tuple[str, str]]:
-        return frozenset({("mqtt", "publish")})
-
-    @property
-    def read_back(self) -> str | None:
-        return None
-
-    async def _publish(self, payload: str, timeout_s: float | None) -> None:
-        await self._call(
-            "mqtt", "publish", {"topic": self._topic, "payload": payload}, timeout_s=timeout_s
-        )
-        self._require_connected()
-
-    async def release(self, timeout_s: float | None = None) -> float | None:
-        await self._publish(MQTT_CAP_CLEAR, timeout_s)
-        return None
-
-
-class EntityCapWriter(_ServiceWriter):
-    """The number entity the user picked for the cap (EMS-ESP's ``selburnpow``, ESPHome's maximum
-    relative modulation): set to 100 % — its own maximum where lower — to release. Its own state
-    is the read-back."""
-
-    def __init__(self, hass: HomeAssistant, entity: str) -> None:
-        super().__init__(hass)
-        self._entity = entity
-
-    @property
-    def services(self) -> frozenset[tuple[str, str]]:
-        return frozenset({(_domain(self._entity), "set_value")})
-
-    @property
-    def read_back(self) -> str | None:
-        return self._entity
-
-    def _value(self, state: State, level: float) -> float:
-        """``level`` as the entity takes it: a percentage within its range, on its step from
-        its minimum — rounded up; above its maximum, its maximum."""
-        unit = state.attributes.get("unit_of_measurement")
-        if unit not in (None, "", "%"):
-            raise WriteError(f"{self._entity}: unit {unit!r} is not a percentage")
-        low = parse_number(state.attributes.get("min"))
-        high = parse_number(state.attributes.get("max"))
-        value = float(level)
-        if low is not None:
-            value = max(value, low)
-        step = shown_step(state)
-        if step is not None:
-            base = 0.0 if low is None else low
-            value = base + math.ceil((value - base) / step - GRID_EPSILON) * step
-        if high is not None and value > high + GRID_EPSILON:
-            value = high
-        return round(value, 6)
-
-    async def release(self, timeout_s: float | None = None) -> float | None:
-        state = self._check_target(self._entity)
-        value = self._value(state, RELEASED_PCT)
-        await self._call_entity("set_value", self._entity, timeout_s=timeout_s, value=value)
-        return value
-
-
-def make_cap_writer(hass: HomeAssistant, options: ControlOptions) -> CapWriter | None:
-    """The writer that releases a cap an earlier version may have left (I14.3); ``None`` where the
-    path has no target for it."""
-    if not cap_target(options):
-        return None
-    if options.write_path is WritePath.OPENTHERM_GW:
-        return OpenthermGwCapWriter(hass, options)
-    if options.write_path is WritePath.OTGW_MQTT:
-        return OtgwMqttCapWriter(hass, options)
-    return EntityCapWriter(hass, options.modulation_cap_entity or "")
 
 
 def make_writer(hass: HomeAssistant, options: ControlOptions) -> Writer:

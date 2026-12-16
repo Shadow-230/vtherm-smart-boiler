@@ -1103,6 +1103,11 @@ export class SmartBoilerJournal extends LitElement {
       border: 2px dashed var(--sb-bad);
       box-sizing: border-box;
     }
+    /* I23.5: kept through a settings save, no hand-back: the next run takes it up. */
+    .marker.kept_at_save {
+      border: 2px dashed var(--sb-good);
+      box-sizing: border-box;
+    }
     .marker.took_over {
       border: 2px solid var(--sb-good);
       box-sizing: border-box;

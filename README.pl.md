@@ -18,10 +18,10 @@ Prowadzi kocioł centralnego ogrzewania według potrzeb pomieszczeń z Versatile
 bezpiecznie go oddaje.
 </b></p>
 
-> **Sterowanie jest eksperymentalne.**
+> **Sterowanie jest wyłączone, dopóki go nie włączysz.**
 > Sterowanie Smart Boiler jest testowane z symulowanym kotłem na testowych instancjach Home
 > Assistant i od 2026-12-08 prowadzi kocioł autora. Monitor tylko
-> czyta; sterowanie jest eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go
+> czyta; sterowanie pozostaje wyłączone, dopóki nie włączysz go
 > w ustawieniach wtyczki. Na początku włączaj je tam, gdzie możesz obserwować ogrzewanie. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
 > Gdzie jesteśmy: [Stan](#stan) · co dalej: [Plan rozwoju](#plan-rozwoju).
@@ -70,7 +70,8 @@ wybranego przez ciebie dostawcy AI.
 - **Najpierw bezpieczeństwo:** ochrona przed częstym taktowaniem, odczyt zwrotny każdego
   zapisu, nigdy walka z innym sterownikiem, nic zapisywanego do trwałej pamięci kotła
   i bezpieczne oddanie kotła jego własnemu sterowaniu przy każdym wyjściu — ponawiane aż do
-  potwierdzenia. Encja wybrana do dwóch ról albo taka, której Home Assistant nie ma, blokuje
+  potwierdzenia; tylko zapis ustawień, gdy nastawa sama wygasa, a sterowanie zostaje włączone,
+  niczego nie oddaje. Encja wybrana do dwóch ról albo taka, której Home Assistant nie ma, blokuje
   sterowanie z podaniem powodu; sygnał ciepłej wody, który utknął na „włączony”, jest wskazany.
 - **Strona „Smart Boiler” w menu bocznym i karty.** Kocioł w jednym miejscu — jego stan, instalacja
   narysowana z twoich ustawień z obiegami, które biorą wodę, krzywa grzewcza z tym, gdzie jest
@@ -94,8 +95,8 @@ symulowanym kotłem: zasobnik ciepłej wody, grzejniki prosto z kotła i podłog
 mieszającym prowadzonym przez wtyczkę.
 
 **Strona Smart Boiler.** Stan i to, czy sterowanie jest włączone, kafelki oraz instalacja
-narysowana z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda płynąca tam, gdzie obieg bierze
-ciepło.
+narysowana z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda podgrzana tam, gdzie bierze ciepło
+pokój, który widzi wtyczka, i płynąca tam, gdzie mówi o tym sygnał pompy.
 
 ![Strona Smart Boiler: stan, kafelki i instalacja narysowana z ustawień](docs/images/overview-pl.png)
 
@@ -105,8 +106,8 @@ czasu; po odtworzeniu strona pokazuje tamtą chwilę.
 
 ![Ostatnie 24 h: woda kotła, woda każdego obiegu, ciepła woda i praca kotła](docs/images/chart-pl.png)
 
-**Krzywa grzewcza**, narysowana tak jak w instrukcjach kotłów, z tym, gdzie jest teraz, ostatnimi
-7 dniami i własną krzywą podłogi; administrator zmienia ją tutaj, z rysunkiem przed i po.
+**Krzywa grzewcza**, narysowana jak zwykły wykres (temperatura na zewnątrz rośnie w prawo, a woda w górę, więc krzywa opada
+w prawo), z tym, gdzie jest teraz, ostatnimi 7 dniami i własną krzywą podłogi; administrator zmienia ją tutaj, z rysunkiem przed i po.
 
 ![Krzywa grzewcza z tym, gdzie jest teraz, i własną krzywą podłogi](docs/images/curve-pl.png)
 
@@ -146,10 +147,10 @@ kontrolnymi oraz kocioł teraz — jego rysunek, woda, pokoje, które wołają, 
 
 | Wymaganie | Wersja |
 |---|---|
-| Home Assistant | 2026.10.4 lub nowszy — wymaga go najnowszy VT (12.0.0) |
-| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 12.0.0, który wymaga Home Assistanta 2026.10.4 i `vtherm_api` 0.14.1 |
+| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (12.1.1); 0.2.4 działa jeszcze na 2026.10.4 |
+| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 12.1.1, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
-| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.0.2 |
+| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.1.3 |
 | VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (sprawdzony z 0.3.1) |
 
 Monitorować można każdy kocioł, którego sygnały Home Assistant pokazuje jako encje. Do
@@ -224,10 +225,10 @@ Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęz
 | Wydanie | Zawartość |
 |---|---|
 | 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, obieg za zaworem mieszającym, strona „Smart Boiler” i jej miejsce w panelu VT |
-| 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat |
-| 0.4 Uczenie i strojenie | uczenie po stronie wody, propozycje, sezonowe dostrojenie |
-| 0.5 Prognoza | wyprzedzanie dla wolnych grzejników na podstawie zapisanych prognoz |
-| Później | domyślna lista Marketplace, więcej urządzeń |
+| 0.2.5 Poprawki | dokumenty uzgodnione z kodem, poprawiony rysunek „Kocioł teraz” i osie krzywej grzewczej, usunięte „eksperymentalne”, zapis ustawień bez oddania kotła tam, gdzie zapis sam wygasa, przykładowe automatyzacje „grzej wodę użytkową teraz” dla każdego interfejsu kotła |
+| 0.3 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
+| 0.4 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
+| Później, w kolejności ustalanej przy planowaniu | dowolny układ obiegów (drugi obieg przez kocioł, więcej zaworów mieszających i pomp), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; domyślna lista Marketplace, więcej urządzeń |
 
 Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Szczegóły:
 [plan rozwoju][plan].

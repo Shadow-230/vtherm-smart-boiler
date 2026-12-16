@@ -23,7 +23,6 @@ from custom_components.vtherm_smart_boiler.control_config import (
     Topology,
     WritePath,
     boiler_class_for,
-    cap_target,
     comfort_correction_offered,
     config_blockers,
     connection_abilities,
@@ -3294,33 +3293,90 @@ ENTITY_PATH = {
 }
 
 
-def test_a_cap_left_by_an_earlier_version_can_be_released_where_it_has_a_target() -> None:
-    """I14.3: the cap is gone — its tick and value, even stored, change nothing and block
-    nothing; a cap an earlier version left is released through the gateway (with its ID, or the
-    firmware's topics) or, on the entity path, the cap's number entity in no other role; never
-    a relay."""
+def test_the_old_cap_tick_and_value_change_nothing_and_block_nothing() -> None:
+    """I14.3, kept by W18: the cap is gone — its tick and value, even stored, parse to the same
+    options and the same blockers as without them."""
     stale = parse_control(
         OTGW | {"modulation_cap": True, "modulation_cap_pct": 45}, RADIATORS, None
     )
     bare = parse_control(OTGW, RADIATORS, None)
     assert stale == bare
     assert config_blockers(stale, RADIATORS) == config_blockers(bare, RADIATORS)
-    assert cap_target(bare)
-    assert not cap_target(replace(bare, gateway_id=None))
-    mqtt = {"write_path": "otgw_mqtt", "mqtt_top": "OTGW", "mqtt_node": "otgw-1"}
-    assert cap_target(parse_control(OTGW | mqtt, RADIATORS, None))
-    assert not cap_target(parse_control(OTGW | mqtt | {"mqtt_node": None}, RADIATORS, None))
-    entity = parse_control(
-        ENTITY_PATH | {"modulation_cap_entity": "number.selburnpow"}, RADIATORS, None
+
+
+def test_the_module_has_no_cap_target_left() -> None:
+    """W18: no entity or gateway is a "cap target" any more: the helper and the options' field
+    are gone, and a cap's number entity is no entity control names."""
+    from custom_components.vtherm_smart_boiler import control_config
+    from custom_components.vtherm_smart_boiler.control_config import ENTITY_KEYS, ControlOptions
+
+    assert not hasattr(control_config, "cap_target")
+    assert "modulation_cap_entity" not in ENTITY_KEYS
+    assert not hasattr(parse_control(ENTITY_PATH, RADIATORS, None), "modulation_cap_entity")
+    assert "modulation_cap_entity" not in set(ControlOptions.__dataclass_fields__)
+
+
+_CAP_ENTITY_VALUES = [
+    "number.selburnpow",
+    "",
+    None,
+    5,
+    "number.boiler_flow",  # the setpoint's own entity
+    "sensor.boiler_ch_setpoint",  # the setpoint's read-back
+    "switch.boiler_ch",  # the heating switch
+    ["number.selburnpow"],
+    {"entity": "number.x"},
+    True,
+]
+
+
+@pytest.mark.parametrize("stored", _CAP_ENTITY_VALUES)
+def test_a_stored_cap_entity_parses_as_none_and_blocks_nothing(stored: Any) -> None:
+    """W18-D1 (a), wrong, missing and mixed-up stored values: a ``modulation_cap_entity`` — a
+    number entity, an empty text, ``None``, a number, the setpoint's own entity, its read-back,
+    the heating switch, a list, a mapping, a flag — parses to the same options and the same
+    blockers as without it, on the entity path, a gateway and the relay: it is read by nothing,
+    so it blocks nothing."""
+    for data, installation in ((ENTITY_PATH, RADIATORS), (OTGW, RADIATORS), (RELAY, ON_OFF)):
+        bare = parse_control(data, installation, None)
+        stale = parse_control(data | {"modulation_cap_entity": stored}, installation, None)
+        assert stale == bare
+        assert stale.entities == bare.entities
+        assert config_blockers(stale, installation) == config_blockers(bare, installation)
+
+
+def test_a_stored_cap_entity_that_is_a_hot_water_control_raises_no_clash() -> None:
+    """W18-D1 (a), mixed up: the stored cap entity being one of the user's hot-water controls
+    raises no ``control_entity_is_hot_water_control`` blocker — the field is no role of
+    control's, so control writes nothing to it."""
+    stale = parse_control(
+        ENTITY_PATH | {"modulation_cap_entity": "number.dhw_setpoint"}, RADIATORS, None
     )
-    assert entity.modulation_cap_entity == "number.selburnpow"
-    assert "number.selburnpow" in entity.entities
-    assert cap_target(entity)
-    assert not cap_target(parse_control(ENTITY_PATH, RADIATORS, None))
-    assert not cap_target(replace(entity, modulation_cap_entity="number.boiler_flow"))
-    assert not cap_target(parse_control(RELAY, ON_OFF, None))
-    on_gateway = parse_control(OTGW | {"modulation_cap_entity": "number.x"}, RADIATORS, None)
-    assert on_gateway.modulation_cap_entity is None
+    bare = parse_control(ENTITY_PATH, RADIATORS, None)
+    for hot_water in (("number.dhw_setpoint",), ("script.heat_now", "number.dhw_setpoint")):
+        found = config_blockers(stale, RADIATORS, hot_water=hot_water)
+        assert HOT_WATER_CLASH not in found
+        assert found == config_blockers(bare, RADIATORS, hot_water=hot_water)
+
+
+def test_a_stored_cap_entity_is_not_followed_by_a_rename() -> None:
+    """P-19 (W18): a rename of the stored cap entity changes nothing in the control section — no
+    options to save, nothing named to report as removed. The setpoint's own rename is followed
+    all the same."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        map_control_entities,
+        rename_in_control,
+    )
+
+    section = ENTITY_PATH | {"modulation_cap_entity": "number.selburnpow"}
+    seen: list[tuple[str, str]] = []
+    map_control_entities(section, lambda key, entity: seen.append((key, entity)) or entity)
+    assert ("modulation_cap_entity", "number.selburnpow") not in seen
+    assert "number.selburnpow" not in {entity for _key, entity in seen}
+    assert rename_in_control(section, "number.selburnpow", "number.renamed") == section
+    renamed = rename_in_control(section, "number.boiler_flow", "number.flow_two")
+    assert renamed["setpoint_entity"] == "number.flow_two"
+    assert renamed["modulation_cap_entity"] == "number.selburnpow"
 
 
 @pytest.mark.parametrize(
@@ -3376,7 +3432,6 @@ _HAND_BACK_SWITCH = {
             "number.room",
         ),
         (OTGW | {"restart_entity": "sensor.restarts"}, RADIATORS, "sensor.restarts"),
-        (ENTITY | {"modulation_cap_entity": "number.cap"}, RADIATORS, "number.cap"),
         (RELAY, ON_OFF, "switch.boiler_relay"),
     ],
     ids=[
@@ -3387,7 +3442,6 @@ _HAND_BACK_SWITCH = {
         "heating_read_back",
         "thermostat_setpoint",
         "restart",
-        "modulation_cap",
         "relay",
     ],
 )
@@ -3442,7 +3496,7 @@ _WITH_ECHO = ENTITY | _HEATING_SWITCH | {"ch_confirmed_entity": HEATING_READ_BAC
 _GATEWAY_ECHO = OTGW | WITH_THERMOSTAT | {"ch_confirmed_entity": HEATING_READ_BACK}
 # Each role of the control section a read-back may not share, with the read-back and the
 # section it is stored in: the setpoint's read-back as the heating switch, the external-control
-# switch, the other read-back, the restart indicator, the cap an earlier version left, VT's
+# switch, the other read-back, the restart indicator, VT's
 # helper; heating on/off's as the setpoint entity, the external-control switch, the other
 # read-back, the thermostat's request, the restart indicator, VT's helper. VT's thresholds come
 # with the entities beside control (``EntryConfig.entities_beside_control``, in test_config).
@@ -3451,7 +3505,6 @@ _CONTROL_ROLES = [
     ("hand_back_entity", SETPOINT_READ_BACK, _WITH_ECHO | _HAND_BACK_SWITCH),
     ("ch_confirmed_entity", SETPOINT_READ_BACK, _WITH_ECHO),
     ("restart_entity", SETPOINT_READ_BACK, _WITH_ECHO),
-    ("modulation_cap_entity", SETPOINT_READ_BACK, _WITH_ECHO),
     ("vt_boiler_helper", SETPOINT_READ_BACK, _WITH_ECHO),
     ("setpoint_entity", HEATING_READ_BACK, _WITH_ECHO),
     ("hand_back_entity", HEATING_READ_BACK, _WITH_ECHO | _HAND_BACK_SWITCH),

@@ -344,7 +344,12 @@ class Journal:
         if self._state.stopped:
             return []
         self._state = replace(self._state, last=replace(last, controlling=False), water=None)
-        kind = Kind.HAND_BACK_UNCONFIRMED if control.hand_back_owed else Kind.HANDED_BACK
+        if control.carried_through_save:
+            kind = Kind.KEPT_AT_SAVE  # I23.5: kept through the settings save, not handed back
+        elif control.hand_back_owed:
+            kind = Kind.HAND_BACK_UNCONFIRMED
+        else:
+            kind = Kind.HANDED_BACK
         return [Entry(self._now(), kind)]
 
     def _add(self, entries: Iterable[Entry], *, save: bool = True) -> None:

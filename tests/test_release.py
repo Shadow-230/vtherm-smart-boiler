@@ -28,9 +28,10 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/vtherm_smart_boiler"
 TRANSLATIONS = sorted((COMPONENT / "translations").glob("*.json"))
 RELEASE = "0.2.4"  # 0.2.3's code under the AGPL-3.0 (the owner, 2026-12-14)
-# The newest VT (12.0.0, as 10.6.5 before) needs Home Assistant 2026.10.4 (its hacs.json): the
-# plugin's minimum follows it (the user, 2026-11-17; 2026.9.0 from 2026-09-25).
-MIN_HOME_ASSISTANT = "2026.10.4"
+# The newest VT (12.1.1) needs Home Assistant 2026.11.0 (its hacs.json): the plugin's minimum
+# follows it (the user, 2026-11-17; the owner, 2026-12-15 — 2026.10.4 before, as VT 12.0.0 and
+# 10.6.5 needed; 2026.9.0 from 2026-09-25).
+MIN_HOME_ASSISTANT = "2026.11.0"
 
 
 def _load(path: Path) -> Any:
