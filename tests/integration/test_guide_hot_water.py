@@ -53,7 +53,9 @@ def example(language: str) -> list[dict[str, Any]]:
     text = GUIDES[language].read_text(encoding="utf-8")
     blocks = re.findall(r"```yaml\n(.*?)```", text, re.S)
     (found,) = [b for b in blocks if HOT_WATER_REQUEST_ENDED_EVENT in b]
-    automations = yaml.safe_load(found.replace(EXAMPLE_ENTITY, CONTROL))["automation"]
+    text = found.replace(EXAMPLE_ENTITY, CONTROL)
+    assert "your_" not in text, "a placeholder of the guide is left"
+    automations = yaml.safe_load(text)["automation"]
     assert len(automations) == 2
     return automations
 
@@ -123,6 +125,58 @@ async def test_the_raise_stays_under_the_entitys_maximum(
     assert tank.written == [54.0, 50.0]
 
 
+@pytest.mark.parametrize("highest", [50.0, 49.5, 40.0, 0.0, -5.0])
+async def test_a_maximum_not_above_the_normal_value_raises_nothing(
+    hass: HomeAssistant, freezer: Any, tank: Tank, language: str, highest: float
+) -> None:
+    """The raise needs the entity's maximum above the normal value: at it or below it (a bound
+    that reads 0 included), no write, whatever the request does; the put-back, as written, does
+    not look at the maximum."""
+    tank.set_control(50.0, max=highest)
+    await answered(hass, language)
+    await set_up(hass, tank_entry(tank))
+    await ask(hass)
+    assert tank.written == []
+    await advance(hass, freezer, LIMIT_S)  # the limit ends the request: the setpoint is normal
+    assert tank.written == []
+
+
+@pytest.mark.parametrize("maximum", ["unknown", "unavailable", "", "nan", "n/a"])
+async def test_a_maximum_that_is_not_a_number_or_is_missing_raises_nothing(
+    hass: HomeAssistant, tank: Tank, language: str, maximum: str
+) -> None:
+    tank.set_control(50.0, max=maximum)
+    await answered(hass, language)
+    await set_up(hass, tank_entry(tank))
+    await ask(hass)
+    assert tank.written == []
+
+
+async def test_an_entity_without_a_maximum_raises_nothing(
+    hass: HomeAssistant, tank: Tank, language: str
+) -> None:
+    await answered(hass, language)
+    await set_up(hass, tank_entry(tank))
+    hass.states.async_set(CONTROL, "50.0", {"min": 40, "step": 1})
+    await ask(hass)
+    assert tank.written == []
+
+
+@pytest.mark.parametrize(
+    ("found", "written"), [(55.5, []), (56.5, []), (55.4, [56.0]), (56.6, [56.0])]
+)
+async def test_the_raise_writes_only_beyond_the_tolerance_of_half_a_degree(
+    hass: HomeAssistant, tank: Tank, language: str, found: float, written: list[float]
+) -> None:
+    """A value within 0.5 of the target (56) is where a boiler that rounds to whole degrees
+    leaves it: no write at every request."""
+    tank.set_control(found)
+    await answered(hass, language)
+    await set_up(hass, tank_entry(tank))
+    await ask(hass)
+    assert tank.written == written
+
+
 async def test_a_crash_during_a_request_cannot_creep(
     hass: HomeAssistant, freezer: Any, tank: Tank, hass_storage: dict[str, Any], language: str
 ) -> None:
@@ -144,7 +198,11 @@ async def test_a_crash_during_a_request_cannot_creep(
     assert max(tank.written) == 50.0 + STEP
 
 
-@pytest.mark.parametrize(("found", "written"), [(56.0, [50.0]), (50.0, [])], ids=["raised", "same"])
+@pytest.mark.parametrize(
+    ("found", "written"),
+    [(56.0, [50.0]), (50.0, []), (49.5, []), (50.5, []), (50.6, [50.0]), (49.4, [50.0])],
+    ids=["raised", "same", "half_below", "half_above", "beyond_above", "beyond_below"],
+)
 async def test_home_assistants_start_puts_the_normal_value_back(
     hass: HomeAssistant, tank: Tank, language: str, found: float, written: list[float]
 ) -> None:

@@ -15,15 +15,19 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import probatio
 import pytest
 import yaml
+from homeassistant.components.mqtt.services import MQTT_PUBLISH_SCHEMA
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState, HomeAssistant, ServiceCall
+from homeassistant.helpers import config_validation as cv
 from homeassistant.setup import async_setup_component
 
 from .test_hot_water_request import (
@@ -52,6 +56,19 @@ SELECTED = "number.hw_selected"
 GATEWAY = "gw"
 STEP = 6.0
 CELSIUS = {"unit_of_measurement": "°C", "device_class": "temperature"}
+UPPER_PLACEHOLDER = "sensor.your_hot_water_setpoint_upper_bound"
+CURRENT_PLACEHOLDER = "sensor.your_hot_water_setpoint_reported"
+# The schema of `opentherm_gw.set_hot_water_setpoint` as the integration builds it in its
+# `services.py` (not importable: it is made inside the setup function): the gateway's id and a
+# temperature from 0 to 90, coerced to a number; any other key is refused.
+OTGW_SETPOINT_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("gateway_id"): probatio.All(cv.string),
+        probatio.Required("temperature"): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=0, max=90)
+        ),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -68,8 +85,8 @@ ROUTES = {
         "otgw",
         "(OTGW)",
         {
-            "sensor.your_hot_water_setpoint_upper_bound": UPPER,
-            "sensor.your_hot_water_setpoint_reported": CURRENT,
+            UPPER_PLACEHOLDER: UPPER,
+            CURRENT_PLACEHOLDER: CURRENT,
             "your_gateway_id": GATEWAY,
         },
         CURRENT,
@@ -79,8 +96,8 @@ ROUTES = {
         "otgw_mqtt",
         "(OTGW)",
         {
-            "sensor.your_hot_water_setpoint_upper_bound": UPPER,
-            "sensor.your_hot_water_setpoint_reported": CURRENT,
+            UPPER_PLACEHOLDER: UPPER,
+            CURRENT_PLACEHOLDER: CURRENT,
             "your_gateway_id": GATEWAY,
             "your_top_topic": "otgw-top",
             "your_node_id": "node1",
@@ -108,36 +125,53 @@ def one_block(language: str, *needles: str) -> str:
     return found
 
 
-def automations(language: str, route: Route) -> list[dict[str, Any]]:
-    """The route's two automations as the guide writes them, the user's entities put in."""
-    text = one_block(language, "automation:", route.marker)
-    for placeholder, stand_in in route.placeholders.items():
+def put_in(text: str, placeholders: dict[str, str]) -> str:
+    """The user's entities put in for the guide's placeholders; none is left."""
+    for placeholder, stand_in in placeholders.items():
         text = text.replace(placeholder, stand_in)
+    assert "your_" not in text, "a placeholder of the guide is left"
+    return text
+
+
+def automations(
+    language: str, route: Route, placeholders: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """The route's two automations as the guide writes them, the user's entities put in (the
+    route's own, unless ``placeholders`` replaces them)."""
+    text = put_in(
+        one_block(language, "automation:", route.marker), placeholders or route.placeholders
+    )
     loaded = yaml.safe_load(text)["automation"]
     assert len(loaded) == 2
     if route.key == "otgw_mqtt":
-        loaded = with_mqtt_action(language, loaded, route)
+        loaded = with_mqtt_actions(language, loaded, placeholders or route.placeholders)
     return list(loaded)
 
 
-def with_mqtt_action(
-    language: str, loaded: list[dict[str, Any]], route: Route
+def with_mqtt_actions(
+    language: str, loaded: list[dict[str, Any]], placeholders: dict[str, str]
 ) -> list[dict[str, Any]]:
-    """The OTGW pair with the guide's snippet as the action of both, as the guide says; the
-    payload's template is the raise's, and "normal" instead in the put-back."""
-    snippet_text = one_block(language, "maxdhwsetpt", "your_top_topic")
-    assert "your_top_topic/set/your_node_id/maxdhwsetpt" in snippet_text
-    for placeholder, stand_in in route.placeholders.items():
-        snippet_text = snippet_text.replace(placeholder, stand_in)
-    (action,) = yaml.safe_load(snippet_text)
-    assert action["action"] == "mqtt.publish"
-    assert action["data"]["payload"] == "{{ raised }}"
-    raise_action = copy.deepcopy(action)
-    put_back_action = copy.deepcopy(action)
-    put_back_action["data"]["payload"] = "{{ normal }}"
+    """The OTGW pair with the guide's two snippets as the actions, as the guide says: the one
+    that sends ``{{ raised }}`` goes into the raise, the one that sends ``{{ normal }}`` into the
+    put-back."""
+    snippets = [
+        b
+        for b in yaml_blocks(language)
+        if "maxdhwsetpt" in b and "your_top_topic" in b and "automation:" not in b
+    ]
+    assert len(snippets) == 2
+    by_payload: dict[str, list[dict[str, Any]]] = {}
+    for snippet in snippets:
+        text = put_in(snippet, placeholders)
+        actions = yaml.safe_load(text)["actions"]
+        (action,) = actions
+        assert action["action"] == "mqtt.publish"
+        assert action["data"]["topic"] == "otgw-top/set/node1/maxdhwsetpt"
+        by_payload[action["data"]["payload"]] = actions
+    assert set(by_payload) == {"{{ raised }}", "{{ normal }}"}
     out = copy.deepcopy(loaded)
-    out[0]["actions"] = [raise_action]
-    out[1]["actions"] = [put_back_action]
+    out[0]["actions"] = copy.deepcopy(by_payload["{{ raised }}"])
+    out[1]["actions"] = copy.deepcopy(by_payload["{{ normal }}"])
     return out
 
 
@@ -149,22 +183,38 @@ class Rig:
     """The route's entities and the recorders of the services its automations call. Every write
     that arrives is kept in ``written`` (its value) and, unless ``reflect`` is off, shown at once
     as the entity's value, as a gateway reporting back would; anything not as the guide's
-    commands go in ``bad``."""
+    commands go in ``bad``. The services take the real services' schemas (the MQTT publish's is
+    the integration's own; the gateway's is its range of 0 to 90), so a key or a value they would
+    refuse never reaches ``written``. ``rounding`` makes the entity show a write rounded to the
+    whole degree ("half_up", or "floor"), as a boiler that takes whole degrees does."""
 
-    def __init__(self, hass: HomeAssistant, route: Route, reflect: bool = True) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        route: Route,
+        reflect: bool = True,
+        rounding: str | None = None,
+    ) -> None:
         self.hass = hass
         self.route = route
         self.reflect = reflect
+        self.rounding = rounding
         self.written: list[float] = []
         self.bad: list[str] = []
         self.current: float | str = 50.0
         self.highest: float | str | None = 65.0
-        hass.services.async_register("opentherm_gw", "set_hot_water_setpoint", self._otgw)
-        hass.services.async_register("mqtt", "publish", self._mqtt)
+        hass.services.async_register(
+            "opentherm_gw", "set_hot_water_setpoint", self._otgw, schema=OTGW_SETPOINT_SCHEMA
+        )
+        hass.services.async_register("mqtt", "publish", self._mqtt, schema=MQTT_PUBLISH_SCHEMA)
 
     def _write(self, value: float) -> None:
         self.written.append(value)
         if self.reflect:
+            if self.rounding == "half_up":
+                value = float(math.floor(value + 0.5))
+            elif self.rounding == "floor":
+                value = float(math.floor(value))
             self.current = value
             self.publish()
 
@@ -245,10 +295,13 @@ async def rig_up(
     request: str | None = "off",
     starting: bool = False,
     reflect: bool = True,
+    rounding: str | None = None,
+    placeholders: dict[str, str] | None = None,
 ) -> Rig:
     """The states as given, then the guide's automations. ``request`` None leaves the request's
-    sensor to the plugin; ``starting`` leaves Home Assistant starting, until ``start``."""
-    rig = Rig(hass, route, reflect)
+    sensor out (to the plugin, or missing); ``starting`` leaves Home Assistant starting, until
+    ``start``; ``placeholders`` replaces the route's own."""
+    rig = Rig(hass, route, reflect, rounding)
     rig.normal(normal)
     rig.show(current, highest)
     if request is not None:
@@ -256,7 +309,7 @@ async def rig_up(
     if starting:
         hass.set_state(CoreState.starting)
     assert await async_setup_component(
-        hass, "automation", {"automation": automations(language, route)}
+        hass, "automation", {"automation": automations(language, route, placeholders)}
     )
     await settle(hass)
     return rig
@@ -302,8 +355,10 @@ def test_esphome_uses_the_generic_example(language: str) -> None:
 
 @pytest.mark.parametrize("key", ["otgw", "ems"])
 def test_every_guide_action_writes_a_number_with_a_cautious_shape(language: str, key: str) -> None:
-    """The raise is conditioned on a readable normal value and highest value, the put-back on no
-    request on: the guards the plan names are in the text, not only in what a run shows."""
+    """A search of the text only: the raise names a readable normal value and a highest value
+    above it, the put-back no request on and a readable current value. It proves nothing about
+    what the guards do; the behaviour tests below run them (a highest value that is 0, unknown or
+    below the normal one, a normal value or a current value that is not a number, a request on)."""
     raise_, back = automations(language, ROUTES[key])
     raise_text = json.dumps(raise_)
     back_text = json.dumps(back)
@@ -430,18 +485,52 @@ async def test_a_current_value_not_known_gets_no_put_back(
     assert max(rig.written) <= 65.0
 
 
-@pytest.mark.parametrize(("current", "request_state"), [("56.0", "on"), ("56", "on"), (54.0, "on")])
+@pytest.mark.parametrize(
+    ("current", "highest"),
+    [
+        ("56.0", 65.0),
+        ("56", 65.0),
+        (54.0, 54.0),  # the highest value is the target
+        (55.5, 65.0),  # within the tolerance of 0.5, below and above the target
+        (56.5, 65.0),
+        (53.5, 54.0),
+    ],
+)
 async def test_a_value_already_at_the_target_is_not_written(
-    hass: HomeAssistant, language: str, route: Route, current: float | str, request_state: str
+    hass: HomeAssistant, language: str, route: Route, current: float | str, highest: float
 ) -> None:
     """The raise's target is the normal value plus the step, or the highest value when that is
-    lower: the entity already there (however it writes the number), no write."""
-    rig = await rig_up(
-        hass, language, route, current=current, highest=54.0 if current == 54.0 else 65.0
-    )
-    rig.request(request_state)
+    lower: the entity already there, or within 0.5 of it (however it writes the number), no
+    write."""
+    rig = await rig_up(hass, language, route, current=current, highest=highest)
+    rig.request("on")
     await settle(hass)
     assert rig.written == []
+
+
+@pytest.mark.parametrize(("current", "written"), [(55.4, 56.0), (56.6, 56.0), (50.0, 56.0)])
+async def test_a_value_outside_the_tolerance_of_the_target_is_written(
+    hass: HomeAssistant, language: str, route: Route, current: float, written: float
+) -> None:
+    rig = await rig_up(hass, language, route, current=current)
+    rig.request("on")
+    await settle(hass)
+    assert rig.written == [written]
+
+
+@pytest.mark.parametrize("state", ["off", "unavailable", "unknown"])
+async def test_a_request_not_on_raises_nothing(
+    hass: HomeAssistant, language: str, route: Route, state: str
+) -> None:
+    """The raise follows the request's turn to on only: the sensor off, lost or unknown, and its
+    return from "unavailable" to "off", write nothing."""
+    rig = await rig_up(hass, language, route, request="unavailable")
+    rig.request(state)
+    await settle(hass)
+    rig.request("off")
+    await settle(hass)
+    assert rig.written == []
+    assert rig.bad == []
 
 
 @pytest.mark.parametrize("current", [50.0, "50", "50.0", "50.00"])
@@ -524,8 +613,9 @@ async def test_a_request_on_holds_the_safety_net(
     assert rig.written == [50.0]
 
 
+@pytest.mark.parametrize("lost", ["unavailable", "unknown"])
 async def test_a_request_that_is_lost_leaves_the_net_to_put_back(
-    hass: HomeAssistant, freezer: Any, language: str, route: Route
+    hass: HomeAssistant, freezer: Any, language: str, route: Route, lost: str
 ) -> None:
     """The request's sensor unavailable while raised: no end event, but not "on" either — the
     net puts the normal value back after 10 minutes."""
@@ -533,7 +623,7 @@ async def test_a_request_that_is_lost_leaves_the_net_to_put_back(
     rig.request("on")
     await settle(hass)
     assert rig.written == [50.0 + STEP]
-    rig.request("unavailable")
+    rig.request(lost)
     await advance(hass, freezer, 9 * 60, step=30)
     assert rig.written == [50.0 + STEP]
     await advance(hass, freezer, 2 * 60, step=30)
@@ -571,15 +661,18 @@ async def test_a_flapping_request_writes_twice_per_request_and_never_above_the_m
 async def test_a_request_on_and_off_in_one_instant_ends_at_the_normal_value(
     hass: HomeAssistant, freezer: Any, language: str, route: Route
 ) -> None:
-    """The raise and the put-back running at once, in either order: whatever was written stays
-    under the highest value, and within 11 minutes the setpoint is the normal one (the put-back
-    or, when it ran first, the safety net)."""
+    """The raise and the put-back running at once, in either order: the raise writes 56 °C (under
+    the highest value of 60), the put-back — after it — writes the normal value, or — before it,
+    finding the setpoint normal already — nothing, and the safety net puts the normal value back
+    within 11 minutes. Either way the writes are 56 then 50, never more."""
     rig = await rig_up(hass, language, route, highest=60.0)
     rig.request("on")
     rig.request("off")
     await settle(hass)
+    assert rig.written in ([50.0 + STEP], [50.0 + STEP, 50.0])
     await advance(hass, freezer, 11 * 60, step=30)
-    assert max(rig.written, default=0.0) <= 60.0
+    assert rig.written == [50.0 + STEP, 50.0]
+    assert max(rig.written) <= 60.0
     assert rig.current == 50.0
     assert rig.bad == []
 
@@ -610,6 +703,265 @@ async def test_a_failing_write_does_not_crash_the_next_request(
     rig.request("on")
     await settle(hass)
     assert rig.written == [50.0 + STEP]
+
+
+# The put-back where the highest value is not above the normal one ----------------------------
+
+
+async def staged(
+    hass: HomeAssistant,
+    freezer: Any,
+    language: str,
+    route: Route,
+    trigger: str,
+    current: float,
+    **kwargs: Any,
+) -> Rig:
+    """The rig as one of the put-back's three triggers needs it, the setpoint at ``current``,
+    and the trigger brought about. ``start``: Home Assistant starting, then started; ``end``: the
+    request on, then off; ``net``: the setpoint normal when the automations load, then
+    ``current`` shown, and the minutes pass (the net waits for a setpoint that turns above)."""
+    if trigger == "net":
+        rig = await rig_up(hass, language, route, **kwargs)
+        rig.show(current)
+        await advance(hass, freezer, 11 * 60, step=30)
+        return rig
+    extra = {"starting": True} if trigger == "start" else {"request": "on"}
+    rig = await rig_up(hass, language, route, current=current, **extra, **kwargs)
+    if trigger == "start":
+        await start(hass)
+    else:
+        rig.request("off")
+        await settle(hass)
+    return rig
+
+
+@pytest.mark.parametrize(
+    ("trigger", "current"),
+    [("start", 60.0), ("end", 60.0), ("start", 72.0), ("end", 72.0), ("net", 72.0)],
+)
+async def test_a_highest_value_below_the_normal_one_gets_no_put_back(
+    hass: HomeAssistant, freezer: Any, language: str, route: Route, trigger: str, current: float
+) -> None:
+    """The normal value 70 is above what the boiler takes (65): the gateway's and EMS-ESP's
+    actions refuse no value, so a put-back would write it, over and over. At Home Assistant's
+    start, at the request's end and from the net, nothing is written (the net needs a setpoint
+    above 70.5; 72 stands for one set by hand)."""
+    rig = await staged(hass, freezer, language, route, trigger, current, normal=70.0, highest=65.0)
+    await advance(hass, freezer, 12 * 60, step=30)
+    assert rig.written == []
+    assert rig.bad == []
+
+
+@pytest.mark.parametrize("trigger", ["start", "end", "net"])
+@pytest.mark.parametrize("highest", [0.0, None, "unavailable", "unknown", "n/a", -5.0])
+async def test_a_highest_value_that_is_0_or_unknown_still_gets_the_put_back(
+    hass: HomeAssistant,
+    freezer: Any,
+    language: str,
+    route: Route,
+    trigger: str,
+    highest: float | str | None,
+) -> None:
+    """A bound that reads 0 after a gateway reset, or is not known: the raise waits, but a
+    raised setpoint comes down — one write of the normal value, never repeated."""
+    rig = await staged(hass, freezer, language, route, trigger, 56.0, highest=highest)
+    assert rig.written == [50.0]
+    await advance(hass, freezer, 12 * 60, step=30)
+    assert rig.written == [50.0]
+    assert rig.bad == []
+
+
+@pytest.mark.parametrize("trigger", ["start", "end"])
+async def test_a_highest_value_equal_to_the_normal_one_still_gets_the_put_back(
+    hass: HomeAssistant, freezer: Any, language: str, route: Route, trigger: str
+) -> None:
+    """The put-back is guarded only where the highest value is below the normal one: where they
+    are equal the normal value is what the boiler takes, and it is written."""
+    rig = await staged(hass, freezer, language, route, trigger, 60.0, highest=50.0)
+    assert rig.written == [50.0]
+
+
+@pytest.mark.parametrize("trigger", ["start", "end"])
+async def test_a_normal_value_of_0_is_put_back(
+    hass: HomeAssistant, freezer: Any, language: str, route: Route, trigger: str
+) -> None:
+    """The lower edge of the helper's range (0 to 90): 0 is a number, not "nothing"."""
+    rig = await staged(hass, freezer, language, route, trigger, 6.0, normal=0.0)
+    assert rig.written == [0.0]
+
+
+@pytest.mark.parametrize("trigger", ["start", "end"])
+async def test_a_normal_value_of_95_is_put_back_at_most_once_and_under_the_highest_value(
+    hass: HomeAssistant, freezer: Any, language: str, route: Route, trigger: str
+) -> None:
+    """A stored value beyond the helper's range (90): written once at most, nothing above the
+    highest value of 100; the gateway's own range (0 to 90) refuses it, so there nothing is
+    written, and the automation's run fails, logged."""
+    rig = await staged(hass, freezer, language, route, trigger, 100.0, normal=95.0, highest=100.0)
+    assert len(rig.written) <= 1
+    assert max(rig.written, default=0.0) <= 100.0
+    if route.key == "otgw":
+        assert rig.written == []
+    # A refused write leaves the setpoint above the normal value: the net tries once more.
+    await advance(hass, freezer, 11 * 60, step=30)
+    assert len(rig.written) <= 2
+    assert max(rig.written, default=0.0) <= 100.0
+
+
+async def test_a_normal_value_of_0_raises_by_the_step(
+    hass: HomeAssistant, language: str, route: Route
+) -> None:
+    rig = await rig_up(hass, language, route, normal=0.0, current=0.0)
+    rig.request("on")
+    await settle(hass)
+    assert rig.written == [STEP]
+    rig.request("off")
+    await settle(hass)
+    assert rig.written == [STEP, 0.0]
+
+
+async def test_a_normal_value_of_95_raises_only_to_the_highest_value(
+    hass: HomeAssistant, language: str, route: Route
+) -> None:
+    rig = await rig_up(hass, language, route, normal=95.0, current=95.0, highest=100.0)
+    rig.request("on")
+    await settle(hass)
+    assert len(rig.written) <= 1
+    assert max(rig.written, default=0.0) <= 100.0
+    rig.request("off")
+    await settle(hass)
+    assert len(rig.written) <= 2
+    assert max(rig.written, default=0.0) <= 100.0
+
+
+# The tolerance of 0.5 -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("current", [49.5, 49.6, 50.4, 50.5])
+async def test_a_value_within_half_a_degree_of_the_normal_one_is_not_put_back(
+    hass: HomeAssistant, freezer: Any, language: str, route: Route, current: float
+) -> None:
+    """A boiler that rounds to whole degrees must not set off a write at every trigger: at the
+    start, at the request's end and from the net (which needs more than 0.5 above), nothing."""
+    rig = await rig_up(
+        hass, language, route, current=current, request="on", starting=True, reflect=False
+    )
+    await start(hass)
+    assert rig.written == []
+    rig.request("off")
+    await settle(hass)
+    assert rig.written == []
+    await advance(hass, freezer, 12 * 60, step=30)
+    assert rig.written == []
+
+
+@pytest.mark.parametrize("current", [49.4, 50.51, 50.6])
+async def test_a_value_beyond_half_a_degree_of_the_normal_one_is_put_back(
+    hass: HomeAssistant, language: str, route: Route, current: float
+) -> None:
+    rig = await rig_up(hass, language, route, current=current, starting=True)
+    await start(hass)
+    assert rig.written == [50.0]
+
+
+async def test_a_value_just_above_the_normal_one_comes_back_from_the_net(
+    hass: HomeAssistant, freezer: Any, language: str, route: Route
+) -> None:
+    rig = await rig_up(hass, language, route)
+    rig.show(50.6)
+    await advance(hass, freezer, 9 * 60, step=30)
+    assert rig.written == []
+    await advance(hass, freezer, 2 * 60, step=30)
+    assert rig.written == [50.0]
+
+
+@pytest.mark.parametrize("rounding", ["half_up", "floor"])
+async def test_a_boiler_that_rounds_to_whole_degrees_is_written_once_per_trigger(
+    hass: HomeAssistant, freezer: Any, language: str, route: Route, rounding: str
+) -> None:
+    """A normal value of 49.5 on an entity that shows whole degrees: the raise (55.5) and the
+    put-back (49.5) each write once; what the entity then shows, within 0.5 of the target, starts
+    no second write — not at once, not from the net, not at the next start."""
+    shown = 50.0 if rounding == "half_up" else 49.0
+    rig = await rig_up(
+        hass,
+        language,
+        route,
+        normal=49.5,
+        current=shown,
+        starting=True,
+        rounding=rounding,
+    )
+    await start(hass)
+    assert rig.written == []
+    for cycle in range(3):
+        rig.request("on")
+        await settle(hass)
+        assert len(rig.written) == 2 * cycle + 1
+        rig.request("off")
+        await settle(hass)
+        assert len(rig.written) == 2 * cycle + 2
+        await advance(hass, freezer, 12 * 60, step=30)
+        assert len(rig.written) == 2 * cycle + 2
+    assert rig.written == [55.5, 49.5] * 3
+    assert rig.bad == []
+
+
+# Mixed-up input -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mixup", ["swapped", "same"])
+@pytest.mark.parametrize("key", ["otgw", "otgw_mqtt"])
+async def test_the_highest_and_the_current_entity_mixed_up_write_at_most_once_per_trigger(
+    hass: HomeAssistant, freezer: Any, language: str, key: str, mixup: str
+) -> None:
+    """The user puts the upper-bound sensor where the reported one goes and the reverse, or the
+    same sensor in both places (the EMS-ESP example reads both from one number, so it has no such
+    slip): nothing above the real highest value (65), and no trigger — the start, the request on,
+    its end, the net — writes more than once."""
+    route = ROUTES[key]
+    other = CURRENT if mixup == "same" else UPPER
+    placeholders = {**route.placeholders, UPPER_PLACEHOLDER: CURRENT, CURRENT_PLACEHOLDER: other}
+    rig = await rig_up(
+        hass, language, route, current=56.0, starting=True, placeholders=placeholders
+    )
+    stages = []
+    await start(hass)
+    stages.append(len(rig.written))
+    rig.request("on")
+    await settle(hass)
+    stages.append(len(rig.written))
+    rig.request("off")
+    await settle(hass)
+    stages.append(len(rig.written))
+    await advance(hass, freezer, 12 * 60, step=30)
+    stages.append(len(rig.written))
+    steps = [b - a for a, b in zip([0, *stages], stages, strict=False)]
+    assert all(step <= 1 for step in steps), steps
+    assert max(rig.written, default=0.0) <= 65.0
+    assert rig.bad == []
+
+
+@pytest.mark.parametrize("trigger", ["start", "net"])
+async def test_a_missing_request_sensor_still_lets_the_value_be_put_back(
+    hass: HomeAssistant, freezer: Any, language: str, route: Route, trigger: str
+) -> None:
+    """The request's sensor is gone from the states (the plugin not loaded, or its entry
+    removed): there is no request to raise for, and the start and the net put the normal value
+    back, once each."""
+    if trigger == "start":
+        rig = await rig_up(hass, language, route, current=56.0, request=None, starting=True)
+        await start(hass)
+    else:
+        rig = await rig_up(hass, language, route, request=None)
+        rig.show(60.0)
+        await advance(hass, freezer, 11 * 60, step=30)
+    assert hass.states.get(REQUEST) is None
+    assert rig.written == [50.0]
+    await advance(hass, freezer, 12 * 60, step=30)
+    assert rig.written == [50.0]
+    assert rig.bad == []
 
 
 # With the real plugin -----------------------------------------------------------------------
