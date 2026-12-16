@@ -1025,7 +1025,7 @@ prośbę ([niżej](#grzej-wodę-teraz)).
 OpenTherm nie ma polecenia „naładuj zasobnik teraz”, a każdy interfejs kotła robi to po swojemu.
 Dlatego **Grzej wodę teraz** tylko prosi: włącza czujnik binarny **Ciepła woda: prośba o grzanie
 teraz**. Reaguje na niego Twoja własna automatyzacja, tak jak potrzebuje Twój kocioł — podnosi na
-chwilę zadaną, naciska własne „jednorazowe ładowanie” interfejsu albo uruchamia Twój skrypt
+chwilę zadaną albo uruchamia Twój skrypt
 ([13](#13-przykłady-automatyzacji)). Wtyczka nie zapisuje przy tym niczego do kotła.
 
 Prośbę składasz:
@@ -3048,7 +3048,8 @@ za każdym razem, w stronę wartości, która parzy.
 Podniesienie ustawia zwykłą wartość plus krok, ale nigdy powyżej maksimum Twojej encji (jej
 atrybutu `max`). Podnieś o więcej niż histereza załączania kotła — tu o 6 °C przy histerezie 5 °C —
 i zostań poniżej wartości, która parzy w kranie. Prośba kończy się, gdy kocioł grzeje ciepłą wodę,
-więc kocioł grzeje dalej do przywróconej wartości.
+więc kocioł grzeje dalej do przywróconej wartości. Podniesienie czeka, dopóki maksimum nie jest
+powyżej zwykłej wartości.
 
 Przywracanie ma trzy wyzwalacze, każdy z innego powodu:
 
@@ -3062,7 +3063,9 @@ Przywracanie ma trzy wyzwalacze, każdy z innego powodu:
   bezpieczeństwa na wszystko inne, także na zadaną podniesioną ręcznie.
 
 Obie automatyzacje zapisują tylko wtedy, gdy wartość różni się od tej, którą pokazuje Twoja
-encja, a przywracanie tylko wtedy, gdy żadna prośba nie jest włączona: bramka może trzymać zadaną
+encja, o więcej niż 0,5, więc kocioł, który zaokrągla do pełnych stopni, nie wywołuje zapisu przy
+każdym wyzwoleniu; daj też pomocnikowi pełne stopnie. Przywracanie zapisuje ponadto tylko wtedy,
+gdy żadna prośba nie jest włączona: bramka może trzymać zadaną
 w pamięci, która zużywa się od zapisów. Każda prośba to dwa zapisy, więc nie proś co kilka minut.
 Zadana podniesiona ręcznie wraca do zwykłej wartości po 10 minutach: żeby zmienić zadaną zasobnika
 na stałe, zmień zamiast tego pomocnika.
@@ -3079,8 +3082,8 @@ automation:
       highest: "{{ state_attr('number.your_hot_water_setpoint', 'max') }}"
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
-      - "{{ is_number(normal) and is_number(highest) }}"
-      - "{{ states('number.your_hot_water_setpoint') | float(0) != raised }}"
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
+      - "{{ not is_number(states('number.your_hot_water_setpoint')) or (states('number.your_hot_water_setpoint') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -3097,7 +3100,7 @@ automation:
       - trigger: template
         value_template: >-
           {{ states('number.your_hot_water_setpoint') | float(0)
-             > states('input_number.hot_water_setpoint_normal') | float(999)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
              and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
         for:
           minutes: 10
@@ -3106,7 +3109,7 @@ automation:
       current: "{{ states('number.your_hot_water_setpoint') }}"
     conditions:
       - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
-      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -3121,26 +3124,197 @@ odczytuj z atrybutu `max_temp`, a zadaną z atrybutu `temperature`. Żadna autom
 zapisuje, dopóki pomocnik nie ma liczby. Przywracanie czeka też, dopóki wartość Twojej encji nie
 jest znana, jak tuż po starcie.
 
-Użyj własnego jednorazowego ładowania interfejsu kotła, jeśli je ma. EMS-ESP, dla kotła na
-magistrali EMS, wymienia polecenie kotła `dhw.onetime` (`on` albo `off`) na swojej stronie
-dokumentacji „Supported Boilers” (docs.emsesp.org/Boilers). Nie każdy kocioł je ma, a niektóre
-termostaty je nadpisują, więc sprawdź, czy Twoje urządzenie je wymienia: strona EMS-ESP „Commands
-and API Reference” mówi, jak wypisać polecenia urządzenia. Przez MQTT polecenie idzie na temat
-główny, domyślnie `ems-esp`:
+Przykład ogólny powyżej pasuje do każdej encji, która przyjmuje liczbę. Każdy interfejs kotła ma
+też własną drogę, więc oto po jednym wariancie na drogę. Wszystkie mają tę samą siatkę
+bezpieczeństwa: zwykła wartość wraca, gdy prośba się kończy, przy starcie Home Assistanta i po 10
+minutach powyżej niej bez prośby. Wszystkie podnoszą o krok, ale nigdy ponad największą wartość
+samej encji, i zapisują tylko tam, gdzie wartość się różni. Zamień nazwy zastępcze (`your_…`) na
+własne; pomocnik `input_number.hot_water_setpoint_normal` to ten utworzony wyżej. W tych wariantach
+przywracanie wyzwala przejście czujnika prośby z włączonego na wyłączony, a wtedy wtyczka kończy
+prośbę; zdarzenie z góry działa tak samo.
+
+**Wybierz krok.** Odczytaj w ustawieniach kotła jego własną różnicę załączenia dla zasobnika:
+zasobnik jest ładowany dopiero, gdy jest o tyle poniżej swojej wartości zadanej. Użyj tej różnicy
+plus zapasu około 1 °C. Domyślne wartości producentów to 5 K (Vaillant, dla kotła), 5 K z zakresem od 2 do 20
+K (Buderus) i 6 K z zakresem od 2 do 15 K (Remeha); Twoja może być inna, więc ich nie kopiuj. Krok
+mniejszy od różnicy nie zaczyna ładowania, a znacznie większy tylko zbliża wodę do granicy
+poparzenia przy kranie. W przykładach jest 6.
+
+**OpenTherm Gateway (główny przykład).** Podnieś zadaną temperaturę ciepłej wody i przywróć ją,
+akcją `opentherm_gw.set_hot_water_setpoint`. Wartość zadaną odczytaj z czujnika, który pokazuje to,
+co kocioł podaje jako swoją zadaną ciepłej wody, a największą wartość z czujnika, który pokazuje
+górną granicę kotła dla niej (OpenTherm ID 48). Po resecie bramki taka granica może pokazywać 0,
+dopóki kocioł nie zostanie zapytany ponownie, więc podniesienie czeka, aż będzie powyżej zwykłej
+wartości. Oba czujniki należą do integracji bramki; sprawdź ich nazwy na jej urządzeniu. Akcje
+bramki i EMS-ESP nie odrzucają żadnej wartości, więc ich przywracanie nic nie zapisuje, gdy
+poprawna największa wartość (powyżej 0) jest niższa od zwykłej: zwykła wartość byłaby powyżej tego,
+co kocioł przyjmuje, a każdy zapis powtarzałby się. Gdy największa wartość to 0 albo jest
+nieznana, przywracanie nadal zapisuje, żeby podniesiona zadana wróciła w dół.
 
 ```yaml
 automation:
-  - alias: "Ciepła woda teraz: jednorazowe ładowanie EMS-ESP"
+  - alias: "Ciepła woda teraz (OTGW): podnieś wartość zadaną"
     triggers:
       - trigger: state
         entity_id: binary_sensor.boiler_hot_water_heat_now_request
         to: "on"
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      highest: "{{ states('sensor.your_hot_water_setpoint_upper_bound') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
+      - "{{ not is_number(states('sensor.your_hot_water_setpoint_reported')) or (states('sensor.your_hot_water_setpoint_reported') | float(0) - raised | float(0)) | abs > 0.5 }}"
+    actions:
+      - action: opentherm_gw.set_hot_water_setpoint
+        data:
+          gateway_id: your_gateway_id
+          temperature: "{{ raised }}"
+  - alias: "Ciepła woda teraz (OTGW): przywróć wartość zadaną"
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        from: "on"
+        to: "off"
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {{ states('sensor.your_hot_water_setpoint_reported') | float(0)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
+             and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      current: "{{ states('sensor.your_hot_water_setpoint_reported') }}"
+      highest: "{{ states('sensor.your_hot_water_setpoint_upper_bound') }}"
+    conditions:
+      - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
+      - "{{ highest | float(0) <= 0 or highest | float >= normal | float(0) }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
+    actions:
+      - action: opentherm_gw.set_hot_water_setpoint
+        data:
+          gateway_id: your_gateway_id
+          temperature: "{{ normal }}"
+```
+
+Przy oprogramowaniu bramki na MQTT daj każdej automatyzacji tę akcję zamiast
+`opentherm_gw.set_hot_water_setpoint`, z poleceniem `maxdhwsetpt` na temacie
+`<temat główny>/set/<węzeł>/maxdhwsetpt` i temperaturą jako treścią. Przy podniesieniu:
+
+```yaml
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: your_top_topic/set/your_node_id/maxdhwsetpt
+          payload: "{{ raised }}"
+```
+
+Przy przywracaniu:
+
+```yaml
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: your_top_topic/set/your_node_id/maxdhwsetpt
+          payload: "{{ normal }}"
+```
+
+Bramka zapisuje każdą podaną jej zadaną ciepłej wody (`SW=`) we własnej pamięci EEPROM, a ta zużywa
+się od zapisów. Prośba kosztuje więc dwa zapisy: nie proś co kilka minut i nie zapisuj wartości
+zadanej w pętli. Dwa inne polecenia bramki nie są dla automatyzacji. `HW=0`, `HW=1` i `HW=A`
+(ciepła woda wyłączona, włączona albo automatyczna) też trafiają do tej samej pamięci EEPROM.
+`HW=P`, własne jednorazowe ładowanie bramki, nie jest zapisywane, ale jego autor nazywa je
+eksperymentalnym, istnieje tylko w oprogramowaniu dla układu PIC16F1847 i nie było tu próbowane.
+Akcja `opentherm_gw.set_hot_water_ovrd` nie przyjmuje `P`; poszłoby ono przez
+`opentherm_gw.send_transparent_command` (`HW`, argument `P`) albo, przez MQTT, polecenie `hotwater`
+z treścią `P`.
+
+**EMS-ESP.** Podnieś wybraną temperaturę ciepłej wody, `dhw/seltemp` (EMS-ESP 3.8.6), i przywróć
+ją. Tak radzi sam EMS-ESP: jego polecenie kotła `dhw.onetime` nie doładowuje na żądanie, jak
+większość oczekuje. Sprawdza temperaturę zasobnika i ładuje tylko wtedy, gdy jest poniżej wartości
+zadanej o więcej niż różnica załączenia, więc jako „grzej teraz” nic nie robi w zasobniku tylko
+trochę chłodnym. Polecenie idzie na temat główny, domyślnie `ems-esp`; wartość jest odczytywana z
+liczby, którą EMS-ESP udostępnia Home Assistantowi dla wybranej temperatury ciepłej wody (jej
+atrybut `max` to największa wartość).
+
+```yaml
+automation:
+  - alias: "Ciepła woda teraz (EMS-ESP): podnieś wybraną temperaturę"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        to: "on"
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      highest: "{{ state_attr('number.your_selected_hot_water_temperature', 'max') }}"
+      raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
+    conditions:
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
+      - "{{ not is_number(states('number.your_selected_hot_water_temperature')) or (states('number.your_selected_hot_water_temperature') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: mqtt.publish
         data:
           topic: ems-esp/boiler
-          payload: '{"cmd": "dhw.onetime", "data": "on"}'
+          payload: '{"cmd": "dhw.seltemp", "data": {{ raised }}}'
+  - alias: "Ciepła woda teraz (EMS-ESP): przywróć wybraną temperaturę"
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_hot_water_heat_now_request
+        from: "on"
+        to: "off"
+      - trigger: homeassistant
+        event: start
+      - trigger: template
+        value_template: >-
+          {{ states('number.your_selected_hot_water_temperature') | float(0)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
+             and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
+        for:
+          minutes: 10
+    variables:
+      normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
+      current: "{{ states('number.your_selected_hot_water_temperature') }}"
+      highest: "{{ state_attr('number.your_selected_hot_water_temperature', 'max') }}"
+    conditions:
+      - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
+      - "{{ highest | float(0) <= 0 or highest | float >= normal | float(0) }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: ems-esp/boiler
+          payload: '{"cmd": "dhw.seltemp", "data": {{ normal }}}'
 ```
+
+Polecenia EMS-ESP i jego encje w Home Assistancie różnią się trochę między wersjami: sprawdź
+polecenie dla swojego urządzenia na stronie EMS-ESP „Commands and API Reference”. Tam, gdzie
+liczba EMS-ESP jest w Home Assistancie, przykład ogólny z góry robi to samo przez
+`number.set_value`.
+
+**ESPHome OpenTherm.** Komponent nie ma jednorazowego ładowania. Podnieś jego liczbę zadanej
+ciepłej wody (tę ustawioną przez `t_dhw_set`) i przywróć ją: to jest przykład ogólny z góry, z tą
+liczbą jako Twoją encją i bez innej zmiany. ESPHome wysyła wartość do kotła w każdym cyklu i ją
+trzyma, więc przywrócenie musi nastąpić: wartość zostawiona podniesiona zostaje podniesiona. Daj
+liczbie bezpieczne `initial_value` (zwykła wartość zadana), żeby po restarcie urządzenia kocioł
+dostał tę wartość, a nie ostatnie podniesienie.
+
+**Nie sprawdzono.** Czy kocioł trzyma zadaną ciepłej wody (OpenTherm ID 56, `seltemp` w EMS-ESP) w
+pamięci, która przeżywa zanik zasilania, i jak jej zużycie się sumuje, nie wiadomo dla żadnego
+kotła: traktuj każdy zapis jako koszt, jak wyżej. Nie wiadomo też, jak długo podniesiona wartość
+zadana musi się utrzymać, zanim ładowanie ruszy: wtyczka kończy prośbę, gdy kocioł zaczyna grzać
+wodę użytkową, dlatego przywracanie na to czeka. Polecenia powyżej pochodzą z dokumentów i kodu
+interfejsów; nie były próbowane na prawdziwym kotle.
+
+Przywracanie w przykładach OpenTherm Gateway i EMS-ESP porównuje z tym, co kocioł odczytuje z
+powrotem, a nie z tym, co zapisano. Tam, gdzie odczyt kotła nie podąża za zapisem, siatka
+bezpieczeństwa nie widzi podniesionej wartości: sprawdź raz ręcznie, czy odczyt podąża za zapisem.
+Nie sprawdzono też, czy liczba EMS-ESP w Home Assistancie ma atrybut `max`; obejrzyj atrybuty
+liczby, zanim na niej polegasz.
 
 Jeśli przed aktualizacją był wskazany skrypt „grzej wodę teraz”, uruchamiaj go tak samo:
 automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skryptem.

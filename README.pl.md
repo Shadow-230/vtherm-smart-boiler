@@ -224,10 +224,10 @@ Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęz
 | Wydanie | Zawartość |
 |---|---|
 | 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, obieg za zaworem mieszającym, strona „Smart Boiler” i jej miejsce w panelu VT |
-| 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat |
-| 0.4 Uczenie i strojenie | uczenie po stronie wody, propozycje, sezonowe dostrojenie |
-| 0.5 Prognoza | wyprzedzanie dla wolnych grzejników na podstawie zapisanych prognoz |
-| Później | domyślna lista Marketplace, więcej urządzeń |
+| 0.2.5 Poprawki | dokumenty uzgodnione z kodem, poprawiony rysunek „Kocioł teraz” i osie krzywej grzewczej, usunięte „eksperymentalne”, zapis ustawień bez oddania kotła tam, gdzie zapis sam wygasa, przykładowe automatyzacje „grzej wodę użytkową teraz” dla każdego interfejsu kotła |
+| 0.3 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
+| 0.4 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
+| Później, w kolejności ustalanej przy planowaniu | dowolny układ obiegów (drugi obieg przez kocioł, więcej zaworów mieszających i pomp), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; domyślna lista Marketplace, więcej urządzeń |
 
 Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Szczegóły:
 [plan rozwoju][plan].

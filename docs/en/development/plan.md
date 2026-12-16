@@ -153,7 +153,7 @@ built — 1 in #149, 2 in #150 (the warning on VT's cycle; J4's criterion: at mo
 boiler's own starts, or at most 6 an hour with a median burn of 10 min), 3 in #151, 4 in #152,
 5 and 6 with the oversizing text in #153 (gas per degree-day was already over 7 days); 7 to 10
 in their releases (below, "Releases" and "Before 0.3"); the restart pause of 7 is decided
-before 0.3. Kept as built where the research agrees, and the provisional values it says
+when it is planned. Kept as built where the research agrees, and the provisional values it says
 nothing on (ignition and flue-gas limits, frost, the ramp, the timings).
 
 1. The comfort correction off by default, at least where the zones run VT's TPI, and offered by
@@ -170,15 +170,15 @@ nothing on (ignition and flue-gas limits, frost, the ramp, the timings).
    a range.
 5. Gas per degree-day over 7 days; the change against the day before with a band for noise.
 6. The verdict's text names an oversized boiler as the main cause of short burns.
-7. For 0.3: a short pause before the burner starts again (3 to 5 minutes), cut short by a large
+7. Later: a short pause before the burner starts again (3 to 5 minutes), cut short by a large
    shortfall or hot water, and never delaying a stop. It goes against
    principle 12 (heating follows VT at once), so it is the user's to decide. With it, the
    correction in proportion to the shortfall: only from rooms at full demand for whole cycles,
    past a dead band, from at least two rooms, 1 to 2 K at most.
-8. For 0.4: learn the curve's shift first and its slope only once outdoor temperatures vary;
+8. Later: learn the curve's shift first and its slope only once outdoor temperatures vary;
    "suggest" as the default; stop lowering the water when starts rise or burns get shorter; show
    the measured effect of each change.
-9. For 0.5: anticipation kept simple — a limited look-ahead outdoor temperature for slow circuits
+9. Later: anticipation kept simple — a limited look-ahead outdoor temperature for slow circuits
    only; the sun only lowers the water, and only a little. The research finds little gain from
    forecasts where rooms already have their own control.
 10. Later: the mean return temperature, or the share below about 45 °C, beside the share below
