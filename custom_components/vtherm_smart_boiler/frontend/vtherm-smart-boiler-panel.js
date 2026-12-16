@@ -10645,6 +10645,9 @@ var cl = class extends M {
 			states: xn(this.history, this.at, e.states)
 		};
 	}
+	isPast() {
+		return this.at != null && this.history != null;
+	}
 	moveTo(e) {
 		this.at = e, e == null && this.live && Date.now() - this.window[1] > 3e5 && this.askHistory();
 	}
@@ -10666,7 +10669,7 @@ var cl = class extends M {
 			language: P(e),
 			t: (e, t) => this.t(e, t),
 			stateText: (t) => e.formatEntityState?.(t) ?? t.state,
-			past: this.at != null,
+			past: this.isPast(),
 			reasonText: (e) => Q(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${e}`, ""),
 			blockerText: (e) => Q(this.texts, "sensor", "control_state", `state_attributes.blockers.state.${e}`, "")
 		});
@@ -10698,7 +10701,7 @@ var cl = class extends M {
               ?plain=${this.plain}
               .hass=${o}
               .installation=${this.installation}
-              .past=${i}
+              .past=${this.isPast()}
             ></vtherm-smart-boiler-schematic>
           </div>` : j}
       ${c("status") ? this.hotWaterPart(i) : j}
