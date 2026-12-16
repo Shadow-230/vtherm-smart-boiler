@@ -867,7 +867,7 @@ Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,
 `<domain>.<entry_id>.journal`, więc główny magazyn wpisu i jego wersja zostają bez zmian. Trzyma
 to, co wtyczka zdecydowała i dlaczego, dla strony „Smart Boiler”: starty i zatrzymania wtyczki,
-przejęcie kotła przez sterowanie i jego oddanie (albo, przy zapisie ustawień, zachowanie go: `kept_at_save`), włączenie i wyłączenie wezwania ciepła,
+przejęcie kotła przez sterowanie i jego oddanie (albo, przy zapisie ustawień, trzymanie go bez oddania: `kept_at_save`), włączenie i wyłączenie wezwania ciepła,
 zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
 ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytrzymanie „wyłącz” VT,
 gdy zmienia się jego długość (`vt_off_hold`, I26.2), obieg za zaworem mieszającym prowadzonym

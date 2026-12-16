@@ -391,7 +391,7 @@ poprawne raporty przez 5 min, potem puste, ucięte i bez pola wiadomości, aż p
 nieświeży wśród problemów z sygnałami, potem jeden poprawny: za raport liczy się tylko
 wiadomość z wartością. Na końcu przywraca mapowanie i bazę. Jego test w procesie uruchamia go z
 atrapą MQTT Home Assistanta (`tests/integration/test_j4_mqtt.py`; scenariusz:
-`devenv/j4/ems_esp_mqtt.py`). Zapis ustawień, który zachowuje sterowanie, ma trzy scenariusze: S3
+`devenv/j4/ems_esp_mqtt.py`). Zapis ustawień, przy którym sterowanie trzyma kocioł, ma trzy scenariusze: S3
 na instancji samodzielnej, B7 na instancji bramki z termostatem OpenTherm i N12 na instancji
 ścieżki przez encje. S3 i B7 sprawiają, że pokoje wołają, i włączają sterowanie; S3 czeka do 300 s,
 aż kocioł zacznie grzać pod sterowaniem, B7 czeka 60 s i sprawdza, że nadpisanie trwa. Każdy

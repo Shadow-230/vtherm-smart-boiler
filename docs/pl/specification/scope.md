@@ -603,7 +603,7 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
   gdy pokój pokazuje poniżej 5 °C, i gaśnie przy 7 °C albo powyżej (S-57; tymczasowe, K4). Utrata łączności z kotłem nie jest wyjątkiem: w każdej topologii
   bramki wywołuje alarm i sterowanie jest oddawane — w pracy samodzielnej grzanie się zatrzymuje
   (decyzja użytkownika z 2026-09-25). Wyjątkiem jest przekaźnik: alarm, bez oddania sterowania (§5,
-  klasa 3). Innym wyjątkiem jest zapis ustawień, który zachowuje sterowanie (§7): bez oddania, a
+  klasa 3). Innym wyjątkiem jest zapis ustawień, przy którym sterowanie trzyma kocioł (§7): bez oddania, a
   jeśli nowe uruchomienie nie wróci w czasie wygasania, samodzielna bramka przestaje grzać.
 - Wtyczka nigdy sama nie zmienia trybu bramki; bramka zapamiętuje swój tryb na stałe (F3).
   Oddanie sterowania OTGW to bezpieczne oddanie sterowania: `CS` na najniższą temperaturę wody,
@@ -1295,7 +1295,7 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
   wybrana encja zadeklarowana jako wygasająca po minucie), a zapisane ustawienia zostawiają
   sterowanie włączone, ścieżka zapisu i połączenie są te same i nie ma zaległego oddania. Stare
   uruchomienie zapisuje ostatnie podtrzymanie i się zatrzymuje; nowe przejmuje sterowanie w czasie
-  wygasania. Dziennik pokazuje „Sterowanie zachowało kocioł przy zapisie ustawień (bez oddania)”,
+  wygasania. Dziennik pokazuje „Sterowanie trzymało kocioł przez zapis ustawień (bez oddania)”,
   potem „przejęto sterowanie”. Jeśli nowe uruchomienie nie wróci na czas, własne sterowanie kotła
   wraca w czasie wygasania; przy samodzielnej bramce grzanie się zatrzymuje. W każdym innym
   przypadku sterowanie jest oddawane jak wyżej: ESPHome, encja trzymana albo niezadeklarowana jako
@@ -1305,7 +1305,7 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
   działają dalej tam, gdzie wyjście na to pozwala: własny monitor wtyczki (odpowiedź I), utrata
   łączności z kotłem, samoczynny powrót po ustąpieniu.
 - **Sesja** to jeden odcinek sterowania, od włączenia sterowania do jego wyłączenia; samoczynny
-  powrót zaczyna nową. Restart lub przeładowanie też zaczyna nową sesję (także zapis ustawień, który zachowuje sterowanie, bez oddania między nimi): to, co sesja trzyma,
+  powrót zaczyna nową. Restart lub przeładowanie też zaczyna nową sesję (także zapis ustawień, przy którym sterowanie trzyma kocioł, bez oddania między nimi): to, co sesja trzyma,
   zaczyna się od nowa, a stan sterowania — życzenie, zatrzaski, zaległe oddanie
   sterowania, ostatnie polecenie przywrócone w okresie rozpoznania — zostaje zachowany
   (`docs/en/development/plans/plan-0.2.2.md`, Terms).
@@ -2148,7 +2148,7 @@ było ogrzewanie.
   wraca tak, jak zostawił je użytkownik, życzenie zapisane od razu; 8 — „ciśnienie 0 = nieznane”
   tylko dla źródeł bramki; 9 — alarm z nieznanym wejściem trzyma swój stan 60 min, potem pokazuje
   „nieznane”; 10 — każdy zapis opcji oprócz poziomu przeładowuje wpis, co oddaje sterowanie (poza przypadkiem, gdy
-  sterowanie zachowuje kocioł przy zapisie, §7), a sterowanie potem przywraca kocioł; opcje o tym mówią (tak jak zbudowano; K4 może to zawęzić do
+  sterowanie trzyma kocioł przez zapis, §7), a sterowanie potem przywraca kocioł; opcje o tym mówią (tak jak zbudowano; K4 może to zawęzić do
   zapisów, które dotykają sterowania, Z4-08); 11 — ograniczona nauka obejmuje to, czego używa
   sterowanie, a model budynku zasila tylko monitor i jest widoczny i można go zresetować; 12 —
   wpisane obciążenie projektowe zawsze wygrywa; 19 — wybór strefy przyjmuje tylko klimaty VT,
