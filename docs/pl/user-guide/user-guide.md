@@ -3063,7 +3063,9 @@ Przywracanie ma trzy wyzwalacze, każdy z innego powodu:
   bezpieczeństwa na wszystko inne, także na zadaną podniesioną ręcznie.
 
 Obie automatyzacje zapisują tylko wtedy, gdy wartość różni się od tej, którą pokazuje Twoja
-encja, a przywracanie tylko wtedy, gdy żadna prośba nie jest włączona: bramka może trzymać zadaną
+encja, o więcej niż 0,5, więc kocioł, który zaokrągla do pełnych stopni, nie wywołuje zapisu przy
+każdym wyzwoleniu; daj też pomocnikowi pełne stopnie. Przywracanie zapisuje ponadto tylko wtedy,
+gdy żadna prośba nie jest włączona: bramka może trzymać zadaną
 w pamięci, która zużywa się od zapisów. Każda prośba to dwa zapisy, więc nie proś co kilka minut.
 Zadana podniesiona ręcznie wraca do zwykłej wartości po 10 minutach: żeby zmienić zadaną zasobnika
 na stałe, zmień zamiast tego pomocnika.
@@ -3081,7 +3083,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ states('number.your_hot_water_setpoint') | float(0) != raised }}"
+      - "{{ (states('number.your_hot_water_setpoint') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -3098,7 +3100,7 @@ automation:
       - trigger: template
         value_template: >-
           {{ states('number.your_hot_water_setpoint') | float(0)
-             > states('input_number.hot_water_setpoint_normal') | float(999)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
              and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
         for:
           minutes: 10
@@ -3107,7 +3109,7 @@ automation:
       current: "{{ states('number.your_hot_water_setpoint') }}"
     conditions:
       - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
-      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -3143,7 +3145,11 @@ akcją `opentherm_gw.set_hot_water_setpoint`. Wartość zadaną odczytaj z czujn
 co kocioł podaje jako swoją zadaną ciepłej wody, a największą wartość z czujnika, który pokazuje
 górną granicę kotła dla niej (OpenTherm ID 48). Po resecie bramki taka granica może pokazywać 0,
 dopóki kocioł nie zostanie zapytany ponownie, więc podniesienie czeka, aż będzie powyżej zwykłej
-wartości. Oba czujniki należą do integracji bramki; sprawdź ich nazwy na jej urządzeniu.
+wartości. Oba czujniki należą do integracji bramki; sprawdź ich nazwy na jej urządzeniu. Akcje
+bramki i EMS-ESP nie odrzucają żadnej wartości, więc ich przywracanie nic nie zapisuje, gdy
+poprawna największa wartość (powyżej 0) jest niższa od zwykłej: zwykła wartość byłaby powyżej tego,
+co kocioł przyjmuje, a każdy zapis powtarzałby się. Gdy największa wartość to 0 albo jest
+nieznana, przywracanie nadal zapisuje, żeby podniesiona zadana wróciła w dół.
 
 ```yaml
 automation:
@@ -3158,7 +3164,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ states('sensor.your_hot_water_setpoint_reported') | float(0) != raised }}"
+      - "{{ (states('sensor.your_hot_water_setpoint_reported') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: opentherm_gw.set_hot_water_setpoint
         data:
@@ -3176,16 +3182,18 @@ automation:
       - trigger: template
         value_template: >-
           {{ states('sensor.your_hot_water_setpoint_reported') | float(0)
-             > states('input_number.hot_water_setpoint_normal') | float(999)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
              and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
         for:
           minutes: 10
     variables:
       normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
       current: "{{ states('sensor.your_hot_water_setpoint_reported') }}"
+      highest: "{{ states('sensor.your_hot_water_setpoint_upper_bound') }}"
     conditions:
       - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
-      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+      - "{{ highest | float(0) <= 0 or highest | float >= normal | float(0) }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
     actions:
       - action: opentherm_gw.set_hot_water_setpoint
         data:
@@ -3193,14 +3201,26 @@ automation:
           temperature: "{{ normal }}"
 ```
 
-Przy oprogramowaniu bramki na MQTT daj obu automatyzacjom tę akcję zamiast tamtej, z poleceniem
-`maxdhwsetpt` na temacie `<temat główny>/set/<węzeł>/maxdhwsetpt` i temperaturą jako treścią:
+Przy oprogramowaniu bramki na MQTT daj każdej automatyzacji tę akcję zamiast
+`opentherm_gw.set_hot_water_setpoint`, z poleceniem `maxdhwsetpt` na temacie
+`<temat główny>/set/<węzeł>/maxdhwsetpt` i temperaturą jako treścią. Przy podniesieniu:
 
 ```yaml
+    actions:
       - action: mqtt.publish
         data:
           topic: your_top_topic/set/your_node_id/maxdhwsetpt
-          payload: "{{ raised }}"  # "{{ normal }}" przy przywracaniu
+          payload: "{{ raised }}"
+```
+
+Przy przywracaniu:
+
+```yaml
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: your_top_topic/set/your_node_id/maxdhwsetpt
+          payload: "{{ normal }}"
 ```
 
 Bramka zapisuje każdą podaną jej zadaną ciepłej wody (`SW=`) we własnej pamięci EEPROM, a ta zużywa
@@ -3234,7 +3254,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ states('number.your_selected_hot_water_temperature') | float(0) != raised }}"
+      - "{{ (states('number.your_selected_hot_water_temperature') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: mqtt.publish
         data:
@@ -3252,16 +3272,18 @@ automation:
       - trigger: template
         value_template: >-
           {{ states('number.your_selected_hot_water_temperature') | float(0)
-             > states('input_number.hot_water_setpoint_normal') | float(999)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
              and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
         for:
           minutes: 10
     variables:
       normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
       current: "{{ states('number.your_selected_hot_water_temperature') }}"
+      highest: "{{ state_attr('number.your_selected_hot_water_temperature', 'max') }}"
     conditions:
       - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
-      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+      - "{{ highest | float(0) <= 0 or highest | float >= normal | float(0) }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
     actions:
       - action: mqtt.publish
         data:

@@ -2946,8 +2946,10 @@ The put-back has three triggers, each for a reason:
 - **The setpoint above the normal value for 10 minutes, with no request on.** A safety net for
   anything else, a setpoint raised by hand included.
 
-Both automations write only when the value differs from what your entity shows, and the put-back
-only while no request is on: a gateway may keep the setpoint in memory that wears with writes.
+Both automations write only when the value differs from what your entity shows by more than
+0.5, so a boiler that rounds to whole degrees does not set off a write at every trigger; give the
+helper whole degrees too. The put-back also writes only
+while no request is on: a gateway may keep the setpoint in memory that wears with writes.
 A request writes twice, so do not ask every few minutes. A setpoint you raise by hand comes back
 to the normal value after 10 minutes: to change the tank's setpoint for good, change the helper
 instead.
@@ -2965,7 +2967,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ states('number.your_hot_water_setpoint') | float(0) != raised }}"
+      - "{{ (states('number.your_hot_water_setpoint') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -2982,7 +2984,7 @@ automation:
       - trigger: template
         value_template: >-
           {{ states('number.your_hot_water_setpoint') | float(0)
-             > states('input_number.hot_water_setpoint_normal') | float(999)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
              and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
         for:
           minutes: 10
@@ -2991,7 +2993,7 @@ automation:
       current: "{{ states('number.your_hot_water_setpoint') }}"
     conditions:
       - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
-      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -3027,7 +3029,11 @@ action `opentherm_gw.set_hot_water_setpoint`. Read the setpoint from the sensor 
 boiler reports as its hot-water setpoint, and the highest value from the sensor that shows the
 boiler's upper bound for it (OpenTherm ID 48). After a gateway reset such a bound may read 0 until
 the boiler is asked again, so the raise waits until it is above the normal value. Both sensors
-belong to the gateway integration; check their names on its device.
+belong to the gateway integration; check their names on its device. The gateway and EMS-ESP
+actions refuse no value, so their put-backs write nothing while a valid highest value (above 0)
+is below the normal value: the normal value would be above what the boiler takes, and every
+write would repeat. Where the highest value is 0 or unknown, the put-back still writes, so a
+raised setpoint comes down.
 
 ```yaml
 automation:
@@ -3042,7 +3048,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ states('sensor.your_hot_water_setpoint_reported') | float(0) != raised }}"
+      - "{{ (states('sensor.your_hot_water_setpoint_reported') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: opentherm_gw.set_hot_water_setpoint
         data:
@@ -3060,16 +3066,18 @@ automation:
       - trigger: template
         value_template: >-
           {{ states('sensor.your_hot_water_setpoint_reported') | float(0)
-             > states('input_number.hot_water_setpoint_normal') | float(999)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
              and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
         for:
           minutes: 10
     variables:
       normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
       current: "{{ states('sensor.your_hot_water_setpoint_reported') }}"
+      highest: "{{ states('sensor.your_hot_water_setpoint_upper_bound') }}"
     conditions:
       - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
-      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+      - "{{ highest | float(0) <= 0 or highest | float >= normal | float(0) }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
     actions:
       - action: opentherm_gw.set_hot_water_setpoint
         data:
@@ -3077,14 +3085,26 @@ automation:
           temperature: "{{ normal }}"
 ```
 
-With the gateway's firmware on MQTT, give both automations this action instead, with the command
-`maxdhwsetpt` on the topic `<top topic>/set/<node>/maxdhwsetpt` and the temperature as the payload:
+With the gateway's firmware on MQTT, give each automation this action instead of
+`opentherm_gw.set_hot_water_setpoint`, with the command `maxdhwsetpt` on the topic
+`<top topic>/set/<node>/maxdhwsetpt` and the temperature as the payload. In the raise:
 
 ```yaml
+    actions:
       - action: mqtt.publish
         data:
           topic: your_top_topic/set/your_node_id/maxdhwsetpt
-          payload: "{{ raised }}"  # "{{ normal }}" in the put-back
+          payload: "{{ raised }}"
+```
+
+In the put-back:
+
+```yaml
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: your_top_topic/set/your_node_id/maxdhwsetpt
+          payload: "{{ normal }}"
 ```
 
 The gateway stores every hot-water setpoint it is given (`SW=`) in its own EEPROM, and that memory
@@ -3118,7 +3138,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ states('number.your_selected_hot_water_temperature') | float(0) != raised }}"
+      - "{{ (states('number.your_selected_hot_water_temperature') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: mqtt.publish
         data:
@@ -3136,16 +3156,18 @@ automation:
       - trigger: template
         value_template: >-
           {{ states('number.your_selected_hot_water_temperature') | float(0)
-             > states('input_number.hot_water_setpoint_normal') | float(999)
+             > states('input_number.hot_water_setpoint_normal') | float(999) + 0.5
              and not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}
         for:
           minutes: 10
     variables:
       normal: "{{ states('input_number.hot_water_setpoint_normal') }}"
       current: "{{ states('number.your_selected_hot_water_temperature') }}"
+      highest: "{{ state_attr('number.your_selected_hot_water_temperature', 'max') }}"
     conditions:
       - "{{ not is_state('binary_sensor.boiler_hot_water_heat_now_request', 'on') }}"
-      - "{{ is_number(normal) and is_number(current) and current | float != normal | float }}"
+      - "{{ highest | float(0) <= 0 or highest | float >= normal | float(0) }}"
+      - "{{ is_number(normal) and is_number(current) and (current | float - normal | float) | abs > 0.5 }}"
     actions:
       - action: mqtt.publish
         data:
