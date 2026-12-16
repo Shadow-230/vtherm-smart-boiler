@@ -522,7 +522,7 @@
     "step": {
       "init": {
         "title": "Smart Boiler for Versatile Thermostat options",
-        "description": "{changes}\n\nNothing is saved until “Save and finish”, which reloads the integration once: while control holds the boiler, it is handed back and taken again (a relay goes to its rest state and back). Every setting is explained in the [user guide]({guide}).",
+        "description": "{changes}\n\nNothing is saved until “Save and finish”, which reloads the integration once. Where control heats through a setpoint that lapses by itself within a minute (an OpenTherm Gateway, EMS-ESP, or an entity declared so) and the save keeps control on the same connection, control keeps the boiler through the save; otherwise, while control holds the boiler, it is handed back and taken again (a relay goes to its rest state and back). Every setting is explained in the [user guide]({guide}).",
         "menu_options": {
           "level": "General",
           "level_hidden": "General (some hidden advanced settings are active)",
