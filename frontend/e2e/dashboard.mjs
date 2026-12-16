@@ -12,7 +12,8 @@
 //
 // Then the Overview's chart on a dense day (chart.mjs, I27), where the dashboard shows it: its
 // Overview's widget "Last 24 h" — with and without the tank's entities — and the plugin's own
-// Overview page.
+// Overview page. Then Boiler now on the dashboard's Overview in each case of W31 (now.mjs): its
+// drawing's, status's and circuits' words.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
@@ -23,11 +24,14 @@ import {
   SCHEMATIC_WIDGET_DRAWING_MAX_PX,
   SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
 } from "./checks.mjs";
+import { deepText, NOW_CASES, wordProblems } from "./now.mjs";
 import { DASHBOARD_DIR, DASHBOARD_VERSION, pluginDeclaration } from "./server.mjs";
 
 /** The plugin's tab and its pages (src/dashboard/tab.ts, settings.ts), the dashboard's own tabs
  * and the thermostat overview's page (its bundle: `core.top.*`, `core.page.thermostat_overview`). */
 const TAB = "vtherm_smart_boiler.tab";
+/** Boiler now's element (src/dashboard/tags.ts). */
+const BOILER_NOW = "vtherm-smart-boiler-dashboard-boiler-now";
 const ADD_ONS = "core_complements.top.complements";
 const PAGES = ["overview", "burner", "use", "analyses", "journal", "status", "settings"];
 /** The sample's circuits (frontend/preview/index.html): radiators and underfloor. */
@@ -137,6 +141,35 @@ export async function runDashboard(browser, origin) {
           else if (addOns >= 0 && ours !== addOns - 1) problems.push(`the plugin's tab is not right before "VT add-ons": ${tabs.join(", ")}`);
         }
         const shot = await screenshot(page, "dashboard", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
+        problems.push(...errors);
+        report(label, problems, shot);
+      } catch (error) {
+        problems.push(...errors, `the view did not open: ${error.message.split("\n")[0]}`);
+        report(label, problems);
+      }
+      if (problems.length) failed += 1;
+      await page.close();
+    }
+  }
+  for (const { width, lang, time, tag } of WIDTHS) {
+    for (const nowCase of NOW_CASES) {
+      const label = `T2 boiler-${nowCase.name} at ${width} px${tag}`;
+      const { page, errors } = await open(browser, width);
+      const problems = [];
+      try {
+        await page.goto(`${origin}/vtherm?dashboard=1&${localeQuery({ lang, time })}${nowCase.query}`);
+        await quiet(page);
+        await fit(page, width);
+        problems.push(...(await page.evaluate(dashboardProblems, id)));
+        problems.push(
+          ...(await checkLayout(page, width, {
+            circuits: CIRCUITS,
+            schematicMax: SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
+            drawingMax: SCHEMATIC_WIDGET_DRAWING_MAX_PX,
+          })),
+        );
+        problems.push(...wordProblems(nowCase, await page.evaluate(deepText, BOILER_NOW), lang));
+        const shot = await screenshot(page, "dashboard", `boiler-${nowCase.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
       } catch (error) {
