@@ -525,7 +525,8 @@ async def test_diagnostics_hold_the_calling_emitters_as_pairs_and_redact_as_befo
     rig: Rig,
 ) -> None:
     """The dump of the control status carries ``calling_emitters`` as pairs of a circuit and
-    its kinds; the room's entity stays out of it, as before."""
+    its kinds; the room's entity stays out of it, as before. The dump's redactor turns every
+    tuple of the status into a list (as for ``calling_circuits``), so the pairs are lists."""
     from custom_components.vtherm_smart_boiler.diagnostics import (
         async_get_config_entry_diagnostics,
     )
@@ -536,6 +537,6 @@ async def test_diagnostics_hold_the_calling_emitters_as_pairs_and_redact_as_befo
     assert rig.entry is not None
     result = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
     status = result["control"]["status"]
-    assert status["calling_emitters"] == (("main", ("radiator",)),)
-    assert status["calling_circuits"] == ("main",)
+    assert status["calling_emitters"] == [["main", ["radiator"]]]
+    assert status["calling_circuits"] == ["main"]
     assert rig.zones.entities["living"] not in json.dumps(result)
