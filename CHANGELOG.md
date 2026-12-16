@@ -19,9 +19,9 @@ are GitHub pre-releases.
   SmartPI. VT 12.1 cancels its activation delay when the rooms stop calling during it, without a
   word to the plugin, and starts a fresh delay when they call again: the plugin heats no sooner
   than VT's helper, and heating the plugin holds through VT's delay still ends at the latest 30 s
-  after VT's delay, counted from VT's announcement of the wait. A VT thermostat renamed in Home Assistant stays a room of the
-  plugin's under its new name; with VT 12.0.0 and earlier it left the rooms until VT's next reload.
-  Before, the tests ran on VT 12.0.0 and SmartPI 1.0.2.
+  after VT's delay, counted from VT's announcement of the wait. A VT thermostat renamed in Home
+  Assistant stays a room of the plugin's under its new name; with VT 12.0.0 and earlier it left
+  the rooms until VT's next reload. Before, the tests ran on VT 12.0.0 and SmartPI 1.0.2.
 - **Settings save:** while control heats the boiler through a setpoint that lapses by itself within
   a minute — an OpenTherm Gateway, EMS-ESP, or a picked entity declared as expiring after one
   minute — and the saved settings keep control on, on the same write path and connection, the
