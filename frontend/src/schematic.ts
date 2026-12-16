@@ -317,19 +317,21 @@ export function boilerWords(now: BoilerNow): string {
   return words[now.burner];
 }
 
-/** R6: the legend's two words — the grey entry (the burner known, or not seen) and what the
- * dashes and the green marks mean (none picked: the water moves while the burner burns; a pump
- * signal on or off; not known). */
-export function legendWords(now: BoilerNow): { still: string; moving: string } {
+/** R6: the legend's words — the grey entry (the burner known, or not seen); what the dashes and the
+ * green marks mean (`moving`: with a pump signal on or off, and with none picked, where they follow
+ * the burner; null when the pump is not known now, since nothing is drawn moving); and a notice
+ * beneath (`note`: no pump signal picked, or the signal not known now), null when there is none. */
+export function legendWords(now: BoilerNow): { still: string; moving: string | null; note: string | null } {
   const seen = now.burner !== "unknown" && now.burner !== "lit_unknown";
   return {
     still: seen ? "schematic.legend_idle" : "schematic.legend_heat_unknown",
-    moving:
+    moving: now.pump === "unknown" ? null : "schematic.legend_moving",
+    note:
       now.pump === "none"
         ? "schematic.legend_no_pump"
         : now.pump === "unknown"
           ? "schematic.legend_pump_unknown"
-          : "schematic.legend_moving",
+          : null,
   };
 }
 
@@ -558,8 +560,9 @@ export function drawSchematic(
   add(`M300 ${RETURN_Y}H135V360`, warmed ? "blue" : "gray", moved);
   // The boiler's pump over its supply: green while the pump signal says it runs (as in 0.2.5,
   // whichever way the valve sends the water) or, with no signal picked, while the water moves
-  // through the boiler on either side (`movesOn`, as the dashes); its mark points the way the
-  // water goes.
+  // through the boiler on either side (`now.heatingMoving || now.tankMoving`). That holds for a
+  // combi heating hot water too: it has no tank loop, but its tap is drawn moving and its pump
+  // runs through it. Its mark points the way the water goes.
   p.pumps += circle(BOILER_PUMP_X, SUPPLY_Y, 13);
   p[now.pump === "on" || now.heatingMoving || now.tankMoving ? "pumpOn" : "pumpOff"] +=
     `M${BOILER_PUMP_X - 6} ${SUPPLY_Y - 7}L${BOILER_PUMP_X + 8} ${SUPPLY_Y}L${BOILER_PUMP_X - 6} ${SUPPLY_Y + 7}Z`;
