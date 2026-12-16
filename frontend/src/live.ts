@@ -134,7 +134,6 @@ function statusView(inputs: LiveInputs): StatusView {
   const { t } = inputs;
   const now = boilerNow(inputs, inputs.past !== true);
   const heat = heatStateOf(now);
-  const flame = now.flame === "on";
   const control = plugin(inputs, "control_state");
   if (control && control.state !== "unavailable") {
     return {
@@ -144,12 +143,16 @@ function statusView(inputs: LiveInputs): StatusView {
       code: control.state,
     };
   }
+  // The words say what the icon says: the flame as the plugin can know it (R1), not the entity's
+  // raw state.
   const flameEntity = signal(inputs, "flame");
   const detail = !flameEntity
     ? t("status.monitoring_detail")
-    : flame
+    : now.flame === "on"
       ? t("status.burner_on")
-      : t("status.burner_off");
+      : now.flame === "off"
+        ? t("status.burner_off")
+        : t("status.burner_not_seen");
   return { title: t("status.monitoring"), detail, heat, code: "monitoring" };
 }
 

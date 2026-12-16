@@ -87,6 +87,9 @@ export class SmartBoilerSchematic extends LitElement {
     const view = schematicView(inputs);
     const { paths } = view;
     const legend = legendWords(view.now);
+    // A notice (no pump signal, or not known now) is a long sentence: it takes a line of its own,
+    // in small type and close under the colours, so the card keeps within its height.
+    const noted = legend.moving !== "schematic.legend_moving";
     const taking = view.circuits.filter((c) => c.active).map((c) => c.name);
     const status = view.labels[1]?.text ?? "";
     const { box: b } = view;
@@ -208,12 +211,12 @@ export class SmartBoilerSchematic extends LitElement {
               )}
             </ul>`
           : nothing}
-        <div class="legend">
+        <div class=${noted ? "legend noted" : "legend"}>
           <span><i class="hot"></i>${this.t("schematic.legend_hot")}</span>
           <span><i class="mixed"></i>${this.t("schematic.legend_mixed")}</span>
           <span><i class="cold"></i>${this.t("schematic.legend_return")}</span>
           <span><i class="still"></i>${this.t(legend.still)}</span>
-          <span>${this.t(legend.moving)}</span>
+          <span class=${noted ? "note" : ""}>${this.t(legend.moving)}</span>
         </div>
       </section>
     `;
@@ -601,6 +604,16 @@ export class SmartBoilerSchematic extends LitElement {
         font-size: 11px;
         padding-top: 8px;
       }
+    }
+    .legend.noted {
+      gap: 2px 16px;
+      padding-top: 8px;
+    }
+    .legend .note {
+      flex: 0 0 100%;
+      justify-content: center;
+      font-size: 11px;
+      line-height: 1.25;
     }
     .legend span {
       display: inline-flex;

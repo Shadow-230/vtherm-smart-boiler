@@ -311,14 +311,17 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
         safetyClosed,
       };
     };
-    // 1. A mixing valve closed for safety.
+    // A mixing valve closed for safety (rule 1 below); its mark is kept whatever the rooms say.
+    let safetyClosed = false;
     if (isMixing(info)) {
       const now = mixingFor(drives, info.id);
       const closed = now != null && (now.state === "safety" || now.safety != null);
-      if (closed && !now.notClosing) return result("closed", null, true);
+      safetyClosed = closed && !now.notClosing;
     }
-    // Rooms not known: every circuit not known.
-    if (!roomsKnown) return result("unknown", null);
+    // Rooms not known: every circuit not known, whatever the safety close says.
+    if (!roomsKnown) return result("unknown", null, safetyClosed);
+    // 1. A mixing valve closed for safety.
+    if (safetyClosed) return result("closed", null, true);
     // 2. Not named by the plugin: closed, whatever the rest say.
     if (!named.has(info.id)) return result("closed", null);
     // 3. The kinds the plugin recorded.

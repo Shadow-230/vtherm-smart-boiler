@@ -17,6 +17,7 @@
     "monitoring_detail": "Control is not set up: the plugin watches the boiler and counts.",
     "burner_on": "The burner is on.",
     "burner_off": "The burner is off.",
+    "burner_not_seen": "The plugin does not see the burner.",
     "heat_burning": "The burner is lit",
     "heat_called": "Called for heat — the burner is not lit right now",
     "heat_called_unknown": "Called for heat — the plugin does not see the burner",
