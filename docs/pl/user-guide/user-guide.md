@@ -3048,7 +3048,8 @@ za każdym razem, w stronę wartości, która parzy.
 Podniesienie ustawia zwykłą wartość plus krok, ale nigdy powyżej maksimum Twojej encji (jej
 atrybutu `max`). Podnieś o więcej niż histereza załączania kotła — tu o 6 °C przy histerezie 5 °C —
 i zostań poniżej wartości, która parzy w kranie. Prośba kończy się, gdy kocioł grzeje ciepłą wodę,
-więc kocioł grzeje dalej do przywróconej wartości.
+więc kocioł grzeje dalej do przywróconej wartości. Podniesienie czeka, dopóki maksimum nie jest
+powyżej zwykłej wartości.
 
 Przywracanie ma trzy wyzwalacze, każdy z innego powodu:
 
@@ -3079,7 +3080,7 @@ automation:
       highest: "{{ state_attr('number.your_hot_water_setpoint', 'max') }}"
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
-      - "{{ is_number(normal) and is_number(highest) }}"
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
       - "{{ states('number.your_hot_water_setpoint') | float(0) != raised }}"
     actions:
       - action: number.set_value
@@ -3132,8 +3133,8 @@ prośbę; zdarzenie z góry działa tak samo.
 
 **Wybierz krok.** Odczytaj w ustawieniach kotła jego własną różnicę załączenia dla zasobnika:
 zasobnik jest ładowany dopiero, gdy jest o tyle poniżej swojej wartości zadanej. Użyj tej różnicy
-plus zapasu około 1 °C. Domyślne wartości producentów to 5 K (Vaillant), 5 K z zakresem od 2 do 20
-K (Buderus) i 6 z zakresem od 2 do 15 (Remeha); Twoja może być inna, więc ich nie kopiuj. Krok
+plus zapasu około 1 °C. Domyślne wartości producentów to 5 K (Vaillant, dla kotła), 5 K z zakresem od 2 do 20
+K (Buderus) i 6 K z zakresem od 2 do 15 K (Remeha); Twoja może być inna, więc ich nie kopiuj. Krok
 mniejszy od różnicy nie zaczyna ładowania, a znacznie większy tylko zbliża wodę do granicy
 poparzenia przy kranie. W przykładach jest 6.
 
@@ -3286,6 +3287,12 @@ kotła: traktuj każdy zapis jako koszt, jak wyżej. Nie wiadomo też, jak dług
 zadana musi się utrzymać, zanim ładowanie ruszy: wtyczka kończy prośbę, gdy kocioł zaczyna grzać
 wodę użytkową, dlatego przywracanie na to czeka. Polecenia powyżej pochodzą z dokumentów i kodu
 interfejsów; nie były próbowane na prawdziwym kotle.
+
+Przywracanie w przykładach OpenTherm Gateway i EMS-ESP porównuje z tym, co kocioł odczytuje z
+powrotem, a nie z tym, co zapisano. Tam, gdzie odczyt kotła nie podąża za zapisem, siatka
+bezpieczeństwa nie widzi podniesionej wartości: sprawdź raz ręcznie, czy odczyt podąża za zapisem.
+Nie sprawdzono też, czy liczba EMS-ESP w Home Assistancie ma atrybut `max`; obejrzyj atrybuty
+liczby, zanim na niej polegasz.
 
 Jeśli przed aktualizacją był wskazany skrypt „grzej wodę teraz”, uruchamiaj go tak samo:
 automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skryptem.

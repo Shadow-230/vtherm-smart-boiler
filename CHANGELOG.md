@@ -23,14 +23,19 @@ are GitHub pre-releases.
 - **User guide on SmartPI 1.1:** with **Gives no heat** picked as SmartPI's heating unavailable
   entity, SmartPI 1.1 keeps learning while it is on, counting that no heat reached the room, and
   holds its integral. Before, the guide said SmartPI stops learning then, as SmartPI 1.0 did.
-- **Documents brought in line:** the scope and the README's roadmap follow the plan of the releases
-  after this one: forecast planning for anti-cycling is parked, a second circuit through the boiler
-  and any circuit layout come later, and the warning for zones the boiler does not feed, struck
-  earlier, is no longer promised. The technical documentation says that the request to VT's author
-  for its two thresholds was never sent. The scope now allows one narrow exception to "no valve
-  control", not built yet: holding the rooms' valves open through the boiler pump's overrun after a
-  heating burn, opt-in and off by default, the valves following VT again on any failure. Before,
-  these documents still promised the old plan.
+- **Documents brought in line with the roadmap:** the scope, the development plan and the README's
+  roadmap follow the plan of the releases after this one. Forecast planning for anti-cycling is
+  parked, a second circuit through the boiler and any circuit layout come later, and the
+  thermostat-like mode, "apply" learning, anti-cycling and synchronisation are promised "later",
+  in an order set when each is planned, not for a named release. The warning for zones the boiler
+  does not feed, struck earlier, is no longer promised. The technical documentation says that the
+  request to VT's author for its two thresholds was never sent. Before, these documents still
+  promised the old plan and its release numbers.
+- **Valves held open through the pump's overrun, an exception in the scope:** the scope allows one
+  narrow exception to "no valve control", not built yet: holding the rooms' valves open through the
+  boiler pump's overrun after a heating burn, opt-in and off by default, the valves following VT
+  again on any failure; its conditions are set when it is planned. Before, the scope excluded all
+  control of the rooms' valves.
 - **Hot water, an example per boiler interface:** the user guide's "heat hot water now" examples
   now cover the OpenTherm Gateway (raise the hot-water setpoint and put it back, through the
   gateway's action or its firmware over MQTT), EMS-ESP (raise `dhw/seltemp` and put it back) and

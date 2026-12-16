@@ -2932,7 +2932,8 @@ each time, towards a value that scalds.
 The raise sets the normal value plus a step, but never above your entity's own maximum (its
 attribute `max`). Raise by more than the boiler's switch-on difference — here 6 °C for a
 difference of 5 °C — and stay below a value that scalds at the tap. The request ends once the
-boiler heats hot water, so the boiler goes on heating up to the value put back.
+boiler heats hot water, so the boiler goes on heating up to the value put back. The raise waits
+while the maximum is not above the normal value.
 
 The put-back has three triggers, each for a reason:
 
@@ -2963,7 +2964,7 @@ automation:
       highest: "{{ state_attr('number.your_hot_water_setpoint', 'max') }}"
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
-      - "{{ is_number(normal) and is_number(highest) }}"
+      - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
       - "{{ states('number.your_hot_water_setpoint') | float(0) != raised }}"
     actions:
       - action: number.set_value
@@ -3016,8 +3017,8 @@ event above works the same.
 
 **Pick the step.** Read your boiler's own switch-on difference for the tank in its settings: the
 tank is charged only when it is that much below its setpoint. Use that difference plus a margin of
-1 °C or so. Makers' defaults are 5 K (Vaillant), 5 K with a range of 2 to 20 K (Buderus) and 6
-with a range of 2 to 15 (Remeha); yours may differ, so do not copy them. A step below the
+1 °C or so. Makers' defaults are 5 K (Vaillant, for a boiler), 5 K with a range of 2 to 20 K (Buderus) and 6 K with a range of
+2 to 15 K (Remeha); yours may differ, so do not copy them. A step below the
 difference starts no charge, and a much larger one only brings the water nearer to the tap's
 scalding limit. The examples use 6.
 
@@ -3169,6 +3170,12 @@ boiler: treat every write as a cost, as above. Nor is it known how long a raised
 hold before a charge starts: the plugin ends the request once the boiler heats hot water, which is
 why the put-back waits for that. The commands above come from the interfaces' documents and source;
 they were not tried on a real boiler.
+
+The put-backs of the OpenTherm Gateway and EMS-ESP examples compare with what the boiler reports
+back, not with what was written. Where the boiler's reading does not follow a write, the safety net
+cannot see the raised value: check once by hand that the reading follows a write. It is also not
+checked that EMS-ESP's number in Home Assistant carries a `max` attribute; look at the number's
+attributes before you rely on it.
 
 Where you picked a "heat hot water now" script before the update, start it the same way: an
 automation on the request whose action is `script.turn_on` with your script.

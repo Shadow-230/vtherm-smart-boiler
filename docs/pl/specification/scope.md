@@ -48,7 +48,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
    każda funkcja działa z tym, co ma, a brak danych nigdy sam nie wyłącza grzania
    (reguła braku danych, §7).
 3. **Centralna woda, lokalne zawory** — każdy obieg ma jedną temperaturę wody i własną krzywą; wtyczka ustala ją
-   centralnie (tryb nastawy zasilania), zostawia ją własnej regulacji kotła (tryb podobny do termostatu, od 0.3)
+   centralnie (tryb nastawy zasilania), zostawia ją własnej regulacji kotła (tryb podobny do termostatu, później)
    albo zasila obieg, który ma własny sterownik; obieg za zaworem mieszającym dostaje własną wodę,
    a jego zawór prowadzi wtyczka (I28). Strefy dławią przepływ swoimi zaworami; informacja płynie od kotła
    do stref. Kocioł włączany i wyłączany przekaźnikiem (klasa 3) dostaje tylko włączanie i wyłączanie grzania:
@@ -73,7 +73,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     zostawione ustawienia nadal działają, a prosty widok pokazuje, że niektóre ustawienia zaawansowane
     różnią się od domyślnych.
 11. **Użytkownik decyduje, mając informacje** — wybory dotyczące sterowania należą do użytkownika: droga zapisu,
-    sposób oddania sterowania, tryb sterowania (nastawa zasilania, włącz/wyłącz, a od 0.3 tryb podobny do termostatu),
+    sposób oddania sterowania, tryb sterowania (nastawa zasilania, włącz/wyłącz, a później tryb podobny do termostatu),
     limity, krzywa, granice spalin; kiedy grzać, decyduje VT
     (zasada 12).
     Każdy wybór ma ostrożną wartość domyślną i opis tego, co robi i czym grozi — w config flow i w dokumentacji.
@@ -137,7 +137,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     Oddanie sterowania, którego wymagają reguły — inny sterownik, błąd wewnętrzny, własny monitor wtyczki
     niedziałający przez 5 min, kocioł ignorujący „wyłączenie grzania” od początku sesji,
     wyjście — nie jest decyzją o tym, czy grzać: oddaje kocioł jego własnemu sterowaniu albo termostatowi, a przy bramce
-    samodzielnej zatrzymuje grzanie (§5). Przeciwdziałanie częstym startom w 0.3 ma być rozstrzygnięte
+    samodzielnej zatrzymuje grzanie (§5). Przeciwdziałanie częstym startom, później, ma być rozstrzygnięte
     w świetle tej zasady (decyzja 13).
 13. **Ograniczona nauka** — każda wartość, którą wtyczka sama dostosowuje lub której się uczy, teraz i w późniejszych
     wydaniach, podlega stałym regułom, które nie są opcjami: (1) twarde pasmo wokół jej punktu wyjścia
@@ -150,7 +150,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     szybciej niż 2 K na godzinę; tymczasowe, K4); (6) na brzegu pasma informuje zamiast naciskać dalej —
     punkt wyjścia jest prawdopodobnie zły; (7) każda wyuczona wartość jest widoczna i można ją zresetować;
     wartości sesji są resetowane przy oddaniu sterowania i na końcu sesji; wyuczone
-    właściwości kotła (najniższa temperatura wody, gdy tryb „zastosuj” nauczy się jej w 0.3) są zachowywane
+    właściwości kotła (najniższa temperatura wody, gdy tryb „zastosuj” nauczy się jej, później) są zachowywane
     i resetowane, gdy użytkownik je zresetuje albo gdy zmieni się wejście, na którym się opierają; własny
     wpis użytkownika nigdy nie jest resetowany (decyzja 2, S-58). Doprowadzanie jednej wielkości do ideału może
     zepsuć inną: ogrzać jeden pokój, przegrzać resztę. (Decyzja użytkownika z 2026-09-25.) Wartości reguł —
@@ -158,7 +158,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     podpowiedzi / zastosuj) oraz pasmo strojenia z zasady 8 (Niskie / Średnie / Wysokie / Własne)
     (tymczasowe, K4). Każda wartość pokazuje swoje źródło — domyślna dla klasy kotła, wpis użytkownika,
     zmierzona, wyuczona; wpis użytkownika zawsze wygrywa ze zmierzonymi i wyuczonymi wartościami,
-    a „zastosuj” (0.3) porusza się tylko w paśmie
+    a „zastosuj” (później) porusza się tylko w paśmie
     wokół niego (S-58).
 
 14. **Pokoje się nagrzewają, a kocioł staje** — celem są pokoje w nastawach i kocioł, który wtedy
@@ -217,7 +217,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   konfiguracji; możliwości wynikają z wypełnionych pól.
 - Tryb sterowania, jeden naraz, do wyboru przez użytkownika: **nastawa zasilania** (od 0.2) —
   wtyczka ustala temperaturę wody ze swojej krzywej i zapisuje nastawę; **włącz/wyłącz** (od 0.2.2,
-  przekaźnik); **jak termostat** (od 0.3) — wtyczka włącza i wyłącza grzanie zgodnie z decyzją
+  przekaźnik); **jak termostat** (później) — wtyczka włącza i wyłącza grzanie zgodnie z decyzją
   VT i wysyła do kotła temperaturę pokojową i nastawę, albo ich różnicę, dla
   strefy, która prosi o ciepło i której brakuje go najbardziej, a o temperaturze wody decyduje
   własna regulacja kotła; w tym trybie wtyczka nie zmienia ani krzywej, ani temperatury wody.
@@ -555,11 +555,11 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
 | Tryb bramki | Termostat | Kto steruje kotłem | Co wtyczka może robić | Oddanie sterowania prowadzi do |
 |---|---|---|---|---|
 | monitor | fizyczny | termostat; bramka tylko słucha | tylko monitorowanie | — |
-| gateway | termostat OpenTherm | termostat; bramka może nadpisać jego wartości | nastawa zasilania (nadpisanie `CS`) albo, od 0.3, tryb jak termostat (nadpisanie temperatury pokojowej i nastawy termostatu) | nadpisania zdjęte — termostat przejmuje, grzanie trwa |
+| gateway | termostat OpenTherm | termostat; bramka może nadpisać jego wartości | nastawa zasilania (nadpisanie `CS`) albo, później, tryb jak termostat (nadpisanie temperatury pokojowej i nastawy termostatu) | nadpisania zdjęte — termostat przejmuje, grzanie trwa |
 | gateway | styk włącz/wyłącz albo „nie wiem” | styk, przez bramkę | tylko monitorowanie — sterowanie zablokowane (decyzja 1) | — |
-| gateway | brak | bramka działa jako master | nastawa zasilania; od 0.3 tryb jak termostat (wstrzykiwany przez `AA`), jeśli kocioł grzeje na własnej regulacji bez `CS` | nadpisania zdjęte — grzanie się zatrzymuje |
+| gateway | brak | bramka działa jako master | nastawa zasilania; później tryb jak termostat (wstrzykiwany przez `AA`), jeśli kocioł grzeje na własnej regulacji bez `CS` | nadpisania zdjęte — grzanie się zatrzymuje |
 | monitor | brak | nikt | nic | — |
-| — | wirtualny — sterownik po stronie HA (np. DIYLess albo ESPHome jako master) | ten sterownik | przez jego encje: nastawa zasilania, jeśli ją udostępnia, od 0.3 wartości trybu jak termostat, jeśli ma własny regulator | sposób wybrany przez użytkownika dla jego encji |
+| — | wirtualny — sterownik po stronie HA (np. DIYLess albo ESPHome jako master) | ten sterownik | przez jego encje: nastawa zasilania, jeśli ją udostępnia, później wartości trybu jak termostat, jeśli ma własny regulator | sposób wybrany przez użytkownika dla jego encji |
 | — | przekaźnik (klasa 3), opcjonalnie stary termostat równolegle | wtyczka, przez przekaźnik | tylko włączanie i wyłączanie grzania | zadeklarowany stan spoczynku: „wyłączony” — grzanie się zatrzymuje, chyba że grzeje stary termostat równolegle; „włączony” — kocioł grzeje według własnego pokrętła albo termostatu |
 
 - Topologia jest częścią konfiguracji, deklarowaną przez użytkownika w pozycji „Interfejs kotła”
@@ -610,7 +610,7 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
   decyzja właściciela z 2026-11-30).
   Strefa VT zbudowana na własnej encji termostatu bramki jest odrzucana: wołałaby o ciepło,
   ilekroć pali się płomień. Synchronizacja, z VT jako nadrzędnym i domyślnie wyłączona, pojawi się
-  najwcześniej w 0.3.
+  w późniejszym wydaniu.
 - Bez termostatu awaria HA dłuższa niż około minuty zatrzymuje grzanie: `CS` wygasa (F3); kreator
   konfiguracji i stan „Sterowanie” o tym mówią.
 - Emulowany termostat OpenTherm wewnątrz wtyczki zostaje na później (§9).
@@ -688,7 +688,7 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   komfortu włączona, dobowe wahanie przy −5 °C; zmierzone przy 30-sekundowym przytrzymaniu
   „wyłącz” VT z I12.23, przed 2 minutami z I17.1).
 
-### Tryb jak termostat (0.3)
+### Tryb jak termostat (później)
 
 Postanowione przez użytkownika 2026-10-10 (`docs/en/development/plans/plan-0.2-i8.md` G; źródła:
 `research/2026-10-10-room-values-mode-sources.md`). Ukryte w opcjach, dopóki nie działa: wpis, który
@@ -722,7 +722,7 @@ wersja podrzędna 14), co właśnie robił.
 
 - Każdy parametr ma źródło i pewność, a jego źródło jest pokazane: domyślne dla klasy → wpisane
   przez użytkownika → zmierzone → nauczone. Wpis użytkownika zawsze wygrywa ze zmierzonymi i
-  nauczonymi wartościami; nauka („zastosuj”, 0.3) zmienia wartość tylko w pasmie wokół niego
+  nauczonymi wartościami; nauka („zastosuj”, później) zmienia wartość tylko w pasmie wokół niego
   (zasada 13, S-58). Niezgodność między wartościami zadeklarowanymi a zmierzonymi jest wynikiem
   diagnostycznym.
 - Pole pokazuje się tylko tam, gdzie może działać, a już ustawiona wartość zostaje, gdy pole jest
@@ -831,7 +831,8 @@ wersja podrzędna 14), co właśnie robił.
   polecenia „ładuj teraz”, a każdy interfejs kotła robi to po swojemu; bramka trzyma każdy zapis w
   pamięci, która się zużywa. Dlatego naciśnięcie tylko prosi: włącza się czujnik binarny wtyczki
   „Ciepła woda: prośba o grzanie teraz”, a reaguje na niego własna automatyzacja użytkownika —
-  zadana podniesiona przez encję użytkownika, własne jednorazowe ładowanie interfejsu, skrypt.
+  zadana podniesiona przez encję użytkownika (przykłady przewodnika dla każdego interfejsu), własne
+  polecenie interfejsu tam, gdzie naprawdę ładuje na wywołanie, skrypt.
   Naciśnięcie — kafelek strony, przycisk wtyczki albo akcja `vtherm_smart_boiler.heat_hot_water_now`,
   która nie przyjmuje żadnego pola; osoba potrzebuje administratora — jest odrzucane, z powodem,
   gdy typ kotła nie grzeje ciepłej wody, prośba jest włączona albo kocioł już ładuje („ciepła woda
@@ -1061,7 +1062,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   z krzywej tam, gdzie odbiorniki ciepła oddają tę moc — jest pokazany obok niej tylko wtedy, gdy
   istnieją minimalna moc, wpisane lub z dużą pewnością zmierzone obciążenie projektowe i wpisana
   krzywa, nigdy dla kotła niekondensacyjnego (Q3.4; tymczasowo, K4). Nic nie zmienia się samo;
-  „zastosuj” pojawi się w 0.3. Tam, gdzie temperaturę wody ustala własna krzywa kotła, wtyczka tylko
+  „zastosuj” pojawi się w późniejszym wydaniu. Tam, gdzie temperaturę wody ustala własna krzywa kotła, wtyczka tylko
   podpowiada, w słowach dobranych do urządzenia, które ją ustala, nigdy jako równoległe przesunięcie
   tej krzywej; brak podpowiedzi, gdy sterowanie w samodzielnej instalacji jest oddane.
 - **Maksimum obiegu** ogranicza nastawę; kocioł może ją przekroczyć, i mówi o tym tekst opcji.
@@ -1179,7 +1180,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   pompy podnosi odczyt (I31.10).
 
 Stałe zabezpieczenia (zasada 11) przy każdym zapisie — nastawa zasilania, włączanie i wyłączanie
-c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
+c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
 
 - Żadnego zapisu bez świeżych danych wejściowych — danych, których używa decyzja: przy sterowaniu
   temperaturą wody musi być znany płomień i temperatura zasilania; przy przekaźniku sam przekaźnik
@@ -1226,7 +1227,7 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   nastawa, bo niższe wartości nie wygasają (`CS=0` przy oddaniu sterowania kasuje nadpisanie i nie
   jest nastawą, S-59) — oraz wartość oddania sterowania (§5, bezpieczne oddanie sterowania).
   „Wyłączone” jest odrzucane w granicach 0.5 K od wartości oddania sterowania zadeklarowanej jako
-  „urządzenie wraca do własnego sterowania” (S-49). Wartości trybu działającego jak termostat (0.3)
+  „urządzenie wraca do własnego sterowania” (S-49). Wartości trybu działającego jak termostat (później)
   pozostają w rozsądnych granicach temperatury pokojowej.
 - **Ciepła woda nigdy nie jest zapisywana** (I22, decyzje właściciela z 2026-12-08; wyjątek z
   I14.21 cofnięty): bramka może trzymać zadaną ciepłej wody w pamięci, która zużywa się przy
@@ -1315,7 +1316,7 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   oddane i wznawia się samo, gdy monitor znów działa, z informacyjną uwagą (odpowiedź I).
 - Sterowanie tylko ze znanym oddaniem sterowania i, przy sterowaniu nastawą, ze źródłem potwierdzonej
   nastawy.
-- W trybie działającym jak termostat (0.3) wartości trafiają do kotła tylko od strefy, która woła o
+- W trybie działającym jak termostat (później) wartości trafiają do kotła tylko od strefy, która woła o
   grzanie i ma prawidłowe odczyty; bez takiej strefy są kasowane, a własne sterowanie kotła działa
   dalej.
 - Bit zezwolenia na c.w.u. zostaje taki, jaki był, zanim wtyczka przejęła sterowanie.
@@ -1462,7 +1463,7 @@ Jak sterowanie wznawia się po zatrzymaniu:
 | Alarm z reakcją oddania sterowania, już aktywny w chwili włączenia sterowania | blokuje sterowanie od razu; mówi o tym tekst odmowy |
 | Blokada — brakujące ustawienie, kocioł centralny VT nieustawiony albo przełączający coś innego niż pomocnika, uruchamianie się Home Assistanta | samo, gdy blokada zniknie |
 
-W trybie na wzór termostatu (0.3) kocioł działa według własnej regulacji: opcje krzywej, rampy,
+W trybie na wzór termostatu (później) kocioł działa według własnej regulacji: opcje krzywej, rampy,
 ochrony przed krótkimi cyklami i limitu zasilania nie obowiązują; stałe zabezpieczenia obowiązują.
 
 Które alarmy mogą oddać sterowanie (decyzja 7):
@@ -1508,7 +1509,7 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
 - Dwa progi VT, opcjonalne, w **Połączeniu z Versatile Thermostat**: własne encje `number` VT, podpowiadane
   z rejestru encji Home Assistanta, tylko dla kafelka strony Smart Boiler (I14.12).
 - Najniższa temperatura wody (decyzja 2), najwyższa temperatura wody, maksimum obiegu oraz jego
-  temperatura i czas alarmu (decyzja 10) i, od 0.3, granice trybu na wzór termostatu. Limity
+  temperatura i czas alarmu (decyzja 10) i, później, granice trybu na wzór termostatu. Limity
   wtyczki obowiązują tylko wtedy, gdy ona steruje; po oddaniu sterowania lub po awarii Home
   Assistanta obowiązuje własne maksimum kotła lub termostatu ściennego (§5, bezpieczne oddanie
   sterowania). Strażnik częstości zapisu i ponawianie oddania sterowania są stałe, nie są
@@ -1838,14 +1839,14 @@ odrzucone próbki dopasowania budynku i ręczne zmiany nauczonych wartości; dan
 integracji jako podpowiadane wartości parametrów (§6).
 Sterowanie obiegiem „sterowany osobno” (`docs/en/development/plans/plan-0.2.3.md`, sekcja „Open
 after 0.2.3”, pozycja 52) powstaje w 0.2 jako obieg „sterowany przez inną automatykę” (§5; I8.8).
-Z przypisanym wydaniem: tryb „zastosuj” najniższej temperatury wody (0.3, gdy symulator pokaże, że
+Z przypisanym wydaniem: tryb „zastosuj” najniższej temperatury wody (później, gdy symulator pokaże, że
 pomaga); termostat ścienny jako rezerwa na wypadek awarii Home Assistanta — w jedną stronę, od VT do
 termostatu: użytkownik wybiera encję nastawy termostatu i strefę VT, domyślnie wyłączone;
 zaokrąglone do kroku termostatu, nigdy niezapisywane w stałej pamięci termostatu ani bramki, nic nie
-wysyłane w okresie rozpoznania (najwcześniej 0.3; `docs/en/development/plans/plan-0.2-i8.md` I1);
+wysyłane w okresie rozpoznania (później; `docs/en/development/plans/plan-0.2-i8.md` I1);
 grzejniki i podłogówka za zaworem mieszającym jako jeden zapisywany obieg plus bierne obiegi stałe
-(0.3; obieg za zaworem mieszającym prowadzonym przez wtyczkę, z własną wodą, powstaje w I28, §5 —
-zastępuje W14 z planu 0.3). Zapisywana encja i zdarzenie „grzanie zlecone”, planowane na 0.3, powstają już w 0.2
+(później; obieg za zaworem mieszającym prowadzonym przez wtyczkę, z własną wodą, powstaje w I28, §5 —
+zastępuje W14 z planu 0.3). Zapisywana encja i zdarzenie „grzanie zlecone”, planowane na późniejsze wydanie, powstają już w 0.2
 (decyzja użytkownika z 2026-10-14): **Wezwanie do grzania** (włączone, wyłączone wraz z powodem,
 nieznane, gdy wtyczka nie steruje — `core/boiler_call.py`), wołające pokoje (**Wołające
 o ciepło**) oraz zdarzenie `vtherm_smart_boiler_boiler_call`, gdy wezwanie się zmienia albo kocioł
@@ -1865,7 +1866,7 @@ mieszający obiegu jest prowadzony od I28, §5), wysyłanie danych na zewnątrz.
 
 **Jeden wąski wyjątek, budowany później (właściciel, 2026-12-15):** trzymanie zaworów pomieszczeń
 otwartych przez wybieg pompy kotła po grzaniu, żeby pompa nie pracowała na zamknięte zawory. Jego
-celem jest pompa (mniejsze zużycie) i obejście, nie gaz. Jest do włączenia przez użytkownika i
+warunki ustala się przy jego planowaniu (`plan-0.3.md`, W9). Jest do włączenia przez użytkownika i
 domyślnie wyłączony, a zawory trzyma otwarte tylko przez czas wybiegu po grzaniu. Przy każdej awarii
 — zawór nie odpowiada, utrata sygnału, zatrzymanie, oddanie sterowania — zawory znów idą za VT.
 Wszystko inne o zaworach pomieszczeń zostaje wykluczone: wtyczka nigdy nie otwiera ich ani nie
@@ -1931,9 +1932,9 @@ było ogrzewanie.
 
 ## 11. Otwarte decyzje
 
-- Tryb na wzór termostatu z OTGW (0.3): z fizycznym termostatem (nadpisanie) i bez niego
+- Tryb na wzór termostatu z OTGW (później): z fizycznym termostatem (nadpisanie) i bez niego
   (wstrzykiwanie `AA` — czy kocioł grzeje według własnej regulacji bez `CS`); wersja firmware, która
-  dodała `RT` i `BS`; co przyjmują ESPHome OpenTherm i EMS-ESP (przed 0.3).
+  dodała `RT` i `BS`; co przyjmują ESPHome OpenTherm i EMS-ESP (przed tym).
 - Zdjęcie blokady ze sterowania bez włącznika grzania („wyłączone” jako niska nastawa) oraz z
   niskiego `CS` z decyzji 1 przy pozostawionym `CH`: tylko użytkownik, na podstawie badania,
   czy niska nastawa zatrzymuje i kocioł, i jego pompę — nawet jeśli badanie wypadnie dobrze
@@ -1946,7 +1947,7 @@ było ogrzewanie.
   źródła ciepła; sterowanie dwoma obiegami naraz (później, z dowolnym układem obiegów, drugi priorytet właściciela po 0.4 — `docs/en/development/plans/plan-0.3.md`; zapisane odpowiedzi zostawiają miejsce na
   drugą konfigurację sterowania — obiegi za stałym zaworem albo sterowane przez inną automatykę obok
   obiegu zasilanego prosto z kotła są sterowane od I8.8, a obiegi za zaworem mieszającym
-  prowadzonym przez wtyczkę, każdy z własną wodą, od I28); sam tryb temperatury pokojowej (0.3);
+  prowadzonym przez wtyczkę, każdy z własną wodą, od I28); sam tryb temperatury pokojowej (później);
   wskazówka, że kocioł często zgłaszający jednocześnie grzanie i c.w.u. może nie mieć priorytetu
   c.w.u.
 - Pierwsza opublikowana wersja i zawartość repozytorium (decyzja 16): wersja po niezależnym
@@ -1986,7 +1987,7 @@ było ogrzewanie.
   go potrzebuje — OTGW wymaga `CS` co najmniej raz na minutę, 30 s zostawia zapas.
 - Baza sprzętu OTGW: nie dołączamy jej. Wtyczka używa MemberID kotła i obsługiwanych komunikatów,
   gdy integracja je udostępnia; profile kotłów są własne.
-- 0.2 steruje tylko w trybie nastawy zasilania; tryb wartości pokojowych przychodzi w 0.3
+- 0.2 steruje tylko w trybie nastawy zasilania; tryb wartości pokojowych przychodzi później
   (2026-09-24); zmieniono mu nazwę na tryb na wzór termostatu, a użytkownik określił go na nowo
   2026-10-10 (§5).
 - 0.2 obsługuje każdą ścieżkę zapisu, dla każdej instalacji: zapisywalną encję wybraną przez
@@ -2063,7 +2064,7 @@ było ogrzewanie.
   12. Odbiegający czujnik temperatury zewnętrznej: wybierana jest niższa temperatura z czujnika i
       encji pogody.
   13. Klasa 3 wchodzi do 0.2.2 bez minimalnych czasów i bez limitu przełączeń; przeciwdziałanie
-      cyklowaniu w 0.3 do rozstrzygnięcia wobec zasady 12.
+      cyklowaniu, później, do rozstrzygnięcia wobec zasady 12.
   14. CI pobiera najnowsze VT i SmartPI, 12.1.1 i 1.1.3 (reguła właściciela z 2026-12-07: zawsze
       najnowsze; VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15, VT 10.6.5 do 2026-12-07, 10.5.1 do
       2026-11-25, 10.4.0 do 2026-10-13; SmartPI 0.4.0 do 2026-12-07), po commitach ich wydań na

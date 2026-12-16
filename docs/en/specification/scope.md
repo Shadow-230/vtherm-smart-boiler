@@ -49,7 +49,7 @@ stages"), and sends what it reads to the AI provider the user chose.
    and missing data never switches heating off by itself (the missing-data rule, §7).
 3. **Central water, local valves** — each circuit has one water temperature and its own curve;
    the plugin decides it centrally (flow-setpoint mode), leaves it to the boiler's own regulation
-   (the thermostat-like mode, from 0.3), or supplies a circuit that has its own controller; a
+   (the thermostat-like mode, later), or supplies a circuit that has its own controller; a
    circuit behind a mixing valve gets its own water, and the plugin runs its valve (I28). Zones throttle with
    their valves; information flows from the boiler to the zones. A boiler switched on and off
    by a relay (class 3) gets only heating on and off: its water temperature stays the boiler's.
@@ -73,7 +73,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     kept settings stay active, and the simple view shows that some advanced settings differ
     from defaults.
 11. **The user decides, informed** — control choices belong to the user: write path, hand-back
-    method, control mode (flow setpoint, on/off, and from 0.3 thermostat-like), limits, curve,
+    method, control mode (flow setpoint, on/off, and later thermostat-like), limits, curve,
     the flue-gas limits; when to heat is VT's (principle 12). Each has a cautious default and a
     description of what it does and what it risks — in the config flow and in the documentation. Fixed safeguards, not
     options, for every write (flow setpoint, CH on/off, the thermostat-like
@@ -135,7 +135,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     A hand-back the rules require — another controller, an internal error, the plugin's own
     monitor failing for 5 min, the boiler ignoring "heating off" from the start of the session,
     an exit — is not a decision about whether to heat: it returns the boiler to its own control or
-    thermostat, and stand-alone it stops heating (§5). Anti-cycling for 0.3 is to be decided
+    thermostat, and stand-alone it stops heating (§5). Anti-cycling, later, is to be decided
     against this principle (decision 13).
 13. **Bounded learning** — every value the plugin adapts or learns by itself, now and in later
     releases, follows fixed rules that are not options: (1) a firm band around its starting
@@ -148,7 +148,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     faster than 2 K per hour; provisional, K4); (6) at the band's edge it informs instead of
     pushing on — the starting point is probably wrong; (7) every learned value is visible and can
     be reset; values of a session reset at hand-back and at the end of the session; learned
-    properties of the boiler (the lowest water temperature, once "apply" learns it in 0.3) are
+    properties of the boiler (the lowest water temperature, once "apply" learns it, later) are
     kept, and reset when the user resets them or when an input they rest on changes; the user's
     own entry is never reset (decision 2, S-58). Pushing one quantity to its ideal can break
     another: warm one room, overheat the rest. (The user's decision, 2026-09-25.) The rule
@@ -156,7 +156,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     a learning feature runs (off / suggest / apply) and principle 8's tuning band (Low / Medium /
     High / Custom) (provisional, K4). Each value shows its source — class default, the user's
     entry, measured, learned; the user's entry always wins over measured and learned values, and
-    "apply" (0.3) moves only within the band around it (S-58).
+    "apply" (later) moves only within the band around it (S-58).
 
 14. **The rooms get warm and the boiler stops** — the aim is rooms at their setpoints and a boiler
     that then stops until the next call. Both extremes are wrong: burning at the minimum around
@@ -213,7 +213,7 @@ What the plugin can do depends on what the integration can write:
   capabilities follow from the filled fields.
 - Control mode, one at a time, the user's choice: **flow setpoint** (from 0.2) — the plugin
   decides the water temperature from its curve and writes the setpoint; **on/off** (from 0.2.2,
-  a relay); **thermostat-like** (from 0.3) — the plugin switches heating on and off with VT's
+  a relay); **thermostat-like** (later) — the plugin switches heating on and off with VT's
   decision and sends the boiler the room temperature and setpoint, or their difference, of
   the zone asking for heat that lacks most, and the boiler's own regulation decides the water
   temperature; in this mode the plugin changes neither the curve nor the water temperature. It
@@ -528,11 +528,11 @@ no presence entity).
 | Gateway mode | Thermostat | Who controls the boiler | What the plugin may do | Hand-back leads to |
 |---|---|---|---|---|
 | monitor | physical | the thermostat; the gateway only listens | monitor only | — |
-| gateway | an OpenTherm thermostat | the thermostat; the gateway may override its values | flow setpoint (override `CS`) or, from 0.3, the thermostat-like mode (override the thermostat's room temperature and setpoint) | overrides cleared — the thermostat takes over, heating continues |
+| gateway | an OpenTherm thermostat | the thermostat; the gateway may override its values | flow setpoint (override `CS`) or, later, the thermostat-like mode (override the thermostat's room temperature and setpoint) | overrides cleared — the thermostat takes over, heating continues |
 | gateway | an on/off contact, or "I don't know" | the contact through the gateway | monitor only — control is blocked (decision 1) | — |
-| gateway | none | the gateway acts as master | flow setpoint; from 0.3 the thermostat-like mode (injected with `AA`) if the boiler heats on its own regulation without `CS` | overrides cleared — heating stops |
+| gateway | none | the gateway acts as master | flow setpoint; later the thermostat-like mode (injected with `AA`) if the boiler heats on its own regulation without `CS` | overrides cleared — heating stops |
 | monitor | none | nobody | nothing | — |
-| — | virtual — a controller on the HA side (e.g. DIYLess or ESPHome as master) | that controller | through its entities: flow setpoint if it exposes one, from 0.3 the thermostat-like mode's values if it runs its own regulator | the user's chosen method for its entities |
+| — | virtual — a controller on the HA side (e.g. DIYLess or ESPHome as master) | that controller | through its entities: flow setpoint if it exposes one, later the thermostat-like mode's values if it runs its own regulator | the user's chosen method for its entities |
 | — | relay (class 3), an optional old thermostat in parallel | the plugin, through the relay | heating on and off only | the declared rest state: "off" — heating stops unless an old thermostat in parallel heats; "on" — the boiler heats on its own dial or thermostat |
 
 - The topology is part of the configuration, declared by the user in the "Boiler interface"
@@ -581,7 +581,7 @@ no presence entity).
   cold season (WHO Housing and health guidelines, 2018; the owner's decision of 2026-11-30). A VT
   zone built on the
   gateway's own thermostat entity is refused: it would call for heat whenever the flame burns.
-  Synchronisation, VT leading and off by default, comes in 0.3 at the earliest.
+  Synchronisation, VT leading and off by default, comes in a later release.
 - Without a thermostat, an HA outage longer than about a minute stops heating: `CS` lapses
   (F3); the config flow and the Control state say so.
 - An emulated OpenTherm thermostat inside the plugin stays for later (§9).
@@ -655,7 +655,7 @@ takes the emitter types of its zones (S-33); the burner is shared.
   the ramp both ways against 1.46 times upward only (comfort correction on, daily swing at
   −5 °C; measured with the 30-s hold on VT's "off" of I12.23, before I17.1's 2 minutes).
 
-### The thermostat-like mode (0.3)
+### The thermostat-like mode (later)
 
 Decided by the user on 2026-10-10 (`docs/en/development/plans/plan-0.2-i8.md` G; sources:
 `research/2026-10-10-room-values-mode-sources.md`). Hidden in the options until it works: an
@@ -689,7 +689,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
 
 - Every parameter has a source and a confidence, and its source is shown: class default →
   user-entered → measured → learned. The user's entry always wins over measured and learned
-  values; learning ("apply", 0.3) moves only within the band around it (principle 13, S-58). A
+  values; learning ("apply", later) moves only within the band around it (principle 13, S-58). A
   mismatch between declared and measured values is a diagnostic finding.
 - A field shows only where it can work, and a value already set stays when its field is hidden
   (I8 A3, E1, E4): the boiler's maximum power and modulation meaning with a modulation signal;
@@ -796,7 +796,8 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   has no "charge now", and each boiler interface does it its own way; a gateway keeps every write
   in memory that wears. So a press only asks: the plugin's binary sensor "Hot water: heat-now
   request" turns on, and the user's own automation acts on it — a setpoint raised through the
-  user's entity, an interface's own one-time charge, a script. A press — the page's tile, the
+  user's entity (the user guide's examples per interface), an interface's own command where it
+  truly charges on call, a script. A press — the page's tile, the
   plugin's button or the action `vtherm_smart_boiler.heat_hot_water_now`, which takes no field;
   a person needs an administrator — is refused, with its reason, where the boiler type heats no
   hot water, a request is on, or the boiler already charges ("hot water active" on, within its
@@ -1015,7 +1016,7 @@ How control decides (principle 12):
   minimum power — the curve's flow where the emitters give off that power — is shown beside it
   only where the minimum power, an entered or confidently measured design load and an entered
   curve exist, never for a non-condensing boiler (Q3.4; provisional, K4). Nothing changes by
-  itself; "apply" comes in 0.3. Where the boiler's own curve sets the water temperature, the
+  itself; "apply" comes in a later release. Where the boiler's own curve sets the water temperature, the
   plugin only suggests, worded for the device that sets it, never a parallel shift of that curve;
   no suggestion while a stand-alone installation is handed back.
 - **The circuit maximum** limits the setpoint; the boiler may overshoot it, and the option's text
@@ -1124,7 +1125,7 @@ How control decides (principle 12):
   each other, as the pump's push adds to the reading (I31.10).
 
 Fixed safeguards (principle 11), for every write — flow setpoint, CH on/off,
-the thermostat-like mode's values (0.3) and a relay:
+the thermostat-like mode's values (later) and a relay:
 
 - No write without fresh input data — the data the decision uses: for water-temperature control,
   flame and flow known; for a relay, the relay itself (§5 class 3). One freshness rule serves the
@@ -1167,7 +1168,7 @@ the thermostat-like mode's values (0.3) and a relay:
   is not a setpoint, S-59) — and the hand-back value (§5, the safe hand-back). "Off" is refused
   within 0.5 K of a hand-back value declared "the device's own control resumes" (S-49). The
   thermostat-like mode's
-  values (0.3) stay within plausible room bounds.
+  values (later) stay within plausible room bounds.
 - **Hot water is never written** (I22, the owner's decisions of 2026-12-08; I14.21's exception
   withdrawn): a gateway may keep the hot-water setpoint in memory that wears with writes — the
   OTGW stores every new `SW=` in its EEPROM —, so "heat hot water now" only asks the user's own
@@ -1247,7 +1248,7 @@ the thermostat-like mode's values (0.3) and a relay:
   itself once the monitor works again, with an information note (answer I).
 - Control only with a known hand-back and, for setpoint control, a source for the confirmed
   setpoint.
-- In the thermostat-like mode (0.3) values go to the boiler only from a zone asking for heat
+- In the thermostat-like mode (later) values go to the boiler only from a zone asking for heat
   with valid readings; without one they are cleared, and the boiler's own control carries on.
 - The DHW-enable bit stays as it was before the plugin took over.
 
@@ -1382,7 +1383,7 @@ How control resumes after it stopped:
 | An alarm with a hand-back reaction already active when control is switched on | blocks control at once; the refusal's text says so |
 | A blocker — a missing setting, VT's central boiler not set up or commanding anything but the helper, Home Assistant starting | on its own, once the blocker is gone |
 
-In the thermostat-like mode (0.3) the boiler runs its own regulation: the curve, ramp,
+In the thermostat-like mode (later) the boiler runs its own regulation: the curve, ramp,
 anti-cycling and flow limit options do not apply; the fixed safeguards do.
 
 Which alarms may hand back (decision 7):
@@ -1423,7 +1424,7 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
 - VT's two thresholds, optional, in **Link with Versatile Thermostat**: VT's own `number` entities, suggested
   from Home Assistant's entity registry, for the Smart Boiler page's tile only (I14.12).
 - The lowest water temperature (decision 2), the highest water temperature, the circuit maximum
-  and its alarm temperature and time (decision 10), and, from 0.3, the thermostat-like mode's
+  and its alarm temperature and time (decision 10), and, later, the thermostat-like mode's
   bounds. The plugin's
   limits bind only while it controls; after a hand-back or a Home Assistant outage the boiler's or
   the wall thermostat's own maximum holds (§5, the safe hand-back). The write-rate
@@ -1748,14 +1749,14 @@ a separate echo entity for a relay; for the power user (§4) the raw cycle data,
 edits of learned values; boiler data read from the integration as suggested parameter values (§6).
 The circuit control "controlled separately" (`docs/en/development/plans/plan-0.2.3.md`, Open after 0.2.3, item 52) is
 built in 0.2 as a circuit "controlled by other automation" (§5; I8.8).
-With a release: the "apply" mode of the lowest water temperature (0.3, once the simulator
+With a release: the "apply" mode of the lowest water temperature (later, once the simulator
 shows it helps); the wall thermostat as a fallback for Home Assistant failing — one way, VT to
 the thermostat: the user picks the thermostat's setpoint entity and a VT zone, off by default;
 rounded to the thermostat's step, never stored in the thermostat's or the gateway's permanent
-memory, nothing sent in the recognition period (0.3 at the earliest; `docs/en/development/plans/plan-0.2-i8.md` I1);
+memory, nothing sent in the recognition period (later; `docs/en/development/plans/plan-0.2-i8.md` I1);
 radiators and underfloor behind a mixing valve as one written circuit plus passive fixed circuits
-(0.3; a circuit behind a mixing valve the plugin runs, with a target of its own, is built in
-I28, §5 — it replaces plan 0.3's W14). The recorded "heating commanded" entity and event, planned for 0.3, are built in 0.2
+(later; a circuit behind a mixing valve the plugin runs, with a target of its own, is built in
+I28, §5 — it replaces plan 0.3's W14). The recorded "heating commanded" entity and event, planned for a later release, are built in 0.2
 (the user's decision of 2026-10-14): **Heat call** (on, off with why not, unknown while not
 controlling — `core/boiler_call.py`), the rooms calling (**Calling for heat**), and the event
 `vtherm_smart_boiler_boiler_call` when the call changes or VT's central boiler begins to wait
@@ -1775,7 +1776,7 @@ valve is run since I28, §5), sending data outside.
 
 **One narrow exception, built later (the owner, 2026-12-15):** holding the rooms' valves open
 through the boiler pump's overrun after a heating burn, so that the pump does not run on against
-closed valves. Its aim is the pump (less wear) and the bypass, not gas. It is opt-in and off by
+closed valves. Its conditions are set when it is planned (`plan-0.3.md`, W9). It is opt-in and off by
 default, and it holds the valves open only for the length of the overrun after a heating burn. On
 any failure — a valve that does not answer, a lost signal, a stop, a hand-back — the valves follow
 VT again. Everything else about the rooms' valves stays excluded: the plugin never opens or closes
@@ -1838,9 +1839,9 @@ Starts per hour count the hours with heating.
 
 ## 11. Open decisions
 
-- The thermostat-like mode with an OTGW (0.3): with a physical thermostat (override) and without
+- The thermostat-like mode with an OTGW (later): with a physical thermostat (override) and without
   one (`AA` injection — does the boiler heat on its own regulation without `CS`); firmware
-  version that added `RT` and `BS`; what ESPHome OpenTherm and EMS-ESP take (before 0.3).
+  version that added `RT` and `BS`; what ESPHome OpenTherm and EMS-ESP take (before that).
 - Lifting the block on control without a heating switch ("off" as a low setpoint) and on
   decision 1's low `CS` with `CH` left alone: only the user, on the research of whether a
   low setpoint stops both the boiler and its pump — even if that research is favourable
@@ -1854,7 +1855,7 @@ Starts per hour count the hours with heating.
   leave room for a second control configuration — circuits behind a fixed valve or run by
   other automation beside the straight one are controlled since I8.8, and circuits behind a
   mixing valve the plugin runs, each with its own target, since I28); the
-  room-temperature mode itself (0.3); a hint that a boiler often reporting heating and hot water
+  room-temperature mode itself (later); a hint that a boiler often reporting heating and hot water
   together may have no hot-water priority.
 - The first published version and the repository's content (decision 16): the version after
   the independent check of 0.2.2 and at K4 — provisionally pre-release 0.2.2b1, then 0.2.2; the
@@ -1893,7 +1894,7 @@ Starts per hour count the hours with heating.
   keeps a margin.
 - OTGW equipment database: not bundled. The plugin uses the boiler's MemberID and supported
   messages when the integration exposes them; boiler profiles are our own.
-- 0.2 controls in flow-setpoint mode only; room-value mode comes in 0.3 (2026-09-24); renamed the
+- 0.2 controls in flow-setpoint mode only; room-value mode comes later (2026-09-24); renamed the
   thermostat-like mode and redefined by the user on 2026-10-10 (§5).
 - 0.2 supports every write path, for any installation: a writable entity the user picks, and
   built-in OTGW through `opentherm_gw` or its firmware over MQTT (2026-09-24).
@@ -1961,7 +1962,7 @@ Starts per hour count the hours with heating.
   10. The circuit maximum limits the setpoint; an information alarm above an alarm temperature.
   11. Control without a heating switch is blocked until the user lifts it at K4.
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.
-  13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling in 0.3 is to
+  13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling, later, is to
       be decided against principle 12.
   14. CI fetches the newest VT and SmartPI, 12.1.1 and 1.1.3 (the owner's rule of 2026-12-07:
       always the newest; VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15, VT 10.6.5 until 2026-12-07,

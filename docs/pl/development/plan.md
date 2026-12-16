@@ -155,7 +155,7 @@ werdyktu zbudowane — 1 w #149, 2 w #150 (ostrzeżenie o cyklu w VT; kryterium 
 startów własnej regulacji kotła albo najwyżej 6 na godzinę przy medianie palenia 10 min), 3 w #151,
 4 w #152, 5 i 6 z tekstem o przewymiarowaniu w #153 (gaz na stopniodzień był już z 7 dni); od 7 do
 10 w ich wydaniach (niżej, „Wydania” i „Przed 0.3”); przerwę przed ponownym startem z 7 postanawia
-się przed 0.3. Zostaje to, co zbudowane, tam, gdzie badania się zgadzają, oraz tymczasowe wartości,
+się przy jej planowaniu. Zostaje to, co zbudowane, tam, gdzie badania się zgadzają, oraz tymczasowe wartości,
 o których badania nic nie mówią (progi zapłonu i spalin, mróz, rampa, czasy).
 
 1. Korekta komfortu domyślnie wyłączona, przynajmniej gdy strefy działają na TPI z VT, a zamiast
@@ -172,15 +172,15 @@ o których badania nic nie mówią (progi zapłonu i spalin, mróz, rampa, czasy
    z zakresem.
 5. Gaz na stopniodzień z 7 dni; zmiana względem poprzedniego dnia z pasmem na szum.
 6. Tekst werdyktu wskazuje przewymiarowany kocioł jako główną przyczynę krótkich paleń.
-7. Do 0.3: krótka przerwa przed ponownym startem palnika (3 do 5 minut), skracana przy dużym
+7. Później: krótka przerwa przed ponownym startem palnika (3 do 5 minut), skracana przy dużym
    niedogrzaniu albo ciepłej wodzie i nigdy nieopóźniająca wyłączenia. Jest
    sprzeczna z zasadą 12 (grzanie od razu za VT), więc decyduje użytkownik. Razem z nią korekta
    proporcjonalna do niedogrzania: tylko z pokoi przy pełnym zapotrzebowaniu przez całe cykle, poza
    strefą martwą, z co najmniej dwóch pokoi, najwyżej 1 do 2 K.
-8. Do 0.4: najpierw uczyć się przesunięcia krzywej, a jej nachylenia dopiero przy różnych
+8. Później: najpierw uczyć się przesunięcia krzywej, a jej nachylenia dopiero przy różnych
    temperaturach zewnętrznych; domyślnie „proponuj”; przestać obniżać wodę, gdy starty rosną albo
    palenia się skracają; pokazywać zmierzony skutek każdej zmiany.
-9. Do 0.5: wyprzedzanie w prostej formie — ograniczona temperatura zewnętrzna „z wyprzedzeniem”
+9. Później: wyprzedzanie w prostej formie — ograniczona temperatura zewnętrzna „z wyprzedzeniem”
    tylko dla wolnych obiegów; słońce tylko obniża wodę i tylko trochę. Badania pokazują mały zysk
    z prognoz tam, gdzie pokoje mają już własne sterowanie.
 10. Później: średnia temperatura powrotu albo udział poniżej około 45 °C obok udziału poniżej
