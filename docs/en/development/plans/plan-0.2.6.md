@@ -292,6 +292,56 @@ cautious default is the one that fails towards heat.
   the changelog under `[Unreleased]`. A docs writer also updates `docs/en/development/plan.md`
   and its Polish twin.
 
+## W35 "Boiler now": the water drawn moving again
+
+The owner, 2026-12-16, after 0.2.5 on the owner's installation: "we must restore the
+visualisation (the valve changes colour, the white lines run)". 0.2.5's W31 draws water moving
+only while a pump signal the user picked says a pump runs (`frontend/src/boiler-now.ts`:
+`heatingMoving`, `tankMoving` and each circuit's `moving` need `pump_running` "on"). Without that
+signal, nothing moves: no white dashes, no green port on the three-way valve, no green pump. The
+legend says to pick one. Most installations have no such signal; the owner's OpenTherm Gateway
+gives none (W31: neither OpenTherm's CH mode nor EMS-ESP's `heatingactive` says the pump runs).
+
+### W35-D1 🔒 When the water is drawn moving without a pump signal
+
+- **(a) Recommended: while the burner burns, its water moves.**
+  - The rule: with no pump signal picked, the boiler's water is drawn moving while the burner
+    burns, to the heating side while it burns for heating and to the tank while it heats hot
+    water. The three-way valve's port and the boiler's pump turn green on that side.
+  - Into a circuit, and into each branch of one feeding both, the water still goes only where a
+    room device there is open (W31, unchanged).
+  - Why it is true: a boiler does not keep its flame without water through its heat exchanger.
+    Its controls stop the burner on low flow (a flow switch, or the flow's rise against the
+    return). To check in the step plan against makers' manuals: Vaillant, Viessmann, Bosch and De
+    Dietrich, cited, kept in `research/literature/`.
+  - What it does not claim: the pump's overrun after the flame goes out, and a pump running with
+    the flame off (a bypass, frost protection) are not drawn. The plugin does not see them.
+  - With a pump signal picked, the signal decides, as now. One that reads off while the flame
+    burns for heating is drawn as it reads.
+  - The legend no longer says that no water is drawn moving. It says the water is drawn moving
+    while the burner burns, and that a pump signal shows the rest.
+- **(b) As before 0.2.5:** moving whenever the plugin's "Heat call" is on. W31 removed it: VT can
+  call with the burner off for minutes (W31's case, 290 W against 200 W with no room open).
+  Not recommended.
+
+### W35-D2 Tests and J4
+
+- vitest:
+  - no pump signal, with the flame on for heating, on for hot water, off, unknown and stale;
+  - a pump signal on, off, unknown;
+  - the three-way valve's ports;
+  - a branch open, closed or unknown;
+  - a past moment from the history.
+- Playwright: the page and the VTherm Dashboard's "Boiler now" draw the dashes and the green
+  ports while the burner burns.
+- J4: DB1 mounts "Boiler now" in a real browser. It checks that it draws, not what it shows.
+
+### W35-D3 The docs to change when built (EN and PL alike)
+
+- The user guide's "Boiler now" and the **Pump running** signal's text.
+- The changelog's `[Unreleased]`.
+- The README pictures, retaken by the testing session.
+
 ## Out of scope
 
 - A switch from the forecast (FC1, still struck), and learning or applying the threshold by
