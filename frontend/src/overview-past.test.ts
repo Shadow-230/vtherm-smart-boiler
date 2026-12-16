@@ -69,7 +69,7 @@ function today(problems: unknown, extra: HassEntity[] = []): Record<string, Hass
 
 async function mount(
   states: Record<string, HassEntity>,
-  options: { at?: number | null; history?: History; language?: string; control?: boolean } = {},
+  options: { at?: number | null; history?: History; language?: string; control?: boolean; installation?: Installation } = {},
 ) {
   const language = options.language ?? "en";
   const element = document.createElement("vtherm-smart-boiler-overview") as SmartBoilerOverview & {
@@ -78,9 +78,11 @@ async function mount(
     at: number | null;
   };
   element.hass = { language, locale: { language }, states, user: { is_admin: true } } as unknown as HomeAssistant;
-  element.installation = options.control
-    ? ({ ...INSTALLATION, entities: { ...INSTALLATION.entities, control: CONTROL } } as unknown as Installation)
-    : INSTALLATION;
+  element.installation =
+    options.installation ??
+    (options.control
+      ? ({ ...INSTALLATION, entities: { ...INSTALLATION.entities, control: CONTROL } } as unknown as Installation)
+      : INSTALLATION);
   element.parts = ["status", "schematic"];
   if (options.history) element.history = options.history;
   if (options.at !== undefined) element.at = options.at;
@@ -299,6 +301,81 @@ describe("the Overview at a picked moment whose history is not there", () => {
     await shown.card?.updateComplete;
     expect(hero()).toEqual(["called_unknown"]);
     expect(flow()).toBe("");
+  });
+});
+
+// W35 (docs/en/development/plans/plan-0.2.6.md): with no pump signal picked, the water is drawn
+// moving while the burner burns — now and at a picked moment, from the states that moment recorded
+// — and not otherwise. Written from the plan's decision.
+describe("the Overview with no pump signal picked (W35)", () => {
+  const { pump_running: _pump, ...signals } = INSTALLATION.signals;
+  const NO_PUMP = { ...INSTALLATION, signals } as unknown as Installation;
+  const burning = (problems: unknown = {}): Record<string, HassEntity> => ({
+    ...today(problems),
+    [FLAME]: entity(FLAME, "on"),
+    [PUMP]: entity(PUMP, "off"), // an entity of a pump not picked is not read
+    [DEMAND]: entity(DEMAND, "1", { calling_circuits: ["A"] }),
+  });
+  const AT_BURNING = "Installation: burning · heating. Circuits taking heat: A.";
+
+  it("draws the water moving now while the burner burns, whatever a pump entity left in the states says", async () => {
+    const shown = await mount(burning(), { installation: NO_PUMP });
+    expect(shown.flame).toEqual(["burning"]);
+    expect(shown.aria).toBe(AT_BURNING);
+    expect(shown.flow).not.toBe("");
+    expect(shown.legend.join(" | ")).not.toContain("The pump signal is not known now");
+  });
+
+  it("draws no water moving now while the burner is not lit, the plugin calling for heat", async () => {
+    const shown = await mount({ ...burning(), [FLAME]: entity(FLAME, "off") }, { installation: NO_PUMP });
+    expect(shown.flame).toEqual(["called"]);
+    expect(shown.flow).toBe("");
+  });
+
+  it("does not believe a flame that Signal problems calls stale: no water moving, as now", async () => {
+    const shown = await mount(burning({ flame: "stale" }), { installation: NO_PUMP });
+    expect(shown.flame).toEqual(["called_unknown"]);
+    expect(shown.flow).toBe("");
+    for (const state of ["unavailable", "unknown", "garbage"]) {
+      const lost = await mount({ ...burning(), [FLAME]: entity(FLAME, state) }, { installation: NO_PUMP });
+      expect(lost.flow, state).toBe("");
+    }
+  });
+
+  it("draws a picked moment's burn moving, and one with the burner out not", async () => {
+    const recorded = await mount(burning({ flame: "stale" }), { history: RECORDED, at, installation: NO_PUMP });
+    expect(recorded.card?.past).toBe(true);
+    expect(recorded.aria).toBe(AT_BURNING);
+    expect(recorded.flow).not.toBe("");
+    const waiting: History = { ...RECORDED, [FLAME]: [{ t: T - 3 * HOUR, state: "off", attributes: {} }] };
+    const out = await mount(today({}), { history: waiting, at, installation: NO_PUMP });
+    expect(out.flame).toEqual(["called"]);
+    expect(out.flow).toBe("");
+    const lost: History = { ...RECORDED, [FLAME]: [{ t: T - 3 * HOUR, state: "unavailable", attributes: {} }] };
+    const unseen = await mount(today({}), { history: lost, at, installation: NO_PUMP });
+    expect(unseen.flow).toBe("");
+  });
+
+  it("draws a moment before the first record as the burner not seen: no water moving", async () => {
+    const early: History = { ...RECORDED, [FLAME]: [{ t: T - 90 * 60 * 1000, state: "on", attributes: {} }] };
+    const shown = await mount(today({}), { history: early, at, installation: NO_PUMP });
+    expect(shown.flame).toEqual(["called_unknown"]);
+    expect(shown.flow).toBe("");
+  });
+
+  it("while the moment's history has not loaded, draws today's states with Signal problems applying as now", async () => {
+    const pending = await mount(burning({ flame: "stale" }), { at, installation: NO_PUMP });
+    expect(pending.flame).toEqual(["called_unknown"]);
+    expect(pending.flow).toBe("");
+    const loaded = await mount(burning({ flame: "stale" }), { at, history: RECORDED, installation: NO_PUMP });
+    expect(loaded.flow).not.toBe("");
+  });
+
+  it("with a pump signal picked, a recorded pump that says off draws no water moving though the burner burned", async () => {
+    const off: History = { ...RECORDED, [PUMP]: [{ t: T - 3 * HOUR, state: "off", attributes: {} }] };
+    const shown = await mount(today({}), { history: off, at });
+    expect(shown.flame).toEqual(["burning"]);
+    expect(shown.flow).toBe("");
   });
 });
 
