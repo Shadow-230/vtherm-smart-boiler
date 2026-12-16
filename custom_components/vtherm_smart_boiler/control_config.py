@@ -234,10 +234,10 @@ LEARNING_PAUSES_REMOVED = "learning_pauses"
 # I12.10 (minor version 24, the user's decision of 2026-11-25): the plugin's own frost protection
 # goes — VT's frost preset and central mode do it — and its settings with it.
 FROST_REMOVED = ("frost_limit", "frost_release", "frost_zone")
-# I13.7, removed in I14.3: on the entity path the number entity that took the modulation cap
-# (EMS-ESP's ``selburnpow``, ESPHome's maximum relative modulation), kept only to release a cap an
-# earlier version may have left; the tick and its value went (minor version 26).
-MODULATION_CAP_ENTITY = "modulation_cap_entity"
+# I13.7, removed in I14.3: the modulation cap's tick and value went (minor version 26). On the
+# entity path the migration kept the cap's number entity (``modulation_cap_entity``) to release a
+# cap an earlier version may have left; W18 removed that release, and the key stays in the stored
+# options, read by nothing (W18-D1 a).
 MODULATION_CAP_REMOVED = ("modulation_cap", "modulation_cap_pct")
 
 
@@ -432,7 +432,7 @@ class ConnectionWriting:
     setpoint's and heating's write types as the file gives them, each with its repeat — an
     expiring value's keep-alive, a held one's refresh —, used only where control writes the
     value as that type. The writers, the data their calls carry, the release's steps and its
-    ``0``, and the cap's release stay in the code. Nothing known by default."""
+    ``0`` stay in the code. Nothing known by default."""
 
     domain: str | None = None
     setpoint_command: str | None = None
@@ -1305,7 +1305,6 @@ MQTT_TOPIC_KEYS = ("mqtt_top", "mqtt_node")
 ENTITY_KEYS = (
     "setpoint_entity", "ch_entity", "hand_back_entity", "confirmed_entity", "ch_confirmed_entity",
     "thermostat_setpoint_entity", "restart_entity", "relay_entity", VT_HELPER,
-    MODULATION_CAP_ENTITY,
 )  # fmt: skip
 # What a hand-back goes through: fixed while one is owed — for a relay, the relay and its rest
 # state.
@@ -1516,9 +1515,6 @@ class ControlOptions:
     # No lowest water stored and none by default (a standard boiler, or one stored as "not
     # condensing" before the question): the limits' lowest only stands in; the page shows "—".
     lowest_water_stand_in: bool = False
-    # I14.3: on the entity path the number entity a cap an earlier version applied went to — kept
-    # only to release it (I13.7's cap is gone).
-    modulation_cap_entity: str | None = None
     # I28.1: the circuits behind a mixing valve the plugin runs, with their entities.
     mixing: tuple[MixingOptions, ...] = ()
 
@@ -1549,7 +1545,6 @@ class ControlOptions:
             self.thermostat_setpoint_entity,
             self.restart_entity,
             self.relay.entity,
-            self.modulation_cap_entity,
         )
         return tuple(e for e in found if e)
 
@@ -1864,7 +1859,9 @@ def section_as_migrated(section: Any, exponent: float = EXPONENT_BEFORE_DEFAULT)
 
 
 def without_modulation_cap(section: Any) -> Any:
-    """I14.3 (minor version 26): a control section without the cap's tick and value."""
+    """I14.3 (minor version 26): a control section without the cap's tick and value. The cap's
+    entity (``modulation_cap_entity``) stays, as the migration left it in the options: nothing
+    reads it since W18, and both sides of the restore's comparison keep it alike."""
     if not isinstance(section, Mapping):
         return section
     return {key: value for key, value in section.items() if key not in MODULATION_CAP_REMOVED}
@@ -2381,9 +2378,6 @@ def parse_control(
         control_mode=control_mode,
         esphome_safe_start=data.get(ESPHOME_SAFE_START) is True,
         vt_boiler_helper=data.get(VT_HELPER) or None,
-        modulation_cap_entity=(
-            data.get(MODULATION_CAP_ENTITY) or None if path is WritePath.ENTITY else None
-        ),
         lowest_water_from_manual=from_manual,
         boiler_technology_not_answered=not on_off and not lowest_water.answered,
         lowest_water_stand_in=not on_off and lowest is None,
@@ -2391,22 +2385,6 @@ def parse_control(
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))
-
-
-def cap_target(control: ControlOptions) -> bool:
-    """Whether a cap an earlier version may have left can be released (I14.3): a gateway with its
-    ID, or the firmware's topics; on the entity path the cap's number entity, in no other
-    role."""
-    if control.write_path is WritePath.OPENTHERM_GW:
-        return bool(control.gateway_id)
-    if control.write_path is WritePath.OTGW_MQTT:
-        return bool(control.mqtt_top and control.mqtt_node)
-    entity = control.modulation_cap_entity
-    return (
-        control.write_path is WritePath.ENTITY
-        and entity is not None
-        and entity not in _roles(control)
-    )
 
 
 def _off_setpoint(value: Mapping[str, Any], safety: ConnectionSafety, switch: bool) -> float:
@@ -3112,8 +3090,7 @@ def read_backs_in_another_role(
     (I19.2)."""
     mapped = signals if isinstance(signals, Mapping) else {}
     kept_instead = (shared_signals or {}).get(Signal.CH_SETPOINT)
-    beside = {*named, control.hand_back_entity, control.restart_entity}
-    beside |= {control.modulation_cap_entity, control.vt_boiler_helper}
+    beside = {*named, control.hand_back_entity, control.restart_entity, control.vt_boiler_helper}
     setpoint_others = {
         control.ch_entity,
         control.ch_confirmed_entity,

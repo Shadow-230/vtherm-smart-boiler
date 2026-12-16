@@ -1865,13 +1865,6 @@
           "demand_count": {
             "name": "Wołające o ciepło"
           },
-          "modulation_cap_state": {
-            "name": "Zdjęcie ograniczenia modulacji",
-            "state": {
-              "write_failed": "Zdjęcie się nie udaje: wysyłane ponownie co minutę",
-              "not_shown": "Encja kotła nie pokazuje zdjęcia"
-            }
-          },
           "vt_off_hold_s": {
             "name": "Przytrzymanie „wyłącz” VT (s)"
           },
@@ -3783,7 +3776,11 @@
     },
     "modulation_cap_not_released": {
       "title": "Ograniczenie modulacji może nadal hamować kocioł",
-      "description": "Wcześniejsza wersja mogła zostawić w kotle niższą maksymalną modulację, więc kocioł może nie osiągać pełnej mocy, a wtyczka nie może jej zwolnić. Sprawdź maksymalną modulację kotła w jego bramce albo urządzeniu i przywróć jego własną (zwykle 100 %)."
+      "description": "Wcześniejsza wersja (0.2.3-beta.1) mogła zostawić w OpenTherm Gateway nadpisanie maksymalnej modulacji, a ta wersja już go nie zdejmuje: kocioł może nie osiągać pełnej mocy. Wyczyść nadpisanie w bramce — w Home Assistancie akcją OpenTherm Gateway „Set maximum modulation” z poziomem −1 — albo wyłącz bramkę i włącz ją ponownie, co je kasuje. Nie ustawiaj 100 %: to nadpisanie nigdy nie wygasa i zajmuje miejsce własnego maksimum termostatu pokojowego. Potem zignoruj ten komunikat."
+    },
+    "modulation_cap_not_released_device": {
+      "title": "Ograniczenie modulacji może nadal hamować kocioł",
+      "description": "Wcześniejsza wersja (0.2.3-beta.1) mogła zostawić niższą maksymalną modulację w kotle albo w urządzeniu, które do niego zapisuje, a ta wersja już jej nie zdejmuje: kocioł może nie osiągać pełnej mocy. Ustaw maksymalną modulację urządzenia z powrotem na jego własną wartość, zwykle 100 %; w OpenTherm Gateway wyczyść zamiast tego nadpisanie (100 % tam nigdy nie wygasa). Potem zignoruj ten komunikat."
     },
     "setup_unfinished": {
       "title": "Konfiguracja Smart Boiler nie jest skończona",

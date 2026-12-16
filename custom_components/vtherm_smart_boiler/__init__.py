@@ -11,7 +11,16 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from .const import CONTROL, DOMAIN, UNREADABLE_ISSUE, has_control_section, owes_hand_back
+from .const import (
+    CAP_NOT_RELEASED_DEVICE,
+    CAP_NOT_RELEASED_ISSUE,
+    CONTROL,
+    DOMAIN,
+    UNREADABLE_ISSUE,
+    has_control_section,
+    owes_hand_back,
+    stored_flag,
+)
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -174,6 +183,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             coordinator.hand_back_unit = _hand_back_unit(
                 hass, coordinator, config, coordinator.stored_control, carry
             )
+            if coordinator.hand_back_unit is None:
+                # No unit's restore reads the store: the cap's flag is told here, once (W18).
+                await _async_warn_cap_left(coordinator, config)
             await _async_forget_control_session(coordinator)
             _forget_latch_issue(hass, entry)
         for unit in _units(coordinator):
@@ -642,8 +654,9 @@ def _migrate_curve_slope(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_modulation_cap(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I14.3 (minor version 26): the modulation cap is gone for good. Its tick and value go; on
-    the entity path its number entity stays, so a cap an earlier version left in the boiler is
-    released at the next start (its state is in the control store)."""
+    the entity path its number entity stays in the options, read by nothing since W18, which no
+    longer releases a cap an earlier version left (W18-D1 a): the control store's flag raises a
+    warning instead (``ControlUnit.restore``)."""
     from .control_config import MODULATION_CAP_REMOVED
 
     options = dict(entry.options)
@@ -1427,6 +1440,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         REACTIONS_REMOVED_ISSUE,
         VT_SETTINGS_ISSUE,
         FROST_ISSUE,
+        CAP_NOT_RELEASED_ISSUE,  # a modulation cap an earlier version may have left (W18)
         # P-94: the installation's warnings (Y3), and the setup left unfinished (I14.4).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
         SETUP_LEFT_ISSUE,
@@ -1697,6 +1711,40 @@ def _hand_back_unit(
     unit = ControlUnit(hass, coordinator, options, raw=taken_with, hand_back_only=True)
     unit.restore(stored, carry)
     return unit
+
+
+async def _async_warn_cap_left(coordinator: SmartBoilerCoordinator, config: EntryConfig) -> None:
+    """W18 (W18-D2 b), where no control unit restores the store — control not in the options, or
+    a hand-back owed through options that cannot be read: a set ``modulation_cap_in_force``
+    (read cautiously) raises the same one-time warning as a unit's restore, its text by the
+    options the boiler was taken with where they can be read, else any device's. Nothing is
+    written to the boiler. Once read and told, the flag goes from the control data of both
+    stores, every other key kept as it was (an owed hand-back stays owed), so the next start
+    finds none; a save that fails is logged, and the warning then comes again at the next
+    start."""
+    from .control import cap_left_key, warn_cap_left
+    from .control_config import options_taken_with
+
+    stored = coordinator.stored_control
+    if "modulation_cap_in_force" not in stored:
+        return
+    if stored_flag(stored.get("modulation_cap_in_force")):
+        taken = options_taken_with(
+            stored.get("taken_with"), config.installation, coordinator.options
+        )
+        key = CAP_NOT_RELEASED_DEVICE if taken is None else cap_left_key(taken)
+        warn_cap_left(coordinator.hass, coordinator.config_entry.entry_id, key)
+    coordinator.stored_control = {
+        name: value for name, value in stored.items() if name != "modulation_cap_in_force"
+    }
+    try:
+        await coordinator.async_save_control_now()
+        # The entry store's copy at once too, not with the slow save 15 minutes on.
+        await coordinator.async_save_now()
+    except Exception:  # the setup goes on: the flag is read and told again at the next start
+        logging.getLogger(__name__).exception(
+            "Could not save the control state without the modulation cap's flag"
+        )
 
 
 async def _async_forget_control_session(coordinator: SmartBoilerCoordinator) -> None:

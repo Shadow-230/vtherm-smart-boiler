@@ -82,6 +82,57 @@ async def test_the_upgrade_scenarios_pass_on_the_plugin(
     assert rig.hass.states.get(leftover) is None
 
 
+def _cap_issues(rig: Rig) -> list[str]:
+    """Every cap warning in the issue registry — an ignored one included (the registry keeps it)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    return [
+        issue_id
+        for (_domain, issue_id) in ir.async_get(rig.hass).issues
+        if issue_id.startswith("modulation_cap_not_released")
+    ]
+
+
+@pytest.mark.parametrize("sid", ["Y1", "Y2"])
+async def test_a_scenario_leaves_no_cap_warning_behind_and_y1_runs_twice_in_a_row(
+    sid: str,
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """W18-D2 (b): Y1 brings about the one-time warning, and its clean-up (``restore_entry``)
+    deletes it — not ignores it: no ``modulation_cap_not_released_<entry>`` is in the registry
+    after, ignored ones included. So Y1 passes a second time in a row, which sees the warning up
+    again; Y2 (no cap) leaves none and sees none, whichever run came before."""
+    r, _found, _left = await _scenario(
+        sid,
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    assert r.ok, r.notes
+    assert _cap_issues(rig) == []
+    # The same scenario again on the same instance, over a connection of its own (the first
+    # one's socket is closed by then).
+    ha = await InProcessHA(rig, hass_admin_user, hass_admin_credential).open(
+        hass_client_no_auth, hass_ws_client
+    )
+    again = sys.modules["run"].Run(ha, await ha.entities())
+    await getattr(runner("upgrade"), sid)(again)
+    assert again.ok, again.notes
+    assert _cap_issues(rig) == []
+    if sid == "Y1":
+        for run in (r, again):  # seen up at each run
+            raised = [n for n in run.notes if n.startswith("ok") and "one-time cap warning" in n]
+            assert len(raised) == 1, run.notes
+
+
 def test_the_checks_know_what_the_plugin_migrates_away(runner: Any) -> None:
     from custom_components.vtherm_smart_boiler import RETIRED_HEAT_NOW_OPTION
     from custom_components.vtherm_smart_boiler.config import MONITOR_REMOVED

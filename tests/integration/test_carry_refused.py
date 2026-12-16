@@ -1,7 +1,7 @@
 """I23.5.6 (b), negative: the stop. Where a save may not carry control — a route that holds its
 value, a timeout the device does not keep to a minute, a route the save changed, control
-switched off or out of the options, a hand-back owed, a write that failed, a latch, "off", a cap,
-a mixing drive, a store that fails, a step that hangs, a final keep-alive that fails — the
+switched off or out of the options, a hand-back owed, a write that failed, a latch, "off", a
+mixing drive, a store that fails, a step that hangs, a final keep-alive that fails — the
 unload hands back as it did before: the whole hand-back through the route the boiler was taken
 with, journaled ``handed_back``, never ``kept_at_save``. Written from
 ``plan-0.2.5-i23-5.md`` ("The rule built" R1, R2; "Tests", "Negative: the stop"), not from the
@@ -523,30 +523,11 @@ async def test_a_save_while_ems_esp_holds_off_hands_back_whole(rig: Rig) -> None
     assert Kind.KEPT_AT_SAVE not in up.journal_kinds()
 
 
-# --- a legacy cap, a mixing drive, a store that fails ----------------------------------------
-
-
-async def test_a_legacy_modulation_cap_in_force_is_handed_back_and_released(rig: Rig) -> None:
-    """R1.5: a cap an earlier version applied is still in force (its entity keeps the value):
-    the save is not carried. The hand-back is made and the cap's release goes on as before."""
-    from .test_control import FakeCap
-
-    cap = FakeCap(rig.hass, stuck=True)
-    cap.register()
-
-    def with_cap(saved: dict[str, Any]) -> None:
-        saved["control"]["modulation_cap_entity"] = cap.entity_id
-
-    up = await bring_up(rig, "ems_esp_one_minute", edit=with_cap)
-    assert up.number is not None
-    # The stored flag of a cap in force, as the last version left it (set on the running unit,
-    # whose release the cap's entity does not show).
-    up.unit._cap.in_force = True
-    before = len(up.number.writes)
-    await save(up, interval())
-    assert LOWEST in up.number.writes[before:], up.number.writes[before:]
-    assert Kind.KEPT_AT_SAVE not in up.journal_kinds()
-    assert 100.0 in cap.writes  # the cap's release, as before
+# --- a mixing drive, a store that fails -------------------------------------------------------
+# W18: a legacy modulation cap no longer refuses a carry (its condition went with the release
+# code): ``test_modulation_cap_gone.py``'s
+# ``test_a_save_with_the_flag_stored_is_carried_and_writes_nothing_for_a_cap`` holds the carry
+# that goes through with the flag stored.
 
 
 async def test_a_mixing_drive_holding_its_entity_is_handed_back_with_the_boiler(rig: Rig) -> None:

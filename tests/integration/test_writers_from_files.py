@@ -22,7 +22,6 @@ from custom_components.vtherm_smart_boiler.control_config import (
     use_device_files,
 )
 from custom_components.vtherm_smart_boiler.transport.writers import (
-    OTGW_CAP_SERVICES,
     make_writer,
     writer_services,
 )
@@ -62,7 +61,7 @@ async def test_the_service_writer_calls_its_files_commands(hass: HomeAssistant) 
     writer = make_writer(hass, control)
     commands = {("other_gateway", "set_water"), ("other_gateway", "set_ch")}
     assert writer.services == commands
-    assert writer_services(control) == commands | OTGW_CAP_SERVICES
+    assert writer_services(control) == commands
     await writer.write_setpoint(45.04)
     await writer.write_heating(False)
     await writer.hand_back()
@@ -127,7 +126,7 @@ async def test_no_gateway_writer_without_its_commands(hass: HomeAssistant) -> No
     control = _control("opentherm_gw")
     with pytest.raises(ValueError, match="no gateway commands"):
         make_writer(hass, control)
-    assert writer_services(control) == OTGW_CAP_SERVICES  # the cap's release stays as it is
+    assert writer_services(control) == frozenset()  # a gateway without commands offers no service
     with pytest.raises(ValueError, match="cannot fill in"):
         make_writer(hass, _control("otgw_mqtt"))
     _use_writing(otgw_mqtt=ConnectionWriting())

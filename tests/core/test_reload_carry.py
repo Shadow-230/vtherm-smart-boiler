@@ -301,8 +301,7 @@ GOOD: dict[str, Any] = {
     "tolerance_k": RELEASE_TOLERANCE_K,
     # R1.4
     "store_failing": False,
-    # R1.5
-    "cap_in_force": False,
+    # R1.5 (W18: no legacy modulation cap among them)
     "mixing_holding": False,
     # R1.6
     "lapses": True,
@@ -371,7 +370,6 @@ REFUSALS: list[tuple[str, dict[str, Any], int, Refusal]] = [
     ("window_negative", {"window_s": -10.0}, 3, Refusal.NO_WINDOW),
     ("window_infinite", {"window_s": INF}, 3, Refusal.NO_WINDOW),
     ("store_failing", {"store_failing": True}, 4, Refusal.STORE_FAILING),
-    ("cap_in_force", {"cap_in_force": True}, 5, Refusal.CAP_IN_FORCE),
     ("mixing_holding", {"mixing_holding": True}, 5, Refusal.MIXING_HOLDING),
     ("not_lapsing", {"lapses": False}, 6, Refusal.NOT_LAPSING),
     ("options_unreadable", {"saved_readable": False}, 7, Refusal.SAVED_UNREADABLE),
@@ -595,3 +593,11 @@ def test_the_module_names_what_the_plan_names() -> None:
     ):
         assert hasattr(reload_carry, name), name
     assert math.isfinite(reload_carry.CARRY_LAPSE_MAX_S)
+
+
+def test_no_legacy_modulation_cap_condition_is_left() -> None:
+    """W18: the release code went, and R1.5's refusal for "a legacy cap in force" with it: no
+    reason and no fact of that name — a stored flag alone never refuses a carry."""
+    assert not hasattr(Refusal, "CAP_IN_FORCE")
+    assert "cap_in_force" not in {field.name for field in dataclasses.fields(CarryFacts)}
+    assert all("cap" not in reason.value for reason in Refusal)

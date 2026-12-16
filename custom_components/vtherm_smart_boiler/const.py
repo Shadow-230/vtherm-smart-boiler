@@ -43,6 +43,12 @@ CONTROL_STORE_MARKER = "control_store"
 # The repair issue of a control state that could not be read (a notice, not fixable). I24.2, live
 # state: a hand-back owed.
 UNREADABLE_ISSUE = "control_state_unreadable"
+# W18 (W18-D2 b): the control store says a modulation cap 0.2.3-beta.1 set may still be in force,
+# which this version no longer removes — a persistent warning, ``<this>_<entry>``, raised once at
+# the start that reads it. Its text by the route that may hold the cap: the gateway's (this key),
+# or any other device's (``CAP_NOT_RELEASED_DEVICE``).
+CAP_NOT_RELEASED_ISSUE = "modulation_cap_not_released"
+CAP_NOT_RELEASED_DEVICE = "modulation_cap_not_released_device"
 
 # Control options removed in 0.2.1: VT decides whether to heat (anti-cycling and the summer
 # switch went), and nothing is written to the boiler's memory (the daily cap went).

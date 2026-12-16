@@ -165,6 +165,8 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 from .config import EntryConfig
 from .const import (
     BOILER_CALL_EVENT,
+    CAP_NOT_RELEASED_DEVICE,
+    CAP_NOT_RELEASED_ISSUE,
     CONTROL_RESTARTING,
     CONTROL_TICK_SECONDS,
     DOMAIN,
@@ -321,7 +323,6 @@ from .core.signal_check import OutdoorStatus, curve_sensor
 from .core.signals import Signal
 from .core.zone_watch import in_recognition, no_zone_issue_due, vt_unknown_issue_due
 from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
-from .modulation_cap import CapUnit, CapWriterFactory
 from .transport.entities import (
     read_bounds,
     read_grid,
@@ -342,7 +343,6 @@ from .transport.writers import (
     RelayWriter,
     WriteError,
     Writer,
-    make_cap_writer,
     make_writer,
     writer_entities,
     writer_services,
@@ -567,6 +567,44 @@ _SHOWN_CONFIRMED = frozenset({Confirmation.CONFIRMED.value, CONFIRMED_BY_GATEWAY
 def _flag(raw: Any) -> bool:
     """A stored flag; anything that is not a clear "no" counts as set (the cautious side)."""
     return stored_flag(raw)
+
+
+def cap_left_key(options: ControlOptions) -> str | None:
+    """W18 (W18-D2 b): the warning's text where these options' route may still hold a modulation
+    cap 0.2.3-beta.1 set. An OpenTherm Gateway (``MM=`` never lapses): the gateway's text. An
+    entity whose values lapse (write type ``expiring``, EMS-ESP's ``selburnpow``): ``None`` — a
+    cap there went by itself within about a minute. Anything else, a route not set up included:
+    any device's text."""
+    if options.write_path in OTGW_PATHS:
+        return CAP_NOT_RELEASED_ISSUE
+    if options.write_path is WritePath.ENTITY and options.write_type is WriteType.EXPIRING:
+        return None
+    return CAP_NOT_RELEASED_DEVICE
+
+
+def warn_cap_left(hass: HomeAssistant, entry_id: str, key: str | None) -> None:
+    """W18 (W18-D2 b): the persistent warning ``modulation_cap_not_released_<entry>`` with the
+    text ``key`` (``cap_left_key``); ``None``: nothing to tell — a cap there lapsed by itself.
+    Nothing is written to the boiler."""
+    if key is None:
+        _LOGGER.info(
+            "An earlier version's modulation cap may have been in force; on this route its "
+            "value lapses by itself, so nothing is left to remove"
+        )
+        return
+    _LOGGER.warning(
+        "An earlier version (0.2.3-beta.1) may have left a modulation cap on the boiler, and "
+        "this version no longer removes it: see the repair issue"
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{CAP_NOT_RELEASED_ISSUE}_{entry_id}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=key,
+    )
 
 
 def _setpoint(raw: Any) -> float:
@@ -981,9 +1019,6 @@ class ControlStatus:
     calling_emitters: tuple[tuple[str, tuple[str, ...]], ...] = ()
     # I12.9: whether the boiler gives the rooms no heat now, and why (``core.boiler_call``).
     no_heat: NoHeat = NO_HEAT_UNKNOWN
-    # I14.3: a modulation cap an earlier version left, while its release is not done (``None``:
-    # none owed, or one going as it should).
-    modulation_cap_state: str | None = None
     # I28.5: each circuit behind a mixing valve the plugin runs (``MixingDrives.status``).
     mixing: tuple[Mapping[str, Any], ...] = ()
 
@@ -1049,14 +1084,10 @@ class ControlUnit:
         writer_factory: WriterFactory = make_writer,
         raw: Mapping[str, Any] | None = None,
         hand_back_only: bool = False,
-        cap_writer_factory: CapWriterFactory = make_cap_writer,
     ) -> None:
         self._hass = hass
         self._coordinator = coordinator
         self.options = options
-        # I14.3: the release of a modulation cap an earlier version may have left, with its own
-        # writer; whether the boiler may hold one is stored with the rest.
-        self._cap = CapUnit(hass, options, coordinator.config_entry.entry_id, cap_writer_factory)
         # I28.4: the mixing valves the plugin runs — none for a unit that only hands back.
         self._mixing = MixingDrives(
             hass,
@@ -1067,7 +1098,6 @@ class ControlUnit:
         self._raw = dict(raw or {})
         self.hand_back_only = hand_back_only
         self._writer_factory = writer_factory
-        self._cap_writer_factory = cap_writer_factory
         # A hand-back the last run left owed through another route than these options give —
         # the connection, the write path or its targets changed since the boiler was taken —
         # made by a unit built from the options it was taken with, which this unit runs: its
@@ -1472,9 +1502,6 @@ class ControlUnit:
             # The lost link's hand-back issue is up: the next run raises it again at once while
             # the wish is on — Home Assistant brings it back inactive after a restart (PB-14).
             "link_lost_issue": HAND_BACK_LINK in self._hand_back_issues and not self.hand_back_only,
-            # I14.3: the boiler may hold a modulation cap an earlier version left: released at
-            # the next start.
-            **({"modulation_cap_in_force": True} if self._cap.in_force else {}),
             # I12.22: the curve's outdoor mean, kept through a reload and a restart.
             **_stored_outdoor(session.loop.control.outdoor),
             # I28.4: each mixing valve's drive that holds its entity, A's target found with it.
@@ -1487,14 +1514,11 @@ class ControlUnit:
             **({"route_unknown": True} if self._route_unknown else {}),
         }
         earlier = self._earlier
-        if earlier is not None:
+        if earlier is not None and self._earlier_owes():
             # A hand-back owed through the route the boiler was taken with: its debt, and the
             # options it goes through, until it is made — a crash meanwhile makes it again.
             theirs = earlier.stored()
-            if self._earlier_owes():
-                state |= {key: theirs[key] for key in _EARLIER_DEBT}
-            if theirs.get("modulation_cap_in_force"):
-                state["modulation_cap_in_force"] = True
+            state |= {key: theirs[key] for key in _EARLIER_DEBT}
         return state
 
     def restore(self, data: Mapping[str, Any], carry: ReloadCarry | None = None) -> None:
@@ -1604,8 +1628,10 @@ class ControlUnit:
         # Read cautiously too: raised at the start only while the wish is on, and gone once
         # control holds the boiler again or is switched off (PB-14).
         self._link_issue_stored = _flag(data.get("link_lost_issue")) and not self.hand_back_only
-        # I13.7: read cautiously too: what cannot be read counts as in force, and is released.
-        self._cap.in_force = _flag(data.get("modulation_cap_in_force"))
+        # W18 (W18-D2 b): a modulation cap 0.2.3-beta.1 may have left, which this version no
+        # longer removes — read cautiously too: what cannot be read counts as set. Never stored
+        # again: a warning tells the user once, below.
+        cap_left = _flag(data.get("modulation_cap_in_force"))
         # Read cautiously too: the issue stays until the user confirms.
         self._route_unknown = _flag(data.get("route_unknown")) and not self.hand_back_only
         # I26.2: a hold that cannot be read starts again from the default (``OffHold.from_stored``).
@@ -1619,9 +1645,24 @@ class ControlUnit:
             self._carried_whole = True
             self._carry_clock = (carry.t0, carry.window_s)
         self._plan_restore(dt_util.utcnow().timestamp(), carry)
+        if cap_left and not self._for_another:
+            # The unit built for the route the boiler was taken with reads the same store: the
+            # unit that runs it raises the warning, by that route (``_warn_cap_left``).
+            self._warn_cap_left()
         # From now on the stores get this unit's state: a save made before its start must not
         # write the state loaded earlier over a hand-back made since.
         self._coordinator.provide_stored_control(self.stored)
+
+    def _warn_cap_left(self) -> None:
+        """W18 (W18-D2 b): the store says 0.2.3-beta.1's modulation cap may still be in force,
+        and this version no longer removes it — a persistent warning, raised where the cap could
+        still be there; nothing is written to the boiler. Its text by the write path of the
+        options that may hold the cap: those the boiler was taken with where another route left
+        a unit for them (``_earlier``), else this unit's own (``cap_left_key``); where the
+        options that took the boiler could not be read, any device's (the cautious side)."""
+        options = self.options if self._earlier is None else self._earlier.options
+        key = CAP_NOT_RELEASED_DEVICE if self._route_unknown else cap_left_key(options)
+        warn_cap_left(self._hass, self._coordinator.config_entry.entry_id, key)
 
     def _carry_debt(self, data: Mapping[str, Any], carry: ReloadCarry | None = None) -> None:
         """A hand-back the last run left owed goes through the options the boiler was taken with
@@ -1629,9 +1670,9 @@ class ControlUnit:
         for that path where the connection's file writes through it, else the path's own
         (``options_taken_with``). Where their route is not this unit's — the connection, the
         write path or its targets changed since — a unit built from them makes it
-        (``_earlier``), with what its release is judged against and a modulation cap the boiler
-        may hold; this unit's last command, given through other options, is not given again, and
-        control waits for that hand-back (``EARLIER_ROUTE``). Where they cannot be read, the
+        (``_earlier``), with what its release is judged against; this unit's last command, given
+        through other options, is not given again, and control waits for that hand-back
+        (``EARLIER_ROUTE``). Where they cannot be read, the
         hand-back goes through this unit's options, as before, and its issue says so at once
         and stays until the user confirms the boiler runs on its own. None stored — an earlier
         version's store, or one that could not be read, which has its own notice — leaves it to
@@ -1664,7 +1705,6 @@ class ControlUnit:
             self._writer_factory,
             raw=stored,
             hand_back_only=True,
-            cap_writer_factory=self._cap_writer_factory,
         )
         earlier._for_another = True
         earlier.restore(data, carry)  # I23.5 (R3.5): the debtor makes the skipped one whole
@@ -1679,7 +1719,6 @@ class ControlUnit:
         self._taken_targets = set()
         self._last_command = None
         self._command_stored = None
-        self._cap.in_force = False
 
     def _plan_restore(self, now: float, carry: ReloadCarry | None = None) -> None:
         """Decision 3 at the start: the last command is given again at once — instead of the
@@ -2038,7 +2077,6 @@ class ControlUnit:
             last_written=None if through is None else through[2],
             tolerance_k=RELEASE_TOLERANCE_K,
             store_failing=self._coordinator.control_store_failing,
-            cap_in_force=self._cap.in_force,
             mixing_holding=self._mixing.holding,
             lapses=lapses_by_itself(self.options, lapse),
             saved_readable=saved is not None,
@@ -2820,7 +2858,6 @@ class ControlUnit:
             await self._async_hand_back_writes(now)
         else:
             await self._async_writes(out, now)
-        await self._async_follow_cap(now, out)
         await self._async_follow_mixing(now, out)
         await self._follow_restore(now, blockers, out.hand_back)
         if self._relay_path:
@@ -2896,7 +2933,6 @@ class ControlUnit:
                 starting=bool(blockers) and set(blockers) <= KEPT_IN_RECOGNITION,
                 rooms_calling=_rooms_calling(out.decision),
             ),
-            modulation_cap_state=self._cap.status.state,
             mixing=self._mixing.status(),
         )
 
@@ -2930,14 +2966,6 @@ class ControlUnit:
             self._coordinator.schedule_control_save()
         self._mixing_held = self._mixing.holding
 
-    async def _async_follow_cap(self, now: float, out: LoopOutput) -> None:
-        """I14.3: a modulation cap an earlier version may have left, released. Nothing is
-        written while another controller has the boiler; its step aside hands back, the cap with
-        it."""
-        if out.blocked and not out.hand_back:
-            return
-        await self._cap.async_follow(now)
-
     async def _async_ready_to_decide(self, now: float) -> bool:
         """Before any decision: a hand-back the last run left owed is followed first — unless
         decision 3's restore comes first, or a relay's waits for the step's command (R9); a unit
@@ -2965,7 +2993,6 @@ class ControlUnit:
             else:
                 await self._async_follow_hand_back(now)
         if self.hand_back_only:
-            await self._cap.async_release(now)  # I13.7: a cap the last run left
             self._report_owed()
             return False
         if not self._restored and not self._enabled_now():
@@ -3014,16 +3041,16 @@ class ControlUnit:
 
     async def _async_follow_earlier(self, now: float) -> None:
         """One step of the unit that hands back through the route the boiler was taken with, as
-        its own clock would run it; once nothing is owed there, nor a modulation cap left, it is
-        let go — what it stored with this unit's state goes with it, and control may take the
-        boiler at this very step."""
+        its own clock would run it; once nothing is owed there, it is let go — what it stored
+        with this unit's state goes with it, and control may take the boiler at this very
+        step."""
         earlier = self._earlier
         if earlier is None:
             return
         async with earlier._lock:
             if not (earlier._stopped or earlier._stopping):
                 await earlier._async_tick_locked(now)
-        if self._earlier_owes() or earlier._cap.in_force:
+        if self._earlier_owes():
             return
         _LOGGER.info("The hand-back through the route the boiler was taken with is done")
         earlier._let_go_of_listeners()
@@ -4461,7 +4488,6 @@ class ControlUnit:
         there is nothing to give back."""
         if self._holding or self._hand_back_pending:
             await self._async_try_hand_back(now, new=True)
-        await self._async_release_cap(now)  # I13.7: with every hand-back
         self._hand_back_at = now
         self._last_change_at = now
         self._forget_last_command()  # the session ended; a stop's own hand-back keeps it
@@ -5412,15 +5438,8 @@ class ControlUnit:
         step failed — by its own rules, at most once a minute and judged by its confirmation, as
         at every step (PB-05). One the boiler may still need with nothing marked owed — a step
         that failed after deciding the hand-back, before its mark — is made whole now (PB-04).
-        A modulation cap the boiler may hold is released with it (I13.7)."""
-        try:
-            await self._async_hand_back_owed_now(now, after_error=after_error)
-        finally:
-            await self._async_release_cap(now)
-
-    async def _async_release_cap(self, now: float) -> None:
-        """I13.7: the modulation cap released, each write capped as the hand-back's at a stop."""
-        await self._cap.async_release(now, STOP_WRITE_TIMEOUT_S if self._stopping else None)
+        Nothing else is written: the boiler's maximum modulation is not touched (W18)."""
+        await self._async_hand_back_owed_now(now, after_error=after_error)
 
     async def _async_hand_back_owed_now(self, now: float, *, after_error: bool) -> None:
         loop = self._session.loop
