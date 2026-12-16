@@ -72,7 +72,7 @@ the drawing showed heating).
   missing; room devices open, closed, unknown) in vitest, and the page in Playwright.
 - J4: DB1 mounts "Boiler now" in a real browser; it checks that it draws, not what it shows.
 
-### 2. W30 The heating curve drawn with the usual axes
+### 2. W30 The heating curve drawn with the usual axes ✅
 
 From `plan-0.3.md` (W30, the owner, 2026-12-15). A draft step plan and its critique:
 `research/2026-12-15-curve-axis/` (git-ignored).
@@ -97,7 +97,7 @@ From `plan-0.3.md` (W30, the owner, 2026-12-15). A draft step plan and its criti
   Assistant in a session the owner starts (recommended), before the release.
 - J4: none (drawing only).
 
-### 3. "Experimental" removed
+### 3. "Experimental" removed ✅
 
 - Where (on `dev`, 2026-12-15): the settings (`translations/en.json` and `pl.json`: the control
   step's title, the field "Control device", the description of "Control on"); the control entity's
@@ -210,7 +210,7 @@ From `plan-0.3.md` (W19):
   changes `.github/workflows/` needs the owner's one-time `workflow` scope (CLAUDE.md), consented on
   2026-12-15 and granted at that push.
 
-### 9. J4 before the release, started by the owner
+### 9. J4 before the release, started by the owner ✅
 
 - Proposed scenarios (`research/2026-12-15-order-proposal.md`), each confirmed from the runner's
   code before the run: V10 (VT 12.1 cancels its activation delay without a word and starts it
@@ -219,7 +219,9 @@ From `plan-0.3.md` (W19):
 - Before it: the VTherm Dashboard 0.4 or later on the test instances (SmartPI 1.1.3 needs it); the
   `vendor/` links are already moved.
 
-### 10. The release
+### 10. The release ✅
+
+- Prepared on 2026-12-16 from `qas` 46eb16c2.
 
 - The owner's format (CLAUDE.md, "How a release is made"): Changed, Fixed, Diagnostics.
 - The upgrade note leads with: Home Assistant 2026.11.0 or later — VT 12.1.1 needs it; the

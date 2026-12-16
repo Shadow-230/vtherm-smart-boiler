@@ -254,6 +254,8 @@ krokiem. Pierwsze są w `docs/en/development/plans/plan-0.2-i22.md`.
    (CLAUDE.md, „How a release is made”). Wydane jako 0.2.3 2026-12-13. Potem 0.2.4: kod 0.2.3 na
    licencji AGPL-3.0, darmowej tylko dla projektów open source (właściciel, 2026-12-14); 0.2.3
    i wcześniejsze wydania wstępne, na Apache License 2.0, właściciel usunął ze strony wydań.
+   Potem 0.2.5, przygotowane 2026-12-16 z `qas` 46eb16c2,
+   jego kody J4 to am i an.
 
 **Odłożone przez właściciela (2026-12-08):** zgłoszenie do autora SmartPI. SmartPI 1.0 czyta swój
 czujnik wody jako zwykłą liczbę ze stałymi w °C (`smartpi/water_curve.py`, `water_value`), więc

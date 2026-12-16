@@ -145,7 +145,7 @@ point, and the boiler now — its drawing, the water, the rooms calling and each
 | Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.1.1, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
 | SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.1.3 |
-| VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (checked with 0.3.1) |
+| VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (checked with 0.4.0) |
 
 Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the
 plugin writes through the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its firmware over
@@ -156,14 +156,14 @@ is tested against a simulated boiler. What each connection writes and what it do
 
 # Installation
 
-Install the newest release, 0.2.4. In short:
+Install the newest release, 0.2.5. In short:
 
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
-   and later) or as a custom repository in HACS (2026.10 and earlier). This button opens it in
-   your Home Assistant:
+   and later) or as a custom repository in HACS (2026.10 and earlier; it offers 0.2.4 only). This
+   button opens it in your Home Assistant:
 
    [![Open this repository in your Home Assistant's Marketplace][marketplace-badge]][marketplace-link]
-2. Install it: Home Assistant offers `v0.2.4`.
+2. Install it: Home Assistant offers `v0.2.5`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -212,7 +212,8 @@ the [documentation map][docs-map].
 | 0.2.3-beta.8: a circuit behind a mixing valve run by the plugin and shown on every view, every circuit's flow and return, the boiler's water from the warmest calling circuit, VT's "off" held only while the burner burns, the Overview's chart readable on a phone | a GitHub pre-release |
 | 0.2.3-rc.1: the first release candidate — the alarms' summary naming the check point, "too few full burns" on the Burner tab, each circuit by its own name | a GitHub pre-release |
 | 0.2.3: the first release — the drawing at full size, early warnings judged where the boiler burns nearly all day and saying what they lack, "gives no heat" steady through a start | a GitHub release, replaced by 0.2.4 |
-| 0.2.4: 0.2.3's code under the AGPL-3.0 | a GitHub release |
+| 0.2.4: 0.2.3's code under the AGPL-3.0; the last release for Home Assistant 2026.10 | a GitHub release |
+| 0.2.5: Home Assistant 2026.11.0 or later, tested on VT 12.1.1 and SmartPI 1.1.3, a settings save without a hand-back where the write lapses by itself, the modulation cap's release removed, the drawing and the heating curve corrected, "experimental" removed from control's name | a GitHub release |
 | On a real boiler | the author's installation since 2026-12-08, through an OTGW over MQTT; the testers' next |
 
 # Roadmap
@@ -220,7 +221,7 @@ the [documentation map][docs-map].
 | Release | Content |
 |---|---|
 | 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, a circuit behind a mixing valve, the Smart Boiler page and its place in VT's dashboard |
-| 0.2.5 The fixes | the documents brought in line, the "Boiler now" drawing and the heating curve's axes corrected, "experimental" removed, a settings save without a hand-back where the write lapses by itself, example automations for "heat hot water now" per boiler interface |
+| 0.2.5 The fixes (released) | the documents brought in line, the "Boiler now" drawing and the heating curve's axes corrected, "experimental" removed, a settings save without a hand-back where the write lapses by itself, example automations for "heat hot water now" per boiler interface |
 | 0.3 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
 | 0.4 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
 | Later, in an order set when planned | any circuit layout (a second circuit through the boiler, more mixing valves and pumps), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; the Marketplace's default list, more devices |
