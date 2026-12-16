@@ -6032,7 +6032,8 @@ function zo(e) {
 function Bo(e) {
 	return {
 		still: e.burner !== "unknown" && e.burner !== "lit_unknown" ? "schematic.legend_idle" : "schematic.legend_heat_unknown",
-		moving: e.pump === "none" ? "schematic.legend_no_pump" : e.pump === "unknown" ? "schematic.legend_pump_unknown" : "schematic.legend_moving"
+		moving: e.pump === "unknown" ? null : "schematic.legend_moving",
+		note: e.pump === "none" ? "schematic.legend_no_pump" : e.pump === "unknown" ? "schematic.legend_pump_unknown" : null
 	};
 }
 function Vo(e, t, n) {
@@ -8674,7 +8675,7 @@ var uc = class extends j {
 	render() {
 		let e = this.inputs();
 		if (!e) return A;
-		let t = rs(e), { paths: n } = t, r = Bo(t.now), i = r.moving !== "schematic.legend_moving", a = t.circuits.filter((e) => e.active).map((e) => e.name), o = t.labels[1]?.text ?? "", { box: s } = t, c = `${s.x} ${s.y} ${s.width} ${s.height}`, l = sc(s, this.scale);
+		let t = rs(e), { paths: n } = t, r = Bo(t.now), i = r.note !== null, a = t.circuits.filter((e) => e.active).map((e) => e.name), o = t.labels[1]?.text ?? "", { box: s } = t, c = `${s.x} ${s.y} ${s.width} ${s.height}`, l = sc(s, this.scale);
 		return O`
       <section class="card">
         ${this.bare ? A : O`<h3>${this.t("schematic.title")}</h3>`}
@@ -8782,7 +8783,8 @@ var uc = class extends j {
           <span><i class="mixed"></i>${this.t("schematic.legend_mixed")}</span>
           <span><i class="cold"></i>${this.t("schematic.legend_return")}</span>
           <span><i class="still"></i>${this.t(r.still)}</span>
-          <span class=${i ? "note" : ""}>${this.t(r.moving)}</span>
+          ${r.moving === null ? A : O`<span>${this.t(r.moving)}</span>`}
+          ${r.note === null ? A : O`<span class="note">${this.t(r.note)}</span>`}
         </div>
       </section>
     `;
