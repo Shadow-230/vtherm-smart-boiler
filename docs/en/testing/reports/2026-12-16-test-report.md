@@ -10,7 +10,7 @@ section 4.1. The report of the tests before it is [`2026-12-13-al-test-report.md
 ## In short
 
 - **The newest Versatile Thermostat and SmartPI work with the plugin.** All eight test
-  installations were raised to VT 12.1.1 and SmartPI 1.1.3 and came up without an error. VT's new
+  installations were raised to VT 12.1.1 and SmartPI 1.1.3 and came up as before. VT's new
   behaviour — it cancels its start delay when the call goes away, and begins a fresh one when it
   comes back — is followed: the boiler waits, then heats.
 - **Saving a setting no longer stops the boiler where it does not need to.** With a gateway whose
@@ -26,7 +26,9 @@ section 4.1. The report of the tests before it is [`2026-12-13-al-test-report.md
 - **The pages:** the heating curve now has colder on the left and the water going up; "Boiler now"
   draws hot water only with the flame and moving water only with the pump; the word
   "experimental" is gone. No page shows an error.
-- **The long run** (3.5 hours of control at −2 °C): PENDING.
+- **The long run passed:** 3.5 hours of control at −2 °C, one room run by SmartPI 1.1.3 and two by VT's own TPI. The boiler
+  followed the rooms all along, no alarm, hot water left alone. Two rooms stayed a little cool with
+  the default curve, and the plugin said so, as it should.
 
 ## What we tested
 
@@ -40,7 +42,7 @@ section 4.1. The report of the tests before it is [`2026-12-13-al-test-report.md
 | Reloads, disabling, a restart, a crash of Home Assistant | as before |
 | Updating from an early beta with a modulation cap | one warning, nothing written |
 | The pages and the VTherm Dashboard 0.4.0 | no error |
-| 3.5 hours of control | PENDING |
+| 3.5 hours of control | works |
 
 ## What is left
 

@@ -14,7 +14,7 @@ automatyczne i znaleziska —, to [`0.2.3.md`](0.2.3.md); raport samego 0.2.4 to
 
 | Kod | Commit | Co to jest | Testowano |
 |---|---|---|---|
-| am | `qas` 67dc3dee | 0.2.4 (46c428c) + #501 (nazwy w skrypcie wydania, plan 0.3, przycisk Marketplace w README: bez zmiany pakietu) + #517, scalony 2026-12-16 13:28:43 UTC, 28 sprawdzeń przeszło: #503 testy na VT 12.1.1 i SmartPI 1.1.3 oraz V10 w J4, #510 dokumentacja i przykładowe automatyzacje ciepłej wody, #511 krzywa grzewcza na zwykłych osiach i „eksperymentalne” zniknęło ze sterowania, #512 „Kocioł teraz” rysowany tak, jak kocioł działa, i `calling_emitters` w Diagnostyce, #513 zapis ustawień, który zatrzymuje sterowanie na drodze, gdzie nastawa wygasa sama, #514 usunięte zwalnianie ograniczenia modulacji i jego jednorazowe ostrzeżenie, #515 poprawki z przeglądu; #504 do #509 i #516 tylko plany, zasady i CI | 2026-12-16, 13:53–PENDING UTC |
+| am | `qas` 67dc3dee | 0.2.4 (46c428c) + #501 (nazwy w skrypcie wydania, plan 0.3, przycisk Marketplace w README: bez zmiany pakietu) + #517, scalony 2026-12-16 13:28:43 UTC, 28 sprawdzeń przeszło: #503 testy na VT 12.1.1 i SmartPI 1.1.3 oraz V10 w J4, #510 dokumentacja i przykładowe automatyzacje ciepłej wody, #511 krzywa grzewcza na zwykłych osiach i „eksperymentalne” zniknęło ze sterowania, #512 „Kocioł teraz” rysowany tak, jak kocioł działa, i `calling_emitters` w Diagnostyce, #513 zapis ustawień, który zatrzymuje sterowanie na drodze, gdzie nastawa wygasa sama, #514 usunięte zwalnianie ograniczenia modulacji i jego jednorazowe ostrzeżenie, #515 poprawki z przeglądu; #504 do #509 i #516 tylko plany, zasady i CI | 2026-12-16, 13:53–17:42 UTC |
 
 Manifest nadal mówi 0.2.4; przetestowany jest commit.
 
@@ -76,8 +76,8 @@ przeglądarce. Wszystko inne nie zmieniło się od ostatniego zaliczenia (kody o
 | V2 | 1 | 15:04–15:05 | pass | „nie daje ciepła” z `vt_not_calling` poniżej progu VT, pomocnik VT wyłączony; znów wyłączone, gdy VT woła |
 | E5 | 1 | 15:05–15:08 | pass | „Stopped” z VT, gdy palnik się pali: CH enable bramki wyłączone 0,0 s po, sterowanie bezczynne 2,0 s po, wyłączone przez kolejne 30 s; bez oddania, bez problemu z mrozem |
 | DB1 | 1 | 15:08–15:10 | pass | wtyczka w VTherm Dashboard 0.4.0 |
-| L1 | 2 (bramka, skonfigurowana od nowa) | 13:59–PENDING | PENDING | 3,5 h przy −2 °C ze strefami SmartPI 1.1.3 |
-| DB1 | 2 | PENDING | PENDING | |
+| L1 | 2 (bramka, skonfigurowana od nowa) | 13:59–17:30 | pass | 3,5 h przy −2 °C z pulsującymi strefami VT, sypialnia na SmartPI 1.1.3, łazienka i salon na TPI: nastawa 44,4 °C przez cały czas i podtrzymywana (najdłuższa przerwa 32 s); grzanie zgodne z zapotrzebowaniem VT przy każdym zapisie, zapotrzebowanie VT zmieniło się 24 razy, a grzanie 4 razy, nigdy nie później niż 90 s po nim, poza przytrzymaniem 120 s; żadnego startu palnika, gdy „wyłącz” z VT było przytrzymane; żadnego alarmu zabezpieczenia, nic zatrzaśniętego, ciepła woda nietknięta; żaden pokój za ciepły; salon i łazienka o 1,1 i 1,3 K za zimne (domyślna krzywa, korekta komfortu wyłączona), zgłoszone jako `room_not_warming` po 3,2 h, każda przyczyna zgodna z pokojami podanymi przy niej; oddanie `setpoint 20`, `CH on`, `setpoint 0` |
+| DB1 | 2 | 17:40–17:42 | pass | |
 | R19 | 3 (przekaźnik, skonfigurowany od nowa) | 14:01–14:12 | pass | „wyłącz” z VT i jego 120-s opóźnienie, gdy przekaźnik grzeje: włączony przy każdym odczycie, „Wezwanie ciepła” włączone, żadnego „off” do przekaźnika, dziennik zdarzeń `call_on`, `delay_hold` |
 | R18 | 3 | 14:12–14:13 | nie uruchomiony | runner zatrzymuje go od razu: „the plugin has no activation delay of its own since I12.8” (L58) |
 | DB1 | 3 | 14:13–14:15 | pass | |

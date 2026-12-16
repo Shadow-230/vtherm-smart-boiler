@@ -14,7 +14,7 @@ automated tests and the findings —, is [`0.2.3.md`](0.2.3.md); 0.2.4's own is
 
 | Code | Commit | What it is | Tested |
 |---|---|---|---|
-| am | `qas` 67dc3dee | 0.2.4 (46c428c) + #501 (the release script's naming, plan 0.3, the README's Marketplace button: no package change) + #517, merged 2026-12-16 13:28:43 UTC, 28 checks passed: #503 the tests on VT 12.1.1 and SmartPI 1.1.3 and J4's V10, #510 docs and hot-water example automations, #511 the heating curve on the usual axes and "experimental" gone from control, #512 "Boiler now" drawn as the boiler is and Diagnostics' `calling_emitters`, #513 a settings save that keeps control on a route that lapses by itself, #514 the modulation cap's release removed and its one-time warning, #515 the review's fixes; #504 to #509 and #516 plans, rules and CI only | 2026-12-16, 13:53–PENDING UTC |
+| am | `qas` 67dc3dee | 0.2.4 (46c428c) + #501 (the release script's naming, plan 0.3, the README's Marketplace button: no package change) + #517, merged 2026-12-16 13:28:43 UTC, 28 checks passed: #503 the tests on VT 12.1.1 and SmartPI 1.1.3 and J4's V10, #510 docs and hot-water example automations, #511 the heating curve on the usual axes and "experimental" gone from control, #512 "Boiler now" drawn as the boiler is and Diagnostics' `calling_emitters`, #513 a settings save that keeps control on a route that lapses by itself, #514 the modulation cap's release removed and its one-time warning, #515 the review's fixes; #504 to #509 and #516 plans, rules and CI only | 2026-12-16, 13:53–17:42 UTC |
 
 The manifest still reads 0.2.4; the commit is what was tested.
 
@@ -75,8 +75,8 @@ not change since it last passed (codes aj to al, and 0.2.4).
 | V2 | 1 | 15:04–15:05 | pass | "gives no heat" with `vt_not_calling` under VT's threshold, VT's helper off; off again once VT calls |
 | E5 | 1 | 15:05–15:08 | pass | VT's "Stopped" with the burner burning: the gateway's CH enable off 0.0 s after, control idle 2.0 s after, off for the next 30 s; no hand-back, no frost issue |
 | DB1 | 1 | 15:08–15:10 | pass | the plugin in the VTherm Dashboard 0.4.0 |
-| L1 | 2 (gateway, set up anew) | 13:59–PENDING | PENDING | 3.5 h at −2 °C with SmartPI 1.1.3's zones |
-| DB1 | 2 | PENDING | PENDING | |
+| L1 | 2 (gateway, set up anew) | 13:59–17:30 | pass | 3.5 h at −2 °C with VT's zones pulsing, the bedroom on SmartPI 1.1.3, the bath and the living room on TPI: the setpoint 44.4 °C throughout and kept alive (the longest gap 32 s); heating as VT's demand at every write, VT's demand changing 24 times and heating 4 times, never behind it over 90 s past the hold of 120 s; no burner start while VT's "off" was held; no guard alarm, nothing latched, hot water never touched; no room too warm; the living room and the bath 1.1 and 1.3 K short (the default curve, the comfort correction off), told as `room_not_warming` after 3.2 h, each cause as the rooms named with it; the hand-back `setpoint 20`, `CH on`, `setpoint 0` |
+| DB1 | 2 | 17:40–17:42 | pass | |
 | R19 | 3 (relay, set up anew) | 14:01–14:12 | pass | VT's "off" and its 120-s delay while the relay heats: on at every look, "Heat call" on, no "off" to the relay, journal `call_on`, `delay_hold` |
 | R18 | 3 | 14:12–14:13 | not run | the runner stops it at once: "the plugin has no activation delay of its own since I12.8" (L58) |
 | DB1 | 3 | 14:13–14:15 | pass | |
