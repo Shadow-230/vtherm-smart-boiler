@@ -265,7 +265,15 @@ function drawMode(layout: Installation, mode: "heat", active: Set<string>) {
   const states = [
     entity("binary_sensor.w31_flame", mode === "heat" ? "on" : "off"),
     entity("binary_sensor.w31_pump", "on"),
-    entity("sensor.w31_calling", String(active.size), { calling_circuits: [...active] }),
+    // A circuit with a room open has every kind of device it feeds open (R3 rule 3).
+    entity("sensor.w31_calling", String(active.size), {
+      calling_circuits: [...active],
+      calling_emitters: Object.fromEntries(
+        layout.circuits
+          .filter((c) => active.has(c.id))
+          .map((c) => [c.id, [...new Set(c.zones.map((z) => (z.emitter === "underfloor" ? "floor" : "radiator")))].sort()]),
+      ),
+    }),
   ];
   const live: LiveInputs = {
     installation: own,

@@ -84,7 +84,16 @@ function drawMode(layout: Installation, mode: "heat" | "dhw" | "idle", active: S
     entity(ids.dhw_active, flag(mode === "dhw")),
     entity(ids.ch_active, flag(mode === "heat")),
     entity(ids.pump_running, flag(mode !== "idle")),
-    entity("sensor.w31_calling", String(active.size), { calling_circuits: [...active] }),
+    // A circuit with a room open has every kind of device it feeds open (what the old pair meant):
+    // the recorded `calling_emitters` says so, as the plugin gives it (R3 rule 3).
+    entity("sensor.w31_calling", String(active.size), {
+      calling_circuits: [...active],
+      calling_emitters: Object.fromEntries(
+        layout.circuits
+          .filter((c) => active.has(c.id))
+          .map((c) => [c.id, [...new Set(c.zones.map((z) => (z.emitter === "underfloor" ? "floor" : "radiator")))].sort()]),
+      ),
+    }),
   ];
   return drawSchematic(layout, boilerNow(inputs(states, own), true), warn);
 }
