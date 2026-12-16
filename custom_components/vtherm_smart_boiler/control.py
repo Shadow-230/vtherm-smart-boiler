@@ -1295,6 +1295,12 @@ class ControlUnit:
         return self.carried is not None
 
     @property
+    def shutdown_begun(self) -> bool:
+        """I23.5: Home Assistant's shutdown job has begun for this unit — Home Assistant stops,
+        though its state still reads "running" while its shutdown jobs run."""
+        return self._shutdown_begun
+
+    @property
     def status(self) -> ControlStatus:
         return self._status
 

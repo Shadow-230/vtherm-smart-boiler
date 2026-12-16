@@ -1226,8 +1226,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
             # the timers, listeners, store writes and notices running until a restart.
             await coordinator.async_stop()
     finally:
-        if carried is not None:
-            await _async_pass_carry(hass, entry, carried, unloaded is True)
+        if control is not None and carried is not None:
+            await _async_pass_carry(hass, entry, carried, unloaded is True, control.shutdown_begun)
     return unloaded
 
 
@@ -1250,18 +1250,23 @@ def _carry_asked(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_pass_carry(
-    hass: HomeAssistant, entry: ConfigEntry, carried: ReloadCarry, unloaded: bool
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    carried: ReloadCarry,
+    unloaded: bool,
+    shutdown_begun: bool,
 ) -> None:
     """I23.5: what the stop carried through a settings save goes to the next run, in memory —
-    only where the unload ended well, the entry is still enabled and Home Assistant runs: the
-    reload's setup follows. Otherwise none follows (R4.1): nothing more is written (the writer is
-    gone), the boiler's device lets go by itself within its lapse, and where Home Assistant still
-    runs the persistent "hand-back owed" issue is raised from the store; the next start follows
-    the rules after a restart. Never raises."""
+    only where the unload ended well, the entry is still enabled and Home Assistant runs, its
+    shutdown not begun (its state reads "running" while its shutdown jobs run): the reload's
+    setup follows. Otherwise none follows (R4.1): nothing more is written (the writer is gone),
+    the boiler's device lets go by itself within its lapse, and where Home Assistant still runs
+    the persistent "hand-back owed" issue is raised from the store; the next start follows the
+    rules after a restart (R4.4). Never raises."""
     from homeassistant.core import CoreState
 
     logger = logging.getLogger(__name__)
-    running = hass.state is CoreState.running
+    running = hass.state is CoreState.running and not shutdown_begun
     if unloaded and entry.disabled_by is None and running:
         hass.data.setdefault(CARRY_KEY, {})[entry.entry_id] = carried
         return
