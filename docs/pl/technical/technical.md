@@ -781,7 +781,14 @@ swojej encji, zapisane opcje czytają się bez blokady, a ścieżka zapisu i po�
 (`carry_route`). Nastawa musi wygasać sama (`lapses_by_itself`): bramka OpenTherm, EMS-ESP albo
 wybrana encja. Wybrana encja liczy się tylko wtedy, gdy jej nastawa jest zadeklarowana jako
 wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako 1 minuta, a przełącznik
-grzania nie jest wskazany albo jest zadeklarowany jako wygasający. `CH=` i `MM=` bramki nigdy nie
+grzania nie jest wskazany albo jest zadeklarowany jako wygasający. Wiek ostatniego zapisu liczy się
+według starszego z dwóch zegarów, monotonicznego i ściennego, więc cofnięty zegar ścienny nie
+odmłodzi zapisu, a cofnięty poza zapis odrzuca przeniesienie. Przy wybranej encji z wygasającym
+przełącznikiem grzania ostatnie podtrzymanie zapisuje też przełącznik „włączony”; gdy się nie uda,
+zapis oddaje sterowanie. Jego wartość trafia na krok encji w zapisanych limitach; gdy żadna się nie
+mieści, zapis oddaje sterowanie. Jeśli żadne nowe uruchomienie nie przejmie sterowania w oknie
+(np. wpis wyłączony zaraz po wyładowaniu), przeniesienie jest porzucane, zgłaszany jest trwały
+problem „zaległe oddanie” i nic nie jest zapisywane do kotła. `CH=` i `MM=` bramki nigdy nie
 wygasają. Gdy czegokolwiek brakuje, zatrzymanie oddaje sterowanie jak wyżej — tak samo przy
 przeładowaniu ze strony integracji w Home Assistancie, wyłączeniu, usunięciu i zatrzymaniu samego
 Home Assistanta. Rodzaj dziennika `kept_at_save` zapisuje, że kocioł został trzymany, a potem nowe
