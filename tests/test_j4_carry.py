@@ -372,6 +372,30 @@ async def test_control_in_the_handed_back_state_fails(world: types.SimpleNamespa
     assert verdict.endswith("handed_back")
 
 
+@pytest.mark.parametrize(
+    "state",
+    [
+        None,
+        "unknown",
+        "unavailable",
+        "idle",
+        "waiting_data",
+        "fallback",
+        "not_allowed",
+        "disabled",
+        "boiler_fault",
+    ],
+)
+async def test_control_not_heating_after_the_save_fails(
+    world: types.SimpleNamespace, state: object
+) -> None:
+    """The rooms still call: control kept through the save reads heating, nothing else."""
+    world.ha.control_state = state
+    await world.run.kept_through_save(world.r, noop_save)
+    (verdict,) = failed(world.r)
+    assert verdict.startswith("FAIL control on and not handed back")
+
+
 async def test_every_failure_is_reported_not_only_the_first(world: types.SimpleNamespace) -> None:
     world.ha.lapse_at = {10}
     world.ha.commands.append((START + 20, "setpoint", 0))
