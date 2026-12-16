@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { boilerNow } from "./boiler-now";
 import type { LiveInputs } from "./live";
 import { localize } from "./localize";
 import {
@@ -6,7 +7,6 @@ import {
   drawSchematic,
   emittersOf,
   hotWaterOf,
-  modeOf,
   ownPump,
   schematicView,
   viewBoxOf,
@@ -53,10 +53,50 @@ function inputs(states: HassEntity[], installation = INSTALLATION, language = "e
   };
 }
 
-// The plugin's "Calling for heat": how many rooms call, and the circuits they are on.
+// The plugin's "Calling for heat": how many rooms call, and the circuits they are on. Without
+// `calling_zones` (as a past moment's samples hold it): a circuit it names has a room open unless
+// it holds a room that is also on another circuit (W31, R3 rule 5).
 const calling = (...circuits: string[]) =>
-  entity("sensor.calling", String(circuits.length), { calling_zones: [], calling_circuits: circuits });
+  entity("sensor.calling", String(circuits.length), { calling_circuits: circuits });
 const called = (state: string) => entity("binary_sensor.called", state);
+
+/** The drawing of the old "mode" and "circuits taking water" (W31.3: `drawSchematic` now takes the
+ * reading `boilerNow` makes of the states): `heat` is the burner heating with the pump running,
+ * `dhw` hot water with the pump running, `idle` the burner off with the pump off; the circuits in
+ * `active` have a room device open, the others none. Every circuit's rooms are its own, so none is
+ * split. The geometry tests below are those of before, kept as they were. */
+function drawMode(layout: Installation, mode: "heat" | "dhw" | "idle", active: Set<string>, warn: Set<string> = new Set()) {
+  const ids = {
+    flame: "binary_sensor.w31_flame",
+    dhw_active: "binary_sensor.w31_dhw",
+    ch_active: "binary_sensor.w31_ch",
+    pump_running: "binary_sensor.w31_pump",
+  };
+  const own: Installation = {
+    ...layout,
+    signals: { ...layout.signals, ...ids },
+    entities: { ...layout.entities, demand_count: "sensor.w31_calling" },
+    circuits: layout.circuits.map((c) => ({ ...c, zones: c.zones.map((z, k) => ({ ...z, entity_id: `${c.id}.${k}` })) })),
+  };
+  const flag = (on: boolean) => (on ? "on" : "off");
+  const states = [
+    entity(ids.flame, flag(mode !== "idle")),
+    entity(ids.dhw_active, flag(mode === "dhw")),
+    entity(ids.ch_active, flag(mode === "heat")),
+    entity(ids.pump_running, flag(mode !== "idle")),
+    // A circuit with a room open has every kind of device it feeds open (what the old pair meant):
+    // the recorded `calling_emitters` says so, as the plugin gives it (R3 rule 3).
+    entity("sensor.w31_calling", String(active.size), {
+      calling_circuits: [...active],
+      calling_emitters: Object.fromEntries(
+        layout.circuits
+          .filter((c) => active.has(c.id))
+          .map((c) => [c.id, [...new Set(c.zones.map((z) => (z.emitter === "underfloor" ? "floor" : "radiator")))].sort()]),
+      ),
+    }),
+  ];
+  return drawSchematic(layout, boilerNow(inputs(states, own), true), warn);
+}
 
 describe("what the settings say", () => {
   it("draws a tank, the boiler's own hot water, or none, from the boiler's type", () => {
@@ -89,25 +129,31 @@ describe("what the settings say", () => {
   });
 });
 
+// W31: `modeOf` is gone — a call is not heating. What the water does is the burner's reading
+// (`boilerNow`, its own tests in boiler-now.test.ts), carried by the drawing as `now`.
 describe("what the water does now", () => {
+  const flame = (state: string) => entity("binary_sensor.flame", state);
+  const burner = (states: HassEntity[]) => schematicView(inputs(states)).now.burner;
+
   it("is hot water while the boiler reports it", () => {
-    expect(modeOf(inputs([entity("binary_sensor.dhw", "on"), called("on"), calling("radiators")]))).toBe("dhw");
+    expect(burner([entity("binary_sensor.dhw", "on"), flame("on"), called("on"), calling("radiators")])).toBe("hot_water");
+    expect(burner([entity("binary_sensor.dhw", "on"), flame("off"), called("on")])).toBe("hot_water_unlit");
   });
-  it("is heating while the plugin calls the boiler, or the burner burns for heating", () => {
-    expect(modeOf(inputs([called("on"), calling()]))).toBe("heat");
-    // The plugin not holding the boiler: the flame alone says it heats.
-    expect(modeOf(inputs([called("unknown"), entity("binary_sensor.flame", "on")]))).toBe("heat");
+  it("is heating only while the burner burns for heating — the call alone is not heating", () => {
+    expect(burner([flame("on"), entity("binary_sensor.dhw", "off"), called("unknown")])).toBe("heating");
+    expect(burner([flame("off"), entity("binary_sensor.dhw", "off"), called("on"), calling()])).toBe("waiting");
+    expect(burner([called("on"), calling()])).toBe("unknown"); // no flame reading: not seen
   });
-  it("is still otherwise — rooms calling alone do not make the water flow", () => {
-    expect(modeOf(inputs([calling("radiators"), called("off")]))).toBe("idle");
-    expect(modeOf(inputs([calling("radiators")]))).toBe("idle");
-    expect(modeOf(inputs([]))).toBe("idle");
+  it("is idle or waiting while the burner is known unlit — rooms calling alone do not make the water flow", () => {
+    expect(burner([flame("off"), calling("radiators"), called("off")])).toBe("idle");
+    expect(burner([flame("off"), calling("radiators")])).toBe("idle");
+    expect(burner([])).toBe("unknown");
   });
 });
 
 describe("the drawing", () => {
   it("lets the water flow only to the circuits taking it", () => {
-    const { paths, circuits } = drawSchematic(INSTALLATION, "heat", new Set(["radiators"]));
+    const { paths, circuits } = drawMode(INSTALLATION, "heat", new Set(["radiators"]));
     expect(circuits.map((c) => [c.id, c.active])).toEqual([["radiators", true], ["floor", false]]);
     expect(paths.radOn).not.toBe("");
     expect(paths.floorOff).not.toBe("");
@@ -118,14 +164,14 @@ describe("the drawing", () => {
   });
 
   it("charges the tank and stills the circuits while hot water has priority", () => {
-    const { paths, circuits } = drawSchematic(INSTALLATION, "dhw", new Set(["radiators"]));
+    const { paths, circuits } = drawMode(INSTALLATION, "dhw", new Set(["radiators"]));
     expect(circuits.every((c) => !c.active)).toBe(true);
     expect(paths.coilOn).not.toBe("");
     expect(paths.coilOff).toBe("");
   });
 
   it("moves no water while idle", () => {
-    const { paths } = drawSchematic(INSTALLATION, "idle", new Set());
+    const { paths } = drawMode(INSTALLATION, "idle", new Set());
     expect(paths.flow).toBe("");
     expect(paths.red).toBe("");
     expect(paths.tapHot).not.toBe(""); // the tank's stored hot water, in its own pipe
@@ -133,7 +179,7 @@ describe("the drawing", () => {
 
   it("gives a combi its hot water at the boiler and draws no tank", () => {
     const combi = { ...INSTALLATION, boiler: { type: "combi", dhw: "combi", condensing: true } };
-    const { paths, hotWater } = drawSchematic(combi, "dhw", new Set());
+    const { paths, hotWater } = drawMode(combi, "dhw", new Set());
     expect(hotWater).toBe("instant");
     expect(paths.coilOn + paths.coilOff).toBe("");
     expect(paths.flow).toContain("M60 300H30");
@@ -141,7 +187,7 @@ describe("the drawing", () => {
 
   it("spreads the circuits across their room", () => {
     const three = { ...INSTALLATION, circuits: [INSTALLATION.circuits[0], INSTALLATION.circuits[1], circuit("x", "separate", [])] };
-    const xs = drawSchematic(three, "idle", new Set()).circuits.map((c) => c.cx);
+    const xs = drawMode(three, "idle", new Set()).circuits.map((c) => c.cx);
     expect(xs).toEqual([530, 710, 890]);
   });
 
@@ -150,7 +196,7 @@ describe("the drawing", () => {
       ...INSTALLATION,
       circuits: [circuit("main", "unmixed_shared", [["a", "radiator"], ["b", "underfloor"]])],
     };
-    const on = drawSchematic(both, "heat", new Set(["main"]));
+    const on = drawMode(both, "heat", new Set(["main"]));
     expect(on.circuits[0].emitters).toEqual(["radiator", "floor"]);
     expect(on.paths.branchRadOn).not.toBe("");
     expect(on.paths.branchFloorOn).not.toBe("");
@@ -161,7 +207,7 @@ describe("the drawing", () => {
     expect(on.paths.flow).toContain(on.paths.branchFloorOn);
     expect(on.paths.flow).toMatch(/M[\d.]+ 302V358/); // down the radiator's bars
     expect(on.paths.flow).toMatch(/V414H/); // both returns
-    const off = drawSchematic(both, "heat", new Set());
+    const off = drawMode(both, "heat", new Set());
     expect(off.paths.branchRadOff).not.toBe("");
     expect(off.paths.branchFloorOff).not.toBe("");
     expect(off.paths.branchRadOn + off.paths.branchFloorOn).toBe("");
@@ -170,15 +216,15 @@ describe("the drawing", () => {
   });
 
   it("moves a radiator's water down its bars while it takes it (N22)", () => {
-    const { paths } = drawSchematic(INSTALLATION, "heat", new Set(["radiators"]));
+    const { paths } = drawMode(INSTALLATION, "heat", new Set(["radiators"]));
     expect(paths.flow).toMatch(/M[\d.]+ 300V380/);
-    const still = drawSchematic(INSTALLATION, "heat", new Set());
+    const still = drawMode(INSTALLATION, "heat", new Set());
     expect(still.paths.flow).not.toMatch(/M[\d.]+ 300V380/);
   });
 
   it("draws a boiler with no circuits", () => {
     const none = { ...INSTALLATION, circuits: [] };
-    const { paths, circuits } = drawSchematic(none, "idle", new Set());
+    const { paths, circuits } = drawMode(none, "idle", new Set());
     expect(circuits).toEqual([]);
     expect(paths.body).not.toBe("");
   });
@@ -316,21 +362,27 @@ describe("a circuit that feeds one kind of emitter", () => {
     const { branchRadOn, branchRadOff, branchFloorOn, branchFloorOff, ...paths } = drawing.paths;
     expect(branchRadOn + branchRadOff + branchFloorOn + branchFloorOff).toBe("");
     expect(drawing.circuits.some((c) => c.branches)).toBe(false);
-    return { ...drawing, paths };
+    // W31: a circuit's `state` came after these were recorded; what they hold is the rest.
+    const circuits = drawing.circuits.map(({ state, ...rest }) => rest);
+    return { ...drawing, circuits, paths };
   };
   const drawn = (layouts: Installation[], names = true) =>
     layouts.map((layout) => {
       const all = new Set(layout.circuits.map((c) => c.id));
-      const labels = (view: ReturnType<typeof schematicView>) =>
+      // W31 worded the boiler's state afresh; the recorded drawing holds its place and wrapping,
+      // so the words it held then stand in for it.
+      const labels = (view: ReturnType<typeof schematicView>, recorded: string) =>
         // Each circuit's own name and how it is fed, under the return pipe, left out on request.
-        names ? view.labels : view.labels.filter((l) => !(view.circuits.some((c) => c.cx === l.x) && l.y > 474));
+        (names ? view.labels : view.labels.filter((l) => !(view.circuits.some((c) => c.cx === l.x) && l.y > 474))).map(
+          (l) => (l.wrap ? { ...l, text: recorded } : l),
+        );
       return [
-        before(drawSchematic(layout, "heat", all)),
-        before(drawSchematic(layout, "heat", new Set())),
-        before(drawSchematic(layout, "dhw", all)),
-        before(drawSchematic(layout, "idle", new Set())),
-        labels(schematicView(inputs([called("on"), calling(...all)], layout, "en"))),
-        labels(schematicView(inputs([], layout, "pl"))),
+        before(drawMode(layout, "heat", all)),
+        before(drawMode(layout, "heat", new Set())),
+        before(drawMode(layout, "dhw", all)),
+        before(drawMode(layout, "idle", new Set())),
+        labels(schematicView(inputs([called("on"), calling(...all)], layout, "en")), "pause between burns"),
+        labels(schematicView(inputs([], layout, "pl")), "stoi"),
       ];
     });
 
@@ -374,7 +426,7 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
         const all = new Set(layout.circuits.map((c) => c.id));
         return (["heat", "dhw", "idle"] as const).flatMap((mode) =>
           [all, new Set<string>()].map((active) => {
-            const { pumps, pumpOn, pumpOff, ...paths } = drawSchematic(layout, mode, active).paths;
+            const { pumps, pumpOn, pumpOff, ...paths } = drawMode(layout, mode, active).paths;
             return paths;
           }),
         );
@@ -388,7 +440,7 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
     for (const [type, dhw] of [["single_tank", "storage"], ["combi", "combi"], ["single", "none"]]) {
       for (const layout of [INSTALLATION, { ...INSTALLATION, circuits: [] }]) {
         const boiler = { ...layout, boiler: { type, dhw, condensing: true } };
-        const { paths } = drawSchematic(boiler, "idle", new Set());
+        const { paths } = drawMode(boiler, "idle", new Set());
         const [first] = pumpsOf(paths);
         expect(first).toEqual({ x: 245, y: 150, r: 13 }); // on the supply pipe, y 150
         // Clear of the boiler's body (to x 210) and of the valve's left port (from x 289), with
@@ -402,6 +454,9 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
   });
 
   it("turn the boiler's pump while it heats the rooms or charges the tank", () => {
+    // W31: the mark follows the pump signal (tests in schematic-now.test.ts); here the pump runs
+    // in "heat" and "dhw", not in "idle". A combi's "dhw" row is left to those tests: the pump
+    // signal alone says whether its pump turns while the tap runs.
     const mark = "M239 143L253 150L239 157Z";
     const combi = { ...INSTALLATION, boiler: { type: "combi", dhw: "combi", condensing: true } };
     for (const [layout, mode, on] of [
@@ -409,10 +464,9 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
       [INSTALLATION, "dhw", true], // charging the tank, through the valve
       [INSTALLATION, "idle", false],
       [combi, "heat", true],
-      [combi, "dhw", false], // a combi's hot water is drawn at the boiler, not on its supply
       [combi, "idle", false],
     ] as const) {
-      const { paths } = drawSchematic(layout, mode, new Set());
+      const { paths } = drawMode(layout, mode, new Set());
       expect(paths[on ? "pumpOn" : "pumpOff"], `${layout.boiler.type} ${mode}`).toContain(mark);
       expect(paths[on ? "pumpOff" : "pumpOn"], `${layout.boiler.type} ${mode}`).not.toContain(mark);
     }
@@ -423,7 +477,7 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
       for (const emitters of [["radiator"], ["underfloor"], ["radiator", "underfloor"]]) {
         const own = circuit("c", control, emitters.map((e, k): [string, string] => [`climate.${k}`, e]));
         expect(ownPump(circuitKind(own), emittersOf(own), true), `${control} ${emitters}`).toBe(false);
-        const { paths, circuits } = drawSchematic({ ...INSTALLATION, circuits: [own] }, "heat", new Set(["c"]));
+        const { paths, circuits } = drawMode({ ...INSTALLATION, circuits: [own] }, "heat", new Set(["c"]));
         expect(circuits[0].pump, `${control} ${emitters}`).toBe(false);
         expect(pumpsOf(paths), `${control} ${emitters}`).toHaveLength(1); // the boiler's
       }
@@ -450,7 +504,7 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
       for (const [mode, active] of [["heat", true], ["idle", false]] as const) {
         // Beside a second circuit: a lone circuit has the boiler's pump only (the test above).
         const other = circuit("d", "unmixed_shared", [["climate.other", "radiator"]]);
-        const { paths, circuits } = drawSchematic({ ...INSTALLATION, circuits: [own, other] }, mode, new Set(active ? ["c"] : []));
+        const { paths, circuits } = drawMode({ ...INSTALLATION, circuits: [own, other] }, mode, new Set(active ? ["c"] : []));
         expect(circuits[0].pump).toBe(pump);
         const sx = circuits[0].cx - 25;
         const at = pumpsOf(paths).filter((p) => p.x === sx);
@@ -466,7 +520,7 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
   it("draw the owner's three cases: one circuit with both, separate ones, mixed ones", () => {
     const zones = (...emitters: string[]) => emitters.map((e, k): [string, string] => [`climate.${e}${k}`, e]);
     const count = (circuits: CircuitInfo[]) =>
-      pumpsOf(drawSchematic({ ...INSTALLATION, circuits }, "heat", new Set()).paths).length;
+      pumpsOf(drawMode({ ...INSTALLATION, circuits }, "heat", new Set()).paths).length;
     // One circuit with both kinds: the boiler's pump only.
     expect(count([circuit("one", "unmixed_shared", zones("radiator", "underfloor"))])).toBe(1);
     // Separate circuits without a mixer: the boiler's pump and one before the underfloor.
@@ -551,7 +605,7 @@ describe("a circuit that feeds both, split into two branches (the owner, 2026-11
   it("keeps its radiator and its floor apart, with nothing drawn between them", () => {
     for (const layout of MIXED) {
       for (const [mode, all] of [["heat", true], ["idle", false]] as const) {
-        const { paths, circuits } = drawSchematic(layout, mode, new Set(all ? layout.circuits.map((c) => c.id) : []));
+        const { paths, circuits } = drawMode(layout, mode, new Set(all ? layout.circuits.map((c) => c.id) : []));
         for (const c of circuits.filter((c) => c.branches)) {
           const mine = inSlot(slotOf(layout, c.cx));
           const radiator = boxes(paths.branchRadOn + paths.branchRadOff, 0.5).filter(mine);
@@ -573,7 +627,7 @@ describe("a circuit that feeds both, split into two branches (the owner, 2026-11
 
   it("feeds both from a tee below its pump, or the boiler's supply, and returns both to its return", () => {
     for (const layout of MIXED) {
-      const { paths, circuits } = drawSchematic(layout, "heat", new Set(layout.circuits.map((c) => c.id)));
+      const { paths, circuits } = drawMode(layout, "heat", new Set(layout.circuits.map((c) => c.id)));
       const pipes = pipeGroups(paths);
       for (const c of circuits.filter((c) => c.branches)) {
         const sx = c.cx - 25;
@@ -629,8 +683,8 @@ describe("a circuit that feeds both, split into two branches (the owner, 2026-11
         const single = { ...layout, circuits: layout.circuits.map((c, j) => (j === k ? { ...c, zones: [c.zones[0]] } : c)) };
         for (const [mode, all] of [["heat", true], ["idle", false]] as const) {
           const active = new Set(all ? layout.circuits.map((c) => c.id) : []);
-          const drawn = drawSchematic(layout, mode, active);
-          const before = new Set(allBoxes(drawSchematic(single, mode, active).paths).map(key));
+          const drawn = drawMode(layout, mode, active);
+          const before = new Set(allBoxes(drawMode(single, mode, active).paths).map(key));
           const boxesNow = allBoxes(drawn.paths);
           const slot = slotOf(layout, drawn.circuits[k].cx);
           const near = (b: Box) => b.x2 > slot.from - 20 && b.x1 < slot.to + 20;
@@ -659,7 +713,7 @@ describe("a circuit that feeds both, split into two branches (the owner, 2026-11
     // emitters where they were, for one to five circuits.
     const gaps = new Set<number>();
     for (const layout of MIXED) {
-      const { paths, circuits } = drawSchematic(layout, "heat", new Set(layout.circuits.map((c) => c.id)));
+      const { paths, circuits } = drawMode(layout, "heat", new Set(layout.circuits.map((c) => c.id)));
       for (const c of circuits.filter((c) => c.branches)) {
         const sx = c.cx - 25;
         const mine = inSlot(slotOf(layout, c.cx));
@@ -806,7 +860,7 @@ describe("circuits side by side, up to five (the owner, 2026-11-30)", () => {
     for (const layout of ROWS) {
       const where = layout.circuits.map((c) => `${c.control}/${c.zones.length > 1 ? "both" : c.zones[0].emitter}`).join(" ");
       layout.circuits.forEach((circuit, k) => {
-        const { paths, circuits } = drawSchematic(layout, "heat", new Set([circuit.id]));
+        const { paths, circuits } = drawMode(layout, "heat", new Set([circuit.id]));
         const pumps = boxes(paths.pumps, 0.75);
         const atPump = (b: Box) => Math.abs((b.x1 + b.x2) / 2 - (circuits[k].cx - 25)) < 0.01;
         const mine = [
@@ -859,7 +913,7 @@ describe("circuits side by side, up to five (the owner, 2026-11-30)", () => {
 
 describe("the tank's own water (I14)", () => {
   it("joins the tank's wall: hot out near its top, cold in near its bottom, each with its arrow", () => {
-    const { paths } = drawSchematic(INSTALLATION, "idle", new Set());
+    const { paths } = drawMode(INSTALLATION, "idle", new Set());
     const [hot] = boxes(paths.tapHot, 0);
     const [cold] = boxes(paths.tapCold, 0);
     // The tank's body runs x 255–345, y 195–420; its straight wall y 205–410.
@@ -883,7 +937,7 @@ describe("the tank's own water (I14)", () => {
     for (const layout of LAYOUTS) {
       for (const mode of ["heat", "dhw", "idle"] as const) {
         const all = layout.circuits.map((c) => c.id);
-        const { paths } = drawSchematic(layout, mode, new Set(all));
+        const { paths } = drawMode(layout, mode, new Set(all));
         const water = [
           ...boxes(paths.tapHot, 2), ...boxes(paths.tapCold, 2),
           ...boxes(paths.arrRed, 0), ...boxes(paths.arrBlue, 0),
@@ -907,7 +961,7 @@ describe("the tank's own water (I14)", () => {
 
   it("knows where each circuit's drawing starts, so the pipes' names stop short of it", () => {
     for (const layout of LAYOUTS) {
-      const { paths, circuits } = drawSchematic(layout, "heat", new Set());
+      const { paths, circuits } = drawMode(layout, "heat", new Set());
       const first = Math.min(...circuits.map((c) => c.left));
       const drawn = HEATING.flatMap(([name, half]) => boxes(paths[name], half))
         // the supply and return headers and the tank's own pipes left aside
@@ -924,11 +978,23 @@ describe("the tank's own water (I14)", () => {
 });
 
 describe("the circuits taking water", () => {
-  it("are those the plugin names with the rooms calling, while the boiler heats", () => {
-    const view = schematicView(inputs([called("on"), calling("floor")]));
+  // W31: a circuit takes heat only while the burner burns for heating and a room device in it is
+  // open; the call alone does not make it (the old tests here drew it from the call).
+  const burning = [entity("binary_sensor.flame", "on"), entity("binary_sensor.dhw", "off")];
+
+  it("are those the plugin names with the rooms calling, while the burner heats", () => {
+    const view = schematicView(inputs([...burning, called("on"), calling("floor")]));
     expect(view.circuits.map((c) => [c.id, c.active])).toEqual([["radiators", false], ["floor", true]]);
-    const still = schematicView(inputs([called("off"), calling("floor")]));
+    const still = schematicView(inputs([entity("binary_sensor.flame", "off"), called("off"), calling("floor")]));
     expect(still.circuits.every((c) => !c.active)).toBe(true);
+  });
+
+  it("are none while the boiler is called and the burner not lit, though the rooms call", () => {
+    const view = schematicView(
+      inputs([entity("binary_sensor.flame", "off"), entity("binary_sensor.dhw", "off"), called("on"), calling("floor")]),
+    );
+    expect(view.circuits.every((c) => !c.active)).toBe(true);
+    expect(view.now.burner).toBe("waiting");
   });
 
   it("are none where the plugin does not say, whatever VT's thermostats show", () => {
@@ -936,20 +1002,25 @@ describe("the circuits taking water", () => {
       entity("climate.a", "heat", { hvac_action: "heating", on_percent: 0.9 }),
       entity("climate.c", "heat", { hvac_action: "heating", valve_open_percent: 80 }),
     ];
-    const view = schematicView(inputs([called("on"), entity("sensor.calling", "2"), ...vt]));
+    const view = schematicView(inputs([...burning, called("on"), entity("sensor.calling", "2"), ...vt]));
     expect(view.circuits.every((c) => !c.active)).toBe(true);
-    expect(view.mode).toBe("heat");
+    expect(view.now.burner).toBe("heating");
   });
 
-  it("include the only circuit whenever the boiler heats, even with no room named (N22)", () => {
+  it("do not include the only circuit by default: no room named, none takes heat (N22 is gone)", () => {
     const one = { ...INSTALLATION, circuits: [INSTALLATION.circuits[0]] };
     const unknown = entity("sensor.calling", "unknown"); // VT has handed no rooms over
-    const heating = schematicView(inputs([called("on"), unknown], one));
-    expect(heating.circuits[0].active).toBe(true);
-    expect(heating.paths.radOn).not.toBe("");
-    const idle = schematicView(inputs([called("off"), unknown], one));
+    const heating = schematicView(inputs([...burning, called("on"), unknown], one));
+    expect(heating.circuits[0].active).toBe(false);
+    expect(heating.circuits[0].state).toBe("rooms_unknown");
+    expect(heating.paths.radOn).toBe("");
+    // The same circuit with a room open takes it.
+    const open = schematicView(inputs([...burning, called("on"), calling("radiators")], one));
+    expect(open.circuits[0].active).toBe(true);
+    expect(open.paths.radOn).not.toBe("");
+    const idle = schematicView(inputs([entity("binary_sensor.flame", "off"), called("off"), unknown], one));
     expect(idle.circuits[0].active).toBe(false);
-    const hotWater = schematicView(inputs([entity("binary_sensor.dhw", "on"), unknown], one));
+    const hotWater = schematicView(inputs([entity("binary_sensor.dhw", "on"), entity("binary_sensor.flame", "on"), unknown], one));
     expect(hotWater.circuits[0].active).toBe(false);
   });
 });
@@ -962,6 +1033,7 @@ describe("the labels", () => {
     called("on"),
     calling("radiators"),
     entity("binary_sensor.flame", "on"),
+    entity("binary_sensor.dhw", "off"), // hot water reported off: the burner heats
     entity("sensor.modulation", "34"),
     entity("sensor.flow", "41.2"),
     entity("sensor.return", "34.0"),
@@ -979,16 +1051,18 @@ describe("the labels", () => {
     expect(texts).toContain("3,8 °C");
     expect(texts).toContain("zawór termostatyczny 35 °C");
     expect(texts).toContain("prosto z kotła");
-    expect(view.flame).toBe(true);
-    expect(view.mode).toBe("heat");
+    expect(view.now.flame).toBe("on");
+    expect(view.now.burner).toBe("heating");
   });
 
-  it("say a pause, hot water or idle", () => {
-    const pause = schematicView(inputs([called("on"), entity("binary_sensor.flame", "off")]));
-    expect(pause.labels.map((l) => l.text)).toContain("pause between burns");
+  it("say called with the burner not lit, hot water or idle (not a pause between burns)", () => {
+    const off = entity("binary_sensor.flame", "off");
+    const called_ = schematicView(inputs([called("on"), off, entity("binary_sensor.dhw", "off")]));
+    expect(called_.labels.map((l) => l.text)).toContain("called · the burner is not lit");
+    expect(called_.labels.map((l) => l.text)).not.toContain("pause between burns");
     const hot = schematicView(inputs([entity("binary_sensor.dhw", "on"), entity("binary_sensor.flame", "on")]));
     expect(hot.labels.map((l) => l.text)).toContain("burning · hot water");
-    const idle = schematicView(inputs([]));
+    const idle = schematicView(inputs([off]));
     expect(idle.labels.map((l) => l.text)).toContain("idle");
   });
 
@@ -1011,7 +1085,7 @@ describe("the labels", () => {
   });
 
   it("name the tank's hot and cold water at their own pipes, apart from the tank's name (I14)", () => {
-    const { paths } = drawSchematic(INSTALLATION, "idle", new Set());
+    const { paths } = drawMode(INSTALLATION, "idle", new Set());
     const [hot] = boxes(paths.tapHot, 0);
     const [cold] = boxes(paths.tapCold, 0);
     for (const [language, hotText, coldText] of [
@@ -1087,11 +1161,11 @@ describe("the drawing's box, as wide as what it holds (U4, the owner, 2026-12-07
 
   it("keeps the circuits next to the tank, or next to the boiler's pump without one", () => {
     // The tank's own water ends at x 416: the one circuit's centre 114 right of it, not 294.
-    expect(drawSchematic(radiators(1), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([530]);
-    expect(drawSchematic(radiators(2), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([530, 710]);
+    expect(drawMode(radiators(1), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([530]);
+    expect(drawMode(radiators(2), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([530, 710]);
     // No tank: from x 320, 61 right of the boiler's pump (to x 258.75); a combi's box starts at
     // x −60, for the words at its hot water.
-    expect(drawSchematic(radiators(1, SINGLE), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([410]);
+    expect(drawMode(radiators(1, SINGLE), "idle", new Set()).circuits.map((c) => c.cx)).toEqual([410]);
     expect(viewBoxOf(radiators(1, SINGLE))).toMatchObject({ x: 0, width: 520 });
     expect(viewBoxOf(radiators(1, COMBI))).toMatchObject({ x: -60, width: 580 });
     expect(viewBoxOf(radiators(5, COMBI))).toMatchObject({ x: -60, width: 940 });
@@ -1104,7 +1178,7 @@ describe("the drawing's box, as wide as what it holds (U4, the owner, 2026-12-07
       const box = viewBoxOf(layout);
       const [left, right] = [box.x, box.x + box.width];
       for (const mode of ["heat", "dhw", "idle"] as const) {
-        const { paths } = drawSchematic(layout, mode, all);
+        const { paths } = drawMode(layout, mode, all);
         // The boiler's body (x 60–210) and the tank's (255–345) always lie inside.
         const drawn = [...allBoxes(paths), ...boxes(paths.arrRed, 0), ...boxes(paths.arrBlue, 0)];
         for (const b of drawn) {

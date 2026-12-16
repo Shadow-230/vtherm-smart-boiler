@@ -40,7 +40,7 @@ For a session that picks 0.2.5 up:
 
 ## Work items
 
-### 1. W31 "Boiler now" drawn as the boiler really is
+### 1. W31 "Boiler now" drawn as the boiler really is ✅
 
 From `plan-0.3.md` (W31, the owner, 2026-12-15, after a case: VT's power threshold met at 290 W
 against 200 W with no room device open, the boiler called and its burner off for minutes, while
