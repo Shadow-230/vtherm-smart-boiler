@@ -325,6 +325,10 @@ there is a pump entity, it is used as well to tell whether the water flows, not 
 - **The legend** no longer says that no water is drawn moving. Without a pump signal it says that
   the water is drawn moving while the burner burns, and that a pump signal also shows the water
   moving after a burn. The **Pump running** signal's description says the same.
+- **After a burn** (the owner, 2026-12-16: "with no pump, we draw only while the boiler
+  burns; with a pump, no problem"): with no pump signal, the drawing stops as the flame goes out,
+  though the boiler's pump may still run on. A set overrun time is not drawn; it waits for W9.
+  With a pump signal, its overrun is drawn as the signal says.
 - Rejected: moving whenever the plugin's "Heat call" is on (before 0.2.5). VT can call with the
   burner off for minutes (W31's case, 290 W against 200 W with no room open).
 
