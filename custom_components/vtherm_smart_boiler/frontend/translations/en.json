@@ -595,6 +595,7 @@
     "took_over": "Control holds the boiler",
     "handed_back": "Control handed the boiler back",
     "hand_back_unconfirmed": "Hand-back sent, not confirmed yet: sent again at the next start",
+    "kept_at_save": "Control kept the boiler through the settings save (no hand-back)",
     "raised_alarm": "Alarm raised",
     "raised_warning": "Warning raised",
     "cleared": "Cleared",

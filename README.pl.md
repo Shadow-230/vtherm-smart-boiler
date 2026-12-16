@@ -70,7 +70,8 @@ wybranego przez ciebie dostawcy AI.
 - **Najpierw bezpieczeństwo:** ochrona przed częstym taktowaniem, odczyt zwrotny każdego
   zapisu, nigdy walka z innym sterownikiem, nic zapisywanego do trwałej pamięci kotła
   i bezpieczne oddanie kotła jego własnemu sterowaniu przy każdym wyjściu — ponawiane aż do
-  potwierdzenia. Encja wybrana do dwóch ról albo taka, której Home Assistant nie ma, blokuje
+  potwierdzenia; tylko zapis ustawień, gdy nastawa sama wygasa, a sterowanie zostaje włączone,
+  niczego nie oddaje. Encja wybrana do dwóch ról albo taka, której Home Assistant nie ma, blokuje
   sterowanie z podaniem powodu; sygnał ciepłej wody, który utknął na „włączony”, jest wskazany.
 - **Strona „Smart Boiler” w menu bocznym i karty.** Kocioł w jednym miejscu — jego stan, instalacja
   narysowana z twoich ustawień z obiegami, które biorą wodę, krzywa grzewcza z tym, gdzie jest

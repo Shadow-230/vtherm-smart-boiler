@@ -28,6 +28,9 @@ export type Kind =
   // The stop's own hand-back not shown by the boiler's device before the stop: control let go,
   // the hand-back stays owed and the next start sends it again. Never said to be made.
   | "hand_back_unconfirmed"
+  // I23.5: the stop of a settings save's reload kept the boiler instead of handing it back; the
+  // next run takes it up (`took_over`), else the setpoint lapses by itself within a minute.
+  | "kept_at_save"
   | "took_over"
   | "alarm_on"
   | "alarm_changed"
@@ -102,6 +105,7 @@ const GROUP_OF: Record<Kind, Group> = {
   took_over: "control",
   handed_back: "control",
   hand_back_unconfirmed: "control",
+  kept_at_save: "control",
   call_on: "call",
   call_off: "call",
   delay_hold: "call",

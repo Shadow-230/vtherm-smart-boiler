@@ -55,7 +55,7 @@ from page_checks import (
     sum_problems,
     window_problems,
 )
-from walk import CONTROL_BLOCKED, save_options
+from walk import CONTROL_BLOCKED, page_view, save_options
 
 # I11.1: the tick in "Control mode" that switches control; asked again while the entry is not
 # running yet, every SWITCH_WAIT_S for SWITCH_TRIES saves.
@@ -462,6 +462,90 @@ async def B5(r: Run):
     await history_copy.check_kept(
         r, entry["entry_id"], before, reloaded, starts=3, log=lambda: start_log(reloaded)
     )
+
+
+# I23.5 (docs/en/development/plans/plan-0.2.5-i23-5.md, J4): a settings save on a route whose
+# override lapses by itself keeps control through the reload — no hand-back. The simulator lapses
+# the gateway's CS at 60 s and stops a stand-alone boiler without it, so a missed carry shows in
+# its override: watched every second through this long after the save.
+CARRY_WATCH_S = 90
+
+
+async def page_slope(r: Run) -> float:
+    """The heating curve's slope as the Boiler page shows it now — what a save puts back."""
+    return float(((await page_view(r.ha.ws_cmd)).get("curve") or {})["slope"])
+
+
+async def kept_through_save(r: Run, save) -> None:
+    """The proof of I23.5's J4: ``save()`` — a settings save that changes nothing on the route —
+    run while the override is watched every second through ``CARRY_WATCH_S`` after it. Checked:
+    the override held at every poll; no setpoint 0 (the hand-back's last command) since the
+    save; the journal since the save names the save kept (``kept_at_save``) and ``took_over``,
+    and no ``handed_back``; control still on, not handed back and heating. Logged: the time from the save
+    to each setpoint command in that window (the final keep-alive, then the new run's first
+    write) and, as a note only, the simulator's CH flag — it also drops for hot water or
+    control's own "off"."""
+    t = time.time()
+    held: list[bool] = []
+
+    async def watch() -> None:
+        while time.time() - t < CARRY_WATCH_S:
+            held.append(await r.override())
+            await asyncio.sleep(1)
+
+    watcher = asyncio.create_task(watch())
+    try:
+        await save()
+    except BaseException:
+        watcher.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await watcher
+        raise
+    await watcher
+    r.check(
+        len(held) >= CARRY_WATCH_S // 2 and all(held),
+        f"the override held at every poll through {CARRY_WATCH_S} s after the save "
+        f"({held.count(True)} of {len(held)} polls)",
+    )
+    sent = r.cmds(t)
+    r.check(("setpoint", 0) not in sent, f"no hand-back since the save: {sent[-6:]}")
+    r.note(
+        "setpoint commands after the save: "
+        + ", ".join(f"{at - t:.0f} s: {value}" for at, _k, value in r.ha.since(t, "setpoint"))
+    )
+    kinds = await r.journal(t)
+    r.check(
+        "kept_at_save" in kinds and "took_over" in kinds and "handed_back" not in kinds,
+        f"the journal since the save: {kinds}",
+    )
+    # The rooms still call: control must read "heating" — an unknown or unavailable state is no
+    # proof that the save kept control, and fails as a hand-back does.
+    state = await r.s("control_state")
+    r.check(
+        await r.s("control") == "on" and state == "heating",
+        f"control on and not handed back, still heating: {state}",
+    )
+    r.note(f"the simulator's CH flag: {await r.s('binary_sensor.boiler_sim_ch_active')}")
+
+
+async def B7(r: Run):
+    """a curve saved on a gateway with an OpenTherm thermostat keeps control through the reload:
+    the override held, no hand-back (I23.5)"""
+    for zone, target in ZONES:  # every room 3 K below its setpoint: the boiler heats
+        await r.sim("set_room_temperature", zone=zone, temperature=target - 3.0)
+        await r.ha.call(
+            "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=target
+        )
+    await r.switch(True)
+    await r.ha.wait(60)
+    r.check(await r.override(), "override held before the save")
+    heats = r.cmds(time.time() - 60, "ch")
+    r.note(f"the heating bit sent in the last minute: {heats[-3:]}")
+    slope = await page_slope(r)
+    try:
+        await kept_through_save(r, lambda: r.options(curve={"slope": round(slope + 0.02, 2)}))
+    finally:
+        await r.options()  # the base, its slope included
 
 
 async def C1(r: Run):
@@ -1205,6 +1289,7 @@ SCENARIOS = {
         B2,
         B4,
         B5,
+        B7,
         C1,
         C2,
         C3,
@@ -1328,7 +1413,7 @@ BASE_READ_WAIT_S = 10.0
 # 2026-11-18: no scenario's role was checked).
 # The stand-alone instance's simulator holds the hot-water tank: the hot-water request (I22) and
 # the ignition counts run there too (tank.py, Z1 to Z8).
-STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
+STANDALONE = frozenset({"S1", "S2", "S3", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
 # The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
 # gateway or a starts instance, and the other way round (the test session's review of

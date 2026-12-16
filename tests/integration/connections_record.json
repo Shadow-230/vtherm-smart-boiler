@@ -2032,6 +2032,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
         "loop": {
@@ -2384,6 +2385,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
         "loop": {
@@ -2899,6 +2901,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
         "loop": {
@@ -3265,6 +3268,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": 1.0,
         "hand_back_value": null,
         "hand_back_value_effect": null,
         "loop": {
@@ -3726,6 +3730,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "heating_stops",
         "loop": {
@@ -4201,6 +4206,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
         "loop": {
@@ -4648,6 +4654,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
         "loop": {
@@ -5378,6 +5385,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
         "loop": {
@@ -5832,6 +5840,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
         "loop": {
@@ -6608,6 +6617,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
         "loop": {
@@ -6960,6 +6970,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
         "loop": {
@@ -7475,6 +7486,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
         "loop": {
@@ -8059,6 +8071,7 @@
         "hand_back_entity": null,
         "hand_back_entity_write_type": "unknown",
         "hand_back_timeout_s": 60.0,
+        "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
         "loop": {

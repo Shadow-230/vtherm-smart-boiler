@@ -4390,22 +4390,47 @@ PL_UNDERFLOOR = (
 )
 RELOAD_SENTENCE = {
     "en": (
-        "Saving reloads the integration: while control holds the boiler, it is handed back and "
-        "taken again (a relay goes to its rest state and back)."
+        "Where control heats through a setpoint that lapses by itself within a minute (an "
+        "OpenTherm Gateway, EMS-ESP, or an entity declared so) and the save keeps control on the "
+        "same connection, control keeps the boiler through the save; otherwise, while control "
+        "holds the boiler, it is handed back and taken again (a relay goes to its rest state and "
+        "back)."
     ),
     "pl": (
-        "Zapisanie przeładowuje integrację: gdy sterowanie trzyma kocioł, zostaje on oddany i "
-        "przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem)."
+        "Gdy sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (OpenTherm "
+        "Gateway, EMS-ESP albo encja tak opisana), a zapis zostawia sterowanie włączone na tym "
+        "samym połączeniu, sterowanie trzyma kocioł przez zapis, bez oddania; w pozostałych "
+        "przypadkach, gdy "
+        "sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi "
+        "w stan spoczynkowy i z powrotem)."
     ),
+}
+# The two halves of that sentence: where a save keeps control, and where it still hands back.
+RELOAD_KEEPS = {
+    "en": "Where control heats through a setpoint that lapses by itself",
+    "pl": "Gdy sterowanie grzeje przez nastawę, która sama wygasa",
+}
+RELOAD_HANDS_BACK = {
+    "en": "otherwise, while control holds the boiler, it is handed back and taken again",
+    "pl": "w pozostałych przypadkach, gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty "
+    "ponownie",
+}
+# The rule before I23.5, every save hands back: no longer said anywhere in the menu.
+RELOAD_OLD_SENTENCE = {
+    "en": "Saving reloads the integration: while control holds the boiler",
+    "pl": "Zapisanie przeładowuje integrację: gdy sterowanie trzyma kocioł",
 }
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
-def test_every_options_section_says_saving_hands_back(language: str) -> None:
-    """P-67 (review question 10, provisional, K4): every options save but the level's reloads
-    and hands the boiler back while control holds it. I7: one save, at "Save and finish" — the
-    menu says so, beside it, and no section repeats it; the level step says its own case (a
-    reload only with the defaults restored), the confirmation step what its save does."""
+def test_every_options_section_says_where_saving_keeps_control(language: str) -> None:
+    """P-67 (review question 10, provisional, K4), as I23.5.5 changes it: a save reloads the
+    integration and hands the boiler back while control holds it, except where control heats
+    through a setpoint that lapses by itself and the save keeps the connection (the carry). I7:
+    one save, at "Save and finish" — the menu says so, with both cases in one sentence, pinned
+    word for word; no section repeats either half; the old sentence (every save hands back) is
+    gone; the level step says its own case (a reload only with the defaults restored), the
+    confirmation step what its save does."""
     import json
     from pathlib import Path
 
@@ -4414,13 +4439,17 @@ def test_every_options_section_says_saving_hands_back(language: str) -> None:
     path = Path(flow.__file__).parent / "translations" / f"{language}.json"
     steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
     sentence = RELOAD_SENTENCE[language]
-    tail = sentence.split(": ", 1)[1]
-    assert tail in steps["init"]["description"]
+    assert sentence.startswith(RELOAD_KEEPS[language])
+    assert RELOAD_HANDS_BACK[language] in sentence
+    init_text = steps["init"]["description"]
+    assert sentence in init_text
+    assert RELOAD_OLD_SENTENCE[language] not in init_text
     for step_id, texts in steps.items():
         if step_id in ("init", "level", "confirm_blocking"):
             continue
-        assert tail not in texts["description"], step_id
-        assert sentence.split(":", 1)[0] not in texts["description"], step_id
+        assert RELOAD_KEEPS[language] not in texts["description"], step_id
+        assert RELOAD_HANDS_BACK[language] not in texts["description"], step_id
+        assert RELOAD_OLD_SENTENCE[language] not in texts["description"], step_id
     assert "save_anyway" in steps["confirm_blocking"]["data"]
 
 

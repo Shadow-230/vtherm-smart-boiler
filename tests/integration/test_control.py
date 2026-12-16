@@ -3513,7 +3513,11 @@ async def test_the_device_timeout_and_the_lowest_are_fixed_while_a_hand_back_is_
 async def test_the_lowest_may_change_while_control_holds_the_boiler(rig: Rig) -> None:
     """PB-09: with nothing owed, the lowest water temperature stays open while control holds
     the boiler — the hand-back made after the change writes the new lowest first and is judged
-    by it."""
+    by it. I23.5: the gateway's setpoint lapses by itself, so the save itself hands nothing back
+    (no CS=0, journaled ``kept_at_save``, the new run holds the boiler again), and the hand-back
+    made later writes the new lowest first."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
     integrations_running(rig)
     await start(rig)
     await rig.switch(True)
@@ -3524,11 +3528,21 @@ async def test_the_lowest_may_change_while_control_holds_the_boiler(rig: Rig) ->
     assert flow["step_id"] == "control_curve"
     flow = await configure(flow["flow_id"], CURVE_ANSWER | {"hard_min": 30})
     assert not flow.get("errors")
+    before = len(rig.gateway.calls)
     flow = await _through_alarms(rig, flow)
     assert flow["type"] == "create_entry"  # the save, too, leaves it open while holding
     await rig.hass.async_block_till_done()
     assert rig.entry is not None
     assert rig.entry.options["control"]["hard_min"] == 30
+    await rig.advance(20)
+    assert ("setpoint", 0.0) not in rig.gateway.calls[before:]  # no hand-back at the save
+    assert rig.gateway.override is not None  # the override never let go
+    kinds = [e.kind for e in rig.entry.runtime_data.journal.entries]
+    assert Kind.KEPT_AT_SAVE in kinds
+    assert Kind.HANDED_BACK not in kinds
+    assert unit_of(rig).holding  # the new run holds the boiler again
+    await rig.switch(False)
+    assert rig.gateway.calls[-3:] == [("setpoint", 30.0), ("ch", True), ("setpoint", 0.0)]
 
 
 async def test_a_save_refused_on_the_gateway_path_shows_on_the_curve(rig: Rig) -> None:
@@ -10826,6 +10840,15 @@ async def test_a_renamed_entity_carries_what_control_stored_for_it(
     # signal now (I8.5b).
     read_back = rig.entry.options["signals"]["ch_setpoint"]
     assert kept["taken_with"] == control | {"confirmed_entity": read_back}
+    # I23.5: a room's emitter is outside the route, so the rename's options write is a save that
+    # carries control: no hand-back at the reload, the boiler still held afterwards.
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    assert ("setpoint", 0.0) not in rig.gateway.calls
+    kinds = [e.kind for e in rig.entry.runtime_data.journal.entries]
+    assert Kind.KEPT_AT_SAVE in kinds
+    assert Kind.HANDED_BACK not in kinds
+    assert rig.entry.runtime_data.control.holding
 
 
 async def test_control_renamed_while_controlling_keeps_control(rig: Rig) -> None:
