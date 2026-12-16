@@ -146,7 +146,7 @@ From `plan-0.2-i23.md` (I23.5); built at the owner's decision of 2026-12-15.
   simulated gateway, named in its step plan from the runner's code (`devenv/j4/*.py`); where none
   can, the step plan names what covers it instead.
 
-### 5. W18 The legacy modulation-cap release code goes
+### 5. W18 The legacy modulation-cap release code goes ✅
 
 - The cap existed only in 0.2.3-beta.1 (opt-in), which is no longer on the releases page. Its
   release code is `modulation_cap.py` and parts of seven modules. Whether every install that
