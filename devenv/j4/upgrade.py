@@ -178,9 +178,16 @@ async def Y1(r: Run):
         await _restore(r)
 
 
-async def _cap_issue(r: Run, entry_id: str) -> dict | None:
-    """W18-D2 (b): the warning that a cap an earlier version left may still limit the boiler."""
-    return next((i for i in await r.ha.issues() if i["issue_id"] == CAP_ISSUE + entry_id), None)
+async def _cap_issue(r: Run, entry_id: str, *, ignored_too: bool = False) -> dict | None:
+    """W18-D2 (b): the warning that a cap an earlier version left may still limit the boiler —
+    as Repairs shows it, or with ``ignored_too`` also where it was ignored (``r.ha.issues()``
+    leaves those out, and an ignored warning stays ignored when it is raised again)."""
+    if ignored_too:
+        found = (await r.ha.ws_cmd({"type": "repairs/list_issues"}))["issues"]
+        issues = [i for i in found if i.get("domain") == PLUGIN]
+    else:
+        issues = await r.ha.issues()
+    return next((i for i in issues if i["issue_id"] == CAP_ISSUE + entry_id), None)
 
 
 async def Y2(r: Run):
@@ -188,8 +195,8 @@ async def Y2(r: Run):
     and one value written: the migrations to the current minor — the curve as its slope and
     shift, within 1 K of the old one and never colder at the cold end —; the hot-water section
     left as it was, ignored, its number entity left in the registry and not provided, nothing
-    written for hot water; no blocker, no warning of a modulation cap (beta.2 stored none), and
-    control takes the boiler"""
+    written for hot water; no blocker, no warning of a modulation cap, shown or ignored (beta.2
+    stored none), and control takes the boiler"""
     entry_id = (await r.ha.entry(PLUGIN))["entry_id"]
     try:
         t = await _started_as(
@@ -228,8 +235,8 @@ async def Y2(r: Run):
         r.check(not written, f"nothing written for hot water: {written}")
         issues = [i["issue_id"] for i in await r.ha.issues() if "hot_water" in i["issue_id"]]
         r.check(not issues, f"no issue for the leftovers: {issues}")
-        cap = await _cap_issue(r, entry_id)
-        r.check(cap is None, f"no modulation-cap warning: {cap and cap['issue_id']}")
+        cap = await _cap_issue(r, entry_id, ignored_too=True)
+        r.check(cap is None, f"no modulation-cap warning, nor an ignored one: {cap}")
     finally:
         await _restore(r)
 
