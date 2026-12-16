@@ -231,7 +231,7 @@
           "circuit_3": "Obieg: {circuit_3}",
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
-          "control": "Urządzenie sterujące (eksperymentalne)",
+          "control": "Urządzenie sterujące",
           "mode": "Tryb sterowania",
           "control_curve": "Najniższa temperatura wody",
           "control_behaviour": "Połączenie z Versatile Thermostat",
@@ -295,7 +295,7 @@
         }
       },
       "control": {
-        "title": "Sterowanie (eksperymentalne)",
+        "title": "Sterowanie",
         "description": "Jak wtyczka pisze do kotła. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia.",
         "data": {
           "write_path": "Ścieżka zapisu"
@@ -539,7 +539,7 @@
           "circuit_3": "Obieg: {circuit_3}",
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
-          "control": "Urządzenie sterujące (eksperymentalne)",
+          "control": "Urządzenie sterujące",
           "mode": "Tryb sterowania",
           "control_curve": "Najniższa temperatura wody",
           "control_behaviour": "Połączenie z Versatile Thermostat",
@@ -572,7 +572,7 @@
           "off_setpoint": "Nastawa „wyłączone”"
         },
         "data_description": {
-          "control_on": "Włączone: wtyczka steruje kotłem (eksperymentalne); wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego.",
+          "control_on": "Włączone: wtyczka steruje kotłem; wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego.",
           "control_mode": "Bez wartości domyślnej: wybierasz świadomie. Pokazane są tylko tryby, które umie Twoje połączenie.",
           "off_setpoint": "Nastawa, która ma wyłączać grzanie, gdy nie ma przełącznika grzania; domyślnie {off_setpoint_default}. Niska nastawa może nie zatrzymać pompy. Jeszcze nie zapisywana: ta wersja wymaga przełącznika grzania."
         }
@@ -816,7 +816,7 @@
         }
       },
       "control": {
-        "title": "Sterowanie (eksperymentalne)",
+        "title": "Sterowanie",
         "description": "{now}Jak wtyczka pisze do kotła. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia.",
         "data": {
           "write_path": "Ścieżka zapisu"
@@ -2415,7 +2415,7 @@
     },
     "binary_sensor": {
       "control": {
-        "name": "Sterowanie (eksperymentalne)",
+        "name": "Sterowanie",
         "state_attributes": {
           "hand_back_effect": {
             "name": "Po oddaniu sterowania",
@@ -2563,9 +2563,6 @@
           },
           "allowed_services": {
             "name": "Usługi, które sterowanie może wywołać"
-          },
-          "experimental": {
-            "name": "Eksperymentalne"
           }
         }
       },

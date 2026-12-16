@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  boilerWaterNow, boundOf, chartFor, curveOff, curveOutdoorNow, designWater, draftChanges,
-  draftOf, dragTo,
+  OUTDOOR_LIMIT, boilerWaterNow, boundOf, chartAcross, chartFor, curveOff, curveOutdoorNow, designWater,
+  draftChanges, drawable, draftOf, dragTo,
   pageParameters, pastBoiler, pastDecisions, pastEntities, pastSources, pathOf, place, savedValue, stepped,
   steppedSlope, ticks, waterAt, waterBounds, whereNow,
+  type Chart,
 } from "./curve";
 import { parseHistory } from "./timeline";
 import type { CurveSettings, HassEntity, Installation } from "./types";
@@ -48,12 +49,46 @@ describe("the chart", () => {
     expect(chartFor(none)).toMatchObject({ waterFrom: 15, waterTo: 75 });
   });
 
-  it("places points warmer to the left and colder to the right, as boiler manuals draw it", () => {
-    const chart = chartFor(SETTINGS);
-    expect(place(chart, 20, 75)).toEqual({ x: 0, y: 0 });
-    expect(place(chart, -20, 15)).toEqual({ x: 1, y: 1 });
-    expect(pathOf(chart, [[-20, 75], [0, 45]], 1000, 280)).toBe("M1000.0 0.0L500.0 140.0");
+  // W30 (plan-0.2.5-w30.md): the usual axes — colder on the left, warmer on the right, the water
+  // up, so the curve falls to the right (the owner, 2026-12-15).
+  it("places points colder to the left and warmer to the right, the water up: the curve falls to the right", () => {
+    const chart = { outdoorFrom: -20, outdoorTo: 20, waterFrom: 15, waterTo: 75 };
+    expect(place(chart, -20, 75)).toEqual({ x: 0, y: 0 });
+    expect(place(chart, 20, 15)).toEqual({ x: 1, y: 1 });
+    expect(place(chart, 0, 45).x).toBeCloseTo(0.5, 10);
+    expect(place(chart, 0, 45).y).toBeCloseTo(0.5, 10);
+    expect(pathOf(chart, [[-20, 75], [0, 45]], 1000, 280)).toBe("M0.0 0.0L500.0 140.0");
     expect(pathOf(chart, [], 1000, 280)).toBe("");
+  });
+
+  it("places 0 °C and the design frost by the chart's own cold end", () => {
+    const chart = chartFor({ ...SETTINGS, design_outdoor: -22 }); // -30…+20
+    expect(chart).toMatchObject({ outdoorFrom: -30, outdoorTo: 20 });
+    expect(place(chart, 0, 45).x).toBeCloseTo(0.6, 10);
+    expect(place(chart, -22, 45).x).toBeCloseTo(0.16, 10);
+    // The water's share is the water axis' alone: the same water, the same y, whatever the outdoors.
+    expect(place(chart, -22, 45).y).toBe(place(chart, 15, 45).y);
+    expect(place(chart, 0, 60).y).toBeLessThan(place(chart, 0, 30).y); // warmer water higher up
+  });
+
+  it("draws a falling curve down to the right, one point as one M, none as nothing", () => {
+    const chart = chartFor(SETTINGS);
+    const path = pathOf(chart, [[-20, 66], [0, 45], [20, 20]], 1000, 280);
+    const numbers = [...path.matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(numbers).toHaveLength(3);
+    expect(numbers[0][0]).toBe(0);
+    expect(numbers[2][0]).toBe(1000);
+    expect(numbers[0][1]).toBeLessThan(numbers[1][1]);
+    expect(numbers[1][1]).toBeLessThan(numbers[2][1]); // y grows to the right: lower on the screen
+    expect(pathOf(chart, [[0, 45]], 1000, 280)).toBe("M500.0 140.0");
+    expect(pathOf(chart, [[0, 45]], 1000, 280)).not.toContain("L");
+  });
+
+  it("does not clamp: a point past the chart's ends falls outside it", () => {
+    const chart = chartFor(SETTINGS);
+    expect(place(chart, 25, 45).x).toBeGreaterThan(1);
+    expect(place(chart, -35, 45).x).toBeLessThan(0);
+    expect(place(chart, 20.5, 45).x).toBeGreaterThan(1);
   });
 
   it("puts ticks on round values", () => {
@@ -332,5 +367,112 @@ describe("the page's numbers (I14.12)", () => {
     expect(savedValue(ADVANCED, "ramp_k_per_min")).toBe(1);
     expect(savedValue({ ...ADVANCED, ramp_k_per_min: null }, "ramp_k_per_min")).toBeNull();
     expect(savedValue(SETTINGS, "decision_interval_min")).toBeNull();
+  });
+});
+
+// W30: a drawn axis that reaches the warmest mark and the coldest, in steps of 5 °C, never past
+// ±40 °C — the drawing only; the plugin is asked for the same points.
+describe("the stretched axis", () => {
+  const chart = chartFor(SETTINGS); // -20…+20, water 15…75
+  const stretched = (outdoors: number[], from: Chart = chart) => chartAcross(from, outdoors);
+
+  it("fixes the limit at ±40 °C", () => {
+    expect(OUTDOOR_LIMIT).toBe(40);
+  });
+
+  it("gives the chart back unchanged where there are no marks or all lie inside", () => {
+    expect(stretched([])).toEqual(chart);
+    expect(stretched([0, 10, -10])).toEqual(chart);
+    expect(stretched([20])).toEqual(chart); // exactly at the warm end
+    expect(stretched([-20])).toEqual(chart); // exactly at the cold end
+    expect(stretched([20, -20, 3.4])).toEqual(chart);
+  });
+
+  it("moves the warm end to the next 5 °C step past the warmest mark, never onto the edge", () => {
+    expect(stretched([23])).toEqual({ ...chart, outdoorTo: 25 });
+    expect(stretched([25])).toEqual({ ...chart, outdoorTo: 30 });
+    expect(stretched([26])).toEqual({ ...chart, outdoorTo: 30 });
+    expect(stretched([20.1])).toEqual({ ...chart, outdoorTo: 25 });
+    expect(stretched([21, 26, 24])).toEqual({ ...chart, outdoorTo: 30 }); // the warmest decides
+  });
+
+  it("moves the cold end likewise for a mark colder than the chart's start", () => {
+    expect(stretched([-23])).toEqual({ ...chart, outdoorFrom: -25 });
+    expect(stretched([-25])).toEqual({ ...chart, outdoorFrom: -30 });
+    expect(stretched([-28])).toEqual({ ...chart, outdoorFrom: -30 });
+    expect(stretched([-20.1])).toEqual({ ...chart, outdoorFrom: -25 });
+    expect(stretched([-23, -33])).toEqual({ ...chart, outdoorFrom: -35 });
+    // Marks inside a chart that already reaches colder do not move it.
+    const frosty = chartFor({ ...SETTINGS, design_outdoor: -22 }); // from -30
+    expect(stretched([-28], frosty)).toEqual(frosty);
+    expect(stretched([-33], frosty)).toEqual({ ...frosty, outdoorFrom: -35 });
+  });
+
+  it("moves both ends at once", () => {
+    expect(stretched([23, -23])).toEqual({ ...chart, outdoorFrom: -25, outdoorTo: 25 });
+    expect(stretched([26, 0, -28])).toEqual({ ...chart, outdoorFrom: -30, outdoorTo: 30 });
+  });
+
+  it("stops at +40 and -40 °C", () => {
+    expect(stretched([60])).toEqual({ ...chart, outdoorTo: 40 });
+    expect(stretched([-70])).toEqual({ ...chart, outdoorFrom: -40 });
+    expect(stretched([40])).toEqual({ ...chart, outdoorTo: 40 });
+    expect(stretched([-40])).toEqual({ ...chart, outdoorFrom: -40 });
+    expect(stretched([1000, -1000])).toEqual({ ...chart, outdoorFrom: -40, outdoorTo: 40 });
+    expect(stretched([37])).toEqual({ ...chart, outdoorTo: 40 }); // 35 + 5
+  });
+
+  it("leaves NaN and infinite marks out", () => {
+    expect(stretched([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 22])).toEqual({
+      ...chart, outdoorTo: 25,
+    });
+    expect(stretched([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])).toEqual(chart);
+    expect(stretched([Number.POSITIVE_INFINITY])).toEqual(chart);
+    expect(stretched([Number.NEGATIVE_INFINITY])).toEqual(chart);
+    expect(stretched([Number.NaN])).toEqual(chart);
+  });
+
+  it("gives back a chart whose own range is inverted, empty or not a number, and does not throw", () => {
+    const inverted = { ...chart, outdoorFrom: 20, outdoorTo: -20 };
+    expect(stretched([30], inverted)).toEqual(inverted);
+    expect(stretched([-30], inverted)).toEqual(inverted);
+    const empty = { ...chart, outdoorFrom: 5, outdoorTo: 5 };
+    expect(stretched([30], empty)).toEqual(empty);
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(stretched([30], { ...chart, outdoorTo: bad })).toEqual({ ...chart, outdoorTo: bad });
+      expect(stretched([-30], { ...chart, outdoorFrom: bad })).toEqual({ ...chart, outdoorFrom: bad });
+    }
+    expect(() => stretched([30], { ...chart, outdoorFrom: Number.NaN, outdoorTo: Number.NaN })).not.toThrow();
+  });
+
+  it("keeps the ends in order and the water range untouched, and does not change what it was given", () => {
+    const given = Object.freeze({ ...chart });
+    for (const marks of [[], [26], [-28], [60, -70], [Number.NaN], [23, -23]]) {
+      const out = chartAcross(given, marks);
+      expect(out.outdoorFrom).toBeLessThan(out.outdoorTo);
+      expect(out.waterFrom).toBe(chart.waterFrom);
+      expect(out.waterTo).toBe(chart.waterTo);
+    }
+    expect(given).toEqual(chart);
+  });
+
+  it("puts a stretched mark inside the drawn chart, off the edge", () => {
+    for (const mark of [20.1, 23, 25, 26, 34.9, 39, -20.1, -23, -25, -28, -39]) {
+      const x = place(stretched([mark]), mark, 45).x;
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(1);
+    }
+  });
+});
+
+describe("what can be drawn", () => {
+  it("takes a finite outdoor temperature from -40 to +40 °C", () => {
+    for (const v of [-40, -28, 0, 20, 26, 39.9, 40]) expect(drawable(v)).toBe(true);
+  });
+
+  it("leaves out a broken sensor's value: beyond ±40 °C, NaN, infinite", () => {
+    for (const v of [40.1, 55, 1000, -40.1, -55, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(drawable(v)).toBe(false);
+    }
   });
 });

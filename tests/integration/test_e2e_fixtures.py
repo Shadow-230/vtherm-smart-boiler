@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -183,3 +184,33 @@ async def test_the_harness_answers_are_the_commands_own(rig: Rig, hass_ws_client
         answer = await asked(client, "zone", vt_entry_id=entry_id)
         assert answer["role"] == ("room" if entry_id in THERMOSTATS else "unknown"), entry_id
         kept(f"zone-{entry_id}", {"type": f"{DOMAIN}/zone", "vt_entry_id": entry_id}, answer)
+
+
+def test_no_fixture_says_experimental() -> None:
+    """Item 3 of 0.2.5 (X.3): after the fixtures are written anew, no file under
+    ``frontend/e2e/fixtures/`` holds "experimental" or "eksperyment", in any case — the four
+    settings' answers (the menu's label, the control step's title, the description of "Control
+    on") included. Negative, over the files on disk: a fixture left as it was fails."""
+    word = re.compile(r"experimental|eksperyment", re.IGNORECASE)
+    files = sorted(path for path in FIXTURES.rglob("*") if path.is_file())
+    settings = {f"settings-{language}-{level}.json" for language in LANGUAGES for level in LEVELS}
+    assert settings <= {path.name for path in files}, "a settings fixture is missing"
+    assert {"alarms.json", "zone-vt_central.json"} <= {path.name for path in files}
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert text.strip(), f"{path.name} is empty"
+        assert word.findall(text) == [], f"{path.name} still says the word"
+
+
+@pytest.mark.parametrize(
+    ("language", "menu"), [("en", "Control device"), ("pl", "Urządzenie sterujące")]
+)
+@pytest.mark.parametrize("level", LEVELS)
+def test_the_settings_fixtures_name_control_without_the_word(
+    language: str, menu: str, level: str
+) -> None:
+    """The settings' answers the page's browser tests show carry the plugin's new texts: the
+    menu's "Control device" as the plugin gives it, whole, with nothing after it."""
+    text = (FIXTURES / f"settings-{language}-{level}.json").read_text(encoding="utf-8")
+    assert f'"{menu}"' in text
+    assert f"{menu} (" not in text

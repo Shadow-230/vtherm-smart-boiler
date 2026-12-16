@@ -40,7 +40,8 @@ export function waterBounds(settings: CurveSettings): { lowest: number | null; h
   return { lowest, highest };
 }
 
-/** The chart's ranges: down past the design point's frost, up to 20 °C outdoors; the water from
+/** The chart's ranges: down past the design point's frost, up to 20 °C outdoors — the plugin's
+ * points end there, and a mark beyond widens only the drawn axis (`chartAcross`); the water from
  * just below the lowest to just past the highest — or the design point, where it lies above. */
 export function chartFor(settings: CurveSettings): Chart {
   const { lowest, highest } = waterBounds(settings);
@@ -54,11 +55,13 @@ export function chartFor(settings: CurveSettings): Chart {
   };
 }
 
-/** A point's place as shares of the chart (0–1, left to right and top to bottom): warmer to the
- * left and colder to the right, as boiler manuals draw a heating curve — it rises to the right. */
+/** A point's place as shares of the chart (0–1, left to right and top to bottom): the usual
+ * axes — colder on the left, warmer on the right, the water upwards — so the heating curve falls
+ * to the right (the owner's choice of 2026-12-15, W30; it replaces I10's "as boiler manuals draw
+ * it", which no source supports: manuals draw it both ways). */
 export function place(chart: Chart, outdoor: number, water: number): { x: number; y: number } {
   return {
-    x: (chart.outdoorTo - outdoor) / (chart.outdoorTo - chart.outdoorFrom),
+    x: (outdoor - chart.outdoorFrom) / (chart.outdoorTo - chart.outdoorFrom),
     y: (chart.waterTo - water) / (chart.waterTo - chart.waterFrom),
   };
 }
@@ -453,6 +456,38 @@ export function chartWith(chart: Chart, waters: number[]): Chart {
   const lowest = Math.min(...waters.filter((w) => Number.isFinite(w)));
   if (!Number.isFinite(lowest) || lowest - 2 >= chart.waterFrom) return chart;
   return { ...chart, waterFrom: Math.max(0, Math.floor(lowest / 5) * 5 - 5) };
+}
+
+/** The furthest the drawn outdoor axis reaches (°C), the range of the plugin's curve command. */
+export const OUTDOOR_LIMIT = 40;
+
+/** Whether a mark's outdoor temperature (°C) may be drawn: a finite value within
+ * −40…+40 °C; a broken sensor's value is left out of the drawing and out of the axis (W30). */
+export function drawable(outdoor: number | null | undefined): outdoor is number {
+  return typeof outdoor === "number" && Number.isFinite(outdoor) && Math.abs(outdoor) <= OUTDOOR_LIMIT;
+}
+
+/** W30: the chart with its outdoor axis widened to the marks drawn (°C), in 5-K steps and never
+ * onto the edge: a mark warmer than `outdoorTo` moves it to `floor(warmest / 5) × 5 + 5`, one
+ * colder than `outdoorFrom` moves that to `ceil(coldest / 5) × 5 − 5`, within −40…+40 °C. Only
+ * the drawing widens — the plugin is asked for the same points. Non-finite marks are left out;
+ * with none beyond the range, or a chart of no range, the chart comes back unchanged. */
+export function chartAcross(chart: Chart, outdoors: number[]): Chart {
+  if (!Number.isFinite(chart.outdoorFrom) || !Number.isFinite(chart.outdoorTo) || !(chart.outdoorFrom < chart.outdoorTo)) {
+    return chart;
+  }
+  const marks = outdoors.filter((o) => Number.isFinite(o));
+  if (!marks.length) return chart;
+  const warmest = Math.max(...marks);
+  const coldest = Math.min(...marks);
+  let { outdoorFrom, outdoorTo } = chart;
+  if (warmest > outdoorTo) {
+    outdoorTo = Math.max(outdoorTo, Math.min(OUTDOOR_LIMIT, Math.floor(warmest / 5) * 5 + 5));
+  }
+  if (coldest < outdoorFrom) {
+    outdoorFrom = Math.min(outdoorFrom, Math.max(-OUTDOOR_LIMIT, Math.ceil(coldest / 5) * 5 - 5));
+  }
+  return outdoorFrom === chart.outdoorFrom && outdoorTo === chart.outdoorTo ? chart : { ...chart, outdoorFrom, outdoorTo };
 }
 
 // ------------------------------------------- a mixing circuit's curve changed on the page (I28.9)

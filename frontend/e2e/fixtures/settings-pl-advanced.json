@@ -1865,13 +1865,13 @@
       },
       {
         "item": "control",
-        "label": "Urządzenie sterujące (eksperymentalne)",
+        "label": "Urządzenie sterujące",
         "state": "ok",
         "missing": 0,
         "forms": [
           {
             "step_id": "control",
-            "title": "Sterowanie (eksperymentalne)",
+            "title": "Sterowanie",
             "description": "Now: control on.\n\nJak wtyczka pisze do kotła. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia.",
             "fields": [
               {
@@ -1925,7 +1925,7 @@
                 "required": true,
                 "default": true,
                 "label": "Sterowanie włączone",
-                "helper": "Włączone: wtyczka steruje kotłem (eksperymentalne); wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego."
+                "helper": "Włączone: wtyczka steruje kotłem; wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego."
               },
               {
                 "selector": {
