@@ -85,10 +85,10 @@ are GitHub pre-releases.
   minute — and the saved settings keep control on, on the same write path and connection, the
   plugin hands nothing back. The old run writes its last keep-alive, and the new run takes control
   up within the lapse less one control step (50 s for a 60 s lapse). The journal reads "Control
-  kept the boiler through the settings save (no hand-back)", then "took over". If the new run does
-  not come back in time, the boiler's own control returns within the lapse; on a stand-alone
-  gateway, heating stops. The gateway's `CH=` and `MM=` never lapse. Before, every save handed
-  back: a relay went to its rest state and back, and the boiler briefly returned to its own
+  kept the boiler through the settings save (no hand-back)", then "Control holds the boiler". If
+  the new run does not come back in time, the boiler's own control returns within the lapse; on a
+  stand-alone gateway, heating stops. The gateway's `CH=` and `MM=` never lapse. Before, every
+  save handed back: a relay went to its rest state and back, and the boiler briefly returned to its own
   control. A hand-back stays for ESPHome, a held entity or one not declared expiring, a relay, a
   held mixing valve, a save that switches control off or changes the write path or the
   connection, a hand-back still owed, a reload from Home Assistant's integrations page, a disable,

@@ -26,8 +26,8 @@ Queuing Telemetry Transport (MQTT).
 
 The integration (domain `vtherm_smart_boiler`) is a plugin of VT. VT's central boiler decides
 when the boiler heats, through a helper the plugin follows; the plugin decides how warm the water
-is, writes that to the boiler and hands the boiler back on every exit (but a settings save, where the setpoint lapses by itself and
-control stays on).
+is, writes that to the boiler and hands the boiler back on every exit, except a settings save
+where the setpoint lapses by itself and control stays on.
 
 - **Pure logic in `core/`.** Every control and learning law, the monitor's analysis and the
   boiler diagnosis are pure Python with no HA imports — a test parses the imports of `core/` to enforce
@@ -480,9 +480,9 @@ before, or the last week's daily medians against those of days 21–42 before
 (`slow_hysteresis_drift`); its attribute `basis` says which.
 
 **Control unit (`control.py`, `ControlUnit`).** The HA side of control: a control step every
-few seconds, its writes through the writer, the hand-back on every exit (but a carried settings save, below), and the status the
-entities show — "gives no heat" among them. It turns guard events and failures into
-alarms. The writer exists only while control is switched on. An internal error hands back and
+few seconds, its writes through the writer, the hand-back on every exit (except a carried
+settings save, below), and the status the entities show — "gives no heat" among them. It turns
+guard events and failures into alarms. The writer exists only while control is switched on. An internal error hands back and
 latches control.
 
 **Control step (`core/loop.py`, `loop_step`).** One step: the controller's decision through the
@@ -748,16 +748,18 @@ read as "no demand".
 handed back and taken again (a relay goes to its rest state and back) — except in one case, a
 carry (`core/reload_carry.py`, `carry_refusal`). The save's reload is then not a hand-back: the
 unloading control unit writes a last keep-alive and lets go without handing back, and the next run
-takes control up within the route's lapse less one control step (50 s for a 60 s lapse). It needs
-every one of these: control is on and heats, the wish for the next run is not "off", nothing is
-owed, latched or failed, the last setpoint write went through and is younger than the window, its
-read-back shows it, the control store writes, no mixing drive holds its entity, the saved options
-read without a blocker, and the write path and the connection are the same (`carry_route`). The
-setpoint must lapse by itself (`lapses_by_itself`): an OpenTherm Gateway, EMS-ESP, or a picked
-entity declared as expiring with a device timeout of one minute; the gateway's `CH=` and `MM=`
-never lapse. Any one missing, the stop hands back as above — as for a reload from Home Assistant's
-integrations page, a disable, a removal and Home Assistant's own stop. The journal's kind
-`kept_at_save` records the carry, then `took_over` follows from the new run. The unload writes the
+takes control up within the route's lapse less one control step (50 s for a 60 s lapse). That
+window is counted from the last setpoint write before the save. It needs every one of these:
+control is on and heats, the wish for the next run is not "off", nothing is owed, latched or
+failed, the last setpoint write went through and is younger than the window, its read-back shows
+it, the control store writes, no mixing drive holds its entity, the saved options read without a
+blocker, and the write path and the connection are the same (`carry_route`). The setpoint must
+lapse by itself (`lapses_by_itself`): an OpenTherm Gateway, EMS-ESP, or a picked entity. A picked
+entity counts only with its setpoint declared expiring, the timeout hand-back, the device's timeout
+stored as 1 minute, and either no heating switch or one declared expiring. The gateway's `CH=` and
+`MM=` never lapse. Any one missing, the stop hands back as above — as for a reload from Home
+Assistant's integrations page, a disable, a removal and Home Assistant's own stop. The journal's
+kind `kept_at_save` records the carry, then `took_over` follows from the new run. The unload writes the
 history's copy, so the setup that follows reads the recorder only for the seconds between. A
 save of only the level reloads nothing (`NOT_RELOADED`), and the
 history is not read again at all.
@@ -850,8 +852,8 @@ count, time or amount. One warning names the days dropped and why; the others ar
 **The journal** (`journal.py`, its rules in `core/journal.py`) has a store of its own too,
 `<domain>.<entry_id>.journal`, so the entry's main store and its version stay as they are. It
 keeps what the plugin decided and why, for the Smart Boiler page: the plugin's starts and stops,
-control taking the boiler and handing it back (or, at a settings save, keeping it: `kept_at_save`), the heat call on and off, the water setpoint
-written — its first value, then each change of at least 1 K from the value last journaled — a
+control taking the boiler and handing it back (or, at a settings save, keeping it:
+`kept_at_save`), the heat call on and off, the water setpoint written — its first value, then each change of at least 1 K from the value last journaled — a
 circuit's need holding the water, the hold of VT's "off" when its length changes (`vt_off_hold`, I26.2), a
 circuit behind a mixing valve the plugin runs (I28.5: `mixing_target`, its target while control
 drives it — the circuit as `subject`, `value` and `previous` in °C — from its first value, then

@@ -391,7 +391,8 @@ waits 60 s and checks the override is held. Each then saves a curve slope 0.02 s
 the options walk, B7 through the plugin's options) — a change outside the write path — and
 watches the gateway's override every second for 90 s. Checked: the override held at every poll; no
 setpoint 0 (the hand-back's last command) since the save; the journal since the save holds
-`kept_at_save` and `took_over` and no `handed_back`; Control is on and not handed back. Logged:
+`kept_at_save` and `took_over` and no `handed_back`; Control is on and still heating (the
+control state reads "heating"; an unknown state fails), not just not handed back. Logged:
 the time from the save to each setpoint command (the final keep-alive, then the new run's first
 write), and the simulator's CH flag as a note only, as it also drops for hot water or control's own
 "off". The simulator lapses the setpoint at 60 s and stops a stand-alone boiler without it, so a

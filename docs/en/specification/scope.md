@@ -1233,7 +1233,8 @@ the thermostat-like mode's values (later) and a relay:
   where the saved settings keep control on, the write path and the connection are the same and no
   hand-back is owed. The old run writes its last keep-alive and stops; the new run takes control up
   within the lapse. The journal reads "Control kept the boiler through the settings save (no
-  hand-back)", then "took over". If the new run does not come back in time, the boiler's own
+  hand-back)", then "Control holds the boiler". If the new run does not come back in time, the
+  boiler's own
   control returns within the lapse; on a stand-alone gateway heating stops. Every other case hands
   back as above: ESPHome, a held entity or one not declared expiring, a relay, a held mixing valve,
   a save that switches control off or changes the write path or the connection, a hand-back owed, a
@@ -1242,9 +1243,9 @@ the thermostat-like mode's values (later) and a relay:
   that let control resume by itself keep running where an exit allows it: the plugin's own
   monitor (answer I), the lost boiler link, the return by itself after a step aside.
 - **A session** is one stretch of control, from switching control on to switching it off; the
-  return by itself starts a new one. A restart or a reload starts a new session too (a settings save that keeps control, with no hand-back between): what a
-  session holds begins afresh, while the control state — the wish, the latches, an owed hand-back, the
-  last command restored in the recognition period — is kept (`docs/en/development/plans/plan-0.2.2.md`, Terms).
+  return by itself starts a new one. A restart or a reload starts a new session too, a settings
+  save that keeps control included: what a session holds begins afresh, while the control state —
+  the wish, the latches, an owed hand-back, the last command restored in the recognition period — is kept (`docs/en/development/plans/plan-0.2.2.md`, Terms).
 - A hand-back write is not a control decision: no guard holds it back — not freshness or the
   write-rate guard — and its value (e.g. `CS=0`) is not bound by the hard limits beyond §5's. A
   pending hand-back is stored, shown and retried every minute until it is confirmed (§5 for a
@@ -2040,10 +2041,10 @@ Starts per hour count the hours with heating.
   it, the wish saved at once; 8 — "pressure 0 = unknown" only for the gateway's sources; 9 — an
   alarm with an unknown input holds its state 60 min, then shows unknown; 10 — every options save
   but the level reloads the entry, which hands back (except where control keeps the boiler
-  through the save, §7), and control then restores the boiler; the
-  options say so (as built; K4 may narrow it to saves that touch control, Z4-08); 11 — bounded learning covers what control uses, while the building model feeds the
-  monitor only and is visible and resettable; 12 — an entered design load always wins; 19 — the
-  zone pick accepts only VT climates, checked on the server (the warning for zones the boiler does
+  through the save, §7), and control then restores the boiler; the options say so (as built; K4
+  may narrow it to saves that touch control, Z4-08); 11 — bounded learning covers what control
+  uses, while the building model feeds the monitor only and is visible and resettable; 12 — an
+  entered design load always wins; 19 — the zone pick accepts only VT climates, checked on the server (the warning for zones the boiler does
   not feed was struck on 2026-10-10, §9); 20 — diagnostics work for an entry in setup error.
 
 ## 12. Release

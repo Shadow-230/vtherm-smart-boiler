@@ -298,7 +298,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   limit czasu. Przekaźnik zamiast tego przechodzi do stanu spoczynku. Ta sama kolejność obowiązuje,
   gdy wtyczka ustępuje innemu sterownikowi (§7, odpowiedź H): oddawany jest każdy cel, nawet ten,
   który trzyma inny sterownik, a każda część jest zapisywana raz.
-  - Nie przy jednym wyjściu: zapisie ustawień, gdy sterowanie grzeje przez nastawę, która sama
+  - Jedno wyjście tego nie robi: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama
     wygasa w ciągu minuty — bramka OpenTherm, EMS-ESP albo wybrana encja zadeklarowana jako
     wygasająca po minucie — a zapisane ustawienia zostawiają sterowanie włączone, na tej samej
     ścieżce zapisu i tym samym połączeniu (§7). Nowe uruchomienie przejmuje sterowanie w czasie
@@ -1296,17 +1296,17 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
   sterowanie włączone, ścieżka zapisu i połączenie są te same i nie ma zaległego oddania. Stare
   uruchomienie zapisuje ostatnie podtrzymanie i się zatrzymuje; nowe przejmuje sterowanie w czasie
   wygasania. Dziennik pokazuje „Sterowanie trzymało kocioł przez zapis ustawień (bez oddania)”,
-  potem „przejęto sterowanie”. Jeśli nowe uruchomienie nie wróci na czas, własne sterowanie kotła
-  wraca w czasie wygasania; przy samodzielnej bramce grzanie się zatrzymuje. W każdym innym
+  potem „Sterowanie trzyma kocioł”. Jeśli nowe uruchomienie nie wróci na czas, własne sterowanie
+  kotła wraca w czasie wygasania; przy samodzielnej bramce grzanie się zatrzymuje. W każdym innym
   przypadku sterowanie jest oddawane jak wyżej: ESPHome, encja trzymana albo niezadeklarowana jako
   wygasająca, przekaźnik, trzymany zawór mieszający, zapis wyłączający sterowanie albo zmieniający
   ścieżkę zapisu lub połączenie, zaległe oddanie, przeładowanie ze strony integracji w Home
-  Assistancie, wyłączenie, usunięcie i restart samego Home Assistanta. Kontrole, dzięki którym sterowanie może wrócić samo,
-  działają dalej tam, gdzie wyjście na to pozwala: własny monitor wtyczki (odpowiedź I), utrata
+  Assistancie, wyłączenie, usunięcie i restart samego Home Assistanta. Kontrole, dzięki którym
+  sterowanie może wrócić samo, działają dalej tam, gdzie wyjście na to pozwala: własny monitor wtyczki (odpowiedź I), utrata
   łączności z kotłem, samoczynny powrót po ustąpieniu.
 - **Sesja** to jeden odcinek sterowania, od włączenia sterowania do jego wyłączenia; samoczynny
-  powrót zaczyna nową. Restart lub przeładowanie też zaczyna nową sesję (także zapis ustawień, przy którym sterowanie trzyma kocioł, bez oddania między nimi): to, co sesja trzyma,
-  zaczyna się od nowa, a stan sterowania — życzenie, zatrzaski, zaległe oddanie
+  powrót zaczyna nową. Restart lub przeładowanie też zaczyna nową sesję, także zapis ustawień,
+  przy którym sterowanie trzyma kocioł: to, co sesja trzyma, zaczyna się od nowa, a stan sterowania — życzenie, zatrzaski, zaległe oddanie
   sterowania, ostatnie polecenie przywrócone w okresie rozpoznania — zostaje zachowany
   (`docs/en/development/plans/plan-0.2.2.md`, Terms).
 - Zapis oddający sterowanie nie jest decyzją sterowania: nie wstrzymuje go żaden strażnik — ani
@@ -2148,8 +2148,8 @@ było ogrzewanie.
   wraca tak, jak zostawił je użytkownik, życzenie zapisane od razu; 8 — „ciśnienie 0 = nieznane”
   tylko dla źródeł bramki; 9 — alarm z nieznanym wejściem trzyma swój stan 60 min, potem pokazuje
   „nieznane”; 10 — każdy zapis opcji oprócz poziomu przeładowuje wpis, co oddaje sterowanie (poza przypadkiem, gdy
-  sterowanie trzyma kocioł przez zapis, §7), a sterowanie potem przywraca kocioł; opcje o tym mówią (tak jak zbudowano; K4 może to zawęzić do
-  zapisów, które dotykają sterowania, Z4-08); 11 — ograniczona nauka obejmuje to, czego używa
+  sterowanie trzyma kocioł przez zapis, §7), a sterowanie potem przywraca kocioł; opcje o tym mówią
+  (tak jak zbudowano; K4 może to zawęzić do zapisów, które dotykają sterowania, Z4-08); 11 — ograniczona nauka obejmuje to, czego używa
   sterowanie, a model budynku zasila tylko monitor i jest widoczny i można go zresetować; 12 —
   wpisane obciążenie projektowe zawsze wygrywa; 19 — wybór strefy przyjmuje tylko klimaty VT,
   sprawdzane po stronie serwera (ostrzeżenie o strefach, których kocioł nie zasila, skreślono 2026-10-10, §9); 20 — diagnostyka działa dla wpisu z błędem konfiguracji.

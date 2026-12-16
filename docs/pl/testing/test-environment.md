@@ -399,7 +399,8 @@ zapisuje potem krzywą o nachyleniu większym o 0,02 (S3 przez przejście po opc
 wtyczki) — zmianę poza ścieżką zapisu — i co sekundę przez 90 s pilnuje nadpisania bramki.
 Sprawdzane: nadpisanie trwa przy każdym odczycie; od zapisu żadnej nastawy 0 (ostatnie polecenie
 oddania sterowania); dziennik od zapisu ma `kept_at_save` i `took_over`, a nie ma `handed_back`;
-Sterowanie jest włączone i nie jest oddane. Zapisywane w dzienniku scenariusza: czas od zapisu do
+Sterowanie jest włączone i dalej grzeje (stan sterowania to „heating”; nieznany stan oblewa
+scenariusz), a nie tylko nie jest oddane. Zapisywane w dzienniku scenariusza: czas od zapisu do
 każdego polecenia nastawy (ostatnie podtrzymanie, potem pierwszy zapis nowego uruchomienia) oraz
 znacznik CH symulatora, tylko jako uwaga, bo spada także przy ciepłej wodzie i przy własnym
 „wyłączone” sterowania. Symulator gasi nastawę po 60 s i zatrzymuje samodzielny kocioł bez niej,
