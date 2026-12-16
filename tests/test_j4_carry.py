@@ -601,6 +601,7 @@ async def test_s3_saves_the_curve_and_puts_it_back(
 REMOVED = ("remove", {"remove_circuit": True}, "circuit_2")
 ADDED = ("add", ENTRY_ID, "standalone")
 CURVE = ("curve",)  # the floor's slope and shift stored through the Boiler page
+WAIT = ("wait", 15)  # the entry reloads after the add, before the curve is stored
 CURVE_NOT_STORED = "curve not stored as the set-up does"
 
 
@@ -620,6 +621,7 @@ async def test_s3_takes_the_floor_off_first_and_puts_it_back_last(
         ("switch", False),
         ("wait", 10),
         ADDED,
+        WAIT,
         CURVE,
     ]
     assert world.floor.asked[0] == (ENTRY_ID, "circuit_2")
@@ -666,7 +668,7 @@ async def test_s3_puts_the_floor_back_whatever_fails_after_its_removal(
         with pytest.raises(RuntimeError):
             await world.paths.S3(world.r)
     assert world.events[0] == REMOVED
-    assert world.events[-2:] == [ADDED, CURVE]
+    assert world.events[-3:] == [ADDED, WAIT, CURVE]
     assert world.events.count(REMOVED) == 1
     assert world.events.count(ADDED) == 1
     assert world.events.count(CURVE) == 1
@@ -761,7 +763,7 @@ async def test_s3_runs_on_where_the_boiler_does_not_heat_and_fails_it(
     world.ha.ch_active = False
     await world.paths.S3(world.r)
     assert any(n.startswith("FAIL the boiler heats under control") for n in failed(world.r))
-    assert world.events[-2:] == [ADDED, CURVE]
+    assert world.events[-3:] == [ADDED, WAIT, CURVE]
 
 
 # --- the floor's circuit: shown, taken off, put back -------------------------------------------
@@ -821,7 +823,7 @@ async def test_floor_back_switches_control_off_before_it_adds_the_circuit(
     world.floor.form = None
     world.ha.control = "on"
     await world.paths.floor_back(world.r)
-    assert world.events == [("switch", False), ("wait", 10), ADDED, CURVE]
+    assert world.events == [("switch", False), ("wait", 10), ADDED, WAIT, CURVE]
     assert world.floor.form == MIXING_FORM
 
 
@@ -832,7 +834,7 @@ async def test_floor_back_switches_nothing_where_control_is_not_on(
     world.floor.form = None
     world.ha.control = control
     await world.paths.floor_back(world.r)
-    assert world.events == [ADDED, CURVE]
+    assert world.events == [ADDED, WAIT, CURVE]
     assert world.r.switched == []
 
 
@@ -874,8 +876,34 @@ async def test_floor_back_stores_the_curve_after_the_add_through_the_page(
     world.ha.control = "on"
     await world.paths.floor_back(world.r)
     assert world.floor.curve_args == [world.ha.ws_cmd]
-    assert world.events.index(CURVE) == world.events.index(ADDED) + 1
+    assert world.events.index(CURVE) == world.events.index(ADDED) + 2  # the wait between
     assert world.events.index(("switch", False)) < world.events.index(ADDED)
+
+
+async def test_floor_back_waits_for_the_entrys_reload_between_the_add_and_the_curve(
+    world: types.SimpleNamespace,
+) -> None:
+    """The entry reloads after the add: the curve is stored 15 s later, not at once."""
+    world.floor.form = None
+    world.ha.control = "on"
+    await world.paths.floor_back(world.r)
+    assert world.events.index(ADDED) < world.events.index(WAIT) < world.events.index(CURVE)
+    assert world.events.count(WAIT) == 1  # the 10 s wait after control's switch is another
+    assert world.ha.waits == [10, 15]
+
+
+async def test_floor_back_waits_no_reload_where_the_add_raises(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def failing(_rest: Any, _entry_id: str, _role: str) -> bool:
+        raise RuntimeError("the circuit was refused")
+
+    monkeypatch.setattr(world.paths, "ensure_mixing_circuit", failing)
+    world.ha.control = "off"
+    with pytest.raises(RuntimeError, match="refused"):
+        await world.paths.floor_back(world.r)
+    assert 15 not in world.ha.waits
+    assert world.floor.curve_args == []
 
 
 async def test_floor_back_stores_the_curve_where_control_was_not_on(
@@ -884,7 +912,7 @@ async def test_floor_back_stores_the_curve_where_control_was_not_on(
     world.floor.form = None
     world.ha.control = "off"
     await world.paths.floor_back(world.r)
-    assert world.events == [ADDED, CURVE]
+    assert world.events == [ADDED, WAIT, CURVE]
     assert world.floor.curve_args == [world.ha.ws_cmd]
 
 
@@ -896,7 +924,7 @@ async def test_floor_back_raises_where_the_curve_is_not_stored(
     world.ha.control = "off"
     with pytest.raises(RuntimeError, match=CURVE_NOT_STORED):
         await world.paths.floor_back(world.r)
-    assert world.events == [ADDED, CURVE]  # the circuit is back: only its curve is not
+    assert world.events == [ADDED, WAIT, CURVE]  # the circuit is back: only its curve is not
 
 
 async def test_floor_back_lets_a_curve_save_that_raises_through(
@@ -906,7 +934,7 @@ async def test_floor_back_lets_a_curve_save_that_raises_through(
     world.ha.control = "off"
     with pytest.raises(RuntimeError, match="would not save"):
         await world.paths.floor_back(world.r)
-    assert world.events == [ADDED, CURVE]
+    assert world.events == [ADDED, WAIT, CURVE]
 
 
 async def test_s3_raises_where_the_floors_curve_is_not_stored_after_the_slope_is_back(
@@ -929,7 +957,7 @@ async def test_s3_lets_a_curve_save_that_raises_through(
     with pytest.raises(RuntimeError, match="would not save"):
         await world.paths.S3(world.r)
     assert world.walks == [CHANGED, RESTORED]
-    assert world.events[-2:] == [ADDED, CURVE]
+    assert world.events[-3:] == [ADDED, WAIT, CURVE]
 
 
 async def test_s3_adds_no_curve_where_the_add_raises(
@@ -1627,6 +1655,10 @@ def test_the_base_wants_the_floor_on_the_roles_that_hold_it(j4: tuple[Any, Any],
         drift = run.floor_drift(control, role)
         assert len(drift) == 1, control
         assert "floor" in drift[0]
+        # both steps of putting it back: the circuit, then its curve
+        assert "ensure_mixing_circuit" in drift[0]
+        assert "enter_mixing_curve" in drift[0]
+        assert drift[0].index("ensure_mixing_circuit") < drift[0].index("enter_mixing_curve")
 
 
 @pytest.mark.parametrize("role", ["gateway", "relay", "starts", None, "other"])
