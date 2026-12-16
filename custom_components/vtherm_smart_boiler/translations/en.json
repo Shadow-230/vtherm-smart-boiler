@@ -1865,13 +1865,6 @@
           "demand_count": {
             "name": "Calling for heat"
           },
-          "modulation_cap_state": {
-            "name": "Modulation cap release",
-            "state": {
-              "write_failed": "Release failing: sent again every minute",
-              "not_shown": "Release not shown by the boiler's entity"
-            }
-          },
           "vt_off_hold_s": {
             "name": "Hold of VT's \"off\" (s)"
           },
@@ -3783,7 +3776,11 @@
     },
     "modulation_cap_not_released": {
       "title": "A modulation cap may still limit the boiler",
-      "description": "An earlier version may have left a lower maximum modulation in the boiler, so it may not reach its full power, and the plugin cannot release it. Check the boiler's maximum modulation on its gateway or device, and set it back to its own (usually 100 %)."
+      "description": "An earlier version (0.2.3-beta.1) may have left a maximum-modulation override in the OpenTherm Gateway, and this version no longer removes it: the boiler may not reach its full power. Clear the gateway's override — in Home Assistant, the OpenTherm Gateway action \"Set maximum modulation\" with level −1 — or switch the gateway off and on again, which drops it. Do not set it to 100 %: that override never lapses and takes the place of a room thermostat's own maximum. Then ignore this message."
+    },
+    "modulation_cap_not_released_device": {
+      "title": "A modulation cap may still limit the boiler",
+      "description": "An earlier version (0.2.3-beta.1) may have left a lower maximum modulation on the boiler or on the device that writes to it, and this version no longer removes it: the boiler may not reach its full power. Set the device's maximum modulation back to its own value, usually 100 %; on an OpenTherm Gateway, clear its override instead (100 % there never lapses). Then ignore this message."
     },
     "setup_unfinished": {
       "title": "Smart Boiler's setup is not finished",
