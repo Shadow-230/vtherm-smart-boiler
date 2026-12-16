@@ -172,6 +172,9 @@ const mainLine = (root: ShadowRoot) =>
 const limitLabel = (root: ShadowRoot, word: "highest" | "lowest") =>
   [...root.querySelectorAll(".limit-label")].find((span) => text(span).startsWith(word)) as HTMLElement;
 
+/** The water axis' labels as drawn, top to bottom. */
+const waterLabels = (root: ShadowRoot) => [...root.querySelectorAll(".yaxis span")].map((span) => text(span));
+
 const lastLabel = (root: ShadowRoot) => labels(root).at(-1) as ReturnType<typeof labels>[number];
 
 /** The rules of the card's styles that name `selector` (whitespace-normalised, as listed). */
@@ -418,6 +421,86 @@ describe("with control off and the outdoor temperature far out (a broken sensor)
       const { root } = await drawn({ control: "off", boiler, attributes: SUMMER });
       expect(root.querySelector(".boiler")).toBeNull();
       expect(root.querySelector(".plot")).not.toBeNull();
+      expect(labels(root).map((l) => l.value), JSON.stringify(boiler)).toEqual([-20, -10, 0, 10, 20]);
+    }
+  });
+});
+
+describe("a mark that is not drawn leaves the water axis as it was, whatever its water says (W30)", () => {
+  // A broken outdoor sensor: the mark is left out of the chart on both axes. The water it would
+  // have stood at — far below or far above every line — must stretch nothing either.
+  const WATERS = [95, 3];
+  const MIXING_OFF = (target: number, outdoor?: number) => ({
+    ...OFF,
+    circuits: [RADIATORS, FLOOR],
+    attributes: {
+      ...(outdoor === undefined ? {} : { curve_outdoor_now: outdoor }),
+      mixing_circuits: [{ ...FLOOR_NOW, target }],
+    },
+  });
+
+  it("draws no dot for a mixing circuit's mark beyond ±40 °C and keeps the water axis as without it", async () => {
+    for (const target of WATERS) {
+      for (const outdoor of [55, -55, 41, Number.POSITIVE_INFINITY]) {
+        document.body.innerHTML = "";
+        const without = await drawn(MIXING_OFF(target));
+        expect(without.root.querySelector(".mixing-now"), `${target}`).toBeNull();
+        const baseline = waterLabels(without.root);
+        document.body.innerHTML = "";
+        const { root } = await drawn(MIXING_OFF(target, outdoor));
+        const why = `water ${target}, outdoor ${outdoor}`;
+        expect(root.querySelector(".mixing-now"), why).toBeNull();
+        expect(waterLabels(root), why).toEqual(baseline);
+        expect(labels(root).map((l) => l.value), why).toEqual([-20, -10, 0, 10, 20]);
+      }
+    }
+  });
+
+  it("control case: the same low water on a mark that may be drawn does reach the water axis down", async () => {
+    // So the test above fails were a dropped mark's water still counted.
+    const without = await drawn(MIXING_OFF(3));
+    const baseline = waterLabels(without.root);
+    document.body.innerHTML = "";
+    const { root } = await drawn(MIXING_OFF(3, 10));
+    expect(root.querySelector(".mixing-now")).not.toBeNull();
+    expect(waterLabels(root)).not.toEqual(baseline);
+  });
+
+  it("draws no 'where we are' dot for the shown mark at +55 °C and keeps the water axis", async () => {
+    const baseline = waterLabels((await drawn({ control: "on", attributes: {} })).root);
+    for (const target of WATERS) {
+      document.body.innerHTML = "";
+      const { root } = await drawn({ control: "on", attributes: { curve_outdoor: 55, target } });
+      expect(root.querySelector(".now"), `${target}`).toBeNull();
+      expect(waterLabels(root), `${target}`).toEqual(baseline);
+      expect(labels(root).map((l) => l.value), `${target}`).toEqual([-20, -10, 0, 10, 20]);
+    }
+  });
+
+  it("draws no diamond for the boiler's own water at +55 °C and keeps the water axis", async () => {
+    const baseline = waterLabels((await drawn({ control: "off", boiler: { state: "48", unit: "°C" } })).root);
+    for (const state of ["95", "3"]) {
+      document.body.innerHTML = "";
+      const { root } = await drawn({ control: "off", boiler: { state, unit: "°C" }, attributes: { curve_outdoor_now: 55 } });
+      expect(root.querySelector(".boiler"), state).toBeNull();
+      expect(waterLabels(root), state).toEqual(baseline);
+      expect(labels(root).map((l) => l.value), state).toEqual([-20, -10, 0, 10, 20]);
+    }
+  });
+
+  it("draws no past dot beyond ±40 °C and keeps the water axis, whatever its water", async () => {
+    const baseline = waterLabels((await drawn({ control: "on", attributes: { curve_outdoor: 3, target: 40 } })).root);
+    for (const water of [95, 3]) {
+      for (const outdoor of [55, -55]) {
+        document.body.innerHTML = "";
+        const { root } = await drawn({
+          control: "on", attributes: { curve_outdoor: 3, target: 40 }, dots: [{ outdoor, water, hoursAgo: 3 }],
+        });
+        const why = `water ${water}, outdoor ${outdoor}`;
+        expect(root.querySelectorAll(".past"), why).toHaveLength(0);
+        expect(waterLabels(root), why).toEqual(baseline);
+        expect(labels(root).map((l) => l.value), why).toEqual([-20, -10, 0, 10, 20]);
+      }
     }
   });
 });
