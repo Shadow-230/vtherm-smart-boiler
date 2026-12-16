@@ -1718,8 +1718,9 @@ W HACS otwórz menu repozytorium (trzy kropki), wybierz **Pobierz ponownie**, w 
 wersję** wskaż `0.2.4` i uruchom ponownie Home Assistant.
 
 W innym razie pojawia się naprawa „Ograniczenie modulacji może nadal hamować kocioł” tam, gdzie
-magazyn wtyczki mówi, że ograniczenie mogło zostać. Przychodzi raz przy starcie i zostaje, dopóki
-jej nie zignorujesz. Zdejmij ograniczenie ręcznie, drogą, którą zapisuje się do kotła:
+magazyn wtyczki mówi, że ograniczenie mogło zostać. Przychodzi raz, gdy wtyczka odczyta swoje dane przy
+starcie, i zostaje, dopóki jej nie zignorujesz. Zdejmij ograniczenie ręcznie, drogą, którą
+zapisuje się do kotła:
 
 - **OpenTherm Gateway:** wyczyść nadpisanie maksymalnej modulacji w bramce. W Home Assistancie użyj
   akcji OpenTherm Gateway „Set maximum modulation” z poziomem −1. Albo wyłącz bramkę i włącz ją

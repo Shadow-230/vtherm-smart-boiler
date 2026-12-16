@@ -293,7 +293,7 @@ What the plugin can do depends on what the integration can write:
     expiring after one minute — where the saved settings keep control on, on the same write path
     and connection (§7). The new run takes control up within the lapse; if it does not, the
     boiler's own control returns within the lapse (on a stand-alone gateway, heating stops). The
-    gateway's `CH=` and `MM=` never lapse.
+    gateway's `CH=` never lapses.
   - Where a target is declared held (the device keeps the last value it was given: ESPHome,
     DIYLess and the like; not EMS-ESP's `selflowtemp`, which expires within about a minute) and
     the release is not confirmed, the boiler stays at the lowest water temperature: an alarm
@@ -1105,11 +1105,12 @@ How control decides (principle 12):
   flame nor the flow known, nothing is judged. The relay path has its own proof of heat (§5).
 - **The modulation cap** (I13.7) is gone (I14.3, the owner's decision of 2026-11-29): a boiler's
   power is the boiler's, matched by an installer in the boiler, and a cap moved from Home
-  Assistant showed no gain. From 0.2.5 a cap an earlier version (0.2.3-beta.1) left is no longer
-  released, and nothing is written to the boiler for it. Where the control store still says a cap
-  may be in force, a persistent repair issue says so once per start, with the way to undo it by
-  hand: on an OpenTherm Gateway, clear its override; elsewhere, set the device's maximum
-  modulation back to its own value; none where the device's values lapse by themselves.
+  Assistant showed no gain. Now a cap an earlier version (0.2.3-beta.1) left is no longer
+  released, and nothing is written to the boiler for it. Where the plugin's saved data still says a
+  cap may be in force, a persistent repair issue says so once, when that data is read at a start,
+  and stays until ignored, with the way to undo it by hand: on an OpenTherm Gateway, clear its
+  override; elsewhere, set the device's maximum modulation back to its own value; none where the device's
+  values lapse by themselves.
 - **Boiler protection** follows the boiler's own logic. Two optional signals take binary sensors the
   user maps: "the boiler's own low-water-pressure fault" (simple level) and "another fault the
   boiler reports as stopping it" (advanced) — on `opentherm_gw` the boiler's "Low water pressure"

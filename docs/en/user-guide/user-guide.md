@@ -1648,7 +1648,8 @@ repository's menu (three dots), choose **Redownload**, pick `0.2.4` under **Sele
 restart Home Assistant.
 
 Otherwise, a repair issue "A modulation cap may still limit the boiler" comes up where the
-plugin's store says a cap may be in force. It comes once at a start and stays until you ignore it.
+plugin's store says a cap may be in force. It comes once, when the plugin reads its data at a
+start, and stays until you ignore it.
 Undo the cap by hand, by the route the boiler is written through:
 
 - **An OpenTherm Gateway:** clear the gateway's maximum-modulation override. In Home Assistant, use

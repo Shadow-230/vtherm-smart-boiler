@@ -788,8 +788,8 @@ przełącznikiem grzania ostatnie podtrzymanie zapisuje też przełącznik „w�
 zapis oddaje sterowanie. Jego wartość trafia na krok encji w zapisanych limitach; gdy żadna się nie
 mieści, zapis oddaje sterowanie. Jeśli żadne nowe uruchomienie nie przejmie sterowania w oknie
 (np. wpis wyłączony zaraz po wyładowaniu), przeniesienie jest porzucane, zgłaszany jest trwały
-problem „zaległe oddanie” i nic nie jest zapisywane do kotła. `CH=` i `MM=` bramki nigdy nie
-wygasają. Gdy czegokolwiek brakuje, zatrzymanie oddaje sterowanie jak wyżej — tak samo przy
+problem „zaległe oddanie” i nic nie jest zapisywane do kotła. `CH=` bramki nigdy nie
+wygasa. Gdy czegokolwiek brakuje, zatrzymanie oddaje sterowanie jak wyżej — tak samo przy
 przeładowaniu ze strony integracji w Home Assistancie, wyłączeniu, usunięciu i zatrzymaniu samego
 Home Assistanta. Rodzaj dziennika `kept_at_save` zapisuje, że kocioł został trzymany, a potem nowe
 uruchomienie dopisuje `took_over`. Wyładowanie zapisuje kopię historii, więc następna konfiguracja

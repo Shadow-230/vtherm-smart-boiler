@@ -11,13 +11,14 @@ are GitHub pre-releases.
 ### Changed
 
 - **Modulation cap:** the plugin no longer removes a cap the first beta (0.2.3-beta.1) may have
-  left in the boiler, and writes nothing to the boiler for it. Where the control store still says
-  a cap may be in force, a warning in Repairs, "A modulation cap may still limit the boiler",
-  comes once per start and says what to do: on an OpenTherm Gateway, clear its override (the
-  action "Set maximum modulation" with level −1) or switch the gateway off and on, never set it to
-  100 %; on another device, set its maximum modulation back to its own value, usually 100 %; none
-  where the device's values lapse by themselves. From 0.2.3-beta.1 with the cap on, install 0.2.4
-  first and let it run a few minutes. Before, control removed such a cap at its first start,
+  left in the boiler, and writes nothing to the boiler for it. Where the plugin's saved data
+  still says a cap may be in force, a warning in Repairs, "A modulation cap may still limit the
+  boiler", comes once, when that data is read at a start, stays until ignored and says what to
+  do: on an OpenTherm Gateway, clear its override (the action "Set maximum modulation" with
+  level −1) or switch the gateway off and on, never set it to 100 %; on another
+  device, set its maximum modulation back to its own value, usually 100 %; none where the
+  device's values lapse by themselves. From 0.2.3-beta.1 with the cap on, install 0.2.4 first and
+  let it run a few minutes. Before, control removed such a cap at its first start,
   through the gateway or the cap's number entity, and kept trying every minute. What keeps its
   rules: the stored options stay as they are.
 - **Heating curve:** drawn as an ordinary chart — the outdoor temperature rises to the right and

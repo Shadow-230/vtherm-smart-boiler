@@ -763,8 +763,7 @@ heating switch, the final keep-alive also writes the switch "on"; if that fails,
 back. Its value is put on the entity's step within the saved limits; where none fits, the save
 hands back. If no new run takes the carry within its window (the entry is disabled right after the
 unload, say), the carry is dropped, the persistent "hand-back owed" repair issue is raised and
-nothing is written to the boiler. The gateway's `CH=` and
-`MM=` never lapse. Any one missing, the stop hands back as above — as for a reload from Home
+nothing is written to the boiler. The gateway's `CH=` never lapses. Any one missing, the stop hands back as above — as for a reload from Home
 Assistant's integrations page, a disable, a removal and Home Assistant's own stop. The journal's
 kind `kept_at_save` records the carry, then `took_over` follows from the new run. The unload writes the
 history's copy, so the setup that follows reads the recorder only for the seconds between. A

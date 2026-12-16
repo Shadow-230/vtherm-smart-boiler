@@ -303,7 +303,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     wygasająca po minucie — a zapisane ustawienia zostawiają sterowanie włączone, na tej samej
     ścieżce zapisu i tym samym połączeniu (§7). Nowe uruchomienie przejmuje sterowanie w czasie
     wygasania; jeśli tego nie zrobi, własne sterowanie kotła wraca w czasie wygasania (przy
-    samodzielnej bramce grzanie się zatrzymuje). `CH=` i `MM=` bramki nigdy nie wygasają.
+    samodzielnej bramce grzanie się zatrzymuje). `CH=` bramki nigdy nie wygasa.
   - Tam, gdzie cel jest zadeklarowany jako trzymany (urządzenie zachowuje ostatnią otrzymaną
     wartość: ESPHome, DIYLess i podobne; nie `selflowtemp` w EMS-ESP, które wygasa w ciągu około
     minuty), a zwolnienie nie jest potwierdzone, kocioł zostaje na najniższej temperaturze wody:
@@ -1157,10 +1157,11 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   zasilania, nic nie jest oceniane. Ścieżka z przekaźnikiem ma własny dowód ciepła (§5).
 - **Ograniczenie modulacji** (I13.7) zostało usunięte (I14.3, decyzja właściciela z 2026-11-29):
   moc kotła należy do kotła — dopasowuje ją instalator w kotle — a ograniczenie ustawiane z Home
-  Assistanta nie dało zysku. Od 0.2.5 ograniczenie zostawione przez wcześniejszą wersję
+  Assistanta nie dało zysku. Teraz ograniczenie zostawione przez wcześniejszą wersję
   (0.2.3-beta.1) nie jest już zdejmowane i nic się w tej sprawie nie zapisuje do kotła. Gdy
-  magazyn sterowania wciąż mówi, że ograniczenie może obowiązywać, trwała naprawa mówi o tym raz
-  przy starcie i podaje, jak zdjąć je ręcznie: w OpenTherm Gateway wyczyść nadpisanie, w innych
+  zapisane dane wtyczki wciąż mówią, że ograniczenie może obowiązywać, trwała naprawa mówi o tym
+  raz, gdy dane są odczytane przy starcie, zostaje, dopóki jej nie zignorujesz, i podaje, jak
+  zdjąć je ręcznie: w OpenTherm Gateway wyczyść nadpisanie, w innych
   urządzeniach ustaw maksymalną modulację z powrotem na własną wartość; tam, gdzie wartości
   urządzenia wygasają same, naprawy nie ma.
 - **Ochrona kotła** opiera się na własnej logice kotła. Dwa opcjonalne sygnały przyjmują czujniki
