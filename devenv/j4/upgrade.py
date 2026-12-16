@@ -129,6 +129,9 @@ async def Y1(r: Run):
     text; control blocked by the unanswered underfloor question with its repair until the circuit
     answers "no", then control takes the boiler"""
     entry_id = (await r.ha.entry(PLUGIN))["entry_id"]
+    # A warning left by an earlier, interrupted run would pass the check below for this one.
+    left = await _cap_issue(r, entry_id, ignored_too=True)
+    r.check(left is None, f"no cap warning left from an earlier run before the start: {left}")
     try:
         t = await _started_as(
             r, stores.beta1_options(HELPER), 25, **stores.beta1_stores(time.time(), HELPER)

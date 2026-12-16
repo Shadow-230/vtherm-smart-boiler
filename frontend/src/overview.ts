@@ -200,6 +200,12 @@ export class SmartBoilerOverview extends LitElement {
     return { ...hass, states: statesAt(this.history, this.at, hass.states) };
   }
 
+  /** Past states are shown only once the history is there: a picked moment whose history is
+   * still loading, or was dropped at a reconnect, shows the live states, with their live checks. */
+  private isPast(): boolean {
+    return this.at != null && this.history != null;
+  }
+
   private moveTo(at: number | null): void {
     this.at = at;
     // Back to now after the browser heard nothing for 5 minutes (a sleeping tab, a lost link):
@@ -237,7 +243,7 @@ export class SmartBoilerOverview extends LitElement {
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
       // A picked moment of the last 24 h: Signal problems is today's, not read for it.
-      past: this.at != null,
+      past: this.isPast(),
       reasonText: (code) =>
         entityText(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${code}`, ""),
       blockerText: (code) =>
@@ -300,7 +306,7 @@ export class SmartBoilerOverview extends LitElement {
               ?plain=${this.plain}
               .hass=${shown}
               .installation=${this.installation}
-              .past=${replay}
+              .past=${this.isPast()}
             ></vtherm-smart-boiler-schematic>
           </div>`
         : nothing}

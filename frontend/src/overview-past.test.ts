@@ -27,6 +27,7 @@ const CALL = "binary_sensor.called";
 const DEMAND = "sensor.calling";
 const CONTROL_STATE = "sensor.control_state";
 const PROBLEMS = "sensor.problems";
+const CONTROL = "switch.control";
 
 const INSTALLATION: Installation = {
   entry_id: "e", title: "Boiler",
@@ -66,15 +67,20 @@ function today(problems: unknown, extra: HassEntity[] = []): Record<string, Hass
   );
 }
 
-async function mount(states: Record<string, HassEntity>, options: { at?: number | null; history?: History; language?: string } = {}) {
+async function mount(
+  states: Record<string, HassEntity>,
+  options: { at?: number | null; history?: History; language?: string; control?: boolean } = {},
+) {
   const language = options.language ?? "en";
   const element = document.createElement("vtherm-smart-boiler-overview") as SmartBoilerOverview & {
     updateComplete: Promise<boolean>;
     history: History | null;
     at: number | null;
   };
-  element.hass = { language, locale: { language }, states } as unknown as HomeAssistant;
-  element.installation = INSTALLATION;
+  element.hass = { language, locale: { language }, states, user: { is_admin: true } } as unknown as HomeAssistant;
+  element.installation = options.control
+    ? ({ ...INSTALLATION, entities: { ...INSTALLATION.entities, control: CONTROL } } as unknown as Installation)
+    : INSTALLATION;
   element.parts = ["status", "schematic"];
   if (options.history) element.history = options.history;
   if (options.at !== undefined) element.at = options.at;
@@ -92,6 +98,9 @@ async function mount(states: Record<string, HassEntity>, options: { at?: number 
     title: root.querySelector(".hero h2")?.textContent?.trim(),
     aria: card?.shadowRoot?.querySelector(".drawing")?.getAttribute("aria-label"),
     legend: [...(card?.shadowRoot?.querySelectorAll(".legend span") ?? [])].map((s) => s.textContent?.trim()),
+    flow: card?.shadowRoot?.querySelector("path.flow")?.getAttribute("d") ?? "",
+    settingsButton: root.querySelector(".hero .control button") !== null,
+    controlHint: root.querySelector(".hero .control .muted")?.textContent?.trim(),
   };
 }
 
@@ -193,5 +202,136 @@ describe("the Overview at a picked moment of the last 24 h", () => {
     await shown.card?.updateComplete;
     expect(shown.root.querySelector(".hero .flame")?.classList.contains("called_unknown")).toBe(true);
     expect(shown.card?.past ?? false).toBe(false);
+  });
+});
+
+// The final review of 0.2.5: while the picked moment's history has not loaded, or was dropped at a
+// reconnect, the page shows today's states; Signal problems, today's too, must then apply as at
+// "now" — a stale or unavailable pump or flame is never drawn as plainly on or off. Written from
+// the description of the fix.
+describe("the Overview at a picked moment whose history is not there", () => {
+  /** Today's states with a circuit calling: the flame as `flameState`, the pump as `pumpState`,
+   * and Signal problems calling the flame and the pump `signal`. */
+  function live(flameState: string, pumpState: string, signal: string): Record<string, HassEntity> {
+    return {
+      ...today({ flame: signal, pump_running: signal }),
+      [FLAME]: entity(FLAME, flameState),
+      [PUMP]: entity(PUMP, pumpState),
+      [DEMAND]: entity(DEMAND, "1", { calling_circuits: ["A"] }),
+    };
+  }
+
+  /** Two ways of not knowing, as they look at "now": the page the picked moment must match. */
+  const UNKNOWN: [string, string, string][] = [
+    ["Signal problems calls both stale", "on", "stale"],
+    ["both entities unavailable", "unavailable", "ok"],
+  ];
+
+  for (const [name, entityState, signal] of UNKNOWN) {
+    it(`pending: shows the live states with the same checks as now — ${name}`, async () => {
+      const states = live(entityState, entityState, signal);
+      const now = await mount(states);
+      const pending = await mount(states, { at });
+      expect(now.flame).toEqual(["called_unknown"]);
+      expect(pending.flame).toEqual(now.flame);
+      expect(pending.flameLabel).toBe("Called for heat — the plugin does not see the burner");
+      expect(pending.aria).toBe(now.aria);
+      expect(pending.aria).toContain("the plugin does not see the burner");
+      expect(pending.flow).toBe(now.flow);
+      expect(pending.flow).toBe("");
+      expect(pending.legend.join(" | ")).toContain("The pump signal is not known now");
+      expect(pending.legend).toEqual(now.legend);
+    });
+
+    it(`dropped at a reconnect: the same, the moment still picked — ${name}`, async () => {
+      const states = live(entityState, entityState, signal);
+      const now = await mount(states);
+      const shown = await mount(states, { history: RECORDED, at });
+      // With the history there, the recorded moment is shown.
+      expect(shown.flame).toEqual(["burning"]);
+      shown.element.history = null;
+      await shown.element.updateComplete;
+      await shown.card?.updateComplete;
+      const hero = shown.root.querySelector(".hero .flame");
+      const drawing = shown.card?.shadowRoot?.querySelector(".drawing");
+      expect([...(hero?.classList ?? [])].filter((c) => c !== "flame")).toEqual(now.flame);
+      expect(hero?.getAttribute("aria-label")).toBe("Called for heat — the plugin does not see the burner");
+      expect(drawing?.getAttribute("aria-label")).toBe(now.aria);
+      expect(shown.card?.shadowRoot?.querySelector("path.flow")?.getAttribute("d") ?? "").toBe("");
+      const legend = [...(shown.card?.shadowRoot?.querySelectorAll(".legend span") ?? [])].map((s) => s.textContent?.trim());
+      expect(legend).toEqual(now.legend);
+      expect(legend.join(" | ")).toContain("The pump signal is not known now");
+    });
+  }
+
+  it("pending: a flame and a pump that Signal problems calls ok are drawn as they are, on", async () => {
+    const states = live("on", "on", "ok");
+    const now = await mount(states);
+    const pending = await mount(states, { at });
+    expect(pending.flame).toEqual(["burning"]);
+    expect(pending.flame).toEqual(now.flame);
+    expect(pending.aria).toBe(now.aria);
+    expect(pending.flow).toBe(now.flow);
+  });
+
+  it("pending: never draws a stale burner or pump as plainly on or off", async () => {
+    for (const state of ["on", "off"]) {
+      const shown = await mount(live(state, state, "stale"), { at });
+      expect(shown.flame, state).toEqual(["called_unknown"]);
+      expect(shown.aria, state).not.toMatch(/burning|the burner is not lit/);
+      expect(shown.flow, state).toBe("");
+    }
+  });
+
+  it("goes from the live checks to the recorded moment once the history loads, and back when it is dropped", async () => {
+    const shown = await mount(live("on", "on", "stale"), { at });
+    const hero = () => [...(shown.root.querySelector(".hero .flame")?.classList ?? [])].filter((c) => c !== "flame");
+    const flow = () => shown.card?.shadowRoot?.querySelector("path.flow")?.getAttribute("d") ?? "";
+    expect(hero()).toEqual(["called_unknown"]);
+    shown.element.history = RECORDED;
+    await shown.element.updateComplete;
+    await shown.card?.updateComplete;
+    expect(hero()).toEqual(["burning"]);
+    expect(shown.card?.past).toBe(true);
+    expect(flow()).not.toBe("");
+    shown.element.history = null;
+    await shown.element.updateComplete;
+    await shown.card?.updateComplete;
+    expect(hero()).toEqual(["called_unknown"]);
+    expect(flow()).toBe("");
+  });
+});
+
+describe("changes at a picked moment", () => {
+  const states = (): Record<string, HassEntity> => ({ ...today({}), [CONTROL]: entity(CONTROL, "on") });
+  const REFUSED = "A past moment: nothing can be changed.";
+
+  it("are offered at now, to an administrator", async () => {
+    const shown = await mount(states(), { control: true });
+    expect(shown.settingsButton).toBe(true);
+    expect(shown.controlHint).not.toBe(REFUSED);
+  });
+
+  it("stay refused while the history has not loaded", async () => {
+    const shown = await mount(states(), { control: true, at });
+    expect(shown.settingsButton).toBe(false);
+    expect(shown.controlHint).toBe(REFUSED);
+  });
+
+  it("stay refused with the history loaded", async () => {
+    const shown = await mount(states(), { control: true, history: RECORDED, at });
+    expect(shown.settingsButton).toBe(false);
+    expect(shown.controlHint).toBe(REFUSED);
+  });
+
+  it("stay refused after the history was dropped, and come back with the moment let go", async () => {
+    const shown = await mount(states(), { control: true, history: RECORDED, at });
+    shown.element.history = null;
+    await shown.element.updateComplete;
+    expect(shown.root.querySelector(".hero .control button")).toBeNull();
+    expect(shown.root.querySelector(".hero .control .muted")?.textContent?.trim()).toBe(REFUSED);
+    shown.element.at = null;
+    await shown.element.updateComplete;
+    expect(shown.root.querySelector(".hero .control button")).not.toBeNull();
   });
 });
