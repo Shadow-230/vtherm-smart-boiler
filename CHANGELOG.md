@@ -30,9 +30,9 @@ are GitHub pre-releases.
   only reads.
 - **Control's calling states read "Calls the boiler for heat":** on the page, in **Boiler now**
   and in the alarms widget, both states where control passes a call on read **Calls the boiler
-  for heat**, with "fallback setpoint" while it uses the fallback. Before, the words did not
-  say that it is a call, not a sign that the boiler heats. What keeps its rules: the entity's own state and text in Home Assistant are as
-  they were.
+  for heat**, with "fallback setpoint" while it uses the fallback. Before, they read
+  "Heating", which suggested the boiler heats when it was only called. What keeps its rules: the
+  entity's own state and text in Home Assistant are as they were.
 - **Home Assistant 2026.11.0 or later:** the plugin needs Home Assistant 2026.11.0, as the newest
   Versatile Thermostat, 12.1.1, does, and its tests run on it. Before, 2026.10.4 was enough; 0.2.4
   still runs there. The oldest VT supported stays 10.6.5.
