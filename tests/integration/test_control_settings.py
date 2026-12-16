@@ -497,10 +497,15 @@ async def switch_off_by(
 async def test_off_while_the_run_stops_is_kept_for_the_next_run(
     rig: Rig, gates: list[asyncio.Event], by: str
 ) -> None:
-    """Control holds the boiler; a save reloads the entry and the run's stop is handing back —
-    the gateway slow — when control is switched off. Never refused, never lost: the stop hands
-    back, and the next run starts off and takes nothing. I19.7: in the settings, off is given in
-    a window opened before that save, which stores nothing of its copy — off still applies."""
+    """Control holds the boiler; a save reloads the entry and the run's stop is under way — the
+    gateway slow — when control is switched off. Never refused, never lost. Since I23.5 the
+    gateway's setpoint lapses by itself, so the stop carries control through the save (its final
+    keep-alive, journaled ``kept_at_save``, no CS=0), and the next run starts off, takes nothing
+    and makes the whole hand-back the old run skipped (R3.5). I19.7: in the settings, off is
+    given in a window opened before that save, which stores nothing of its copy — off still
+    applies."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
     await started(rig)
     await set_control(rig, True)
     await rig.advance(60)
@@ -526,7 +531,16 @@ async def test_off_while_the_run_stops_is_kept_for_the_next_run(
     gate.set()
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     assert rig.entry.runtime_data is not running
-    assert rig.gateway.calls[-3:] == HAND_BACK  # the stop's
+    # I23.5 (R3.5): the gateway lapses the setpoint by itself, so the save's stop carried control
+    # — the final keep-alive, no CS=0 —, and the new run, starting off, makes the hand-back the
+    # old run skipped, whole. Nothing is lost, and nothing else is written after it.
+    kinds = [e.kind for e in rig.entry.runtime_data.journal.entries]
+    assert kinds[-3:] == [Kind.KEPT_AT_SAVE, Kind.STOPPED, Kind.STARTED]
+    assert kinds.count(Kind.KEPT_AT_SAVE) == 1
+    assert Kind.HANDED_BACK not in kinds[kinds.index(Kind.KEPT_AT_SAVE) :]
+    assert rig.gateway.calls[-5:-3] == [("setpoint", EXPECTED), ("ch", True)]  # the keep-alive
+    assert rig.gateway.calls[-3:] == HAND_BACK  # the new run's, whole
+    assert rig.gateway.override is None
     after = len(rig.gateway.calls)
     await rig.advance(600)
     assert not control_on(rig)
