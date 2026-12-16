@@ -81,7 +81,8 @@ EN = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
 PL = json.loads((TRANSLATIONS / "pl.json").read_text(encoding="utf-8"))
 
 FLAG = "modulation_cap_in_force"
-GATEWAY_KEY = "modulation_cap_not_released"  # an OTGW: its override never lapses
+ISSUE = "modulation_cap_not_released"  # the one issue id's start, whichever text it shows
+GATEWAY_KEY = "modulation_cap_not_released"  # an OTGW: its override never lapses (translation key)
 DEVICE_KEY = "modulation_cap_not_released_device"  # anything else that may hold a cap
 ABSENT = object()  # no flag in the store at all
 
@@ -180,8 +181,17 @@ async def launch(
 
 
 def cap_issue(rig: Rig) -> ir.IssueEntry | None:
-    """The warning of the entry that ran (whichever of its two texts)."""
-    return issue(rig, GATEWAY_KEY) or issue(rig, DEVICE_KEY)
+    """The warning of the entry that ran: one issue id, ``modulation_cap_not_released_<entry>``,
+    whichever of its two texts (only its translation key differs)."""
+    return issue(rig, ISSUE)
+
+
+def no_device_id_issue(rig: Rig) -> bool:
+    """No issue is ever filed under ``modulation_cap_not_released_device_<entry>``: the device
+    text is a translation key, not an issue id."""
+    assert rig.entry is not None
+    wanted = f"{DEVICE_KEY}_{rig.entry.entry_id}"
+    return all(found_id != wanted for (_domain, found_id) in ir.async_get(rig.hass).issues)
 
 
 def warning_events(events: list[Any]) -> list[str]:
@@ -551,9 +561,15 @@ async def test_a_restart_after_a_rename_does_not_refuse_decision_3s_restore(
 # --- W18-D2 (b): a store that still says a cap may be in force -------------------------------
 
 
-def assert_warning(found: ir.IssueEntry | None, key: str) -> None:
+def assert_warning(rig: Rig, key: str) -> None:
+    """The one issue ``modulation_cap_not_released_<entry>`` is up with translation key ``key``
+    (not the other text's), persistent, not fixable, a warning; none under the device key's own
+    id."""
+    found = cap_issue(rig)
     assert found is not None
     assert found.translation_key == key
+    assert found.translation_key != (DEVICE_KEY if key == GATEWAY_KEY else GATEWAY_KEY)
+    assert no_device_id_issue(rig)
     assert found.is_persistent
     assert not found.is_fixable
     assert found.severity is ir.IssueSeverity.WARNING
@@ -579,9 +595,7 @@ async def test_a_set_flag_raises_one_persistent_warning_by_the_write_path(
     and nothing is written for the cap."""
     events = collect_issues(rig)
     await launch(rig, route, flag=flag, advance_s=600)
-    assert_warning(issue(rig, key), key)
-    other = DEVICE_KEY if key == GATEWAY_KEY else GATEWAY_KEY
-    assert issue(rig, other) is None
+    assert_warning(rig, key)
     assert warning_events(events) == ["create"]
     assert cap_writes(rig) == []
 
@@ -594,8 +608,7 @@ async def test_a_relay_gets_the_device_warning(rig: Rig, relay: FakeRelay, flag:
     ran_before(rig, entry, {FLAG: flag})
     await set_up(rig, entry)
     await rig.advance(30)
-    assert_warning(issue(rig, DEVICE_KEY), DEVICE_KEY)
-    assert issue(rig, GATEWAY_KEY) is None
+    assert_warning(rig, DEVICE_KEY)
     assert cap_writes(rig) == []
 
 
@@ -656,8 +669,7 @@ async def test_options_that_cannot_be_read_get_the_device_warning(
     await rig.advance(60)
     assert entry.state is ConfigEntryState.LOADED
     assert not entry.runtime_data.config.control.configured
-    assert_warning(issue(rig, DEVICE_KEY), DEVICE_KEY)
-    assert issue(rig, GATEWAY_KEY) is None
+    assert_warning(rig, DEVICE_KEY)
     assert cap_writes(rig) == []
 
 
@@ -679,8 +691,7 @@ async def test_the_earlier_units_route_decides_the_text(
     seed_stores(hass_storage, entry, restorable(rig, **{FLAG: flag}), "0.2.2")
     await set_up(rig, entry)
     await rig.advance(130)
-    assert_warning(issue(rig, GATEWAY_KEY), GATEWAY_KEY)
-    assert issue(rig, DEVICE_KEY) is None
+    assert_warning(rig, GATEWAY_KEY)
     assert warning_events(events) == ["create"]
     assert cap_writes(rig) == []
 
@@ -745,7 +756,7 @@ async def test_a_unit_left_only_to_hand_back_raises_its_routes_warning_once(
         assert cap_issue(rig) is None
         assert warning_events(events) == []
     else:
-        assert_warning(issue(rig, key), key)
+        assert_warning(rig, key)
         assert warning_events(events) == ["create"]
     assert cap_writes(rig) == []
 
@@ -764,8 +775,7 @@ async def test_control_out_of_the_options_with_nothing_owed_still_warns_once(
     seed_stores(hass_storage, entry, {FLAG: flag}, "0.2.2")
     await set_up(rig, entry)
     await rig.advance(180)
-    assert_warning(issue(rig, DEVICE_KEY), DEVICE_KEY)
-    assert issue(rig, GATEWAY_KEY) is None
+    assert_warning(rig, DEVICE_KEY)
     assert warning_events(events) == ["create"]
     assert rig.gateway.calls == []  # nothing written to the boiler
     assert cap_writes(rig) == []
@@ -808,8 +818,7 @@ async def test_a_hand_back_owed_with_unreadable_taken_options_warns_once(
     seed_stores(hass_storage, entry, state, "0.2.2")
     await set_up(rig, entry)
     await rig.advance(180)
-    assert_warning(issue(rig, DEVICE_KEY), DEVICE_KEY)
-    assert issue(rig, GATEWAY_KEY) is None
+    assert_warning(rig, DEVICE_KEY)
     assert warning_events(events) == ["create"]
     assert cap_writes(rig) == []
 
@@ -825,7 +834,7 @@ async def test_a_unit_that_restores_raises_the_warning_and_nothing_else_a_second
     seed_stores(hass_storage, entry, {FLAG: True}, "0.2.2")
     await set_up(rig, entry)
     await rig.advance(600)
-    assert_warning(issue(rig, GATEWAY_KEY), GATEWAY_KEY)
+    assert_warning(rig, GATEWAY_KEY)
     assert warning_events(events) == ["create"]
 
 
@@ -834,12 +843,12 @@ async def test_a_second_start_raises_nothing_new(rig: Rig, hass_storage: dict[st
     deleted), a reload and a restart of the entry raise none."""
     events = collect_issues(rig)
     up = await launch(rig, "gateway_thermostat", flag=True, advance_s=300)
-    assert_warning(issue(rig, GATEWAY_KEY), GATEWAY_KEY)
+    assert_warning(rig, GATEWAY_KEY)
     assert warning_events(events) == ["create"]
     await rig.switch(False)
     await rig.advance(130)
     assert stored_without_flag(rig, hass_storage)
-    ir.async_delete_issue(rig.hass, DOMAIN, f"{GATEWAY_KEY}_{up.entry.entry_id}")
+    ir.async_delete_issue(rig.hass, DOMAIN, f"{ISSUE}_{up.entry.entry_id}")
     events.clear()
     assert await rig.hass.config_entries.async_reload(up.entry.entry_id)
     await rig.hass.async_block_till_done()
@@ -861,9 +870,11 @@ async def test_removing_the_entry_deletes_the_warning(rig: Rig) -> None:
     """``async_remove_entry`` deletes the issue with the plugin's other issues — for each text."""
     for route, key in (("gateway_thermostat", GATEWAY_KEY), ("held_entity", DEVICE_KEY)):
         up = await launch(rig, route, flag=True, advance_s=60)
-        issue_id = f"{key}_{up.entry.entry_id}"
+        issue_id = f"{ISSUE}_{up.entry.entry_id}"
         registry = ir.async_get(rig.hass)
-        assert registry.async_get_issue(DOMAIN, issue_id) is not None
+        found = registry.async_get_issue(DOMAIN, issue_id)
+        assert found is not None
+        assert found.translation_key == key
         await rig.switch(False)
         assert await rig.hass.config_entries.async_remove(up.entry.entry_id)
         await rig.hass.async_block_till_done()
