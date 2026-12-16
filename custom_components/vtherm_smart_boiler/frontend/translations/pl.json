@@ -170,7 +170,7 @@
     "legend_idle": "niepodgrzana",
     "legend_heat_unknown": "wtyczka nie wie, czy woda jest grzana",
     "legend_moving": "białe kreski — woda płynie · zielone — pompa lub zawór pracuje",
-    "legend_no_pump": "Nie wybrano sygnału pompy: wtyczka nie wie, kiedy woda płynie, więc nie rysuje płynącej wody. Wybierz go w Ustawieniach → Ogrzewanie i obiegi → Pompa pracuje (Ustawienia zaawansowane).",
+    "legend_no_pump": "Nie wybrano sygnału pompy: woda jest rysowana jako płynąca, gdy palnik pali. Sygnał pompy pokaże też wodę płynącą po zakończeniu palenia. Wybierz go w Ustawieniach → Ogrzewanie i obiegi → Pompa pracuje (Ustawienia zaawansowane).",
     "legend_pump_unknown": "Sygnał pompy jest teraz nieznany: nie rysuje się płynącej wody.",
     "aria": "Instalacja: {status}. Ciepło biorą obiegi: {circuits}.",
     "nobody": "żaden",
