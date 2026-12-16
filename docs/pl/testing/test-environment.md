@@ -422,8 +422,8 @@ pilnowania nadpisania jak S3, i sprawdza, że w tym czasie poszła nastawa 0, a 
 ma `handed_back` i nie ma `kept_at_save`. Czyta też dziennik wtyczki i chce, by wiersz
 „The settings save hands the boiler back” podał jako powód trzymany zawór (`mixing_holding`).
 Nieudany S3 albo S4 zachowuje ten wiersz w swojej diagnozie. S4 nie biegnie na instancji bez
-obiegu podłogowego za zaworem mieszającym; nachylenie wraca na jego końcu. N12 sprawdza tę samą odmowę na ścieżce
-przez encje: trzymana encja z oddaniem wartością nadal oddaje sterowanie przy tym samym zapisie
+obiegu podłogowego za zaworem mieszającym; nachylenie wraca na jego końcu. N12 sprawdza tę samą odmowę na
+ścieżce przez encje: trzymana encja z oddaniem wartością nadal oddaje sterowanie przy tym samym zapisie
 — wartość 0,0 trafia do encji w ciągu 30 s, a dziennik ma `handed_back` i nie ma
 `kept_at_save`. Stanowisko nie ma instancji EMS-ESP pod sterowaniem (N11 tylko czyta), więc
 żaden scenariusz nie wywołuje jego przeniesienia. Po pełnym J4 na
