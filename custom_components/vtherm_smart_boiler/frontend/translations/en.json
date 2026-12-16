@@ -23,7 +23,6 @@
   },
   "control": {
     "label": "Control",
-    "experimental": "(experimental)",
     "on": "On",
     "off": "Off",
     "settings": "Change in settings",
@@ -218,7 +217,7 @@
     "legend_draft": "draft",
     "legend_mixing": "{name}: its own water",
     "legend_mixing_fixed": "{name}: fixed {value}",
-    "axis": "Outdoor temperature ({unit}), colder to the right — up: water ({unit})",
+    "axis": "Outdoor temperature ({unit}), warmer to the right — up: water ({unit})",
     "highest": "highest {value}",
     "lowest": "lowest {value}",
     "lowest_none": "lowest —: enter the value from your boiler's manual",

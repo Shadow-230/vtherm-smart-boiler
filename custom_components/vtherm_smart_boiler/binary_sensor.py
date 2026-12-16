@@ -124,7 +124,6 @@ class ControlStateSensor(ControlEntity, BinarySensorEntity):
         else:
             off_by = "heating_switch" if options.loop.ch_writes else "low_setpoint"
         return {
-            "experimental": True,
             "blockers": list(status.blockers),
             "blockers_text": self._text("blockers", status.blockers),
             # Decision 7 (Y1): an allowed alarm active while control is on keeps it from writing

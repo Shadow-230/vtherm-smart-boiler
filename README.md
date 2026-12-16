@@ -18,10 +18,10 @@ Runs a central heating boiler from what Versatile Thermostat's rooms need, and a
 back safely.
 </b></p>
 
-> **Control is experimental.**
+> **Control is off until you switch it on.**
 > Smart Boiler's control is tested against a simulated boiler on test Home Assistant instances
 > and has run the author's boiler since 2026-12-08. Monitoring only
-> reads; control is experimental and stays off until you switch it on in the plugin's settings.
+> reads; control stays off until you switch it on in the plugin's settings.
 > Switch it on where you can watch the heating at first. Please report what you see:
 > [issues][issues].
 > Where it stands: [Status](#status) · what comes next: [Roadmap](#roadmap).
@@ -100,8 +100,8 @@ one time axis; play it back and the page shows that moment.
 
 ![The last 24 h: the boiler's water, each circuit's water, hot water and the boiler's work](docs/images/chart-en.png)
 
-**The heating curve**, drawn as boiler manuals draw it, with where it stands now, the last 7 days,
-and the floor's own curve; an administrator changes it here, before and after drawn.
+**The heating curve**, drawn as an ordinary chart (the outdoor temperature rises to the right and the water upwards, so the
+curve falls to the right), with where it stands now, the last 7 days, and the floor's own curve; an administrator changes it here, before and after drawn.
 
 ![The heating curve with where it stands now and the floor's own curve](docs/images/curve-en.png)
 
