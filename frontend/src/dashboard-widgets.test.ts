@@ -746,7 +746,7 @@ describe("the Boiler now widget says what the boiler does (W31.4)", () => {
     }
     const calls = calling(["climate.living_b"], ["1"]);
 
-    it("draws the dashes, a green valve port and the boiler's pump green while the burner burns for heating", async () => {
+    it("draws the dashes and the boiler's pump green while the burner burns for heating", async () => {
       const burning = await water({ [FLAME]: "on", [DHW]: "off", [CALL]: "on", [PUMP]: "off", [DEMAND]: calls }, NO_PUMP);
       // The circuits' words are those of a pump not known: the circuit with a room open takes heat.
       expect(burning.shown.pills).toEqual([
@@ -754,8 +754,8 @@ describe("the Boiler now widget says what the boiler does (W31.4)", () => {
         { text: "no room the plugin sees takes heat", on: false },
       ]);
       expect(burning.flow).not.toBe("");
-      expect(burning.valveOn).not.toBe("");
       expect(burning.pumpOn).not.toBe("");
+      // The sample installation is a combi: it has no valve of its own to turn green.
     });
 
     it("draws nothing moving while the burner is not lit, or the flame is not known", async () => {

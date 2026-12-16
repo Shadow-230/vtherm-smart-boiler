@@ -440,7 +440,8 @@ describe("W35: no pump signal picked — the water drawn moving while the burner
     expect(v.paths.flow).toContain(BOILER_SUPPLY);
     expect(v.paths.valveOn).toContain(THREE_WAY.right);
     expect(v.paths.valveOn).not.toContain(THREE_WAY.bottom);
-    expect(v.paths.valveOn).not.toContain(THREE_WAY.left);
+    // The left port is the valve's inlet from the boiler: green whenever any water moves.
+    expect(v.paths.valveOn).toContain(THREE_WAY.left);
     expect(v.paths.pumpOn).toContain(BOILER_PUMP);
     expect(v.paths.pumpOff).not.toContain(BOILER_PUMP);
     // The tank's loop is not drawn moving.
@@ -513,9 +514,15 @@ describe("W35: no pump signal picked — the water drawn moving while the burner
     const combi: Installation = { ...COMBI, signals: withoutPump };
     const heating = noPump({ ...HEATING, calling: A_OPEN }, combi);
     expect(heating.paths.flow).toMatch(HEADERS_MOVE);
-    expect(heating.paths.valveOn).toContain(THREE_WAY.right);
+    // A combi has no three-way valve: none of its ports is drawn.
+    expect(heating.paths.pumpOn).toContain(BOILER_PUMP);
     expect(heating.paths.flow).not.toContain("M60 300H30");
     const hot = noPump({ ...HOT_WATER, calling: A_OPEN }, combi);
+    for (const v of [heating, hot]) {
+      for (const side of ["left", "right", "bottom"] as const) {
+        expect(v.paths.valveOn + v.paths.valveOff, side).not.toContain(THREE_WAY[side]);
+      }
+    }
     expect(hot.paths.flow).toContain("M60 300H30");
     expect(hot.paths.flow).not.toMatch(HEADERS_MOVE);
     expect(hot.circuits.every((c) => c.state === "none")).toBe(true);
