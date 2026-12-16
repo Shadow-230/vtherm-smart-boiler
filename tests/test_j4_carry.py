@@ -125,6 +125,7 @@ class CarryHA:
         # or any value to show as it is; ABSENT leaves the attribute out.
         self.mixing_circuits: Any = "script"
         self.regulating_after: float | None = 0.0
+        self.drive_failed_until: float | None = None  # its write fails until then (None: never)
         self.until_asked: list[tuple[float, float]] = []  # (within, poll) of each wait
 
     async def state(self, entity_id: str) -> dict[str, Any] | None:
@@ -145,6 +146,10 @@ class CarryHA:
                     and self.clock.now >= START + self.regulating_after
                 )
                 shown = [{"drive": "valve", "state": "regulating" if regulating else "off"}]
+                if self.drive_failed_until is not None:
+                    # the state is set before the write: regulating, its write not through yet
+                    failed = self.clock.now < START + self.drive_failed_until
+                    shown[0]["drive_failed"] = failed
             if shown is not ABSENT:
                 attributes["mixing_circuits"] = shown
             return {"state": self.control_state, "attributes": attributes}
@@ -227,6 +232,14 @@ def refusal(reason: str, level: str = "WARNING") -> str:
     return (
         f"2026-12-16 10:00:00.000 {level} (MainThread) [custom_components.vtherm_smart_boiler] "
         f"{SAVE_LINE}: {reason}"
+    )
+
+
+def plugin_line(reason: str) -> str:
+    """The plugin's line exactly as its log writes it: an INFO, the reason in parentheses."""
+    return (
+        "2026-12-16 14:00:23.123 INFO (MainThread) [custom_components.vtherm_smart_boiler] "
+        f"{SAVE_LINE} ({reason})"
     )
 
 
@@ -1246,6 +1259,25 @@ async def test_s4_saves_where_the_valve_regulates_just_inside_the_wait(
             [{"drive": "a", "state": "off"}, {"drive": "b", "state": "regulating"}],
             id="not_the_first",
         ),
+        pytest.param(
+            [{"drive": "valve", "state": "regulating", "drive_failed": True}],
+            id="regulating_its_write_failed",
+        ),
+        pytest.param(
+            [{"drive": "valve", "state": "regulating", "drive_failed": 1}],
+            id="regulating_its_write_failed_as_a_number",
+        ),
+        pytest.param(
+            [{"drive": "valve", "state": "regulating", "drive_failed": "yes"}],
+            id="regulating_its_write_failed_as_text",
+        ),
+        pytest.param(["regulating"], id="item_is_a_string"),
+        pytest.param([5], id="item_is_a_number"),
+        pytest.param([None], id="item_is_none"),
+        pytest.param([["state", "regulating"]], id="item_is_a_list"),
+        pytest.param("regulating", id="attribute_is_a_string"),
+        pytest.param(5, id="attribute_is_a_number"),
+        pytest.param({"state": "regulating"}, id="attribute_is_a_mapping"),
     ],
 )
 async def test_s4_does_not_save_where_the_floors_valve_is_never_held(
@@ -1263,6 +1295,56 @@ async def test_s4_does_not_save_where_the_floors_valve_is_never_held(
     assert world.log.commands == []
     assert world.ha.journal_asks == []
     assert world.clock.now >= START + 300  # it waited the whole time before it gave up
+
+
+@pytest.mark.parametrize("failed_flag", [False, None, ABSENT])
+async def test_s4_saves_where_the_drive_regulates_with_no_failed_write(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, failed_flag: Any
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    drive: dict[str, Any] = {"drive": "valve", "state": "regulating"}
+    if failed_flag is not ABSENT:
+        drive["drive_failed"] = failed_flag
+    world.ha.mixing_circuits = [drive]
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+    assert world.walks == [CHANGED, RESTORED]
+
+
+async def test_s4_waits_until_the_drives_write_is_through(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regulating from the start, but its write fails until 120 s: S4 saves only after it."""
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.drive_failed_until = 120.0
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
+    assert world.clock.now >= START + 120.0 + 30.0
+    assert world.walks == [CHANGED, RESTORED]
+
+
+async def test_s4_does_not_save_where_the_drives_write_never_goes_through(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.drive_failed_until = 10_000.0
+    await world.paths.S4(world.r)
+    (fail,) = failed(world.r)
+    assert fail.startswith("FAIL the floor's valve held first")
+    assert "drive_failed" in fail  # the message shows the drive's mapping, not only its state
+    assert world.walks == []
+    assert world.log.commands == []
+
+
+async def test_s4_says_the_drive_as_shown_where_the_valve_is_not_held(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.ha.mixing_circuits = [{"drive": "valve", "state": "off", "reason": "idle"}]
+    await world.paths.S4(world.r)
+    (fail,) = failed(world.r)
+    assert "'state': 'off'" in fail
+    assert "'reason': 'idle'" in fail
 
 
 async def test_s4_does_not_save_where_the_valve_regulates_only_after_the_wait(
@@ -1326,6 +1408,7 @@ async def test_s4_passes_where_the_valve_held_is_the_reason(
 @pytest.mark.parametrize(
     "text",
     [
+        pytest.param(plugin_line("not_lapsing"), id="the_plugins_exact_line_another_reason"),
         pytest.param(refusal("not_lapsing"), id="another_reason_not_lapsing"),
         pytest.param(refusal("last_write_old"), id="another_reason_last_write_old"),
         pytest.param(
@@ -1358,6 +1441,15 @@ async def test_s4_fails_where_the_plugins_reason_is_not_the_held_valve(
     (fail,) = failed(world.r)
     assert "mixing_holding" in fail
     assert world.walks[-1] == RESTORED
+
+
+async def test_s4_passes_on_the_plugins_exact_line(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(world.paths, "options_walk", _s4_save(world))
+    world.log.text = plugin_line("mixing_holding")
+    await world.paths.S4(world.r)
+    assert world.r.ok, world.r.notes
 
 
 async def test_s4_takes_the_held_valve_in_any_line_that_names_the_save(
