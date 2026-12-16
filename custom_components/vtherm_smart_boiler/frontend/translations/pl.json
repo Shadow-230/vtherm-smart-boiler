@@ -23,7 +23,6 @@
   },
   "control": {
     "label": "Sterowanie",
-    "experimental": "(eksperymentalne)",
     "on": "Włączone",
     "off": "Wyłączone",
     "settings": "Zmień w ustawieniach",
