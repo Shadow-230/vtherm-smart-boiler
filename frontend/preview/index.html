@@ -7,6 +7,10 @@
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
   65 °C below the circuit's 70 °C), ?circuits=4|5 (that many circuits, two of them feeding
   radiators and underfloor, one taking heat), ?nomod=1 (no modulation signal mapped),
+  W31 (Boiler now as the boiler is): ?pump=off|unknown|none (the pump's signal off, unknown, or
+  not picked — it is picked and on by default), ?dhwsignal=none (the hot-water signal not picked),
+  ?rooms=0 (no Calling for heat: the rooms not known), ?stale=pump (Signal problems says the
+  pump's signal is stale),
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
   fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?request=on|charging|
   started|no_charge|unknown|stopped|refused (I22.3, "Heat hot water now" as a request: one on since
@@ -121,6 +125,9 @@
     entity("sensor.outdoor", "3.8", { unit_of_measurement: "°C" }),
     entity("sensor.pressure", "1.6", { unit_of_measurement: "bar", device_class: "pressure" }),
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
+    // W31: the boiler's CH mode (heating, not hot water, while the burner burns) and its pump.
+    entity("binary_sensor.ch", query.get("flame") === "0" || query.get("dhw") || query.get("request") === "charging" ? "off" : "on"),
+    entity("binary_sensor.pump", { off: "off", unknown: "unknown" }[query.get("pump")] ?? "on"),
     entity("sensor.modulation", "34"),
     entity("binary_sensor.dhw", query.get("dhw") || query.get("request") === "charging" ? "on" : "off"),
     // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values;
@@ -135,11 +142,11 @@
     entity("switch.dhw_enable", "on", { friendly_name: lang === "pl" ? "C.w.u. włącz" : "Hot water on" }),
     // I22.2: the plugin's own request, on while one is.
     entity("binary_sensor.hot_water_request", query.get("request") === "on" ? "on" : "off"),
-    entity("sensor.calling", "2", {
+    ...(query.get("rooms") === "0" ? [] : [entity("sensor.calling", "2", {
       calling_zones: [zones[0], zones[1]],
       // ?circuits=4|5: the ground floor's rooms call too.
       calling_circuits: [...circuitsOf([zones[0], zones[1]]), ...(query.get("circuits") ? ["ground"] : [])],
-    }),
+    })]),
     entity("sensor.starts_per_hour", "1.6", { unit_of_measurement: "/h" }),
     entity("sensor.median_burn", "17", { unit_of_measurement: "min" }),
     entity("sensor.short_burn_share", "9", { unit_of_measurement: "%" }),
@@ -200,6 +207,7 @@
       signals: {
         flame: "ok", flow: "ok", return: "ok", modulation: "ok", ch_setpoint: "not_mapped",
         dhw_active: "ok", pressure: "stale", flue_gas: "not_mapped", outdoor: "ok", gas_meter: "not_mapped",
+        ch_active: "ok", pump_running: query.get("stale") === "pump" ? "stale" : "ok",
       },
     }),
     entity("binary_sensor.signals", "on", { problems: [] }),
@@ -291,7 +299,7 @@
     signals: {
       flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return", outdoor: "sensor.outdoor",
       modulation: "sensor.modulation", dhw_active: "binary_sensor.dhw", pressure: "sensor.pressure",
-      ch_active: "binary_sensor.ch",
+      ch_active: "binary_sensor.ch", pump_running: "binary_sensor.pump",
       dhw_temperature: "sensor.dhw_temperature", dhw_setpoint: "sensor.dhw_setpoint",
       dhw_enabled: "binary_sensor.dhw_enabled",
       ...(off ? { ch_setpoint: "sensor.ch_setpoint" } : {}),
@@ -377,6 +385,9 @@
     };
   }
   if (query.get("nomod")) delete installation.signals.modulation;
+  if (query.get("pump") === "none") delete installation.signals.pump_running;
+  if (query.get("dhwsignal") === "none") delete installation.signals.dhw_active;
+  if (query.get("rooms") === "0") delete installation.entities.demand_count;
   // Stand-ins for the plugin's curve and the recorder's history — sample arithmetic only.
   // I14.11: the water at 20 °C outdoors is 20 °C plus the shift, rising by the slope per degree
   // colder, gently bent (1.2).
