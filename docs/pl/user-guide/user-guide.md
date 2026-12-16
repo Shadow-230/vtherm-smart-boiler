@@ -111,7 +111,11 @@ wydania następnej wersji — do testów.
 
 **Aktualizacja z 0.2.3-beta.1:** każdy obieg zasilany prosto z kotła dostaje pytanie, czy zasila
 pętle podłogówki bez własnego mieszacza. Dopóki nie ma odpowiedzi, sterowanie pozostaje wyłączone,
-a naprawa wskazuje obieg. Resztę zmian wymieniają informacje o wydaniu.
+a naprawa wskazuje obieg. Przy włączonym ograniczeniu modulacji najpierw zainstaluj 0.2.4 i zostaw
+je na kilka minut, aż zniknie naprawa o ograniczeniu modulacji; potem zaktualizuj do tej wersji.
+Żeby wybrać 0.2.4 w HACS, otwórz menu repozytorium, wybierz **Pobierz ponownie**, wskaż wersję
+w polu **Wybierz wersję** i uruchom ponownie Home Assistant
+([4.13](#413-ograniczenie-modulacji-usunięte)). Resztę zmian wymieniają informacje o wydaniu.
 
 **Aktualizacja z 0.2.3-beta.2:** krzywa przelicza się na nachylenie i przesunięcie. Od
 temperatury projektowej starej krzywej do +15 °C na zewnątrz woda zmienia się najwyżej o około
@@ -1705,13 +1709,25 @@ sprawdzenia. Sposób, w jaki wtyczka steruje kotłem, się nie zmienia.
 ### 4.13 Ograniczenie modulacji (usunięte)
 
 Ograniczenia modulacji z pierwszej bety już nie ma: moc kotła należy do kotła — dopasowuje ją
-instalator w kotle — a ograniczenie ustawiane z Home Assistanta nie dało zysku. Jeśli wcześniejsza
-wersja zostawiła ograniczenie w kotle, wtyczka zdejmuje je raz, przy pierwszym starcie po
-aktualizacji — przez bramkę albo encję liczbową, do której szło ograniczenie — i sprawdza
-zdjęcie, gdzie ta encja je pokazuje. Dopóki zdjęcie nie jest zrobione, **Stan sterowania** to
-pokazuje (`modulation_cap_state`: zdjęcie się nie udaje albo nie jest widoczne), a po 2 minutach
-naprawa prosi o sprawdzenie maksymalnej modulacji kotła i przywrócenie jego własnej wartości
-(zwykle 100 %).
+instalator w kotle — a ograniczenie ustawiane z Home Assistanta nie dało zysku. Wtyczka nie zdejmuje
+już ograniczenia zostawionego przez wcześniejszą wersję. Nic w tej sprawie nie zapisuje do kotła.
+
+Jeśli używasz 0.2.3-beta.1 z włączonym ograniczeniem, najpierw zainstaluj 0.2.4 i zostaw je na
+kilka minut, aż zniknie naprawa o ograniczeniu modulacji. Dopiero potem zaktualizuj do tej wersji.
+W HACS otwórz menu repozytorium (trzy kropki), wybierz **Pobierz ponownie**, w polu **Wybierz
+wersję** wskaż `0.2.4` i uruchom ponownie Home Assistant.
+
+W innym razie pojawia się naprawa „Ograniczenie modulacji może nadal hamować kocioł” tam, gdzie
+magazyn wtyczki mówi, że ograniczenie mogło zostać. Przychodzi raz przy starcie i zostaje, dopóki
+jej nie zignorujesz. Zdejmij ograniczenie ręcznie, drogą, którą zapisuje się do kotła:
+
+- **OpenTherm Gateway:** wyczyść nadpisanie maksymalnej modulacji w bramce. W Home Assistancie użyj
+  akcji OpenTherm Gateway „Set maximum modulation” z poziomem −1. Albo wyłącz bramkę i włącz ją
+  ponownie. Nigdy nie ustawiaj 100 %: to nadpisanie nigdy nie wygasa i zajmuje miejsce własnego
+  maksimum termostatu pokojowego.
+- **Inne urządzenie:** ustaw jego maksymalną modulację z powrotem na własną wartość, zwykle 100 %.
+- **Urządzenie, którego wartości wygasają same, jak EMS-ESP:** nic. Ograniczenie tam znikało po
+  około minucie i naprawa się nie pojawia.
 
 ### 4.14 °C albo °F
 
@@ -2539,7 +2555,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Wtyczka nie może zapisać swojej pamięci o kotle | pełny dysk albo pamięć tylko do odczytu (błąd jest w dzienniku). Sterowanie nie przejmuje kotła, bo restart mógłby zapomnieć, co zapisało; wtyczka próbuje co minutę, a sterowanie wraca, gdy zapis działa przez kilka minut |
 | Kocioł może nadal trzymać wartość ze Smart Boiler | oddaj kocioł ręcznie: ustaw na nowo encję nastawy albo wyczyść nadpisania bramki |
 | Ciepła woda i ogrzewanie mogą być źle rozdzielone | gaz liczony jako ciepła woda zmienia się z temperaturą zewnętrzną, a ciepłej wody używa się mniej więcej tyle samo przez cały rok: część paleń na ogrzewanie może być liczona jako ciepła woda albo odwrotnie, a straty ciepła budynku i gaz na stopniodzień mają ten sam błąd. Sprawdź sygnały ciepłej wody i ogrzewania. Tylko informacja; znika, gdy gaz na ciepłą wodę przestanie iść za pogodą |
-| Ograniczenie modulacji może nadal hamować kocioł | nie udało się zwolnić ograniczenia zostawionego przez wcześniejszą wersję ([4.13](#413-ograniczenie-modulacji-usunięte)); wtyczka próbuje co minutę. Przywróć maksymalną modulację kotła do jego własnej, zwykle 100 % |
+| Ograniczenie modulacji może nadal hamować kocioł | wcześniejsza wersja (0.2.3-beta.1) mogła zostawić ograniczenie, a wtyczka już go nie zdejmuje ([4.13](#413-ograniczenie-modulacji-usunięte)). W OpenTherm Gateway wyczyść nadpisanie (akcja „Set maximum modulation”, poziom −1) albo wyłącz i włącz bramkę; w innych urządzeniach ustaw maksymalną modulację z powrotem na własną wartość, zwykle 100 %. Potem zignoruj komunikat |
 | Plik urządzenia wtyczki nie przeszedł sprawdzenia | plik dostarczony z wtyczką, który mówi, co potrafi połączenie z kotłem, nie przeszedł sprawdzenia. Połączenia, które opisuje, zostają przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: sterowanie dla nich nie działa, a tam, gdzie działało, oddało kocioł. **Tryb sterowania** zachowuje zapisany tryb, z uwagą, że sterowanie czeka na plik urządzenia; nadal możesz tam wyłączyć sterowanie, a zapis zachowuje tryb. Gdy plik zostanie naprawiony, sterowanie wróci tak, jak je zostawiono. Zaktualizuj wtyczkę albo zainstaluj ją ponownie; jeśli komunikat zostanie, napisz do autora wtyczki |
 | Brakuje plików urządzeń wtyczki | folder plików urządzeń wtyczki nie ma żadnego pliku albo ma ich mniej, niż jest dostarczanych z wtyczką — aktualizacja mogła zostać przerwana w połowie. Komunikat podaje folder i połączenia, których żaden plik tam nie opisuje: zostają przy samym monitorowaniu, dopóki ich pliki nie wrócą, sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie; jeśli komunikat zostanie, napisz do autora wtyczki |
 | Konfiguracja Smart Boiler nie jest skończona | sekcje zostawione na później działają z wartościami domyślnymi, a sterowanie zostaje wyłączone tam, gdzie są potrzebne: potwierdź każdą w ustawieniach i wybierz **Zapisz i zakończ**. Pomieszczenia obiegu można wybrać, gdy Versatile Thermostat je przekaże |
@@ -2643,7 +2659,7 @@ domyślnie wyłączone.
 | Encja | Co pokazuje albo robi |
 |---|---|
 | Sterowanie | czy sterowanie jest włączone; niczego nie przełącza (sterowanie przełącza się w opcjach). Jego atrybuty mówią, co je blokuje, co w twojej instalacji robi oddanie sterowania i co się dzieje, gdy Home Assistant nie działa: tam, gdzie bramka przy oddaniu zatrzymuje grzanie, porzuca nastawę wtyczki około minuty po zatrzymaniu Home Assistant, a kocioł grzeje znowu dopiero po powrocie sterowania |
-| Stan sterowania | wyłączone, niedozwolone, oddane kotłu, czeka na dane, grzanie, postój, nastawa awaryjna albo usterka kotła — z przyczynami; temperatura na zewnątrz, z którą ustalono wodę; obowiązujące przytrzymanie „wyłącz” z VT i to, skąd pochodzi ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)); ograniczenie modulacji zostawione przez wcześniejszą wersję, dopóki nie zostanie zdjęte ([4.13](#413-ograniczenie-modulacji-usunięte)); każdy obieg za zaworem mieszającym prowadzonym przez wtyczkę, w `mixing_circuits` ([4.10](#obieg-za-zaworem-mieszającym)) |
+| Stan sterowania | wyłączone, niedozwolone, oddane kotłu, czeka na dane, grzanie, postój, nastawa awaryjna albo usterka kotła — z przyczynami; temperatura na zewnątrz, z którą ustalono wodę; obowiązujące przytrzymanie „wyłącz” z VT i to, skąd pochodzi ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)); każdy obieg za zaworem mieszającym prowadzonym przez wtyczkę, w `mixing_circuits` ([4.10](#obieg-za-zaworem-mieszającym)) |
 | Nastawa zasilania ze sterowania | nastawa, jaką potwierdza kocioł; inaczej nieznana, nigdy wartość żądana. „Potwierdzone przez bramkę” to to, co wysyła bramka, nie to, co przyjął kocioł |
 | Temperatura zewnętrzna dla krzywej | temperatura zewnętrzna, której używa krzywa — niższa z bieżącej i średniej — ze średnią, ostatnim odczytem, jego źródłem i liczbą godzin średniej ([4.4](#44-temperatura-wody)); nie przy przekaźniku |
 | Zadana wody zmieszanej, obieg N | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego zadana teraz, nieznana, gdy sterowanie jej nie daje; ze stanem napędu i przyczyną zamknięcia dla bezpieczeństwa — zapisywana w historii, więc strona rysuje jej dobę ([Obieg za zaworem mieszającym](#obieg-za-zaworem-mieszającym)) |

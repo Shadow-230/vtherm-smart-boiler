@@ -1105,9 +1105,11 @@ How control decides (principle 12):
   flame nor the flow known, nothing is judged. The relay path has its own proof of heat (§5).
 - **The modulation cap** (I13.7) is gone (I14.3, the owner's decision of 2026-11-29): a boiler's
   power is the boiler's, matched by an installer in the boiler, and a cap moved from Home
-  Assistant showed no gain. A cap an earlier version left is released once, at the first start
-  after the upgrade, through the gateway's `MM=` or the cap's number entity, read back where it
-  can be; a release not done within 2 minutes raises a repair issue.
+  Assistant showed no gain. From 0.2.5 a cap an earlier version (0.2.3-beta.1) left is no longer
+  released, and nothing is written to the boiler for it. Where the control store still says a cap
+  may be in force, a persistent repair issue says so once per start, with the way to undo it by
+  hand: on an OpenTherm Gateway, clear its override; elsewhere, set the device's maximum
+  modulation back to its own value; none where the device's values lapse by themselves.
 - **Boiler protection** follows the boiler's own logic. Two optional signals take binary sensors the
   user maps: "the boiler's own low-water-pressure fault" (simple level) and "another fault the
   boiler reports as stopping it" (advanced) — on `opentherm_gw` the boiler's "Low water pressure"

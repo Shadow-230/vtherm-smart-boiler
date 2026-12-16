@@ -1157,9 +1157,12 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   zasilania, nic nie jest oceniane. Ścieżka z przekaźnikiem ma własny dowód ciepła (§5).
 - **Ograniczenie modulacji** (I13.7) zostało usunięte (I14.3, decyzja właściciela z 2026-11-29):
   moc kotła należy do kotła — dopasowuje ją instalator w kotle — a ograniczenie ustawiane z Home
-  Assistanta nie dało zysku. Ograniczenie zostawione przez wcześniejszą wersję jest raz zdejmowane
-  przy pierwszym starcie po aktualizacji, przez `MM=` bramki albo encję liczbową ograniczenia,
-  z odczytem zwrotnym, gdzie się da; zdjęcie niepotwierdzone w ciągu 2 minut daje naprawę.
+  Assistanta nie dało zysku. Od 0.2.5 ograniczenie zostawione przez wcześniejszą wersję
+  (0.2.3-beta.1) nie jest już zdejmowane i nic się w tej sprawie nie zapisuje do kotła. Gdy
+  magazyn sterowania wciąż mówi, że ograniczenie może obowiązywać, trwała naprawa mówi o tym raz
+  przy starcie i podaje, jak zdjąć je ręcznie: w OpenTherm Gateway wyczyść nadpisanie, w innych
+  urządzeniach ustaw maksymalną modulację z powrotem na własną wartość; tam, gdzie wartości
+  urządzenia wygasają same, naprawy nie ma.
 - **Ochrona kotła** opiera się na własnej logice kotła. Dwa opcjonalne sygnały przyjmują czujniki
   binarne, które wskazuje użytkownik: „własna usterka kotła: niskie ciśnienie wody” (poziom prosty)
   i „inna usterka, o której kocioł mówi, że go zatrzymuje” (poziom zaawansowany) — w `opentherm_gw`

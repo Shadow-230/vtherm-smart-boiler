@@ -100,7 +100,11 @@ too — for testing.
 
 **Updating from 0.2.3-beta.1:** each circuit fed straight from the boiler is now asked whether
 it feeds underfloor loops without their own mixer. Until it is answered, control stays off and a
-repair names the circuit. The release's notes list the rest.
+repair names the circuit. With the modulation cap on, install 0.2.4 first and let it run a few
+minutes, until no repair about the modulation cap is shown; then update to this version. To pick
+0.2.4 in HACS, open the repository's menu, choose **Redownload**, pick the version under **Select
+version**, and restart Home Assistant ([4.13](#413-the-modulation-cap-removed)). The release's
+notes list the rest.
 
 **Updating from 0.2.3-beta.2:** the curve is converted to a slope and a shift. From the old
 curve's design outdoor temperature up to +15 °C the water stays within about 0.7 °C of what it
@@ -1635,13 +1639,25 @@ checks. How the plugin controls the boiler does not change.
 ### 4.13 The modulation cap (removed)
 
 The modulation cap of the first beta is gone: a boiler's power is the boiler's, matched by an
-installer in the boiler, and a cap set from Home Assistant showed no gain. If an earlier version
-left a cap in the boiler, the plugin releases it once, at its first start after the upgrade —
-through the gateway, or the number entity the cap went to — and checks the release where that
-entity shows it. While a release is not done, **Control state** says so
-(`modulation_cap_state`: the release failing, or not shown), and after 2 minutes a repair issue
-asks you to check the boiler's maximum modulation and set it back to the boiler's own (usually
-100 %).
+installer in the boiler, and a cap set from Home Assistant showed no gain. The plugin no longer
+removes a cap an earlier version left. It writes nothing to the boiler for it.
+
+If you used 0.2.3-beta.1 with the cap on, install 0.2.4 first and let it run a few minutes, until
+no repair about the modulation cap is shown. Then update to this version. In HACS, open the
+repository's menu (three dots), choose **Redownload**, pick `0.2.4` under **Select version**, and
+restart Home Assistant.
+
+Otherwise, a repair issue "A modulation cap may still limit the boiler" comes up where the
+plugin's store says a cap may be in force. It comes once at a start and stays until you ignore it.
+Undo the cap by hand, by the route the boiler is written through:
+
+- **An OpenTherm Gateway:** clear the gateway's maximum-modulation override. In Home Assistant, use
+  the OpenTherm Gateway action "Set maximum modulation" with level −1. Or switch the gateway off
+  and on again. Never set it to 100 %: that override never lapses, and it takes the place of a room
+  thermostat's own maximum.
+- **Another device:** set its maximum modulation back to its own value, usually 100 %.
+- **A device whose values lapse by themselves, such as EMS-ESP:** nothing. A cap there went away
+  within about a minute, and no repair is shown.
 
 ### 4.14 °C or °F
 
@@ -2439,7 +2455,7 @@ When "Signals" is off, its attributes name the signal with the problem.
 | The plugin cannot save its memory of the boiler | a full disk or read-only storage (the log has the error). Control does not take the boiler, as a restart could forget what it wrote; the plugin tries every minute, and control resumes once saving has worked for a few minutes |
 | The boiler may still hold a value from Smart Boiler | hand back by hand: reset the setpoint entity, or clear the gateway's overrides |
 | Hot water and heating may be told apart wrongly | the gas counted as hot water changes with the outdoor temperature, while hot water is used about the same all year: some heating burns may count as hot water, or the other way round, and the building's heat loss and the gas per degree-day take the same error. Check the hot-water and heating signals. Information only; it goes once the hot-water gas no longer follows the weather |
-| A modulation cap may still limit the boiler | a cap an earlier version left could not be released ([4.13](#413-the-modulation-cap-removed)); the plugin keeps trying every minute. Set the boiler's maximum modulation back to its own, usually 100 % |
+| A modulation cap may still limit the boiler | an earlier version (0.2.3-beta.1) may have left a cap, and the plugin no longer removes it ([4.13](#413-the-modulation-cap-removed)). On an OpenTherm Gateway, clear its override (the action "Set maximum modulation", level −1) or switch it off and on; elsewhere set the device's maximum modulation back to its own value, usually 100 %. Then ignore the message |
 | A device file of the plugin failed its check | a file that came with the plugin, which says what a boiler connection can do, did not pass its check. The connections it describes stay at monitoring only until a plugin update fixes the file: control does not run for them, and where control ran, it handed the boiler back. **Control mode** keeps the mode you saved, with a note that control waits for the device file; you can still switch control off there, and a save keeps the mode. Once the file is fixed, control comes back as you left it. Update or reinstall the plugin; if the notice stays, tell the plugin's author |
 | Device files of the plugin are missing | the plugin's folder of device files holds none, or fewer than come with the plugin — an update may have stopped halfway. The notice names the folder and the connections no file there describes: they stay at monitoring only until their files are back, control is not offered for them, and where control ran, it handed the boiler back. Update or reinstall the plugin; if the notice stays, tell the plugin's author |
 | Smart Boiler's setup is not finished | sections left for later run with their defaults, and control stays off where they are needed: confirm each in the settings and choose **Save and finish**. A circuit's rooms can be picked once Versatile Thermostat has handed them over |
@@ -2542,7 +2558,7 @@ disabled by default.
 | Entity | What it shows or does |
 |---|---|
 | Control | whether control is on; it switches nothing (control is switched in the options). Its attributes say what blocks it, what a hand-back does in your installation (**On hand-back**) and what happens while Home Assistant is down (**If Home Assistant is down**): where the gateway stops heating at a hand-back, it drops the plugin's setpoint about a minute after Home Assistant stops, and the boiler heats again only once control resumes |
-| Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; the hold of VT's "off" in force and where it comes from ([4.3](#43-when-heating-goes-on-and-off)); a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)); each circuit behind a mixing valve the plugin runs, in `mixing_circuits` ([4.10](#a-circuit-behind-a-mixing-valve)) |
+| Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; the hold of VT's "off" in force and where it comes from ([4.3](#43-when-heating-goes-on-and-off)); each circuit behind a mixing valve the plugin runs, in `mixing_circuits` ([4.10](#a-circuit-behind-a-mixing-valve)) |
 | Control flow setpoint | the setpoint as the boiler confirms it; unknown otherwise, never the value asked for. "Confirmed by the gateway" is what the gateway sends, not what the boiler accepted |
 | Curve outdoor temperature | the outdoor temperature the curve uses — the lower of now and the mean — with the mean, the last reading, its source and the hours the mean covers ([4.4](#44-the-water-temperature)); not with a relay |
 | Mixed water setpoint, circuit N | a circuit behind a mixing valve the plugin runs: its setpoint now, unknown while control gives none; with the drive's state and a safety close's cause — kept in history, so the page draws its day ([A circuit behind a mixing valve](#a-circuit-behind-a-mixing-valve)) |

@@ -3775,12 +3775,12 @@
       "description": "Wtyczka już sama nie grzeje przeciw mrozowi. W VT daj każdemu termostatowi preset ochrony przed mrozem albo ustaw tryb centralny „Frost protection” i zostaw polecenia jego kotła centralnego na pomocniku wybranym we wtyczce; „Stopped” w VT nie grzeje niczego, nawet przeciw mrozowi."
     },
     "modulation_cap_not_released": {
-      "title": "A modulation cap may still limit the boiler",
-      "description": "An earlier version (0.2.3-beta.1) may have left a maximum-modulation override in the OpenTherm Gateway, and this version no longer removes it: the boiler may not reach its full power. Clear the gateway's override — in Home Assistant, the OpenTherm Gateway action \"Set maximum modulation\" with level −1 — or switch the gateway off and on again, which drops it. Do not set it to 100 %: that override never lapses and takes the place of a room thermostat's own maximum. Then ignore this message."
+      "title": "Ograniczenie modulacji może nadal hamować kocioł",
+      "description": "Wcześniejsza wersja (0.2.3-beta.1) mogła zostawić w OpenTherm Gateway nadpisanie maksymalnej modulacji, a ta wersja już go nie zdejmuje: kocioł może nie osiągać pełnej mocy. Wyczyść nadpisanie w bramce — w Home Assistancie akcją OpenTherm Gateway „Set maximum modulation” z poziomem −1 — albo wyłącz bramkę i włącz ją ponownie, co je kasuje. Nie ustawiaj 100 %: to nadpisanie nigdy nie wygasa i zajmuje miejsce własnego maksimum termostatu pokojowego. Potem zignoruj ten komunikat."
     },
     "modulation_cap_not_released_device": {
-      "title": "A modulation cap may still limit the boiler",
-      "description": "An earlier version (0.2.3-beta.1) may have left a lower maximum modulation on the boiler or on the device that writes to it, and this version no longer removes it: the boiler may not reach its full power. Set the device's maximum modulation back to its own value, usually 100 %; on an OpenTherm Gateway, clear its override instead (100 % there never lapses). Then ignore this message."
+      "title": "Ograniczenie modulacji może nadal hamować kocioł",
+      "description": "Wcześniejsza wersja (0.2.3-beta.1) mogła zostawić niższą maksymalną modulację w kotle albo w urządzeniu, które do niego zapisuje, a ta wersja już jej nie zdejmuje: kocioł może nie osiągać pełnej mocy. Ustaw maksymalną modulację urządzenia z powrotem na jego własną wartość, zwykle 100 %; w OpenTherm Gateway wyczyść zamiast tego nadpisanie (100 % tam nigdy nie wygasa). Potem zignoruj ten komunikat."
     },
     "setup_unfinished": {
       "title": "Konfiguracja Smart Boiler nie jest skończona",
