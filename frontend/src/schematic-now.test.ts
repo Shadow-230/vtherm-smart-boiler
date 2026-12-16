@@ -219,6 +219,29 @@ describe("the water: heated only while the burner burns, moving only with a pump
     expect(view({ flame: "off", pump: "on" }, unreported).paths.flow).not.toContain("M60 300H30");
   });
 
+  it("a combi heating hot water with the pump signal on: the boiler's pump green, the heating side not moving", () => {
+    const v = view({ ...HOT_WATER, pump: "on", calling: A_OPEN }, COMBI);
+    // The boiler's own pump mark is green, as its signal says.
+    expect(v.paths.pumpOn).toContain(BOILER_PUMP);
+    expect(v.paths.pumpOff).not.toContain(BOILER_PUMP);
+    // The tap's water moves (the house-water pipes), the heating side does not: no headers, no circuit.
+    expect(v.paths.flow).toContain("M60 300H30");
+    expect(v.paths.flow).not.toMatch(HEADERS_MOVE);
+    expect(v.paths.flow).not.toMatch(RETURN_MOVES);
+    expect(v.paths.flow).not.toMatch(RADIATOR_BARS);
+    // Heated: the tap's own water only (red and blue hold the two tap pipes), no radiator or floor.
+    expect(v.paths.radOn + v.paths.floorOn).toBe("");
+    expect(v.paths.red + v.paths.blue).not.toMatch(HEADERS_MOVE);
+    expect(v.paths.red + v.paths.blue).not.toMatch(RETURN_MOVES);
+    expect(v.paths.valveOn).not.toContain(THREE_WAY.right);
+    expect(v.circuits.every((c) => !c.active && c.state === "none")).toBe(true);
+    // Hot water with the burner not lit and the pump on: the same, the water not heated.
+    const unlit = view({ flame: "off", dhw: "on", pump: "on", calling: A_OPEN }, COMBI);
+    expect(unlit.paths.pumpOn).toContain(BOILER_PUMP);
+    expect(unlit.paths.flow).not.toMatch(HEADERS_MOVE);
+    expect(unlit.circuits.every((c) => c.state === "none")).toBe(true);
+  });
+
   it("does not know where the three-way valve sends the water without a hot-water signal: nothing moves past the boiler", () => {
     const noDhw: Installation = { ...TANK, signals: { flame: SIGNALS.flame, ch_active: SIGNALS.ch_active, pump_running: SIGNALS.pump_running } };
     const v = view({ flame: "off", call: "on", pump: "on", calling: A_OPEN }, noDhw);

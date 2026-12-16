@@ -290,6 +290,89 @@ describe("liveView", () => {
     );
   });
 
+  // W31 (R1, R5): without Control state the detail line must say what the flame icon says — never
+  // "The burner is off" where the plugin does not see the burner.
+  describe("the status's detail agrees with the flame icon where control is not set up", () => {
+    const MONITOR: Installation = {
+      ...INSTALLATION,
+      entities: { signal_problems: "sensor.problems" },
+    };
+    const t = (key: string) => localize("en", key);
+    const problems = (flameState: string) =>
+      entity("sensor.problems", "1", { signals: { flame: flameState } });
+    const status = (states: HassEntity[], installation = MONITOR, past = false) =>
+      liveView({ ...inputs(states, installation), ...(past ? { past: true } : {}) }).status;
+
+    it.each([
+      ["on", "burning", "status.burner_on"],
+      ["off", "off", "status.burner_off"],
+    ] as [string, string, string][])("flame %s: detail and icon agree (%s)", (state, heat, key) => {
+      const s = status([entity("binary_sensor.flame", state)]);
+      expect(s).toMatchObject({ code: "monitoring", heat });
+      expect(s.detail).toBe(t(key));
+    });
+
+    it.each([["unavailable"], ["unknown"], ["ON"], [""], ["true"]])(
+      "flame %j: not seen, never worded as off",
+      (state) => {
+        const s = status([entity("binary_sensor.flame", state)]);
+        expect(s.heat).toBe("unknown");
+        expect(s.detail).not.toBe(t("status.burner_off"));
+        expect(s.detail).not.toBe(t("status.burner_on"));
+        expect(s.detail).toBe(t("status.heat_unknown"));
+      },
+    );
+
+    it("a flame entity missing from the states is not seen", () => {
+      const s = status([]);
+      expect(s.heat).toBe("unknown");
+      expect(s.detail).toBe(t("status.heat_unknown"));
+    });
+
+    it("flame on while Signal problems says the flame is stale: not seen, now", () => {
+      for (const word of ["stale", "unavailable", "weird"]) {
+        const s = status([entity("binary_sensor.flame", "on"), problems(word)]);
+        expect(s.heat).toBe("unknown");
+        expect(s.detail).toBe(t("status.heat_unknown"));
+      }
+    });
+
+    it("flame off while Signal problems says stale: not seen, never 'off'", () => {
+      const s = status([entity("binary_sensor.flame", "off"), problems("stale")]);
+      expect(s.heat).toBe("unknown");
+      expect(s.detail).not.toBe(t("status.burner_off"));
+    });
+
+    it("flame on with Signal problems ok: on", () => {
+      const s = status([entity("binary_sensor.flame", "on"), problems("ok")]);
+      expect(s.heat).toBe("burning");
+      expect(s.detail).toBe(t("status.burner_on"));
+    });
+
+    it("the same stale flame on a past moment: on, Signal problems is not read there", () => {
+      const s = status([entity("binary_sensor.flame", "on"), problems("stale")], MONITOR, true);
+      expect(s.heat).toBe("burning");
+      expect(s.detail).toBe(t("status.burner_on"));
+    });
+
+    it("a flame not picked: the icon says not seen and the detail never says on or off", () => {
+      const noFlame: Installation = { ...MONITOR, signals: { dhw_active: "binary_sensor.dhw" } };
+      const s = status([entity("binary_sensor.dhw", "off")], noFlame);
+      expect(s.heat).toBe("unknown");
+      expect(s.detail).not.toBe(t("status.burner_off"));
+      expect(s.detail).not.toBe(t("status.burner_on"));
+    });
+
+    it("the Polish words agree too", () => {
+      const pl = (states: HassEntity[]) => liveView(inputs(states, MONITOR, "pl")).status;
+      const tp = (key: string) => localize("pl", key);
+      const lost = pl([entity("binary_sensor.flame", "unavailable")]);
+      expect(lost.detail).toBe(tp("status.heat_unknown"));
+      expect(lost.detail).not.toBe(tp("status.burner_off"));
+      expect(pl([entity("binary_sensor.flame", "off")]).detail).toBe(tp("status.burner_off"));
+    });
+  });
+
   it("marks an unavailable Control switch", () => {
     const view = liveView(inputs([entity("switch.control", "unavailable")]));
     expect(view.control).toMatchObject({ on: false, available: false });
