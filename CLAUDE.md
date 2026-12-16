@@ -343,8 +343,9 @@ Each topic lives only in its file; do not copy it here.
   whole Python suite): locally, run only the checks the changed files can reach
   (`git diff --name-only <base>..HEAD`). The page only — `tsc`, the page's tests (`npm test` in
   `frontend/`), its browser tests where a view or the drawing changed, and `tests/test_frontend.py`
-  for the built page; a translation — `tests/test_translations.py` and
-  `tests/test_settings_texts.py`; Python — as above; docs only — no suite. The pull request's CI
+  for the built page; a translation — `tests/test_translations.py`,
+  `tests/test_settings_texts.py` and `tests/integration/test_e2e_fixtures.py` (the browser tests'
+  settings answers; `UPDATE_E2E_FIXTURES=1` writes them anew); Python — as above; docs only — no suite. The pull request's CI
   runs every test, so nothing is skipped there.
 
 ## Code conventions (for when code starts)
