@@ -18,10 +18,10 @@ Prowadzi kocioł centralnego ogrzewania według potrzeb pomieszczeń z Versatile
 bezpiecznie go oddaje.
 </b></p>
 
-> **Sterowanie jest eksperymentalne.**
+> **Sterowanie jest wyłączone, dopóki go nie włączysz.**
 > Sterowanie Smart Boiler jest testowane z symulowanym kotłem na testowych instancjach Home
 > Assistant i od 2026-12-08 prowadzi kocioł autora. Monitor tylko
-> czyta; sterowanie jest eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go
+> czyta; sterowanie pozostaje wyłączone, dopóki nie włączysz go
 > w ustawieniach wtyczki. Na początku włączaj je tam, gdzie możesz obserwować ogrzewanie. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
 > Gdzie jesteśmy: [Stan](#stan) · co dalej: [Plan rozwoju](#plan-rozwoju).
@@ -105,7 +105,7 @@ czasu; po odtworzeniu strona pokazuje tamtą chwilę.
 
 ![Ostatnie 24 h: woda kotła, woda każdego obiegu, ciepła woda i praca kotła](docs/images/chart-pl.png)
 
-**Krzywa grzewcza**, narysowana tak jak w instrukcjach kotłów, z tym, gdzie jest teraz, ostatnimi
+**Krzywa grzewcza**, narysowana jak zwykły wykres (temperatura na zewnątrz rośnie w prawo, a woda w górę, więc krzywa opada w prawo), z tym, gdzie jest teraz, ostatnimi
 7 dniami i własną krzywą podłogi; administrator zmienia ją tutaj, z rysunkiem przed i po.
 
 ![Krzywa grzewcza z tym, gdzie jest teraz, i własną krzywą podłogi](docs/images/curve-pl.png)

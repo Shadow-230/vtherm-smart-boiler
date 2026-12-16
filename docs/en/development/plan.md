@@ -430,7 +430,8 @@ section 6).
   2026-12-11); after J4 to a3c6d52, F38, the pack's V9, DB1 that only looks (2026-12-12);
   released as 0.2.3-rc.1
 - 0.2.5 — `docs/en/development/plans/plan-0.2.5.md`: the fixes before 0.3 (the owner's decisions of
-  2026-12-15); after 0.2.4
+  2026-12-15; the heating curve's axes in `plan-0.2.5-w30.md`, "experimental" removed in
+  `plan-0.2.5-experimental.md`); after 0.2.4
 - 0.3 and after — `docs/en/development/plans/plan-0.3.md`: the scope after 0.2.5 gathered — the
   boiler's data (0.3), where the starts come from (0.4), and the later releases —, with the owner's
   decisions, the evidence of the owner's boiler and the open questions (the owner, 2026-12-09,
