@@ -177,8 +177,9 @@ docs/                                     the documentation, one folder per lang
   past moment **Signal problems** is not read, as it is always today's. The burner is heating
   only where the flame and the boiler's own modes say so: **Heat call** (`boiler_called`) alone
   never makes it heating, and with the flame off it is drawn called and waiting. Water is drawn
-  heated only while the burner heats, and moving only while the pump signal says a pump runs
-  (none picked or not known: nothing moves). Water goes into a circuit by the circuits that
+  heated only while the burner heats, and moving while the burner burns (to the heating side
+  while it heats, to the tank while it heats hot water); with a pump signal picked, as the signal
+  says (off or not known: nothing moves). Water goes into a circuit by the circuits that
   sensor's attribute `calling_circuits` names — the circuits of the rooms calling, recorded,
   unlike the rooms themselves (`calling_zones`), so the last 24 h replay them — and, for which
   kind of emitter in it took water, by its attribute `calling_emitters`, also recorded: a map of
