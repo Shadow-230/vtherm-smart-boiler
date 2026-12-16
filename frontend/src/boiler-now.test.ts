@@ -628,19 +628,24 @@ describe("R3: heated and moving", () => {
     },
   );
 
-  it("moves nothing with the pump not picked, though the states hold an entity that was", () => {
+  // W35-D1 changed these two: before, no pump signal meant nothing moved; now the water is drawn
+  // moving while the burner burns, whatever an entity left in the states says.
+  it("does not read an entity of a pump not picked, though the states hold one: the water moves by the burner (W35)", () => {
     const installation = { ...BASE, signals: { flame: SIGNALS.flame, dhw_active: SIGNALS.dhw_active, ch_active: SIGNALS.ch_active } } as Installation;
-    const reading = now({ ...HEATING, pump: "on", calling: rooms(["A"]) }, installation);
+    const reading = now({ ...HEATING, pump: "off", calling: rooms(["A"]) }, installation);
     expect(reading.pump).toBe("none");
-    expect(reading.heatingMoving).toBe(false);
-    expect(reading.circuits.some((c) => c.moving)).toBe(false);
+    // The leftover entity says off; it is not read: the burner burns for heating, the water moves.
+    expect(reading.heatingMoving).toBe(true);
+    expect(circuitOf(reading, "A").moving).toBe(true);
+    expect(circuitOf(reading, "B").moving).toBe(false);
   });
 
-  it("does not take EMS-ESP's or OpenTherm's CH-active for the pump", () => {
-    // CH mode on, the flame on, no pump signal: heated, nothing moves.
+  it("does not take EMS-ESP's or OpenTherm's CH-active for the pump, and draws the water by the burner (W35)", () => {
+    // CH mode on, the flame on, no pump signal: heated, and the water moves because the burner burns.
     const reading = now({ ...HEATING, calling: rooms(["A"], ["climate.a"]) }, { ...BASE, signals: { flame: SIGNALS.flame, dhw_active: SIGNALS.dhw_active, ch_active: SIGNALS.ch_active } } as Installation);
+    expect(reading.pump).toBe("none");
     expect(reading.heatingHeated).toBe(true);
-    expect(reading.heatingMoving).toBe(false);
+    expect(reading.heatingMoving).toBe(true);
   });
 
   it("does not move the heating where the valve's side is not known", () => {
@@ -1243,7 +1248,7 @@ describe("the case: VT's call, met with no room device open, the burner off for 
   });
 
   it.each([
-    ["not picked", null],
+    ["picked, its entity not among the states", null],
     ["not known", "unavailable"],
     ["reported off", "off"],
   ])("moves nothing with the pump %s: takes no heat", (_, pump) => {
@@ -1347,5 +1352,415 @@ describe("R5: the flame icon, from the reading", () => {
 
   it("does not say called where the flame is on or hot water is on", () => {
     expect(icon({ flame: "off", dhw: "on", call: "on" })).not.toBe("called");
+  });
+});
+
+// ------------------------------------------------------------------------------------- W35
+
+// W35-D1 (docs/en/development/plans/plan-0.2.6.md): with no pump signal picked the boiler's water
+// is drawn moving while the burner burns — to the heating side on burner "heating", to the tank on
+// "hot_water" — and into a circuit (each branch of one feeding both) only where a room device
+// there is open. A pump signal picked is used as in 0.2.5. Nothing else changes. Written from the
+// plan's decision, not from the code.
+describe("W35: no pump signal picked — the water is drawn moving while the burner burns", () => {
+  const { pump_running: _pump, ...WITHOUT_PUMP } = SIGNALS;
+  const NO_PUMP: Installation = { ...BASE, signals: WITHOUT_PUMP };
+  const noPump = (world: World, installation: Installation = NO_PUMP, live = true) => now(world, installation, live);
+  const A_CALLS = rooms(["A"], ["climate.a"]);
+  const moving = (reading: BoilerNow) => reading.circuits.filter((c) => c.moving).map((c) => c.id);
+
+  describe("the burner burns for heating", () => {
+    it("moves the heating side, not the tank's, and each circuit only where a room device is open", () => {
+      const reading = noPump({ ...HEATING, calling: A_CALLS });
+      expect(reading).toMatchObject({
+        pump: "none", burner: "heating", valve: "heating",
+        heatingHeated: true, heatingMoving: true, tankHeated: false, tankMoving: false,
+      });
+      expect(circuitOf(reading, "A")).toMatchObject({ open: "open", state: "heat", heated: true, moving: true });
+      // B has no room open: not moving, and the states and their words are 0.2.5's.
+      expect(circuitOf(reading, "B")).toMatchObject({ open: "closed", state: "no_room", heated: false, moving: false });
+      expect(heatStateOf(reading)).toBe("burning");
+    });
+
+    it("moves both circuits where both have a room device open, and neither where none has", () => {
+      expect(moving(noPump({ ...HEATING, calling: rooms(["A", "B"], ["climate.a", "climate.c"]) }))).toEqual(["A", "B"]);
+      const none = noPump({ ...HEATING, calling: rooms([]) });
+      expect(moving(none)).toEqual([]);
+      // The boiler's own pipes move: the water goes through the boiler, its way beyond not known.
+      expect(none.heatingMoving).toBe(true);
+      expect(none.circuits.map((c) => c.state)).toEqual(["no_room", "no_room"]);
+      expect(none.circuits.some((c) => c.heated)).toBe(false);
+    });
+
+    it("does not read a pump entity that is not picked, whatever the states hold under it", () => {
+      for (const pump of ["on", "off", "unavailable", "unknown", "ON", ""]) {
+        const reading = noPump({ ...HEATING, pump, calling: A_CALLS });
+        expect(reading.pump, pump).toBe("none");
+        expect(reading.heatingMoving, pump).toBe(true);
+        expect(moving(reading), pump).toEqual(["A"]);
+      }
+    });
+
+    it("is the burner heating for CH mode on with hot water not known, and with no hot water on the boiler", () => {
+      const reading = noPump({ flame: "on", dhw: "unavailable", ch: "on", calling: A_CALLS });
+      expect(reading).toMatchObject({ burner: "heating", valve: "heating", heatingMoving: true, tankMoving: false });
+      const single = {
+        ...BASE,
+        boiler: { type: "single", dhw: "none", condensing: true },
+        signals: { flame: SIGNALS.flame },
+      } as Installation;
+      const lit = noPump({ flame: "on", calling: A_CALLS }, single);
+      expect(lit).toMatchObject({ burner: "heating", heatingMoving: true, tankMoving: false });
+      expect(moving(lit)).toEqual(["A"]);
+    });
+
+    it("moves the boiler's pipes, not a circuit, where the rooms are not known", () => {
+      for (const calling of [null, { state: "unknown" }, { state: "unavailable", circuits: ["A"] }, { state: "abc", circuits: ["A"] }, { state: "", circuits: ["A"] }]) {
+        const reading = noPump({ ...HEATING, calling });
+        const where = JSON.stringify(calling);
+        expect(reading.roomsKnown, where).toBe(false);
+        expect(reading.heatingMoving, where).toBe(true);
+        expect(moving(reading), where).toEqual([]);
+        expect(reading.circuits.map((c) => c.state), where).toEqual(["rooms_unknown", "rooms_unknown"]);
+        expect(reading.circuits.some((c) => c.heated), where).toBe(false);
+      }
+    });
+
+    it("moves the boiler's pipes, not a circuit, where Calling for heat is not picked at all", () => {
+      const installation = { ...NO_PUMP, entities: { boiler_called: ENTITIES.boiler_called } } as Installation;
+      const reading = noPump({ ...HEATING, calling: rooms(["A"]) }, installation);
+      expect(reading.roomsKnown).toBe(false);
+      expect(reading.heatingMoving).toBe(true);
+      expect(moving(reading)).toEqual([]);
+    });
+
+    it("keeps a mixing valve closed for safety out of the water, the others moving", () => {
+      const MIXER = { ...circuit("M", "mixing_valve", [["climate.m", "underfloor"]]), mixing_drive: "position" as const };
+      const installation: Installation = { ...NO_PUMP, circuits: [BASE.circuits[0], MIXER] };
+      const reading = noPump(
+        {
+          ...HEATING, control: "heating", calling: rooms(["A", "M"], ["climate.a", "climate.m"]),
+          controlAttributes: {
+            mixing_circuits: [{
+              circuit: "M", drive: "position", target: 32, mixed_water: 48, command: 0, read_back: 0,
+              state: "safety", safety: "too_hot", valve_not_closing: false, drive_failed: false,
+            }],
+          },
+        },
+        installation,
+      );
+      expect(circuitOf(reading, "M")).toMatchObject({ open: "closed", safetyClosed: true, moving: false, heated: false });
+      expect(circuitOf(reading, "A")).toMatchObject({ moving: true, heated: true });
+      expect(reading.heatingMoving).toBe(true);
+    });
+
+    it("draws a past moment's burn the same, from the recorded states alone", () => {
+      const world: World = { ...HEATING, calling: rooms(["A"]) }; // as the recorder kept it: no calling_zones
+      const past = noPump(world, NO_PUMP, false);
+      const live = noPump(world);
+      expect(past.live).toBe(false);
+      expect(past.heatingMoving).toBe(true);
+      expect(moving(past)).toEqual(["A"]);
+      expect(past.circuits).toEqual(live.circuits);
+      // A recorded stale pump verdict is nothing to a pump not picked; today's stale flame is not
+      // believed for a past moment, as before.
+      const stale = noPump({ ...world, problems: { signals: { flame: "stale", pump_running: "stale" } } }, NO_PUMP, false);
+      expect(stale.flame).toBe("on");
+      expect(stale.heatingMoving).toBe(true);
+    });
+  });
+
+  describe("the burner burns for hot water", () => {
+    it("moves the tank's loop, not the heating side, and no circuit", () => {
+      for (const ch of ["on", "off", "unavailable", undefined]) {
+        const reading = noPump({ flame: "on", dhw: "on", ch, calling: A_CALLS });
+        expect(reading, String(ch)).toMatchObject({
+          burner: "hot_water", valve: "hot_water",
+          tankHeated: true, tankMoving: true, heatingHeated: false, heatingMoving: false,
+        });
+        expect(reading.circuits.map((c) => c.state), String(ch)).toEqual(["none", "none"]);
+        expect(moving(reading), String(ch)).toEqual([]);
+        expect(reading.circuits.some((c) => c.heated)).toBe(false);
+        expect(heatStateOf(reading)).toBe("burning");
+      }
+    });
+
+    it("moves it with the rooms not known too", () => {
+      const reading = noPump({ flame: "on", dhw: "on", calling: null });
+      expect(reading).toMatchObject({ tankMoving: true, heatingMoving: false });
+      expect(reading.circuits.map((c) => c.state)).toEqual(["none", "none"]);
+    });
+  });
+
+  describe("a circuit that feeds both kinds, each branch on its own", () => {
+    const BOTH_NO_PUMP: Installation = { ...BOTH, signals: WITHOUT_PUMP };
+    const main = (calling: Rooms | null, live = true) => circuitOf(noPump({ ...HEATING, calling }, BOTH_NO_PUMP, live), "main");
+
+    it("opens the floor's branch only where the floor's room calls", () => {
+      const c = main(rooms(["main"], ["climate.f"]));
+      expect(c).toMatchObject({ open: "open", moving: true, state: "heat" });
+      expect(c.branches).toEqual({ radiator: "closed", floor: "open" });
+    });
+
+    it("opens the radiator's branch only where the radiator's room calls", () => {
+      const c = main(rooms(["main"], ["climate.d"]));
+      expect(c).toMatchObject({ open: "open", moving: true });
+      expect(c.branches).toEqual({ radiator: "open", floor: "closed" });
+    });
+
+    it("opens both where both call", () => {
+      const c = main(rooms(["main"], ["climate.f", "climate.d"]));
+      expect(c.branches).toEqual({ radiator: "open", floor: "open" });
+      expect(c.moving).toBe(true);
+    });
+
+    it("moves no branch where the circuit is closed", () => {
+      const c = main(rooms([]));
+      expect(c).toMatchObject({ open: "closed", moving: false });
+      expect(c.branches).toEqual({ radiator: "closed", floor: "closed" });
+    });
+
+    it("reads the recorded kinds, and a malformed record never opens a branch", () => {
+      const floor = main(rooms(["main"], undefined, { main: ["floor"] }));
+      expect(floor).toMatchObject({ moving: true });
+      expect(floor.branches).toEqual({ radiator: "closed", floor: "open" });
+      const unknown = main(rooms(["main"], undefined, { main: ["unknown"] }));
+      expect(unknown).toMatchObject({ open: "unknown", moving: false });
+      expect(unknown.branches).toEqual({ radiator: "unknown", floor: "unknown" });
+      for (const bad of ["floor", [], ["convector"], ["floor", "floor"], [7], null, {}]) {
+        const c = main(rooms(["main"], [], { main: bad }));
+        expect(c.branches, JSON.stringify(bad)).toEqual({ radiator: "unknown", floor: "unknown" });
+        expect(c.open, JSON.stringify(bad)).not.toBe("open");
+        expect(c.moving, JSON.stringify(bad)).toBe(false);
+      }
+    });
+
+    it("does not know a branch where a split room calls, and moves neither", () => {
+      const split: Installation = {
+        ...NO_PUMP,
+        circuits: [
+          circuit("main", "unmixed_shared", [["climate.f", "underfloor"], ["climate.x", "radiator"]]),
+          circuit("other", "unmixed_shared", [["climate.x", "radiator"]]),
+        ],
+      };
+      const reading = noPump({ ...HEATING, calling: rooms(["main", "other"], ["climate.x"]) }, split);
+      expect(circuitOf(reading, "main")).toMatchObject({ open: "unknown", moving: false, state: "heat_unknown" });
+      expect(circuitOf(reading, "main").branches).toEqual({ radiator: "unknown", floor: "unknown" });
+      expect(reading.heatingMoving).toBe(true);
+    });
+  });
+
+  describe("nothing moves where the burner does not burn for what the page draws", () => {
+    const worlds: [string, World][] = [
+      ["idle, the call off", { flame: "off", dhw: "off", call: "off" }],
+      ["idle, no call picked", { flame: "off", dhw: "off" }],
+      ["waiting, called", { flame: "off", dhw: "off", call: "on" }],
+      ["waiting, called, Control state heating", { flame: "off", dhw: "off", call: "on", control: "heating" }],
+      ["hot water, the burner not lit", { flame: "off", dhw: "on", call: "on" }],
+      ["hot water, the burner not lit, not called", { flame: "off", dhw: "on", call: "off" }],
+      ["the flame unavailable", { flame: "unavailable", dhw: "off", ch: "on", call: "on" }],
+      ["the flame unknown", { flame: "unknown", dhw: "off", ch: "on", call: "on" }],
+      ["the flame empty", { flame: "", dhw: "off", ch: "on", call: "on" }],
+      ["the flame in capitals", { flame: "ON", dhw: "off", ch: "on", call: "on" }],
+      ["the flame not among the states", { dhw: "off", ch: "on", call: "on" }],
+      ["lit, CH mode off and hot water off", { flame: "on", dhw: "off", ch: "off", call: "on" }],
+      ["lit, hot water and CH mode not known", { flame: "on", dhw: "unavailable", ch: "unavailable", call: "on" }],
+    ];
+
+    it.each(worlds)("%s: no water is drawn moving", (_, world) => {
+      const reading = noPump({ ...world, calling: rooms(["A", "B"], ["climate.a", "climate.c"]) });
+      expect(reading.pump).toBe("none");
+      expect(reading.heatingMoving).toBe(false);
+      expect(reading.tankMoving).toBe(false);
+      expect(moving(reading)).toEqual([]);
+      expect(reading.heatingHeated).toBe(false);
+    });
+
+    it("does not move a call alone, called or not, whatever the rooms say", () => {
+      for (const call of ["on", "off", "unavailable", undefined]) {
+        for (const control of ["heating", "fallback", "idle", undefined]) {
+          const reading = noPump({ flame: "off", dhw: "off", call, control, calling: rooms(["A", "B"], ["climate.a", "climate.c"]) });
+          const where = `${call} ${control}`;
+          expect(reading.heatingMoving, where).toBe(false);
+          expect(moving(reading), where).toEqual([]);
+          expect(reading.circuits.some((c) => c.heated), where).toBe(false);
+        }
+      }
+    });
+
+    it("does not believe a flame that Signal problems calls stale, unavailable or off the map, now", () => {
+      for (const verdict of ["stale", "unavailable", "weird", 3, null]) {
+        const reading = noPump({ ...HEATING, calling: A_CALLS, problems: { signals: { flame: verdict } } });
+        expect(reading.flame, String(verdict)).toBe("unknown");
+        expect(reading.heatingMoving, String(verdict)).toBe(false);
+        expect(moving(reading), String(verdict)).toEqual([]);
+      }
+      // A verdict that says ok changes nothing; a verdict on a pump that is not picked is nothing.
+      const ok = noPump({ ...HEATING, calling: A_CALLS, problems: { signals: { flame: "ok", pump_running: "stale" } } });
+      expect(ok.heatingMoving).toBe(true);
+    });
+
+    it("does not move the water where the flame shares its entity with CH mode or with hot water", () => {
+      for (const two of ["ch_active", "dhw_active"] as const) {
+        const installation = { ...NO_PUMP, signals: { ...WITHOUT_PUMP, [two]: WITHOUT_PUMP.flame } } as Installation;
+        const reading = noPump({ flame: "on", dhw: "on", ch: "on", calling: A_CALLS }, installation);
+        expect(reading.flame, two).toBe("unknown");
+        expect(reading.heatingMoving, two).toBe(false);
+        expect(reading.tankMoving, two).toBe(false);
+        expect(moving(reading), two).toEqual([]);
+      }
+    });
+
+    it("does not move the water where no flame is picked at all", () => {
+      const installation = { ...NO_PUMP, signals: { dhw_active: SIGNALS.dhw_active, ch_active: SIGNALS.ch_active } } as Installation;
+      const reading = noPump({ dhw: "off", ch: "on", call: "on", calling: A_CALLS }, installation);
+      expect(reading.burner).toBe("unknown");
+      expect(reading.heatingMoving).toBe(false);
+      expect(moving(reading)).toEqual([]);
+    });
+
+    it("does not move the water with no signals picked at all, or malformed ones", () => {
+      for (const signals of [{}, null, undefined, "x", [], { flame: 3 }, { flame: "" }]) {
+        const installation = { ...BASE, signals } as unknown as Installation;
+        const reading = noPump({ ...HEATING, call: "on", calling: A_CALLS }, installation);
+        const where = JSON.stringify(signals);
+        expect(reading.heatingMoving, where).toBe(false);
+        expect(reading.tankMoving, where).toBe(false);
+        expect(moving(reading), where).toEqual([]);
+      }
+    });
+  });
+
+  describe("a pump signal picked is used as in 0.2.5, not instead of the burner but as well", () => {
+    it("on: the water moves as the signal says, also with the flame out", () => {
+      const waiting = now({ flame: "off", dhw: "off", call: "on", pump: "on", calling: A_CALLS });
+      expect(waiting).toMatchObject({ heatingMoving: true, heatingHeated: false });
+      expect(circuitOf(waiting, "A")).toMatchObject({ state: "flows", moving: true, heated: false });
+      expect(circuitOf(waiting, "B")).toMatchObject({ state: "bypass", moving: false });
+      // The same world with no pump signal picked: no flame, nothing moves, nothing flows.
+      const without = noPump({ flame: "off", dhw: "off", call: "on", calling: A_CALLS });
+      expect(without.heatingMoving).toBe(false);
+      expect(without.circuits.map((c) => c.state)).toEqual(["none", "none"]);
+      const hot = now({ flame: "off", dhw: "on", pump: "on" });
+      expect(hot).toMatchObject({ tankMoving: true, tankHeated: false });
+    });
+
+    it.each(["off", "unavailable", "unknown", "", "ON", null])("%j while the burner burns for heating: nothing moves", (pump) => {
+      const reading = now({ ...HEATING, pump, calling: A_CALLS });
+      expect(reading.heatingMoving).toBe(false);
+      expect(reading.tankMoving).toBe(false);
+      expect(moving(reading)).toEqual([]);
+      expect(reading.heatingHeated).toBe(true);
+    });
+
+    it.each(["off", "unavailable", null])("%j while the burner burns for hot water: nothing moves", (pump) => {
+      const reading = now({ flame: "on", dhw: "on", pump, calling: A_CALLS });
+      expect(reading.tankMoving).toBe(false);
+      expect(reading.heatingMoving).toBe(false);
+      expect(reading.tankHeated).toBe(true);
+    });
+
+    it("not known by Signal problems, now: nothing moves; a past moment believes what was recorded", () => {
+      const world: World = { ...HEATING, pump: "on", calling: A_CALLS, problems: { signals: { pump_running: "stale" } } };
+      const live = now(world);
+      expect(live.pump).toBe("unknown");
+      expect(live.heatingMoving).toBe(false);
+      expect(moving(live)).toEqual([]);
+      const past = now(world, BASE, false);
+      expect(past.pump).toBe("on");
+      expect(past.heatingMoving).toBe(true);
+      expect(moving(past)).toEqual(["A"]);
+    });
+
+    it("shared with another signal: nothing moves, the burner burning or not", () => {
+      for (const other of ["flame", "dhw_active", "ch_active"] as const) {
+        const installation = { ...BASE, signals: { ...SIGNALS, pump_running: SIGNALS[other] } } as Installation;
+        for (const world of [{ ...HEATING }, { flame: "on", dhw: "on" }] as World[]) {
+          const reading = now({ ...world, ch: "on", calling: A_CALLS }, installation);
+          const where = `${other} ${JSON.stringify(world)}`;
+          expect(reading.pump, where).toBe("unknown");
+          expect(reading.heatingMoving, where).toBe(false);
+          expect(reading.tankMoving, where).toBe(false);
+          expect(moving(reading), where).toEqual([]);
+        }
+      }
+    });
+
+    it("a pump picked as an empty or malformed entry is not picked: the water moves by the burner", () => {
+      for (const entry of ["", null, 5, [], {}, true]) {
+        const installation = { ...BASE, signals: { ...WITHOUT_PUMP, pump_running: entry } } as unknown as Installation;
+        const reading = now({ ...HEATING, pump: "off", calling: A_CALLS }, installation);
+        expect(reading.pump, JSON.stringify(entry)).toBe("none");
+        expect(reading.heatingMoving, JSON.stringify(entry)).toBe(true);
+      }
+    });
+  });
+
+  describe("nothing else changes", () => {
+    const callings: (Rooms | null)[] = [
+      null,
+      { state: "unknown" },
+      rooms([]),
+      rooms(["A"]),
+      rooms(["A"], ["climate.a"]),
+      rooms(["A", "B"], ["climate.a", "climate.c"]),
+      rooms(["A", "B"], [], { A: ["convector"], B: ["floor", "floor"] }),
+      { state: "1", circuits: "A" },
+    ];
+    const flames = ["on", "off", "unavailable", "", undefined];
+    const dhws = ["on", "off", "unknown", undefined];
+    const chs = ["on", "off", "unknown", undefined];
+    const calls = ["on", "off", undefined];
+
+    it("reads everything but the water as with the pump signal not known (0.2.5's reading of both)", () => {
+      // A pump not picked and a pump picked but not known were one reading in 0.2.5; the states,
+      // the words' inputs and the heated colours must still be one — only the water differs.
+      let worlds = 0;
+      for (const flame of flames) for (const dhw of dhws) for (const ch of chs) for (const call of calls) {
+        for (const calling of callings) {
+          const world: World = { flame, dhw, ch, call, calling };
+          const picked = now(world);
+          const without = noPump(world);
+          const where = JSON.stringify(world);
+          expect(picked.pump, where).toBe("unknown");
+          expect(without.pump, where).toBe("none");
+          const strip = (r: BoilerNow) => ({
+            ...r,
+            pump: null,
+            heatingMoving: null,
+            tankMoving: null,
+            circuits: r.circuits.map((c) => ({ ...c, moving: null })),
+          });
+          expect(strip(without), where).toEqual(strip(picked));
+          worlds += 1;
+        }
+      }
+      expect(worlds).toBe(flames.length * dhws.length * chs.length * calls.length * callings.length);
+    });
+
+    it("draws the water moving exactly where the burner burns and a room device is open", () => {
+      for (const flame of flames) for (const dhw of dhws) for (const ch of chs) for (const call of calls) {
+        for (const calling of callings) {
+          const reading = noPump({ flame, dhw, ch, call, calling });
+          const where = JSON.stringify({ flame, dhw, ch, call, calling, burner: reading.burner });
+          expect(reading.heatingMoving, where).toBe(reading.burner === "heating");
+          expect(reading.tankMoving, where).toBe(reading.burner === "hot_water");
+          // Never both sides, and the moving side is the one the three-way valve sends to.
+          expect(reading.heatingMoving && reading.tankMoving, where).toBe(false);
+          if (reading.heatingMoving) expect(reading.valve, where).toBe("heating");
+          if (reading.tankMoving) expect(reading.valve, where).toBe("hot_water");
+          for (const c of reading.circuits) {
+            expect(c.moving, where).toBe(reading.burner === "heating" && c.open === "open");
+            // Water in a circuit means water in the boiler's pipes, and a circuit moves only
+            // where its rooms are known and open.
+            if (c.moving) expect(reading.heatingMoving, where).toBe(true);
+            if (c.moving) expect(reading.roomsKnown, where).toBe(true);
+            // Heat is still only the state "heat": the burner heating and a room device open.
+            expect(c.heated, where).toBe(c.state === "heat");
+            if (c.heated) expect(c.moving, where).toBe(true);
+          }
+        }
+      }
+    });
   });
 });

@@ -24,7 +24,7 @@ import {
   SCHEMATIC_WIDGET_DRAWING_MAX_PX,
   SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
 } from "./checks.mjs";
-import { deepText, NOW_CASES, wordProblems } from "./now.mjs";
+import { deepText, drawnWater, NOW_CASES, waterProblems, wordProblems } from "./now.mjs";
 import { DASHBOARD_DIR, DASHBOARD_VERSION, pluginDeclaration } from "./server.mjs";
 
 /** The plugin's tab and its pages (src/dashboard/tab.ts, settings.ts), the dashboard's own tabs
@@ -169,6 +169,7 @@ export async function runDashboard(browser, origin) {
           })),
         );
         problems.push(...wordProblems(nowCase, await page.evaluate(deepText, BOILER_NOW), lang));
+        problems.push(...waterProblems(nowCase, await page.evaluate(drawnWater, BOILER_NOW)));
         const shot = await screenshot(page, "dashboard", `boiler-${nowCase.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
