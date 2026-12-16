@@ -35,7 +35,7 @@ from run import (
     page_slope,
     period_path,
 )
-from setup_instance import MIXING_ITEM, ensure_mixing_circuit
+from setup_instance import MIXING_ITEM, ensure_mixing_circuit, enter_mixing_curve
 from vt_boiler import PROFILE_LOCKOUT_S, delay_hold, delay_start
 from walk import options_shown, save_options
 
@@ -1548,13 +1548,18 @@ async def floor_off(r: Run) -> bool:
 
 
 async def floor_back(r: Run) -> None:
-    """The floor's circuit put back as the instance's set-up adds it, control switched off first
-    and its hand-back let finish (``base.py mixing`` asks the same)."""
+    """The floor's circuit put back as the instance's set-up stores it, control switched off
+    first and its hand-back let finish (``base.py mixing`` asks the same): added, then its curve
+    stored through the Boiler page — the add stores no shift (L61, J4 on qas 46eb16c2: the base
+    line held ``mixing.mixing_shift`` 0.0 before S3 and none after). A curve not stored raises."""
     if await r.s("control") == "on":
         await r.switch(False)
         await r.ha.wait(10)
     entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
     await ensure_mixing_circuit(r.ha.rest, entry_id, STANDALONE_ROLE)
+    await r.ha.wait(15)  # the entry reloads after the add (as ``_circuit_options`` waits)
+    if not await enter_mixing_curve(r.ha.ws_cmd):
+        raise RuntimeError("the floor's circuit is back, its curve not stored as the set-up does")
 
 
 async def _ch_active(r: Run, on: bool) -> bool:
