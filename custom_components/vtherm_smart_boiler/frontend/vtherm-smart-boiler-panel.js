@@ -1106,6 +1106,7 @@ var Fe = {
 			took_over: "Control holds the boiler",
 			handed_back: "Control handed the boiler back",
 			hand_back_unconfirmed: "Hand-back sent, not confirmed yet: sent again at the next start",
+			kept_at_save: "Control kept the boiler through the settings save (no hand-back)",
 			raised_alarm: "Alarm raised",
 			raised_warning: "Warning raised",
 			cleared: "Cleared",
@@ -2034,6 +2035,7 @@ var Fe = {
 			took_over: "Sterowanie trzyma kocioł",
 			handed_back: "Sterowanie oddało kocioł",
 			hand_back_unconfirmed: "Oddanie kotła wysłane, jeszcze niepotwierdzone: wtyczka ponowi je po starcie",
+			kept_at_save: "Sterowanie trzymało kocioł przez zapis ustawień (bez oddania)",
 			raised_alarm: "Alarm",
 			raised_warning: "Ostrzeżenie",
 			cleared: "Ustąpił",
@@ -3365,6 +3367,7 @@ var Rn = 36e5, zn = 24 * Rn, Bn = [
 	took_over: "control",
 	handed_back: "control",
 	hand_back_unconfirmed: "control",
+	kept_at_save: "control",
 	call_on: "call",
 	call_off: "call",
 	delay_hold: "call",
@@ -12205,6 +12208,11 @@ var Xl = "vtherm-smart-boiler-journal", Zl = 6e4, Ql = 100, $l = 12, eu = 1e3, t
     /* The stop's hand-back not confirmed yet: owed, sent again at the next start. */
     .marker.hand_back_unconfirmed {
       border: 2px dashed var(--sb-bad);
+      box-sizing: border-box;
+    }
+    /* I23.5: kept through a settings save, no hand-back: the next run takes it up. */
+    .marker.kept_at_save {
+      border: 2px dashed var(--sb-good);
       box-sizing: border-box;
     }
     .marker.took_over {
