@@ -4,10 +4,12 @@
 // (checks.mjs) and no error in the page; the overview with the sample's two circuits, one, and
 // four, each schematic within its bound. A screenshot of each into .tmp/screenshots/page/. Then
 // the Overview's chart on a dense day (chart.mjs, I27): on the page with and without the tank's
-// entities, and on the card of a dashboard of one's own.
+// entities, and on the card of a dashboard of one's own. Then the Overview in each case of W31
+// (now.mjs): the drawing's and the status's words.
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
 import { chartView } from "./chart.mjs";
 import { SCHEMATIC_DRAWING_MAX_PX, SCHEMATIC_MAX_HEIGHT_PX } from "./checks.mjs";
+import { deepText, NOW_CASES, wordProblems } from "./now.mjs";
 
 /** The page's views (src/panel.ts, `TABS`), each with what shows it has drawn its data, as
  * scripts/screenshots.mjs waits for them. */
@@ -56,6 +58,31 @@ export async function runPage(browser, origin) {
         const drawingMax = overview ? SCHEMATIC_DRAWING_MAX_PX : 0;
         problems.push(...(await checkLayout(page, width, { circuits: view.circuits, schematicMax, drawingMax })));
         const shot = await screenshot(page, "page", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
+        problems.push(...errors);
+        report(label, problems, shot);
+      } catch (error) {
+        problems.push(...errors, `the view did not open: ${error.message.split("\n")[0]}`);
+        report(label, problems);
+      }
+      if (problems.length) failed += 1;
+      await page.close();
+    }
+  }
+  for (const { width, lang, time, tag } of WIDTHS) {
+    for (const nowCase of NOW_CASES) {
+      const label = `T3 ${nowCase.name} at ${width} px${tag}`;
+      const { page, errors } = await open(browser, width);
+      const problems = [];
+      try {
+        await page.goto(`${origin}/index.html?${localeQuery({ lang, time })}${nowCase.query}#overview`);
+        await page.locator(TABS.overview).waitFor({ timeout: 15000 });
+        await page.waitForTimeout(600);
+        await fit(page, width);
+        problems.push(
+          ...(await checkLayout(page, width, { circuits: 2, schematicMax: SCHEMATIC_MAX_HEIGHT_PX[2], drawingMax: SCHEMATIC_DRAWING_MAX_PX })),
+        );
+        problems.push(...wordProblems(nowCase, await page.evaluate(deepText, "vtherm-smart-boiler-overview"), lang));
+        const shot = await screenshot(page, "page", `${nowCase.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
       } catch (error) {

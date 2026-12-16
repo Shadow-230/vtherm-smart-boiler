@@ -25,12 +25,13 @@ import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } f
 import { errorInfo, errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature, numberOf } from "./format";
 import { hotWaterShown } from "./hot-water";
-import { liveView, type LiveInputs } from "./live";
+import type { CircuitState } from "./boiler-now";
+import { controlStateText, liveView, type LiveInputs } from "./live";
 import { localize } from "./localize";
 import { isMixing, mixingFor, mixingNow, mixingSettings, mixingValues, ownWater, settingWords, waterReading } from "./mixing";
 import "./overview";
 import { Reconnect } from "./reconnect";
-import { circuitFed, schematicView, viewBoxOf } from "./schematic";
+import { circuitFed, circuitWords, schematicView, viewBoxOf } from "./schematic";
 import { drawingSize, WIDGET_SCALE } from "./schematic-card";
 import { DOMAIN, entityText, type Localize } from "./status";
 import { profileZone, userLocale } from "./time";
@@ -432,7 +433,11 @@ export class DashboardAlarms extends LitElement {
       return raised ? `${value} · ${raised}` : value;
     }
     if (key === "control" && codes.length) {
-      return entityText(this.texts, "sensor", "control_state", `state.${codes[0]}`, codes[0]);
+      return controlStateText(
+        codes[0],
+        entityText(this.texts, "sensor", "control_state", `state.${codes[0]}`, codes[0]),
+        (key, values) => this.t(key, values),
+      );
     }
     if (key === "verdict" && codes.length) {
       // I31.2: worth a look names, after its verdict, the problems the diagnosis found.
@@ -605,12 +610,14 @@ class WidgetView extends DashboardView {
   `;
 }
 
-/** A circuit as Boiler now names it: its name, how it is fed, whether it takes the heating water
- * now, and its rooms, each once, with whether it calls (`null`: not known). */
+/** A circuit as Boiler now names it: its name, how it is fed, what it does now (R4: only "heat"
+ * says it takes the heating water, `active`), and its rooms, each once, with whether it calls
+ * (`null`: not known). */
 export interface CircuitNow {
   id: string;
   name: string;
   fed: string;
+  state: CircuitState;
   active: boolean;
   rooms: { name: string; calls: boolean | null }[];
   /** I28.5: a mixing valve the plugin runs that needs the user's eye — closed for safety, not
@@ -677,6 +684,7 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
       id: drawn.id,
       name: drawn.name,
       fed,
+      state: drawn.state,
       active: drawn.active,
       rooms: [...rooms].map(([name, calls]) => ({ name, calls })),
       ...(warning ? { warning } : {}),
@@ -825,7 +833,7 @@ export class DashboardBoilerNow extends WidgetView {
             <div class="circuit-head">
               <strong>${circuit.name}</strong>
               <span class="pill ${circuit.active ? "on" : ""}"
-                >${this.t(circuit.active ? "schematic.takes_heat" : "schematic.no_heat")}</span
+                >${this.t(circuitWords(circuit.state))}</span
               >
             </div>
             <div class="muted small">${circuit.fed}</div>
@@ -986,6 +994,7 @@ export class DashboardBoilerNow extends WidgetView {
       color: var(--disabled-color, var(--secondary-text-color, #727272));
     }
     .flame.called,
+    .flame.called_unknown,
     .flame.burning {
       color: var(--state-climate-heat-color, #ff8100);
     }

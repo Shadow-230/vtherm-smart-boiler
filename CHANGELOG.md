@@ -21,6 +21,29 @@ are GitHub pre-releases.
   only" stays. An existing installation keeps the entity's id
   (`binary_sensor.<device>_control_experimental`), so automations keep working; a new one gets
   `binary_sensor.<device>_control`. Before, the entity was **Control (experimental)**.
+- **The installation's drawing says only what the plugin knows:** the Smart Boiler page, its
+  cards and the VTherm Dashboard's **Boiler now** draw the water heated only while the burner
+  burns for heating (the flame on, hot water apart), and moving only while the **Pump running**
+  signal says a pump runs; without that signal, or while it is not known, no water is drawn
+  moving, and the legend says where to pick one. Water goes into a circuit only where a room
+  device in it is open, as the plugin counts the rooms. A circuit reads **takes heat** only then;
+  else **circulates, not heated now**, **circulates, no room the plugin sees takes heat** (the
+  pump runs) or **no room the plugin sees takes heat** (the pump is off or not known),
+  **takes no heat**, or that the plugin does not see it — never a guess. A call for heat with the
+  burner not lit reads "called · the burner is not lit", and the flame icon is outlined, not
+  filled. Where the flame is not known, the status line says the plugin does not see the burner.
+  The plugin counts rooms only under control, so in Monitoring only the circuits read that the
+  plugin does not see their rooms wherever the burner may heat, and **takes no heat** where it is
+  known to be off. The description of **Pump running** says it decides whether the water is drawn
+  moving. Before, the boiler was drawn heating whenever the plugin's **Heat call** was on, and the
+  only circuit took its water then, whatever the rooms said, also in Monitoring only. What keeps
+  its rules: control, its decisions and every value written to the boiler do not change; the page
+  only reads.
+- **Control's calling states read "Calls the boiler for heat":** on the page, in **Boiler now**
+  and in the alarms widget, both states where control passes a call on read **Calls the boiler
+  for heat**, with "fallback setpoint" while it uses the fallback. Before, they read
+  "Heating", which suggested the boiler heats when it was only called. What keeps its rules: the
+  entity's own state and text in Home Assistant are as they were.
 - **Home Assistant 2026.11.0 or later:** the plugin needs Home Assistant 2026.11.0, as the newest
   Versatile Thermostat, 12.1.1, does, and its tests run on it. Before, 2026.10.4 was enough; 0.2.4
   still runs there. The oldest VT supported stays 10.6.5.
@@ -71,8 +94,21 @@ are GitHub pre-releases.
   connection, a hand-back still owed, a reload from Home Assistant's integrations page, a disable,
   a removal and Home Assistant's own restart.
 
+### Fixed
+
+- **Heated water drawn with the burner off:** the drawing shows heated water in a circuit only
+  while the burner burns for heating and a room device in it is open. Before, a call that VT's
+  power criterion made with no room open drew heated water flowing while the burner was off.
+  What keeps its rules: control and every value written to the boiler do not change.
+
 ### Diagnostics
 
+- **`calling_emitters` on Calling for heat:** a new attribute, recorded like `calling_circuits`:
+  for each circuit that has a room calling, the kinds of what the calling rooms there heat,
+  `floor`, `radiator` or `unknown` (a room on more than one circuit, or fed there by some of its
+  devices only), each kind once, sorted. The page reads it to draw which branch of a circuit that
+  feeds both radiators and a floor took water, also for a past moment. Nothing in control reads it.
+  History from before it was recorded has none: there the page draws the circuit's supply only.
 - **Control:** the attribute `experimental` is gone. Before, it was always `true`.
 
 ## [0.2.4] — 2026-12-14

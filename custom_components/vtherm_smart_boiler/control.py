@@ -264,6 +264,7 @@ from .core.hand_back import (
     watch_foreign,
 )
 from .core.heat_sign import HeatSignSeen, HeatSignState, follow_heat_sign
+from .core.installation import EmitterType, Installation
 from .core.interface_restart import (  # I22.19
     Restarted,
     RestartWatch,
@@ -645,6 +646,32 @@ def _rooms_calling(decision: ControlDecision) -> bool | None:
     return demand.zones_wanting > 0
 
 
+def _calling_emitters(
+    installation: Installation, circuits: Sequence[str], wanting: set[str]
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """W31.2 (D2 b): per circuit named, in that order, the kinds of what the calling rooms on it
+    heat — "floor" (underfloor), "radiator" (a radiator or a convector), or "unknown" for a room
+    on more than one circuit, or fed here only by some of its devices: which of them takes water
+    the plugin cannot tell. Sorted, each once; for the Boiler page only."""
+    on_circuits: dict[str, set[str]] = {}
+    for zone in installation.zones:
+        on_circuits.setdefault(zone.zone_id, set()).add(zone.circuit_id)
+    shown: list[tuple[str, tuple[str, ...]]] = []
+    for circuit_id in circuits:
+        kinds: set[str] = set()
+        for zone in installation.zones_in(circuit_id):
+            if zone.zone_id not in wanting:
+                continue
+            if zone.devices or len(on_circuits[zone.zone_id]) > 1:
+                kinds.add("unknown")
+            elif zone.emitter is EmitterType.UNDERFLOOR:
+                kinds.add("floor")
+            else:
+                kinds.add("radiator")
+        shown.append((circuit_id, tuple(sorted(kinds))))
+    return tuple(shown)
+
+
 def _memory_moved(before: LoopState, after: LoopState) -> bool:
     """Whether a value stored at once changed: a guard's baseline or its last fall-back without
     a trace; the relay's one rewrite, its restarts answered (answers C, N), the switch-offs
@@ -948,6 +975,10 @@ class ControlStatus:
     demand_count: int | None = None
     calling_zones: tuple[str, ...] = ()
     calling_circuits: tuple[str, ...] = ()
+    # W31.2 (D2 b): per circuit of ``calling_circuits``, in its order, the kinds of what the
+    # calling rooms on it heat, sorted, each once — "floor", "radiator", or "unknown" for a room
+    # on more than one circuit. Shown only: nothing in control reads it.
+    calling_emitters: tuple[tuple[str, tuple[str, ...]], ...] = ()
     # I12.9: whether the boiler gives the rooms no heat now, and why (``core.boiler_call``).
     no_heat: NoHeat = NO_HEAT_UNKNOWN
     # I14.3: a modulation cap an earlier version left, while its release is not done (``None``:
@@ -5478,16 +5509,18 @@ class ControlUnit:
         known = demand is not None and demand.fresh_zones > 0
         wanting = {z.zone_id for z in calling}
         installation = self._coordinator.config.installation.with_rooms([z.zone_id for z in zones])
+        circuits = tuple(
+            circuit.circuit_id
+            for circuit in installation.circuits
+            if any(z.zone_id in wanting for z in installation.zones_in(circuit.circuit_id))
+        )
         return {
             "boiler_called": call.called,
             "call_reason": None if call.reason is None else call.reason.value,
             "demand_count": demand.zones_wanting if demand is not None and known else None,
             "calling_zones": tuple(z.zone_id for z in calling),
-            "calling_circuits": tuple(
-                circuit.circuit_id
-                for circuit in installation.circuits
-                if any(z.zone_id in wanting for z in installation.zones_in(circuit.circuit_id))
-            ),
+            "calling_circuits": circuits,
+            "calling_emitters": _calling_emitters(installation, circuits, wanting),
         }
 
     def _fire_boiler_call(self, before: ControlStatus | None, now: ControlStatus) -> None:

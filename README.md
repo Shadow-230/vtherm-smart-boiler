@@ -90,8 +90,8 @@ Dashboard, its boiler simulated: a hot-water tank, radiators straight from the b
 behind a mixing valve the plugin runs.
 
 **The Smart Boiler page.** The status and whether control is on, the tiles, and the installation
-drawn from your settings: the boiler, the tank and each circuit, the water moving where a circuit
-takes heat.
+drawn from your settings: the boiler, the tank and each circuit, the water heated where a room the
+plugin sees takes heat, and moving where a pump signal says so.
 
 ![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](docs/images/overview-en.png)
 

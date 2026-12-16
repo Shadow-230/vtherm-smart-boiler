@@ -169,10 +169,23 @@ docs/                                     the documentation, one folder per lang
   nothing is registered. The page reads nothing of VT and shows no rooms
   ([`plan-0.2-i12.md`](../development/plans/plan-0.2-i12.md), decision 6): the tile of the rooms
   shows the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's page
-  in the settings for an administrator; the schematic draws the water flowing while **Heat call**
-  (`boiler_called`) is on or the flame burns for heating, into the circuits that sensor's
-  attribute `calling_circuits` names — the circuits of the rooms calling, recorded, unlike the
-  rooms themselves (`calling_zones`), so the last 24 h replay them. The last 24 h read the
+  in the settings for an administrator; the schematic, the status with its flame and the circuits'
+  words all take one pure function, `boiler-now.ts`, which reads the states once. It reads each
+  signal the user picked (flame, hot water, central heating, pump) as on, off, not known or not
+  picked; a signal that is missing, in no state of on or off, shared by two signals, or — now
+  only — called stale or unavailable by **Signal problems** is not known, never on or off. On a
+  past moment **Signal problems** is not read, as it is always today's. The burner is heating
+  only where the flame and the boiler's own modes say so: **Heat call** (`boiler_called`) alone
+  never makes it heating, and with the flame off it is drawn called and waiting. Water is drawn
+  heated only while the burner heats, and moving only while the pump signal says a pump runs
+  (none picked or not known: nothing moves). Water goes into a circuit by the circuits that
+  sensor's attribute `calling_circuits` names — the circuits of the rooms calling, recorded,
+  unlike the rooms themselves (`calling_zones`), so the last 24 h replay them — and, for which
+  kind of emitter in it took water, by its attribute `calling_emitters`, also recorded: a map of
+  circuit to the kinds `floor`, `radiator` or `unknown` (a room on more than one circuit, or fed
+  by some of its devices only). Where `calling_emitters` is absent (history from before it was
+  recorded) or malformed, the page reads `calling_zones` where it has them, else leaves the
+  branch not known; a name `calling_circuits` does not hold never opens a circuit. The last 24 h read the
   recorder's history of the boiler's signals, the plugin's own entities and the weather only.
   Node.js comes from `scripts/bootstrap_node.sh` into `.tools/node/`.
   `websocket_api.py` holds what the page, the cards and the VTherm Dashboard read, nine

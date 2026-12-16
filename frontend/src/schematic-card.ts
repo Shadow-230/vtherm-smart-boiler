@@ -7,7 +7,7 @@
 import { LitElement, css, html, nothing, svg } from "lit";
 import type { LiveInputs } from "./live";
 import { localize } from "./localize";
-import { schematicView, type ViewBox } from "./schematic";
+import { circuitWords, legendWords, schematicView, type ViewBox } from "./schematic";
 import type { HomeAssistant, Installation } from "./types";
 import { userLocale } from "./time";
 
@@ -43,6 +43,7 @@ export class SmartBoilerSchematic extends LitElement {
     installation: { attribute: false },
     scale: { type: Number },
     bare: { type: Boolean, reflect: true },
+    past: { type: Boolean },
   };
 
   declare hass?: HomeAssistant;
@@ -52,11 +53,15 @@ export class SmartBoilerSchematic extends LitElement {
   /** The drawing and its legend only — no heading, no list of the circuits —, where the card
    * around it names the circuits itself (the dashboard's Boiler now, the owner, 2026-12-07). */
   declare bare: boolean;
+  /** The states are a past moment's (the Overview's picked moment): Signal problems, which is
+   * always today's, is then not read. Boiler now and the card used alone show now. */
+  declare past: boolean;
 
   constructor() {
     super();
     this.scale = SCALE;
     this.bare = false;
+    this.past = false;
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -72,6 +77,7 @@ export class SmartBoilerSchematic extends LitElement {
       language: userLocale(hass),
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
+      past: this.past === true,
     };
   }
 
@@ -80,6 +86,10 @@ export class SmartBoilerSchematic extends LitElement {
     if (!inputs) return nothing;
     const view = schematicView(inputs);
     const { paths } = view;
+    const legend = legendWords(view.now);
+    // A notice (no pump signal, or not known now) is a long sentence: it takes a line of its own,
+    // in small type and close under the colours, so the card keeps within its height.
+    const noted = legend.moving !== "schematic.legend_moving";
     const taking = view.circuits.filter((c) => c.active).map((c) => c.name);
     const status = view.labels[1]?.text ?? "";
     const { box: b } = view;
@@ -178,9 +188,7 @@ export class SmartBoilerSchematic extends LitElement {
               ${view.circuits.map(
                 (circuit) => html`<li class="${circuit.active ? "on" : ""}${circuit.mixing ? " mixing" : ""}">
                   <span class="strong">${circuit.name}</span>
-                  <span class=${circuit.active ? "takes" : "muted"}
-                    >${circuit.active ? this.t("schematic.takes_heat") : this.t("schematic.no_heat")}</span
-                  >
+                  <span class=${circuit.active ? "takes" : "muted"}>${this.t(circuitWords(circuit.state))}</span>
                   ${circuit.mixing || circuit.water
                     ? html`<span class="detail muted"
                         >${[
@@ -203,12 +211,12 @@ export class SmartBoilerSchematic extends LitElement {
               )}
             </ul>`
           : nothing}
-        <div class="legend">
+        <div class=${noted ? "legend noted" : "legend"}>
           <span><i class="hot"></i>${this.t("schematic.legend_hot")}</span>
           <span><i class="mixed"></i>${this.t("schematic.legend_mixed")}</span>
           <span><i class="cold"></i>${this.t("schematic.legend_return")}</span>
-          <span><i class="still"></i>${this.t("schematic.legend_idle")}</span>
-          <span>${this.t("schematic.legend_moving")}</span>
+          <span><i class="still"></i>${this.t(legend.still)}</span>
+          <span class=${noted ? "note" : ""}>${this.t(legend.moving)}</span>
         </div>
       </section>
     `;
@@ -596,6 +604,16 @@ export class SmartBoilerSchematic extends LitElement {
         font-size: 11px;
         padding-top: 8px;
       }
+    }
+    .legend.noted {
+      gap: 2px 16px;
+      padding-top: 8px;
+    }
+    .legend .note {
+      flex: 0 0 100%;
+      justify-content: center;
+      font-size: 11px;
+      line-height: 1.25;
     }
     .legend span {
       display: inline-flex;

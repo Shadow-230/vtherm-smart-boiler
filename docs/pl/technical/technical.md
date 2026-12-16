@@ -172,10 +172,25 @@ docs/                                     dokumentacja, osobny katalog na każdy
   działa, nic nie jest rejestrowane. Strona nie czyta niczego z VT i nie pokazuje pokoi
   ([`plan-0.2-i12.md`](../../en/development/plans/plan-0.2-i12.md), decyzja 6): kafelek pokoi
   pokazuje własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`), z odnośnikiem do strony
-  VT w ustawieniach dla administratora; schemat rysuje płynącą wodę, gdy **Wezwanie do grzania**
-  (`boiler_called`) jest włączone albo płomień pali na grzanie, do obiegów, które wymienia atrybut
-  tego czujnika `calling_circuits` — obiegi wołających pokoi, zapisywane w recorderze, w
-  przeciwieństwie do samych pokoi (`calling_zones`), więc ostatnie 24 h je odtwarzają. Ostatnie
+  VT w ustawieniach dla administratora; schemat, stan z płomieniem i słowa
+  o obiegach biorą wszystko z jednej czystej funkcji, `boiler-now.ts`, która czyta stany raz.
+  Każdy sygnał wskazany przez użytkownika (płomień, ciepła woda, c.o., pompa) czyta jako
+  włączony, wyłączony, nieznany albo niewskazany; sygnał, którego brak, który nie ma stanu on ani
+  off, który dzielą dwa sygnały albo który — tylko teraz — **Problemy z sygnałami** nazywają
+  nieaktualnym lub niedostępnym, jest nieznany, nigdy włączony ani wyłączony. Dla chwili z
+  przeszłości **Problemy z sygnałami** nie są czytane, bo zawsze dotyczą dzisiaj. Palnik grzeje
+  tylko tam, gdzie mówią o tym płomień i własne tryby kotła: samo **Wezwanie do grzania**
+  (`boiler_called`) nigdy nie robi z niego grzejącego, a przy zgaszonym płomieniu rysuje się
+  wezwany i czekający. Woda jest rysowana jako podgrzana tylko, gdy palnik grzeje, a w ruchu tylko,
+  gdy sygnał pompy mówi, że pompa chodzi (bez sygnału albo nieznany: nic się nie rusza). Do
+  obiegu woda wchodzi według atrybutu tego czujnika `calling_circuits` — obiegi wołających
+  pokoi, zapisywane w recorderze, w przeciwieństwie do samych pokoi (`calling_zones`), więc
+  ostatnie 24 h je odtwarzają — a to, który rodzaj grzejnika w nim wziął wodę, według jego atrybutu
+  `calling_emitters`, też zapisywanego: mapy obiegu na rodzaje `floor`, `radiator` albo
+  `unknown` (pokój w więcej niż jednym obiegu albo zasilany tylko częścią swoich urządzeń). Gdy
+  `calling_emitters` brak (historia sprzed jego zapisu) albo jest błędny, strona czyta
+  `calling_zones`, jeśli je ma, inaczej zostawia gałąź nieznaną; nazwa, której nie ma w
+  `calling_circuits`, nigdy nie otwiera obiegu. Ostatnie
   24 h czytają z recordera historię tylko sygnałów kotła, własnych encji wtyczki i pogody.
   Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`. `websocket_api.py` to to,
   co czytają strona, karty i VTherm Dashboard: dziewięć poleceń WebSocket tylko do odczytu, dla
