@@ -479,15 +479,22 @@ describe("the Boiler now widget", () => {
 
   it("names each circuit, how it is fed, whether it takes heat, and its rooms, those calling marked", async () => {
     const { show, host } = overview(answering(ALL_WELL, WITH_CIRCUITS), "pl");
-    // A circuit takes the heating water only while the boiler heats: the burner lit.
+    // A circuit takes the heating water only while the burner burns for heating (the flame on,
+    // hot water reported off) and a room device in it is open.
     host.hass.setState("binary_sensor.otgw_flame", "on");
+    host.hass.setState("binary_sensor.otgw_dhw", "off");
     host.hass.setState(DEMAND, "1", { calling_zones: ["climate.living_b"], calling_circuits: ["1"] });
     const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
     const circuits = [...root.querySelectorAll('[data-group="circuits"] li.circuit')];
     expect(root.querySelector('[data-group="circuits"] h4')?.textContent).toBe("Obiegi");
     expect(circuits.map((c) => c.querySelector("strong")?.textContent)).toEqual(["Obieg 1", "Floor"]);
     expect(circuits.map((c) => c.querySelector(".muted.small")?.textContent)).toEqual(["prosto z kotła", "zawór termostatyczny 35 °C"]);
-    expect(circuits.map((c) => c.querySelector(".pill")?.textContent?.trim())).toEqual(["bierze ciepło", "nie bierze ciepła"]);
+    // W31: the second circuit is not named by the rooms calling: no room the plugin sees takes heat.
+    expect(circuits.map((c) => c.querySelector(".pill")?.textContent?.trim())).toEqual([
+      "bierze ciepło",
+      localize("pl", "schematic.no_room_takes_heat"),
+    ]);
+    expect(localize("pl", "schematic.no_room_takes_heat")).not.toBe("schematic.no_room_takes_heat");
     expect(circuits[0].classList.contains("on")).toBe(true);
     // The parent's two thermostats are one room, calling since one of them calls.
     const rooms = [...circuits[0].querySelectorAll(".rooms li")];
@@ -551,6 +558,231 @@ describe("the Boiler now widget", () => {
     ]);
     // A room on both circuits calls on both.
     expect(now.map((c) => c.rooms.find((r) => r.name === "Bathroom")?.calls)).toEqual([true, true]);
+  });
+});
+
+// ---------------------------------------------------------------------------- W31.4: what the boiler does
+
+/** The same two circuits, with a pump signal, Signal problems and the plugin's Heat call. */
+const FLAME = "binary_sensor.otgw_flame";
+const DHW = "binary_sensor.otgw_dhw";
+const PUMP = "binary_sensor.otgw_pump";
+const CALL = "binary_sensor.boiler_called";
+const PROBLEMS = "sensor.boiler_signal_problems";
+const PUMPED = {
+  ...WITH_CIRCUITS,
+  signals: { ...INSTALLATION.signals, ch_active: "binary_sensor.otgw_ch", pump_running: PUMP },
+  entities: { ...WITH_CIRCUITS.entities, boiler_called: CALL, signal_problems: PROBLEMS },
+} as unknown as Installation;
+
+type Setup = Record<string, string | [string, Record<string, unknown>]>;
+
+/** Boiler now with the states given, in `language`; the control state "heating" unless set. */
+async function showNow(setup: Setup, language = "en", installation: Installation = PUMPED) {
+  const { show, host } = overview(answering(ALL_WELL, installation), language);
+  const all: Setup = { [ENTITIES.control_state]: "heating", ...setup };
+  for (const [id, value] of Object.entries(all)) {
+    if (typeof value === "string") host.hass.setState(id, value);
+    else host.hass.setState(id, value[0], value[1]);
+  }
+  const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+  return {
+    root,
+    strong: root.querySelector(".status strong")?.textContent?.trim(),
+    control: root.querySelector(".status .muted.small")?.textContent?.replace(/\s+/g, " ").trim(),
+    flame: [...(root.querySelector(".status .flame")?.classList ?? [])].filter((c) => c !== "flame"),
+    pills: [...root.querySelectorAll('[data-group="circuits"] li.circuit')].map((c) => ({
+      text: c.querySelector(".pill")?.textContent?.trim(),
+      on: c.classList.contains("on"),
+    })),
+  };
+}
+
+const calling = (zones: string[], circuits: string[]): [string, Record<string, unknown>] => [
+  String(zones.length),
+  { calling_zones: zones, calling_circuits: circuits },
+];
+
+describe("the Boiler now widget says what the boiler does (W31.4)", () => {
+  it("says called with the burner not lit, the flame outlined, the call worded as the command, no circuit taking heat", async () => {
+    // VT's call, met with no room device open, the burner off.
+    const shown = await showNow({
+      [FLAME]: "off", [DHW]: "off", [CALL]: "on", [PUMP]: "on", [DEMAND]: calling([], []),
+    });
+    expect(shown.strong).toBe("Called for heat — the burner is not lit right now");
+    expect(shown.flame).toEqual(["called"]);
+    expect(shown.control).toBe("Control: Calls the boiler for heat");
+    expect(shown.pills).toEqual([
+      { text: "circulates, no room the plugin sees takes heat", on: false },
+      { text: "circulates, no room the plugin sees takes heat", on: false },
+    ]);
+  });
+
+  it("draws the flame filled while the burner heats, and only the open circuit taking heat", async () => {
+    const shown = await showNow({
+      [FLAME]: "on", [DHW]: "off", [CALL]: "on", [PUMP]: "on", [DEMAND]: calling(["climate.living_b"], ["1"]),
+    });
+    expect(shown.strong).toBe("The burner is lit");
+    expect(shown.flame).toEqual(["burning"]);
+    expect(shown.control).toBe("Control: Calls the boiler for heat");
+    expect(shown.pills).toEqual([
+      { text: "takes heat", on: true },
+      { text: "circulates, no room the plugin sees takes heat", on: false },
+    ]);
+  });
+
+  it("says a circuit's heat is not seen where the pump is reported off, and does not mark it taking heat", async () => {
+    const shown = await showNow({
+      [FLAME]: "on", [DHW]: "off", [CALL]: "on", [PUMP]: "off", [DEMAND]: calling(["climate.living_b"], ["1"]),
+    });
+    expect(shown.pills).toEqual([
+      { text: "the plugin does not see whether this circuit takes heat", on: false },
+      { text: "no room the plugin sees takes heat", on: false },
+    ]);
+  });
+
+  it("says the circuits' rooms are not seen where Calling for heat is not known", async () => {
+    for (const state of ["unavailable", "unknown", "abc"]) {
+      const shown = await showNow({ [FLAME]: "on", [DHW]: "off", [PUMP]: "on", [DEMAND]: state });
+      expect(shown.pills, state).toEqual([
+        { text: "the plugin does not see this circuit's rooms now", on: false },
+        { text: "the plugin does not see this circuit's rooms now", on: false },
+      ]);
+    }
+  });
+
+  it("takes no heat with hot water, or with the burner off and no pump signal", async () => {
+    const hot = await showNow({ [FLAME]: "off", [DHW]: "on", [CALL]: "on", [PUMP]: "on", [DEMAND]: calling(["climate.living_b"], ["1"]) });
+    expect(hot.flame).toEqual(["off"]);
+    expect(hot.strong).toBe("The boiler is not heating");
+    expect(hot.pills.map((p) => p.text)).toEqual(["takes no heat", "takes no heat"]);
+    const still = await showNow({ [FLAME]: "off", [DHW]: "off", [CALL]: "on", [PUMP]: "off", [DEMAND]: calling(["climate.living_b"], ["1"]) });
+    expect(still.flame).toEqual(["called"]);
+    expect(still.pills.map((p) => p.text)).toEqual(["takes no heat", "takes no heat"]);
+  });
+
+  it("says the plugin does not see the burner where there is no flame, or it is unavailable", async () => {
+    const { flame: _flame, ...withoutFlame } = PUMPED.signals;
+    const noFlame = { ...PUMPED, signals: withoutFlame } as unknown as Installation;
+    const called = await showNow({ [CALL]: "on", [PUMP]: "on", [DEMAND]: calling([], []) }, "en", noFlame);
+    expect(called.strong).toBe("Called for heat — the plugin does not see the burner");
+    expect(called.flame).toEqual(["called_unknown"]);
+    const idle = await showNow({ [CALL]: "off", [PUMP]: "on", [DEMAND]: calling([], []) }, "en", noFlame);
+    expect(idle.strong).toBe("The plugin does not see the burner");
+    expect(idle.flame).toEqual(["unknown"]);
+    for (const state of ["unavailable", "unknown", "garbage"]) {
+      const lost = await showNow({ [FLAME]: state, [CALL]: "on", [DEMAND]: calling([], []) });
+      expect(lost.flame, state).toEqual(["called_unknown"]);
+      expect(lost.pills.every((p) => !p.on)).toBe(true);
+    }
+  });
+
+  it("does not believe a flame that Signal problems calls stale", async () => {
+    const shown = await showNow({
+      [FLAME]: "on", [DHW]: "off", [CALL]: "on", [PUMP]: "on", [DEMAND]: calling(["climate.living_b"], ["1"]),
+      [PROBLEMS]: ["on", { signals: { flame: "stale" } }],
+    });
+    expect(shown.flame).toEqual(["called_unknown"]);
+    expect(shown.strong).toBe("Called for heat — the plugin does not see the burner");
+    expect(shown.pills.every((p) => !p.on)).toBe(true);
+    // Signal problems with nothing usable in it changes nothing.
+    for (const signals of ["stale", ["flame"], null, 3]) {
+      const same = await showNow({
+        [FLAME]: "on", [DHW]: "off", [PUMP]: "on", [DEMAND]: calling(["climate.living_b"], ["1"]),
+        [PROBLEMS]: ["on", { signals }],
+      });
+      expect(same.flame, JSON.stringify(signals)).toEqual(["burning"]);
+    }
+  });
+
+  it("words the control line as the command for the two calling states, Home Assistant's text for the others", async () => {
+    const fallback = await showNow({ [FLAME]: "off", [DHW]: "off", [ENTITIES.control_state]: "fallback" });
+    expect(fallback.control).toBe("Control: Calls the boiler for heat — fallback setpoint");
+    for (const code of ["idle", "not_allowed", "handed_back", "some_new_code"]) {
+      const other = await showNow({ [FLAME]: "off", [DHW]: "off", [ENTITIES.control_state]: code });
+      expect(other.control, code).toContain("Control:");
+      expect(other.control, code).not.toContain("Calls the boiler for heat");
+      expect(other.control, code).not.toContain("Heating");
+    }
+  });
+
+  it("says it all in Polish, in plain words, with no raw key", async () => {
+    const shown = await showNow(
+      { [FLAME]: "off", [DHW]: "off", [CALL]: "on", [PUMP]: "on", [DEMAND]: calling([], []) },
+      "pl",
+    );
+    expect(shown.strong).toBe(localize("pl", "status.heat_called"));
+    expect(shown.strong).not.toBe(localize("en", "status.heat_called"));
+    expect(shown.control).toBe(`${localize("pl", "dashboard.widget.boiler_now.control")}: ${localize("pl", "status.control_heating")}`);
+    for (const pill of shown.pills) {
+      expect(pill.text).toBe(localize("pl", "schematic.circulates_no_room"));
+      expect(pill.text).not.toContain("schematic.");
+    }
+    const text = shown.root.textContent ?? "";
+    expect(text).not.toMatch(/\b(status|schematic|dashboard)\.[a-z_]+/);
+  });
+
+  it("draws the drawing and the circuits from the same reading", async () => {
+    const shown = await showNow({
+      [FLAME]: "off", [DHW]: "off", [CALL]: "on", [PUMP]: "on", [DEMAND]: calling([], []),
+    });
+    const drawing = shown.root.querySelector("vtherm-smart-boiler-schematic") as HTMLElement & { hass?: unknown };
+    expect(drawing).not.toBeNull();
+    expect(drawing.hasAttribute("bare")).toBe(true);
+  });
+
+  it("works its circuits out as taking heat only in the state heat", () => {
+    const make = (states: Record<string, [string, Record<string, unknown>?]>) =>
+      circuitsNow({
+        installation: PUMPED,
+        states: Object.fromEntries(
+          Object.entries(states).map(([id, [state, attributes]]) => [id, { entity_id: id, state, attributes: attributes ?? {} }]),
+        ) as never,
+        language: "en",
+        t: (key, values) => localize("en", key, values),
+        stateText: (entity) => entity.state,
+      });
+    const burning = {
+      [FLAME]: ["on"], [DHW]: ["off"], [PUMP]: ["on"],
+      [DEMAND]: ["1", { calling_zones: ["climate.living_b"], calling_circuits: ["1"] }],
+    } as Record<string, [string, Record<string, unknown>?]>;
+    expect(make(burning).map((c) => [c.id, c.active])).toEqual([["1", true], ["2", false]]);
+    expect(make({ ...burning, [PUMP]: ["off"] }).map((c) => c.active)).toEqual([false, false]);
+    expect(make({ ...burning, [FLAME]: ["off"], [CALL]: ["on"] }).map((c) => c.active)).toEqual([false, false]);
+    expect(make({ ...burning, [DHW]: ["on"] }).map((c) => c.active)).toEqual([false, false]);
+    expect(make({ ...burning, [FLAME]: ["unavailable"] }).map((c) => c.active)).toEqual([false, false]);
+    expect(make({ ...burning, [DEMAND]: ["unknown"] }).map((c) => c.active)).toEqual([false, false]);
+  });
+});
+
+describe("the alarms widget words Control state's code as the helper does (D1.1 a)", () => {
+  async function controlCheck(code: string, texts: Record<string, string>, language = "en") {
+    const view = { ...ALL_WELL, checks: checks({ pressure: { value: 1.5 }, control: { codes: [code] } }) };
+    const { show } = overview(answering(view), language);
+    const { element, root } = await show<DashboardAlarms>(ALARMS_WIDGET_TAG);
+    (element as unknown as { texts: (key: string) => string }).texts = (key) => texts[key] ?? "";
+    await element.updateComplete;
+    return (root.querySelector('.check[data-key="control"]')?.textContent ?? "").replace(/\s+/g, " ").trim();
+  }
+  const stateKey = (code: string) => `component.vtherm_smart_boiler.entity.sensor.control_state.state.${code}`;
+
+  it("says the command for heating and fallback, whatever Home Assistant's text is", async () => {
+    expect(await controlCheck("heating", { [stateKey("heating")]: "Heating" })).toContain("Calls the boiler for heat");
+    expect(await controlCheck("heating", { [stateKey("heating")]: "Heating" })).not.toContain("Heating");
+    expect(await controlCheck("heating", {})).toContain("Calls the boiler for heat");
+    expect(await controlCheck("fallback", { [stateKey("fallback")]: "Fallback" })).toContain("Calls the boiler for heat — fallback setpoint");
+  });
+
+  it("keeps Home Assistant's text for every other code, and the code itself where it has none", async () => {
+    expect(await controlCheck("idle", { [stateKey("idle")]: "Idle (HA)" })).toContain("Idle (HA)");
+    expect(await controlCheck("not_allowed", { [stateKey("not_allowed")]: "Not allowed (HA)" })).toContain("Not allowed (HA)");
+    expect(await controlCheck("new_code", {})).toContain("new_code");
+  });
+
+  it("is in Polish where the page is", async () => {
+    const text = await controlCheck("heating", { [stateKey("heating")]: "Ogrzewanie" }, "pl");
+    expect(text).toContain(localize("pl", "status.control_heating"));
+    expect(text).not.toContain("Ogrzewanie");
   });
 });
 
