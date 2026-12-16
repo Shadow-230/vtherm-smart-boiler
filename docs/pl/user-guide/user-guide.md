@@ -1899,8 +1899,8 @@ wygasa w ciągu minuty — bramka OpenTherm, EMS-ESP albo wybrana encja zadeklar
 po minucie — a zapisane ustawienia zostawiają sterowanie włączone, na tej samej ścieżce zapisu i
 tym samym połączeniu. Nowe uruchomienie przejmuje sterowanie w czasie wygasania. Jeśli nie wróci
 na czas, własne sterowanie kotła wraca w czasie wygasania; przy samodzielnej bramce grzanie się
-zatrzymuje. Wybrana encja liczy się tylko wtedy, gdy jej nastawa jest zadeklarowana jako
-wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako 1 minuta, a przełącznik
+zatrzymuje. Naprawy pokazują wtedy, że oddanie sterowania jest zaległe. Wybrana encja liczy się
+tylko wtedy, gdy jej nastawa jest zadeklarowana jako wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako 1 minuta, a przełącznik
 grzania nie jest wskazany albo jest zadeklarowany jako wygasający. Sterowanie musi też grzać, z
 ostatnią nastawą świeżą i odczytaną tak, jak zapisano. W przeciwnym razie zapis oddaje kocioł.
 Każdy inny zapis oddaje sterowanie tak, jak tu opisano.

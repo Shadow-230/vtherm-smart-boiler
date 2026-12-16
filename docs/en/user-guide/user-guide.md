@@ -1826,7 +1826,8 @@ One exit hands nothing back: a settings save where control heats through a setpo
 by itself within a minute — an OpenTherm Gateway, EMS-ESP, or a picked entity declared as expiring
 after one minute — and the saved settings keep control on, on the same write path and connection.
 The new run takes control up within the lapse. If it does not come back in time, the boiler's own
-control returns within the lapse; on a stand-alone gateway, heating stops. A picked entity counts
+control returns within the lapse; on a stand-alone gateway, heating stops. Repairs then shows that a
+hand-back is owed. A picked entity counts
 only with its setpoint declared as expiring, the timeout as the hand-back, the device's timeout
 stored as 1 minute, and either no heating switch or one declared as expiring. Control must also be
 heating, with its last setpoint fresh and read back as written. Otherwise the save hands back.

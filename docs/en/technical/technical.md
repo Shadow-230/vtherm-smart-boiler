@@ -756,7 +756,14 @@ it, the control store writes, no mixing drive holds its entity, the saved option
 blocker, and the write path and the connection are the same (`carry_route`). The setpoint must
 lapse by itself (`lapses_by_itself`): an OpenTherm Gateway, EMS-ESP, or a picked entity. A picked
 entity counts only with its setpoint declared expiring, the timeout hand-back, the device's timeout
-stored as 1 minute, and either no heating switch or one declared expiring. The gateway's `CH=` and
+stored as 1 minute, and either no heating switch or one declared expiring. The age of the last write
+is the older of the monotonic and the wall clock, so a wall clock set back cannot make it look
+younger, and one set back past the write refuses the carry. On a picked entity with an expiring
+heating switch, the final keep-alive also writes the switch "on"; if that fails, the save hands
+back. Its value is put on the entity's step within the saved limits; where none fits, the save
+hands back. If no new run takes the carry within its window (the entry is disabled right after the
+unload, say), the carry is dropped, the persistent "hand-back owed" repair issue is raised and
+nothing is written to the boiler. The gateway's `CH=` and
 `MM=` never lapse. Any one missing, the stop hands back as above — as for a reload from Home
 Assistant's integrations page, a disable, a removal and Home Assistant's own stop. The journal's
 kind `kept_at_save` records the carry, then `took_over` follows from the new run. The unload writes the
