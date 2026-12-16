@@ -231,7 +231,10 @@ async def test_a_name_the_user_gave_is_kept(rig: Rig) -> None:
     assert registered.original_name == "Control"
     state = rig.hass.states.get(OLD_ID)
     assert state is not None
-    assert state.name == "Heating switch of the house"
+    # The entity has a name part (has_entity_name): Home Assistant's friendly name is the
+    # device's name followed by the entity's, and the user's name is the entity's.
+    assert state.name == "Boiler Heating switch of the house"
+    assert "experimental" not in state.name.lower()
     assert [e.entity_id for e in entries_of_control(rig)] == [OLD_ID]
 
 
