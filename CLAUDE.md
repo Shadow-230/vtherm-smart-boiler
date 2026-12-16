@@ -294,9 +294,9 @@ Each topic lives only in its file; do not copy it here.
   rules and the sources, never its author's reasoning; the test writer works from the plan, not
   from the new code. A finding's fix goes to a new subagent of the role that owns the files (a
   small one to the same). The main session checks every finding before it reaches the owner,
-  merges the branches, runs the full checks and opens one pull request. Up to five subagents run
-  at once, at most two of them on heavy work (the full test suite, the page's build, the tests in
-  a browser).
+  merges the branches, runs the checks the change can reach (below) and opens one pull request.
+  Up to five subagents run at once, at most two of them on heavy work (the full test suite, the
+  page's build, the tests in a browser).
 - Parallel agents (the owner, 2026-12-07): where the owner asks for agents, independent work runs
   side by side — one agent per area of files, each in its own git worktree under
   `.claude/worktrees/` on its own branch, its files named in its task as its own and the others'
@@ -304,7 +304,7 @@ Each topic lives only in its file; do not copy it here.
   up while agents work goes to a new agent for its files, and to the agent that owns them only
   when it is small and inside its area. While the machine has room, a part that can be split by
   files is split. The main session reviews each agent's work, merges the branches, rebuilds what
-  is built, and runs the full checks before one pull request.
+  is built, and runs the checks the change can reach (below) before one pull request.
 - Consent (the user's rule, 2026-10-07): a message that asks a question or reports a state is not
   consent to change anything. Before acting, say what will change; act only on the user's
   explicit go-ahead.
@@ -333,11 +333,19 @@ Each topic lives only in its file; do not copy it here.
   (swapped, duplicated, contradictory) input. Where control is involved, each asserts the outcome
   at control's level: nothing wrong written to the boiler, a blocker or a hand-back where needed, a
   clear message, no crash. New code adds them with its change.
-- Once code exists: start changes in `core/` with a test; before a commit run through
-  `scripts/env.sh`, as CI does: the core tests without Home Assistant
+- Once code exists: start changes in `core/` with a test. Before a commit, run through
+  `scripts/env.sh` the checks the change can reach, as CI does for them: Python changed — the
+  core tests without Home Assistant
   (`python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket tests/core`),
   then the others (`python -m pytest -q --ignore=tests/core`), `ruff check .`,
   `ruff format --check .` and `mypy`.
+- **Tests sized to the change** (the owner, 2026-12-16, after a fix to the page's drawing ran the
+  whole Python suite): locally, run only the checks the changed files can reach
+  (`git diff --name-only <base>..HEAD`). The page only — `tsc`, the page's tests (`npm test` in
+  `frontend/`), its browser tests where a view or the drawing changed, and `tests/test_frontend.py`
+  for the built page; a translation — `tests/test_translations.py` and
+  `tests/test_settings_texts.py`; Python — as above; docs only — no suite. The pull request's CI
+  runs every test, so nothing is skipped there.
 
 ## Code conventions (for when code starts)
 
