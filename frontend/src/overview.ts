@@ -236,6 +236,8 @@ export class SmartBoilerOverview extends LitElement {
       language: userLocale(hass),
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
+      // A picked moment of the last 24 h: Signal problems is today's, not read for it.
+      past: this.at != null,
       reasonText: (code) =>
         entityText(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${code}`, ""),
       blockerText: (code) =>
@@ -298,6 +300,7 @@ export class SmartBoilerOverview extends LitElement {
               ?plain=${this.plain}
               .hass=${shown}
               .installation=${this.installation}
+              .past=${replay}
             ></vtherm-smart-boiler-schematic>
           </div>`
         : nothing}
@@ -476,9 +479,11 @@ export class SmartBoilerOverview extends LitElement {
       flex: none;
       color: var(--disabled-text-color, #9e9e9e);
     }
-    /* Called for heat between burns: the flame in the heating colour, outlined; lit: filled, on
-       a warm ground. */
+    /* Called for heat while the burner is not lit, or called with the burner not seen: the flame in
+       the heating colour, outlined; lit: filled, on a warm ground. A burner not seen, with no call,
+       is grey as off. */
     .flame.called,
+    .flame.called_unknown,
     .flame.burning {
       color: var(--state-climate-heat-color, #ff8100);
       background: color-mix(in srgb, var(--state-climate-heat-color, #ff8100) 14%, transparent);
