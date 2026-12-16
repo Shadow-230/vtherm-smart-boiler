@@ -181,8 +181,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   przeszłości **Problemy z sygnałami** nie są czytane, bo zawsze dotyczą dzisiaj. Palnik grzeje
   tylko tam, gdzie mówią o tym płomień i własne tryby kotła: samo **Wezwanie do grzania**
   (`boiler_called`) nigdy nie robi z niego grzejącego, a przy zgaszonym płomieniu rysuje się
-  wezwany i czekający. Woda jest rysowana jako podgrzana tylko, gdy palnik grzeje, a w ruchu tylko,
-  gdy sygnał pompy mówi, że pompa chodzi (bez sygnału albo nieznany: nic się nie rusza). Do
+  wezwany i czekający. Woda jest rysowana jako podgrzana tylko, gdy palnik grzeje, a w ruchu, gdy
+  palnik pali (do strony ogrzewania, gdy grzeje, do zasobnika, gdy grzeje ciepłą wodę); przy
+  wybranym sygnale pompy tak, jak mówi sygnał (wyłączony albo nieznany: nic się nie rusza). Do
   obiegu woda wchodzi według atrybutu tego czujnika `calling_circuits` — obiegi wołających
   pokoi, zapisywane w recorderze, w przeciwieństwie do samych pokoi (`calling_zones`), więc
   ostatnie 24 h je odtwarzają — a to, który rodzaj grzejnika w nim wziął wodę, według jego atrybutu
