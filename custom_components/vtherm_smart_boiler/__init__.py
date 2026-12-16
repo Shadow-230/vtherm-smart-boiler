@@ -62,6 +62,9 @@ NOT_HEATED_ISSUE = "setup_failed_not_heated"
 # entry, for the next run. In memory only: a restart or a crash never sees either.
 CARRY_REQUEST_KEY = f"{DOMAIN}_carry_request"
 CARRY_KEY = f"{DOMAIN}_reload_carry"
+# I23.5 (R4.1): by entry, the timer at a passed carry's window end that drops it where no setup
+# took it, and tells of the hand-back owed; cancelled by the setup that takes it.
+CARRY_EXPIRY_KEY = f"{DOMAIN}_reload_carry_expiry"
 
 
 # Loaded through Home Assistant's import executor before first use: importing them in the event
@@ -86,6 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     # I23.5 (R3.1): what the last run carried through a settings save is taken first, whatever
     # follows — a setup that fails, now or later, never leaves it for another setup to use.
     carry: ReloadCarry | None = hass.data.get(CARRY_KEY, {}).pop(entry.entry_id, None)
+    _cancel_carry_expiry(hass, entry.entry_id)  # a setup follows: its own rules hold
     from homeassistant.exceptions import ConfigEntryError
     from homeassistant.helpers.importlib import async_import_module
 
@@ -1262,13 +1266,19 @@ async def _async_pass_carry(
     setup follows. Otherwise none follows (R4.1): nothing more is written (the writer is gone),
     the boiler's device lets go by itself within its lapse, and where Home Assistant still runs
     the persistent "hand-back owed" issue is raised from the store; the next start follows the
-    rules after a restart (R4.4). Never raises."""
+    rules after a restart (R4.4). A carry passed that no setup takes within its window — a
+    disable landing between the unload and the setup, which then never comes — is dropped at
+    the window's end, as R4.1 says (``_expire_carry``). Never raises."""
     from homeassistant.core import CoreState
 
     logger = logging.getLogger(__name__)
     running = hass.state is CoreState.running and not shutdown_begun
     if unloaded and entry.disabled_by is None and running:
         hass.data.setdefault(CARRY_KEY, {})[entry.entry_id] = carried
+        try:
+            _schedule_carry_expiry(hass, entry, carried)
+        except Exception:  # the reload's setup follows in this very task and takes it
+            logger.exception("Could not time the end of the carry's window")
         return
     logger.warning(
         "Control was carried through the settings save, but no new run follows: the boiler's "
@@ -1276,10 +1286,79 @@ async def _async_pass_carry(
     )
     if not running:
         return  # Home Assistant stops: the next start makes the owed hand-back (R4.4)
+    await _async_report_unclaimed(hass, entry)
+
+
+async def _async_report_unclaimed(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """R4.1: a carry no run takes up — the persistent "hand-back owed" issue from the store.
+    Never raises."""
     try:
         await _async_report_owed_stored(hass, entry)
     except Exception:  # the unload's own outcome stands
-        logger.exception("Could not report the owed hand-back after the unload")
+        logging.getLogger(__name__).exception(
+            "Could not report the owed hand-back after the unload"
+        )
+
+
+def _schedule_carry_expiry(hass: HomeAssistant, entry: ConfigEntry, carried: ReloadCarry) -> None:
+    """At the end of a passed carry's window (the monotonic clock), ``_expire_carry`` — unless
+    the setup takes the carry first, which cancels the timer (``_cancel_carry_expiry``)."""
+    import math
+
+    from homeassistant.core import HassJob, callback
+    from homeassistant.helpers.event import async_call_later
+
+    _cancel_carry_expiry(hass, entry.entry_id)
+    end = carried.t0 + carried.window_s
+    delay = max(0.0, end - hass.loop.time()) if math.isfinite(end) else 0.0
+
+    @callback
+    def expire(_now: Any) -> None:
+        timers = hass.data.get(CARRY_EXPIRY_KEY, {})
+        if timers.get(entry.entry_id) is cancel:
+            del timers[entry.entry_id]
+        _expire_carry(hass, entry, carried)
+
+    cancel = async_call_later(
+        hass, delay, HassJob(expire, "Smart Boiler carry window end", cancel_on_shutdown=True)
+    )
+    hass.data.setdefault(CARRY_EXPIRY_KEY, {})[entry.entry_id] = cancel
+
+
+def _cancel_carry_expiry(hass: HomeAssistant, entry_id: str) -> None:
+    """An entry's carry window-end timer let go: a setup takes the carry, or the entry goes."""
+    cancel: Callable[[], None] | None = hass.data.get(CARRY_EXPIRY_KEY, {}).pop(entry_id, None)
+    if cancel is not None:
+        cancel()
+
+
+def _expire_carry(hass: HomeAssistant, entry: ConfigEntry, carried: ReloadCarry) -> None:
+    """I23.5 (R4.1): a carry's window ended and no setup took it. It is dropped from memory;
+    nothing is written (the writer is gone) — the boiler's device has let go by itself. Where
+    Home Assistant runs, the entry is still there and no setup is under way, the persistent
+    "hand-back owed" issue is raised from the store, which says the boiler is held; the next
+    start follows the rules after a restart. Nothing more while Home Assistant stops (R4.4), and
+    nothing where a setup is under way: it finds no carry and follows those rules itself."""
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.core import CoreState
+
+    carries = hass.data.get(CARRY_KEY, {})
+    if carries.get(entry.entry_id) is not carried:
+        return  # taken by a setup, or gone
+    del carries[entry.entry_id]
+    if hass.state is not CoreState.running:
+        return
+    if hass.config_entries.async_get_entry(entry.entry_id) is not entry:
+        return  # removed: its removal told of a hand-back owed
+    if entry.state is ConfigEntryState.SETUP_IN_PROGRESS:
+        return
+    logging.getLogger(__name__).warning(
+        "Control was carried through the settings save, but no new run took it up within its "
+        "window: the boiler's setpoint has lapsed by itself, and the hand-back stays owed"
+    )
+    hass.async_create_task(
+        _async_report_unclaimed(hass, entry), "Smart Boiler unclaimed carry", eager_start=True
+    )
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -1315,6 +1394,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     from .panel import async_hide_panel
 
     async_hide_panel(hass)  # the page goes with the entry (a reload keeps it: F17)
+    # I23.5: a carry no setup took goes with the entry; its owed hand-back is told below.
+    hass.data.get(CARRY_KEY, {}).pop(entry.entry_id, None)
+    _cancel_carry_expiry(hass, entry.entry_id)
     _delete_removed_issues(hass, entry.entry_id)
     # I24.1: the advice issues outlive reloads and restarts, not the entry.
     delete_entry_advice(hass, entry.entry_id)

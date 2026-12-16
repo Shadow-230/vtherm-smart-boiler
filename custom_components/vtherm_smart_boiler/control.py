@@ -1266,12 +1266,13 @@ class ControlUnit:
         self._store_held = False
         self._store_failures_seen = 0
         self._store_working_since: float | None = None
-        # I23.5: the last setpoint write that went through, on the wall clock, with its value —
-        # the guards' ``written_at`` counts failed attempts too; Home Assistant's shutdown job
-        # has begun for this unit (an unload's stop after it never carries); and what this
-        # unit's stop carried through a settings save, for the next run (``None``: it handed
-        # back, or it did not stop yet).
-        self._setpoint_through: tuple[float, float] | None = None
+        # I23.5: the last setpoint write that went through — (the step's wall time, the
+        # monotonic clock just before the write was sent, the value) —, the guards'
+        # ``written_at`` counting failed attempts too; Home Assistant's shutdown job has begun
+        # for this unit (an unload's stop after it never carries); and what this unit's stop
+        # carried through a settings save, for the next run (``None``: it handed back, or it did
+        # not stop yet).
+        self._setpoint_through: tuple[float, float, float] | None = None
         self._shutdown_begun = False
         self.carried: ReloadCarry | None = None
         # I23.5 (R3.2, R3.3): the carry this unit's restore was taken up by, (``t0``, window) on
@@ -1994,8 +1995,22 @@ class ControlUnit:
             return None
         return self._confirmed()
 
+    def _carry_age(self, now: float, loop_now: float) -> float | None:
+        """The age at the stop of the last setpoint write that went through, the older of its
+        two clocks: the monotonic one, which a wall clock set back cannot make younger, and the
+        wall one, as cautious as before where the wall clock moved forward. Either negative or
+        not finite gives that one, which the carry refuses (a clock moved); ``None``: no write
+        went through in this session."""
+        through = self._setpoint_through
+        if through is None:
+            return None
+        ages = (now - through[0], loop_now - through[1])
+        if any(not math.isfinite(age) or age < 0 for age in ages):
+            return min(ages)
+        return max(ages)
+
     def _carry_facts(
-        self, now: float, step_cancelled: bool, saved: ControlOptions | None
+        self, now: float, loop_now: float, step_cancelled: bool, saved: ControlOptions | None
     ) -> CarryFacts:
         """What the stop knows for the carry (R1), under the lock."""
         session = self._session
@@ -2018,9 +2033,9 @@ class ControlUnit:
             fault_stop=self._fault_stopped,
             last_write_failed=through is None or bool(session.failing),
             window_s=carry_window_s(lapse, CONTROL_TICK_SECONDS),
-            last_write_age_s=None if through is None else now - through[0],
+            last_write_age_s=self._carry_age(now, loop_now),
             read_back=self._carry_read_back(),
-            last_written=None if through is None else through[1],
+            last_written=None if through is None else through[2],
             tolerance_k=RELEASE_TOLERANCE_K,
             store_failing=self._coordinator.control_store_failing,
             cap_in_force=self._cap.in_force,
@@ -2041,15 +2056,18 @@ class ControlUnit:
     async def _async_carry(self, now: float, deadline: float, step_cancelled: bool) -> bool:
         """I23.5 (R1, R2): carry control through the settings save instead of the hand-back,
         lock held. Every rule judged again; then the final keep-alive — the last setpoint
-        written, within the saved options' limits, and ``CH=1`` on a gateway, each capped at
-        ``STOP_WRITE_TIMEOUT_S`` — and the control state stored at once: the boiler held, the
-        last command kept, nothing owed. Whether it carried; ``False`` — a rule refused, a write
-        or the store failed or ran out of time — leaves the hand-back as before to the caller,
-        within the same deadline. Never raises but a real cancellation."""
+        written, within the saved options' limits and on the setpoint entity's grid, and heating
+        on where the route writes it (``CH=1`` on a gateway, a heating switch declared expiring
+        on an entity), each capped at ``STOP_WRITE_TIMEOUT_S`` — and the control state stored at
+        once: the boiler held, the last command kept, nothing owed. Whether it carried;
+        ``False`` — a rule refused, a write or the store failed or ran out of time, no value on
+        the grid within the limits — leaves the hand-back as before to the caller, within the
+        same deadline. Never raises but a real cancellation."""
         loop_now = self._hass.loop.time()
         try:
             saved = self._saved_control()
-            refused = carry_refusal(self._carry_facts(now, step_cancelled, saved))
+            refused = carry_refusal(self._carry_facts(now, loop_now, step_cancelled, saved))
+            age = self._carry_age(now, loop_now)
         except Exception:  # whatever cannot be judged: the hand-back
             _LOGGER.exception("Could not judge the carry at the settings save; handing back")
             return False
@@ -2058,16 +2076,25 @@ class ControlUnit:
         if refused is not None:
             _LOGGER.info("The settings save hands the boiler back (%s)", refused)
             return False
-        if writer is None or through is None or saved is None:  # the rules hold: never reached
+        if writer is None or through is None or saved is None or age is None:
+            # The rules hold: never reached.
             _LOGGER.warning("Nothing to carry control with at the settings save; handing back")
             return False
-        written_at, value = through
-        limits = saved.loop.control
-        keep = within_write_bounds(value, limits.limits, limits.circuit_max, limits.boiler_max)
+        try:
+            keep = self._carry_keep(through[2], saved)
+        except Exception:  # whatever cannot be placed: the hand-back
+            _LOGGER.exception("Could not place the final keep-alive's setpoint; handing back")
+            return False
+        if keep is None:
+            _LOGGER.warning(
+                "The last setpoint has no value on the setpoint entity's step within the saved "
+                "limits; the boiler is handed back"
+            )
+            return False
         try:
             async with asyncio.timeout(self._carry_cap(deadline)):
                 await writer.write_setpoint(keep)
-            if self.options.write_path in OTGW_PATHS:
+            if self._carry_writes_heating():
                 async with asyncio.timeout(self._carry_cap(deadline)):
                     await writer.write_heating(True)
         except Exception as err:  # a write that failed or ran out of time: the hand-back
@@ -2095,14 +2122,41 @@ class ControlUnit:
         window = carry_window_s(route_lapse_s(self.options), CONTROL_TICK_SECONDS)
         if window is None:  # judged above: never reached
             return False
-        # The carry's time on the monotonic clock, converted once: the last write that went
-        # through, as old as the wall clock says now.
-        self.carried = ReloadCarry(loop_now - (now - written_at), window, carry_route(saved))
+        # The carry's time on the monotonic clock: the last write that went through, as old as
+        # the older of its two clocks says (``_carry_age``) — never younger than the monotonic
+        # clock's own, whatever the wall clock did.
+        self.carried = ReloadCarry(loop_now - age, window, carry_route(saved))
         _LOGGER.info(
             "Control carried through the settings save; the boiler's setpoint lapses by itself "
             "within a minute if the plugin does not come back"
         )
         return True
+
+    def _carry_keep(self, value: float, saved: ControlOptions) -> float | None:
+        """The final keep-alive's setpoint: ``value`` within the saved options' limits and, on
+        the entity path, on the setpoint entity's grid inside them, as the control loop puts it
+        (``Grid.put`` within ``write_bounds``); ``None`` where the grid has no value there."""
+        limits = saved.loop.control
+        keep = within_write_bounds(value, limits.limits, limits.circuit_max, limits.boiler_max)
+        grid = self._grid(saved)
+        if grid is None:
+            return keep
+        low, high = write_bounds(limits.limits, limits.circuit_max, limits.boiler_max)
+        return grid.put(keep, low, high)
+
+    def _carry_writes_heating(self) -> bool:
+        """The final keep-alive turns heating on too: ``CH=1`` on a gateway; on an entity path,
+        a heating switch control writes and declared expiring — it lapses as the setpoint does,
+        and its last write may be older than the setpoint's."""
+        options = self.options
+        if options.write_path in OTGW_PATHS:
+            return True
+        return (
+            options.write_path is WritePath.ENTITY
+            and options.loop.ch_writes
+            and bool(options.ch_entity)
+            and options.ch_write_type is WriteType.EXPIRING
+        )
 
     def _carry_cap(self, deadline: float, cap: float = STOP_WRITE_TIMEOUT_S) -> float:
         """A carry's write or store capped at ``cap``, within what is left of the stop's budget."""
@@ -4253,11 +4307,14 @@ class ControlUnit:
         if out.setpoint is not None:
             value = out.setpoint.value
             self._wrote_setpoint = True  # a failed write may reach the device too (PB-30)
+            # I23.5: a carry is dated from this write on the monotonic clock too, read before it
+            # is sent — never later than the device can have got it.
+            sent_at = self._hass.loop.time()
             setpoint_ok = await self._async_write(
                 "setpoint", lambda: writer.write_setpoint(value), now, out.setpoint
             )
             if setpoint_ok:
-                self._setpoint_through = (now, value)  # I23.5: what a carry is dated from
+                self._setpoint_through = (now, sent_at, value)  # I23.5: a carry's date
             else:
                 loop = replace(loop, setpoint=write_failed(loop.setpoint))
         if out.heating is not None:
