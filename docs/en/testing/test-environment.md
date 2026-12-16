@@ -402,8 +402,9 @@ On the stand-alone instance the valve's drive of the "Floor" circuit (behind a m
 holds while control holds the boiler, and the plugin refuses by design to carry control through
 a save while a valve is held. So S3 takes that circuit off for its run, through the plugin's
 options as a user removes it, and puts it back after, as the instance's set-up adds it, control
-switched off first. S4 shows the refusal that S3 avoids: the same save with the Floor circuit in
-place. Like S3, it makes the rooms call, switches control on and waits up to 300 s until the
+switched off first, then stores the floor's curve (slope 0.5, shift 0.0) through the Boiler page
+and fails where that save fails. S4 shows the refusal that S3 avoids: the same save with the
+Floor circuit in place. Like S3, it makes the rooms call, switches control on and waits up to 300 s until the
 boiler heats under control. Then it waits up to 300 s until the Floor circuit's drive shows
 "regulating" in Control state (its target written, the valve held), and fails without saving
 where it never does. After the save it waits 30 s, not S3's 90-s watch of the override, and
