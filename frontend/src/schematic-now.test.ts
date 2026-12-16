@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { localize } from "./localize";
 import type { LiveInputs } from "./live";
-import { drawSchematic, schematicView, type Schematic } from "./schematic";
+import { drawSchematic, legendWords, schematicView, type Schematic } from "./schematic";
 import { boilerNow } from "./boiler-now";
 import { SmartBoilerSchematic } from "./schematic-card";
 import type { CircuitInfo, HassEntity, HomeAssistant, Installation } from "./types";
@@ -524,6 +524,8 @@ describe("W35: no pump signal picked — the water drawn moving while the burner
       }
     }
     expect(hot.paths.flow).toContain("M60 300H30");
+    // The tap is drawn moving, and a combi's pump runs through it: the boiler's pump is green.
+    expect(hot.paths.pumpOn).toContain(BOILER_PUMP);
     expect(hot.paths.flow).not.toMatch(HEADERS_MOVE);
     expect(hot.circuits.every((c) => c.state === "none")).toBe(true);
   });
@@ -808,6 +810,8 @@ describe("the card: the legend (R6)", () => {
     const own = text("schematic.legend_no_pump");
     expect(own).not.toBe("schematic.legend_no_pump"); // the key is there
     expect(words).toContain(own);
+    // Both lines are shown: the usual dashes-and-green line, and the no-pump note.
+    expect(legend(root)).toContain(text("schematic.legend_moving"));
     // The old text is gone from the card, and from the texts.
     expect(words).not.toContain("No pump signal is picked: the plugin cannot tell");
     expect(words).not.toContain("so none is drawn moving");
@@ -824,6 +828,7 @@ describe("the card: the legend (R6)", () => {
     for (const world of [HEATING, HOT_WATER, WAITING, { flame: "off", dhw: "off", call: "off" }, { flame: "unavailable" }, {}] as World[]) {
       const { root } = await card({ ...world, calling: A_OPEN }, NO_PUMP_CARD);
       expect(legend(root).join(" | "), JSON.stringify(world)).toContain(text("schematic.legend_no_pump"));
+      expect(legend(root), JSON.stringify(world)).toContain(text("schematic.legend_moving"));
     }
   });
 
@@ -832,6 +837,7 @@ describe("the card: the legend (R6)", () => {
       const { root } = await card({ ...world, calling: A_OPEN }, NO_PUMP_CARD);
       expect(root.querySelector("path.flow")?.getAttribute("d") ?? "", JSON.stringify(world)).toBe("");
       expect(legend(root).join(" | ")).toContain(text("schematic.legend_no_pump"));
+      expect(legend(root)).toContain(text("schematic.legend_moving"));
     }
   });
 
@@ -840,6 +846,12 @@ describe("the card: the legend (R6)", () => {
       const { root } = await card({ ...HEATING, pump, calling: A_OPEN });
       expect(legend(root).join(" | ")).not.toContain(text("schematic.legend_no_pump"));
       expect(legend(root).join(" | ")).not.toContain(text("schematic.legend_pump_unknown"));
+    }
+    // The pump signal not known: only its note, no dashes line.
+    for (const pump of ["unavailable", "unknown", "", "ON"]) {
+      const { root } = await card({ ...HEATING, pump, calling: A_OPEN });
+      expect(legend(root), pump).not.toContain(text("schematic.legend_moving"));
+      expect(legend(root), pump).toContain(text("schematic.legend_pump_unknown"));
     }
     expect(text("schematic.legend_moving")).toBe("white dashes — the water flows · green — a pump or valve at work");
     expect(text("schematic.legend_pump_unknown")).toBe("The pump signal is not known now: no water is drawn moving.");
@@ -876,6 +888,48 @@ describe("the card: the legend (R6)", () => {
     // W35: the no-pump text no longer says that no water is drawn moving, in either language.
     expect(text("schematic.legend_no_pump", "pl")).not.toContain("nie rysuje płynącej wody");
     expect(text("schematic.legend_no_pump", "pl")).not.toContain("Nie wybrano sygnału pompy: wtyczka nie wie");
+  });
+});
+
+describe("legendWords: the grey entry, the dashes line and the note (W35)", () => {
+  const { pump_running: _pump, ...withoutPump } = SIGNALS;
+  const NO_PUMP: Installation = { ...TANK, signals: withoutPump };
+  const words = (world: World, installation: Installation = TANK) => legendWords(boilerNow(inputsOf(world, installation), true));
+
+  it("shows the usual dashes line and the no-pump note where no pump signal is picked", () => {
+    for (const world of [HEATING, HOT_WATER, WAITING, { flame: "unavailable" }, {}] as World[]) {
+      const w = words({ ...world, pump: "on" }, NO_PUMP);
+      expect(w.moving, JSON.stringify(world)).toBe("schematic.legend_moving");
+      expect(w.note, JSON.stringify(world)).toBe("schematic.legend_no_pump");
+    }
+  });
+
+  it("shows only the note, no dashes line, where the pump signal is not known", () => {
+    for (const pump of ["unavailable", "unknown", "", "ON", null]) {
+      const w = words({ ...HEATING, pump });
+      expect(w.moving, String(pump)).toBeNull();
+      expect(w.note, String(pump)).toBe("schematic.legend_pump_unknown");
+    }
+    // Stale by Signal problems, now.
+    const stale = words({ ...HEATING, pump: "on", problems: { pump_running: "stale" } });
+    expect(stale).toMatchObject({ moving: null, note: "schematic.legend_pump_unknown" });
+  });
+
+  it("shows the dashes line and no note where the pump signal says on or off", () => {
+    for (const pump of ["on", "off"]) {
+      expect(words({ ...HEATING, pump }), pump).toMatchObject({ moving: "schematic.legend_moving", note: null });
+    }
+  });
+
+  it("keeps the grey entry as it was: not heated where the burner is seen, not seen otherwise", () => {
+    for (const installation of [TANK, NO_PUMP]) {
+      for (const world of [HEATING, HOT_WATER, WAITING, { flame: "off", dhw: "off", call: "off" }] as World[]) {
+        expect(words({ ...world, pump: "on" }, installation).still).toBe("schematic.legend_idle");
+      }
+      for (const world of [{ flame: "on", dhw: "off", ch: "off" }, { flame: "unavailable", call: "on" }, {}] as World[]) {
+        expect(words({ ...world, pump: "on" }, installation).still).toBe("schematic.legend_heat_unknown");
+      }
+    }
   });
 });
 

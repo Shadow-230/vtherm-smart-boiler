@@ -44,8 +44,8 @@ export const NOW_CASES = [
     // take heat as before. The legend has its own text.
     name: "now-pump-not-picked",
     query: "&pump=none",
-    words: ["schematic.burning_heating", "schematic.takes_heat", "schematic.legend_no_pump"],
-    absent: ["schematic.legend_moving", "schematic.legend_pump_unknown"],
+    words: ["schematic.burning_heating", "schematic.takes_heat", "schematic.legend_moving", "schematic.legend_no_pump"],
+    absent: ["schematic.legend_pump_unknown"],
     water: { flow: true, valve: true, pump: true },
   },
   {
@@ -53,8 +53,8 @@ export const NOW_CASES = [
     // take no heat (R4 row 1).
     name: "now-pump-not-picked-hot-water",
     query: "&pump=none&dhw=1",
-    words: ["schematic.burning_hot_water", "schematic.no_heat", "schematic.legend_no_pump", "status.heat_burning"],
-    absent: ["schematic.takes_heat", "schematic.legend_moving", "schematic.legend_pump_unknown"],
+    words: ["schematic.burning_hot_water", "schematic.no_heat", "schematic.legend_moving", "schematic.legend_no_pump", "status.heat_burning"],
+    absent: ["schematic.takes_heat", "schematic.legend_pump_unknown"],
     water: { flow: true, valve: true, pump: true },
   },
   {
@@ -62,7 +62,7 @@ export const NOW_CASES = [
     // call alone is never drawn as heating or moving (W35-D1).
     name: "now-pump-not-picked-unlit",
     query: "&pump=none&flame=0",
-    words: ["schematic.called", "schematic.no_heat", "schematic.legend_no_pump", "status.heat_called"],
+    words: ["schematic.called", "schematic.no_heat", "schematic.legend_moving", "schematic.legend_no_pump", "status.heat_called"],
     absent: ["schematic.takes_heat", "schematic.circulates_not_heated", "status.heat_burning"],
     water: { flow: false, valve: false, pump: false },
   },
@@ -153,27 +153,42 @@ export function deepText(selector) {
   }
 }
 
-/** In the page: what the drawing under the first element `selector` names shows of the water
- * (W35), through shadow roots — the `d` of the dashes (`path.flow`), of the valves' green ports
- * (`path.valve.on`) and of the green pump marks (`path.pump-mark.on`). `null` where there is no such
- * element or no drawing in it. It runs in the page: it holds its own helpers. */
+/** In the page: what the installation's drawing — the `vtherm-smart-boiler-schematic` element —
+ * under the first element `selector` shows of the water (W35), through shadow roots: the `d` of the
+ * dashes (`path.flow`), of the valves' green ports (`path.valve.on`) and of the green pump marks
+ * (`path.pump-mark.on`). Only the drawing is read: the 24-hour chart beside it has a
+ * `path.line.flow` of its own. `null` where there is no such element or no drawing under it. It
+ * runs in the page: it holds its own helpers. */
 export function drawnWater(selector) {
   const root = document.querySelector(selector) ?? findDeep(document, selector);
   if (!root) return null;
+  const DRAWING = "vtherm-smart-boiler-schematic";
   const found = { flow: [], valve: [], pump: [] };
   const wanted = { flow: "path.flow", valve: "path.valve.on", pump: "path.pump-mark.on" };
   let drawings = 0;
-  const walk = (node) => {
+  // Inside a drawing's own shadow root: its paths.
+  const read = (node) => {
     if (node.nodeType === Node.ELEMENT_NODE) {
       if (node.matches("path.flow")) drawings += 1;
       for (const [key, css] of Object.entries(wanted)) {
         if (node.matches(css)) found[key].push(node.getAttribute("d") ?? "");
       }
-      if (node.shadowRoot) walk(node.shadowRoot);
+      if (node.shadowRoot) read(node.shadowRoot);
     }
-    for (const child of node.childNodes) walk(child);
+    for (const child of node.childNodes) read(child);
   };
-  walk(root);
+  // Anywhere else: look for the drawing's element, and read only that.
+  const find = (node) => {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node.matches(DRAWING)) {
+        if (node.shadowRoot) read(node.shadowRoot);
+        return;
+      }
+      if (node.shadowRoot) find(node.shadowRoot);
+    }
+    for (const child of node.childNodes) find(child);
+  };
+  find(root);
   if (!drawings) return null;
   return { flow: found.flow.join(""), valve: found.valve.join(""), pump: found.pump.join("") };
 
