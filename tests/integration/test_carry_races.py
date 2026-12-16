@@ -71,6 +71,7 @@ async def test_home_assistant_stopping_first_hands_back_whole_and_the_reload_car
     memory, and the journal says handed back."""
     up = await bring_up(rig, "gateway_thermostat")
     before = len(rig.gateway.calls)
+    journal = up.entry.runtime_data.journal
     gate = asyncio.Event()
     rig.gateway.block_hand_back = gate  # the stop's hand-back starts, its first call hangs
     stopping = asyncio.ensure_future(rig.hass.async_stop())
@@ -82,13 +83,21 @@ async def test_home_assistant_stopping_first_hands_back_whole_and_the_reload_car
     await settle(stopping, rounds=500)
     await stopping
     since = rig.gateway.calls[before:]
-    # Once, whole, with no final keep-alive before it. What the reload's new run writes after it
-    # is the plan's accepted gap ("a reload whose new run starts after Stage 1 began", today's
-    # matter, not changed here): not asserted.
+    # The first thing the boiler gets is the whole hand-back, with no final keep-alive before it.
+    # What the reload's new run does after it — it may start in the stopping Home Assistant, write
+    # again and be handed back a second time, depending on timing — is the plan's accepted gap
+    # ("a reload whose new run starts after Stage 1 began", today's matter, not changed here):
+    # so at least one whole hand-back; every hand-back the boiler gets is a whole one (a lowest
+    # setpoint is always followed by ``CH=1`` and ``CS=0``); the first run's journal (read from
+    # the object taken before the stop: the entry may be unloaded by now) says handed back.
     assert since[:3] == HAND_BACK, since
-    assert hand_backs(rig, before) == 1
-    assert up.journal_kinds().count(Kind.HANDED_BACK) == 1
-    assert Kind.KEPT_AT_SAVE not in up.journal_kinds()
+    for i, call in enumerate(since):
+        if call == HAND_BACK[0]:
+            assert since[i : i + 3] == HAND_BACK, since
+    assert hand_backs(rig, before) >= 1
+    kinds = [e.kind for e in journal.entries]
+    assert Kind.HANDED_BACK in kinds
+    assert Kind.KEPT_AT_SAVE not in kinds
     nothing_in_memory(rig)
 
 

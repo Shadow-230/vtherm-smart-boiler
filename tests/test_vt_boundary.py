@@ -114,6 +114,8 @@ READS: dict[tuple[str, str], str] = {
     ),
     # __init__.py
     ("__init__.py", "_follow_renames"): _OWN_ENTRY,
+    # I23.5, R4.1: a carry no setup took expires; it checks the entry still exists.
+    ("__init__.py", "_expire_carry"): _OWN_ENTRY,
     ("__init__.py", "_follow_once_set_up"): "Home Assistant's component-loaded event",
     ("__init__.py", "_migrate_sidebar_switch"): (
         "the plugin's own retired switch for the Boiler page, by its unique ID: its last state "
