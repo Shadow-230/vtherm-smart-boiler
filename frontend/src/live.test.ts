@@ -319,21 +319,21 @@ describe("liveView", () => {
         expect(s.heat).toBe("unknown");
         expect(s.detail).not.toBe(t("status.burner_off"));
         expect(s.detail).not.toBe(t("status.burner_on"));
-        expect(s.detail).toBe(t("status.heat_unknown"));
+        expect(s.detail).toBe(t("status.burner_not_seen"));
       },
     );
 
     it("a flame entity missing from the states is not seen", () => {
       const s = status([]);
       expect(s.heat).toBe("unknown");
-      expect(s.detail).toBe(t("status.heat_unknown"));
+      expect(s.detail).toBe(t("status.burner_not_seen"));
     });
 
     it("flame on while Signal problems says the flame is stale: not seen, now", () => {
       for (const word of ["stale", "unavailable", "weird"]) {
         const s = status([entity("binary_sensor.flame", "on"), problems(word)]);
         expect(s.heat).toBe("unknown");
-        expect(s.detail).toBe(t("status.heat_unknown"));
+        expect(s.detail).toBe(t("status.burner_not_seen"));
       }
     });
 
@@ -367,7 +367,7 @@ describe("liveView", () => {
       const pl = (states: HassEntity[]) => liveView(inputs(states, MONITOR, "pl")).status;
       const tp = (key: string) => localize("pl", key);
       const lost = pl([entity("binary_sensor.flame", "unavailable")]);
-      expect(lost.detail).toBe(tp("status.heat_unknown"));
+      expect(lost.detail).toBe(tp("status.burner_not_seen"));
       expect(lost.detail).not.toBe(tp("status.burner_off"));
       expect(pl([entity("binary_sensor.flame", "off")]).detail).toBe(tp("status.burner_off"));
     });
