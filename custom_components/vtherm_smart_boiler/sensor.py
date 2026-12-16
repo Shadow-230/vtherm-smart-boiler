@@ -962,7 +962,6 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "call_reason": status.call_reason,
             **demand_attributes(status),
             **self._relay(status),
-            **_cap(status),
             # I26.2: the hold of VT's "off" in force, in seconds, and where it comes from —
             # recorded: it moves at most once a day, and a look back at the burner needs it.
             "vt_off_hold_s": self.control.off_hold.hold_s,
@@ -1025,17 +1024,11 @@ def _mixing(status: Any, system: str) -> dict[str, Any]:
     }
 
 
-def _cap(status: Any) -> dict[str, Any]:
-    """I14.3: a modulation cap an earlier version left, while its release is not done."""
-    if status.modulation_cap_state is None:
-        return {}
-    return {"modulation_cap_state": status.modulation_cap_state}
-
-
 class DemandCountSensor(ControlEntity, SensorEntity):
     """The rooms calling for heat now (2026-10-14); unknown with no zone known. Which they are,
     and the circuits they are on, in its attributes. The circuits are recorded: the Boiler page
-    replays from them which circuits took water (I12.12); the rooms are not."""
+    replays from them which circuits took water (I12.12), and from ``calling_emitters`` which
+    branch of a circuit did (W31.2); the rooms are not."""
 
     _unrecorded_attributes = frozenset({"calling_zones"})
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -1053,6 +1046,10 @@ class DemandCountSensor(ControlEntity, SensorEntity):
         return {
             "calling_zones": list(status.calling_zones),
             "calling_circuits": list(status.calling_circuits),
+            # W31.2 (D2 b): recorded too, so the page tells a past moment's branches.
+            "calling_emitters": {
+                circuit: list(kinds) for circuit, kinds in status.calling_emitters
+            },
         }
 
 

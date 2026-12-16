@@ -7,6 +7,10 @@
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
   65 °C below the circuit's 70 °C), ?circuits=4|5 (that many circuits, two of them feeding
   radiators and underfloor, one taking heat), ?nomod=1 (no modulation signal mapped),
+  W31 (Boiler now as the boiler is): ?pump=off|unknown|none (the pump's signal off, unknown, or
+  not picked — it is picked and on by default), ?dhwsignal=none (the hot-water signal not picked),
+  ?rooms=0 (no Calling for heat: the rooms not known), ?stale=pump (Signal problems says the
+  pump's signal is stale),
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
   fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?request=on|charging|
   started|no_charge|unknown|stopped|refused (I22.3, "Heat hot water now" as a request: one on since
@@ -20,7 +24,9 @@
   mixing valve the plugin runs, on its own curve, its valve's controller taking a setpoint, with
   a day of its mixed water and setpoint and one close for safety; with ?mixstate=off, its valve
   in that drive state now), ?off=1 (control switched off: the boiler sets
-  its own water, a little above the curve, and the week's dots are its own setpoints),
+  its own water, a little above the curve, and the week's dots are its own setpoints; with
+  ?summer=1 besides, W30: 26 °C outdoors now and one of the week's dots at −28 °C, so the drawn
+  axis stretches to −30…+30),
   ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
   themselves under VT's thresholds, with their waits; "partial": the power threshold not read),
   ?settings=1 (the plugin's settings as the VTherm Dashboard shows them, read only here: Home
@@ -83,12 +89,13 @@
   // ?off=1: control switched off — no water decided; the outdoor temperature the curve would use
   // now (I15.2), and the boiler's own setpoint, which it reports and control reads back.
   const off = query.get("off");
+  const summer = Boolean(off && query.get("summer"));
   const alone = query.get("alone");
   const states = Object.fromEntries([
     off
       ? entity("sensor.control_state", "disabled", {
           reasons_text: lang === "pl" ? "sterowanie wyłączone" : "control is off",
-          target: null, curve_outdoor: null, curve_outdoor_now: T(3.4),
+          target: null, curve_outdoor: null, curve_outdoor_now: T(summer ? 26 : 3.4),
         })
       : entity("sensor.control_state", "heating", {
           reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
@@ -118,9 +125,12 @@
     entity("binary_sensor.boiler_called", "on"),
     entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
     entity("sensor.return", "34.2", { unit_of_measurement: "°C" }),
-    entity("sensor.outdoor", "3.8", { unit_of_measurement: "°C" }),
+    entity("sensor.outdoor", summer ? "26.0" : "3.8", { unit_of_measurement: "°C" }),
     entity("sensor.pressure", "1.6", { unit_of_measurement: "bar", device_class: "pressure" }),
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
+    // W31: the boiler's CH mode (heating, not hot water, while the burner burns) and its pump.
+    entity("binary_sensor.ch", query.get("flame") === "0" || query.get("dhw") || query.get("request") === "charging" ? "off" : "on"),
+    entity("binary_sensor.pump", { off: "off", unknown: "unknown" }[query.get("pump")] ?? "on"),
     entity("sensor.modulation", "34"),
     entity("binary_sensor.dhw", query.get("dhw") || query.get("request") === "charging" ? "on" : "off"),
     // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values;
@@ -135,11 +145,11 @@
     entity("switch.dhw_enable", "on", { friendly_name: lang === "pl" ? "C.w.u. włącz" : "Hot water on" }),
     // I22.2: the plugin's own request, on while one is.
     entity("binary_sensor.hot_water_request", query.get("request") === "on" ? "on" : "off"),
-    entity("sensor.calling", "2", {
+    ...(query.get("rooms") === "0" ? [] : [entity("sensor.calling", "2", {
       calling_zones: [zones[0], zones[1]],
       // ?circuits=4|5: the ground floor's rooms call too.
       calling_circuits: [...circuitsOf([zones[0], zones[1]]), ...(query.get("circuits") ? ["ground"] : [])],
-    }),
+    })]),
     entity("sensor.starts_per_hour", "1.6", { unit_of_measurement: "/h" }),
     entity("sensor.median_burn", "17", { unit_of_measurement: "min" }),
     entity("sensor.short_burn_share", "9", { unit_of_measurement: "%" }),
@@ -200,6 +210,7 @@
       signals: {
         flame: "ok", flow: "ok", return: "ok", modulation: "ok", ch_setpoint: "not_mapped",
         dhw_active: "ok", pressure: "stale", flue_gas: "not_mapped", outdoor: "ok", gas_meter: "not_mapped",
+        ch_active: "ok", pump_running: query.get("stale") === "pump" ? "stale" : "ok",
       },
     }),
     entity("binary_sensor.signals", "on", { problems: [] }),
@@ -291,7 +302,7 @@
     signals: {
       flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return", outdoor: "sensor.outdoor",
       modulation: "sensor.modulation", dhw_active: "binary_sensor.dhw", pressure: "sensor.pressure",
-      ch_active: "binary_sensor.ch",
+      ch_active: "binary_sensor.ch", pump_running: "binary_sensor.pump",
       dhw_temperature: "sensor.dhw_temperature", dhw_setpoint: "sensor.dhw_setpoint",
       dhw_enabled: "binary_sensor.dhw_enabled",
       ...(off ? { ch_setpoint: "sensor.ch_setpoint" } : {}),
@@ -377,6 +388,9 @@
     };
   }
   if (query.get("nomod")) delete installation.signals.modulation;
+  if (query.get("pump") === "none") delete installation.signals.pump_running;
+  if (query.get("dhwsignal") === "none") delete installation.signals.dhw_active;
+  if (query.get("rooms") === "0") delete installation.entities.demand_count;
   // Stand-ins for the plugin's curve and the recorder's history — sample arithmetic only.
   // I14.11: the water at 20 °C outdoors is 20 °C plus the shift, rising by the slope per degree
   // colder, gently bent (1.2).
@@ -403,7 +417,9 @@
     for (let h = 168; h > 0; h -= 2) {
       const lu = now - h * 3600;
       const first = h === 168;
-      const outdoor = 1.5 + 3.5 * Math.cos((2 * Math.PI * ((h % 24) - 9)) / 24) - 2 * Math.sin(h / 30);
+      const outdoor = summer && h === 100
+        ? -28
+        : 1.5 + 3.5 * Math.cos((2 * Math.PI * ((h % 24) - 9)) / 24) - 2 * Math.sin(h / 30);
       const room = h % 24 < 7 ? 19 : 21;
       const curve = sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1];
       if (off) {

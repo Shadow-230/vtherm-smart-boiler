@@ -8,6 +8,72 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.5] — 2026-12-16
+
+### Changed
+
+- **Home Assistant 2026.11.0 or later**: the plugin needs Home Assistant 2026.11.0, as Versatile
+  Thermostat 12.1.1 does. Before, 2026.10.4 was enough. On Home Assistant 2026.10, stay on 0.2.4.
+  The oldest VT supported stays 10.6.5.
+- **Versatile Thermostat 12.1.1 and SmartPI 1.1.3**: the plugin is tested on them. VT 12.1 cancels
+  its activation delay when the rooms stop calling during it, and starts a fresh one when they call
+  again; the plugin heats no sooner than VT, and heating it holds through VT's delay still ends at
+  most 30 s after that delay. A VT thermostat renamed in Home Assistant stays one of the plugin's
+  rooms. Before, the tests ran on VT 12.0.0 and SmartPI 1.0.2, and with VT 12.0.0 a renamed
+  thermostat left the rooms until VT's next reload.
+- **Settings save**: saving the settings no longer hands the boiler back where control writes a
+  setpoint that lapses by itself within a minute (an OpenTherm Gateway, EMS-ESP, or an entity
+  declared as expiring) and stays on with the same connection. The new run takes the boiler up
+  before the setpoint lapses; if it does not, the boiler's own control returns by itself, and a
+  gateway without a thermostat stops heating. Before, every save handed back: a relay switched off
+  and on, and the boiler briefly ran on its own control. Every other case still hands back.
+- **Modulation cap**: the plugin no longer removes a cap the first beta (0.2.3-beta.1) may have
+  left in the boiler, and writes nothing for it. Where its saved data says a cap may still be in
+  force, Repairs shows "A modulation cap may still limit the boiler" once, with how to clear it on
+  your device. Before, control removed such a cap at its first start and retried every minute. From
+  0.2.3-beta.1 with the cap on, install 0.2.4 first and let it run a few minutes.
+- **Control's name**: the entity is now **Control** (Polish **Sterowanie**), and the settings no
+  longer say "experimental". Control still stays off until an administrator switches it on. An
+  existing installation keeps its entity id (`binary_sensor.<device>_control_experimental`), so
+  automations keep working; a new one gets `binary_sensor.<device>_control`. Before, it was
+  **Control (experimental)**.
+- **Heating curve**: drawn as an ordinary chart, the outdoor temperature rising to the right, so
+  the curve falls to the right; the axis says "warmer to the right". A mark beyond the chart's ends
+  widens the axis, up to ±40 °C. Before, it was drawn warmer on the left, as some controllers draw
+  it, and such a mark fell outside the chart.
+- **Boiler drawing**: the Smart Boiler page, its cards and the VTherm Dashboard's **Boiler now**
+  show heated water only while the burner burns for heating, water moving only while the **Pump
+  running** signal says a pump runs, and water going into a circuit only where a room device in it
+  is open. A call with the burner not lit reads "called · the burner is not lit". Before, the
+  boiler was drawn heating whenever the plugin's **Heat call** was on. Control and every value
+  written to the boiler do not change.
+- **"Calls the boiler for heat"**: the page, **Boiler now** and the alarms widget say **Calls the
+  boiler for heat** while control passes a call on. Before, they said "Heating", though the boiler
+  was only called. The entity's own state in Home Assistant does not change.
+- **User guide**: "heat hot water now" examples for the OpenTherm Gateway, EMS-ESP and ESPHome
+  OpenTherm, each putting the hot-water setpoint back when the request ends, at Home Assistant's
+  start and after 10 minutes raised without a request. The plugin still writes nothing to hot
+  water. With SmartPI 1.1, **Gives no heat** keeps SmartPI learning and holds its integral. Before,
+  the guide had a generic example and EMS-ESP's `dhw.onetime`, and said SmartPI stops learning.
+
+### Fixed
+
+- **Heated water drawn with the burner off**: the drawing shows heated water in a circuit only while
+  the burner burns for heating and a room device in it is open. Before, a call VT made by its power
+  threshold with no room open was drawn as heated water flowing while the burner was off. Control
+  and every value written to the boiler do not change.
+
+### Diagnostics
+
+- **Control state**: the attribute `modulation_cap_state` is gone.
+- **Calling for heat**: new attribute `calling_emitters`, for each circuit with a room calling,
+  what the calling rooms heat there: `floor`, `radiator` or `unknown`. The page reads it to draw
+  which branch of a circuit took water. Control does not read it.
+- **Control**: the attribute `experimental` is gone; it was always `true`.
+
+The VTherm Dashboard 0.3.0 or later, before 1.0, shows the new drawing; checked with 0.4.0, which
+SmartPI 1.1.3's screens need.
+
 ## [0.2.4] — 2026-12-14
 
 These notes describe the whole plugin. Control is experimental and stays off until an

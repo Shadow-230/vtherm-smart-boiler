@@ -13,7 +13,8 @@ entry's options dumped as stored. Added to that, each a step a user takes:
   it showed — on beta.1 the warning at the old default, 85 °C (minor version 30 moves it);
 - beta.1 (options minor version 25): the modulation cap ticked at its form's default (I13.7,
   gone with minor version 26), and a run that held the boiler with a cap in force and stopped
-  without a clean stop — a crash, a power cut (the control store below);
+  without a clean stop — a crash, a power cut (the control store below); since W18 the plugin no
+  longer releases such a cap, it raises a one-time warning instead;
 - beta.2 (options minor version 27): its "Hot water" item switched on — the section its own
   options flow stored — and one value written through its number entity, which stays in Home
   Assistant's entity registry (``LEFTOVERS``); the value itself was in its restore state, which
@@ -92,7 +93,8 @@ def _control(helper: str) -> dict[str, Any]:
     }
 
 
-# beta.1's modulation cap, ticked at its default share (its core.modulation_cap.CAP_DEFAULT_PCT).
+# beta.1's modulation cap, ticked at its default share (beta.1's CAP_DEFAULT_PCT; the module went
+# with W18, the options' keys stay stored and nothing reads them).
 CAP = {"modulation_cap": True, "modulation_cap_pct": 70.0}
 
 
@@ -191,7 +193,8 @@ def _main(now: float, control: Mapping[str, Any]) -> dict[str, Any]:
 
 def beta1_stores(now: float, helper: str = VT_HELPER) -> dict[str, Any]:
     """beta.1 holding the boiler with its cap in force, stopped without a clean stop two minutes
-    before ``now``: the stores ``j4_faults.restart_with_stores`` takes."""
+    before ``now``: the stores ``j4_faults.restart_with_stores`` takes. The flag
+    ``modulation_cap_in_force`` is no longer acted on but by a one-time warning (W18-D2 b)."""
     control = CONTROL_STORE | {
         "enabled": True,
         "controlling": True,

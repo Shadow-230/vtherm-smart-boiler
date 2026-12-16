@@ -69,7 +69,6 @@ from custom_components.vtherm_smart_boiler.transport.writers import (
     HandBackCheck,
     HandBackFailed,
     WriteError,
-    make_cap_writer,
     make_writer,
     writer_entities,
 )
@@ -111,10 +110,8 @@ ABOUT = {
         "writer calls: write_setpoint(55), write_heating(on), write_heating(off), off as the "
         "loop writes it without a heating switch (off_as_setpoint), keep_alive at once, after "
         "30 s and after 300 s, keep_alive(returned), renew_external, hand_back(release_from="
-        "55), a gateway's retry with its read-back left out, hand_back(once=True), and the "
-        "release of a modulation cap an earlier version left: service and data (for MQTT the "
-        "topic and payload, for an entity the entity and value), a refused write, and the "
-        "checks each hand-back returns.",
+        "55), a gateway's retry with its read-back left out, hand_back(once=True), a refused "
+        "write, and the checks each hand-back returns.",
         "suggestions: the OpenTherm Gateway integration's from a fake entity registry (every "
         "entity it names, under one gateway); the OTGW firmware's from fake MQTT debug data "
         "(every topic it names, its DHW Control climate beside the hot-water setpoint). "
@@ -183,7 +180,6 @@ BASE_OPTIONS: dict[str, Any] = {
 SERVICES = (
     ("opentherm_gw", "set_control_setpoint"),
     ("opentherm_gw", "set_central_heating_ovrd"),
-    ("opentherm_gw", "set_max_modulation"),
     ("mqtt", "publish"),
     ("number", "set_value"),
     ("input_number", "set_value"),
@@ -282,6 +278,24 @@ def test_the_record_holds_no_time_or_random_value() -> None:
     assert not re.search(r"\d{4}-\d{2}-\d{2}", text)  # a date
     for key in ("entry_id", "flow_id", "device_id", "before_at", "last_reported"):
         assert f'"{key}"' not in text, key
+
+
+def test_no_recorded_action_calls_a_modulation_cap() -> None:
+    """W18: nothing a writer does, on any connection, is a modulation cap: no
+    ``set_max_modulation`` call, no publish to a ``maxmodulation`` topic, no cap entry in the
+    record at all — and no writer lists such a service."""
+    text = RECORD.read_text(encoding="utf-8")
+    for word in ("set_max_modulation", "maxmodulation", "cap_release", "cap_services"):
+        assert word not in text, word
+    record = json.loads(text)
+    calls = [
+        call[0]
+        for walk in record["walks"].values()
+        for action in walk.get("writer", {}).get("actions", {}).values()
+        for call in action.get("calls", [])
+    ]
+    assert calls, "the record holds no writer call: its shape changed"
+    assert not [name for name in calls if "modulation" in name]
 
 
 # --- the record ---------------------------------------------------------------------------
@@ -786,10 +800,6 @@ async def _writer(hass: HomeAssistant, freezer: Any, control: ControlOptions) ->
         retry = (control.confirmed_entity or "",)
         await act("hand_back_retry", lambda: writer.hand_back(release_from=WRITTEN, skip=retry))
     await act("hand_back_once", lambda: writer.hand_back(release_from=WRITTEN, once=True))
-    cap = make_cap_writer(hass, control)
-    if cap is not None:
-        found["cap_services"] = sorted(map(list, cap.services))
-        await act("cap_release", cap.release)
     found["actions"] = actions
     return found
 

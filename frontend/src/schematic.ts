@@ -1,8 +1,10 @@
 // The hydraulic schematic (docs/en/development/plans/plan-0.2-i10.md, I10.3b), drawn from the
 // entry's settings — the boiler's hot water, the circuits and their emitters — so it fits any
-// installation, and coloured by what Home Assistant's states say now — the boiler's signals and
-// the plugin's own entities; nothing of VT, and no rooms (plan-0.2-i12.md, decision 6). Pure: the
-// card draws the paths and labels this returns. Coordinates are in a box 500 high (y 70–570) and
+// installation, and coloured by what the boiler does now (`boiler-now.ts`, plan-0.2.5-w31.md): the
+// water is heated only while the burner burns for heating, moves only while a pump signal the user
+// mapped says a pump runs, and goes into a circuit only while a room device in it is open as the
+// plugin counts them; nothing of VT (plan-0.2-i12.md, decision 6). Pure: the card draws the paths
+// and labels this returns. Coordinates are in a box 500 high (y 70–570) and
 // as wide as what it holds (`viewBoxOf`): the boiler, the tank where there is one, then the
 // circuits — 1000 wide (x 0–1000) with a tank and four or five circuits, narrower with fewer, so
 // the parts stay close together and the drawing grows with the circuits (U4, the owner,
@@ -10,11 +12,11 @@
 import { circuitName } from "./circuit-name";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { entityCelsius } from "./units";
-import { callingCircuits, type LiveInputs } from "./live";
+import { boilerNow, type BoilerNow, type Burner, type CircuitState } from "./boiler-now";
+import type { LiveInputs } from "./live";
 import { isMixing, mixingDetail, mixingFor, mixingNow, mixingSettings, ownWater, waterReading } from "./mixing";
 import type { CircuitInfo, Installation } from "./types";
 
-export type Mode = "heat" | "dhw" | "idle";
 export type HotWater = "tank" | "instant" | "none";
 /** I28: `plugin_valve`, a mixing valve the plugin runs. */
 export type CircuitKind = "direct" | "fixed_valve" | "other" | "boiler_mixed" | "plugin_valve";
@@ -121,6 +123,8 @@ export interface CircuitDraw {
   emitters: Emitter[];
   /** A circuit feeding both: where its radiator and its floor are drawn. */
   branches?: Branches;
+  /** R4: what the circuit does now; `active` is true only for "heat". */
+  state: CircuitState;
   active: boolean;
   cx: number;
   /** The leftmost x its drawing reaches, its strokes included. */
@@ -197,9 +201,10 @@ export interface Schematic {
   paths: Paths;
   circuits: CircuitDraw[];
   hotWater: HotWater;
-  mode: Mode;
+  /** What the boiler does now, as the drawing, the status and the lists all read it. */
+  now: BoilerNow;
   labels: Label[];
-  /** The flame is lit: heating or hot water. */
+  /** The flame is lit (the signal says on): whatever it burns for. */
   flame: boolean;
   /** The drawing's box, as wide as what it holds (`viewBoxOf`). */
   box: ViewBox;
@@ -277,15 +282,54 @@ export function emittersOf(circuit: CircuitInfo): Emitter[] {
   return floor && other ? ["radiator", "floor"] : floor ? ["floor"] : ["radiator"];
 }
 
-/** What the water does now: hot water while the boiler reports it; heating while the plugin
- * calls the boiler for heat ("Heat call": VT's call as the plugin passes it on) or the burner
- * burns — the flame alone says it where the plugin does not hold the boiler; otherwise nothing.
- * Rooms calling alone do not make the water flow: VT's central boiler may not call yet. */
-export function modeOf(inputs: LiveInputs): Mode {
-  const signal = (name: string) => inputs.states[inputs.installation.signals[name] ?? ""];
-  if (signal("dhw_active")?.state === "on") return "dhw";
-  const called = inputs.states[inputs.installation.entities.boiler_called ?? ""]?.state === "on";
-  return called || signal("flame")?.state === "on" ? "heat" : "idle";
+/** R4: the words key of a circuit's state, in the drawing's narrow list, Boiler now's circuits and
+ * their pills. Only "heat" says the circuit takes heat. */
+export function circuitWords(state: CircuitState): string {
+  switch (state) {
+    case "heat":
+      return "schematic.takes_heat";
+    case "flows":
+      return "schematic.circulates_not_heated";
+    case "bypass":
+      return "schematic.circulates_no_room";
+    case "no_room":
+      return "schematic.no_room_takes_heat";
+    case "rooms_unknown":
+      return "schematic.rooms_unknown";
+    case "heat_unknown":
+      return "schematic.heat_unknown";
+    default:
+      return "schematic.no_heat";
+  }
+}
+
+/** R5: the boiler's words inside the drawing, by what the burner does and the call. */
+export function boilerWords(now: BoilerNow): string {
+  const words: Record<Burner, string> = {
+    heating: "schematic.burning_heating",
+    hot_water: "schematic.burning_hot_water",
+    lit_unknown: "schematic.burning_unknown",
+    hot_water_unlit: "schematic.hot_water_unlit",
+    waiting: "schematic.called",
+    idle: "schematic.idle",
+    unknown: now.call === "on" ? "schematic.called_burner_unknown" : "schematic.burner_unknown",
+  };
+  return words[now.burner];
+}
+
+/** R6: the legend's two words — the grey entry (the burner known, or not seen) and what the
+ * dashes and the green marks mean (a pump signal on or off; none picked; not known). */
+export function legendWords(now: BoilerNow): { still: string; moving: string } {
+  const seen = now.burner !== "unknown" && now.burner !== "lit_unknown";
+  return {
+    still: seen ? "schematic.legend_idle" : "schematic.legend_heat_unknown",
+    moving:
+      now.pump === "none"
+        ? "schematic.legend_no_pump"
+        : now.pump === "unknown"
+          ? "schematic.legend_pump_unknown"
+          : "schematic.legend_moving",
+  };
 }
 
 function circle(x: number, y: number, r: number): string {
@@ -330,9 +374,16 @@ interface RadiatorShape {
 const RADIATOR: RadiatorShape = { top: 296, bottom: 384, bar: 10, on: "radOn", off: "radOff" };
 
 /** A radiator centred on `x`, `half` wide each side, between its supply (y 290) and return
- * (y 390) headers: its bars, and while it takes water a mark running down each, as the pipes
- * have (N22: before, only its headers moved). */
-function drawRadiator(p: Paths, x: number, half: number, on: boolean, shape = RADIATOR): void {
+ * (y 390) headers: its bars in the heated colours while it is `on` (heated), and while water
+ * moves into it (`moving`) a mark running down each, as the pipes have. */
+function drawRadiator(
+  p: Paths,
+  x: number,
+  half: number,
+  on: boolean,
+  moving: boolean,
+  shape = RADIATOR,
+): void {
   const width = 2 * half;
   const bars = Math.max(3, Math.round((width - shape.bar) / (shape.bar + 4.6)) + 1);
   const spacing = (width - shape.bar) / (bars - 1);
@@ -340,37 +391,38 @@ function drawRadiator(p: Paths, x: number, half: number, on: boolean, shape = RA
     const left = x - half + bar * spacing;
     p[on ? shape.on : shape.off] +=
       `M${left.toFixed(1)} ${shape.top}h${shape.bar}v${shape.bottom - shape.top}h${-shape.bar}Z`;
-    if (on) p.flow += `M${(left + shape.bar / 2).toFixed(1)} ${shape.top + 4}V${shape.bottom - 4}`;
+    if (moving) p.flow += `M${(left + shape.bar / 2).toFixed(1)} ${shape.top + 4}V${shape.bottom - 4}`;
   }
 }
 
 /** An underfloor loop centred on `x`, `half` wide each side, from `from` on the supply header to
- * `to` on the return header; it moves while it takes water. */
-function drawFloor(p: Paths, x: number, half: number, from: number, to: number, on: boolean): void {
+ * `to` on the return header; in the heated colours while it is `on`, moving while water moves
+ * into it. */
+function drawFloor(
+  p: Paths,
+  x: number,
+  half: number,
+  from: number,
+  to: number,
+  on: boolean,
+  moving: boolean,
+): void {
   const loop = `M${from} 290V300H${x + half}V318H${x - half}V336H${x + half}V354H${x - half}V372H${to}V390`;
-  if (on) {
-    p.floorOn += loop;
-    p.flow += loop;
-  } else {
-    p.floorOff += loop;
-  }
+  p[on ? "floorOn" : "floorOff"] += loop;
+  if (moving) p.flow += loop;
 }
 
 /** A floor loop between the x `left` and `right`, from BRANCH_TOP to BRANCH_BOTTOM, coming in and
- * going out on its right — the outer side of a circuit feeding both; it moves while it takes
- * water. */
-function drawBranchFloor(p: Paths, left: number, right: number, on: boolean): void {
+ * going out on its right — the outer side of a circuit feeding both; in the heated colours while
+ * it is `on`, moving while water moves into it. */
+function drawBranchFloor(p: Paths, left: number, right: number, on: boolean, moving: boolean): void {
   let loop = `M${right} ${BRANCH_TOP}`;
   [300, 317, 334, 351].forEach((y, k) => {
     loop += `V${y}H${k % 2 ? right : left}`;
   });
   loop += `V${BRANCH_BOTTOM}`;
-  if (on) {
-    p.branchFloorOn += loop;
-    p.flow += loop;
-  } else {
-    p.branchFloorOff += loop;
-  }
+  p[on ? "branchFloorOn" : "branchFloorOff"] += loop;
+  if (moving) p.flow += loop;
 }
 
 /** Where a mixer's bypass rises: 68 left of its circuit's centre, or, where its share of the width
@@ -443,13 +495,14 @@ export function viewBoxOf(installation: Installation): ViewBox {
   return { x, y: VIEW_BOX.y, width: from + share * count + RIGHT_MARGIN - x, height: VIEW_BOX.height };
 }
 
-/** The pipes, the boiler, the tank, the valves, the pumps and the emitters for `mode`, with the
- * circuits in `active` drawn as taking heat, and the mixing valves of the circuits in `warn` in
- * the warning's colour (I28.5: closed for safety, or not closing). */
+/** The pipes, the boiler, the tank, the valves, the pumps and the emitters as `now` says the
+ * boiler is: heated colours only where the burner heats that water, the dashes and the green
+ * pumps and valves only where a pump signal says the water moves, each circuit by its own state
+ * (R4) and, where it feeds both kinds, each branch on its own; and the mixing valves of the
+ * circuits in `warn` in the warning's colour (I28.5: closed for safety, or not closing). */
 export function drawSchematic(
   installation: Installation,
-  mode: Mode,
-  active: Set<string>,
+  now: BoilerNow,
   warn: Set<string> = new Set(),
 ): {
   paths: Paths;
@@ -457,14 +510,18 @@ export function drawSchematic(
   hotWater: HotWater;
 } {
   const p = emptyPaths();
+  // A pipe in its heated colour or the still one, and the dashes where water moves along it.
   const add = (d: string, kind: "gray" | "blue" | "red" | "mix", flowing: boolean) => {
     p[kind] += d;
     if (flowing) p.flow += d;
   };
-  const heat = mode === "heat";
   const hotWater = hotWaterOf(installation.boiler);
   const tank = hotWater === "tank";
-  const toTank = mode === "dhw" && tank;
+  // The tank's loop exists only where there is a tank: a combi's hot water is the house's own.
+  const tankHeated = tank && now.tankHeated;
+  const tankMoving = tank && now.tankMoving;
+  const warmed = now.heatingHeated || tankHeated;
+  const moved = now.heatingMoving || tankMoving;
   const { from, share: width } = circuitsArea(installation);
   const alone = installation.circuits.length === 1;
   const circuits: CircuitDraw[] = installation.circuits.map((circuit, k) => {
@@ -472,6 +529,7 @@ export function drawSchematic(
     const emitters = emittersOf(circuit);
     const cx = from + width * (k + 0.5);
     const branches = emitters.length > 1 ? branchesOf(kind, cx, width) : undefined;
+    const state = now.circuits.find((c) => c.id === circuit.id)?.state ?? "none";
     return {
       id: circuit.id,
       name: circuit.name,
@@ -479,7 +537,8 @@ export function drawSchematic(
       pump: ownPump(kind, emitters, alone),
       emitters,
       ...(branches ? { branches } : {}),
-      active: heat && active.has(circuit.id),
+      state,
+      active: state === "heat",
       cx,
       left: leftOf(kind, emitters, cx, width, alone, branches),
       setting: circuit.fixed_temperature,
@@ -490,41 +549,42 @@ export function drawSchematic(
   const lastReturn = circuits.length ? returnOf(circuits[circuits.length - 1]) : 300;
 
   p.body += "M60 124a14 14 0 0 1 14-14h122a14 14 0 0 1 14 14v222a14 14 0 0 1-14 14h-122a14 14 0 0 1-14-14Z";
-  const boilerFlows = heat || toTank;
-  add(`M210 ${SUPPLY_Y}H300`, boilerFlows ? "red" : "gray", boilerFlows);
-  add(`M300 ${SUPPLY_Y}H${lastSupply}`, heat ? "red" : "gray", heat);
-  add(`M${lastReturn} ${RETURN_Y}H300`, heat ? "blue" : "gray", heat);
-  add(`M300 ${RETURN_Y}H135V360`, boilerFlows ? "blue" : "gray", boilerFlows);
-  // The boiler's pump over its supply: it turns while the boiler heats the rooms or charges the
-  // tank; its mark points the way the water goes.
+  // The headers are heated while the burner heats that water, and move while a pump signal on
+  // says the water goes that way — the colours say what is heated, the dashes what moves.
+  add(`M210 ${SUPPLY_Y}H300`, warmed ? "red" : "gray", moved);
+  add(`M300 ${SUPPLY_Y}H${lastSupply}`, now.heatingHeated ? "red" : "gray", now.heatingMoving);
+  add(`M${lastReturn} ${RETURN_Y}H300`, now.heatingHeated ? "blue" : "gray", now.heatingMoving);
+  add(`M300 ${RETURN_Y}H135V360`, warmed ? "blue" : "gray", moved);
+  // The boiler's pump over its supply: green while the pump signal says it runs; its mark points
+  // the way the water goes.
   p.pumps += circle(BOILER_PUMP_X, SUPPLY_Y, 13);
-  p[boilerFlows ? "pumpOn" : "pumpOff"] +=
+  p[now.pump === "on" ? "pumpOn" : "pumpOff"] +=
     `M${BOILER_PUMP_X - 6} ${SUPPLY_Y - 7}L${BOILER_PUMP_X + 8} ${SUPPLY_Y}L${BOILER_PUMP_X - 6} ${SUPPLY_Y + 7}Z`;
 
   if (tank) {
     p.body += "M255 205a45 10 0 0 1 90 0V410a45 10 0 0 1-90 0Z";
-    add(`M300 ${SUPPLY_Y + 11}V228`, toTank ? "red" : "gray", toTank);
+    add(`M300 ${SUPPLY_Y + 11}V228`, tankHeated ? "red" : "gray", tankMoving);
     const coil = "M300 228H272V243H328V258H272V273H328V288H272V303H328V318H272V333H328V348H300V412";
-    if (toTank) {
-      p.coilOn += coil;
-      p.flow += coil;
-    } else {
-      p.coilOff += coil;
-    }
-    add(`M300 412V${RETURN_Y}`, toTank ? "blue" : "gray", toTank);
+    p[tankHeated ? "coilOn" : "coilOff"] += coil;
+    if (tankMoving) p.flow += coil;
+    add(`M300 412V${RETURN_Y}`, tankHeated ? "blue" : "gray", tankMoving);
     // The house's water: hot leaves at the top and ends in an arrow out; cold comes in from the
     // same side, its arrow pointing to the tank, and joins the wall near the bottom.
     p.tapHot += `M${TANK_WALL} ${HOT_Y}H${TAP_END - 12}`;
     p.arrRed += `M${TAP_END - 14} ${HOT_Y - 7}L${TAP_END} ${HOT_Y}L${TAP_END - 14} ${HOT_Y + 7}Z`;
     p.tapCold += `M${TAP_END} ${COLD_Y}H${TANK_WALL}`;
     p.arrBlue += `M${TAP_END - 8} ${COLD_Y - 7}L${TAP_END - 22} ${COLD_Y}L${TAP_END - 8} ${COLD_Y + 7}Z`;
-    p[boilerFlows ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "left");
-    p[heat ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "right");
-    p[toTank ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "bottom");
+    // The three-way valve's ports are green on the side the water moves through only.
+    p[moved ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "left");
+    p[now.heatingMoving ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "right");
+    p[tankMoving ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "bottom");
   } else if (hotWater === "instant") {
-    add("M60 300H30", "red", mode === "dhw");
+    // The house's water through the combi's plate exchanger moves while hot water is drawn: the
+    // tap's water, not the pump's.
+    const tap = now.hotWater === "on";
+    add("M60 300H30", "red", tap);
     p.arrRed += "M32 292L18 300L32 308Z";
-    add("M16 330H50", "blue", mode === "dhw");
+    add("M16 330H50", "blue", tap);
     p.arrBlue += "M48 322L62 330L48 338Z";
   }
 
@@ -532,7 +592,15 @@ export function drawSchematic(
     const sx = c.cx - 25;
     const rx = returnOf(c);
     const bx = bypassOf(c.cx, width);
+    // R4: the circuit's water drawn heated only in "heat", moving only where the pump is on, the
+    // valve on the heating side and a room device open; its own pump and mixer's valve at work
+    // only while its water moves. Where it feeds both kinds, each branch on its own: only an open
+    // one is heated or moving, one not known stays still.
+    const water = now.circuits.find((x) => x.id === c.id);
     const on = c.active;
+    const moving = water?.moving ?? false;
+    const radiatorOpen = water?.branches.radiator === "open";
+    const floorOpen = water?.branches.floor === "open";
     const mixing = c.kind !== "direct";
     // A circuit feeding both splits at a tee below its pump's place, its pump (behind a mixer) and
     // its valve higher than on the others, which feed their emitter at y 290.
@@ -540,20 +608,20 @@ export function drawSchematic(
     const pumpY = c.branches ? BRANCH_PUMP_Y : PUMP_Y;
     const valveY = c.branches ? BRANCH_VALVE_Y : VALVE_Y;
     if (mixing) {
-      add(`M${sx} ${SUPPLY_Y}V${valveY - 11}`, on ? "red" : "gray", on);
-      add(`M${sx} ${valveY + 11}V${fed}`, on ? "mix" : "gray", on);
+      add(`M${sx} ${SUPPLY_Y}V${valveY - 11}`, on ? "red" : "gray", moving);
+      add(`M${sx} ${valveY + 11}V${fed}`, on ? "mix" : "gray", moving);
       const warned = warn.has(c.id);
       for (const port of ["top", "bottom", "left"] as const) {
         if (warned) p.valveWarn = (p.valveWarn ?? "") + valvePort(sx, valveY, port);
-        else p[on ? "valveOn" : "valveOff"] += valvePort(sx, valveY, port);
+        else p[moving ? "valveOn" : "valveOff"] += valvePort(sx, valveY, port);
       }
-      add(`M${rx} 432H${bx}V${valveY}H${sx - 11}`, on ? "blue" : "gray", on);
+      add(`M${rx} 432H${bx}V${valveY}H${sx - 11}`, on ? "blue" : "gray", moving);
     } else {
-      add(`M${sx} ${SUPPLY_Y}V${fed}`, on ? "red" : "gray", on);
+      add(`M${sx} ${SUPPLY_Y}V${fed}`, on ? "red" : "gray", moving);
     }
     if (c.pump) {
       p.pumps += circle(sx, pumpY, 13);
-      p[on ? "pumpOn" : "pumpOff"] += `M${sx - 7} ${pumpY - 6}L${sx + 7} ${pumpY - 6}L${sx} ${pumpY + 8}Z`;
+      p[moving ? "pumpOn" : "pumpOff"] += `M${sx - 7} ${pumpY - 6}L${sx + 7} ${pumpY - 6}L${sx} ${pumpY + 8}Z`;
     }
     const supply = on ? (mixing ? "mix" : "red") : "gray";
     const back = on ? "blue" : "gray";
@@ -565,33 +633,37 @@ export function drawSchematic(
       const outerRight = floorRight - 3.5;
       const radEnd = radRight - 3.5;
       // The tee, then a branch each way from it: to the radiator's top, to the floor's.
+      const radHeated = on && radiatorOpen;
+      const floorHeated = on && floorOpen;
+      const radMoving = moving && radiatorOpen;
+      const floorMoving = moving && floorOpen;
       p[supply] += circle(sx, TEE_Y, 3);
-      add(`M${sx} ${TEE_Y}H${outerLeft}V${BRANCH_TOP}H${radEnd}`, supply, on);
-      add(`M${sx} ${TEE_Y}H${outerRight}V${BRANCH_TOP}`, supply, on);
+      add(`M${sx} ${TEE_Y}H${outerLeft}V${BRANCH_TOP}H${radEnd}`, radHeated ? supply : "gray", radMoving);
+      add(`M${sx} ${TEE_Y}H${outerRight}V${BRANCH_TOP}`, floorHeated ? supply : "gray", floorMoving);
       const radWidth = radRight - radLeft;
-      drawRadiator(p, (radLeft + radRight) / 2, radWidth / 2 - 0.5, on, {
+      drawRadiator(p, (radLeft + radRight) / 2, radWidth / 2 - 0.5, radHeated, radMoving, {
         top: BRANCH_TOP + 6,
         bottom: BRANCH_BOTTOM - 6,
         bar: Math.round(Math.min(10, radWidth / 5) * 10) / 10,
         on: "branchRadOn",
         off: "branchRadOff",
       });
-      drawBranchFloor(p, floorLeft + 3, outerRight, on);
+      drawBranchFloor(p, floorLeft + 3, outerRight, floorHeated, floorMoving);
       // Each branch's return down its outer side, to where the two join the circuit's return.
-      add(`M${radEnd} ${BRANCH_BOTTOM}H${outerLeft}V${COLLECTOR_Y}H${rx}`, back, on);
-      add(`M${outerRight} ${BRANCH_BOTTOM}V${COLLECTOR_Y}H${rx}`, back, on);
+      add(`M${radEnd} ${BRANCH_BOTTOM}H${outerLeft}V${COLLECTOR_Y}H${rx}`, radHeated ? back : "gray", radMoving);
+      add(`M${outerRight} ${BRANCH_BOTTOM}V${COLLECTOR_Y}H${rx}`, floorHeated ? back : "gray", floorMoving);
       if (rx < outerRight - 6) p[back] += circle(rx, COLLECTOR_Y, 3);
     } else if (c.emitters[0] === "radiator") {
       // Its supply header ends 4 short of its right side, its return header starts 3 in from its left.
       const { x, half } = emitterOf("radiator", c.kind, c.cx, width);
-      add(`M${sx} 290H${x + half - 4}`, supply, on);
-      drawRadiator(p, x, half, on);
-      add(`M${x - half + 3} 390H${rx}`, back, on);
+      add(`M${sx} 290H${x + half - 4}`, supply, moving);
+      drawRadiator(p, x, half, on, moving);
+      add(`M${x - half + 3} 390H${rx}`, back, moving);
     } else {
       const { x, half } = emitterOf("floor", c.kind, c.cx, width);
-      drawFloor(p, x, half, sx, rx, on);
+      drawFloor(p, x, half, sx, rx, on, moving);
     }
-    add(`M${rx} ${c.branches ? COLLECTOR_Y : 390}V${RETURN_Y}`, back, on);
+    add(`M${rx} ${c.branches ? COLLECTOR_Y : 390}V${RETURN_Y}`, back, moving);
   }
   return { paths: p, circuits, hotWater };
 }
@@ -613,16 +685,14 @@ export function circuitFed(
 }
 
 /** The whole schematic now: the drawing, and its labels — the boiler's state, the measured
- * temperatures where their entities are picked, each circuit's name and how it is fed. The
- * circuits taking water are those the plugin names with the rooms calling ("Calling for heat",
- * recorded, so the last 24 h show them too), and the only circuit whenever the boiler heats. */
+ * temperatures where their entities are picked, each circuit's name and how it is fed. What the
+ * boiler does and which circuits take heat is `boilerNow`'s reading (R1–R4): a circuit takes heat
+ * only while the burner burns for heating and a room device in it is open as the plugin counts
+ * them ("Calling for heat", recorded, so the last 24 h show them too; `inputs.past`: the states
+ * are a past moment's). */
 export function schematicView(inputs: LiveInputs): Schematic {
   const { installation, states, language, t } = inputs;
-  const mode = modeOf(inputs);
-  // The only circuit takes the boiler's heating water whatever the rooms say: there is nowhere
-  // else for it to go — also while VT has handed no rooms over and none is named (N22).
-  const only = installation.circuits.length === 1 ? [installation.circuits[0].id] : [];
-  const active = new Set([...callingCircuits(inputs), ...only]);
+  const boiler = boilerNow(inputs, inputs.past !== true);
   // I28.5: each mixing valve the plugin runs, with what its drive does as Control state says it.
   // A valve closed for safety lets no water into its circuit — unless it does not close; either
   // is drawn in the warning's colour.
@@ -635,10 +705,9 @@ export function schematicView(inputs: LiveInputs): Schematic {
     const detail = mixingDetail(mixingSettings(circuit), now, language, t);
     mixing.set(circuit.id, { ...detail, mixed: now?.mixed ?? null, live: now != null });
     const closed = now != null && (now.state === "safety" || now.safety != null);
-    if (closed && !now.notClosing) active.delete(circuit.id);
     if (closed || now?.notClosing) warn.add(circuit.id);
   }
-  const drawn = drawSchematic(installation, mode, active, warn);
+  const drawn = drawSchematic(installation, boiler, warn);
   const { paths, hotWater } = drawn;
   // A circuit without a name of its own is named by its number in the settings ("1"): shown as
   // "Circuit 1", how it is fed under it (U2, the owner, 2026-12-07: "Circuit: 1").
@@ -664,16 +733,9 @@ export function schematicView(inputs: LiveInputs): Schematic {
   const box = viewBoxOf(installation);
   const { from, share, count } = circuitsArea(installation);
   const signal = (name: string) => states[installation.signals[name] ?? ""];
-  const flame = signal("flame")?.state === "on";
+  const flame = boiler.flame === "on";
   const labels: Label[] = [{ kind: "inside", x: 135, y: 132, text: t("schematic.boiler"), minor: true }];
-  const status = flame
-    ? mode === "dhw"
-      ? t("schematic.burning_hot_water")
-      : t("schematic.burning_heating")
-    : mode === "heat"
-      ? t("schematic.pause")
-      : t("schematic.idle");
-  labels.push({ kind: "inside", x: 135, y: 262, text: status, wrap: true });
+  labels.push({ kind: "inside", x: 135, y: 262, text: t(boilerWords(boiler)), wrap: true });
   const modulation = numberOf(signal("modulation")?.state);
   if (flame && modulation != null) {
     labels.push({
@@ -781,5 +843,5 @@ export function schematicView(inputs: LiveInputs): Schematic {
   const warnings = circuits.flatMap((c) =>
     c.mixing?.warning ? [{ id: c.id, name: c.name, text: c.mixing.warning }] : [],
   );
-  return { paths, circuits, hotWater, mode, labels, flame, box, warnings };
+  return { paths, circuits, hotWater, now: boiler, labels, flame, box, warnings };
 }

@@ -6,6 +6,7 @@
 // the alarms list and the status name its alarms and reason. Unknown, unavailable and missing
 // values, °F, both themes; an installation without a mixing valve looks exactly as before.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { boilerNow } from "./boiler-now";
 import { SmartBoilerCurve } from "./curve-card";
 import { chartFor, chartWith, fixedLine, mixingAsk, mixingLines, mixingWhere } from "./curve";
 import { circuitsNow } from "./dashboard-widgets";
@@ -242,17 +243,54 @@ function inputs(states: HassEntity[], circuits: CircuitInfo[], language = "en"):
   };
 }
 
+// W31: a circuit takes heat only while the burner burns for heating (the installation's boiler has
+// no hot water: its flame alone is heating) and a room in it is open; the rooms are named by the
+// circuits, without `calling_zones` as a past moment's samples hold them.
 const heating = [
   entity("binary_sensor.called", "on"),
-  entity("sensor.calling", "2", { calling_zones: [], calling_circuits: ["radiators", "floor"] }),
+  entity("binary_sensor.flame", "on"),
+  entity("sensor.calling", "2", { calling_circuits: ["radiators", "floor"] }),
 ];
+
+/** The drawing of the old "mode" and "circuits taking water" (W31.3: `drawSchematic` now takes the
+ * reading `boilerNow` makes of the states): `heat` the burner heating with the pump running; the
+ * circuits in `active` have a room open. */
+function drawMode(layout: Installation, mode: "heat", active: Set<string>) {
+  const own: Installation = {
+    ...layout,
+    signals: { ...layout.signals, flame: "binary_sensor.w31_flame", pump_running: "binary_sensor.w31_pump" },
+    entities: { ...layout.entities, demand_count: "sensor.w31_calling" },
+    circuits: layout.circuits.map((c) => ({ ...c, zones: c.zones.map((z, k) => ({ ...z, entity_id: `${c.id}.${k}` })) })),
+  };
+  const states = [
+    entity("binary_sensor.w31_flame", mode === "heat" ? "on" : "off"),
+    entity("binary_sensor.w31_pump", "on"),
+    // A circuit with a room open has every kind of device it feeds open (R3 rule 3).
+    entity("sensor.w31_calling", String(active.size), {
+      calling_circuits: [...active],
+      calling_emitters: Object.fromEntries(
+        layout.circuits
+          .filter((c) => active.has(c.id))
+          .map((c) => [c.id, [...new Set(c.zones.map((z) => (z.emitter === "underfloor" ? "floor" : "radiator")))].sort()]),
+      ),
+    }),
+  ];
+  const live: LiveInputs = {
+    installation: own,
+    states: Object.fromEntries(states.map((s) => [s.entity_id, s])),
+    language: "en",
+    t: (key, values) => localize("en", key, values),
+    stateText: (e) => e.state,
+  };
+  return drawSchematic(layout, boilerNow(live, true));
+}
 
 describe("the installation's drawing (I28.5)", () => {
   it("draws a mixing valve the plugin runs as a mixer, named by its own kind", () => {
     expect(circuitKind(FLOOR)).toBe("plugin_valve");
     const t = (key: string, values?: Record<string, string>) => localize("en", key, values);
     expect(circuitTitle("2", "mixing_valve", t)).toBe("Circuit 2 · mixing valve run by the plugin");
-    const { paths } = drawSchematic(installation([RADIATORS, FLOOR]), "heat", new Set(["radiators", "floor"]));
+    const { paths } = drawMode(installation([RADIATORS, FLOOR]), "heat", new Set(["radiators", "floor"]));
     expect(paths.mix).not.toBe("");
     expect(paths.valveWarn).toBeUndefined();
   });
@@ -267,8 +305,8 @@ describe("the installation's drawing (I28.5)", () => {
         const of = (control: CircuitInfo["control"]) =>
           installation(Array.from({ length: n }, (_, k) => ({ ...FLOOR, id: `c${k}`, control, zones })));
         for (const active of [new Set<string>(), new Set(["c0"])]) {
-          const mine = drawSchematic(of("mixing_valve"), "heat", active);
-          const other = drawSchematic(of("separate"), "heat", active);
+          const mine = drawMode(of("mixing_valve"), "heat", active);
+          const other = drawMode(of("separate"), "heat", active);
           expect(mine.paths).toEqual(other.paths);
           expect(mine.circuits.map(({ kind, ...rest }) => [kind, rest])).toEqual(
             other.circuits.map(({ kind, ...rest }) => ["plugin_valve", rest]),

@@ -3,6 +3,7 @@
 // whose entity is not picked in the settings is not shown; nothing is filled in. Nothing of VT is
 // read (plan-0.2-i12.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
+import { boilerNow, heatStateOf } from "./boiler-now";
 import { circuitName } from "./circuit-name";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
@@ -26,14 +27,17 @@ export const VT_PATH = "/config/integrations/integration/versatile_thermostat";
 export interface StatusView {
   title: string;
   detail: string;
-  /** "burning": the burner is lit (heating or hot water); "called": the boiler is called for
-   * heat, the burner not lit right now (between burns); "off": neither. */
+  /** What the burner does and the call, as the page can see them (`boiler-now.ts`, R5):
+   * "burning": the burner is lit (heating, hot water, or for what the boiler does not say);
+   * "called": the boiler is called for heat, the burner known not lit; "called_unknown": called,
+   * the burner not seen; "off": idle, or hot water with the burner not lit; "unknown": the
+   * burner is not seen and nothing calls. */
   heat: HeatState;
   /** The control state's own code ("heating", "idle", …), or "monitoring" without control. */
   code: string;
 }
 
-export type HeatState = "burning" | "called" | "off";
+export type HeatState = "burning" | "called" | "called_unknown" | "off" | "unknown";
 
 export interface ControlView {
   entityId: string;
@@ -58,6 +62,8 @@ export interface LiveInputs {
   reasonText?: (code: string) => string;
   /** A blocker's text in the user's language; empty where it is not to be had (I28). */
   blockerText?: (code: string) => string;
+  /** The states are a past moment's (the Overview's picked moment); absent: now. */
+  past?: boolean;
 }
 
 /** °C: natural gas's condensing return (the user guide's metric), only where an older plugin does
@@ -88,31 +94,14 @@ function plugin(inputs: LiveInputs, key: string): HassEntity | undefined {
   return state(inputs, inputs.installation.entities[key]);
 }
 
-/** The circuits the rooms calling are on, as the plugin names them ("Calling for heat"): the
- * circuits that take the water while the boiler heats. None where the plugin does not say. */
-export function callingCircuits(inputs: LiveInputs): string[] {
-  const calling = plugin(inputs, "demand_count")?.attributes.calling_circuits;
-  return Array.isArray(calling) ? calling.filter((c): c is string => typeof c === "string") : [];
-}
-
-function flameOn(inputs: LiveInputs): boolean {
-  return signal(inputs, "flame")?.state === "on";
-}
-
-// The control states that call the boiler for heat (``core.boiler_call``), where the plugin's
-// "Heat call" sensor is not there to say it.
-const CALLING_MODES = new Set(["heating", "fallback"]);
-
-/** Whether the boiler is lit, called for heat between burns, or neither: the plugin's "Heat
- * call" says whether it is called, else the control state does. */
-function heatState(inputs: LiveInputs, flame: boolean): HeatState {
-  if (flame) return "burning";
-  const called = plugin(inputs, "boiler_called");
-  if (called && called.state !== "unavailable" && called.state !== "unknown") {
-    return called.state === "on" ? "called" : "off";
-  }
-  const control = plugin(inputs, "control_state");
-  return control && CALLING_MODES.has(control.state) ? "called" : "off";
+/** What Control state's `heating` and `fallback` are, in words (the owner, 2026-12-16): the
+ * command the plugin passes on to the boiler — not that the boiler heats. Every other state keeps
+ * Home Assistant's own text. The one place that words Control state's code: the status's title,
+ * Boiler now's line "Control: …" and the alarms widget's check point all go through it. */
+export function controlStateText(code: string, homeAssistantText: string, t: Translate): string {
+  if (code === "heating") return t("status.control_heating");
+  if (code === "fallback") return t("status.control_fallback");
+  return homeAssistantText;
 }
 
 /** Codes told in the user's language; where one has no text there, the text the plugin wrote in
@@ -143,23 +132,27 @@ function reasonsDetail(inputs: LiveInputs, control: HassEntity): string {
 
 function statusView(inputs: LiveInputs): StatusView {
   const { t } = inputs;
-  const flame = flameOn(inputs);
-  const heat = heatState(inputs, flame);
+  const now = boilerNow(inputs, inputs.past !== true);
+  const heat = heatStateOf(now);
   const control = plugin(inputs, "control_state");
   if (control && control.state !== "unavailable") {
     return {
-      title: inputs.stateText(control),
+      title: controlStateText(control.state, inputs.stateText(control), t),
       detail: reasonsDetail(inputs, control),
       heat,
       code: control.state,
     };
   }
-  const flameEntity = signal(inputs, "flame");
-  const detail = !flameEntity
-    ? t("status.monitoring_detail")
-    : flame
-      ? t("status.burner_on")
-      : t("status.burner_off");
+  // The words say what the icon says: the flame as the plugin can know it (R1), not the entity's
+  // raw state.
+  const detail =
+    now.flame === "none"
+      ? t("status.monitoring_detail")
+      : now.flame === "on"
+        ? t("status.burner_on")
+        : now.flame === "off"
+          ? t("status.burner_off")
+          : t("status.burner_not_seen");
   return { title: t("status.monitoring"), detail, heat, code: "monitoring" };
 }
 

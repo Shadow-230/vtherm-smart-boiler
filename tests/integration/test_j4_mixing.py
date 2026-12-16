@@ -279,6 +279,40 @@ async def test_a_circuit_added_on_a_set_up_run_again_stores_its_shift(bench: Ben
     assert (floor["mixing_slope"], floor["mixing_shift"]) == (0.5, 0.0)
 
 
+async def test_a_floor_put_back_after_its_removal_stores_its_curve_after_the_short_wait(
+    bench: Bench,
+) -> None:
+    """L61: the floor taken off through the options as S3 does (``paths.floor_off``), put back by
+    the set-up's add, and the curve stored after only the 15 s ``paths.floor_back`` waits for the
+    entry's reload: the page's save is accepted, and the circuit holds slope 0.5 and shift 0.0
+    as a fresh set-up stores them."""
+    if bench.role != "standalone":
+        pytest.skip("S3's floor_back puts the floor back on the stand-alone instance")
+    setup = sys.modules["setup_instance"]
+    walk = sys.modules["walk"]
+    remove = bench.run.REMOVE_CIRCUIT  # options.REMOVE_CIRCUIT, as the runner imports it
+    rig = bench.rig
+    assert rig.entry is not None
+    entry_id = rig.entry.entry_id
+    assert len(rig.entry.options["circuits"]) == 2
+    await walk.save_options(
+        bench.ha.rest, entry_id, remove, (setup.MIXING_ITEM,), required=list(remove)
+    )
+    await rig.hass.async_block_till_done()
+    await rig.advance(15)  # the entry reloads (``_circuit_options``)
+    (rig.entry,) = rig.hass.config_entries.async_entries(DOMAIN)
+    assert [c["id"] for c in rig.entry.options["circuits"]] == ["main"]
+    assert await setup.ensure_mixing_circuit(bench.ha.rest, entry_id, bench.role) is True
+    await rig.advance(15)  # floor_back's wait, no more
+    assert await setup.enter_mixing_curve(bench.ha.ws_cmd) is True
+    await rig.advance(30)
+    (rig.entry,) = rig.hass.config_entries.async_entries(DOMAIN)
+    assert len(rig.entry.options["circuits"]) == 2
+    floor = rig.entry.options["circuits"][1]
+    assert floor["control"] == "mixing_valve"
+    assert (floor["mixing_slope"], floor["mixing_shift"]) == (0.5, 0.0)
+
+
 def _menu_rest(menu: list[str], control: str | None = None) -> Any:
     """The options' REST as a stand-in: its menu, and the circuit item's form with ``control``."""
 

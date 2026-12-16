@@ -26,7 +26,8 @@ Queuing Telemetry Transport (MQTT).
 
 The integration (domain `vtherm_smart_boiler`) is a plugin of VT. VT's central boiler decides
 when the boiler heats, through a helper the plugin follows; the plugin decides how warm the water
-is, writes that to the boiler and hands the boiler back on every exit.
+is, writes that to the boiler and hands the boiler back on every exit, except a settings save
+where the setpoint lapses by itself and control stays on.
 
 - **Pure logic in `core/`.** Every control and learning law, the monitor's analysis and the
   boiler diagnosis are pure Python with no HA imports — a test parses the imports of `core/` to enforce
@@ -80,8 +81,8 @@ is, writes that to the boiler and hands the boiler back on every exit.
   thresholds (devices, power) are read from the `number` entities the user picks in **Link with
   Versatile Thermostat** (I14.12), because `vtherm_api` 0.13.1 carries neither them nor a window
   state. They feed the analyses and the advice only (`core/zone_call.py`, `core/starts.py`),
-  never control. The request to VT's author asks for both in the API; the exception goes once
-  it has them.
+  never control. A request to VT's author for both in the API was drafted and never sent; if VT's
+  API ever carries them, the exception goes.
 - **A feature manager registered with VT** (`feature_manager.py`, through `vtherm_api`'s
   `register_feature_manager`) is the channel VT hands each thermostat through. It keeps what VT
   tells it — its `refresh_state` and its power hook `async_on_underlying_power` — and publishes
@@ -168,10 +169,23 @@ docs/                                     the documentation, one folder per lang
   nothing is registered. The page reads nothing of VT and shows no rooms
   ([`plan-0.2-i12.md`](../development/plans/plan-0.2-i12.md), decision 6): the tile of the rooms
   shows the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's page
-  in the settings for an administrator; the schematic draws the water flowing while **Heat call**
-  (`boiler_called`) is on or the flame burns for heating, into the circuits that sensor's
-  attribute `calling_circuits` names — the circuits of the rooms calling, recorded, unlike the
-  rooms themselves (`calling_zones`), so the last 24 h replay them. The last 24 h read the
+  in the settings for an administrator; the schematic, the status with its flame and the circuits'
+  words all take one pure function, `boiler-now.ts`, which reads the states once. It reads each
+  signal the user picked (flame, hot water, central heating, pump) as on, off, not known or not
+  picked; a signal that is missing, in no state of on or off, shared by two signals, or — now
+  only — called stale or unavailable by **Signal problems** is not known, never on or off. On a
+  past moment **Signal problems** is not read, as it is always today's. The burner is heating
+  only where the flame and the boiler's own modes say so: **Heat call** (`boiler_called`) alone
+  never makes it heating, and with the flame off it is drawn called and waiting. Water is drawn
+  heated only while the burner heats, and moving only while the pump signal says a pump runs
+  (none picked or not known: nothing moves). Water goes into a circuit by the circuits that
+  sensor's attribute `calling_circuits` names — the circuits of the rooms calling, recorded,
+  unlike the rooms themselves (`calling_zones`), so the last 24 h replay them — and, for which
+  kind of emitter in it took water, by its attribute `calling_emitters`, also recorded: a map of
+  circuit to the kinds `floor`, `radiator` or `unknown` (a room on more than one circuit, or fed
+  by some of its devices only). Where `calling_emitters` is absent (history from before it was
+  recorded) or malformed, the page reads `calling_zones` where it has them, else leaves the
+  branch not known; a name `calling_circuits` does not hold never opens a circuit. The last 24 h read the
   recorder's history of the boiler's signals, the plugin's own entities and the weather only.
   Node.js comes from `scripts/bootstrap_node.sh` into `.tools/node/`.
   `websocket_api.py` holds what the page, the cards and the VTherm Dashboard read, nine
@@ -466,9 +480,9 @@ before, or the last week's daily medians against those of days 21–42 before
 (`slow_hysteresis_drift`); its attribute `basis` says which.
 
 **Control unit (`control.py`, `ControlUnit`).** The HA side of control: a control step every
-few seconds, its writes through the writer, the hand-back on every exit, and the status the
-entities show — "gives no heat" among them. It turns guard events and failures into
-alarms. The writer exists only while control is switched on. An internal error hands back and
+few seconds, its writes through the writer, the hand-back on every exit (except a carried
+settings save, below), and the status the entities show — "gives no heat" among them. It turns
+guard events and failures into alarms. The writer exists only while control is switched on. An internal error hands back and
 latches control.
 
 **Control step (`core/loop.py`, `loop_step`).** One step: the controller's decision through the
@@ -731,7 +745,27 @@ boiler is handed back first. VT may show a thermostat it has not started as "off
 read as "no demand".
 
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is
-handed back and taken again (a relay goes to its rest state and back). The unload writes the
+handed back and taken again (a relay goes to its rest state and back) — except in one case, a
+carry (`core/reload_carry.py`, `carry_refusal`). The save's reload is then not a hand-back: the
+unloading control unit writes a last keep-alive and lets go without handing back, and the next run
+takes control up within the route's lapse less one control step (50 s for a 60 s lapse). That
+window is counted from the last setpoint write before the save. It needs every one of these:
+control is on and heats, the wish for the next run is not "off", nothing is owed, latched or
+failed, the last setpoint write went through and is younger than the window, its read-back shows
+it, the control store writes, no mixing drive holds its entity, the saved options read without a
+blocker, and the write path and the connection are the same (`carry_route`). The setpoint must
+lapse by itself (`lapses_by_itself`): an OpenTherm Gateway, EMS-ESP, or a picked entity. A picked
+entity counts only with its setpoint declared expiring, the timeout hand-back, the device's timeout
+stored as 1 minute, and either no heating switch or one declared expiring. The age of the last write
+is the older of the monotonic and the wall clock, so a wall clock set back cannot make it look
+younger, and one set back past the write refuses the carry. On a picked entity with an expiring
+heating switch, the final keep-alive also writes the switch "on"; if that fails, the save hands
+back. Its value is put on the entity's step within the saved limits; where none fits, the save
+hands back. If no new run takes the carry within its window (the entry is disabled right after the
+unload, say), the carry is dropped, the persistent "hand-back owed" repair issue is raised and
+nothing is written to the boiler. The gateway's `CH=` never lapses. Any one missing, the stop hands back as above — as for a reload from Home
+Assistant's integrations page, a disable, a removal and Home Assistant's own stop. The journal's
+kind `kept_at_save` records the carry, then `took_over` follows from the new run. The unload writes the
 history's copy, so the setup that follows reads the recorder only for the seconds between. A
 save of only the level reloads nothing (`NOT_RELOADED`), and the
 history is not read again at all.
@@ -824,8 +858,8 @@ count, time or amount. One warning names the days dropped and why; the others ar
 **The journal** (`journal.py`, its rules in `core/journal.py`) has a store of its own too,
 `<domain>.<entry_id>.journal`, so the entry's main store and its version stay as they are. It
 keeps what the plugin decided and why, for the Smart Boiler page: the plugin's starts and stops,
-control taking the boiler and handing it back, the heat call on and off, the water setpoint
-written — its first value, then each change of at least 1 K from the value last journaled — a
+control taking the boiler and handing it back (or, at a settings save, keeping it:
+`kept_at_save`), the heat call on and off, the water setpoint written — its first value, then each change of at least 1 K from the value last journaled — a
 circuit's need holding the water, the hold of VT's "off" when its length changes (`vt_off_hold`, I26.2), a
 circuit behind a mixing valve the plugin runs (I28.5: `mixing_target`, its target while control
 drives it — the circuit as `subject`, `value` and `previous` in °C — from its first value, then
@@ -967,11 +1001,12 @@ Three layers ([`docs/en/development/plan.md`, "Test environment"](../development
 
 1. **Core tests** (`tests/core/`) — plain pytest, no HA, no network.
 2. **Integration tests** — `pytest-homeassistant` 2026.11.3 (Home Assistant 2026.11.3) and, on the
-   oldest version supported, its predecessor `pytest-homeassistant-custom-component` 0.13.375 (Home
-   Assistant 2026.10.4); the tests import the new name, which the old package serves on the oldest
-   version (`tests/conftest.py`). HA runs inside the test process; no instance, no network. Continuous integration (CI) also fetches the newest VT, 12.0.0,
-   by its release commit, so the tests with a real VT run on every change. It fetches the newest SmartPI, 1.0.2, too, only for
-   the test HA's deploy: the plugin reads nothing of SmartPI.
+   oldest version supported, `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; up to
+   2026-12-15 its predecessor `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
+   2026.10.4). HA runs inside the test process; no instance, no network. Continuous integration
+   (CI) also fetches the newest VT, 12.1.1, by its release commit, so the tests with a real VT run
+   on every change. It fetches the newest SmartPI, 1.1.3, too, only for the test HA's deploy: the
+   plugin reads nothing of SmartPI.
 3. **Test HA** — a dedicated container (`devenv/`) running the plugin, VT, SmartPI and the
    simulator, where the acceptance scenarios run before anything reaches a real boiler.
 

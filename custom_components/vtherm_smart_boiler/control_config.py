@@ -120,6 +120,7 @@ from .core.relay import (
     RelayRest,
     RelayTimer,
 )
+from .core.reload_carry import CARRY_LAPSE_MAX_S
 from .core.signals import Signal
 
 _LOGGER = logging.getLogger(__name__)
@@ -233,10 +234,10 @@ LEARNING_PAUSES_REMOVED = "learning_pauses"
 # I12.10 (minor version 24, the user's decision of 2026-11-25): the plugin's own frost protection
 # goes — VT's frost preset and central mode do it — and its settings with it.
 FROST_REMOVED = ("frost_limit", "frost_release", "frost_zone")
-# I13.7, removed in I14.3: on the entity path the number entity that took the modulation cap
-# (EMS-ESP's ``selburnpow``, ESPHome's maximum relative modulation), kept only to release a cap an
-# earlier version may have left; the tick and its value went (minor version 26).
-MODULATION_CAP_ENTITY = "modulation_cap_entity"
+# I13.7, removed in I14.3: the modulation cap's tick and value went (minor version 26). On the
+# entity path the migration kept the cap's number entity (``modulation_cap_entity``) to release a
+# cap an earlier version may have left; W18 removed that release, and the key stays in the stored
+# options, read by nothing (W18-D1 a).
 MODULATION_CAP_REMOVED = ("modulation_cap", "modulation_cap_pct")
 
 
@@ -431,7 +432,7 @@ class ConnectionWriting:
     setpoint's and heating's write types as the file gives them, each with its repeat — an
     expiring value's keep-alive, a held one's refresh —, used only where control writes the
     value as that type. The writers, the data their calls carry, the release's steps and its
-    ``0``, and the cap's release stay in the code. Nothing known by default."""
+    ``0`` stay in the code. Nothing known by default."""
 
     domain: str | None = None
     setpoint_command: str | None = None
@@ -445,7 +446,15 @@ class ConnectionWriting:
     repeat_s: float | None = None
     ch_write_type: WriteType = WriteType.UNKNOWN
     ch_repeat_s: float | None = None
+    # I23.5: within how long the device lets go of the setpoint by itself, as the file declares
+    # it (``setpoint.expires_after_s``); ``None`` where it declares none.
+    expires_after_s: float | None = None
 
+
+# The OTGW's ``CS`` lapses unless repeated at least every minute (its firmware page: "a vigilance
+# check to prevent runaway heating"): the gateway paths' own lapse where no checked file gives it
+# (I23.5).
+OTGW_LAPSE_S = MINUTE
 
 # The write paths' own writing (T7), as each one's writer wrote before the device files: control
 # writes with it where no checked file gives the stored write path, as with ``PATH_SAFETY`` — a
@@ -459,6 +468,7 @@ _GATEWAY_REPEATS = ConnectionWriting(
     repeat_s=KEEPALIVE_S,
     ch_write_type=WriteType.HELD,
     ch_repeat_s=OTGW_CH_REFRESH_S,
+    expires_after_s=OTGW_LAPSE_S,
 )
 PATH_WRITING: Mapping[WritePath, ConnectionWriting] = MappingProxyType(
     {
@@ -704,7 +714,7 @@ def _text(value: Any) -> str | None:
 def writing_from_file(behaviour: Mapping[str, Any], route: Mapping[str, Any]) -> ConnectionWriting:
     """How a route's writer writes, from its checked device file (T7): the route's commands,
     command topic, payloads and ``reachable_by``; the device's setpoint and heating, each its
-    write type and repeat."""
+    write type and repeat; the setpoint's own lapse (I23.5)."""
     transport = route["transport"]
     payloads = transport.get("payloads") or {}
     setpoint = behaviour.get("setpoint") or {}
@@ -723,6 +733,7 @@ def writing_from_file(behaviour: Mapping[str, Any], route: Mapping[str, Any]) ->
         repeat_s=_given(setpoint.get("repeat_every_s")),
         ch_write_type=WriteType(ch.get("write_type", WriteType.UNKNOWN)),
         ch_repeat_s=_given(ch.get("repeat_every_s")),
+        expires_after_s=_given(setpoint.get("expires_after_s")),
     )
 
 
@@ -986,6 +997,91 @@ def hand_back_route(control: ControlOptions) -> tuple[object, ...]:
     return (path, *where, control.confirmed_entity, control.ch_confirmed_entity)
 
 
+def route_lapse_s(control: ControlOptions) -> float | None:
+    """I23.5: within how long the boiler's device lets go of the setpoint by itself — the
+    connection's checked device file's ``setpoint.expires_after_s`` where its route writes
+    through the stored write path (the loader passes it on); on a gateway path no checked file
+    gives, the OTGW's own minute (``PATH_WRITING``); on a picked entity whose file gives none,
+    the device's timeout as stored. ``None`` where none is known — whatever its size: the carry
+    refuses one above ``CARRY_LAPSE_MAX_S`` itself."""
+    if not control.configured:
+        return None
+    path = control.write_path
+    if path not in OTGW_PATHS and path is not WritePath.ENTITY:
+        return None
+    given = control_writing(control).expires_after_s
+    if given is not None or path is not WritePath.ENTITY:
+        return given
+    minutes = control.hand_back_timeout_stored
+    if isinstance(minutes, bool) or not isinstance(minutes, int | float):
+        return None
+    return minutes * MINUTE if math.isfinite(minutes) and minutes > 0 else None
+
+
+def _lapse_carried(lapse: float | None) -> bool:
+    return (
+        lapse is not None
+        and not isinstance(lapse, bool)
+        and math.isfinite(lapse)
+        and 0 < lapse <= CARRY_LAPSE_MAX_S
+    )
+
+
+def lapses_by_itself(control: ControlOptions, lapse: float | None) -> bool:
+    """I23.5 (R1.6): the route lets go of the plugin's value by itself within ``lapse``
+    (``route_lapse_s``), known and at most ``CARRY_LAPSE_MAX_S``. The OTGW through either path:
+    its setpoint written as expiring, its release as the hand-back, stand-alone with nothing on
+    the thermostat terminals or with an OpenTherm thermostat. A writable entity (EMS-ESP's, a
+    picked one, D5): its setpoint declared expiring, the timeout hand-back, no heating switch or
+    one declared expiring, and the device's timeout read raw — 1 min stored; nothing stored or
+    an empty field only where the connection's checked file declares a timeout of 60 s. Never a
+    held or unknown setpoint, a value or switch hand-back, or the relay."""
+    if not control.configured or not _lapse_carried(lapse):
+        return False
+    if control.write_type is not WriteType.EXPIRING:
+        return False
+    path = control.write_path
+    if path in OTGW_PATHS:
+        return gateway_release_hands_back(control) and (
+            (
+                control.topology is Topology.GATEWAY_STANDALONE
+                and control.thermostat_kind is ThermostatKind.NONE
+            )
+            or (
+                control.topology is Topology.GATEWAY_WITH_THERMOSTAT
+                and control.thermostat_kind is ThermostatKind.OPENTHERM
+            )
+        )
+    if path is not WritePath.ENTITY or control.hand_back is not HandBack.TIMEOUT:
+        return False
+    if control.ch_entity and control.ch_write_type is not WriteType.EXPIRING:
+        return False  # a held or unknown heating switch keeps what it was given
+    stored = control.hand_back_timeout_stored
+    if stored is None:
+        file = _file_through(control.connection, WritePath.ENTITY)
+        return file is not None and file.form.hand_back_timeout_s == MINUTE
+    return not isinstance(stored, bool) and isinstance(stored, int | float) and stored == 1
+
+
+def carry_route(control: ControlOptions) -> tuple[object, ...]:
+    """I23.5 (R1.7): what a carry through a settings save must find the same in the options
+    saved: the hand-back's route (``hand_back_route``) with the connection, the topology, the
+    answer on the thermostat terminals, both write types, whether the heating switch is
+    written, the hand-back's method, the device's timeout as stored and the route's lapse."""
+    return (
+        *hand_back_route(control),
+        control.connection,
+        control.topology,
+        control.thermostat_kind,
+        control.write_type,
+        control.ch_write_type,
+        control.loop.ch_writes,
+        control.hand_back,
+        control.hand_back_timeout_stored,
+        route_lapse_s(control),
+    )
+
+
 def _repeat_s(
     given: WriteType, every_s: float | None, used: WriteType, kind: WriteType, code_s: float
 ) -> float:
@@ -1209,7 +1305,6 @@ MQTT_TOPIC_KEYS = ("mqtt_top", "mqtt_node")
 ENTITY_KEYS = (
     "setpoint_entity", "ch_entity", "hand_back_entity", "confirmed_entity", "ch_confirmed_entity",
     "thermostat_setpoint_entity", "restart_entity", "relay_entity", VT_HELPER,
-    MODULATION_CAP_ENTITY,
 )  # fmt: skip
 # What a hand-back goes through: fixed while one is owed — for a relay, the relay and its rest
 # state.
@@ -1372,6 +1467,9 @@ class ControlOptions:
     # The timeout method: the device's own timeout, after which it lets go of the last value it
     # was given — the release is judged from it, and the alarm comes three minutes after it.
     hand_back_timeout_s: float = DEVICE_TIMEOUT_DEFAULT_S
+    # I23.5: the device's timeout as stored, in minutes, read raw — never as the reading above
+    # takes it, which reads what cannot be read as 1 min (``stored_timeout_min``).
+    hand_back_timeout_stored: float | str | None = None
     gateway_id: str | None = None
     mqtt_top: str | None = None
     mqtt_node: str | None = None
@@ -1417,9 +1515,6 @@ class ControlOptions:
     # No lowest water stored and none by default (a standard boiler, or one stored as "not
     # condensing" before the question): the limits' lowest only stands in; the page shows "—".
     lowest_water_stand_in: bool = False
-    # I14.3: on the entity path the number entity a cap an earlier version applied went to — kept
-    # only to release it (I13.7's cap is gone).
-    modulation_cap_entity: str | None = None
     # I28.1: the circuits behind a mixing valve the plugin runs, with their entities.
     mixing: tuple[MixingOptions, ...] = ()
 
@@ -1450,7 +1545,6 @@ class ControlOptions:
             self.thermostat_setpoint_entity,
             self.restart_entity,
             self.relay.entity,
-            self.modulation_cap_entity,
         )
         return tuple(e for e in found if e)
 
@@ -1565,6 +1659,23 @@ def _hand_back_timeout_s(data: Mapping[str, Any]) -> float:
             )
         return DEVICE_TIMEOUT_DEFAULT_S
     return minutes * MINUTE
+
+
+# I23.5: a device's timeout stored as something that is not a number — text (even text holding
+# a number: a hand edit, not what the form writes), a flag, NaN, a list.
+UNREADABLE_TIMEOUT = "unreadable"
+
+
+def stored_timeout_min(raw: object) -> float | str | None:
+    """The device's timeout as stored, in minutes, raw (I23.5): a finite number as the form
+    writes it — never a flag, never text —, whatever its range; ``None`` where nothing is stored
+    or the field is empty; ``UNREADABLE_TIMEOUT`` for anything else, text holding a number
+    included (the cautious reading: no carry, the hand-back as before)."""
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
+        return UNREADABLE_TIMEOUT
+    return float(raw)
 
 
 def _mapping(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
@@ -1748,7 +1859,9 @@ def section_as_migrated(section: Any, exponent: float = EXPONENT_BEFORE_DEFAULT)
 
 
 def without_modulation_cap(section: Any) -> Any:
-    """I14.3 (minor version 26): a control section without the cap's tick and value."""
+    """I14.3 (minor version 26): a control section without the cap's tick and value. The cap's
+    entity (``modulation_cap_entity``) stays, as the migration left it in the options: nothing
+    reads it since W18, and both sides of the restore's comparison keep it alike."""
     if not isinstance(section, Mapping):
         return section
     return {key: value for key, value in section.items() if key not in MODULATION_CAP_REMOVED}
@@ -2244,6 +2357,7 @@ def parse_control(
             data.get("hand_back_entity_write_type") or WriteType.UNKNOWN
         ),
         hand_back_timeout_s=_hand_back_timeout_s(data),
+        hand_back_timeout_stored=stored_timeout_min(data.get("hand_back_timeout_min")),
         gateway_id=data.get("gateway_id") or None,
         mqtt_top=data.get("mqtt_top") or None,
         mqtt_node=data.get("mqtt_node") or None,
@@ -2264,9 +2378,6 @@ def parse_control(
         control_mode=control_mode,
         esphome_safe_start=data.get(ESPHOME_SAFE_START) is True,
         vt_boiler_helper=data.get(VT_HELPER) or None,
-        modulation_cap_entity=(
-            data.get(MODULATION_CAP_ENTITY) or None if path is WritePath.ENTITY else None
-        ),
         lowest_water_from_manual=from_manual,
         boiler_technology_not_answered=not on_off and not lowest_water.answered,
         lowest_water_stand_in=not on_off and lowest is None,
@@ -2274,22 +2385,6 @@ def parse_control(
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))
-
-
-def cap_target(control: ControlOptions) -> bool:
-    """Whether a cap an earlier version may have left can be released (I14.3): a gateway with its
-    ID, or the firmware's topics; on the entity path the cap's number entity, in no other
-    role."""
-    if control.write_path is WritePath.OPENTHERM_GW:
-        return bool(control.gateway_id)
-    if control.write_path is WritePath.OTGW_MQTT:
-        return bool(control.mqtt_top and control.mqtt_node)
-    entity = control.modulation_cap_entity
-    return (
-        control.write_path is WritePath.ENTITY
-        and entity is not None
-        and entity not in _roles(control)
-    )
 
 
 def _off_setpoint(value: Mapping[str, Any], safety: ConnectionSafety, switch: bool) -> float:
@@ -2995,8 +3090,7 @@ def read_backs_in_another_role(
     (I19.2)."""
     mapped = signals if isinstance(signals, Mapping) else {}
     kept_instead = (shared_signals or {}).get(Signal.CH_SETPOINT)
-    beside = {*named, control.hand_back_entity, control.restart_entity}
-    beside |= {control.modulation_cap_entity, control.vt_boiler_helper}
+    beside = {*named, control.hand_back_entity, control.restart_entity, control.vt_boiler_helper}
     setpoint_others = {
         control.ch_entity,
         control.ch_confirmed_entity,

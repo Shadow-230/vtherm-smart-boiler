@@ -94,7 +94,7 @@ references still resolve; what they describe is no longer in the plugin.
 
 | Code | Example | What it is | Where it is explained |
 |---|---|---|---|
-| a scenario | `C5`, `N2`, `L1` | one test the J4 runner plays out | `devenv/j4/run.py`; results in [the test report of 0.2.3](../testing/reports/0.2.3.md), §4, then in [the one in progress](../testing/reports/unreleased.md) |
+| a scenario | `C5`, `N2`, `L1` | one test the J4 runner plays out | `devenv/j4/run.py`; results in [the test report of 0.2.3](../testing/reports/0.2.3.md), §4, then in [the test report of 0.2.5](../testing/reports/0.2.5.md) |
 | `F-n` in a report's findings | `F7` | a finding of a J4 run | the test report, §7 |
 | `L-n` in a report's findings | `L6` | a known limit found in a J4 run | the test report, §7 |
 

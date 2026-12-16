@@ -82,7 +82,7 @@
           "ch_setpoint": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing.",
           "ch_enabled": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal.",
-          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs.",
+          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs. The Smart Boiler page draws the water moving only while it is on.",
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
@@ -231,7 +231,7 @@
           "circuit_3": "Circuit: {circuit_3}",
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
-          "control": "Control device (experimental)",
+          "control": "Control device",
           "mode": "Control mode",
           "control_curve": "Lowest water temperature",
           "control_behaviour": "Link with Versatile Thermostat",
@@ -295,7 +295,7 @@
         }
       },
       "control": {
-        "title": "Control (experimental)",
+        "title": "Control",
         "description": "How the plugin writes to the boiler. Until you switch control on, nothing changes; you may switch it on from the first day.",
         "data": {
           "write_path": "Write path"
@@ -522,7 +522,7 @@
     "step": {
       "init": {
         "title": "Smart Boiler for Versatile Thermostat options",
-        "description": "{changes}\n\nNothing is saved until “Save and finish”, which reloads the integration once: while control holds the boiler, it is handed back and taken again (a relay goes to its rest state and back). Every setting is explained in the [user guide]({guide}).",
+        "description": "{changes}\n\nNothing is saved until “Save and finish”, which reloads the integration once. Where control heats through a setpoint that lapses by itself within a minute (an OpenTherm Gateway, EMS-ESP, or an entity declared so) and the save keeps control on the same connection, control keeps the boiler through the save; otherwise, while control holds the boiler, it is handed back and taken again (a relay goes to its rest state and back). Every setting is explained in the [user guide]({guide}).",
         "menu_options": {
           "level": "General",
           "level_hidden": "General (some hidden advanced settings are active)",
@@ -539,7 +539,7 @@
           "circuit_3": "Circuit: {circuit_3}",
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
-          "control": "Control device (experimental)",
+          "control": "Control device",
           "mode": "Control mode",
           "control_curve": "Lowest water temperature",
           "control_behaviour": "Link with Versatile Thermostat",
@@ -572,7 +572,7 @@
           "off_setpoint": "Off setpoint"
         },
         "data_description": {
-          "control_on": "On: the plugin controls the boiler (experimental); off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why.",
+          "control_on": "On: the plugin controls the boiler; off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why.",
           "control_mode": "No default: chosen on purpose. Only the modes your connection can do are offered.",
           "off_setpoint": "The setpoint meant to switch heating off where there is no heating switch; default {off_setpoint_default}. A low setpoint may not stop the pump. Not written yet: this version needs a heating switch."
         }
@@ -630,7 +630,7 @@
           "ch_setpoint": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing.",
           "ch_enabled": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal.",
-          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs.",
+          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs. The Smart Boiler page draws the water moving only while it is on.",
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
@@ -816,7 +816,7 @@
         }
       },
       "control": {
-        "title": "Control (experimental)",
+        "title": "Control",
         "description": "{now}How the plugin writes to the boiler. Until you switch control on, nothing changes; you may switch it on from the first day.",
         "data": {
           "write_path": "Write path"
@@ -1865,13 +1865,6 @@
           "demand_count": {
             "name": "Calling for heat"
           },
-          "modulation_cap_state": {
-            "name": "Modulation cap release",
-            "state": {
-              "write_failed": "Release failing: sent again every minute",
-              "not_shown": "Release not shown by the boiler's entity"
-            }
-          },
           "vt_off_hold_s": {
             "name": "Hold of VT's \"off\" (s)"
           },
@@ -1897,6 +1890,9 @@
           },
           "calling_circuits": {
             "name": "Circuits calling"
+          },
+          "calling_emitters": {
+            "name": "Emitters calling, by circuit"
           }
         }
       },
@@ -2415,7 +2411,7 @@
     },
     "binary_sensor": {
       "control": {
-        "name": "Control (experimental)",
+        "name": "Control",
         "state_attributes": {
           "hand_back_effect": {
             "name": "On hand-back",
@@ -2563,9 +2559,6 @@
           },
           "allowed_services": {
             "name": "Services control may call"
-          },
-          "experimental": {
-            "name": "Experimental"
           }
         }
       },
@@ -3427,7 +3420,7 @@
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat is too old for the plugin",
-      "description": "The plugin cannot get the rooms from it, so control stays off. Update Versatile Thermostat to {version} or newer (the plugin is tested with VT 12.0.0)."
+      "description": "The plugin cannot get the rooms from it, so control stays off. Update Versatile Thermostat to {version} or newer (the plugin is tested with VT 12.1.1)."
     },
     "vt_reload_once": {
       "title": "Reload Versatile Thermostat once",
@@ -3783,7 +3776,11 @@
     },
     "modulation_cap_not_released": {
       "title": "A modulation cap may still limit the boiler",
-      "description": "An earlier version may have left a lower maximum modulation in the boiler, so it may not reach its full power, and the plugin cannot release it. Check the boiler's maximum modulation on its gateway or device, and set it back to its own (usually 100 %)."
+      "description": "An earlier version (0.2.3-beta.1) may have left a maximum-modulation override in the OpenTherm Gateway, and this version no longer removes it: the boiler may not reach its full power. Clear the gateway's override — in Home Assistant, the OpenTherm Gateway action \"Set maximum modulation\" with level −1 — or switch the gateway off and on again, which drops it. Do not set it to 100 %: that override never lapses and takes the place of a room thermostat's own maximum. Then ignore this message."
+    },
+    "modulation_cap_not_released_device": {
+      "title": "A modulation cap may still limit the boiler",
+      "description": "An earlier version (0.2.3-beta.1) may have left a lower maximum modulation on the boiler or on the device that writes to it, and this version no longer removes it: the boiler may not reach its full power. Set the device's maximum modulation back to its own value, usually 100 %; on an OpenTherm Gateway, clear its override instead (100 % there never lapses). Then ignore this message."
     },
     "setup_unfinished": {
       "title": "Smart Boiler's setup is not finished",

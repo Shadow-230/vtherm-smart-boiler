@@ -2115,9 +2115,8 @@ async def test_only_allowed_services_are_called(rig: Rig) -> None:
     assert unit.allowed_services == {
         ("opentherm_gw", "set_control_setpoint"),
         ("opentherm_gw", "set_central_heating_ovrd"),
-        # I14.3: the release of a modulation cap an earlier version may have left.
-        ("opentherm_gw", "set_max_modulation"),
     }
+    # W18: the plugin never writes a modulation cap, nor releases one.
     assert ("opentherm_gw", "set_max_modulation") not in rig.plugin_calls()
 
 
@@ -3513,7 +3512,11 @@ async def test_the_device_timeout_and_the_lowest_are_fixed_while_a_hand_back_is_
 async def test_the_lowest_may_change_while_control_holds_the_boiler(rig: Rig) -> None:
     """PB-09: with nothing owed, the lowest water temperature stays open while control holds
     the boiler — the hand-back made after the change writes the new lowest first and is judged
-    by it."""
+    by it. I23.5: the gateway's setpoint lapses by itself, so the save itself hands nothing back
+    (no CS=0, journaled ``kept_at_save``, the new run holds the boiler again), and the hand-back
+    made later writes the new lowest first."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
     integrations_running(rig)
     await start(rig)
     await rig.switch(True)
@@ -3524,11 +3527,21 @@ async def test_the_lowest_may_change_while_control_holds_the_boiler(rig: Rig) ->
     assert flow["step_id"] == "control_curve"
     flow = await configure(flow["flow_id"], CURVE_ANSWER | {"hard_min": 30})
     assert not flow.get("errors")
+    before = len(rig.gateway.calls)
     flow = await _through_alarms(rig, flow)
     assert flow["type"] == "create_entry"  # the save, too, leaves it open while holding
     await rig.hass.async_block_till_done()
     assert rig.entry is not None
     assert rig.entry.options["control"]["hard_min"] == 30
+    await rig.advance(20)
+    assert ("setpoint", 0.0) not in rig.gateway.calls[before:]  # no hand-back at the save
+    assert rig.gateway.override is not None  # the override never let go
+    kinds = [e.kind for e in rig.entry.runtime_data.journal.entries]
+    assert Kind.KEPT_AT_SAVE in kinds
+    assert Kind.HANDED_BACK not in kinds
+    assert unit_of(rig).holding  # the new run holds the boiler again
+    await rig.switch(False)
+    assert rig.gateway.calls[-3:] == [("setpoint", 30.0), ("ch", True), ("setpoint", 0.0)]
 
 
 async def test_a_save_refused_on_the_gateway_path_shows_on_the_curve(rig: Rig) -> None:
@@ -10826,6 +10839,15 @@ async def test_a_renamed_entity_carries_what_control_stored_for_it(
     # signal now (I8.5b).
     read_back = rig.entry.options["signals"]["ch_setpoint"]
     assert kept["taken_with"] == control | {"confirmed_entity": read_back}
+    # I23.5: a room's emitter is outside the route, so the rename's options write is a save that
+    # carries control: no hand-back at the reload, the boiler still held afterwards.
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    assert ("setpoint", 0.0) not in rig.gateway.calls
+    kinds = [e.kind for e in rig.entry.runtime_data.journal.entries]
+    assert Kind.KEPT_AT_SAVE in kinds
+    assert Kind.HANDED_BACK not in kinds
+    assert rig.entry.runtime_data.control.holding
 
 
 async def test_control_renamed_while_controlling_keeps_control(rig: Rig) -> None:
@@ -15259,100 +15281,6 @@ async def test_gives_no_heat_exists_only_with_control(rig: Rig) -> None:
         )
         is None
     )
-
-
-# --- I14.3: the release of a modulation cap an earlier version left ------------------------------
-
-
-def record_cap(rig: Rig) -> list[int]:
-    """The gateway's ``set_max_modulation``: each level it gets (``-1`` clears the cap)."""
-    levels: list[int] = []
-
-    async def set_max_modulation(call: ServiceCall) -> None:
-        levels.append(int(call.data["level"]))
-
-    rig.hass.services.async_register("opentherm_gw", "set_max_modulation", set_max_modulation)
-    return levels
-
-
-def cap_state(rig: Rig) -> Any:
-    return rig.state("sensor", "control_state").attributes.get("modulation_cap_state")
-
-
-async def test_a_cap_the_last_run_left_is_released_at_the_start(
-    rig: Rig, hass_storage: dict[str, Any]
-) -> None:
-    """I14.3: the store says the boiler may hold a cap an earlier version applied: released at
-    the first step, once, through the gateway; nothing more is written, and the store forgets
-    it."""
-    levels = record_cap(rig)
-    entry = add_entry(rig, options(rig.zones))
-    ran_before(rig, entry, {"modulation_cap_in_force": True})
-    await set_up(rig, entry)
-    await rig.advance(30)
-    assert levels == [-1]
-    await rig.switch(True)
-    await rig.advance(600)
-    assert levels == [-1]
-    assert cap_state(rig) is None
-    await rig.switch(False)
-    assert "modulation_cap_in_force" not in stored_control(hass_storage, rig)
-
-
-@dataclass
-class FakeCap:
-    """A number entity that took the cap (ESPHome's maximum relative modulation, say): records its
-    writes and shows them, unless ``stuck`` (a device that keeps its own value)."""
-
-    hass: HomeAssistant
-    entity_id: str = "number.fake_max_modulation"
-    writes: list[float] = field(default_factory=list)
-    stuck: bool = False
-    value: float = 50.0
-
-    def register(self) -> None:
-        async def set_value(call: ServiceCall) -> None:
-            self.writes.append(float(call.data["value"]))
-            if not self.stuck:
-                self.value = float(call.data["value"])
-            self.publish()
-
-        self.hass.services.async_register("number", "set_value", set_value)
-        self.publish()
-
-    def publish(self) -> None:
-        attributes = {"unit_of_measurement": "%", "min": 0, "max": 100, "step": 1}
-        self.hass.states.async_set(self.entity_id, str(self.value), attributes)
-
-
-async def test_a_held_cap_left_is_released_until_its_entity_shows_it(rig: Rig) -> None:
-    """I14.3 on the entity path, the cap's number entity holding its value: released to 100 % at
-    the start and read back — a release the entity does not show is sent again every minute,
-    named, and raises a repair issue; once it shows, done, and the issue goes."""
-    flow = FakeNumber(rig.hass)
-    flow.register()
-    switch = FakeSwitch(rig.hass)
-    switch.register()
-    cap = FakeCap(rig.hass, stuck=True)
-    cap.register()
-    section = held_entity(flow, ch_entity=switch.entity_id, ch_write_type="held")
-    entry = add_entry(rig, options(rig.zones, **section, modulation_cap_entity=cap.entity_id))
-    ran_before(rig, entry, {"modulation_cap_in_force": True})
-    await set_up(rig, entry)
-    await rig.advance(10)
-    assert cap.writes == [100.0]
-    await rig.advance(60)
-    assert cap.writes == [100.0, 100.0]  # not shown: sent again a minute later
-    await rig.advance(70)
-    assert cap_state(rig) == "not_shown"
-    assert issue(rig, "modulation_cap_not_released") is not None
-    cap.stuck = False
-    await rig.advance(60)
-    count = len(cap.writes)
-    await rig.advance(180)
-    assert len(cap.writes) == count  # shown: done
-    assert cap_state(rig) is None
-    assert issue(rig, "modulation_cap_not_released") is None
 
 
 def test_an_outdoor_state_stored_before_i14_11_reads_as_the_cold_day() -> None:

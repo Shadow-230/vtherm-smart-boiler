@@ -20,6 +20,7 @@ import {
   boilerWaterNow,
   boundOf,
   chartFor,
+  chartAcross,
   chartWith,
   circuitBound,
   circuitDraftChanges,
@@ -29,6 +30,7 @@ import {
   curveOff,
   curveOutdoorNow,
   designWater,
+  drawable,
   draftChanges,
   draftOf,
   dragTo,
@@ -644,15 +646,25 @@ export class SmartBoilerCurve extends LitElement {
     const off = where ? null : this.offNow();
     const shown = where ?? (off?.outdoor != null && off.water != null ? { outdoor: off.outdoor, water: off.water } : null);
     const switchedOff = this.hass.states[this.installation.entities.control ?? ""]?.state === "off";
-    const past = switchedOff ? this.pastOwn : this.past;
+    // W30: a mark whose outdoor temperature (°C, already converted) lies outside −40…+40 °C — a
+    // broken sensor — is not drawn and does not move the axis; the words still name it.
+    const past = (switchedOff ? this.pastOwn : this.past).filter((p) => drawable(p[0]));
     const lang = this.language;
     const t = (v: number | null) => formatTemperature(v, lang);
     // I28.5: each mixing circuit's own line and its "where we are" at the house's one outdoor
     // temperature; the chart reaches down to them. None without a mixing valve: as before.
     const mixing = this.mixingDrawn(chartFor(settings), where?.outdoor ?? off?.outdoor ?? null);
-    const chart = chartWith(
-      chartFor(settings),
-      mixing.flatMap((m) => [...(m.points ?? []).map((p) => p[1]), ...(m.at ? [m.at.water] : [])]),
+    const shownMark = shown && drawable(shown.outdoor) ? shown : null;
+    const boilerMark = off?.outdoor != null && off.boiler != null && drawable(off.outdoor) ? { outdoor: off.outdoor, water: off.boiler } : null;
+    const mixingMarks = mixing.flatMap((m) => (m.at && drawable(m.at.outdoor) ? [{ id: m.line.id, at: m.at }] : []));
+    // The lines end where the plugin's points end; only the drawn axis widens to the warmest and
+    // the coldest mark (W30).
+    const chart = chartAcross(
+      chartWith(
+        chartFor(settings),
+        mixing.flatMap((m) => [...(m.points ?? []).map((p) => p[1]), ...(m.at && drawable(m.at.outdoor) ? [m.at.water] : [])]),
+      ),
+      [...(shownMark ? [shownMark.outdoor] : []), ...(boilerMark ? [boilerMark.outdoor] : []), ...past.map((p) => p[0]), ...mixingMarks.map((m) => m.at.outdoor)],
     );
     const draftPoints = draft ? (this.draftAnswer?.points ?? null) : null;
     const pct = (outdoor: number, water: number) => {
@@ -669,8 +681,8 @@ export class SmartBoilerCurve extends LitElement {
       .filter((v): v is number => v !== null)
       .map((v) => `M0 ${(place(chart, 0, v).y * H).toFixed(1)}H${W}`)
       .join("");
-    const now = shown ? pct(shown.outdoor, shown.water) : null;
-    const boilerNow = off?.outdoor != null && off.boiler != null ? pct(off.outdoor, off.boiler) : null;
+    const now = shownMark ? pct(shownMark.outdoor, shownMark.water) : null;
+    const boilerNow = boilerMark ? pct(boilerMark.outdoor, boilerMark.water) : null;
     const handle = draft ? pct(settings.design_outdoor, designWater(settings, draft)) : null;
     const effectAt = shown?.outdoor ?? 0;
     const label = [
@@ -741,7 +753,7 @@ export class SmartBoilerCurve extends LitElement {
               return html`<span class="past" style="left: ${at.left}; top: ${at.top}"></span>`;
             })}
             ${mixing.map((m) => {
-              if (!m.at) return nothing;
+              if (!m.at || !drawable(m.at.outdoor)) return nothing;
               const at = pct(m.at.outdoor, m.at.water);
               return html`<span
                 class="mixing-now c${m.line.colour}"
@@ -752,7 +764,7 @@ export class SmartBoilerCurve extends LitElement {
             <span class="limit-label" style="top: ${pct(0, bounds.highest).top}"
               >${this.t("curve.highest", { value: t(bounds.highest) })}</span
             >
-            <span class="limit-label" style="top: ${pct(0, bounds.lowest ?? chart.waterFrom).top}"
+            <span class="limit-label low" style="top: ${pct(0, bounds.lowest ?? chart.waterFrom).top}"
               >${bounds.lowest === null
                 ? this.t("curve.lowest_none")
                 : this.t("curve.lowest", { value: t(bounds.lowest) })}</span
@@ -778,7 +790,8 @@ export class SmartBoilerCurve extends LitElement {
           <div class="xaxis" aria-hidden="true">
             ${axisTicks(chart.outdoorFrom, chart.outdoorTo, 10).map((v) => {
               // I15.2: a label at either end of the axis ends there, inside the chart, instead of
-              // centring on its tick — centred, the last one (−20) was cut at the card's edge.
+              // centring on its tick — centred, the first and the last one were cut at the card's
+              // edge.
               const x = place(chart, v.at, chart.waterFrom).x;
               const edge = x < 0.04 ? "first" : x > 0.96 ? "last" : "";
               return html`<span class=${edge} style="left: ${pct(v.at, chart.waterFrom).left}">${formatNumber(v.label, lang, 0)}</span>`;
@@ -1273,6 +1286,13 @@ export class SmartBoilerCurve extends LitElement {
       font-size: 11px;
       color: var(--secondary-text-color);
       pointer-events: none;
+    }
+    /* W30, D2 (a): each label stands at the end of the chart where the curve is far from its
+       line — "highest" at the right, the warm end where the curve is low, "lowest" at the left,
+       the cold end where the curve is high — so neither sits on the curve's ends. */
+    .limit-label.low {
+      left: 2px;
+      right: auto;
     }
     .xaxis {
       position: relative;

@@ -82,7 +82,7 @@
           "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
-          "pump_running": "Włączone, gdy pracuje pompa c.o., jeśli kocioł to podaje (wiele nie podaje). Włącza ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
+          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie. Strona Smart Boiler rysuje wodę w ruchu tylko przy włączonym sygnale.",
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
@@ -231,7 +231,7 @@
           "circuit_3": "Obieg: {circuit_3}",
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
-          "control": "Urządzenie sterujące (eksperymentalne)",
+          "control": "Urządzenie sterujące",
           "mode": "Tryb sterowania",
           "control_curve": "Najniższa temperatura wody",
           "control_behaviour": "Połączenie z Versatile Thermostat",
@@ -295,7 +295,7 @@
         }
       },
       "control": {
-        "title": "Sterowanie (eksperymentalne)",
+        "title": "Sterowanie",
         "description": "Jak wtyczka pisze do kotła. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia.",
         "data": {
           "write_path": "Ścieżka zapisu"
@@ -522,7 +522,7 @@
     "step": {
       "init": {
         "title": "Opcje Smart Boiler for Versatile Thermostat",
-        "description": "{changes}\n\nNic nie zostaje zapisane przed „Zapisz i zakończ”, które raz przeładowuje integrację: gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem). Każde ustawienie jest opisane w [przewodniku]({guide}).",
+        "description": "{changes}\n\nNic nie zostaje zapisane przed „Zapisz i zakończ”, które raz przeładowuje integrację. Gdy sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (OpenTherm Gateway, EMS-ESP albo encja tak opisana), a zapis zostawia sterowanie włączone na tym samym połączeniu, sterowanie trzyma kocioł przez zapis, bez oddania; w pozostałych przypadkach, gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem). Każde ustawienie jest opisane w [przewodniku]({guide}).",
         "menu_options": {
           "level": "Ogólne",
           "level_hidden": "Ogólne (aktywne są ukryte ustawienia zaawansowane)",
@@ -539,7 +539,7 @@
           "circuit_3": "Obieg: {circuit_3}",
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
-          "control": "Urządzenie sterujące (eksperymentalne)",
+          "control": "Urządzenie sterujące",
           "mode": "Tryb sterowania",
           "control_curve": "Najniższa temperatura wody",
           "control_behaviour": "Połączenie z Versatile Thermostat",
@@ -572,7 +572,7 @@
           "off_setpoint": "Nastawa „wyłączone”"
         },
         "data_description": {
-          "control_on": "Włączone: wtyczka steruje kotłem (eksperymentalne); wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego.",
+          "control_on": "Włączone: wtyczka steruje kotłem; wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego.",
           "control_mode": "Bez wartości domyślnej: wybierasz świadomie. Pokazane są tylko tryby, które umie Twoje połączenie.",
           "off_setpoint": "Nastawa, która ma wyłączać grzanie, gdy nie ma przełącznika grzania; domyślnie {off_setpoint_default}. Niska nastawa może nie zatrzymać pompy. Jeszcze nie zapisywana: ta wersja wymaga przełącznika grzania."
         }
@@ -630,7 +630,7 @@
           "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
-          "pump_running": "Włączone, gdy pracuje pompa c.o., jeśli kocioł to podaje (wiele nie podaje). Włącza ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
+          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie. Strona Smart Boiler rysuje wodę w ruchu tylko przy włączonym sygnale.",
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
@@ -816,7 +816,7 @@
         }
       },
       "control": {
-        "title": "Sterowanie (eksperymentalne)",
+        "title": "Sterowanie",
         "description": "{now}Jak wtyczka pisze do kotła. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia.",
         "data": {
           "write_path": "Ścieżka zapisu"
@@ -1865,13 +1865,6 @@
           "demand_count": {
             "name": "Wołające o ciepło"
           },
-          "modulation_cap_state": {
-            "name": "Zdjęcie ograniczenia modulacji",
-            "state": {
-              "write_failed": "Zdjęcie się nie udaje: wysyłane ponownie co minutę",
-              "not_shown": "Encja kotła nie pokazuje zdjęcia"
-            }
-          },
           "vt_off_hold_s": {
             "name": "Przytrzymanie „wyłącz” VT (s)"
           },
@@ -1897,6 +1890,9 @@
           },
           "calling_circuits": {
             "name": "Wołające obiegi"
+          },
+          "calling_emitters": {
+            "name": "Wołające grzejniki i podłogówki, według obiegów"
           }
         }
       },
@@ -2415,7 +2411,7 @@
     },
     "binary_sensor": {
       "control": {
-        "name": "Sterowanie (eksperymentalne)",
+        "name": "Sterowanie",
         "state_attributes": {
           "hand_back_effect": {
             "name": "Po oddaniu sterowania",
@@ -2563,9 +2559,6 @@
           },
           "allowed_services": {
             "name": "Usługi, które sterowanie może wywołać"
-          },
-          "experimental": {
-            "name": "Eksperymentalne"
           }
         }
       },
@@ -3427,7 +3420,7 @@
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat jest za stary dla wtyczki",
-      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 12.0.0)."
+      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 12.1.1)."
     },
     "vt_reload_once": {
       "title": "Przeładuj raz Versatile Thermostat",
@@ -3783,7 +3776,11 @@
     },
     "modulation_cap_not_released": {
       "title": "Ograniczenie modulacji może nadal hamować kocioł",
-      "description": "Wcześniejsza wersja mogła zostawić w kotle niższą maksymalną modulację, więc kocioł może nie osiągać pełnej mocy, a wtyczka nie może jej zwolnić. Sprawdź maksymalną modulację kotła w jego bramce albo urządzeniu i przywróć jego własną (zwykle 100 %)."
+      "description": "Wcześniejsza wersja (0.2.3-beta.1) mogła zostawić w OpenTherm Gateway nadpisanie maksymalnej modulacji, a ta wersja już go nie zdejmuje: kocioł może nie osiągać pełnej mocy. Wyczyść nadpisanie w bramce — w Home Assistancie akcją OpenTherm Gateway „Set maximum modulation” z poziomem −1 — albo wyłącz bramkę i włącz ją ponownie, co je kasuje. Nie ustawiaj 100 %: to nadpisanie nigdy nie wygasa i zajmuje miejsce własnego maksimum termostatu pokojowego. Potem zignoruj ten komunikat."
+    },
+    "modulation_cap_not_released_device": {
+      "title": "Ograniczenie modulacji może nadal hamować kocioł",
+      "description": "Wcześniejsza wersja (0.2.3-beta.1) mogła zostawić niższą maksymalną modulację w kotle albo w urządzeniu, które do niego zapisuje, a ta wersja już jej nie zdejmuje: kocioł może nie osiągać pełnej mocy. Ustaw maksymalną modulację urządzenia z powrotem na jego własną wartość, zwykle 100 %; w OpenTherm Gateway wyczyść zamiast tego nadpisanie (100 % tam nigdy nie wygasa). Potem zignoruj ten komunikat."
     },
     "setup_unfinished": {
       "title": "Konfiguracja Smart Boiler nie jest skończona",
