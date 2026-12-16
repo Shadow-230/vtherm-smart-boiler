@@ -92,7 +92,8 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     zgłaszany stan przekaźnika potwierdza przekaźnik, ale nie to, że kocioł grzeje; wartość zmienioną z zewnątrz
     oceniają cztery klasy — zgubione polecenie jest wysyłane ponownie, wartość ignorowana od początku nie jest już
     wysyłana, obcięcie jest akceptowane, a inny sterownik jest nadpisany raz, po czym wtyczka ustępuje z pełnym
-    bezpiecznym oddaniem sterowania — nigdy walka (§7); oddanie sterowania przy każdym wyjściu w bezpiecznej kolejności,
+    bezpiecznym oddaniem sterowania — nigdy walka (§7); oddanie sterowania przy każdym wyjściu w bezpiecznej kolejności
+    (jeden wyjątek: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama wygasa, §7),
     ze zdjętymi wszystkimi nadpisaniami, nigdy niewstrzymywane przez strażnika i ponawiane do potwierdzenia —
     z wyjątkiem celu, który inny sterownik przejmuje po oddaniu: ten liczy się jako oddany; sterowanie tylko ze znanym
     oddaniem i, przy sterowaniu nastawą, ze źródłem potwierdzonej nastawy; przy awarii czujnika zewnętrznego
@@ -297,6 +298,12 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   limit czasu. Przekaźnik zamiast tego przechodzi do stanu spoczynku. Ta sama kolejność obowiązuje,
   gdy wtyczka ustępuje innemu sterownikowi (§7, odpowiedź H): oddawany jest każdy cel, nawet ten,
   który trzyma inny sterownik, a każda część jest zapisywana raz.
+  - Nie przy jednym wyjściu: zapisie ustawień, gdy sterowanie grzeje przez nastawę, która sama
+    wygasa w ciągu minuty — bramka OpenTherm, EMS-ESP albo wybrana encja zadeklarowana jako
+    wygasająca po minucie — a zapisane ustawienia zostawiają sterowanie włączone, na tej samej
+    ścieżce zapisu i tym samym połączeniu (§7). Nowe uruchomienie przejmuje sterowanie w czasie
+    wygasania; jeśli tego nie zrobi, własne sterowanie kotła wraca w czasie wygasania (przy
+    samodzielnej bramce grzanie się zatrzymuje). `CH=` i `MM=` bramki nigdy nie wygasają.
   - Tam, gdzie cel jest zadeklarowany jako trzymany (urządzenie zachowuje ostatnią otrzymaną
     wartość: ESPHome, DIYLess i podobne; nie `selflowtemp` w EMS-ESP, które wygasa w ciągu około
     minuty), a zwolnienie nie jest potwierdzone, kocioł zostaje na najniższej temperaturze wody:
@@ -596,7 +603,8 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
   gdy pokój pokazuje poniżej 5 °C, i gaśnie przy 7 °C albo powyżej (S-57; tymczasowe, K4). Utrata łączności z kotłem nie jest wyjątkiem: w każdej topologii
   bramki wywołuje alarm i sterowanie jest oddawane — w pracy samodzielnej grzanie się zatrzymuje
   (decyzja użytkownika z 2026-09-25). Wyjątkiem jest przekaźnik: alarm, bez oddania sterowania (§5,
-  klasa 3).
+  klasa 3). Innym wyjątkiem jest zapis ustawień, przy którym sterowanie trzyma kocioł (§7): bez oddania, a
+  jeśli nowe uruchomienie nie wróci w czasie wygasania, samodzielna bramka przestaje grzać.
 - Wtyczka nigdy sama nie zmienia trybu bramki; bramka zapamiętuje swój tryb na stałe (F3).
   Oddanie sterowania OTGW to bezpieczne oddanie sterowania: `CS` na najniższą temperaturę wody,
   `CH=1`, potem `CS=0`.
@@ -1282,11 +1290,22 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
 - Każde wyjście — wyładowanie, przeładowanie, błąd, utrata danych, alarm ustawiony na oddanie
   sterowania, awaria własnego monitora wtyczki trwająca 5 min (odpowiedź I), ustąpienie — zatrzymuje
   każdą pętlę sterowania poza własnym ponawianiem oddania sterowania i wykonuje bezpieczne oddanie
-  sterowania (§5), kasując każde nadpisanie. Kontrole, dzięki którym sterowanie może wrócić samo,
+  sterowania (§5), kasując każde nadpisanie. Jedno wyjście nie oddaje nic: zapis ustawień, gdy
+  sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (bramka OpenTherm, EMS-ESP albo
+  wybrana encja zadeklarowana jako wygasająca po minucie), a zapisane ustawienia zostawiają
+  sterowanie włączone, ścieżka zapisu i połączenie są te same i nie ma zaległego oddania. Stare
+  uruchomienie zapisuje ostatnie podtrzymanie i się zatrzymuje; nowe przejmuje sterowanie w czasie
+  wygasania. Dziennik pokazuje „Sterowanie trzymało kocioł przez zapis ustawień (bez oddania)”,
+  potem „przejęto sterowanie”. Jeśli nowe uruchomienie nie wróci na czas, własne sterowanie kotła
+  wraca w czasie wygasania; przy samodzielnej bramce grzanie się zatrzymuje. W każdym innym
+  przypadku sterowanie jest oddawane jak wyżej: ESPHome, encja trzymana albo niezadeklarowana jako
+  wygasająca, przekaźnik, trzymany zawór mieszający, zapis wyłączający sterowanie albo zmieniający
+  ścieżkę zapisu lub połączenie, zaległe oddanie, przeładowanie ze strony integracji w Home
+  Assistancie, wyłączenie, usunięcie i restart samego Home Assistanta. Kontrole, dzięki którym sterowanie może wrócić samo,
   działają dalej tam, gdzie wyjście na to pozwala: własny monitor wtyczki (odpowiedź I), utrata
   łączności z kotłem, samoczynny powrót po ustąpieniu.
 - **Sesja** to jeden odcinek sterowania, od włączenia sterowania do jego wyłączenia; samoczynny
-  powrót zaczyna nową. Restart lub przeładowanie też zaczyna nową sesję: to, co sesja trzyma,
+  powrót zaczyna nową. Restart lub przeładowanie też zaczyna nową sesję (także zapis ustawień, przy którym sterowanie trzyma kocioł, bez oddania między nimi): to, co sesja trzyma,
   zaczyna się od nowa, a stan sterowania — życzenie, zatrzaski, zaległe oddanie
   sterowania, ostatnie polecenie przywrócone w okresie rozpoznania — zostaje zachowany
   (`docs/en/development/plans/plan-0.2.2.md`, Terms).
@@ -2128,8 +2147,8 @@ było ogrzewanie.
   najpierw pełne oddanie sterowania, a dni diagnozy liczą się od utworzenia wpisu; 6 — sterowanie
   wraca tak, jak zostawił je użytkownik, życzenie zapisane od razu; 8 — „ciśnienie 0 = nieznane”
   tylko dla źródeł bramki; 9 — alarm z nieznanym wejściem trzyma swój stan 60 min, potem pokazuje
-  „nieznane”; 10 — każdy zapis opcji oprócz poziomu przeładowuje wpis, co oddaje sterowanie, a
-  sterowanie potem przywraca kocioł; opcje o tym mówią (tak jak zbudowano; K4 może to zawęzić do
+  „nieznane”; 10 — każdy zapis opcji oprócz poziomu przeładowuje wpis, co oddaje sterowanie (poza przypadkiem, gdy
+  sterowanie trzyma kocioł przez zapis, §7), a sterowanie potem przywraca kocioł; opcje o tym mówią (tak jak zbudowano; K4 może to zawęzić do
   zapisów, które dotykają sterowania, Z4-08); 11 — ograniczona nauka obejmuje to, czego używa
   sterowanie, a model budynku zasila tylko monitor i jest widoczny i można go zresetować; 12 —
   wpisane obciążenie projektowe zawsze wygrywa; 19 — wybór strefy przyjmuje tylko klimaty VT,

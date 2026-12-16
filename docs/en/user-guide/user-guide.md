@@ -251,7 +251,11 @@ Only one entry of the integration can exist: it runs one boiler.
 **Changing settings later.** The integration's options open the same menu, with **General** (the
 level of detail and the Smart Boiler page in the sidebar) first and **Save and finish** last. Nothing is
 saved until you choose it: it checks everything, saves, and reloads the integration once — while
-control holds the boiler, it is handed back and taken again. Changing only the level, or the
+control holds the boiler, it is handed back and taken again. The exception: where control heats
+through a setpoint that lapses by itself within a minute (an OpenTherm Gateway, EMS-ESP, or an
+entity declared as expiring after one minute) and the saved settings keep control on, on the same
+write path and connection, nothing is handed back and the new run takes control up within the
+lapse ([5.2](#52-what-hand-back-means)). Changing only the level, or the
 Smart Boiler page in the sidebar, reloads nothing. Each screen opens with what the plugin sees now. The
 menu names the screens you changed; closing the window discards them. A problem found at the save
 opens its screen with the reason. A change that would stop control asks first. If the settings
@@ -1442,7 +1446,7 @@ above.
 | Burner | For the time range shown (below), one day or less: the burner's metrics, the short burns with the share under 3 minutes beside them; the burns (heating, hot water, unknown); how long the complete heating burns lasted, the short ones marked — a burn cut by the start or the end of the time shown, or by a gap in the boiler's record such as a restart of Home Assistant, has no true length, so it is left out, as on the tiles, and how many were, and why, is said there. Over several days: the burner's metrics for the whole range, then bars day by day — the heating starts, the short burns and the mean burn — and a day picked shows its burns |
 | Use | Gas per degree-day and the degree-days — for each day, how many degrees colder than the heating threshold it was outside, added up over the last 7 days; the tile names the threshold now; the last 12 weeks' gas per degree-day — the weather evens out per degree of cold, so the weeks compare, and lower is better — each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause: **Weather**, **Hot water**, **Room targets** (the rooms' mean target temperature, set in VT, not the plugin's settings) and **The rest**. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature — colder days take more, and the line says how much more per degree; where no gas meter is picked, the gas is estimated from the modulation, in the unit of the boiler's gas figures —, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks, darker for more, the bottom row each hour's mean: many hours in a row with starts mean the boiler cycles. Until a whole day is over and kept, it says that no day is there yet |
-| Journal | What the plugin decided and why, over the time range picked at its top — the last 24 h unless you pick another, at most the last 14 days (below). It shows its starts and stops, control taking the boiler and handing it back — or, at a stop, a hand-back sent but not confirmed yet, which the next start sends again — the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the water of a circuit behind a mixing valve while control drives it (its first value, then changes of 1 °C or more) and each time its valve is closed for safety, with the cause, the hold of VT's "off" when its length changes, the alarms, each **Heat hot water now** request and how it ended, a restart of the boiler's interface with how long control took to send its commands again, and the settings saved, each field changed with its value before and after (the MQTT top topic and node only as "changed"). Each start and stop says why: Home Assistant started or stopping, a reload, a settings save, the integration disabled or enabled again, or a new version; where the plugin cannot tell, it says so. Each alarm has an entry when it starts — with what it found, or else what the alarm watches — when its level or what it found changes while it stays on, and when it ends: cleared, the plugin stopped or the settings changed, with how long it lasted. At a stop each alarm still on ends; after the start, one still on opens again as "still on after the restart", counted from when it first came on. Entries an earlier version kept stay as they were. You see it as lanes that zoom by dragging across them, and as a list you can filter. **Why:** an entry for a long burn, for rooms that keep calling or for frequent starts unfolds under **Why**: what the plugin saw at that moment — its figures, each room and how it stood (short and not warming, left out for a window, a target just raised and so on; a thermometer gone quiet, with how long ago VT measured it), the rule's values, and for starts each start with what started it. **Show on the chart** moves the Overview's charts to that moment, within the last 24 hours; where another time range is picked that does not hold it, the charts go back to the last 24 h. The evidence is kept at the event only, on the newest 100 entries, and is in the diagnostics too |
+| Journal | What the plugin decided and why, over the time range picked at its top — the last 24 h unless you pick another, at most the last 14 days (below). It shows its starts and stops, control taking the boiler and handing it back — or keeping it through a settings save, with no hand-back —, or, at a stop, a hand-back sent but not confirmed yet, which the next start sends again — the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the water of a circuit behind a mixing valve while control drives it (its first value, then changes of 1 °C or more) and each time its valve is closed for safety, with the cause, the hold of VT's "off" when its length changes, the alarms, each **Heat hot water now** request and how it ended, a restart of the boiler's interface with how long control took to send its commands again, and the settings saved, each field changed with its value before and after (the MQTT top topic and node only as "changed"). Each start and stop says why: Home Assistant started or stopping, a reload, a settings save, the integration disabled or enabled again, or a new version; where the plugin cannot tell, it says so. Each alarm has an entry when it starts — with what it found, or else what the alarm watches — when its level or what it found changes while it stays on, and when it ends: cleared, the plugin stopped or the settings changed, with how long it lasted. At a stop each alarm still on ends; after the start, one still on opens again as "still on after the restart", counted from when it first came on. Entries an earlier version kept stay as they were. You see it as lanes that zoom by dragging across them, and as a list you can filter. **Why:** an entry for a long burn, for rooms that keep calling or for frequent starts unfolds under **Why**: what the plugin saw at that moment — its figures, each room and how it stood (short and not warming, left out for a window, a target just raised and so on; a thermometer gone quiet, with how long ago VT measured it), the rule's values, and for starts each start with what started it. **Show on the chart** moves the Overview's charts to that moment, within the last 24 hours; where another time range is picked that does not hold it, the charts go back to the last 24 h. The evidence is kept at the event only, on the newest 100 entries, and is in the diagnostics too |
 | Status and alarms | The boiler diagnosis, each reason in plain words with its figures and the days each figure covers, the method the starts were judged by, why it is provisional, and the day monitoring began with the days read back from before it ([4.1](#41-monitoring-and-the-boiler-diagnosis)); the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history — one that cannot be judged says why, and a trend how many readings it has and needs; one that does not apply here — the hysteresis drift where the burns end with VT's call, or a circuit's water too hot where no circuit's own flow is measured — is folded apart as **not applicable**, with why; the signals' health; the building values with where they come from — a value you entered always wins, a measured one is fitted from the monitored days; the minimum flow temperature for mild weather with its evidence, or why it proposes nothing now |
 
 **The time range.** On the Overview, under the installation and the heating curve — just above
@@ -1812,7 +1816,14 @@ every repeat. The plugin never changes the gateway's mode.
 On every exit — control switched off, an alarm set to hand back, Home Assistant stopping, a lost
 boiler link, an error — the plugin hands the boiler back (see
 [Safety and hand-back](#6-safety-and-hand-back)). What happens next depends on your
-installation:
+installation.
+
+One exit hands nothing back: a settings save where control heats through a setpoint that lapses
+by itself within a minute — an OpenTherm Gateway, EMS-ESP, or a picked entity declared as expiring
+after one minute — and the saved settings keep control on, on the same write path and connection.
+The new run takes control up within the lapse. If it does not come back in time, the boiler's own
+control returns within the lapse; on a stand-alone gateway, heating stops. Every other save hands
+back as written here.
 
 | Installation | After hand-back |
 |---|---|
@@ -1827,15 +1838,14 @@ After a hand-back, or while Home Assistant is down, the boiler's (or the wall th
 maximum water temperature applies, not the plugin's: an unmixed underfloor circuit then rests on
 that limit.
 
-**A stand-alone gateway keeps "heating off".** If heating was off when the plugin let go — a
-hand-back, control switched off, or the plugin removed — the gateway keeps that "heating off" (on
-the OTGW, `CH=0`). It keeps it after the plugin's setpoint is cleared and after the override
-lapses, until something sends "heating on" (`CH=1`; over the OTGW firmware's MQTT, `chenable` 1)
-or the gateway restarts. The plugin sends no "heating on" at such a hand-back, on purpose: with no
-controller, the boiler would heat on its own dial with no room asking. So a controller that comes
-after the plugin and sends only a setpoint gets no heat: it must send "heating on" first, or the
-gateway must restart. **Heating on/off the boiler received** (in **Heating**, where you picked it)
-shows which the boiler has.
+**A stand-alone gateway can keep "heating off".** Every gateway hand-back sends the lowest water,
+then "heating on" (`CH=1`; over the OTGW firmware's MQTT, `chenable` 1), then clears the override
+(`CS=0`). So the plugin leaves no "heating off" behind at a hand-back. What a gateway keeps is a
+"heating off" (`CH=0`) that some other controller left. It keeps it after the override lapses,
+until something sends "heating on" or the gateway restarts. A controller that comes after it and
+sends only a setpoint then gets no heat: it must send "heating on" first, or the gateway must
+restart. **Heating on/off the boiler received** (in **Heating**, where you picked it) shows which
+the boiler has.
 
 **Control** shows what a hand-back does in your installation ("On hand-back").
 
@@ -1981,7 +1991,8 @@ EMS-ESP's flow setpoint (`selflowtemp`) lapses within about a minute, and EMS-ES
 it, so the plugin writes it every 30 seconds. Pick it as the setpoint entity and as its
 read-back. It is expiring, as EMS-ESP's setpoint is — the form does not ask its write type —,
 with the hand-back "Device timeout" of 1 minute offered: the plugin stops writing and the boiler
-returns to its own setting within about a minute.
+returns to its own setting within about a minute. A settings save that keeps control hands
+nothing back here: the new run writes the setpoint again within that minute ([5.2](#52-what-hand-back-means)).
 
 - **"Heating off" is setpoint 0**, EMS-ESP's own documented way to keep heating off ("Force
   Heating Off"), written every 30 seconds like any setpoint — only with the setpoint kept
@@ -2016,6 +2027,13 @@ The plugin hands the boiler back on **every exit**, for example:
 - the plugin's own monitor failing for 5 minutes;
 - an internal error;
 - the plugin stepping aside from another controller.
+
+One save is the exception: a settings save while control heats through a setpoint that lapses by
+itself within a minute (an OpenTherm Gateway, EMS-ESP, or a picked entity declared as expiring
+after one minute), where the saved settings keep control on, on the same write path and
+connection. Nothing is handed back; the new run takes control up within the lapse
+([5.2](#52-what-hand-back-means)). Removing or disabling the integration, a reload from Home
+Assistant's integrations page and Home Assistant's own restart still hand back.
 
 The hand-back has three parts, sent one after another at once, each tried whatever the others do:
 
