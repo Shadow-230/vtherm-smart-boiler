@@ -124,6 +124,13 @@ planned restart restores the last command at once, before the control switch res
 While control does not hold a relay resting "off" and a room asks for heat or is near freezing,
 a repair issue says the boiler does not heat. Optional proof that the boiler heats is information
 only.
+
+A settings save without a hand-back (I23.5, ``core.reload_carry``): where the write path lapses by
+itself and the saved options keep control allowed with the same route, the stop of the reload a
+settings save asks for — and only that stop — sends the last setpoint once more instead of handing
+back, keeps the boiler, and hands the next run the carry in memory; the next run takes the
+session up within the route's lapse less one control step, else as after a restart, and makes the
+hand-back the old run skipped whole wherever its restore does not happen or gives way.
 """
 
 from __future__ import annotations
@@ -168,11 +175,13 @@ from .const import (
 )
 from .control_config import (
     KEEPALIVE_S,
+    OTGW_PATHS,
     AlarmReaction,
     ControlOptions,
     HandBack,
     Topology,
     WritePath,
+    carry_route,
     config_blockers,
     exponent_before,
     frost_protection_by,
@@ -181,10 +190,12 @@ from .control_config import (
     hand_back_route,
     hand_back_stops_heating,
     highest_water_temperature,
+    lapses_by_itself,
     map_control_entities,
     mixing_margin_short,
     options_taken_with,
     rename_in_control,
+    route_lapse_s,
     section_as_migrated,
     vt_helper_valid,
     with_rooms_curve,
@@ -295,6 +306,13 @@ from .core.relay import (
     follow_proof,
     relay_check,
     relay_write_failed,
+)
+from .core.reload_carry import (
+    CarryFacts,
+    Refusal,
+    ReloadCarry,
+    carry_refusal,
+    carry_window_s,
 )
 from .core.signal_check import OutdoorStatus, curve_sensor
 from .core.signals import Signal
@@ -1215,6 +1233,22 @@ class ControlUnit:
         self._store_held = False
         self._store_failures_seen = 0
         self._store_working_since: float | None = None
+        # I23.5: the last setpoint write that went through, on the wall clock, with its value —
+        # the guards' ``written_at`` counts failed attempts too; Home Assistant's shutdown job
+        # has begun for this unit (an unload's stop after it never carries); and what this
+        # unit's stop carried through a settings save, for the next run (``None``: it handed
+        # back, or it did not stop yet).
+        self._setpoint_through: tuple[float, float] | None = None
+        self._shutdown_begun = False
+        self.carried: ReloadCarry | None = None
+        # I23.5 (R3.2, R3.3): the carry this unit's restore was taken up by, (``t0``, window) on
+        # the monotonic clock, while the restore is pending; past its window today's rules after
+        # a restart apply.
+        self._restore_carry: tuple[float, float] | None = None
+        # I23.5 (R3.5): the hand-back the last run skipped at a settings save, made whole on
+        # every path while the carry is fresh — the lowest included —, with its (``t0``, window).
+        self._carried_whole = False
+        self._carry_clock: tuple[float, float] | None = None
 
     # --- status, listeners, storage -----------------------------------------------------
 
@@ -1251,6 +1285,12 @@ class ControlUnit:
         """The unit is stopping or stopped (unload, reload, Home Assistant stopping): its
         entities are unavailable from then on, and only then (P-02)."""
         return self._stopping or self._stopped
+
+    @property
+    def carried_through_save(self) -> bool:
+        """I23.5: this unit's stop carried control through a settings save instead of handing
+        back — the journal says so in place of the hand-back."""
+        return self.carried is not None
 
     @property
     def status(self) -> ControlStatus:
@@ -1740,13 +1780,21 @@ class ControlUnit:
         # Home Assistant is going through its list of shutdown jobs: removing this one from it
         # now would make it skip the next job, so it stays.
         self._stop_unsub = None
+        # I23.5: marked before it waits for the lock — Home Assistant is still "running" while
+        # its shutdown jobs run — so an unload's stop that comes after it never carries.
+        self._shutdown_begun = True
         await self.async_stop()
 
-    async def async_stop(self) -> None:
+    async def async_stop(self, carry: bool = False) -> None:
         """Stop the clock and hand back — the writes and a short wait for a device that reports
         late, all within ``STOP_BUDGET_S`` — and write nothing afterwards.
         Never raises; Home Assistant's own cancellation passes, the debt stored before the first
-        write (R1), and the next start makes the hand-back."""
+        write (R1), and the next start makes the hand-back.
+        ``carry`` (I23.5): the stop of the reload a settings save asked for, in its own task —
+        only the unload passes it. Where every rule of the carry holds, judged again here under
+        the lock, the last setpoint goes out once more instead of the hand-back, the boiler stays
+        held, and ``carried`` tells the next run; where one fails, or the carry's writes or store
+        fail, the hand-back as before, within the same deadline."""
         deadline = self._hass.loop.time() + STOP_BUDGET_S
         while self._unsubs:
             self._unsubs.pop()()
@@ -1755,7 +1803,8 @@ class ControlUnit:
         # finding nothing to wait for.
         self._stopping = True
         step = self._step_task
-        if step is not None and not step.done():
+        step_cancelled = step is not None and not step.done()
+        if step is not None and step_cancelled:
             step.cancel()  # a slow step (a hanging service) must not hold up the hand-back
         if self._earlier is not None:
             # Its own hand-back first, within its own budget: control holds nothing while it is
@@ -1767,7 +1816,9 @@ class ControlUnit:
                 if self._stopped:
                     return
                 self._stopped = True
-                await self._async_stop_hand_back(dt_util.utcnow().timestamp(), deadline)
+                now = dt_util.utcnow().timestamp()
+                if not (carry and await self._async_carry(now, deadline, step_cancelled)):
+                    await self._async_stop_hand_back(now, deadline)
         except TimeoutError:
             _LOGGER.error(
                 "The hand-back at the stop ran out of time (%.0f s); it stays owed and is made "
@@ -1838,6 +1889,158 @@ class ControlUnit:
             # Only where every write went out: a late report cannot mend one that did not.
             until = min(self._hass.loop.time() + STOP_REPORT_WAIT_S, deadline)
             await self._async_wait_for_checks(until)
+
+    # --- a settings save without a hand-back (I23.5) ------------------------------------------
+
+    def carry_refusal_for(self, options: Mapping[str, Any]) -> Refusal | None:
+        """R1.6 and R1.7, judged by the options listener before the reload: why a settings save
+        that stores ``options`` cannot carry control — the saved options unreadable or without
+        control, their route not lapsing by itself, a blocker for them (as O1 judges a save), or
+        their route not this run's; ``None`` where none holds. The stop judges the rest."""
+        config = entry_config_of(options)
+        if config is None or not config.control.configured:
+            return Refusal.SAVED_UNREADABLE
+        saved = config.control
+        lapse = route_lapse_s(saved)
+        if not lapses_by_itself(saved, lapse):
+            return Refusal.NOT_LAPSING
+        if carry_window_s(lapse, CONTROL_TICK_SECONDS) is None:
+            return Refusal.NO_WINDOW
+        if self._blockers_with(saved, config, dt_util.utcnow().timestamp()):
+            return Refusal.SAVED_BLOCKED
+        if carry_route(saved) != carry_route(self.options):
+            return Refusal.ROUTE_CHANGED
+        return None
+
+    def _saved_control(self) -> ControlOptions | None:
+        """The control options the entry stores now — those of the save being reloaded for —;
+        ``None`` where they cannot be read or control nothing."""
+        config = entry_config_of(self._coordinator.config_entry.options)
+        if config is None or not config.control.configured:
+            return None
+        return config.control
+
+    def _carry_read_back(self) -> float | None:
+        """The route's setpoint read-back as reported; ``None`` where there is none, it holds no
+        value, or it shows only what it was given (``assumed_state``)."""
+        entity = self.options.confirmed_entity
+        if not entity or self._assumed(entity):
+            return None
+        return self._confirmed()
+
+    def _carry_facts(
+        self, now: float, step_cancelled: bool, saved: ControlOptions | None
+    ) -> CarryFacts:
+        """What the stop knows for the carry (R1), under the lock."""
+        session = self._session
+        control = session.loop.control
+        through = self._setpoint_through
+        lapse = route_lapse_s(self.options)
+        command = self._last_command
+        entry = self._coordinator.config_entry
+        return CarryFacts(
+            controlling=control.controlling,
+            enabled=self.enabled,
+            next_wish_off=self._next_wish is False,
+            hand_back_only=self.hand_back_only,
+            earlier_route=self._earlier is not None,
+            heats=None if command is None else command.heating,
+            owed=self._hand_back_pending,
+            latched=control.latched,
+            failed=session.failed or ControlAlarm.CONTROL_ERROR in session.alarms,
+            restore_pending=self._restore_pending,
+            fault_stop=self._fault_stopped,
+            last_write_failed=through is None or bool(session.failing),
+            window_s=carry_window_s(lapse, CONTROL_TICK_SECONDS),
+            last_write_age_s=None if through is None else now - through[0],
+            read_back=self._carry_read_back(),
+            last_written=None if through is None else through[1],
+            tolerance_k=RELEASE_TOLERANCE_K,
+            store_failing=self._coordinator.control_store_failing,
+            cap_in_force=self._cap.in_force,
+            mixing_holding=self._mixing.holding,
+            lapses=lapses_by_itself(self.options, lapse),
+            saved_readable=saved is not None,
+            # Judged by the listener, which asks for the carry only without one.
+            saved_blocked=False,
+            route_same=saved is not None and carry_route(saved) == carry_route(self.options),
+            requested=True,  # only the settings save's own unload, in its task, asks
+            same_task=True,
+            disabled=entry.disabled_by is not None,
+            running=self._hass.state is CoreState.running,
+            shutdown_begun=self._shutdown_begun,
+            step_cancelled=step_cancelled,
+        )
+
+    async def _async_carry(self, now: float, deadline: float, step_cancelled: bool) -> bool:
+        """I23.5 (R1, R2): carry control through the settings save instead of the hand-back,
+        lock held. Every rule judged again; then the final keep-alive — the last setpoint
+        written, within the saved options' limits, and ``CH=1`` on a gateway, each capped at
+        ``STOP_WRITE_TIMEOUT_S`` — and the control state stored at once: the boiler held, the
+        last command kept, nothing owed. Whether it carried; ``False`` — a rule refused, a write
+        or the store failed or ran out of time — leaves the hand-back as before to the caller,
+        within the same deadline. Never raises but a real cancellation."""
+        loop_now = self._hass.loop.time()
+        try:
+            saved = self._saved_control()
+            refused = carry_refusal(self._carry_facts(now, step_cancelled, saved))
+        except Exception:  # whatever cannot be judged: the hand-back
+            _LOGGER.exception("Could not judge the carry at the settings save; handing back")
+            return False
+        through = self._setpoint_through
+        writer = self._writer
+        if refused is not None:
+            _LOGGER.info("The settings save hands the boiler back (%s)", refused)
+            return False
+        if writer is None or through is None or saved is None:  # the rules hold: never reached
+            _LOGGER.warning("Nothing to carry control with at the settings save; handing back")
+            return False
+        written_at, value = through
+        limits = saved.loop.control
+        keep = within_write_bounds(value, limits.limits, limits.circuit_max, limits.boiler_max)
+        try:
+            async with asyncio.timeout(self._carry_cap(deadline)):
+                await writer.write_setpoint(keep)
+            if self.options.write_path in OTGW_PATHS:
+                async with asyncio.timeout(self._carry_cap(deadline)):
+                    await writer.write_heating(True)
+        except Exception as err:  # a write that failed or ran out of time: the hand-back
+            _LOGGER.warning(
+                "The final keep-alive at the settings save failed; the boiler is handed back: %s",
+                err or type(err).__name__,
+            )
+            return False
+        try:
+            async with asyncio.timeout(self._carry_cap(deadline, STOP_BUDGET_S)):
+                stored = await self._coordinator.async_save_control_now()
+        except Exception as err:  # a store that failed or ran out of time: the hand-back
+            _LOGGER.warning(
+                "The control state could not be stored at the settings save; the boiler is "
+                "handed back: %s",
+                err or type(err).__name__,
+            )
+            return False
+        if stored is False:
+            _LOGGER.warning(
+                "The control state could not be stored at the settings save; the boiler is "
+                "handed back"
+            )
+            return False
+        window = carry_window_s(route_lapse_s(self.options), CONTROL_TICK_SECONDS)
+        if window is None:  # judged above: never reached
+            return False
+        # The carry's time on the monotonic clock, converted once: the last write that went
+        # through, as old as the wall clock says now.
+        self.carried = ReloadCarry(loop_now - (now - written_at), window, carry_route(saved))
+        _LOGGER.info(
+            "Control carried through the settings save; the boiler's setpoint lapses by itself "
+            "within a minute if the plugin does not come back"
+        )
+        return True
+
+    def _carry_cap(self, deadline: float, cap: float = STOP_WRITE_TIMEOUT_S) -> float:
+        """A carry's write or store capped at ``cap``, within what is left of the stop's budget."""
+        return max(0.0, min(cap, deadline - self._hass.loop.time()))
 
     async def _async_timer(self, _now: datetime) -> None:
         # At most one step waits while another runs: a long step delays the next one instead
@@ -2370,6 +2573,7 @@ class ControlUnit:
         now = dt_util.utcnow().timestamp()
         self._session = _Session(loop=new_session(self._session.loop, now))
         self._writer = None
+        self._setpoint_through = None  # I23.5: a carry rests on this session's writes only
         self._baseline = None
         self._quiet_since = None
         self._external_seen_on = False
@@ -3952,7 +4156,9 @@ class ControlUnit:
             setpoint_ok = await self._async_write(
                 "setpoint", lambda: writer.write_setpoint(value), now, out.setpoint
             )
-            if not setpoint_ok:
+            if setpoint_ok:
+                self._setpoint_through = (now, value)  # I23.5: what a carry is dated from
+            else:
                 loop = replace(loop, setpoint=write_failed(loop.setpoint))
         if out.heating is not None:
             on = out.heating.value == ON

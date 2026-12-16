@@ -6,6 +6,7 @@ imported and tested on its own.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from .config import EntryConfig
     from .control import ControlUnit
     from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
+    from .core.reload_carry import ReloadCarry
 
 PLATFORMS = ("sensor", "binary_sensor", "button")
 # The platforms gone, whose entities the setup removes: the switch, with its last switch — the
@@ -55,6 +57,11 @@ HEAT_HOT_WATER_NOW = "heat_hot_water_now"
 # SB-10 (decision 12): a setup that failed where the house goes unheated — one issue per entry,
 # its translation key saying whether that is known or only possible. I24.2, live state.
 NOT_HEATED_ISSUE = "setup_failed_not_heated"
+# I23.5: a settings save's reload carries control without a hand-back — the options listener's
+# request, by entry: the task that awaits that reload; and what the unloading run carried, by
+# entry, for the next run. In memory only: a restart or a crash never sees either.
+CARRY_REQUEST_KEY = f"{DOMAIN}_carry_request"
+CARRY_KEY = f"{DOMAIN}_reload_carry"
 
 
 # Loaded through Home Assistant's import executor before first use: importing them in the event
@@ -1186,27 +1193,85 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
     from . import feature_manager
 
     coordinator = entry.runtime_data
+    control = coordinator.control
+    # I23.5 (R1.8): the reload a settings save asked for, and only that one, may carry control.
+    carry = _carry_asked(hass, entry)
     for unit in _units(coordinator):
-        await unit.async_stop()  # hand back before anything else goes
-    await _async_stop_hot_water(coordinator)  # before the journal's stop: a request it ends
-    if coordinator.journal is not None:
-        try:
-            # After the hand-back, which it journals; the stop says why (I20.5).
-            await coordinator.journal.async_stop(disabled=entry.disabled_by is not None)
-        except Exception:  # the unload goes on: the platforms, the timers, the listeners
-            logging.getLogger(__name__).exception("The journal could not be written at the unload")
-    feature_manager.async_detach(hass, coordinator)
-    if entry.disabled_by is not None:
-        from .panel import async_hide_panel
-
-        async_hide_panel(hass)  # the page goes with the entry disabled (a reload keeps it: F17)
+        # Hand back before anything else goes — unless the settings save carries control.
+        await unit.async_stop(carry=carry and unit is control)
+    carried = None if control is None else control.carried
+    unloaded = False
     try:
-        unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+        await _async_stop_hot_water(coordinator)  # before the journal's stop: a request it ends
+        if coordinator.journal is not None:
+            try:
+                # After the hand-back, which it journals; the stop says why (I20.5).
+                await coordinator.journal.async_stop(disabled=entry.disabled_by is not None)
+            except Exception:  # the unload goes on: the platforms, the timers, the listeners
+                logging.getLogger(__name__).exception(
+                    "The journal could not be written at the unload"
+                )
+        feature_manager.async_detach(hass, coordinator)
+        if entry.disabled_by is not None:
+            from .panel import async_hide_panel
+
+            async_hide_panel(hass)  # the page goes with the entry disabled (a reload keeps it: F17)
+        try:
+            unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+        finally:
+            # PB-59: the units have handed back; a platform that failed to unload must not leave
+            # the timers, listeners, store writes and notices running until a restart.
+            await coordinator.async_stop()
     finally:
-        # PB-59: the units have handed back; a platform that failed to unload must not leave
-        # the timers, listeners, store writes and notices running until a restart.
-        await coordinator.async_stop()
+        if carried is not None:
+            await _async_pass_carry(hass, entry, carried, unloaded is True)
     return unloaded
+
+
+def _carry_asked(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """I23.5 (R1.8): this unload is the reload a settings save asked for — the options listener's
+    request for this entry, made from the very task this unload runs in (a disable, a removal or
+    another reload runs in a task of its own) —, the entry not disabled and Home Assistant
+    running. The request is used once."""
+    from homeassistant.core import CoreState
+
+    requested = hass.data.get(CARRY_REQUEST_KEY, {}).pop(entry.entry_id, None)
+    task = asyncio.current_task()
+    return (
+        requested is not None
+        and task is not None
+        and requested is task
+        and entry.disabled_by is None
+        and hass.state is CoreState.running
+    )
+
+
+async def _async_pass_carry(
+    hass: HomeAssistant, entry: ConfigEntry, carried: ReloadCarry, unloaded: bool
+) -> None:
+    """I23.5: what the stop carried through a settings save goes to the next run, in memory —
+    only where the unload ended well, the entry is still enabled and Home Assistant runs: the
+    reload's setup follows. Otherwise none follows (R4.1): nothing more is written (the writer is
+    gone), the boiler's device lets go by itself within its lapse, and where Home Assistant still
+    runs the persistent "hand-back owed" issue is raised from the store; the next start follows
+    the rules after a restart. Never raises."""
+    from homeassistant.core import CoreState
+
+    logger = logging.getLogger(__name__)
+    running = hass.state is CoreState.running
+    if unloaded and entry.disabled_by is None and running:
+        hass.data.setdefault(CARRY_KEY, {})[entry.entry_id] = carried
+        return
+    logger.warning(
+        "Control was carried through the settings save, but no new run follows: the boiler's "
+        "setpoint lapses by itself within a minute, and the hand-back stays owed"
+    )
+    if not running:
+        return  # Home Assistant stops: the next start makes the owed hand-back (R4.4)
+    try:
+        await _async_report_owed_stored(hass, entry)
+    except Exception:  # the unload's own outcome stands
+        logger.exception("Could not report the owed hand-back after the unload")
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -1430,6 +1495,15 @@ async def _async_report_owed_from_store(hass: HomeAssistant, entry: ConfigEntry)
     """The options cannot be read, so no unit can hand back: if the last run left the boiler
     held — or its control state cannot be read while the options hold a control section — the
     user is told, for good, and can settle it by hand. Then SB-10's issue, from the same read."""
+    _report_not_heated(hass, entry, await _async_report_owed_stored(hass, entry))
+
+
+async def _async_report_owed_stored(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> Mapping[str, Any] | None:
+    """The persistent "hand-back owed" issue where the stored control state says the boiler may
+    hold a value of ours — or cannot be read while the options hold a control section. The
+    state as read; ``None`` where it could not be."""
     from .control import report_owed_hand_back
     from .coordinator import async_read_control_state
 
@@ -1443,7 +1517,7 @@ async def _async_report_owed_from_store(hass: HomeAssistant, entry: ConfigEntry)
         owed, state = read.owed, read.state
     if owed:
         report_owed_hand_back(hass, entry.entry_id, persistent=True)
-    _report_not_heated(hass, entry, state)
+    return state
 
 
 def _report_not_heated(
@@ -1556,7 +1630,8 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
     """Reload for a change of the options only: a reload hands control back and starts a new
     session, which a new title or preference — the options' level of detail, which changes only
     what they show, and the Boiler page in the sidebar, shown or hidden at once — must not
-    cause."""
+    cause. I23.5: where the write path lapses by itself and the saved options keep control with
+    the same route, the reload carries control instead (``_request_carry``)."""
     from .const import reloaded_options
 
     coordinator = getattr(entry, "runtime_data", None)
@@ -1580,8 +1655,50 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
             coordinator.journal.settings_saved(changed)
         except Exception:  # the save is made all the same
             logging.getLogger(__name__).exception("The journal could not note the settings save")
-    # Not running (its setup failed): whatever changed, it is set up again.
-    await hass.config_entries.async_reload(entry.entry_id)
+    # I23.5: where the saved options keep control on a route that lapses by itself, the reload's
+    # stop may carry control instead of handing back — asked for here, used only by this very
+    # task's unload, and gone once the reload is over.
+    task = asyncio.current_task()
+    requested = _request_carry(hass, entry, coordinator, task)
+    try:
+        # Not running (its setup failed): whatever changed, it is set up again.
+        await hass.config_entries.async_reload(entry.entry_id)
+    finally:
+        if requested:
+            requests = hass.data.get(CARRY_REQUEST_KEY, {})
+            if requests.get(entry.entry_id) is task:
+                del requests[entry.entry_id]
+
+
+def _request_carry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: SmartBoilerCoordinator | None,
+    task: asyncio.Task[Any] | None,
+) -> bool:
+    """I23.5 (R1.6 to R1.8): ask that the reload this options listener is about to await carry
+    control: only with a current task, the entry's ``setup_lock`` there and free — nothing else
+    is reloading, disabling or removing it now —, a run whose control holds the boiler, and the
+    saved options passing ``ControlUnit.carry_refusal_for``. The stop judges the rest again.
+    Whether it was asked; anything that cannot be judged asks nothing — the hand-back."""
+    logger = logging.getLogger(__name__)
+    lock = getattr(entry, "setup_lock", None)
+    if task is None or lock is None or lock.locked():
+        logger.debug("The settings save hands the boiler back: the entry is busy")
+        return False
+    unit = None if coordinator is None else coordinator.control
+    if unit is None or unit.hand_back_only or not unit.controlling:
+        return False
+    try:
+        refused = unit.carry_refusal_for(entry.options)
+    except Exception:  # cannot be judged: the hand-back
+        logger.exception("Could not judge whether the settings save carries control")
+        return False
+    if refused is not None:
+        logger.info("The settings save hands the boiler back (%s)", refused)
+        return False
+    hass.data.setdefault(CARRY_REQUEST_KEY, {})[entry.entry_id] = task
+    return True
 
 
 def _remove_stale_entities(

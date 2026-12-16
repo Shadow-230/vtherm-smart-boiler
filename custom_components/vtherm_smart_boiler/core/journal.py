@@ -85,6 +85,9 @@ class Kind(StrEnum):
     # before the stop: control let go, the hand-back stays owed and the next start sends it
     # again (its repair issue tells meanwhile). Never said to be made.
     HAND_BACK_UNCONFIRMED = "hand_back_unconfirmed"
+    # I23.5: the stop of a settings save's reload kept the boiler instead of handing it back —
+    # its setpoint lapses by itself within a minute where the next run does not take it up.
+    KEPT_AT_SAVE = "kept_at_save"
     TOOK_OVER = "took_over"  # control holds the boiler again
     ALARM_ON = "alarm_on"  # an alarm raised, or still on after a start (``STILL_ON``)
     ALARM_CHANGED = "alarm_changed"  # I20.5: its level or finding changed while it stays on
