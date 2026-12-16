@@ -31,7 +31,7 @@ Manifest nadal mówi 0.2.4; przetestowany jest commit.
 
 Najpierw podniesiono VT i SmartPI na wszystkich ośmiu instancjach, na miejscu, przy wtyczce
 nadal 0.2.4, z kopią pamięci i rejestratora każdej instancji przed zmianą (13:35–13:46 UTC):
-wszystkie osiem wstało bez linii ERROR, bez blokady, ze sterowaniem jak przedtem. Własne
+wszystkie osiem wstało z czystym dziennikiem wtyczki, bez blokady, ze sterowaniem jak przedtem. Własne
 ostrzeżenia VT przy starcie (menedżer mocy „not fully configured” dla każdej strefy, przestarzały
 alias Home Assistanta `UNDEFINED` używany przez VT) należą do VT i nie są tu śledzone. Potem
 67dc3dee z VTherm Dashboard 0.4.0 na wszystkich ośmiu (13:53–14:05 UTC): instancje 1, 4, 5, 6, 7
@@ -40,7 +40,8 @@ skonfigurowana od nowa jako bramka, a 3 jako przekaźnik (były parą do startó
 2026-12-12); każdy kontener utworzony od nowa (na pięciu instancjach jego własny dziennik nie
 odpowiadał na `docker logs --since` od zatrzymania hosta 2026-12-10). Baza runnera nie zmieniła
 się od 0.2.4 (`devenv/j4/options.py`, `base.py`, `setup_instance.py` i pliki ról są te same),
-więc żadnej bazy nie przechodzono na miejscu od nowa.
+więc żadnej bazy nie przechodzono na miejscu od nowa. Żadnej linii ERROR ani CRITICAL w dzienniku
+żadnej instancji od wdrożenia 67dc3dee (odczyt o 15:25 UTC).
 
 ## 3. Testy automatyczne
 
@@ -61,7 +62,7 @@ przeglądarce. Wszystko inne nie zmieniło się od ostatniego zaliczenia (kody o
 
 | ID | Instancja | Czas (UTC) | Wynik | Co pokazał |
 |---|---|---|---|---|
-| B7 | 1 (bramka z termostatem OpenTherm, na miejscu) | 13:55–13:59 | pass | krzywa zapisana o 0,02 bardziej stroma przy włączonym sterowaniu: nastawa utrzymana, bez oddania; dziennik wtyczki „Control carried through the settings save” i „… is taken up” (#513) |
+| B7 | 1 (bramka z termostatem OpenTherm, na miejscu) | 13:55–13:59 | pass | krzywa zapisana o 0,02 bardziej stroma przy włączonym sterowaniu: nastawa utrzymana, bez oddania; dziennik wtyczki „Control carried through the settings save” i „… is taken up” przy obu zapisach, 13:56:59 i 13:58:30 (#513) |
 | B1 | 1 | 13:59–14:01 | pass | ręczne przeładowanie nadal oddaje kocioł; sterowanie wraca tak, jak było |
 | B5 | 1 | 14:01–14:28 | pass | trzy przeładowania zostawiają jedną pętlę (20 poleceń w 5 min przed i po); historia odczytana z kopii; dni i palenia zachowane |
 | B2 | 1 | 14:28–14:33 | pass | wyłączenie oddaje kocioł (`setpoint 20`, `CH on`, `setpoint 0`), bez pozostawionej pętli; dziennik zdarzeń `handed_back`, `stopped`, `started`, `took_over` |
@@ -69,7 +70,7 @@ przeglądarce. Wszystko inne nie zmieniło się od ostatniego zaliczenia (kody o
 | B6 | 1 | 14:36–14:39 | pass | Home Assistant zabity: znów działa po 7 s, sterowanie włączone i nastawa utrzymana; dziennik zdarzeń `started`, `took_over` (bez oddania po zabiciu); historia odczytana z kopii, dni i palenia zachowane |
 | Y1 | 1 | 14:39–14:43 | pass | z pamięci beta.1 z działającym ograniczeniem (#514, #515): przed startem nie zostało żadne ostrzeżenie o ograniczeniu; migracja do minor 34; najpierw należne oddanie; żadnego polecenia modulacji; jednorazowe ostrzeżenie `modulation_cap_not_released` z tekstem dla bramki; sterowanie zablokowane pytaniem o podłogówkę, dopóki nie ma odpowiedzi, potem przejmuje kocioł |
 | Y2 | 1 | 14:43–14:46 | pass | z pamięci beta.2: brak ostrzeżenia o ograniczeniu, ani pokazanego, ani zignorowanego; pozostałości ciepłej wody nietknięte; sterowanie przejmuje kocioł |
-| V10 | 1 | 14:46–14:53 | pass | VT 12.1.1 kasuje swoje opóźnienie aktywacji, gdy jego próg podniesiono w jego trakcie: 150 s po końcu pierwszego opóźnienia pomocnik VT nadal wyłączony, a wtyczka nie grzeje; próg przywrócony, nowe opóźnienie 120 s, potem kocioł od razu grzeje |
+| V10 | 1 | 14:46–14:53 | pass | VT 12.1.1 kasuje swoje opóźnienie aktywacji, gdy jego próg podniesiono w jego trakcie: do 30 s po końcu pierwszego opóźnienia (150 s od jego początku) pomocnik VT nadal wyłączony, a wtyczka nie grzeje; próg przywrócony, nowe opóźnienie 120 s, potem kocioł od razu grzeje |
 | V3 | 1 | 14:53–14:58 | pass | 120-s opóźnienie VT: pokazane jako `activation_delay`, bez „nie daje ciepła”, grzanie 120 s później |
 | V6 | 1 | 14:58–15:04 | pass | „wyłącz” z VT i jego opóźnienie, gdy palnik się pali: grzanie przy 30 z 30 odczytów, „Wezwanie ciepła” włączone, żadnego CH off do kotła, dziennik zdarzeń `delay_hold` |
 | V2 | 1 | 15:04–15:05 | pass | „nie daje ciepła” z `vt_not_calling` poniżej progu VT, pomocnik VT wyłączony; znów wyłączone, gdy VT woła |
@@ -82,7 +83,7 @@ przeglądarce. Wszystko inne nie zmieniło się od ostatniego zaliczenia (kody o
 | DB1 | 3 | 14:13–14:15 | pass | |
 | N12 | 7 (encje, na miejscu) | 13:58–14:01 | pass | krzywa zapisana przy trzymanej encji nadal oddaje kocioł: wysłane `setpoint 0`; dziennik zdarzeń `settings`, `handed_back`, `stopped`, `started`, `took_over` — bez `kept_at_save` (druga strona #513) |
 | DB1 | 7 | 14:01–14:03 | pass | |
-| S3 | 8 (samodzielna, na miejscu) | 13:57–14:02 | **fail** | zapis oddał kocioł: dziennik wtyczki „The settings save hands the boiler back (mixing_holding)” przy obu zapisach; dziennik zdarzeń `settings`, `handed_back`, `stopped`, `started`, `took_over`. Obieg „Floor” samodzielnej instancji za zaworem mieszającym trzymał swój napęd, a trzymanego zaworu mieszającego się nie przenosi, celowo (`plan-0.2.5-i23-5.md`). Warunek wstępny runnera, nie wtyczka: L57, i przebieg ręczny niżej |
+| S3 | 8 (samodzielna, na miejscu) | 13:57–14:02 | **fail** | zapis oddał kocioł: dziennik wtyczki „The settings save hands the boiler back (mixing_holding)” przy obu zapisach, 14:00:23 i 14:01:53; dziennik zdarzeń `settings`, `handed_back`, `stopped`, `started`, `took_over`. Obieg „Floor” samodzielnej instancji za zaworem mieszającym trzymał swój napęd, a trzymanego zaworu mieszającego się nie przenosi, celowo (`plan-0.2.5-i23-5.md`). Warunek wstępny runnera, nie wtyczka: L57, i przebieg ręczny niżej. `alarm_off` i `alarm_on` w dzienniku zdarzeń to stały alarm „niestabilny zapłon” instancji 8 (włączony od przed 2026-12-15 12:00 UTC), ustawiany na nowo przy każdym przeładowaniu |
 | S1 | 8 | 14:02–14:03 | pass | oddanie samodzielnej bramki kończy grzanie |
 | DB1 | 8 | 14:04–14:06 | pass | |
 
@@ -101,16 +102,19 @@ konsoli, strony ani rysowania w żadnym widoku):
 - #511: na instancji 4 Przegląd, Palnik, Analizy oraz Stan i alarmy naszej strony, a także
   przegląd VTherm Dashboard 0.4.0, nasza karta i nasze ustawienia: krzywa z zimniej po lewej i
   wodą rosnącą w górę; nigdzie tekstu „eksperymentalne”. Encja sterowania nazywa się „Sterowanie”
-  na 4 i na 2; jej id zostaje stare na 4, zaktualizowanej na miejscu
-  (`…_sterowanie_eksperymentalne`), i jest nowe na 2, skonfigurowanej od nowa (`…_sterowanie`),
-  jak mówi #511; jej atrybutu `experimental` nie ma na żadnej z nich.
+  na wszystkich ośmiu; jej id zostaje stare tam, gdzie instancję zaktualizowano na miejscu (1 i od
+  4 do 8: `…_sterowanie_eksperymentalne`), i jest nowe tam, gdzie skonfigurowano ją od nowa (2 i 3:
+  `…_sterowanie`), jak mówi #511; jej atrybutu `experimental` nie ma na żadnej z ośmiu (odczyt
+  przez API o 15:26 UTC).
 - #512: „Kocioł teraz” na 4 przy zgaszonym płomieniu i pracującej pompie symulatora: rury szare
-  (woda niepodgrzewana), pompa zielona, kreski wody w ruchu. Czujnik „pokoje wołające o ciepło”
-  instancji 1 ma `calling_emitters` `{"main": ["radiator"]}` przy jednym wołającym pokoju.
-- #514: Stan sterowania nie ma `modulation_cap_state` na 4 i na 2; żadnego ostrzeżenia o
-  ograniczeniu na żadnej instancji poza tym, które Y1 wywołuje i usuwa.
+  (woda niepodgrzewana), pompa zielona, kreski wody w ruchu. `calling_emitters` czujnika „pokoje
+  wołające o ciepło” o 15:26 UTC: `{"main": ["radiator"]}` na 1 przy jednym wołającym pokoju,
+  `{"main": ["radiator"], "circuit_2": ["floor"]}` na 5 przy trzech, `{}` tam, gdzie nikt nie woła.
+- #514: `modulation_cap_state` nie ma na żadnej z ośmiu; o 15:26 UTC jedynymi zgłoszeniami naprawy
+  wtyczki na wszystkich ośmiu są jej `zone_cycle_short` — żadnego ostrzeżenia o ograniczeniu, to
+  wywołane przez Y1 zostało usunięte.
 - #515: na Przeglądzie instancji 4 chwila wybrana na suwaku „ostatnie 24 h” (jego początek,
-  16:11 poprzedniego dnia, potem 18:35): nagłówek mówi „odtwarzanie · 16:11”, a wiersz sterowania
+  16:11 poprzedniego dnia, potem 18:35, czas strony, UTC+1): nagłówek mówi „odtwarzanie · 16:11”, a wiersz sterowania
   „Chwila z przeszłości: nic nie da się zmienić”; rysunek pokazuje tę chwilę (pompa stoi); „Teraz”
   wraca. Przypadku, który naprawia #515 — chwili, której historia jeszcze się nie wczytała, ze
   starym sygnałem płomienia albo pompy — nie da się wywołać na stanowisku; pokrywają go testy
@@ -119,14 +123,18 @@ konsoli, strony ani rysowania w żadnym widoku):
 **Obrazy README** (#511; X.5 i W30.5 planów): zrobione na instancji 6 (samodzielna, zasobnik,
 grzejniki i podłoga na napędzie A, sterowanie włączone), tylko do odczytu, po angielsku i po
 polsku: `overview` 1280×1000 i `curve` 1192×539, własne rozmiary README; wiersz sterowania mówi
-„Sterowanie”, a karta krzywej ma własną krzywą podłogi. Zrobione przy bezczynnym kotle i żadnym
-wołającym pokoju. Pozostałe obrazy w `docs/images/` (Palnik, wykres, alarmy panelu i „Kocioł
+„Sterowanie”, a karta krzywej ma własną krzywą podłogi. Zrobione o 15:27–15:28 UTC, angielski i polski jeden po
+drugim, gdy kocioł grzał pod sterowaniem, a trzy pokoje wołały. Pierwszą parę, z 14:09–14:10,
+zrobiono w odstępie 28 s, angielski obraz przy grzaniu, a polski w postoju, więc zrobiono ją
+jeszcze raz. Bez błędu konsoli ani strony; przegląd tekstu na przeglądzie znajduje tylko „Control:
+internal error”, własną nazwę tego alarmu (wyłączonego). Pozostałe obrazy w `docs/images/` (Palnik, wykres, alarmy panelu i „Kocioł
 teraz”) nie zawierają słowa „eksperymentalne”. Trafią do osobnego pull requestu, gdy obejrzy je
 właściciel.
 
 ## 5. Kryterium startów
 
-Nie uruchomione: nic w 67dc3dee nie zmienia tego, kiedy grzanie się zaczyna i kończy; ostatni
+Nie uruchomione: nic w 67dc3dee nie zmienia tego, kiedy grzanie się zaczyna i kończy w zwykłej
+pracy (#513 zmienia tylko to, co robi zapis ustawień); ostatni
 24-godzinny przebieg przeszedł ([`0.2.3.md`](0.2.3.md), sekcja 5).
 
 ## 6. Nieuruchomione i dlaczego
@@ -143,6 +151,6 @@ Brak ustalenia we wtyczce.
 
 | # | Ustalenie | Waga | Co dalej |
 |---|---|---|---|
-| L57 | S3 działa na samodzielnej instancji, której konfiguracja zawsze dodaje obieg „Floor” za zaworem mieszającym (`setup_instance.py`, `MIXING_ROLES`); gdy pokoje wołają, jego napęd trzyma, a wtyczka celowo odmawia przeniesienia z `mixing_holding`, więc S3 zawodzi tam za każdym razem. Ręcznie, bez obiegu, przechodzi | runner | dla sesji kodującej: S3 bez trzymającego napędu mieszającego (obieg usunięty na czas przebiegu i przywrócony albo jego pokój zaspokojony) albo odmowa sprawdzana tam, a przeniesienie pokazane gdzie indziej |
+| L57 | S3 działa na samodzielnej instancji, której konfiguracja zawsze dodaje obieg „Floor” za zaworem mieszającym na napędzie A (`setup_instance.py`, `MIXING_ROLES`); napęd A trzyma zawsze, gdy sterowanie trzyma kocioł (`mixing_drive.py`), a wtyczka celowo odmawia przeniesienia z `mixing_holding`, więc S3 zawodzi tam za każdym razem. Ręcznie, bez obiegu, przechodzi | runner | dla sesji kodującej: S3 bez napędu mieszającego (obieg usunięty na czas przebiegu i przywrócony albo S3 na instancji bez niego) albo odmowa sprawdzana tam, a przeniesienie pokazane gdzie indziej |
 | L58 | R18 kończy się jako nieuruchomiony na samym starcie (`_NO_PLUGIN_DELAY`), a „J4 impact” w #517 wymienia go dla 120-s opóźnienia VT trzymającego start na drodze przez przekaźnik: ten przypadek nie ma scenariusza na VT 12.1 (V3 i V10 są dla bramki) | runner | dla sesji kodującej |
-| L59 | V6 i R19 zaliczają „powód `activation_delay_held`, gdy VT czeka” przy dowolnym odczycie, który go ma, ale wypisują tylko pierwsze trzy odczyty (`devenv/j4/vt_boiler.py`, `judge_held`); tutaj one mówią `['demand']`, więc wynik nie pokazuje odczytów, na których przeszedł | niska, runner | wypisywać odczyty, które go mają, albo ich liczbę |
+| L59 | V6 i R19 zaliczają „powód `activation_delay_held`, gdy VT czeka” przy dowolnym odczycie, który go ma, ale wypisują tylko pierwsze trzy odczyty (`devenv/j4/vt_boiler.py`, `judge_held`); tutaj one mówią `['outdoor_sensor', 'demand']` (V6) i `['demand']` (R19), więc wynik nie pokazuje odczytów, na których przeszedł | niska, runner | wypisywać odczyty, które go mają, albo ich liczbę |

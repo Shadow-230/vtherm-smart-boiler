@@ -20,11 +20,12 @@ section 4.1. The report of the tests before it is [`2026-12-13-al-test-report.md
   floor circuit behind a mixing valve, and the plugin deliberately hands back while a mixing valve
   is held. With the floor circuit taken out for a moment, the same test passed. The test needs
   fixing, not the plugin.
-- **The old modulation-cap code is gone.** An installation updated from an early beta gets a single
-  warning with what to do, and nothing is written to the boiler for it.
+- **The old modulation-cap code is gone.** An installation updated from the first beta with a cap
+  in force gets a single warning with what to do, and nothing is written to the boiler for it; one
+  updated from the second beta gets no warning at all.
 - **The pages:** the heating curve now has colder on the left and the water going up; "Boiler now"
   draws hot water only with the flame and moving water only with the pump; the word
-  "experimental" is gone. No error anywhere.
+  "experimental" is gone. No page shows an error.
 - **The long run** (3.5 hours of control at −2 °C): PENDING.
 
 ## What we tested
