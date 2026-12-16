@@ -18,9 +18,9 @@ automated tests and the findings —, is [`0.2.3.md`](0.2.3.md); 0.2.4's own is
 | am | `qas` 67dc3dee | 0.2.4 (46c428c) + #501 (the release script's naming, plan 0.3, the README's Marketplace button: no package change) + #517, merged 2026-12-16 13:28:43 UTC, 28 checks passed: #503 the tests on VT 12.1.1 and SmartPI 1.1.3 and J4's V10, #510 docs and hot-water example automations, #511 the heating curve on the usual axes and "experimental" gone from control, #512 "Boiler now" drawn as the boiler is and Diagnostics' `calling_emitters`, #513 a settings save that keeps control on a route that lapses by itself, #514 the modulation cap's release removed and its one-time warning, #515 the review's fixes; #504 to #509 and #516 plans, rules and CI only | 2026-12-16, 13:53–17:42 UTC |
 | an | `qas` 46eb16c2 | 67dc3dee's plugin, unchanged (`custom_components/` and `frontend/` the same) + #520, merged 2026-12-16 20:07:53 UTC, 28 checks passed: #518 the plan for 0.2.6 (docs only), #519 the J4 runner's fixes after code am — S3 without the floor's circuit, a new S4 (a held valve still hands back at a save), R18 on VT's 120-s delay on the relay sharing V3's steps (`delay_start`), V6 and R19 saying where VT's delay was held, the base check refusing a stand-alone or entity instance without its floor's circuit —, code am's report and the README's pictures | 2026-12-16, 20:09–20:26 UTC |
 
-The manifest still reads 0.2.4; the commit is what was tested. Code an changes only the J4 runner,
-so the instances kept 67dc3dee's plugin files (no deploy) and the runner ran from a 46eb16c2
-checkout.
+The manifest still reads 0.2.4; the commit is what was tested. Code an changes nothing in the plugin —
+only the J4 runner and its tests, the docs and the README's pictures —, so the instances kept
+67dc3dee's plugin files (no deploy) and the runner ran from a 46eb16c2 checkout.
 
 ## 2. Environment
 
@@ -46,7 +46,8 @@ move since 0.2.4 (`devenv/j4/options.py`, `base.py`, `setup_instance.py` and the
 same), so no base was walked again in place. No ERROR or CRITICAL line in any instance's log since
 the 67dc3dee deploy (read at 15:25 UTC).
 
-Code an: the same versions; before its runs the `.storage` of instances 1, 3, 7 and 8 was copied.
+Code an: no deploy, so the versions of code am; before its runs, at 20:09 UTC, the `.storage` of
+instances 1, 3, 7 and 8 was copied inside each instance (28 or 29 files each).
 
 ## 3. Automated tests
 
@@ -139,17 +140,18 @@ page error; the overview's text scan finds only "Control: internal error", that 
 
 Narrowed to the runner's changed scenarios (#520's "J4 impact"), plus V3, whose steps #519 moved
 into `delay_start` (L60), and N12 for the new base check on the entity instance. The plugin and its
-pages did not change, so no DB1 and nothing by hand. All seven passed, the four batches side by side;
-the plugin's log clean on 1, 3, 7 and 8 after.
+pages did not change, so no DB1 and no look at the pages; by hand only reads after the runs. All
+seven passed, the four batches side by side, 20:09:53–20:26:06 UTC; the plugin's log clean on 1, 3,
+7 and 8 after.
 
 | ID | Instance | Time (UTC) | Result | What it showed |
 |---|---|---|---|---|
-| S3 | 8 (stand-alone) | 20:09–20:12 | pass | the floor's circuit taken off first; a curve saved 0.02 steeper under control: the override held at 90 of 90 polls through 90 s, no `setpoint 0` (39.9, then 40.3 from the new run), journal `settings`, `kept_at_save`, `stopped`, `started`, `took_over`; control still heating; the circuit put back after (L57) |
-| S4 | 8 | 20:12–20:15 | pass | the base check passed, the floor's circuit back; the floor's drive regulating first (target 29.6, command 29.5 read back, no failed write); the save handed back: `setpoint 0` sent, journal `handed_back` and no `kept_at_save`, the plugin's log "The settings save hands the boiler back (mixing_holding)" at 20:13:43; after the run control off and the circuit there, as before |
+| S3 | 8 (stand-alone) | 20:09–20:12 | pass | the floor's circuit taken off first; a curve saved 0.02 steeper under control: the override held at 90 of 90 polls through 90 s, no `setpoint 0` (39.9, then 40.3 from the new run), journal `settings`, `kept_at_save`, `stopped`, `started`, `took_over`; control still heating; the circuit put back after — S4's base check found it again (L57; L61) |
+| S4 | 8 | 20:12–20:15 | pass | the base check passed, the floor's circuit back; the floor's drive regulating first (target 29.6, command 29.5 read back, no failed write); the save handed back: `setpoint 0` sent, journal `handed_back` and no `kept_at_save`, the plugin's log "The settings save hands the boiler back (mixing_holding)" at 20:13:43; control switched off by the runner at the end (20:14:44) and the circuit there, as at 15:26 UTC before the run |
 | V3 | 1 (gateway) | 20:09–20:15 | pass | as on code am through `delay_start`: VT's delay shown as `activation_delay`, nothing held through it, VT's helper off, then heating 120 s after |
 | V6 | 1 | 20:15–20:20 | pass | heating at 30 of 30 looks, no CH off to the boiler, journal `delay_hold`; the reason `activation_delay_held` now reported where it was: "at 24 of 30 looks, 20 to 135 s after VT's 'off'" (L59) |
 | R18 | 3 (relay) | 20:09–20:15 | pass | VT's delay of 120 s on the relay, the plugin idle first: VT's helper off at 24 looks, up to 115 s after the delay was first shown, with no "on" to the relay; one "on" at 120 s (L58) |
-| R19 | 3 | 20:15–20:26 | pass | on at every look, "Heat call" on, no "off" to the relay, journal `call_on`, `delay_hold`; the reason held "at 24 of 30 looks, 20 to 135 s after VT's 'off'" (L59) |
+| R19 | 3 | 20:15–20:26 | pass | heating at 30 of 30 looks, "Heat call" on, no "off" to the relay, journal `call_on`, `delay_hold`; the reason held "at 24 of 30 looks, 20 to 135 s after VT's 'off'" (L59) |
 | N12 | 7 (entity) | 20:09–20:12 | pass | the new base check passed with the entity instance's floor; the curve's save on a held entity still hands back: `setpoint 0` sent, journal `settings`, `handed_back`, `stopped`, `started`, `took_over` |
 
 ## 5. The starts criterion
@@ -177,4 +179,5 @@ No finding in the plugin, on code am or an.
 | L57 | S3 runs on the stand-alone instance, whose set-up always adds the circuit "Floor" behind a mixing valve on drive A (`setup_instance.py`, `MIXING_ROLES`); drive A holds whenever control holds the boiler (`mixing_drive.py`), and the plugin refuses the carry with `mixing_holding` by design, so S3 fails there every time. By hand without the circuit it passes | the runner | fixed in #519 (S3 without the floor's circuit, the refusal in a new S4); passed on code an (4.2) |
 | L58 | R18 stops as not run at its start (`_NO_PLUGIN_DELAY`), yet #517's "J4 impact" names it for VT's 120-s delay holding a start on the relay path: that case has no scenario on VT 12.1 (V3 and V10 are the gateway's) | the runner | fixed in #519 (R18 on VT's delay through `delay_start`); passed on code an (4.2) |
 | L59 | V6 and R19 pass "the reason `activation_delay_held` while VT waits" on any look holding it, but print only the first three looks (`devenv/j4/vt_boiler.py`, `judge_held`); here those read `['outdoor_sensor', 'demand']` (V6) and `['demand']` (R19), so the result does not show the looks it passed on | low, the runner | fixed in #519 (`held_where`); seen on code an (4.2) |
-| L60 | #520's "J4 impact" names S3, S4, R18, V6 and R19, but not V3, whose steps #519 moved into `delay_start` (`devenv/j4/vt_boiler.py`): a changed scenario left out of the list | low, the change list | V3 run on code an and passed (4.2); for the coding session: name every scenario whose code a change touches |
+| L60 | #520's "J4 impact" asks for S3, S4, R18, V6 and R19, but not V3, whose steps #519 moved into `delay_start` (`devenv/j4/vt_boiler.py`); its list of pull requests says only that R18 shares V3's steps: a changed scenario left out of what to run | low, the change list | V3 run on code an and passed (4.2); for the coding session: name every scenario whose code a change touches |
+| L61 | S3 puts the floor's circuit back through `setup_instance.ensure_mixing_circuit`, which stores it without `mixing.mixing_shift`; the set-up's entry had it stored as 0.0 (S3's base line against S4's). The page shows a missing shift as 0.0 (`websocket_api.py`) and S4 passed after it; the base check compares stored keys only, so it does not see the difference | low, the runner | for the coding session: the circuit put back as the set-up stored it, or the base check reading a missing key as its default |

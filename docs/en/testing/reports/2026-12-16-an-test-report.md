@@ -10,9 +10,9 @@ section 4.2. The report of the tests before it, the same day, is
 
 ## In short
 
-- **The plugin did not change.** This version changes only the tests themselves, fixing the three
-  things the afternoon's run found in them.
-- **All seven tests passed**, in about 17 minutes:
+- **The plugin did not change.** This version changes the tests, fixing the three things the
+  afternoon's run found in them, and the documents and the README's pictures.
+- **All seven tests passed**, in about 16 minutes:
   - The stand-alone save test now runs without the floor circuit, and control is kept through the
     save, as it should be.
   - A new test shows the other side: with the floor's mixing valve held, a save still hands the
@@ -20,8 +20,10 @@ section 4.2. The report of the tests before it, the same day, is
   - The relay test of Versatile Thermostat's start delay now really runs: the relay stays off while
     VT waits, and goes on when VT's delay ends.
   - Two tests now say where they saw VT's delay being held.
-- **One small thing for the coding session:** the change's list of tests to run left out one test
-  whose steps were rewritten. We ran it too, and it passed.
+- **Two small things for the coding session, both in the tests:** the change's list of tests to
+  run left out one test whose steps were rewritten (we ran it too, and it passed); and the
+  stand-alone save test puts the floor circuit back with one stored value fewer than before, with
+  no effect seen.
 
 ## What we tested
 
@@ -37,4 +39,6 @@ section 4.2. The report of the tests before it, the same day, is
 ## What is left
 
 - Nothing in the plugin.
-- For the coding session: name every test a change touches in its list of tests to run.
+- For the coding session: name every test a change touches in its list of tests to run; and the
+  stand-alone save test puts the floor circuit back with one stored value fewer than before (no
+  effect seen).

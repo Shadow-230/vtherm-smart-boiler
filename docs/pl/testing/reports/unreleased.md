@@ -16,10 +16,11 @@ automatyczne i znaleziska —, to [`0.2.3.md`](0.2.3.md); raport samego 0.2.4 to
 | Kod | Commit | Co to jest | Testowano |
 |---|---|---|---|
 | am | `qas` 67dc3dee | 0.2.4 (46c428c) + #501 (nazwy w skrypcie wydania, plan 0.3, przycisk Marketplace w README: bez zmiany pakietu) + #517, scalony 2026-12-16 13:28:43 UTC, 28 sprawdzeń przeszło: #503 testy na VT 12.1.1 i SmartPI 1.1.3 oraz V10 w J4, #510 dokumentacja i przykładowe automatyzacje ciepłej wody, #511 krzywa grzewcza na zwykłych osiach i „eksperymentalne” zniknęło ze sterowania, #512 „Kocioł teraz” rysowany tak, jak kocioł działa, i `calling_emitters` w Diagnostyce, #513 zapis ustawień, który zatrzymuje sterowanie na drodze, gdzie nastawa wygasa sama, #514 usunięte zwalnianie ograniczenia modulacji i jego jednorazowe ostrzeżenie, #515 poprawki z przeglądu; #504 do #509 i #516 tylko plany, zasady i CI | 2026-12-16, 13:53–17:42 UTC |
-| an | `qas` 46eb16c2 | wtyczka z 67dc3dee, bez zmian (`custom_components/` i `frontend/` te same) + #520, scalony 2026-12-16 20:07:53 UTC, 28 sprawdzeń przeszło: #518 plan 0.2.6 (tylko dokumentacja), #519 poprawki runnera J4 po kodzie am — S3 bez obiegu podłogi, nowy S4 (trzymany zawór nadal oddaje kocioł przy zapisie), R18 na 120-s opóźnieniu VT na przekaźniku, wspólnymi krokami z V3 (`delay_start`), V6 i R19 mówiące, gdzie opóźnienie VT było trzymane, sprawdzenie bazy odrzucające instancję samodzielną albo z encjami bez obiegu podłogi —, raport z kodu am i obrazy README | 2026-12-16, 20:09–20:26 UTC |
+| an | `qas` 46eb16c2 | wtyczka z 67dc3dee, bez zmian (`custom_components/` i `frontend/` te same) + #520, scalony 2026-12-16 20:07:53 UTC, 28 sprawdzeń przeszło: #518 plan 0.2.6 (tylko dokumentacja), #519 poprawki runnera J4 po kodzie am — S3 bez obiegu podłogi, nowy S4 (trzymany zawór nadal oddaje kocioł przy zapisie), R18 na 120-s opóźnieniu VT na przekaźniku, dzielący kroki z V3 (`delay_start`), V6 i R19 mówiące, gdzie opóźnienie VT było trzymane, sprawdzenie bazy odrzucające instancję samodzielną albo z encjami bez obiegu podłogi —, raport z kodu am i obrazy README | 2026-12-16, 20:09–20:26 UTC |
 
-Manifest nadal mówi 0.2.4; przetestowany jest commit. Kod an zmienia tylko runner J4, więc instancje
-zachowały pliki wtyczki z 67dc3dee (bez wdrożenia), a runner działał z kopii 46eb16c2.
+Manifest nadal mówi 0.2.4; przetestowany jest commit. Kod an nie zmienia nic we wtyczce —
+tylko runner J4 i jego testy, dokumentację i obrazy README —, więc instancje zachowały pliki
+wtyczki z 67dc3dee (bez wdrożenia), a runner działał z kopii 46eb16c2.
 
 ## 2. Środowisko
 
@@ -46,7 +47,8 @@ się od 0.2.4 (`devenv/j4/options.py`, `base.py`, `setup_instance.py` i pliki r�
 więc żadnej bazy nie przechodzono na miejscu od nowa. Żadnej linii ERROR ani CRITICAL w dzienniku
 żadnej instancji od wdrożenia 67dc3dee (odczyt o 15:25 UTC).
 
-Kod an: te same wersje; przed jego przebiegami skopiowano `.storage` instancji 1, 3, 7 i 8.
+Kod an: bez wdrożenia, więc wersje z kodu am; przed jego przebiegami, o 20:09 UTC, skopiowano
+`.storage` instancji 1, 3, 7 i 8 wewnątrz każdej z nich (po 28 albo 29 plików).
 
 ## 3. Testy automatyczne
 
@@ -142,17 +144,18 @@ teraz”) nie zawierają słowa „eksperymentalne”. Trafiły do `dev` z #519 
 
 Zawężone do zmienionych scenariuszy runnera („J4 impact” w #520), do tego V3, którego kroki #519
 przeniósł do `delay_start` (L60), i N12 dla nowego sprawdzenia bazy na instancji z encjami. Wtyczka
-i jej strony się nie zmieniły, więc bez DB1 i bez sprawdzeń ręcznych. Wszystkie siedem przeszło,
-cztery serie równolegle; dziennik wtyczki czysty po nich na 1, 3, 7 i 8.
+i jej strony się nie zmieniły, więc bez DB1 i bez oglądania stron; ręcznie tylko odczyty po
+przebiegach. Wszystkie siedem przeszło, cztery serie równolegle, 20:09:53–20:26:06 UTC; dziennik
+wtyczki czysty po nich na 1, 3, 7 i 8.
 
 | ID | Instancja | Czas (UTC) | Wynik | Co pokazał |
 |---|---|---|---|---|
-| S3 | 8 (samodzielna) | 20:09–20:12 | pass | najpierw usunięty obieg podłogi; krzywa zapisana o 0,02 bardziej stroma pod sterowaniem: nastawa utrzymana przy 90 z 90 odczytów przez 90 s, żadnego `setpoint 0` (39,9, potem 40,3 z nowego przebiegu), dziennik zdarzeń `settings`, `kept_at_save`, `stopped`, `started`, `took_over`; sterowanie nadal grzeje; obieg przywrócony po wszystkim (L57) |
-| S4 | 8 | 20:12–20:15 | pass | sprawdzenie bazy przeszło, obieg podłogi z powrotem; napęd podłogi najpierw reguluje (zadana 29,6, polecenie 29,5 odczytane z powrotem, bez nieudanego zapisu); zapis oddał kocioł: wysłane `setpoint 0`, dziennik zdarzeń `handed_back` i bez `kept_at_save`, dziennik wtyczki „The settings save hands the boiler back (mixing_holding)” o 20:13:43; po przebiegu sterowanie wyłączone i obieg na miejscu, jak przedtem |
+| S3 | 8 (samodzielna) | 20:09–20:12 | pass | najpierw usunięty obieg podłogi; krzywa zapisana o 0,02 bardziej stroma pod sterowaniem: nastawa utrzymana przy 90 z 90 odczytów przez 90 s, żadnego `setpoint 0` (39,9, potem 40,3 z nowego przebiegu), dziennik zdarzeń `settings`, `kept_at_save`, `stopped`, `started`, `took_over`; sterowanie nadal grzeje; obieg przywrócony po wszystkim — sprawdzenie bazy w S4 znalazło go znowu (L57; L61) |
+| S4 | 8 | 20:12–20:15 | pass | sprawdzenie bazy przeszło, obieg podłogi z powrotem; napęd podłogi najpierw reguluje (zadana 29,6, polecenie 29,5 odczytane z powrotem, bez nieudanego zapisu); zapis oddał kocioł: wysłane `setpoint 0`, dziennik zdarzeń `handed_back` i bez `kept_at_save`, dziennik wtyczki „The settings save hands the boiler back (mixing_holding)” o 20:13:43; sterowanie wyłączone przez runner na końcu (20:14:44), a obieg na miejscu, jak o 15:26 UTC przed przebiegiem |
 | V3 | 1 (bramka) | 20:09–20:15 | pass | jak na kodzie am, przez `delay_start`: opóźnienie VT pokazane jako `activation_delay`, nic przez nie nie trzymane, pomocnik VT wyłączony, potem grzanie po 120 s |
 | V6 | 1 | 20:15–20:20 | pass | grzanie przy 30 z 30 odczytów, żadnego CH off do kotła, dziennik zdarzeń `delay_hold`; powód `activation_delay_held` podany teraz tam, gdzie był: „at 24 of 30 looks, 20 to 135 s after VT's 'off'” (L59) |
 | R18 | 3 (przekaźnik) | 20:09–20:15 | pass | 120-s opóźnienie VT na przekaźniku, wtyczka najpierw bezczynna: pomocnik VT wyłączony przy 24 odczytach, do 115 s od pierwszego pokazania opóźnienia, bez żadnego „on” do przekaźnika; jedno „on” po 120 s (L58) |
-| R19 | 3 | 20:15–20:26 | pass | włączony przy każdym odczycie, „Wezwanie ciepła” włączone, żadnego „off” do przekaźnika, dziennik zdarzeń `call_on`, `delay_hold`; powód trzymany „at 24 of 30 looks, 20 to 135 s after VT's 'off'” (L59) |
+| R19 | 3 | 20:15–20:26 | pass | grzanie przy 30 z 30 odczytów, „Wezwanie ciepła” włączone, żadnego „off” do przekaźnika, dziennik zdarzeń `call_on`, `delay_hold`; powód trzymany „at 24 of 30 looks, 20 to 135 s after VT's 'off'” (L59) |
 | N12 | 7 (encje) | 20:09–20:12 | pass | nowe sprawdzenie bazy przeszło z podłogą instancji z encjami; zapis krzywej przy trzymanej encji nadal oddaje kocioł: wysłane `setpoint 0`, dziennik zdarzeń `settings`, `handed_back`, `stopped`, `started`, `took_over` |
 
 ## 5. Kryterium startów
@@ -180,4 +183,5 @@ Brak ustalenia we wtyczce, ani na kodzie am, ani an.
 | L57 | S3 działa na samodzielnej instancji, której konfiguracja zawsze dodaje obieg „Floor” za zaworem mieszającym na napędzie A (`setup_instance.py`, `MIXING_ROLES`); napęd A trzyma zawsze, gdy sterowanie trzyma kocioł (`mixing_drive.py`), a wtyczka celowo odmawia przeniesienia z `mixing_holding`, więc S3 zawodzi tam za każdym razem. Ręcznie, bez obiegu, przechodzi | runner | naprawione w #519 (S3 bez obiegu podłogi, odmowa w nowym S4); przeszło na kodzie an (4.2) |
 | L58 | R18 kończy się jako nieuruchomiony na samym starcie (`_NO_PLUGIN_DELAY`), a „J4 impact” w #517 wymienia go dla 120-s opóźnienia VT trzymającego start na drodze przez przekaźnik: ten przypadek nie ma scenariusza na VT 12.1 (V3 i V10 są dla bramki) | runner | naprawione w #519 (R18 na opóźnieniu VT przez `delay_start`); przeszło na kodzie an (4.2) |
 | L59 | V6 i R19 zaliczają „powód `activation_delay_held`, gdy VT czeka” przy dowolnym odczycie, który go ma, ale wypisują tylko pierwsze trzy odczyty (`devenv/j4/vt_boiler.py`, `judge_held`); tutaj one mówią `['outdoor_sensor', 'demand']` (V6) i `['demand']` (R19), więc wynik nie pokazuje odczytów, na których przeszedł | niska, runner | naprawione w #519 (`held_where`); widoczne na kodzie an (4.2) |
-| L60 | „J4 impact” w #520 wymienia S3, S4, R18, V6 i R19, ale nie V3, którego kroki #519 przeniósł do `delay_start` (`devenv/j4/vt_boiler.py`): zmieniony scenariusz pominięty na liście | niska, lista zmian | V3 uruchomiony na kodzie an i przeszedł (4.2); dla sesji kodującej: wymieniać każdy scenariusz, którego kod zmiana dotyka |
+| L60 | „J4 impact” w #520 prosi o S3, S4, R18, V6 i R19, ale nie o V3, którego kroki #519 przeniósł do `delay_start` (`devenv/j4/vt_boiler.py`); jego lista pull requestów mówi tylko, że R18 dzieli kroki z V3: zmieniony scenariusz pominięty w tym, co uruchomić | niska, lista zmian | V3 uruchomiony na kodzie an i przeszedł (4.2); dla sesji kodującej: wymieniać każdy scenariusz, którego kod zmiana dotyka |
+| L61 | S3 przywraca obieg podłogi przez `setup_instance.ensure_mixing_circuit`, który zapisuje go bez `mixing.mixing_shift`; wpis z konfiguracji miał go zapisanego jako 0,0 (linia bazy S3 wobec linii S4). Strona pokazuje brakujące przesunięcie jako 0,0 (`websocket_api.py`), a S4 przeszedł po tym; sprawdzenie bazy porównuje tylko zapisane klucze, więc tej różnicy nie widzi | niska, runner | dla sesji kodującej: obieg przywracany tak, jak zapisała go konfiguracja, albo sprawdzenie bazy czytające brakujący klucz jako jego domyślną wartość |
