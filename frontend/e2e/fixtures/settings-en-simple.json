@@ -1112,13 +1112,13 @@
       },
       {
         "item": "control",
-        "label": "Control device (experimental)",
+        "label": "Control device",
         "state": "ok",
         "missing": 0,
         "forms": [
           {
             "step_id": "control",
-            "title": "Control (experimental)",
+            "title": "Control",
             "description": "Now: control on.\n\nHow the plugin writes to the boiler. Until you switch control on, nothing changes; you may switch it on from the first day.",
             "fields": [
               {
@@ -1172,7 +1172,7 @@
                 "required": true,
                 "default": true,
                 "label": "Control on",
-                "helper": "On: the plugin controls the boiler (experimental); off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why."
+                "helper": "On: the plugin controls the boiler; off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why."
               },
               {
                 "selector": {
