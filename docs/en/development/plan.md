@@ -250,7 +250,7 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-0.2-i22.md
    (CLAUDE.md, "How a release is made"). Released as 0.2.3 on 2026-12-13. Then 0.2.4, 0.2.3's code
    under the AGPL-3.0, free only for open-source projects (the owner, 2026-12-14); 0.2.3 and the
    pre-releases before it, under the Apache License 2.0, removed from the releases page by the
-   owner.
+   owner. Then 0.2.5, prepared on 2026-12-16 from `qas` 46eb16c2, its J4 codes am and an.
 
 **Deferred by the owner (2026-12-08):** an issue to SmartPI's author. SmartPI 1.0 reads its water
 sensor as a plain number with its constants in °C (`smartpi/water_curve.py`, `water_value`), so a
