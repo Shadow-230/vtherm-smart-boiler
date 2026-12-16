@@ -302,27 +302,31 @@ signal, nothing moves: no white dashes, no green port on the three-way valve, no
 legend says to pick one. Most installations have no such signal; the owner's OpenTherm Gateway
 gives none (W31: neither OpenTherm's CH mode nor EMS-ESP's `heatingactive` says the pump runs).
 
-### W35-D1 🔒 When the water is drawn moving without a pump signal
+### W35-D1 ✅ When the water is drawn moving (the owner's decision, 2026-12-16)
 
-- **(a) Recommended: while the burner burns, its water moves.**
-  - The rule: with no pump signal picked, the boiler's water is drawn moving while the burner
-    burns, to the heating side while it burns for heating and to the tank while it heats hot
-    water. The three-way valve's port and the boiler's pump turn green on that side.
-  - Into a circuit, and into each branch of one feeding both, the water still goes only where a
-    room device there is open (W31, unchanged).
-  - Why it is true: a boiler does not keep its flame without water through its heat exchanger.
-    Its controls stop the burner on low flow (a flow switch, or the flow's rise against the
-    return). To check in the step plan against makers' manuals: Vaillant, Viessmann, Bosch and De
-    Dietrich, cited, kept in `research/literature/`.
-  - What it does not claim: the pump's overrun after the flame goes out, and a pump running with
-    the flame off (a bypass, frost protection) are not drawn. The plugin does not see them.
-  - With a pump signal picked, the signal decides, as now. One that reads off while the flame
-    burns for heating is drawn as it reads.
-  - The legend no longer says that no water is drawn moving. It says the water is drawn moving
-    while the burner burns, and that a pump signal shows the rest.
-- **(b) As before 0.2.5:** moving whenever the plugin's "Heat call" is on. W31 removed it: VT can
-  call with the burner off for minutes (W31's case, 290 W against 200 W with no room open).
-  Not recommended.
+The owner: "the drawing may show the flow while the boiler heats, from the heads that call; where
+there is a pump entity, it is used as well to tell whether the water flows, not instead."
+
+- **No pump signal picked** (`pump_running` "none"): the boiler's water is drawn moving while
+  the burner burns: to the heating side while it burns for heating (burner "heating"), to the
+  tank while it heats hot water (burner "hot_water"). The three-way valve's port on that side
+  and the boiler's pump turn green, and the white dashes run.
+- **Into a circuit, and into each branch of one feeding both,** the water still goes only where a
+  room device there is open, as the plugin counts the rooms (W31, unchanged). The boiler's own
+  pipes move while the burner burns for heating even where no room device the plugin sees is
+  open: the water goes through the boiler, its way beyond not known.
+- **A pump signal picked** is used as well, as in 0.2.5: on, the water moves as the signal says,
+  also with the flame out (a pump running on after a burn, "flows" and "bypass"); off, nothing
+  is drawn moving, the flame burning or not; not known (unreadable, stale, shared), nothing is
+  drawn moving.
+- **Nothing else changes:** the colours (heated only while the burner burns for heating, W31),
+  the states and their words, the call not drawn as heating, and every value written to the
+  boiler. The page only reads.
+- **The legend** no longer says that no water is drawn moving. Without a pump signal it says that
+  the water is drawn moving while the burner burns, and that a pump signal also shows the water
+  moving after a burn. The **Pump running** signal's description says the same.
+- Rejected: moving whenever the plugin's "Heat call" is on (before 0.2.5). VT can call with the
+  burner off for minutes (W31's case, 290 W against 200 W with no room open).
 
 ### W35-D2 Tests and J4
 
