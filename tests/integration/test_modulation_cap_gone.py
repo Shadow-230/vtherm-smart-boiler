@@ -34,9 +34,11 @@ from custom_components.vtherm_smart_boiler.core.journal import Kind
 from .carry_helpers import (
     TIMEOUT_ENTITY,
     Up,
+    changed,
     collect_issues,
     lowered,
     route_options,
+    settle_reload,
 )
 from .test_carry_refused import _no_wait_for_a_late_report  # noqa: F401
 from .test_control import (  # the fixtures come with them
@@ -309,6 +311,90 @@ async def test_a_stored_cap_is_not_in_the_way_of_any_hand_back(rig: Rig, flag: A
     assert rig.gateway.calls[-1] == ("setpoint", 0.0)
     assert cap_writes(rig) == []
     assert up.entry is not None
+
+
+@pytest.mark.parametrize("route", WRITE_ROUTES)
+async def test_the_stops_writes_are_those_of_a_stop_without_the_flag(rig: Rig, route: str) -> None:
+    """The stop on every route, with the flag stored and a cap entity named in the options: the
+    writes of the shutdown job are exactly those of the same route's stop without the flag (a
+    run before it, ended by an unload), and nothing goes to a cap."""
+    cap = CapNumber(rig.hass)
+    up = await launch(rig, route, cap=cap, advance_s=120)
+    before = len(up.calls())
+    assert await rig.hass.config_entries.async_unload(up.entry.entry_id)
+    await rig.hass.async_block_till_done()
+    plain = up.calls()[before:]
+    assert plain, "the plain stop wrote no hand-back"
+    assert await rig.hass.config_entries.async_remove(up.entry.entry_id)
+    await rig.hass.async_block_till_done()
+
+    up = await launch(rig, route, flag=True, cap=cap, advance_s=120)
+    before = len(up.calls())
+    await rig.hass.async_stop()  # the shutdown job hands back
+    assert up.calls()[before:] == plain
+    assert cap_writes(rig, cap) == []
+
+
+async def test_the_relays_stop_writes_are_those_of_a_stop_without_the_flag(
+    rig: Rig, relay: FakeRelay
+) -> None:
+    """The same on a relay (the device text's route): the stop switches the relay as it does
+    without the flag, and nothing goes to a cap."""
+    cap = CapNumber(rig.hass)
+    cap.register()
+    runs: list[list[bool]] = []
+    for flag in (ABSENT, True):
+        entry = add_entry(rig, relay_options(rig.zones))
+        if flag is not ABSENT:
+            ran_before(rig, entry, {FLAG: flag})
+        await set_up(rig, entry)
+        await rig.switch(True)
+        await rig.advance(120)
+        before = len(relay.calls)
+        if flag is ABSENT:
+            assert await rig.hass.config_entries.async_unload(entry.entry_id)
+            await rig.hass.async_block_till_done()
+            runs.append(relay.calls[before:])
+            assert await rig.hass.config_entries.async_remove(entry.entry_id)
+            await rig.hass.async_block_till_done()
+        else:
+            await rig.hass.async_stop()
+            runs.append(relay.calls[before:])
+    assert runs[0], "the plain stop did not switch the relay"
+    assert runs[1] == runs[0]
+    assert cap_writes(rig, cap) == []
+
+
+@pytest.mark.parametrize("route", ["ems_esp_one_minute", "picked_entity", "gateway_thermostat"])
+async def test_a_save_with_the_flag_stored_is_carried_and_writes_nothing_for_a_cap(
+    rig: Rig, route: str
+) -> None:
+    """The legacy cap no longer refuses a carry (R1.5 went with the release code): control on a
+    route that lapses by itself, the flag stored and a cap entity named; a settings save that
+    reloads is carried — kept at the save, no hand-back — and nothing goes to the cap. On the
+    lapsing entities no cap warning is raised at either run; on the gateway the one warning of
+    the start, and no second at the save's run."""
+    events = collect_issues(rig)
+    cap = CapNumber(rig.hass)
+    up = await launch(rig, route, flag=True, cap=cap, advance_s=90)
+    expected = ["create"] if route == "gateway_thermostat" else []
+    assert warning_events(events) == expected
+    before = len(up.calls())
+
+    def interval(saved: dict[str, Any]) -> None:
+        saved["control"]["decision_interval_min"] = 2
+
+    rig.hass.config_entries.async_update_entry(up.entry, options=changed(up.entry, interval))
+    await settle_reload(rig)
+    await rig.advance(30)
+    assert Kind.KEPT_AT_SAVE in up.journal_kinds()
+    assert Kind.HANDED_BACK not in up.journal_kinds()
+    assert lowered(up.calls()[before:]) == []
+    assert rig.state("sensor", "control_state").state == "heating"
+    assert cap_writes(rig, cap) == []
+    assert warning_events(events) == expected  # the save's run raised none
+    if route != "gateway_thermostat":
+        assert cap_issue(rig) is None
 
 
 @pytest.mark.parametrize("flag", [True, "x"])
@@ -761,6 +847,38 @@ async def test_a_unit_left_only_to_hand_back_raises_its_routes_warning_once(
     assert cap_writes(rig) == []
 
 
+async def assert_second_start_is_quiet(
+    rig: Rig, hass_storage: dict[str, Any], events: list[Any], owed: dict[str, Any] | None = None
+) -> None:
+    """After a first start that raised the warning: the stores no longer hold the flag — and, where
+    a hand-back is owed, still say it is — so the issue deleted, a reload and then an unload and
+    a setup (as after Home Assistant's restart) raise nothing and report no issue change."""
+    assert rig.entry is not None
+    entry = rig.entry
+    assert stored_without_flag(rig, hass_storage)
+    if owed is not None:
+        stored = stored_control(hass_storage, rig)
+        assert {key: stored.get(key) for key in owed} == owed  # still owed, as it was
+    ir.async_delete_issue(rig.hass, DOMAIN, f"{ISSUE}_{entry.entry_id}")
+    events.clear()
+    assert await rig.hass.config_entries.async_reload(entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(120)
+    assert cap_issue(rig) is None
+    assert warning_events(events) == []
+    assert stored_without_flag(rig, hass_storage)
+    assert await rig.hass.config_entries.async_unload(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    assert await rig.hass.config_entries.async_setup(entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(120)
+    assert cap_issue(rig) is None
+    assert warning_events(events) == []
+    if owed is not None:
+        stored = stored_control(hass_storage, rig)
+        assert {key: stored.get(key) for key in owed} == owed
+
+
 @pytest.mark.parametrize("flag", SET_FLAGS, ids=SET_IDS)
 async def test_control_out_of_the_options_with_nothing_owed_still_warns_once(
     rig: Rig, hass_storage: dict[str, Any], flag: Any
@@ -778,6 +896,10 @@ async def test_control_out_of_the_options_with_nothing_owed_still_warns_once(
     assert_warning(rig, DEVICE_KEY)
     assert warning_events(events) == ["create"]
     assert rig.gateway.calls == []  # nothing written to the boiler
+    assert cap_writes(rig) == []
+    # The flag is not stored again: a second start raises nothing new.
+    await assert_second_start_is_quiet(rig, hass_storage, events)
+    assert rig.gateway.calls == []
     assert cap_writes(rig) == []
 
 
@@ -814,6 +936,33 @@ async def test_a_hand_back_owed_with_unreadable_taken_options_warns_once(
         domain=DOMAIN, title="Boiler", data={}, options=without_control(options(rig.zones))
     )
     entry.add_to_hass(rig.hass)
+    state = {"controlling": True, "hand_back_pending": True, FLAG: True, "taken_with": unreadable}
+    seed_stores(hass_storage, entry, state, "0.2.2")
+    await set_up(rig, entry)
+    await rig.advance(180)
+    assert_warning(rig, DEVICE_KEY)
+    assert warning_events(events) == ["create"]
+    assert cap_writes(rig) == []
+    # The flag is not stored again, and the hand-back stays owed, with the options it is owed by.
+    owed = {"controlling": True, "hand_back_pending": True, "taken_with": unreadable}
+    await assert_second_start_is_quiet(rig, hass_storage, events, owed)
+    assert cap_writes(rig) == []
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    [["x"], "x", {"write_path": "nonsense"}, {"write_path": 5}],
+    ids=["list", "text", "unknown_path", "number"],
+)
+async def test_a_units_own_unknown_route_gets_the_device_warning_once(
+    rig: Rig, hass_storage: dict[str, Any], unreadable: Any
+) -> None:
+    """Control in the options (a gateway entry), a hand-back owed, the flag set and the options
+    that took the boiler unreadable: the unit goes through its own options but cannot know
+    where a cap could have been — the device text, never the gateway's, once, and nothing is
+    written for a cap."""
+    events = collect_issues(rig)
+    entry = add_entry(rig, options(rig.zones))
     state = {"controlling": True, "hand_back_pending": True, FLAG: True, "taken_with": unreadable}
     seed_stores(hass_storage, entry, state, "0.2.2")
     await set_up(rig, entry)

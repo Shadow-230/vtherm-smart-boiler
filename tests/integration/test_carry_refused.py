@@ -525,7 +525,9 @@ async def test_a_save_while_ems_esp_holds_off_hands_back_whole(rig: Rig) -> None
 
 # --- a mixing drive, a store that fails -------------------------------------------------------
 # W18: a legacy modulation cap no longer refuses a carry (its condition went with the release
-# code): ``test_modulation_cap_gone.py`` holds the carry that goes through with the flag stored.
+# code): ``test_modulation_cap_gone.py``'s
+# ``test_a_save_with_the_flag_stored_is_carried_and_writes_nothing_for_a_cap`` holds the carry
+# that goes through with the flag stored.
 
 
 async def test_a_mixing_drive_holding_its_entity_is_handed_back_with_the_boiler(rig: Rig) -> None:
