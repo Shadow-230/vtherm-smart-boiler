@@ -4398,8 +4398,9 @@ RELOAD_SENTENCE = {
     ),
     "pl": (
         "Gdy sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (OpenTherm "
-        "Gateway, EMS-ESP albo encja tak opisana), a zapis zostawia sterowanie na tym samym "
-        "połączeniu, sterowanie zatrzymuje kocioł przez zapis; w pozostałych przypadkach, gdy "
+        "Gateway, EMS-ESP albo encja tak opisana), a zapis zostawia sterowanie włączone na tym "
+        "samym połączeniu, sterowanie trzyma kocioł przez zapis, bez oddania; w pozostałych "
+        "przypadkach, gdy "
         "sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi "
         "w stan spoczynkowy i z powrotem)."
     ),
