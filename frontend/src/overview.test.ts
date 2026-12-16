@@ -1,6 +1,7 @@
 // The overview's order, without a browser: Lit's server build stands in for the DOM, and what it
 // would draw is read from its template.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { LANGUAGES, keysOf, localize } from "./localize";
 import type { HomeAssistant, Installation } from "./types";
 
 const INSTALLATION: Installation = {
@@ -115,5 +116,105 @@ describe("the overview's order", () => {
     expect(order(["curve"])).toEqual(["curve"]);
     expect(order(["modulation"], INSTALLATION, false)).toEqual(["modulation"]);
     expect(order(["timeline"], INSTALLATION, false)).toEqual(["timeline"]);
+  });
+});
+
+// Item 3 of 0.2.5 (the owner, 2026-12-15): the word "experimental" goes. The control row says
+// "Control" alone — no muted span after it — and its On/Off pill and hint are as before.
+const CONTROL = "binary_sensor.boiler_control";
+
+/** The overview's control row as it is drawn: the markup from its opening to the end of the
+ * pill, for a control entity in the given state (or none in the installation). */
+function controlRow(language: string, controlState: string | null, admin = true): string {
+  const states: Record<string, unknown> = { ...STATES };
+  if (controlState !== null) {
+    states[CONTROL] = {
+      entity_id: CONTROL,
+      state: controlState,
+      attributes: { friendly_name: "Boiler Control" },
+      last_changed: "2026-12-06T10:00:00Z",
+      last_updated: "2026-12-06T10:00:00Z",
+    };
+  }
+  const overview = new Overview();
+  overview.hass = { language, states, user: { is_admin: admin } } as unknown as HomeAssistant;
+  overview.installation = { ...INSTALLATION, entities: controlState === null ? {} : { control: CONTROL } };
+  overview.parts = ["status"];
+  overview.picker = true;
+  const markup = drawn(overview.render());
+  const start = markup.indexOf('<div class="control">');
+  if (start < 0) return "";
+  return markup.slice(start, markup.indexOf("</span>", markup.indexOf('class="pill', start)) + "</span>".length);
+}
+
+/** The words of the row's label, the markup out. */
+function labelText(row: string): string {
+  const label = row.slice(row.indexOf('<div class="label">'), row.indexOf('<div class="muted small">'));
+  return label
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+describe("the overview's control row says Control alone (0.2.5)", () => {
+  it("reads Control in English, with no muted span and no (experimental)", () => {
+    const row = controlRow("en", "off");
+    expect(row).not.toBe("");
+    expect(labelText(row)).toBe("Control");
+    expect(row).not.toMatch(/experimental/i);
+    expect(row).not.toContain("<span class=\"muted\"");
+  });
+
+  it("reads Sterowanie in Polish, with no muted span and no (eksperymentalne)", () => {
+    const row = controlRow("pl", "off");
+    expect(labelText(row)).toBe("Sterowanie");
+    expect(row).not.toMatch(/eksperyment/i);
+    expect(row).not.toContain("<span class=\"muted\"");
+  });
+
+  it("keeps the On/Off pill as it was", () => {
+    expect(controlRow("en", "on")).toContain('<span class="pill on" role="status">');
+    expect(controlRow("en", "on")).toMatch(/pill on[^>]*>\s*On\s*<\/span>/);
+    expect(controlRow("en", "off")).toMatch(/class="pill "[^>]*>\s*Off\s*<\/span>/);
+    expect(controlRow("pl", "on")).toMatch(/pill on[^>]*>\s*Wł[^<]*<\/span>/);
+  });
+
+  it("keeps the hint under the label: the settings for an administrator, the other text for others", () => {
+    expect(controlRow("en", "off", true)).toContain("Switched in the plugin's settings");
+    expect(controlRow("en", "off", false)).toContain("Only an administrator changes this");
+  });
+
+  it("draws no row where the installation has no control entity, and none where it is unknown", () => {
+    expect(controlRow("en", null)).toBe("");
+    // The control entity listed but without a state (not yet known to the page): no row, no crash.
+    const overview = new Overview();
+    overview.hass = { language: "en", states: STATES } as unknown as HomeAssistant;
+    overview.installation = { ...INSTALLATION, entities: { control: "binary_sensor.missing" } };
+    overview.parts = ["status"];
+    const markup = drawn(overview.render());
+    expect(markup).not.toContain('<div class="control">');
+    expect(markup).not.toMatch(/experimental|eksperyment/i);
+  });
+
+  it("an unavailable control entity still reads Control alone, and says it is not available", () => {
+    const row = controlRow("en", "unavailable");
+    expect(labelText(row)).toBe("Control");
+    expect(row).toContain("Not available now.");
+  });
+
+  it("has no text key control.experimental in either language", () => {
+    for (const [code, texts] of Object.entries(LANGUAGES)) {
+      const keys = keysOf(texts);
+      expect(keys, code).not.toContain("control.experimental");
+      expect(keys.filter((key) => key.startsWith("control.")), code).toContain("control.label");
+      expect(localize(code, "control.experimental"), code).toBe("control.experimental"); // the key itself: no text
+    }
+  });
+
+  it("has no text in either language that says experimental or eksperymentalne", () => {
+    for (const [code, texts] of Object.entries(LANGUAGES)) {
+      const found = keysOf(texts).filter((key) => /experimental|eksperyment/i.test(localize(code, key)));
+      expect(found, code).toEqual([]);
+    }
   });
 });
