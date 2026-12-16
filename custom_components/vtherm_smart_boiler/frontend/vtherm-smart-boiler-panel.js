@@ -6549,7 +6549,7 @@ var Wo = class extends A {
 		} : null, f = l.flatMap((e) => e.at && Da(e.at.outdoor) ? [{
 			id: e.line.id,
 			at: e.at
-		}] : []), p = Oa(Ea(zi(e), l.flatMap((e) => [...(e.points ?? []).map((e) => e[1]), ...e.at ? [e.at.water] : []])), [
+		}] : []), p = Oa(Ea(zi(e), l.flatMap((e) => [...(e.points ?? []).map((e) => e[1]), ...e.at && Da(e.at.outdoor) ? [e.at.water] : []])), [
 			...u ? [u.outdoor] : [],
 			...d ? [d.outdoor] : [],
 			...o.map((e) => e[0]),
