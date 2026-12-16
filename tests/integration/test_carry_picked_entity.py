@@ -24,6 +24,7 @@ the one a picked entity has, the device's own timeout stored as one minute.
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -149,13 +150,15 @@ async def reach(rig: Rig, gate: Gate, limit_s: float = 60.0) -> None:
 
 
 async def test_the_final_keep_alive_writes_the_expiring_heating_switch_on_with_the_setpoint(
-    rig: Rig, arm: Callable[[], Gate]
+    rig: Rig, arm: Callable[[], Gate], caplog: pytest.LogCaptureFixture
 ) -> None:
     """D5 (a), R2.1: a picked entity whose setpoint and heating switch are both declared
     expiring. The save carries: the old run's last writes are the setpoint once more and the
     switch "on" — the switch lapses by itself like the setpoint, so it too is renewed —, the
-    journal says "kept at save", the carry waits in memory, nothing is handed back (no lowest
-    water written), no hand-back is owed. The new run then holds the boiler as before."""
+    old run logs that control was carried and the journal says "kept at save", nothing is
+    handed back (no lowest water written), no hand-back is owed. The new run then holds the
+    boiler as before."""
+    caplog.set_level(logging.INFO, logger=CONTROL_LOGGER)
     number, switch = await holding(rig)
     last = number.writes[-1]
     gate = arm()
@@ -164,7 +167,7 @@ async def test_the_final_keep_alive_writes_the_expiring_heating_switch_on_with_t
     await reach(rig, gate)
     assert number.writes[written:] == [last]  # the setpoint once more, the lowest never
     assert switch.writes[switched:] == [True]  # the heating switch kept on with it
-    assert list(rig.hass.data[CARRY_KEY]) == [rig.entry.entry_id]
+    assert "Control carried through the settings save" in caplog.text  # the old run's INFO line
     assert issue(rig, "hand_back_owed") is None
 
     gate.open.set()  # the journal is read once the new run stands

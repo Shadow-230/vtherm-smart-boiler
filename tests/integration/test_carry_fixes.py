@@ -30,7 +30,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import CoreState
 
 from custom_components import vtherm_smart_boiler as integration
@@ -181,7 +181,8 @@ async def test_a_wall_clock_stepped_back_does_not_make_an_old_write_look_young(
     assert_the_boiler_was_handed_back_before_the_new_session(
         route, begun.all_since(rig, route), begun.before
     )
-    assert HAND_BACK_KINDS & set(kinds(rig))
+    # No journal assertion: the owed hand-back a new setup makes after a stale carry is today's
+    # rule after a restart, which does not journal "handed back" (as the lapse tests say).
     assert rig.sim.plant.override_active(rig.now())  # control holds the boiler again
     assert_taken_up_cleanly(rig)
     await rig.advance(180)
@@ -222,17 +223,17 @@ async def test_a_write_past_the_window_is_handed_back_whichever_way_the_wall_clo
 
 
 @pytest.mark.parametrize("route", ROUTES, ids=route_ids())
-async def test_a_wall_clock_stepped_back_does_not_refuse_a_fresh_write(
+async def test_a_wall_clock_stepped_back_past_the_last_write_is_the_cautious_hand_back(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     route: Route,
 ) -> None:
     """The last setpoint write is a few seconds old at the save; the plugin's wall clock then
-    steps back 30 s, so by the wall clock the write lies in the future. Its real age counts:
-    the save carries, as it would without the step — the write once more as the keep-alive, no
-    hand-back, "kept at save" in the journal, the new run takes the carry up and its first
-    write is the new curve's water."""
+    steps back 30 s, so by the wall clock the write lies in the future and its age is negative.
+    A negative age is never trusted: the save hands the boiler back whole at once — nothing is
+    carried, the journal never says "kept at save" —, control then takes the boiler with the new
+    curve's water, and no issue is left."""
     caplog.set_level(logging.INFO, logger=CONTROL_LOGGER)
     await begin(rig, route)
     await just_written(rig, route)
@@ -242,47 +243,58 @@ async def test_a_wall_clock_stepped_back_does_not_refuse_a_fresh_write(
     await save(rig, control_changed_much(rig))
     await rig.advance(30)
     tail = route.log(rig)[written:]
-    assert tail[: len(keep_alive(route, before))] == keep_alive(route, before)
-    new_session = tail[len(keep_alive(route, before)) :]
-    assert new_session
-    assert new_session[0][0] == "setpoint"
-    assert new_session[0][1] != before  # the new curve's water, at the first step
-    assert ("setpoint", 0.0) not in tail  # no hand-back: the carry was taken
-    assert ("setpoint", route.whole_hand_back()[0][1]) not in tail
-    assert TAKEN_UP in caplog.text
-    journal = kinds(rig)
-    assert "kept_at_save" in journal
-    assert not HAND_BACK_KINDS & set(journal[journal.index("kept_at_save") :])
+    assert tail[: len(route.whole_hand_back())] == route.whole_hand_back()  # at the stop
+    assert_the_boiler_was_handed_back_before_the_new_session(route, tail, before)
+    assert TAKEN_UP not in caplog.text
+    assert "kept_at_save" not in kinds(rig)
+    assert HAND_BACK_KINDS & set(kinds(rig))
     assert rig.sim.plant.override_active(rig.now())
     assert_taken_up_cleanly(rig)
     await rig.advance(180)
     assert issue(rig, HAND_BACK_OWED) is None
+    assert_taken_up_cleanly(rig)
 
 
 # --- a carry that no setup takes ------------------------------------------------------------
 
 
+def disable_in_the_gap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A disable lands between the unload and the setup: the unload ends well with the carry
+    passed, then the entry reads as disabled, so Home Assistant's reload sets nothing up and the
+    entry stays not loaded."""
+    original = integration.async_unload_entry
+    once = [True]
+
+    async def unload(hass: Any, entry: Any) -> bool:
+        unloaded = await original(hass, entry)
+        if once:
+            once.clear()
+            object.__setattr__(entry, "disabled_by", ConfigEntryDisabler.USER)
+        return unloaded
+
+    monkeypatch.setattr(integration, "async_unload_entry", unload)
+
+
 @pytest.mark.parametrize("route", ROUTES, ids=route_ids())
-async def test_a_carry_no_setup_takes_is_dropped_and_owes_the_hand_back_at_the_windows_end(
+async def test_a_carry_no_setup_follows_is_dropped_and_owes_the_hand_back_at_the_windows_end(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
-    opened_at_the_end: Any,
     caplog: pytest.LogCaptureFixture,
     route: Route,
 ) -> None:
-    """R4.1: the old run carried control and nothing sets the entry up again (here the next
-    setup is held back for good: Home Assistant sets up nothing, as for an entry disabled right
-    after the unload). Within the carry's window no issue is raised and the carry waits in
-    memory; past it the carry is dropped and the persistent "hand-back owed" issue is raised from
-    the store, a stand-alone boiler's heating having stopped as its device let go. Nothing more
-    is written to the boiler, meanwhile or after. A setup that comes later, past the window,
-    follows today's rules: the owed hand-back, then a new session, and the issue goes."""
+    """R4.1: the old run carried control and nothing sets the entry up again (a disable lands
+    right after the unload: the entry stays not loaded). Within the carry's window no issue is
+    raised and the carry waits in memory; past it the carry is dropped and the persistent
+    "hand-back owed" issue is raised from the store, a stand-alone boiler's heating having
+    stopped as its device let go. Nothing more is written to the boiler, meanwhile or after.
+    When the entry is enabled later, the setup follows today's rules: the owed hand-back, then
+    a new session, and the issue goes."""
     caplog.set_level(logging.INFO, logger=CONTROL_LOGGER)
     begun = await begin(rig, route)
-    gate = opened_at_the_end(hold_the_next_setup(monkeypatch))
-    rig.hass.config_entries.async_update_entry(rig.entry, options=control_changed_much(rig))
-    await gate.held()
     assert rig.entry is not None
+    disable_in_the_gap(monkeypatch)
+    await save(rig, control_changed_much(rig))
+    assert rig.entry.state is ConfigEntryState.NOT_LOADED
     assert list(rig.hass.data[integration.CARRY_KEY]) == [rig.entry.entry_id]
     assert issue(rig, HAND_BACK_OWED) is None  # the window has not ended
     assert begun.all_since(rig, route) == begun.keep
@@ -300,7 +312,45 @@ async def test_a_carry_no_setup_takes_is_dropped_and_owes_the_hand_back_at_the_w
     assert begun.all_since(rig, route) == begun.keep
     assert issue(rig, HAND_BACK_OWED) is not None  # stays until a run makes the hand-back
 
-    gate.open.set()  # a setup at last, ten minutes' worth of rules after a restart
+    await rig.hass.config_entries.async_set_disabled_by(rig.entry.entry_id, None)
+    await rig.hass.async_block_till_done()
+    await rig.advance(30)
+    assert rig.entry.state is ConfigEntryState.LOADED
+    assert TAKEN_UP not in caplog.text
+    assert_the_owed_hand_back_then_a_new_session(route, begun.tail(rig, route), begun.before)
+    assert_taken_up_cleanly(rig)
+    await rig.advance(180)
+    assert issue(rig, HAND_BACK_OWED) is None
+
+
+@pytest.mark.parametrize("route", ROUTES, ids=route_ids())
+async def test_a_setup_held_past_the_window_leaves_the_carry_dropped_and_no_issue(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    opened_at_the_end: Any,
+    caplog: pytest.LogCaptureFixture,
+    route: Route,
+) -> None:
+    """The next setup is held back past the carry's window (a slow start). The carry is dropped
+    at the window's end and this path raises no issue — the setup in progress follows today's
+    rules itself. Nothing is written to the boiler meanwhile. Once the setup is let go: the owed
+    hand-back, then a new session, the carry not taken, and no issue left."""
+    caplog.set_level(logging.INFO, logger=CONTROL_LOGGER)
+    begun = await begin(rig, route)
+    gate = opened_at_the_end(hold_the_next_setup(monkeypatch))
+    rig.hass.config_entries.async_update_entry(rig.entry, options=control_changed_much(rig))
+    await gate.held()
+    assert rig.entry is not None
+    assert list(rig.hass.data[integration.CARRY_KEY]) == [rig.entry.entry_id]
+    assert begun.all_since(rig, route) == begun.keep
+
+    await pass_time(rig, 70)  # past the window, and the device's own lapse
+    assert rig.hass.data.get(integration.CARRY_KEY, {}) == {}  # dropped, not left for the setup
+    assert issue(rig, HAND_BACK_OWED) is None  # the setup in progress follows its own rules
+    assert begun.all_since(rig, route) == begun.keep
+    assert not rig.sim.plant.override_active(rig.now())
+
+    gate.open.set()
     await rig.hass.async_block_till_done()
     await rig.advance(30)
     assert TAKEN_UP not in caplog.text
@@ -350,17 +400,17 @@ async def test_a_carry_the_setup_takes_in_time_raises_no_issue_at_the_windows_en
 async def test_home_assistant_stopping_before_the_windows_end_raises_no_issue_and_writes_nothing(
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
-    opened_at_the_end: Any,
     route: Route,
 ) -> None:
-    """R4.4: Home Assistant begins to stop while the carry waits for a setup that has not come
-    (nothing can set up, and the writer is gone). Past the window nothing is raised by this path —
-    the next start follows today's rules, which make the hand-back that is owed — and nothing is
-    written to the boiler: the device lets go by itself."""
+    """R4.4: Home Assistant begins to stop while the carry waits for a setup that does not come
+    (a disable landed after the unload; the writer is gone). Past the window nothing is raised
+    by this path — the next start follows today's rules, which make the hand-back that is owed —
+    and nothing is written to the boiler: the device lets go by itself."""
     begun = await begin(rig, route)
-    gate = opened_at_the_end(hold_the_next_setup(monkeypatch))
-    rig.hass.config_entries.async_update_entry(rig.entry, options=control_changed_much(rig))
-    await gate.held()
+    assert rig.entry is not None
+    disable_in_the_gap(monkeypatch)
+    await save(rig, control_changed_much(rig))
+    assert rig.entry.state is ConfigEntryState.NOT_LOADED
     rig.hass.set_state(CoreState.stopping)
     try:
         await pass_time(rig, 90)
@@ -369,7 +419,3 @@ async def test_home_assistant_stopping_before_the_windows_end_raises_no_issue_an
         assert not rig.sim.plant.override_active(rig.now())  # the device let go by itself
     finally:
         rig.hass.set_state(CoreState.running)  # the fixture's own teardown stops it for good
-    gate.open.set()  # the held setup runs, so none is left running past the test
-    await rig.hass.async_block_till_done()
-    await rig.advance(30)
-    assert rig.entry.state is ConfigEntryState.LOADED
