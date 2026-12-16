@@ -582,6 +582,31 @@ def cap_left_key(options: ControlOptions) -> str | None:
     return CAP_NOT_RELEASED_DEVICE
 
 
+def warn_cap_left(hass: HomeAssistant, entry_id: str, key: str | None) -> None:
+    """W18 (W18-D2 b): the persistent warning ``modulation_cap_not_released_<entry>`` with the
+    text ``key`` (``cap_left_key``); ``None``: nothing to tell — a cap there lapsed by itself.
+    Nothing is written to the boiler."""
+    if key is None:
+        _LOGGER.info(
+            "An earlier version's modulation cap may have been in force; on this route its "
+            "value lapses by itself, so nothing is left to remove"
+        )
+        return
+    _LOGGER.warning(
+        "An earlier version (0.2.3-beta.1) may have left a modulation cap on the boiler, and "
+        "this version no longer removes it: see the repair issue"
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{CAP_NOT_RELEASED_ISSUE}_{entry_id}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=key,
+    )
+
+
 def _setpoint(raw: Any) -> float:
     """A stored setpoint: a finite number; anything else raises ``ValueError``."""
     if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
@@ -1637,25 +1662,7 @@ class ControlUnit:
         options that took the boiler could not be read, any device's (the cautious side)."""
         options = self.options if self._earlier is None else self._earlier.options
         key = CAP_NOT_RELEASED_DEVICE if self._route_unknown else cap_left_key(options)
-        if key is None:
-            _LOGGER.info(
-                "An earlier version's modulation cap may have been in force; on this route its "
-                "value lapses by itself, so nothing is left to remove"
-            )
-            return
-        _LOGGER.warning(
-            "An earlier version (0.2.3-beta.1) may have left a modulation cap on the boiler, and "
-            "this version no longer removes it: see the repair issue"
-        )
-        ir.async_create_issue(
-            self._hass,
-            DOMAIN,
-            f"{CAP_NOT_RELEASED_ISSUE}_{self._coordinator.config_entry.entry_id}",
-            is_fixable=False,
-            is_persistent=True,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=key,
-        )
+        warn_cap_left(self._hass, self._coordinator.config_entry.entry_id, key)
 
     def _carry_debt(self, data: Mapping[str, Any], carry: ReloadCarry | None = None) -> None:
         """A hand-back the last run left owed goes through the options the boiler was taken with
