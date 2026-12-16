@@ -33,6 +33,7 @@ the same place under `docs/pl/`.
 | [Test reports: how they are made](testing/reports/README.md) | current | [yes](../pl/testing/reports/README.md) |
 | [Test report in progress](testing/reports/unreleased.md) | current | [yes](../pl/testing/reports/unreleased.md) |
 | [Test report of 0.2.5](testing/reports/0.2.5.md) | current | [yes](../pl/testing/reports/0.2.5.md) |
+| [Test report of 0.2.6](testing/reports/0.2.6.md) | current | [yes](../pl/testing/reports/0.2.6.md) |
 | [Test report of 0.2.4](testing/reports/0.2.4.md) | current | [yes](../pl/testing/reports/0.2.4.md) |
 | [Test report of 0.2.3](testing/reports/0.2.3.md) | current | [yes](../pl/testing/reports/0.2.3.md) |
 | [Release plans](development/plans/) | history | no |
