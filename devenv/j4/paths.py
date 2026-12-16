@@ -16,7 +16,7 @@ from itertools import pairwise
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from options import VT_HELPER
+from options import REMOVE_CIRCUIT, VT_HELPER
 from run import (
     _NO_PLUGIN_DELAY,
     LOWEST,
@@ -24,13 +24,15 @@ from run import (
     ZONES,
     NotRun,
     Run,
+    _circuit_options,
     forget_control_memory,
     kept_through_save,
     main,
     page_slope,
     period_path,
 )
-from vt_boiler import PROFILE_LOCKOUT_S, delay_hold
+from setup_instance import MIXING_ITEM, ensure_mixing_circuit
+from vt_boiler import PROFILE_LOCKOUT_S, delay_hold, delay_start
 from walk import options_shown, save_options
 
 RELAY = "switch.boiler_sim_relay"
@@ -57,6 +59,15 @@ def relay_cmds(r: Run, since: float) -> list[bool]:
         and domain == "switch"
         and service in ("turn_on", "turn_off")
         and RELAY in _targets(data)
+    ]
+
+
+def relay_on_times(r: Run, since: float) -> list[float]:
+    """The time, on the runner's clock, of every "on" the plugin sent the relay since ``since``."""
+    return [
+        t
+        for t, domain, service, data in r.ha.calls
+        if t >= since and domain == "switch" and service == "turn_on" and RELAY in _targets(data)
     ]
 
 
@@ -265,8 +276,9 @@ async def R5(r: Run):
 
 
 async def R6(r: Run):
-    """VT's activation delay of 120 s on the relay path"""
-    raise NotRun(_NO_PLUGIN_DELAY)
+    """the plugin's own activation delay of 120 s on the relay path, gone since I12.8: R18 runs
+    VT's"""
+    raise NotRun(f"{_NO_PLUGIN_DELAY}; R18 runs VT's delay on the relay path")
     d = await options_walk(r, {"control_behaviour": {"activation_delay_s": 120}})
     r.note(f"options {d.get('type')} {d.get('errors')}")
     try:
@@ -686,34 +698,11 @@ async def R17(r: Run):
 
 
 async def R18(r: Run):
-    """VT's activation delay of 120 s on the relay path: a start waits for it"""
-    raise NotRun(_NO_PLUGIN_DELAY)
-    try:
-        d = await options_walk(r, {"control_behaviour": {"activation_delay_s": 120}})
-        if d.get("errors"):
-            raise RuntimeError(f"options not saved: {d['errors']}")
-        await r.switch(True)
-        waits = []
-        for _ in range(2):
-            await rooms_call(r, False)
-            await r.ha.until(lambda: relay_is(r, False), 420, 5)
-            # Past the delay since any earlier pulse: a wait it started runs on through a drop
-            # (VT's rule), and would shorten the one measured here.
-            await r.ha.wait(150)
-            await rooms_call(r, True)
-            await r.ha.until(lambda: _any_valve(r), 420, 1)
-            t_call = time.time()
-            on = await r.ha.until(lambda: relay_is(r, True), 300, 1)
-            waits.append(None if on is None else round(time.time() - t_call))
-        r.check(
-            all(w is not None and w >= 115 for w in waits),
-            f"each start waited at least 120 s: {waits}",
-        )
-    finally:
-        if await r.s("control") == "on":
-            await r.switch(False)
-            await r.ha.wait(10)
-        await options_walk(r, {"control_behaviour": {"activation_delay_s": 0}})
+    """VT's own activation delay of 120 s on the relay path (I12.8), the plugin not heating: the
+    rooms calling wait it, the relay off while VT waits, then on — V3 on the gateway
+    (``vt_boiler.py`` ``delay_start``; L58, J4 on qas 67dc3dee: R18 ran the plugin's own delay,
+    gone since I12.8)"""
+    await delay_start(r, lambda t: relay_on_times(r, t))
 
 
 async def R19(r: Run):
@@ -1416,6 +1405,8 @@ async def N12(r: Run):
 
 # --- a stand-alone gateway (instance 8, --config standalone) -----------------------------------
 
+STANDALONE_ROLE = "standalone"  # setup_instance.MIXING_ROLES: its floor's circuit
+
 
 async def S1(r: Run):
     """a stand-alone gateway: the hand-back stops heating, as the control switch says"""
@@ -1436,18 +1427,85 @@ async def S1(r: Run):
 
 async def S3(r: Run):
     """a curve saved on a stand-alone gateway keeps control through the reload: the override
-    held, no hand-back, the boiler not stopped (I23.5)"""
+    held, no hand-back, the boiler not stopped (I23.5). The floor's circuit behind its mixing
+    valve (``setup_instance.MIXING_ROLES``) is taken off for the run and put back after, control
+    off first: the valve's drive holds while control holds the boiler, and a held valve refuses
+    the carry by design (I23.5, the held valve; S4 shows that refusal; L57, J4 on qas 67dc3dee)"""
+    floor = await floor_off(r)
+    try:
+        await rooms_call(r, True)
+        await r.switch(True)
+        got = await r.ha.until(lambda: _ch_active(r, True), 300, 2)
+        r.check(got is not None, f"the boiler heats under control ({got and round(got)} s)")
+        slope = await page_slope(r)
+        try:
+            await kept_through_save(
+                r,
+                lambda: options_walk(r, {"control_curve": {"slope": round(slope + 0.02, 2)}}),
+            )
+        finally:
+            await options_walk(r, {"control_curve": {"slope": slope}})
+    finally:
+        if floor:
+            await floor_back(r)
+
+
+async def S4(r: Run):
+    """a curve saved on a stand-alone gateway whose floor valve the plugin holds still hands
+    back, as before: a held valve refuses the carry (I23.5, the held valve; L57, J4 on qas
+    67dc3dee) — setpoint 0 sent within 30 s, the journal's ``handed_back`` and no
+    ``kept_at_save``"""
+    if await floor_shown(r) is None:
+        raise NotRun("no floor circuit behind a mixing valve here (setup_instance.MIXING_ROLES)")
     await rooms_call(r, True)
     await r.switch(True)
     got = await r.ha.until(lambda: _ch_active(r, True), 300, 2)
     r.check(got is not None, f"the boiler heats under control ({got and round(got)} s)")
     slope = await page_slope(r)
+    t = time.time()
     try:
-        await kept_through_save(
-            r, lambda: options_walk(r, {"control_curve": {"slope": round(slope + 0.02, 2)}})
+        await options_walk(r, {"control_curve": {"slope": round(slope + 0.02, 2)}})
+        await r.ha.wait(30)
+        sent = r.cmds(t)
+        r.check(("setpoint", 0) in sent, f"the save handed back (setpoint 0 sent): {sent[-6:]}")
+        kinds = await r.journal(t)
+        r.check(
+            "handed_back" in kinds and "kept_at_save" not in kinds,
+            f"the journal since the save: {kinds}",
         )
+        r.note(f"control {await r.s('control')}, {await r.s('control_state')} after the save")
     finally:
         await options_walk(r, {"control_curve": {"slope": slope}})
+
+
+async def floor_shown(r: Run) -> dict[str, Any] | None:
+    """The floor's circuit's form (``setup_instance.MIXING_ITEM``) where it is a mixing valve's;
+    None where the entry has no such item. Another kind of circuit there raises: S3 and S4 must
+    not take it for the floor's."""
+    entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
+    form = await options_shown(r.ha.rest, entry_id, MIXING_ITEM)
+    if form is not None and form.get("control") != "mixing_valve":
+        raise RuntimeError(f"{MIXING_ITEM} is no mixing circuit: {form.get('control')}")
+    return form
+
+
+async def floor_off(r: Run) -> bool:
+    """The floor's circuit taken off through the options, as a user removes it; True where there
+    was one to take off."""
+    if await floor_shown(r) is None:
+        return False
+    await _circuit_options(r, REMOVE_CIRCUIT, MIXING_ITEM)  # raises where it is not saved
+    return True
+
+
+async def floor_back(r: Run) -> None:
+    """The floor's circuit put back as the instance's set-up adds it, control switched off first
+    and its hand-back let finish (``base.py mixing`` asks the same)."""
+    if await r.s("control") == "on":
+        await r.switch(False)
+        await r.ha.wait(10)
+    entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
+    await ensure_mixing_circuit(r.ha.rest, entry_id, STANDALONE_ROLE)
 
 
 async def _ch_active(r: Run, on: bool) -> bool:
@@ -1478,7 +1536,7 @@ SCENARIOS.update(
         for f in (
             *(R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18, R19),
             *(N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, N12, U1, U2),
-            *(S1, S2, S3),
+            *(S1, S2, S3, S4),
         )
     }
 )

@@ -1413,7 +1413,7 @@ BASE_READ_WAIT_S = 10.0
 # 2026-11-18: no scenario's role was checked).
 # The stand-alone instance's simulator holds the hot-water tank: the hot-water request (I22) and
 # the ignition counts run there too (tank.py, Z1 to Z8).
-STANDALONE = frozenset({"S1", "S2", "S3", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
+STANDALONE = frozenset({"S1", "S2", "S3", "S4", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
 # The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
 # gateway or a starts instance, and the other way round (the test session's review of
