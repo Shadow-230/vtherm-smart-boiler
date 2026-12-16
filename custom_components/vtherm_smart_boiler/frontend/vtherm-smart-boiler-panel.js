@@ -528,6 +528,7 @@ var Ie = {
 			monitoring_detail: "Control is not set up: the plugin watches the boiler and counts.",
 			burner_on: "The burner is on.",
 			burner_off: "The burner is off.",
+			burner_not_seen: "The plugin does not see the burner.",
 			heat_burning: "The burner is lit",
 			heat_called: "Called for heat — the burner is not lit right now",
 			heat_called_unknown: "Called for heat — the plugin does not see the burner",
@@ -1583,6 +1584,7 @@ var Ie = {
 			monitoring_detail: "Sterowanie nie jest skonfigurowane: wtyczka obserwuje kocioł i liczy.",
 			burner_on: "Palnik pali.",
 			burner_off: "Palnik nie pali.",
+			burner_not_seen: "Wtyczka nie widzi palnika.",
 			heat_burning: "Palnik pali",
 			heat_called: "Kocioł wezwany do grzania — palnik w tej chwili nie pali",
 			heat_called_unknown: "Kocioł wezwany do grzania — wtyczka nie widzi palnika",
@@ -1701,7 +1703,7 @@ var Ie = {
 			boiler: "Kocioł",
 			burning_heating: "pali · ogrzewanie",
 			burning_hot_water: "pali · ciepła woda",
-			burning_unknown: "pali · ogrzewanie lub c.w.u., nie podano",
+			burning_unknown: "pali · nie wiadomo, czy na ogrzewanie, czy na ciepłą wodę",
 			hot_water_unlit: "ciepła woda · palnik nie pali",
 			called: "wezwany · palnik nie pali",
 			called_burner_unknown: "wezwany · wtyczka nie widzi palnika",
@@ -1726,15 +1728,15 @@ var Ie = {
 			takes_heat: "bierze ciepło",
 			no_heat: "nie bierze ciepła",
 			circulates_not_heated: "woda krąży, teraz niepodgrzana",
-			circulates_no_room: "woda krąży, żaden pokój, który widzi wtyczka, nie bierze ciepła",
-			no_room_takes_heat: "żaden pokój, który widzi wtyczka, nie bierze ciepła",
+			circulates_no_room: "woda krąży, żaden znany wtyczce pokój nie bierze ciepła",
+			no_room_takes_heat: "żaden znany wtyczce pokój nie bierze ciepła",
 			rooms_unknown: "wtyczka teraz nie widzi pokoi tego obiegu",
 			heat_unknown: "wtyczka nie widzi, czy ten obieg bierze ciepło",
 			legend_hot: "gorąca woda",
 			legend_mixed: "zmieszana",
 			legend_return: "powrót",
 			legend_idle: "niepodgrzana",
-			legend_heat_unknown: "wtyczka nie widzi ciepła",
+			legend_heat_unknown: "wtyczka nie wie, czy woda jest grzana",
 			legend_moving: "białe kreski — woda płynie · zielone — pompa lub zawór pracuje",
 			legend_no_pump: "Nie wybrano sygnału pompy: wtyczka nie wie, kiedy woda płynie, więc nie rysuje płynącej wody. Wybierz go w Ustawieniach → Ogrzewanie i obiegi → Pompa pracuje (Ustawienia zaawansowane).",
 			legend_pump_unknown: "Sygnał pompy jest teraz nieznany: nie rysuje się płynącej wody.",
@@ -4229,26 +4231,27 @@ function zr(e, t) {
 				},
 				safetyClosed: i
 			};
-		};
+		}, a = !1;
 		if (q(e)) {
 			let t = Qt(ee, e.id);
-			if (t != null && (t.state === "safety" || t.safety != null) && !t.notClosing) return i("closed", null, !0);
+			a = t != null && (t.state === "safety" || t.safety != null) && !t.notClosing;
 		}
-		if (!v) return i("unknown", null);
+		if (!v) return i("unknown", null, a);
+		if (a) return i("closed", null, !0);
 		if (!S.has(e.id)) return i("closed", null);
-		let a = Fr(x.calling_emitters, e.id);
-		if (a instanceof Set) {
-			let e = a.has("floor") || a.has("radiator") ? "open" : "unknown", t = (t) => a.has(t) ? e : a.has("unknown") ? "unknown" : "closed";
+		let o = Fr(x.calling_emitters, e.id);
+		if (o instanceof Set) {
+			let e = o.has("floor") || o.has("radiator") ? "open" : "unknown", t = (t) => o.has(t) ? e : o.has("unknown") ? "unknown" : "closed";
 			return i(e, {
 				radiator: t("radiator"),
 				floor: t("floor")
 			});
 		}
 		if (C) {
-			let e = t.filter((e) => C.has(e.id)), n = e.filter((e) => !T(e)), r = n.length ? "open" : "unknown", o = (t) => n.some((e) => e.kind === t) ? "open" : e.length === n.length && e.length > 0 ? "closed" : "unknown";
-			return i(r, a === "bad" ? null : {
-				radiator: o("radiator"),
-				floor: o("floor")
+			let e = t.filter((e) => C.has(e.id)), n = e.filter((e) => !T(e)), r = n.length ? "open" : "unknown", a = (t) => n.some((e) => e.kind === t) ? "open" : e.length === n.length && e.length > 0 ? "closed" : "unknown";
+			return i(r, o === "bad" ? null : {
+				radiator: a("radiator"),
+				floor: a("floor")
 			});
 		}
 		return i(t.some(T) ? "unknown" : "open", null);
@@ -4332,17 +4335,17 @@ function Xr(e, t) {
 	return Yr(t, "reasons", e.reasonText);
 }
 function Zr(e) {
-	let { t } = e, n = zr(e, e.past !== !0), r = Br(n), i = n.flame === "on", a = qr(e, "control_state");
-	if (a && a.state !== "unavailable") return {
-		title: Jr(a.state, e.stateText(a), t),
-		detail: Xr(e, a),
+	let { t } = e, n = zr(e, e.past !== !0), r = Br(n), i = qr(e, "control_state");
+	if (i && i.state !== "unavailable") return {
+		title: Jr(i.state, e.stateText(i), t),
+		detail: Xr(e, i),
 		heat: r,
-		code: a.state
+		code: i.state
 	};
-	let o = Kr(e, "flame") ? t(i ? "status.burner_on" : "status.burner_off") : t("status.monitoring_detail");
+	let a = n.flame === "none" ? t("status.monitoring_detail") : n.flame === "on" ? t("status.burner_on") : n.flame === "off" ? t("status.burner_off") : t("status.burner_not_seen");
 	return {
 		title: t("status.monitoring"),
-		detail: o,
+		detail: a,
 		heat: r,
 		code: "monitoring"
 	};
@@ -8635,20 +8638,20 @@ var sc = class extends j {
 	render() {
 		let e = this.inputs();
 		if (!e) return A;
-		let t = es(e), { paths: n } = t, r = Lo(t.now), i = t.circuits.filter((e) => e.active).map((e) => e.name), a = t.labels[1]?.text ?? "", { box: o } = t, s = `${o.x} ${o.y} ${o.width} ${o.height}`, c = ic(o, this.scale);
+		let t = es(e), { paths: n } = t, r = Lo(t.now), i = r.moving !== "schematic.legend_moving", a = t.circuits.filter((e) => e.active).map((e) => e.name), o = t.labels[1]?.text ?? "", { box: s } = t, c = `${s.x} ${s.y} ${s.width} ${s.height}`, l = ic(s, this.scale);
 		return O`
       <section class="card">
         ${this.bare ? A : O`<h3>${this.t("schematic.title")}</h3>`}
         <div
           class="drawing"
-          style=${`--sb-vbw: ${o.width}; --sb-vbh: ${o.height}; max-width: ${c.width}px`}
+          style=${`--sb-vbw: ${s.width}; --sb-vbh: ${s.height}; max-width: ${l.width}px`}
           role="img"
           aria-label=${this.t("schematic.aria", {
-			status: a,
-			circuits: i.length ? i.join(", ") : this.t("schematic.nobody")
+			status: o,
+			circuits: a.length ? a.join(", ") : this.t("schematic.nobody")
 		})}
         >
-          <svg viewBox=${s} aria-hidden="true">
+          <svg viewBox=${c} aria-hidden="true">
             <defs>
               <linearGradient id="sb-body" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stop-color="#fbfbfa"></stop>
@@ -8696,12 +8699,12 @@ var sc = class extends j {
             class="flame ${t.flame ? "lit" : ""}"
             viewBox="0 0 24 24"
             aria-hidden="true"
-            style="left: ${oc(135, o.x, o.width)}; top: ${oc(185, o.y, o.height)}; width: ${oc(40, 0, o.width)}"
+            style="left: ${oc(135, s.x, s.width)}; top: ${oc(185, s.y, s.height)}; width: ${oc(40, 0, s.width)}"
           >
             <path d=${ac}></path>
           </svg>
           ${t.labels.map((e) => {
-			let t = e.room == null ? "" : `; max-width: ${oc(e.room, 0, o.width)}`, n = `left: ${oc(e.x, o.x, o.width)}; top: ${oc(e.y, o.y, o.height)}${t}`;
+			let t = e.room == null ? "" : `; max-width: ${oc(e.room, 0, s.width)}`, n = `left: ${oc(e.x, s.x, s.width)}; top: ${oc(e.y, s.y, s.height)}${t}`;
 			if (e.detail != null) {
 				let t = e.detail.replace(/ (?=°)/g, "\xA0");
 				return O`<span
@@ -8738,12 +8741,12 @@ var sc = class extends j {
 		})}</span>
                 </li>`)}
             </ul>` : A}
-        <div class="legend">
+        <div class=${i ? "legend noted" : "legend"}>
           <span><i class="hot"></i>${this.t("schematic.legend_hot")}</span>
           <span><i class="mixed"></i>${this.t("schematic.legend_mixed")}</span>
           <span><i class="cold"></i>${this.t("schematic.legend_return")}</span>
           <span><i class="still"></i>${this.t(r.still)}</span>
-          <span>${this.t(r.moving)}</span>
+          <span class=${i ? "note" : ""}>${this.t(r.moving)}</span>
         </div>
       </section>
     `;
@@ -9131,6 +9134,16 @@ var sc = class extends j {
         font-size: 11px;
         padding-top: 8px;
       }
+    }
+    .legend.noted {
+      gap: 2px 16px;
+      padding-top: 8px;
+    }
+    .legend .note {
+      flex: 0 0 100%;
+      justify-content: center;
+      font-size: 11px;
+      line-height: 1.25;
     }
     .legend span {
       display: inline-flex;
