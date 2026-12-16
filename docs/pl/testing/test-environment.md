@@ -596,10 +596,10 @@ Sprawdzenie bazy w skrypcie odczytuje też obieg z zaworem mieszającym: krzywą
 przesunięcie, 45 °C i ogranicznik, więc na instancji, którą MV7 zostawiłby ze stałym celem, nic
 więcej się nie uruchamia; `base.py mixing` przywraca obieg (niżej). Na instancjach samodzielnej i
 przez encje odrzuca też wpis bez obiegu Floor za zaworem mieszającym: jego klucze porównuje się
-tylko tam, gdzie są zapisane, więc wpis zostawiony bez niego (S3 zdejmuje go i przywraca) przeszedłby
-niezauważony; `setup_instance.py` dodaje go znów. `scenario_roles` daje MV1 do
-MV8 obie role, a sprawdzenie topologii na
-instancji stand-alone bierze dla nich jej własną topologię. Ich testy w procesie
+tylko tam, gdzie są zapisane, więc wpis zostawiony bez niego (S3 zdejmuje go i przywraca)
+przeszedłby niezauważony; `setup_instance.py` dodaje go znów. `scenario_roles` daje MV1 do MV8
+obie role, a sprawdzenie topologii na instancji stand-alone bierze dla nich jej własną topologię.
+Ich testy w procesie
 (`tests/integration/test_j4_mixing.py`) tworzą wpis wtyczki każdej roli przez prawdziwy kreator
 konfiguracji wtyczki, krokami samego skryptu konfiguracji, na symulatorze tej roli, i tam
 uruchamiają scenariusze. Każdy scenariusz przechodzi na wtyczce przy obu napędach. Każdy nie
