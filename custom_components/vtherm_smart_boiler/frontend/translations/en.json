@@ -23,7 +23,6 @@
   },
   "control": {
     "label": "Control",
-    "experimental": "(experimental)",
     "on": "On",
     "off": "Off",
     "settings": "Change in settings",
