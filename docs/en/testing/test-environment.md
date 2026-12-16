@@ -404,12 +404,16 @@ a save while a valve is held. So S3 takes that circuit off for its run, through 
 options as a user removes it, and puts it back after, as the instance's set-up adds it, control
 switched off first. S4 shows the refusal that S3 avoids: the same save with the Floor circuit in
 place. Like S3, it makes the rooms call, switches control on and waits up to 300 s until the
-boiler heats under control. After the save it waits 30 s, not S3's 90-s watch of the override,
-and checks that setpoint 0 was sent within that time and that the journal since the save holds
-`handed_back` and no `kept_at_save`. S4 is not run where the instance has no floor circuit
-behind a mixing valve; the slope is put back at its end. N12 checks the same refusal on the
-entity path: a held entity with a value hand-back still hands back at the same save — the value
-0.0 is sent to the entity within 30 s, and the journal holds `handed_back` and no
+boiler heats under control. Then it waits up to 300 s until the Floor circuit's drive shows
+"regulating" in Control state (its target written, the valve held), and fails without saving
+where it never does. After the save it waits 30 s, not S3's 90-s watch of the override, and
+checks that setpoint 0 was sent within that time and that the journal since the save holds
+`handed_back` and no `kept_at_save`. It also reads the plugin's log and wants the line "The
+settings save hands the boiler back" to give the held valve (`mixing_holding`) as the reason. A
+failed S3 or S4 keeps that log line in its diagnosis. S4 is not run where the instance has no
+floor circuit behind a mixing valve; the slope is put back at its end. N12 checks the same
+refusal on the entity path: a held entity with a value hand-back still hands back at the same
+save — the value 0.0 is sent to the entity within 30 s, and the journal holds `handed_back` and no
 `kept_at_save`. The bench has no EMS-ESP instance under control (N11 only reads), so no scenario
 brings its carry about.
 After the full J4 on `qas` 9924a54 (I17.5), each with its in-process test
@@ -576,7 +580,11 @@ burner's own the boiler's water falls), at least three.
 
 The runner's base check also reads the mixing circuit: its curve, slope, shift, 45 °C and the
 limiter, so an instance MV7 left with a fixed target runs nothing more; `base.py mixing` puts the
-circuit back (below). `scenario_roles` gives MV1 to MV8 both roles, and the stand-alone instance's topology check takes its own topology for them.
+circuit back (below). On the stand-alone and entity instances it also refuses an entry without the
+Floor circuit behind its mixing valve: its keys are compared only where stored, so an entry left
+without it (S3 takes it off and puts it back) would pass unseen; `setup_instance.py` adds it
+again. `scenario_roles` gives MV1 to MV8 both roles, and the stand-alone instance's topology check
+takes its own topology for them.
 Their in-process tests (`tests/integration/test_j4_mixing.py`) make each role's plugin entry through
 the plugin's real config flow with the setup script's own steps, on the role's simulator, and run
 the scenarios there. Each scenario passes on the plugin on both drives. Each fails where the
@@ -617,8 +625,9 @@ VT's own activation delay of 120 s, set in VT's central configuration with the p
 is run by V3 (gateway) and R18 (relay instance) through one shared function. The same steps and
 checks hold on both. R18 adds two. First, no "on" to the relay comes at or before the last look
 that saw VT's helper off; R18 also fails where VT's helper was never seen off. Second, an "on"
-comes after that look (looked for up to 30 s after heating shows). R6 is not run and points to
-R18.
+comes after that look (looked for up to 30 s after heating shows). R18 judges the "on" commands
+from the moment the rooms call, not only from when VT's delay is first shown. R6 is not run and
+points to R18.
 
 V8 (gateway) starts hot water while VT's "off" is held (I26.1; J4 on `qas` bdc1a78 found that end
 of the hold never shown): the rooms call, the plugin heats with the burner burning, VT's threshold

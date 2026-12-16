@@ -414,9 +414,13 @@ gdy zawór jest trzymany. Dlatego S3 na czas przebiegu zdejmuje ten obieg przez 
 tak jak robi to użytkownik, a potem przywraca go tak, jak dodaje go przygotowanie instancji,
 przy wyłączonym sterowaniu. S4 pokazuje odmowę, której S3 unika: ten sam zapis z obiegiem
 Floor na miejscu. Tak jak S3, sprawia, że pokoje wołają, włącza sterowanie i czeka do 300 s, aż
-kocioł zacznie grzać pod sterowaniem. Po zapisie czeka 30 s, a nie 90 s pilnowania nadpisania
-jak S3, i sprawdza, że w tym czasie poszła nastawa 0, a dziennik od zapisu ma `handed_back`
-i nie ma `kept_at_save`. S4 nie biegnie na instancji bez obiegu podłogowego za zaworem
+kocioł zacznie grzać pod sterowaniem. Potem czeka do 300 s, aż napęd obiegu Floor pokaże w stanie
+sterowania „regulating” (jego cel zapisany, zawór trzymany), a gdy nigdy tego nie pokaże, kończy
+się błędem bez zapisu. Po zapisie czeka 30 s, a nie 90 s pilnowania nadpisania jak S3, i
+sprawdza, że w tym czasie poszła nastawa 0, a dziennik od zapisu ma `handed_back` i nie ma
+`kept_at_save`. Czyta też dziennik wtyczki i chce, by wiersz „The settings save hands the boiler
+back” podał jako powód trzymany zawór (`mixing_holding`). Nieudany S3 albo S4 zachowuje ten wiersz
+w swojej diagnozie. S4 nie biegnie na instancji bez obiegu podłogowego za zaworem
 mieszającym; nachylenie wraca na jego końcu. N12 sprawdza tę samą odmowę na ścieżce przez
 encje: trzymana encja z oddaniem wartością nadal oddaje sterowanie przy tym samym zapisie —
 wartość 0,0 trafia do encji w ciągu 30 s, a dziennik ma `handed_back` i nie ma
@@ -590,7 +594,10 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
 
 Sprawdzenie bazy w skrypcie odczytuje też obieg z zaworem mieszającym: krzywą, nachylenie,
 przesunięcie, 45 °C i ogranicznik, więc na instancji, którą MV7 zostawiłby ze stałym celem, nic
-więcej się nie uruchamia; `base.py mixing` przywraca obieg (niżej). `scenario_roles` daje MV1 do
+więcej się nie uruchamia; `base.py mixing` przywraca obieg (niżej). Na instancjach samodzielnej i
+przez encje odrzuca też wpis bez obiegu Floor za zaworem mieszającym: jego klucze porównuje się
+tylko tam, gdzie są zapisane, więc wpis zostawiony bez niego (S3 zdejmuje go i przywraca) przeszedłby
+niezauważony; `setup_instance.py` dodaje go znów. `scenario_roles` daje MV1 do
 MV8 obie role, a sprawdzenie topologii na
 instancji stand-alone bierze dla nich jej własną topologię. Ich testy w procesie
 (`tests/integration/test_j4_mixing.py`) tworzą wpis wtyczki każdej roli przez prawdziwy kreator
@@ -635,7 +642,9 @@ nie grzeje, uruchamiają V3 (bramka) i R18 (instancja z przekaźnikiem) jedną w
 i sprawdzenia są te same. R18 dodaje dwa. Po pierwsze, żadne „włącz” do przekaźnika nie przychodzi
 w chwili ostatniego odczytu, który widział pomocnika VT wyłączonego, ani przed nią; R18 nie
 przechodzi też, gdy pomocnika VT nigdy nie widziano wyłączonego. Po drugie, „włącz” przychodzi po
-tym odczycie (szukane do 30 s po pokazaniu się grzania). R6 nie biegnie i odsyła do R18.
+tym odczycie (szukane do 30 s po pokazaniu się grzania). R18 ocenia polecenia „włącz” od chwili,
+gdy pokoje wołają, a nie dopiero od pierwszego pokazania opóźnienia VT. R6 nie biegnie i odsyła
+do R18.
 
 V8 (bramka) uruchamia ciepłą wodę, gdy „wyłącz” VT jest przytrzymane (I26.1; J4 na `qas` bdc1a78
 wykazał, że tego końca przytrzymania nigdy nie pokazano): pokoje wzywają, wtyczka grzeje przy
