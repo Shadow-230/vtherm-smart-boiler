@@ -1180,10 +1180,12 @@ class StartHA:
         sent: list[tuple[float, str, str, Any]] | None = None,
         wait_s: float = 120.0,
         slow_read: float = 0.0,
+        show_lag: float = 0.0,
     ) -> None:
         self.now = CLOCK0
         self.wait_s = wait_s
         self.slow_read = slow_read
+        self.show_lag = show_lag  # the delay is shown (the reason) this long after the call
         self.sent = [(0.0, "switch", "turn_on", RELAY)] if sent is None else sent
         self.calling = False
         self.call_at: float | None = None
@@ -1215,7 +1217,8 @@ class StartHA:
         if entity_id == "control_state":
             if self._on():
                 return {"state": "heating", "attributes": {"reasons": ["demand"]}}
-            reasons = ["no_demand", "activation_delay"] if self.calling else []
+            shown = self.calling and self.now >= (self.call_at or 0.0) + self.show_lag
+            reasons = ["no_demand", "activation_delay"] if shown else []
             return {"state": "idle", "attributes": {"reasons": reasons}}
         if entity_id == "no_heat":
             return {"state": "off", "attributes": {}}
@@ -1378,6 +1381,60 @@ async def test_r18_counts_an_on_at_the_last_off_look_as_early(
     await run.SCENARIOS["R18"](r)
     (fail,) = _fails(r)
     assert fail.startswith("FAIL no 'on' to the boiler while VT waits")
+
+
+async def test_r18_judges_an_on_sent_between_the_rooms_call_and_the_delay_shown(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The "on" judged are those since the rooms' call, not since the delay was first shown: one
+    sent while the delay is still to appear is the start not waiting VT's delay. The first check
+    names it, in seconds from the moment the delay was shown (before it: negative)."""
+    run, _vt_boiler = j4
+    # The delay shows 8 s after the call (the runner's look at 10 s); an "on" 4 s after the call.
+    ha = StartHA(
+        sent=[(4.0 - 120.0, "switch", "turn_on", RELAY), (0.0, "switch", "turn_on", RELAY)],
+        show_lag=8.0,
+    )
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL no 'on' to the boiler while VT waits")
+    assert "'on' at [-6] s" in fail
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+
+
+async def test_r18_judges_an_on_at_the_moment_of_the_rooms_call(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-120.0, "switch", "turn_on", RELAY), (0.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL no 'on' to the boiler while VT waits")
+
+
+async def test_r18_does_not_judge_an_on_from_before_the_rooms_call(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An "on" of the run before: no part of this start, whatever the wait ends with."""
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-150.0, "switch", "turn_on", RELAY), (0.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    assert r.ok, r.notes
+    assert any("'on' at [] s" in n for n in r.notes)  # none early
+
+
+async def test_r18_with_only_an_on_from_before_the_rooms_call_finds_no_start(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    ha = StartHA(sent=[(-150.0, "switch", "turn_on", RELAY)])
+    r, _paths_module = _start_run(j4, monkeypatch, ha)
+    await run.SCENARIOS["R18"](r)
+    (fail,) = _fails(r)
+    assert fail.startswith("FAIL an 'on' to the boiler once VT's helper is on")
 
 
 async def test_r18_takes_the_looks_time_before_it_reads_vts_helper(
