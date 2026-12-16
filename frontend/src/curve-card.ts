@@ -662,7 +662,7 @@ export class SmartBoilerCurve extends LitElement {
     const chart = chartAcross(
       chartWith(
         chartFor(settings),
-        mixing.flatMap((m) => [...(m.points ?? []).map((p) => p[1]), ...(m.at ? [m.at.water] : [])]),
+        mixing.flatMap((m) => [...(m.points ?? []).map((p) => p[1]), ...(m.at && drawable(m.at.outdoor) ? [m.at.water] : [])]),
       ),
       [...(shownMark ? [shownMark.outdoor] : []), ...(boilerMark ? [boilerMark.outdoor] : []), ...past.map((p) => p[0]), ...mixingMarks.map((m) => m.at.outdoor)],
     );
