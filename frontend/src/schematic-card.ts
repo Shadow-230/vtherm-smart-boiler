@@ -88,8 +88,9 @@ export class SmartBoilerSchematic extends LitElement {
     const { paths } = view;
     const legend = legendWords(view.now);
     // A notice (no pump signal, or not known now) is a long sentence: it takes a line of its own,
-    // in small type and close under the colours, so the card keeps within its height.
-    const noted = legend.moving !== "schematic.legend_moving";
+    // in small type and close under the colours, so the card keeps within its height; the entry
+    // for the dashes and the marks stays beside the colours where something is drawn moving.
+    const noted = legend.note !== null;
     const taking = view.circuits.filter((c) => c.active).map((c) => c.name);
     const status = view.labels[1]?.text ?? "";
     const { box: b } = view;
@@ -216,7 +217,8 @@ export class SmartBoilerSchematic extends LitElement {
           <span><i class="mixed"></i>${this.t("schematic.legend_mixed")}</span>
           <span><i class="cold"></i>${this.t("schematic.legend_return")}</span>
           <span><i class="still"></i>${this.t(legend.still)}</span>
-          <span class=${noted ? "note" : ""}>${this.t(legend.moving)}</span>
+          ${legend.moving !== null ? html`<span>${this.t(legend.moving)}</span>` : nothing}
+          ${legend.note !== null ? html`<span class="note">${this.t(legend.note)}</span>` : nothing}
         </div>
       </section>
     `;
