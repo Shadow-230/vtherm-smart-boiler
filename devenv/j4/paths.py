@@ -10,21 +10,25 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import datetime as dt
 import sys
 import time
 from itertools import pairwise
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from lib import CONTAINER, ssh
 from options import REMOVE_CIRCUIT, VT_HELPER
 from run import (
     _NO_PLUGIN_DELAY,
+    DIAGNOSIS_LINES,
     LOWEST,
     SCENARIOS,
     ZONES,
     NotRun,
     Run,
     _circuit_options,
+    diagnosis_log,
     forget_control_memory,
     kept_through_save,
     main,
@@ -1406,6 +1410,12 @@ async def N12(r: Run):
 # --- a stand-alone gateway (instance 8, --config standalone) -----------------------------------
 
 STANDALONE_ROLE = "standalone"  # setup_instance.MIXING_ROLES: its floor's circuit
+# S4: the floor's drive regulating — its target written, the valve held — awaited this long once
+# the boiler heats; the plugin's log line for a save that hands back, and the held valve's reason
+# in it (``core/reload_carry.py`` ``Refusal.MIXING_HOLDING``).
+FLOOR_HELD_S = 300
+SAVE_HANDS_BACK = "The settings save hands the boiler back"
+HELD_VALVE = "mixing_holding"
 
 
 async def S1(r: Run):
@@ -1461,6 +1471,11 @@ async def S4(r: Run):
     await r.switch(True)
     got = await r.ha.until(lambda: _ch_active(r, True), 300, 2)
     r.check(got is not None, f"the boiler heats under control ({got and round(got)} s)")
+    # The valve's drive holds only once control has written its target (``regulating``): a save
+    # before then would show another refusal, or none.
+    held = await r.ha.until(lambda: floor_regulating(r), FLOOR_HELD_S, 5)
+    if not r.check(held is not None, f"the floor's valve held first: {await floor_state(r)}"):
+        return
     slope = await page_slope(r)
     t = time.time()
     try:
@@ -1473,9 +1488,33 @@ async def S4(r: Run):
             "handed_back" in kinds and "kept_at_save" not in kinds,
             f"the journal since the save: {kinds}",
         )
+        why = await save_refusals(t)
+        r.check(
+            any(HELD_VALVE in line for line in why),
+            f"the plugin's reason, the floor's valve held ({HELD_VALVE}): {why[-2:]}",
+        )
         r.note(f"control {await r.s('control')}, {await r.s('control_state')} after the save")
     finally:
         await options_walk(r, {"control_curve": {"slope": slope}})
+
+
+async def floor_state(r: Run) -> object:
+    """The floor's drive's state as Control state shows it (``mixing_circuits``; the stand-alone
+    instance has one mixing circuit); None without one."""
+    shown = await r.attr("control_state", "mixing_circuits") or []
+    return dict(shown[0]).get("state") if shown else None
+
+
+async def floor_regulating(r: Run) -> bool:
+    return await floor_state(r) == "regulating"
+
+
+async def save_refusals(since: float) -> list[str]:
+    """The plugin's log lines since ``since`` (the runner's clock, a few seconds of slack) that
+    say why a settings save handed the boiler back (I23.5; ``__init__.py``, ``control.py``)."""
+    when = dt.datetime.fromtimestamp(since - 5, dt.UTC)
+    logs = await asyncio.to_thread(ssh, diagnosis_log(when, CONTAINER, SAVE_HANDS_BACK))
+    return [line.strip() for line in logs.splitlines() if SAVE_HANDS_BACK in line]
 
 
 async def floor_shown(r: Run) -> dict[str, Any] | None:
@@ -1529,6 +1568,9 @@ async def S2(r: Run):
     r.check(0 not in [v for _k, v in sp], f"no hand-back: {sp[-3:]}")
     await _zones_back(r, entries)
 
+
+# A failed S3 or S4 keeps the plugin's reason for a save that handed back.
+DIAGNOSIS_LINES.update({"S3": SAVE_HANDS_BACK, "S4": SAVE_HANDS_BACK})
 
 SCENARIOS.update(
     {

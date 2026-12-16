@@ -1447,6 +1447,18 @@ def scenario_roles(sid: str | None) -> set[str]:
     return {"gateway"}
 
 
+def floor_drift(control: dict[str, object], role: str | None) -> list[str]:
+    """The floor's circuit behind its mixing valve, which every role of ``MIXING_ROLES`` holds as
+    set up: ``base_drift`` compares the ``mixing.x`` keys only where stored, so an entry left
+    without it — S3 takes it off for its run and puts it back — would pass unseen (L57's review,
+    J4 on qas 67dc3dee)."""
+    from setup_instance import MIXING_ROLES
+
+    if role in MIXING_ROLES and control.get("mixing.control") != "mixing_valve":
+        return ["the floor's circuit behind its mixing valve is missing: setup_instance.py adds it"]
+    return []
+
+
 def topology_drift(
     control: dict[str, object], sid: str | None, role: str | None = None
 ) -> list[str]:
@@ -1480,7 +1492,13 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
             control = await asyncio.to_thread(stored_control)
         except Exception as err:
             return f"the base could not be read ({err}): check the instance, then run again"
-        drift = [] if sid in ANY_ROLE else base_drift(control) + topology_drift(control, sid, role)
+        drift = (
+            []
+            if sid in ANY_ROLE
+            else base_drift(control)
+            + topology_drift(control, sid, role)
+            + floor_drift(control, role)
+        )
         if not drift or attempt == BASE_READ_TRIES - 1:
             break
         await asyncio.sleep(BASE_READ_WAIT_S)
