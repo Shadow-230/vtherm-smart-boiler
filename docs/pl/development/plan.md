@@ -434,7 +434,8 @@ sekcja 6).
   właściciela z 2026-12-11); po J4 do a3c6d52 F38, scenariusz V9 i DB1, który tylko ogląda
   (2026-12-12); wydane jako 0.2.3-rc.1
 - 0.2.5 — `docs/en/development/plans/plan-0.2.5.md`: poprawki przed 0.3 (decyzje właściciela z
-  2026-12-15); po 0.2.4
+  2026-12-15; osie krzywej grzewczej w `plan-0.2.5-w30.md`, usunięte „eksperymentalne” w
+  `plan-0.2.5-experimental.md`); po 0.2.4
 - 0.3 i dalej — `docs/en/development/plans/plan-0.3.md`: zebrany zakres po 0.2.5 — dane z kotła
   (0.3), skąd biorą się starty (0.4) i dalsze wydania —, z decyzjami właściciela, dowodami z jego
   kotła i otwartymi pytaniami (właściciel, 2026-12-09, przebudowany 2026-12-14/15); po 0.2.5
