@@ -154,6 +154,15 @@ def carry_fresh(t0: float | None, now: float, window_s: float | None) -> bool:
     return 0 <= at - start < window
 
 
+def _known_route(route: object) -> bool:
+    """A route given: not ``None``, and not an empty one."""
+    if route is None:
+        return False
+    if isinstance(route, tuple | list):
+        return len(route) > 0
+    return True
+
+
 def carry_taken(
     t0: float | None,
     now: float,
@@ -166,9 +175,12 @@ def carry_taken(
 ) -> bool:
     """R3.2: the new run takes the session up — the carry fresh, its route the options' route
     now, those options lapsing by themselves, and the stored state holding the boiler with a
-    heating last command."""
+    heating last command. A route not known on either side — none, or an empty one — is never
+    the same route: nothing equal to nothing proves the device holds what it was told."""
     return (
         carry_fresh(t0, now, window_s)
+        and _known_route(route_then)
+        and _known_route(route_now)
         and route_then == route_now
         and lapses_now is True
         and held is True
