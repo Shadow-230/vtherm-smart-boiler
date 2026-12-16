@@ -2967,7 +2967,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ (states('number.your_hot_water_setpoint') | float(0) - raised | float(0)) | abs > 0.5 }}"
+      - "{{ not is_number(states('number.your_hot_water_setpoint')) or (states('number.your_hot_water_setpoint') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: number.set_value
         target:
@@ -3048,7 +3048,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ (states('sensor.your_hot_water_setpoint_reported') | float(0) - raised | float(0)) | abs > 0.5 }}"
+      - "{{ not is_number(states('sensor.your_hot_water_setpoint_reported')) or (states('sensor.your_hot_water_setpoint_reported') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: opentherm_gw.set_hot_water_setpoint
         data:
@@ -3138,7 +3138,7 @@ automation:
       raised: "{{ [normal | float(0) + 6, highest | float(0)] | min }}"
     conditions:
       - "{{ is_number(normal) and is_number(highest) and highest | float > normal | float }}"
-      - "{{ (states('number.your_selected_hot_water_temperature') | float(0) - raised | float(0)) | abs > 0.5 }}"
+      - "{{ not is_number(states('number.your_selected_hot_water_temperature')) or (states('number.your_selected_hot_water_temperature') | float(0) - raised | float(0)) | abs > 0.5 }}"
     actions:
       - action: mqtt.publish
         data:
