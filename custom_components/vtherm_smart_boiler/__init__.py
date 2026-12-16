@@ -83,6 +83,9 @@ _RUNTIME_MODULES = (
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> bool:
+    # I23.5 (R3.1): what the last run carried through a settings save is taken first, whatever
+    # follows — a setup that fails, now or later, never leaves it for another setup to use.
+    carry: ReloadCarry | None = hass.data.get(CARRY_KEY, {}).pop(entry.entry_id, None)
     from homeassistant.exceptions import ConfigEntryError
     from homeassistant.helpers.importlib import async_import_module
 
@@ -161,11 +164,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         if config.control.configured:
             raw = control_as_run(entry.options)
             control = ControlUnit(hass, coordinator, config.control, raw=raw)
-            control.restore(coordinator.stored_control)
+            control.restore(coordinator.stored_control, carry)
             coordinator.control = control
         else:
             coordinator.hand_back_unit = _hand_back_unit(
-                hass, coordinator, config, coordinator.stored_control
+                hass, coordinator, config, coordinator.stored_control, carry
             )
             await _async_forget_control_session(coordinator)
             _forget_latch_issue(hass, entry)
@@ -1570,11 +1573,14 @@ def _hand_back_unit(
     coordinator: SmartBoilerCoordinator,
     config: EntryConfig,
     stored: Mapping[str, Any],
+    carry: ReloadCarry | None = None,
 ) -> ControlUnit | None:
     """Control is not in the options, but the last run left a hand-back owed (``stored``, the
     control state read at setup): a unit built from the options that took the boiler makes it —
     their write path and targets, with the device file's safety and writing for that path where
-    the connection's file writes through it (``options_taken_with``) — and does nothing else."""
+    the connection's file writes through it (``options_taken_with``) — and does nothing else;
+    whole, where the last run's stop skipped it at a settings save and the carry is fresh
+    (I23.5, R3.5)."""
     from homeassistant.helpers import issue_registry as ir
 
     from .control import ControlUnit
@@ -1602,7 +1608,7 @@ def _hand_back_unit(
         )
         return None
     unit = ControlUnit(hass, coordinator, options, raw=taken_with, hand_back_only=True)
-    unit.restore(stored)
+    unit.restore(stored, carry)
     return unit
 
 
