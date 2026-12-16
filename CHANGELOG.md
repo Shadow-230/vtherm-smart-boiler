@@ -25,8 +25,9 @@ are GitHub pre-releases.
   the water upwards, so the curve falls to the right; the axis says "warmer to the right", "lowest"
   sits at the left end and "highest" at the right. A mark beyond the chart's ends widens the axis,
   up to ±40 °C, instead of falling outside the card: the cold end starts at −20 °C or colder, set
-  by the design frost, the warm end at +20 °C; the curve's lines still end at +20 °C. Before, it was drawn warmer on the left, as some controllers draw it, and such a mark
-  fell outside the chart.
+  by the design frost, the warm end at +20 °C; the curve's lines still end at
+  +20 °C. Before, it was drawn warmer on the left, as some controllers draw it, and such a mark fell
+  outside the chart.
 - **Control's name:** the entity **Control** (Polish **Sterowanie**) and the settings no longer say
   "experimental". Control still stays off until an administrator switches it on, and "Monitoring
   only" stays. An existing installation keeps the entity's id
@@ -99,8 +100,8 @@ are GitHub pre-releases.
   kept the boiler through the settings save (no hand-back)", then "Control holds the boiler". If
   the new run does not come back in time, the boiler's own control returns within the lapse; on a
   stand-alone gateway, heating stops. The gateway's `CH=` and `MM=` never lapse. Before, every
-  save handed back: a relay went to its rest state and back, and the boiler briefly returned to its own
-  control. A hand-back stays for ESPHome, a held entity or one not declared expiring, a relay, a
+  save handed back: a relay went to its rest state and back, and the boiler briefly returned to its
+  own control. A hand-back stays for ESPHome, a held entity or one not declared expiring, a relay, a
   held mixing valve, a save that switches control off or changes the write path or the
   connection, a hand-back still owed, a reload from Home Assistant's integrations page, a disable,
   a removal and Home Assistant's own restart.
