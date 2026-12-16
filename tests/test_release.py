@@ -27,7 +27,7 @@ from homeassistant.helpers import config_validation as cv
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/vtherm_smart_boiler"
 TRANSLATIONS = sorted((COMPONENT / "translations").glob("*.json"))
-RELEASE = "0.2.5"  # the fixes before 0.3 (the owner, 2026-12-15/16)
+RELEASE = "0.2.6"  # "Boiler now" drawn moving with no pump signal (the owner, 2026-12-16)
 # The newest VT (12.1.1) needs Home Assistant 2026.11.0 (its hacs.json): the plugin's minimum
 # follows it (the user, 2026-11-17; the owner, 2026-12-15 — 2026.10.4 before, as VT 12.0.0 and
 # 10.6.5 needed; 2026.9.0 from 2026-09-25).

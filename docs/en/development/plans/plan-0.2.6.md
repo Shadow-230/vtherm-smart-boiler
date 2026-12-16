@@ -7,6 +7,10 @@ through the flow of `CLAUDE.md`, "Building a step with subagents". History once 
 of a finished item is added. What comes after it is in [`plan-0.3.md`](plan-0.3.md), "Releases
 after 0.2.5".
 
+Released: 0.2.6 holds W35 alone, prepared on 2026-12-16 from `main` ee92986d (the owner,
+2026-12-16: "make the release"). W33 stays planned here, for a release of its own after 0.2.6,
+before 0.3.
+
 ## Start here
 
 1. 0.2.5 ([`plan-0.2.5.md`](plan-0.2.5.md)) is unchanged by this plan: it is in `qas`, waiting
