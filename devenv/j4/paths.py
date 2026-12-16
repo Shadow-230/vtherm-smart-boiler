@@ -1463,8 +1463,10 @@ async def S3(r: Run):
 async def S4(r: Run):
     """a curve saved on a stand-alone gateway whose floor valve the plugin holds still hands
     back, as before: a held valve refuses the carry (I23.5, the held valve; L57, J4 on qas
-    67dc3dee) — setpoint 0 sent within 30 s, the journal's ``handed_back`` and no
-    ``kept_at_save``"""
+    67dc3dee). The floor's drive regulating first, up to 300 s (failed, and nothing saved, where
+    it never does); then setpoint 0 sent within 30 s, the journal's ``handed_back`` and no
+    ``kept_at_save``, and the plugin's log naming the held valve (``mixing_holding``) as the
+    save's reason"""
     if await floor_shown(r) is None:
         raise NotRun("no floor circuit behind a mixing valve here (setup_instance.MIXING_ROLES)")
     await rooms_call(r, True)
@@ -1474,7 +1476,7 @@ async def S4(r: Run):
     # The valve's drive holds only once control has written its target (``regulating``): a save
     # before then would show another refusal, or none.
     held = await r.ha.until(lambda: floor_regulating(r), FLOOR_HELD_S, 5)
-    if not r.check(held is not None, f"the floor's valve held first: {await floor_state(r)}"):
+    if not r.check(held is not None, f"the floor's valve held first: {await floor_drive(r)}"):
         return
     slope = await page_slope(r)
     t = time.time()
@@ -1498,15 +1500,23 @@ async def S4(r: Run):
         await options_walk(r, {"control_curve": {"slope": slope}})
 
 
-async def floor_state(r: Run) -> object:
-    """The floor's drive's state as Control state shows it (``mixing_circuits``; the stand-alone
-    instance has one mixing circuit); None without one."""
+async def floor_drive(r: Run) -> dict[str, Any]:
+    """The floor's drive as Control state shows it (``mixing_circuits``; the stand-alone instance
+    has one mixing circuit); empty without one, or where it is not shown as a mapping."""
     shown = await r.attr("control_state", "mixing_circuits") or []
-    return dict(shown[0]).get("state") if shown else None
+    first = shown[0] if isinstance(shown, list) and shown else None
+    return dict(first) if isinstance(first, dict) else {}
+
+
+async def floor_state(r: Run) -> object:
+    return (await floor_drive(r)).get("state")
 
 
 async def floor_regulating(r: Run) -> bool:
-    return await floor_state(r) == "regulating"
+    """The drive regulating with its last write through: the state is set before the write, and
+    the target held only once it succeeds (``mixing_drive.py``; ``drive_failed`` otherwise)."""
+    drive = await floor_drive(r)
+    return drive.get("state") == "regulating" and not drive.get("drive_failed")
 
 
 async def save_refusals(since: float) -> list[str]:
