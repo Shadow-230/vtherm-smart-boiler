@@ -731,6 +731,63 @@ describe("the Boiler now widget says what the boiler does (W31.4)", () => {
     expect(drawing.hasAttribute("bare")).toBe(true);
   });
 
+  // W35 (docs/en/development/plans/plan-0.2.6.md): with no pump signal picked, the drawing in
+  // Boiler now shows the water moving while the burner burns.
+  describe("the drawing with no pump signal picked (W35)", () => {
+    const { pump_running: _pump, ...withoutPump } = PUMPED.signals;
+    const NO_PUMP = { ...PUMPED, signals: withoutPump } as unknown as Installation;
+
+    async function water(setup: Setup, installation: Installation) {
+      const shown = await showNow(setup, "en", installation);
+      const drawing = shown.root.querySelector("vtherm-smart-boiler-schematic") as HTMLElement & { updateComplete: Promise<boolean> };
+      await drawing.updateComplete;
+      const of = (css: string) => drawing.shadowRoot?.querySelector(css)?.getAttribute("d") ?? "";
+      return { shown, flow: of("path.flow"), valveOn: of("path.valve.on"), pumpOn: of("path.pump-mark.on") };
+    }
+    const calls = calling(["climate.living_b"], ["1"]);
+
+    it("draws the dashes, a green valve port and the boiler's pump green while the burner burns for heating", async () => {
+      const burning = await water({ [FLAME]: "on", [DHW]: "off", [CALL]: "on", [PUMP]: "off", [DEMAND]: calls }, NO_PUMP);
+      // The circuits' words are those of a pump not known: the circuit with a room open takes heat.
+      expect(burning.shown.pills).toEqual([
+        { text: "takes heat", on: true },
+        { text: "no room the plugin sees takes heat", on: false },
+      ]);
+      expect(burning.flow).not.toBe("");
+      expect(burning.valveOn).not.toBe("");
+      expect(burning.pumpOn).not.toBe("");
+    });
+
+    it("draws nothing moving while the burner is not lit, or the flame is not known", async () => {
+      for (const setup of [
+        { [FLAME]: "off", [DHW]: "off", [CALL]: "on", [DEMAND]: calls },
+        { [FLAME]: "unavailable", [DHW]: "off", [CALL]: "on", [DEMAND]: calls },
+        { [FLAME]: "garbage", [DHW]: "off", [CALL]: "on", [DEMAND]: calls },
+        { [DHW]: "off", [CALL]: "on", [DEMAND]: calls },
+      ] as Setup[]) {
+        const shown = await water(setup, NO_PUMP);
+        expect(shown.flow, JSON.stringify(setup)).toBe("");
+        expect(shown.valveOn, JSON.stringify(setup)).toBe("");
+        expect(shown.pumpOn, JSON.stringify(setup)).toBe("");
+      }
+    });
+
+    it("draws nothing moving where Signal problems calls the flame stale", async () => {
+      const shown = await water({
+        [FLAME]: "on", [DHW]: "off", [CALL]: "on", [DEMAND]: calls,
+        [PROBLEMS]: ["on", { signals: { flame: "stale" } }],
+      }, NO_PUMP);
+      expect(shown.flow).toBe("");
+      expect(shown.shown.flame).toEqual(["called_unknown"]);
+    });
+
+    it("keeps to the pump signal where one is picked: off draws nothing moving though the burner burns", async () => {
+      const shown = await water({ [FLAME]: "on", [DHW]: "off", [CALL]: "on", [PUMP]: "off", [DEMAND]: calls }, PUMPED);
+      expect(shown.flow).toBe("");
+      expect(shown.pumpOn).toBe("");
+    });
+  });
+
   it("works its circuits out as taking heat only in the state heat", () => {
     const make = (states: Record<string, [string, Record<string, unknown>?]>) =>
       circuitsNow({
