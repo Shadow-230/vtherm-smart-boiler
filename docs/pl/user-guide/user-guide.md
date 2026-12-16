@@ -83,8 +83,8 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 
 Najnowsze wydanie to **0.2.5**: wymaga Home Assistanta 2026.11.0 lub nowszego, jest testowane na
 VT 12.1.1 i SmartPI 1.1.3 i zachowuje sterowanie przy zapisie ustawień tam, gdzie zapis sam
-wygasa. Home Assistant proponuje wydanie tak, jak jest; bety i kandydatów do wydania następnej wersji, jeśli będą,
-dopiero gdy włączysz wydania wstępne dla tego repozytorium.
+wygasa. Home Assistant proponuje wydanie tak, jak jest; bety i kandydatów do wydania następnej
+wersji, jeśli będą, dopiero gdy włączysz wydania wstępne dla tego repozytorium.
 
 Nazwy menu i przycisków podano po angielsku, jak w dokumentacji Home Assistanta; w polskim
 interfejsie mogą brzmieć inaczej.

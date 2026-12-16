@@ -76,8 +76,8 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 The newest release is **0.2.5**: it needs Home Assistant 2026.11.0 or later, is tested on VT 12.1.1
 and SmartPI 1.1.3, and keeps control through a settings save where the write lapses by itself.
-Home Assistant offers a release as it is; betas and release candidates of a next version, if any, only
-once you switch pre-releases on for this repository.
+Home Assistant offers a release as it is; betas and release candidates of a next version, if
+any, only once you switch pre-releases on for this repository.
 
 **Home Assistant 2026.11 and later (the Marketplace)**
 
