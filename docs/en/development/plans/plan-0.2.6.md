@@ -292,6 +292,64 @@ cautious default is the one that fails towards heat.
   the changelog under `[Unreleased]`. A docs writer also updates `docs/en/development/plan.md`
   and its Polish twin.
 
+## W35 ✅ "Boiler now": the water drawn moving again
+
+The owner, 2026-12-16, after 0.2.5 on the owner's installation: "we must restore the
+visualisation (the valve changes colour, the white lines run)". 0.2.5's W31 draws water moving
+only while a pump signal the user picked says a pump runs (`frontend/src/boiler-now.ts`:
+`heatingMoving`, `tankMoving` and each circuit's `moving` need `pump_running` "on"). Without that
+signal, nothing moves: no white dashes, no green port on the three-way valve, no green pump. The
+legend says to pick one. Most installations have no such signal; the owner's OpenTherm Gateway
+gives none (W31: neither OpenTherm's CH mode nor EMS-ESP's `heatingactive` says the pump runs).
+
+### W35-D1 ✅ When the water is drawn moving (the owner's decision, 2026-12-16)
+
+The owner: "the drawing may show the flow while the boiler heats, from the heads that call; where
+there is a pump entity, it is used as well to tell whether the water flows, not instead."
+
+- **No pump signal picked** (`pump_running` "none"): the boiler's water is drawn moving while
+  the burner burns: to the heating side while it burns for heating (burner "heating"), to the
+  tank while it heats hot water (burner "hot_water"). The three-way valve's port on that side
+  and the boiler's pump turn green, and the white dashes run.
+- **Into a circuit, and into each branch of one feeding both,** the water still goes only where a
+  room device there is open, as the plugin counts the rooms (W31, unchanged). The boiler's own
+  pipes move while the burner burns for heating even where no room device the plugin sees is
+  open: the water goes through the boiler, its way beyond not known.
+- **A pump signal picked** is used as well, as in 0.2.5: on, the water moves as the signal says,
+  also with the flame out (a pump running on after a burn, "flows" and "bypass"); off, nothing
+  is drawn moving, the flame burning or not; not known (unreadable, stale, shared), nothing is
+  drawn moving.
+- **Nothing else changes:** the colours (heated only while the burner burns for heating, W31),
+  the states and their words, the call not drawn as heating, and every value written to the
+  boiler. The page only reads.
+- **The legend** no longer says that no water is drawn moving. Without a pump signal it says that
+  the water is drawn moving while the burner burns, and that a pump signal also shows the water
+  moving after a burn. The **Pump running** signal's description says the same.
+- **After a burn** (the owner, 2026-12-16: "with no pump, we draw only while the boiler
+  burns; with a pump, no problem"): with no pump signal, the drawing stops as the flame goes out,
+  though the boiler's pump may still run on. A set overrun time is not drawn; it waits for W9.
+  With a pump signal, its overrun is drawn as the signal says.
+- Rejected: moving whenever the plugin's "Heat call" is on (before 0.2.5). VT can call with the
+  burner off for minutes (W31's case, 290 W against 200 W with no room open).
+
+### W35-D2 Tests and J4
+
+- vitest:
+  - no pump signal, with the flame on for heating, on for hot water, off, unknown and stale;
+  - a pump signal on, off, unknown;
+  - the three-way valve's ports;
+  - a branch open, closed or unknown;
+  - a past moment from the history.
+- Playwright: the page and the VTherm Dashboard's "Boiler now" draw the dashes and the green
+  ports while the burner burns.
+- J4: DB1 mounts "Boiler now" in a real browser. It checks that it draws, not what it shows.
+
+### W35-D3 The docs to change when built (EN and PL alike)
+
+- The user guide's "Boiler now" and the **Pump running** signal's text.
+- The changelog's `[Unreleased]`.
+- The README pictures, retaken by the testing session.
+
 ## Out of scope
 
 - A switch from the forecast (FC1, still struck), and learning or applying the threshold by

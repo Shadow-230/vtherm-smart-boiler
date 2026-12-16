@@ -504,7 +504,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Pump running",
-                "helper": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning: every valve closed while the pump runs. The Smart Boiler page draws the water moving only while it is on."
+                "helper": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning. Without it, the Smart Boiler page draws the water moving while the burner burns; with it, also after a burn, and none while off."
               },
               {
                 "selector": {

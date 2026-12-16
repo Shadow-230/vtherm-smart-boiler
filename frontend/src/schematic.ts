@@ -1,9 +1,9 @@
 // The hydraulic schematic (docs/en/development/plans/plan-0.2-i10.md, I10.3b), drawn from the
 // entry's settings — the boiler's hot water, the circuits and their emitters — so it fits any
 // installation, and coloured by what the boiler does now (`boiler-now.ts`, plan-0.2.5-w31.md): the
-// water is heated only while the burner burns for heating, moves only while a pump signal the user
-// mapped says a pump runs, and goes into a circuit only while a room device in it is open as the
-// plugin counts them; nothing of VT (plan-0.2-i12.md, decision 6). Pure: the card draws the paths
+// water is heated only while the burner burns for heating, moves while the burner burns on that
+// side (or, where the user picked a pump signal, as it says: `movesOn`), and goes into a circuit
+// only while a room device in it is open as the plugin counts them; nothing of VT (plan-0.2-i12.md, decision 6). Pure: the card draws the paths
 // and labels this returns. Coordinates are in a box 500 high (y 70–570) and
 // as wide as what it holds (`viewBoxOf`): the boiler, the tank where there is one, then the
 // circuits — 1000 wide (x 0–1000) with a tank and four or five circuits, narrower with fewer, so
@@ -317,18 +317,21 @@ export function boilerWords(now: BoilerNow): string {
   return words[now.burner];
 }
 
-/** R6: the legend's two words — the grey entry (the burner known, or not seen) and what the
- * dashes and the green marks mean (a pump signal on or off; none picked; not known). */
-export function legendWords(now: BoilerNow): { still: string; moving: string } {
+/** R6: the legend's words — the grey entry (the burner known, or not seen); what the dashes and the
+ * green marks mean (`moving`: with a pump signal on or off, and with none picked, where they follow
+ * the burner; null when the pump is not known now, since nothing is drawn moving); and a notice
+ * beneath (`note`: no pump signal picked, or the signal not known now), null when there is none. */
+export function legendWords(now: BoilerNow): { still: string; moving: string | null; note: string | null } {
   const seen = now.burner !== "unknown" && now.burner !== "lit_unknown";
   return {
     still: seen ? "schematic.legend_idle" : "schematic.legend_heat_unknown",
-    moving:
+    moving: now.pump === "unknown" ? null : "schematic.legend_moving",
+    note:
       now.pump === "none"
         ? "schematic.legend_no_pump"
         : now.pump === "unknown"
           ? "schematic.legend_pump_unknown"
-          : "schematic.legend_moving",
+          : null,
   };
 }
 
@@ -497,7 +500,7 @@ export function viewBoxOf(installation: Installation): ViewBox {
 
 /** The pipes, the boiler, the tank, the valves, the pumps and the emitters as `now` says the
  * boiler is: heated colours only where the burner heats that water, the dashes and the green
- * pumps and valves only where a pump signal says the water moves, each circuit by its own state
+ * pumps and valves only where the water moves (`movesOn`), each circuit by its own state
  * (R4) and, where it feeds both kinds, each branch on its own; and the mixing valves of the
  * circuits in `warn` in the warning's colour (I28.5: closed for safety, or not closing). */
 export function drawSchematic(
@@ -549,16 +552,19 @@ export function drawSchematic(
   const lastReturn = circuits.length ? returnOf(circuits[circuits.length - 1]) : 300;
 
   p.body += "M60 124a14 14 0 0 1 14-14h122a14 14 0 0 1 14 14v222a14 14 0 0 1-14 14h-122a14 14 0 0 1-14-14Z";
-  // The headers are heated while the burner heats that water, and move while a pump signal on
-  // says the water goes that way — the colours say what is heated, the dashes what moves.
+  // The headers are heated while the burner heats that water, and move while the water goes that
+  // way (`movesOn`) — the colours say what is heated, the dashes what moves.
   add(`M210 ${SUPPLY_Y}H300`, warmed ? "red" : "gray", moved);
   add(`M300 ${SUPPLY_Y}H${lastSupply}`, now.heatingHeated ? "red" : "gray", now.heatingMoving);
   add(`M${lastReturn} ${RETURN_Y}H300`, now.heatingHeated ? "blue" : "gray", now.heatingMoving);
   add(`M300 ${RETURN_Y}H135V360`, warmed ? "blue" : "gray", moved);
-  // The boiler's pump over its supply: green while the pump signal says it runs; its mark points
-  // the way the water goes.
+  // The boiler's pump over its supply: green while the pump signal says it runs (as in 0.2.5,
+  // whichever way the valve sends the water) or, with no signal picked, while the water moves
+  // through the boiler on either side (`now.heatingMoving || now.tankMoving`). That holds for a
+  // combi heating hot water too: it has no tank loop, but its tap is drawn moving and its pump
+  // runs through it. Its mark points the way the water goes.
   p.pumps += circle(BOILER_PUMP_X, SUPPLY_Y, 13);
-  p[now.pump === "on" ? "pumpOn" : "pumpOff"] +=
+  p[now.pump === "on" || now.heatingMoving || now.tankMoving ? "pumpOn" : "pumpOff"] +=
     `M${BOILER_PUMP_X - 6} ${SUPPLY_Y - 7}L${BOILER_PUMP_X + 8} ${SUPPLY_Y}L${BOILER_PUMP_X - 6} ${SUPPLY_Y + 7}Z`;
 
   if (tank) {
@@ -592,8 +598,8 @@ export function drawSchematic(
     const sx = c.cx - 25;
     const rx = returnOf(c);
     const bx = bypassOf(c.cx, width);
-    // R4: the circuit's water drawn heated only in "heat", moving only where the pump is on, the
-    // valve on the heating side and a room device open; its own pump and mixer's valve at work
+    // R4: the circuit's water drawn heated only in "heat", moving only where the water moves on the
+    // heating side and a room device is open; its own pump and mixer's valve at work
     // only while its water moves. Where it feeds both kinds, each branch on its own: only an open
     // one is heated or moving, one not known stays still.
     const water = now.circuits.find((x) => x.id === c.id);

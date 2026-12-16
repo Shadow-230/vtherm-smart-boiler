@@ -96,7 +96,7 @@ mieszającym prowadzonym przez wtyczkę.
 
 **Strona Smart Boiler.** Stan i to, czy sterowanie jest włączone, kafelki oraz instalacja
 narysowana z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda podgrzana tam, gdzie bierze ciepło
-pokój, który widzi wtyczka, i płynąca tam, gdzie mówi o tym sygnał pompy.
+pokój, który widzi wtyczka, i płynąca, gdy palnik pali na ogrzewanie lub ciepłą wodę, albo tam, gdzie mówi o tym sygnał pompy.
 
 ![Strona Smart Boiler: stan, kafelki i instalacja narysowana z ustawień](docs/images/overview-pl.png)
 

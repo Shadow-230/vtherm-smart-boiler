@@ -69,7 +69,8 @@ the water temperature after them).
   [`plan-0.2.6.md`](plan-0.2.6.md) (W33; the owner's decision of 2026-12-16: Smart Boiler gets
   the function, only central heating, hot water as before, a release of its own right after
   0.2.5). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
-  the strike of 2026-10-10 on summer/winter switching; its step plan comes first.
+  the strike of 2026-10-10 on summer/winter switching; its step plan comes first. With it, W35
+  (the owner, 2026-12-16): "Boiler now" draws the water moving again while the burner burns.
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode) and W23 (the
@@ -332,6 +333,31 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   usual axes.
 - **W31 → 0.2.5** ([`plan-0.2.5.md`](plan-0.2.5.md), item 1). "Boiler now" drawn as the boiler
   really is.
+- **W34 Resetting a measured building value** (the owner, 2026-12-16, after both resets were
+  pressed on the owner's installation on 2026-12-15 and the values did not come back). Today
+  (`button.py` `ResetMeasuredButton`, `coordinator.py` `async_reset_measured`, `core/building.py`):
+  a reset sets `fit_since` to now and forgets the measured value. The day summaries stay (up to
+  `KEEP_DAYS`, 365), but the fit takes only the days after the reset. It needs `MIN_FIT_DAYS`
+  (7) heating days on each side of the threshold to show a value, `MIN_KNOWN_DAYS` (21) for it to
+  count, and a spread of `MIN_OUTDOOR_SPREAD_K` (8 K) in the days' outdoor means. Until then the
+  monitor runs on the defaults (the diagnosis, the lowest-water advice, the degree-days at
+  15 °C); control never reads these values. The page asks before a reset (admin only), but its
+  text does not say how long the value stays away. The two button entities reset at one press,
+  for any user, and the reset is logged at INFO only. To build:
+  - **Undo:** "Restore the measured value" while a reset is in force. It drops that value's
+    `fit_since`, and the next analysis fits it again from every kept day at once.
+  - **The confirmation says what a reset costs:** the value comes back only after at least
+    7 heating days, counts after about 3 weeks with a wide enough outdoor spread, and the reset
+    can be undone.
+  - **The reset goes into the plugin's journal**, with when and who.
+  - 🔒 **The button entities:** admin only, as "Heat hot water now", or left as they are.
+  - 🔒 **To consider (the owner):** a value after 24 hours, shown with a low confidence and never
+    used. One day gives no regression: it would be that day's heat over the gap to the
+    threshold in use, the default 15 °C after a reset. It would be shown under
+    `CLAMPED_CONFIDENCE` (0.3) and widen as days come; the step plan says how it is shown so that
+    it is not taken for a measurement.
+
+  Monitor only, nothing for control. Proposed with 0.2.6 or right after it; its step plan first.
 
 ### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
 

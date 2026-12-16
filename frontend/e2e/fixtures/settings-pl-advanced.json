@@ -504,7 +504,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Pompa pracuje",
-                "helper": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie. Strona Smart Boiler rysuje wodę w ruchu tylko przy włączonym sygnale."
+                "helper": "Włączone, gdy pracuje pompa c.o. (wiele kotłów go nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału strona Smart Boiler rysuje wodę w ruchu, gdy palnik pali; z sygnałem także po paleniu, a przy wyłączonej wcale."
               },
               {
                 "selector": {
