@@ -1666,18 +1666,21 @@ def _hand_back_timeout_s(data: Mapping[str, Any]) -> float:
     return minutes * MINUTE
 
 
-# I23.5: a device's timeout stored as something that is not a number — text, a flag, NaN, a list.
+# I23.5: a device's timeout stored as something that is not a number — text (even text holding
+# a number: a hand edit, not what the form writes), a flag, NaN, a list.
 UNREADABLE_TIMEOUT = "unreadable"
 
 
 def stored_timeout_min(raw: object) -> float | str | None:
-    """The device's timeout as stored, in minutes, raw (I23.5): a finite number — never a flag,
-    text holding one read as that number, whatever its range —; ``None`` where nothing is
-    stored or the field is empty; ``UNREADABLE_TIMEOUT`` for anything else."""
+    """The device's timeout as stored, in minutes, raw (I23.5): a finite number as the form
+    writes it — never a flag, never text —, whatever its range; ``None`` where nothing is stored
+    or the field is empty; ``UNREADABLE_TIMEOUT`` for anything else, text holding a number
+    included (the cautious reading: no carry, the hand-back as before)."""
     if raw is None or raw == "":
         return None
-    value = _number(raw)
-    return UNREADABLE_TIMEOUT if value is None else value
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
+        return UNREADABLE_TIMEOUT
+    return float(raw)
 
 
 def _mapping(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
