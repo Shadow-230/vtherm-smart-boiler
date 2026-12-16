@@ -14,8 +14,10 @@ For a session that picks 0.2.5 up:
    under `[Unreleased]`: pull request #503 (the tests on VT 12.1.1 and SmartPI 1.1.3, Home Assistant
    2026.11.0 or later, the user guide on SmartPI 1.1, J4's new scenario V10) and W22's release
    naming (`plan-0.3.md`, W22).
-2. Build in the order below. Items 1–3 and 5–8 change nothing in control. Item 4 (I23.5) is the
-   one change on the control path: it gets its step plan, its critique and its negative tests first.
+2. Build in the order below. Items 1–3 and 6–8 change nothing in control. Items 4 (I23.5) and 5
+   (W18, which removes writes from the hand-back and the stop; its step plan,
+   [`plan-0.2.5-w18.md`](plan-0.2.5-w18.md)) are on the control path: each gets its step plan, its
+   critique and its negative tests first.
 3. The facts checked in the literature and in the interfaces' documents on 2026-12-15 are summed up
    under each item. The raw notes are in `research/` on the owner's machine only (git-ignored):
    `2026-12-15-0.2.5-literature-check.md`, `2026-12-15-order-proposal.md`,
@@ -147,13 +149,15 @@ From `plan-0.2-i23.md` (I23.5); built at the owner's decision of 2026-12-15.
 ### 5. W18 The legacy modulation-cap release code goes
 
 - The cap existed only in 0.2.3-beta.1 (opt-in), which is no longer on the releases page. Its
-  release code is `modulation_cap.py` and parts of seven modules (about 350 lines). The condition
-  of `plan-0.3.md` W18 is met: betas since then released any cap owed.
+  release code is `modulation_cap.py` and parts of seven modules. Whether every install that
+  had a cap in force has released it cannot be known; where a store still says so, a one-time
+  warning in Repairs tells how to clear it ([`plan-0.2.5-w18.md`](plan-0.2.5-w18.md), W18-D2 b).
 - An install of 0.2.3-beta.1 with the cap on that skips every later version would keep the cap on
   the boiler: the OTGW's `MM=` never lapses. The upgrade note says: "from 0.2.3-beta.1, install
   0.2.4 first".
 - Old stores and options must still load. Tests: the in-process upgrade tests.
-- J4: none.
+- J4: Y1 (from beta.1, a cap in force: no modulation command, the warning) and Y2 (from beta.2:
+  no warning), as [`plan-0.2.5-w18.md`](plan-0.2.5-w18.md) says.
 
 ### 6. W19 The documents brought in line ✅
 
