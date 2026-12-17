@@ -1069,9 +1069,9 @@ def test_a_ref_that_looks_like_an_option_is_refused(tmp_path: Path) -> None:
     release = _release_script()
     repo = _make_repo(tmp_path)
     for ref in ("-x", "--output=elsewhere", "--help"):
-        with pytest.raises(release.ReleaseError):
+        with pytest.raises(release.ReleaseError, match="git cannot read it here"):
             release.prepare("v0.2.7", _published(*_REGULAR), repo, ref=ref)
-        with pytest.raises(release.ReleaseError):
+        with pytest.raises(release.ReleaseError, match="git cannot read it here"):
             release.package(repo, ref, tmp_path / "x.zip", "0.2.7")
     assert not (repo / "elsewhere").exists()
     assert not (tmp_path / "x.zip").exists()
@@ -1322,13 +1322,102 @@ def test_a_link_in_the_tree_is_refused(tmp_path: Path, capsys: pytest.CaptureFix
     to, or as its text — the package refuses, and ``main`` leaves no zip."""
     release = _release_script()
     repo = _make_repo(tmp_path, links={"alias.py": "__init__.py"})
-    with pytest.raises(release.ReleaseError):
+    with pytest.raises(release.ReleaseError, match="not a regular file in the tree"):
         release.package(repo, "v0.2.7", tmp_path / "out.zip", "0.2.7")
     published = _published_file(tmp_path, _PUBLISHED_TEXT)
     assert release.main(_argv(tmp_path, "v0.2.7", published), root=repo) == 1
-    assert "::error::" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "::error::" in out
+    assert "not a regular file in the tree" in out
     assert not (tmp_path / "p.zip").exists()
     assert not (tmp_path / "notes.md").exists()
+
+
+@needs_git
+def test_a_submodule_in_the_tree_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: a gitlink (mode 160000) under the plugin's folder is no file to put in a zip —
+    the package refuses, and ``main`` leaves no zip and no notes."""
+    release = _release_script()
+    repo = _make_repo(tmp_path, tag=None)
+    _git(repo, "update-index", "--add", "--cacheinfo", f"160000,{'ab' * 20},{_COMPONENT}/sub")
+    _git(repo, "commit", "-q", "-m", "a submodule")
+    _git(repo, "tag", "v0.2.7")
+    with pytest.raises(release.ReleaseError, match="not a regular file in the tree"):
+        release.package(repo, "v0.2.7", tmp_path / "out.zip", "0.2.7")
+    assert not (tmp_path / "out.zip").exists()
+    published = _published_file(tmp_path, _PUBLISHED_TEXT)
+    assert release.main(_argv(tmp_path, "v0.2.7", published), root=repo) == 1
+    out = capsys.readouterr().out
+    assert "::error::" in out
+    assert "not a regular file in the tree" in out
+    assert not (tmp_path / "p.zip").exists()
+    assert not (tmp_path / "notes.md").exists()
+
+
+@needs_git
+def test_awkward_names_and_modes_are_zipped_as_they_are(tmp_path: Path) -> None:
+    """A name with a space and non-ASCII letters, a file with the executable bit: each goes in
+    with its exact name and bytes, and the zip verifies against the tree."""
+    release = _release_script()
+    repo = _make_repo(tmp_path, tag=None)
+    component = repo / _COMPONENT
+    (component / "sub dir").mkdir()
+    (component / "sub dir/zażółć.py").write_bytes("NAME = 'zażółć'\n".encode())
+    (component / "run.sh").write_bytes(b"#!/bin/sh\nexit 0\n")
+    (component / "run.sh").chmod(0o755)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "awkward names")
+    _git(repo, "tag", "v0.2.8")
+    assert _git(repo, "ls-files", "-s", f"{_COMPONENT}/run.sh").startswith("100755")
+    target = tmp_path / "out.zip"
+    names = release.package(repo, "v0.2.8", target, "0.2.8")
+    assert names == sorted([*_COMPONENT_FILES, "sub dir/zażółć.py", "run.sh"])
+    entries = _zip_entries(target)
+    assert list(entries) == names
+    assert entries["sub dir/zażółć.py"] == "NAME = 'zażółć'\n".encode()
+    assert entries["run.sh"] == b"#!/bin/sh\nexit 0\n"
+    assert release.verify_package(repo, "v0.2.8", target, "0.2.8") is None
+
+
+@needs_git
+def test_the_repositorys_own_tree_is_zipped_as_committed(tmp_path: Path) -> None:
+    """The real tree at HEAD: the zip's names are the files ``git ls-tree`` lists under the
+    plugin's folder (read here, apart from the script), none compiled; every file's bytes are the
+    blob's but the manifest's, which is the tree's JSON with only ``version`` set."""
+    release = _release_script()
+    prefix = f"{_COMPONENT}/"
+
+    def git_out(*args: str) -> bytes:
+        done = subprocess.run(
+            ["git", *args], cwd=ROOT, capture_output=True, timeout=120, check=False
+        )
+        if done.returncode != 0:
+            pytest.skip("the repository is not a git checkout with a commit")
+        return done.stdout
+
+    listed = git_out("ls-tree", "-r", "-z", "--name-only", "HEAD", "--", prefix)
+    paths = sorted(p.decode() for p in listed.split(b"\0") if p)
+    assert paths, "the plugin's folder is not in HEAD"
+    expected = [p[len(prefix) :] for p in paths]
+    assert not [n for n in expected if "__pycache__" in n or n.endswith(".pyc")]
+    target = tmp_path / "own.zip"
+    names = release.package(ROOT, "HEAD", target, "0.2.7")
+    assert names == sorted(expected)
+    entries = _zip_entries(target)
+    assert list(entries) == names
+    for path in paths:
+        name = path[len(prefix) :]
+        blob = git_out("cat-file", "blob", f"HEAD:{path}")
+        if name == "manifest.json":
+            tree = json.loads(blob)
+            written = json.loads(entries[name])
+            assert written == {**tree, "version": "0.2.7"}
+            assert list(written) == list(tree)
+        else:
+            assert entries[name] == blob, name
+    assert release.verify_package(ROOT, "HEAD", target, "0.2.7") is None
 
 
 @needs_git
@@ -1451,10 +1540,10 @@ def test_a_zip_that_is_missing_or_no_zip_is_refused(tmp_path: Path) -> None:
     """Negative: nothing to reopen, or something that is no archive."""
     release = _release_script()
     repo = _make_repo(tmp_path)
-    with pytest.raises(release.ReleaseError):
+    with pytest.raises(release.ReleaseError, match="the zip cannot be read"):
         release.verify_package(repo, "v0.2.7", tmp_path / "absent.zip", "0.2.7")
     (tmp_path / "junk.zip").write_bytes(b"not a zip at all")
-    with pytest.raises(release.ReleaseError):
+    with pytest.raises(release.ReleaseError, match="the zip cannot be read"):
         release.verify_package(repo, "v0.2.7", tmp_path / "junk.zip", "0.2.7")
 
 
@@ -1540,6 +1629,128 @@ def test_a_zip_that_fails_its_check_is_deleted_and_nothing_is_drafted(
     assert not (tmp_path / "p.zip").exists()
     assert not (tmp_path / "notes.md").exists()
     assert not (tmp_path / "outputs").exists()
+
+
+@needs_git
+@pytest.mark.parametrize(
+    "name",
+    [
+        "older than the newest published",
+        "no --published",
+        "published: nothing at all",
+        "manifest missing",
+        "manifest version a number",
+        "the tag missing locally",
+    ],
+)
+def test_a_refusal_removes_the_notes_and_the_zip_an_earlier_run_left(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    """Negative: a refused run leaves nothing at the paths it was given, not even what an earlier
+    run wrote there — the step that drafts must never find notes or a zip of another tag."""
+    release = _release_script()
+    case = _REFUSALS[name]
+    repo = _repo_for(tmp_path, case)
+    (tmp_path / "notes.md").write_text("notes of an earlier run\n", encoding="utf-8")
+    (tmp_path / "p.zip").write_bytes(b"a zip of an earlier run")
+    argv = _argv(tmp_path, case["tag"], _published_file(tmp_path, case["published"]))
+    assert release.main(argv, root=repo) == 1
+    assert "::error::" in capsys.readouterr().out
+    assert not (tmp_path / "notes.md").exists()
+    assert not (tmp_path / "p.zip").exists()
+
+
+@needs_git
+@pytest.mark.parametrize(
+    ("unreleased", "absent"),
+    [
+        (f"### Changed\n\n### Fixed\n\n{_FIX}\n", "### Changed"),
+        (f"### Changed\n\n\n### Added\n\n### Fixed\n\n{_FIX}\n", "### Added"),
+        (f"### Fixed\n\n{_FIX}\n\n### Added\n", "### Added"),
+    ],
+    ids=["empty first", "two empty before", "empty last"],
+)
+def test_a_heading_with_no_item_is_left_out_of_the_notes(
+    tmp_path: Path, unreleased: str, absent: str
+) -> None:
+    release = _release_script()
+    repo = _make_repo(tmp_path, changelog=_changelog(unreleased))
+    notes = release.prepare("v0.2.7", _published(*_REGULAR), repo).notes
+    assert absent not in notes
+    assert "### Fixed" in notes
+    assert _FIX in notes
+    assert notes.startswith("### Fixed\n\n" + _FIX)
+
+
+@needs_git
+def test_a_package_path_that_is_a_folder_stops_the_run_with_an_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Negative: ``--package`` naming a folder — return 1 and ``::error::``, no traceback, no
+    notes (the zip cannot be written, so nothing may be drafted)."""
+    release = _release_script()
+    repo = _make_repo(tmp_path)
+    (tmp_path / "p.zip").mkdir()
+    published = _published_file(tmp_path, _PUBLISHED_TEXT)
+    assert release.main(_argv(tmp_path, "v0.2.7", published), root=repo) == 1
+    out = capsys.readouterr().out
+    assert "::error::" in out
+    assert "Traceback" not in out
+    assert not (tmp_path / "notes.md").exists()
+
+
+def _patched(path: Path, mutate: Any) -> None:
+    data = bytearray(path.read_bytes())
+    mutate(data)
+    path.write_bytes(bytes(data))
+
+
+def _unsupported_method(data: bytearray) -> None:
+    """Set every member's compression method to an id no reader knows, in both headers."""
+    for signature, offset in ((b"PK\x03\x04", 8), (b"PK\x01\x02", 10)):
+        at = data.find(signature)
+        while at != -1:
+            data[at + offset : at + offset + 2] = b"\x63\x00"
+            at = data.find(signature, at + 4)
+
+
+def _corrupt_deflate(data: bytearray) -> None:
+    """Spoil the first compressed byte of the first member: an invalid deflate block."""
+    name_length = int.from_bytes(data[26:28], "little")
+    extra_length = int.from_bytes(data[28:30], "little")
+    start = 30 + name_length + extra_length
+    data[start : start + 4] = b"\xff\xff\xff\xff"
+
+
+def _flip_a_stored_byte(data: bytearray) -> None:
+    """Change a stored member's text, its checksum left as it was."""
+    at = data.find(b"VALUE = 1")
+    data[at : at + 9] = b"VALUE = 2"
+
+
+@needs_git
+@pytest.mark.parametrize("damage", ["method", "deflate", "crc"])
+def test_a_zip_whose_member_cannot_be_read_back_is_refused(tmp_path: Path, damage: str) -> None:
+    """Negative: a member with an unknown compression method, an invalid deflate stream or a bad
+    checksum is a ``ReleaseError`` — never a raw exception out of the zip library."""
+    release = _release_script()
+    repo = _make_repo(tmp_path)
+    bad = tmp_path / "bad.zip"
+    if damage == "crc":
+        with zipfile.ZipFile(bad, "w", zipfile.ZIP_STORED) as archive:
+            for name, data in _zip_entries_of_tree(release, repo, tmp_path).items():
+                archive.writestr(name, data)
+        _patched(bad, _flip_a_stored_byte)
+    else:
+        release.package(repo, "v0.2.7", bad, "0.2.7")
+        _patched(bad, _unsupported_method if damage == "method" else _corrupt_deflate)
+    with pytest.raises(release.ReleaseError, match="the zip cannot be read"):
+        release.verify_package(repo, "v0.2.7", bad, "0.2.7")
+
+
+def _zip_entries_of_tree(release: Any, repo: Path, tmp_path: Path) -> dict[str, bytes]:
+    release.package(repo, "v0.2.7", tmp_path / "good.zip", "0.2.7")
+    return _zip_entries(tmp_path / "good.zip")
 
 
 # --- the bookkeeping: ``--file <tag> --date <date>`` ----------------------------------------
@@ -1876,6 +2087,28 @@ def test_the_release_workflow_drafts_from_a_tag_on_main() -> None:
         assert "shell" not in step
         assert "continue-on-error" not in step
     assert '--published "$RUNNER_TEMP/published.txt"' in check["run"]
+    # The draft step: where the release exists, a published one that lists the zip is left as it
+    # is (``--clobber`` deletes the old file before it uploads, and a failed upload would leave
+    # the release every update installs with none); otherwise the zip is uploaded; a new release
+    # is a draft, a pre-release where the check says so.
+    draft = next(s for s in steps if "gh release create" in s.get("run", ""))["run"]
+    order = [
+        draft.index('gh release view "$GITHUB_REF_NAME"'),
+        draft.index("--json isDraft"),
+        draft.index("--json assets"),
+        draft.index(_release_script().PACKAGE, draft.index("--json assets")),
+        draft.index("exit 0"),
+        draft.index("gh release upload"),
+        draft.index("--clobber", draft.index("gh release upload")),  # not the comment's
+        draft.index("flags=(--draft --verify-tag)"),
+        draft.index("gh release create"),
+    ]
+    assert order == sorted(order), "the draft step's checks are out of order"
+    assert draft.count("gh release upload") == 1
+    upload = draft[draft.index("gh release upload") :].splitlines()[0]
+    assert "--clobber" in upload
+    assert "flags+=(--prerelease)" in draft
+    assert "--verify-tag" in draft
     # The runner's own Python runs the script: 3.12 on ubuntu-latest.
     script = (ROOT / "scripts/release.py").read_text(encoding="utf-8")
     ast.parse(script, feature_version=(3, 12))
