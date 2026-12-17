@@ -30,6 +30,7 @@ import re
 import subprocess
 import sys
 import zipfile
+import zlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -232,14 +233,45 @@ def _unreleased_lines(lines: list[str]) -> tuple[int, int]:
     return heads[0], end
 
 
+def _level(line: str) -> int:
+    """A Markdown heading's level; 0 for a line that is no heading."""
+    stripped = line.lstrip()
+    return len(stripped) - len(stripped.lstrip("#")) if stripped.startswith("#") else 0
+
+
+def _drop_empty_headings(body: list[str]) -> list[str]:
+    """The lines with every ``###`` (or deeper) heading that has nothing under it left out, and
+    the blank lines after it: an empty ``### Changed`` must not reach the notes."""
+    while True:
+        kept: list[str] = []
+        code = False
+        i = 0
+        while i < len(body):
+            line = body[i]
+            if line.lstrip().startswith("```"):
+                code = not code
+            elif not code and _level(line) >= 3:
+                after = i + 1
+                while after < len(body) and not body[after].strip():
+                    after += 1
+                if after == len(body) or 0 < _level(body[after]) <= _level(line):
+                    i = after
+                    continue
+            kept.append(line)
+            i += 1
+        if kept == body:
+            return kept
+        body = kept
+
+
 def unreleased(changelog: str) -> str:
-    """The text of ``[Unreleased]``, its heading left out."""
+    """The text of ``[Unreleased]``, its heading and its empty ``###`` headings left out."""
     lines = changelog.splitlines()
     start, end = _unreleased_lines(lines)
     body = lines[start + 1 : end]
     if all(not line.strip() or line.lstrip().startswith("###") for line in body):
         raise ReleaseError("CHANGELOG.md: [Unreleased] is empty: nothing to release")
-    return "\n".join(body).strip()
+    return "\n".join(_drop_empty_headings(body)).strip()
 
 
 def check_changelog(changelog: str, tag: str, published: Sequence[Published]) -> str:
@@ -391,11 +423,36 @@ def prepare(
     return Release(tag, version, kind is not None, title, "\n".join(notes))
 
 
+def _remove(path: Path) -> None:
+    """Delete a file this script writes; a folder there, or a file that cannot be deleted,
+    refuses."""
+    if path.is_dir() and not path.is_symlink():
+        raise ReleaseError(f"{path}: a folder, not a file: nothing written")
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as error:
+        raise ReleaseError(f"{path}: cannot be deleted: {error}") from error
+
+
+def _discard(paths: Sequence[Path], error: BaseException) -> None:
+    """Delete what a refused run wrote; where that fails too, say so with the refusal."""
+    problems: list[str] = []
+    for path in paths:
+        try:
+            _remove(path)
+        except ReleaseError as problem:
+            problems.append(str(problem))
+    if problems and isinstance(error, ReleaseError):
+        raise ReleaseError(f"{error}; and {'; '.join(problems)}") from error
+
+
 def package(root: Path, ref: str, target: Path, version: str) -> list[str]:
     """Zip the integration's folder from the ref's tree, its files at the archive's top and the
     manifest's version set; the names written. A zip begun and not finished is deleted."""
     contents = _contents(root, ref, version)
     names = sorted(contents)
+    if target.is_dir() and not target.is_symlink():
+        raise ReleaseError(f"{target}: a folder, not a file: nothing written")
     try:
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
             for name in names:
@@ -404,11 +461,13 @@ def package(root: Path, ref: str, target: Path, version: str) -> list[str]:
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = (0o100000 | int(mode[-3:], 8)) << 16
                 archive.writestr(info, data)
-    except OSError as error:
-        target.unlink(missing_ok=True)
-        raise ReleaseError(f"{target}: the zip cannot be written: {error}") from error
-    except BaseException:
-        target.unlink(missing_ok=True)
+    # OSError: the file; ValueError (UnicodeError among them): a name the zip cannot hold.
+    except (OSError, ValueError) as error:
+        refusal = ReleaseError(f"{target}: the zip cannot be written: {error}")
+        _discard([target], refusal)
+        raise refusal from error
+    except BaseException as error:
+        _discard([target], error)
         raise
     return names
 
@@ -421,8 +480,19 @@ def verify_package(root: Path, ref: str, target: Path, version: str) -> None:
         with zipfile.ZipFile(target) as archive:
             listed = archive.namelist()
             found = {name: archive.read(name) for name in listed}
-    except (OSError, zipfile.BadZipFile, KeyError) as error:
-        raise ReleaseError(f"{target}: the zip cannot be read: {error}") from error
+    # What zipfile raises for a file it cannot open, a member it cannot unpack (an unknown or
+    # encrypted method, a bad checksum, a broken stream) or a name it cannot decode.
+    except (
+        OSError,
+        EOFError,
+        KeyError,
+        NotImplementedError,
+        RuntimeError,
+        ValueError,
+        zipfile.BadZipFile,
+        zlib.error,
+    ) as error:
+        raise ReleaseError(f"{target}: the zip cannot be read back: {error}") from error
     if MANIFEST in found:
         try:
             said = json.loads(found[MANIFEST].decode("utf-8"))
@@ -542,36 +612,36 @@ def file_release(root: Path, tag: str, date: str) -> None:
 
 
 def _release(args: argparse.Namespace, root: Path) -> None:
-    """Check the tag, write the zip and check it, then the notes and the outputs. Whatever this
-    run wrote is deleted on a refusal."""
-    if args.tag is None:
-        raise ReleaseError("no tag given: release.py <tag> --published <file> …")
-    if args.notes is None or args.package is None:
-        raise ReleaseError(f"{args.tag}: --notes and --package are needed")
-    if args.date is not None:
-        raise ReleaseError("--date goes only with --file")
-    published = read_published(args.published)
-    ref = args.tag if args.ref is None else args.ref
-    release = prepare(args.tag, published, root, ref)
-    package(root, ref, args.package, release.version)
-    written: list[Path] = [args.package]
+    """Check the tag, write the zip and check it, then the notes and the outputs. The notes and
+    the zip an earlier run left at the paths given are deleted first, so a refusal at any point
+    leaves neither."""
+    targets = [path for path in (args.notes, args.package) if path is not None]
+    for path in targets:
+        _remove(path)
     try:
+        if args.tag is None:
+            raise ReleaseError("no tag given: release.py <tag> --published <file> …")
+        if args.notes is None or args.package is None:
+            raise ReleaseError(f"{args.tag}: --notes and --package are needed")
+        if args.date is not None:
+            raise ReleaseError("--date goes only with --file")
+        published = read_published(args.published)
+        ref = args.tag if args.ref is None else args.ref
+        release = prepare(args.tag, published, root, ref)
+        package(root, ref, args.package, release.version)
         verify_package(root, ref, args.package, release.version)
         outputs = f"title={release.title}\nprerelease={str(release.prerelease).lower()}\n"
-        written.append(args.notes)
-        args.notes.write_text(release.notes, encoding="utf-8")
-        if args.output is None:
-            print(outputs, end="")
-        else:
-            with args.output.open("a", encoding="utf-8") as output:
-                output.write(outputs)
-    except OSError as error:
-        for path in written:
-            path.unlink(missing_ok=True)
-        raise ReleaseError(f"the notes or the outputs cannot be written: {error}") from error
-    except BaseException:
-        for path in written:
-            path.unlink(missing_ok=True)
+        try:
+            args.notes.write_text(release.notes, encoding="utf-8")
+            if args.output is None:
+                print(outputs, end="")
+            else:
+                with args.output.open("a", encoding="utf-8") as output:
+                    output.write(outputs)
+        except OSError as error:
+            raise ReleaseError(f"the notes or the outputs cannot be written: {error}") from error
+    except BaseException as error:
+        _discard(targets, error)
         raise
 
 
