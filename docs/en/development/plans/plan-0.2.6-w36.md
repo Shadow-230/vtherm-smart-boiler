@@ -2,8 +2,8 @@
 
 Status: planned 2026-12-17, not started. Built only at the owner's word, through the flow of
 `CLAUDE.md` ("Building a step with subagents"), on its own branch with one pull request to `dev`.
-Five questions wait for the owner (W36-Q1 … W36-Q5 🔒); Q2 and Q3 hold up W36.4 and W36.6, Q4
-holds up W36.1 and W36.2, Q5 holds up W36.3, Q1 holds up only the first tag after W36. Nothing here
+Four questions wait for the owner (W36-Q1 … W36-Q4 🔒; Q5 decided); Q2 and Q3 hold up W36.4 and
+W36.6, Q4 holds up W36.1 and W36.2, Q1 holds up only the first tag after W36. Nothing here
 touches control: no value written to a boiler changes, no control code changes. Revised the same
 day after an independent critique (the guards on published releases, not on tags; the zip from
 the tag's tree; the bookkeeping item by item; Q3's recommendation; Q5). History once built: only
@@ -213,8 +213,8 @@ Each small enough for one agent. The writer of each is named where the guards li
   then), the section exists, the tag is missing locally, its `[Unreleased]` is empty, the date is
   missing or not `YYYY-MM-DD`, or, under W36-Q4 (a), the tag is a beta or a release candidate.
 - **W36.3** `custom_components/vtherm_smart_boiler/manifest.json` `"version": "0.0.0"`;
-  `hacs.json` `"zip_release": true`, `"filename": "vtherm_smart_boiler.zip"`, and per W36-Q5
-  `"hide_default_branch": true` (coder, after W36.0).
+  `hacs.json` `"zip_release": true`, `"filename": "vtherm_smart_boiler.zip"`, no
+  `hide_default_branch` (W36-Q5) (coder, after W36.0).
 - **W36.4** `.github/workflows/release.yml`: a step before the check reads the published releases
   (`gh api repos/$GITHUB_REPOSITORY/releases --paginate`, drafts left out) into a file, under
   `set -e`; the check passes it as `--published`; the header comment says the workflow writes the
@@ -304,7 +304,7 @@ in the same `workflow`-scope push as W36.4.
 read one list since the last regular release. It also makes W36-Q1 (a) work: the release
 candidate and the release after it share the same notes.
 
-### W36-Q5 🔒 The default branch hidden from installs
+### W36-Q5 ✅ The default branch stays offered (the owner, 2026-12-17: "not hidden", as SmartPI)
 
 From W36 on, `main`'s manifest says `0.0.0`. A user who picks the default branch to install gets
 it: HACS installs the branch's own files (fact 2, HACS), and the plugin then reports `0.0.0` in
@@ -315,8 +315,8 @@ a release named `main`, which does not exist, and is refused.
   offer downloading the default branch" (A2: the pages' code not read). Releases only.
 - (b) As today (VT keeps it false).
 
-**Recommended: (a)** — `main` is not a release, and an install of it is neither tested as one nor
-reported with a version.
+Recommended was (a). **Decided: (b)**, as SmartPI, whose `hacs.json` has no `hide_default_branch`
+(the owner, 2026-12-17).
 
 ## The tests (`tests/test_release.py`)
 
@@ -325,7 +325,7 @@ Positive:
 - The repository's manifest says `0.0.0`, a version Home Assistant accepts (replaces
   `test_manifest_version_is_this_release`; `RELEASE` goes).
 - `hacs.json`: `zip_release` is true, `filename` equals `release.PACKAGE`, and per W36-Q5
-  `hide_default_branch` is true (replaces `test_hacs_installs_the_tag_not_a_zip`);
+  no `hide_default_branch` (replaces `test_hacs_installs_the_tag_not_a_zip`);
   `test_hacs_manifest` unchanged.
 - A tag in a git repository of the test's own (`git init`, a commit, a tag; skipped where git is
   missing, as `test_the_release_holds_only_the_plugin`): the notes are `[Unreleased]`'s text,
@@ -401,7 +401,8 @@ the bench's journal.
   it fails safe, nothing drafted.
 - **A refused tag or an unpublished draft** blocks nothing: the guards read published releases.
 - **An install of `main`** (not a release) reports `0.0.0` in the diagnostics and the MCP data;
-  W36-Q5 hides it. The user guide's manual install names the release's zip only.
+  W36-Q5 leaves it offered, as SmartPI does. The user guide's manual install names the release's
+  zip only.
 
 ## Docs to change (EN and PL alike)
 
