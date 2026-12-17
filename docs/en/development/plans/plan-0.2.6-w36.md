@@ -1,9 +1,10 @@
 # Plan 0.2.6, W36 — A release made from `main` with no file changed (the SmartPI model)
 
-Status: planned 2026-12-17, not started. Built only at the owner's word, through the flow of
+Status: planned 2026-12-17, approved by the owner the same day with W36-Q1 … W36-Q5 answered; not
+started. Built only at the owner's word, through the flow of
 `CLAUDE.md` ("Building a step with subagents"), on its own branch with one pull request to `dev`.
-Four questions wait for the owner (W36-Q1 … W36-Q4 🔒; Q5 decided); Q2 and Q3 hold up W36.4 and
-W36.6, Q4 holds up W36.1 and W36.2, Q1 holds up only the first tag after W36. Nothing here
+The owner's answers (2026-12-17): Q1 (a), Q2 (a), Q3 (b), Q4 (a), as recommended; Q5 (b), not
+hidden, as SmartPI. Nothing here
 touches control: no value written to a boiler changes, no control code changes. Revised the same
 day after an independent critique (the guards on published releases, not on tags; the zip from
 the tag's tree; the bookkeeping item by item; Q3's recommendation; Q5). History once built: only
@@ -248,7 +249,7 @@ its release before is `v0.2.6`, its link `v0.2.6...v0.2.8`.
 
 ## For the owner
 
-### W36-Q1 🔒 A first check of an update through the Marketplace
+### W36-Q1 ✅ A first check of an update through the Marketplace
 
 The first release after W36 is the first whose update every user downloads as a zip (fact 2). A
 missing zip or a zip with a bad manifest is refused by the Marketplace, which keeps the installed
@@ -266,11 +267,11 @@ the zip's files are the tag's, byte for byte, the same files CI tested.
   watches it, before testers are told.
 - (c) No check beyond the automated tests and the workflow's `verify_package`.
 
-**Recommended: (a)** — the more cautious; the zip reaches no real boiler before a Home Assistant
+**Recommended and decided: (a)** (the owner, 2026-12-17) — the more cautious; the zip reaches no real boiler before a Home Assistant
 has installed it. (b) is acceptable while there are no testers: a failed download keeps the old
 version.
 
-### W36-Q2 🔒 What replaces the README's releases table
+### W36-Q2 ✅ What replaces the README's releases table
 
 The table (`README.md`, "Status"; one row per release) needs a row per release.
 
@@ -278,20 +279,20 @@ The table (`README.md`, "Status"; one row per release) needs a row per release.
   [CHANGELOG.md]"; the row "On a real boiler" stays as a sentence. Nothing to file per release.
 - (b) Keep it, a row added by the bookkeeping.
 
-**Recommended: (a)** (D5: no version named in the README).
+**Recommended and decided: (a)** (the owner, 2026-12-17; D5: no version named in the README).
 
-### W36-Q3 🔒 The tests' filter and the changelog
+### W36-Q3 ✅ The tests' filter and the changelog
 
 - (a) `CLAUDE.md` counts as a document (no test reads it, fact 9), and `CHANGELOG.md` no longer
   does: a pull request that changes only the changelog runs every test.
 - (b) **Only `CLAUDE.md` counts as a document; `CHANGELOG.md` stays one.**
 - (c) Nothing changes.
 
-**Recommended: (b).** The pushes to `qas` and `main` run every test anyway, and the release
+**Recommended and decided: (b)** (the owner, 2026-12-17). The pushes to `qas` and `main` run every test anyway, and the release
 workflow refuses a bad changelog at the tag, so (a) buys no safety and costs runs. The line changes
 in the same `workflow`-scope push as W36.4.
 
-### W36-Q4 🔒 Betas and release candidates
+### W36-Q4 ✅ Betas and release candidates
 
 - (a) **Their notes come from `[Unreleased]` too, and they get no bookkeeping**: `[Unreleased]`
   grows through the betas, and the regular release takes it whole and is then filed as
@@ -300,7 +301,7 @@ in the same `workflow`-scope push as W36.4.
 - (b) Each pre-release is filed like a release (`[X.Y.Z-beta.N]`); the regular release needs its
   own text written into `[Unreleased]` after the last pre-release, as before W36.
 
-**Recommended: (a)** — no file changed per pre-release (D1), and the users of the regular release
+**Recommended and decided: (a)** (the owner, 2026-12-17) — no file changed per pre-release (D1), and the users of the regular release
 read one list since the last regular release. It also makes W36-Q1 (a) work: the release
 candidate and the release after it share the same notes.
 
