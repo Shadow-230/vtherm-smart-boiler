@@ -85,7 +85,9 @@ Zainstaluj najnowsze wydanie. Wymaga Home Assistanta 2026.11.0 lub nowszego (zob
 [Wymagania](#1-wymagania)). Co zmienia każde wydanie i co zrobić po aktualizacji, jest w jego opisie
 na [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases).
 Home Assistant proponuje wydanie tak, jak jest; bety i kandydatów do wydania następnej
-wersji, jeśli będą, dopiero gdy włączysz wydania wstępne dla tego repozytorium.
+wersji, jeśli będą, dopiero gdy włączysz wydania wstępne dla tego repozytorium. Wybierz wydanie, nie gałąź `main`:
+gałąź zgłasza wersję 0.0.0 (HACS instaluje wtedy jej własne pliki; Marketplace odrzuca taki
+wybór).
 
 Nazwy menu i przycisków podano po angielsku, jak w dokumentacji Home Assistanta; w polskim
 interfejsie mogą brzmieć inaczej.

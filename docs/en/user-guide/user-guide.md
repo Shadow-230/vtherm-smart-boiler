@@ -78,7 +78,9 @@ Install the newest release. It needs Home Assistant 2026.11.0 or later (see
 [Prerequisites](#1-prerequisites)). What each release changes, and what to do after the update, is
 in its notes on the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases).
 Home Assistant offers a release as it is; betas and release candidates of a next version, if
-any, only once you switch pre-releases on for this repository.
+any, only once you switch pre-releases on for this repository. Pick a release, not the branch
+`main`: the branch reports version 0.0.0 (HACS installs its own files; the Marketplace refuses
+that pick).
 
 **Home Assistant 2026.11 and later (the Marketplace)**
 
