@@ -29,8 +29,13 @@ every minute. Changes are therefore small, tested and reviewed before they reach
   origin/main`, then `git push origin v0.2.3-beta.1`; without one, through the API:
   `gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/v0.2.3-beta.1 -f sha=<main's commit>`.
   The workflow **Release** (`.github/workflows/release.yml`) checks that the tag is on `main` and
-  that `[Unreleased]` holds items (`scripts/release.py`), writes the tag's version into the zip's
-  manifest, then drafts the GitHub release, titled with the version alone: a pre-release for a beta
+  that `[Unreleased]` holds items (`scripts/release.py`). It also refuses a tag that is not newer
+  than every published release (drafts left out), a changelog where `[Unreleased]` is not one
+  section and the first, and one that already has a section for the tag's version. It refuses too
+  while the newest published regular release is not yet filed in the changelog (its non-empty
+  `## [X.Y.Z]` section): the next tag waits until the bookkeeping after the release before is
+  merged. A refused tag drafts nothing and blocks no later tag. Otherwise the workflow writes the tag's version into the
+  zip's manifest, then drafts the GitHub release, titled with the version alone: a pre-release for a beta
   or a release candidate, `[Unreleased]` as its notes (its wrapped lines joined, as GitHub shows
   every line break) with a link comparing it with the release before, and
   `vtherm_smart_boiler.zip`. The owner edits the notes and publishes. After a regular release, the
