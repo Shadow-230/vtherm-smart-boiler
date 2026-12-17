@@ -73,7 +73,7 @@ jobs:
             if [ -n "$files" ] && ! printf '%s\n' "$files" \
                 | grep -v -E '^(docs/.*|LICENSE|[^/]*\.md|[^.][^/]*/.*\.md)$' \
                 | grep -q . && ! printf '%s\n' "$files" \
-                | grep -q -E '^(CLAUDE\.md|\.github/)'; then
+                | grep -q -E '^\.github/'; then
               only=true
               echo "Documentation only: tests skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             fi
