@@ -361,7 +361,7 @@ tag's version into the zip's `manifest.json` and drafts the release with the zip
 publishes. The repository's manifest holds `0.0.0`; `hacs.json` installs the release's zip; the
 notes come from the changelog's `[Unreleased]`, and the bookkeeping is filed in `dev` after the
 release; the README and the user guide name no version; releases are mutable. Not on the control
-path. Its step plan, with four questions for the owner (W36-Q1 … W36-Q4 🔒), is
+path. Its step plan, with five questions for the owner (W36-Q1 … W36-Q5 🔒), is
 [`plan-0.2.6-w36.md`](plan-0.2.6-w36.md). It ships in no release of its own: the first tag after it
 uses the new flow.
 

@@ -2,10 +2,15 @@
 
 Status: planned 2026-12-17, not started. Built only at the owner's word, through the flow of
 `CLAUDE.md` ("Building a step with subagents"), on its own branch with one pull request to `dev`.
-Four questions wait for the owner (W36-Q1 … W36-Q4 🔒); Q2 and Q3 hold up W36.4 and W36.6, Q4 holds
-up W36.1, Q1 holds up only the first tag after W36. Nothing here touches control: no value written
-to a boiler changes, no control code changes. History once built: only the ✅ of a finished step is
-added.
+Five questions wait for the owner (W36-Q1 … W36-Q5 🔒); Q2 and Q3 hold up W36.4 and W36.6, Q4
+holds up W36.1 and W36.2, Q5 holds up W36.3, Q1 holds up only the first tag after W36. Nothing here
+touches control: no value written to a boiler changes, no control code changes. Revised the same
+day after an independent critique (the guards on published releases, not on tags; the zip from
+the tag's tree; the bookkeeping item by item; Q3's recommendation; Q5). History once built: only
+the ✅ of a finished step is added.
+
+What W36 saves, plainly: per release, the preparation pull request and its full test run, and
+the version written into 18 files. The runs of `dev` → `qas` → `main` stay as they are.
 
 ## Where this comes from
 
@@ -52,14 +57,28 @@ Verified (2026-12-16/17; file:line on `dev` 2ffbb0e8 unless a URL):
    `manifest.json` reads `0.0.0`, the 1.1.3 zip's reads 1.1.3. Its tags have no `v`; ours keep it.
 2. **The Marketplace** (home-assistant/core 2026.11.3, `homeassistant/components/marketplace/
    repositories/base.py`, read 2026-12-17):
-   - with `zip_release` and a `filename` ending in `.zip`, `_async_download_version` downloads
-     `releases/download/<ref>/<filename>` and extracts it with `extractall` into the integration's
-     folder: the files are expected at the zip's top, as `package()` writes them today
-     (`scripts/release.py:174-185`);
+   - with `zip_release` and a `filename`, `_async_download_version` downloads
+     `releases/download/<ref>/<filename>` (`should_try_releases` requires the `.zip` suffix) and
+     extracts it with `extractall` into the integration's folder: the files are expected at the
+     zip's top, as `package()` writes them today (`scripts/release.py:174-185`);
    - `async_get_repository_manifest` reads `hacs.json` at `version_to_install()` — the newest
      regular release, or a pre-release with the repository's Pre-release switch on. So each
      release is installed as its own tag's `hacs.json` says: up to 0.2.6 the tag's files, from the
-     first tag after W36 the zip.
+     first tag after W36 the zip;
+   - before it replaces the old content, it checks the written manifest
+     (`integration.py` `async_check_written_content` → `_check_loadable_manifest`), and on any
+     failure restores the old content (`base.py` `_async_write_content`, `_restore_backups`). A
+     missing zip or a bad manifest leaves the installed version; only a zip with a good manifest
+     but broken code is installed (checked by the main session, 2026-12-17);
+   - `hide_default_branch` is only passed to the page (`websocket/repository.py`,
+     `marketplace_repository_info`); `repositories/base.py` does not read it.
+
+   **HACS** (hacs/integration, main, `custom_components/hacs/repositories/base.py`, read
+   2026-12-17): `async_get_hacs_json` reads `hacs.json` at `version_to_download()`;
+   `should_try_releases` takes the release's zip only off the default branch — the default branch
+   installs its own files. A backup is restored when the download's checks fail on an installed
+   repository. `hide_default_branch`, per HACS's documentation (hacs.xyz, "Publish": "Tells HACS to
+   not offer downloading the default branch"), is read by the page only (`websocket/repository.py`).
 3. **Our releases** (`gh api …/releases`, 2026-12-17): `v0.2.4`, `v0.2.5`, `v0.2.6`, all regular,
    all `immutable: false`, each carrying `vtherm_smart_boiler.zip`; the only tags are these three.
    A reader that applied `main`'s `hacs.json` to an older release would still find its zip.
@@ -71,9 +90,11 @@ Verified (2026-12-16/17; file:line on `dev` 2ffbb0e8 unless a URL):
    one push.
 5. **`scripts/release.py`**: `version_of` (l.53), `previous_tag` (l.82, any kind),
    `changelog_section` (l.116, refuses a missing or empty `[X.Y.Z]`), `prepare` (l.129, refuses a
-   manifest version other than the tag's, l.134-138), `package` (l.174), `main` (l.188, no `root`
-   parameter, `git_tags()` from the repository). It runs on the runner's Python 3.12.
-   `TAG` (l.27) accepts leading zeros (`v0.02.7`).
+   manifest version other than the tag's, l.134-138), `package` (l.174, zips the **working
+   folder**, untracked and rebuilt files included), `main` (l.188, no `root` parameter, the tags
+   from `git_tags()`, l.156-171, which returns `[]` on any git error, so a guard resting on it
+   would pass silently). It runs on the runner's Python 3.12. `TAG` (l.27) accepts leading zeros
+   (`v0.02.7`).
 6. **The tests that hold the version today** (`tests/test_release.py`): `RELEASE` (l.30),
    `test_manifest_version_is_this_release` (l.92), `test_a_pre_release_version_is_one_home_assistant_accepts`
    (l.98, uses `RELEASE`), `test_a_release_tag_is_checked_against_the_manifest_and_the_changelog`
@@ -96,20 +117,19 @@ Verified (2026-12-16/17; file:line on `dev` 2ffbb0e8 unless a URL):
    suites when every changed file matches `docs/…`, `LICENSE` or `*.md`, and neither `CLAUDE.md`
    nor `.github/` is among them. No test reads `CLAUDE.md` (it is named only in two docstrings:
    `tests/test_frontend.py:4`, `tests/integration/test_dashboard.py:295`). `CHANGELOG.md` counts as a
-   document, yet `tests/test_release.py:608` reads it.
+   document, yet `tests/test_release.py:608` reads it. `CONTRIBUTING.md:64` describes the filter.
 10. **Who may write what** (`CLAUDE.local.md`): the coder's guard writes `custom_components/`,
     `sim/`, `frontend/src/`, `tools/`; not `scripts/`, `hacs.json`, `.github/` or `CLAUDE.md`. The
     docs writer writes `docs/`, the READMEs, `CHANGELOG.md`, `CONTRIBUTING.md`; not `CLAUDE.md`.
+11. **Installations on Home Assistant 2026.10 and earlier** (HACS) see nothing newer than 0.2.4
+    (`hacs.json` `homeassistant: 2026.11.0`), and 0.2.4's zip exists (fact 3).
 
 Assumed:
 
-- **A1** A failed download in the Marketplace (no zip on the release) leaves the installed version
-  in place. Not read in its code.
-- **A2** HACS itself (Home Assistant 2026.10 and earlier) reads `hacs.json` as the Marketplace does.
-  Either way those installations see nothing newer than 0.2.4 (`homeassistant: 2026.11.0`), and
-  0.2.4's zip exists (fact 3).
-- **A3** The HACS action in `validate.yml` accepts `zip_release` with `filename` (its `hacsjson`
-  check). The pull request's run shows it.
+- **A1** The HACS action in `validate.yml` accepts `zip_release`, `filename` and
+  `hide_default_branch` (its `hacsjson` check). The pull request's run shows it.
+- **A2** The Marketplace's and HACS's pages leave the default branch out of the versions offered
+  where `hide_default_branch` is true (HACS's documentation says so; the pages' code not read).
 
 Literature: none applies. W36 sets no value and no rule of control.
 
@@ -119,14 +139,18 @@ What the owner and Claude do once W36 is in `main`. Nothing else changes: `dev` 
 on the owner's word; the owner tags and publishes; Claude never makes a tag or a release.
 
 1. **Before the tag** (Claude, no pull request): `main`'s `[Unreleased]` holds the release's notes
-   in the owner's format. Claude shows the owner the notes the workflow will draft, from `main`'s
-   tree: `scripts/env.sh python scripts/release.py v0.2.7 --notes .tmp/notes.md --package
-   .tmp/vtherm_smart_boiler.zip` (it refuses as the workflow would).
+   in the owner's format. Claude shows the owner the notes the workflow will draft:
+   `scripts/env.sh python scripts/release.py v0.2.7 --ref <main's commit> --published <file>
+   --notes .tmp/notes.md --package .tmp/vtherm_smart_boiler.zip`, the published releases read with
+   `gh api` as the workflow reads them (it refuses as the workflow would).
 2. **The tag** (the owner, Windows `cmd`, as today):
    `for /f %i in ('gh api repos/Shadow-230/vtherm-smart-boiler/commits/main --jq .sha') do gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/v0.2.7 -f sha=%i`
-3. **The workflow** checks the tag (W36.1's guards), writes the notes from `[Unreleased]`, builds
-   the zip with `version` set to `0.2.7` inside it, checks the zip, and drafts the release with it.
-   A refusal drafts nothing: the run's error says why.
+3. **The workflow** reads the published releases (`gh api …/releases`, drafts left out; a failed
+   read stops the run), checks the tag (W36.1's guards), writes the notes from `[Unreleased]`,
+   builds the zip from the tag's tree with `version` set to `0.2.7` inside it, checks the zip, and
+   drafts the release with it. A refusal drafts nothing: the run's error says why. A tag refused,
+   or a draft never published, blocks no later tag: the guards look at published releases only
+   (the owner deletes the stray draft).
 4. **The owner checks and publishes**:
    `gh run list -R Shadow-230/vtherm-smart-boiler --workflow release.yml --limit 1`, then
    `gh release view v0.2.7 -R Shadow-230/vtherm-smart-boiler` (the zip listed under assets), then
@@ -134,52 +158,69 @@ on the owner's word; the owner tags and publishes; Claude never makes a tag or a
    that lists `vtherm_smart_boiler.zip`.
 5. **Claude checks** the tag's commit, the run, the release and its zip, as today.
 6. **The bookkeeping** (Claude, documents only, the first commit of the next pull request into
-   `dev`): `scripts/release.py --file v0.2.7 --date <publication date>` moves the text `[Unreleased]`
-   held at the tag under `## [0.2.7] — <date>` (W36.2); `docs/en/testing/reports/unreleased.md` →
-   `0.2.7.md` and a fresh `unreleased.md`, EN and PL; the docs maps' rows (`docs/en/README.md`,
-   `docs/pl/README.md`); the README roadmap's "(released)"; the plans' notes. Under W36-Q4 (a), a
-   beta or a release candidate gets no bookkeeping.
-7. **A mistake after publication** (releases are mutable, D6): the notes are edited with
-   `gh release edit … --notes-file <file>`; a missing or wrong zip is replaced with
-   `gh release upload v0.2.7 <zip> --clobber -R …`, the zip built by `scripts/release.py` from the
-   tag's tree. A wrong tag is never moved: the next patch version is released instead.
+   `dev`): `scripts/release.py --file v0.2.7 --date <publication date>` moves the items
+   `[Unreleased]` held at the tag under `## [0.2.7] — <date>` (W36.2); `docs/en/testing/reports/
+   unreleased.md` → `0.2.7.md` and a fresh `unreleased.md`, EN and PL; the docs maps' rows
+   (`docs/en/README.md`, `docs/pl/README.md`); the README roadmap's "(released)"; the plans'
+   notes. Under W36-Q4 (a), a beta or a release candidate gets no bookkeeping. These files carry
+   the version; the pull request's title and description never do (`CLAUDE.md`: "a pull request
+   names no release").
+7. **A mistake after publication** (releases are mutable, D6) — **the owner's** to fix, never
+   Claude's: the notes with `gh release edit v0.2.7 -R … --notes-file <file>`; a missing or wrong
+   zip with `gh release upload v0.2.7 <zip> --clobber -R …`, the zip Claude builds with
+   `scripts/release.py v0.2.7 --ref v0.2.7 …` from the tag's own tree, not the working folder. A
+   wrong tag is never moved: the next patch version is released instead.
 8. **From a phone, without `gh`**: as today — "Draft a new release" with the new tag and the notes
-   Claude gives, the zip Claude builds from `main` with `scripts/release.py` attached **before**
+   Claude gives, the zip Claude builds from `main`'s commit (`--ref`) attached **before**
    "Publish release". The workflow then only replaces the zip (`--clobber`).
 
 ## Steps
 
 Each small enough for one agent. The writer of each is named where the guards limit it (fact 10).
 
-- **W36.1** `scripts/release.py`, `prepare` and `package` (the main session or a general subagent:
-  `scripts/` is outside the coder's guard). Holds on W36-Q4.
+- **W36.0** The coder's guard widened to `scripts/` and `hacs.json`: a local change to
+  `.claude/agents/hooks/sb_guard.py` by the main session, run against `test_sb_guard.py`, the
+  owner told. No general subagent without a guard writes these files.
+- **W36.1** `scripts/release.py`, `prepare`, `package` and `main` (coder, on Opus: it decides what
+  every user installs). Holds on W36-Q4.
   - The notes are `[Unreleased]`'s text, unwrapped as now; the title stays "Smart Boiler
     v<version>"; a pre-release keeps its opening sentence.
   - The manifest's version is no longer compared with the tag.
+  - `--published <file>`: the published releases, one per line, tag and whether a pre-release
+    (drafts left out; the tag's own release left out, as the phone path publishes it before the
+    run). The order and "release before" guards and the "Full Changelog" link rest on it, never
+    on `git tag`; `git_tags()` goes.
+  - `--ref <tag or commit>` (default: the tag): the files come from that commit's tree
+    (`git ls-tree -r` / `git show <ref>:<path>` under `custom_components/vtherm_smart_boiler/`),
+    never from the working folder; the changelog and the manifest likewise. A ref git cannot
+    read refuses.
   - The guards below; each raises `ReleaseError` with the message shown, and `main` prints it as
     `::error::` and writes neither notes nor zip (as now).
-  - `package(root, target, version)` writes every file as now, and `manifest.json` as the folder's
-    JSON with only `version` replaced (key order kept, two-space indent, final newline). It never
-    writes the folder's own `manifest.json`.
-  - `verify_package(root, target, version)` reopens the zip: the manifest equals the folder's but
-    for `version`, which is the tag's; every other name and byte equals the folder's (no
+  - `package(root, ref, target, version)` writes the tree's files, and `manifest.json` as the
+    tree's JSON with only `version` replaced (key order kept, two-space indent, final newline). It
+    writes nothing in the working folder.
+  - `verify_package(root, ref, target, version)` reopens the zip: the manifest equals the tree's
+    but for `version`, which is the tag's; every other name and byte equals the tree's (no
     `__pycache__`, no `.pyc`); no name more, none less. `main` runs it after `package`; a mismatch
     deletes the zip and refuses.
-  - `main(argv, root=ROOT, tags=None)` so the tests run it on a folder of their own.
+  - `main(argv, root=ROOT)` so the tests run it on a git repository of their own.
 - **W36.2** `scripts/release.py --file <tag> --date <YYYY-MM-DD>` (same writer): reads
-  `git show <tag>:CHANGELOG.md`, takes its `[Unreleased]` text, removes exactly that text from the
-  current `[Unreleased]` and inserts `## [<version>] — <date>` with it below `[Unreleased]` (`— beta`
-  or `— release candidate` for a pre-release, as the changelog's earlier headings). It refuses
-  where that text is not found word for word in the current `[Unreleased]` (filed by hand then) or
-  the section exists. Why: `dev` may get new items before the bookkeeping, and they must stay under
-  `[Unreleased]`.
-- **W36.3** `custom_components/vtherm_smart_boiler/manifest.json` `"version": "0.0.0"` (coder);
-  `hacs.json` `"zip_release": true`, `"filename": "vtherm_smart_boiler.zip"` (main session:
-  outside the coder's guard).
-- **W36.4** `.github/workflows/release.yml`: the header comment says the workflow writes the tag's
-  version into the zip and that HACS and the Marketplace install the zip; no step changes.
-  `.github/workflows/tests.yml`: the filter, per W36-Q3. Main session; one push with the `workflow`
-  scope the owner grants for it and takes back at once (`CLAUDE.md`).
+  `git show <tag>:CHANGELOG.md` and its `[Unreleased]` items, each under its `###` heading. It
+  moves them one by one: each is removed from the current `[Unreleased]` (a heading left empty
+  goes too) and set under the same heading in a new `## [<version>] — <date>` below
+  `[Unreleased]`. Items added since, under the same headings, stay. It refuses — and changes
+  nothing — where an item at the tag is missing from the current `[Unreleased]` (filed by hand
+  then), the section exists, the tag is missing locally, its `[Unreleased]` is empty, the date is
+  missing or not `YYYY-MM-DD`, or, under W36-Q4 (a), the tag is a beta or a release candidate.
+- **W36.3** `custom_components/vtherm_smart_boiler/manifest.json` `"version": "0.0.0"`;
+  `hacs.json` `"zip_release": true`, `"filename": "vtherm_smart_boiler.zip"`, and per W36-Q5
+  `"hide_default_branch": true` (coder, after W36.0).
+- **W36.4** `.github/workflows/release.yml`: a step before the check reads the published releases
+  (`gh api repos/$GITHUB_REPOSITORY/releases --paginate`, drafts left out) into a file, under
+  `set -e`; the check passes it as `--published`; the header comment says the workflow writes the
+  tag's version into the zip and that HACS and the Marketplace install the zip.
+  `.github/workflows/tests.yml`: the filter, per W36-Q3. Main session; one push with the
+  `workflow` scope the owner grants for it and takes back at once (`CLAUDE.md`).
 - **W36.5** The tests (test writer, from this plan): below.
 - **W36.6** The docs (docs writer; `CLAUDE.md` by the main session): below. Holds on W36-Q2.
 - **W36.7** The changelog's `[Unreleased]`, **Changed**, one item in the owner's format:
@@ -191,23 +232,30 @@ Each small enough for one agent. The writer of each is named where the guards li
 | Input | Refused when | Message (gist) |
 |---|---|---|
 | Tag | not `v<MAJOR.MINOR.PATCH>` with optional `-beta.N` / `-rc.N`; a leading zero (`v0.02.7`, `-beta.01`) | "a release tag is v<MAJOR.MINOR.PATCH>, with -beta.N or -rc.N …" |
-| Tag order | not newer than every other version tag (`v0.2.5` after `v0.2.6`; `v0.2.7-rc.1` after `v0.2.7`) | "v0.2.5 is not newer than v0.2.6, the newest release tag" |
+| Published releases | `--published` missing, unreadable, malformed (a line that is no version tag) or empty — the repository has releases since 0.2.4 | "the published releases could not be read: nothing checked, nothing drafted" |
+| Tag order | not newer than every **published** release (`v0.2.5` after `v0.2.6`; `v0.2.7-rc.1` after `v0.2.7`); drafts and refused tags do not count | "v0.2.5 is not newer than v0.2.6, the newest published release" |
+| Ref | the tag or commit cannot be read by git | "v0.2.7: git cannot read it here" |
+| Changelog | two `## [Unreleased]` headings; `[Unreleased]` not the first `## [` section | "CHANGELOG.md: [Unreleased] must be one, and first" |
 | `[Unreleased]` | no such heading; nothing in it but blank lines and `###` headings | "CHANGELOG.md: [Unreleased] is empty: nothing to release" |
 | The version's section | `## [<version>]` already in the changelog | "CHANGELOG.md already has [0.2.7]: filed before" |
-| The release before | the newest regular release tag before this one has no non-empty `## [<its version>]` | "CHANGELOG.md has no section [0.2.6]: file 0.2.6's bookkeeping first, or its notes repeat" |
+| The release before | the newest **published regular** release has no non-empty `## [<its version>]` | "CHANGELOG.md has no section [0.2.6]: file 0.2.6's bookkeeping first, or its notes repeat" |
 | Manifest | missing, not JSON, not an object, no `version`, `version` not a string | "manifest.json: no version for the zip" |
-| Zip | `verify_package` finds a difference | "the zip's manifest says …, the tag …" / "the zip differs from the folder: <names>" |
+| Zip | `verify_package` finds a difference | "the zip's manifest says …, the tag …" / "the zip differs from v0.2.7's tree: <names>" |
 
-The "Full Changelog" link compares with the newest **regular** release before the tag (under
-W36-Q4 (a) the notes cover everything since it); none where there is none.
+The "Full Changelog" link compares with the newest **published regular** release (under W36-Q4
+(a) the notes cover everything since it). So `v0.2.7` refused and the fix released as `v0.2.8`:
+its release before is `v0.2.6`, its link `v0.2.6...v0.2.8`.
 
 ## For the owner
 
 ### W36-Q1 🔒 A first check of an update through the Marketplace
 
 The first release after W36 is the first whose update every user downloads as a zip (fact 2). A
-broken zip means the plugin does not load after the restart: the old version has handed the
-boiler back at its stop, so the boiler runs on its own control until it is fixed.
+missing zip or a zip with a bad manifest is refused by the Marketplace, which keeps the installed
+version (fact 2). Only a zip with a good manifest but broken code is installed: then the plugin
+fails to start after the restart, the old version having handed the boiler back at its stop, and
+the boiler runs on its own control until it is fixed. `verify_package` makes that case unlikely:
+the zip's files are the tag's, byte for byte, the same files CI tested.
 
 - (a) **The first release after W36 is a release candidate** (`-rc.1`, a pre-release: only an
   installation with the Pre-release switch on sees it). The owner starts a check on the test Home
@@ -219,8 +267,8 @@ boiler back at its stop, so the boiler runs on its own control until it is fixed
 - (c) No check beyond the automated tests and the workflow's `verify_package`.
 
 **Recommended: (a)** — the more cautious; the zip reaches no real boiler before a Home Assistant
-has installed it. (b) is acceptable while there are no testers: A1 says a failed download keeps the
-old version.
+has installed it. (b) is acceptable while there are no testers: a failed download keeps the old
+version.
 
 ### W36-Q2 🔒 What replaces the README's releases table
 
@@ -234,14 +282,14 @@ The table (`README.md`, "Status"; one row per release) needs a row per release.
 
 ### W36-Q3 🔒 The tests' filter and the changelog
 
-- (a) **`CLAUDE.md` counts as a document** (no test reads it, fact 9), **and `CHANGELOG.md` no
-  longer does** (the tests read it, and from W36 on the release's guards check it). A pull request
-  that changes only the changelog runs every test.
-- (b) Only `CLAUDE.md` counts as a document; `CHANGELOG.md` as today.
+- (a) `CLAUDE.md` counts as a document (no test reads it, fact 9), and `CHANGELOG.md` no longer
+  does: a pull request that changes only the changelog runs every test.
+- (b) **Only `CLAUDE.md` counts as a document; `CHANGELOG.md` stays one.**
 - (c) Nothing changes.
 
-**Recommended: (a).** The bookkeeping changes `CHANGELOG.md`, but rides with code changes anyway
-(D4), so it costs no extra run. Both lines change in the same `workflow`-scope push as W36.4.
+**Recommended: (b).** The pushes to `qas` and `main` run every test anyway, and the release
+workflow refuses a bad changelog at the tag, so (a) buys no safety and costs runs. The line changes
+in the same `workflow`-scope push as W36.4.
 
 ### W36-Q4 🔒 Betas and release candidates
 
@@ -256,45 +304,74 @@ The table (`README.md`, "Status"; one row per release) needs a row per release.
 read one list since the last regular release. It also makes W36-Q1 (a) work: the release
 candidate and the release after it share the same notes.
 
+### W36-Q5 🔒 The default branch hidden from installs
+
+From W36 on, `main`'s manifest says `0.0.0`. A user who picks the default branch to install gets
+it: HACS installs the branch's own files (fact 2, HACS), and the plugin then reports `0.0.0` in
+its diagnostics, the MCP data and the journal. In the Marketplace the same pick asks for a zip on
+a release named `main`, which does not exist, and is refused.
+
+- (a) **`hacs.json` `"hide_default_branch": true`**: HACS's documentation: "Tells HACS to not
+  offer downloading the default branch" (A2: the pages' code not read). Releases only.
+- (b) As today (VT keeps it false).
+
+**Recommended: (a)** — `main` is not a release, and an install of it is neither tested as one nor
+reported with a version.
+
 ## The tests (`tests/test_release.py`)
 
 Positive:
 
 - The repository's manifest says `0.0.0`, a version Home Assistant accepts (replaces
   `test_manifest_version_is_this_release`; `RELEASE` goes).
-- `hacs.json`: `zip_release` is true and `filename` equals `release.PACKAGE` (replaces
-  `test_hacs_installs_the_tag_not_a_zip`); `test_hacs_manifest` unchanged.
-- A tag on a folder of the test's own: the notes are `[Unreleased]`'s text, unwrapped; a beta's and
-  a release candidate's begin with the pre-release sentence; titles as now; the link compares with
-  the newest regular release before it, none for the first.
-- The zip holds the folder's files at its top; its manifest's `version` is the tag's and every
-  other key equals the folder's; the folder's own `manifest.json` still says `0.0.0` after the run.
-- `main` writes the outputs, the notes and the zip; `--file` moves the text held at the tag under
-  `[X.Y.Z] — date` and leaves an item added after the tag under `[Unreleased]`.
+- `hacs.json`: `zip_release` is true, `filename` equals `release.PACKAGE`, and per W36-Q5
+  `hide_default_branch` is true (replaces `test_hacs_installs_the_tag_not_a_zip`);
+  `test_hacs_manifest` unchanged.
+- A tag in a git repository of the test's own (`git init`, a commit, a tag; skipped where git is
+  missing, as `test_the_release_holds_only_the_plugin`): the notes are `[Unreleased]`'s text,
+  unwrapped; a beta's and a release candidate's begin with the pre-release sentence; titles as
+  now; the link compares with the newest published regular release.
+- The deadlock case: published `v0.2.6`; tag `v0.2.7` pushed and refused (or left a draft), so
+  not in `--published`; `v0.2.8` passes, its release before `v0.2.6`, its link `v0.2.6...v0.2.8`.
+- The phone path: the tag's own release already published is left out of the order check.
+- The zip holds the tag's tree at its top; its manifest's `version` is the tag's and every other
+  key equals the tree's; the working folder's `manifest.json` still says `0.0.0` after the run.
+- `main` writes the outputs, the notes and the zip; `--file` moves each item held at the tag under
+  its heading in `[X.Y.Z] — date`, and leaves under `[Unreleased]` an item added after the tag
+  under the same heading.
 - The real changelog: `[Unreleased]` is its first section, every section heading appears once, and
-  where `[Unreleased]` holds items they unwrap with no line left over and `prepare` passes for the
-  next patch tag after the newest section. It never fails because `[Unreleased]` is empty (right
+  where `[Unreleased]` holds items they unwrap with no line left over and the changelog's guards
+  (pure functions on its text, no git) pass for the next patch tag after the newest section, that
+  section's tag given as the newest published release. It never fails because `[Unreleased]` is empty (right
   after a bookkeeping it is).
 - The workflow: triggers, permissions, the tag-on-`main` check, `release.py`, draft and
-  `--prerelease` as now (`test_the_release_workflow_drafts_from_a_tag_on_main` kept); the script
-  still parses as Python 3.12.
+  `--prerelease` as now (`test_the_release_workflow_drafts_from_a_tag_on_main` kept), plus the
+  step reading the published releases and `--published` passed to the check; the script still
+  parses as Python 3.12.
 
 Negative (each asserts: `ReleaseError` with its message, and from `main` exit 1, `::error::`, no
 notes file, no zip):
 
 - Tag: no `v`; `v0.2.7b1`; `-alpha.1`; `-beta` with no number; trailing text (`-beta.1x`); a
   leading zero (`v0.02.7`, `v0.2.7-beta.01`); an empty string.
-- Order: older than the newest tag; the same version at a lower stage (`-rc.1` after the release);
-  a tag that is no version among the tags is ignored, not refused.
+- Published releases: `--published` missing, unreadable, empty, or with a line that is no version
+  tag; in the workflow, a failing `gh api` stops the run before the check.
+- Order: older than the newest published release; the same version at a lower stage (`-rc.1`
+  after the release).
+- Ref: the tag missing locally; a commit git does not know.
+- Changelog: two `## [Unreleased]` headings; `[Unreleased]` after a released section.
 - `[Unreleased]`: missing; empty; only blank lines; only `### Changed` with nothing under it.
 - `[X.Y.Z]` already present.
-- The release before: its section missing; present but empty; under Q4 (a) a beta tag before it
-  with no section is not required.
+- The release before: its section missing; present but empty; under Q4 (a) a published beta
+  before it with no section is not required.
 - Manifest: missing; not JSON; a list; no `version`; `version` a number.
+- The working folder: an untracked file and a changed tracked file in
+  `custom_components/vtherm_smart_boiler/` are not in the zip, which equals the tag's tree.
 - Zip: `verify_package` on a crafted zip with a wrong `version`, a missing file, an extra file, a
   file whose bytes differ, a `.pyc` — each named in the message.
-- `--file`: the text at the tag not found word for word in the current `[Unreleased]`; the section
-  already present — the changelog left unchanged.
+- `--file`, each leaving the changelog unchanged: an item at the tag missing from the current
+  `[Unreleased]`; the section already present; a beta or a release-candidate tag (Q4 (a)); the
+  tag missing locally; the tag's `[Unreleased]` empty; `--date` missing, `2026-13-01`, `17.12.2026`.
 
 None reaches control: W36 changes no control code. The control-level outcome a refusal must
 guarantee is that nothing is published that Home Assistant cannot install.
@@ -313,17 +390,18 @@ the bench's journal.
 ## Risks
 
 - **A release published without its zip.** The newest release then fails to install for every
-  Marketplace user (fact 2; A1: the old version stays). Fixable at once now that releases are
-  mutable (flow, 7). Guard: publish only a draft listing the zip; on the phone path the zip is
-  attached before publishing.
+  Marketplace user, who keeps the old version (fact 2). The owner fixes it at once now that
+  releases are mutable (flow, 7). Guard: publish only a draft listing the zip; on the phone path
+  the zip is attached before publishing.
 - **The first release changes how every user's update is downloaded** (the tag's files → the zip).
-  Guards: `verify_package`, the zip's layout as SmartPI's and as the Marketplace extracts it
-  (fact 2), and W36-Q1.
-- **`[Unreleased]` in `dev` mixing two releases** before the bookkeeping: W36.2 takes exactly the
-  text held at the tag. A forgotten bookkeeping makes the next tag refuse ("the release before"):
+  Guards: the zip built from the tag's tree and checked by `verify_package`, its layout as
+  SmartPI's and as the Marketplace extracts it (fact 2), and W36-Q1.
+- **`[Unreleased]` in `dev` mixing two releases** before the bookkeeping: W36.2 moves exactly the
+  items held at the tag. A forgotten bookkeeping makes the next tag refuse ("the release before"):
   it fails safe, nothing drafted.
-- **A manual install from `main`** (not from a release) reports `0.0.0` in the diagnostics and the
-  MCP data. The user guide's manual install names the release's zip only.
+- **A refused tag or an unpublished draft** blocks nothing: the guards read published releases.
+- **An install of `main`** (not a release) reports `0.0.0` in the diagnostics and the MCP data;
+  W36-Q5 hides it. The user guide's manual install names the release's zip only.
 
 ## Docs to change (EN and PL alike)
 
@@ -340,10 +418,13 @@ the bench's journal.
   the bookkeeping in `dev` after the release, not before it.
 - `CONTRIBUTING.md` (English only): the version rule (the tag no longer "matches `version` in
   `manifest.json`": the repository holds `0.0.0`, the zip the tag's version), "How a release is
-  made", the HACS paragraph (the zip, `zip_release`), "each release carries the report".
-- `CLAUDE.md` (main session): "How a release is made" rewritten as "The new release flow" above;
-  the immutable sentence corrected (D6); the working rule "only the release's preparation gives
-  entries a version" → "the bookkeeping after a release".
+  made", the HACS paragraph (the zip, `zip_release`), "each release carries the report"; and
+  `CONTRIBUTING.md:64`, the filter's description, per W36-Q3 (`CLAUDE.md` a document).
+- `CLAUDE.md` (main session): "How a release is made" rewritten as "The new release flow" above,
+  with the fixes after publication the owner's; the immutable sentence corrected (D6); the working
+  rule "only the release's preparation gives entries a version" → "the bookkeeping after a
+  release"; and the exception to "a pull request names no release": the bookkeeping's files carry
+  the version, its pull request's title and description never do.
 - `CHANGELOG.md`: W36.7's item; its intro unchanged.
 - `docs/en/development/plan.md`, `docs/pl/development/plan.md`: nothing per W36 itself; the
   bookkeeping adds each release's line as before.
