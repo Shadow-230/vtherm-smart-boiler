@@ -34,11 +34,13 @@ every minute. Changes are therefore small, tested and reviewed before they reach
   section and the first, and one that already has a section for the tag's version. It refuses too
   while the newest published regular release is not yet filed in the changelog (its non-empty
   `## [X.Y.Z]` section): the next tag waits until the bookkeeping after the release before is
-  merged. A refused tag drafts nothing and blocks no later tag. Otherwise the workflow writes the tag's version into the
-  zip's manifest, then drafts the GitHub release, titled with the version alone: a pre-release for a beta
-  or a release candidate, `[Unreleased]` as its notes (its wrapped lines joined, as GitHub shows
-  every line break) with a link comparing it with the release before, and
-  `vtherm_smart_boiler.zip`. The owner edits the notes and publishes. After a regular release, the
+  merged. A refused tag drafts nothing and blocks no later tag. Otherwise the workflow writes the
+  tag's version into the zip's manifest, then drafts the GitHub release, titled with the version
+  alone: a pre-release for a beta or a release candidate, `[Unreleased]` as its notes (its wrapped
+  lines joined, as GitHub shows every line break) with a link comparing it with the release
+  before, and `vtherm_smart_boiler.zip`. The owner edits the notes and publishes. A release made
+  with GitHub's form gets the zip added, unless it is published with the zip already: then the zip
+  is left as it is. After a regular release, the
   maintainer files the bookkeeping in `dev`, documents only: `[Unreleased]` moved under the
   version, the test report renamed, the maps and plans updated. A beta or a release candidate takes
   its notes from `[Unreleased]` too and gets no bookkeeping.

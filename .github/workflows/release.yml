@@ -6,7 +6,8 @@ name: Release
 # -beta.N and -rc.N, the changelog's [Unreleased] as its notes, and the integration's folder at
 # the tag zipped with the tag's version written into its manifest.json (the repository's says
 # 0.0.0). The owner reads the draft and publishes it; no file changes for a release. A release
-# made with GitHub's form instead (its tag made on publishing) only gets the zip added.
+# made with GitHub's form instead (its tag made on publishing) gets the zip added, unless it is
+# published with the zip already.
 # HACS and the Marketplace install the release's zip (hacs.json: zip_release, filename).
 on:
   push:
@@ -63,6 +64,17 @@ jobs:
         run: |
           zip="$RUNNER_TEMP/vtherm_smart_boiler.zip"
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # A release made with GitHub's form. A published one that carries the zip keeps it:
+            # --clobber deletes the old file before the upload, and a failed upload would leave
+            # the release every update installs with none. Claude checks that zip against the
+            # tag's tree after publication.
+            draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)"
+            held="$(gh release view "$GITHUB_REF_NAME" --json assets \
+              --jq '[.assets[].name] | any(. == "vtherm_smart_boiler.zip")')"
+            if [ "$draft" = false ] && [ "$held" = true ]; then
+              echo "::notice::$GITHUB_REF_NAME is published with its zip: left as it is"
+              exit 0
+            fi
             gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
             exit 0
           fi

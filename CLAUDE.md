@@ -246,9 +246,11 @@ Each topic lives only in its file; do not copy it here.
      pull request numbers or step codes, the diagnostics' attributes and values in backticks, and
      a closing line on a companion's version where it matters. Every release's title is `Smart
      Boiler vX.Y.Z` (`Smart Boiler vX.Y.Z-rc.N` for a pre-release), and its notes begin with their
-     sections, no heading repeating the version (the owner, 2026-12-14). Betas and release
-     candidates take their notes from `[Unreleased]` too, after a sentence saying it is a
-     pre-release: `[Unreleased]` grows through them, and the regular release takes it whole.
+     sections, no heading repeating the version (the owner, 2026-12-14); the workflow ends them
+     with a "Full Changelog" link from the newest published regular release. Betas and release
+     candidates take their notes from `[Unreleased]` too, the workflow putting a sentence before
+     them that says it is a pre-release: `[Unreleased]` grows through them, and the regular
+     release takes it whole.
   2. **`dev` → `qas`**, opened only on the owner's word, after nothing else is merged into `dev`
      until it is merged: its description lists the pull requests, the checks and the J4 impact.
      That pull request runs every test and the early warnings itself.
@@ -295,7 +297,8 @@ Each topic lives only in its file; do not copy it here.
      the next patch version is released instead.
   9. **From a phone**, without `gh`: "Draft a new release" with the new tag, the notes Claude
      gives, and the zip Claude builds from `main`'s commit (`--ref`) attached before "Publish
-     release"; the workflow then only replaces the zip.
+     release"; the workflow then leaves the published release's zip as it is, and Claude checks
+     it against the tag's tree.
   The first release after W36 is a release candidate (`-rc.1`): the owner updates the test Home
   Assistant from the Marketplace, its pre-release switch on, and the plugin must report the tag's
   version, before the regular tag (W36-Q1).
