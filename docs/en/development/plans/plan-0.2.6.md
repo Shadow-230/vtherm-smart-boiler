@@ -354,7 +354,7 @@ there is a pump entity, it is used as well to tell whether the water flows, not 
 - The changelog's `[Unreleased]`.
 - The README pictures, retaken by the testing session.
 
-## W36 A release made from `main` with no file changed (the SmartPI model)
+## W36 A release made from `main` with no file changed (the SmartPI model) ✅
 
 The owner's decisions of 2026-12-16/17: the owner pushes the tag on `main`; the workflow writes the
 tag's version into the zip's `manifest.json` and drafts the release with the zip; the owner

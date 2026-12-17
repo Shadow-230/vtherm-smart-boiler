@@ -1,7 +1,7 @@
 # Plan 0.2.6, W36 — A release made from `main` with no file changed (the SmartPI model)
 
-Status: planned 2026-12-17, approved by the owner the same day with W36-Q1 … W36-Q5 answered; not
-started. Built only at the owner's word, through the flow of
+Status: planned 2026-12-17, approved by the owner the same day with W36-Q1 … W36-Q5 answered;
+built the same day (W36.0 … W36.7 ✅). Built only at the owner's word, through the flow of
 `CLAUDE.md` ("Building a step with subagents"), on its own branch with one pull request to `dev`.
 The owner's answers (2026-12-17): Q1 (a), Q2 (a), Q3 (b), Q4 (a), as recommended; Q5 (b), not
 hidden, as SmartPI. Nothing here
@@ -179,10 +179,10 @@ on the owner's word; the owner tags and publishes; Claude never makes a tag or a
 
 Each small enough for one agent. The writer of each is named where the guards limit it (fact 10).
 
-- **W36.0** The coder's guard widened to `scripts/` and `hacs.json`: a local change to
+- **W36.0** ✅ The coder's guard widened to `scripts/` and `hacs.json`: a local change to
   `.claude/agents/hooks/sb_guard.py` by the main session, run against `test_sb_guard.py`, the
   owner told. No general subagent without a guard writes these files.
-- **W36.1** `scripts/release.py`, `prepare`, `package` and `main` (coder, on Opus: it decides what
+- **W36.1** ✅ `scripts/release.py`, `prepare`, `package` and `main` (coder, on Opus: it decides what
   every user installs). Holds on W36-Q4.
   - The notes are `[Unreleased]`'s text, unwrapped as now; the title stays "Smart Boiler
     v<version>"; a pre-release keeps its opening sentence.
@@ -205,7 +205,7 @@ Each small enough for one agent. The writer of each is named where the guards li
     `__pycache__`, no `.pyc`); no name more, none less. `main` runs it after `package`; a mismatch
     deletes the zip and refuses.
   - `main(argv, root=ROOT)` so the tests run it on a git repository of their own.
-- **W36.2** `scripts/release.py --file <tag> --date <YYYY-MM-DD>` (same writer): reads
+- **W36.2** ✅ `scripts/release.py --file <tag> --date <YYYY-MM-DD>` (same writer): reads
   `git show <tag>:CHANGELOG.md` and its `[Unreleased]` items, each under its `###` heading. It
   moves them one by one: each is removed from the current `[Unreleased]` (a heading left empty
   goes too) and set under the same heading in a new `## [<version>] — <date>` below
@@ -213,18 +213,18 @@ Each small enough for one agent. The writer of each is named where the guards li
   nothing — where an item at the tag is missing from the current `[Unreleased]` (filed by hand
   then), the section exists, the tag is missing locally, its `[Unreleased]` is empty, the date is
   missing or not `YYYY-MM-DD`, or, under W36-Q4 (a), the tag is a beta or a release candidate.
-- **W36.3** `custom_components/vtherm_smart_boiler/manifest.json` `"version": "0.0.0"`;
+- **W36.3** ✅ `custom_components/vtherm_smart_boiler/manifest.json` `"version": "0.0.0"`;
   `hacs.json` `"zip_release": true`, `"filename": "vtherm_smart_boiler.zip"`, no
   `hide_default_branch` (W36-Q5) (coder, after W36.0).
-- **W36.4** `.github/workflows/release.yml`: a step before the check reads the published releases
+- **W36.4** ✅ `.github/workflows/release.yml`: a step before the check reads the published releases
   (`gh api repos/$GITHUB_REPOSITORY/releases --paginate`, drafts left out) into a file, under
   `set -e`; the check passes it as `--published`; the header comment says the workflow writes the
   tag's version into the zip and that HACS and the Marketplace install the zip.
   `.github/workflows/tests.yml`: the filter, per W36-Q3. Main session; one push with the
   `workflow` scope the owner grants for it and takes back at once (`CLAUDE.md`).
-- **W36.5** The tests (test writer, from this plan): below.
-- **W36.6** The docs (docs writer; `CLAUDE.md` by the main session): below. Holds on W36-Q2.
-- **W36.7** The changelog's `[Unreleased]`, **Changed**, one item in the owner's format:
+- **W36.5** ✅ The tests (test writer, from this plan): below.
+- **W36.6** ✅ The docs (docs writer; `CLAUDE.md` by the main session): below. Holds on W36-Q2.
+- **W36.7** ✅ The changelog's `[Unreleased]`, **Changed**, one item in the owner's format:
   "Installation: Home Assistant now installs each release's zip, its version written in it. Before,
   it installed the release tag's files. Nothing to do: the update comes as before." (docs writer).
 
