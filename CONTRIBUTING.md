@@ -18,26 +18,31 @@ every minute. Changes are therefore small, tested and reviewed before they reach
   `qas` or `main` from other branches are closed. A contributor's pull request into `dev` is
   reviewed and merged by the repository owner; the maintainer's automation merges only its own.
 - Releases (tags `v*` and GitHub releases) are made by the repository owner only, from `main`.
-  Each release carries the report of the tests its version passed, `docs/en/testing/reports/<version>.md`
-  (`docs/en/testing/reports/README.md`).
+  Each release carries the report of the tests its version passed, `docs/en/testing/reports/<version>.md`,
+  filed in `dev` after the release (`docs/en/testing/reports/README.md`).
 - Versions are `MAJOR.MINOR.PATCH`, with `-beta.N` for a beta and `-rc.N` for a release candidate
   (RC): `0.2.3-beta.1`, `0.2.3-rc.1`, `0.2.3`. The tag is the version with a `v` in front
-  (`v0.2.3-beta.1`) and matches `version` in `manifest.json`. Betas and release candidates are
-  GitHub pre-releases.
-- How a release is made: the version and its `CHANGELOG.md` section reach `main`; the owner
-  makes the tag on `main` — with a clone, `git tag v0.2.3-beta.1 origin/main`, then
-  `git push origin v0.2.3-beta.1`; without one, through the API:
-  `gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/v0.2.3-beta.1 -f sha=<main's commit>`. The workflow **Release** (`.github/workflows/release.yml`)
-  checks that the tag is on `main`, that it is the manifest's version and that the changelog has
-  its section (`scripts/release.py`), then drafts the GitHub release, titled with the version
-  alone: a pre-release for a beta or a release candidate, the changelog's section as its notes
-  (its wrapped lines joined, as GitHub shows every line break) with a link comparing it with the
-  version before, and `vtherm_smart_boiler.zip`, the integration's folder for a manual
-  installation. The owner edits the notes and publishes. A
-  release made with GitHub's form instead only gets the zip added.
-- HACS and the Marketplace install the tag's own files, not the zip: `hacs.json` has no
-  `zip_release`. While only pre-releases exist, a first install takes `main`, which has no zip, so
-  with `zip_release` nobody could install.
+  (`v0.2.3-beta.1`). The repository's `manifest.json` holds `0.0.0`; the release's zip holds the
+  tag's version. Betas and release candidates are GitHub pre-releases.
+- How a release is made: what is to be released is on `main`, with its items under `[Unreleased]`
+  in `CHANGELOG.md`. The owner makes the tag on `main` — with a clone, `git tag v0.2.3-beta.1
+  origin/main`, then `git push origin v0.2.3-beta.1`; without one, through the API:
+  `gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/v0.2.3-beta.1 -f sha=<main's commit>`.
+  The workflow **Release** (`.github/workflows/release.yml`) checks that the tag is on `main` and
+  that `[Unreleased]` holds items (`scripts/release.py`), writes the tag's version into the zip's
+  manifest, then drafts the GitHub release, titled with the version alone: a pre-release for a beta
+  or a release candidate, `[Unreleased]` as its notes (its wrapped lines joined, as GitHub shows
+  every line break) with a link comparing it with the release before, and
+  `vtherm_smart_boiler.zip`. The owner edits the notes and publishes. After a regular release, the
+  maintainer files the bookkeeping in `dev`, documents only: `[Unreleased]` moved under the
+  version, the test report renamed, the maps and plans updated. A beta or a release candidate takes
+  its notes from `[Unreleased]` too and gets no bookkeeping.
+- A mistake found after publication is the owner's to fix: the notes with `gh release edit`, the
+  zip with `gh release upload --clobber`. A wrong tag is never moved; the next patch version is
+  released instead.
+- HACS and the Marketplace install the release's zip: `hacs.json` sets `zip_release` with the file
+  name `vtherm_smart_boiler.zip`, so the version Home Assistant shows is the one written in the
+  zip. The default branch stays offered as well.
 - History is never rewritten on `dev`, `qas` or `main` (no force pushes, no deletions).
 
 ## Checks
@@ -61,8 +66,9 @@ Every pull request runs these checks on GitHub Actions:
   Home Assistant version tested is in each part's summary, its slowest tests in its log.
 - The Boiler page has its own job, "The Boiler page": its tests, its types, and its built files
   checked against its source. The two test checks pass only when it did.
-- A pull request that changes documentation only (Markdown files, `docs/`, `LICENSE`; not `CLAUDE.md`, nothing under `.github/`) passes the two test checks without running
-  the tests, as no test reads those files; anything else runs them in full.
+- A pull request that changes documentation only (Markdown files, including `CLAUDE.md`, `docs/`,
+  `LICENSE`; nothing under `.github/`) passes the two test checks without running the tests, as no
+  test reads those files; a change to any other file runs them in full.
 - An early warning tests this integration against the newest releases of the projects it works
   with. Its failure is not a fault of the pull request: it says that something upstream changed
   and needs a look. The two that run every test run them in the same five parts as the test

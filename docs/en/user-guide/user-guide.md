@@ -74,9 +74,9 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-The newest release is **0.2.6**: it needs Home Assistant 2026.11.0 or later, is tested on VT 12.1.1
-and SmartPI 1.1.3, and draws the water moving on **Boiler now** while the burner burns, where no
-pump signal is picked.
+Install the newest release. It needs Home Assistant 2026.11.0 or later (see
+[Prerequisites](#1-prerequisites)). What each release changes, and what to do after the update, is
+in its notes on the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases).
 Home Assistant offers a release as it is; betas and release candidates of a next version, if
 any, only once you switch pre-releases on for this repository.
 
@@ -85,7 +85,7 @@ any, only once you switch pre-releases on for this repository.
 1. Settings → **Marketplace** → **Add from link** (upper right), enter
    `Shadow-230/vtherm-smart-boiler` and select **Add**. A repository added from its link needs the
    GitHub connection; Home Assistant asks for it the first time.
-2. Open **Smart Boiler for Versatile Thermostat** and install it: it offers `v0.2.6`.
+2. Open **Smart Boiler for Versatile Thermostat** and install it: it offers the newest release.
 3. Restart Home Assistant.
 
 **Home Assistant 2026.10 and earlier (HACS; 0.2.4 and earlier)**
@@ -100,12 +100,7 @@ switch on (Settings → Devices & services → **Marketplace** or **HACS** → t
 the entity is disabled at first), it offers the betas and release candidates of the next version
 too — for testing.
 
-**Updating from 0.2.5:** nothing to do but the restart.
-
-**Updating from 0.2.4:** update Home Assistant to 2026.11.0 or later first. This release needs
-it, as Versatile Thermostat 12.1.1 does. On Home Assistant 2026.10, stay on 0.2.4: HACS offers
-nothing newer there. The control entity is now called **Control**; an existing installation keeps
-its entity id, so automations keep working.
+**Updating:** what to do after an update, if anything, is in each release's notes.
 
 **Updating from 0.2.3-beta.1:** each circuit fed straight from the boiler is now asked whether
 it feeds underfloor loops without their own mixer. Until it is answered, control stays off and a
@@ -193,7 +188,7 @@ its new ones. VT's "off" is followed after a short hold while the burner burns
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.6` on
+**Manual installation:** download `vtherm_smart_boiler.zip` from the newest release on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
 restart Home Assistant. Updates are then up to you.

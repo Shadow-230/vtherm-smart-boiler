@@ -8,6 +8,11 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Installation**: Home Assistant now installs each release's zip, its version written in it.
+  Before, it installed the release tag's files. Nothing to do: the update comes as before.
+
 ## [0.2.6] — 2026-12-16
 
 ### Changed
