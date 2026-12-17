@@ -1,4 +1,6 @@
 {
   "name": "Smart Boiler for Versatile Thermostat",
-  "homeassistant": "2026.11.0"
+  "homeassistant": "2026.11.0",
+  "zip_release": true,
+  "filename": "vtherm_smart_boiler.zip"
 }

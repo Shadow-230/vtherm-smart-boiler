@@ -162,14 +162,14 @@ sterowania: [przewodnik, część 5][guide-connect].
 
 # Instalacja
 
-Zainstaluj najnowsze wydanie, 0.2.6. W skrócie:
+Zainstaluj najnowsze wydanie. W skrócie:
 
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy; proponuje tylko 0.2.4). Ten
    przycisk otwiera je w Twoim Home Assistancie:
 
    [![Otwórz to repozytorium w Marketplace Twojego Home Assistanta][marketplace-badge]][marketplace-link]
-2. Zainstaluj: Home Assistant proponuje `v0.2.6`.
+2. Zainstaluj: Home Assistant proponuje najnowsze wydanie.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -207,20 +207,11 @@ Gałąź `main` zawiera wydany kod i te dokumenty; rozwijany kod jest na gałęz
 | 0.1 Monitor (tylko odczyt) | zbudowany, wydany razem z 0.2 |
 | 0.2 Podstawa sterowania | zbudowana; poprawiona po trzech pełnych przeglądach (0.2.1, 0.2.2, 0.2.3) |
 | Testy na testowym Home Assistant | zrobione dla wydania; nic otwartego we wtyczce |
-| Pierwsze wydanie wstępne: 0.2.3-beta.1, beta | wydane na GitHubie jako pre-release |
-| 0.2.3-beta.2: poprawki po pierwszej konfiguracji u właściciela | wydanie wstępne na GitHubie |
-| 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
-| 0.2.3-beta.4: prostsze ustawienia, diagnoza kotła, dlaczego kocioł tak zrobił, „wyłącz” z VT po 2 minutach | wydanie wstępne na GitHubie |
-| 0.2.3-beta.5: pliki urządzeń dla każdego połączenia, zakresy czasu na stronie Smart Boiler, strona w menu bocznym jako ustawienie | wydanie wstępne na GitHubie |
-| 0.2.3-beta.6: wtyczka w VTherm Dashboard, dane kotła dla asystentów AI, wychwytywanie błędnych danych, jaśniejsze teksty monitora, wejścia SmartPI 1.0 | wydanie wstępne na GitHubie |
-| 0.2.3-beta.7: „grzej wodę teraz” jako prośba, na którą odpowiada Twoja automatyzacja, trwałe zgłoszenia w Naprawach osobno dla każdego pokoju, grzanie przez opóźnienie włączenia VT, wycofana korekta komfortu | wydanie wstępne na GitHubie |
-| 0.2.3-beta.8: obieg za zaworem mieszającym prowadzonym przez wtyczkę i widoczny na każdym ekranie, zasilanie i powrót każdego obiegu, woda z kotła według najcieplejszego proszącego obiegu, „wyłącz” z VT wstrzymywane tylko, gdy palnik się pali, wykres w Przeglądzie czytelny na telefonie | wydanie wstępne na GitHubie |
-| 0.2.3-rc.1: pierwszy kandydat do wydania — podsumowanie alarmów z nazwą punktu kontrolnego, „za mało pełnych paleń” na karcie Palnik, każdy obieg pod własną nazwą | wydanie wstępne na GitHubie |
-| 0.2.3: pierwsze wydanie — rysunek w pełnym rozmiarze, wczesne ostrzeżenia oceniane także, gdy kocioł pali prawie całą dobę, i mówiące, czego im brakuje, „Nie daje ciepła” stały przez start | wydanie na GitHubie, zastąpione przez 0.2.4 |
-| 0.2.4: kod 0.2.3 na licencji AGPL-3.0; ostatnie wydanie dla Home Assistanta 2026.10 | wydanie na GitHubie |
-| 0.2.5: Home Assistant 2026.11.0 lub nowszy, testy na VT 12.1.1 i SmartPI 1.1.3, zapis ustawień bez oddania kotła tam, gdzie zapis sam wygasa, usunięte zwalnianie ograniczenia modulacji, poprawiony rysunek i krzywa grzewcza, „eksperymentalne” usunięte z nazwy sterowania | wydanie na GitHubie |
-| 0.2.6: „Kocioł teraz” rysuje płynącą wodę, gdy pali się palnik, tam gdzie nie wybrano sygnału pompy | wydanie na GitHubie |
-| Z prawdziwym kotłem | instalacja autora od 2026-12-08, przez OTGW po MQTT; potem testujący |
+
+Każde wydanie, z tym, co zmienia: [strona wydań][releases] i
+[CHANGELOG.md](CHANGELOG.md).
+
+Z prawdziwym kotłem: instalacja autora od 2026-12-08, przez OTGW po MQTT; potem testujący.
 
 # Plan rozwoju
 

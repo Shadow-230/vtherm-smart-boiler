@@ -219,7 +219,9 @@ Each topic lives only in its file; do not copy it here.
   steps #519 had moved).
   A pull request names no release — no "beta", no version in its title or description: the
   release decides what goes into which version. A change's changelog entry goes under
-  `[Unreleased]`; only the release's preparation gives entries a version (the owner, 2026-11-30).
+  `[Unreleased]`; only the bookkeeping after a release gives entries a version (the owner,
+  2026-11-30; W36, 2026-12-17): its files carry the version, its pull request's title and
+  description never do.
   The bot's token has no `workflow` scope: a push that changes `.github/workflows/` waits until
   the user grants it for that one push (`gh auth refresh -h github.com -s workflow`) and takes it
   back at once (`gh auth refresh -h github.com --remove-scopes workflow`); Claude checks
@@ -230,26 +232,25 @@ Each topic lives only in its file; do not copy it here.
   over 7 days old; their result goes into the report (the user's decision, 2026-10-13). A pull
   request to `qas` or `main` runs them itself, with all the other tests, so none is started by
   hand before it (the user, 2026-11-30).
-- **How a release is made** (beta.1 and beta.2, 2026-11-29/30; the owner's request of 2026-11-30
-  to write it here). The owner works from a computer without the project's folder, through `gh`
-  and GitHub's pages; Claude never makes a tag or a release.
-  1. **Preparation**, a pull request of Claude's into `dev`: the version in `manifest.json` and
-     `RELEASE` in `tests/test_release.py`; `CHANGELOG.md` — `[Unreleased]` becomes
-     `[X.Y.Z-beta.N] — <date> — beta` with a short intro, "Upgrading from <the version before>"
-     (what the user must do after the update) and "Requirements", and an empty `[Unreleased]`
-     above it; the version to pick in README and the user guide (EN, PL) and their upgrade note;
-     the test report's header (EN, PL): the code released and its tests, J4 or none; the plan's
-     note on what the release holds. `scripts/release.py`'s `prepare()` shows the notes the
-     workflow will draft, before anything is tagged. Every release's title is `Smart Boiler
-     vX.Y.Z` (`Smart Boiler vX.Y.Z-beta.N` for a beta), and its notes begin with their sections,
-     no heading repeating the version (the owner, 2026-12-14). A regular release after 0.2.4 takes
-     the owner's format (2026-12-13, after SmartPI 1.1.1's notes): **Changed**, **Fixed** and
-     **Diagnostics** — only those that apply —, each item "Topic: what it does now, with its
-     numbers and conditions. Before, how it was and what went wrong. What keeps its rules.", no
+- **How a release is made** (from W36, the owner's decisions of 2026-12-17,
+  `plan-0.2.6-w36.md`, as SmartPI does it; before W36 a preparation pull request wrote the version
+  into 18 files). No file changes for a release: the repository's `manifest.json` says `0.0.0`,
+  the workflow writes the tag's version into the zip's, and HACS and the Marketplace install the
+  zip (`hacs.json`: `zip_release`, `filename`). The owner works from a computer without the
+  project's folder, through `gh` and GitHub's pages; Claude never makes a tag or a release.
+  1. **The notes** are the changelog's `[Unreleased]`, each change's item written as it is made.
+     A regular release after 0.2.4 takes the owner's format (2026-12-13, after SmartPI 1.1.1's
+     notes): **Changed**, **Fixed** and **Diagnostics** — only those that apply —, each item
+     "Topic: what it does now, with its numbers and conditions. Before, how it was and what went
+     wrong. What keeps its rules.", what the user must do after the update inside the item, no
      pull request numbers or step codes, the diagnostics' attributes and values in backticks, and
-     a closing line on a companion's version where it matters; 0.2.3 and 0.2.4, the first release
-     and its code under the AGPL-3.0, describe the whole plugin. Betas and release candidates keep
-     the format above.
+     a closing line on a companion's version where it matters. Every release's title is `Smart
+     Boiler vX.Y.Z` (`Smart Boiler vX.Y.Z-rc.N` for a pre-release), and its notes begin with their
+     sections, no heading repeating the version (the owner, 2026-12-14); the workflow ends them
+     with a "Full Changelog" link from the newest published regular release. Betas and release
+     candidates take their notes from `[Unreleased]` too, the workflow putting a sentence before
+     them that says it is a pre-release: `[Unreleased]` grows through them, and the regular
+     release takes it whole.
   2. **`dev` → `qas`**, opened only on the owner's word, after nothing else is merged into `dev`
      until it is merged: its description lists the pull requests, the checks and the J4 impact.
      That pull request runs every test and the early warnings itself.
@@ -257,25 +258,50 @@ Each topic lives only in its file; do not copy it here.
      tree to merge is the very tree a full run passed on (`git rev-parse <ref>^{tree}`, and
      `git merge-tree --write-tree origin/main origin/qas` for `main`), the owner may merge without
      waiting; the runs left after a merge are cancelled only on the owner's word.
-  4. **The tag**, the owner's, once `main` holds the version and its changelog section (otherwise
-     the workflow stops and drafts nothing). From Windows `cmd`, without the project's folder:
-     `for /f %i in ('gh api repos/Shadow-230/vtherm-smart-boiler/commits/main --jq .sha') do gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/vX.Y.Z-beta.N -f sha=%i`
+  4. **Before the tag**, Claude shows the owner the notes the workflow will draft from `main`'s
+     commit, with no pull request: the published releases read as the workflow reads them
+     (`gh api repos/Shadow-230/vtherm-smart-boiler/releases --paginate --jq '.[] | select(.draft | not) | "\(.tag_name) \(.prerelease)"' > .tmp/published.txt`),
+     then `scripts/env.sh python scripts/release.py vX.Y.Z --ref <main's commit> --published
+     .tmp/published.txt --notes .tmp/notes.md --package .tmp/vtherm_smart_boiler.zip`; it refuses
+     as the workflow would.
+  5. **The tag**, the owner's, on `main`. From Windows `cmd`, without the project's folder:
+     `for /f %i in ('gh api repos/Shadow-230/vtherm-smart-boiler/commits/main --jq .sha') do gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/vX.Y.Z -f sha=%i`
      (PowerShell: `$sha = gh api repos/Shadow-230/vtherm-smart-boiler/commits/main --jq .sha`,
      then the same `gh api …/git/refs` with `sha=$sha`). Only so, never by GitHub's "Draft a new
-     release" with a new tag: the repository's releases are immutable — once published, no file
-     can be added, and a deleted release's tag name cannot be used again — and a tag made on the
-     page is made at publication, before the workflow runs, so that release has no zip
-     (0.2.3-rc.1, 2026-12-12). The publication itself (step 5) may be clicked: "Publish release"
-     on the workflow's draft, once the zip is on it. From a phone, without `gh`: "Draft a new
-     release" with the new tag, the notes Claude gives, and the zip Claude builds from `main`
-     (`scripts/release.py <tag> --package <file>`) attached to the draft before "Publish
-     release" — the workflow then fails to attach its own, which changes nothing.
-  5. **The workflow Release** drafts the pre-release: the changelog's section as its notes, the
-     zip. The owner checks it (`gh run list -R Shadow-230/vtherm-smart-boiler --workflow
-     release.yml --limit 1`, `gh release view vX.Y.Z-beta.N -R Shadow-230/vtherm-smart-boiler`),
-     may replace the notes (`gh release edit … --notes-file <file>`) and publishes
-     (`gh release edit vX.Y.Z-beta.N -R Shadow-230/vtherm-smart-boiler --draft=false`); the
-     pre-release mark stays. Claude then checks the tag's commit, the run, the release and its zip.
+     release" with a new tag: a tag made on the page is made at publication, before the workflow
+     runs, so that release is published without its zip (0.2.3-rc.1, 2026-12-12) and no
+     Marketplace user can install it.
+  6. **The workflow Release** reads the published releases (drafts left out), checks the tag —
+     its form, newer than every published release, `[Unreleased]` one, first and not empty, no
+     `[X.Y.Z]` section yet, the newest published regular release filed —, builds the zip from the
+     tag's own tree with the tag's version in its manifest, checks it against that tree, and
+     drafts the release with it (a pre-release for `-beta.N` and `-rc.N`). A refusal drafts
+     nothing, its error saying why; a refused tag or a draft never published blocks no later tag
+     (the owner deletes a stray draft). The owner checks it (`gh run list -R
+     Shadow-230/vtherm-smart-boiler --workflow release.yml --limit 1`, `gh release view vX.Y.Z -R
+     Shadow-230/vtherm-smart-boiler`) and publishes only a draft that lists
+     `vtherm_smart_boiler.zip` (`gh release edit vX.Y.Z -R Shadow-230/vtherm-smart-boiler
+     --draft=false`); a pre-release keeps its mark. Claude then checks the tag's commit, the run,
+     the release and its zip.
+  7. **The bookkeeping**, a regular release's only, Claude's: the first commit of its next pull
+     request into `dev`, documents only. `scripts/env.sh python scripts/release.py --file vX.Y.Z
+     --date <publication date>` moves the items `[Unreleased]` held at the tag under
+     `## [X.Y.Z] — <date>`; the test report `docs/<language>/testing/reports/unreleased.md` becomes
+     `X.Y.Z.md` beside a fresh `unreleased.md` (EN, PL); the docs maps' rows, the README roadmap's
+     "(released)" and the plans' notes. The next tag is refused until it is done.
+  8. **A mistake after publication** is the owner's to fix, never Claude's: the releases are
+     mutable (the owner's setting; checked 2026-12-17). The notes: `gh release edit vX.Y.Z -R
+     Shadow-230/vtherm-smart-boiler --notes-file <file>`; a missing or wrong zip: `gh release
+     upload vX.Y.Z <zip> --clobber -R Shadow-230/vtherm-smart-boiler`, the zip Claude builds from
+     the tag's own tree (`scripts/release.py vX.Y.Z --ref vX.Y.Z …`). A wrong tag is never moved:
+     the next patch version is released instead.
+  9. **From a phone**, without `gh`: "Draft a new release" with the new tag, the notes Claude
+     gives, and the zip Claude builds from `main`'s commit (`--ref`) attached before "Publish
+     release"; the workflow then leaves the published release's zip as it is, and Claude checks
+     it against the tag's tree.
+  The first release after W36 is a release candidate (`-rc.1`): the owner updates the test Home
+  Assistant from the Marketplace, its pre-release switch on, and the plugin must report the tag's
+  version, before the regular tag (W36-Q1).
 - Autonomous work: phases run in order without waiting; work stops at every 🔒 step; the user
   reviews before anything reaches a real boiler (`docs/en/development/plans/plan-0.2.md`, K4); each finished step
   is marked ✅ in its plan and committed, so the next session knows where to continue; a step

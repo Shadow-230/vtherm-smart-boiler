@@ -354,6 +354,17 @@ there is a pump entity, it is used as well to tell whether the water flows, not 
 - The changelog's `[Unreleased]`.
 - The README pictures, retaken by the testing session.
 
+## W36 A release made from `main` with no file changed (the SmartPI model) ✅
+
+The owner's decisions of 2026-12-16/17: the owner pushes the tag on `main`; the workflow writes the
+tag's version into the zip's `manifest.json` and drafts the release with the zip; the owner
+publishes. The repository's manifest holds `0.0.0`; `hacs.json` installs the release's zip; the
+notes come from the changelog's `[Unreleased]`, and the bookkeeping is filed in `dev` after the
+release; the README and the user guide name no version; releases are mutable. Not on the control
+path. Its step plan, approved by the owner on 2026-12-17 with its five questions answered, is
+[`plan-0.2.6-w36.md`](plan-0.2.6-w36.md). It ships in no release of its own: the first tag after it
+uses the new flow.
+
 ## Out of scope
 
 - A switch from the forecast (FC1, still struck), and learning or applying the threshold by
