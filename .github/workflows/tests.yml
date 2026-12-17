@@ -49,7 +49,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A pull request that changes documentation only (Markdown, docs/, LICENSE — not CLAUDE.md,
+  # A pull request that changes documentation only (Markdown, CLAUDE.md included, docs/, LICENSE;
   # nothing under .github/) passes without the tests: no test reads those files. Anything else,
   # and every push, schedule and manual run, runs everything.
   changes:
@@ -73,7 +73,7 @@ jobs:
             if [ -n "$files" ] && ! printf '%s\n' "$files" \
                 | grep -v -E '^(docs/.*|LICENSE|[^/]*\.md|[^.][^/]*/.*\.md)$' \
                 | grep -q . && ! printf '%s\n' "$files" \
-                | grep -q -E '^(CLAUDE\.md|\.github/)'; then
+                | grep -q -E '^\.github/'; then
               only=true
               echo "Documentation only: tests skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             fi
