@@ -20,6 +20,7 @@ import copy
 import logging
 import math
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.config_entries import SOURCE_USER
@@ -30,6 +31,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.config_flow import (
     CONTROL_ADVANCED_KEYS,
+    apply_cutoff,
     restore_advanced_defaults,
 )
 from custom_components.vtherm_smart_boiler.const import DOMAIN
@@ -434,6 +436,103 @@ async def test_the_hint_shows_a_measured_threshold_only_below_the_return_point(
         assert hint == ""
     abort_open(rig)
     assert stored(rig)[TEMPERATURE] == cutoff  # shown, never applied
+
+
+@pytest.mark.parametrize(
+    ("heating_threshold", "stored_pair", "shown"),
+    [
+        # 10 - 3 = 7 is below the 9 °C floor: unusable. The defaults' return point, 19, applies,
+        # not the stored pair's own, 7.
+        (15.0, (10.0, 3.0), True),
+        (18.9, (10.0, 3.0), True),
+        (19.0, (10.0, 3.0), False),
+        (22.0, (10.0, 3.0), False),
+        # A threshold out of 10-30 °C: its own return point, 34, would show a 25; the defaults' 19
+        # does not.
+        (25.0, (35.0, 1.0), False),
+        (15.0, (35.0, 1.0), True),
+        # A band out of 0.5-3 K: its own return point, 24.8, would show a 21; the defaults' does
+        # not.
+        (21.0, (25.0, 0.2), False),
+        (15.0, (25.0, 0.2), True),
+    ],
+)
+async def test_an_unusable_stored_pair_gives_the_hint_the_defaults_return_point(
+    rig: Rig, heating_threshold: float, stored_pair: tuple[float, float], shown: bool
+) -> None:
+    """W33-D13, W33-D2: where the stored threshold and band cannot be used, the cut-off runs on
+    the defaults (20 °C, 1 K), so the hint's return point is 19 °C, whatever the stored pair
+    would give. The form opens and the unusable pair is left as stored."""
+    cutoff = {TEMPERATURE: stored_pair[0], BAND: stored_pair[1]}
+    entry = add_current_entry(rig, with_cutoff(options(rig.zones), **cutoff))
+    seed_main(rig.storage, entry, measured={"heating_threshold": measured(heating_threshold)})
+    await set_up(rig, entry)
+    form = await open_mode(rig)
+    hint = form["description_placeholders"].get(HINT_PLACEHOLDER, "")
+    if shown:
+        assert str(int(heating_threshold)) in hint
+    else:
+        assert hint == ""
+    abort_open(rig)
+    assert stored(rig) == {SWITCH: True, **cutoff}
+
+
+async def test_without_the_hint_text_in_the_translations_the_form_opens_with_no_hint(
+    rig: Rig,
+) -> None:
+    """W33-D2: where Home Assistant has no text for the hint, the form still opens (no error, no
+    waiting note) with an empty hint rather than a blank line or a raw key."""
+    entry = add_current_entry(rig, options(rig.zones))
+    seed_main(rig.storage, entry, measured={"heating_threshold": measured(15.0)})
+    await set_up(rig, entry)
+    with patch(
+        "custom_components.vtherm_smart_boiler.config_flow.async_get_translations",
+        AsyncMock(return_value={}),
+    ) as translations:
+        form = await open_mode(rig)
+    translations.assert_awaited()
+    assert form["step_id"] == "mode"
+    assert not form.get("errors")
+    placeholders = form["description_placeholders"]
+    assert placeholders[HINT_PLACEHOLDER] == ""
+    assert placeholders["waits"] == ""
+    assert {SWITCH, TEMPERATURE, BAND} <= fields_of(form)
+    abort_open(rig)
+
+
+# --- apply_cutoff on its own ---------------------------------------------------------------
+
+
+def _control_options(**control: Any) -> dict[str, Any]:
+    return {"control": {"write_path": "opentherm_gw", **control}}
+
+
+def test_apply_cutoff_keeps_a_stored_threshold_and_band_the_answers_leave_out() -> None:
+    """R1: with the switch answered on and no threshold or band in the answers, the stored ones
+    stay as they are: nothing is written for what was not asked."""
+    stored_options = _control_options(**{SWITCH: True, TEMPERATURE: 25.0, BAND: 2.0})
+    before = copy.deepcopy(stored_options)
+    apply_cutoff(stored_options, {SWITCH: True})
+    assert stored_options == before
+
+
+def test_apply_cutoff_with_the_switch_on_and_nothing_stored_writes_nothing() -> None:
+    """R1: the switch is on by default; answered on, with no threshold or band asked and none
+    stored, the options are as they were: no key is written."""
+    stored_options = _control_options()
+    before = copy.deepcopy(stored_options)
+    apply_cutoff(stored_options, {SWITCH: True})
+    assert stored_options == before
+    assert not set(KEYS) & set(stored_options["control"])
+
+
+def test_apply_cutoff_changes_the_switch_alone_and_keeps_the_stored_numbers() -> None:
+    """Where the answer differs: only the switch is written; the stored threshold and band stay."""
+    stored_options = _control_options(**{SWITCH: True, TEMPERATURE: 25.0, BAND: 2.0})
+    apply_cutoff(stored_options, {SWITCH: False})
+    assert stored_options["control"][SWITCH] is False
+    assert stored_options["control"][TEMPERATURE] == 25.0
+    assert stored_options["control"][BAND] == 2.0
 
 
 # --- monitoring only -----------------------------------------------------------------------
