@@ -11,6 +11,7 @@
 // request ended, on the heat call's lane; a restart of the boiler's interface on control's; a
 // settings save says each field it changed, before → after, a withheld value only "changed".
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
+import { drawable } from "./curve";
 import { formatNumber, formatTemperature } from "./format";
 import { toShown } from "./units";
 import {
@@ -465,8 +466,12 @@ export class SmartBoilerJournal extends LitElement {
         // (the outdoors turned cooler, or no live reading), the outdoor value and the threshold
         // where the entry has them, and where the value comes from. A figure the entry lacks, or
         // a cause or source the page does not know, is not said.
-        const value = this.temperature(entry.value);
-        const threshold = this.temperature(entry.threshold);
+        const outdoors = (raw: unknown): number | null => {
+          const found = this.temperature(raw);
+          return drawable(found) ? found : null; // an outdoor temperature no weather has is not said
+        };
+        const value = outdoors(entry.value);
+        const threshold = outdoors(entry.threshold);
         const figures =
           value == null
             ? ""

@@ -3,6 +3,7 @@
 // signals' health and the building values with where they come from. Nothing is judged here:
 // the plugin's entities say it all; the page only puts their figures into words.
 import { shortfallOf, type Shortfall } from "./alarms";
+import { drawable } from "./curve";
 import { numberOf } from "./format";
 import type { HassEntity } from "./types";
 import { attributeCelsius, differenceFromShown } from "./units";
@@ -709,9 +710,13 @@ export interface OutdoorCutoff {
   source: string | null;
 }
 
-/** A finite number an attribute holds, in Home Assistant's unit, as °C; else `null`. */
+/** A number an attribute holds, in Home Assistant's unit, as °C — and an outdoor temperature the
+ * page may show (`drawable`: finite, within −40…+40 °C, so a threshold of 500, or a °F value read
+ * as °C, counts as missing); else `null`. */
 function cutoffTemperature(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? attributeCelsius(value) : null;
+  if (typeof value !== "number") return null;
+  const celsius = attributeCelsius(value);
+  return drawable(celsius) ? celsius : null;
 }
 
 /** W33: the cut-off from Control state's attributes; `null` where there is no status (an older
