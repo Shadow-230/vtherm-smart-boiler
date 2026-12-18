@@ -108,6 +108,16 @@ from .core.installation import (
 from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits, LowestWaterRule, install_cap
 from .core.loop import DEFAULT_OFF_SETPOINT, LoopConfig
 from .core.mixing import MixingCircuit, boiler_need
+from .core.outdoor_cutoff import (
+    BAND_DEFAULT_K,
+    BAND_MAX_K,
+    BAND_MIN_K,
+    THRESHOLD_DEFAULT_C,
+    THRESHOLD_MAX_C,
+    THRESHOLD_MIN_C,
+    CutoffConfig,
+    cutoff_problem,
+)
 from .core.relay import (
     REPEAT_DEFAULT_S,
     REPEAT_MAX_S,
@@ -198,6 +208,36 @@ CONTROL_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
 CURVE_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
     {"slope": SLOPE_BOUNDS, "shift": SHIFT_BOUNDS}
 )
+# W33 (the owner's decisions of 2026-12-18, R1): the outdoor cut-off — central heating held off
+# above an outdoor temperature — in the control section: its switch, its threshold (°C) and its
+# band (K). On by default at 20 °C with 1 K, for new entries and, at the upgrade, existing ones:
+# a named exception to the opt-in of principle 11 (``plan-0.2.6-w33.md``, "What this reverses").
+# The default lives here only: in ``core`` the cut-off is off unless given. Not an advanced key
+# ("restore defaults" never resets it), and not an answer a hand-back is judged by. A stored
+# value that cannot be used never leaves control out (W33-D13): the cut-off is off, control runs,
+# and a repair issue names it (``parse_outdoor_cutoff``).
+OUTDOOR_CUTOFF = "outdoor_cutoff"
+OUTDOOR_CUTOFF_TEMPERATURE = "outdoor_cutoff_temperature"
+OUTDOOR_CUTOFF_BAND = "outdoor_cutoff_band"
+CUTOFF_KEYS = (OUTDOOR_CUTOFF, OUTDOOR_CUTOFF_TEMPERATURE, OUTDOOR_CUTOFF_BAND)
+CUTOFF_DEFAULTS: Mapping[str, Any] = MappingProxyType(
+    {
+        OUTDOOR_CUTOFF: True,
+        OUTDOOR_CUTOFF_TEMPERATURE: THRESHOLD_DEFAULT_C,
+        OUTDOOR_CUTOFF_BAND: BAND_DEFAULT_K,
+    }
+)
+# The form's bounds, from ``core.outdoor_cutoff`` (their sources there); the floor of the point
+# where heating returns is ``cutoff_problem``'s, shared by the form and the parser.
+CUTOFF_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
+    {
+        OUTDOOR_CUTOFF_TEMPERATURE: (THRESHOLD_MIN_C, THRESHOLD_MAX_C),
+        OUTDOOR_CUTOFF_BAND: (BAND_MIN_K, BAND_MAX_K),
+    }
+)
+# Why a stored cut-off cannot be used, beside ``CutoffProblem``'s threshold, band and floor: a
+# switch that is no yes or no.
+CUTOFF_SWITCH_PROBLEM = "switch"
 # The design outdoor temperature's bounds an earlier version's entry migration read (minor
 # version 6); nothing asks it since I14.11.
 DESIGN_OUTDOOR_BOUNDS = (-45.0, 10.0)
@@ -1517,6 +1557,11 @@ class ControlOptions:
     lowest_water_stand_in: bool = False
     # I28.1: the circuits behind a mixing valve the plugin runs, with their entities.
     mixing: tuple[MixingOptions, ...] = ()
+    # W33-D13: why the stored outdoor cut-off cannot be used (``CutoffProblem``'s value, or
+    # ``CUTOFF_SWITCH_PROBLEM``); ``None`` where it can, or is off. Its repair issue names it; the
+    # cut-off is off meanwhile (``ControlConfig.outdoor_cutoff`` keeps the bad value) and control
+    # runs.
+    outdoor_cutoff_problem: str | None = None
 
     @property
     def configured(self) -> bool:
@@ -1616,6 +1661,65 @@ def with_correction_off(section: Any) -> Any:
     ):
         return {**section, "comfort_correction": False}
     return section
+
+
+def _kept_number(raw: object) -> float | None:
+    """A stored cut-off number kept as control reads it: any number as a float — NaN, ±inf
+    and one out of range too, so ``follow_cutoff`` finds it unusable —; anything else ``None``."""
+    if isinstance(raw, bool) or not isinstance(raw, int | float):
+        return None
+    return float(raw)
+
+
+def parse_outdoor_cutoff(data: Mapping[str, Any]) -> tuple[CutoffConfig, str | None]:
+    """W33 (R1, W33-D13): the stored outdoor cut-off as control reads it, and why it cannot be
+    used (``None`` where it can, or is off). Never raises, so it never leaves control out:
+    - a key missing, or ``None``: its default (on, 20 °C, 1 K);
+    - the switch off (a usable ``False``): off; the threshold and band kept hidden are neither
+      read nor judged;
+    - a switch that is no yes or no, or a threshold or band ``cutoff_problem`` finds unusable —
+      the wrong type, NaN, out of range, or a band past the floor (with its tolerance; a value
+      off the form's step counts as usable): a configuration ``follow_cutoff`` reports
+      ``invalid`` (never holds), with the problem for its repair issue."""
+
+    def stored(key: str) -> Any:
+        raw = data.get(key)
+        return CUTOFF_DEFAULTS[key] if raw is None else raw
+
+    on = stored(OUTDOOR_CUTOFF)
+    if not isinstance(on, bool):
+        # No threshold: unusable whatever else is stored, so it never holds (``invalid``).
+        return CutoffConfig(on=True, threshold=None, band=None), CUTOFF_SWITCH_PROBLEM
+    if not on:
+        return CutoffConfig(on=False, threshold=None, band=None), None
+    threshold, band = stored(OUTDOOR_CUTOFF_TEMPERATURE), stored(OUTDOOR_CUTOFF_BAND)
+    problem = cutoff_problem(threshold, band)
+    config = CutoffConfig(on=True, threshold=_kept_number(threshold), band=_kept_number(band))
+    return config, None if problem is None else problem.value
+
+
+def cutoff_controlled(options: Mapping[str, Any]) -> bool:
+    """Whether the stored outdoor cut-off can act: a write path stored (control configured,
+    switched on or not) and not monitoring only — where the form shows it (R4)."""
+    return has_control_section(options) and not _monitoring_only(options)
+
+
+def cutoff_at_defaults(section: object) -> bool:
+    """Whether a stored control section leaves the outdoor cut-off at its defaults: each key
+    missing, ``None`` or equal to its default (W33-D2: the upgrade's issue goes once it does
+    not). A section of another shape counts as at its defaults."""
+    if not isinstance(section, Mapping):
+        return True
+    for key in CUTOFF_KEYS:
+        raw, default = section.get(key), CUTOFF_DEFAULTS[key]
+        if raw is None:
+            continue
+        if isinstance(default, bool) or isinstance(raw, bool):
+            if raw is not default:
+                return False
+        elif not isinstance(raw, int | float) or raw != default:
+            return False
+    return True
 
 
 def _yes_no(data: Mapping[str, Any], key: str) -> bool:
@@ -2259,6 +2363,8 @@ def parse_control(
         lowest is None
         or (stored_min is not None and not lowest_water.confirmed(data.get(HARD_MIN_FOR)))
     )
+    # W33: the outdoor cut-off, on by default here; never a reason to leave control out.
+    cutoff, cutoff_problem_found = parse_outdoor_cutoff(data)
     control = ControlConfig(
         curve=curve,
         limits=FlowLimits(
@@ -2289,6 +2395,7 @@ def parse_control(
         # I28: the mixing valves the plugin runs — none on the relay, which sets no water.
         mixing=() if on_off else mixing,
         elsewhere_zones=elsewhere,
+        outdoor_cutoff=cutoff,
     )
     loop = LoopConfig(
         control=control,
@@ -2382,6 +2489,7 @@ def parse_control(
         boiler_technology_not_answered=not on_off and not lowest_water.answered,
         lowest_water_stand_in=not on_off and lowest is None,
         mixing=mixing_options,
+        outdoor_cutoff_problem=cutoff_problem_found,
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))

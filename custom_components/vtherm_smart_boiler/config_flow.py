@@ -116,6 +116,7 @@ from .const import (
     SIGNALS,
     VT_DOMAIN,
     WEATHER,
+    has_control_section,
     sidebar_page_on,
 )
 from .control_config import (
@@ -125,6 +126,8 @@ from .control_config import (
     CONTROL_DEFAULTS,
     CURVE_BOUNDS,
     CURVE_DEFAULTS,
+    CUTOFF_BOUNDS,
+    CUTOFF_DEFAULTS,
     GATEWAY_TOPOLOGIES,
     HAND_BACK_TIMEOUT_DEFAULT_MIN,
     HAND_BACK_TIMEOUT_MIN,
@@ -132,6 +135,9 @@ from .control_config import (
     INTERFACE_CONTROL_KEYS,
     MQTT_TOPIC_KEYS,
     NO_CONTROL_MODES,
+    OUTDOOR_CUTOFF,
+    OUTDOOR_CUTOFF_BAND,
+    OUTDOOR_CUTOFF_TEMPERATURE,
     PATH_TOPOLOGIES,
     READ_BACK_IN_ANOTHER_ROLE,
     READ_BACK_PATHS,
@@ -210,6 +216,7 @@ from .core.installation import (
 )
 from .core.limits import FlowLimits
 from .core.metrics import ModulationScale
+from .core.outdoor_cutoff import RETURN_FLOOR_C, STEP, CutoffProblem, cutoff_problem
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
@@ -225,6 +232,7 @@ from .transport.entities import (
 )
 from .units import (
     FAHRENHEIT,
+    format_difference,
     format_temperature,
     shown_bounds,
     shown_kind,
@@ -606,6 +614,25 @@ WAITS = "waits"
 MODE_NOTE = "mode_note"
 WAITS_FOR_DEVICE_FILE = "waits_for_device_file"
 OFF_SETPOINT = "off_setpoint"
+# W33 (W33-D2): the mode panel's hint of the monitor's measured heating threshold — its
+# placeholder, its text in the translations' selectors (under ``MODE_NOTE``), and the value's
+# placeholder in that text. Empty at setup (no monitor yet), and wherever it is not below the
+# point where heating returns: there the cut-off itself shapes the days the fit reads.
+CUTOFF_HINT = "cutoff_hint"
+OUTDOOR_CUTOFF_HINT = "outdoor_cutoff_hint"
+MEASURED = "{measured}"
+# W33's refusals in "Control mode", by ``CutoffProblem``: the field each is shown on, and its
+# error. The floor's names the floor in Home Assistant's unit (``cutoff_placeholders``).
+CUTOFF_ERRORS: Mapping[CutoffProblem, tuple[str, str]] = MappingProxyType(
+    {
+        CutoffProblem.THRESHOLD: (
+            OUTDOOR_CUTOFF_TEMPERATURE,
+            "outdoor_cutoff_temperature_out_of_range",
+        ),
+        CutoffProblem.BAND: (OUTDOOR_CUTOFF_BAND, "outdoor_cutoff_band_out_of_range"),
+        CutoffProblem.FLOOR: (OUTDOOR_CUTOFF_BAND, "outdoor_cutoff_below_floor"),
+    }
+)
 
 
 def _stored_boiler(options: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -778,6 +805,135 @@ def off_setpoint_shown(options: Mapping[str, Any]) -> bool:
     )
 
 
+def cutoff_shown(options: Mapping[str, Any], answers: Mapping[str, Any] | None = None) -> bool:
+    """W33 (W33-D11): the outdoor cut-off in "Control mode" where a control mode is picked —
+    answered in the form so far, else stored; for an entry made before the mode question, where a
+    write path is stored. Hidden in monitoring only, and at setup until a control mode is picked
+    (the "A2" round reveals it); a stored value is kept, unused (R4)."""
+    candidate = _with_mode(options, answers)
+    if CONTROL_MODE in _stored_boiler(candidate):
+        return wants_control(candidate)
+    return has_control_section(candidate)
+
+
+def _stored_cutoff_on(options: Mapping[str, Any]) -> bool:
+    """The cut-off's switch as the form starts from it: the one stored, else its default (on) —
+    also where the stored one is no yes or no, which the save then replaces."""
+    stored = _mapping(options.get(CONTROL)).get(OUTDOOR_CUTOFF)
+    return stored if isinstance(stored, bool) else bool(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF])
+
+
+def _stored_cutoff_number(options: Mapping[str, Any], key: str) -> float:
+    """The cut-off's threshold or band as the form starts from it: the one stored where it is a
+    finite number — out of range too, so the form shows what is stored and refuses it until it is
+    fixed —, else its default."""
+    stored = _mapping(options.get(CONTROL)).get(key)
+    if isinstance(stored, bool) or not isinstance(stored, int | float) or not math.isfinite(stored):
+        return float(CUTOFF_DEFAULTS[key])
+    return float(stored)
+
+
+def cutoff_returns_at(options: Mapping[str, Any]) -> float:
+    """Where heating returns under the stored cut-off, threshold − band (°C): the stored pair
+    where it can be used, else the defaults'."""
+    threshold = _stored_cutoff_number(options, OUTDOOR_CUTOFF_TEMPERATURE)
+    band = _stored_cutoff_number(options, OUTDOOR_CUTOFF_BAND)
+    if cutoff_problem(threshold, band) is not None:
+        threshold = float(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_TEMPERATURE])
+        band = float(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_BAND])
+    return threshold - band
+
+
+def cutoff_placeholders(system: str) -> dict[str, str]:
+    """The degrees "Control mode"'s texts and errors name for the cut-off, in Home Assistant's
+    unit ``system`` (I14.13): the defaults, the bounds and the floor of the point where heating
+    returns."""
+    threshold = CUTOFF_BOUNDS[OUTDOOR_CUTOFF_TEMPERATURE]
+    band = CUTOFF_BOUNDS[OUTDOOR_CUTOFF_BAND]
+    return {
+        "cutoff_default": format_temperature(
+            float(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_TEMPERATURE]), system
+        ),
+        "cutoff_min": format_temperature(threshold[0], system),
+        "cutoff_max": format_temperature(threshold[1], system),
+        "cutoff_band_default": format_difference(
+            float(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_BAND]), system
+        ),
+        "cutoff_band_min": format_difference(band[0], system),
+        "cutoff_band_max": format_difference(band[1], system),
+        "cutoff_floor": format_temperature(RETURN_FLOOR_C, system),
+    }
+
+
+def cutoff_errors(options: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[str, str]:
+    """W33 (R1): the cut-off's answers refused — the threshold outside its range, the band
+    outside its own, or the two putting the point where heating returns below the floor (with
+    the parser's tolerance; a value off the form's step is taken). Only where the threshold and
+    the band are asked — the cut-off shown and switched on: hidden, the stored ones are kept and
+    never refused. A missing outdoor source refuses nothing (W33-D11)."""
+    if not cutoff_shown(options, answers) or answers.get(OUTDOOR_CUTOFF) is not True:
+        return {}
+    problem = cutoff_problem(
+        answers.get(OUTDOOR_CUTOFF_TEMPERATURE), answers.get(OUTDOOR_CUTOFF_BAND)
+    )
+    if problem is None:
+        return {}
+    field, error = CUTOFF_ERRORS[problem]
+    return {field: error}
+
+
+def _cutoff_fields(options: Mapping[str, Any], given: Mapping[str, Any]) -> dict[Any, Any]:
+    """The cut-off's fields where they are shown (``cutoff_shown``): the switch, on by default,
+    and — while it is on — the threshold (°C) and the band (K), each from the answer so far, else
+    the one stored, else its default; shown in Home Assistant's unit (``in_system_unit``)."""
+    if not cutoff_shown(options, given):
+        return {}
+    on = given.get(OUTDOOR_CUTOFF, _stored_cutoff_on(options))
+    fields: dict[Any, Any] = {vol.Required(OUTDOOR_CUTOFF, default=on): selector.BooleanSelector()}
+    if on is not True:
+        return fields
+    for key, unit in ((OUTDOOR_CUTOFF_TEMPERATURE, "°C"), (OUTDOOR_CUTOFF_BAND, "K")):
+        value = given.get(key, _stored_cutoff_number(options, key))
+        fields[vol.Required(key, default=value)] = _number(*CUTOFF_BOUNDS[key], STEP, unit)
+    return fields
+
+
+def apply_cutoff(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
+    """The cut-off's answers into the control section, where the form asked them: the switch,
+    and the threshold and the band only while it is on — switched off, or hidden, the stored
+    ones stay as they are (R1). An answer equal to the default of a key none is stored for is
+    not written: the form confirmed unchanged leaves the options as they were, so nothing reads
+    as changed (and the upgrade wrote nothing either)."""
+    if not cutoff_shown(options, user_input) or OUTDOOR_CUTOFF not in user_input:
+        return
+    control = dict(_mapping(options.get(CONTROL)))
+    on = user_input[OUTDOOR_CUTOFF] is True
+    answers: dict[str, Any] = {OUTDOOR_CUTOFF: on}
+    if on:
+        for key in (OUTDOOR_CUTOFF_TEMPERATURE, OUTDOOR_CUTOFF_BAND):
+            if key in user_input:
+                answers[key] = float(user_input[key])
+    changed = False
+    for key, value in answers.items():
+        stored = control.get(key)
+        if _same_answer(stored, value) or (
+            stored is None and _same_answer(CUTOFF_DEFAULTS[key], value)
+        ):
+            continue  # as stored, or the default read as such where nothing is stored
+        control[key] = value
+        changed = True
+    if changed:
+        options[CONTROL] = control
+
+
+def _same_answer(stored: object, answer: object) -> bool:
+    """Whether a stored value is the answer: a yes or no the same, or a number of the same value
+    (never a flag for a number, nor a number for a flag)."""
+    if isinstance(stored, bool) or isinstance(answer, bool):
+        return stored is answer
+    return isinstance(stored, int | float) and stored == answer
+
+
 def mode_schema(
     options: Mapping[str, Any],
     control_on: bool | None = None,
@@ -788,7 +944,9 @@ def mode_schema(
     ``None``: not shown. I15.4: the "off" setpoint where it applies (``off_setpoint_shown``;
     "Control behaviour" asked it before); the technology and the hot-water priority are the
     connection's and the hot water's now. ``answers``: the form's so far — a mode chosen may
-    reveal the "off" setpoint (A2)."""
+    reveal the "off" setpoint (A2). W33: the outdoor cut-off where a control mode is picked, at
+    both levels (``_cutoff_fields``) — a mode chosen, or the switch turned on, reveals its
+    fields (A2)."""
     given = answers or {}
     modes = modes_offered(options)
     fields: dict[Any, Any] = {}
@@ -802,6 +960,7 @@ def mode_schema(
         fields[vol.Required(OFF_SETPOINT, default=given.get(OFF_SETPOINT, stored))] = _number(
             *CONTROL_BOUNDS[OFF_SETPOINT], 0.5, "°C"
         )
+    fields |= _cutoff_fields(options, given)
     return vol.Schema(fields)
 
 
@@ -1135,7 +1294,8 @@ def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The mode panel's answers; the class follows the connection and the mode (decision 2) —
     an entry made before the connection question keeps the class it has, which no connection
     decides. I15.4: the "off" setpoint where the form shows it, in the control section as
-    before; hidden, the one stored is kept (A3)."""
+    before; hidden, the one stored is kept (A3). W33: the outdoor cut-off likewise
+    (``apply_cutoff``)."""
     boiler = dict(_stored_boiler(options))
     boiler[CONTROL_MODE] = user_input[CONTROL_MODE]
     connection = stored_connection(options)
@@ -1145,6 +1305,7 @@ def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     if OFF_SETPOINT in user_input and off_setpoint_shown(options):
         control = _mapping(options.get(CONTROL))
         options[CONTROL] = {**control, OFF_SETPOINT: user_input[OFF_SETPOINT]}
+    apply_cutoff(options, user_input)
 
 
 def mqtt_entities(
@@ -4246,7 +4407,11 @@ class _Steps:
             before = _fields_of(mode_schema(self.options, None, draft))
             if _fields_of(mode_schema(self.options, None, user_input)) - before:
                 return await self._async_mode_form(user_input)
-            errors = self._off_setpoint_errors(user_input)
+            # W33: the cut-off's refusals beside the "off" setpoint's (each on its own field).
+            errors = {
+                **cutoff_errors(self.options, user_input),
+                **self._off_setpoint_errors(user_input),
+            }
             if not errors:
                 if CONTROL_ON in user_input:
                     self._note_wish(bool(user_input[CONTROL_ON]))
@@ -4261,7 +4426,9 @@ class _Steps:
     ) -> ConfigFlowResult:
         """The mode's form with ``answers`` so far; where the stored mode waits for the
         connection's device file (``mode_waiting``, T4), a note under its description says that
-        control waits for the file, in Home Assistant's language."""
+        control waits for the file, in Home Assistant's language. W33: the cut-off's degrees in
+        Home Assistant's unit, and the monitor's measured heating threshold as a hint where it
+        applies (``_async_cutoff_hint``)."""
         note = ""
         if mode_waiting(self.options) is not None:
             hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
@@ -4272,8 +4439,38 @@ class _Steps:
             step_id="mode",
             data_schema=mode_schema(self.options, self._control_on_shown(), answers),
             errors=errors,
-            description_placeholders={WAITS: note},
+            description_placeholders={
+                WAITS: note,
+                CUTOFF_HINT: await self._async_cutoff_hint(),
+                **cutoff_placeholders(self._system_unit()),
+            },
         )
+
+    async def _async_cutoff_hint(self) -> str:
+        """W33-D2: the monitor's measured heating threshold, as a hint under "Control mode"'s
+        description — never applied. The setup has none: no monitor runs yet."""
+        return ""
+
+    async def _async_cutoff_hint_text(self, measured: float | None) -> str:
+        """The hint's text for a ``measured`` heating threshold (°C) — only where it lies below
+        the point where heating returns under the stored cut-off (threshold − band); at or above
+        it the cut-off itself shapes the days the fit reads (W33-D14), so the value would only
+        echo the setting. Empty where it does not apply, or the cut-off is not shown."""
+        if (
+            measured is None
+            or not math.isfinite(measured)
+            or not cutoff_shown(self.options)
+            or not measured < cutoff_returns_at(self.options)
+        ):
+            return ""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        texts = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
+        key = f"component.{DOMAIN}.selector.{MODE_NOTE}.options.{OUTDOOR_CUTOFF_HINT}"
+        text = texts.get(key, "")
+        if not text:
+            return ""
+        shown = format_temperature(measured, self._system_unit())
+        return f"\n\n{text.replace(MEASURED, shown)}"
 
     def _off_setpoint_errors(self, user_input: Mapping[str, Any]) -> dict[str, str]:
         """The "off" setpoint as answered (I15.4: "Control behaviour" checked it before): within
@@ -5176,7 +5373,9 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 32: the Boiler page's switch is the setting "Boiler page in the sidebar", its choice kept.
     # 33: the option "your heat hot water now script or button" goes (I22.4, agent A).
     # 34: the comfort correction, not offered in this version, is stored off (I22, agent G).
-    MINOR_VERSION = 34
+    # 35: the outdoor cut-off, on by default — nothing written; an entry with control set up is
+    # told once by a repair issue (W33-D2).
+    MINOR_VERSION = 35
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -5503,6 +5702,17 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         if coordinator is None:
             return ""
         return await async_state_line(self.hass, coordinator, step_id, self._circuit_index)
+
+    async def _async_cutoff_hint(self) -> str:
+        """W33-D2: the heating threshold the running monitor measured, where it has one; nothing
+        while the plugin does not run."""
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        data = getattr(coordinator, "data", None)
+        parameters = getattr(data, "parameters", None)
+        if not isinstance(parameters, ParameterSet):
+            return ""
+        measured = parameters.get(ParameterKey.HEATING_THRESHOLD).estimate(Source.MEASURED)
+        return await self._async_cutoff_hint_text(None if measured is None else measured.value)
 
     async def async_step_page(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """I14.12: the numbers the Boiler page changes — no menu offers this form; the page's
