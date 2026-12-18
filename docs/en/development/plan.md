@@ -445,8 +445,9 @@ section 6).
   (W35), released as 0.2.6; a release made from `main` with no file changed (W36,
   `docs/en/development/plans/plan-0.2.6-w36.md`; the owner's decisions of 2026-12-17), built
   2026-12-17; and the central heating switched off above an outdoor temperature (W33), a function
-  in Smart Boiler itself, domestic hot water as before (the owner's decisions of 2026-12-16), in a
-  release of its own after 0.2.6, before 0.3
+  in Smart Boiler itself, domestic hot water as before (the owner's decisions of 2026-12-16),
+  built 2026-12-18 (`docs/en/development/plans/plan-0.2.6-w33.md`), released in 0.2.7 beside W36,
+  before 0.3 (the owner, 2026-12-18)
 - 0.3 and after — `docs/en/development/plans/plan-0.3.md`: the scope after 0.2.5 gathered — the
   boiler's data (0.3), where the starts come from (0.4), and the later releases —, with the owner's
   decisions, the evidence of the owner's boiler and the open questions (the owner, 2026-12-09,

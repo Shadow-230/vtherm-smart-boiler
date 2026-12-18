@@ -3,9 +3,10 @@
 Status: gathered on 2026-12-16 from the owner's decisions of that day; brought up to date on
 2026-12-18. W35 ("Boiler now") is released as 0.2.6 (2026-12-16). W36, a release made from `main`
 with no file changed, was planned, approved and built on 2026-12-17
-([`plan-0.2.6-w36.md`](plan-0.2.6-w36.md)) and is in `main`. W33 is planned, nothing of it built:
-it gets a step plan of its own (`plan-0.2.6-w33.md`), which answers
-the questions below with the owner (🔒) before any code. It is built only at the owner's word,
+([`plan-0.2.6-w36.md`](plan-0.2.6-w36.md)) and is in `main`. W33 has a step plan of its own
+([`plan-0.2.6-w33.md`](plan-0.2.6-w33.md)), which answered the questions below with the owner (🔒),
+approved and built on 2026-12-18; it goes into 0.2.7 beside W36's change to how a release
+installs (the owner, 2026-12-18: 0.2.7 is not released for the release change alone). It is built only at the owner's word,
 through the flow of `CLAUDE.md`, "Building a step with subagents". History once built: only the ✅
 of a finished item is added. What comes after it is in [`plan-0.3.md`](plan-0.3.md), "Releases
 after 0.2.5".
