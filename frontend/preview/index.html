@@ -142,7 +142,8 @@
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
     // W31: the boiler's CH mode (heating, not hot water, while the burner burns) and its pump.
     entity("binary_sensor.ch", query.get("flame") === "0" || query.get("dhw") || query.get("request") === "charging" ? "off" : "on"),
-    entity("binary_sensor.pump", { off: "off", unknown: "unknown" }[query.get("pump")] ?? "on"),
+    // W33, ?cutoff=holding: heating off, so the pump has stopped after its overrun.
+    entity("binary_sensor.pump", { off: "off", unknown: "unknown" }[query.get("pump")] ?? (cutoff ? "off" : "on")),
     entity("sensor.modulation", "34"),
     entity("binary_sensor.dhw", query.get("dhw") || query.get("request") === "charging" ? "on" : "off"),
     // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values;
