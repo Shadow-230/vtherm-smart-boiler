@@ -296,7 +296,11 @@ def test_the_seeded_history_ends_before_the_gap_and_starts_with_the_window() -> 
     assert len(seeded.signals[Signal.PRESSURE]) == 0
     assert _samples(seeded.weather) == [(NOW - 3 * DAY, -3.5)]  # the value at the window's start
     assert _samples(seeded.control_state) == [(NOW - 3 * DAY, "heating")]
-    assert _samples(seeded.outdoor_cutoff) == [(NOW - 3 * DAY, False)]
+    # The cut-off held at the window's start: its value there stays, until it ended.
+    assert _samples(seeded.outdoor_cutoff) == [
+        (NOW - 3 * DAY + 300, True),
+        (NOW - 3 * DAY + 800, False),
+    ]
     assert seeded.outdoor_cutoff.last.t < start
 
 

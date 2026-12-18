@@ -464,7 +464,9 @@ def test_the_claims_are_cleared_at_the_step_the_cutoff_starts() -> None:
     def rooms(t: float) -> tuple[ZoneState, ...]:
         return (replace(zone(t), zone_id="living"), replace(zone(t), zone_id="bath"))
 
-    state, [decision] = run([inputs(0.0, outdoor_sensor=15.0, zones=rooms(0.0))], mixed)
+    # Warm from the first step: the cut-off compares the curve's slow mean too (hours), so a
+    # jump from a cold reading would not hold at once. The option is off in this first run.
+    state, [decision] = run([inputs(0.0, outdoor_sensor=25.0, zones=rooms(0.0))], mixed)
     assert state.curve_called_at is not None
     assert "floor" in state.mixing_called_at
     assert decision.mixing[0].claims is True
