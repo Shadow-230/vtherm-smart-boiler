@@ -202,6 +202,7 @@ from .core.history import (
 )
 from .core.history_store import FORMAT as HISTORY_FORMAT
 from .core.history_store import (
+    OUTDOOR_CUTOFF,
     Kind,
     gap_start,
     history_from_named,
@@ -510,6 +511,18 @@ RUN_KEY = f"{DOMAIN}_run"
 WISH_HANDOVER_KEY = f"{DOMAIN}_wish_handover"
 # In the states recorded live since setup: the control unit's own state (P-96), not an entity's.
 CONTROL_KEY = ""
+# W33-D14: likewise, whether control held heating off by the outdoor cut-off — no entity ID has
+# a space in it.
+CUTOFF_KEY = " outdoor_cutoff"
+# W33-D14: the cut-off's series in the history's copy — fed by the control unit only, never read
+# from the recorder (``_record_control_state``).
+CUTOFF_SOURCE: dict[str, Any] = {
+    "source": "control",
+    "unit": None,
+    "kind": Kind.FLAG.value,
+    "band": 0.0,
+    "read": "control",
+}
 UNAVAILABLE_STATES = ("unavailable", "unknown")
 
 
@@ -1316,7 +1329,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if raw is None:
             return "no copy yet"
         entity_ids = self._recorded_entities()
-        fingerprint = self._store_fingerprint()
+        fingerprint = _accepting_copy_without_cutoff(raw, self._store_fingerprint())
         window = now - HISTORY_DAYS * DAY
         read = await self.hass.async_add_executor_job(
             history_from_stored, raw, fingerprint, now, window
@@ -1707,12 +1720,26 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         for name, series in named_series(older).items():
             at = first.get(keys.get(name, ""))
             named[name] = series if at is None else series.tail(-math.inf, at)
+            if name == OUTDOOR_CUTOFF and len(named[name]):
+                # W33-D14: no recorder row marks the plugin's downtime in the control unit's own
+                # series: what it held before a stop is not known to hold through it — unknown
+                # from the downtime's start until this run records it again.
+                named[name] = Series(
+                    with_downtime(
+                        [(s.t, s.value) for s in named[name]],
+                        self.down,
+                        -math.inf,
+                        math.inf if at is None else at,
+                    )
+                )
         merged = history_from_named(named, self.config.signals)
         outdoor = self.config.signals.get(Signal.OUTDOOR)
         memory = GatewayOutdoor(None if outdoor is None else self._outdoor_memory(merged, outdoor))
         for key, value, t in live:
             if key == CONTROL_KEY:
                 _append(merged.control_state, t, value)
+            elif key == CUTOFF_KEY:
+                _append(merged.outdoor_cutoff, t, value)
             else:
                 self._record(key, value, t, merged, memory)
         # Put in place series by series, the history's own objects kept.
@@ -1721,8 +1748,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             if name.startswith("circuit."):
                 entity = name.removeprefix("circuit.")
                 history.circuits_asking.setdefault(entity, Series()).assign(series)
+            elif name == OUTDOOR_CUTOFF:
+                continue  # below: named only where kept, so it may be missing from ``history``
             elif (kept := named_series(history).get(name)) is not None:
                 kept.assign(series)
+        history.outdoor_cutoff.assign(merged.outdoor_cutoff)
         if final:
             self._live = None
 
@@ -1740,6 +1770,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         for entity in config.circuit_request_entities.values():
             keys[f"circuit.{entity}"] = entity
         keys["control_state"] = CONTROL_KEY
+        keys[OUTDOOR_CUTOFF] = CUTOFF_KEY
         return keys
 
     def _outdoor_memory(self, history: History, entity_id: str) -> float | None:
@@ -1779,6 +1810,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             series["setpoint_read_back"] = self._source(config.setpoint_read_back, Kind.NUMBER)
         if self._control_entity is not None:
             series["control_state"] = self._source(self._control_entity, Kind.TEXT)
+        # W33-D14: the cut-off's series, fed by the control unit alone — named in every copy, so
+        # a change of mode never makes one unusable; a copy written before it is still used
+        # (``_accepting_copy_without_cutoff``).
+        series[OUTDOOR_CUTOFF] = dict(CUTOFF_SOURCE)
         return {
             "format": HISTORY_FORMAT,
             "plugin": _plugin_version(self.hass),
@@ -1856,13 +1891,19 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     @callback
     def _record_control_state(self) -> None:
-        """P-96: the control unit's state now, into the live history."""
+        """P-96: the control unit's state now, into the live history — and W33-D14: whether
+        control holds heating off by the outdoor cut-off (``ControlStatus.cutoff_holds``), the
+        series the analyses take VT's call less."""
         if self.control is not None:
-            mode = self.control.status.mode.value
+            status = self.control.status
+            mode = status.mode.value
+            holds = status.cutoff_holds is True
             now = dt_util.utcnow().timestamp()
             if self._live is not None:
                 self._live.append((CONTROL_KEY, mode, now))
+                self._live.append((CUTOFF_KEY, holds, now))
             _append(self.history.control_state, now, mode)
+            _append(self.history.outdoor_cutoff, now, holds)
 
     @callback
     def _handle_state_event(self, event: Event[EventStateChangedData]) -> None:
@@ -4113,6 +4154,20 @@ def _vt_call(state: State | None) -> bool | None:
 def _emitters(installation: Installation) -> dict[str, str]:
     """Each room's emitter as its circuit lists it, for an event's evidence (I16.2)."""
     return {zone.zone_id: zone.emitter.value for zone in installation.zones}
+
+
+def _accepting_copy_without_cutoff(raw: object, fingerprint: dict[str, Any]) -> dict[str, Any]:
+    """W33-D14: the fingerprint a history's copy is checked against — without the cut-off's
+    series where the copy names none (written before the cut-off was kept): its absence is no
+    change in what the other series are read from, and the copy reads as no cut-off. Any other
+    difference still makes the copy unusable (``history_from_stored``)."""
+    stored = raw.get("fingerprint") if isinstance(raw, Mapping) else None
+    kept = stored.get("series") if isinstance(stored, Mapping) else None
+    if not isinstance(kept, Mapping) or OUTDOOR_CUTOFF in kept:
+        return fingerprint
+    series = dict(fingerprint["series"])
+    series.pop(OUTDOOR_CUTOFF, None)
+    return {**fingerprint, "series": series}
 
 
 def _append(series: Series[Any], t: float, value: object, band: float = 0.0) -> None:
