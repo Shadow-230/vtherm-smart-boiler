@@ -169,7 +169,9 @@ def new_session(state: LoopState, now: float) -> LoopState:
     comfort correction's outdoor readings and starts baseline (rules 3 and 5, decision 11 of
     0.2.3): the weather's last hour stays known, and a new session's rise is judged against the
     hours before the last one began until it has stayed at 0 for the window — and the curve's
-    outdoor mean (I12.22), the weather's, not the session's."""
+    outdoor mean (I12.22), the weather's, not the session's — and the outdoor cut-off's state
+    (W33, rule 8): it starts "not holding" only at a restart or a reload, so switching control
+    on with the outdoor inside the band after it held keeps heating held off."""
     control = state.control
     return LoopState(
         control=ControlState(
@@ -179,6 +181,7 @@ def new_session(state: LoopState, now: float) -> LoopState:
             starts_baseline=control.starts_baseline,
             outdoor_seen=control.outdoor_seen,
             outdoor=control.outdoor,
+            cutoff=control.cutoff,
         ),
         setpoint=for_new_session(state.setpoint, now),
         switch=for_new_session(state.switch, now),

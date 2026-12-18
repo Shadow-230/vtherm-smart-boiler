@@ -514,8 +514,11 @@ CONTROL_KEY = ""
 # W33-D14: likewise, whether control held heating off by the outdoor cut-off — no entity ID has
 # a space in it.
 CUTOFF_KEY = " outdoor_cutoff"
-# W33-D14: the cut-off's series in the history's copy — fed by the control unit only, never read
-# from the recorder (``_record_control_state``).
+# W33-D14: the cut-off's series in the history's copy — fed live by the control unit
+# (``_record_control_state``); where the copy is not used, or for the gap after it, rebuilt from
+# the recorder through the plugin's "Outdoor cut-off" binary sensor, which shows the same rule.
+# The same source in every copy, whether that sensor exists or not: the option switched on or
+# off never makes a copy unusable.
 CUTOFF_SOURCE: dict[str, Any] = {
     "source": "control",
     "unit": None,
@@ -524,6 +527,8 @@ CUTOFF_SOURCE: dict[str, Any] = {
     "read": "control",
 }
 UNAVAILABLE_STATES = ("unavailable", "unknown")
+# W33-D14: the "Outdoor cut-off" binary sensor's recorded state as the cut-off's series takes it.
+_CUTOFF_SHOWN: dict[str, bool] = {"on": True, "off": False}
 
 
 # P-101: the entry of this integration, its runtime data typed.
@@ -759,6 +764,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # P-96: the plugin's own control-state sensor, as the registry names it; its recorded
         # states tell the days under control.
         self._control_entity: str | None = None
+        # W33-D14: likewise the plugin's own "Outdoor cut-off" binary sensor: its recorded states
+        # rebuild the cut-off's series where the history's copy is not used.
+        self._cutoff_entity: str | None = None
         self._stopped = False
         self._started_at: float | None = None  # when this run began following the entities
         # The entities the platforms create now (disabled ones too), by domain and unique ID —
@@ -1613,14 +1621,22 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def _recorded_entities(self) -> list[str]:
         """What is read back from the recorder: the history's entities and, where there is one,
-        the plugin's own control-state sensor (P-96) — as the registry names it now, so a
-        rename is followed. Never VT's climates (I12.7b). Called in the event loop."""
+        the plugin's own control-state sensor (P-96) and its "Outdoor cut-off" binary sensor
+        (W33-D14) — as the registry names them now, so a rename is followed. Never VT's
+        climates (I12.7b). Called in the event loop."""
         entity_ids = self._history_entities()
-        self._control_entity = er.async_get(self.hass).async_get_entity_id(
-            "sensor", DOMAIN, f"{self.config_entry.entry_id}_control_state"
+        registry = er.async_get(self.hass)
+        entry_id = self.config_entry.entry_id
+        self._control_entity = registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{entry_id}_control_state"
         )
         if self._control_entity is not None:
             entity_ids.append(self._control_entity)
+        self._cutoff_entity = registry.async_get_entity_id(
+            "binary_sensor", DOMAIN, f"{entry_id}_outdoor_cutoff"
+        )
+        if self._cutoff_entity is not None:
+            entity_ids.append(self._cutoff_entity)
         return entity_ids
 
     def _units(self, entity_ids: Sequence[str]) -> dict[str, object]:
@@ -2079,6 +2095,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # P-96: the control state as its sensor showed it; unavailable is unknown.
             shown = None if state is None or state.state in UNAVAILABLE_STATES else state.state
             _append(history.control_state, t, shown)
+        if entity_id == self._cutoff_entity:
+            # W33-D14: whether control held heating off by the cut-off, as its binary sensor
+            # showed it; anything but "on" or "off" (unavailable, unknown) is unknown.
+            held = None if state is None else _CUTOFF_SHOWN.get(state.state)
+            _append(history.outdoor_cutoff, t, held)
 
     def _note_unit(self, entity_id: str, state: State | None, t: float) -> None:
         """I17.2: the unit a live state states, where it is another than the last one seen —
