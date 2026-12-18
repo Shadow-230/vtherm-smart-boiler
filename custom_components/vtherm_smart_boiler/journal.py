@@ -14,6 +14,10 @@ version — the manifest's — differs from the one the store kept at the last r
 on: the first start after it cannot tell). At the stop each alarm still on is ended; at the
 start, each still on is journaled again (``core.journal.on_at_stop``).
 
+W33: the outdoor cut-off beginning to hold heating off, and ending, are journaled
+(``core.journal``) from control's status while control holds the boiler; while it does not, the
+cut-off only "would hold" and the journal says nothing of it.
+
 I22.19: a settings save — from the settings or the Boiler page, whose save goes through the
 settings' own form — lists each field it changed, before → after with its unit, from the options
 this run started with to those just stored; the MQTT top topic and node only as changed.
@@ -118,8 +122,9 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
         alarms[f"alarm_{raised.value}"] = "alarm"
     for unknown in status.unknown_alarms:
         alarms.setdefault(f"alarm_{unknown.value}", None)
+    controlling = status.mode not in NOT_HOLDING
     return Observed(
-        controlling=status.mode not in NOT_HOLDING,
+        controlling=controlling,
         called=status.boiler_called,
         call_reason=status.call_reason,
         # The setpoint written, to 0.1 K as its sensor shows it.
@@ -139,6 +144,9 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
             for item in status.mixing
             if item.get("safety") is not None
         },
+        # W33: the outdoor cut-off holds heating off — told only while control holds the boiler;
+        # while it does not, nothing is held, the look does not tell it and it stays as it was.
+        cutoff=status.cutoff if controlling else None,
     )
 
 

@@ -1709,7 +1709,8 @@
               "circuit_asks": "Obieg sterowany przez inną automatykę prosi o ciepło",
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",
               "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo wody zaworu mieszającego plus zapas",
-              "mixing_only": "Proszą tylko obiegi mieszane: ich woda plus zapas"
+              "mixing_only": "Proszą tylko obiegi mieszane: ich woda plus zapas",
+              "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż jego próg"
             }
           },
           "reasons_text": {
@@ -1848,6 +1849,25 @@
               "cold_day": "Wartość na mroźny dzień (brak odczytu)"
             }
           },
+          "outdoor_cutoff": {
+            "name": "Odcięcie zewnętrzne",
+            "state": {
+              "off": "Wyłączone",
+              "holding": "Wstrzymuje centralne ogrzewanie (gdy sterowanie nie steruje kotłem: wstrzymałoby)",
+              "below": "Nie wstrzymuje: na zewnątrz nie jest dość ciepło",
+              "no_live_reading": "Nie wstrzymuje: brak bieżącego odczytu temperatury zewnętrznej",
+              "invalid": "Nie wstrzymuje: zapisanego progu lub pasma nie da się użyć"
+            }
+          },
+          "outdoor_cutoff_since": {
+            "name": "Odcięcie zewnętrzne w tym stanie od"
+          },
+          "outdoor_cutoff_threshold": {
+            "name": "Próg odcięcia zewnętrznego"
+          },
+          "outdoor_cutoff_band": {
+            "name": "Pasmo odcięcia zewnętrznego"
+          },
           "boiler_called": {
             "name": "Wezwanie do grzania"
           },
@@ -1859,7 +1879,8 @@
               "activation_delay": "Kocioł centralny VT czeka na opóźnienie włączenia",
               "boiler_fault": "Kocioł zgłasza usterkę",
               "not_controlling": "Wtyczka nie steruje teraz kotłem",
-              "waiting_data": "Jeszcze nie wiadomo"
+              "waiting_data": "Jeszcze nie wiadomo",
+              "outdoor_cutoff": "VT woła, ale odcięcie zewnętrzne wstrzymuje centralne ogrzewanie"
             }
           },
           "demand_count": {
@@ -2573,7 +2594,8 @@
               "activation_delay": "Kocioł centralny VT czeka na opóźnienie włączenia",
               "boiler_fault": "Kocioł zgłasza usterkę",
               "not_controlling": "Wtyczka nie steruje teraz kotłem",
-              "waiting_data": "Jeszcze nie wiadomo"
+              "waiting_data": "Jeszcze nie wiadomo",
+              "outdoor_cutoff": "VT woła, ale odcięcie zewnętrzne wstrzymuje centralne ogrzewanie"
             }
           },
           "demand_count": {
@@ -2581,6 +2603,43 @@
           },
           "activation_at": {
             "name": "Start zaplanowany na"
+          }
+        }
+      },
+      "outdoor_cutoff": {
+        "name": "Odcięcie zewnętrzne",
+        "state_attributes": {
+          "status": {
+            "name": "Stan",
+            "state": {
+              "off": "Wyłączone",
+              "holding": "Wstrzymuje centralne ogrzewanie",
+              "below": "Nie wstrzymuje: na zewnątrz nie jest dość ciepło",
+              "no_live_reading": "Nie wstrzymuje: brak bieżącego odczytu temperatury zewnętrznej",
+              "invalid": "Nie wstrzymuje: zapisanego progu lub pasma nie da się użyć"
+            }
+          },
+          "since": {
+            "name": "W tym stanie od"
+          },
+          "threshold": {
+            "name": "Próg"
+          },
+          "band": {
+            "name": "Pasmo"
+          },
+          "outdoor": {
+            "name": "Odczytana temperatura zewnętrzna"
+          },
+          "source": {
+            "name": "Temperatura zewnętrzna z",
+            "state": {
+              "sensor": "Czujnik zewnętrzny kotła",
+              "weather": "Pogoda",
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
+              "average_24h": "Średnia z ostatniej doby (brak odczytu)",
+              "cold_day": "Wartość na mroźny dzień (brak odczytu)"
+            }
           }
         }
       },
@@ -2593,7 +2652,8 @@
               "vt_not_calling": "Kocioł centralny VT nie wzywa ciepła",
               "hot_water": "Kocioł grzeje ciepłą wodę",
               "boiler_fault": "Kocioł zgłasza usterkę",
-              "handed_back": "Wtyczka nie może teraz ręczyć za ciepło (kocioł oddany albo zablokowany)"
+              "handed_back": "Wtyczka nie może teraz ręczyć za ciepło (kocioł oddany albo zablokowany)",
+              "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie"
             }
           }
         }

@@ -82,7 +82,13 @@ from .core.journal import option_fields
 from .core.mixing import MIXING_MARGIN_K
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
-from .entity import code_text, feature_configured, in_system_units
+from .entity import (
+    code_text,
+    cutoff_attributes,
+    cutoff_holds,
+    feature_configured,
+    in_system_units,
+)
 from .panel import page_texts
 from .sensor import (
     BOILER_SENSORS,
@@ -501,7 +507,9 @@ class BoilerStatusTool(ReadTool):
         "burner is on and its modulation, flow and return water, the boiler's own water "
         "setpoint, outdoor temperature, water pressure in bar, hot water, and the plugin's "
         "control — its state with the reasons, whether it calls the boiler for heat and why "
-        "not, the water it asks and the boiler confirmed, the water the heating curve gives now, "
+        "not, the outdoor cut-off (central heating held off above an outdoor temperature: its "
+        "status, the threshold, the outdoor value read), the water it asks and the boiler "
+        "confirmed, the water the heating curve gives now, "
         "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
         "valve was told, whether the valve is closed for safety). "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
@@ -551,6 +559,9 @@ def _control(ask: Ask) -> dict[str, Any] | None:
             "binary_sensor", "boiler_called", "call_reason", status.call_reason
         ),
         "rooms_calling": status.demand_count,
+        # W33: the outdoor cut-off, control on or off ("holding" while control does not control
+        # reads "would hold").
+        "outdoor_cutoff": _cutoff_now(ask, control),
         "water_asked": ask.temperature(status.target),
         "water_confirmed": ask.temperature(status.confirmed_setpoint),
         "curve_water_now": ask.temperature(
@@ -558,6 +569,34 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         ),
         # I28.5: each circuit behind a mixing valve the plugin runs, as Control state shows it.
         "mixing_circuits": [_mixing_now(ask, item) for item in status.mixing],
+    }
+
+
+def _cutoff_now(ask: Ask, control: Any) -> dict[str, Any]:
+    """W33: the outdoor cut-off as Control state shows it — whether the option is on, its status
+    with its text, whether it holds heating off now (``holding``) or would hold while control does
+    not control (``would_hold``), since when it has had that status, the threshold and the band,
+    and the outdoor value read with where it comes from (the curve's own); temperatures in Home
+    Assistant's unit, the band as a difference."""
+    cutoff = control.status.cutoff
+    option = control.options.loop.control.outdoor_cutoff
+    shown = cutoff_attributes(cutoff)
+    return {
+        "option_on": option is not None and option.on,
+        "status": cutoff.status.value,
+        "status_text": ask.text("sensor", "control_state", "outdoor_cutoff", cutoff.status.value),
+        "holding": cutoff_holds(control.status),
+        "would_hold": cutoff.holding and not cutoff_holds(control.status),
+        "since": shown["outdoor_cutoff_since"],
+        "threshold": ask.temperature(cutoff.threshold),
+        "band": ask.difference(cutoff.band, 1),
+        "outdoor": ask.temperature(cutoff.value),
+        "outdoor_source": None if cutoff.source is None else cutoff.source.value,
+        "outdoor_source_text": (
+            None
+            if cutoff.source is None
+            else ask.text("sensor", "control_state", "outdoor_source", cutoff.source.value)
+        ),
     }
 
 
@@ -728,10 +767,14 @@ class JournalTool(ReadTool):
 
 
 _ALARM_KINDS = frozenset({"alarm_on", "alarm_changed", "alarm_off"})
-# The journal's kinds whose value and the one before are a water temperature (°C as kept), and
-# the one whose are seconds — the hold of VT's "off" (I26.2): never a temperature, whatever Home
-# Assistant's unit. Every kind whose page text names a value is in one of the two (a test checks).
-JOURNAL_WATER_KINDS = frozenset({"water", "circuit_need", "circuit_need_end", "mixing_target"})
+_CUTOFF_KINDS = frozenset({"cutoff_start", "cutoff_end"})
+# The journal's kinds whose value and the one before are a temperature (°C as kept) — the water,
+# or the outdoor value the cut-off acted on (W33, its threshold too) —, and the one whose are
+# seconds — the hold of VT's "off" (I26.2): never a temperature, whatever Home Assistant's unit.
+# Every kind whose page text names a value is in one of the two (a test checks).
+JOURNAL_WATER_KINDS = frozenset(
+    {"water", "circuit_need", "circuit_need_end", "mixing_target", "cutoff_start", "cutoff_end"}
+)
 JOURNAL_SECONDS_KINDS = frozenset({"vt_off_hold"})
 
 
@@ -785,7 +828,13 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     else:
         key = f"journal.{kind}"
     text = ask.page_text(key) or kind
-    told["text"] = text.replace("{value}", degrees(value)).replace("{previous}", degrees(previous))
+    # W33: the cut-off's threshold, °C as kept (its page text may name it as {threshold}).
+    threshold = ask.temperature(stored.get("threshold"))
+    told["text"] = (
+        text.replace("{value}", degrees(value))
+        .replace("{previous}", degrees(previous))
+        .replace("{threshold}", degrees(threshold))
+    )
     reasons: list[str] = list(stored.get("reasons", []))
     if reasons:
         told["reasons"] = reasons
@@ -802,6 +851,8 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
             told["value"] = value
         if previous is not None:
             told["previous"] = previous
+    if threshold is not None:
+        told["threshold"] = threshold
     if subject is not None:
         told["subject"] = subject
         if kind in _ALARM_KINDS:
@@ -843,6 +894,8 @@ def _reason_text(ask: Ask, kind: str, subject: str | None, code: str) -> str | N
         return ask.text("binary_sensor", "boiler_called", "call_reason", code)
     if kind == "settings":
         return ask.page_text(f"journal.section_{code}", code)
+    if kind in _CUTOFF_KINDS:  # W33: the outdoor value's source, as Control state names it
+        return ask.text("sensor", "control_state", "outdoor_source", code)
     if kind in _ALARM_KINDS:
         return _finding_text(ask, subject, code)
     if kind in JOURNAL_SECONDS_KINDS:  # I26.2: the rule the hold follows, in the page's words
@@ -1166,7 +1219,10 @@ class SettingsTool(ReadTool):
         "plugin reads or works out, each with where it comes from (vt: Versatile Thermostat's "
         "own settings; vt_off_hold_default, _learned, _minimum or _none: how long control holds "
         "VT's off — the default, learned from how soon the rooms called again over the last "
-        "week, the shortest, or none, followed at once). An entity is named only where it is "
+        "week, the shortest, or none, followed at once; outdoor_cutoff_status and "
+        "outdoor_cutoff_outdoor: the outdoor cut-off's status now — holding, below, "
+        "no_live_reading, invalid or off — and the outdoor value it reads). An entity is named "
+        "only where it is "
         "exposed to this assistant; the MQTT "
         "top topic and node say only set or empty. Use it for 'how is the boiler set up?', "
         "'what is the lowest water temperature?'. Give group to tell one group only. "
@@ -1497,6 +1553,12 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
         "s",
         "control" if hold is None else f"vt_off_hold_{hold.source.value}",
     )
+    if control is not None:
+        # W33: the outdoor cut-off's option is a setting; its status now and the outdoor value
+        # it reads are worked out (none while control is not set up, which has no cut-off).
+        cutoff = control.status.cutoff
+        add("outdoor_cutoff_status", cutoff.status.value, None, "control")
+        add("outdoor_cutoff_outdoor", cutoff.value, "°C", "control")
     return told
 
 

@@ -59,11 +59,14 @@ from .core.signals import Signal
 from .core.weekly import MIN_WEEK_DEGREE_DAYS
 from .core.zones import SelectionStatus
 from .entity import (
+    CUTOFF_ATTRIBUTES,
+    CUTOFF_UNITS,
     DEMAND_ATTRIBUTES,
     ControlEntity,
     SmartBoilerEntity,
     code_text,
     coded_text,
+    cutoff_attributes,
     demand_attributes,
     feature_configured,
     in_system_units,
@@ -910,6 +913,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "curve_outdoor_now",
             "mixing_circuits",
             *DEMAND_ATTRIBUTES,
+            *CUTOFF_ATTRIBUTES,  # W33: only the cut-off's status is recorded
         }
     )
 
@@ -961,6 +965,10 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "boiler_called": status.boiler_called,
             "call_reason": status.call_reason,
             **demand_attributes(status),
+            # W33: the outdoor cut-off, control on or off — while control does not control, a
+            # status "holding" reads "would hold". Its value and source are the curve's own,
+            # `curve_outdoor_now` and `outdoor_source`.
+            **cutoff_attributes(status.cutoff),
             **self._relay(status),
             # I26.2: the hold of VT's "off" in force, in seconds, and where it comes from —
             # recorded: it moves at most once a day, and a look back at the burner needs it.
@@ -997,6 +1005,7 @@ _CONTROL_STATE_UNITS = {
     "comfort_correction": ("K", 2),
     "curve_outdoor": ("°C", 1),
     "curve_outdoor_now": ("°C", 1),
+    **CUTOFF_UNITS,  # W33: the threshold a temperature, the band a difference
 }
 
 
