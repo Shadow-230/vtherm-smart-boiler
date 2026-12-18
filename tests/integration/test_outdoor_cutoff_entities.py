@@ -39,12 +39,15 @@ from .cutoff_support import (
     with_cutoff,
 )
 from .test_control import (  # the rig fixtures come with them
+    FLOOR_ASKS,
     Rig,
     add_current_entry,
     options,
     rig,  # noqa: F401
     set_up,
+    with_circuit,
 )
+from .test_cutoff_journal_told import kinds_told
 from .test_llm import ASSISTANT, answer, expose, exposed_rig, exposure, settings_of
 from .test_outdoor_cutoff_control import control_state, lit, started, status, warm
 from .test_outdoor_cutoff_paths import HAND_BACK
@@ -108,6 +111,139 @@ async def test_the_binary_sensor_stays_on_with_the_helper_off(rig: Rig) -> None:
     await rig.advance(30)
     assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
     assert REASON in control_state(rig).attributes["reasons"]
+
+
+def a_floor_run_by_other_automation(rig: Rig) -> dict[str, Any]:
+    """The living room on the main circuit, plus a circuit another automation runs (a tank, say)
+    that asks through an entity — off at first."""
+    rig.hass.states.async_set(FLOOR_ASKS, "off")
+    floor = {
+        "id": "floor",
+        "control": "separate",
+        "max_flow": 45,
+        "request_entity": FLOOR_ASKS,
+        "needed_temperature": 40,
+    }
+    entry_options = with_circuit(rig, {}) | {
+        "zones": [{"entity_id": rig.zones.entities["living"], "circuit": "main"}]
+    }
+    entry_options["circuits"].append(floor)
+    return entry_options
+
+
+def held_in_history(rig: Rig) -> bool | None:
+    """What the history's series says now: control holds heating off by the cut-off (``True``),
+    does not (``False``), or it is not known (``None``)."""
+    assert rig.entry is not None
+    last = rig.entry.runtime_data.history.outdoor_cutoff.last
+    assert last is not None
+    value: bool | None = last.value
+    return value
+
+
+async def test_a_circuit_run_by_other_automation_asking_is_not_held_off_by_the_cutoff(
+    rig: Rig,
+) -> None:
+    """W33-D6: the binary sensor is on "while control holds heating off by it". A circuit run by
+    other automation asking still heats on top of the cut-off (R3), so then heating is not held
+    off: the sensor is off, the history does not say "held", and the journal is told neither an
+    end when the circuit starts asking nor a second start when it stops — the cut-off itself
+    never stopped holding ("would hold": the status stays ``holding``). VT calls throughout."""
+    warm(rig)
+    await started(rig, a_floor_run_by_other_automation(rig))
+    assert status(rig) == "holding"
+    assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
+    assert held_in_history(rig) is True
+    assert kinds_told(rig) == [JOURNAL_START]
+    assert not lit(rig.gateway.calls)
+    sent = len(rig.gateway.calls)
+
+    rig.hass.states.async_set(FLOOR_ASKS, "on")
+    for _ in range(3):  # the circuit keeps asking: nothing changes by the minute
+        await rig.advance(60)
+        state = control_state(rig)
+        assert state.state == "heating"
+        assert "circuit_asks" in state.attributes["reasons"]
+        assert REASON not in state.attributes["reasons"]
+        assert state.attributes["outdoor_cutoff"] == "holding"
+        assert rig.state("binary_sensor", BINARY_SENSOR).state == "off"
+        assert held_in_history(rig) is not True
+        assert kinds_told(rig) == [JOURNAL_START]
+    assert lit(rig.gateway.calls[sent:])  # the circuit's heat is written: CH on
+
+    rig.hass.states.async_set(FLOOR_ASKS, "off")
+    sent = len(rig.gateway.calls)
+    await rig.advance(60)
+    assert status(rig) == "holding"
+    assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
+    assert held_in_history(rig) is True
+    assert REASON in control_state(rig).attributes["reasons"]
+    assert kinds_told(rig) == [JOURNAL_START]  # one hold: no end, no second start
+    assert [v for k, v in rig.gateway.calls[sent:] if k == "ch"][-1:] == [False]
+    assert not lit(rig.gateway.calls[sent:])
+    await rig.advance(1800, step=60)
+    assert kinds_told(rig) == [JOURNAL_START]
+
+
+async def test_a_circuit_run_by_other_automation_unknown_holds_the_cutoff_as_before(
+    rig: Rig,
+) -> None:
+    """Negative: the circuit's entity unavailable, unknown or of a word no state has asks for
+    nothing (it is not "asking"): the cut-off holds, the sensor stays on, nothing is lit, the
+    journal is told nothing more."""
+    warm(rig)
+    await started(rig, a_floor_run_by_other_automation(rig))
+    sent = len(rig.gateway.calls)
+    for shown in ("unavailable", "unknown", "garbage"):
+        rig.hass.states.async_set(FLOOR_ASKS, shown)
+        await rig.advance(60)
+        assert status(rig) == "holding"
+        assert rig.state("binary_sensor", BINARY_SENSOR).state == "on", shown
+        assert not lit(rig.gateway.calls[sent:]), shown
+        assert kinds_told(rig) == [JOURNAL_START], shown
+
+
+async def test_with_vts_decision_unknown_the_binary_sensor_is_off_and_nothing_is_lit(
+    rig: Rig,
+) -> None:
+    """R3: "decision 3" (VT's helper neither on nor off, nothing asking) comes before the
+    cut-off, so control holds nothing off by it: the sensor is off whatever the status says, and
+    stand-alone the usual "off" is written — the burner is never lit. Back on, the cut-off holds."""
+    warm(rig)
+    await started(rig, options(rig.zones, topology="gateway_standalone"))
+    assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
+    sent = len(rig.gateway.calls)
+    for shown in ("unknown", "unavailable"):
+        rig.zones.set_helper(shown)
+        await rig.advance(60)
+        assert "vt_decision_unknown" in control_state(rig).attributes["reasons"], shown
+        assert rig.state("binary_sensor", BINARY_SENSOR).state == "off", shown
+        assert not lit(rig.gateway.calls[sent:]), shown
+        assert REASON not in control_state(rig).attributes["reasons"], shown
+        assert held_in_history(rig) is not True, shown
+        rig.zones.set_helper("on")
+        await rig.advance(60)
+        assert rig.state("binary_sensor", BINARY_SENSOR).state == "on", shown
+        assert not lit(rig.gateway.calls[sent:]), shown
+
+
+@pytest.mark.parametrize("shown", ["unknown", "unavailable"])
+async def test_with_vts_decision_unknown_and_a_thermostat_the_boiler_is_handed_back_not_held(
+    rig: Rig, shown: str
+) -> None:
+    """With a thermostat on the gateway decision 3 hands the boiler to it: control holds nothing
+    off by the cut-off, so the sensor is off and the history does not say "held"."""
+    warm(rig)
+    await started(rig, options(rig.zones, topology="gateway_with_thermostat"))
+    assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
+    rig.zones.set_helper(shown)
+    await rig.advance(60)
+    state = control_state(rig)
+    assert "vt_decision_unknown" in state.attributes["reasons"]
+    assert state.state == "handed_back"
+    assert REASON not in state.attributes["reasons"]
+    assert rig.state("binary_sensor", BINARY_SENSOR).state == "off"
+    assert held_in_history(rig) is not True
 
 
 async def test_without_the_option_there_is_no_binary_sensor(rig: Rig) -> None:
