@@ -74,7 +74,10 @@ stages"), and sends what it reads to the AI provider the user chose.
     from defaults.
 11. **The user decides, informed** — control choices belong to the user: write path, hand-back
     method, control mode (flow setpoint, on/off, and later thermostat-like), limits, curve,
-    the flue-gas limits; when to heat is VT's (principle 12). Each has a cautious default and a
+    the flue-gas limits; when to heat is VT's (principle 12), except above an outdoor
+    temperature: the outdoor cut-off (W33) is the user's choice too, **on by default** at 20 °C
+    with a band of 1 K — the one option that ships on, with a one-time notice after an update,
+    because a warm-weather shutoff is what makers' controllers do from the factory. Each has a cautious default and a
     description of what it does and what it risks — in the config flow and in the documentation. Fixed safeguards, not
     options, for every write (flow setpoint, CH on/off, the thermostat-like
     mode's values to the boiler, a relay): no write without fresh input data — water-temperature control needs flame
@@ -128,6 +131,14 @@ stages"), and sends what it reads to the AI provider the user chose.
        decision of 2026-09-25; §5 class 3). Meanwhile a stand-alone gateway's `CS` lapses within
        about a minute, so the boiler stops and starts again when the data return (an extra
        start), and a held command stays up to 5 min whatever VT asks.
+    6. The outdoor cut-off (W33): above an outdoor temperature (default 20 °C, 10–30 °C; back at
+       the threshold less a band of 0.5–3 K, default 1 K) central heating is held off whatever VT
+       calls, frost calls included; hot water and a circuit run by other automation are not
+       touched. Reason: the user's choice, as a makers' warm-weather shutoff, to save fuel on
+       mild days. It compares the curve's effective outdoor value. The failed-sensor safeguard
+       stays: after the curve's hour with no live reading, or after 6 hours of a source that
+       reports nothing, the cut-off lets go and heating follows VT — a failed sensor never keeps
+       a house cold. A stored value that cannot be used turns the cut-off off, with a repair issue.
 
     Frost protection and the activation delay were exceptions too until I12; both are VT's now:
     VT's frost preset or central mode makes a cold room call, and VT's central boiler waits its
@@ -831,7 +842,8 @@ inputs; every feature works with what it has.
   it lacks in a translated text.
 - Missing data never switches heating off by itself, and never blocks the boiler by itself —
   except the boiler link's own data, with no write while they are not fresh (principle 12,
-  exception 5).
+  exception 5). The outdoor cut-off keeps the rule: with no live outdoor reading past the curve's
+  hour, or from a source silent for 6 hours, it lets go and heating follows VT (exception 6).
 - A setting the form requires before control may start can keep control unavailable: the
   thermostat terminals (decision 1), a usable heating switch (decision 11), the relay's "separate
   contact" tick (answer G), and, for a gateway entry made before 0.2.2, the answer on its
@@ -959,16 +971,38 @@ How control decides (principle 12):
   it reads each room's reason for being off through `vtherm_api`, and where VT holds every room
   off by its central mode ("Stopped"), it follows VT's "off" at once, without the hold meant
   for VT's cycles' boundaries (the owner's decision of 2026-12-07).
-- Summer and winter come from VT: the plugin has no summer switch of its own. With VT's zones
-  off nothing calls, and the boiler does not heat. The monitor keeps the building's heating
-  threshold, for its degree-days.
+- Summer and winter come from VT. With VT's zones off nothing calls, and the boiler does not
+  heat. On top of it, the outdoor cut-off holds central heating off above an outdoor temperature
+  (principle 12, exception 6; the owner's decisions of 2026-12-18): a switch on the current
+  outdoor value within a day, not a seasonal switch from a forecast (FC1, §9, stays struck). The
+  monitor keeps the building's heating threshold, for its degree-days.
+- **The outdoor cut-off** (W33). The option is in "Control mode" at both levels of detail, hidden
+  in monitoring only; on by default at 20 °C with a band of 1 K. Threshold 10–30 °C in steps of
+  0.5; band 0.5–3 K; the point of return, threshold less band, never below 9 °C. It compares the
+  curve's effective outdoor value (the lower of the current reading and its mean). While it
+  holds, VT's call — frost calls too — gives no heat: control writes what VT's "off" writes, hot
+  water is not touched, and a circuit run by other automation still heats. Holding starts above
+  the threshold and ends at or below the threshold less the band; in between the state stays.
+  Missing data: a lost sensor keeps the last value for the curve's hour, then the cut-off lets
+  go, or the weather entity decides where one is picked (at once where the monitor's check found
+  the sensor stuck or reading too warm); a source that is available but reports nothing for 6
+  hours is let go; no live reading at all means no hold, never the day's mean. A stored value
+  that cannot be used turns the cut-off off, control runs, and a repair issue names it. Nothing is
+  stored: after a restart it holds again once the recognition period ends. It shows as the status
+  `outdoor_cutoff` (`off`, `holding`, `below`, `no_live_reading`, `invalid`) with its time,
+  threshold and band, as a binary sensor "Outdoor cut-off", in the journal (start and end) and on
+  the page. The monitor's analyses of stops, starts and breaks leave out its spans, and the
+  building's heat-loss fit leaves out whole days it held while VT called. VT's Auto-TPI learns
+  nothing while VT's central boiler gives no heat, but under the cut-off that boiler is on, so it
+  may learn from cycles with no heat; the user guide says so.
 - **Frost protection is VT's** (I12, decision 4): VT's frost preset on a thermostat, or VT's
   central mode "Frost protection", makes a cold room call; VT's central boiler turns the helper
   on, and the plugin heats as for any call. The plugin's own frost protection (decision 4 of
   2026-09-26/27) — its limit and release, the zones it watched, the per-zone answer "closes when
   VT switches it off" and the closed-room issue — went at I12.10, with a one-time warning where
   control was set up. While control does not hold the boiler and nothing else heats, the alarm
-  "handed back in frost" still tells of a room below 5 °C (S-57).
+  "handed back in frost" still tells of a room below 5 °C (S-57). Above the outdoor cut-off's
+  threshold VT's frost calls are held off like any other call.
 - **VT's activation delay is VT's own** (I12.8): VT's central boiler waits it out before it turns
   the helper on; the plugin holds and times nothing. While VT waits — its event said so and the
   helper is still off — "off" carries the reason `activation_delay` and when the delay ends. The
@@ -1791,7 +1825,8 @@ own output (`u_pi`, `u_ff`) instead of the zones' duty cycle (S-29); nothing of 
 since I12.9, so nothing of S-29's SmartPI part remains.
 
 **Struck by the user on 2026-10-10** (`docs/en/development/plans/plan-0.2-i8.md` B): summer/winter switching of any
-kind (FC1), the warning for zones the boiler does not feed, the proposal to the SmartPI and
+kind (FC1; lifted on 2026-12-18 for the outdoor cut-off alone, a switch on the current outdoor
+temperature — FC1, a switch from a forecast, stays struck), the warning for zones the boiler does not feed, the proposal to the SmartPI and
 adaptive TPI authors, a wiring field for the relay.
 
 **Excluded:** heat pumps, room regulation, valve control (the rooms' valves; a circuit's mixing
@@ -1956,7 +1991,8 @@ Starts per hour count the hours with heating.
   times holds heating against VT, and what the plugin learns stays within firm bounds
   (principles 12 and 13); frost protection as an exception, for every zone or one picked zone
   (2026-09-26/27: one of principle 12's stated exceptions, heating only zones that can take
-  heat; removed at I12.10: frost protection is VT's); summer and winter come from VT; VT's
+  heat; removed at I12.10: frost protection is VT's); summer and winter come from VT (2026-12-18:
+  with one exception, the outdoor cut-off, principle 12's sixth); VT's
   central modes act through the zones' demand, and "Stopped" is not a hand-back; a lost boiler
   link raises an alarm and hands back in every topology — stand-alone, heating stops (2026-09-26/27: a relay gets an alarm and no hand-back);
   the comfort correction's bounds; nothing written to the boiler's persistent memory; a value
