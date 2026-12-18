@@ -770,6 +770,8 @@ def _value_read(raw: object) -> Value:
 
 
 def _scalar_read(raw: object) -> Scalar:
+    if isinstance(raw, float) and not math.isfinite(raw):
+        raise ValueError(raw)
     if raw is None or isinstance(raw, str | bool | int | float):
         return raw
     raise ValueError(raw)
@@ -819,7 +821,14 @@ def entry_from_stored(raw: object) -> Entry | None:
 
 
 def _number(value: object) -> TypeGuard[int | float]:
-    return isinstance(value, int | float) and not isinstance(value, bool)
+    """A stored number: not a bool, and finite (NaN, infinity and an int too big for a float
+    are wrong values, never kept)."""
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _optional_float(value: object) -> float | None:
