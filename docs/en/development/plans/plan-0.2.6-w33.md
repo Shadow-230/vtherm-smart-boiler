@@ -1,6 +1,7 @@
 # Plan 0.2.6, W33 — The central heating held off above an outdoor temperature
 
-Status: decisions recorded 2026-12-18; waiting for the owner's go-ahead to build. Planned
+Status: approved by the owner on 2026-12-18 ("tak", after the settings form was shown); being
+built. Planned
 2026-12-18, revised the same day after the plan's critique (twelve findings, each checked by the
 main session), then the owner's answers recorded in each 🔒 question, then the owner's decisions
 after a review of the makers' manuals, the standards and the studies (decisions 11, 13–15), then
