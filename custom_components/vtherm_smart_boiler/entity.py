@@ -16,6 +16,8 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .control import ControlStatus, ControlUnit
 from .coordinator import SmartBoilerCoordinator
+from .core.controller import ControlMode
+from .core.outdoor_cutoff import CutoffState
 from .core.signal_check import Feature, FeatureStatus
 from .units import FAHRENHEIT, system_unit, to_shown
 
@@ -226,3 +228,39 @@ def demand_attributes(status: ControlStatus) -> dict[str, Any]:
 
 def _moment(t: float | None) -> str | None:
     return None if t is None else dt_util.utc_from_timestamp(t).isoformat()
+
+
+# W33: the outdoor cut-off's figures on an entity: the threshold a temperature, the band a
+# difference. Shown, not recorded; only the status is.
+CUTOFF_ATTRIBUTES = frozenset(
+    {"outdoor_cutoff_since", "outdoor_cutoff_threshold", "outdoor_cutoff_band"}
+)
+CUTOFF_UNITS = {"outdoor_cutoff_threshold": ("°C", 1), "outdoor_cutoff_band": ("K", 1)}
+# The modes in which control writes to the boiler as it decides: only there does the cut-off
+# hold heating off. Elsewhere — off, handed back, latched, waiting for data, the boiler's fault —
+# its status says "would hold" at most, and nothing is held by it.
+CUTOFF_HOLDING_MODES = frozenset({ControlMode.HEATING, ControlMode.IDLE, ControlMode.FALLBACK})
+
+
+def cutoff_attributes(cutoff: CutoffState) -> dict[str, Any]:
+    """W33: the outdoor cut-off as the Control state shows it — its status (while control does
+    not control, ``holding`` reads "would hold"), since when it has had that status, the
+    threshold and the band, the last two in °C and K (``CUTOFF_UNITS``); the value read and its
+    source are the curve's own (``curve_outdoor_now``, ``outdoor_source``)."""
+    return {
+        "outdoor_cutoff": cutoff.status.value,
+        "outdoor_cutoff_since": _moment(cutoff.since),
+        "outdoor_cutoff_threshold": _round(cutoff.threshold),
+        "outdoor_cutoff_band": _round(cutoff.band),
+    }
+
+
+def _round(value: float | None) -> float | None:
+    """Two decimals in °C: a value stored from °F (69 °F is 20.56 °C) shows as it was given
+    once ``in_system_units`` turns it back."""
+    return None if value is None else round(value, 2)
+
+
+def cutoff_holds(status: ControlStatus) -> bool:
+    """W33: the outdoor cut-off holds heating off now — it holds, and control controls."""
+    return status.cutoff.holding and status.mode in CUTOFF_HOLDING_MODES
