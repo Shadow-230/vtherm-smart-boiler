@@ -46,6 +46,7 @@ from .carry_run_support import (
 from .cutoff_support import (
     BAND,
     BINARY_SENSOR,
+    DEFAULTS,
     HINT_PLACEHOLDER,
     KEYS,
     SWITCH,
@@ -140,8 +141,11 @@ async def try_save(rig: Rig, **answered: Any) -> tuple[bool, dict[str, Any]]:
 
 
 def stored(rig: Rig) -> dict[str, Any]:
+    """The three keys as the stored options give them (R1): a key missing, or none, reads as
+    its default — a save that leaves a default unchanged does not write it."""
     assert rig.entry is not None
-    return {key: rig.entry.options["control"].get(key) for key in KEYS}
+    control = rig.entry.options["control"]
+    return {key: DEFAULTS[key] if control.get(key) is None else control[key] for key in KEYS}
 
 
 async def running(rig: Rig, **cutoff: Any) -> MockConfigEntry:
@@ -175,24 +179,31 @@ async def test_the_form_shows_the_stored_values(rig: Rig) -> None:
     abort_open(rig)
 
 
-async def test_in_fahrenheit_the_form_shows_68_and_a_band_of_1_8(rig: Rig) -> None:
-    """I14.13: temperatures in °F where Home Assistant uses °F, the band as a difference in °F."""
+async def test_in_fahrenheit_the_form_shows_68_and_a_band_of_2(rig: Rig) -> None:
+    """I14.13: temperatures in °F where Home Assistant uses °F, the band as a difference in °F —
+    shown on the whole-degree step the plugin gives a 0.5 K step in °F, as for its other
+    differences: 1 K shows as 2 °F."""
     rig.hass.config.units = US_CUSTOMARY_SYSTEM
     await set_up(rig, add_current_entry(rig, options(rig.zones)))
     values = control_chain.form_values(await open_mode(rig))
     assert values[TEMPERATURE] == pytest.approx(68.0, abs=0.01)
-    assert values[BAND] == pytest.approx(1.8, abs=0.01)
+    assert values[BAND] == pytest.approx(2.0, abs=0.01)
     abort_open(rig)
 
 
 async def test_in_fahrenheit_the_answers_are_stored_in_celsius_and_kelvin(rig: Rig) -> None:
-    """68 °F is stored as 20.0 °C; a band of 1.8 °F as 1.0 K; 75 °F with 2.7 °F as 23.89 °C and
-    1.5 K, rounded to two decimals."""
+    """The form saved as shown (68 °F, 2 °F) keeps 20.0 °C and 1.0 K; 68 °F with 1.8 °F is
+    20.0 °C and 1.0 K; 75 °F with 2.7 °F is 23.89 °C and 1.5 K, rounded to two decimals."""
     rig.hass.config.units = US_CUSTOMARY_SYSTEM
     await set_up(rig, add_current_entry(rig, options(rig.zones)))
-    taken, _ = await try_save(rig, **{TEMPERATURE: 68, BAND: 1.8})
+    taken, _ = await try_save(rig)
     assert taken
     assert stored(rig) == {SWITCH: True, TEMPERATURE: 20.0, BAND: 1.0}
+    taken, _ = await try_save(rig, **{TEMPERATURE: 68, BAND: 1.8})
+    assert taken
+    assert stored(rig)[TEMPERATURE] == pytest.approx(20.0, abs=0.005)
+    assert stored(rig)[BAND] == pytest.approx(1.0, abs=0.005)
+    assert stored(rig)[SWITCH] is True
     taken, _ = await try_save(rig, **{TEMPERATURE: 75, BAND: 2.7})
     assert taken
     assert stored(rig)[TEMPERATURE] == pytest.approx(23.89, abs=0.005)
@@ -285,7 +296,9 @@ async def test_the_return_point_may_not_fall_below_9_celsius(
     ok, result = await try_save(rig, **{TEMPERATURE: temperature, BAND: band})
     assert ok is taken
     if taken:
-        assert (stored(rig)[TEMPERATURE], stored(rig)[BAND]) == (temperature, band)
+        # read back on the plugin's two stored decimals (10.495 may come back as 10.49)
+        assert stored(rig)[TEMPERATURE] == pytest.approx(temperature, abs=0.005)
+        assert stored(rig)[BAND] == pytest.approx(band, abs=0.005)
         assert cutoff_issues(rig.hass, rig.entry) == {}
     else:
         assert dict(rig.entry.options) == before
@@ -435,8 +448,11 @@ async def test_monitoring_only_shows_no_field_and_keeps_stored_values_unused(rig
     form = await open_mode(rig)
     assert not set(KEYS) & fields_of(form)
     abort_open(rig)
-    ok, _ = await try_save(rig)
+    # The form asks the mode, with no stored answer to show (the entry never chose one): the
+    # user keeps monitoring only.
+    ok, _ = await try_save(rig, control_mode="monitor")
     assert ok
+    assert entry.options["boiler"].get("control_mode") in (None, "monitor")
     assert dict(entry.options["control"]) == bad
     assert cutoff_issues(rig.hass, entry) == {}
     from homeassistant.helpers import entity_registry as er

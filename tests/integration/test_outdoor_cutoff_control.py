@@ -39,7 +39,9 @@ from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .cutoff_support import BINARY_SENSOR, JOURNAL_END, JOURNAL_START, REASON, with_cutoff
 from .harness import BOILER_ENTITIES, WEATHER_ENTITY, analyse_now
+from .test_alarms import register
 from .test_control import (  # the rig fixtures come with them
+    DEFAULT_LOWEST,
     OTGW_NODE,
     OTGW_TOP,
     START,
@@ -54,8 +56,6 @@ from .test_control import (  # the rig fixtures come with them
     rig,  # noqa: F401
     set_up,
 )
-from .test_journal import journal, kinds
-from .test_websocket import connect
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -162,11 +162,18 @@ async def test_the_band_and_the_strict_threshold_at_control(rig: Rig) -> None:
         await rig.advance(30)
         assert control_state(rig).state == "heating", value
         assert status(rig) == "below", value
+    mark = len(rig.gateway.calls)
     rig.outdoor = 20.5
     await rig.advance(30)
     assert control_state(rig).state == "idle"
     assert status(rig) == "holding"
-    assert rig.gateway.calls[-1] == ("ch", False)
+    # VT's "off" on the gateway: CH=0, the control setpoint kept up beside it (its keep-alive,
+    # in either order within a step), never a hand-back.
+    after = rig.gateway.calls[mark:]
+    assert ("ch", False) in after
+    assert not lit(after)
+    assert [call for call in rig.gateway.calls if call[0] == "ch"][-1] == ("ch", False)
+    assert ("setpoint", 0.0) not in after
 
 
 async def test_the_lower_of_the_reading_and_its_mean_decides(rig: Rig) -> None:
@@ -258,8 +265,10 @@ async def test_a_dropout_under_the_hour_stays_held(rig: Rig, state: str, unit: s
     """The sensor shows no reading after 25 °C — each kind of wrong or missing input — with no
     weather entity: the curve holds its last value, the cut-off keeps acting on it for the hour:
     still off at 59 minutes, the source ``held``, nothing written that lights the burner, no
-    hand-back; the outdoor repair comes after 15 minutes."""
+    hand-back; the outdoor repair comes after 15 minutes. The outdoor sensor is the gateway's
+    (registered by ``opentherm_gw``), so its 0.0 after 25 °C is a reset's, unknown (PB-21)."""
     warm(rig)
+    register(rig, rig.boiler.entity(Signal.OUTDOOR), "opentherm_gw")
     await started(rig)
     sent = len(rig.gateway.calls)
     rig.outdoor_reported = False
@@ -276,7 +285,7 @@ async def test_a_dropout_under_the_hour_stays_held(rig: Rig, state: str, unit: s
 
 @pytest.mark.parametrize("mean", [25.0, None], ids=["day_mean_25", "too_little_recorded"])
 async def test_a_dropout_over_the_hour_lets_go_and_heating_follows_vt(
-    rig: Rig, hass_ws_client: Any, mean: float | None
+    rig: Rig, mean: float | None
 ) -> None:
     """At 61 minutes the curve takes the day's mean (25 °C recorded) or the cold-day value
     (too little recorded): the cut-off lets go at once — heating follows VT, the path's "on" is
@@ -284,7 +293,6 @@ async def test_a_dropout_over_the_hour_lets_go_and_heating_follows_vt(
     the day's mean is never compared, whatever its value. The outdoor repair stays."""
     warm(rig)
     entry = await started(rig)
-    client = await connect(rig.hass, hass_ws_client)
     if mean is not None:
         earlier = START.timestamp() - 8 * HOUR_S
         entry.runtime_data.history.signals[Signal.OUTDOOR].prepend(Series([(earlier, mean)]))
@@ -302,11 +310,13 @@ async def test_a_dropout_over_the_hour_lets_go_and_heating_follows_vt(
     assert REASON not in state.attributes["reasons"]
     assert rig.state("binary_sensor", BINARY_SENSOR).state == "off"
     assert outdoor_lost_issue(rig) is not None
-    entries = await journal(client)
-    assert kinds(entries).count(JOURNAL_START) == 1
-    ended = [e for e in entries if e["kind"] == JOURNAL_END]
+    # The journal read in the coordinator: a WebSocket client is closed, and a new one's token
+    # expired, after an hour of frozen time.
+    entries = entry.runtime_data.journal.entries
+    assert [e.kind.value for e in entries].count(JOURNAL_START) == 1
+    ended = [e for e in entries if e.kind.value == JOURNAL_END]
     assert len(ended) == 1
-    assert ended[0]["cause"] == "no_live_reading"
+    assert ended[0].cause == "no_live_reading"
 
 
 @pytest.mark.parametrize(("back", "holds"), [(25.0, True), (20.1, True), (19.5, False)])
@@ -345,7 +355,11 @@ async def test_a_stale_sensor_stays_held_for_the_hour(rig: Rig) -> None:
     await rig.advance(40 * 60, step=60)
     await assert_holds(rig, sent)
     assert control_state(rig).attributes["outdoor_source"] == "held"
-    await rig.advance(30 * 60, step=60)
+    # The curve's hour counts from its last fresh reading — up to the limit's 10 minutes after
+    # the last report —, so it ends 70 minutes after that report at the latest.
+    await rig.advance(25 * 60, step=60)
+    await assert_holds(rig, sent)
+    await rig.advance(10 * 60, step=60)
     assert control_state(rig).state == "fallback"  # the cold-day value, too little recorded
     assert status(rig) == "no_live_reading"
 
@@ -555,14 +569,21 @@ async def test_an_mqtt_message_heard_for_the_signal_is_a_report(
         gateway_id=None,
         confirmed_entity=read_back,
     )
-    entry_options["boiler"] |= {"connection": "otgw_mqtt", "control_mode": "full"}
+    # The interface's topics in the boiler section too: the report times listen there.
+    entry_options["boiler"] |= {
+        "connection": "otgw_mqtt",
+        "control_mode": "full",
+        "mqtt_top": OTGW_TOP,
+        "mqtt_node": OTGW_NODE,
+    }
     entry_options["signals"]["outdoor"] = outdoor
     rig.outdoor_reported = False
     await set_up(rig, add_current_entry(rig, entry_options))
     await rig.switch(True)
     await rig.advance(130)
     assert status(rig) == "holding"
-    await rig.advance(FROZEN_H * 3600 - 2 * 60, step=60)
+    # about 5 h 56 min after the value's first message, sent before the 130 s above
+    await rig.advance(FROZEN_H * 3600 - 4 * 60 - 130, step=60)
     assert status(rig) == "holding"
     async_fire_mqtt_message(rig.hass, topic, "25.0")  # the same value again: no state written
     await rig.hass.async_block_till_done()
@@ -571,6 +592,10 @@ async def test_an_mqtt_message_heard_for_the_signal_is_a_report(
     await rig.advance(4 * 60, step=60)
     assert status(rig) == "no_live_reading"
     assert control_state(rig).state == "heating"
+    # Unloaded here, and MQTT's unsubscribe cooldown let run: no timer left behind.
+    assert rig.entry is not None
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    await rig.advance(10)
 
 
 # --- the end of a hold and what restarts it ------------------------------------------------
@@ -580,14 +605,21 @@ async def test_a_restart_while_holding_holds_again_once_the_recognition_period_e
     rig: Rig,
 ) -> None:
     """Nothing about the cut-off is stored: after a reload the state starts "not holding" and
-    the readings at 25 °C bring it back — heating is not switched on meanwhile."""
+    the readings at 25 °C bring it back — heating is not switched on meanwhile. The reload's
+    unload hands back first, as it does today (its CH=1 is the hand-back's, not heating's)."""
     warm(rig)
     entry = await started(rig)
     sent = len(rig.gateway.calls)
     assert await rig.hass.config_entries.async_reload(entry.entry_id)
     await rig.hass.async_block_till_done(wait_background_tasks=True)
+    # the lowest water temperature at its default (an entry stored by this version), CH=1, CS=0
+    assert rig.gateway.calls[sent : sent + 3] == [
+        ("setpoint", DEFAULT_LOWEST),
+        ("ch", True),
+        ("setpoint", 0.0),
+    ]
     await rig.advance(300, step=10)
-    await assert_holds(rig, sent)
+    await assert_holds(rig, sent + 3)
 
 
 async def test_vts_stopped_and_the_cutoff_together_keep_heating_off(rig: Rig) -> None:
