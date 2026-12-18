@@ -7,10 +7,12 @@ migrations as at an upgrade; the instance's own entry is put back after
 
 - Y1, from beta.1 (minor 25): the migrations to the current minor, the curve against the old one,
   the flue-gas warning's default moved, the hand-back a crashed run owed made — the cap it left in
-  force no longer released (W18: no ``MM=`` at all), a one-time warning in Repairs instead —, and
-  the underfloor question blocking control until its circuit answers it.
-- Y2, from beta.2 (minor 27): the migrations, the curve, its hot-water section and entity left
-  over and ignored — nothing written for hot water — and control as before.
+  force no longer released (W18: no ``MM=`` at all), a one-time warning in Repairs instead —, the
+  outdoor cut-off's one-time notice (W33), and the underfloor question blocking control until its
+  circuit answers it.
+- Y2, from beta.2 (minor 27): the migrations, the curve, the outdoor cut-off's one-time notice
+  (W33), its hot-water section and entity left over and ignored — nothing written for hot water —
+  and control as before.
 
 Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/upgrade.py Y1 Y2
 """
@@ -33,6 +35,7 @@ UNDERFLOOR_BLOCKER = "underfloor_not_answered"
 UNDERFLOOR_ISSUE = "installation_underfloor_not_answered_"
 CAP_ISSUE = "modulation_cap_not_released_"  # W18-D2 (b): the one-time warning, per entry
 CAP_KEY = "modulation_cap_not_released"  # its text on a gateway (Y1 runs on opentherm_gw)
+CUTOFF_ISSUE = "outdoor_cutoff_on_"  # W33: the upgrade's one-time notice, per entry
 START_S = 180.0  # the entry runs again within this after the restart
 HELPER = stores.VT_HELPER  # the helper VT's central boiler switches (options.VT_HELPER)
 
@@ -126,7 +129,7 @@ async def Y1(r: Run):
     end, the monitor's lost values, the cap's tick, the flue-gas warning's old default (minor 30)
     gone —; the hand-back owed made, and no modulation command at all (W18: the cap is no longer
     released) but the one-time warning that a cap may still limit the boiler, with the gateway's
-    text; control blocked by the unanswered underfloor question with its repair until the circuit
+    text; the one-time notice that the outdoor cut-off is on (W33); control blocked by the unanswered underfloor question with its repair until the circuit
     answers "no", then control takes the boiler"""
     entry_id = (await r.ha.entry(PLUGIN))["entry_id"]
     # A warning left by an earlier, interrupted run would pass the check below for this one.
@@ -148,6 +151,7 @@ async def Y1(r: Run):
             cap is not None and cap.get("translation_key") == CAP_KEY,
             f"the one-time cap warning, the gateway's text: {cap and cap.get('translation_key')}",
         )
+        await _cutoff_notice(r, entry_id)
         r.check(
             UNDERFLOOR_BLOCKER in await _blockers(r),
             f"control blocked by the underfloor question: {await _blockers(r)}",
@@ -181,6 +185,18 @@ async def Y1(r: Run):
         await _restore(r)
 
 
+async def _cutoff_notice(r: Run, entry_id: str) -> None:
+    """W33: the migration to minor 35 raises the one-time notice that the outdoor cut-off is on
+    at its defaults, where a write path is stored — beta.1 and beta.2 stored one."""
+    issue = next((i for i in await r.ha.issues() if i["issue_id"] == CUTOFF_ISSUE + entry_id), None)
+    r.check(
+        issue is not None
+        and issue.get("translation_placeholders", {}).get("threshold") is not None,
+        f"the outdoor cut-off's notice after the upgrade: "
+        f"{issue and (issue['issue_id'], issue.get('translation_placeholders'))}",
+    )
+
+
 async def _cap_issue(r: Run, entry_id: str, *, ignored_too: bool = False) -> dict | None:
     """W18-D2 (b): the warning that a cap an earlier version left may still limit the boiler —
     as Repairs shows it, or with ``ignored_too`` also where it was ignored (``r.ha.issues()``
@@ -196,7 +212,8 @@ async def _cap_issue(r: Run, entry_id: str, *, ignored_too: bool = False) -> dic
 async def Y2(r: Run):
     """an upgrade from beta.2's storage (options minor 27), its hot-water setpoint switched on
     and one value written: the migrations to the current minor — the curve as its slope and
-    shift, within 1 K of the old one and never colder at the cold end —; the hot-water section
+    shift, within 1 K of the old one and never colder at the cold end —; the one-time notice that
+    the outdoor cut-off is on (W33); the hot-water section
     left as it was, ignored, its number entity left in the registry and not provided, nothing
     written for hot water; no blocker, no warning of a modulation cap, shown or ignored (beta.2
     stored none), and control takes the boiler"""
@@ -210,6 +227,7 @@ async def Y2(r: Run):
             **stores.beta2_stores(time.time()),
         )
         await _migrated(r, beta=2)
+        await _cutoff_notice(r, entry_id)
         registry = await r.ha.ws_cmd({"type": "config/entity_registry/list"})
         leftover = next(
             (

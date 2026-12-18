@@ -164,6 +164,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         # The one-time warning Y1 brings about (W18-D2 b): deleted, not ignored — an ignored issue
         # stays ignored at the next Y1 run, which would then not see it raised.
         ir.async_delete_issue(hass, entry.domain, f"modulation_cap_not_released_{entry.entry_id}")
+        # W33: the upgrade's one-time notice that the outdoor cut-off is on (Y1, Y2), deleted
+        # likewise, so the next Y1 or Y2 run sees it raised again rather than acknowledged.
+        ir.async_delete_issue(hass, entry.domain, f"outdoor_cutoff_on_{entry.entry_id}")
         _LOGGER.warning("Test only: the plugin's entry restored as it was before")
         await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
 
