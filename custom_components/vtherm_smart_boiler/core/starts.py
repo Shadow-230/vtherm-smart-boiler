@@ -27,6 +27,11 @@ over elsewhere: ``History.zone_calling``) and each room's demand — each heatin
   that ends the stop it made, once control's commands went out again, whatever else would have
   been told. Kept: the pause. Home Assistant's own restarts are not looked at here.
 
+Where the outdoor cut-off held heating off while VT called (W33-D14), no heat was asked: the call
+is ``History.zone_calling``'s, which reads VT's call through ``History.heat_asked``, so those
+spans start nothing and break no call held — the call comes back, and a start after it is VT's,
+when the cut-off lets go.
+
 Hot water is looked at first: a combi's heating start after a draw comes with the call held all
 along, and the draw is what stopped the burner. The interface's restart is looked at last: only
 VT's call, coming after the stop it made, keeps the start its own.
@@ -217,7 +222,11 @@ class _Context:
         self.end = end
         self.link_s = link_s
         call = history.zone_calling(low, end)
-        self.call = None if call is None else held_through(call, history.control_state, low, end)
+        self.call = (
+            None
+            if call is None
+            else held_through(call, history.control_state, low, end, history.outdoor_cutoff)
+        )
         self.dhw = history.signals.get(Signal.DHW_ACTIVE)
         self.flow = history.signals.get(Signal.FLOW)
         setpoint = history.signals.get(Signal.CH_SETPOINT)
@@ -316,12 +325,18 @@ class _Context:
 
 
 def held_through(
-    call: Series[bool], control: Series[str], start: float, end: float
+    call: Series[bool],
+    control: Series[str],
+    start: float,
+    end: float,
+    cutoff: Series[bool] | None = None,
 ) -> Series[bool]:
     """The call over ``[start, end)`` as the boiler got it (I17.1): an "off" between two "on"s,
     shorter than ``VT_OFF_HOLD_S``, that began while control's recorded state was one that holds
     it (``HOLDING``) did not end the call — it stays on through it. Every other stretch as it
-    was; without control's state recorded, the call itself."""
+    was; without control's state recorded, the call itself. W33-D14: not an "off" the outdoor
+    cut-off (``cutoff``, true while it held) made — control did tell the boiler to stop then, and
+    that "off" ends the call."""
     if not len(control):
         return call
     parts = list(call.segments(start, end))
@@ -335,10 +350,20 @@ def held_through(
             and parts[index + 1].value is True
             and part.duration < VT_OFF_HOLD_S
             and control.value_before(part.start) in HOLDING
+            and not _cutoff_within(cutoff, part.start, part.end)
         ):
             value = True
         held.append(part.start, value)
     return held
+
+
+def _cutoff_within(cutoff: Series[bool] | None, start: float, end: float) -> bool:
+    """Whether the outdoor cut-off held at any moment of ``[start, end)``."""
+    if cutoff is None or not len(cutoff):
+        return False
+    if cutoff.value_at(start) is True:
+        return True
+    return any(cutoff.value_at(t) is True for t in cutoff.times_between(start, end))
 
 
 def _on_since(
