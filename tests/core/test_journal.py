@@ -5,6 +5,7 @@ handed back and taken again, an alarm raised and cleared — kept 14 days, 2,000
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
 import pytest
@@ -716,3 +717,103 @@ def test_the_stop_keeps_the_targets_last_journaled() -> None:
     state, _ = follow(JournalState(), mixed(30.0)[0], 0.0)
     state, _ = stopped(state, 60.0, Cause.RELOAD)
     assert state.mixing == {"floor": 30.0}
+
+
+# --- W33: the outdoor cut-off's start and end (the owner's decisions of 2026-12-18) -------------
+# Names beyond the plan's, for the main session to align: ``Observed.outdoor_cutoff`` (holding or
+# not), ``outdoor_cutoff_value`` (the value read, °C), ``outdoor_cutoff_source`` (its source) and
+# ``outdoor_cutoff_threshold`` (°C); the kinds are found by their value, which begins with
+# ``outdoor_cutoff``, the end's ending in ``_end``.
+
+
+def cut(look: Observed, holding: bool | None, value: float | None = 25.0) -> Observed:
+    """``look`` with the cut-off holding (or not, or not known) at ``value``, from the sensor."""
+    return replace(
+        look,
+        outdoor_cutoff=holding,
+        outdoor_cutoff_value=value,
+        outdoor_cutoff_source="sensor",
+        outdoor_cutoff_threshold=20.0,
+    )
+
+
+def cutoff_entries(entries: list[Entry]) -> list[Entry]:
+    return [e for e in entries if e.kind.value.startswith("outdoor_cutoff")]
+
+
+def test_the_cutoff_starting_and_ending_are_one_entry_each() -> None:
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    looks = [cut(HEATING, False, 18.0), cut(held, True, 25.0), cut(held, True, 24.0)]
+    looks += [cut(HEATING, False, 18.5)]
+    entries = cutoff_entries(run(*looks))
+    assert len(entries) == 2
+    start, end = entries
+    assert not start.kind.value.endswith("_end")
+    assert end.kind.value.endswith("_end")
+    assert start.at == 60.0
+    assert end.at == 180.0
+
+
+def test_nothing_is_journaled_inside_the_band() -> None:
+    """Holding at 25, then 19.8, 19.2, 20.0: still holding — no entry; not holding in the band:
+    none either."""
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    looks = [cut(HEATING, False, 19.5), cut(HEATING, False, 19.8)]
+    looks += [cut(held, True, 25.0), cut(held, True, 19.8), cut(held, True, 19.2)]
+    looks += [cut(held, True, 20.0)]
+    entries = cutoff_entries(run(*looks))
+    assert len(entries) == 1  # the start only
+
+
+def test_the_start_and_the_end_carry_the_value_read() -> None:
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    entries = cutoff_entries(
+        run(cut(HEATING, False, 18.0), cut(held, True, 21.5), cut(HEATING, False, 18.5))
+    )
+    assert [e.value for e in entries] == [21.5, 18.5]
+
+
+def test_the_cutoff_holding_with_vts_helper_off_is_journaled_all_the_same() -> None:
+    """The status is ``holding`` whether or not VT calls: the journal tells the hold itself."""
+    idle = replace(IDLE, reasons=("no_demand",))
+    entries = cutoff_entries(run(cut(HEATING, False, 18.0), cut(idle, True, 22.0)))
+    assert len(entries) == 1
+
+
+def test_a_look_that_cannot_tell_the_cutoff_leaves_it_as_it_was() -> None:
+    """Negative: not known (``None``) is neither a start nor an end."""
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    looks = [cut(HEATING, False, 18.0), cut(held, True, 25.0), cut(held, None, None)]
+    looks += [cut(held, True, 26.0)]
+    entries = cutoff_entries(run(*looks))
+    assert len(entries) == 1
+
+
+def test_a_run_without_the_cutoff_journals_none() -> None:
+    """The fields' defaults are "not holding": the existing looks make no entry."""
+    assert cutoff_entries(run(IDLE, HEATING, IDLE, OFF, HEATING)) == []
+
+
+def test_a_cutoff_entry_survives_the_store() -> None:
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    [start, end] = cutoff_entries(
+        run(cut(HEATING, False, 18.0), cut(held, True, 21.5), cut(HEATING, False, 18.5))
+    )
+    for entry in (start, end):
+        assert entry_from_stored(entry_to_stored(entry)) == entry
+
+
+@pytest.mark.parametrize(
+    "value", ["warm", math.nan, math.inf, True], ids=["text", "nan", "inf", "bool"]
+)
+def test_a_stored_cutoff_entry_with_a_wrong_value_never_crashes(value: object) -> None:
+    """Negative: read back as an entry without the value, or left out — never a crash and never a
+    non-finite number kept."""
+    for kind in ("outdoor_cutoff", "outdoor_cutoff_end"):
+        try:
+            Kind(kind)
+        except ValueError:
+            pytest.fail(f"no journal kind {kind!r}")
+        entry = entry_from_stored({"at": 1.0, "kind": kind, "value": value})
+        if entry is not None:
+            assert entry.value is None or math.isfinite(entry.value)

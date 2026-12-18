@@ -14,6 +14,7 @@ from custom_components.vtherm_smart_boiler.core.history import (
     History,
     UnitsSeen,
     ZoneSeries,
+    history_size,
     rooms_from_stored,
     rooms_to_stored,
     series_from_text,
@@ -600,6 +601,124 @@ def test_the_circuits_asking_are_copied_cut_and_backfilled_with_the_rest() -> No
     history.prepend(older)
     assert _samples(history.circuits_asking["a"]) == [(10.0, False), (20.0, True), (40.0, False)]
     assert _samples(history.circuits_asking["b"]) == [(12.0, True)]
+
+
+# --- W33: the outdoor cut-off's spans leave "heat asked of the boiler" (W33-D14) ---------------
+# ``History.outdoor_cutoff`` (a flag series, True while the cut-off held heating off) is the name
+# the plan gives the series; where VT's helper says "on" while it holds, the boiler was not
+# asked: ``zone_calling`` and ``zone_demand`` say so for the analyses.
+
+
+def _calls(history: History) -> list[Series[bool] | None]:
+    return [history.zone_calling(0.0, 100.0), history.zone_demand(0.0, 100.0)]
+
+
+def test_vts_call_is_left_out_while_the_cutoff_holds() -> None:
+    """VT calls from 0 to 100; the cut-off holds from 30 to 60: the call counts before and
+    after, not within."""
+    history = History(
+        vt_called=Series([(0.0, True)]),
+        outdoor_cutoff=Series([(0.0, False), (30.0, True), (60.0, False)]),
+    )
+    for found in _calls(history):
+        assert found is not None
+        assert found.value_at(10.0) is True
+        assert found.value_at(45.0) is not True
+        assert found.value_at(75.0) is True
+
+
+def test_the_cutoff_holding_while_vt_does_not_call_changes_nothing() -> None:
+    history = History(
+        vt_called=Series([(0.0, False)]), outdoor_cutoff=Series([(0.0, False), (30.0, True)])
+    )
+    for found in _calls(history):
+        assert found is not None
+        assert found.value_at(10.0) is False
+        assert found.value_at(45.0) is False
+
+
+def test_a_calling_room_does_not_ask_the_boiler_while_the_cutoff_holds() -> None:
+    """Mixed-up input: VT's helper on and a room's valve open, the cut-off holding — the boiler
+    was asked for nothing; the rooms' fallback does not bring the call back."""
+    history = History(
+        zones=_calling_room(True),
+        vt_called=Series([(0.0, True)]),
+        outdoor_cutoff=Series([(0.0, False), (30.0, True), (60.0, False)]),
+    )
+    for found in _calls(history):
+        assert found is not None
+        assert found.value_at(45.0) is not True
+        assert found.value_at(75.0) is True
+
+
+def test_a_circuit_run_by_other_automation_asking_still_asks_under_the_cutoff() -> None:
+    """It still heats (W33-D7): its request is a call whatever the cut-off does."""
+    history = History(
+        vt_called=Series([(0.0, True)]),
+        outdoor_cutoff=Series([(0.0, True)]),
+        circuits_asking={"switch.workshop": Series([(0.0, False), (40.0, True), (70.0, False)])},
+    )
+    for found in _calls(history):
+        assert found is not None
+        assert found.value_at(20.0) is not True
+        assert found.value_at(50.0) is True
+        assert found.value_at(80.0) is not True
+
+
+def test_a_burn_while_the_cutoff_held_is_not_a_heating_burn() -> None:
+    """VT's helper on and the cut-off holding: a burn then is not heat asked for — hot water, as
+    with the helper off; without the series it counts as heating (today)."""
+    plain = History(vt_called=Series([(0.0, True)]))
+    assert _burn_kind(plain) is BurnKind.CH
+    held = History(vt_called=Series([(0.0, True)]), outdoor_cutoff=Series([(0.0, True)]))
+    assert _burn_kind(held) is not BurnKind.CH
+
+
+def test_a_history_without_the_series_is_as_before() -> None:
+    history = History(vt_called=Series([(0.0, True)]))
+    assert len(history.outdoor_cutoff) == 0
+    for found in _calls(history):
+        assert found is not None
+        assert found.value_at(45.0) is True
+
+
+@pytest.mark.parametrize(
+    "series",
+    [
+        Series[bool]([(0.0, None)]),  # unknown throughout
+        Series[bool]([(1e12, True)]),  # dated far in the future
+        Series[bool]([(0.0, 1)]),  # the wrong type: a number
+        Series[bool]([(0.0, "yes")]),  # the wrong type: text
+        Series[bool]([(0.0, math.nan)]),
+    ],
+    ids=["unknown", "future", "number", "text", "nan"],
+)
+def test_a_cutoff_series_that_tells_nothing_changes_nothing(series: Series[bool]) -> None:
+    """Negative: missing, unknown, future-dated or wrongly typed — VT's call counts as today,
+    no crash."""
+    history = History(vt_called=Series([(0.0, True)]), outdoor_cutoff=series)
+    for found in _calls(history):
+        assert found is not None
+        assert found.value_at(45.0) is True
+
+
+def test_the_cutoff_series_is_copied_cut_and_backfilled_with_the_rest() -> None:
+    history = History(outdoor_cutoff=Series([(0.0, False), (20.0, True), (40.0, False)]))
+    assert _samples(history.copy_window(15.0, 30.0).outdoor_cutoff) == [(15.0, False), (20.0, True)]
+    history.drop_before(30.0)
+    assert _samples(history.outdoor_cutoff) == [(20.0, True), (40.0, False)]
+    history.prepend(History(outdoor_cutoff=Series([(5.0, None), (10.0, False)])))
+    assert _samples(history.outdoor_cutoff) == [
+        (5.0, None),
+        (10.0, False),
+        (20.0, True),
+        (40.0, False),
+    ]
+
+
+def test_the_cutoff_series_counts_in_the_histories_size() -> None:
+    base = history_size(History())
+    assert history_size(History(outdoor_cutoff=Series([(0.0, False), (5.0, True)]))) == base + 2
 
 
 # --- I17.2 (F29): each entity's unit over time, as the plugin saw it ----------------------------
