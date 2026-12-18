@@ -989,18 +989,15 @@ describe("the Boiler now widget and the outdoor cut-off (W33.7)", () => {
     expect(shown.flame).toEqual(["burning"]);
   });
 
-  it("says no_live_reading and invalid in words of their own, and nothing of a hold", async () => {
-    const baseline = await show(held({ call_reason: "no_demand", outdoor_cutoff: "off", outdoor_cutoff_threshold: null }));
-    const seen: string[] = [];
+  // The cut-off does not hold under these two and heating follows VT: the widget says nothing of a
+  // hold. Their own words are on the Status tab's card (status-cutoff.test.ts).
+  it("says nothing of a hold for no_live_reading and invalid, and no raw code", async () => {
     for (const status of ["no_live_reading", "invalid"]) {
       const shown = await show(held({ call_reason: "no_demand", outdoor_cutoff: status, outdoor_source: "held" }));
-      expect(shown.whole, status).not.toBe(baseline.whole);
       expect(shown.whole, status).not.toMatch(HELD_OFF);
       expect(shown.whole, status).not.toMatch(NEVER);
       expect(shown.whole, status).not.toMatch(/\b(no_live_reading|invalid|outdoor_cutoff)\b/);
-      seen.push(shown.whole);
     }
-    expect(seen[0]).not.toBe(seen[1]);
   });
 
   it("says nothing of a hold for off, below, an older plugin or a plugin that does not control", async () => {

@@ -11,6 +11,8 @@ import {
   type JournalAnswer,
   type JournalEntry,
 } from "./journal";
+import integrationEn from "../../custom_components/vtherm_smart_boiler/translations/en.json";
+import integrationPl from "../../custom_components/vtherm_smart_boiler/translations/pl.json";
 import { localize } from "./localize";
 import type { HomeAssistant, Installation } from "./types";
 import { followUnit } from "./units";
@@ -19,6 +21,7 @@ type JournalUnderTest = {
   hass?: HomeAssistant;
   installation?: Installation;
   optionTexts: ((key: string) => string) | null;
+  texts: ((key: string) => string) | null;
   answer: JournalAnswer | null;
   entryText(entry: JournalEntry): { title: string; detail: string };
   render(): unknown;
@@ -335,8 +338,23 @@ describe("the outdoor cut-off begins and ends (W33.7)", () => {
     ({ at: AT, kind: "cutoff_start", reasons: ["sensor"], value: 25.3, threshold: 20, ...extra }) as unknown as JournalEntry;
   const end = (extra: Extra = {}) =>
     ({ at: AT, kind: "cutoff_end", reasons: ["sensor"], value: 18.5, threshold: 20, cause: "below", ...extra }) as unknown as JournalEntry;
+  /** The integration's texts as the page receives them from Home Assistant: a dotted key under
+   * `component.<domain>.`, as in the integration's translation file. The source's words are there. */
+  const textsOf = (tree: unknown) => (key: string): string => {
+    let node: unknown = tree;
+    for (const part of key.split(".").slice(2)) {
+      if (typeof node !== "object" || node === null) return "";
+      node = (node as Record<string, unknown>)[part];
+    }
+    return typeof node === "string" ? node : "";
+  };
+  const withTexts = (language: string): JournalUnderTest => {
+    const journal = tab(language);
+    journal.texts = textsOf(language === "pl" ? integrationPl : integrationEn);
+    return journal;
+  };
   const said = (entry: JournalEntry, language = "en"): string => {
-    const { title, detail } = tab(language).entryText(entry);
+    const { title, detail } = withTexts(language).entryText(entry);
     return `${title} | ${detail}`;
   };
   /** A figure that is not one, a raw key or a code the page has no words for. */
@@ -376,12 +394,21 @@ describe("the outdoor cut-off begins and ends (W33.7)", () => {
   });
 
   it("tells the source: sensor, weather, held, the last day's mean, the cold-day value", () => {
-    const texts = ["sensor", "weather", "held"].map((source) => said(start({ reasons: [source] })));
-    expect(new Set(texts).size).toBe(3);
-    for (const source of ["sensor", "weather", "held", "average_24h", "cold_day"]) {
+    // The source's words come from the integration's texts, as the reasons' do.
+    const sources = ["sensor", "weather", "held", "average_24h", "cold_day"];
+    const texts = sources.map((source) => said(start({ reasons: [source] })));
+    expect(new Set(texts).size).toBe(5);
+    for (const source of sources) {
       expect(said(start({ reasons: [source] })), source).not.toMatch(NEVER);
       expect(said(end({ reasons: [source] })), source).not.toMatch(NEVER);
     }
+    expect(said(start({ reasons: ["sensor"] }))).toContain("Boiler's outdoor sensor");
+    expect(said(start({ reasons: ["sensor"] }), "pl")).not.toContain("Boiler's outdoor sensor");
+    // Without the integration's texts (not loaded yet) the source is left out, never a raw code.
+    const bare = tab().entryText(start({ reasons: ["sensor"] }));
+    expect(`${bare.title} ${bare.detail}`).not.toMatch(/\bsensor\b/);
+    // A source it has no words for says nothing.
+    expect(said(start({ reasons: ["gremlins"] }))).toBe(said(start({ reasons: [] })));
   });
 
   it("tells the value and the threshold in Home Assistant's unit", () => {
