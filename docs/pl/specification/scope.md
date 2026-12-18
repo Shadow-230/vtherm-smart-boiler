@@ -79,7 +79,8 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     użytkownika, **domyślnie włączonym** przy 20 °C z pasmem 1 K — to jedyna opcja, która jest
     włączona od początku, z jednorazowym powiadomieniem po aktualizacji, bo wyłączenie przy
     ciepłej pogodzie to to, co sterowniki producentów robią fabrycznie.
-    Każdy wybór ma ostrożną wartość domyślną i opis tego, co robi i czym grozi — w config flow i w dokumentacji.
+    Każdy wybór ma ostrożną wartość domyślną i opis tego, co robi i czym grozi — w config flow
+    i w dokumentacji.
     Stałe zabezpieczenia, nie opcje, przy każdym zapisie (nastawa zasilania, włączanie i wyłączanie c.o.,
     wartości trybu podobnego do termostatu wysyłane do kotła, przekaźnik): żadnego zapisu bez
     świeżych danych wejściowych — sterowanie temperaturą wody wymaga znanych sygnałów płomienia i zasilania,
@@ -2095,7 +2096,8 @@ było ogrzewanie.
   granicach (zasady 12 i 13); ochrona przed mrozem jako wyjątek, dla wszystkich stref albo jednej
   wybranej (2026-09-26/27: jeden z wymienionych wyjątków zasady 12, grzanie tylko stref, które mogą
   przyjąć ciepło; usunięte w I12.10: ochrona przed mrozem należy do VT); lato i zimę wyznacza
-  VT (2026-12-18: z jednym wyjątkiem, odcięciem zewnętrznym, szóstym wyjątkiem zasady 12); tryby centralne VT działają przez zapotrzebowanie stref, a „Stopped” nie jest oddaniem
+  VT (2026-12-18: z jednym wyjątkiem, odcięciem zewnętrznym, szóstym wyjątkiem zasady 12);
+  tryby centralne VT działają przez zapotrzebowanie stref, a „Stopped” nie jest oddaniem
   sterowania; utrata łączności z kotłem podnosi alarm i oddaje
   sterowanie w każdej topologii — samodzielnie grzanie się zatrzymuje (2026-09-26/27: przekaźnik
   dostaje alarm, a nie oddanie sterowania); granice korekty komfortu; nic nie zapisywane w trwałej
