@@ -1202,8 +1202,8 @@
                 "name": "outdoor_cutoff",
                 "required": true,
                 "default": true,
-                "label": "Wyłączanie przy cieple na zewnątrz",
-                "helper": "Domyślnie włączone: powyżej progu ogrzewanie nie grzeje, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda grzeje dalej, obieg sterowany inną automatyką też. Potrzebny czujnik zewnętrzny lub encja pogody w „Ogrzewaniu”."
+                "label": "Odcięcie zewnętrzne",
+                "helper": "Domyślnie włączone: powyżej progu centralne ogrzewanie zostaje wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda grzeje dalej, obieg sterowany inną automatyką też. Potrzebny czujnik zewnętrzny lub encja pogody w „Ogrzewaniu”."
               },
               {
                 "selector": {
@@ -1218,8 +1218,8 @@
                 "name": "outdoor_cutoff_temperature",
                 "required": true,
                 "default": 20.0,
-                "label": "Próg wyłączania",
-                "helper": "Domyślnie 20 °C. Czujnik w słońcu lub w ciepłym miejscu zawyża odczyt i trzyma grzanie wyłączone: zamontuj go w cieniu. Utracony czujnik trzyma godzinę, potem puszcza albo decyduje encja pogody; źródło milczące 6 godzin puszcza."
+                "label": "Próg odcięcia",
+                "helper": "Domyślnie 20 °C. Czujnik w słońcu lub w ciepłym miejscu zawyża odczyt i trzyma grzanie wyłączone: zamontuj go w cieniu. Po utracie czujnika odcięcie trzyma jeszcze godzinę, potem puszcza albo decyduje encja pogody. Źródło, które milczy 6 godzin, też puszcza."
               },
               {
                 "selector": {
@@ -1234,8 +1234,8 @@
                 "name": "outdoor_cutoff_band",
                 "required": true,
                 "default": 1.0,
-                "label": "Pasmo powrotu",
-                "helper": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie 1 °C. Gdy wyłączanie trzyma, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie."
+                "label": "Pasmo odcięcia",
+                "helper": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie 1 °C. Gdy odcięcie wstrzymuje grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie."
               }
             ],
             "values": {
