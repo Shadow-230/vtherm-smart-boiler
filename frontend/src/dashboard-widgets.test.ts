@@ -5,7 +5,7 @@
 // their own — the dashboard draws it.
 import type { PlacedEntry } from "@vtherm/dashboard-sdk";
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { alarmsOf, counts, summaryOf, type AlarmsView, type CheckPoint } from "./alarms";
 import { circuitsNow, DashboardAlarms, DashboardBoilerNow, DashboardDay } from "./dashboard-widgets";
 import { definition } from "./dashboard/definition";
@@ -15,6 +15,7 @@ import { localize } from "./localize";
 import { viewBoxOf } from "./schematic";
 import { drawingSize, WIDGET_SCALE } from "./schematic-card";
 import type { Installation } from "./types";
+import { followUnit } from "./units";
 
 const ENTITIES = {
   connection: "binary_sensor.boiler_signals",
@@ -880,6 +881,175 @@ describe("the widgets' look, as the dashboard's own tiles", () => {
   it("colour their marks with Home Assistant's theme, and its default where a theme lacks one", () => {
     for (const css of sheets) {
       expect(css).not.toMatch(/var\(--(error|warning|success|text-primary|state-climate-heat)-color\)/);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------- W33.7: the outdoor cut-off
+
+// docs/en/development/plans/plan-0.2.6-w33.md, "What the user sees": the widget says "VT calls —
+// heating held off above {threshold} (outdoors {value})" in Home Assistant's unit, not that the
+// burner waits, with no flame; nothing of it from data that does not hold it.
+describe("the Boiler now widget and the outdoor cut-off (W33.7)", () => {
+  afterEach(() => followUnit());
+
+  const HOLDING: Record<string, unknown> = {
+    call_reason: "outdoor_cutoff",
+    outdoor_cutoff: "holding",
+    outdoor_cutoff_since: "2026-12-18T08:00:00+00:00",
+    outdoor_cutoff_threshold: 20,
+    outdoor_cutoff_band: 1,
+    curve_outdoor_now: 25.3,
+    outdoor_source: "sensor",
+  };
+
+  /** VT calls, control holds heating off, the burner out: Control state "idle", the Heat call off. */
+  function held(over: Record<string, unknown> = {}, extra: Setup = {}): Setup {
+    const attributes = { ...HOLDING, ...over };
+    return {
+      [FLAME]: "off", [DHW]: "off", [PUMP]: "on", [DEMAND]: calling([], []),
+      [CALL]: ["off", { call_reason: attributes.call_reason }],
+      [ENTITIES.control_state]: ["idle", attributes],
+      ...extra,
+    };
+  }
+
+  /** The widget's boiler group in `language`, the page in °F or °C. */
+  async function show(setup: Setup, language = "en", fahrenheit = false) {
+    const { show: render, host } = overview(answering(ALL_WELL, PUMPED), language);
+    if (fahrenheit) (host.hass as unknown as { config: unknown }).config = { unit_system: { temperature: "°F" } };
+    for (const [id, value] of Object.entries(setup)) {
+      if (typeof value === "string") host.hass.setState(id, value);
+      else host.hass.setState(id, value[0], value[1]);
+    }
+    const { root } = await render<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    const group = root.querySelector('[data-group="boiler"]');
+    return {
+      root,
+      text: (group?.textContent ?? "").replace(/\s+/g, " ").trim(),
+      whole: (root.textContent ?? "").replace(/\s+/g, " ").trim(),
+      flame: [...(root.querySelector(".status .flame")?.classList ?? [])].filter((c) => c !== "flame"),
+      pills: [...root.querySelectorAll('[data-group="circuits"] li.circuit')].map((c) => ({
+        text: c.querySelector(".pill")?.textContent?.trim(),
+        on: c.classList.contains("on"),
+      })),
+    };
+  }
+
+  const NEVER = /NaN|undefined|null|\[object|Infinity|\b(status|schematic|dashboard)\.[a-z_]+/;
+  const HELD_OFF = /held off above/i;
+
+  it("says VT calls and heating is held off above the threshold, with the outdoor value, not that the burner waits", async () => {
+    const shown = await show(held());
+    expect(shown.text).toMatch(/VT calls/i);
+    expect(shown.text).toMatch(HELD_OFF);
+    expect(shown.text).toMatch(/(^|[^\d.])20(\.0)? °C/);
+    expect(shown.text).toMatch(/(^|[^\d.])25\.3 °C/);
+    expect(shown.text).not.toMatch(/burner is not lit/i);
+    expect(shown.text).not.toMatch(/Called for heat/i);
+    expect(shown.text).not.toMatch(NEVER);
+  });
+
+  it("draws no flame and takes no heat to any circuit", async () => {
+    const shown = await show(held());
+    expect(shown.flame).not.toContain("called");
+    expect(shown.flame).not.toContain("called_unknown");
+    expect(shown.flame).not.toContain("burning");
+    expect(shown.pills.every((p) => !p.on)).toBe(true);
+    expect(shown.pills.map((p) => p.text)).not.toContain("takes heat");
+  });
+
+  it("says it in Home Assistant's unit, °F where the page runs in °F", async () => {
+    const flow = ["45", { unit_of_measurement: "°C" }] as [string, Record<string, unknown>];
+    const shown = await show(
+      held({ outdoor_cutoff_threshold: 68, outdoor_cutoff_band: 1.8, curve_outdoor_now: 77.5 }, { "sensor.otgw_flow": flow }),
+      "en",
+      true,
+    );
+    // The page does run in °F here (an ordinary reading is shown in it).
+    expect(shown.whole).toMatch(/113(\.0)? °F/);
+    expect(shown.text).toMatch(HELD_OFF);
+    expect(shown.text).toMatch(/(^|[^\d.])68(\.0)? °F/);
+    expect(shown.text).toMatch(/(^|[^\d.])77\.5 °F/);
+    expect(shown.text).not.toMatch(/°C/);
+  });
+
+  it("says it in Polish, with the decimal comma and no raw key", async () => {
+    const pl = await show(held(), "pl");
+    const en = await show(held(), "en");
+    expect(pl.text).not.toBe(en.text);
+    expect(pl.text).not.toMatch(HELD_OFF);
+    expect(pl.text).toMatch(/(^|[^\d.,])20(,0)? °C/);
+    expect(pl.text).toMatch(/(^|[^\d.,])25,3 °C/);
+    expect(pl.root.textContent ?? "").not.toMatch(/\b(status|schematic|dashboard)\.[a-z_]+/);
+  });
+
+  it("keeps the burner as it is seen: a lit flame is drawn lit", async () => {
+    const shown = await show(held({}, { [FLAME]: "on", [DHW]: "off", [PUMPED.signals.ch_active as string]: "on" }));
+    expect(shown.flame).toEqual(["burning"]);
+  });
+
+  it("says no_live_reading and invalid in words of their own, and nothing of a hold", async () => {
+    const baseline = await show(held({ call_reason: "no_demand", outdoor_cutoff: "off", outdoor_cutoff_threshold: null }));
+    const seen: string[] = [];
+    for (const status of ["no_live_reading", "invalid"]) {
+      const shown = await show(held({ call_reason: "no_demand", outdoor_cutoff: status, outdoor_source: "held" }));
+      expect(shown.whole, status).not.toBe(baseline.whole);
+      expect(shown.whole, status).not.toMatch(HELD_OFF);
+      expect(shown.whole, status).not.toMatch(NEVER);
+      expect(shown.whole, status).not.toMatch(/\b(no_live_reading|invalid|outdoor_cutoff)\b/);
+      seen.push(shown.whole);
+    }
+    expect(seen[0]).not.toBe(seen[1]);
+  });
+
+  it("says nothing of a hold for off, below, an older plugin or a plugin that does not control", async () => {
+    for (const over of [
+      { call_reason: "no_demand", outdoor_cutoff: "off" },
+      { call_reason: "no_demand", outdoor_cutoff: "below" },
+      { call_reason: "not_controlling", outdoor_cutoff: "holding" }, // "would hold"
+    ]) {
+      const shown = await show(held(over));
+      expect(shown.whole, JSON.stringify(over)).not.toMatch(HELD_OFF);
+      expect(shown.whole, JSON.stringify(over)).not.toMatch(NEVER);
+    }
+    const older = await show({ ...held(), [ENTITIES.control_state]: ["idle", { call_reason: "no_demand", curve_outdoor_now: 25.3 }] });
+    expect(older.whole).not.toMatch(HELD_OFF);
+  });
+
+  it("shows nothing for the cut-off from a threshold that is no temperature, a status it does not know, or one that contradicts the reason", async () => {
+    const bad: Record<string, unknown>[] = [
+      { outdoor_cutoff_threshold: null },
+      { outdoor_cutoff_threshold: "abc" },
+      { outdoor_cutoff_threshold: Number.NaN },
+      { outdoor_cutoff_threshold: [20] },
+      { outdoor_cutoff_threshold: 500 },
+      { outdoor_cutoff_threshold: -300 },
+      { outdoor_cutoff: "gremlins" },
+      { outdoor_cutoff: 7 },
+      { outdoor_cutoff: null },
+      { outdoor_cutoff: "below" }, // the reason says it holds, the status says it does not
+      { call_reason: "no_demand" }, // the status says it holds, VT does not call
+    ];
+    for (const over of bad) {
+      const shown = await show(held(over));
+      expect(shown.whole, JSON.stringify(over)).not.toMatch(HELD_OFF);
+      expect(shown.whole, JSON.stringify(over)).not.toMatch(NEVER);
+    }
+  });
+
+  it("does not fail on a value read that is no temperature, nor invent a figure for it", async () => {
+    for (const value of [null, "abc", Number.NaN, [25], { v: 25 }, "unavailable"]) {
+      const shown = await show(held({ curve_outdoor_now: value }));
+      expect(shown.whole, String(value)).not.toMatch(NEVER);
+      if (HELD_OFF.test(shown.text)) expect(shown.text).toMatch(/(^|[^\d.])20(\.0)? °C/);
+    }
+  });
+
+  it("says nothing of the cut-off while Control state is unavailable, the Heat call's reason alone being no proof", async () => {
+    for (const state of ["unavailable", "unknown"]) {
+      const shown = await show(held({}, { [ENTITIES.control_state]: [state, {}] }));
+      expect(shown.whole, state).not.toMatch(HELD_OFF);
     }
   });
 });
