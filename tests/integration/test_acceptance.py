@@ -15,6 +15,7 @@ import math
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from itertools import pairwise
 from typing import Any
 
@@ -35,6 +36,7 @@ from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.control_config import MIGRATED_HARD_MIN
 from custom_components.vtherm_smart_boiler.core.controller import VT_OFF_HOLD_S
 
+from . import control_chain
 from .harness import VT_HELPER, VT_PLATFORM, FakeZones, ServiceSpy, analyse_now
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -1598,7 +1600,10 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     answers = {"connection": "opentherm_gw", "heat_source": "gas", "type": "combi"}
     result = await options_step(rig, result, answers)
     assert result["step_id"] == "mode"  # none stored: asked at once (I8, D1)
-    result = await options_step(rig, result, {"control_mode": "full"})
+    answered = {"control_mode": "full"}
+    result = await options_step(rig, result, answered)
+    # W33: a control mode picked shows the form again with the outdoor cut-off.
+    result = await control_chain.cutoff_round(partial(options_step, rig), result, answered)
     assert "interface" in result["menu_options"]
     result = await options_step(rig, result, {"next_step_id": "interface"})
     assert "gateway_id" not in {str(m) for m in result["data_schema"].schema}  # the one: sim

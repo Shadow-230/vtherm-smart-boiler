@@ -1479,7 +1479,11 @@ def test_a_day_the_cutoff_held_while_vt_called_is_left_out_of_the_fit() -> None:
     assert plain[1].fit_point is not None  # today the day counts
     assert held[0].fit_point == plain[0].fit_point
     assert held[0].fit_point is not None
-    assert held[1].fit_point is None
+    # The held day keeps its point, marked: the fit leaves marked days out (W33-D14).
+    assert held[1].fit_point is None or held[1].fit_point.cutoff_held
+    assert held[1].cutoff_held
+    assert not held[0].cutoff_held
+    assert not plain[1].cutoff_held
 
 
 @pytest.mark.parametrize(
@@ -1533,8 +1537,13 @@ def test_the_fit_over_the_days_the_cutoff_left_out_is_the_fit_of_the_others_alon
     assert fit_building(hours_removed, threshold, 40 * DAY) != fit_of_others
     assert fit_building(plain, threshold, 40 * DAY) != fit_of_others
     assert all(plain[d].fit_point is not None for d in held)
-    # The code under test: the held days give no point, and the fit is the others' alone.
-    assert all(with_series[d].fit_point is None for d in held)
+    # The code under test: a held day gives no point, or one marked as held, and the fit is the
+    # others' alone.
+    assert all(
+        with_series[d].fit_point is None or with_series[d].fit_point.cutoff_held for d in held
+    )
+    kept = [with_series[d].fit_point for d in range(30) if d not in held]
+    assert not any(point.cutoff_held for point in kept if point is not None)
     assert fit_building(with_series, threshold, 40 * DAY) == fit_of_others
 
 
