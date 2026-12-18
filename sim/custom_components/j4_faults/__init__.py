@@ -136,6 +136,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         # cannot write over the stores replaced below.
         await hass.async_block_till_done()
         as_stored_before(entry, dict(call.data))
+        if "minor_version" in call.data:
+            # W33: an earlier version's storage had no outdoor cut-off notice; the one the
+            # deploy's own migration raised goes, so Y1 and Y2 see their migration raise it.
+            ir.async_delete_issue(hass, entry.domain, f"outdoor_cutoff_on_{entry.entry_id}")
         for name, suffix in STORES.items():
             store = Store[Any](
                 hass, call.data.get(f"{name}_version", 1), f"{PLUGIN}.{entry.entry_id}{suffix}"

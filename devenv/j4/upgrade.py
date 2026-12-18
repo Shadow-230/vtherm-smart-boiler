@@ -187,7 +187,9 @@ async def Y1(r: Run):
 
 async def _cutoff_notice(r: Run, entry_id: str) -> None:
     """W33: the migration to minor 35 raises the one-time notice that the outdoor cut-off is on
-    at its defaults, where a write path is stored — beta.1 and beta.2 stored one."""
+    at its defaults, where a write path is stored — beta.1 and beta.2 stored one. The notice the
+    deploy's own migration raised was deleted by ``j4_faults.restart_with_stores``, so only this
+    migration can have raised it."""
     issue = next((i for i in await r.ha.issues() if i["issue_id"] == CUTOFF_ISSUE + entry_id), None)
     r.check(
         issue is not None
