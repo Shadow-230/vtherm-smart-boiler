@@ -5,6 +5,7 @@ chain's next form did, and what moved between forms goes to the form that asks i
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import voluptuous as vol
@@ -77,6 +78,26 @@ async def again(manager: Any, result: dict[str, Any], answered: str) -> dict[str
     ):
         last = {k: v for k, v in _LAST.get(result["flow_id"], {}).items() if k != "next_step_id"}
         result = await manager.async_configure(result["flow_id"], answer(result, last))
+    return result
+
+
+async def cutoff_round(
+    answer: Callable[[dict[str, Any], dict[str, Any]], Awaitable[dict[str, Any]]],
+    result: dict[str, Any],
+    answered: dict[str, Any],
+) -> dict[str, Any]:
+    """W33: "Control mode" shown again with the outdoor cut-off's fields after a control mode was
+    picked, at setup and in the options; ``answer(result, data)`` sends it, here with what the form
+    shows (the cut-off on, its default threshold and band) beside ``answered``. Any other result
+    passes as it came: a cut-off answer already given, a refusal, a form that is not this one."""
+    if (
+        result.get("type") is FlowResultType.FORM
+        and result.get("step_id") == "mode"
+        and not result.get("errors")
+        and "outdoor_cutoff" in _fields(result)
+        and "outdoor_cutoff" not in answered
+    ):
+        return await answer(result, form_values(result) | answered)
     return result
 
 

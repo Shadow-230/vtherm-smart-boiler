@@ -1,8 +1,12 @@
-# Plan 0.2.6 — The central heating switched off above an outdoor temperature
+# Plan 0.2.6 — "Boiler now", releases from `main`, and the central heating switched off above an outdoor temperature
 
-Status: gathered on 2026-12-16 from the owner's decisions of that day. Nothing is built. This is a
-release plan: its one item, W33, gets a step plan of its own (`plan-0.2.6-w33.md`), which answers
-the questions below with the owner (🔒) before any code. It is built only at the owner's word,
+Status: gathered on 2026-12-16 from the owner's decisions of that day; brought up to date on
+2026-12-18. W35 ("Boiler now") is released as 0.2.6 (2026-12-16). W36, a release made from `main`
+with no file changed, was planned, approved and built on 2026-12-17
+([`plan-0.2.6-w36.md`](plan-0.2.6-w36.md)) and is in `main`. W33 has a step plan of its own
+([`plan-0.2.6-w33.md`](plan-0.2.6-w33.md)), which answered the questions below with the owner (🔒),
+approved and built on 2026-12-18; it goes into 0.2.7 beside W36's change to how a release
+installs (the owner, 2026-12-18: 0.2.7 is not released for the release change alone). It is built only at the owner's word,
 through the flow of `CLAUDE.md`, "Building a step with subagents". History once built: only the ✅
 of a finished item is added. What comes after it is in [`plan-0.3.md`](plan-0.3.md), "Releases
 after 0.2.5".
@@ -13,8 +17,9 @@ before 0.3.
 
 ## Start here
 
-1. 0.2.5 ([`plan-0.2.5.md`](plan-0.2.5.md)) is unchanged by this plan: it is in `qas`, waiting
-   for J4. 0.2.6 comes right after its release, before 0.3.
+1. 0.2.5 and 0.2.6 are released (2026-12-16), and W36 is in `main` (2026-12-17): a release is
+   now a tag on `main` and its draft published, its notes the changelog's `[Unreleased]` (CLAUDE.md,
+   "How a release is made"). W33 is next, in a release of its own before 0.3.
 2. W33 is on the control path and goes against principle 12 as it stands ("What this reverses").
    Write its step plan first, with the owner's answers to W33-D1 … W33-D10, its critique and its
    negative tests.

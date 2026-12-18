@@ -955,7 +955,10 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         ("left", "fix", "ready", "ready_later", "changed", "unchanged", "left_since_setup")
     )
     # T4: "Control mode"'s note where the stored mode waits for the connection's device file.
-    selectors.setdefault(flow.MODE_NOTE, set()).add(flow.WAITS_FOR_DEVICE_FILE)
+    # W33: the monitor's measured heating threshold, a hint under "Control mode".
+    selectors.setdefault(flow.MODE_NOTE, set()).update(
+        (flow.WAITS_FOR_DEVICE_FILE, flow.OUTDOOR_CUTOFF_HINT)
+    )
     return fields, selectors
 
 

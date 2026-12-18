@@ -3,7 +3,7 @@
 VT's central boiler decides whether the boiler heats (I12); the plugin shows whether it calls the
 boiler now, with the water temperature and its safety rules on top: a zone may call while the
 boiler is not fired — VT's central boiler not calling, its activation delay running, the boiler's
-own fault.
+own fault, or the outdoor cut-off holding heating off while VT calls (W33).
 
 "Called" is what the plugin commands, not proof that the boiler obeys: a write ignored, a relay
 not confirmed, are told by their own alarms. Pure logic from the control state's mode and reasons.
@@ -29,6 +29,8 @@ class CallReason(StrEnum):
     BELOW_THRESHOLD = "below_threshold"  # rooms call; VT's central boiler does not
     ACTIVATION_DELAY = "activation_delay"  # VT's central boiler waits its activation delay
     BOILER_FAULT = "boiler_fault"  # the boiler reports its own fault: heating kept off
+    # W33: VT's central boiler calls (its helper on) and the outdoor cut-off holds heating off.
+    OUTDOOR_CUTOFF = "outdoor_cutoff"
     NOT_CONTROLLING = "not_controlling"  # the plugin does not decide the boiler's heating now
     WAITING_DATA = "waiting_data"  # it controls but cannot tell yet
 
@@ -54,9 +56,11 @@ _UNDECIDED = _UNKNOWN | {Reason.ZONES_RECOGNITION}
 def boiler_call(mode: ControlMode, reasons: Collection[Reason], calling: int) -> BoilerCall:
     """The call from the control state: its ``mode``, its ``reasons`` and how many zones call
     now (``calling``). Heating and the fallback setpoint call — the recognition period's held
-    command too; a fault, VT's activation delay, rooms calling while VT's central boiler does
-    not, and nothing calling do not, in that order; the recognition period holding "off", and
-    every zone or VT's decision unknown, cannot be told."""
+    command too; a fault, the outdoor cut-off holding while VT calls (W33), VT's activation delay,
+    rooms calling while VT's central boiler does not, and nothing calling do not, in that order;
+    the recognition period holding "off", and every zone or VT's decision unknown, cannot be told.
+    The cut-off and VT's activation delay never meet: the controller gives ``outdoor_cutoff`` only
+    with VT's helper on, and ``activation_delay`` only with it off."""
     if mode in _NOT_CONTROLLING:
         return BoilerCall(None, CallReason.NOT_CONTROLLING)
     if mode is ControlMode.WAITING_DATA:
@@ -67,6 +71,8 @@ def boiler_call(mode: ControlMode, reasons: Collection[Reason], calling: int) ->
         return BoilerCall(True, None)
     if not _UNDECIDED.isdisjoint(reasons):
         return BoilerCall(None, CallReason.WAITING_DATA)
+    if Reason.OUTDOOR_CUTOFF in reasons:
+        return BoilerCall(False, CallReason.OUTDOOR_CUTOFF)
     if Reason.ACTIVATION_DELAY in reasons:
         return BoilerCall(False, CallReason.ACTIVATION_DELAY)
     if calling > 0:
@@ -80,6 +86,9 @@ class NoHeatReason(StrEnum):
     VT_NOT_CALLING = "vt_not_calling"  # control works; VT's central boiler does not ask for heat
     HOT_WATER = "hot_water"  # the boiler heats domestic hot water, which takes the rooms' heat
     BOILER_FAULT = "boiler_fault"  # the boiler reports its own fault that stops it
+    # W33: VT's central boiler calls and the outdoor cut-off holds heating off — a zone algorithm
+    # (SmartPI's "heating unavailable") counts no power delivered.
+    OUTDOOR_CUTOFF = "outdoor_cutoff"
     HANDED_BACK = "handed_back"  # the plugin cannot vouch for heat: handed back, blocked, unsure
 
 
@@ -134,8 +143,9 @@ def no_heat(
     VT's decision unknown: on, ``handed_back``. Then the boiler's fault; heating wanted (the
     recognition period's kept "on" included): off, or on for hot water; VT's activation delay:
     off — part of every start, as a valve head's own opening time, not a cut (I21.3: SmartPI 1.0
-    starts no calibration pulse in hours that held a cut on the two days before); heating not
-    wanted: on, VT not calling."""
+    starts no calibration pulse in hours that held a cut on the two days before); the outdoor
+    cut-off holding heating off while VT calls (W33): on, ``outdoor_cutoff``; heating not wanted:
+    on, VT not calling."""
     if mode is ControlMode.DISABLED:
         return NO_HEAT_UNKNOWN
     if mode is ControlMode.WAITING_DATA or (starting and mode not in _ITS_OWN_AT_A_START):
@@ -150,4 +160,6 @@ def no_heat(
         return NoHeat(True, NoHeatReason.HOT_WATER) if hot_water is True else NoHeat(False)
     if Reason.ACTIVATION_DELAY in reasons:
         return NoHeat(False)
+    if Reason.OUTDOOR_CUTOFF in reasons:
+        return NoHeat(True, NoHeatReason.OUTDOOR_CUTOFF)
     return NoHeat(True, NoHeatReason.VT_NOT_CALLING)

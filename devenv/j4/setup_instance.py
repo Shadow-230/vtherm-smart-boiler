@@ -367,6 +367,9 @@ def _sb_common(connection: str, mode: str, boiler_type: str = "combi") -> list[S
             },
         ),
         ("form", "mode", {"control_mode": mode}),
+        # W33: a control mode picked, the form is shown again with the outdoor cut-off revealed
+        # (on by default, 20 °C, 1 K) — kept as shown; monitoring only shows no second round.
+        ("form?", "mode", {}),
         ("form", "name", {"name": "Smart Boiler", "level": "advanced"}),
     ]
 

@@ -19,14 +19,20 @@
       },
       "mode": {
         "title": "Control mode",
-        "description": "What the plugin does with the boiler: full control, on/off, or monitoring only. Control stays off until you switch it on in the integration's options.",
+        "description": "What the plugin does with the boiler: full control, on/off, or monitoring only. Control stays off until you switch it on in the integration's options.{cutoff_hint}",
         "data": {
           "control_mode": "Control mode",
-          "off_setpoint": "Off setpoint"
+          "off_setpoint": "Off setpoint",
+          "outdoor_cutoff": "Outdoor cut-off",
+          "outdoor_cutoff_temperature": "Cut-off threshold",
+          "outdoor_cutoff_band": "Cut-off band"
         },
         "data_description": {
           "control_mode": "No default: chosen on purpose. Only the modes your connection can do are offered.",
-          "off_setpoint": "The setpoint meant to switch heating off where there is no heating switch; default {off_setpoint_default}. A low setpoint may not stop the pump. Not written yet: this version needs a heating switch."
+          "off_setpoint": "The setpoint meant to switch heating off where there is no heating switch; default {off_setpoint_default}. A low setpoint may not stop the pump. Not written yet: this version needs a heating switch.",
+          "outdoor_cutoff": "On by default: above the threshold, central heating stays off even when VT calls, frost calls too. Hot water still heats, and so does a circuit run by other automation. Needs an outdoor sensor or weather entity under “Heating”.",
+          "outdoor_cutoff_temperature": "Default {cutoff_default}. A sensor in the sun or a warm spot reads high and keeps heating off: mount it in the shade. A lost sensor holds an hour, then lets go or the weather entity decides; a source silent for 6 hours lets go.",
+          "outdoor_cutoff_band": "Heating comes back once outdoors is this much below the threshold; default {cutoff_band_default}. While it holds, VT's self-learning may learn from cycles with no heat: best switch that learning off in warm weather."
         }
       },
       "interface": {
@@ -464,6 +470,9 @@
       "hand_back_entity_write_type_not_supported": "Declare the external control switch expiring or held: the plugin never writes to the boiler's persistent memory.",
       "hand_back_value_above_max": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than allowed.",
       "off_setpoint_near_hand_back_value": "“Off” is within {hand_back_gap} of the hand-back value, which returns the boiler to its own control: “off” would hand the boiler back instead of stopping heating. Pick another value.",
+      "outdoor_cutoff_temperature_out_of_range": "Pick a cut-off threshold from {cutoff_min} to {cutoff_max}.",
+      "outdoor_cutoff_band_out_of_range": "Pick a cut-off band from {cutoff_band_min} to {cutoff_band_max}.",
+      "outdoor_cutoff_below_floor": "Heating would come back only below {cutoff_floor}: raise the threshold or narrow the band.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
       "read_back_in_another_role": "One entity cannot be both a read-back — the setpoint or heating on/off the boiler received, under Heating — and another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes by the wrong value. Pick a separate entity for each.",
       "return_needs_confirmation": "Tick the box to switch this on, or go back.",
@@ -565,16 +574,22 @@
       },
       "mode": {
         "title": "Control mode",
-        "description": "{now}What the plugin does with the boiler: full control, on/off, or monitoring only. Choosing a mode switches nothing on: “Control on” does, shown here once control is set up.{waits}",
+        "description": "{now}What the plugin does with the boiler: full control, on/off, or monitoring only. Choosing a mode switches nothing on: “Control on” does, shown here once control is set up.{waits}{cutoff_hint}",
         "data": {
           "control_on": "Control on",
           "control_mode": "Control mode",
-          "off_setpoint": "Off setpoint"
+          "off_setpoint": "Off setpoint",
+          "outdoor_cutoff": "Outdoor cut-off",
+          "outdoor_cutoff_temperature": "Cut-off threshold",
+          "outdoor_cutoff_band": "Cut-off band"
         },
         "data_description": {
           "control_on": "On: the plugin controls the boiler; off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why.",
           "control_mode": "No default: chosen on purpose. Only the modes your connection can do are offered.",
-          "off_setpoint": "The setpoint meant to switch heating off where there is no heating switch; default {off_setpoint_default}. A low setpoint may not stop the pump. Not written yet: this version needs a heating switch."
+          "off_setpoint": "The setpoint meant to switch heating off where there is no heating switch; default {off_setpoint_default}. A low setpoint may not stop the pump. Not written yet: this version needs a heating switch.",
+          "outdoor_cutoff": "On by default: above the threshold, central heating stays off even when VT calls, frost calls too. Hot water still heats, and so does a circuit run by other automation. Needs an outdoor sensor or weather entity under “Heating”.",
+          "outdoor_cutoff_temperature": "Default {cutoff_default}. A sensor in the sun or a warm spot reads high and keeps heating off: mount it in the shade. A lost sensor holds an hour, then lets go or the weather entity decides; a source silent for 6 hours lets go.",
+          "outdoor_cutoff_band": "Heating comes back once outdoors is this much below the threshold; default {cutoff_band_default}. While it holds, VT's self-learning may learn from cycles with no heat: best switch that learning off in warm weather."
         }
       },
       "interface": {
@@ -986,6 +1001,9 @@
       "hand_back_entity_write_type_not_supported": "Declare the external control switch expiring or held: the plugin never writes to the boiler's persistent memory.",
       "hand_back_value_above_max": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than allowed.",
       "off_setpoint_near_hand_back_value": "“Off” is within {hand_back_gap} of the hand-back value, which returns the boiler to its own control: “off” would hand the boiler back instead of stopping heating. Pick another value.",
+      "outdoor_cutoff_temperature_out_of_range": "Pick a cut-off threshold from {cutoff_min} to {cutoff_max}.",
+      "outdoor_cutoff_band_out_of_range": "Pick a cut-off band from {cutoff_band_min} to {cutoff_band_max}.",
+      "outdoor_cutoff_below_floor": "Heating would come back only below {cutoff_floor}: raise the threshold or narrow the band.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
       "read_back_in_another_role": "One entity cannot be both a read-back — the setpoint or heating on/off the boiler received, under Heating — and another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes by the wrong value. Pick a separate entity for each.",
       "return_needs_confirmation": "Tick the box to switch this on, or go back.",
@@ -1237,7 +1255,8 @@
     },
     "mode_note": {
       "options": {
-        "waits_for_device_file": "Control waits for the device file: no checked device file of the plugin describes your connection, so control does not run. Your mode stays saved: once a plugin update fixes the file, control comes back as you left it."
+        "waits_for_device_file": "Control waits for the device file: no checked device file of the plugin describes your connection, so control does not run. Your mode stays saved: once a plugin update fixes the file, control comes back as you left it.",
+        "outdoor_cutoff_hint": "Hint: the monitor measured that your house needs heating below about {measured}. A cut-off threshold closer to it holds heating off on more mild days; one below it may leave cool days unheated. The plugin never sets it for you."
       }
     },
     "menu_state": {
@@ -1709,7 +1728,8 @@
               "circuit_asks": "A circuit run by other automation asks for heat",
               "circuit_request_unknown": "A circuit's request cannot be read: it does not ask",
               "limit_circuit_need": "Raised for a circuit's need: other automation's or a mixing valve's target plus the margin",
-              "mixing_only": "Only mixed circuits call: their target plus the margin"
+              "mixing_only": "Only mixed circuits call: their target plus the margin",
+              "outdoor_cutoff": "Heating held off by the outdoor cut-off: VT calls and it is warmer outdoors than its threshold"
             }
           },
           "reasons_text": {
@@ -1848,6 +1868,25 @@
               "cold_day": "Cold-day value (no reading)"
             }
           },
+          "outdoor_cutoff": {
+            "name": "Outdoor cut-off",
+            "state": {
+              "off": "Off",
+              "holding": "Holding central heating off (while control does not control the boiler: would hold)",
+              "below": "Not holding: not warm enough outdoors",
+              "no_live_reading": "Not holding: no live outdoor reading",
+              "invalid": "Not holding: the stored threshold or band cannot be used"
+            }
+          },
+          "outdoor_cutoff_since": {
+            "name": "Outdoor cut-off in this state since"
+          },
+          "outdoor_cutoff_threshold": {
+            "name": "Outdoor cut-off threshold"
+          },
+          "outdoor_cutoff_band": {
+            "name": "Outdoor cut-off band"
+          },
           "boiler_called": {
             "name": "Heat call"
           },
@@ -1859,7 +1898,8 @@
               "activation_delay": "VT's central boiler waits its activation delay",
               "boiler_fault": "The boiler reports a fault",
               "not_controlling": "The plugin does not control the boiler now",
-              "waiting_data": "Cannot tell yet"
+              "waiting_data": "Cannot tell yet",
+              "outdoor_cutoff": "VT calls, but the outdoor cut-off holds central heating off"
             }
           },
           "demand_count": {
@@ -2573,7 +2613,8 @@
               "activation_delay": "VT's central boiler waits its activation delay",
               "boiler_fault": "The boiler reports a fault",
               "not_controlling": "The plugin does not control the boiler now",
-              "waiting_data": "Cannot tell yet"
+              "waiting_data": "Cannot tell yet",
+              "outdoor_cutoff": "VT calls, but the outdoor cut-off holds central heating off"
             }
           },
           "demand_count": {
@@ -2581,6 +2622,43 @@
           },
           "activation_at": {
             "name": "Start due at"
+          }
+        }
+      },
+      "outdoor_cutoff": {
+        "name": "Outdoor cut-off",
+        "state_attributes": {
+          "status": {
+            "name": "Status",
+            "state": {
+              "off": "Off",
+              "holding": "Holding central heating off",
+              "below": "Not holding: not warm enough outdoors",
+              "no_live_reading": "Not holding: no live outdoor reading",
+              "invalid": "Not holding: the stored threshold or band cannot be used"
+            }
+          },
+          "since": {
+            "name": "In this status since"
+          },
+          "threshold": {
+            "name": "Threshold"
+          },
+          "band": {
+            "name": "Band"
+          },
+          "outdoor": {
+            "name": "Outdoor temperature read"
+          },
+          "source": {
+            "name": "Outdoor temperature from",
+            "state": {
+              "sensor": "Boiler's outdoor sensor",
+              "weather": "Weather",
+              "held": "Last reading held (no reading)",
+              "average_24h": "Last day's average (no reading)",
+              "cold_day": "Cold-day value (no reading)"
+            }
           }
         }
       },
@@ -2593,7 +2671,8 @@
               "vt_not_calling": "VT's central boiler does not call for heat",
               "hot_water": "The boiler heats hot water",
               "boiler_fault": "The boiler reports a fault",
-              "handed_back": "The plugin cannot vouch for heat now (handed back or blocked)"
+              "handed_back": "The plugin cannot vouch for heat now (handed back or blocked)",
+              "outdoor_cutoff": "The outdoor cut-off holds central heating off"
             }
           }
         }
@@ -3769,6 +3848,21 @@
     "vt_settings_moved": {
       "title": "Set the heat-call thresholds in Versatile Thermostat",
       "description": "VT's central boiler now decides when the boiler heats, and the plugin's own settings for it are gone; yours were rooms calling {count}, power {power} kW, valve opening {opening} %, delay {delay} s (“-”: not set). Set the rooms, the power and the delay in VT's central boiler (VT has no valve-opening threshold), and point its commands at a helper you pick in the plugin."
+    },
+    "outdoor_cutoff_on": {
+      "title": "The outdoor cut-off is on at {threshold}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "The outdoor cut-off is on at {threshold}",
+            "description": "Since this update, central heating stays off while it is warmer outdoors than {threshold}, even when VT calls, frost calls too. It comes back once outdoors is {band} lower. Hot water still heats.\n\nIt needs an outdoor sensor or a weather entity; without a live reading it never holds. A sensor in the sun reads high: mount it in the shade. To change the threshold or switch the cut-off off, open [the plugin's settings]({settings}), “Configure”, then “Control mode”.\n\nSubmit to dismiss this notice."
+          }
+        }
+      }
+    },
+    "outdoor_cutoff_invalid": {
+      "title": "The outdoor cut-off's settings cannot be used",
+      "description": "So the cut-off is off: it never holds heating, and control runs as before. Stored: switch {switch}, threshold {threshold}, band {band}. Open the plugin's settings, “Control mode”, and set the cut-off again; saving clears this notice."
     },
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",

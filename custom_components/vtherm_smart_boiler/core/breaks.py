@@ -41,6 +41,10 @@ ended the burn before it, as the publications say:
   not known), the call not kept or unknown as the flame went out, or unknown long enough to
   hide a rest — the plugin does not judge (I20.1).
 
+Where the outdoor cut-off held heating off while VT called (W33-D14), no heat was asked: the call
+is read through ``History.heat_asked``, so a pause there is a rest, not the boiler cycling and not
+a gap in the call.
+
 Each break is counted in the outdoor band (``core.season.band_of``, the bands the diagnosis
 already weighs by) of the outdoor reading as the flame went out; no reading, not a number or
 outside the outdoor sensor's plausible range: the row of no outdoor. Beside, the flame's time on

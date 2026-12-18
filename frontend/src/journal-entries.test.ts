@@ -11,6 +11,8 @@ import {
   type JournalAnswer,
   type JournalEntry,
 } from "./journal";
+import integrationEn from "../../custom_components/vtherm_smart_boiler/translations/en.json";
+import integrationPl from "../../custom_components/vtherm_smart_boiler/translations/pl.json";
 import { localize } from "./localize";
 import type { HomeAssistant, Installation } from "./types";
 import { followUnit } from "./units";
@@ -19,6 +21,7 @@ type JournalUnderTest = {
   hass?: HomeAssistant;
   installation?: Installation;
   optionTexts: ((key: string) => string) | null;
+  texts: ((key: string) => string) | null;
   answer: JournalAnswer | null;
   entryText(entry: JournalEntry): { title: string; detail: string };
   render(): unknown;
@@ -318,6 +321,176 @@ describe("a circuit behind a mixing valve (I28.5)", () => {
     const journal = withCircuits();
     journal.answer = {
       entries: [target({ value: 32 }), closed({ cause: "too_hot" }), target({ value: 30, previous: 32 })],
+      days: 14,
+      max: 2000,
+    };
+    expect(() => journal.render()).not.toThrow();
+  });
+});
+
+// W33.7 (docs/en/development/plans/plan-0.2.6-w33.md, "What the user sees"): one entry where the
+// outdoor cut-off begins to hold central heating off and one where it ends — the outdoor value
+// (°C, as the plugin keeps it), its source as the one reason, the threshold (°C) and, on an end,
+// the cause: `below` or `no_live_reading`. Written from the plan, not from the code.
+describe("the outdoor cut-off begins and ends (W33.7)", () => {
+  type Extra = Record<string, unknown>;
+  const start = (extra: Extra = {}) =>
+    ({ at: AT, kind: "cutoff_start", reasons: ["sensor"], value: 25.3, threshold: 20, ...extra }) as unknown as JournalEntry;
+  const end = (extra: Extra = {}) =>
+    ({ at: AT, kind: "cutoff_end", reasons: ["sensor"], value: 18.5, threshold: 20, cause: "below", ...extra }) as unknown as JournalEntry;
+  /** The integration's texts as the page receives them from Home Assistant: a dotted key under
+   * `component.<domain>.`, as in the integration's translation file. The source's words are there. */
+  const textsOf = (tree: unknown) => (key: string): string => {
+    let node: unknown = tree;
+    for (const part of key.split(".").slice(2)) {
+      if (typeof node !== "object" || node === null) return "";
+      node = (node as Record<string, unknown>)[part];
+    }
+    return typeof node === "string" ? node : "";
+  };
+  const withTexts = (language: string): JournalUnderTest => {
+    const journal = tab(language);
+    journal.texts = textsOf(language === "pl" ? integrationPl : integrationEn);
+    return journal;
+  };
+  const said = (entry: JournalEntry, language = "en"): string => {
+    const { title, detail } = withTexts(language).entryText(entry);
+    return `${title} | ${detail}`;
+  };
+  /** A figure that is not one, a raw key or a code the page has no words for. */
+  const NEVER = /NaN|undefined|null|\[object|Infinity|\bjournal\.[a-z_]+|\bcutoff_(start|end)\b|\bno_live_reading\b|\baverage_24h\b|\bcold_day\b/;
+  const has = (text: string, value: number, unit = "°C", comma = false): boolean => {
+    const [whole, fraction] = String(value).split(".");
+    const point = comma ? "," : "\\.";
+    const digits = fraction ? `${whole}${point}${fraction}` : `${whole}(${point}0)?`;
+    return new RegExp(`(^|[^\\d.,])${digits} ${unit}`).test(text);
+  };
+
+  it("files the two with control, wherever the page puts them: no crash", () => {
+    expect(() => groupOf(start())).not.toThrow();
+    expect(() => groupOf(end())).not.toThrow();
+  });
+
+  it("tells the start: the heating held off, the outdoor value and the threshold", () => {
+    const text = said(start());
+    expect(text).toMatch(/held off|cut-off/i);
+    expect(has(text, 25.3)).toBe(true);
+    expect(has(text, 20)).toBe(true);
+    expect(text).not.toMatch(NEVER);
+    expect(tab().entryText(start()).title).not.toBe("");
+  });
+
+  it("tells the end with its cause: the outdoor temperature fell, or there was no live reading", () => {
+    const below = said(end({ cause: "below" }));
+    const lost = said(end({ cause: "no_live_reading", reasons: ["held"], value: 25 }));
+    expect(below).not.toBe(lost);
+    expect(has(below, 18.5)).toBe(true);
+    expect(has(below, 20)).toBe(true);
+    expect(has(lost, 25)).toBe(true);
+    expect(below).not.toMatch(NEVER);
+    expect(lost).not.toMatch(NEVER);
+    // The end is not the start: another title.
+    expect(tab().entryText(end()).title).not.toBe(tab().entryText(start()).title);
+  });
+
+  it("tells the source: sensor, weather, held, the last day's mean, the cold-day value", () => {
+    // The source's words come from the integration's texts, as the reasons' do.
+    const sources = ["sensor", "weather", "held", "average_24h", "cold_day"];
+    const texts = sources.map((source) => said(start({ reasons: [source] })));
+    expect(new Set(texts).size).toBe(5);
+    for (const source of sources) {
+      expect(said(start({ reasons: [source] })), source).not.toMatch(NEVER);
+      expect(said(end({ reasons: [source] })), source).not.toMatch(NEVER);
+    }
+    expect(said(start({ reasons: ["sensor"] }))).toContain("Boiler's outdoor sensor");
+    expect(said(start({ reasons: ["sensor"] }), "pl")).not.toContain("Boiler's outdoor sensor");
+    // Without the integration's texts (not loaded yet) the source is left out, never a raw code.
+    const bare = tab().entryText(start({ reasons: ["sensor"] }));
+    expect(`${bare.title} ${bare.detail}`).not.toMatch(/\bsensor\b/);
+    // A source it has no words for says nothing.
+    expect(said(start({ reasons: ["gremlins"] }))).toBe(said(start({ reasons: [] })));
+  });
+
+  it("tells the value and the threshold in Home Assistant's unit", () => {
+    followUnit({ config: { unit_system: { temperature: "°F" } } });
+    try {
+      const text = said(start({ value: 25, threshold: 20 }));
+      expect(has(text, 77, "°F")).toBe(true);
+      expect(has(text, 68, "°F")).toBe(true);
+      expect(text).not.toMatch(/°C/);
+      const ended = said(end({ value: 18.5, threshold: 20, cause: "below" }));
+      expect(has(ended, 65.3, "°F")).toBe(true);
+      expect(has(ended, 68, "°F")).toBe(true);
+    } finally {
+      followUnit(undefined);
+    }
+  });
+
+  it("tells all of it in Polish, with the decimal comma and no raw key", () => {
+    for (const entry of [start(), end({ cause: "below" }), end({ cause: "no_live_reading" })]) {
+      const pl = said(entry, "pl");
+      expect(pl).not.toBe(said(entry, "en"));
+      expect(pl).not.toMatch(NEVER);
+    }
+    expect(has(said(start(), "pl"), 25.3, "°C", true)).toBe(true);
+    expect(has(said(start(), "pl"), 20, "°C", true)).toBe(true);
+    expect(said(end({ cause: "below" }), "pl")).not.toBe(said(end({ cause: "no_live_reading" }), "pl"));
+  });
+
+  it("says nothing it cannot read: a value or a threshold of the wrong type, missing or out of range", () => {
+    const bad: unknown[] = [undefined, null, "abc", "", Number.NaN, Number.POSITIVE_INFINITY, [25], { v: 25 }, true, 500, -300];
+    for (const value of bad) {
+      for (const field of ["value", "threshold"]) {
+        for (const make of [start, end]) {
+          const entry = make({ [field]: value });
+          expect(() => tab().entryText(entry), `${field} ${String(value)}`).not.toThrow();
+          expect(said(entry), `${field} ${String(value)}`).not.toMatch(NEVER);
+        }
+      }
+    }
+  });
+
+  it("does not tell a temperature no weather has, in either part", () => {
+    for (const value of [500, -300]) {
+      for (const field of ["value", "threshold"]) {
+        for (const make of [start, end]) {
+          expect(said(make({ [field]: value })), `${field} ${value}`).not.toMatch(/(^|[^\d])(500|300)(\.0)? °C/);
+        }
+      }
+    }
+  });
+
+  it("never makes up a figure: where the threshold is missing, the text carries no °C figure for it", () => {
+    for (const make of [start, end]) {
+      const none = { threshold: undefined, value: undefined };
+      expect(said(make(none))).not.toMatch(/\d/);
+    }
+    // An entry kept before the threshold was kept reads as it was: the value alone.
+    const text = said(start({ threshold: undefined }));
+    expect(has(text, 25.3)).toBe(true);
+    expect(text).not.toMatch(/(^|[^\d.])20(\.0)? °C/);
+  });
+
+  it("says nothing of a source or a cause it does not know, or of the wrong type", () => {
+    for (const reasons of [undefined, null, [], [""], ["gremlins"], [5], "sensor", { 0: "sensor" }]) {
+      const text = said(start({ reasons }));
+      expect(text, JSON.stringify(reasons)).not.toMatch(NEVER);
+      expect(text, JSON.stringify(reasons)).not.toMatch(/gremlins/);
+    }
+    for (const cause of [undefined, null, "", "gremlins", 5, ["below"], {}]) {
+      const text = said(end({ cause }));
+      expect(text, JSON.stringify(cause)).not.toMatch(NEVER);
+      expect(text, JSON.stringify(cause)).not.toMatch(/gremlins/);
+    }
+    // An end without a cause is told as an end, and not as one of the two causes.
+    expect(said(end({ cause: undefined }))).not.toBe(said(end({ cause: "below" })));
+    expect(said(end({ cause: "gremlins" }))).toBe(said(end({ cause: undefined })));
+  });
+
+  it("draws in the list and the lanes without failing, well formed or not", () => {
+    const journal = tab();
+    journal.answer = {
+      entries: [start(), end(), end({ cause: "no_live_reading" }), start({ value: "x", threshold: null, reasons: 7 })],
       days: 14,
       max: 2000,
     };

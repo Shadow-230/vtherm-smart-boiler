@@ -59,6 +59,14 @@ VT_SETTINGS_ISSUE = "vt_settings_moved"
 # I12.10: the plugin's frost protection gone at migration 24, told once where control was set up.
 # I24.2: a notice of an update, as above.
 FROST_ISSUE = "frost_moved_to_vt"
+# W33-D2: the outdoor cut-off on by default after the upgrade (minor version 35), told once where
+# control was set up — persistent and fixable (Home Assistant's confirm flow): acknowledged, it
+# goes; it goes too once the stored cut-off differs from its defaults, or the entry is
+# monitoring only (checked at each setup). Never raised again.
+CUTOFF_ON_ISSUE = "outdoor_cutoff_on"
+# W33-D13: the stored outdoor cut-off cannot be used, so it is off and control runs. Live state,
+# as ``control_options_invalid``: raised or deleted at each setup from the stored value.
+CUTOFF_INVALID_ISSUE = "outdoor_cutoff_invalid"
 # The issues a control unit raises for a hand-back without a latch (decision 7, Y1).
 HAND_BACK_ISSUES = ("hand_back_boiler_link_lost", "hand_back_control_error")
 # I22.2: "heat hot water now" as a request, for automations and administrators.
@@ -191,6 +199,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         for unit in _units(coordinator):
             await unit.async_hand_back_owed(dt_util.utcnow().timestamp())
         _report_control_problem(hass, entry, config)
+        _report_outdoor_cutoff(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
         _report_technology(hass, entry, config)
         _report_changed_defaults(hass, entry)
@@ -510,7 +519,50 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_heat_now_option(hass, entry)
     if entry.minor_version < 34:
         _migrate_correction_not_offered(hass, entry)
+    if entry.minor_version < 35:
+        _migrate_outdoor_cutoff(hass, entry)
     return True
+
+
+def _migrate_outdoor_cutoff(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Minor version 35 (W33, the owner's decisions of 2026-12-18): the outdoor cut-off is on by
+    default at 20 °C with a 1 K band — for existing entries too. Nothing is written into the
+    options: its missing keys read as their defaults, so the section control runs on stays the
+    one stored. Where a write path is stored (control set up, switched on or not), one repair
+    issue says so, once — persistent, and fixable with Home Assistant's confirm flow; monitoring
+    only gets none (the cut-off does not act there)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import (
+        CUTOFF_DEFAULTS,
+        OUTDOOR_CUTOFF_BAND,
+        OUTDOOR_CUTOFF_TEMPERATURE,
+        cutoff_controlled,
+    )
+    from .units import format_difference, format_temperature, system_unit
+
+    tell = cutoff_controlled(entry.options)
+    hass.config_entries.async_update_entry(entry, minor_version=35)
+    if not tell:
+        return
+    system = system_unit(hass.config.units.temperature_unit)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{CUTOFF_ON_ISSUE}_{entry.entry_id}",
+        is_fixable=True,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=CUTOFF_ON_ISSUE,
+        translation_placeholders={
+            "threshold": format_temperature(
+                float(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_TEMPERATURE]), system
+            ),
+            "band": format_difference(float(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_BAND]), system),
+            # The link to the plugin's settings, where "Control mode" holds the cut-off.
+            "settings": f"/config/integrations/integration/{DOMAIN}",
+        },
+    )
 
 
 def _migrate_correction_not_offered(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -1440,6 +1492,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         REACTIONS_REMOVED_ISSUE,
         VT_SETTINGS_ISSUE,
         FROST_ISSUE,
+        CUTOFF_ON_ISSUE,  # W33: the outdoor cut-off on by default after the upgrade
+        CUTOFF_INVALID_ISSUE,  # W33: the stored outdoor cut-off cannot be used
         CAP_NOT_RELEASED_ISSUE,  # a modulation cap an earlier version may have left (W18)
         # P-94: the installation's warnings (Y3), and the setup left unfinished (I14.4).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
@@ -1506,6 +1560,45 @@ def _report_control_problem(hass: HomeAssistant, entry: ConfigEntry, config: Ent
         is_fixable=False,
         severity=ir.IssueSeverity.ERROR,
         translation_key="control_options_invalid",
+    )
+
+
+def _report_outdoor_cutoff(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """W33, at each setup. The stored cut-off that cannot be used (W33-D13): its issue raised
+    while it cannot, where control is set up and not monitoring only — the cut-off is off and
+    control runs —, else deleted, so a value fixed and saved clears it at the save's reload. The
+    upgrade's notice (W33-D2): deleted once the stored cut-off differs from its defaults or the
+    entry is monitoring only; never raised here."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import CUTOFF_KEYS, cutoff_at_defaults, cutoff_controlled
+
+    controlled = cutoff_controlled(entry.options)
+    if not controlled or not cutoff_at_defaults(entry.options.get(CONTROL)):
+        ir.async_delete_issue(hass, DOMAIN, f"{CUTOFF_ON_ISSUE}_{entry.entry_id}")
+    issue_id = f"{CUTOFF_INVALID_ISSUE}_{entry.entry_id}"
+    problem = config.control.outdoor_cutoff_problem
+    if not controlled or not config.control.configured or problem is None:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    # The raw reason goes to the log, not into a translated text (U9); the issue names the three
+    # values as stored.
+    logging.getLogger(__name__).warning(
+        "The stored outdoor cut-off cannot be used (%s), so it is off; control runs", problem
+    )
+    section = entry.options.get(CONTROL)
+    stored = section if isinstance(section, Mapping) else {}
+    switch, threshold, band = (
+        "-" if stored.get(key) is None else str(stored.get(key)) for key in CUTOFF_KEYS
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=CUTOFF_INVALID_ISSUE,
+        translation_placeholders={"switch": switch, "threshold": threshold, "band": band},
     )
 
 
