@@ -878,8 +878,9 @@ dni, gdy pokój woła tylko na chwilę.
 
 - **Opcja** jest w ustawieniach, w **Trybie sterowania**, na obu poziomach szczegółowości (przy
   samym monitorowaniu jest ukryta): **Odcięcie zewnętrzne**, **Próg odcięcia** i **Pasmo
-  odcięcia**. Jest **domyślnie włączona**, przy **20 °C** i paśmie **1 K**: grzanie wraca, gdy
-  temperatura na zewnątrz spadnie do progu pomniejszonego o pasmo (domyślnie 19 °C). Próg
+  odcięcia**. Próg i pasmo są widoczne tylko przy zaznaczonym **Odcięciu zewnętrznym**; jego
+  wyłączenie zachowuje ich zapisane wartości. Jest **domyślnie włączona**, przy **20 °C** i
+  paśmie **1 K**: grzanie wraca, gdy temperatura na zewnątrz spadnie do progu pomniejszonego o pasmo (domyślnie 19 °C). Próg
   mieści się w zakresie od 10 do 30 °C, co 0,5; pasmo od 0,5 do 3 K. Formularz odrzuca punkt
   powrotu poniżej 9 °C. W °F pasmo jest pokazane w pełnych stopniach, więc 1 K to 2 °F. Jeśli
   tryb sterowania wybierasz przy zakładaniu wpisu, formularz pokazuje się drugi raz, już z
@@ -920,7 +921,8 @@ dni, gdy pokój woła tylko na chwilę.
   Auto-TPI liczy te cykle jako ogrzane i może uczyć się z cykli, które nie dały ciepła. W ciepłą
   pogodę najlepiej wyłączyć jego uczenie.
 - **Co pokazuje.** Atrybut `outdoor_cutoff` w **Stanie sterowania** ma jedną z wartości: `off`,
-  `holding` (pokazane jako „wstrzymałoby”, gdy sterowanie nie prowadzi kotła), `below`,
+  `holding` (zostaje `holding`, gdy sterowanie nie prowadzi kotła; dopiero jego tekst w Home
+  Assistancie mówi wtedy, że wstrzymałoby), `below`,
   `no_live_reading` (grzanie idzie za VT) albo `invalid` (zapisanej wartości nie da się użyć:
   odcięcie jest wyłączone, sterowanie działa, a zgłoszenie naprawy je nazywa). Do tego
   `outdoor_cutoff_since`, `outdoor_cutoff_threshold` i `outdoor_cutoff_band`. Czujnik binarny
@@ -2745,7 +2747,7 @@ domyślnie wyłączone.
 | Zadana wody zmieszanej, obieg N | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego zadana teraz, nieznana, gdy sterowanie jej nie daje; ze stanem napędu i przyczyną zamknięcia dla bezpieczeństwa — zapisywana w historii, więc strona rysuje jej dobę ([Obieg za zaworem mieszającym](#obieg-za-zaworem-mieszającym)) |
 | Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
-| Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg i pasmo ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
+| Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg, pasmo, odczytaną temperaturę zewnętrzną i jej źródło ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
 | Sterowanie: … (czujniki binarne) | alarmy sterowania: zapis nieudany lub zignorowany, inny sterownik, oddanie nieudane, utrata łączności z kotłem, oddane, a w pomieszczeniu grozi mróz, i pozostałe; trzy alarmy zaworu mieszającego tylko wtedy, gdy obieg go ma |
@@ -3059,7 +3061,8 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
   sterowany inną automatyką też. Potrzebny jest czujnik zewnętrzny albo encja pogody w
   **Ogrzewaniu**; bez bieżącego odczytu odcięcie nie wstrzymuje. Ryzyko: chłodny dzień powyżej
   progu zostaje bez ogrzewania, a czujnik w słońcu trzyma grzanie wyłączone
-  ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
+  ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)). Dwa poniższe pola są widoczne tylko przy
+  zaznaczonej tej opcji; jej wyłączenie zachowuje ich zapisane wartości.
 - **Próg odcięcia** — domyślnie 20 °C, od 10 do 30 °C, co 0,5. Trzymaj go na poziomie
   temperatury pokoi albo wyżej.
 - **Pasmo odcięcia** — domyślnie 1 K, od 0,5 do 3 K. Grzanie wraca, gdy na zewnątrz jest o tyle

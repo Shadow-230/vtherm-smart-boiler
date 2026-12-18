@@ -77,8 +77,9 @@ stages"), and sends what it reads to the AI provider the user chose.
     the flue-gas limits; when to heat is VT's (principle 12), except above an outdoor
     temperature: the outdoor cut-off (W33) is the user's choice too, **on by default** at 20 °C
     with a band of 1 K — the one option that ships on, with a one-time notice after an update,
-    because a warm-weather shutoff is what makers' controllers do from the factory. Each has a cautious default and a
-    description of what it does and what it risks — in the config flow and in the documentation. Fixed safeguards, not
+    because a warm-weather shutoff is what makers' controllers do from the factory. Each has a
+    cautious default and a description of what it does and what it risks — in the config flow and
+    in the documentation. Fixed safeguards, not
     options, for every write (flow setpoint, CH on/off, the thermostat-like
     mode's values to the boiler, a relay): no write without fresh input data — water-temperature control needs flame
     and flow known, and a relay's link is the relay itself; values within hard limits, except
@@ -1826,8 +1827,8 @@ since I12.9, so nothing of S-29's SmartPI part remains.
 
 **Struck by the user on 2026-10-10** (`docs/en/development/plans/plan-0.2-i8.md` B): summer/winter switching of any
 kind (FC1; lifted on 2026-12-18 for the outdoor cut-off alone, a switch on the current outdoor
-temperature — FC1, a switch from a forecast, stays struck), the warning for zones the boiler does not feed, the proposal to the SmartPI and
-adaptive TPI authors, a wiring field for the relay.
+temperature — FC1, a switch from a forecast, stays struck), the warning for zones the boiler does
+not feed, the proposal to the SmartPI and adaptive TPI authors, a wiring field for the relay.
 
 **Excluded:** heat pumps, room regulation, valve control (the rooms' valves; a circuit's mixing
 valve is run since I28, §5), sending data outside.

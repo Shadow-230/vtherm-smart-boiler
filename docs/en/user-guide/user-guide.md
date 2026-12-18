@@ -831,8 +831,9 @@ calls does so only for a moment.
 
 - **The option** is in the settings, **Control mode**, at both levels of detail (it is hidden
   while the mode is monitoring only): **Outdoor cut-off**, **Cut-off threshold** and **Cut-off
-  band**. It is **on by default**, at **20 °C** with a band of **1 K**: heating comes back once
-  the outdoor temperature is at the threshold less the band (19 °C by default). The threshold
+  band**. The threshold and the band show only while **Outdoor cut-off** is ticked; switching it
+  off keeps their stored values. It is **on by default**, at **20 °C** with a band of **1 K**:
+  heating comes back once the outdoor temperature is at the threshold less the band (19 °C by default). The threshold
   goes from 10 to 30 °C in steps of 0.5; the band from 0.5 to 3 K. The form refuses a point of
   return below 9 °C. In °F the band shows in whole degrees, so 1 K shows as 2 °F. If you pick
   the control mode while setting up, the form is shown a second time, with the cut-off
@@ -870,7 +871,8 @@ calls does so only for a moment.
   Auto-TPI counts those cycles as heated and may learn from cycles that gave no heat. Best
   switch its learning off in warm weather.
 - **What it shows.** The attribute `outdoor_cutoff` of **Control state** is one of `off`,
-  `holding` (shown as "would hold" while control does not run the boiler), `below`,
+  `holding` (it stays `holding` while control does not run the boiler; only its text in Home
+  Assistant then says it would hold), `below`,
   `no_live_reading` (heating follows VT) and `invalid` (a stored value cannot be used: the
   cut-off is off, control runs, and a repair issue names it). With `outdoor_cutoff_since`,
   `outdoor_cutoff_threshold` and `outdoor_cutoff_band`. The binary sensor **Outdoor cut-off**
@@ -2641,7 +2643,7 @@ disabled by default.
 | Mixed water setpoint, circuit N | a circuit behind a mixing valve the plugin runs: its setpoint now, unknown while control gives none; with the drive's state and a safety close's cause — kept in history, so the page draws its day ([A circuit behind a mixing valve](#a-circuit-behind-a-mixing-valve)) |
 | Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source; the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
-| Outdoor cut-off | only with control and the option on: on while control holds central heating off because it is warmer outdoors than the threshold. Its attributes give the status, since when, the threshold and the band ([The outdoor cut-off](#the-outdoor-cut-off)) |
+| Outdoor cut-off | only with control and the option on: on while control holds central heating off because it is warmer outdoors than the threshold. Its attributes give the status, since when, the threshold, the band, the outdoor value read and its source ([The outdoor cut-off](#the-outdoor-cut-off)) |
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
 | Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others; the three of a mixing valve only where a circuit has one |
@@ -2942,7 +2944,8 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
   VT calls, frost calls too. Hot water still heats, and so does a circuit run by other
   automation. It needs an outdoor sensor or a weather entity under **Heating**; without a live
   reading it does not hold. Risk: a cool day above the threshold stays unheated, and a sensor in
-  the sun keeps heating off ([The outdoor cut-off](#the-outdoor-cut-off)).
+  the sun keeps heating off ([The outdoor cut-off](#the-outdoor-cut-off)). The two fields below
+  show only while this is ticked; switching it off keeps their stored values.
 - **Cut-off threshold** — default 20 °C, 10 to 30 °C in steps of 0.5. Keep it at or above the
   rooms' temperature.
 - **Cut-off band** — default 1 K, 0.5 to 3 K. Heating comes back once outdoors is this much
