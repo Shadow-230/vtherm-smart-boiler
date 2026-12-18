@@ -235,33 +235,20 @@ describe("the cut-off's other statuses", () => {
     expect(off).toBe(baseline());
   });
 
-  it("no_live_reading and invalid each have words of their own, and none of a hold", () => {
+  // The cut-off does not hold under these two and heating follows VT: the Overview says nothing of
+  // a hold. Their own words are on the Status tab's card (status-cutoff.test.ts).
+  it("no_live_reading and invalid: the Overview says nothing of a hold, as with no cut-off", () => {
     const attributes = (outdoor_cutoff: string) => ({
       call_reason: "no_demand", curve_outdoor_now: 25.3, outdoor_source: "held", outdoor_cutoff,
       outdoor_cutoff_threshold: 20, outdoor_cutoff_band: 1, outdoor_cutoff_since: "2026-12-18T09:00:00+00:00",
     });
-    const noReading = said({ ...HELD, attributes: attributes("no_live_reading") });
-    const invalid = said({ ...HELD, attributes: attributes("invalid") });
-    expect(noReading).not.toBe(baseline());
-    expect(invalid).not.toBe(baseline());
-    expect(noReading).not.toBe(invalid);
-    for (const text of [noReading, invalid]) {
-      expect(text).not.toMatch(HELD_OFF);
-      expect(text).not.toMatch(NEVER);
-      expect(text).not.toMatch(/\b(no_live_reading|invalid|outdoor_cutoff)\b/);
-    }
-  });
-
-  it("tells those two in Polish too, with no raw code", () => {
-    const attributes = (outdoor_cutoff: string) => ({
-      call_reason: "no_demand", curve_outdoor_now: 25.3, outdoor_source: "held", outdoor_cutoff,
-      outdoor_cutoff_threshold: 20, outdoor_cutoff_band: 1,
-    });
     for (const status of ["no_live_reading", "invalid"]) {
-      const pl = said({ ...HELD, attributes: attributes(status) }, "pl");
-      const en = said({ ...HELD, attributes: attributes(status) }, "en");
-      expect(pl, status).not.toBe(en);
-      expect(pl, status).not.toMatch(/\b(no_live_reading|invalid|outdoor_cutoff)\b/);
+      for (const language of ["en", "pl"]) {
+        const text = said({ ...HELD, attributes: attributes(status) }, language);
+        expect(text, `${status} ${language}`).not.toMatch(HELD_OFF);
+        expect(text, `${status} ${language}`).not.toMatch(NEVER);
+        expect(text, `${status} ${language}`).not.toMatch(/\b(no_live_reading|invalid|outdoor_cutoff)\b/);
+      }
     }
   });
 });
