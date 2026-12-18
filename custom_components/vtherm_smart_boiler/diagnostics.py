@@ -27,7 +27,7 @@ from .core.history import history_size
 from .core.journal import Kind, entry_to_stored
 from .core.mixing import MIXING_MARGIN_K
 from .core.off_hold import OffHold
-from .core.outdoor_cutoff import CutoffState, cutoff_problem
+from .core.outdoor_cutoff import CutoffState
 from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
@@ -140,14 +140,12 @@ def _cutoff(options: ControlOptions, state: CutoffState | None, holds: bool) -> 
     step its state is not known yet: those fields are empty. Nothing personal: no entity is
     named."""
     config = options.loop.control.outdoor_cutoff
-    problem = (
-        None if config is None or not config.on else cutoff_problem(config.threshold, config.band)
-    )
     setting = {
         "on": config is not None and config.on,
         "threshold": None if config is None else config.threshold,
         "band": None if config is None else config.band,
-        "problem": None if problem is None else problem.value,
+        # The problem as the stored options were parsed: the repair issue and the log name it.
+        "problem": options.outdoor_cutoff_problem,
     }
     if state is None:
         return setting | {

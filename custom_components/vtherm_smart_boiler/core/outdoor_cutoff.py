@@ -13,10 +13,11 @@ and 2026-12-18, ``docs/en/development/plans/plan-0.2.6-w33.md`` R2):
    held for its hour after the readings are lost (``held``) is compared by the band (rule 5): a
    dropout under the hour changes nothing.
 3. The outdoor sensor without a reading and the weather entity standing in: for the curve's hour
-   (``core.curve.DEFAULT_HOLD_S``) after the cut-off last acted on the sensor, the state stays as
-   it was, as on ``held``; then the weather entity is compared. Not where the monitor's check
-   rejected a live sensor (stuck, or deviating warm): the weather entity is compared at once. So a
-   sensor that drops out and comes back changes the state at most once an hour.
+   (``ControlConfig.outdoor_hold_s``, by default ``core.curve.DEFAULT_HOLD_S``) after the
+   cut-off last acted on the sensor, the state stays as it was, as on ``held``; then the weather
+   entity is compared. Not where the monitor's check rejected a live sensor (stuck, or deviating
+   warm): the weather entity is compared at once. So a sensor that drops out and comes back
+   changes the state at most once an hour.
 4. A frozen reading: where the live source — the sensor or the weather entity — has sent no report
    for ``FROZEN_S``, the cut-off lets go (``no_live_reading``). A source that reports only on a
    change earns no age limit (``core.freshness``), so its last value would otherwise stay "fresh"
@@ -75,7 +76,9 @@ FLOOR_TOLERANCE_K = 0.01
 # own, provisional (K4): no source gives one.
 FROZEN_S = 6 * HOUR
 # Rule 3 (W33-D16): the weather entity standing in for a sensor without a reading keeps the state
-# this long after the cut-off last acted on the sensor — the curve's own hour, not a copy.
+# this long after the cut-off last acted on the sensor — the curve's own hour: the controller
+# passes its ``ControlConfig.outdoor_hold_s`` (``follow_cutoff``'s ``hold_s``); this is the
+# default for a caller that gives none.
 STAND_IN_HOLD_S = DEFAULT_HOLD_S
 # Rules 2 and 6: the curve's sources the cut-off compares, in one place — the live ones and the
 # curve's hour. Every other source (the day's mean, the cold-day value) is no live reading.
@@ -186,12 +189,15 @@ def follow_cutoff(
     sensor_rejected: bool,
     reported_at: float | None,
     now: float,
+    *,
+    hold_s: float = STAND_IN_HOLD_S,
 ) -> CutoffState:
     """The cut-off after this step (the module's rules): from the ``previous`` state, the option
     (``config``; ``None``: off), the outdoor state the curve uses after this step (``outdoor``),
     whether the monitor's check rejected a live outdoor sensor (``sensor_rejected``: stuck, or
-    deviating warm) and when the live source the curve took last reported (``reported_at``,
-    ``None``: not known — rule 4 does not act)."""
+    deviating warm), when the live source the curve took last reported (``reported_at``,
+    ``None``: not known — rule 4 does not act) and the curve's hour (``hold_s``, rule 3: the one
+    the curve holds its last value for)."""
     value, source = _finite(outdoor.effective), outdoor.source
     if config is None or not config.on:
         return CutoffState(
@@ -235,7 +241,7 @@ def follow_cutoff(
     if (
         source is OutdoorSource.WEATHER
         and sensor_at is not None
-        and now - sensor_at <= STAND_IN_HOLD_S
+        and now - sensor_at <= hold_s
         and previous.status in (CutoffStatus.HOLDING, CutoffStatus.BELOW)
     ):
         # Rule 3: the weather entity standing in for a sensor without a reading — shown, not
