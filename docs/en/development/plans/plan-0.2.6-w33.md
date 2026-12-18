@@ -4,9 +4,10 @@ Status: decisions recorded 2026-12-18, the sensor fault decided again after the 
 review; waiting for the owner's go-ahead to build. Planned 2026-12-18, revised the same day after
 the plan's critique (twelve findings, each checked by the main session), then the owner's answers
 recorded in each 🔒 question, then the owner's decisions after a review of the makers' manuals,
-the standards and the studies (decisions 11, 13–15). Built only through the flow
-of `CLAUDE.md`, "Building a step with subagents". On the control path: the coder runs on Opus.
-History once built: only the ✅ of a finished step is added.
+the standards and the studies (decisions 11, 13–15), then the technical fixes of a second
+critique. Two questions from that critique wait for the owner (W33-D16, W33-D17). Built only
+through the flow of `CLAUDE.md`, "Building a step with subagents". On the control path: the
+coder runs on Opus. History once built: only the ✅ of a finished step is added.
 
 Release: W33 ships in 0.2.7, together with W36's change to how the plugin is installed (the owner,
 2026-12-18: 0.2.7 is not released for the release mechanics alone). As for every change, its pull
@@ -152,7 +153,8 @@ Verified on `dev` 2dcc453c, VT 12.1.1, 12.0.0 and 10.6.5 (`vendor/`), `vtherm_ap
 - **The call and "no heat":** `core/boiler_call.py` `CallReason` (l. 25-33), `boiler_call`
   (l. 54-73: rooms calling while VT does not is `below_threshold`), `NoHeatReason` (l. 76-82).
 - `tests/core/test_controller.py` l. 304-313 `test_summer_and_winter_come_from_vt` assumes no
-  cut-off; with the cut-off on by default it runs with the option off (W33.8).
+  cut-off; it stays as it is, since in `core/` the cut-off is off unless a test gives it (R1,
+  "The default lives in the settings only").
 
 ### The outdoor value the curve uses
 
@@ -306,6 +308,18 @@ evidence: no maker gives a reason for its default or its band** (MAN §16).
   the point where heating returns (threshold − band) below **9 °C** — the range's bottom less the
   default band, so 10 °C keeps working with 1 K. No source gives such a floor; 9 °C is the
   plugin's proposal, provisional (K4).
+- **The floor in °F.** A °F answer is stored rounded to two decimals and clamped to the bounds
+  (`units.py` `stored_value` l. 285-291), so threshold − band may land a hair under 9 °C (or
+  9.00 °C may come out 8.999…). The floor is compared with a tolerance, the same in the form and
+  in the stored value's parser: at least the controller's `_EPSILON` (`core/controller.py`
+  l. 1444, 1e-9) for the arithmetic, and wide enough for the two stored values' rounding to two
+  decimals (`STORED_DIGITS`, `units.py` l. 200) — 0.01 K is proposed (two values, each off by
+  up to 0.005). A stored value off the 0.5 step (as a °F answer gives) is never unusable for
+  that: only the bounds and the floor count. The floor's error names the floor in the user's unit
+  (48.2 °F where Home Assistant uses °F).
+- **The default lives in the settings only.** In `core/`, `ControlConfig.outdoor_cutoff` defaults
+  to none (off), so no core test changes by itself; "on at 20 °C with 1 K" is applied where the
+  stored options are read (`control_config.py`).
 - **No refusal for a missing outdoor source.** The form's description says the cut-off acts only
   with an outdoor sensor or a weather entity picked under "Heating"; without one it never holds
   (status `no_live_reading`).
@@ -313,16 +327,23 @@ evidence: no maker gives a reason for its default or its band** (MAN §16).
   for a hand-back (I23.5's carry).
 - **A stored value is read as follows** (W33-D13):
   - a key missing, or none: its default;
+  - the switch off (a usable `false`): the cut-off off; the hidden threshold and band are kept
+    but neither checked nor refused, in the form or in the store;
   - a value that cannot be used — a threshold, band or switch of the wrong type, NaN, out of range,
-    or a band past the 9 °C floor: the cut-off off, control runs, a repair issue names it, status
-    `invalid`.
+    or a band past the 9 °C floor (with the tolerance above): the cut-off off, control runs, a
+    repair issue names it, status `invalid`. The issue is a live state, as
+    `control_options_invalid` is (`__init__.py` `_report_control_problem` l. 1490-1510): raised or
+    deleted at each setup from the stored value, so a fixed value clears it at the save's reload.
 - **The upgrade** (minor version 35, `__init__.py`): nothing is written into the options (missing
   keys read as their defaults). Where a write path is stored (control configured, switched on or
   not), one issue `outdoor_cutoff_on` is raised: "The outdoor cut-off is on at 20 °C", what it
   does, a link to the settings. Fixable with Home Assistant's confirm flow (acknowledged, it
   goes) and persistent across restarts. It is deleted once the stored cut-off differs from its
-  defaults. Raised once, by the migration, never again. A new entry gets the cut-off on, with no
-  issue. Monitoring only: no issue.
+  defaults, and once the entry becomes monitoring only (checked at each setup). Raised once, by
+  the migration, never again. A new entry gets the cut-off on, with no issue. Monitoring only: no
+  issue.
+- **Removing the entry** deletes both issues: `outdoor_cutoff_on` and the unusable value's join
+  the list `async_remove_entry` deletes (`__init__.py` l. 1425-1448).
 
 ### R2 — The cut-off's state (pure, `core/outdoor_cutoff.py`)
 
@@ -334,7 +355,8 @@ is not changed: it goes on using the day's mean and the cold-day value as today.
 2. **A live reading, or the curve's hour:** with the source `sensor` or `weather` (live), or
    `held` (the curve's last value for its hour after the readings are lost), the effective value
    is compared by the band (rule 4). A source changing between these three changes nothing by
-   itself: holding goes on through a dropout of less than an hour.
+   itself: holding goes on through a dropout of less than an hour. (The sensor dropping to the
+   weather entity, and a frozen reading, wait for the owner: W33-D16, W33-D17.)
 3. **No live reading past the hour:** with the source `average_24h` or `cold_day`, or no
    effective value at all (no outdoor source picked, none yet, a value that is not finite): **not
    holding, at once, from holding too**, status `no_live_reading`. Heating follows VT. The day's
@@ -375,12 +397,20 @@ repair issue for a lost one.
 - **The circuits' claims** are cleared, as at "Stopped" (I28.3): drive B closes, drive A keeps its
   target; a circuit run by other automation keeps its need.
 - **The comfort correction** (not offered, I22) is frozen while the cut-off holds.
-- **Reasons:** mode `idle` with `outdoor_cutoff` only where VT calls (its helper on). Nothing
-  calling, or rooms calling while VT's helper is off: the reasons as today, the status `holding`.
-  No `activation_delay` reason under the cut-off.
-- **The call and the signal:** `CallReason.OUTDOOR_CUTOFF` where VT calls, after the fault and
-  before VT's activation delay; `NoHeatReason.OUTDOOR_CUTOFF` while VT calls and the cut-off
-  holds, so SmartPI's "heating unavailable" counts no power.
+- **Reasons — one rule, by VT's helper:**
+  - **VT's helper on** (VT calls): mode `idle`, reason `outdoor_cutoff`; never
+    `activation_delay` (VT is not waiting).
+  - **VT's helper off:** the reasons as today, the status `holding`. That includes
+    `activation_delay` while VT waits its delay: today's `_vt_waits` (`core/controller.py`
+    l. 1265-1269) shows it only while VT's helper is off and heating is not wanted, and the cut-off
+    changes neither. `outdoor_cutoff` is never shown there.
+  - A circuit run by other automation asking: `circuit_asks`, as today, whatever VT's helper.
+- **The call and the signal:** `CallReason.OUTDOOR_CUTOFF` where VT's helper is on and the
+  cut-off holds, after the fault; with VT's helper off, `boiler_call` (`core/boiler_call.py`
+  l. 54-73) is unchanged — `activation_delay` (l. 68-69), `below_threshold` or `no_demand` as
+  today. The two never meet, since they depend on opposite states of VT's helper.
+  `NoHeatReason.OUTDOOR_CUTOFF` while VT calls and the cut-off holds, so SmartPI's "heating
+  unavailable" counts no power.
 
 ### R4 — Where it does not act
 
@@ -429,7 +459,10 @@ an entity of their own.
   most often 17–20 °C) and their commonest range is 10–30 °C (Facts, "How W33's values
   compare").
 - The monitor's measured heating threshold is shown in the form's description as a hint when it is
-  known, never applied.
+  known, never applied. It is shown only where it lies below the current threshold − band. At or
+  above that point the cut-off itself shapes the days: those it held while VT called are left out
+  of the fit (W33-D14), so a change point found there is not measured and would only echo the
+  setting. At setup there is no monitor yet: the hint is empty.
 
 For history: off by default, opt-in (principle 11, this plan's earlier recommendation); a fixed
 1 K band; a separate 24-hour mean, as Honeywell's "averaged", or a damped value with a building
@@ -560,6 +593,12 @@ For history: (b) control off with `control_options_invalid`, as PB-24.
 their own, left out where an analysis reads VT's call as heat asked of the boiler: `core/stops.py`,
 `core/starts.py`, `core/breaks.py`, `core/building.py`.
 
+**The heating threshold's fit works on whole days** (`core/building.py` l. 150-175,
+`change_point`: each day's energy against its daily mean outdoor temperature). Leaving out only
+the cut-off's hours would lower a day's energy against an unchanged mean and pull the fit down.
+So the fit leaves out **whole days on which the cut-off held while VT called**; the other
+analyses, which work on spans, leave out the spans. (A fix after the second critique.)
+
 For history: (b) later.
 
 ### W33-D15 ✅ The boiler cycling at the cut-off's edges
@@ -577,6 +616,22 @@ For history: (a) a 30-minute re-arm delay after any release, with a 0.5 K band o
 side; (b) keep the last state while the source is `held` — what decision 13 now does, within the
 hour; (c) both — the owner's first answer, replaced the same day by W33-D3's.
 
+## For the owner (🔒) — open after the second critique
+
+The main session checked these findings and sends the owner's answers separately. This plan does
+not decide them; the rules, steps and tests they touch are marked "(W33-D16)" or "(W33-D17)" and
+are settled by the answer.
+
+### W33-D16 🔒 The sensor dropping to the weather entity
+
+Placeholder: the question and its options as the main session puts them to the owner; the
+owner's answer.
+
+### W33-D17 🔒 A frozen reading
+
+Placeholder: the question and its options as the main session puts them to the owner; the
+owner's answer.
+
 ## Steps
 
 Each step for one agent, in the order of "Building a step with subagents". The coder (`sb-coder`,
@@ -592,35 +647,46 @@ on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by s
   Buderus/Bosch) and its range 0.5–3 (provisional, K4, no source), the return floor 9 °C
   (provisional, K4, no source). The module docstring says why the day's mean is never compared:
   every maker that states its sensor-fault rule heats.
-- **W33.2 — `core/`, control.** `core/controller.py`: `ControlConfig.outdoor_cutoff`,
-  `ControlState.cutoff`, the status in `ControlDecision`; `decide` follows the cut-off after the
-  outdoor update; `_want_heat` takes it after the fault and before VT's call, a circuit asking
-  still heating; `follow_vt` gets `stopped or holding`; claims cleared as at "Stopped" in
-  `_heating_decision`; `_on_off_decision` likewise; `Reason.OUTDOOR_CUTOFF` only where VT calls;
-  no `activation_delay` reason under it; the comfort correction frozen while holding. The module
-  docstring's precedence and `_want_heat`'s docstring say the new rule.
+- **W33.2 — `core/`, control.** `core/controller.py`: `ControlConfig.outdoor_cutoff` (default
+  none, off: the "on at 20 °C" default lives only in `control_config.py`, R1), `ControlState.cutoff`,
+  the status in `ControlDecision`; `decide` follows the cut-off after the outdoor update;
+  `_want_heat` takes it after the fault and before VT's call, a circuit asking still heating;
+  `follow_vt` gets `stopped or holding`; claims cleared as at "Stopped" in `_heating_decision`;
+  `_on_off_decision` likewise; the reasons by R3's one rule — `Reason.OUTDOOR_CUTOFF` only where
+  VT's helper is on, `_vt_waits` and its `activation_delay` unchanged where it is off; the comfort
+  correction frozen while holding. The module docstring's precedence and `_want_heat`'s
+  docstring say the new rule.
 - **W33.3 — `core/`, the call, the signal, the journal.** `core/boiler_call.py`:
   `CallReason.OUTDOOR_CUTOFF`, `NoHeatReason.OUTDOOR_CUTOFF`. `core/journal.py`: the kinds for
   start and end, with the value, its source and the threshold.
 - **W33.4 — `core/`, the analyses.** `core/history.py`, `core/history_store.py`: a series
   `outdoor_cutoff` beside `vt_called`, read defensively like the store's other series; one place
-  that says "heat asked of the boiler"; `core/stops.py`, `core/starts.py`, `core/breaks.py`,
-  `core/building.py` read it.
-- **W33.5 — the settings and the upgrade.** `control_config.py`: the three keys, defaults and
-  bounds, parsed into `CutoffConfig` without raising, the problem kept for its repair issue;
-  `config_flow.py`: `mode_schema` (the switch on by default, the temperature and the band
-  revealed), `apply_mode`, the refusals (bounds, the 9 °C floor), the hint placeholder, the keys
-  out of `CONTROL_ADVANCED_KEYS` and of the hand-back answers (`fixed_keys`), `MINOR_VERSION`
-  35; `__init__.py`: the migration to 35 raising `outdoor_cutoff_on` where a write path is
-  stored, the issue in the entry's issue list, deleted once the stored cut-off differs from its
-  defaults; `const.py`: the comment over `REMOVED_CONTROL_OPTIONS`. `translations/en.json`
-  (config and options `mode`: fields, descriptions with what it does and what it risks — on by
-  default, no live outdoor reading no hold, a lost sensor holding for an hour and then letting
-  go, a sensor in the sun or a warm place reading high (mount it out of the sun), frost calls held
-  off, hot water, Auto-TPI —, the errors, the two issues) and the keys in `pl.json`.
+  that says "heat asked of the boiler"; `core/stops.py`, `core/starts.py`, `core/breaks.py` leave
+  out the spans; `core/building.py`'s fit (`change_point` and the days it is given) leaves out
+  **whole days** on which the cut-off held while VT called (W33-D14).
+- **W33.5a — the settings.** `control_config.py`: the three keys, defaults and bounds, parsed into
+  `CutoffConfig` without raising, the problem kept for its repair issue; the 9 °C floor compared
+  with the tolerance of R1, an off-step value accepted. `config_flow.py`: `mode_schema` (the
+  switch on by default, the temperature and the band revealed while it is on and a control mode
+  is picked — the "A2" round at setup too), °F through `units.py` (the threshold as a
+  temperature, the band as a difference), `apply_mode` (hidden fields keep their stored values),
+  the refusals (bounds; the floor, its error naming 9 °C in the user's unit), the hint
+  placeholder (empty at setup; only a measured threshold below threshold − band), the keys out of
+  `CONTROL_ADVANCED_KEYS` and of the hand-back answers (`fixed_keys`); `const.py`: the comment
+  over `REMOVED_CONTROL_OPTIONS`. `translations/en.json` (config and options `mode`: fields,
+  descriptions with what it does and what it risks — on by default, no live outdoor reading no
+  hold, a lost sensor holding for an hour and then letting go, a sensor in the sun or a warm place
+  reading high (mount it out of the sun), frost calls held off, hot water, Auto-TPI —, the
+  errors) and the keys in `pl.json`.
+- **W33.5b — the upgrade and the issues.** `config_flow.py`: `MINOR_VERSION` 35. `__init__.py`:
+  the migration to 35 raising `outdoor_cutoff_on` where a write path is stored; at each setup,
+  `outdoor_cutoff_on` deleted once the stored cut-off differs from its defaults or the entry is
+  monitoring only; both new issues added to `async_remove_entry`'s list (l. 1425-1448);
+  `translations/en.json` (the two issues) and the keys in `pl.json`.
 - **W33.6a — the Home Assistant layer, control.** `control.py`: the status into the control
-  status; `coordinator.py`: the series recorded (W33.4), the journal entries; `__init__.py` or
-  `repairs.py`: the issue for an unusable value.
+  status; `coordinator.py`: the series recorded (W33.4), the journal entries; `__init__.py`: the
+  unusable value's issue raised or deleted at each setup, as `_report_control_problem`
+  (l. 1490-1510) does for `control_options_invalid`.
 - **W33.6b — the Home Assistant layer, what the user sees.** `sensor.py`: the Control state
   attributes (`outdoor_cutoff`, `outdoor_cutoff_since`, `outdoor_cutoff_threshold`,
   `outdoor_cutoff_band`), unrecorded but the status; `binary_sensor.py`: "Outdoor cut-off" and the
@@ -631,12 +697,17 @@ on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by s
   `overview.ts`, `schematic.ts`, `dashboard-widgets.ts`, `journal-view.ts`, `types.ts` as they
   need; the page's texts in `custom_components/vtherm_smart_boiler/frontend/translations/en.json`
   and `pl.json`. The bundle is rebuilt by the main session where `frontend/node_modules` is real.
-- **W33.8 — tests** (`sb-test-writer`), from this plan. Existing tests that assume no cut-off (for
-  example `test_summer_and_winter_come_from_vt`, and any that heat above 20 °C outdoors) switch the
-  option off, saying why.
+- **W33.8 — tests** (`sb-test-writer`), from this plan. In `core/` the cut-off is off unless a
+  test gives it, so core tests change only where they test it. Existing Home Assistant tests that
+  assume no cut-off (any that heat above 20 °C outdoors through the stored options) switch the
+  option off, saying why. `tests/integration/test_j4_upgrade.py` l. 145 asserts the J4 copy of
+  the minor version equals `MINOR_VERSION`: it follows W33.10's change.
 - **W33.9 — docs** (`sb-docs-writer`), English and Polish, below.
-- **W33.10 — J4** (the main session writes `devenv/j4/`): the scenario below, run only when the
-  owner starts a test session.
+- **W33.10 — J4** (the main session writes `devenv/j4/` and `sim/`): the scenario below, run only
+  when the owner starts a test session; `devenv/j4/upgrade_stores.py` l. 227 `CURRENT_MINOR` 34 →
+  35 (read by `tank.py` l. 599 and checked by `tests/integration/test_j4_upgrade.py` l. 145);
+  `j4_faults.restore_entry` deletes `outdoor_cutoff_on` as it deletes the cap issue
+  (`sim/custom_components/j4_faults/__init__.py` l. 165-167).
 
 ## Tests
 
@@ -659,7 +730,7 @@ Positive:
 - **Through a dropout inside the hour:** holding at 25 on `sensor`, then `held` at 25 for
   several steps → holding throughout, `since` unchanged, no end and no new start.
 - **A source change between live ones** (`sensor` → `weather` → `sensor`) → compared at each
-  step; holding goes on while the value stays above threshold − band.
+  step; holding goes on while the value stays above threshold − band (W33-D16).
 - **A live reading back after the release:** released (`average_24h`), then `sensor` at 25 →
   holds at that step; at 20.1 → holds; at 20.0 → not holding (strictly above); at 19.5 (in the
   band) → not holding, then 20.1 → holds. No delay at any step.
@@ -682,9 +753,14 @@ Negative, at every input:
 
 ### Core — `tests/core/test_controller.py`
 
-- Holding, VT calling: "off" (water path: CH off, the water as at VT's "off"; relay: relay off),
-  mode `idle`, reason `outdoor_cutoff`, no `activation_delay`.
-- Holding, rooms calling while VT's helper is off: reasons as today, status `holding`.
+- Holding, VT calling (its helper on): "off" (water path: CH off, the water as at VT's "off";
+  relay: relay off), mode `idle`, reason `outdoor_cutoff`, no `activation_delay`.
+- Holding, rooms calling while VT's helper is off: reasons as today, status `holding`, no
+  `outdoor_cutoff` reason.
+- **Holding, VT's helper off and VT waiting its delay** (`vt_delay` true) → off, reason
+  `activation_delay` as today, no `outdoor_cutoff`; VT's helper then on → reason
+  `outdoor_cutoff`, `activation_delay` gone, still off. The same with the option off → today's
+  reasons exactly (the helper on → heats).
 - Holding, VT's frost call (a room at VT's frost preset calling, or under "Frost protection") →
   off, reason `outdoor_cutoff` (the owner's decision: no release).
 - VT's off-hold, and the hold through VT's activation delay, running as the cut-off starts → off at
@@ -704,12 +780,15 @@ Negative, at every input:
   `no_live_reading`; with too little recorded (`cold_day`) → heats likewise. The water and the
   curve at that step are the curve's as today (the day's mean, or the cold-day value), unchanged
   by the cut-off.
+- **The default in `core/`:** a `ControlConfig()` with no cut-off given, outdoor 30 °C, VT
+  calling → heats, as before W33.
 - **The reading back** at 25 °C after that → off at that step, reason `outdoor_cutoff` where VT
   calls; at 19.5 °C → heats on.
 - **A sensor that comes and goes**, readings 70 minutes apart at 25 °C, VT calling throughout →
   at most one release and one hold per gap; never more than one start an hour.
 - A stuck sensor: the curve takes the weather entity (`curve_sensor`) and the cut-off follows
-  that live value; a stuck sensor with no weather entity → the hour on `held`, then released.
+  that live value; a stuck sensor with no weather entity → the hour on `held`, then released
+  (W33-D16, W33-D17).
 - A sensor deviating warm with no weather reading → the curve's hour, then released.
 - A restart: the stored state with the source `sensor` at 21 °C → holds once the recognition
   period ends; at 19.5 °C (in the band) → not holding, heats where VT calls; the readings lost at
@@ -718,15 +797,23 @@ Negative, at every input:
 
 ### Core — `test_boiler_call.py`, `test_journal.py`, the analyses
 
-- `call_reason` `outdoor_cutoff` while holding and VT calls, after the fault and before
-  `activation_delay`; `below_threshold` while holding, rooms calling and VT's helper off;
-  `no_demand` while nothing calls.
+- `call_reason` `outdoor_cutoff` while holding and VT's helper is on, after the fault;
+  `activation_delay` while holding, VT's helper off and VT waiting its delay; `below_threshold`
+  while holding, rooms calling and VT's helper off with no delay; `no_demand` while nothing
+  calls.
 - "Boiler gives no heat": on with `outdoor_cutoff` while VT calls and the cut-off holds;
   `vt_not_calling` as today while VT's helper is off; off while no room calls.
 - The journal: one entry at the start and one at the end; none inside the band.
 - A day with the cut-off holding and VT calling 8 h → no "Rooms keep calling", no stop counted as
-  cycling, no start caused by those spans, the fit leaves those hours out; without the series →
-  as today.
+  cycling, no start caused by those spans; without the series → as today.
+- **The heating threshold's fit (`core/building.py`):** days on which the cut-off held while VT
+  called are left out **whole** — the same days with only those hours removed would lower each
+  day's energy at an unchanged mean: assert the fit with the days left out equals the fit of the
+  other days alone, and differs from the hours-removed one. A day on which the cut-off held while
+  VT did not call → kept. Too few days left on either side → no point found, as today
+  (`MIN_FIT_DAYS`).
+- **The form's hint:** a measured threshold of 15 °C with the cut-off at 20 °C and 1 K → shown;
+  19 °C (= threshold − band) or 22 °C → not shown; no measured value → not shown.
 - The stored series, malformed (not a list, values of the wrong type, timestamps not numbers, out
   of order, duplicated, in the future) → the bad points left out, the analyses run as today, no
   crash.
@@ -742,6 +829,18 @@ Negative, at every input:
 - The band: 0.4 and 3.1 refused, 0.5 and 3 accepted; text, NaN refused; threshold 10 with band
   1.5 (returns at 8.5) refused, with band 1 accepted; threshold 11 with band 2 accepted.
 - °F: 68 °F stored as 20.0 °C; a band of 1.8 °F stored as 1.0 K.
+- **The floor in °F:** 51 °F with a band of 2.8 °F (10.56 °C − 1.56 K, about 9 °C after rounding)
+  → accepted, stored, and the stored value not unusable at the next setup (control runs, the
+  cut-off on, no repair issue); 50 °F with 2.8 °F (about 8.4 °C) → refused, the error naming
+  48.2 °F; a pair whose stored difference lands 0.005 under 9 °C → accepted (the tolerance), 0.02
+  under → refused. The values stored from °F, off the 0.5 step → read as usable.
+- **The switch off** with the hidden threshold and band left as stored (25 °C and 2 K, say) →
+  saved, the switch off, the threshold and band unchanged, no refusal from the hidden fields; a
+  stored pair past the floor hidden behind the switch off → no refusal either.
+- **At setup**, "Control mode" picks the mode in the same form: monitoring only → the cut-off's
+  fields hidden; a control mode → the "A2" round shows them, the switch on; back to monitoring
+  only → hidden again, nothing refused.
+- **The hint at setup** → empty (no monitor yet); the description reads without it.
 - Monitoring only: the fields hidden; a stored value kept, unused; no binary sensor, no issue.
 - "Restore defaults" at "simple" keeps the three keys.
 - A save that changes the threshold or the band while control heats through a lapsing setpoint
@@ -757,11 +856,18 @@ Negative, at every input:
   restart, not raised again; acknowledged → gone; the setting changed (off, or another threshold or
   band) → gone; the setting saved unchanged → stays.
 - The same entry with control configured but switched off → the issue raised.
+- The issue raised, then the entry made monitoring only → gone at the next setup.
+- The entry removed → `outdoor_cutoff_on` and the unusable value's issue both gone.
 - Monitoring only → on (unused), no issue.
 - A new entry → on, no issue.
 - A key missing, or none → its default.
 - Threshold 9, 31, NaN, inf, "warm", a list, `true`; band 0, 4, NaN, "one", a list; switch "yes",
-  1, a list; threshold − band below 9 → the cut-off off, control runs, the repair issue, `invalid`.
+  1, a list; threshold − band below 9 by more than the tolerance → the cut-off off, control runs,
+  the repair issue, `invalid`.
+- Threshold 10.56 with band 1.56 (stored from °F, off the step), and threshold − band 0.005 under
+  9 → usable, no issue; 0.02 under 9 → unusable, the issue.
+- **The unusable value's issue is a live state:** raised at setup; the value fixed and saved → gone
+  at the reload; the value made unusable again by hand in the store → raised at the next setup.
 - An entry at minor version 1 with `summer_threshold: 16` → stripped; the new keys at their
   defaults.
 - A stray `summer_threshold: 16` at minor version 35 → never read.
@@ -782,12 +888,12 @@ With the cut-off at its defaults, VT's helper on, a room calling:
   entry; with too little recorded (`cold_day`) → heats likewise. The outdoor repair stays.
 - **The reading back** at 25 °C → off at that step; at 19.5 °C → heats on.
 - **The sensor lost, the weather entity live at 25 °C** → the curve takes the weather: off, the
-  source `weather`, no release.
+  source `weather`, no release (W33-D16).
 - A sensor in °F at 77 °F → 25 °C, off; with no unit where one is needed → refused as today
   (I14.2), the curve's fallbacks follow.
 - A stuck sensor at 25 °C while the weather entity reads 12 °C → the curve takes the weather:
   heats. A sensor deviating warm with a colder weather entity → the curve takes the weather: the
-  cut-off follows it.
+  cut-off follows it (W33-D16, W33-D17).
 
 ### Home Assistant layer — every path (`tests/integration/`)
 
@@ -825,21 +931,32 @@ module or other entity, and a relay, while the cut-off holds with VT calling:
   `forget_control_memory` (the outdoor mean restarts at the current reading). The option is set
   through "Control mode" with `save_options`.
 - **To add (W33.10, the main session):** one scenario file, its steps:
-  1. at the defaults, outdoor 25 °C, a room calling → no heat, the reason and the binary sensor
-     shown;
-  2. outdoor 18.5 °C → heat at once; back to 19.5 °C → still heat (the band);
-  3. outdoor 25 °C, both outdoor signals failed for a few minutes → still no heat, the source
-     `held` shown; the signals back → still no heat, no journal entry for an end or a start;
+  1. at the defaults, `set_outdoor` 25 °C, then `forget_control_memory` so the curve's mean
+     starts at 25 °C (from the simulator's 3 °C the 3 h mean would take hours to pass 20 °C; as U1
+     does, `run.py` l. 732-745, `paths.py` l. 1242-1248), a room calling → no heat, the reason
+     and the binary sensor shown;
+  2. the band: from holding at 25 °C, outdoor 19.5 °C → still no heat (inside the band; the
+     effective value is the lower of the reading and its mean, so it reads 19.5 °C at once); then
+     18.5 °C → heat at that step;
+  3. outdoor 25 °C (with `forget_control_memory` again), both outdoor signals failed for a few
+     minutes → still no heat, the source `held` shown; the signals back → still no heat, no
+     journal entry for an end or a start;
   4. outdoor 25 °C, VT's "Frost protection", a room at 4 °C → no heat (the owner's decision);
   5. a restart at 25 °C → no heat once the recognition period ends;
-  6. threshold 10 °C with a band of 1.5 K → refused.
-- **Not in J4: the release after the hour.** It needs both outdoor signals failed for over an
-  hour of real time in each run; the simulator was not found to move the plugin's clock. The
-  integration tests cover it with the time moved ("A dropout over the hour"). The main session
-  may add it as an optional long step if the owner wants it seen in a real Home Assistant.
+  6. threshold 10 °C with a band of 1.5 K → refused;
+  7. **the release after the hour, without waiting it:** both outdoor signals failed, then
+     `j4_faults.restart_with_stores` (`sim/custom_components/j4_faults/__init__.py`
+     l. 132-147) with a control store whose outdoor state has `source: sensor`, an effective
+     value of 25 °C and `updated_at` two hours back (read by `control.py` `_outdoor`
+     l. 745-760) → after the recognition period, heat where VT calls, the status
+     `no_live_reading`; the signals back at 25 °C → no heat again at once. The main session
+     checks the control store's exact shape and version against `control.py` before writing it.
 - **The upgrade:** Y1 and Y2 (`devenv/j4/upgrade.py`) run the migrations from beta.1 and beta.2;
   the migration to minor version 35 raises `outdoor_cutoff_on` there. Their checks of the issues
-  must allow it.
+  must allow it. `j4_faults.restore_entry` deletes `outdoor_cutoff_on` beside the cap issue
+  (l. 165-167), so the next Y1 or Y2 run sees it raised again rather than ignored.
+  `upgrade_stores.py` l. 227 `CURRENT_MINOR` becomes 35 (`tank.py` l. 599 reads it;
+  `tests/integration/test_j4_upgrade.py` l. 145 checks it against `MINOR_VERSION`).
 - **Every scenario now runs with the cut-off on.** The simulator's outdoor temperature is 3 °C by
   default (`sim/custom_components/boiler_sim/__init__.py` l. 185), and no `set_outdoor` call in
   `devenv/j4/` was found above 18 °C; `run.py` l. 2421 takes its value from its caller, which the
@@ -849,7 +966,13 @@ module or other entity, and a relay, while the cut-off holds with VT calling:
   l. 369); X1 (`device_files.py` `mode_shown` l. 222-242); the options walk (`options.py`
   `GATEWAY_ITEMS` l. 54-62, `base.py` l. 114, `run.py` l. 216); G2 (`run.py` l. 1026-1046).
 - **Scenarios whose situation the change reaches:** E5 (`follow_vt`'s stop path), C2 (the outdoor
-  sensor failed).
+  sensor failed); Y1, Y2 and Z5 (`tank.py` l. 565, which reads `CURRENT_MINOR` at l. 599);
+  U1 and U2 share `forget_control_memory` with the new scenario, unchanged.
+- **The pull request's "J4 impact"** names the new scenario, E5, C2, Y1, Y2, Z5, X1, G2, and
+  every scenario that goes through `Run.switch` or the options walk (the form gains fields).
+  Step 7 assumes the simulator's failed signals stay failed while only the plugin's entry
+  restarts (`fail_signal` is the simulator's, `boiler_sim/__init__.py` l. 382): the main
+  session checks it.
 
 ## Risks
 
