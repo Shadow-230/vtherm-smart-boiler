@@ -450,7 +450,7 @@ sekcja 6).
   `docs/en/development/plans/plan-0.2.6-w36.md`; decyzje właściciela z 2026-12-17), zbudowane
   2026-12-17; oraz wyłączenie centralnego ogrzewania powyżej temperatury zewnętrznej (W33),
   funkcja w samym Smart Boiler, ciepła woda użytkowa jak dotąd (decyzje właściciela z 2026-12-16),
-  zbudowane 2026-12-18 (`docs/en/development/plans/plan-0.2.6-w33.md`), wydane w 0.2.7 obok W36,
+  zbudowane 2026-12-18 (`docs/en/development/plans/plan-0.2.6-w33.md`), trafia do 0.2.7 obok W36,
   przed 0.3 (właściciel, 2026-12-18)
 - 0.3 i dalej — `docs/en/development/plans/plan-0.3.md`: zebrany zakres po 0.2.5 — dane z kotła
   (0.3), skąd biorą się starty (0.4) i dalsze wydania —, z decyzjami właściciela, dowodami z jego
