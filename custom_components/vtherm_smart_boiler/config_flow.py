@@ -6121,6 +6121,23 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{CIRCUITS}.{FLOOR_LIMITER}", "circuit", "circuit", default=False),
     Setting(f"{BOILER}.{CONTROL_MODE}", "mode", "mode"),
     Setting(f"{CONTROL}.{OFF_SETPOINT}", "mode", "mode", "°C", CONTROL_DEFAULTS[OFF_SETPOINT]),
+    # W33: the outdoor cut-off. The band is a difference: "K" (shown in °C or °F, and converted
+    # without the 32 offset).
+    Setting(f"{CONTROL}.{OUTDOOR_CUTOFF}", "mode", "mode", default=CUTOFF_DEFAULTS[OUTDOOR_CUTOFF]),
+    Setting(
+        f"{CONTROL}.{OUTDOOR_CUTOFF_TEMPERATURE}",
+        "mode",
+        "mode",
+        "°C",
+        CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_TEMPERATURE],
+    ),
+    Setting(
+        f"{CONTROL}.{OUTDOOR_CUTOFF_BAND}",
+        "mode",
+        "mode",
+        "K",
+        CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_BAND],
+    ),
     Setting(f"{CONTROL}.write_path", "control", "control"),
     Setting(f"{CONTROL}.setpoint_entity", "control", "control_entity", entity=True),
     Setting(f"{CONTROL}.write_type", "control", "control_entity"),

@@ -1699,9 +1699,15 @@ def parse_outdoor_cutoff(data: Mapping[str, Any]) -> tuple[CutoffConfig, str | N
 
 
 def cutoff_controlled(options: Mapping[str, Any]) -> bool:
-    """Whether the stored outdoor cut-off can act: a write path stored (control configured,
-    switched on or not) and not monitoring only — where the form shows it (R4)."""
-    return has_control_section(options) and not _monitoring_only(options)
+    """Whether the stored outdoor cut-off can act: a write path the plugin knows stored (control
+    configured, switched on or not) and not monitoring only — where the form shows it (R4). A
+    write path of another kind (a number, a list, "none") cannot control, so nothing is told of
+    the cut-off there; ``has_control_section`` stays the wider question of a hand-back owed."""
+    if not has_control_section(options) or _monitoring_only(options):
+        return False
+    control = options.get(CONTROL)
+    path = control.get("write_path") if isinstance(control, Mapping) else None
+    return isinstance(path, str) and path in {write_path.value for write_path in WritePath}
 
 
 def cutoff_at_defaults(section: object) -> bool:
