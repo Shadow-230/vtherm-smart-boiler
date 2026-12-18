@@ -11,7 +11,7 @@
 // administrator to VT's page (plan-0.2-i12.md, decision 6).
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { errorText } from "./errors";
-import { liveView, type LiveView } from "./live";
+import { heatWords, liveView, type LiveView } from "./live";
 import { localize } from "./localize";
 import { DAY_MS, DEFAULT_RANGE, sameRange, windowOf, type Range } from "./range";
 import "./range-picker";
@@ -365,8 +365,8 @@ export class SmartBoilerOverview extends LitElement {
           <div
             class="flame ${status.heat}"
             role="img"
-            aria-label=${this.t(`status.heat_${status.heat}`)}
-            title=${this.t(`status.heat_${status.heat}`)}
+            aria-label=${heatWords(status, (key) => this.t(key))}
+            title=${heatWords(status, (key) => this.t(key))}
           >
             <svg viewBox="0 0 24 24"><path d=${FLAME_PATH}></path></svg>
           </div>

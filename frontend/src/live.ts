@@ -3,7 +3,7 @@
 // whose entity is not picked in the settings is not shown; nothing is filled in. Nothing of VT is
 // read (plan-0.2-i12.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
-import { boilerNow, heatStateOf } from "./boiler-now";
+import { boilerNow, heatStateOf, type BoilerNow } from "./boiler-now";
 import { circuitName } from "./circuit-name";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
@@ -33,6 +33,10 @@ export interface StatusView {
    * the burner not seen; "off": idle, or hot water with the burner not lit; "unknown": the
    * burner is not seen and nothing calls. */
   heat: HeatState;
+  /** W33: "VT calls — heating held off above {threshold} (outdoors {value})", where VT calls and
+   * the outdoor cut-off holds heating off and the burner is not lit; absent otherwise. It takes
+   * the place of the burner's words (`heatWords`): nothing waits for the burner here. */
+  held?: string;
   /** The control state's own code ("heating", "idle", …), or "monitoring" without control. */
   code: string;
 }
@@ -105,41 +109,70 @@ export function controlStateText(code: string, homeAssistantText: string, t: Tra
 }
 
 /** Codes told in the user's language; where one has no text there, the text the plugin wrote in
- * Home Assistant's language (F20). */
+ * Home Assistant's language (F20). `skip`: a code the page tells in words of its own — left out
+ * here, and the plugin's written text, which cannot leave it out, not used instead. */
 function codesDetail(
   control: HassEntity,
   key: "reasons" | "blockers",
   text: ((code: string) => string) | undefined,
+  skip?: string,
 ): string {
   const written = control.attributes[`${key}_text`];
-  const fallback = typeof written === "string" ? written : "";
+  const fallback = typeof written === "string" && skip === undefined ? written : "";
   const codes = control.attributes[key];
   if (!text || !Array.isArray(codes) || !codes.length) return fallback;
-  const texts = codes.map((code) => text(String(code)));
+  const texts = codes.filter((code) => code !== skip).map((code) => text(String(code)));
   return texts.every(Boolean) ? texts.join(", ") : fallback;
 }
 
 /** Why control is as it is: while control may not run ("not allowed"), what blocks it — each
  * blocker named, so the page says what to fix (I28, the owner's decision of 2026-12-10); else
- * its reasons. */
-function reasonsDetail(inputs: LiveInputs, control: HassEntity): string {
+ * its reasons. `held` (W33): the outdoor cut-off is told in its own sentence, so its reason is
+ * not told twice. */
+function reasonsDetail(inputs: LiveInputs, control: HassEntity, held: string | null): string {
   if (control.state === "not_allowed") {
     const blockers = codesDetail(control, "blockers", inputs.blockerText);
     if (blockers) return blockers;
   }
-  return codesDetail(control, "reasons", inputs.reasonText);
+  const reasons = codesDetail(control, "reasons", inputs.reasonText, held == null ? undefined : "outdoor_cutoff");
+  return held == null ? reasons : [held, reasons].filter(Boolean).join(" · ");
+}
+
+/** W33 (the owner's decisions of 2026-12-18): VT calls and the outdoor cut-off holds heating off —
+ * "VT calls — heating held off above {threshold} (outdoors {value})", in Home Assistant's unit;
+ * only the figures the states give, so a past moment, which keeps neither, says "held off by the
+ * outdoor cut-off" and no more. */
+function heldWords(inputs: LiveInputs, now: BoilerNow): string | null {
+  const { cutoff } = now;
+  if (!cutoff) return null;
+  const { t, language } = inputs;
+  if (cutoff.threshold == null) return t("status.held_plain");
+  const threshold = formatTemperature(cutoff.threshold, language);
+  return cutoff.outdoor == null
+    ? t("status.held_threshold", { threshold })
+    : t("status.held", { threshold, value: formatTemperature(cutoff.outdoor, language) });
+}
+
+/** The status line's words for the burner and the call: the cut-off's sentence where it applies,
+ * else the burner's (`status.heat_<heat>`). */
+export function heatWords(status: StatusView, t: Translate): string {
+  return status.held ?? t(`status.heat_${status.heat}`);
 }
 
 function statusView(inputs: LiveInputs): StatusView {
   const { t } = inputs;
   const now = boilerNow(inputs, inputs.past !== true);
   const heat = heatStateOf(now);
+  // The call is off for the cut-off, and the burner is not lit: not "called, the burner waits".
+  // Where the flame burns (hot water) the burner's own words stand.
+  const held = heat === "off" || heat === "unknown" ? heldWords(inputs, now) : null;
   const control = plugin(inputs, "control_state");
   if (control && control.state !== "unavailable") {
     return {
       title: controlStateText(control.state, inputs.stateText(control), t),
-      detail: reasonsDetail(inputs, control),
+      detail: reasonsDetail(inputs, control, held),
       heat,
+      ...(held == null ? {} : { held }),
       code: control.state,
     };
   }

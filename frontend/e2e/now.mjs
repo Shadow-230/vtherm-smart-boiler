@@ -94,6 +94,28 @@ export const NOW_CASES = [
     water: { flow: false, valve: false },
   },
   {
+    // W33.7 (plan-0.2.6-w33.md, W33-D6): VT calls, the outdoor cut-off holds central heating off
+    // (the preview's `cutoff=holding`: Control state idle, `call_reason` outdoor_cutoff, status
+    // holding, a threshold and the outdoor value) and the burner is out. The page does not say
+    // the boiler is called and waiting, no flame is drawn lit or outlined, no circuit takes
+    // heat. The cut-off's own words are checked by the page's unit tests (frontend/src/
+    // outdoor-cutoff.test.ts), which know their keys; here only what must be absent.
+    name: "now-outdoor-cutoff",
+    query: "&flame=0&cutoff=holding",
+    words: [],
+    absent: [
+      "schematic.called",
+      "schematic.called_burner_unknown",
+      "schematic.burning_heating",
+      "schematic.burning_hot_water",
+      "schematic.takes_heat",
+      "schematic.circulates_not_heated",
+      "status.heat_called",
+      "status.heat_called_unknown",
+      "status.heat_burning",
+    ],
+  },
+  {
     // Rooms not known (no Calling for heat, R3): every circuit's rooms not seen (R4 row 12).
     name: "now-rooms-unknown",
     query: "&rooms=0",

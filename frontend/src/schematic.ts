@@ -311,7 +311,8 @@ export function boilerWords(now: BoilerNow): string {
     lit_unknown: "schematic.burning_unknown",
     hot_water_unlit: "schematic.hot_water_unlit",
     waiting: "schematic.called",
-    idle: "schematic.idle",
+    // W33: VT calls and the outdoor cut-off holds heating off — not "called, the burner waits".
+    idle: now.cutoff ? "schematic.held_cutoff" : "schematic.idle",
     unknown: now.call === "on" ? "schematic.called_burner_unknown" : "schematic.burner_unknown",
   };
   return words[now.burner];
