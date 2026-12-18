@@ -29,7 +29,6 @@ from .entity import (
     SmartBoilerEntity,
     coded_text,
     cutoff_attributes,
-    cutoff_holds,
     demand_attributes,
     feature_configured,
     in_system_units,
@@ -452,19 +451,23 @@ class OutdoorCutoffSensor(ControlEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return cutoff_holds(self.control.status)
+        # The rule control's step applied (``ControlStatus.cutoff_holds``), the one the history's
+        # ``outdoor_cutoff`` series and the journal read: off before the first step.
+        return self.control.status.cutoff_holds
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        cutoff = self.control.status.cutoff
+        cutoff = self.control.status.cutoff  # None before control's first step
         shown = cutoff_attributes(cutoff)
+        value = None if cutoff is None else cutoff.value
+        source = None if cutoff is None else cutoff.source
         attributes = {
             "status": shown["outdoor_cutoff"],
             "since": shown["outdoor_cutoff_since"],
             "threshold": shown["outdoor_cutoff_threshold"],
             "band": shown["outdoor_cutoff_band"],
-            "outdoor": None if cutoff.value is None else round(cutoff.value, 2),
-            "source": None if cutoff.source is None else cutoff.source.value,
+            "outdoor": None if value is None else round(value, 2),
+            "source": None if source is None else source.value,
         }
         return in_system_units(
             attributes,

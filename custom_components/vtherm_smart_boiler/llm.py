@@ -85,7 +85,6 @@ from .core.signals import Signal
 from .entity import (
     code_text,
     cutoff_attributes,
-    cutoff_holds,
     feature_configured,
     in_system_units,
 )
@@ -577,16 +576,34 @@ def _cutoff_now(ask: Ask, control: Any) -> dict[str, Any]:
     with its text, whether it holds heating off now (``holding``) or would hold while control does
     not control (``would_hold``), since when it has had that status, the threshold and the band,
     and the outdoor value read with where it comes from (the curve's own); temperatures in Home
-    Assistant's unit, the band as a difference."""
-    cutoff = control.status.cutoff
+    Assistant's unit, the band as a difference. ``holding`` is the rule control's step applied
+    (``ControlStatus.cutoff_holds``), as the binary sensor and the history read it. Before
+    control's first step nothing is known yet: all but the option are empty."""
+    status = control.status
+    cutoff = status.cutoff
     option = control.options.loop.control.outdoor_cutoff
+    option_on = option is not None and option.on
+    if cutoff is None:
+        return {
+            "option_on": option_on,
+            "status": None,
+            "status_text": None,
+            "holding": None,
+            "would_hold": None,
+            "since": None,
+            "threshold": None,
+            "band": None,
+            "outdoor": None,
+            "outdoor_source": None,
+            "outdoor_source_text": None,
+        }
     shown = cutoff_attributes(cutoff)
     return {
-        "option_on": option is not None and option.on,
+        "option_on": option_on,
         "status": cutoff.status.value,
         "status_text": ask.text("sensor", "control_state", "outdoor_cutoff", cutoff.status.value),
-        "holding": cutoff_holds(control.status),
-        "would_hold": cutoff.holding and not cutoff_holds(control.status),
+        "holding": status.cutoff_holds,
+        "would_hold": cutoff.holding and not status.cutoff_holds,
         "since": shown["outdoor_cutoff_since"],
         "threshold": ask.temperature(cutoff.threshold),
         "band": ask.difference(cutoff.band, 1),
@@ -1555,10 +1572,16 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
     )
     if control is not None:
         # W33: the outdoor cut-off's option is a setting; its status now and the outdoor value
-        # it reads are worked out (none while control is not set up, which has no cut-off).
+        # it reads are worked out (none while control is not set up, which has no cut-off, and
+        # not known yet before control's first step).
         cutoff = control.status.cutoff
-        add("outdoor_cutoff_status", cutoff.status.value, None, "control")
-        add("outdoor_cutoff_outdoor", cutoff.value, "°C", "control")
+        add(
+            "outdoor_cutoff_status",
+            None if cutoff is None else cutoff.status.value,
+            None,
+            "control",
+        )
+        add("outdoor_cutoff_outdoor", None if cutoff is None else cutoff.value, "°C", "control")
     return told
 
 

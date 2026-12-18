@@ -123,7 +123,7 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         "comfort_correction_on": control.options.loop.control.comfort_correction,
         # W33: the outdoor cut-off — the option as control reads it, and its state with the value
         # it read (``status.cutoff`` above has the same state, its times as timestamps).
-        "outdoor_cutoff": _cutoff(control.options, status.cutoff),
+        "outdoor_cutoff": _cutoff(control.options, status.cutoff, status.cutoff_holds),
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
         "vt_off_hold": _off_hold(control.off_hold),
@@ -131,22 +131,38 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     }
 
 
-def _cutoff(options: ControlOptions, state: CutoffState) -> dict[str, Any]:
+def _cutoff(options: ControlOptions, state: CutoffState | None, holds: bool) -> dict[str, Any]:
     """W33: the outdoor cut-off — whether it is on, the threshold and the band as control reads
     them, what makes a stored value unusable (``None``: nothing), its status now, since when,
-    whether it holds, and the outdoor value it read with its source and when that source last
-    reported. Nothing personal: no entity is named."""
+    whether control holds heating off by it now (``ControlStatus.cutoff_holds``, the rule the
+    binary sensor and the history read) or it would hold while control does not, and the outdoor
+    value it read with its source and when that source last reported. Before control's first
+    step its state is not known yet: those fields are empty. Nothing personal: no entity is
+    named."""
     config = options.loop.control.outdoor_cutoff
     problem = (
         None if config is None or not config.on else cutoff_problem(config.threshold, config.band)
     )
-    return {
+    setting = {
         "on": config is not None and config.on,
         "threshold": None if config is None else config.threshold,
         "band": None if config is None else config.band,
         "problem": None if problem is None else problem.value,
+    }
+    if state is None:
+        return setting | {
+            "status": None,
+            "holding": None,
+            "would_hold": None,
+            "since": None,
+            "outdoor": None,
+            "source": None,
+            "reported_at": None,
+        }
+    return setting | {
         "status": state.status.value,
-        "holding": state.holding,
+        "holding": holds,
+        "would_hold": state.holding and not holds,
         "since": _moment(state.since),
         "outdoor": state.value,
         "source": None if state.source is None else state.source.value,

@@ -59,10 +59,12 @@ from .core.journal import (
     start_cause,
     stopped,
 )
+from .core.outdoor_cutoff import CutoffState
 from .core.signal_check import OutdoorStatus
 from .core.why import Why
 
 if TYPE_CHECKING:
+    from .control import ControlStatus
     from .coordinator import SmartBoilerCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -144,10 +146,26 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
             for item in status.mixing
             if item.get("safety") is not None
         },
-        # W33: the outdoor cut-off holds heating off — told only while control holds the boiler;
-        # while it does not, nothing is held, the look does not tell it and it stays as it was.
-        cutoff=status.cutoff if controlling else None,
+        # W33: the outdoor cut-off holds heating off — told only while control holds the boiler,
+        # by the rule control's step applied (``ControlStatus.cutoff_holds``), as the binary
+        # sensor and the history's series read it.
+        cutoff=_cutoff_told(status, controlling),
     )
+
+
+def _cutoff_told(status: ControlStatus, controlling: bool) -> CutoffState | None:
+    """W33: the outdoor cut-off as the journal is told it. Held: control holds heating off by it
+    now. Not held: control holds the boiler and the cut-off itself does not hold, so its end has
+    a true cause (below, no live reading, off). Otherwise ``None``, not known, and the journal
+    keeps what it had: before control's first step, while control does not hold the boiler (so
+    switching control off journals no end), and while the cut-off would hold but control's step
+    does not apply it (the recognition period, writes blocked)."""
+    cutoff = status.cutoff
+    if cutoff is None or not controlling:
+        return None
+    if status.cutoff_holds:
+        return cutoff  # control applies it only where the cut-off holds (``_holds_by_cutoff``)
+    return None if cutoff.holding else cutoff
 
 
 class Journal:
