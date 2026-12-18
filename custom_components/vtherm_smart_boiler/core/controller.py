@@ -802,6 +802,7 @@ def decide(
         inputs.outdoor_sensor_rejected,
         inputs.outdoor_reported_at,
         now,
+        hold_s=config.outdoor_hold_s,  # the curve's hour, above: one source for both
     )
     seen = follow_outdoor(state.outdoor_seen, _outdoor_reading(inputs), now)
     link = follow_link(state, inputs, config)

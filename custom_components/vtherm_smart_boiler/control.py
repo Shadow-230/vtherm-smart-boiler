@@ -687,21 +687,37 @@ def _rooms_calling(decision: ControlDecision) -> bool | None:
 
 # W33: the modes of control's heating decision — where the outdoor cut-off acts (R3).
 _CUTOFF_ACTS_IN = frozenset({ControlMode.HEATING, ControlMode.IDLE, ControlMode.FALLBACK})
+# W33: what decides before the cut-off, or on top of it, in those modes: the recognition period,
+# decision 3's "off" (R3), and a circuit run by other automation asking.
+_BEFORE_CUTOFF = frozenset(
+    {
+        Reason.ZONES_RECOGNITION,
+        Reason.ZONES_UNKNOWN,
+        Reason.VT_DECISION_UNKNOWN,
+        Reason.CIRCUIT_ASKS,
+    }
+)
 
 
 def _holds_by_cutoff(out: LoopOutput) -> bool:
-    """W33: whether control holds central heating off by the outdoor cut-off at this step — the
-    cut-off holds and control's heating decision applies it (R3, R4): not while control is off,
-    handed back, latched or waiting for data, nor while another controller has the boiler
-    (nothing written), the recognition period keeps the command held, or the boiler's own fault
-    stops it — those come first, and the cut-off only "would hold"."""
+    """W33: whether the outdoor cut-off is what holds central heating off at this step — it
+    holds, control's heating decision applies it (R3, R4), and the command keeps heating off.
+    Not while control is off, handed back, latched or waiting for data, nor while another
+    controller has the boiler (nothing written), the recognition period keeps the command held,
+    or the boiler's own fault stops it. Not while a circuit run by other automation asks
+    (``circuit_asks``: it heats on top of the cut-off), nor at decision 3's "off" (VT's decision
+    or every zone unknown, nothing asking), which comes before the cut-off. In all those the
+    cut-off only "would hold"."""
     decision = out.decision
+    command = decision.command
     return (
         decision.cutoff.holding
         and not out.hand_back
         and not out.blocked
         and decision.mode in _CUTOFF_ACTS_IN
-        and Reason.ZONES_RECOGNITION not in decision.reasons
+        and command is not None
+        and not command.ch_enable
+        and _BEFORE_CUTOFF.isdisjoint(decision.reasons)
     )
 
 
