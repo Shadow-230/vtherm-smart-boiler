@@ -459,6 +459,27 @@ export class SmartBoilerJournal extends LitElement {
         const cause = entry.cause ? this.known(`journal.mixing_closed_${entry.cause}`) : null;
         return { title: this.ofCircuit(entry.subject, this.t("journal.mixing_closed")), detail: cause ?? "" };
       }
+      case "cutoff_start":
+      case "cutoff_end": {
+        // W33: the outdoor cut-off began to hold central heating off, or ended — why it ended
+        // (the outdoors turned cooler, or no live reading), the outdoor value and the threshold
+        // where the entry has them, and where the value comes from. A figure the entry lacks, or
+        // a cause or source the page does not know, is not said.
+        const value = this.temperature(entry.value);
+        const threshold = this.temperature(entry.threshold);
+        const figures =
+          value == null
+            ? ""
+            : threshold == null
+              ? this.t("journal.cutoff_outdoors", { value: this.water(value) })
+              : this.t("journal.cutoff_figures", { value: this.water(value), threshold: this.water(threshold) });
+        const cause = entry.kind === "cutoff_end" && entry.cause ? this.known(`journal.cutoff_end_${entry.cause}`) : null;
+        const source = entry.reasons?.[0];
+        const from = source
+          ? entityText(this.texts, "sensor", "control_state", `state_attributes.outdoor_source.state.${source}`, "")
+          : "";
+        return { title: this.t(`journal.${entry.kind}`), detail: [cause ?? "", figures, from].filter(Boolean).join(" · ") };
+      }
       default:
         return { title: this.t(`journal.${entry.kind}`), detail: this.reasons(entry.reasons) };
     }

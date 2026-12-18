@@ -26,7 +26,7 @@ import { errorInfo, errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature, numberOf } from "./format";
 import { hotWaterShown } from "./hot-water";
 import type { CircuitState } from "./boiler-now";
-import { controlStateText, liveView, type LiveInputs } from "./live";
+import { controlStateText, heatWords, liveView, type LiveInputs } from "./live";
 import { localize } from "./localize";
 import { isMixing, mixingFor, mixingNow, mixingSettings, mixingValues, ownWater, settingWords, waterReading } from "./mixing";
 import "./overview";
@@ -907,7 +907,7 @@ export class DashboardBoilerNow extends WidgetView {
                 <svg viewBox="0 0 24 24"><path d=${FLAME_PATH}></path></svg>
               </span>
               <span class="words">
-                <strong>${this.t(`status.heat_${status.heat}`)}</strong>
+                <strong>${heatWords(status, (key) => this.t(key))}</strong>
                 <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${status.title}</span>
               </span>
             </div>

@@ -5,6 +5,7 @@
 import { shortfallOf, type Shortfall } from "./alarms";
 import { numberOf } from "./format";
 import type { HassEntity } from "./types";
+import { attributeCelsius, differenceFromShown } from "./units";
 
 /** The plugin's own texts, from its translations (`translations/*.json`), loaded by Home
  * Assistant in the user's language. */
@@ -674,4 +675,66 @@ const NOTHING_PROPOSED = ["no_data", "inactive", "good_enough", "not_applicable"
 export function lowestWaterWhy(entity: HassEntity | undefined): string | null {
   const state = entity?.attributes.state;
   return typeof state === "string" && NOTHING_PROPOSED.includes(state) ? `checks.lowest_water_why.${state}` : null;
+}
+
+// ---------------------------------------------------------------------------- the outdoor cut-off
+
+/** W33: the outdoor cut-off's status (`core/outdoor_cutoff.py`'s `CutoffStatus`), as Control
+ * state's `outdoor_cutoff` gives it. */
+export const CUTOFF_STATUSES = ["off", "holding", "below", "no_live_reading", "invalid"] as const;
+export type CutoffStatus = (typeof CUTOFF_STATUSES)[number];
+
+/** Where the outdoor value the curve (and so the cut-off) reads comes from (`outdoor_source`). */
+const OUTDOOR_SOURCES = ["sensor", "weather", "held", "average_24h", "cold_day"];
+
+/** The modes in which control writes to the boiler as it decides: only there does the cut-off hold
+ * heating off; elsewhere its status "holding" means "would hold" (`entity.py`,
+ * `CUTOFF_HOLDING_MODES`). */
+const CUTOFF_HOLDING_MODES = ["heating", "idle", "fallback"];
+
+/** The outdoor cut-off as Control state shows it; every figure `null` where it is missing or not
+ * a finite number. Temperatures in °C, the band in kelvin (the plugin's attributes are in Home
+ * Assistant's unit and are read back here). */
+export interface OutdoorCutoff {
+  status: CutoffStatus;
+  /** Control controls the boiler now: its status "holding" is then a hold; where it does not,
+   * "holding" only means "would hold". */
+  controlling: boolean;
+  /** When the status began, milliseconds since the epoch. */
+  since: number | null;
+  threshold: number | null;
+  band: number | null;
+  /** The outdoor value read, and where it comes from. */
+  outdoor: number | null;
+  source: string | null;
+}
+
+/** A finite number an attribute holds, in Home Assistant's unit, as °C; else `null`. */
+function cutoffTemperature(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? attributeCelsius(value) : null;
+}
+
+/** W33: the cut-off from Control state's attributes; `null` where there is no status (an older
+ * plugin, control not run yet — its attributes `null` —, a malformed or unknown status). Nothing
+ * is filled in: a figure that is missing or no number is `null`. */
+export function outdoorCutoff(control: HassEntity | undefined): OutdoorCutoff | null {
+  const a = control?.attributes;
+  if (!control || typeof a !== "object" || a === null) return null;
+  const status = a.outdoor_cutoff;
+  if (typeof status !== "string" || !(CUTOFF_STATUSES as readonly string[]).includes(status)) return null;
+  const since = typeof a.outdoor_cutoff_since === "string" ? Date.parse(a.outdoor_cutoff_since) : Number.NaN;
+  const band =
+    typeof a.outdoor_cutoff_band === "number" && Number.isFinite(a.outdoor_cutoff_band) && a.outdoor_cutoff_band >= 0
+      ? differenceFromShown(a.outdoor_cutoff_band)
+      : null;
+  return {
+    status: status as CutoffStatus,
+    controlling: CUTOFF_HOLDING_MODES.includes(control.state),
+    since: Number.isFinite(since) ? since : null,
+    threshold: cutoffTemperature(a.outdoor_cutoff_threshold),
+    band,
+    outdoor: cutoffTemperature(a.curve_outdoor_now),
+    source:
+      typeof a.outdoor_source === "string" && OUTDOOR_SOURCES.includes(a.outdoor_source) ? a.outdoor_source : null,
+  };
 }
