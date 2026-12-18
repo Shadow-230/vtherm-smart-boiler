@@ -52,6 +52,9 @@ CAP_NOT_RELEASED_DEVICE = "modulation_cap_not_released_device"
 
 # Control options removed in 0.2.1: VT decides whether to heat (anti-cycling and the summer
 # switch went), and nothing is written to the boiler's memory (the daily cap went).
+# ``summer_threshold`` stays removed: W33's outdoor cut-off (the owner's decisions of 2026-12-18)
+# has keys of its own (``control_config.CUTOFF_KEYS``), so a stray ``summer_threshold`` is never
+# read as its threshold.
 REMOVED_CONTROL_OPTIONS = (
     "min_change",
     "min_burn_min",
