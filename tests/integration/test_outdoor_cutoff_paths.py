@@ -32,8 +32,7 @@ from custom_components.vtherm_smart_boiler.const import DOMAIN
 
 from .cutoff_support import BINARY_SENSOR
 from .test_control import (  # the rig fixtures come with them
-    HAND_BACK,
-    LOWEST,
+    DEFAULT_LOWEST,
     MQTT_PATH,
     OTGW_NODE,
     OTGW_TOP,
@@ -59,6 +58,9 @@ from .test_control import (  # the rig fixtures come with them
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 WINDOW_S = 300  # long enough for each path's keep-alive and repeat to come round twice
+# The gateway's hand-back for an entry stored by this version, as today: the lowest water
+# temperature at its default (no migrated value), CH on, the override cleared.
+HAND_BACK = [("setpoint", DEFAULT_LOWEST), ("ch", True), ("setpoint", 0.0)]
 
 
 @dataclass
@@ -120,7 +122,9 @@ async def build(rig: Rig, name: str, relay: FakeRelay, *, control_on: bool = Tru
             lambda: list(number.writes),
             lambda rec: any(value != 0.0 for value in rec),
             lambda rec: bool(rec) and rec[-1] == 0.0,
-            lambda rec: True,  # EMS-ESP's own timeout lets the setpoint go: nothing is written
+            # The lowest water written on exit, then EMS-ESP's own timeout lets it go — as on a
+            # day the cut-off does not hold.
+            lambda rec: bool(rec) and rec[-1] == DEFAULT_LOWEST,
             {number.entity_id},
         )
     if name in ("esphome", "other_entity"):
@@ -174,7 +178,7 @@ async def build_mqtt(rig: Rig, *, control_on: bool = True) -> Path:
         lambda: [],  # filled by the caller from the client mock: see ``mqtt_path``
         lambda rec: (f"{base}/chenable", "1") in rec,
         lambda rec: (f"{base}/chenable", "0") in rec,
-        lambda rec: rec[-3:] == mqtt_hand_back(LOWEST),
+        lambda rec: rec[-3:] == mqtt_hand_back(DEFAULT_LOWEST),
         set(),
     )
 
@@ -389,7 +393,9 @@ async def test_switching_control_off_while_holding_hands_back_as_today(
     count = len(record)
     await rig.advance(300, step=10)
     assert len(path.record()) == count  # handed back: nothing is written any more
-    assert not unit_of(rig).hand_back_owed
+    # EMS-ESP's timeout hand-back is confirmed only once the device lets its setpoint go, which
+    # the test's number never does: still owed, as on a day the cut-off does not hold.
+    assert unit_of(rig).hand_back_owed is (name == "ems_esp")
 
 
 async def test_switching_control_off_while_holding_hands_back_over_mqtt(

@@ -3,8 +3,8 @@ Assistant tests share, in one place.
 
 The plan fixes the option's keys (R1), the issue ``outdoor_cutoff_on``, the status
 ``no_live_reading``, the Control state's attributes and the journal kinds. It leaves open the ID of
-the unusable value's issue, the binary sensor's key and the form's hint placeholder: the plain
-names are chosen here, so aligning them with the code is one edit.
+the unusable value's issue, the binary sensor's key and the form's hint placeholder: their names
+are the code's, kept here in one place.
 """
 
 from __future__ import annotations
@@ -24,15 +24,15 @@ BAND = "outdoor_cutoff_band"
 KEYS = (SWITCH, TEMPERATURE, BAND)
 DEFAULTS = {SWITCH: True, TEMPERATURE: 20.0, BAND: 1.0}
 
-# The upgrade's one-time notice (R1) and, assumed, the unusable value's issue (W33-D13; the plan
-# does not name its ID).
+# The upgrade's one-time notice (R1) and the unusable value's issue (W33-D13; the plan does not
+# name its ID), each ``<key>_<entry_id>``.
 ON_ISSUE = "outdoor_cutoff_on"
 INVALID_ISSUE = "outdoor_cutoff_invalid"
-# Assumed: the "Outdoor cut-off" binary sensor's key (its unique ID's suffix).
+# The "Outdoor cut-off" binary sensor's key (its unique ID's suffix).
 BINARY_SENSOR = "outdoor_cutoff"
-# Assumed: the placeholder of the form's description that carries the monitor's measured heating
+# The placeholder of the form's description that carries the monitor's measured heating
 # threshold (W33-D2); empty where nothing is shown.
-HINT_PLACEHOLDER = "measured_threshold_hint"
+HINT_PLACEHOLDER = "cutoff_hint"
 
 # The journal kinds (W33-D6) and the Control state's reason.
 JOURNAL_START, JOURNAL_END = "cutoff_start", "cutoff_end"

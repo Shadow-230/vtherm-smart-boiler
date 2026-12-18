@@ -200,8 +200,9 @@ async def test_a_value_off_the_step_or_at_the_floor_is_usable_and_raises_no_issu
     await rig.advance(60)
     attributes = control_state(rig).attributes
     assert attributes["outdoor_cutoff"] == "holding"
-    assert attributes["outdoor_cutoff_threshold"] == usable[TEMPERATURE]
-    assert attributes["outdoor_cutoff_band"] == usable[BAND]
+    # shown on the plugin's two stored decimals (10.495 as 10.49)
+    assert attributes["outdoor_cutoff_threshold"] == pytest.approx(usable[TEMPERATURE], abs=0.005)
+    assert attributes["outdoor_cutoff_band"] == pytest.approx(usable[BAND], abs=0.005)
     assert ("ch", True) not in rig.gateway.calls
 
 
@@ -312,6 +313,9 @@ async def test_the_migration_writes_nothing_and_raises_the_notice_once(rig: Rig)
     assert found.translation_key == ON_ISSUE
     assert found.is_persistent
     assert found.is_fixable
+    # "The outdoor cut-off is on at 20 °C": the default threshold, filled in the user's unit.
+    assert found.translation_placeholders is not None
+    assert "20" in found.translation_placeholders["threshold"]
     assert not issue(rig.hass, entry, INVALID_ISSUE)
     flow = await async_create_fix_flow(rig.hass, found.issue_id, {"entry_id": entry.entry_id})
     assert isinstance(flow, ConfirmRepairFlow)  # acknowledged, it goes: the plain confirmation

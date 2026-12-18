@@ -39,7 +39,6 @@ from .cutoff_support import (
     with_cutoff,
 )
 from .test_control import (  # the rig fixtures come with them
-    HAND_BACK,
     Rig,
     add_current_entry,
     options,
@@ -48,6 +47,7 @@ from .test_control import (  # the rig fixtures come with them
 )
 from .test_llm import ASSISTANT, answer, expose, exposed_rig, exposure, settings_of
 from .test_outdoor_cutoff_control import control_state, lit, started, status, warm
+from .test_outdoor_cutoff_paths import HAND_BACK
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -92,19 +92,22 @@ async def test_the_binary_sensor_is_off_with_control_switched_off(rig: Rig) -> N
     assert rig.state("binary_sensor", BINARY_SENSOR).state != "on"
 
 
-async def test_the_binary_sensor_goes_with_the_helper_off(rig: Rig) -> None:
-    """It says control holds heating off by the cut-off: where VT does not call, nothing is held
-    by it, so it is not on."""
+async def test_the_binary_sensor_stays_on_with_the_helper_off(rig: Rig) -> None:
+    """It says the cut-off holds and control applies it, whether or not VT's helper calls; the
+    reason ``outdoor_cutoff`` shows only where VT calls (R3)."""
     warm(rig)
     await started(rig)
     assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
     rig.zones.set_helper("off")
     await rig.advance(130)
-    assert rig.state("binary_sensor", BINARY_SENSOR).state != "on"
+    assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
+    assert status(rig) == "holding"
     assert REASON not in control_state(rig).attributes["reasons"]
+    assert not lit(rig.gateway.calls[-6:])
     rig.zones.set_helper("on")
     await rig.advance(30)
     assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
+    assert REASON in control_state(rig).attributes["reasons"]
 
 
 async def test_without_the_option_there_is_no_binary_sensor(rig: Rig) -> None:
@@ -125,12 +128,14 @@ async def test_with_the_option_on_the_binary_sensor_exists_before_control_is_swi
 
 async def test_the_binary_sensor_turns_the_heat_call_to_the_cutoffs_reason(rig: Rig) -> None:
     """Held off, the Heat call reads "off" with the reason ``outdoor_cutoff`` (VT calls), and the
-    "boiler gives no heat" signal does not call that a fault."""
+    "boiler gives no heat" signal is on with the same reason, not a fault's: SmartPI's "heating
+    unavailable" then counts no power (R3)."""
     warm(rig)
     await started(rig)
     called = rig.state("binary_sensor", "boiler_called")
     assert (called.state, called.attributes["call_reason"]) == ("off", REASON)
-    assert rig.state("binary_sensor", "no_heat").state == "off"
+    no_heat = rig.state("binary_sensor", "no_heat")
+    assert (no_heat.state, no_heat.attributes["reason"]) == ("on", REASON)
 
 
 # --- the Control state's attributes -------------------------------------------------------------
@@ -148,14 +153,22 @@ async def test_the_control_state_attributes_tell_the_cutoff(rig: Rig) -> None:
     assert REASON in attributes["reasons"]
 
 
-async def test_the_attributes_tell_each_status_and_no_since_when_not_holding(rig: Rig) -> None:
+async def test_the_attributes_tell_each_status_and_since_when_it_holds(rig: Rig) -> None:
+    """``outdoor_cutoff_since`` is the start of the current status, whatever it is: below the
+    threshold too, and a new time when the status changes."""
     rig.outdoor = 10.0
     rig.live()
     await started(rig)
     attributes = control_state(rig).attributes
     assert attributes["outdoor_cutoff"] == "below"
-    assert attributes["outdoor_cutoff_since"] is None
+    below_since = attributes["outdoor_cutoff_since"]
+    assert below_since is not None
     assert REASON not in attributes["reasons"]
+    rig.outdoor = 25.0
+    await rig.advance(3 * 3 * 3600, step=300)  # the curve's mean follows
+    attributes = control_state(rig).attributes
+    assert attributes["outdoor_cutoff"] == "holding"
+    assert attributes["outdoor_cutoff_since"] not in (None, below_since)
 
 
 async def test_the_status_is_recorded_and_the_rest_of_the_attributes_are_not() -> None:
@@ -283,9 +296,10 @@ async def test_the_boiler_status_tool_tells_the_cutoff_and_its_words(rig: Rig) -
 async def test_the_assistants_tell_the_journals_cutoff_entries_in_words(
     rig: Rig, language: str, kind: str
 ) -> None:
-    """An entry where holding starts or ends: words, no placeholder left; the outdoor value in
-    Home Assistant's unit (77 °F for 25 °C); a stored entry of an older version, with no
-    threshold, is told too."""
+    """An entry where holding starts or ends: words, no placeholder left; the outdoor value and
+    the threshold given beside the words in Home Assistant's unit (77 °F for 25 °C, 68 °F for
+    20 °C), the source with its words; a stored entry of an older version, with no threshold, is
+    told too."""
     await exposed_rig(rig)
     coordinator = rig.entry.runtime_data if rig.entry else None
     assert coordinator is not None
@@ -300,7 +314,13 @@ async def test_the_assistants_tell_the_journals_cutoff_entries_in_words(
         assert text, kind
         assert text != kind
         assert "{" not in text, text
-        assert "77" in text, text
+        assert told["value"] == pytest.approx(77.0), told
+        if extra:
+            assert told["threshold"] == pytest.approx(68.0), told
+        else:
+            assert "threshold" not in told
+        assert told["reasons"] == ["sensor"]
+        assert told["reasons_text"][0], told
 
 
 def test_the_journal_has_both_cutoff_kinds() -> None:
@@ -332,9 +352,13 @@ def test_the_new_keys_have_texts_in_both_languages(language: str) -> None:
         helpers = [k for k in texts if k.endswith(f".data_description.{field}")]
         assert labels, field
         assert helpers, field
-    for issue in (ON_ISSUE, INVALID_ISSUE):
-        assert texts[f"issues.{issue}.title"].strip(), issue
-        assert texts[f"issues.{issue}.description"].strip(), issue
+    # The upgrade notice is fixable: its words are in the confirm step; the unusable value's are
+    # a plain issue's.
+    assert texts[f"issues.{ON_ISSUE}.title"].strip()
+    assert texts[f"issues.{ON_ISSUE}.fix_flow.step.confirm.title"].strip()
+    assert texts[f"issues.{ON_ISSUE}.fix_flow.step.confirm.description"].strip()
+    assert texts[f"issues.{INVALID_ISSUE}.title"].strip()
+    assert texts[f"issues.{INVALID_ISSUE}.description"].strip()
     page = flat(f"frontend/translations/{language}.json")
     for kind in (JOURNAL_START, JOURNAL_END):
         assert any(k.startswith(f"journal.{kind}") for k in page), kind
@@ -343,8 +367,17 @@ def test_the_new_keys_have_texts_in_both_languages(language: str) -> None:
 
 def test_the_upgrade_notice_names_where_the_setting_is() -> None:
     """The notice (``outdoor_cutoff_on``) tells what changed and what the user can do about it:
-    its text names the cut-off and the threshold."""
-    texts = flat("translations/en.json")
-    body = texts[f"issues.{ON_ISSUE}.description"].lower()
-    assert "cut-off" in body or "cutoff" in body
-    assert "20" in body
+    its text names the cut-off, the threshold (a placeholder: 20 °C or 68 °F, filled where it is
+    raised), the band, and where the setting is — the settings' link and "Control mode"."""
+    for language in ("en", "pl"):
+        texts = flat(f"translations/{language}.json")
+        title = texts[f"issues.{ON_ISSUE}.title"]
+        body = texts[f"issues.{ON_ISSUE}.fix_flow.step.confirm.description"]
+        assert "{threshold}" in title, language
+        assert "{threshold}" in body, language
+        assert "{band}" in body, language
+        assert "({settings})" in body, language
+    english = flat("translations/en.json")[f"issues.{ON_ISSUE}.fix_flow.step.confirm.description"]
+    assert "Control mode" in english
+    title = flat("translations/en.json")[f"issues.{ON_ISSUE}.title"].lower()
+    assert "cut-off" in title or "cutoff" in title
