@@ -60,6 +60,10 @@ provider you chose.
 - **Heating on and off as VT decides:** VT's central boiler, with its own thresholds and
   activation delay, switches an on/off helper, and the plugin follows it. The rooms are VT's
   thermostats marked "Used by central boiler"; frost protection is VT's too.
+- **Outdoor cut-off:** above an outdoor temperature (20 °C by default, with a band of 1 K) the
+  plugin holds central heating off whatever VT calls, to save fuel on mild days. Hot water still
+  heats. It is on by default; you set or switch it off in **Control mode**. Without a live
+  outdoor reading it never holds.
 - **Writes through what you have:** the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its
   firmware over MQTT), ESPHome OpenTherm, EMS-ESP, a relay for an on/off boiler, or another
   writable entity you pick — each connection described by its own device file.

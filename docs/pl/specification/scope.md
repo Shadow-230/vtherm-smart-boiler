@@ -75,7 +75,10 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
 11. **Użytkownik decyduje, mając informacje** — wybory dotyczące sterowania należą do użytkownika: droga zapisu,
     sposób oddania sterowania, tryb sterowania (nastawa zasilania, włącz/wyłącz, a później tryb podobny do termostatu),
     limity, krzywa, granice spalin; kiedy grzać, decyduje VT
-    (zasada 12).
+    (zasada 12), z wyjątkiem temperatury na zewnątrz: odcięcie zewnętrzne (W33) też jest wyborem
+    użytkownika, **domyślnie włączonym** przy 20 °C z pasmem 1 K — to jedyna opcja, która jest
+    włączona od początku, z jednorazowym powiadomieniem po aktualizacji, bo wyłączenie przy
+    ciepłej pogodzie to to, co sterowniki producentów robią fabrycznie.
     Każdy wybór ma ostrożną wartość domyślną i opis tego, co robi i czym grozi — w config flow i w dokumentacji.
     Stałe zabezpieczenia, nie opcje, przy każdym zapisie (nastawa zasilania, włączanie i wyłączanie c.o.,
     wartości trybu podobnego do termostatu wysyłane do kotła, przekaźnik): żadnego zapisu bez
@@ -130,6 +133,16 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        z 2026-09-25; §5 klasa 3). W międzyczasie `CS` bramki samodzielnej wygasa w ciągu około minuty, więc
        kocioł zatrzymuje się i startuje ponownie, gdy dane wrócą (dodatkowy start), a trzymane polecenie
        zostaje do 5 min, o cokolwiek prosi VT.
+    6. Odcięcie zewnętrzne (W33): powyżej temperatury na zewnątrz (domyślnie 20 °C, 10–30 °C;
+       powrót przy progu pomniejszonym o pasmo 0,5–3 K, domyślnie 1 K) centralne ogrzewanie jest
+       wstrzymane, cokolwiek woła VT, także wezwania przeciwmrozowe; ciepła woda i obieg
+       prowadzony przez inną automatykę nie są ruszane. Powód: wybór użytkownika, jak
+       wyłączenie przy ciepłej pogodzie u producentów, by oszczędzać paliwo w łagodne dni. Porównuje
+       skuteczną temperaturę zewnętrzną krzywej. Zabezpieczenie przed zepsutym czujnikiem
+       zostaje: po godzinie krzywej bez bieżącego odczytu albo po 6 godzinach źródła, które nic nie
+       raportuje, odcięcie puszcza, a grzanie idzie za VT — zepsuty czujnik nigdy nie zostawia
+       domu w chłodzie. Zapisana wartość, której nie da się użyć, wyłącza odcięcie, ze
+       zgłoszeniem naprawy.
 
     Ochrona przed mrozem i opóźnienie włączenia też były wyjątkami do I12; teraz oba należą do VT:
     preset ochrony przed mrozem albo tryb centralny VT sprawia, że zimny pokój woła, a kocioł
@@ -865,7 +878,9 @@ danych wejściowych; każda funkcja działa z tym, co ma.
 - Funkcja, której brakuje danych wejściowych albo które są nieznane lub niedostępne, jest pokazana
   jako nieaktywna i w przetłumaczonym tekście podaje, czego jej brakuje.
 - Brak danych sam nigdy nie wyłącza grzania i sam nigdy nie blokuje kotła — z wyjątkiem danych
-  łączności z kotłem: gdy nie są świeże, nic się nie zapisuje (zasada 12, wyjątek 5).
+  łączności z kotłem: gdy nie są świeże, nic się nie zapisuje (zasada 12, wyjątek 5). Odcięcie
+  zewnętrzne trzyma tę regułę: bez bieżącego odczytu temperatury zewnętrznej po godzinie krzywej
+  albo ze źródła milczącego 6 godzin puszcza, a grzanie idzie za VT (wyjątek 6).
 - Ustawienie, którego formularz wymaga przed startem sterowania, może zostawić sterowanie
   niedostępne: zaciski termostatu (decyzja 1), nadający się do użycia włącznik grzania (decyzja 11),
   zaznaczenie przekaźnika „osobny styk” (odpowiedź G) oraz, dla wpisu bramki zrobionego przed 0.2.2,
@@ -1000,9 +1015,31 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   trybu centralnego VT; czyta przez `vtherm_api` powód wyłączenia każdego pokoju, a gdy VT trzyma
   każdy pokój wyłączony przez tryb centralny („Stopped”), wykonuje „wyłącz” VT od razu, bez
   przytrzymania przeznaczonego na granice cykli VT (decyzja właściciela z 2026-12-07).
-- Lato i zima pochodzą z VT: wtyczka nie ma własnego przełącznika lata. Gdy strefy VT są
-  wyłączone, nic nie woła i kocioł nie grzeje. Monitor trzyma próg grzewczy budynku, do liczenia
-  stopniodni.
+- Lato i zima pochodzą z VT. Gdy strefy VT są wyłączone, nic nie woła i kocioł nie grzeje.
+  Dodatkowo odcięcie zewnętrzne wstrzymuje centralne ogrzewanie powyżej temperatury na zewnątrz
+  (zasada 12, wyjątek 6; decyzje właściciela z 2026-12-18): przełącznik oparty na bieżącej
+  temperaturze zewnętrznej, w ciągu doby, a nie sezonowy przełącznik z prognozy (FC1, §9, zostaje
+  skreślone). Monitor trzyma próg grzewczy budynku, do liczenia stopniodni.
+- **Odcięcie zewnętrzne** (W33). Opcja jest w „Trybie sterowania” na obu poziomach
+  szczegółowości, ukryta przy samym monitorowaniu; domyślnie włączona przy 20 °C z pasmem 1 K.
+  Próg 10–30 °C co 0,5; pasmo 0,5–3 K; punkt powrotu, czyli próg minus pasmo, nigdy poniżej
+  9 °C. Porównuje skuteczną temperaturę zewnętrzną krzywej (niższą z bieżącego odczytu i jego
+  średniej). Gdy wstrzymuje, wezwanie VT — także przeciwmrozowe — nie daje ciepła: sterowanie
+  zapisuje to, co zapisuje „wyłączone” VT, ciepła woda nie jest ruszana, a obieg prowadzony przez
+  inną automatykę nadal grzeje. Wstrzymanie zaczyna się powyżej progu, a kończy przy progu
+  pomniejszonym o pasmo albo niżej; pomiędzy stan zostaje. Brak danych: utracony czujnik trzyma
+  ostatnią wartość przez godzinę krzywej, potem odcięcie puszcza albo decyduje encja pogody, gdy
+  ją wybrano (od razu, gdy sprawdzenie monitora uznało czujnik za zablokowany albo zbyt ciepły);
+  źródło dostępne, ale milczące przez 6 godzin, jest puszczane; brak bieżącego odczytu to brak
+  wstrzymania, nigdy średnia dobowa. Zapisana wartość, której nie da się użyć, wyłącza
+  odcięcie, sterowanie działa, a zgłoszenie naprawy ją nazywa. Nic nie jest zapisywane: po
+  restarcie wstrzymuje ponownie po okresie rozpoznania. Widać je jako status `outdoor_cutoff`
+  (`off`, `holding`, `below`, `no_live_reading`, `invalid`) z czasem, progiem i pasmem, jako
+  czujnik binarny „Odcięcie zewnętrzne”, w dzienniku (początek i koniec) i na stronie. Analizy
+  monitora (postoje, starty, przerwy) pomijają jego okresy, a dopasowanie strat ciepła budynku
+  pomija całe doby, w których wstrzymywało, gdy VT wołał. Auto-TPI VT niczego się nie uczy, gdy
+  kocioł centralny VT nie daje ciepła, ale przy odcięciu ten kocioł jest włączony, więc może
+  uczyć się z cykli bez ciepła; mówi o tym przewodnik użytkownika.
 - **Ochrona przed mrozem należy do VT** (I12, decyzja 4): preset ochrony przed mrozem VT na
   termostacie albo tryb centralny VT „Frost protection” sprawia, że zimny pokój woła; kocioł
   centralny VT włącza pomocnika, a wtyczka grzeje jak przy każdym wezwaniu. Własna ochrona przed
@@ -1010,7 +1047,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   odpowiedź przy strefie „zamyka się, gdy VT ją wyłącza” i zgłoszenie o zamkniętym pokoju —
   zniknęła w I12.10, z jednorazowym ostrzeżeniem tam, gdzie sterowanie było ustawione. Gdy
   sterowanie nie trzyma kotła i nic innego nie grzeje, alarm „oddane przy mrozie” nadal mówi
-  o pokoju poniżej 5 °C (S-57).
+  o pokoju poniżej 5 °C (S-57). Powyżej progu odcięcia zewnętrznego wezwania przeciwmrozowe VT
+  są wstrzymane jak każde inne.
 - **Opóźnienie włączenia VT należy do VT** (I12.8): kocioł centralny VT odczekuje je, zanim włączy
   pomocnika; wtyczka niczego nie wstrzymuje ani nie odmierza. Gdy VT czeka — jego zdarzenie tak
   mówi, a pomocnik jest jeszcze wyłączony — „wyłączone” ma powód `activation_delay` i czas końca
@@ -1881,7 +1919,9 @@ regulatora (`u_pi`, `u_ff`) zamiast cyklu pracy stref (S-29); od I12.9 nic ze Sm
 czytane, więc z części SmartPI w S-29 nic nie zostaje.
 
 **Skreślone przez użytkownika 2026-10-10** (`docs/en/development/plans/plan-0.2-i8.md` B):
-przełączanie lato/zima w jakiejkolwiek formie (FC1), ostrzeżenie o strefach, których kocioł nie
+przełączanie lato/zima w jakiejkolwiek formie (FC1; zdjęte 2026-12-18 tylko dla odcięcia
+zewnętrznego, przełącznika opartego na bieżącej temperaturze zewnętrznej — FC1, przełącznik z
+prognozy, zostaje skreślone), ostrzeżenie o strefach, których kocioł nie
 zasila, propozycja dla autorów SmartPI i adaptacyjnego TPI, pole okablowania dla przekaźnika.
 
 **Wyłączone:** pompy ciepła, regulacja pokojowa, sterowanie zaworami (zaworami pomieszczeń; zawór
@@ -2055,7 +2095,7 @@ było ogrzewanie.
   granicach (zasady 12 i 13); ochrona przed mrozem jako wyjątek, dla wszystkich stref albo jednej
   wybranej (2026-09-26/27: jeden z wymienionych wyjątków zasady 12, grzanie tylko stref, które mogą
   przyjąć ciepło; usunięte w I12.10: ochrona przed mrozem należy do VT); lato i zimę wyznacza
-  VT; tryby centralne VT działają przez zapotrzebowanie stref, a „Stopped” nie jest oddaniem
+  VT (2026-12-18: z jednym wyjątkiem, odcięciem zewnętrznym, szóstym wyjątkiem zasady 12); tryby centralne VT działają przez zapotrzebowanie stref, a „Stopped” nie jest oddaniem
   sterowania; utrata łączności z kotłem podnosi alarm i oddaje
   sterowanie w każdej topologii — samodzielnie grzanie się zatrzymuje (2026-09-26/27: przekaźnik
   dostaje alarm, a nie oddanie sterowania); granice korekty komfortu; nic nie zapisywane w trwałej

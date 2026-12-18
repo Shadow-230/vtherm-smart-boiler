@@ -584,3 +584,56 @@ rests on a search or page extract only, not on the source's own text.
   heat source can exceed 60 °C. The floor's water and its limiter.
 - EN 14597:2012, temperature control devices and limiters for heat generators: the classes TW,
   STW and STB. *Extract.*
+
+## The outdoor cut-off
+
+As references only. The outdoor cut-off holds central heating off above an outdoor temperature;
+what the plugin takes from each source is on its line.
+
+- EN 12098-1 (2013, 2017, 2022), *Energy performance of buildings — Controls for heating systems*,
+  §3.14: the "summer/winter switch function", a seasonal switch of the heating on a function of the
+  outside air temperature. The name and the idea of the cut-off. *Read in the free previews.*
+- Danfoss (2021). *Operating Guide ECL Comfort 210/296/310, application A231/A331*,
+  AQ000086469805en-010501, pp. 74–75 (parameter 1x179, "Summer, cut-out", 20 °C by default, per
+  circuit) and p. 25: with no outdoor sensor the controller assumes 0 °C, so heating comes back.
+  A lost sensor never keeps heating off.
+- Honeywell. *Heating Controller SDC / Remote Heating Controller DHC, operating instructions*,
+  EN2H-0220GE51, §4.2.3.4 and p. 55: the summer switch-off is undone on an outside-sensor defect.
+- Vaillant. *sensoCOMFORT VRC 720/3, Betriebs- und Installationsanleitung*, 0020334315_06: the
+  outdoor-temperature limit ("AT-Abschaltgrenze"), 21 °C by default, and the fault signal for an
+  invalid outdoor sensor.
+- Remeha. *Servicehandleiding Tzerra Ace*, 7680249 v.05 (2021): AP073 the summer outdoor
+  temperature (22 °C by default, 10–30 °C) and AP074, which forces summer: central heating off,
+  hot water on. The default and the range of the threshold.
+- Siemens (2000). *RVL470/RVL469 Basic Documentation*, CE1P2522E, §8.2.2: the heating is switched
+  off above the ECO limit, with a switching differential of 1 K. *Read online (a page extract).*
+- Viessmann. *Vitotronic 200-H, Montage- und Serviceanleitung HK1B und HK3B*, 5727230 (10/2019),
+  the economy functions A5 (on the current outdoor temperature) and A6 (on a damped one); and
+  *Vitodens 200-W B2HE, Service*, 6167 813-04 (2021), codes 1395.1–1398.1: the heating limit per
+  circuit, pump off 1 K above and on 1 K below. A lost sensor: control as at 0 °C.
+- Buderus. *Logamatic 4000 (4211), Bedienungsanleitung*, 63019672 (04/2003), and *Logamatic RC310,
+  Bedienungsanleitung*, 6721854430 (2021/01), p. 21: the summer/winter switch on a damped outdoor
+  temperature, back 1 °C below, with the warning not to switch to summer when frost threatens;
+  Bosch, *CR 400 / CW 400 / CW 800, operating instructions*, 6 720 820 871 (2016/12), pp. 25–26:
+  the same, hot water independent. A sensor fault makes Logamatic 4000 heat on its design
+  minimum.
+- Siemens. *RVA63.242 / RVA53.242, Basisdokumentation*, CE1P2373D (2000), and *Albatros2 RVS46..,
+  User Manual*, CE1U2353en (2014): heating limits with a differential of ±1 K.
+- Brötje. *Bedienungsanleitung Gas-Brennwertkessel SGB 125 i – 300 i*, 7703250-03 (2019): the
+  summer/winter heating limit, 20 °C by default, on the average outdoor temperature.
+- Wolf. *BM-2 operating instructions*, 3064202_201602, §16.2.2: winter/summer changeover on the
+  average outdoor temperature, 20 °C by default, 0–40 °C. *Read online.*
+- Arena, L. (2013). *Measure Guideline: Condensing boilers — control strategies for optimizing
+  performance and comfort in residential applications*. NREL / DOE Building America.
+  <https://www.osti.gov/servlets/purl/1079734>. The "warm weather shutoff" on
+  the current outdoor temperature, set at or above the room temperature (PDF pp. 22, 36), and the
+  outdoor sensor's siting: out of the sun, away from vents (PDF p. 30).
+- Teichmann, F., Pichlhöfer, A., Sulejmanovski, A., Korjenic, A. (2024). Measurement errors when
+  measuring temperature in the sun. *Sensors* 24, 1564.
+  [doi:10.3390/s24051564](https://doi.org/10.3390/s24051564). A shielded sensor in front of a
+  façade reads up to 2.8 °C high, up to 5 K with no wind: mount the outdoor sensor in the shade.
+- Loga, T. (2004). *Die Heizperiodenbilanz im Vergleich zum Monatsbilanzverfahren*. Institut
+  Wohnen und Umwelt, Darmstadt, Tab. 1 (p. 7), and SwissEnergy / Swiss Federal Office of Energy
+  (SFOE) (2022). *Operational optimisation – heating: Set the heating curve*, p. 3: the heating
+  limit of a building, by its standard. It differs from house to house, so no single default
+  fits all; the plugin shows what the monitor measured and never sets the threshold itself.

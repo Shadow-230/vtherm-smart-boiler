@@ -501,7 +501,7 @@ Przekaźnik ma własny krok (`core/relay.py`).
 **Sterownik (`core/controller.py`, `decide`).** Maszyna stanów, która zamienia to, co wtyczka
 wie, na polecenie dla kotła, w stałej kolejności pierwszeństwa: sterowanie wyłączone; zatrzask
 albo alarm ustawiony na oddanie kotła; brakujący warunek wstępny (blokada); utracona albo
-nieświeża łączność z kotłem; usterka samego kotła; w pozostałych przypadkach włączenie lub
+nieświeża łączność z kotłem; usterka samego kotła; odcięcie zewnętrzne (niżej); w pozostałych przypadkach włączenie lub
 wyłączenie grzania z decyzji VT (pomocnik), a temperatura wody z krzywej (`core/curve.py`),
 limitów i rampy. „Wyłącz” VT jest wykonywane, gdy trwa przez czas przytrzymania, a grzanie trwa
 przez odliczanie opóźnienia włączenia VT (I23); oba przytrzymania tylko wtedy, gdy płynie ciepło
@@ -587,6 +587,46 @@ zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control` `mixing` �
 tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`, `complete`,
 `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —, `mixing`
 stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan trwały](#6-stan-trwały)).
+
+**Odcięcie zewnętrzne (`core/outdoor_cutoff.py`, `follow_cutoff`).** Centralne ogrzewanie
+wstrzymane powyżej pewnej temperatury na zewnątrz. Czysta funkcja, wykonywana w każdym kroku
+sterowania, przy włączonym i wyłączonym sterowaniu, na wartości zewnętrznej, której używa krzywa
+(`core.curve.OutdoorState`: niższa z bieżącego odczytu i jego średniej, oraz jej źródło). Klucze
+opcji są w części sterowania opcji wpisu: `outdoor_cutoff` (domyślnie włączone),
+`outdoor_cutoff_temperature` (domyślnie 20 °C, w formularzu 10–30 °C co 0,5) i
+`outdoor_cutoff_band` (domyślnie 1 K, 0,5–3 K); punkt powrotu grzania, czyli próg minus pasmo,
+nigdy nie leży poniżej `RETURN_FLOOR_C` (9 °C). W `core` opcja jest wyłączona, dopóki nie zostanie
+podana (`ControlConfig.outdoor_cutoff`); wartości domyślne są w `control_config.py`
+(`CUTOFF_DEFAULTS`) i nie trafiają do zapisanych opcji, dopóki użytkownik ich nie zmieni.
+Zapisana wartość, której nie da się użyć (`parse_outdoor_cutoff`, `CutoffProblem`), zostawia
+odcięcie wyłączone ze statusem `invalid`, sterowanie działa, a zgłoszenie naprawy
+`outdoor_cutoff_invalid` podaje zapisane wartości. Stan (`CutoffState`) ma statusy `off`,
+`holding`, `below`, `no_live_reading` i `invalid`. Reguły: wstrzymanie zaczyna się ściśle powyżej
+progu, a kończy przy progu pomniejszonym o pasmo albo niżej; utracony odczyt trzyma ostatnią
+wartość krzywej przez jej godzinę (`DEFAULT_HOLD_S`), potem decyduje encja pogody, jeśli jest
+(od razu, gdy sprawdzenie monitora odrzuciło czujnik); żywe źródło, które nie raportowało przez
+`FROZEN_S` (6 h), jest puszczane; brak bieżącego odczytu to brak wstrzymania, a średnia dobowa
+nigdy nie jest porównywana. Nic nie jest zapisywane: po restarcie odcięcie zaczyna jako
+„nie wstrzymuje”. W sterowniku (`_want_heat`) stoi po usterce kotła i przed wezwaniem VT: gdy
+wstrzymuje, a pomocnik VT jest włączony, grzanie jest wyłączone z powodem `outdoor_cutoff`, tak
+jak przy „wyłącz” VT (CH wyłączone w OpenTherm, `selflowtemp` 0 w EMS-ESP, wyłączony przełącznik
+grzania albo przekaźnik); ciepła woda nie jest zapisywana, a obieg prowadzony przez inną
+automatykę, który prosi, nadal grzeje. Przytrzymania VT kończą się od razu, zapotrzebowania
+obiegów mieszanych są czyszczone jak przy „Stopped”, a korekta komfortu jest zamrożona. Widać je
+w `ControlStatus.cutoff` oraz jako atrybuty Stanu sterowania: `outdoor_cutoff`,
+`outdoor_cutoff_since`, `outdoor_cutoff_threshold` i `outdoor_cutoff_band` (`entity.py`); czujnik
+binarny „Odcięcie zewnętrzne” (`binary_sensor.py`, unikalny identyfikator
+`<wpis>_outdoor_cutoff`) istnieje tylko przy włączonym sterowaniu i opcji, i jest włączony, gdy
+sterowanie wstrzymuje przez nie grzanie; historia trzyma je jako serię `outdoor_cutoff`
+(`core/history.py`), w której wezwanie VT nie liczy się jako ciepło żądane od kotła, gdy odcięcie
+wstrzymuje, więc analizy postojów, startów i przerw (`core/stops.py`, `core/starts.py`,
+`core/breaks.py`) pomijają jego okresy; `core/daily.py` oznacza dobę, w której wstrzymywało, gdy
+VT wołał, a `core/building.py` pomija takie całe doby. Dziennik ma rodzaje `cutoff_start` i
+`cutoff_end` (`core/journal.py`), z wartością, progiem i źródłem, i nic nie zapisuje wewnątrz
+pasma ani przy wyłączonym sterowaniu. Migracja wpisu do wersji pomocniczej 35 nic nie zapisuje w
+opcjach; tam, gdzie sterowanie jest ustawione, zgłasza jednorazowe powiadomienie w Naprawach
+`outdoor_cutoff_on` (przepływ potwierdzenia Home Assistanta), usuwane, gdy zapisane odcięcie
+różni się od domyślnych albo wpis jest tylko do monitorowania.
 
 **Pilnowanie stref (`core/zone_watch.py`, `follow_zones`).** Okres rozpoznania po starcie
 (najwyżej 10 minut), okres przejściowy każdej strefy i przypadek, gdy wszystkie strefy są

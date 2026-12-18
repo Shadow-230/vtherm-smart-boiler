@@ -10,6 +10,12 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **Outdoor cut-off**: above 20 °C outdoors, central heating stays off even when VT calls, frost
+  calls too. It is on by default, with a band of 1 K: heating returns at 19 °C. Hot water still
+  heats. A lost sensor holds it an hour at most, a source that stops reporting 6 hours at most,
+  then heating follows VT. Before, heating followed VT in warm weather too. After the update,
+  acknowledge the notice in Repairs. To change the threshold or switch it off, open **Control
+  mode**. Mount the outdoor sensor out of the sun.
 - **Installation**: Home Assistant now installs each release's zip, its version written in it.
   Before, it installed the release tag's files. Nothing to do: the update comes as before.
 
