@@ -156,9 +156,21 @@ async def test_oc5_fails_where_the_weather_entity_decides_at_once(
     hass_admin_user: Any,
     hass_admin_credential: Any,
 ) -> None:
-    from custom_components.vtherm_smart_boiler.core import outdoor_cutoff
+    from dataclasses import replace
 
-    monkeypatch.setattr(outdoor_cutoff, "STAND_IN_HOLD_S", 0.0)
+    from custom_components.vtherm_smart_boiler import config as plugin_config
+
+    # The curve's hour and the cut-off's stand-in hour are one value, ``outdoor_hold_s`` of the
+    # control config the plugin parses from the options: made 0, the weather entity stands in
+    # (and is compared) at once.
+    parsed_control = plugin_config.parse_control
+
+    def no_hour(*args: Any, **kwargs: Any) -> Any:
+        parsed = parsed_control(*args, **kwargs)
+        control = replace(parsed.loop.control, outdoor_hold_s=0.0)
+        return replace(parsed, loop=replace(parsed.loop, control=control))
+
+    monkeypatch.setattr(plugin_config, "parse_control", no_hour)
     done = await _run(
         ("OC5",),
         rig,

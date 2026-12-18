@@ -11,8 +11,9 @@ switch) and a relay, with the cut-off holding while VT calls:
 - control off, or monitoring only: nothing is written;
 - the hand-back on exit while holding is today's.
 
-The reference is the same entry in the same weather with VT's helper off: "VT's off". The
-warm day is the same in both, so only the cut-off can tell them apart.
+The reference is the same entry in the same weather with VT's helper off and the cut-off option
+off: "VT's off" as it is today, recorded before the option is switched on. The warm day is the
+same in both, so only the cut-off can tell them apart.
 """
 
 # The control tests' fixtures are imported by name: each test's parameter of that name is the
@@ -21,16 +22,20 @@ warm day is the same in both, so only the cut-off can tell them apart.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 
-from .cutoff_support import BINARY_SENSOR
+from .carry_helpers import changed
+from .cutoff_support import BINARY_SENSOR, SWITCH, with_cutoff
 from .test_control import (  # the rig fixtures come with them
     DEFAULT_LOWEST,
     MQTT_PATH,
@@ -85,16 +90,21 @@ def vt_helper(rig: Rig, on: bool) -> None:
     rig.zones.set_helper("on" if on else "off")
 
 
-async def launch(rig: Rig, entry_options: dict[str, Any], *, control_on: bool = True) -> None:
-    await set_up(rig, add_current_entry(rig, entry_options))
+async def launch(
+    rig: Rig, entry_options: dict[str, Any], *, control_on: bool = True, cutoff: bool = True
+) -> None:
+    """The entry set up, the cut-off option as given, control switched on unless told not."""
+    await set_up(rig, add_current_entry(rig, with_cutoff(entry_options, **{SWITCH: cutoff})))
     if control_on:
         await rig.switch(True)
 
 
-async def build(rig: Rig, name: str, relay: FakeRelay, *, control_on: bool = True) -> Path:
+async def build(
+    rig: Rig, name: str, relay: FakeRelay, *, control_on: bool = True, cutoff: bool = True
+) -> Path:
     """The entry for a write path set up, control on, and the way to read what it wrote."""
     if name == "gateway":
-        await launch(rig, options(rig.zones), control_on=control_on)
+        await launch(rig, options(rig.zones), control_on=control_on, cutoff=cutoff)
         return Path(
             name,
             lambda: list(rig.gateway.calls),
@@ -116,7 +126,7 @@ async def build(rig: Rig, name: str, relay: FakeRelay, *, control_on: bool = Tru
             topology="virtual",
         )
         entry_options["boiler"] |= {"connection": "ems_esp", "control_mode": "full"}
-        await launch(rig, entry_options, control_on=control_on)
+        await launch(rig, entry_options, control_on=control_on, cutoff=cutoff)
         return Path(
             name,
             lambda: list(number.writes),
@@ -138,7 +148,7 @@ async def build(rig: Rig, name: str, relay: FakeRelay, *, control_on: bool = Tru
         entry_options = options(rig.zones, **held_entity(number, **extra))
         if name == "esphome":
             entry_options["boiler"] |= {"connection": "esphome", "control_mode": "full"}
-        await launch(rig, entry_options, control_on=control_on)
+        await launch(rig, entry_options, control_on=control_on, cutoff=cutoff)
 
         def record() -> list[Any]:
             return [("switch", on) for on in switch.writes] + [
@@ -155,7 +165,7 @@ async def build(rig: Rig, name: str, relay: FakeRelay, *, control_on: bool = Tru
         )
     assert name == "relay"
     entry_options = relay_options(rig.zones)
-    await launch(rig, entry_options, control_on=control_on)
+    await launch(rig, entry_options, control_on=control_on, cutoff=cutoff)
     return Path(
         name,
         lambda: list(relay.calls),
@@ -166,12 +176,12 @@ async def build(rig: Rig, name: str, relay: FakeRelay, *, control_on: bool = Tru
     )
 
 
-async def build_mqtt(rig: Rig, *, control_on: bool = True) -> Path:
+async def build_mqtt(rig: Rig, *, control_on: bool = True, cutoff: bool = True) -> Path:
     """The OTGW firmware over MQTT: its commands as MQTT's client was given them."""
     firmware = OtgwFirmware(rig.hass)
     read_back = await firmware.start()
     entry_options = options(rig.zones, **MQTT_PATH, gateway_id=None, confirmed_entity=read_back)
-    await launch(rig, entry_options, control_on=control_on)
+    await launch(rig, entry_options, control_on=control_on, cutoff=cutoff)
     base = f"{OTGW_TOP}/set/{OTGW_NODE}"
     return Path(
         "otgw_mqtt",
@@ -201,26 +211,59 @@ def vts_off_on_a_warm_day(rig: Rig) -> None:
     vt_helper(rig, False)
 
 
+async def switch_the_cutoff_on(rig: Rig) -> None:
+    """The option saved on as the settings save it: the entry reloads (the old session hands
+    back), and control is on again as before the save. The clock is moved while the reload runs:
+    a hand-back that waits for the device (EMS-ESP's timeout) waits on it."""
+
+    def on(saved: dict[str, Any]) -> None:
+        saved["control"][SWITCH] = True
+
+    entry = rig.entry
+    assert entry is not None
+    before = entry.runtime_data
+    rig.hass.config_entries.async_update_entry(entry, options=changed(entry, on))
+    for _ in range(60):
+        for _ in range(50):  # the reload's tasks run; the frozen clock makes a real sleep hang
+            await asyncio.sleep(0)
+        rig.freezer.tick(10)
+        rig.live()
+        async_fire_time_changed(rig.hass)
+        if entry.state is ConfigEntryState.LOADED and entry.runtime_data is not before:
+            break
+    assert entry.runtime_data is not before, "the entry did not reload"
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    if rig.state("binary_sensor", "control").state != "on":
+        await rig.switch(True)
+
+
 async def holds_like_vts_off(rig: Rig, path: Path) -> None:
-    """VT's "off" first — its helper off, the warm day the same — then VT's "on": the cut-off
-    holds. Everything the second part writes is something the first one wrote too; no command
-    lights the burner; the hold is shown."""
+    """VT's "off" as it is today first — its helper off, the cut-off option off, the warm day the
+    same — recorded as the baseline; then the option on and VT's "on": the cut-off holds.
+    Everything the holding session writes, from its first step, is something the baseline wrote
+    too, and its keep-alives are the baseline's; no command lights the burner; the hold is
+    shown."""
     await rig.advance(130 + WINDOW_S, step=10)
     off_record = path.record()
     assert path.shows_off(off_record)
     assert not path.lights(off_record)
+    assert rig.state("binary_sensor", "control").state == "on"
+    assert rig.state("sensor", "control_state").attributes.get("outdoor_cutoff") in (None, "off")
     off_window = len(off_record)
     await rig.advance(WINDOW_S, step=10)
     off_keepalives = distinct(path.record()[off_window:])
+    baseline = distinct(off_record) | off_keepalives
     vt_helper(rig, True)
+    await switch_the_cutoff_on(rig)
+    mark = len(path.record())  # what the old session's hand-back wrote is not the hold's
     await rig.advance(130, step=10)  # VT's "on" is taken up
-    before = len(path.record())
+    steady = len(path.record())
     await rig.advance(WINDOW_S, step=10)
-    record = path.record()
+    record = path.record()[mark:]
     assert rig.state("sensor", "control_state").attributes["outdoor_cutoff"] == "holding"
     assert not path.lights(record), "heating was lit while the cut-off holds"
-    assert distinct(record) <= distinct(off_record) | off_keepalives
-    assert distinct(record[before:]) <= distinct(off_record) | off_keepalives
+    assert distinct(record) <= baseline
+    assert distinct(path.record()[steady:]) == off_keepalives
     assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
     assert rig.state("sensor", "control_state").state == "idle"
 
@@ -230,9 +273,10 @@ async def test_holding_writes_what_vts_off_writes_on_every_path(
     rig: Rig, relay: FakeRelay, name: str
 ) -> None:
     """The commands written while the cut-off holds with VT calling equal those for VT's "off"
-    in the same situation, keep-alives included; nothing lights the burner."""
+    as it is without the cut-off, in the same weather, keep-alives included; nothing lights the
+    burner."""
     vts_off_on_a_warm_day(rig)
-    path = await build(rig, name, relay)
+    path = await build(rig, name, relay, cutoff=False)
     await holds_like_vts_off(rig, path)
 
 
@@ -240,7 +284,7 @@ async def test_holding_writes_what_vts_off_writes_on_the_firmware_over_mqtt(
     mqtt_rig: Rig, mqtt_client_mock: Any
 ) -> None:
     vts_off_on_a_warm_day(mqtt_rig)
-    path = mqtt_path(mqtt_rig, mqtt_client_mock, await build_mqtt(mqtt_rig))
+    path = mqtt_path(mqtt_rig, mqtt_client_mock, await build_mqtt(mqtt_rig, cutoff=False))
     await holds_like_vts_off(mqtt_rig, path)
 
 
@@ -410,3 +454,52 @@ async def test_switching_control_off_while_holding_hands_back_over_mqtt(
     await mqtt_rig.advance(300, step=10)
     assert len(path.record()) == count
     assert not unit_of(mqtt_rig).hand_back_owed
+
+
+# --- a mixing valve while holding ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("drive", ["position", "target"])
+async def test_holding_leaves_a_mixing_valve_as_vts_off_does(rig: Rig, drive: str) -> None:
+    """R3: the circuits' claims are cleared as at "Stopped" — nothing claims the boiler's water,
+    so a mixing valve the plugin runs is left as VT's "off" leaves it (the baseline: the option
+    off, VT's helper off, the same warm day, no room calling, so no claim). Then the rooms call
+    and VT's helper is on: the gateway gets VT's "off" and nothing else — the water at the
+    lowest, none at the floor's need —, the valve's drive gets nothing it did not get then, and
+    its state is the baseline's."""
+    from .test_control_mixing import devices, mixed, mixing_options, mixing_state
+
+    async def run(seconds: float) -> None:
+        """The mixed water's sensor reports at every step, as a live one does; a reading that
+        stays unchanged for minutes would be a lost sensor and close the valve for safety."""
+        for _ in range(int(seconds // 10)):
+            mixed(rig, "29.0")
+            await rig.advance(10, step=10)
+
+    warm(rig)
+    vt_helper(rig, False)
+    calling = {"hvac_action": "heating", "valve_open_percent": 60, "on_percent": 0.6}
+    rig.zones.add("bath", **calling)
+    rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    rig.zones.set("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    drive_writes = devices(rig.hass)
+    await launch(rig, mixing_options(rig, drive), cutoff=False)
+    await run(130 + WINDOW_S)
+    base_gateway = distinct(rig.gateway.calls)
+    base_drive = distinct(drive_writes)
+    base_state = mixing_state(rig)["state"]
+    assert ("ch", False) in base_gateway
+    assert ("ch", True) not in base_gateway
+    rig.zones.set("living", **calling)
+    rig.zones.set("bath", **calling)
+    vt_helper(rig, True)
+    mixed(rig, "29.0")
+    await switch_the_cutoff_on(rig)
+    gateway_mark, drive_mark = len(rig.gateway.calls), len(drive_writes)
+    await run(130 + WINDOW_S)
+    assert rig.state("sensor", "control_state").attributes["outdoor_cutoff"] == "holding"
+    assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
+    assert ("ch", True) not in rig.gateway.calls[gateway_mark:]
+    assert distinct(rig.gateway.calls[gateway_mark:]) <= base_gateway
+    assert distinct(drive_writes[drive_mark:]) <= base_drive
+    assert mixing_state(rig)["state"] == base_state, str(mixing_state(rig))
