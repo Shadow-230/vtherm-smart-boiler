@@ -1,7 +1,8 @@
 # Plan 0.2.6, W33 — The central heating held off above an outdoor temperature
 
-Status: approved by the owner on 2026-12-18 ("tak", after the settings form was shown); being
-built. Planned
+Status: approved by the owner on 2026-12-18 ("tak", after the settings form was shown); built
+the same day (W33.1 … W33.10 ✅; the J4 scenarios OC1 … OC5 written, run only when the owner
+starts a test session). Planned
 2026-12-18, revised the same day after the plan's critique (twelve findings, each checked by the
 main session), then the owner's answers recorded in each 🔒 question, then the owner's decisions
 after a review of the makers' manuals, the standards and the studies (decisions 11, 13–15), then
@@ -729,7 +730,7 @@ let the curve use it.
 Each step for one agent, in the order of "Building a step with subagents". The coder (`sb-coder`,
 on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by side from this plan.
 
-- **W33.1 — `core/`, the cut-off.** New `core/outdoor_cutoff.py`, pure: `CutoffConfig` (on,
+- **W33.1 — `core/`, the cut-off.** ✅ New `core/outdoor_cutoff.py`, pure: `CutoffConfig` (on,
   threshold, band; none where off or unusable), `CutoffStatus`, the state (holding, status, since,
   and when it last acted on the sensor) and `follow_cutoff(previous, config, outdoor,
   sensor_rejected, reported_at, now)` as R2: the sources it compares (`sensor`, `weather`, `held`)
@@ -742,7 +743,7 @@ on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by s
   band's default 1 (Honeywell, Siemens, Buderus/Bosch) and its range 0.5–3 (provisional, K4, no
   source), the return floor 9 °C (provisional, K4, no source). The module docstring says why the
   day's mean is never compared: every maker that states its sensor-fault rule heats.
-- **W33.2 — `core/`, control.** `core/controller.py`: `ControlConfig.outdoor_cutoff` (default
+- **W33.2 — `core/`, control.** ✅ `core/controller.py`: `ControlConfig.outdoor_cutoff` (default
   none, off: the "on at 20 °C" default lives only in `control_config.py`, R1), `ControlState.cutoff`,
   the status in `ControlDecision`; `ControlInputs` gains `outdoor_sensor_rejected` (default false)
   and `outdoor_reported_at` (default none, read as "no report known": the frozen rule then does
@@ -754,15 +755,15 @@ on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by s
   VT's helper is on, `_vt_waits` and its `activation_delay` unchanged where it is off; the comfort
   correction frozen while holding. The module docstring's precedence and `_want_heat`'s
   docstring say the new rule.
-- **W33.3 — `core/`, the call, the signal, the journal.** `core/boiler_call.py`:
+- **W33.3 — `core/`, the call, the signal, the journal.** ✅ `core/boiler_call.py`:
   `CallReason.OUTDOOR_CUTOFF`, `NoHeatReason.OUTDOOR_CUTOFF`. `core/journal.py`: the kinds for
   start and end, with the value, its source and the threshold.
-- **W33.4 — `core/`, the analyses.** `core/history.py`, `core/history_store.py`: a series
+- **W33.4 — `core/`, the analyses.** ✅ `core/history.py`, `core/history_store.py`: a series
   `outdoor_cutoff` beside `vt_called`, read defensively like the store's other series; one place
   that says "heat asked of the boiler"; `core/stops.py`, `core/starts.py`, `core/breaks.py` leave
   out the spans; `core/building.py`'s fit (`change_point` and the days it is given) leaves out
   **whole days** on which the cut-off held while VT called (W33-D14).
-- **W33.5a — the settings.** `control_config.py`: the three keys, defaults and bounds, parsed into
+- **W33.5a — the settings.** ✅ `control_config.py`: the three keys, defaults and bounds, parsed into
   `CutoffConfig` without raising, the problem kept for its repair issue; the 9 °C floor compared
   with the tolerance of R1, an off-step value accepted. `config_flow.py`: `mode_schema` (the
   switch on by default, the temperature and the band revealed while it is on and a control mode
@@ -777,12 +778,12 @@ on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by s
   entity, a source silent for 6 hours let go, a sensor in the sun or a warm place reading high
   (mount it out of the sun), frost calls held off, hot water, Auto-TPI —, the errors) and the
   keys in `pl.json`.
-- **W33.5b — the upgrade and the issues.** `config_flow.py`: `MINOR_VERSION` 35. `__init__.py`:
+- **W33.5b — the upgrade and the issues.** ✅ `config_flow.py`: `MINOR_VERSION` 35. `__init__.py`:
   the migration to 35 raising `outdoor_cutoff_on` where a write path is stored; at each setup,
   `outdoor_cutoff_on` deleted once the stored cut-off differs from its defaults or the entry is
   monitoring only; both new issues added to `async_remove_entry`'s list (l. 1425-1448);
   `translations/en.json` (the two issues) and the keys in `pl.json`.
-- **W33.6a — the Home Assistant layer, control.** `control.py` `_inputs` (l. 4171-4178): the
+- **W33.6a — the Home Assistant layer, control.** ✅ `control.py` `_inputs` (l. 4171-4178): the
   two new inputs — `outdoor_sensor_rejected` true where the snapshot had a fresh sensor value and
   `curve_sensor` gave none; `outdoor_reported_at`, the `reported_at` of the reading the curve
   takes (the sensor's from the snapshot, else the weather entity's from
@@ -790,23 +791,23 @@ on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by s
   status; `coordinator.py`: the series recorded (W33.4), the journal entries; `__init__.py`: the
   unusable value's issue raised or deleted at each setup, as `_report_control_problem`
   (l. 1490-1510) does for `control_options_invalid`.
-- **W33.6b — the Home Assistant layer, what the user sees.** `sensor.py`: the Control state
+- **W33.6b — the Home Assistant layer, what the user sees.** ✅ `sensor.py`: the Control state
   attributes (`outdoor_cutoff`, `outdoor_cutoff_since`, `outdoor_cutoff_threshold`,
   `outdoor_cutoff_band`), unrecorded but the status; `binary_sensor.py`: "Outdoor cut-off" and the
   new `call_reason` state; `entity.py`; `diagnostics.py`; `llm.py`; `journal.py`;
   `translations/en.json` (reasons, attribute states, `call_reason`, the no-heat reason, the binary
   sensor, the journal texts) and the keys in `pl.json`.
-- **W33.7 — the page and the VTherm Dashboard.** `frontend/src/boiler-now.ts`, `status.ts`,
+- **W33.7 — the page and the VTherm Dashboard.** ✅ `frontend/src/boiler-now.ts`, `status.ts`,
   `overview.ts`, `schematic.ts`, `dashboard-widgets.ts`, `journal-view.ts`, `types.ts` as they
   need; the page's texts in `custom_components/vtherm_smart_boiler/frontend/translations/en.json`
   and `pl.json`. The bundle is rebuilt by the main session where `frontend/node_modules` is real.
-- **W33.8 — tests** (`sb-test-writer`), from this plan. In `core/` the cut-off is off unless a
+- **W33.8 — tests** ✅ (`sb-test-writer`), from this plan. In `core/` the cut-off is off unless a
   test gives it, so core tests change only where they test it. Existing Home Assistant tests that
   assume no cut-off (any that heat above 20 °C outdoors through the stored options) switch the
   option off, saying why. `tests/integration/test_j4_upgrade.py` l. 145 asserts the J4 copy of
   the minor version equals `MINOR_VERSION`: it follows W33.10's change.
-- **W33.9 — docs** (`sb-docs-writer`), English and Polish, below.
-- **W33.10 — J4** (the main session writes `devenv/j4/` and `sim/`): the scenario below, run only
+- **W33.9 — docs** ✅ (`sb-docs-writer`), English and Polish, below.
+- **W33.10 — J4** ✅ (the main session writes `devenv/j4/` and `sim/`): the scenario below, run only
   when the owner starts a test session; `devenv/j4/upgrade_stores.py` l. 227 `CURRENT_MINOR` 34 →
   35 (read by `tank.py` l. 599 and checked by `tests/integration/test_j4_upgrade.py` l. 145);
   `j4_faults.restore_entry` deletes `outdoor_cutoff_on` as it deletes the cap issue
