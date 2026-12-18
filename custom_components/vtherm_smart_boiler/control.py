@@ -296,6 +296,7 @@ from .core.loop import (
 )
 from .core.mixing import SafetyCause
 from .core.off_hold import DAY, OffHold, due, evidence, follow
+from .core.outdoor_cutoff import CutoffState
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.relay import (
     PROOF_WINDOW_S,
@@ -684,6 +685,42 @@ def _rooms_calling(decision: ControlDecision) -> bool | None:
     return demand.zones_wanting > 0
 
 
+# W33: the modes of control's heating decision — where the outdoor cut-off acts (R3).
+_CUTOFF_ACTS_IN = frozenset({ControlMode.HEATING, ControlMode.IDLE, ControlMode.FALLBACK})
+# W33: what decides before the cut-off, or on top of it, in those modes: the recognition period,
+# decision 3's "off" (R3), and a circuit run by other automation asking.
+_BEFORE_CUTOFF = frozenset(
+    {
+        Reason.ZONES_RECOGNITION,
+        Reason.ZONES_UNKNOWN,
+        Reason.VT_DECISION_UNKNOWN,
+        Reason.CIRCUIT_ASKS,
+    }
+)
+
+
+def _holds_by_cutoff(out: LoopOutput) -> bool:
+    """W33: whether the outdoor cut-off is what holds central heating off at this step — it
+    holds, control's heating decision applies it (R3, R4), and the command keeps heating off.
+    Not while control is off, handed back, latched or waiting for data, nor while another
+    controller has the boiler (nothing written), the recognition period keeps the command held,
+    or the boiler's own fault stops it. Not while a circuit run by other automation asks
+    (``circuit_asks``: it heats on top of the cut-off), nor at decision 3's "off" (VT's decision
+    or every zone unknown, nothing asking), which comes before the cut-off. In all those the
+    cut-off only "would hold"."""
+    decision = out.decision
+    command = decision.command
+    return (
+        decision.cutoff.holding
+        and not out.hand_back
+        and not out.blocked
+        and decision.mode in _CUTOFF_ACTS_IN
+        and command is not None
+        and not command.ch_enable
+        and _BEFORE_CUTOFF.isdisjoint(decision.reasons)
+    )
+
+
 def _calling_emitters(
     installation: Installation, circuits: Sequence[str], wanting: set[str]
 ) -> tuple[tuple[str, tuple[str, ...]], ...]:
@@ -1021,6 +1058,18 @@ class ControlStatus:
     no_heat: NoHeat = NO_HEAT_UNKNOWN
     # I28.5: each circuit behind a mixing valve the plugin runs (``MixingDrives.status``).
     mixing: tuple[Mapping[str, Any], ...] = ()
+    # W33: the outdoor cut-off as the last step followed it (``core.outdoor_cutoff``) — its
+    # status, since when, the threshold and band acted on, the value read, its source and when
+    # that source last reported; followed control on or off, so while control is off, handed
+    # back or latched it says what it would hold. ``None`` before the first step. Never stored
+    # (W33-D7).
+    cutoff: CutoffState | None = None
+    # W33: control holds central heating off by the cut-off now — it holds, and control decides
+    # the boiler's heating this step: not off, handed back, latched or blocked, not stepped
+    # aside for another controller, not in the recognition period, not stopped by the boiler's
+    # own fault. The binary sensor "Outdoor cut-off" and the history's ``outdoor_cutoff``
+    # series (W33-D14) read it.
+    cutoff_holds: bool = False
 
     @property
     def confirmed_setpoint(self) -> float | None:
@@ -2810,6 +2859,7 @@ class ControlUnit:
                 hand_back_check=self._hand_back_check(),
                 frost_protection_by=self._frost_protection_shown(),
                 no_heat=no_heat(ControlMode.NOT_ALLOWED, (), self._status.no_heat),
+                cutoff_holds=False,  # W33: handed back, control holds nothing off
             )
         else:
             if self._step_failing:
@@ -2934,6 +2984,8 @@ class ControlUnit:
                 rooms_calling=_rooms_calling(out.decision),
             ),
             mixing=self._mixing.status(),
+            cutoff=out.decision.cutoff,
+            cutoff_holds=_holds_by_cutoff(out),
         )
 
     async def _async_follow_mixing(self, now: float, out: LoopOutput) -> None:
@@ -4170,13 +4222,29 @@ class ControlUnit:
         # read warmer.
         outdoor_age = coordinator.max_age(Signal.OUTDOOR)
         weather = None
+        weather_reported_at = None
         if config.weather:
             reading = read_weather_temperature(self._hass, config.weather)
             if reading.is_fresh(now, coordinator.weather_max_age()):
                 weather = float(reading.value) if reading.value is not None else None
+                weather_reported_at = reading.reported_at
         check = getattr(self._coordinator.analysis, "outdoor", None)
-        sensor = curve_sensor(check, snapshot.number(Signal.OUTDOOR, outdoor_age), weather)
+        fresh_sensor = snapshot.number(Signal.OUTDOOR, outdoor_age)
+        sensor = curve_sensor(check, fresh_sensor, weather)
         day = self._outdoor_day_mean(now) if sensor is None and weather is None else None
+        # W33 (R2 rules 3 and 4): the outdoor cut-off is told whether the monitor's check
+        # rejected a live sensor — stuck, or deviating warm: it then reaches the controller as
+        # none, like a sensor without a reading, and the weather entity decides at once — and
+        # when the live source the curve takes (the sensor before the weather entity, as
+        # ``core.curve.update_outdoor`` takes them) last reported, changed or not; none where
+        # the curve takes neither.
+        sensor_rejected = fresh_sensor is not None and sensor is None
+        if sensor is not None:
+            reported_at = snapshot.reading(Signal.OUTDOOR).reported_at
+        elif weather is not None:
+            reported_at = weather_reported_at
+        else:
+            reported_at = None
         link = self._boiler_link(snapshot)
         self._link_seen = self._link_seen or link
         restoring = self._restore_pending
@@ -4198,6 +4266,8 @@ class ControlUnit:
             outdoor_sensor=sensor,
             outdoor_weather=weather,
             outdoor_day_mean=day,
+            outdoor_sensor_rejected=sensor_rejected,
+            outdoor_reported_at=reported_at,
             zones=tuple(zones),
             # I12: VT's decision, and whether VT's central boiler waits its activation delay —
             # I23: since its announcement, and that delay as VT's settings give it now.

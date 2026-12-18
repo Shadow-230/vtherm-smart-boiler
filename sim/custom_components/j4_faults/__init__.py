@@ -136,6 +136,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         # cannot write over the stores replaced below.
         await hass.async_block_till_done()
         as_stored_before(entry, dict(call.data))
+        if "minor_version" in call.data:
+            # W33: an earlier version's storage had no outdoor cut-off notice; the one the
+            # deploy's own migration raised goes, so Y1 and Y2 see their migration raise it.
+            ir.async_delete_issue(hass, entry.domain, f"outdoor_cutoff_on_{entry.entry_id}")
         for name, suffix in STORES.items():
             store = Store[Any](
                 hass, call.data.get(f"{name}_version", 1), f"{PLUGIN}.{entry.entry_id}{suffix}"
@@ -164,6 +168,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         # The one-time warning Y1 brings about (W18-D2 b): deleted, not ignored — an ignored issue
         # stays ignored at the next Y1 run, which would then not see it raised.
         ir.async_delete_issue(hass, entry.domain, f"modulation_cap_not_released_{entry.entry_id}")
+        # W33: the upgrade's one-time notice that the outdoor cut-off is on (Y1, Y2), deleted
+        # likewise, so the next Y1 or Y2 run sees it raised again rather than acknowledged.
+        ir.async_delete_issue(hass, entry.domain, f"outdoor_cutoff_on_{entry.entry_id}")
         _LOGGER.warning("Test only: the plugin's entry restored as it was before")
         await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
 

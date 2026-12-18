@@ -580,7 +580,9 @@ albo gdy jest niedostępny lub nieświeży, przytrzymanie liczy tylko czas.
   działa przez strefy. Gdy wszystkie strefy są zatrzymane, nic nie potrzebuje ciepła, więc
   kocioł zostaje wyłączony. „Zatrzymany” w VT nie oddaje kotła i znaczy, że nikt nie grzeje:
   ochrona przed mrozem należy do VT (zobacz [Ochrona przed mrozem](#45-ochrona-przed-mrozem)).
-- Wtyczka nie ma przełącznika lato/zima. Jeśli strefy VT są wyłączone, kocioł nie grzeje.
+- Lato i zima pochodzą z VT: jeśli strefy VT są wyłączone, kocioł nie grzeje. Dodatkowo odcięcie
+  zewnętrzne wtyczki wstrzymuje centralne ogrzewanie powyżej pewnej temperatury na zewnątrz,
+  domyślnie 20 °C ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
 - **Cykl w VT dla pokoi, które wołają kocioł: co najmniej 10 minut dla gazu, 20 dla oleju.** VT
   włącza i wyłącza grzanie pokoju w cyklach (domyślnie co 5 minut). Wtyczka idzie za pokojami od
   razu, więc każda przerwa między ich impulsami zatrzymuje palnik. Producenci termostatów
@@ -864,7 +866,78 @@ wołać o ciepło, jego kocioł centralny włącza pomocnika, a wtyczka grzeje j
 wezwaniu. Dlatego kocioł centralny VT ma przełączać pomocnika. „Zatrzymany” w VT znaczy, że nikt
 nie grzeje, także zimnego pokoju. Gdy sterowanie nie trzyma kotła i nic innego nie grzeje, alarm
 „oddane, a w pomieszczeniu grozi mróz” mówi o pokoju poniżej 5 °C
-([Bezpieczeństwo i oddanie sterowania](#6-bezpieczeństwo-i-oddanie-sterowania)).
+([Bezpieczeństwo i oddanie sterowania](#6-bezpieczeństwo-i-oddanie-sterowania)). Powyżej progu
+odcięcia zewnętrznego wezwania przeciwmrozowe VT są wstrzymane tak samo
+([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
+
+#### Odcięcie zewnętrzne
+
+Powyżej pewnej temperatury na zewnątrz wtyczka wstrzymuje centralne ogrzewanie, cokolwiek woła
+VT. To „wyłączenie przy ciepłej pogodzie” znane ze sterowników kotłów. Oszczędza paliwo w łagodne
+dni, gdy pokój woła tylko na chwilę.
+
+- **Opcja** jest w ustawieniach, w **Trybie sterowania**, na obu poziomach szczegółowości (przy
+  samym monitorowaniu jest ukryta): **Odcięcie zewnętrzne**, **Próg odcięcia** i **Pasmo
+  odcięcia**. Próg i pasmo są widoczne tylko przy zaznaczonym **Odcięciu zewnętrznym**; jego
+  wyłączenie zachowuje ich zapisane wartości. Jest **domyślnie włączona**, przy **20 °C** i
+  paśmie **1 K**: grzanie wraca, gdy temperatura na zewnątrz spadnie do progu pomniejszonego o pasmo (domyślnie 19 °C). Próg
+  mieści się w zakresie od 10 do 30 °C, co 0,5; pasmo od 0,5 do 3 K. Formularz odrzuca punkt
+  powrotu poniżej 9 °C. W °F pasmo jest pokazane w pełnych stopniach, więc 1 K to 2 °F. Jeśli
+  tryb sterowania wybierasz przy zakładaniu wpisu, formularz pokazuje się drugi raz, już z
+  odcięciem. Wartości domyślne są zapisywane dopiero po zmianie.
+- **Co porównuje.** Temperaturę zewnętrzną, której używa krzywa grzewcza: niższą z bieżącego
+  odczytu i jego wolnej średniej ([4.4](#44-temperatura-wody)). Gdy zaczyna się ciepły okres,
+  może więc minąć trochę czasu, zanim odcięcie zacznie wstrzymywać. Działa na dzisiejszej
+  temperaturze zewnętrznej, w ciągu doby. Sezonowy przełącznik producentów kotłów działa na
+  mocno wygładzonej wartości. Ten nie.
+- **Jak wybrać próg.** Wybierz wartość równą temperaturze, w której utrzymujesz pokoje, albo
+  wyższą. Niższa zostawia chłodne dni bez ciepła z kotła. Gdy monitor zmierzył, poniżej jakiej
+  temperatury zewnętrznej dom potrzebuje grzania, mówi o tym tekst formularza. Wtyczka nigdy nie
+  ustawia progu za Ciebie.
+- **Gdy wstrzymuje.** Wezwanie VT nie daje ciepła, także wezwanie ochrony przeciwmrozowej:
+  zimny pokój zostaje zimny. W OpenTherm wtyczka zapisuje to, co zapisuje „wyłączone” VT:
+  centralne ogrzewanie wyłączone. Kocioł, któremu każe się tylko przestać grzać, nadal robi
+  ciepłą wodę. Obieg prowadzony przez inną automatykę (na przykład zasobnik ciepłej wody) nadal
+  grzeje. Przy przekaźniku na zaciskach termostatu pokojowego przekaźnik się wyłącza; to, że nie
+  rusza ciepłej wody, jest założeniem, bo taki przekaźnik przełącza samo ogrzewanie pomieszczeń.
+  Sprawdź to na swoim kotle. Wstrzymania VT i jego opóźnienie włączenia kończą się od razu i
+  żadne nie zaczyna się, gdy odcięcie wstrzymuje.
+- **Mróz.** Wezwania przeciwmrozowe VT są wtedy też wstrzymane. Na zewnątrz jest ciepło, więc
+  pokój raczej nie zamarznie. Mimo to trzymaj próg na poziomie temperatury pokoi albo wyżej, jeśli
+  polegasz na ochronie przeciwmrozowej VT.
+- **Utracony czujnik.** Przez godzinę liczy się ostatnia wartość. Potem odcięcie puszcza, a
+  grzanie idzie za VT. Gdy wybrano encję pogody, ona decyduje po tej godzinie. Jeśli własne
+  sprawdzenie wtyczki uzna czujnik za zablokowany albo zbyt ciepły, encja pogody decyduje od
+  razu. Bez żadnej wartości zewnętrznej odcięcie nigdy nie wstrzymuje: zepsuty czujnik nigdy nie
+  znaczy zimnego domu.
+- **Źródło, które przestało raportować, ale trzyma wartość.** Po 6 godzinach bez raportu
+  odcięcie puszcza, a grzanie idzie za VT. Czujnik, który wysyła tylko przy zmianie wartości,
+  może zostać puszczony po 6 cichych godzinach, choć jest sprawny. Wraca przy następnym raporcie.
+- **Gdzie zamontować czujnik zewnętrzny.** Z dala od bezpośredniego słońca o każdej porze dnia,
+  od wylotów powietrza (kuchnia, łazienka, suszarka, komin kotła) i nie w ogrzewanym ani ciepłym
+  miejscu. Czujnik w słońcu pokazuje o kilka stopni za dużo i trzyma grzanie wyłączone w chłodny
+  dzień ([literatura](../specification/literature.md)).
+- **Samouczenie VT (Auto-TPI).** Przy odcięciu kocioł centralny VT nadal jest włączony, więc
+  Auto-TPI liczy te cykle jako ogrzane i może uczyć się z cykli, które nie dały ciepła. W ciepłą
+  pogodę najlepiej wyłączyć jego uczenie.
+- **Co pokazuje.** Atrybut `outdoor_cutoff` w **Stanie sterowania** ma jedną z wartości: `off`,
+  `holding` (zostaje `holding`, gdy sterowanie nie prowadzi kotła; dopiero jego tekst w Home
+  Assistancie mówi wtedy, że wstrzymałoby), `below`,
+  `no_live_reading` (grzanie idzie za VT) albo `invalid` (zapisanej wartości nie da się użyć:
+  odcięcie jest wyłączone, sterowanie działa, a zgłoszenie naprawy je nazywa). Do tego
+  `outdoor_cutoff_since`, `outdoor_cutoff_threshold` i `outdoor_cutoff_band`. Czujnik binarny
+  **Odcięcie zewnętrzne** istnieje tylko przy włączonym sterowaniu i opcji; jest włączony, gdy
+  sterowanie wstrzymuje przez nie grzanie. Przegląd na stronie Smart Boiler, **Kocioł teraz** i
+  widżet w VTherm Dashboard mówią „VT woła — ogrzewanie wstrzymane powyżej 20 °C (na zewnątrz
+  24 °C)”, z Twoimi wartościami; zakładka **Stan i alarmy** ma kartę **Odcięcie zewnętrzne**.
+  Dziennik ma jeden wpis, gdy wstrzymanie się zaczyna, i jeden, gdy się kończy, z wartością,
+  progiem i źródłem. Nie zapisuje nic wewnątrz pasma ani przy wyłączonym sterowaniu.
+- **Monitor.** Jego analizy postojów, startów i przerw pomijają okresy, gdy odcięcie
+  wstrzymywało. Pomiar strat ciepła budynku pomija całe doby, w których wstrzymywało, gdy VT
+  wołał.
+- **Po aktualizacji** wpis ze sterowaniem dostaje jednorazowe powiadomienie w Naprawach:
+  „Odcięcie zewnętrzne działa od 20 °C”, które zatwierdzasz. Mówi, jak zmienić próg albo
+  wyłączyć opcję. Nowy wpis ma odcięcie włączone, bez powiadomienia.
 
 ### 4.6 Opóźnienie włączenia z VT
 
@@ -2501,6 +2574,8 @@ dalej.
 | Decyzja Versatile Thermostat nie jest znana (2 warianty) | pomocnik, którego przełącza kocioł centralny VT, od dziesięciu minut nie jest ani włączony, ani wyłączony: wtyczka trzyma grzanie wyłączone albo oddaje kocioł jego termostatowi lub własnemu regulatorowi pokojowemu. Sprawdź, czy pomocnik istnieje i czy kocioł centralny VT go przełącza |
 | Kocioł centralny Versatile Thermostat przełącza coś innego niż pomocnika | jego polecenia mają przełączać tylko pomocnika wybranego we wtyczce: polecenie włączenia go włącza, polecenie wyłączenia go wyłącza. Kotłem nigdy nie mogą sterować dwa sterowniki, więc sterowanie czeka. Jeśli to, co przełącza, jest przekaźnikiem kotła, wybierz go jako przekaźnik w ustawieniach sterowania wtyczki |
 | Ustaw progi wezwania ciepła w Versatile Thermostat | po aktualizacji: własne ustawienia wtyczki do wezwania ciepła zniknęły, a zgłoszenie podaje twoje. Ustaw w VT próg liczby urządzeń, próg mocy i opóźnienie włączenia; VT nie ma progu otwarcia zaworu |
+| Odcięcie zewnętrzne działa od … | po aktualizacji, przy włączonym sterowaniu: centralne ogrzewanie zostaje teraz wyłączone powyżej progu. Zatwierdź je albo zmień próg lub wyłącz opcję w **Trybie sterowania** ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
+| Ustawień odcięcia zewnętrznego nie da się użyć | zapisany próg, pasmo lub przełącznik jest nieużyteczny: odcięcie jest wyłączone, a sterowanie działa jak dotąd. Ustaw odcięcie ponownie w **Trybie sterowania**; zapis usuwa zgłoszenie |
 | Ochrona przed mrozem należy teraz tylko do Versatile Thermostat | po aktualizacji: daj każdemu termostatowi preset ochrony przed mrozem w VT albo użyj trybu centralnego VT „Frost protection” i zostaw oba polecenia kotła centralnego VT na pomocniku. „Stopped” w VT nie grzeje niczego, nawet przeciw mrozowi |
 | Obieg grzewczy … nie ma pomieszczeń | jedno zgłoszenie na obieg, przy kilku obiegach: wtyczka nie wie, kiedy potrzebuje ciepła, i nie pokazuje dla niego pomieszczenia krytycznego. Dodaj jego pomieszczenia albo usuń obieg |
 | Ogrzewanie podłogowe bez limitu temperatury wody | podłogówka bez mieszacza bez najwyższej temperatury wody: sterowanie zostaje wyłączone. Wpisz limit podłogi od instalatora albo z jej instrukcji ([4.10](#410-obiegi-i-strefy)); ogranicza on tylko to, co wysyła wtyczka, więc załóż osobny ogranicznik temperatury na zasilaniu podłogi |
@@ -2672,6 +2747,7 @@ domyślnie wyłączone.
 | Zadana wody zmieszanej, obieg N | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego zadana teraz, nieznana, gdy sterowanie jej nie daje; ze stanem napędu i przyczyną zamknięcia dla bezpieczeństwa — zapisywana w historii, więc strona rysuje jej dobę ([Obieg za zaworem mieszającym](#obieg-za-zaworem-mieszającym)) |
 | Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
+| Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg, pasmo, odczytaną temperaturę zewnętrzną i jej źródło ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
 | Sterowanie: … (czujniki binarne) | alarmy sterowania: zapis nieudany lub zignorowany, inny sterownik, oddanie nieudane, utrata łączności z kotłem, oddane, a w pomieszczeniu grozi mróz, i pozostałe; trzy alarmy zaworu mieszającego tylko wtedy, gdy obieg go ma |
@@ -2980,6 +3056,19 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
 - **Nastawa „wyłączone”** — domyślnie 10 °C, co najmniej 1 °C poniżej najniższej temperatury
   wody. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest ona
   jeszcze zapisywana.
+- **Odcięcie zewnętrzne** — domyślnie włączone. Powyżej progu centralne ogrzewanie zostaje
+  wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda nadal grzeje, obieg
+  sterowany inną automatyką też. Potrzebny jest czujnik zewnętrzny albo encja pogody w
+  **Ogrzewaniu**; bez bieżącego odczytu odcięcie nie wstrzymuje. Ryzyko: chłodny dzień powyżej
+  progu zostaje bez ogrzewania, a czujnik w słońcu trzyma grzanie wyłączone
+  ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)). Dwa poniższe pola są widoczne tylko przy
+  zaznaczonej tej opcji; jej wyłączenie zachowuje ich zapisane wartości.
+- **Próg odcięcia** — domyślnie 20 °C, od 10 do 30 °C, co 0,5. Trzymaj go na poziomie
+  temperatury pokoi albo wyżej.
+- **Pasmo odcięcia** — domyślnie 1 K, od 0,5 do 3 K. Grzanie wraca, gdy na zewnątrz jest o tyle
+  chłodniej niż próg; formularz odrzuca punkt powrotu poniżej 9 °C. Gdy odcięcie wstrzymuje
+  grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to
+  uczenie.
 
 ### 12.12 Najniższa temperatura wody
 

@@ -28,6 +28,7 @@ from .entity import (
     ControlEntity,
     SmartBoilerEntity,
     coded_text,
+    cutoff_attributes,
     demand_attributes,
     feature_configured,
     in_system_units,
@@ -80,6 +81,11 @@ async def async_setup_entry(
         entities.append(ControlStateSensor(coordinator))  # control removed: its state goes
         entities.append(BoilerCalledSensor(coordinator))  # whether the boiler is called
         entities.append(NoHeatSensor(coordinator))  # "boiler gives no heat" (I12.9)
+        # W33: the outdoor cut-off, only where control is set up and the option is on — none in
+        # monitoring only, nor with the option off.
+        cutoff = coordinator.control.options.loop.control.outdoor_cutoff
+        if cutoff is not None and cutoff.on:
+            entities.append(OutdoorCutoffSensor(coordinator))
         # Each path's own alarms (R15): the relay's only on the relay path, the boiler link's
         # and the missing confirmation not there; each only where its feature is not inactive.
         kinds = control_alarms_for(coordinator.control.options)
@@ -427,6 +433,47 @@ class NoHeatSensor(ControlEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         reason = self.control.status.no_heat.reason
         return {"reason": None if reason is None else reason.value}
+
+
+class OutdoorCutoffSensor(ControlEntity, BinarySensorEntity):
+    """W33 (the owner's decisions of 2026-12-18): "Outdoor cut-off" — on while control holds central
+    heating off because the outdoor temperature is above the threshold (``core.outdoor_cutoff``),
+    whatever VT calls; off otherwise, also while control does not control the boiler (its Control
+    state then says "would hold"). Its attributes: the status, since when it has had it, the
+    threshold and the band, the outdoor value read and where it comes from. No device class: a
+    signal for automations and the page, not a problem. It exists only where control is set up
+    and the option is on."""
+
+    _unrecorded_attributes = frozenset({"since", "threshold", "band", "outdoor", "source"})
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "outdoor_cutoff")
+
+    @property
+    def is_on(self) -> bool:
+        # The rule control's step applied (``ControlStatus.cutoff_holds``), the one the history's
+        # ``outdoor_cutoff`` series and the journal read: off before the first step.
+        return self.control.status.cutoff_holds
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        cutoff = self.control.status.cutoff  # None before control's first step
+        shown = cutoff_attributes(cutoff)
+        value = None if cutoff is None else cutoff.value
+        source = None if cutoff is None else cutoff.source
+        attributes = {
+            "status": shown["outdoor_cutoff"],
+            "since": shown["outdoor_cutoff_since"],
+            "threshold": shown["outdoor_cutoff_threshold"],
+            "band": shown["outdoor_cutoff_band"],
+            "outdoor": None if value is None else round(value, 2),
+            "source": None if source is None else source.value,
+        }
+        return in_system_units(
+            attributes,
+            {"threshold": ("°C", 1), "band": ("K", 1), "outdoor": ("°C", 1)},
+            self.system,
+        )
 
 
 class ControlAlarmSensor(ControlEntity, BinarySensorEntity):

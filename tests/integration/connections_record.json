@@ -78,8 +78,20 @@
         "mode": {
           "fields": [
             ["control_mode", "required", "full", null, "select control_mode: full|on_off|monitor"],
-            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
+            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         }
       }
@@ -133,7 +145,21 @@
           "save"
         ],
         "mode": {
-          "fields": [["control_mode", "required", "full", null, "select control_mode: full|on_off|monitor"]],
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|on_off|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         }
       }
@@ -189,7 +215,21 @@
           "save"
         ],
         "mode": {
-          "fields": [["control_mode", "required", "full", null, "select control_mode: full|on_off|monitor"]],
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|on_off|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         }
       }
@@ -231,7 +271,21 @@
           "save"
         ],
         "mode": {
-          "fields": [["control_mode", "required", "on_off", null, "select control_mode: full|on_off|monitor"]],
+          "fields": [
+            ["control_mode", "required", "on_off", null, "select control_mode: full|on_off|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         }
       }
@@ -2069,6 +2123,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -2116,6 +2171,41 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "off_setpoint": 10.0,
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -2421,6 +2511,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -2468,6 +2559,41 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "off_setpoint": 10.0,
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -2770,6 +2896,15 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -2936,6 +3071,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -2983,6 +3119,41 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "off_setpoint": 10.0,
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -3302,6 +3473,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": true,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -3346,6 +3518,39 @@
         {
           "answer": {"control_mode": "full"},
           "fields": [["control_mode", "required", null, null, "select control_mode: full|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -3589,6 +3794,15 @@
         {
           "answer": {"control_mode": "monitor"},
           "fields": [["control_mode", "required", null, null, "select control_mode: full|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -3763,6 +3977,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -3810,6 +4025,41 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "off_setpoint": 10.0,
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {"answer": {}, "fields": [["restart_entity", "optional", null, null, "entity sensor"]], "step": "interface"},
@@ -4071,6 +4321,15 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -4238,6 +4497,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -4282,6 +4542,39 @@
         {
           "answer": {"control_mode": "full"},
           "fields": [["control_mode", "required", null, null, "select control_mode: full|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -4683,6 +4976,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -4727,6 +5021,39 @@
         {
           "answer": {"control_mode": "full"},
           "fields": [["control_mode", "required", null, null, "select control_mode: full|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -5125,6 +5452,15 @@
         {
           "answer": {"control_mode": "monitor"},
           "fields": [["control_mode", "required", null, null, "select control_mode: full|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -5411,6 +5747,7 @@
         "mqtt_node": "otgw-1",
         "mqtt_top": "OTGW",
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -5455,6 +5792,39 @@
         {
           "answer": {"control_mode": "full"},
           "fields": [["control_mode", "required", null, null, "select control_mode: full|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -5863,6 +6233,7 @@
         "mqtt_node": "otgw-1",
         "mqtt_top": "OTGW",
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -5907,6 +6278,39 @@
         {
           "answer": {"control_mode": "full"},
           "fields": [["control_mode", "required", null, null, "select control_mode: full|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -6324,6 +6728,15 @@
         {
           "answer": {"control_mode": "monitor"},
           "fields": [["control_mode", "required", null, null, "select control_mode: full|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -6637,6 +7050,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -6684,6 +7098,41 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "off_setpoint": 10.0,
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -6989,6 +7438,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -7036,6 +7486,41 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "off_setpoint": 10.0,
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -7338,6 +7823,15 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -7504,6 +7998,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": null,
@@ -7551,6 +8046,41 @@
             ["control_mode", "required", null, null, "select control_mode: full|monitor"],
             ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"]
           ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "full",
+            "off_setpoint": 10.0,
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "full", null, "select control_mode: full|monitor"],
+            ["off_setpoint", "required", 10.0, null, "number 0.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -7838,6 +8368,15 @@
         {
           "answer": {"control_mode": "monitor"},
           "fields": [["control_mode", "required", null, null, "select control_mode: monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -7972,6 +8511,15 @@
         {
           "answer": {"control_mode": "monitor"},
           "fields": [["control_mode", "required", null, null, "select control_mode: on_off|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {
@@ -8095,6 +8643,7 @@
         "mqtt_node": null,
         "mqtt_top": null,
         "off_as_low_setpoint_allowed": false,
+        "outdoor_cutoff_problem": null,
         "own_room_controller": false,
         "relay": {
           "entity": "switch.boiler_relay",
@@ -8139,6 +8688,39 @@
         {
           "answer": {"control_mode": "on_off"},
           "fields": [["control_mode", "required", null, null, "select control_mode: on_off|monitor"]],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
+          "step": "mode"
+        },
+        {
+          "answer": {
+            "control_mode": "on_off",
+            "outdoor_cutoff": true,
+            "outdoor_cutoff_band": 1.0,
+            "outdoor_cutoff_temperature": 20.0
+          },
+          "fields": [
+            ["control_mode", "required", "on_off", null, "select control_mode: on_off|monitor"],
+            ["outdoor_cutoff", "required", true, null, "boolean"],
+            ["outdoor_cutoff_temperature", "required", 20.0, null, "number 10.0..30.0 step 0.5 °C"],
+            ["outdoor_cutoff_band", "required", 1.0, null, "number 0.5..3.0 step 0.5 °C"]
+          ],
+          "placeholders": {
+            "cutoff_band_default": "1 °C",
+            "cutoff_band_max": "3 °C",
+            "cutoff_band_min": "0.5 °C",
+            "cutoff_default": "20 °C",
+            "cutoff_floor": "9 °C",
+            "cutoff_max": "30 °C",
+            "cutoff_min": "10 °C"
+          },
           "step": "mode"
         },
         {"answer": {}, "fields": [["restart_entity", "optional", null, null, "entity sensor"]], "step": "interface"},

@@ -47,7 +47,12 @@ export type Kind =
   // while control drives it, `value` now and `previous` the one before (°C); its valve closed for
   // safety, `cause` "too_hot" or "sensor_lost".
   | "mixing_target"
-  | "mixing_closed";
+  | "mixing_closed"
+  // W33: the outdoor cut-off began to hold central heating off, or ended — `value` the outdoor
+  // temperature then and `threshold` its threshold (°C), the source of the value the one reason;
+  // an end's `cause`: "below" or "no_live_reading".
+  | "cutoff_start"
+  | "cutoff_end";
 
 /** I22.19: one field a settings save changed — `<section>.<key>`, its value before and after (an
  * entity as its ID), its unit, and whether its values are withheld (the MQTT top topic and node:
@@ -67,6 +72,8 @@ export interface JournalEntry {
   reasons?: string[];
   value?: number;
   previous?: number;
+  /** W33: a cut-off entry's threshold, °C. */
+  threshold?: number;
   subject?: string;
   level?: string;
   /** I16.2: an event's evidence, kept when it came on. */
@@ -127,6 +134,9 @@ const GROUP_OF: Record<Kind, Group> = {
   // act (the alarm it raises is journaled as every alarm is).
   mixing_target: "water",
   mixing_closed: "control",
+  // W33: the cut-off holds VT's call off from the boiler: told with the heat call.
+  cutoff_start: "call",
+  cutoff_end: "call",
 };
 
 export function groupOf(entry: JournalEntry): Group {

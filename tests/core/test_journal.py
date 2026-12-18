@@ -5,10 +5,12 @@ handed back and taken again, an alarm raised and cleared — kept 14 days, 2,000
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
 import pytest
 
+from custom_components.vtherm_smart_boiler.core.curve import OutdoorSource
 from custom_components.vtherm_smart_boiler.core.journal import (
     CHANGES_MAX,
     JOURNAL_DAYS,
@@ -34,6 +36,7 @@ from custom_components.vtherm_smart_boiler.core.journal import (
     start_cause,
     stopped,
 )
+from custom_components.vtherm_smart_boiler.core.outdoor_cutoff import CutoffState, CutoffStatus
 from custom_components.vtherm_smart_boiler.core.why import Fact, Unit, Why
 
 DAY = 86400.0
@@ -716,3 +719,133 @@ def test_the_stop_keeps_the_targets_last_journaled() -> None:
     state, _ = follow(JournalState(), mixed(30.0)[0], 0.0)
     state, _ = stopped(state, 60.0, Cause.RELOAD)
     assert state.mixing == {"floor": 30.0}
+
+
+# --- W33: the outdoor cut-off's start and end (the owner's decisions of 2026-12-18) -------------
+
+
+def cut(
+    look: Observed,
+    holding: bool | None,
+    value: float | None = 25.0,
+    status: CutoffStatus | None = None,
+    source: OutdoorSource | None = OutdoorSource.SENSOR,
+) -> Observed:
+    """``look`` with the cut-off holding (or not, or ``None``: this look does not tell it) at
+    ``value``, read from ``source``."""
+    if holding is None:
+        return replace(look, cutoff=None)
+    if status is None:
+        status = CutoffStatus.HOLDING if holding else CutoffStatus.BELOW
+    state = CutoffState(
+        holding=holding,
+        status=status,
+        value=value,
+        source=source,
+        threshold=20.0,
+        band=1.0,
+    )
+    return replace(look, cutoff=state)
+
+
+def cutoff_entries(entries: list[Entry]) -> list[Entry]:
+    return [e for e in entries if e.kind in (Kind.CUTOFF_START, Kind.CUTOFF_END)]
+
+
+def test_the_cutoff_starting_and_ending_are_one_entry_each() -> None:
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    looks = [cut(HEATING, False, 18.0), cut(held, True, 25.0), cut(held, True, 24.0)]
+    looks += [cut(HEATING, False, 18.5)]
+    entries = cutoff_entries(run(*looks))
+    assert len(entries) == 2
+    start, end = entries
+    assert start.kind is Kind.CUTOFF_START
+    assert end.kind is Kind.CUTOFF_END
+    assert start.at == 60.0
+    assert end.at == 180.0
+
+
+def test_nothing_is_journaled_inside_the_band() -> None:
+    """Holding at 25, then 19.8, 19.2, 20.0: still holding — no entry; not holding in the band:
+    none either."""
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    looks = [cut(HEATING, False, 19.5), cut(HEATING, False, 19.8)]
+    looks += [cut(held, True, 25.0), cut(held, True, 19.8), cut(held, True, 19.2)]
+    looks += [cut(held, True, 20.0)]
+    entries = cutoff_entries(run(*looks))
+    assert len(entries) == 1  # the start only
+
+
+def test_the_start_and_the_end_carry_the_value_read() -> None:
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    entries = cutoff_entries(
+        run(cut(HEATING, False, 18.0), cut(held, True, 21.5), cut(HEATING, False, 18.5))
+    )
+    assert [e.value for e in entries] == [21.5, 18.5]
+    assert [e.reasons for e in entries] == [("sensor",), ("sensor",)]
+    assert [e.threshold for e in entries] == [20.0, 20.0]
+
+
+def test_the_end_says_what_it_ended_into_and_the_start_no_cause() -> None:
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    looks = [cut(HEATING, False, 18.0), cut(held, True, 25.0)]
+    looks += [cut(HEATING, False, None, CutoffStatus.NO_LIVE_READING, None)]
+    start, end = cutoff_entries(run(*looks))
+    assert start.cause is None
+    assert end.cause == "no_live_reading"
+    # No source known: the entry names none; the threshold of the look before stays.
+    assert end.reasons == ()
+    assert end.value is None
+
+
+def test_a_cutoff_holding_at_the_first_look_is_journaled_as_a_start() -> None:
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    _state, entries = follow(JournalState(), cut(held, True, 25.0), 0.0)
+    [start] = cutoff_entries(list(entries))
+    assert start.kind is Kind.CUTOFF_START
+    assert start.value == 25.0
+    # Not holding at the first look: nothing to tell.
+    _state, entries = follow(JournalState(), cut(HEATING, False, 18.0), 0.0)
+    assert cutoff_entries(list(entries)) == []
+
+
+def test_the_cutoff_holding_with_vts_helper_off_is_journaled_all_the_same() -> None:
+    """The status is ``holding`` whether or not VT calls: the journal tells the hold itself."""
+    idle = replace(IDLE, reasons=("no_demand",))
+    entries = cutoff_entries(run(cut(HEATING, False, 18.0), cut(idle, True, 22.0)))
+    assert len(entries) == 1
+
+
+def test_a_look_that_cannot_tell_the_cutoff_leaves_it_as_it_was() -> None:
+    """Negative: not known (``None``) is neither a start nor an end."""
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    looks = [cut(HEATING, False, 18.0), cut(held, True, 25.0), cut(held, None, None)]
+    looks += [cut(held, True, 26.0)]
+    entries = cutoff_entries(run(*looks))
+    assert len(entries) == 1
+
+
+def test_a_run_without_the_cutoff_journals_none() -> None:
+    """The fields' defaults are "not holding": the existing looks make no entry."""
+    assert cutoff_entries(run(IDLE, HEATING, IDLE, OFF, HEATING)) == []
+
+
+def test_a_cutoff_entry_survives_the_store() -> None:
+    held = replace(IDLE, reasons=("outdoor_cutoff",))
+    [start, end] = cutoff_entries(
+        run(cut(HEATING, False, 18.0), cut(held, True, 21.5), cut(HEATING, False, 18.5))
+    )
+    for entry in (start, end):
+        assert entry_from_stored(entry_to_stored(entry)) == entry
+
+
+@pytest.mark.parametrize(
+    "value", ["warm", math.nan, math.inf, True], ids=["text", "nan", "inf", "bool"]
+)
+def test_a_stored_cutoff_entry_with_a_wrong_value_never_crashes(value: object) -> None:
+    """Negative: read back as an entry without the value, or left out — never a crash and never a
+    non-finite number kept."""
+    for kind in (Kind.CUTOFF_START.value, Kind.CUTOFF_END.value):
+        entry = entry_from_stored({"at": 1.0, "kind": kind, "value": value})
+        if entry is not None:
+            assert entry.value is None or math.isfinite(entry.value)

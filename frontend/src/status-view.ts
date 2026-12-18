@@ -7,7 +7,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { shortfallText } from "./alarms";
 import { errorText } from "./errors";
-import { formatNumber, formatTemperature, numberOf } from "./format";
+import { formatDifference, formatNumber, formatTemperature, numberOf } from "./format";
 import { circuitName } from "./circuit-name";
 import { localize } from "./localize";
 import { mixingSignals, type MixingSignal } from "./mixing";
@@ -23,6 +23,7 @@ import {
   diagnosisSizing,
   entityText,
   lowestWaterWhy,
+  outdoorCutoff,
   reasonCause,
   reasonFigures,
   reasonSentence,
@@ -41,6 +42,7 @@ import {
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, entityCelsius } from "./units";
+import { momentLabel } from "./why";
 
 export const STATUS_TAG = "vtherm-smart-boiler-status";
 
@@ -451,6 +453,37 @@ export class SmartBoilerStatus extends LitElement {
     </section>`;
   }
 
+  // ------------------------------------------------------------------------- the outdoor cut-off
+
+  /** W33: the outdoor cut-off's status in words — holding (or, while control does not run the
+   * boiler, only would hold), not holding for want of warmth or of a live reading, or its stored
+   * threshold or band unusable —, with its threshold, band, the outdoor value read and where it
+   * comes from, and since when. Nothing where the option is off or Control state gives no
+   * status; a figure it does not give is left out. */
+  private cutoffCard(): TemplateResult | typeof nothing {
+    const cutoff = outdoorCutoff(this.entity("control_state"));
+    if (!cutoff || cutoff.status === "off") return nothing;
+    const word = cutoff.status === "holding" && !cutoff.controlling ? "would_hold" : cutoff.status;
+    const from = cutoff.source
+      ? entityText(this.texts, "sensor", "control_state", `state_attributes.outdoor_source.state.${cutoff.source}`, "")
+      : "";
+    const facts = [
+      cutoff.threshold == null ? "" : this.t("checks.cutoff_threshold", { value: formatTemperature(cutoff.threshold, this.language) }),
+      cutoff.band == null ? "" : this.t("checks.cutoff_band", { value: formatDifference(cutoff.band, this.language) }),
+      cutoff.outdoor == null ? "" : this.t("checks.cutoff_outdoors", { value: formatTemperature(cutoff.outdoor, this.language) }),
+      from ? this.t("checks.cutoff_source", { source: from }) : "",
+      cutoff.since == null
+        ? ""
+        : this.t("checks.cutoff_since", { time: momentLabel(cutoff.since, this.language, profileZone(this.hass)) }),
+    ].filter(Boolean);
+    return html`<section class="card" data-card="cutoff">
+      <div class="head"><h3>${this.t("checks.cutoff_title")}</h3></div>
+      <p>${this.t(`checks.cutoff_${word}`)}</p>
+      ${facts.length ? html`<p class="muted small">${facts.join(" · ")}</p>` : nothing}
+      <p class="muted small">${this.t("checks.cutoff_hint")}</p>
+    </section>`;
+  }
+
   // ----------------------------------------------------------------------- the building values
 
   private buildingRow([key, button, digits]: (typeof BUILDING)[number]): TemplateResult | typeof nothing {
@@ -574,7 +607,7 @@ export class SmartBoilerStatus extends LitElement {
     const confirming = this.confirming;
     return html`
       <div class="grid">
-        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.buildingCard()}
+        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.cutoffCard()} ${this.buildingCard()}
         ${this.lowestWaterCard()}
       </div>
       ${confirming

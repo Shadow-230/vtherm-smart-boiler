@@ -64,6 +64,10 @@ wybranego przez ciebie dostawcy AI.
   i opóźnieniem włączenia, przełącza pomocnika wł./wył., a wtyczka idzie za nim. Pomieszczenia to
   termostaty VT z zaznaczonym „Używane przez kocioł centralny”; ochrona przed mrozem też należy
   do VT.
+- **Odcięcie zewnętrzne:** powyżej pewnej temperatury na zewnątrz (domyślnie 20 °C, z pasmem
+  1 K) wtyczka wstrzymuje centralne ogrzewanie, cokolwiek woła VT, by oszczędzać paliwo w łagodne
+  dni. Ciepła woda nadal grzeje. Jest domyślnie włączone; ustawiasz je lub wyłączasz w **Trybie
+  sterowania**. Bez bieżącego odczytu temperatury zewnętrznej nigdy nie wstrzymuje.
 - **Zapisuje przez to, co masz:** OpenTherm Gateway (`opentherm_gw` z Home Assistant albo jego
   firmware przez MQTT), ESPHome OpenTherm, EMS-ESP, przekaźnik dla kotła wł./wył. albo inną
   wybraną encję do zapisu — każde połączenie opisane własnym plikiem urządzenia.

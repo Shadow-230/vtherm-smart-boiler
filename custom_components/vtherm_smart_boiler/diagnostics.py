@@ -27,6 +27,7 @@ from .core.history import history_size
 from .core.journal import Kind, entry_to_stored
 from .core.mixing import MIXING_MARGIN_K
 from .core.off_hold import OffHold
+from .core.outdoor_cutoff import CutoffState
 from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
@@ -120,11 +121,55 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         # version (not) and whether control runs it — off where not offered, whatever is stored.
         "comfort_correction_offered": comfort_correction_offered(),
         "comfort_correction_on": control.options.loop.control.comfort_correction,
+        # W33: the outdoor cut-off — the option as control reads it, and its state with the value
+        # it read (``status.cutoff`` above has the same state, its times as timestamps).
+        "outdoor_cutoff": _cutoff(control.options, status.cutoff, status.cutoff_holds),
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
         "vt_off_hold": _off_hold(control.off_hold),
         "mixing": _mixing(control.options),
     }
+
+
+def _cutoff(options: ControlOptions, state: CutoffState | None, holds: bool) -> dict[str, Any]:
+    """W33: the outdoor cut-off — whether it is on, the threshold and the band as control reads
+    them, what makes a stored value unusable (``None``: nothing), its status now, since when,
+    whether control holds heating off by it now (``ControlStatus.cutoff_holds``, the rule the
+    binary sensor and the history read) or it would hold while control does not, and the outdoor
+    value it read with its source and when that source last reported. Before control's first
+    step its state is not known yet: those fields are empty. Nothing personal: no entity is
+    named."""
+    config = options.loop.control.outdoor_cutoff
+    setting = {
+        "on": config is not None and config.on,
+        "threshold": None if config is None else config.threshold,
+        "band": None if config is None else config.band,
+        # The problem as the stored options were parsed: the repair issue and the log name it.
+        "problem": options.outdoor_cutoff_problem,
+    }
+    if state is None:
+        return setting | {
+            "status": None,
+            "holding": None,
+            "would_hold": None,
+            "since": None,
+            "outdoor": None,
+            "source": None,
+            "reported_at": None,
+        }
+    return setting | {
+        "status": state.status.value,
+        "holding": holds,
+        "would_hold": state.holding and not holds,
+        "since": _moment(state.since),
+        "outdoor": state.value,
+        "source": None if state.source is None else state.source.value,
+        "reported_at": _moment(state.reported_at),
+    }
+
+
+def _moment(t: float | None) -> str | None:
+    return None if t is None else dt_util.utc_from_timestamp(t).isoformat()
 
 
 def _mixing(options: ControlOptions) -> list[dict[str, Any]]:
