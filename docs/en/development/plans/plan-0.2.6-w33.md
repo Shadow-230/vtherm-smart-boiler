@@ -201,6 +201,14 @@ Verified on `dev` 2dcc453c, VT 12.1.1, 12.0.0 and 10.6.5 (`vendor/`), `vtherm_ap
   reports only on a change has no limit, so a value it stopped sending stays "fresh" — the frozen
   case of W33-D17. The outdoor sensor's limit and the weather entity's are kept apart
   (`coordinator.py` `weather_max_age` l. 2141-2144).
+- **Which source reaches W33-D17's 6 hours.** A boiler signal's earned limit runs from 10 to
+  30 min, or up to 12 h for a diagnostic one (`core/freshness.py` l. 54-56, `signal_limit`
+  l. 104-108). `Signal.OUTDOOR` is not diagnostic: its spec sets no `diagnostic`, which defaults to
+  false (`core/signals.py` l. 116, 144-146). So an outdoor sensor that has earned a limit goes
+  stale within 30 min and takes W33-D16's path (no reading). The weather entity's limit runs from
+  3 to 12 h (`coordinator.py` l. 537, 2141-2144). **Only an outdoor sensor that never earned a
+  limit (one that reports only on a change), or a weather entity still below its own limit,
+  reaches the 6 hours.**
 
 ### VT and `vtherm_api`
 
@@ -688,9 +696,9 @@ it again — the boiler started and stopped several times an hour (holding on `s
   l. 543-560), the weather entity decides at once, as the curve does. Otherwise a stuck-warm
   sensor that keeps reporting would keep the cut-off on its value indefinitely.
 
-For history: the plan's rule before the answer — the weather entity compared at once whenever
-the curve takes it, which let a sensor that drops out often cycle the boiler; the other options
-put to the owner are in the main session's record, not in this plan.
+For history: **(b)**, put to the owner and not chosen — "The weather entity stands in at once, as
+the curve does. With a sensor that drops out often, the boiler may start every few minutes." It
+was the plan's rule before the answer.
 
 ### W33-D17 ✅ A frozen reading
 
@@ -710,9 +718,10 @@ value frozen in summer would hold heating off into the autumn.
 - The status: `no_live_reading`, reused (R2, "Why `no_live_reading`"): the source shown beside it
   (`sensor` or `weather`) tells a frozen source from a lost one.
 
-For history: the plan's rule before the answer — no age limit of the cut-off's own, a value
-acted on for as long as freshness let the curve use it; the other options put to the owner are in
-the main session's record, not in this plan.
+For history: **(b)**, put to the owner and not chosen — "No change; the user guide describes the
+risk. A stuck sensor is found after 12 h, and only with a weather entity." It was the plan's rule
+before the answer: no age limit of the cut-off's own, a value acted on for as long as freshness
+let the curve use it.
 
 ## Steps
 
