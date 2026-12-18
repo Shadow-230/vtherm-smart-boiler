@@ -45,6 +45,7 @@ FINGERPRINT: dict[str, Any] = {
         "signal.flow": _source(Kind.NUMBER, unit="°C", band=0.1),
         "weather": _source(Kind.NUMBER, unit="°C"),
         "vt_called": _source(Kind.FLAG),
+        "outdoor_cutoff": _source(Kind.FLAG),  # W33: the cut-off's spans, beside VT's call
         "circuit.binary_sensor.floor_asks": _source(Kind.FLAG),
         "setpoint_read_back": _source(Kind.NUMBER),
         "control_state": _source(Kind.TEXT),
@@ -61,6 +62,7 @@ def _history() -> History:
         },
         weather=Series([(start, -3.5), (start + HOUR, -4.0)]),
         vt_called=Series([(start, True), (start + 900, False)]),
+        outdoor_cutoff=Series([(start, False), (start + 300, True), (start + 800, False)]),
         circuits_asking={"binary_sensor.floor_asks": Series([(start + 60, False)])},
         setpoint_read_back=Series([(start, 50.0)]),
         control_state=Series(
@@ -89,6 +91,12 @@ def test_named_series_round_trip_every_recorded_series() -> None:
     assert set(back.signals) == {Signal.FLAME, Signal.FLOW, Signal.PRESSURE}
     assert len(back.signals[Signal.PRESSURE]) == 0  # mapped, nothing stored: empty
     assert _samples(back.control_state) == _samples(history.control_state)
+    assert _samples(back.outdoor_cutoff) == _samples(history.outdoor_cutoff)
+    assert _samples(back.outdoor_cutoff) == [
+        (NOW - 3 * DAY, False),
+        (NOW - 3 * DAY + 300, True),
+        (NOW - 3 * DAY + 800, False),
+    ]
     assert _samples(back.circuits_asking["binary_sensor.floor_asks"]) == [
         (NOW - 3 * DAY + 60, False)
     ]
@@ -147,6 +155,9 @@ def test_fractions_of_a_second_are_dropped_and_two_samples_in_one_second_merge()
         ("signal.flow", math.inf),
         ("signal.flow", "45"),
         ("control_state", 3.0),
+        ("outdoor_cutoff", 1.0),  # a number in the cut-off's flag series
+        ("outdoor_cutoff", "yes"),
+        ("outdoor_cutoff", math.nan),
     ],
 )
 def test_a_value_that_does_not_fit_its_series_writes_nothing(name: str, value: object) -> None:
@@ -223,6 +234,15 @@ _DELETE = object()
         (("codes", "control_state"), [1, 2], "control_state"),
         (("codes",), _DELETE, "control_state"),
         (("series", "vt_called"), _DELETE, "vt_called"),
+        # W33: the cut-off's series, read as defensively as the others.
+        (("series", "outdoor_cutoff"), _DELETE, "outdoor_cutoff"),
+        (("series", "outdoor_cutoff"), "100:2", "outdoor_cutoff"),
+        (("series", "outdoor_cutoff"), "100:1,-5:0", "outdoor_cutoff"),
+        (("series", "outdoor_cutoff"), "100:nan", "outdoor_cutoff"),
+        (("series", "outdoor_cutoff"), "x:1", "outdoor_cutoff"),
+        (("series", "outdoor_cutoff"), 17, "outdoor_cutoff"),
+        (("series", "outdoor_cutoff"), f"{CUT}:1", "outdoor_cutoff"),  # at the cut
+        (("fingerprint", "series", "outdoor_cutoff"), _DELETE, "series"),  # a store from before
         (("series",), [], "series"),
     ],
 )
@@ -276,6 +296,8 @@ def test_the_seeded_history_ends_before_the_gap_and_starts_with_the_window() -> 
     assert len(seeded.signals[Signal.PRESSURE]) == 0
     assert _samples(seeded.weather) == [(NOW - 3 * DAY, -3.5)]  # the value at the window's start
     assert _samples(seeded.control_state) == [(NOW - 3 * DAY, "heating")]
+    assert _samples(seeded.outdoor_cutoff) == [(NOW - 3 * DAY, False)]
+    assert seeded.outdoor_cutoff.last.t < start
 
 
 def test_a_state_written_within_the_downtime_counts_from_the_setup() -> None:

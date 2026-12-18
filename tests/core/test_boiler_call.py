@@ -295,3 +295,99 @@ def test_every_mode_gives_a_no_heat_value() -> None:
         unknown = mode in (ControlMode.DISABLED, ControlMode.WAITING_DATA)
         assert (found.on is None) is unknown, mode
         assert (found.reason is None) is (found.on is not True), mode
+
+
+# --- W33: the outdoor cut-off (the owner's decisions of 2026-12-18) -----------------------------
+# The enum members are read inside the tests, so a missing one fails only these.
+
+
+def test_the_cutoff_has_its_reasons() -> None:
+    assert CallReason("outdoor_cutoff") is CallReason.OUTDOOR_CUTOFF
+    assert NoHeatReason("outdoor_cutoff") is NoHeatReason.OUTDOOR_CUTOFF
+
+
+@pytest.mark.parametrize("calling", [1, 3])
+def test_the_call_while_the_cutoff_holds_and_vts_helper_is_on(calling: int) -> None:
+    """The boiler is not called, and the reason is the cut-off's — whether one room or many call."""
+    result = boiler_call(ControlMode.IDLE, (Reason.OUTDOOR_CUTOFF,), calling)
+    assert result == BoilerCall(False, CallReason.OUTDOOR_CUTOFF)
+
+
+def test_the_cutoff_reason_comes_after_the_boiler_fault() -> None:
+    """A fault first: the boiler's own, even if the cut-off's reason were listed."""
+    result = boiler_call(ControlMode.BOILER_FAULT, (Reason.BOILER_FAULT, Reason.OUTDOOR_CUTOFF), 1)
+    assert result == BoilerCall(False, CallReason.BOILER_FAULT)
+
+
+def test_the_call_with_vts_helper_off_is_as_today_while_the_cutoff_holds() -> None:
+    """The cut-off adds no reason there: ``activation_delay`` while VT waits, ``below_threshold``
+    while rooms call, ``no_demand`` while nothing does."""
+    delay = (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY)
+    assert boiler_call(ControlMode.IDLE, delay, 2) == BoilerCall(False, CallReason.ACTIVATION_DELAY)
+    assert boiler_call(ControlMode.IDLE, (Reason.NO_DEMAND,), 2) == BoilerCall(
+        False, CallReason.BELOW_THRESHOLD
+    )
+    assert boiler_call(ControlMode.IDLE, (Reason.NO_DEMAND,), 0) == BoilerCall(
+        False, CallReason.NO_DEMAND
+    )
+
+
+def test_a_circuit_asking_under_the_cutoff_is_a_call() -> None:
+    """The circuit run by other automation still heats: called, as today."""
+    assert boiler_call(ControlMode.HEATING, (Reason.CIRCUIT_ASKS,), 2) == CALLED
+
+
+@pytest.mark.parametrize(
+    "mode", [ControlMode.DISABLED, ControlMode.NOT_ALLOWED, ControlMode.HANDED_BACK]
+)
+def test_the_cutoff_reason_does_not_make_a_boiler_not_controlled_a_call(mode: ControlMode) -> None:
+    """Not controlling stays "not controlling": a stray cut-off reason changes nothing."""
+    assert boiler_call(mode, (Reason.OUTDOOR_CUTOFF,), 1) == NOT_CONTROLLING
+
+
+@pytest.mark.parametrize("rooms_calling", [True, None])
+def test_no_heat_is_on_with_the_cutoff_reason_while_vt_calls_and_the_cutoff_holds(
+    rooms_calling: bool | None,
+) -> None:
+    """SmartPI's "heating unavailable" counts no power: on, ``outdoor_cutoff``."""
+    result = no_heat(ControlMode.IDLE, (Reason.OUTDOOR_CUTOFF,), GIVEN, rooms_calling=rooms_calling)
+    assert result == on(NoHeatReason.OUTDOOR_CUTOFF)
+
+
+def test_no_heat_is_off_while_no_room_calls_whatever_the_cutoff_does() -> None:
+    """I13.1: no room is withheld heat while none calls."""
+    result = no_heat(ControlMode.IDLE, (Reason.OUTDOOR_CUTOFF,), ON_BEFORE, rooms_calling=False)
+    assert result == GIVEN
+
+
+def test_no_heat_with_vts_helper_off_is_as_today_while_the_cutoff_holds() -> None:
+    """``vt_not_calling`` where VT's helper is off; the delay is no cut."""
+    assert no_heat(ControlMode.IDLE, (Reason.NO_DEMAND,), GIVEN, rooms_calling=True) == on(
+        NoHeatReason.VT_NOT_CALLING
+    )
+    delay = (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY)
+    assert no_heat(ControlMode.IDLE, delay, ON_BEFORE, rooms_calling=True) == GIVEN
+
+
+def test_a_circuit_asking_under_the_cutoff_gives_heat() -> None:
+    assert no_heat(ControlMode.HEATING, (Reason.CIRCUIT_ASKS,), ON_BEFORE) == GIVEN
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        (ControlMode.BOILER_FAULT, on(NoHeatReason.BOILER_FAULT)),
+        (ControlMode.HANDED_BACK, on(NoHeatReason.HANDED_BACK)),
+        (ControlMode.DISABLED, NO_HEAT_UNKNOWN),
+    ],
+)
+def test_the_cutoff_reason_never_hides_a_fault_a_hand_back_or_control_off(
+    mode: ControlMode, expected: NoHeat
+) -> None:
+    result = no_heat(mode, (Reason.OUTDOOR_CUTOFF,), GIVEN, rooms_calling=True)
+    assert result == expected
+
+
+def test_waiting_for_data_keeps_the_last_value_under_the_cutoff_too() -> None:
+    last = on(NoHeatReason.OUTDOOR_CUTOFF)
+    assert no_heat(ControlMode.WAITING_DATA, (Reason.ZONES_RECOGNITION,), last) == last
