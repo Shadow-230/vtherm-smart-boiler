@@ -44,6 +44,12 @@ its first value and then each change of at least ``MIXING_STEP_K`` from the valu
 (``MIXING_TARGET``, the circuit as its subject); its valve closed for safety, with the cause
 (``MIXING_CLOSED``: the mixed water too hot, or its sensor lost). The alarms the close raises are
 journaled as every alarm is.
+
+W33: the outdoor cut-off (``core.outdoor_cutoff``) — one entry where it begins to hold central
+heating off (``CUTOFF_START``; the first look after a start too) and one where it ends
+(``CUTOFF_END``, with the status it ended into), each with the outdoor value, its source and the
+threshold; nothing inside the band. A look that does not tell it leaves it as it was. Entries kept
+before W33 have no threshold: they read as they were.
 """
 
 from __future__ import annotations
@@ -55,6 +61,7 @@ from enum import StrEnum
 from typing import Any, TypeGuard
 
 from .hot_water_request import Last, duration_to_charge
+from .outdoor_cutoff import CutoffState
 from .why import Why, why_from_stored, why_to_stored
 
 JOURNAL_DAYS = 14
@@ -112,6 +119,13 @@ class Kind(StrEnum):
     # (``core.mixing.SafetyCause``).
     MIXING_TARGET = "mixing_target"
     MIXING_CLOSED = "mixing_closed"
+    # W33: the outdoor cut-off began to hold central heating off, and stopped — ``value`` the
+    # outdoor value it acted on (°C), its source as the one reason
+    # (``core.curve.OutdoorSource``), ``threshold`` the threshold (°C); an end's ``cause`` the
+    # status it ended into (``core.outdoor_cutoff.CutoffStatus``: below, or no live reading).
+    # Nothing inside the band.
+    CUTOFF_START = "cutoff_start"
+    CUTOFF_END = "cutoff_end"
 
 
 class Cause(StrEnum):
@@ -184,6 +198,7 @@ class Entry:
     was_level: str | None = None  # I20.5: an alarm changed: its level before
     was_reason: str | None = None  # I20.5: an alarm changed: what it found before
     changes: tuple[Change, ...] = ()  # I22.19: a settings save's fields, before → after
+    threshold: float | None = None  # W33: the outdoor cut-off's threshold, °C
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +221,9 @@ class Observed:
     # valve is closed for safety, with the cause.
     mixing_targets: Mapping[str, float] = field(default_factory=dict)
     mixing_closed: Mapping[str, str] = field(default_factory=dict)
+    # W33: the outdoor cut-off as control followed it (``ControlDecision.cutoff``); ``None``: not
+    # told at this look — it stays as it was.
+    cutoff: CutoffState | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +244,7 @@ def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState,
     previous = state.last
     alarms = _alarms(now.alarms, None if previous is None else previous.alarms)
     findings = _findings(now, alarms, previous)
+    was_cutoff = None if previous is None else previous.cutoff
     seen = Observed(
         now.controlling,
         now.called,
@@ -236,11 +255,13 @@ def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState,
         findings,
         mixing_targets=now.mixing_targets,
         mixing_closed=now.mixing_closed,
+        cutoff=was_cutoff if now.cutoff is None else now.cutoff,
     )
     if previous is None:
         entries, water = _start(now, at)
     else:
         entries, water = _control(state, previous, now, at)
+    entries.extend(_cutoff(was_cutoff, now.cutoff, at))
     mixing = _mixing(state, previous, now, at, entries)
     since = dict(state.since)
     before = {} if previous is None else previous.alarms
@@ -286,6 +307,31 @@ def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState,
     # Judged now, on or off: no longer waiting to be told whether it is still on.
     was_on = {k: v for k, v in state.was_on.items() if k in now.alarms and now.alarms[k] is None}
     return JournalState(seen, water, since, was_on, mixing=mixing), tuple(entries)
+
+
+def _cutoff(before: CutoffState | None, now: CutoffState | None, at: float) -> list[Entry]:
+    """W33: the outdoor cut-off beginning to hold — the first look after a start included — or
+    ending, against the last look told (``before``; ``None``: none, as not holding). Nothing at a
+    look that does not tell it (``now`` ``None``), nor while it holds or stays off — so nothing
+    inside the band."""
+    if now is None:
+        return []
+    held = before is not None and before.holding
+    if now.holding == held:
+        return []
+    threshold = now.threshold
+    if threshold is None and before is not None:
+        threshold = before.threshold
+    return [
+        Entry(
+            at,
+            Kind.CUTOFF_START if now.holding else Kind.CUTOFF_END,
+            () if now.source is None else (str(now.source),),
+            value=now.value,
+            cause=None if now.holding else str(now.status),
+            threshold=threshold,
+        )
+    ]
 
 
 def _mixing(
@@ -681,6 +727,8 @@ def entry_to_stored(entry: Entry) -> dict[str, Any]:
         stored["was_reason"] = entry.was_reason
     if entry.changes:
         stored["changes"] = [change_to_stored(change) for change in entry.changes]
+    if entry.threshold is not None:
+        stored["threshold"] = round(entry.threshold, 2)
     return stored
 
 
@@ -743,6 +791,7 @@ def entry_from_stored(raw: object) -> Entry | None:
         cause, duration = _optional_text(raw.get("cause")), _optional_float(raw.get("duration"))
         since, was_level = _optional_float(raw.get("since")), _optional_text(raw.get("was_level"))
         was_reason = _optional_text(raw.get("was_reason"))
+        threshold = _optional_float(raw.get("threshold"))
     except ValueError:
         return None
     # I22.19: a change that cannot be read is left out; the entry stays.
@@ -765,6 +814,7 @@ def entry_from_stored(raw: object) -> Entry | None:
         was_level=was_level,
         was_reason=was_reason,
         changes=changes,
+        threshold=threshold,
     )
 
 
