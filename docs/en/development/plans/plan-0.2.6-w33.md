@@ -1,8 +1,10 @@
 # Plan 0.2.6, W33 — The central heating held off above an outdoor temperature
 
-Status: decisions recorded 2026-12-18; waiting for the owner's go-ahead to build. Planned
-2026-12-18, revised the same day after the plan's critique (twelve findings, each checked by the
-main session), then the owner's answers recorded in each 🔒 question. Built only through the flow
+Status: decisions recorded 2026-12-18, the sensor fault decided again after the literature
+review; waiting for the owner's go-ahead to build. Planned 2026-12-18, revised the same day after
+the plan's critique (twelve findings, each checked by the main session), then the owner's answers
+recorded in each 🔒 question, then the owner's decisions after a review of the makers' manuals,
+the standards and the studies (decisions 11, 13–15). Built only through the flow
 of `CLAUDE.md`, "Building a step with subagents". On the control path: the coder runs on Opus.
 History once built: only the ✅ of a finished step is added.
 
@@ -19,6 +21,9 @@ request names no release.
   chosen stay, for history.
 - The raw notes: `research/2026-12-16-0.2.6-outdoor-cutoff.md` and
   `research/2026-12-18-w33-plan-notes.md` (git-ignored, on the owner's machine).
+- The literature review of 2026-12-18: `research/2026-12-18-w33-literature-manufacturers.md` (the
+  makers' controllers) and `research/2026-12-18-w33-literature-standards.md` (standards, building
+  physics, studies). The main session spot-checked their key values in the PDFs.
 
 What it does, in one sentence: above a threshold, 20 °C unless the user sets another, the plugin
 holds central heating off whatever VT calls, on the same outdoor temperature the heating curve
@@ -46,11 +51,27 @@ Of 2026-12-18:
 9. **No refusal for a missing outdoor source** (W33-D11).
 10. **No room guard and no room warning** (W33-D4). The protection against a dangerous setting is
     the threshold's lower limit, 10 °C (chosen over 15 °C), and the band's floor.
-11. **The cut-off uses exactly the outdoor value the curve uses**, with the plugin's existing
-    protections and no rules of its own for the sensor (W33-D3, W33-D15). The owner's words: "a
-    cold house is expected if the outdoor temperature matches the assumptions" and "the
-    protections for a missing sensor already exist".
+11. **The cut-off compares the outdoor value the curve uses** (`OutdoorState.effective`, the
+    lower of the current reading and its mean), not a value damped for it alone, chosen after the
+    literature review over a separately damped value (W33-D2, W33-D3). The curve stays as it is.
+    In the owner's words (W33-D4): "a cold house is expected if the outdoor temperature matches
+    the assumptions".
 12. The rest as recommended: W33-D5, W33-D6, W33-D7 (b), W33-D12, W33-D13, W33-D14.
+
+After the literature review, the same day:
+
+13. **A sensor fault: an hour, then the cut-off lets go** (W33-D3). While the curve holds the
+    last value for its hour (`held`), the cut-off keeps acting on it. At the day's mean
+    (`average_24h`), the cold-day value (`cold_day`) or no value at all, it lets go: heating
+    follows VT, the status `no_live_reading`. When a live reading returns, it acts again by the
+    threshold and the band, with no re-arm delay (W33-D15). The curve stays as it is. The reason:
+    every maker that says what it does on a sensor fault heats, and none keeps its cut-off (Facts,
+    "The literature"). This replaces decision 11's first form ("exactly the curve's value, with no
+    rules of its own"), which held the cut-off on the day's mean while the readings stayed lost.
+14. **The remaining accepted risk is a live sensor that reads wrong** — in the sun, or in a warm
+    place. The user guide says where to mount the sensor (Risks, Docs).
+15. **Out of scope, with their reasons:** exercising pumps and valves during the cut-off, and a
+    threshold per circuit (Out of scope).
 
 ## What this reverses
 
@@ -59,9 +80,6 @@ Each is brought in line by W33.9's docs, in English and Polish:
 - **Principle 11's opt-in** (scope §3) and `CLAUDE.md`'s "every user option has a cautious
   default": a control option on by default that holds heating off. A new, named exception, beside
   principle 12's (the owner's decision of 2026-12-18).
-- **Principle 11's fixed safeguard** "on a failed outdoor sensor a safe fallback setpoint, never
-  zero heat": with a sensor that fails on a warm day, the held value and then the day's mean keep
-  the cut-off holding while the readings stay lost (the owner's accepted risk, Risks).
 - **Principle 12** (scope §3): a sixth stated exception, with its reason.
 - **Scope §7:** "Summer and winter come from VT: the plugin has no summer switch of its own" and
   the user guide's same sentence; **"Frost protection is VT's … the plugin heats as for any
@@ -69,6 +87,11 @@ Each is brought in line by W33.9's docs, in English and Polish:
 - **The owner's strike of 2026-10-10** (scope §9): lifted for this switch only. FC1 stays struck.
 - **0.2.1's removal of `summer_threshold`**: it stays in `REMOVED_CONTROL_OPTIONS`; the new
   option has keys of its own.
+
+Not reversed: principle 11's fixed safeguard, "on a failed outdoor sensor a safe fallback
+setpoint, never zero heat". After the curve's hour without a live reading the cut-off lets go and
+heating follows VT (decision 13). An earlier form of this plan listed it here; the owner's
+decision after the literature review removed it.
 
 ## Facts
 
@@ -133,16 +156,24 @@ Verified on `dev` 2dcc453c, VT 12.1.1, 12.0.0 and 10.6.5 (`vendor/`), `vtherm_ap
 
 ### The outdoor value the curve uses
 
-- `OutdoorState.effective` (`core/curve.py` l. 209-218), from `update_outdoor` (l. 290-333):
-  - the sensor's reading, else the weather entity's (l. 312-315); the lower of the current
-    reading and its mean (3 h; 12 h with an underfloor room);
-  - without either, the last effective value for an hour (`held`, l. 316-325);
+- `OutdoorState` (`core/curve.py` l. 208-218) carries `effective` and its `source`
+  (`OutdoorSource`, l. 200-205: `sensor`, `weather`, `held`, `average_24h`, `cold_day`; the
+  default is `cold_day`). `update_outdoor` (l. 293-333) sets them:
+  - the sensor's reading, else the weather entity's (l. 312-315): the **live** sources; the
+    lower of the current reading and its mean (3 h; 12 h with an underfloor room), l. 333;
+  - without either, the last effective value for `DEFAULT_HOLD_S`, one hour (l. 233), from the
+    last real reading (`held`, l. 322-324);
   - then the last day's mean of the recorded readings, held while the readings stay lost
-    (`average_24h`);
-  - with too little recorded, `cold_day`: **no effective value** (l. 326: the day mean is none);
-    the curve then takes its value at −15 °C.
+    (`average_24h`, l. 320-321, 325-326);
+  - with too little recorded, `cold_day`: **no effective value** (l. 325-326: the day mean is
+    none); the curve then takes its value at −15 °C.
+- **A stored state after a restart** keeps `effective`, `source` and `updated_at`
+  (`control.py` l. 736-760): with the readings lost at start-up, the hour counts from the last
+  real reading before the restart.
 - **The protections before it:** a stuck sensor is never used, and one deviating warm gives way to
-  the weather entity (`core/signal_check.py` `curve_sensor` l. 543-560); readings are used only
+  the weather entity, or, with no weather reading, to the held value and the fallback
+  (`core/signal_check.py` `curve_sensor` l. 543-560): for the curve and the cut-off, that is a
+  lost sensor. Readings are used only
   fresh and in range, −60…60 °C (`core/signals.py` l. 144-146), the gateway's 0.0 after a reset
   read as unknown (l. 219-240). The mean is kept across a restart (I12.22). The outdoor repair
   rises after 15 minutes without a reading.
@@ -175,23 +206,80 @@ cut-off VT's central boiler is on, so Auto-TPI counts those cycles as heated.
 
 ### The literature
 
-In `research/literature/INDEX.md`, unless marked; read again on 2026-12-18 for the band:
+A summary of the review of 2026-12-18: the makers' controllers in
+`research/2026-12-18-w33-literature-manufacturers.md` (MAN; its §14 compares them, §15 draws the
+patterns) and the standards, building physics and studies in
+`research/2026-12-18-w33-literature-standards.md` (STD). The files are in
+`research/literature/INDEX.md` unless marked below. **The makers' values are settings, not
+evidence: no maker gives a reason for its default or its band** (MAN §16).
 
-- EN 12098-1:2022, §3.14: the "summer/winter switch function".
-- Danfoss ECL A231/A331, "Summer, cut-out" 1x179 (pp. 74-75 and the parameter list): off above the
-  value; on again once the actual **and** the filtered outdoor temperature are below it; factory
-  20 °C, OFF or 1–50 °C. **No band of its own:** the filter does that work.
-- Honeywell SDC §4.2.3.4 (pp. 54-55): off on the averaged and current temperature; undone 1 K
-  beyond the value — **a fixed 1 K**, not a setting; undone on a sensor defect and while frost
-  protection is active; factory 20 °C.
-- Vaillant VRC 720, "AT-Abschaltgrenze": 21 °C with a boiler; **no band stated**.
-- Remeha Tzerra Ace AP073: 10–30 °C, default 22 °C; AP074 forces summer, "hot water stays on"; a
-  "neutral band summer" state (AM091), **its width not stated**.
-- Siemens RVL470 §8.2.2: a 1 K switching differential. **Read online (manualslib); not kept, not
-  in `INDEX.md`.** Whether it can be set was not seen.
-- **So no maker's manual here gives a range for the band**, and none gives a floor for the point
-  where heating returns. The range and the floor below are the plugin's proposals, provisional
-  (K4).
+- **The function is everywhere.** Every weather-compensating controller read has it, as a
+  "summer/winter changeover" (Buderus, Bosch, Siemens, Brötje, Wolf, Weishaupt) or a "heating
+  limit", "economy function" or "cut-off" (Viessmann, Danfoss, Honeywell, Vaillant). EN 12098-1
+  defines a "summer/winter switch function" that switches heating "depending on a function of the
+  outside air temperature" and leaves the function open (§3.14, STD §1); its requirement and test
+  are in no free preview, not read.
+- **Defaults 17–25 °C, most often 17–20 °C:** 17 °C (Buderus Logamatic 4000, EMS plus RC310,
+  Siemens RVA63), 18 °C (Siemens RVS), 20 °C (Danfoss, Honeywell, Brötje, Wolf, Weishaupt's
+  example), 21 °C (Vaillant with a boiler), 22 °C (Remeha), 25 °C (Viessmann Vitodens 200-W)
+  (MAN §14, §15.2).
+- **Ranges from 8–10 °C up to 30–40 °C:** 8–30 (Siemens), 10–30 (Remeha, Buderus 4000, EMS plus
+  through EMS-ESP), 10–35 (Viessmann), 0–40 (Wolf), 1–50 (Danfoss) (MAN §14).
+- **The band: 1 K, or ±1 K around the setting** (a 2 K band): on again 1 K below (Buderus/Bosch,
+  Siemens LMS14, Honeywell), ±1 K (Siemens RVA63 and RVS46, Viessmann 200-W). Several state none;
+  Danfoss has none and lets its filter do the work. **No maker, standard or study gives a range
+  for the band, or a floor for the point where heating returns** (MAN §15.5; STD §3.2).
+- **The outdoor value compared.** Most makers compare a **damped** value: a building time
+  constant of 12–21 h or more (Siemens 15 h by default, 0–50 h; Viessmann A6 21.3 h), or a mean
+  (Brötje, Wolf); Buderus says the switch comes "a few hours" after the threshold is reached
+  (MAN §15.3). That is a **seasonal** switch, like the heating limit of building physics, which
+  is defined on the daily mean (STD §1, §3.1). The US **"warm weather shutoff"** works on the
+  **current** outdoor temperature: factory 68–72 °F (20–22 °C), set "no lower than" the room
+  setpoint, 1–2 K above it with night setback (Arena 2013, PDF pp. 22, 36; STD §1, §2.1). **W33
+  is of the second kind:** the curve's effective value is the lower of the current reading and
+  its 3 h mean (12 h with an underfloor room), so it may act within a day; at 20 °C it seldom
+  acts in the heating season (STD §6).
+- **Where both values are used, the makers switch off on the warmer view and on again on the
+  colder** (Danfoss: on only when current and filtered are below; Honeywell, Siemens RVL470,
+  LMS14's 24-hour limit; MAN §15.4). The curve's `min(current, mean)` is the other way round — off
+  only when both are above, on as soon as either falls —: the side of heat.
+- **The heating limit by building standard,** on the daily mean (Loga, IWU 2004, Tab. 1; SFOE
+  leaflet; STD §2.1): old buildings 15–17 °C, renovated 12–15 °C, new 10–12 °C, passive houses
+  8–10 °C. The European limit is "always set lower than the room temperature" (SFOE).
+- **Hot water always continues** under the makers' cut-off: what is switched off is the heating
+  circuit — its pump, its mixing valve, Viessmann's flow setpoint at 0 °C (MAN §15.6).
+- **Frost protection** stays active under the cut-off and works on the outdoor temperature at
+  1–5 °C (Viessmann on at 1 °C, off at 3 °C; Buderus 4000 1 °C; EMS plus 5 °C; Danfoss 2 °C
+  recommended; Vaillant below 4 °C for over 4 h), Remeha at −10 °C (MAN §15.7). **With a true
+  reading it can never meet a cut-off at 10 °C or above;** it protects against a wrong one
+  (STD §6).
+- **On an outdoor-sensor fault, every maker that says what it does heats:** Danfoss assumes 0 °C,
+  Viessmann controls as at 0 °C, Buderus 4000 assumes the design minimum, Honeywell undoes its
+  cut-off. **None keeps the cut-off.** Vaillant, Remeha, Siemens, Brötje, Wolf and Buderus EMS
+  plus do not say (MAN §15.8, §16; STD §3.4).
+- **Pumps and valves are exercised** after 24 h or more standing still, from daily to every third
+  day, for 5 s to 7 min (Danfoss, Honeywell, Siemens, Wolf, Buderus MM100; MAN §15.7).
+- **The makers set the threshold per heating circuit**, some with one central value for every
+  circuit (Siemens RVA63 and RVS, Buderus 4000; MAN §14).
+- **A sunlit sensor reads high:** a shielded sensor in front of a façade read up to 2.8 °C high,
+  peaks 2.9–4.8 °C, "up to 5 degrees" with no wind (Teichmann et al., *Sensors* 2024; STD §3.3);
+  a bare sensor in direct sun was not measured, its error assumed larger. Arena 2013 (PDF p. 30)
+  puts it away from every exhaust vent and out of direct sun "during any portion of the day";
+  the SFOE leaflet warns that the reading is "often wrong (faulty outdoor sensor or solar
+  radiation)".
+- **How W33's values compare.** 20 °C sits among the makers' defaults (the commonest value with
+  17 °C) and at the bottom of the US warm weather shutoff's factory values. It is above every
+  European heating limit, but that is another quantity: a daily-mean limit of 15 °C and a
+  current-value cut-off of 20 °C are different rules (STD §6). The range 10–30 °C is the makers'
+  commonest (Remeha, Buderus); its bottom reaches the new-building and passive-house limits, though
+  on a 3 h value 10 °C is already sharp — an afternoon at 11 °C could cut heating on a day whose
+  mean is 6 °C (STD §6) —, and its top serves only as "almost never". The band's default, 1 K, is
+  the makers' value; **its range 0.5–3 K and the 9 °C return floor remain the plugin's proposals,
+  provisional (K4).**
+- **Copies without a row in `INDEX.md`:** Siemens RVA63 and RVS46 and Viessmann Vitotronic 200-H
+  (`research/literature/i28-outdoor/`), Wolf's mixer module (`i28-valve/`); their sources are in
+  `research/2026-12-09-i28-literature-outdoor.md` and `…-valve.md` (MAN §16). Siemens RVL470,
+  Siemens LMS14 and Wolf BM-2 were read online, not kept.
 
 ### Assumed
 
@@ -220,7 +308,7 @@ In `research/literature/INDEX.md`, unless marked; read again on 2026-12-18 for t
   plugin's proposal, provisional (K4).
 - **No refusal for a missing outdoor source.** The form's description says the cut-off acts only
   with an outdoor sensor or a weather entity picked under "Heating"; without one it never holds
-  (status `no_reading`).
+  (status `no_live_reading`).
 - Not an advanced key ("restore defaults" never resets it); not among the answers a save compares
   for a hand-back (I23.5's carry).
 - **A stored value is read as follows** (W33-D13):
@@ -239,20 +327,37 @@ In `research/literature/INDEX.md`, unless marked; read again on 2026-12-18 for t
 ### R2 — The cut-off's state (pure, `core/outdoor_cutoff.py`)
 
 Worked out at every control step, control on or off, from the previous state, the option and the
-outdoor state the curve uses. Nothing else: no rules of its own for the sensor.
+outdoor state the curve uses: its effective value and its source (Facts). Nothing else. The curve
+is not changed: it goes on using the day's mean and the cold-day value as today.
 
-1. **Option off or unusable:** never holds.
-2. **The value read:** `OutdoorState.effective`, whatever its source — the sensor, the weather
-   entity, the hour's held value, the day's mean. With no effective value (none yet, or
-   `cold_day`), nothing to compare: not holding, status `no_reading`.
-3. **The band:** holding starts once the value is **above** the threshold (strictly), and ends
+1. **Option off or unusable:** never holds (status `off`, `invalid`).
+2. **A live reading, or the curve's hour:** with the source `sensor` or `weather` (live), or
+   `held` (the curve's last value for its hour after the readings are lost), the effective value
+   is compared by the band (rule 4). A source changing between these three changes nothing by
+   itself: holding goes on through a dropout of less than an hour.
+3. **No live reading past the hour:** with the source `average_24h` or `cold_day`, or no
+   effective value at all (no outdoor source picked, none yet, a value that is not finite): **not
+   holding, at once, from holding too**, status `no_live_reading`. Heating follows VT. The day's
+   mean is never compared, whatever its value.
+4. **The band:** holding starts once the value is **above** the threshold (strictly), and ends
    once it is **at or below** threshold − band. In between, the state stays as it was.
-4. **No stored state:** after a restart or a reload the previous state is "not holding"; the
-   outdoor mean is kept across a restart (I12.22).
+5. **A live reading back** after rule 3: compared by rule 4 from "not holding" — above the
+   threshold, holding again at that step; in the band or below, not holding. **No re-arm delay**
+   (W33-D15).
+6. **No stored state:** after a restart or a reload the previous state is "not holding"; the
+   outdoor state is kept across a restart (I12.22), its source included, so the readings lost at
+   start-up give `held` until an hour after the last real reading, then rule 3.
 
 The status shown: `off`, `holding`, `below` (no hold: under the threshold, or in the band coming
-from below), `no_reading`, `invalid`; with `since`, the threshold, the band, the value read and its
-source.
+from below), `no_live_reading`, `invalid`; with `since`, the threshold, the band, the value read
+and its source (the value only from a live source or `held`).
+
+**Why `no_live_reading`, not `no_reading`** (the name the owner left to the plan): at
+`average_24h` the curve has a value, so "no reading" would contradict the value shown beside it.
+One status covers "no source picked" and "a source lost past the hour": the pure function cannot
+tell them apart (with neither, the curve's source is `cold_day` too, `core/curve.py` l. 205), and
+the two are told apart elsewhere — the form's description for a missing source, the outdoor
+repair issue for a lost one.
 
 ### R3 — What control does while it holds
 
@@ -309,31 +414,55 @@ an entity of their own.
 - **After the upgrade a Repairs issue says so once**, with a link to the settings; it goes when
   acknowledged or when the setting is changed. An issue of its own, not `changed_defaults.py`
   (Facts: that module reviews a stored value against an old default; here nothing is stored).
-- **The band is a user option**, default 1 K, beside the threshold. No maker's manual read gives a
-  range (Facts): 0.5–3 K is proposed, provisional (K4).
+- **The band is a user option**, default 1 K, beside the threshold — the makers' value. No maker,
+  standard or study gives a range (Facts, "The literature"): 0.5–3 K is proposed, provisional
+  (K4).
 - **The threshold's range stays 10–30 °C**; the form refuses anything below 10 °C (the owner chose
   10 °C over 15 °C). The point where heating returns, threshold − band, may not fall below 9 °C
   (proposed, provisional, K4; no source).
-- The reading: the curve's effective value (W33-D3).
+- **The reading: the curve's effective value**, confirmed after the literature review over a value
+  damped for the cut-off alone. Most makers compare a damped value (a building time constant of
+  12–21 h, a seasonal switch); the US warm weather shutoff (Arena 2013: factory 68–72 °F, no lower
+  than the room setpoint) works on the current temperature. W33 is of the latter kind: it may act
+  within a day, and at 20 °C it seldom acts in the heating season (Facts, "The literature").
+- **20 °C and 10–30 °C kept** after the review: 20 °C is among the makers' defaults (17–25 °C,
+  most often 17–20 °C) and their commonest range is 10–30 °C (Facts, "How W33's values
+  compare").
 - The monitor's measured heating threshold is shown in the form's description as a hint when it is
   known, never applied.
 
 For history: off by default, opt-in (principle 11, this plan's earlier recommendation); a fixed
-1 K band; a separate 24-hour mean, as Honeywell's "averaged"; the current reading alone.
+1 K band; a separate 24-hour mean, as Honeywell's "averaged", or a damped value with a building
+time constant, as most makers (considered after the literature review, not chosen); the current
+reading alone.
 
 ### W33-D3 ✅ A wrong or missing outdoor reading
 
-**The owner, 2026-12-18: the cut-off uses exactly the outdoor value the curve uses**, with the
-plugin's existing protections — the hour's hold of the last value, then the day's mean held while
-the readings stay lost, then the cold-day value; a stuck sensor replaced by the weather entity; the
-outdoor repair after 15 minutes. No rules of its own: no release for a doubted sensor or the indoor
-warning, no special handling of `held` or `average_24h`, no "lower of two live sources". With no
-effective value at all, it does not hold (`no_reading`). In the owner's words: "the protections for
-a missing sensor already exist".
+**The owner, 2026-12-18, after the literature review: an hour, then the cut-off lets go**
+(decision 13, R2):
 
-For history: (earlier recommendation) act only on a live `sensor` or `weather` reading, released at
-once on `held`, `average_24h` or `cold_day`, and released while a check doubts the sensor;
-(critique) the lower of the sensor and the weather entity.
+- While the curve holds the last value for its hour (`held`), the cut-off keeps acting on it.
+- At `average_24h`, `cold_day` or no value at all, it lets go at once: heating follows VT, the
+  status `no_live_reading`.
+- When a live reading returns, it acts again by the threshold and the band. No re-arm delay.
+- The curve stays as it is; the plugin's other protections stay too — a stuck sensor never used,
+  one deviating warm giving way to the weather entity (or, without one, to the hour and then the
+  release), the outdoor repair after 15 minutes. No release for a doubted live sensor or for the
+  indoor warning, and no "lower of two live sources".
+
+The reason: every maker that says what it does on a sensor fault heats — Danfoss assumes 0 °C,
+Viessmann controls as at 0 °C, Buderus the design minimum, Honeywell undoes its cut-off — and none
+keeps the cut-off (Facts, "The literature").
+
+For history:
+
+- **The owner's first answer of 2026-12-18**, replaced the same day: the cut-off uses exactly the
+  outdoor value the curve uses, the day's mean included, held while the readings stay lost, with
+  no rules of its own ("the protections for a missing sensor already exist"). Its accepted risk —
+  a sensor failing on a warm day keeping heating off until fixed — is gone with it.
+- (earlier recommendation) act only on a live `sensor` or `weather` reading, released at once on
+  `held` too, and released while a check doubts the sensor;
+- (critique) the lower of the sensor and the weather entity.
 
 ### W33-D4 ✅ Frost protection and a cold room
 
@@ -341,7 +470,10 @@ once on `held`, `average_24h` or `cold_day`, and released while a check doubts t
 cold room or a frost call, and no Repairs issue is raised for a cold room. In the owner's words: "a
 cold house is expected if the outdoor temperature matches the assumptions". The protection against
 a dangerous setting is the threshold's lower limit, 10 °C, and the band's floor (W33-D2). The
-accepted risk is in Risks.
+literature agrees as far as a true reading goes: the makers' frost protection works at 1–5 °C
+outdoors and can never meet a cut-off at 10 °C or above; it guards against a wrong reading. A lost
+sensor is now released after the hour (W33-D3); a live sensor that reads wrong is the accepted
+risk (Risks).
 
 For history: (a) a room guard, releasing below 18 °C (WHO 2018) and 0.5 K below the room's target,
 back at 19 °C; (b) also VT's frost preset through `requested_preset`; (c) asking VT's author for the
@@ -401,8 +533,8 @@ For history: (a) the circuit held off too; (b) the state kept in the control sto
 **The owner, 2026-12-18:** in "Control mode", at both levels of detail, hidden in monitoring only.
 **No refusal when no outdoor source is picked**, in the form or at the final save: with the
 cut-off on by default it would block every save. Without an outdoor value the cut-off does not
-hold (`no_reading`), and the form's description says so. This changed this plan's earlier rule (a
-refusal, then a check at the setup flow's final save).
+hold (`no_live_reading`), and the form's description says so. This changed this plan's earlier
+rule (a refusal, then a check at the setup flow's final save).
 
 For history: (b) "Link with Versatile Thermostat"; (c) "Heating"; (d) "General", rejected.
 
@@ -432,13 +564,18 @@ For history: (b) later.
 
 ### W33-D15 ✅ The boiler cycling at the cut-off's edges
 
-**The owner, 2026-12-18: the band alone.** The curve's value already holds through a short sensor
-dropout (the hour's hold), so a dropout starts nothing; there is no room guard to toggle. No re-arm
-delay.
+**The owner, 2026-12-18: the band alone, confirmed after the literature review.** No re-arm
+delay. A dropout shorter than the hour starts nothing: the cut-off keeps acting on `held`. A
+longer one releases once, after the hour, and a live reading back above the threshold holds again
+at once: one start and one stop per loss of over an hour. A sensor that comes and goes is bounded
+by the same hour, since each real reading starts the hour again (`core/curve.py` l. 322-324): it
+cannot release more than once an hour. There is no room guard to toggle. No maker read sets a
+timer of its own beside its damping, except the Ariston group's minimum time above the threshold
+(MAN §15.3).
 
 For history: (a) a 30-minute re-arm delay after any release, with a 0.5 K band on the room-target
-side; (b) keep the last state while the source is `held`; (c) both — the owner's first answer,
-replaced the same day by W33-D3's.
+side; (b) keep the last state while the source is `held` — what decision 13 now does, within the
+hour; (c) both — the owner's first answer, replaced the same day by W33-D3's.
 
 ## Steps
 
@@ -447,10 +584,14 @@ on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by s
 
 - **W33.1 — `core/`, the cut-off.** New `core/outdoor_cutoff.py`, pure: `CutoffConfig` (on,
   threshold, band; none where off or unusable), `CutoffStatus`, the state (holding, status, since)
-  and `follow_cutoff(previous, config, outdoor, now)` as R2. Constants with their sources:
-  the threshold's bounds 10–30 and default 20 (Remeha AP073; Danfoss, Honeywell), the band's
-  0.5–3 and default 1 (Honeywell, Siemens; the range provisional, K4), the return floor 9 °C
-  (provisional, K4, no source).
+  and `follow_cutoff(previous, config, outdoor, now)` as R2: the sources it compares (`sensor`,
+  `weather`, `held`) named in one place, every other source or a missing or non-finite value
+  released (`no_live_reading`). Constants with their sources: the threshold's bounds 10–30
+  (Remeha AP073, Buderus Logamatic 4000) and default 20 (Danfoss, Honeywell, Brötje, Wolf; the US
+  warm weather shutoff's factory 68–72 °F, Arena 2013), the band's default 1 (Honeywell, Siemens,
+  Buderus/Bosch) and its range 0.5–3 (provisional, K4, no source), the return floor 9 °C
+  (provisional, K4, no source). The module docstring says why the day's mean is never compared:
+  every maker that states its sensor-fault rule heats.
 - **W33.2 — `core/`, control.** `core/controller.py`: `ControlConfig.outdoor_cutoff`,
   `ControlState.cutoff`, the status in `ControlDecision`; `decide` follows the cut-off after the
   outdoor update; `_want_heat` takes it after the fault and before VT's call, a circuit asking
@@ -474,8 +615,9 @@ on Opus for W33.1–W33.6) and the test writer (`sb-test-writer`) work side by s
   stored, the issue in the entry's issue list, deleted once the stored cut-off differs from its
   defaults; `const.py`: the comment over `REMOVED_CONTROL_OPTIONS`. `translations/en.json`
   (config and options `mode`: fields, descriptions with what it does and what it risks — on by
-  default, no outdoor value no hold, a failed sensor on a warm day, frost calls held off, hot
-  water, Auto-TPI —, the errors, the two issues) and the keys in `pl.json`.
+  default, no live outdoor reading no hold, a lost sensor holding for an hour and then letting
+  go, a sensor in the sun or a warm place reading high (mount it out of the sun), frost calls held
+  off, hot water, Auto-TPI —, the errors, the two issues) and the keys in `pl.json`.
 - **W33.6a — the Home Assistant layer, control.** `control.py`: the status into the control
   status; `coordinator.py`: the series recorded (W33.4), the journal entries; `__init__.py` or
   `repairs.py`: the issue for an unusable value.
@@ -511,18 +653,31 @@ Positive:
 - Band 0.5: from holding, 19.6 → holds, 19.5 → ends. Band 3: 17.1 → holds, 17.0 → ends.
 - Back and forth inside the band (19.2, 19.8, 20.0, 19.5 …): no change of state at any step.
 - The bounds: threshold 10 with band 1 (returns at 9.0), threshold 30 with band 3.
-- **It follows the curve's value through each source:** `sensor`, `weather`, `held` (the last
-  value: holds where it was above), `average_24h` (the day's mean above → holds; at or below
-  threshold − band → ends) — the value and its source in the status.
+- **The live sources and the hour are compared:** `sensor` and `weather` at 25 → holds; `held`
+  at 25 → holds, from not holding too (a restart inside the hour); `held` at 19.5 → the state
+  stays as it was (the band) — the value and its source in the status.
+- **Through a dropout inside the hour:** holding at 25 on `sensor`, then `held` at 25 for
+  several steps → holding throughout, `since` unchanged, no end and no new start.
+- **A source change between live ones** (`sensor` → `weather` → `sensor`) → compared at each
+  step; holding goes on while the value stays above threshold − band.
+- **A live reading back after the release:** released (`average_24h`), then `sensor` at 25 →
+  holds at that step; at 20.1 → holds; at 20.0 → not holding (strictly above); at 19.5 (in the
+  band) → not holding, then 20.1 → holds. No delay at any step.
 - The effective value is the lower of the current reading and its mean: current 25, mean 18 → no
   hold.
 
 Negative, at every input:
 
-- No effective value (none yet, `cold_day`), NaN, ±inf → not holding, `no_reading`, from holding
-  too.
+- **Released past the hour:** holding at 25, then the source `average_24h` with a value of 25,
+  30 or 60 → not holding at that step, `no_live_reading`; the day's mean never compared, from
+  not holding too.
+- `cold_day`, or no effective value with any source (none yet, a restored state with none) → not
+  holding, `no_live_reading`, from holding too.
+- A value NaN, +inf or −inf on `sensor`, `weather` or `held` → not holding, `no_live_reading`,
+  no crash.
+- `held` with no effective value (should not happen) → not holding, no crash.
 - Option unusable (threshold or band none, NaN, out of range; threshold − band below 9) →
-  `invalid`, never holds.
+  `invalid`, never holds, whatever the source.
 - The clock set back → no crash, `since` never in the future.
 
 ### Core — `tests/core/test_controller.py`
@@ -542,11 +697,24 @@ Negative, at every input:
 - "Stopped" and the cut-off together → off, no hold.
 - The comfort correction switched on in the core config (not offered to users), rooms short: no
   rise over hours of holding.
-- A stuck sensor: the curve takes the weather entity (`curve_sensor`) and the cut-off follows that
-  value; a sensor lost with no weather entity → the hour's held value, then the day's mean: the
-  cut-off holds on while they are above the threshold; with neither, no hold.
-- A restart: the mean restored at 21 °C → holds once the recognition period ends; at 19.5 °C (in
-  the band) → not holding, heats where VT calls.
+- **The sensor lost, through `update_outdoor` itself** (the curve's real function, not a stub),
+  no weather entity, holding at 25 °C, VT calling: at 59 minutes after the last reading → still
+  off, the source `held`, nothing written that lights the burner; at 61 minutes, with a day's
+  mean of 25 → heats at that step (the path's "on", the reason no longer `outdoor_cutoff`),
+  `no_live_reading`; with too little recorded (`cold_day`) → heats likewise. The water and the
+  curve at that step are the curve's as today (the day's mean, or the cold-day value), unchanged
+  by the cut-off.
+- **The reading back** at 25 °C after that → off at that step, reason `outdoor_cutoff` where VT
+  calls; at 19.5 °C → heats on.
+- **A sensor that comes and goes**, readings 70 minutes apart at 25 °C, VT calling throughout →
+  at most one release and one hold per gap; never more than one start an hour.
+- A stuck sensor: the curve takes the weather entity (`curve_sensor`) and the cut-off follows
+  that live value; a stuck sensor with no weather entity → the hour on `held`, then released.
+- A sensor deviating warm with no weather reading → the curve's hour, then released.
+- A restart: the stored state with the source `sensor` at 21 °C → holds once the recognition
+  period ends; at 19.5 °C (in the band) → not holding, heats where VT calls; the readings lost at
+  start-up, the last reading 30 minutes before → `held`, holds, then released 30 minutes later;
+  the last reading 2 hours before → released at once.
 
 ### Core — `test_boiler_call.py`, `test_journal.py`, the analyses
 
@@ -569,7 +737,7 @@ Negative, at every input:
   68 °F where Home Assistant uses °F) and the band (1 K, shown as 1.8 °F) revealed; saved in °C
   and K.
 - **No refusal without an outdoor source**, in the options flow and at setup (where "Control mode"
-  comes before "Heating"): saved; the status then `no_reading`, nothing held.
+  comes before "Heating"): saved; the status then `no_live_reading`, nothing held.
 - The threshold: 9.5 and 30.5 refused, 10 and 30 accepted; text, NaN refused.
 - The band: 0.4 and 3.1 refused, 0.5 and 3 accepted; text, NaN refused; threshold 10 with band
   1.5 (returns at 8.5) refused, with band 1 accepted; threshold 11 with band 2 accepted.
@@ -604,11 +772,17 @@ With the cut-off at its defaults, VT's helper on, a room calling:
 
 - Sensor at 25 °C (and its mean) → off, reason `outdoor_cutoff`, the binary sensor on.
 - The weather entity alone at 25 °C → off.
-- No outdoor sensor or weather entity picked → heats, `no_reading`.
-- Sensor unavailable, unknown, stale, "abc", NaN, inf, 61 °C, the OTGW's 0.0 after a reset, with
-  no weather entity, after 25 °C → the curve's held value: still off for the hour, nothing written
-  that lights the burner; then the day's mean: still off while it is above the threshold; the
-  outdoor repair after 15 minutes; with too little recorded (`cold_day`) → heats.
+- No outdoor sensor or weather entity picked → heats, `no_live_reading`.
+- **A dropout under the hour:** sensor unavailable, unknown, stale, "abc", NaN, inf, 61 °C, the
+  OTGW's 0.0 after a reset, with no weather entity, after 25 °C → the curve's held value: still
+  off at 59 minutes, the source `held` shown, nothing written that lights the burner; the outdoor
+  repair after 15 minutes.
+- **A dropout over the hour:** the same at 61 minutes, a day's mean of 25 °C recorded → heats
+  (the path's "on", as VT calls), `no_live_reading`, the binary sensor off, the journal's end
+  entry; with too little recorded (`cold_day`) → heats likewise. The outdoor repair stays.
+- **The reading back** at 25 °C → off at that step; at 19.5 °C → heats on.
+- **The sensor lost, the weather entity live at 25 °C** → the curve takes the weather: off, the
+  source `weather`, no release.
 - A sensor in °F at 77 °F → 25 °C, off; with no unit where one is needed → refused as today
   (I14.2), the curve's fallbacks follow.
 - A stuck sensor at 25 °C while the weather entity reads 12 °C → the curve takes the weather:
@@ -638,7 +812,7 @@ module or other entity, and a relay, while the cut-off holds with VT calling:
 
 - "Boiler now", the Overview and the dashboard widget with `call_reason` `outdoor_cutoff`: "held off
   above …" with the threshold and value in the user's unit; not "the burner waits"; no flame.
-- The status `no_reading` and `invalid`: their words.
+- The status `no_live_reading` and `invalid`: their words.
 - A past moment whose reason was not recorded: no cut-off text invented.
 - Missing or malformed attributes: no crash, nothing shown for the cut-off.
 
@@ -655,10 +829,14 @@ module or other entity, and a relay, while the cut-off holds with VT calling:
      shown;
   2. outdoor 18.5 °C → heat at once; back to 19.5 °C → still heat (the band);
   3. outdoor 25 °C, both outdoor signals failed for a few minutes → still no heat, the source
-     `held` shown;
+     `held` shown; the signals back → still no heat, no journal entry for an end or a start;
   4. outdoor 25 °C, VT's "Frost protection", a room at 4 °C → no heat (the owner's decision);
   5. a restart at 25 °C → no heat once the recognition period ends;
   6. threshold 10 °C with a band of 1.5 K → refused.
+- **Not in J4: the release after the hour.** It needs both outdoor signals failed for over an
+  hour of real time in each run; the simulator was not found to move the plugin's clock. The
+  integration tests cover it with the time moved ("A dropout over the hour"). The main session
+  may add it as an optional long step if the owner wants it seen in a real Home Assistant.
 - **The upgrade:** Y1 and Y2 (`devenv/j4/upgrade.py`) run the migrations from beta.1 and beta.2;
   the migration to minor version 35 raises `outdoor_cutoff_on` there. Their checks of the issues
   must allow it.
@@ -675,13 +853,26 @@ module or other entity, and a relay, while the cut-off holds with VT calling:
 
 ## Risks
 
-- **The owner's accepted risk.** An outdoor sensor that fails on a warm day leaves the curve's held
-  value, then the day's mean, in force while the readings stay lost (`core/curve.py`
-  `update_outdoor`). Heating stays off until the sensor is fixed. The outdoor repair after 15
-  minutes tells the user. There is no other automatic protection. The same holds for a sensor that
-  reads warm with no check to catch it, during real frost: heating stays off, VT's frost calls
-  included. In the owner's words: "a cold house is expected if the outdoor temperature matches the
-  assumptions" and "the protections for a missing sensor already exist".
+- **The owner's accepted risk: a live sensor that reads wrong.** A sensor in the sun, or in a warm
+  place (a boiler room, a loft, near an exhaust vent), reads high while it still reports. The
+  cut-off then holds heating off, VT's frost calls included, while the rooms cool. The size of the
+  error: a shielded sensor in front of a façade read up to 2.8 °C high, peaks 2.9–4.8 °C, "up to 5
+  degrees" with no wind (Teichmann et al. 2024); a bare sensor in direct sun was not measured and
+  is assumed to err more. What limits it: the curve's lower of the current reading and its 3 h
+  mean, so a short sunlit spike does not cut heating, and heating returns as soon as either
+  falls; a sensor deviating warm from the weather entity gives way to it (`curve_sensor`); a
+  sensor indoors limits itself — the house cools, the reading falls, heating returns. What does
+  not: a sensor in the sun all afternoon passes the mean too, and one in a warm, unheated room
+  can hold heating off while the house cools. No automatic protection beyond these; the remedy is
+  where the sensor is mounted — out of direct sun at any time of the day and away from every
+  exhaust vent (Arena 2013, PDF p. 30; SFOE) — and the user guide says so (Docs). In the owner's
+  words: "a cold house is expected if the outdoor temperature matches the assumptions".
+- **A lost sensor holds heating off for up to an hour** above the threshold (the curve's `held`),
+  then lets go: heating follows VT, on the day's mean or the cold-day value as the curve does
+  today. The outdoor repair after 15 minutes tells the user. A warm day's mean can no longer hold
+  heating off (decision 13).
+- **A sensor that comes and goes** above the threshold: one release after each gap of over an
+  hour, and one hold when it returns — at most one start an hour (W33-D15).
 - **The upgrade turns it on** for every installation with control: above 20 °C outdoors heating
   stops where it ran before. The Repairs notice and the changelog say so.
 - **A gateway with an OpenTherm thermostat:** `CH=0` masks the thermostat's call too.
@@ -693,24 +884,36 @@ module or other entity, and a relay, while the cut-off holds with VT calling:
 ## Docs to change (W33.9, English and Polish alike)
 
 - **Scope** (`docs/<language>/specification/scope.md`): principle 11 — the cut-off among the
-  user's choices, its on-by-default exception, and the failed-sensor safeguard's limit; principle
-  12's sixth exception, with its reason; §7's summer bullet (EN l. 962-964), the frost protection
-  bullet and the missing-data rule; §9's strike of 2026-10-10 (lifted for this switch, FC1 still
-  struck); §11's list of 2026-09-25 gets a note.
+  user's choices and its on-by-default exception; the failed-sensor safeguard kept (after the
+  curve's hour the cut-off lets go); principle 12's sixth exception, with its reason; §7's summer
+  bullet (EN l. 962-964), the frost protection bullet and the missing-data rule; §9's strike of
+  2026-10-10 (lifted for this switch, FC1 still struck); §11's list of 2026-09-25 gets a note.
 - **The user guide** (`docs/<language>/user-guide/user-guide.md`): the summer sentence (EN l. 549,
   PL l. 583); §4.5 "Frost protection" (EN l. 813, PL l. 859): above the threshold VT's frost calls
-  are held off; the option in "Control mode", on by default, its band, what it risks; the failed
-  sensor on a warm day; hot water per path, with the relay case and a circuit run by other
-  automation; Auto-TPI; the upgrade's notice; what the page, the binary sensor and the journal
-  show.
+  are held off; the option in "Control mode", on by default, its band, what it risks; that it acts
+  on the current outdoor temperature within a day, not as a makers' seasonal switch on a damped
+  value, and how to choose the threshold (at or above the rooms' temperature); a lost sensor — an
+  hour, then heating follows VT; **where to mount the outdoor sensor**: out of direct sun at any
+  time of the day, away from exhaust vents (kitchen, bathroom, dryer, the boiler's flue), not in a
+  heated or warm space, and why (a sensor in the sun reads several degrees high and holds heating
+  off) (Arena 2013, PDF p. 30; Teichmann et al. 2024; SFOE); hot water per path, with the relay
+  case and a circuit run by other automation; Auto-TPI; the upgrade's notice; what the page, the
+  binary sensor and the journal show.
 - **`technical.md`**: the order of precedence, the module, the keys and the migration, the
   entities and attributes.
 - **The README pair**: the feature list.
-- **`literature.md`**: EN 12098-1 §3.14, Danfoss 1x179, Honeywell §4.2.3.4, Vaillant VRC 720,
-  Remeha AP073/AP074, Siemens RVL470 §8.2.2 (read online).
+- **`literature.md`**: the sources W33's values and rules rest on — EN 12098-1 §3.14; Danfoss
+  1x179 and its sensor-fault rule; Honeywell §4.2.3.4; Vaillant VRC 720; Remeha AP073/AP074;
+  Siemens RVL470 §8.2.2 (read online); Viessmann Vitotronic 200-H (A5, A6) and Vitodens 200-W;
+  Buderus Logamatic 4000 and RC310, Bosch CW 400; Siemens RVA63 and RVS46; Brötje SGB; Wolf
+  BM-2 and MM; Arena 2013 (warm weather shutoff, the sensor's siting); Teichmann et al. 2024 (the
+  sunlit sensor); Loga, IWU 2004 and the SFOE leaflet (the heating limit by building). The
+  copies without a row in `INDEX.md` (Facts, "The literature") get their source from the i28
+  notes; the main session adds their rows, which the planner's guard did not let this plan do.
 - **`references.md`**, where a reference code is added.
 - **The changelog**, `[Unreleased]`, Changed: on by default at 20 °C, what the user must do to
-  change or switch it off, the failed-sensor risk.
+  change or switch it off; a lost outdoor sensor holds heating off for at most an hour; mount the
+  sensor out of the sun.
 - **`docs/<language>/development/plan.md`**: W33's row, with a link to this plan.
 - History stays as it is: `plan-0.2-i8.md`, `plan-0.2.1.md`, the review of 2026-10-04.
   `CLAUDE.md`'s "Where to continue" is the main session's.
@@ -718,9 +921,15 @@ module or other entity, and a relay, while the cut-off holds with VT calling:
 ## Out of scope
 
 - A switch from the forecast (FC1, still struck); learning or applying the threshold by itself.
-- A threshold per circuit.
+- **A threshold per circuit**, as the makers set it: later, if a user asks. The owner wants one
+  house-wide value (decision 3).
 - Any write to the boiler's own summer mode or to hot water; hot-water control.
 - Anti-cycling, any minimum time or re-arm delay around the cut-off.
-- A room guard, a room warning, any release for a doubted sensor (W33-D3, W33-D4).
-- Exercising pumps and valves during a long cut-off (the boiler's own, and W9's).
+- A value damped for the cut-off alone (decision 11); any change to the curve's outdoor value or
+  its hour.
+- A room guard, a room warning, any release for a doubted live sensor (W33-D3, W33-D4).
+- **Exercising pumps and valves during the cut-off** (anti-seize), which the makers do after 24 h
+  or more standing still: in summer today VT does not call either, so the valves already stand
+  still all summer; W33 adds no new idle time. It stays with W9 and W14's rest (`plan-0.3.md`)
+  (the owner, 2026-12-18).
 - An action for automations, and the current preset in `vtherm_api`.
