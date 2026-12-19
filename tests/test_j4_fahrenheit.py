@@ -112,18 +112,83 @@ def test_sensor_problems_f40_a_celsius_number_declared_in_fahrenheit() -> None:
     assert "a" in problems[0]
 
 
+SLOW = "heating_threshold"  # one of the analysis' two sensors: converted within the tolerance
+FAST = "control_setpoint"  # any other key: only nearer its converted value than its °C number
+
+
+def test_slow_are_the_plugin_s_own_temperature_sensors() -> None:
+    """Every key held to the tolerance is a temperature-class sensor of the plugin's."""
+    temperature = {
+        d.key
+        for d in sensor.BOILER_SENSORS
+        if d.device_class == sensor.SensorDeviceClass.TEMPERATURE
+    }
+    assert fahrenheit.SLOW
+    assert fahrenheit.SLOW <= temperature
+    assert SLOW in fahrenheit.SLOW
+    assert FAST not in fahrenheit.SLOW
+
+
 def test_sensor_problems_converted_within_the_tolerance_is_fine() -> None:
     tolerance = fahrenheit.TOLERANCE_F
-    assert fahrenheit.sensor_problems({"a": ("15", C)}, {"a": ("59.0", F)}) == []
-    edge = 59.0 + tolerance
-    assert fahrenheit.sensor_problems({"a": ("15", C)}, {"a": (f"{edge}", F)}) == []
-    assert fahrenheit.sensor_problems({"a": ("15", C)}, {"a": (f"{59.0 - tolerance}", F)}) == []
+    before = {SLOW: ("15", C)}
+    assert fahrenheit.sensor_problems(before, {SLOW: ("59.0", F)}) == []
+    assert fahrenheit.sensor_problems(before, {SLOW: (f"{59.0 + tolerance}", F)}) == []
+    assert fahrenheit.sensor_problems(before, {SLOW: (f"{59.0 - tolerance}", F)}) == []
 
 
 def test_sensor_problems_just_beyond_the_tolerance_is_a_problem() -> None:
     beyond = fahrenheit.TOLERANCE_F + 0.1
-    assert fahrenheit.sensor_problems({"a": ("15", C)}, {"a": (f"{59.0 + beyond}", F)})
-    assert fahrenheit.sensor_problems({"a": ("15", C)}, {"a": (f"{59.0 - beyond}", F)})
+    before = {SLOW: ("15", C)}
+    assert fahrenheit.sensor_problems(before, {SLOW: (f"{59.0 + beyond}", F)})
+    assert fahrenheit.sensor_problems(before, {SLOW: (f"{59.0 - beyond}", F)})
+
+
+def test_sensor_problems_another_key_is_not_held_to_the_tolerance() -> None:
+    """The same drift that fails a slow sensor passes a control one: it follows each step."""
+    drift = {FAST: ("15", C)}, {FAST: (f"{59.0 + fahrenheit.TOLERANCE_F + 0.1}", F)}
+    assert fahrenheit.sensor_problems(*drift) == []
+    assert fahrenheit.sensor_problems({SLOW: drift[0][FAST]}, {SLOW: drift[1][FAST]})
+
+
+def test_sensor_problems_control_moved_several_kelvin_is_fine_in_fahrenheit() -> None:
+    # 40 °C before; 45 °C by the time it is read in °F: 113 °F, nearer 104 °F than 40.
+    assert fahrenheit.sensor_problems({FAST: ("40", C)}, {FAST: ("113.0", F)}) == []
+    assert fahrenheit.sensor_problems({FAST: ("40", C)}, {FAST: ("95.0", F)}) == []
+    assert fahrenheit.sensor_problems({FAST: ("40", C)}, {FAST: ("140.0", F)}) == []
+
+
+def test_sensor_problems_control_left_as_its_celsius_number_is_a_problem() -> None:
+    """F40: 40 °C told as 40 °F."""
+    problems = fahrenheit.sensor_problems({FAST: ("40", C)}, {FAST: ("40.0", F)})
+    assert len(problems) == 1
+    assert problems[0].startswith(FAST)
+    assert fahrenheit.sensor_problems({FAST: ("40", C)}, {FAST: ("45.0", F)})  # nearer 40 than 104
+
+
+def test_sensor_problems_control_exactly_between_the_two_is_a_problem() -> None:
+    # 15 °C: 15 and 59 °F, the midpoint 37 °F: not nearer the converted value.
+    assert fahrenheit.sensor_problems({FAST: ("15", C)}, {FAST: ("37.0", F)})
+    assert fahrenheit.sensor_problems({FAST: ("15", C)}, {FAST: ("37.1", F)}) == []
+    assert fahrenheit.sensor_problems({FAST: ("15", C)}, {FAST: ("36.9", F)})
+
+
+def test_sensor_problems_control_below_minus_forty_is_judged_by_the_same_rule() -> None:
+    """Below -40 °C the converted number is the lower of the two: the rule is about nearness,
+    not order. -50 °C is -58 °F, the midpoint -54."""
+    before = {FAST: ("-50", C)}
+    assert fahrenheit.sensor_problems(before, {FAST: ("-58.0", F)}) == []
+    assert fahrenheit.sensor_problems(before, {FAST: ("-56.0", F)}) == []
+    assert fahrenheit.sensor_problems(before, {FAST: ("-50.0", F)})  # F40
+    assert fahrenheit.sensor_problems(before, {FAST: ("-54.0", F)})  # the midpoint
+    assert fahrenheit.sensor_problems(before, {FAST: ("-52.0", F)})  # nearer -50
+    assert fahrenheit.sensor_problems(before, {FAST: ("-60.0", F)}) == []  # past it, still nearer
+
+
+def test_sensor_problems_slow_below_minus_forty_converts_within_the_tolerance() -> None:
+    before = {SLOW: ("-50", C)}
+    assert fahrenheit.sensor_problems(before, {SLOW: ("-58.0", F)}) == []
+    assert fahrenheit.sensor_problems(before, {SLOW: ("-50.0", F)})
 
 
 def test_sensor_problems_negative_celsius_converts_too() -> None:
