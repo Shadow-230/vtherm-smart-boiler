@@ -327,7 +327,6 @@ async def test_room_calls_fails_with_a_clear_note_while_only_the_helper_is_on(
     from types import SimpleNamespace
 
     cutoff = runner("cutoff")
-    r = _living(cutoff, 0.18, "off", "on")
     notes: list[tuple[bool, str]] = []
     sims: list[tuple[Any, ...]] = []
 
@@ -342,8 +341,10 @@ async def test_room_calls_fails_with_a_clear_note_while_only_the_helper_is_on(
         notes.append((bool(cond), what))
         return bool(cond)
 
-    r.ha = SimpleNamespace(state=r.state, until=until)
-    r.sim, r.check = sim, check
+    entities = _living(cutoff, 0.18, "off", "on")
+    r = SimpleNamespace(
+        ha=SimpleNamespace(state=entities.state, until=until), s=entities.s, sim=sim, check=check
+    )
     monkeypatch.setattr(cutoff, "living_target", lambda: 21.0)
     assert await cutoff.room_calls(r) is False
     assert sims == [
