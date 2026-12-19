@@ -32,7 +32,9 @@ are GitHub pre-releases.
 - **Boiler drawing, no pump signal**: the water is drawn moving while the burner burns only where
   the page knows what it heats, the radiators or the hot water. A boiler with hot water and no
   hot-water or heating-active signal does not tell what the burner heats, so nothing moves there.
-  The drawing is as it was; its notes in the settings and on the page now say so.
+  The drawing is as it was; its notes in the settings and on the page now say so. For a boiler
+  driven by a relay, the note now says **Pump running** appears once you read the boiler through
+  another integration. Before, it sent you to a field that was not there.
 
 ## [0.2.6] — 2026-12-16
 

@@ -175,6 +175,7 @@
     "legend_heat_unknown": "heat not seen by the plugin",
     "legend_moving": "white dashes — the water flows · green — a pump or valve at work",
     "legend_no_pump": "No pump signal: water is drawn moving while the burner burns, if the page knows what it heats; with a pump signal, after a burn too. Pick one in Settings → Heating and circuits → Pump running (Advanced settings).",
+    "legend_no_pump_relay": "No pump signal: water is drawn moving while the burner burns, if the page knows what it heats. For a relay, Advanced settings offer Pump running once you read the boiler through another integration.",
     "legend_pump_unknown": "The pump signal is not known now: no water is drawn moving.",
     "aria": "Installation: {status}. Circuits taking heat: {circuits}.",
     "nobody": "none",

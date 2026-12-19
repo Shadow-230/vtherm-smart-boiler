@@ -209,6 +209,32 @@ describe.each(SIGNAL_FIELDS)("R1: the signal %s, read as on, off, not known or n
   });
 });
 
+describe("O10: whether the settings offer a pump signal (pump_offered)", () => {
+  const withOffered = (value: unknown): Installation => ({ ...BASE, pump_offered: value }) as unknown as Installation;
+
+  it("is true where the installation does not say, and where it does not say false", () => {
+    expect(now(HEATING).pumpOffered).toBe(true); // the field absent
+    for (const value of [true, null, undefined, "false", "", 0, 1, "no", [], {}]) {
+      expect(now(HEATING, withOffered(value)).pumpOffered, JSON.stringify(value)).toBe(true);
+    }
+  });
+
+  it("is false only for an explicit false", () => {
+    expect(now(HEATING, withOffered(false)).pumpOffered).toBe(false);
+    // The same whatever the pump signal says, now or in a past moment.
+    for (const pump of ["on", "off", "unavailable", null] as const) {
+      expect(now({ ...HEATING, pump }, withOffered(false)).pumpOffered, String(pump)).toBe(false);
+      expect(now({ ...HEATING, pump }, withOffered(false), false).pumpOffered, String(pump)).toBe(false);
+    }
+  });
+
+  it("does not change what the pump reads", () => {
+    expect(now({ ...HEATING, pump: "on" }, withOffered(false)).pump).toBe("on");
+    const unpicked = { ...BASE, signals: { flame: SIGNALS.flame }, pump_offered: false } as unknown as Installation;
+    expect(now(HEATING, unpicked)).toMatchObject({ pump: "none", pumpOffered: false });
+  });
+});
+
 describe("R1: Signal problems, now", () => {
   const withProblem = (signal: string, entry: unknown, state = "on") => {
     const key = { flame: "flame", dhw_active: "dhw", ch_active: "ch", pump_running: "pump" }[signal] as keyof World;
