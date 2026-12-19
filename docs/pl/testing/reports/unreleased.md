@@ -8,21 +8,24 @@ Przebiegi po wydaniu 0.2.6. Jego raport to [`0.2.6.md`](0.2.6.md); raport 0.2.5,
 między 0.2.4 a nim, to [`0.2.5.md`](0.2.5.md); 0.2.4 zawiera kod 0.2.3, którego raport, ze
 wszystkimi przebiegami przed nim — J4 na testowym Home Assistant od 2026-10-08 do kodów aj, ak i al
 z 2026-12-13, testy automatyczne i znaleziska —, to [`0.2.3.md`](0.2.3.md), a raport samego 0.2.4
-to [`0.2.4.md`](0.2.4.md). Raport prostym językiem z tych przebiegów to
+to [`0.2.4.md`](0.2.4.md). Raporty prostym językiem z tych przebiegów to
 [`2026-12-18-ao-test-report.md`](../../../en/testing/reports/2026-12-18-ao-test-report.md) (kod ao,
-18 i 19 grudnia, tylko po angielsku).
+18 i 19 grudnia) i
+[`2026-12-19-ap-test-report.md`](../../../en/testing/reports/2026-12-19-ap-test-report.md) (kod ap,
+19 grudnia), tylko po angielsku.
 
 | | |
 |---|---|
-| Wersja | manifest mówi 0.0.0 od #534 (wydanie wpisuje wersję z tagu do swojego zipa); przetestowany commit to `qas` 634eb54a |
+| Wersja | manifest mówi 0.0.0 od #534 (wydanie wpisuje wersję z tagu do swojego zipa); przetestowane commity to `qas` 634eb54a (kod ao) i bcea18fc (kod ap) |
 | Testy automatyczne | sprawdzenia pull requestów (część 3) |
-| J4 | kod ao, część 4.1: 21 przebiegów, wszystkie przeszły; ręcznie odcięcie zewnętrzne na ścieżkach przekaźnika i samodzielnej, strony w czasie odcięcia, jego pola przez zapisy, a 2026-12-19 przy własnej wartości, poza zakresem i z Home Assistantem w °F; bez błędu w odcięciu; F40 we wtyczce sprzed tego kodu (dwa czujniki temperatury błędne w °F); L62 do L65 dla runnera, O7 i O9 na stronie, O8 w formularzu |
+| J4 | kod ao, część 4.1: 21 przebiegów, wszystkie przeszły; ręcznie odcięcie zewnętrzne na ścieżkach przekaźnika i samodzielnej, strony w czasie odcięcia, jego pola przez zapisy, a 2026-12-19 przy własnej wartości, poza zakresem i z Home Assistantem w °F; bez błędu w odcięciu; F40 we wtyczce sprzed tego kodu (dwa czujniki temperatury błędne w °F); L62 do L65 dla runnera, O7 i O9 na stronie, O8 w formularzu. Kod ap, część 4.2: poprawki F40, O7, O8, O9, L62 i L64 z #541 działają — 8 przebiegów przeszło, pozycje w °F i teksty ręcznie; nowe: O10 (notka o braku pompy na przekaźniku, który nic więcej nie czyta) i L66 (żaden krok J4 nie czyta czujników wtyczki w °F) |
 
 ## 1. Wersja i kod
 
 | Kod | Commit | Co to jest | Testowano |
 |---|---|---|---|
 | ao | `qas` 634eb54a | 46eb16c2 (kod an) + #523 (#521 S3 znów zapisuje krzywą podłogi, L60 i L61; #522 przygotowanie 0.2.5), #526 (#525 opis zmian 0.2.5), #529 (#527 plany; #528 „Kocioł teraz” rysuje płynącą wodę bez wybranego sygnału pompy, W35), #532 (#531 przygotowanie 0.2.6), #535 (#534 wydanie z `main` bez zmiany żadnego pliku, W36: manifest 0.0.0, `hacs.json` instaluje zip z wydania), #539, scalony 2026-12-18 22:24:28 UTC, 28 sprawdzeń przeszło i 3 pominięte (#537 plany; #538 odcięcie zewnętrzne, W33: centralne ogrzewanie wstrzymane powyżej temperatury zewnętrznej, opcje w wersji minor 35 i jednorazowe powiadomienie, czujnik binarny, dziennik zdarzeń, strona, widżety, diagnostyka i narzędzia MCP; `sim/custom_components/j4_faults` usuwa nowe powiadomienie przy swoich przywróceniach, 7 linii; nowe scenariusze J4 od OC1 do OC5) | 2026-12-18, 22:34–23:23 UTC |
+| ap | `qas` bcea18fc | 634eb54a (kod ao) + #542, scalony 2026-12-19 09:52:01 UTC, 28 sprawdzeń przeszło: #540 (raport z kodu ao, same dokumenty) i #541, scalony do `dev` o 09:43:46 UTC, 17 sprawdzeń przeszło i 3 pominięte — poprawki po kodzie ao: F40 (`sensor.py`: jednostka własna czujnika temperatury zostaje °C, Home Assistant ją przelicza), O8 (`config_flow.cutoff_placeholders`: w °F teksty progu i pasma takie, jak pokazują je ich pola), O9 (`frontend/src/journal.ts`: zmiana ustawienia w jednostce Home Assistanta, różnica jako °C albo °F, nigdy K; strona przebudowana), O7 (notka o braku pompy i pomoc „Pompa pracuje” podają swój warunek), L62 (G2 i X1 sprawdzają pola odcięcia), L64 (`cutoff.room_calls` czeka na własne wezwanie salonu, pełne wypełnienie i włączony zawór, 70 s z rzędu) oraz ich testy | 2026-12-19, 09:59–10:54 UTC |
 
 0.2.6 (`main` ee92986d) zawiera wtyczkę z `qas` a9a94962, więc jego zmianę #528 obejrzano na
 stanowisku po raz pierwszy tutaj (4.1). Sposób wydawania z #534 sprawdzono 2026-12-17 na
@@ -54,6 +57,15 @@ przebiegach dziennik wtyczki był czysty na 2, 3 i 8; na 1 tylko własne ostrze�
 ograniczeniu modulacji, na 7 tylko własne ostrzeżenia N1 „write failed”, gdy jego urządzenie było
 poza zasięgiem.
 
+Kod ap, ten sam zestaw: bcea18fc z komponentami symulatora zaktualizowany na miejscu na 1 (bramka),
+2 (bramka) i 3 (przekaźnik), ich magazyn i recorder skopiowane wcześniej
+(`config/.pre-bcea18f-2026-12-19`), każdy kontener utworzony od nowa, 09:59–10:05 UTC. Żaden plik
+bazy się nie zmienił (`base.py`, `devenv/config/`, symulator), więc nie przechodzono bazy od nowa.
+4, 5 i 6 zostają przy wtyczce z 67dc3dee, 7 i 8 przy 634eb54a: żaden przebieg ich nie dotknął. Po
+przebiegach dziennik wtyczki czysty na wszystkich trzech; sterowanie wyłączone; własne zgłoszenia
+stanowiska `zone_cycle_short` jak wcześniej, a na 3 powiadomienie o aktualizacji z kodu ao, nigdy
+tam nie zamknięte.
+
 ## 3. Testy automatyczne
 
 Na #539 (`dev` → `qas`): 28 sprawdzeń przeszło i 3 pominięte — testy na najstarszej obsługiwanej i
@@ -64,6 +76,13 @@ lokalne liczby przed scaleniem — testy rdzenia 4113, pozostałe 7901 i 1 pomin
 60 plikach, testy w przeglądarce z nowym przypadkiem `now-outdoor-cutoff`, `ruff` i `mypy` czyste
 —; tutaj nie powtarzane. Od #523 do #535: sprawdzenia pull requestów, które niosą, przeszły (17
 przeszło i 3 pominięte na każdym z #521, #522, #528, #531 i #534).
+
+Kod ap: na #542 (`dev` → `qas`) 28 sprawdzeń przeszło, w tym wczesne ostrzeżenia; na #541 (do
+`dev`) 17 przeszło, a 3 wczesne ostrzeżenia pominięte. Opis #541 podaje lokalne liczby — testy
+rdzenia 4113, pozostałe 7980 i 1 pominięty, vitest 1601 w 60 plikach, `ruff` i `mypy` czyste —; jego
+testy poprawek: `test_cutoff_placeholders_units.py` i `test_temperature_sensors_units.py` (nowe),
+`test_journal_units.py` (nowy) i `journal-entries.test.ts` oraz własne testy runnera w
+`test_j4_cutoff.py`, `test_j4_device_files.py` i `test_j4_scenarios.py`. Tutaj nie powtarzane.
 
 ## 4. J4 w testowym Home Assistancie
 
@@ -196,10 +215,75 @@ zaworze (L64); na pytanie właściciela):
   wyłączone; w dzienniku nic od wtyczki, tylko własne ostrzeżenia menedżera mocy VT i recordera o
   zmianie jednostki czujników nachylenia VT.
 
+### 4.2 `qas` bcea18fc: poprawki po kodzie ao (kod ap, 2026-12-19)
+
+Zawężone do zmian z #541: scenariusze, których kod się zmienił (OC1 do OC5 dla L64, G2 i X1 dla
+L62), DB1 dla przebudowanej strony, a ręcznie to, czego żaden scenariusz nie sięga — F40, O8 i O9 z
+Home Assistantem w °F na 2, O7 na 3 i 2. Trzy instancje równolegle, 10:02–10:37 UTC.
+
+| ID | Instancja | Czas (UTC) | Wynik | Co pokazał |
+|---|---|---|---|---|
+| OC1 | 1 (bramka) | 10:02–10:10 | przeszedł | jak w kodzie ao. Każdy krok czekał teraz na własne wezwanie salonu — wypełnienie 1, włączony zawór i włączony pomocnik VT, 70 s z rzędu (L64) —, widziane 175 s i 70 s po ustawieniu pokoju |
+| OC2 | 1 | 10:10–10:30 | przeszedł | jak w kodzie ao; własne wezwanie widziane po 280 s, 75 s (wezwanie przeciwmrozowe przy 4 °C) i 70 s; trwał 20 min (10 w kodzie ao), głównie przez te oczekiwania (razem 425 s). Przy przeładowaniu to samo oddanie na czas przestoju wtyczki (`setpoint 20`, `CH on`, `setpoint 0`), potem własne sterowania (`setpoint 21.3`, `CH off`); po nim brak ciepła przy 13 z 13 odczytów |
+| OC3 | 1 | 10:30–10:31 | przeszedł | jak w kodzie ao |
+| G2 | 2 (bramka) | 10:03–10:06 | przeszedł | „tylko monitorowanie” odmówiło przełączenia, nic nie zapisano. Jego nowe sprawdzenia (L62): przy pełnym sterowaniu „Tryb sterowania” pokazuje trzy pola odcięcia (włączone, 20.0, 1.0); w samym monitorowaniu żadnego z nich; znów pełne sterowanie pokazuje je z tymi samymi wartościami |
+| X1 | 2 | 10:06–10:12 | przeszedł | jak w kodzie ao; jego nowe sprawdzenie (L62): gdy plik urządzenia blokuje, „Tryb sterowania” pokazuje trzy pola, a zapis je zachowuje (włączone, 20.0, 1.0 przed i po) |
+| OC4 | 2 | 10:12–10:19 | przeszedł | jak w kodzie ao, ale zwolnione na średniej z doby — `no_live_reading` na `average_24h` (kod ao: `cold_day`; scenariusz przyjmuje oba); własne wezwanie widziane po 220 s |
+| OC5 | 2 | 10:19–10:23 | przeszedł | jak w kodzie ao; własne wezwanie widziane po 70 s |
+| DB1 | 2 | 10:27–10:29 | przeszedł | wtyczka w VTherm Dashboard 0.4.0, przebudowana strona |
+
+**Ręcznie: Home Assistant w °F** (2, 10:29–10:36 UTC; `units_f.py` z krokami pakietu — czysty
+start runnera, granice VT i strefy ustawione w °F, jak robi T1 —, potem z powrotem):
+
+- O8, teksty „Trybu sterowania” (zmienne w tekstach formularza opcji): w jednostkach metrycznych „20 °C”,
+  „10 °C”, „30 °C”, pasmo „1 °C”, „0.5 °C”, „3 °C” i podłoga „9 °C”, jak wcześniej; w °F „68 °F”,
+  „50 °F”, „86 °F”, pasmo „2 °F”, „1 °F”, „5 °F” — to, co pokazują pola —, i podłoga „48.2 °F”, jej
+  dokładne przeliczenie. Przeszło.
+- F40, czujniki temperatury wtyczki. Po przełączeniu na °F tak, jak przełącza T1
+  (`config/core/update` z samym systemem jednostek), próg grzania budynku (jeden z dwóch z F40)
+  pokazał „15.0 °C” — wartość i jednostka się zgadzają, ale nie w °F —: Home Assistant przypiął te
+  czujniki do °C (`sensor.private.suggested_unit_of_measurement` „°C” w rejestrze encji, odczytane o
+  10:32 i zapisane w dzienniku decyzji stanowiska). Przypina dawną jednostkę czujnika, gdy czujnik
+  jest dodawany ponownie — jego integracja przeładowana, jak przy każdym zapisie opcji wtyczki — z
+  jednostką inną niż ta, w której go zarejestrowano; tutaj najpewniej po zapisach w °F z kodu ao
+  (08:03–08:15 UTC), a rejestr przetrwał aktualizację na miejscu. Przełączone z `update_units` (o co
+  pytają użytkownika ustawienia Home Assistanta; jednostki początkowe wyliczone od nowa): próg „59.0
+  °F”, woda z krzywej teraz (czujnik sterowania, którego #541 nie ruszał) „103.82 °F”, trzy czujniki
+  bez wartości — wśród nich drugi z F40, minimalne zasilanie na łagodne dni — w °F. Przeszło. Karta
+  Budynek w zakładce Stan: „Próg grzania budynku — Domyślna (reguła kciuka) 59,0 °F” (Chromium bez
+  okna, po polsku, 1280 px; bez błędu w konsoli, na stronie ani w rysunku). Sprawdzone jeszcze raz
+  na prośbę przeglądu raportu, 10:49–10:54 UTC, gdy `update_units` w jednostkach metrycznych zdjęło
+  przypięcia: przełączenie bez `update_units` dało od razu „59.0 °F” i „103.82 °F”, nic przypiętego;
+  przeładowanie wpisu wtyczki w °F przypięło wszystkie pięć do °C, z odczytem „15.0 °C” i „39.9 °C”
+  — poprawne liczby, tam gdzie przypięty próg w kodzie ao pokazywał −9,44 °C. Czujnik salonu z VT
+  był przypięty do °C już po przełączeniu, najpewniej przez zapis granic VT w °F, który przeładowuje
+  VT. 2 z powrotem w jednostkach metrycznych z `update_units`, bez przypięć. `units_f.py` zapisał w
+  `f_on` 8 linii FAIL: 2 z własnej winy (jego oczekiwane teksty nie miały pustego klucza
+  `cutoff_hint`, który też odczytał, wartości wszystkie jak trzeba), 6 z oczekiwania °F tam, gdzie
+  Home Assistant trzymał przypięte °C. Żaden krok J4 nie czyta tych czujników w °F (L66).
+- O9, wpisy ustawień w dzienniku zdarzeń (odcięcia; każde inne ustawienie testami z #541): 75 °F z 3
+  °F zapisane o 10:31:03 (przechowane jako 23,89 °C i 1,67 K); dziennik mówi „Sterowanie · Pasmo
+  odcięcia: 1,8 °F → 3 °F · Sterowanie · Próg odcięcia: 68 °F → 75 °F”, a starsze wpisy też w °F —
+  22 °C z 2 K jako „71,6 °F” i „3,6 °F”. Z powrotem w jednostkach metrycznych: „Pasmo odcięcia: 1,67
+  °C → 1 °C · Próg odcięcia: 23,89 °C → 20 °C”, pasmo w °C, już nie w K. Przeszło.
+- Z powrotem w jednostkach metrycznych (z `update_units`), 10:34–10:36 UTC: czujniki w °C jak
+  wcześniej (15.0, 39.9), teksty jak wcześniej, przechowane wartości domyślne 20 z 1, sterowanie
+  wyłączone.
+
+**Ręcznie: teksty o braku pompy (O7).** Pomoc „Pompa pracuje” tak, jak dostaje ją widok ustawień
+strony Kotła (2, 10:29 UTC, na poziomie zaawansowanym): tekst z #541, po angielsku i po polsku.
+„Kocioł teraz” na 3, przekaźnik grzeje bez wybranego sygnału pompy (10:10–10:11 UTC, płomień
+włączony; Chromium bez okna, 1280 px): nowa notka po polsku („Brak sygnału pompy: woda płynie na
+rysunku, gdy palnik pali, jeśli strona wie, co grzeje; …”) i po angielsku; strona palnika nieznana,
+woda nie jest rysowana jako płynąca — jak teraz mówi notka. Przy tej szerokości notka zajmuje dwie
+linie w obu językach, w całości. Jej ostatnie zdanie mówi „Wybierz go w Ustawieniach → Ogrzewanie i
+obiegi → Pompa pracuje (Ustawienia zaawansowane)”: widok ustawień na 3 nie ma pola „Pompa pracuje”, odczytany
+na zapisanym poziomie i na zaawansowanym (O10).
+
 ## 5. Kryterium startów
 
-Nie uruchamiane: nic w 634eb54a nie zmienia tego, kiedy grzanie startuje i się kończy poniżej progu
-odcięcia; ostatni 24-godzinny przebieg przeszedł ([`0.2.3.md`](0.2.3.md), część 5).
+Nie uruchamiane: nic w 634eb54a ani w bcea18fc nie zmienia tego, kiedy grzanie startuje i się
+kończy poniżej progu odcięcia; ostatni 24-godzinny przebieg przeszedł ([`0.2.3.md`](0.2.3.md), część 5).
 
 ## 6. Nie uruchomione i dlaczego
 
@@ -215,19 +299,26 @@ odcięcia; ostatni 24-godzinny przebieg przeszedł ([`0.2.3.md`](0.2.3.md), czę
   to tylko kod.
 - Sposób wydawania (#534): W36-Q1 z 2026-12-17.
 - 4, 5 i 6: nic na nich nie działa; zostają przy wtyczce z 67dc3dee.
+- Kod ap: T1 (Home Assistant w °F, 43 min): sprawdza sterowanie w °F, a nie czujniki wtyczki,
+  teksty formularza ani dziennik zdarzeń, które odczytano ręcznie (4.2). Minimalne zasilanie na
+  łagodne dni znów nie miało wartości na 2: jego jednostkę widać w °F, liczby nie. Żaden inny
+  scenariusz nie sprawdza zmienionego zachowania — tekstów i jednostek w °F, jednostek w dzienniku
+  zdarzeń, oczekiwań runnera —, a w °C zmieniony kod daje to samo co wcześniej (teksty i czujniki na 2). 7 i 8 zostają przy wtyczce z 634eb54a.
 
 ## 7. Ustalenia i znane ograniczenia
 
 Brak ustalenia w odcięciu. Jedno we wtyczce sprzed tego kodu, F40, znalezione z Home Assistantem
-w °F.
+w °F. Kod ap: #541 poprawia F40, L62, L64, O7, O8 i O9 (4.2); dwa nowe, O10 i L66.
 
 | # | Ustalenie | Waga | Co dalej |
 |---|---|---|---|
-| F40 | Dwa czujniki temperatury wtyczki są błędne w °F: „Próg grzania budynku” i „Minimalna temperatura zasilania na łagodne dni” (`sensor.py`, `BoilerSensor`, jednostka własna °C). Z Home Assistantem w °F ich jednostka własna staje się °F (`native_unit_of_measurement` → `units.shown_unit`, °C → jednostka systemu), a wartość zostaje w °C (`native_value` oddaje wartość w °C bez zmian, „temperatura, którą Home Assistant przelicza sam”), więc 15 °C podane jest jako 15 °F: instalacja postawiona w °F pokazuje „15 °F”. Na 2, przełączonej na °F w trakcie pracy (jak robi T1, jej encje zachowały °C), stan progu wynosił −9,44 °C (stany Home Assistanta, 2026-12-19 około 08:12 UTC) — 15 °F w °C —, a karta Budynek w zakładce Stan „-9,4 °C” (08:10); na 1 w °C 15,0 °C. Podpowiedź nie miała tam wartości, więc pokazuje to tylko kod: jej karta czyta stan przez `entityCelsius` do jednostki strony (`status-view.ts`), więc podpowiadane 40 °C byłoby pokazane jako 40 °F. Oba od I14.13 (ad11d349, 2026-11-30), nie od #538; sterowanie ich nie czyta. Żaden test nie sprawdza tych dwóch w °F | średnia, wtyczka: błędna liczba pokazana i zapisana w każdej instalacji w °F, wśród nich podpowiadana temperatura wody | dla sesji kodującej |
-| L62 | „J4 impact” w #539 mówi, że G2 pokazuje formularz trybu drugi raz z polami odcięcia, a X1, że pola są pokazane i zapis je zachowuje; kod żadnego z tych scenariuszy się nie zmienił ani ich nie czyta (`devenv/j4/run.py` G2, `device_files.py` X1). Oba przeszły z polami poza swoimi sprawdzeniami | niska, runner | pokazane ręcznie (4.1); dla sesji kodującej: sprawdzenie w G2 albo X1, albo „J4 impact”, który mówi, co one pokrywają |
+| F40 | Dwa czujniki temperatury wtyczki są błędne w °F: „Próg grzania budynku” i „Minimalna temperatura zasilania na łagodne dni” (`sensor.py`, `BoilerSensor`, jednostka własna °C). Z Home Assistantem w °F ich jednostka własna staje się °F (`native_unit_of_measurement` → `units.shown_unit`, °C → jednostka systemu), a wartość zostaje w °C (`native_value` oddaje wartość w °C bez zmian, „temperatura, którą Home Assistant przelicza sam”), więc 15 °C podane jest jako 15 °F: instalacja postawiona w °F pokazuje „15 °F”. Na 2, przełączonej na °F w trakcie pracy (jak robi T1, jej encje zachowały °C), stan progu wynosił −9,44 °C (stany Home Assistanta, 2026-12-19 około 08:12 UTC) — 15 °F w °C —, a karta Budynek w zakładce Stan „-9,4 °C” (08:10); na 1 w °C 15,0 °C. Podpowiedź nie miała tam wartości, więc pokazuje to tylko kod: jej karta czyta stan przez `entityCelsius` do jednostki strony (`status-view.ts`), więc podpowiadane 40 °C byłoby pokazane jako 40 °F. Oba od I14.13 (ad11d349, 2026-11-30), nie od #538; sterowanie ich nie czyta. Żaden test nie sprawdza tych dwóch w °F | średnia, wtyczka: błędna liczba pokazana i zapisana w każdej instalacji w °F, wśród nich podpowiadana temperatura wody | poprawione w #541 (bcea18fc): 59 °F w °F, 15.0 °C tam, gdzie Home Assistant przypiął °C (4.2) |
+| L62 | „J4 impact” w #539 mówi, że G2 pokazuje formularz trybu drugi raz z polami odcięcia, a X1, że pola są pokazane i zapis je zachowuje; kod żadnego z tych scenariuszy się nie zmienił ani ich nie czyta (`devenv/j4/run.py` G2, `device_files.py` X1). Oba przeszły z polami poza swoimi sprawdzeniami | niska, runner | poprawione w #541: G2 i X1 sprawdzają pola (4.2) |
 | L63 | OC1 do OC5 działają tylko na bramce: decyzja włącz/wyłącz przekaźnika przy odcięciu, zamykanie zaworu jak przy „Zatrzymany” (napęd B, zawór przyjmujący położenie, który ma tylko instancja encji 7; napęd A na 8 zachowuje zadaną krzywej), ścieżka encji oraz ciepła woda albo obieg prowadzony przez inną automatyzację, grzejące mimo odcięcia, nie mają scenariusza | niska, runner | przekaźnik i „brak ciepła” na samodzielnej pokazane ręcznie (4.1); reszta otwarta |
-| L64 | `cutoff.room_calls` bierze włączony pomocnik VT za wezwanie salonu. Na 1 o 23:07:34 pomocnik włączył się od impulsu SmartPI sypialni (`on_percent` 0,009), gdy salon, przy 100 %, czekał na następny cykl VT (jak L52: VT stosuje nowe wypełnienie dopiero wtedy; jego zawór włączył się o 23:09:59); pomocnik wyłączył się 26 s później. Na 8 to samo (4.1): pomocnik włączony przed krokiem OC1 od wcześniejszego wypełnienia salonu (`on_percent` 0,18), potem wyłączony do następnego cyklu VT. „VT woła przy każdym odczycie” w kroku OC zależy wtedy od czasu VT; OC1 do OC5 przeszły tutaj, kroki OC1 ręcznie na 8 nie przeszły trzech sprawdzeń z tego powodu (historia Home Assistanta na 1 i 8), a na 2 w dniu 2026-12-19 dwóch (wcześniejsze wypełnienie salonu 0,32 skończone o 08:05:23); oczekiwanie na pełne wezwanie salonu we własnym cyklu sprawiło, że okno przeszło | niska, runner | dla sesji kodującej: czekać na własne wezwanie salonu (jego urządzenie aktywne) |
+| L64 | `cutoff.room_calls` bierze włączony pomocnik VT za wezwanie salonu. Na 1 o 23:07:34 pomocnik włączył się od impulsu SmartPI sypialni (`on_percent` 0,009), gdy salon, przy 100 %, czekał na następny cykl VT (jak L52: VT stosuje nowe wypełnienie dopiero wtedy; jego zawór włączył się o 23:09:59); pomocnik wyłączył się 26 s później. Na 8 to samo (4.1): pomocnik włączony przed krokiem OC1 od wcześniejszego wypełnienia salonu (`on_percent` 0,18), potem wyłączony do następnego cyklu VT. „VT woła przy każdym odczycie” w kroku OC zależy wtedy od czasu VT; OC1 do OC5 przeszły tutaj, kroki OC1 ręcznie na 8 nie przeszły trzech sprawdzeń z tego powodu (historia Home Assistanta na 1 i 8), a na 2 w dniu 2026-12-19 dwóch (wcześniejsze wypełnienie salonu 0,32 skończone o 08:05:23); oczekiwanie na pełne wezwanie salonu we własnym cyklu sprawiło, że okno przeszło | niska, runner | poprawione w #541: `room_calls` czeka na pełne wypełnienie i zawór salonu, 70 s z rzędu (4.2) |
 | L65 | „J4 impact” w #529 mówi, że instancja z przekaźnikiem nie wybiera sygnału pompy, „więc jej rysunek idzie za nową regułą”; tam strona palnika nie jest znana (kocioł dwufunkcyjny bez sygnału ciepłej wody), więc `movesOn` nigdy nie rysuje płynącej wody: stanowisko nigdzie nie pokazuje nowej gałęzi #528 (każda instancja poza przekaźnikiem wybiera sygnał pompy) | niska, runner | dla sesji kodującej: instancja albo krok bez sygnału pompy i ze znaną stroną; pokrywają to testy strony |
-| O7 | Notka „Kocioł teraz” bez wybranego sygnału pompy mówi, że woda jest rysowana jako płynąca, „gdy palnik pali”, i to samo mówi pomoc sygnału pompy w ustawieniach; gdy strona palnika nie jest znana, nie jest (3, 22:56 UTC) | niska, tekst strony | dla sesji kodującej: notka podaje warunek albo przypadek bez strony jest rysowany |
-| O8 | W °F pomoc pasma odcięcia w „Trybie sterowania” mówi „domyślnie 1.8 °F” (z kropką, jak podaje wtyczka; `config_flow.cutoff_placeholders`, dokładne przeliczenie), a pole pokazuje 2 °F z krokiem 1 °F (`units.shown_value`). Błąd zakresu też ma „od 0.9 °F do 5.4 °F”, ale nie może się pokazać z formularza: granice samego pola, 1–5 °F, odrzucają wcześniej, a 1–5 °F mieści się w 0,5–3 K. Teksty progu (68, 50, 86 °F) zgadzają się z jego polem | niska, tekst formularza | dla sesji kodującej |
-| O9 | W °F wpisy ustawień w dzienniku zdarzeń zachowują jednostki zapisu: „Próg odcięcia: 20 °C → 23,89 °C · Pasmo odcięcia: 1 K → 1,67 K” (2, 08:10 UTC), a każdy inny wpis na stronie jest w °F. `journal.ts` `changeValue` podaje każdą zmianę z jednostką, którą wtyczka przechowuje (I22.19), dla każdego ustawienia temperatury, nie tylko odcięcia | niska, tekst strony, sprzed tego kodu | dla sesji kodującej |
+| O7 | Notka „Kocioł teraz” bez wybranego sygnału pompy mówi, że woda jest rysowana jako płynąca, „gdy palnik pali”, i to samo mówi pomoc sygnału pompy w ustawieniach; gdy strona palnika nie jest znana, nie jest (3, 22:56 UTC) | niska, tekst strony | poprawione w #541: notka i pomoc podają warunek (4.2); zob. O10 |
+| O8 | W °F pomoc pasma odcięcia w „Trybie sterowania” mówi „domyślnie 1.8 °F” (z kropką, jak podaje wtyczka; `config_flow.cutoff_placeholders`, dokładne przeliczenie), a pole pokazuje 2 °F z krokiem 1 °F (`units.shown_value`). Błąd zakresu też ma „od 0.9 °F do 5.4 °F”, ale nie może się pokazać z formularza: granice samego pola, 1–5 °F, odrzucają wcześniej, a 1–5 °F mieści się w 0,5–3 K. Teksty progu (68, 50, 86 °F) zgadzają się z jego polem | niska, tekst formularza | poprawione w #541 (4.2) |
+| O9 | W °F wpisy ustawień w dzienniku zdarzeń zachowują jednostki zapisu: „Próg odcięcia: 20 °C → 23,89 °C · Pasmo odcięcia: 1 K → 1,67 K” (2, 08:10 UTC), a każdy inny wpis na stronie jest w °F. `journal.ts` `changeValue` podaje każdą zmianę z jednostką, którą wtyczka przechowuje (I22.19), dla każdego ustawienia temperatury, nie tylko odcięcia | niska, tekst strony, sprzed tego kodu | poprawione w #541: wpisy odcięcia obejrzane (4.2), reszta w jego testach |
+| O10 | Notka o braku pompy pod „Kocioł teraz” kończy się „Wybierz go w Ustawieniach → Ogrzewanie i obiegi → Pompa pracuje (Ustawienia zaawansowane)” i pokazuje się na instancji z przekaźnikiem, która nie wybiera sygnału pompy. Przekaźnik, który nie czyta kotła przez nic innego, nie dostaje tego pola: `config_flow.signal_shown` ukrywa każdy sygnał poza własnymi sygnałami przekaźnika, dopóki na pytanie „Czy odczytujesz kocioł także przez inną integrację?” nie padnie odpowiedź tak. Widok ustawień na 3 nie miał pola „Pompa pracuje” ani na zapisanym poziomie, ani na zaawansowanym (2026-12-19, 10:05 i 10:10 UTC), więc notka odsyła tego użytkownika do pola, którego nie znajdzie | niska, tekst strony | dla sesji kodującej |
+| L66 | Żaden krok J4 nie czyta czujników temperatury wtyczki w °F, a tam był F40: T1 przełącza na °F i sprawdza sterowanie. Home Assistant pokazuje je w °F po przełączeniu, a zostawia °C, gdy wpis wtyczki zostanie przeładowany w °F (każdy zapis jej opcji), chyba że przełączenie miało `update_units` — oba widziane na 2 (4.2) —, więc krok musi je odczytać przed jakimkolwiek przeładowaniem albo po przełączeniu z `update_units`. Testy z #541 pokrywają jednostkę własną | niska, runner | dla sesji kodującej: krok T1, który czyta czujniki temperatury wtyczki w °F |
