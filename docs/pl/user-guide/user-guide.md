@@ -1856,7 +1856,7 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 |---|---|
 | Stan kotła | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda oraz stan sterowania z powodami; dla każdego obiegu za zaworem mieszającym jego woda teraz, woda zmieszana, co ostatnio dostał zawór (°C albo %), stan napędu i czy zawór jest zamknięty dla bezpieczeństwa albo się nie zamyka |
 | Alarmy | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, oraz sześć punktów kontroli |
-| Dziennik | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni; zapis ustawień z każdym zmienionym polem, przed i po |
+| Dziennik | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni; zapis ustawień z każdym zmienionym polem, przed i po, temperatura w jednostce Home Assistanta |
 | Palnik | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna |
 | Krzywa grzewcza | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni; dla każdego obiegu za zaworem mieszającym, czy jego woda jest stała, czy według własnej krzywej, stała woda albo nachylenie i przesunięcie, jego najwyższa woda, jego woda teraz i 5 °C, które woda kotła trzyma ponad nią |
 | Pokoje | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |
@@ -2899,7 +2899,7 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   Odczyt zwrotny może nadal być encją, do której pisze sterowanie: encją nastawy dla nastawy,
   przełącznikiem grzania dla włączenia grzania. Pokazuje wtedy wartość jako niepotwierdzoną.
 - **Pompa pracuje** — OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
-  Bez sygnału rysunek instalacji pokazuje wodę w ruchu, gdy palnik pali na ogrzewanie albo na ciepłą wodę. Z sygnałem decyduje też on sam:
+  Bez sygnału rysunek instalacji pokazuje wodę w ruchu, gdy palnik pali, ale tylko tam, gdzie wie, co palnik grzeje: grzejniki czy ciepłą wodę. Kocioł z ciepłą wodą bez sygnału ciepłej wody albo aktywnego ogrzewania tego nie mówi, więc nic nie jest tam rysowane w ruchu. Z sygnałem pompy decyduje też on sam:
   woda jest pokazana w ruchu także, gdy pompa chodzi po zakończeniu palenia, a przy wyłączonej
   albo nieznanej pompie wcale.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,

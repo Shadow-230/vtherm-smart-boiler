@@ -19,6 +19,20 @@ are GitHub pre-releases.
 - **Installation**: Home Assistant now installs each release's zip, its version written in it.
   Before, it installed the release tag's files. Nothing to do: the update comes as before.
 
+### Fixed
+
+- **Two temperature sensors in °F**: with Home Assistant in °F, **Building heating threshold** and
+  **Minimum flow temperature for mild weather** now read 59 °F for 15 °C, on the sensors and on
+  their cards. Before, they showed the °C figure under a °F label: 15 °C read as 15 °F. In °C
+  nothing changes, and control never read them.
+- **Journal's settings changes**: a changed temperature setting shows in Home Assistant's unit, as
+  68 °F → 75 °F or 1.8 °F → 3 °F; in °C a difference stays °C, never K. Before, it showed the stored
+  unit, as 20 °C → 23.89 °C, even in °F.
+- **Boiler drawing, no pump signal**: the water is drawn moving while the burner burns only where
+  the page knows what it heats, the radiators or the hot water. A boiler with hot water and no
+  hot-water or heating-active signal does not say it, so nothing moves there. The drawing is as it
+  was; its notes in the settings and on the page now say so.
+
 ## [0.2.6] — 2026-12-16
 
 ### Changed
