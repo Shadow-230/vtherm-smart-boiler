@@ -23,9 +23,12 @@ from typing import Any
 import pytest
 from homeassistant.util import dt as dt_util
 
+from custom_components.vtherm_smart_boiler import config_flow
 from custom_components.vtherm_smart_boiler.core.history import UnitsSeen
 from custom_components.vtherm_smart_boiler.core.signal_check import OutdoorStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.sensor import BoilerSensor
+from custom_components.vtherm_smart_boiler.units import shown_unit, stored_value
 
 from .j4_inprocess import InProcessHA, OverTheNetwork, in_sequence, runner  # noqa: F401
 from .test_acceptance import Rig, rig, start  # noqa: F401
@@ -147,3 +150,109 @@ async def test_t1_finds_f29_on_the_plugin_before_its_fix(
         "FAIL alarms ['alarm_outdoor_sensor_suspect']",
         "FAIL back in °C, read in full",
     }, r.notes
+
+
+async def _t1_failures(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    clients: tuple[Any, Any],
+    admin: tuple[Any, Any],
+) -> list[str]:
+    """T1's failed checks, each as its note."""
+    r = await _t1(rig, runner, monkeypatch, clients, admin)
+    return [n for n in r.notes if n.startswith("FAIL")]
+
+
+async def test_t1_finds_f40_in_the_plugin_s_temperature_sensors(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L66: the plugin as it was before F40's fix — a temperature declares Home Assistant's unit
+    and is not converted, 15 °C told as 15 °F: T1 finds the sensors wrong, and nothing else."""
+    original = BoilerSensor.native_unit_of_measurement
+
+    def declares_the_system_unit(self: BoilerSensor) -> str | None:
+        if self._own_unit() == "°C":
+            return shown_unit("°C", self.system)
+        return original.fget(self)  # type: ignore[misc, no-any-return]
+
+    monkeypatch.setattr(
+        BoilerSensor, "native_unit_of_measurement", property(declares_the_system_unit)
+    )
+    failed = await _t1_failures(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    sensors = [n for n in failed if n.startswith("FAIL the plugin's temperature sensors in °F")]
+    assert sensors, failed
+    assert failed == sensors, failed
+
+
+async def test_t1_finds_the_cutoff_texts_in_celsius_with_home_assistant_in_fahrenheit(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L66 (O8): the form's cut-off texts named in °C whatever the system's unit: T1 finds them,
+    and nothing else."""
+    original = config_flow.cutoff_placeholders
+    monkeypatch.setattr(config_flow, "cutoff_placeholders", lambda _system: original("°C"))
+    failed = await _t1_failures(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    assert failed
+    assert all(n.startswith("FAIL 'Control mode''s cut-off texts in °F") for n in failed), failed
+
+
+async def test_t1_finds_a_field_shown_unchanged_not_kept(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L66: a save in °F that takes every answer back from °F, also the band shown unchanged
+    (1 K shown as 2 °F, taken back as 1.11 K): T1 finds the journal's band changed, and nothing
+    else."""
+
+    def converts_every_answer(
+        user_input: dict[str, Any], shown: Any, system: str
+    ) -> dict[str, Any]:
+        answers = dict(user_input)
+        for key, field in shown.items():
+            value = answers.get(key)
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                continue
+            answers[key] = stored_value(float(value), field.unit, system, field.bounds)
+        return answers
+
+    monkeypatch.setattr(config_flow, "answers_in_own_units", converts_every_answer)
+    failed = await _t1_failures(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    assert failed
+    assert all(" °F journaled as " in n for n in failed), failed
+    assert any("outdoor_cutoff_band" in n for n in failed), failed
