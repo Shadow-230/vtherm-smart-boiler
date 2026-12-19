@@ -232,8 +232,8 @@ from .transport.entities import (
 )
 from .units import (
     FAHRENHEIT,
-    format_difference,
     format_temperature,
+    number_text,
     shown_bounds,
     shown_kind,
     shown_step,
@@ -847,22 +847,25 @@ def cutoff_returns_at(options: Mapping[str, Any]) -> float:
 def cutoff_placeholders(system: str) -> dict[str, str]:
     """The degrees "Control mode"'s texts and errors name for the cut-off, in Home Assistant's
     unit ``system`` (I14.13): the defaults, the bounds and the floor of the point where heating
-    returns."""
-    threshold = CUTOFF_BOUNDS[OUTDOOR_CUTOFF_TEMPERATURE]
-    band = CUTOFF_BOUNDS[OUTDOOR_CUTOFF_BAND]
-    return {
-        "cutoff_default": format_temperature(
-            float(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_TEMPERATURE]), system
-        ),
-        "cutoff_min": format_temperature(threshold[0], system),
-        "cutoff_max": format_temperature(threshold[1], system),
-        "cutoff_band_default": format_difference(
-            float(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_BAND]), system
-        ),
-        "cutoff_band_min": format_difference(band[0], system),
-        "cutoff_band_max": format_difference(band[1], system),
-        "cutoff_floor": format_temperature(RETURN_FLOOR_C, system),
-    }
+    returns. The threshold and the band are fields: in °F they read as the field shows them — on
+    its whole-degree step, inside its bounds (``in_system_unit``) — so the default named is the
+    one the field holds and the range named is one it takes. The floor is no field: its exact
+    conversion."""
+    texts: dict[str, str] = {"cutoff_floor": format_temperature(RETURN_FLOOR_C, system)}
+    for prefix, key, unit in (
+        ("cutoff", OUTDOOR_CUTOFF_TEMPERATURE, "°C"),
+        ("cutoff_band", OUTDOOR_CUTOFF_BAND, "K"),
+    ):
+        low, high = CUTOFF_BOUNDS[key]
+        default = float(CUTOFF_DEFAULTS[key])
+        if system == FAHRENHEIT:
+            step = shown_step(STEP, unit, system)
+            low, high = shown_bounds(low, high, unit, system, step)
+            default = shown_value(default, unit, system, step, (low, high))
+        texts[f"{prefix}_default"] = f"{number_text(default)} {system}"
+        texts[f"{prefix}_min"] = f"{number_text(low)} {system}"
+        texts[f"{prefix}_max"] = f"{number_text(high)} {system}"
+    return texts
 
 
 def cutoff_errors(options: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[str, str]:

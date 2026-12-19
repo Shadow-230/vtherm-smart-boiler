@@ -31,6 +31,7 @@ from options import (
     CIRCUIT_ASKS_NEED,
     CORRECTION_NOT_OFFERED,
     CORRECTION_OFFERED,
+    CUTOFF_FIELDS,
     GATEWAY_ITEMS,
     LINK_BACK_REPEAT_S,
     REMOVE_CIRCUIT,
@@ -55,7 +56,7 @@ from page_checks import (
     sum_problems,
     window_problems,
 )
-from walk import CONTROL_BLOCKED, page_view, save_options
+from walk import CONTROL_BLOCKED, options_shown, page_view, save_options
 
 # I11.1: the tick in "Control mode" that switches control; asked again while the entry is not
 # running yet, every SWITCH_WAIT_S for SWITCH_TRIES saves.
@@ -1042,10 +1043,32 @@ async def control_mode(r: Run, mode: str, strict: bool = True) -> dict:
     return d
 
 
+async def cutoff_shown(r: Run) -> dict[str, object]:
+    """The outdoor cut-off's fields "Control mode" shows now, with their values (W33)."""
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    form = await options_shown(r.ha.rest, entry["entry_id"], "mode") or {}
+    return {key: form[key] for key in CUTOFF_FIELDS if key in form}
+
+
 async def G2(r: Run):
-    """control refused in "monitoring only" (the control mode; a topology before I8)"""
-    await _refused(r, "monitoring only", await control_mode(r, "monitor", strict=False))
+    """control refused in "monitoring only" (the control mode; a topology before I8); the outdoor
+    cut-off's three fields hidden in monitoring only and shown again with their values once full
+    control is back (W33: the second showing of "Control mode"; L62)"""
+    before = await cutoff_shown(r)
+    r.check(
+        set(before) == set(CUTOFF_FIELDS), f"full control: the cut-off's fields shown: {before}"
+    )
+    d = await control_mode(r, "monitor", strict=False)
+    await _refused(r, "monitoring only", d)
+    if not d.get("errors"):
+        hidden = await cutoff_shown(r)
+        r.check(not hidden, f'monitoring only: no cut-off field in "Control mode": {hidden}')
     await control_mode(r, "full")
+    after = await cutoff_shown(r)
+    r.check(
+        after == before,
+        f"full control again: the cut-off's fields shown, their values kept: {before} → {after}",
+    )
     await r.options()
 
 

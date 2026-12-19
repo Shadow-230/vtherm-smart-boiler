@@ -326,7 +326,7 @@ describe("the Overview with no pump signal picked (W35)", () => {
     expect(shown.legend.join(" | ")).not.toContain("The pump signal is not known now");
     // The usual dashes line and the no-pump note are both shown.
     expect(shown.legend).toContain("white dashes — the water flows · green — a pump or valve at work");
-    expect(shown.legend.join(" | ")).toContain("No pump signal is picked");
+    expect(shown.legend.join(" | ")).toContain("No pump signal:");
   });
 
   it("draws no water moving now while the burner is not lit, the plugin calling for heat", async () => {
