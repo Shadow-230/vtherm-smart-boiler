@@ -504,7 +504,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Pump running",
-                "helper": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning. Without it, the Smart Boiler page draws the water moving while the burner burns; with it, also after a burn, and none while off."
+                "helper": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn moving while the burner burns, if the page knows what it heats; with it, also after a burn, none while off."
               },
               {
                 "selector": {
