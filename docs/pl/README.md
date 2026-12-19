@@ -56,6 +56,7 @@ samym miejscu pod `docs/pl/`.
 | [Raport z testów z 2026-12-16](../en/testing/reports/2026-12-16-test-report.md) | historia | tylko po angielsku |
 | [Raport z testów z 2026-12-16, kod an](../en/testing/reports/2026-12-16-an-test-report.md) | historia | tylko po angielsku |
 | [Raport z testów z 2026-12-18 i 19, kod ao](../en/testing/reports/2026-12-18-ao-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-12-19, kod ap](../en/testing/reports/2026-12-19-ap-test-report.md) | historia | tylko po angielsku |
 
 Dokumenty **aktualne** zmieniają się razem z kodem, w obu językach w tym samym pull requeście.
 **Historia** to zapis tego, jak powstawała wtyczka. Zostaje tylko po angielsku i nie jest
