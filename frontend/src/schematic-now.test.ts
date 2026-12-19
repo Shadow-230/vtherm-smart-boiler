@@ -824,6 +824,25 @@ describe("the card: the legend (R6)", () => {
     expect(words).not.toContain(text("schematic.legend_pump_unknown"));
   });
 
+  it("O10: says, for a relay that reads nothing else, that no pump signal can be picked, in both languages", async () => {
+    const relay = { ...NO_PUMP_CARD, pump_offered: false } as Installation;
+    const { root } = await card({ ...HEATING, pump: "on", calling: A_OPEN }, relay);
+    const words = legend(root).join(" | ");
+    const own = text("schematic.legend_no_pump_relay");
+    expect(own).not.toBe("schematic.legend_no_pump_relay"); // the key is there
+    expect(own).toContain("No pump signal:");
+    expect(own).toContain("For a relay");
+    expect(words).toContain(own);
+    // Not the usual note, which sends the user to a setting a relay is not shown.
+    expect(words).not.toContain(text("schematic.legend_no_pump"));
+    expect(own).not.toContain("Pick one in Settings");
+    expect(text("schematic.legend_no_pump_relay", "pl")).not.toBe(own);
+    expect(text("schematic.legend_no_pump_relay", "pl")).not.toBe("schematic.legend_no_pump_relay");
+    const pl = await card({ ...HEATING, calling: A_OPEN }, relay, { language: "pl" });
+    for (const line of legend(pl.root)) expect(line).not.toContain("schematic.");
+    expect(legend(pl.root).join(" | ")).toContain(text("schematic.legend_no_pump_relay", "pl"));
+  });
+
   it("says the same without a pump signal whatever the burner does: the text is about the signal, not the burn", async () => {
     for (const world of [HEATING, HOT_WATER, WAITING, { flame: "off", dhw: "off", call: "off" }, { flame: "unavailable" }, {}] as World[]) {
       const { root } = await card({ ...world, calling: A_OPEN }, NO_PUMP_CARD);
@@ -918,6 +937,32 @@ describe("legendWords: the grey entry, the dashes line and the note (W35)", () =
   it("shows the dashes line and no note where the pump signal says on or off", () => {
     for (const pump of ["on", "off"]) {
       expect(words({ ...HEATING, pump }), pump).toMatchObject({ moving: "schematic.legend_moving", note: null });
+    }
+  });
+
+  it("O10: names the relay's note where no pump signal is picked and the settings do not offer one", () => {
+    const relay = { ...NO_PUMP, pump_offered: false } as Installation;
+    for (const world of [HEATING, HOT_WATER, WAITING, { flame: "unavailable" }, {}] as World[]) {
+      const w = words({ ...world, pump: "on" }, relay);
+      expect(w.note, JSON.stringify(world)).toBe("schematic.legend_no_pump_relay");
+      expect(w.moving, JSON.stringify(world)).toBe("schematic.legend_moving");
+    }
+    // The settings do offer it (or say nothing): the usual note, as before.
+    for (const offered of [true, undefined]) {
+      const w = words(HEATING, { ...NO_PUMP, ...(offered === undefined ? {} : { pump_offered: offered }) } as Installation);
+      expect(w.note, String(offered)).toBe("schematic.legend_no_pump");
+    }
+  });
+
+  it("O10: keeps the other pump notes whether or not the settings offer a pump signal", () => {
+    const relay = { ...TANK, pump_offered: false } as Installation;
+    for (const pump of ["unavailable", "unknown", "", "ON", null]) {
+      expect(words({ ...HEATING, pump }, relay), String(pump)).toMatchObject({
+        moving: null, note: "schematic.legend_pump_unknown",
+      });
+    }
+    for (const pump of ["on", "off"]) {
+      expect(words({ ...HEATING, pump }, relay), pump).toMatchObject({ moving: "schematic.legend_moving", note: null });
     }
   });
 
