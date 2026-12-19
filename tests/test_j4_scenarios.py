@@ -210,6 +210,29 @@ def test_the_runner_offers_the_comfort_correction_as_the_plugin_does(j4) -> None
         assert "comfort_correction" not in setup.CURVE
 
 
+def test_the_runner_names_the_cutoffs_fields_as_the_plugin_keys_them(j4) -> None:
+    """L62: the three fields G2 and X1 look for in "Control mode" are the plugin's own keys, in
+    the form's order, and the cut-off's scenarios use the same names."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        CUTOFF_KEYS,
+        OUTDOOR_CUTOFF,
+        OUTDOOR_CUTOFF_BAND,
+        OUTDOOR_CUTOFF_TEMPERATURE,
+    )
+
+    _run, _vt_boiler = j4
+    options = importlib.import_module("options")
+    cutoff = importlib.import_module("cutoff")
+    assert options.CUTOFF_FIELDS == (
+        OUTDOOR_CUTOFF,
+        OUTDOOR_CUTOFF_TEMPERATURE,
+        OUTDOOR_CUTOFF_BAND,
+    )
+    assert set(options.CUTOFF_FIELDS) == set(CUTOFF_KEYS)
+    assert len(set(options.CUTOFF_FIELDS)) == 3
+    assert (cutoff.THRESHOLD, cutoff.BAND) == (OUTDOOR_CUTOFF_TEMPERATURE, OUTDOOR_CUTOFF_BAND)
+
+
 # --- X1, the broken device file (I19.12): registered, and its commands on the test machine ----
 
 

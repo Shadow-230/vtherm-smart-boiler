@@ -71,6 +71,11 @@ async def _run(
 ) -> Runs:
     cutoff = runner("cutoff")
     monkeypatch.setattr(cutoff, "HELPER", VT_HELPER)  # the harness's VT central boiler
+    # L64: on the bench the wait is for the living room's own call — its duty full, its valve on,
+    # VT's helper on. Here VT's rooms are the harness's: the climate shows no duty and the
+    # simulator's valves are its own, thermostatic, so the room's own call cannot be seen; only
+    # VT's helper is waited for (``test_living_calls_*`` hold the bench's wait).
+    monkeypatch.setattr(cutoff, "living_calls", lambda r: cutoff.vt_calls(r))
     _ha, done = await in_sequence(
         sids,
         rig,
@@ -218,3 +223,135 @@ def test_the_cutoff_scenarios_are_registered_for_the_gateway_beside_every_other(
     for sid in SCENARIOS:
         assert run.SCENARIOS[sid] is getattr(cutoff, sid)
         assert run.scenario_roles(sid) == {"gateway"}
+
+
+class _Entities:
+    """The runner's ``r`` as ``living_calls`` reads it: ``r.ha.state(entity_id)`` answers a state
+    dict (or None where the entity is missing), ``r.s(entity_id)`` its state."""
+
+    def __init__(self, states: dict[str, Any]) -> None:
+        self.states = states
+        self.ha = self
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        return self.states.get(entity_id)
+
+    async def s(self, entity_id: str) -> Any:
+        return (self.states.get(entity_id) or {}).get("state")
+
+
+def _living(
+    cutoff: Any, duty: Any, valve: str | None, helper: str | None, climate: bool = True
+) -> _Entities:
+    """The living room as the bench shows it; ``duty`` of ``...`` is a climate with no duty."""
+    states: dict[str, Any] = {}
+    if climate:
+        attributes = {} if duty is ... else {"on_percent": duty}
+        states[f"climate.{cutoff.LIVING}"] = {"state": "heat", "attributes": attributes}
+    if valve is not None:
+        states[cutoff.LIVING_VALVE] = {"state": valve, "attributes": {}}
+    if helper is not None:
+        states[cutoff.HELPER] = {"state": helper, "attributes": {}}
+    return _Entities(states)
+
+
+@pytest.mark.parametrize(
+    ("duty", "valve", "helper", "calls"),
+    [
+        # The room's own call: full duty, valve on, VT's helper on.
+        (1.0, "on", "on", True),
+        (0.99, "on", "on", True),  # VT's full call as mixing.py reads it
+        (1, "on", "on", True),
+        # L64: another room's short pulse turned the helper on, the living room's new duty
+        # came only at VT's next cycle: not its call.
+        (0.18, "on", "on", False),
+        (0.0, "on", "on", False),
+        (0.98, "on", "on", False),
+        (1.0, "off", "on", False),
+        (0.18, "off", "on", False),
+        # The duty full and the valve on, but VT's helper off, unavailable or missing.
+        (1.0, "on", "off", False),
+        (1.0, "on", "unavailable", False),
+        (1.0, "on", None, False),
+        # The valve unavailable or missing.
+        (1.0, "unavailable", "on", False),
+        (1.0, None, "on", False),
+        # A climate that shows no duty (over_climate): the valve and the helper decide.
+        (..., "on", "on", True),
+        (None, "on", "on", True),
+        (..., "off", "on", False),
+        (..., "on", "off", False),
+        # A duty that is no number is no full call: a string, True (a bool is an int in Python),
+        # a list, NaN.
+        ("1.0", "on", "on", False),
+        ("unknown", "on", "on", False),
+        (True, "on", "on", False),
+        ([1.0], "on", "on", False),
+        (float("nan"), "on", "on", False),
+    ],
+)
+async def test_living_calls_only_on_its_own_call(
+    runner: Any, duty: Any, valve: str | None, helper: str | None, calls: bool
+) -> None:
+    cutoff = runner("cutoff")
+    assert await cutoff.living_calls(_living(cutoff, duty, valve, helper)) is calls
+
+
+async def test_living_calls_reads_the_living_room_s_valve_not_another_s(runner: Any) -> None:
+    """Another room's valve on and its duty full do not make the living room's call."""
+    cutoff = runner("cutoff")
+    r = _living(cutoff, 0.18, "off", "on")
+    r.states["climate.zone_other"] = {"state": "heat", "attributes": {"on_percent": 1.0}}
+    r.states["switch.boiler_sim_zone_other_valve"] = {"state": "on", "attributes": {}}
+    assert await cutoff.living_calls(r) is False
+
+
+async def test_living_calls_without_the_climate_entity_rests_on_the_valve_and_the_helper(
+    runner: Any,
+) -> None:
+    """A climate that is missing shows no duty, as an over_climate does: the valve and VT's
+    helper decide, both needed."""
+    cutoff = runner("cutoff")
+    assert await cutoff.living_calls(_living(cutoff, 1.0, "on", "on", climate=False)) is True
+    assert await cutoff.living_calls(_living(cutoff, 1.0, "off", "on", climate=False)) is False
+    assert await cutoff.living_calls(_living(cutoff, 1.0, "on", "off", climate=False)) is False
+    assert await cutoff.living_calls(_living(cutoff, 1.0, None, None, climate=False)) is False
+
+
+async def test_room_calls_fails_with_a_clear_note_while_only_the_helper_is_on(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L64 as the scenario meets it: VT's helper on from another room and the living room's duty
+    low — ``room_calls`` fails after the wait, its note naming the duty, the valve and the
+    helper, and the room was put under its target first."""
+    from types import SimpleNamespace
+
+    cutoff = runner("cutoff")
+    notes: list[tuple[bool, str]] = []
+    sims: list[tuple[Any, ...]] = []
+
+    async def sim(*args: Any, **kwargs: Any) -> None:
+        sims.append((args, kwargs))
+
+    async def until(check: Any, wait: float, step: float) -> float | None:
+        assert wait == cutoff.VT_CALLS_S
+        return 0.0 if await check() else None
+
+    def check(cond: bool, what: str) -> bool:
+        notes.append((bool(cond), what))
+        return bool(cond)
+
+    entities = _living(cutoff, 0.18, "off", "on")
+    r = SimpleNamespace(
+        ha=SimpleNamespace(state=entities.state, until=until), s=entities.s, sim=sim, check=check
+    )
+    monkeypatch.setattr(cutoff, "living_target", lambda: 21.0)
+    assert await cutoff.room_calls(r) is False
+    assert sims == [
+        (("set_room_temperature",), {"zone": cutoff.LIVING, "temperature": 21.0 - cutoff.CALLING_K})
+    ]
+    ((ok, note),) = notes
+    assert not ok
+    assert "duty 0.18" in note
+    assert "valve off" in note
+    assert "helper on" in note
