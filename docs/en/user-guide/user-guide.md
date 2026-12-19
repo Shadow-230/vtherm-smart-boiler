@@ -2792,10 +2792,11 @@ terminals hold nothing, the boiler's electric power only for a relay.
   setpoint entity for the setpoint, the heating switch for heating on/off. It then shows the
   value as unverified.
 - **Pump running** — OpenTherm has no standard pump bit, so many boilers do not report it. Without it,
-  the installation's drawing shows the water moving while the burner burns, but only where it knows what the burner
-  heats, the radiators or the hot water. A boiler with hot water and no hot-water or heating-active signal does not say it,
-  so no water is drawn moving there. With the pump signal, it decides too: the water also shows moving while the pump runs on after a burn, and none while it
-  is off or not known.
+  the installation's drawing shows the water moving while the burner burns, but only where it knows
+  what the burner heats, the radiators or the hot water. A boiler with hot water and no hot-water
+  or heating-active signal does not tell what the burner heats, so no water is drawn moving there.
+  With the pump signal, it decides too: the water also shows moving while the pump runs on after a
+  burn, and none while it is off or not known.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
