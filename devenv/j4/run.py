@@ -2690,7 +2690,7 @@ async def _registry_options(r: Run) -> dict[str, dict]:
     return {
         entry["entity_id"]: entry.get("options") or {}
         for entry in entries or []
-        if entry.get("platform") == "vtherm_smart_boiler"
+        if entry.get("platform") == "vtherm_smart_boiler" and entry.get("entity_id")
     }
 
 
@@ -2747,12 +2747,13 @@ async def T1(r: Run):
         # where "Control mode" shows what is stored; saved only where it differs.
         await defaults_back(r)
         before = await _own_temperatures(r)
+        switched = time.time()
         await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "us_customary"})
         await r.ha.wait(10)
 
         # L66, L67: read before T1's own saves reload the entry; each sensor in the unit Home
         # Assistant shows it in — °F, or the unit an earlier reload pinned (the module's
-        # docstring) —, at its next write.
+        # docstring) —, once written since the switch.
         expected = fahrenheit.expected_units(
             r.ent, await _registry_options(r), fahrenheit.FAHRENHEIT
         )
@@ -2765,8 +2766,16 @@ async def T1(r: Run):
             )
 
         waited = await r.ha.until(all_as_expected, fahrenheit.WRITTEN_WITHIN_S, poll=10.0)
+        held = fahrenheit.pinned(
+            expected, sorted(await _own_temperatures(r)), fahrenheit.FAHRENHEIT
+        )
+        # A pinned sensor shows its unit at once and its old state until it writes; a write that
+        # changes nothing shows nowhere (Home Assistant's state JSON keeps its old
+        # `last_reported`), so the whole write interval is waited out before it is judged.
+        rest = fahrenheit.WRITTEN_WITHIN_S - (time.time() - switched)
+        if held and rest > 0:
+            await r.ha.wait(rest)
         after = await _own_temperatures(r)
-        held = fahrenheit.pinned(expected, sorted(after), fahrenheit.FAHRENHEIT)
         r.note(f"the plugin's temperature sensors after {waited} s: {after}; pinned: {held}")
         problems = fahrenheit.sensor_problems(before, after, expected)
         r.check(not problems, f"the plugin's temperature sensors in °F: {problems}")
