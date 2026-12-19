@@ -5,10 +5,14 @@ keeps it. Pure, so that the offline tests hold these checks and the in-process T
 is wrong, in words; nothing means all is well.
 
 Home Assistant converts a sensor that declares °C with the temperature device class (F40). Once
-the plugin's entry reloads in °F (any settings save), Home Assistant pins the unit the sensor had
-(the entity registry's ``sensor.private`` ``suggested_unit_of_measurement``) and the sensors read
-°C again — rightly, and only ``update_units`` clears that. So T1 reads them right after the
-switch, before any save reloads the entry.
+the plugin's entry reloads after a switch of units (any settings save, control switched on), Home
+Assistant pins the unit the sensor had (the entity registry's ``sensor.private``
+``suggested_unit_of_measurement``) and the sensor keeps it — through every later switch, until a
+switch with ``update_units``. A T1 that has run once has pinned the plugin's sensors to °C (L67, J4
+on qas 2cea1d3), so each sensor is judged in the unit Home Assistant shows it in by its own order
+(``shown_unit``): the user's own unit, else the pinned one, else the unit system's — and its value
+must be its °C value in that unit, never F40's °C number taken as the system's unit. T1 reads them
+right after the switch, before its own saves reload the entry.
 
 The journal keeps a changed setting in the plugin's own unit (°C, K); the page shows it in Home
 Assistant's (O9, ``frontend/src/journal.ts``, tested there). What J4 checks is that a value
@@ -32,11 +36,16 @@ KELVIN = "K"
 WRITTEN_WITHIN_S = 330.0
 # The analysis' two sensors ("Building heating threshold", "Minimum flow temperature for mild
 # weather") change at most once a day: read before and after the switch, at most that far apart,
-# each must convert within ``TOLERANCE_F``, which a °C number left as it was (F40: 15 °C shown as
-# 15 °F, not 59 °F) never does. Control's follow each step, so they are only asked to read nearer
-# their converted °C value than the °C number itself.
+# each must show its °C value converted within ``TOLERANCE_F`` (in °C or K, the same span), which
+# F40's error (15 °C shown as 15 °F, or pinned to °C as −9.44 °C) never does. Control's follow each
+# step, so they are only asked to read nearer their converted value than F40's.
 SLOW = frozenset({"heating_threshold", "lowest_water_suggestion"})
 TOLERANCE_F = 3.0
+# The entity registry's options: the user's own unit, and the unit Home Assistant pinned.
+SENSOR_OPTIONS = "sensor"
+PINNED_OPTIONS = "sensor.private"
+USER_UNIT = "unit_of_measurement"
+PINNED_UNIT = "suggested_unit_of_measurement"
 
 # "Control mode"'s cut-off texts in °F (W33, O8): as the fields show them — the threshold's
 # default and bounds, the band's, and the 9 °C floor (`config_flow.cutoff_placeholders`).
@@ -90,32 +99,100 @@ def _number(text: object) -> float | None:
     return value if value == value and abs(value) != float("inf") else None
 
 
+def to_celsius(value: float | None, unit: str | None) -> float | None:
+    """A temperature in ``unit`` (°C, °F or K) in °C; ``None`` for another unit or no value."""
+    if value is None:
+        return None
+    if unit == CELSIUS:
+        return value
+    if unit == FAHRENHEIT:
+        return (value - 32) * 5 / 9
+    if unit == KELVIN:
+        return value - 273.15
+    return None
+
+
+def from_celsius(value: float | None, unit: str | None) -> float | None:
+    """A temperature in °C in ``unit`` (°C, °F or K); ``None`` for another unit or no value."""
+    if value is None:
+        return None
+    if unit == CELSIUS:
+        return value
+    if unit == FAHRENHEIT:
+        return value * 9 / 5 + 32
+    if unit == KELVIN:
+        return value + 273.15
+    return None
+
+
+def shown_unit(options: Mapping[str, Any] | None, system_unit: str) -> str:
+    """The unit Home Assistant shows a temperature sensor in, by its own order: the user's own
+    unit (the registry's ``sensor`` options), else the unit it pinned (``sensor.private``
+    ``suggested_unit_of_measurement``), else the unit system's."""
+    found = options if isinstance(options, Mapping) else {}
+    for section, key in ((SENSOR_OPTIONS, USER_UNIT), (PINNED_OPTIONS, PINNED_UNIT)):
+        part = found.get(section)
+        unit = part.get(key) if isinstance(part, Mapping) else None
+        if isinstance(unit, str) and unit:
+            return unit
+    return system_unit
+
+
+def expected_units(
+    own: Mapping[str, str], registry: Mapping[str, Mapping[str, Any]], system_unit: str
+) -> dict[str, str]:
+    """Each of the plugin's own entities by key (``own``: key → entity ID) with the unit Home
+    Assistant shows it in (``shown_unit``), from its registry options (``registry``: entity ID →
+    options; an entity not in it shows the unit system's)."""
+    return {
+        key: shown_unit(registry.get(str(entity_id)), system_unit) for key, entity_id in own.items()
+    }
+
+
+def pinned(expected: Mapping[str, str], keys: Sequence[str], system_unit: str) -> dict[str, str]:
+    """Those of ``keys`` that Home Assistant shows in another unit than the system's."""
+    return {key: expected[key] for key in keys if expected.get(key, system_unit) != system_unit}
+
+
 def sensor_problems(
-    before: Mapping[str, tuple[str, str | None]], after: Mapping[str, tuple[str, str | None]]
+    before: Mapping[str, tuple[str, str | None]],
+    after: Mapping[str, tuple[str, str | None]],
+    expected: Mapping[str, str] | None = None,
+    system_unit: str = FAHRENHEIT,
 ) -> list[str]:
-    """The plugin's temperature sensors after the switch to °F (``after``) against the same read
-    in °C just before (``before``): each in °F; a ``SLOW`` one read as a number both times
-    converted (times 1.8, plus 32) within ``TOLERANCE_F``, any other nearer that than its °C
-    number. One without a number is judged by its unit only; one read before and gone after is a
-    problem."""
+    """The plugin's temperature sensors after the switch to ``system_unit`` (``after``) against
+    the same read just before (``before``): each in the unit Home Assistant shows it in
+    (``expected``, by key; the system's where it names none). A number read both times: its value
+    before, in °C, shown in that unit — a ``SLOW`` one within ``TOLERANCE_F``, any other nearer
+    that than F40's value (the °C number declared in the system's unit and converted by Home
+    Assistant). One without a number, or in a unit that is no temperature's, is judged by its unit
+    only; one read before and gone after is a problem."""
     if not after:
         return ["no temperature sensor of the plugin's found"]
+    units = expected or {}
     problems = [f"{key} gone after the switch" for key in sorted(set(before) - set(after))]
     for key, (state, unit) in sorted(after.items()):
-        if unit != FAHRENHEIT:
-            problems.append(f"{key} in {unit}: {state}")
+        want = units.get(key, system_unit)
+        if unit != want:
+            problems.append(f"{key} in {unit}: {state}, {want} expected")
             continue
         was = before.get(key)
-        if was is None or was[1] != CELSIUS:
+        old = None if was is None else to_celsius(_number(was[0]), was[1])
+        new = _number(state)
+        right = from_celsius(old, want)
+        if old is None or new is None or right is None:
             continue
-        old, new = _number(was[0]), _number(state)
-        if old is None or new is None:
-            continue
-        expected = old * 9 / 5 + 32
-        if key in SLOW and abs(new - expected) > TOLERANCE_F:
-            problems.append(f"{key} {new} °F, {expected:.1f} °F expected from {old} °C")
-        elif key not in SLOW and abs(new - old) <= abs(new - expected):
-            problems.append(f"{key} {new} °F, nearer its {old} °C than {expected:.1f} °F")
+        wrong = from_celsius(to_celsius(old, system_unit), want)
+        tolerance = TOLERANCE_F if want == FAHRENHEIT else TOLERANCE_F * 5 / 9
+        if key in SLOW:
+            if abs(new - right) > tolerance:
+                problems.append(
+                    f"{key} {new} {want}, {right:.2f} {want} expected from {old:.2f} °C"
+                )
+        elif (
+            wrong is not None and abs(wrong - right) > 1e-9 and abs(new - right) >= abs(new - wrong)
+        ):
+            problems.append(f"{key} {new} {want}, nearer F40's {wrong:.2f} than {right:.2f} {want}")
     return problems
 
 
