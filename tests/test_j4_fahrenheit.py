@@ -394,6 +394,96 @@ def test_pinned_keys_not_asked_for_are_left_out() -> None:
     assert fahrenheit.pinned({"a": C, "b": C}, ["b"], F) == {"b": C}
 
 
+# --- unchanged, judged_by_unit (L67) ----------------------------------------------------------
+
+
+def test_unchanged_pinned_to_celsius_in_a_metric_system_is_unchanged() -> None:
+    """Metric before, then US customary: the sensor pinned to °C shows °C before and after."""
+    assert fahrenheit.unchanged({"a": ("15", C)}, {"a": C}, ["a"], F) == ["a"]
+
+
+def test_unchanged_the_users_own_fahrenheit_is_unchanged() -> None:
+    assert fahrenheit.unchanged({"a": ("59", F)}, {"a": F}, ["a"], F) == ["a"]
+    assert fahrenheit.unchanged({"a": ("59", F)}, {"a": F}, ["a"], C) == ["a"]  # back to metric
+
+
+def test_unchanged_celsius_before_and_fahrenheit_after_is_not_unchanged() -> None:
+    assert fahrenheit.unchanged({"a": ("15", C)}, {"a": F}, ["a"], F) == []
+    assert fahrenheit.unchanged({"a": ("15", C)}, {}, ["a"], F) == []
+
+
+def test_unchanged_a_key_not_in_before_is_not_unchanged() -> None:
+    assert fahrenheit.unchanged({}, {"a": C}, ["a"], F) == []
+    assert fahrenheit.unchanged({"b": ("15", C)}, {"a": C}, ["a"], F) == []
+
+
+def test_unchanged_a_key_absent_from_expected_is_judged_against_the_system_unit() -> None:
+    assert fahrenheit.unchanged({"a": ("59", F)}, {}, ["a"], F) == ["a"]
+    assert fahrenheit.unchanged({"a": ("15", C)}, {}, ["a"], F) == []
+    assert fahrenheit.unchanged({"a": ("15", C)}, {}, ["a"], C) == ["a"]
+    assert fahrenheit.unchanged({"a": ("15", C)}, {"other": F}, ["a"], C) == ["a"]
+
+
+def test_unchanged_only_the_keys_asked_for_in_their_order() -> None:
+    before = {"a": ("15", C), "b": ("15", C), "c": ("59", F)}
+    expected = {"a": C, "b": C, "c": F}
+    assert fahrenheit.unchanged(before, expected, ["c", "a"], F) == ["c", "a"]
+    assert fahrenheit.unchanged(before, expected, [], F) == []
+
+
+@pytest.mark.parametrize("unit", [None, "", "W", "kW"])
+def test_unchanged_a_before_unit_that_is_none_of_the_expected_is_not_unchanged(unit: Any) -> None:
+    assert fahrenheit.unchanged({"a": ("15", unit)}, {"a": C}, ["a"], F) == []
+
+
+def test_unchanged_the_unit_must_be_the_same_not_only_the_value() -> None:
+    """Mixed up: °F before where °C is expected after (and the reverse) changes."""
+    assert fahrenheit.unchanged({"a": ("59", F)}, {"a": C}, ["a"], C) == []
+    assert fahrenheit.unchanged({"a": ("15", C)}, {"a": K}, ["a"], C) == []
+
+
+@pytest.mark.parametrize("text", ["unknown", "unavailable", "nan", "inf", "", "none"])
+def test_judged_by_unit_no_number_after_or_before_is_listed(text: str) -> None:
+    assert fahrenheit.judged_by_unit({"a": ("15", C)}, {"a": (text, F)}) == ["a"]
+    assert fahrenheit.judged_by_unit({"a": (text, C)}, {"a": ("59.0", F)}) == ["a"]
+
+
+def test_judged_by_unit_a_key_missing_from_before_is_listed() -> None:
+    assert fahrenheit.judged_by_unit({}, {"a": ("59.0", F)}) == ["a"]
+    assert fahrenheit.judged_by_unit({"b": ("15", C)}, {"a": ("59.0", F)}) == ["a"]
+
+
+def test_judged_by_unit_both_numbers_present_is_not_listed() -> None:
+    assert fahrenheit.judged_by_unit({"a": ("15", C)}, {"a": ("59.0", F)}) == []
+    assert fahrenheit.judged_by_unit({"a": ("15", C)}, {"a": ("-5", C)}) == []
+    assert fahrenheit.judged_by_unit({}, {}) == []
+
+
+def test_judged_by_unit_a_sensor_gone_after_is_not_listed() -> None:
+    """Only the sensors read after are listed; one gone is ``sensor_problems``'s."""
+    assert fahrenheit.judged_by_unit({"a": ("15", C)}, {}) == []
+
+
+def test_judged_by_unit_is_sorted_by_key() -> None:
+    before = {"c": ("15", C), "a": ("unknown", C), "b": ("15", C), "d": ("15", C)}
+    after = {
+        "d": ("unknown", F),
+        "c": ("59.0", F),
+        "b": ("nan", F),
+        "a": ("59.0", F),
+        "z": ("1", F),
+    }
+    assert fahrenheit.judged_by_unit(before, after) == ["a", "b", "d", "z"]
+
+
+def test_judged_by_unit_agrees_with_what_sensor_problems_judges_by_unit_only() -> None:
+    """A sensor listed is judged by its unit only: any value in the right unit passes."""
+    before = {"a": ("unknown", C), "b": ("15", C)}
+    after = {"a": ("999", F), "b": ("unavailable", F), "c": ("999", F)}
+    assert fahrenheit.judged_by_unit(before, after) == ["a", "b", "c"]
+    assert fahrenheit.sensor_problems(before, after) == []
+
+
 # --- sensor_problems with the unit Home Assistant shows (L67) ---------------------------------
 
 PINNED = {SLOW: C, FAST: C}

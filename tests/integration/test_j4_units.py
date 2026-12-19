@@ -18,6 +18,7 @@ the rig has not: they are taken as saved."""
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, ClassVar
 
@@ -92,6 +93,17 @@ def pinned_to_celsius(rig: Rig) -> list[str]:
     return found
 
 
+def own_unit_set(rig: Rig, unit: str) -> list[str]:
+    """The user's own unit on each of the plugin's temperature sensors (the entity registry's
+    ``sensor`` options, ``unit_of_measurement``)."""
+    found = temperature_sensors(rig)
+    assert found
+    registry = er.async_get(rig.hass)
+    for entity_id in found:
+        registry.async_update_entity_options(entity_id, "sensor", {"unit_of_measurement": unit})
+    return found
+
+
 async def _t1(
     rig: Rig,
     runner: Any,
@@ -101,11 +113,13 @@ async def _t1(
     control: dict[str, Any] | None = None,
     pin: bool = False,
     times: int = 1,
+    own_unit: str | None = None,
 ) -> Any:
     """T1 on instance 1's base; ``control``: what the started entry's control section holds
     besides its base; ``pin``: each of the plugin's temperature sensors pinned to °C in the
     entity registry as an earlier T1 leaves them (L67), before T1 begins; ``times``: T1 run so
-    often one after the other on the rig, the last run's result returned."""
+    often one after the other on the rig, the last run's result returned; ``own_unit``: the
+    user's own unit on each of those sensors, set before T1 begins."""
     run = runner("run")
 
     async def vt_limits(_r: Any, _low: float, _high: float) -> dict[str, Any]:
@@ -119,6 +133,8 @@ async def _t1(
         await start(rig, entry_options={"level": "advanced"}, **(control or {}))
         if pin:
             pinned_to_celsius(rig)
+        if own_unit is not None:
+            own_unit_set(rig, own_unit)
         await rig.advance(RUNNING_BEFORE_S, step=60.0)
 
     _ha, done = await in_sequence(
@@ -428,10 +444,28 @@ def _sensor_note(r: Any) -> str:
     return str(notes[0])
 
 
+NOTE = re.compile(
+    r"after (?P<waited>\S+) s: (?P<after>\{.*\}); pinned: (?P<pinned>\{.*?\}); "
+    r"unit unchanged: (?P<unchanged>\[.*?\]); judged by unit only: (?P<by_unit>\[.*\])\s*$"
+)
+
+
+def _note_parts(note: str) -> dict[str, str]:
+    """The parts of T1's note on the sensors: how long it waited, what it read, which were
+    pinned, which kept their unit, which were judged by their unit only (each as its text)."""
+    found = NOTE.search(note)
+    assert found, note
+    return found.groupdict()
+
+
 def _pinned_in(note: str) -> str:
-    """What the note says was pinned: the text after ``pinned: ``."""
-    assert "pinned: " in note, note
-    return note.split("pinned: ", 1)[1]
+    """What the note says was pinned (``{}`` for none)."""
+    return _note_parts(note)["pinned"]
+
+
+def _unchanged_in(note: str) -> str:
+    """What the note says kept its unit through the switch (``[]`` for none)."""
+    return _note_parts(note)["unchanged"]
 
 
 async def test_t1_passes_with_the_plugin_s_sensors_pinned_to_celsius(
@@ -461,6 +495,7 @@ async def test_t1_passes_with_the_plugin_s_sensors_pinned_to_celsius(
     assert held != "{}", r.notes
     assert "°C" in held, held
     assert "°F" not in held, held
+    assert _unchanged_in(_sensor_note(r)) != "[]", r.notes
     assert _read_after_s() >= fahrenheit_written_within(runner), _InTheUnitsShown.events
 
 
@@ -546,6 +581,35 @@ async def test_t1_waits_no_longer_than_the_sensors_take_where_none_is_pinned(
     assert r.ok, r.notes
     note = _sensor_note(r)
     assert _pinned_in(note) == "{}", note
-    waited = float(note.split("after ", 1)[1].split(" s", 1)[0])
+    assert _unchanged_in(note) == "[]", note
+    waited = float(_note_parts(note)["waited"])
     # the 10 s after the switch, the polls' own time, the reads' seconds
     assert _read_after_s() <= 10.0 + waited + 10.0, (waited, _InTheUnitsShown.events)
+
+
+async def test_t1_waits_the_interval_where_the_user_s_own_unit_is_fahrenheit_and_passes(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """The user's own °F on each temperature sensor: shown °F before the switch and after it, so
+    nothing shows a write — T1 names them as unchanged, waits out the write interval, judges
+    their °C value in °F (59 °F for 15 °C, not 15 °F), and passes. None is pinned."""
+    monkeypatch.setattr(_InTheUnitsShown, "events", [])
+    r = await _t1(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        own_unit="°F",
+    )
+    assert r.ok, r.notes
+    note = _sensor_note(r)
+    assert _pinned_in(note) == "{}", note  # the user's unit is no pin
+    assert _unchanged_in(note) != "[]", note
+    assert _read_after_s() >= fahrenheit_written_within(runner), _InTheUnitsShown.events
