@@ -21,6 +21,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from custom_components.vtherm_smart_boiler import config_flow
@@ -44,13 +45,43 @@ RUNNING_BEFORE_S = 90 * 60.0
 
 class _InTheUnitsShown(OverTheNetwork):
     """The runner's ``HA``; VT's zones report in the unit system Home Assistant is switched to,
-    as VT does."""
+    as VT does. ``rewrites``: the plugin's entities write their states at the switch itself, as
+    they do within half a minute (control's sensors) — a sensor pinned to °C keeps its state's
+    unit, so only a write tells what value it carries in the new unit system (L67)."""
+
+    rewrites = False
 
     async def ws_cmd(self, payload: dict[str, Any]) -> Any:
         result = await super().ws_cmd(payload)
         if payload.get("type") == "config/core/update" and "unit_system" in payload:
             self.rig.fahrenheit = payload["unit_system"] == "us_customary"
+            if self.rewrites and self.rig.entry is not None:
+                self.rig.entry.runtime_data.async_update_listeners()
         return result
+
+
+def temperature_sensors(rig: Rig) -> list[str]:
+    """The entity IDs of the plugin's own temperature sensors."""
+    assert rig.entry is not None
+    registry = er.async_get(rig.hass)
+    return [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(registry, rig.entry.entry_id)
+        if e.domain == "sensor" and (e.device_class or e.original_device_class) == "temperature"
+    ]
+
+
+def pinned_to_celsius(rig: Rig) -> list[str]:
+    """Home Assistant's pin on each of the plugin's temperature sensors, as a reload after a
+    switch of units leaves it: ``sensor.private`` ``suggested_unit_of_measurement`` °C."""
+    found = temperature_sensors(rig)
+    assert found
+    registry = er.async_get(rig.hass)
+    for entity_id in found:
+        registry.async_update_entity_options(
+            entity_id, "sensor.private", {"suggested_unit_of_measurement": "°C"}
+        )
+    return found
 
 
 async def _t1(
@@ -60,9 +91,13 @@ async def _t1(
     clients: tuple[Any, Any],
     admin: tuple[Any, Any],
     control: dict[str, Any] | None = None,
+    pin: bool = False,
+    times: int = 1,
 ) -> Any:
     """T1 on instance 1's base; ``control``: what the started entry's control section holds
-    besides its base."""
+    besides its base; ``pin``: each of the plugin's temperature sensors pinned to °C in the
+    entity registry as an earlier T1 leaves them (L67), before T1 begins; ``times``: T1 run so
+    often one after the other on the rig, the last run's result returned."""
     run = runner("run")
 
     async def vt_limits(_r: Any, _low: float, _high: float) -> dict[str, Any]:
@@ -74,10 +109,12 @@ async def _t1(
         """Instance 1's base, running this long before T1: the outdoor check compares the
         sensor with the weather once they overlap 2 hours."""
         await start(rig, entry_options={"level": "advanced"}, **(control or {}))
+        if pin:
+            pinned_to_celsius(rig)
         await rig.advance(RUNNING_BEFORE_S, step=60.0)
 
     _ha, done = await in_sequence(
-        ("T1",),
+        ("T1",) * times,
         rig,
         runner,
         monkeypatch,
@@ -357,3 +394,105 @@ async def test_t1_puts_the_cutoff_back_at_20_where_the_save_in_fahrenheit_fails(
     assert stored["outdoor_cutoff_band"] in (None, 1.0)
     assert rig.hass.config.units is not None
     assert rig.hass.config.units.temperature_unit == "°C"
+
+
+def _sensor_note(r: Any) -> str:
+    """T1's note on the plugin's temperature sensors after the switch, with what it pinned."""
+    notes = [n for n in r.notes if "the plugin's temperature sensors after" in n]
+    assert len(notes) == 1, r.notes
+    return str(notes[0])
+
+
+def _pinned_in(note: str) -> str:
+    """What the note says was pinned: the text after ``pinned: ``."""
+    assert "pinned: " in note, note
+    return note.split("pinned: ", 1)[1]
+
+
+async def test_t1_passes_with_the_plugin_s_sensors_pinned_to_celsius(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L67: Home Assistant pinned each temperature sensor to °C, as a T1 before leaves them: the
+    sensors stay in °C with the switch, T1 expects them so, judges their °C value in °C, names
+    them as pinned, and passes — also where they write at the switch, their °C value unchanged."""
+    monkeypatch.setattr(_InTheUnitsShown, "rewrites", True)
+    r = await _t1(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        pin=True,
+    )
+    assert r.ok, r.notes
+    held = _pinned_in(_sensor_note(r))
+    assert held != "{}", r.notes
+    assert "°C" in held, held
+    assert "°F" not in held, held
+
+
+async def test_t1_finds_f40_in_sensors_pinned_to_celsius(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L67 with F40: the plugin's sensors pinned to °C and declaring the system's unit, 15 °C
+    told as 15 °F, Home Assistant then converting that to −9.44 °C: T1 finds the sensors wrong,
+    and nothing else. The sensors write at the switch: a pinned one keeps its unit, so only a
+    write shows the value wrong."""
+    original = BoilerSensor.native_unit_of_measurement
+
+    def declares_the_system_unit(self: BoilerSensor) -> str | None:
+        if self._own_unit() == "°C":
+            return shown_unit("°C", self.system)
+        return original.fget(self)  # type: ignore[misc, no-any-return]
+
+    monkeypatch.setattr(
+        BoilerSensor, "native_unit_of_measurement", property(declares_the_system_unit)
+    )
+    monkeypatch.setattr(_InTheUnitsShown, "rewrites", True)
+    r = await _t1(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        pin=True,
+    )
+    failed = [n for n in r.notes if n.startswith("FAIL")]
+    sensors = [n for n in failed if n.startswith("FAIL the plugin's temperature sensors in °F")]
+    assert sensors, r.notes
+    assert failed == sensors, failed
+
+
+async def test_t1_twice_in_a_row_passes_both_times(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L67 itself: the first T1's own saves and control switch leave the sensors pinned to °C;
+    the second T1 on the same instance expects them in °C and passes, naming them as pinned."""
+    r = await _t1(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        times=2,
+    )
+    assert r.ok, r.notes
+    assert _pinned_in(_sensor_note(r)) != "{}", r.notes

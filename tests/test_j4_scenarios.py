@@ -112,6 +112,60 @@ async def test_v2_finds_vts_device_threshold_by_its_unique_id(j4) -> None:
     assert found == "number.central_configuration_number_activation_threshold"
 
 
+PIN_C = {"sensor.private": {"suggested_unit_of_measurement": "°C"}}
+
+
+async def test_registry_options_keeps_only_the_plugin_s_entities_by_entity_id(j4) -> None:
+    run, _vt_boiler = j4
+    registry = [
+        {"platform": "vtherm_smart_boiler", "entity_id": "sensor.a", "options": PIN_C},
+        {"platform": "versatile_thermostat", "entity_id": "sensor.vt", "options": PIN_C},
+        {"platform": "mqtt", "entity_id": "sensor.m", "options": PIN_C},
+        {"entity_id": "sensor.no_platform", "options": PIN_C},
+        {"platform": None, "entity_id": "sensor.none_platform", "options": PIN_C},
+        {"platform": "vtherm_smart_boiler_other", "entity_id": "sensor.near", "options": PIN_C},
+        {"platform": "vtherm_smart_boiler", "entity_id": "sensor.b", "options": {"sensor": {}}},
+    ]
+    found = await run._registry_options(run.Run(FakeHA(registry), {}))
+    assert found == {"sensor.a": PIN_C, "sensor.b": {"sensor": {}}}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param({"platform": "vtherm_smart_boiler", "entity_id": "sensor.a"}, id="missing"),
+        pytest.param(
+            {"platform": "vtherm_smart_boiler", "entity_id": "sensor.a", "options": None},
+            id="none",
+        ),
+        pytest.param(
+            {"platform": "vtherm_smart_boiler", "entity_id": "sensor.a", "options": {}}, id="empty"
+        ),
+    ],
+)
+async def test_registry_options_of_an_entity_without_options_are_empty(
+    j4, entry: dict[str, Any]
+) -> None:
+    run, _vt_boiler = j4
+    found = await run._registry_options(run.Run(FakeHA([entry]), {}))
+    assert found == {"sensor.a": {}}
+
+
+@pytest.mark.parametrize("registry", [[], None])
+async def test_registry_options_of_an_empty_or_no_answer_is_nothing(
+    j4, registry: list[dict[str, Any]] | None
+) -> None:
+    run, _vt_boiler = j4
+    found = await run._registry_options(run.Run(FakeHA(registry), {}))  # type: ignore[arg-type]
+    assert found == {}
+
+
+async def test_registry_options_of_only_other_platforms_is_nothing(j4) -> None:
+    run, _vt_boiler = j4
+    registry = [{"platform": "versatile_thermostat", "entity_id": "sensor.vt", "options": PIN_C}]
+    assert await run._registry_options(run.Run(FakeHA(registry), {})) == {}
+
+
 def _vt(title: str) -> dict[str, Any]:
     return {"domain": "versatile_thermostat", "title": title, "entry_id": title}
 
