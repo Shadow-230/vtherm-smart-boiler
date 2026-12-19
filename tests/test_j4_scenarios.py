@@ -112,6 +112,72 @@ async def test_v2_finds_vts_device_threshold_by_its_unique_id(j4) -> None:
     assert found == "number.central_configuration_number_activation_threshold"
 
 
+PIN_C = {"sensor.private": {"suggested_unit_of_measurement": "°C"}}
+
+
+async def test_registry_options_keeps_only_the_plugin_s_entities_by_entity_id(j4) -> None:
+    run, _vt_boiler = j4
+    registry = [
+        {"platform": "vtherm_smart_boiler", "entity_id": "sensor.a", "options": PIN_C},
+        {"platform": "versatile_thermostat", "entity_id": "sensor.vt", "options": PIN_C},
+        {"platform": "mqtt", "entity_id": "sensor.m", "options": PIN_C},
+        {"entity_id": "sensor.no_platform", "options": PIN_C},
+        {"platform": None, "entity_id": "sensor.none_platform", "options": PIN_C},
+        {"platform": "vtherm_smart_boiler_other", "entity_id": "sensor.near", "options": PIN_C},
+        {"platform": "vtherm_smart_boiler", "entity_id": "sensor.b", "options": {"sensor": {}}},
+    ]
+    found = await run._registry_options(run.Run(FakeHA(registry), {}))
+    assert found == {"sensor.a": PIN_C, "sensor.b": {"sensor": {}}}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param({"platform": "vtherm_smart_boiler", "entity_id": "sensor.a"}, id="missing"),
+        pytest.param(
+            {"platform": "vtherm_smart_boiler", "entity_id": "sensor.a", "options": None},
+            id="none",
+        ),
+        pytest.param(
+            {"platform": "vtherm_smart_boiler", "entity_id": "sensor.a", "options": {}}, id="empty"
+        ),
+    ],
+)
+async def test_registry_options_of_an_entity_without_options_are_empty(
+    j4, entry: dict[str, Any]
+) -> None:
+    run, _vt_boiler = j4
+    found = await run._registry_options(run.Run(FakeHA([entry]), {}))
+    assert found == {"sensor.a": {}}
+
+
+@pytest.mark.parametrize("registry", [[], None])
+async def test_registry_options_of_an_empty_or_no_answer_is_nothing(
+    j4, registry: list[dict[str, Any]] | None
+) -> None:
+    run, _vt_boiler = j4
+    found = await run._registry_options(run.Run(FakeHA(registry), {}))  # type: ignore[arg-type]
+    assert found == {}
+
+
+@pytest.mark.parametrize("missing", ["absent", None, ""])
+async def test_registry_options_skips_an_entry_without_an_entity_id(j4, missing: Any) -> None:
+    run, _vt_boiler = j4
+    bad: dict[str, Any] = {"platform": "vtherm_smart_boiler", "options": PIN_C}
+    if missing != "absent":
+        bad["entity_id"] = missing
+    good = {"platform": "vtherm_smart_boiler", "entity_id": "sensor.a", "options": PIN_C}
+    found = await run._registry_options(run.Run(FakeHA([bad, good]), {}))
+    assert found == {"sensor.a": PIN_C}
+    assert await run._registry_options(run.Run(FakeHA([bad]), {})) == {}
+
+
+async def test_registry_options_of_only_other_platforms_is_nothing(j4) -> None:
+    run, _vt_boiler = j4
+    registry = [{"platform": "versatile_thermostat", "entity_id": "sensor.vt", "options": PIN_C}]
+    assert await run._registry_options(run.Run(FakeHA(registry), {})) == {}
+
+
 def _vt(title: str) -> dict[str, Any]:
     return {"domain": "versatile_thermostat", "title": title, "entry_id": title}
 
@@ -208,6 +274,29 @@ def test_the_runner_offers_the_comfort_correction_as_the_plugin_does(j4) -> None
         assert "comfort_correction" not in options.BASE_GATEWAY
         assert "comfort_correction" not in options.BASE_STARTS
         assert "comfort_correction" not in setup.CURVE
+
+
+def test_the_runner_names_the_cutoffs_fields_as_the_plugin_keys_them(j4) -> None:
+    """L62: the three fields G2 and X1 look for in "Control mode" are the plugin's own keys, in
+    the form's order, and the cut-off's scenarios use the same names."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        CUTOFF_KEYS,
+        OUTDOOR_CUTOFF,
+        OUTDOOR_CUTOFF_BAND,
+        OUTDOOR_CUTOFF_TEMPERATURE,
+    )
+
+    _run, _vt_boiler = j4
+    options = importlib.import_module("options")
+    cutoff = importlib.import_module("cutoff")
+    assert options.CUTOFF_FIELDS == (
+        OUTDOOR_CUTOFF,
+        OUTDOOR_CUTOFF_TEMPERATURE,
+        OUTDOOR_CUTOFF_BAND,
+    )
+    assert set(options.CUTOFF_FIELDS) == set(CUTOFF_KEYS)
+    assert len(set(options.CUTOFF_FIELDS)) == 3
+    assert (cutoff.THRESHOLD, cutoff.BAND) == (OUTDOOR_CUTOFF_TEMPERATURE, OUTDOOR_CUTOFF_BAND)
 
 
 # --- X1, the broken device file (I19.12): registered, and its commands on the test machine ----
@@ -1644,3 +1733,216 @@ def test_judge_unheld_fails_with_the_count_and_span_where_a_look_held_it(j4) -> 
         "FAIL nothing held through VT's wait: activation_delay_held "
         "at 1 of 6 looks, 70 to 70 s after VT's 'off'"
     ) in r.notes
+
+
+# G2's outdoor cut-off checks (W33, L62): the fields shown before and after, hidden in
+# monitoring only; the runner's form reads and the control mode's saving are stubs.
+CUTOFF_VALUES = {
+    "outdoor_cutoff": True,
+    "outdoor_cutoff_temperature": 16.0,
+    "outdoor_cutoff_band": 1.0,
+}
+
+
+def _g2(
+    j4,
+    monkeypatch: pytest.MonkeyPatch,
+    shown: list[dict[str, Any]],
+    refused_by_form: bool = False,
+) -> tuple[Any, list[Any]]:
+    """G2 run on a stand-in: ``cutoff_shown`` answers ``shown`` in turn (before, then in
+    monitoring only if the form took it, then after), ``control_mode`` answers the form's
+    ``errors`` where it refuses monitoring only. Returns the runner and the calls made."""
+    run, _vt_boiler = j4
+    calls: list[Any] = []
+    answers = iter(shown)
+
+    async def cutoff_shown(r: Any) -> dict[str, Any]:
+        calls.append(("shown",))
+        return next(answers)
+
+    async def control_mode(r: Any, mode: str, strict: bool = True) -> dict[str, Any]:
+        calls.append(("mode", mode, strict))
+        if refused_by_form and mode == "monitor":
+            return {"errors": {"control_mode": "refused"}}
+        return {}
+
+    async def refused(r: Any, label: str, d: dict[str, Any]) -> None:
+        calls.append(("refused", label, bool(d.get("errors"))))
+
+    async def options(*args: Any, **kwargs: Any) -> None:
+        calls.append(("options",))
+
+    monkeypatch.setattr(run, "cutoff_shown", cutoff_shown)
+    monkeypatch.setattr(run, "control_mode", control_mode)
+    monkeypatch.setattr(run, "_refused", refused)
+    r = run.Run(FakeHA([]), {})
+    r.options = options
+    return r, calls
+
+
+async def test_g2_passes_where_the_fields_are_shown_hidden_and_shown_again(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    r, calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, {}, CUTOFF_VALUES])
+    await run.G2(r)
+    assert r.ok, r.notes
+    assert [c for c in calls if c[0] in ("mode", "refused")] == [
+        ("mode", "monitor", False),
+        ("refused", "monitoring only", False),
+        ("mode", "full", True),
+    ]
+    assert len([c for c in calls if c == ("shown",)]) == 3
+    assert calls[-1] == ("options",)
+    assert sum(note.startswith("ok") for note in r.notes) == 3
+
+
+async def test_g2_fails_where_the_round_trip_changes_the_values(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    changed = CUTOFF_VALUES | {"outdoor_cutoff_temperature": 15.0}
+    r, _calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, {}, changed])
+    await run.G2(r)
+    assert not r.ok
+    failures = [note for note in r.notes if note.startswith("FAIL")]
+    assert len(failures) == 1
+    assert "values kept" in failures[0]
+
+
+async def test_g2_fails_where_the_values_are_back_with_a_field_missing(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    missing = {k: v for k, v in CUTOFF_VALUES.items() if k != "outdoor_cutoff_band"}
+    r, _calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, {}, missing])
+    await run.G2(r)
+    assert not r.ok
+    assert any(note.startswith("FAIL") and "values kept" in note for note in r.notes)
+
+
+async def test_g2_fails_where_a_field_is_missing_in_full_control_to_begin_with(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    before = {"outdoor_cutoff": True}
+    r, _calls = _g2(j4, monkeypatch, [before, {}, before])
+    await run.G2(r)
+    assert not r.ok
+    assert any(note.startswith("FAIL") and "fields shown" in note for note in r.notes)
+
+
+async def test_g2_does_not_look_for_hidden_fields_where_the_form_refuses_monitoring_only(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A form that refuses "monitoring only" (its ``errors``) saved nothing: the fields are not
+    asked for in monitoring only, and no failure appears for want of that check."""
+    run, _vt_boiler = j4
+    r, calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, CUTOFF_VALUES], refused_by_form=True)
+    await run.G2(r)
+    assert r.ok, r.notes
+    assert len([c for c in calls if c == ("shown",)]) == 2
+    assert ("refused", "monitoring only", True) in calls
+    assert not any("monitoring only: no cut-off field" in note for note in r.notes)
+
+
+async def test_g2_fails_where_a_field_is_still_shown_in_monitoring_only(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    r, _calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, {"outdoor_cutoff": True}, CUTOFF_VALUES])
+    await run.G2(r)
+    assert not r.ok
+    failures = [note for note in r.notes if note.startswith("FAIL")]
+    assert len(failures) == 1
+    assert "monitoring only" in failures[0]
+
+
+class JournalHA:
+    """The runner's ``HA`` as ``_journal_once_running`` uses it: the journal's answers in turn
+    (an exception is raised), and each wait noted."""
+
+    def __init__(self, *answers: Any) -> None:
+        self.answers = list(answers)
+        self.asked: list[dict[str, Any]] = []
+        self.waited: list[float] = []
+
+    async def ws_cmd(self, payload: dict[str, Any]) -> Any:
+        self.asked.append(payload)
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    async def wait(self, seconds: float) -> None:
+        self.waited.append(seconds)
+
+
+async def _journal(run: Any, ha: JournalHA, since: float = 100.0) -> list[dict]:
+    return await run._journal_once_running(types.SimpleNamespace(ha=ha), since)
+
+
+async def test_the_journal_is_read_with_its_since(j4) -> None:
+    run, _vt_boiler = j4
+    entries = [{"kind": "settings"}]
+    ha = JournalHA({"entries": entries})
+    assert await _journal(run, ha, 42.5) == entries
+    assert ha.asked == [{"type": "vtherm_smart_boiler/journal", "since": 42.5}]
+    assert ha.waited == []
+
+
+async def test_the_journal_is_read_again_while_the_plugin_is_not_running(j4) -> None:
+    run, _vt_boiler = j4
+    walk = sys.modules["walk"]
+    not_running = RuntimeError("not_running: the entry is not running")
+    ha = JournalHA(not_running, not_running, {"entries": [{"kind": "settings"}]})
+    assert await _journal(run, ha) == [{"kind": "settings"}]
+    assert len(ha.asked) == 3
+    assert ha.waited == [walk.PAGE_WAIT_S, walk.PAGE_WAIT_S]
+
+
+async def test_the_journal_read_gives_up_when_the_last_try_is_not_running_too(j4) -> None:
+    run, _vt_boiler = j4
+    walk = sys.modules["walk"]
+    ha = JournalHA(RuntimeError("not_running"))
+    with pytest.raises(RuntimeError, match="not_running"):
+        await _journal(run, ha)
+    assert len(ha.asked) == walk.PAGE_TRIES
+    assert len(ha.waited) == walk.PAGE_TRIES - 1  # none after the last try
+
+
+async def test_the_journal_read_raises_another_error_at_once(j4) -> None:
+    run, _vt_boiler = j4
+    ha = JournalHA(RuntimeError("unknown_error: boom"))
+    with pytest.raises(RuntimeError, match="boom"):
+        await _journal(run, ha)
+    assert len(ha.asked) == 1
+    assert ha.waited == []
+
+
+async def test_the_journal_read_does_not_hide_an_error_after_a_not_running(j4) -> None:
+    run, _vt_boiler = j4
+    ha = JournalHA(RuntimeError("not_running"), RuntimeError("unauthorized"))
+    with pytest.raises(RuntimeError, match="unauthorized"):
+        await _journal(run, ha)
+    assert len(ha.asked) == 2
+    assert len(ha.waited) == 1
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [None, {}, {"entries": None}, {"entries": []}],
+    ids=["none", "no_entries", "entries_none", "entries_empty"],
+)
+async def test_the_journal_read_without_entries_is_an_empty_list(j4, answer: Any) -> None:
+    run, _vt_boiler = j4
+    assert await _journal(run, JournalHA(answer)) == []
+
+
+async def test_the_journal_read_returns_a_list_whatever_the_answer_holds(j4) -> None:
+    run, _vt_boiler = j4
+    entries = ({"kind": "settings"}, {"kind": "start"})
+    result = await _journal(run, JournalHA({"entries": entries}))
+    assert isinstance(result, list)
+    assert result == list(entries)

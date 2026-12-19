@@ -696,3 +696,49 @@ def test_the_units_of_the_why() -> None:
     assert units["vt_power"] is Unit.POWER
     assert units["vt_delay"] is Unit.DURATION
     assert units["finding"] is Unit.CODE
+
+
+# --- W33: the outdoor cut-off's spans leave "heat asked of the boiler" (W33-D14) ---------------
+# ``History.outdoor_cutoff`` is the plan's series: True while the cut-off held heating off.
+
+
+def _after_a_held_day(cutoff: Series[bool] | None) -> tuple[History, list[ClassifiedBurn]]:
+    """VT's call standing from 30 min after the start; a burn from 1 h to 1 h 10 min; the boiler
+    off 8 h (the cut-off holding, if it does); a burn 30 s after the hold ends."""
+    ends = T0 + 9 * HOUR + 10 * MIN
+    history = house(flags((T0 + 30 * MIN, True)))
+    if cutoff is not None:
+        history.outdoor_cutoff = cutoff
+    burns = [burn(T0 + HOUR, T0 + HOUR + 10 * MIN), burn(ends + 30.0, ends + 10 * MIN)]
+    return history, burns
+
+
+def _last_start(history: History, burns: list[ClassifiedBurn]) -> Start:
+    found = classify_starts(history, burns, T0, T0 + 12 * HOUR, LINK_S)
+    return found[-1]
+
+
+def test_a_start_after_a_cutoff_hold_is_not_the_burner_restarting_under_a_call() -> None:
+    """With no cut-off, VT's call stood all the while: the burner restarted under it. While the
+    cut-off held, nothing asked the boiler: that is not a restart, and the hold's spans cause no
+    start of their own."""
+    plain_history, burns = _after_a_held_day(None)
+    assert _last_start(plain_history, burns).trigger is Trigger.RESTART
+    held = Series([(T0, False), (T0 + HOUR + 10 * MIN, True), (T0 + 9 * HOUR + 10 * MIN, False)])
+    history, burns = _after_a_held_day(held)
+    start = _last_start(history, burns)
+    assert start.trigger is not Trigger.RESTART
+
+
+def test_a_cutoff_series_that_tells_nothing_leaves_the_starts_as_before() -> None:
+    """Negative: unknown throughout, dated in the future, empty or never holding."""
+    plain_history, burns = _after_a_held_day(None)
+    expected = _last_start(plain_history, burns)
+    for series in (
+        Series([(T0, None)]),
+        Series([(T0 + 100 * HOUR, True)]),
+        Series(),
+        Series([(T0, False)]),
+    ):
+        history, burns = _after_a_held_day(series)
+        assert _last_start(history, burns) == expected

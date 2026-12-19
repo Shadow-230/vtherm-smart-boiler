@@ -35,7 +35,12 @@ from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeri
 from custom_components.vtherm_smart_boiler.core.metrics import CycleStats, Share
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.core.stops import BELOW_K, REST_MIN_S, HistoryCall
+from custom_components.vtherm_smart_boiler.core.stops import (
+    BELOW_K,
+    REST_MIN_S,
+    HistoryCall,
+    history_call,
+)
 
 H = 3600.0
 MIN = 60.0
@@ -523,3 +528,58 @@ def test_the_table_as_kept() -> None:
     assert shown["bands"][1]["crossover"] is True
     unknown = BandBreaks(None, burn_s=1800.0, unknown=2).to_dict()
     assert (unknown["low"], unknown["high"], unknown["burn_h"]) == (None, None, 0.5)
+
+
+# --- W33: the outdoor cut-off's spans leave "heat asked of the boiler" (W33-D14) ---------------
+# ``History.outdoor_cutoff`` is the plan's series: True while the cut-off held heating off.
+
+
+def _cutoff_house(cutoff: Series | None, *, calling: bool = True) -> History:
+    """VT calling all along, the flame on 0–1 h and 9–10 h, off between; the rooms at their
+    setpoint; the cut-off as given."""
+    history = History()
+    history.signals[Signal.FLAME] = series((0.0, True), (H, False), (9 * H, True), (10 * H, False))
+    history.vt_called = series((START, calling))
+    history.zones = {z.zone_id: z for z in AT_SETPOINT}
+    if cutoff is not None:
+        history.outdoor_cutoff = cutoff
+    return history
+
+
+def _the_break(history: History) -> BreakCause:
+    flame = history.signals[Signal.FLAME]
+    found = classify_breaks(
+        flame,
+        burns_of(flame),
+        history_call(history),
+        series((START, 0.0)),
+        START,
+        END,
+        rooms=tuple(history.zones.values()),
+    )
+    assert len(found) == 1
+    return found[0].cause
+
+
+def test_a_flame_off_while_the_cutoff_held_is_not_the_boiler_cycling() -> None:
+    """VT calling, the rooms at their setpoint, the flame off 8 h: with no cut-off the boiler was
+    cycling under a standing call; while the cut-off held, nothing asked it — a rest."""
+    assert _the_break(_cutoff_house(None)) is BreakCause.CYCLING_AT_SETPOINT
+    held = _the_break(_cutoff_house(series((START, False), (H, True), (9 * H, False))))
+    assert held is BreakCause.REST
+
+
+def test_a_cutoff_holding_while_vt_does_not_call_is_a_rest_as_before() -> None:
+    cutoff = series((START, False), (H, True), (9 * H, False))
+    assert _the_break(_cutoff_house(None, calling=False)) is BreakCause.REST
+    assert _the_break(_cutoff_house(cutoff, calling=False)) is BreakCause.REST
+
+
+@pytest.mark.parametrize(
+    "cutoff",
+    [series((START, None)), series((END + H, True)), Series(), series((START, False))],
+    ids=["unknown", "future", "empty", "never_held"],
+)
+def test_a_cutoff_series_that_tells_nothing_leaves_the_breaks_as_before(cutoff: Series) -> None:
+    """Negative: unknown, future-dated, empty or never holding — the cause is today's."""
+    assert _the_break(_cutoff_house(cutoff)) is BreakCause.CYCLING_AT_SETPOINT

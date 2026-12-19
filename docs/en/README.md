@@ -55,6 +55,8 @@ the same place under `docs/pl/`.
 | [Test report of 2026-12-13, code al](testing/reports/2026-12-13-al-test-report.md) | history | no |
 | [Test report of 2026-12-16](testing/reports/2026-12-16-test-report.md) | history | no |
 | [Test report of 2026-12-16, code an](testing/reports/2026-12-16-an-test-report.md) | history | no |
+| [Test report of 2026-12-18 and 19, code ao](testing/reports/2026-12-18-ao-test-report.md) | history | no |
+| [Test report of 2026-12-19, code ap](testing/reports/2026-12-19-ap-test-report.md) | history | no |
 
 **Current** documents change together with the code, in both languages in the same pull
 request. **History** is the record of how the plugin was built. It stays in English only and is

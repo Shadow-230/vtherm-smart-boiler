@@ -146,6 +146,12 @@ class DaySummary:
     bands: tuple[tuple[int, BandFigures], ...] | None = None
     # I16.4: the day's heating starts by their trigger; ``None``: stored before it was kept.
     start_split: StartSplit | None = None
+    # W33-D14: the outdoor cut-off held heating off at some moment of the day while VT called
+    # (``History.cutoff_held_while_called``), found as the day is summarised and kept with it, as
+    # the raw history is gone long before the summary: the heating threshold's fit leaves the day
+    # out whole (``DayPoint.cutoff_held``). ``False`` where stored before it was kept: no release
+    # before had the cut-off.
+    cutoff_held: bool = False
 
     @classmethod
     def empty(cls, start: float, end: float) -> DaySummary:
@@ -162,7 +168,10 @@ class DaySummary:
             return None
         # A day of 23 or 25 hours (the clock change) counts as a whole day of heating.
         return DayPoint(
-            self.outdoor_mean, self.heat_kwh * DAY / (self.end - self.start), self.start
+            self.outdoor_mean,
+            self.heat_kwh * DAY / (self.end - self.start),
+            self.start,
+            cutoff_held=self.cutoff_held,
         )
 
     @property
@@ -246,6 +255,9 @@ class DaySummary:
                 return_degree_s=optional("return_degree_s"),
                 bands=bands(),
                 start_split=split(),
+                # W33-D14: only ``True`` holds — missing (stored before it was kept) or anything
+                # else reads as not held, the day counted as before the cut-off.
+                cutoff_held=data.get("cutoff_held") is True,
             )
         except OverflowError as err:  # a count of infinity, or a number beyond a float (I19.9)
             raise ValueError(str(err)) from err
@@ -261,7 +273,16 @@ AHEAD_TOLERANCE_S = DAY
 # other count, time and amount is zero or more; the times and the settings are judged apart.
 _SIGNED = frozenset({"outdoor_mean", "hysteresis_median", "return_degree_s"})
 _APART = frozenset(
-    {"start", "end", "settings", "outdoor_s", "hourly_starts", "bands", "start_split"}
+    {
+        "start",
+        "end",
+        "settings",
+        "outdoor_s",
+        "hourly_starts",
+        "bands",
+        "start_split",
+        "cutoff_held",
+    }
 )
 
 
@@ -416,6 +437,7 @@ def summarize_day(
             ),
             opts.short_burn_s,
         ),
+        cutoff_held=history.cutoff_held_while_called(start, end),
     )
 
 
@@ -547,7 +569,11 @@ def day_settled(history: History, start: float, end: float, now: float) -> bool:
 def keep_known_control(day: DaySummary, before: DaySummary | None) -> DaySummary:
     """A day summarised again (with other settings) keeps the time under control its earlier
     summary found: a past day's control does not change, and the recorder may no longer tell it
-    — control since removed, its sensor gone (P-96)."""
+    — control since removed, its sensor gone (P-96). So does a day the outdoor cut-off held
+    while VT called (W33-D14): its series is kept only in the plugin's history and that
+    history's copy, which a new plugin version or a full read of the recorder no longer has."""
+    if before is not None and before.cutoff_held and not day.cutoff_held:
+        day = replace(day, cutoff_held=True)
     if before is None or before.controlled_s is None:
         return day
     if day.controlled_s is not None and day.controlled_s >= before.controlled_s:

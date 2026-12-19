@@ -51,6 +51,14 @@ pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 SWITCHED = "changed_meanwhile_switched"
 
 
+# W33: where the mode controls, "Control mode" shows the outdoor cut-off with its defaults.
+CUTOFF_SHOWN = {
+    "outdoor_cutoff": True,
+    "outdoor_cutoff_temperature": 20.0,
+    "outdoor_cutoff_band": 1.0,
+}
+
+
 def shown(form: dict[str, Any]) -> dict[str, Any]:
     """The values a form shows: each field's default."""
     values: dict[str, Any] = {}
@@ -1048,7 +1056,8 @@ async def test_a_broken_device_file_keeps_the_stored_mode(
     assert control_on(rig)  # on, waiting
     form = await mode_form(rig.hass, rig.entry.entry_id)
     assert modes_shown(form) == ["full", "monitor"]
-    assert shown(form) == {"control_on": True, "control_mode": "full"}
+    # W33: the stored mode controls, so the outdoor cut-off shows too, with its defaults.
+    assert shown(form) == {"control_on": True, "control_mode": "full", **CUTOFF_SHOWN}
     assert form["description_placeholders"]["waits"].startswith("\n\nControl waits for the")
     options = rig.hass.config_entries.options
     options.async_abort(form["flow_id"])
@@ -1076,7 +1085,7 @@ async def test_a_broken_device_file_keeps_the_stored_mode(
     assert not control_on(rig)  # off, as it was left
     form = await mode_form(rig.hass, rig.entry.entry_id)
     assert modes_shown(form) == ["full", "monitor"]
-    assert shown(form) == {"control_on": False, "control_mode": "full"}
+    assert shown(form) == {"control_on": False, "control_mode": "full", **CUTOFF_SHOWN}
     assert form["description_placeholders"]["waits"] == ""
     options.async_abort(form["flow_id"])
     calls = len(rig.gateway.calls)

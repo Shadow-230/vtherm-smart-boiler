@@ -9,7 +9,10 @@ of each room through ``vtherm_api``, kept about eight days in a store of its own
 from the recorder's records of VT's climates. "Was the boiler called for heating" is VT's own
 decision where the helper VT's central boiler switches is known (``vt_called``, the user's
 entity, its recorder history allowed), the rooms elsewhere; a circuit run by other automation
-asking for heat counts as a call too (I12.18, ``circuits_asking``). ``rooms_to_stored`` and
+asking for heat counts as a call too (I12.18, ``circuits_asking``). Where the outdoor cut-off held
+heating off while VT called (W33, ``outdoor_cutoff``), VT's call was not heat asked of the boiler:
+``History.heat_asked`` is the one place that says so, and the analyses of the boiler's pauses,
+stops, starts and breaks read the call through it. ``rooms_to_stored`` and
 ``rooms_from_stored`` turn the rooms into the store's data and back: each series one line of
 text, as Home Assistant writes its stores indented, one number per line otherwise.
 """
@@ -103,6 +106,11 @@ class History:
     # VT's call for heat (I12.7b): the helper VT's central boiler switches, on or off — VT's own
     # decision, from the recorder and live. Empty where no helper is set (monitoring only).
     vt_called: Series[bool] = field(default_factory=Series)
+    # W33-D14: when the outdoor cut-off held heating off (``True``; ``False`` while it did not),
+    # as the plugin's own control state recorded it, beside ``vt_called``. Where it held while VT
+    # called, the call was not heat asked of the boiler (``heat_asked``). Empty without it: the
+    # call stands as VT made it. Only ``True`` counts as holding; anything else does not.
+    outdoor_cutoff: Series[bool] = field(default_factory=Series)
     # I12.18: each circuit run by other automation asking for heat, by its request entity (the
     # user's, from the recorder and live): a burn while one asks is heating, whatever VT's call.
     circuits_asking: dict[str, Series[bool]] = field(default_factory=dict)
@@ -138,6 +146,29 @@ class History:
             value = sensor.value_at(t)
             merged.append(t, value if value is not None else self.weather.value_at(t))
         return merged
+
+    def heat_asked(self) -> Series[bool]:
+        """W33-D14: VT's call less the cut-off's spans — ``True`` while VT called and the
+        cut-off did not hold; ``False`` where VT did not call or the cut-off held while it did;
+        ``None`` where VT's call is not known (the cut-off acts only where VT calls, so a held
+        cut-off tells nothing then). VT's own series where no cut-off is kept: the call as it
+        stood before the cut-off."""
+        called, held = self.vt_called, self.outdoor_cutoff
+        first = called.first_time
+        if first is None or not len(held):
+            return called
+        times = sorted({s.t for s in called} | {s.t for s in held if s.t >= first})
+        return Series((t, _heat_asked(called.value_at(t), held.value_at(t))) for t in times)
+
+    def cutoff_held_while_called(self, start: float, end: float) -> bool:
+        """W33-D14: whether the cut-off held while VT called at any moment of ``[start, end)`` —
+        a day the heating threshold's fit leaves out whole (``core.building``). ``False``
+        without either series."""
+        called, held = self.vt_called, self.outdoor_cutoff
+        if end <= start or not len(called) or not len(held):
+            return False
+        times = sorted({start, *called.times_between(start, end), *held.times_between(start, end)})
+        return any(called.value_at(t) is True and held.value_at(t) is True for t in times)
 
     def zone_demand(self, start: float, end: float) -> Series[bool] | None:
         """True while the boiler was called for heat; ``None`` without VT's call or room data.
@@ -178,10 +209,12 @@ class History:
     def _vt_call_or(
         self, rooms: Series[bool] | None, start: float, end: float
     ) -> Series[bool] | None:
-        """VT's call where its helper's state is known, ``rooms`` where it is not."""
+        """The heat asked (``heat_asked``: VT's call less the cut-off's spans) where VT's
+        helper's state is known, ``rooms`` where it is not."""
         if not len(self.vt_called):
             return rooms
-        inputs = [self.vt_called] if rooms is None else [self.vt_called, rooms]
+        asked = self.heat_asked()
+        inputs = [asked] if rooms is None else [asked, rooms]
         return combine(inputs, start, end, _first_known)
 
     def _with_circuits(
@@ -211,6 +244,7 @@ class History:
             },
             weather=self.weather.window(start, end),
             vt_called=self.vt_called.window(start, end),
+            outdoor_cutoff=self.outdoor_cutoff.window(start, end),
             circuits_asking={
                 entity: series.window(start, end) for entity, series in self.circuits_asking.items()
             },
@@ -232,6 +266,7 @@ class History:
                     series.prepend(earlier)
         self.weather.prepend(older.weather)
         self.vt_called.prepend(older.vt_called)
+        self.outdoor_cutoff.prepend(older.outdoor_cutoff)
         for entity, earlier in older.circuits_asking.items():
             self.circuits_asking.setdefault(entity, Series()).prepend(earlier)
         self.setpoint_read_back.prepend(older.setpoint_read_back)
@@ -248,6 +283,7 @@ class History:
                 series.drop_before(t)
         self.weather.drop_before(t)
         self.vt_called.drop_before(t)
+        self.outdoor_cutoff.drop_before(t)
         for series in self.circuits_asking.values():
             series.drop_before(t)
         self.setpoint_read_back.drop_before(t)
@@ -383,6 +419,14 @@ class UnitsSeen:
                 return cls()
             changes.append((float(since), unit))
         return cls(tuple(changes))
+
+
+def _heat_asked(called: bool | None, held: object) -> bool | None:
+    """VT's call, unless the cut-off held while it called: then no heat was asked. A malformed
+    value of the cut-off (anything but ``True``) holds nothing."""
+    if called is True and held is True:
+        return False
+    return called
 
 
 def _zone_wants_heat(values: Sequence[object]) -> bool | None:
@@ -555,5 +599,5 @@ def history_size(history: History) -> int:
     found = sum(len(series) for series in history.signals.values())
     found += sum(len(series) for zone in history.zones.values() for series in zone.series())
     found += len(history.weather) + len(history.vt_called) + len(history.control_state)
-    found += len(history.setpoint_read_back)
+    found += len(history.setpoint_read_back) + len(history.outdoor_cutoff)
     return found + sum(len(series) for series in history.circuits_asking.values())

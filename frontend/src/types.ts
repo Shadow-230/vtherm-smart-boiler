@@ -131,6 +131,9 @@ export interface Installation {
   };
   circuits: CircuitInfo[];
   signals: Record<string, string>;
+  /** O10: the settings offer the Pump running signal (not for a relay that reads nothing else);
+   * missing from an older plugin, which the page takes as offered. */
+  pump_offered?: boolean;
   /** The user's own hot-water controls by field — `dhw_setpoint_control`, `dhw_enable_control`
    * —, used through Home Assistant's own actions (I14.20). Missing from an older plugin; an older
    * one may still name `dhw_heat_now`, which the page no longer uses (I22.3). */

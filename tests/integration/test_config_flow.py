@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -268,7 +269,10 @@ async def start_setup(
     answer = {"connection": connection, "heat_source": source, "type": kind}
     result = await step(hass, result, answer | {"technology": technology})
     assert result["step_id"] == "mode"
-    result = await step(hass, result, {"control_mode": mode})
+    answered = {"control_mode": mode}
+    result = await step(hass, result, answered)
+    # W33: a control mode picked shows "Control mode" again with the outdoor cut-off.
+    result = await control_chain.cutoff_round(partial(step, hass), result, answered)
     assert result["step_id"] == "name"
     return result
 
@@ -2940,6 +2944,10 @@ async def test_the_mode_of_an_entry_made_before_the_connection_question_is_saved
     assert "mode" in menu["menu_options"]
     result = await options_step(hass, menu, {"next_step_id": "mode"})
     result = await options_step(hass, result, {"control_mode": mode})
+    # W33: a control mode picked shows the form again with the outdoor cut-off.
+    result = await control_chain.cutoff_round(
+        partial(options_step, hass), result, {"control_mode": mode}
+    )
     if result.get("step_id") == "confirm_blocking":
         result = await options_step(hass, result, {"save_anyway": True})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -6495,12 +6503,14 @@ async def answer_mode(
 ) -> dict[str, Any]:
     """I8 (decision D1): the mode — asked at once after a connection that needs it, else its
     own menu item, opened in a new options flow once the connection is saved."""
-    if result["type"] is FlowResultType.FORM and result["step_id"] == "mode":
-        return await options_step(hass, result, {"control_mode": mode})
-    await hass.async_block_till_done()
-    menu = await hass.config_entries.options.async_init(entry_id)
-    result = await options_step(hass, menu, {"next_step_id": "mode"})
-    return await options_step(hass, result, {"control_mode": mode})
+    if not (result["type"] is FlowResultType.FORM and result["step_id"] == "mode"):
+        await hass.async_block_till_done()
+        menu = await hass.config_entries.options.async_init(entry_id)
+        result = await options_step(hass, menu, {"next_step_id": "mode"})
+    answered = {"control_mode": mode}
+    result = await options_step(hass, result, answered)
+    # W33: a control mode picked shows the form again with the outdoor cut-off.
+    return await control_chain.cutoff_round(partial(options_step, hass), result, answered)
 
 
 async def answer_panels(
@@ -7971,6 +7981,10 @@ async def test_the_setup_menu_follows_the_mode_and_keeps_the_answers(
     result = await configure(hass, result, {"next_step_id": "mode"})
     assert form_default(result, "control_mode") == "monitor"
     result = await configure(hass, result, {"control_mode": "full"})
+    # W33: a control mode picked shows the form again with the outdoor cut-off.
+    result = await control_chain.cutoff_round(
+        partial(configure, hass), result, {"control_mode": "full"}
+    )
     assert result["type"] is FlowResultType.MENU
     # I8 (decision H): control's items — the device, the curve, the behaviour at this level;
     # I15.4: the mode among them.

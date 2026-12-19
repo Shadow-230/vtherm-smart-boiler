@@ -3,6 +3,7 @@
 // axis. The entries are the plugin's own; nothing is decided here.
 import { nextMidnight } from "./time";
 import { clock, dayLabel, tickStyle } from "./timeline";
+import { differenceFromShown, differenceToShown, temperatureUnit, toShown } from "./units";
 
 /** Where a time axis's label sits: the views' one rule (``timeline.tickStyle``). */
 export { tickStyle };
@@ -47,7 +48,12 @@ export type Kind =
   // while control drives it, `value` now and `previous` the one before (°C); its valve closed for
   // safety, `cause` "too_hot" or "sensor_lost".
   | "mixing_target"
-  | "mixing_closed";
+  | "mixing_closed"
+  // W33: the outdoor cut-off began to hold central heating off, or ended — `value` the outdoor
+  // temperature then and `threshold` its threshold (°C), the source of the value the one reason;
+  // an end's `cause`: "below" or "no_live_reading".
+  | "cutoff_start"
+  | "cutoff_end";
 
 /** I22.19: one field a settings save changed — `<section>.<key>`, its value before and after (an
  * entity as its ID), its unit, and whether its values are withheld (the MQTT top topic and node:
@@ -67,6 +73,8 @@ export interface JournalEntry {
   reasons?: string[];
   value?: number;
   previous?: number;
+  /** W33: a cut-off entry's threshold, °C. */
+  threshold?: number;
   subject?: string;
   level?: string;
   /** I16.2: an event's evidence, kept when it came on. */
@@ -127,6 +135,9 @@ const GROUP_OF: Record<Kind, Group> = {
   // act (the alarm it raises is journaled as every alarm is).
   mixing_target: "water",
   mixing_closed: "control",
+  // W33: the cut-off holds VT's call off from the boiler: told with the heat call.
+  cutoff_start: "call",
+  cutoff_end: "call",
 };
 
 export function groupOf(entry: JournalEntry): Group {
@@ -161,9 +172,38 @@ export function settingChanges(entry: JournalEntry): SettingChange[] | null {
   });
 }
 
+/** The plugin's own units measured in kelvin, as `units.py` `_IN_KELVIN` has them: how each is
+ * written in Home Assistant's unit (`{u}`: °C or °F, never K) and the power of the kelvin in it —
+ * 1 a difference, a ramp or degree-days, −1 per kelvin. */
+const IN_KELVIN: Record<string, [form: string, power: 1 | -1]> = {
+  K: ["{u}", 1],
+  "K/min": ["{u}/min", 1],
+  "K·d": ["{u}·d", 1],
+  "kW/K": ["kW/{u}", -1],
+  "/K·d": ["/{u}·d", -1],
+  "/K": ["/{u}", -1],
+};
+
+/** O9: a changed setting's number as the plugin's settings show it in Home Assistant's unit (the
+ * value is kept as stored, in °C or kelvin): a temperature (°C) as a temperature, a difference
+ * (K) by its scale — shown as °C in °C, never K —, a ramp or degree-days likewise, a quantity per
+ * kelvin by the inverse scale. In °F a temperature or a difference is told to one decimal, the
+ * rest as they come; any other unit as it is. */
+function shownChange(value: number, unit: string | null): { value: number; unit: string | null; digits: number } {
+  const own = unit ?? "";
+  const fahrenheit = temperatureUnit() === "°F";
+  if (own === "°C") return { value: toShown(value), unit: temperatureUnit(), digits: fahrenheit ? 1 : 3 };
+  const kelvin = IN_KELVIN[own];
+  if (!kelvin) return { value, unit, digits: 3 };
+  const [form, power] = kelvin;
+  const scaled = power === 1 ? differenceToShown(value) : differenceFromShown(value);
+  return { value: scaled, unit: form.replace("{u}", temperatureUnit()), digits: own === "K" && fahrenheit ? 1 : 3 };
+}
+
 /** How a changed value reads: "not set" for none, on or off for a yes or no, a number in the
- * user's language with its unit, a text (an entity's ID) as it is, a list item by item; anything
- * else cut short. `words`: the page's texts and the user's language. */
+ * user's language with its unit (a temperature or a quantity measured in kelvin in Home
+ * Assistant's unit, `shownChange`), a text (an entity's ID) as it is, a list item by item;
+ * anything else cut short. `words`: the page's texts and the user's language. */
 export function changeValue(
   value: unknown,
   unit: string | null,
@@ -173,8 +213,9 @@ export function changeValue(
   if (typeof value === "boolean") return words.t(value ? "journal.value_on" : "journal.value_off");
   if (typeof value === "number") {
     if (!Number.isFinite(value)) return "—";
-    const number = new Intl.NumberFormat(words.language, { maximumFractionDigits: 3 }).format(value);
-    return unit ? `${number} ${unit}` : number;
+    const shown = shownChange(value, unit);
+    const number = new Intl.NumberFormat(words.language, { maximumFractionDigits: shown.digits }).format(shown.value);
+    return shown.unit ? `${number} ${shown.unit}` : number;
   }
   if (typeof value === "string") return value;
   if (Array.isArray(value)) {

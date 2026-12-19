@@ -19,14 +19,20 @@
       },
       "mode": {
         "title": "Tryb sterowania",
-        "description": "Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Sterowanie jest wyłączone, dopóki nie włączysz go w opcjach integracji.",
+        "description": "Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Sterowanie jest wyłączone, dopóki nie włączysz go w opcjach integracji.{cutoff_hint}",
         "data": {
           "control_mode": "Tryb sterowania",
-          "off_setpoint": "Nastawa „wyłączone”"
+          "off_setpoint": "Nastawa „wyłączone”",
+          "outdoor_cutoff": "Odcięcie zewnętrzne",
+          "outdoor_cutoff_temperature": "Próg odcięcia",
+          "outdoor_cutoff_band": "Pasmo odcięcia"
         },
         "data_description": {
           "control_mode": "Bez wartości domyślnej: wybierasz świadomie. Pokazane są tylko tryby, które umie Twoje połączenie.",
-          "off_setpoint": "Nastawa, która ma wyłączać grzanie, gdy nie ma przełącznika grzania; domyślnie {off_setpoint_default}. Niska nastawa może nie zatrzymać pompy. Jeszcze nie zapisywana: ta wersja wymaga przełącznika grzania."
+          "off_setpoint": "Nastawa, która ma wyłączać grzanie, gdy nie ma przełącznika grzania; domyślnie {off_setpoint_default}. Niska nastawa może nie zatrzymać pompy. Jeszcze nie zapisywana: ta wersja wymaga przełącznika grzania.",
+          "outdoor_cutoff": "Domyślnie włączone: powyżej progu centralne ogrzewanie zostaje wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda grzeje dalej, obieg sterowany inną automatyką też. Potrzebny czujnik zewnętrzny lub encja pogody w „Ogrzewaniu”.",
+          "outdoor_cutoff_temperature": "Domyślnie {cutoff_default}. Czujnik w słońcu lub w ciepłym miejscu zawyża odczyt i trzyma grzanie wyłączone: zamontuj go w cieniu. Po utracie czujnika odcięcie trzyma jeszcze godzinę, potem puszcza albo decyduje encja pogody. Źródło, które milczy 6 godzin, też puszcza.",
+          "outdoor_cutoff_band": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie {cutoff_band_default}. Gdy odcięcie wstrzymuje grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie."
         }
       },
       "interface": {
@@ -82,7 +88,7 @@
           "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
-          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów go nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału strona Smart Boiler rysuje wodę w ruchu, gdy palnik pali; z sygnałem także po paleniu, a przy wyłączonej wcale.",
+          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów go nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana w ruchu, gdy palnik pali, jeśli strona wie, co grzeje; z sygnałem także po paleniu, a przy wyłączonej pompie wcale.",
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
@@ -464,6 +470,9 @@
       "hand_back_entity_write_type_not_supported": "Zadeklaruj przełącznik sterowania zewnętrznego jako wygasający albo trzymany: wtyczka nigdy nie zapisuje do trwałej pamięci kotła.",
       "hand_back_value_above_max": "Wartość oddania jest wyższa niż najwyższa temperatura wody albo maksimum obiegu: kocioł dostałby wodę gorętszą, niż wolno.",
       "off_setpoint_near_hand_back_value": "„Wyłączone” różni się o mniej niż {hand_back_gap} od wartości oddania, która oddaje kocioł jego własnemu sterowaniu: „wyłączone” oddałoby kocioł zamiast zatrzymać grzanie. Wybierz inną wartość.",
+      "outdoor_cutoff_temperature_out_of_range": "Wybierz próg odcięcia od {cutoff_min} do {cutoff_max}.",
+      "outdoor_cutoff_band_out_of_range": "Wybierz pasmo odcięcia od {cutoff_band_min} do {cutoff_band_max}.",
+      "outdoor_cutoff_below_floor": "Grzanie wróciłoby dopiero poniżej {cutoff_floor}: podnieś próg albo zmniejsz pasmo.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
@@ -565,16 +574,22 @@
       },
       "mode": {
         "title": "Tryb sterowania",
-        "description": "{now}Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.{waits}",
+        "description": "{now}Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.{waits}{cutoff_hint}",
         "data": {
           "control_on": "Sterowanie włączone",
           "control_mode": "Tryb sterowania",
-          "off_setpoint": "Nastawa „wyłączone”"
+          "off_setpoint": "Nastawa „wyłączone”",
+          "outdoor_cutoff": "Odcięcie zewnętrzne",
+          "outdoor_cutoff_temperature": "Próg odcięcia",
+          "outdoor_cutoff_band": "Pasmo odcięcia"
         },
         "data_description": {
           "control_on": "Włączone: wtyczka steruje kotłem; wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego.",
           "control_mode": "Bez wartości domyślnej: wybierasz świadomie. Pokazane są tylko tryby, które umie Twoje połączenie.",
-          "off_setpoint": "Nastawa, która ma wyłączać grzanie, gdy nie ma przełącznika grzania; domyślnie {off_setpoint_default}. Niska nastawa może nie zatrzymać pompy. Jeszcze nie zapisywana: ta wersja wymaga przełącznika grzania."
+          "off_setpoint": "Nastawa, która ma wyłączać grzanie, gdy nie ma przełącznika grzania; domyślnie {off_setpoint_default}. Niska nastawa może nie zatrzymać pompy. Jeszcze nie zapisywana: ta wersja wymaga przełącznika grzania.",
+          "outdoor_cutoff": "Domyślnie włączone: powyżej progu centralne ogrzewanie zostaje wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda grzeje dalej, obieg sterowany inną automatyką też. Potrzebny czujnik zewnętrzny lub encja pogody w „Ogrzewaniu”.",
+          "outdoor_cutoff_temperature": "Domyślnie {cutoff_default}. Czujnik w słońcu lub w ciepłym miejscu zawyża odczyt i trzyma grzanie wyłączone: zamontuj go w cieniu. Po utracie czujnika odcięcie trzyma jeszcze godzinę, potem puszcza albo decyduje encja pogody. Źródło, które milczy 6 godzin, też puszcza.",
+          "outdoor_cutoff_band": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie {cutoff_band_default}. Gdy odcięcie wstrzymuje grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie."
         }
       },
       "interface": {
@@ -630,7 +645,7 @@
           "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
-          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów go nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału strona Smart Boiler rysuje wodę w ruchu, gdy palnik pali; z sygnałem także po paleniu, a przy wyłączonej wcale.",
+          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów go nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana w ruchu, gdy palnik pali, jeśli strona wie, co grzeje; z sygnałem także po paleniu, a przy wyłączonej pompie wcale.",
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
@@ -986,6 +1001,9 @@
       "hand_back_entity_write_type_not_supported": "Zadeklaruj przełącznik sterowania zewnętrznego jako wygasający albo trzymany: wtyczka nigdy nie zapisuje do trwałej pamięci kotła.",
       "hand_back_value_above_max": "Wartość oddania jest wyższa niż najwyższa temperatura wody albo maksimum obiegu: kocioł dostałby wodę gorętszą, niż wolno.",
       "off_setpoint_near_hand_back_value": "„Wyłączone” różni się o mniej niż {hand_back_gap} od wartości oddania, która oddaje kocioł jego własnemu sterowaniu: „wyłączone” oddałoby kocioł zamiast zatrzymać grzanie. Wybierz inną wartość.",
+      "outdoor_cutoff_temperature_out_of_range": "Wybierz próg odcięcia od {cutoff_min} do {cutoff_max}.",
+      "outdoor_cutoff_band_out_of_range": "Wybierz pasmo odcięcia od {cutoff_band_min} do {cutoff_band_max}.",
+      "outdoor_cutoff_below_floor": "Grzanie wróciłoby dopiero poniżej {cutoff_floor}: podnieś próg albo zmniejsz pasmo.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
@@ -1237,7 +1255,8 @@
     },
     "mode_note": {
       "options": {
-        "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono."
+        "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono.",
+        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie."
       }
     },
     "menu_state": {
@@ -1709,7 +1728,8 @@
               "circuit_asks": "Obieg sterowany przez inną automatykę prosi o ciepło",
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",
               "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo wody zaworu mieszającego plus zapas",
-              "mixing_only": "Proszą tylko obiegi mieszane: ich woda plus zapas"
+              "mixing_only": "Proszą tylko obiegi mieszane: ich woda plus zapas",
+              "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia"
             }
           },
           "reasons_text": {
@@ -1848,6 +1868,25 @@
               "cold_day": "Wartość na mroźny dzień (brak odczytu)"
             }
           },
+          "outdoor_cutoff": {
+            "name": "Odcięcie zewnętrzne",
+            "state": {
+              "off": "Wyłączone",
+              "holding": "Wstrzymuje centralne ogrzewanie (gdy sterowanie nie steruje kotłem: wstrzymałoby)",
+              "below": "Nie wstrzymuje: na zewnątrz nie jest dość ciepło",
+              "no_live_reading": "Nie wstrzymuje: brak bieżącego odczytu temperatury zewnętrznej",
+              "invalid": "Nie wstrzymuje: zapisanego progu lub pasma nie da się użyć"
+            }
+          },
+          "outdoor_cutoff_since": {
+            "name": "Odcięcie zewnętrzne w tym stanie od"
+          },
+          "outdoor_cutoff_threshold": {
+            "name": "Próg odcięcia zewnętrznego"
+          },
+          "outdoor_cutoff_band": {
+            "name": "Pasmo odcięcia zewnętrznego"
+          },
           "boiler_called": {
             "name": "Wezwanie do grzania"
           },
@@ -1859,7 +1898,8 @@
               "activation_delay": "Kocioł centralny VT czeka na opóźnienie włączenia",
               "boiler_fault": "Kocioł zgłasza usterkę",
               "not_controlling": "Wtyczka nie steruje teraz kotłem",
-              "waiting_data": "Jeszcze nie wiadomo"
+              "waiting_data": "Jeszcze nie wiadomo",
+              "outdoor_cutoff": "VT woła, ale odcięcie zewnętrzne wstrzymuje centralne ogrzewanie"
             }
           },
           "demand_count": {
@@ -2573,7 +2613,8 @@
               "activation_delay": "Kocioł centralny VT czeka na opóźnienie włączenia",
               "boiler_fault": "Kocioł zgłasza usterkę",
               "not_controlling": "Wtyczka nie steruje teraz kotłem",
-              "waiting_data": "Jeszcze nie wiadomo"
+              "waiting_data": "Jeszcze nie wiadomo",
+              "outdoor_cutoff": "VT woła, ale odcięcie zewnętrzne wstrzymuje centralne ogrzewanie"
             }
           },
           "demand_count": {
@@ -2581,6 +2622,43 @@
           },
           "activation_at": {
             "name": "Start zaplanowany na"
+          }
+        }
+      },
+      "outdoor_cutoff": {
+        "name": "Odcięcie zewnętrzne",
+        "state_attributes": {
+          "status": {
+            "name": "Stan",
+            "state": {
+              "off": "Wyłączone",
+              "holding": "Wstrzymuje centralne ogrzewanie",
+              "below": "Nie wstrzymuje: na zewnątrz nie jest dość ciepło",
+              "no_live_reading": "Nie wstrzymuje: brak bieżącego odczytu temperatury zewnętrznej",
+              "invalid": "Nie wstrzymuje: zapisanego progu lub pasma nie da się użyć"
+            }
+          },
+          "since": {
+            "name": "W tym stanie od"
+          },
+          "threshold": {
+            "name": "Próg"
+          },
+          "band": {
+            "name": "Pasmo"
+          },
+          "outdoor": {
+            "name": "Odczytana temperatura zewnętrzna"
+          },
+          "source": {
+            "name": "Temperatura zewnętrzna z",
+            "state": {
+              "sensor": "Czujnik zewnętrzny kotła",
+              "weather": "Pogoda",
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
+              "average_24h": "Średnia z ostatniej doby (brak odczytu)",
+              "cold_day": "Wartość na mroźny dzień (brak odczytu)"
+            }
           }
         }
       },
@@ -2593,7 +2671,8 @@
               "vt_not_calling": "Kocioł centralny VT nie wzywa ciepła",
               "hot_water": "Kocioł grzeje ciepłą wodę",
               "boiler_fault": "Kocioł zgłasza usterkę",
-              "handed_back": "Wtyczka nie może teraz ręczyć za ciepło (kocioł oddany albo zablokowany)"
+              "handed_back": "Wtyczka nie może teraz ręczyć za ciepło (kocioł oddany albo zablokowany)",
+              "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie"
             }
           }
         }
@@ -3769,6 +3848,21 @@
     "vt_settings_moved": {
       "title": "Ustaw progi wezwania ciepła w Versatile Thermostat",
       "description": "Kocioł centralny VT decyduje teraz, kiedy kocioł grzeje, a własne ustawienia wtyczki do tego zniknęły; twoje były: wołające pokoje {count}, moc {power} kW, otwarcie zaworu {opening} %, opóźnienie {delay} s („-”: nie ustawiono). Ustaw pokoje, moc i opóźnienie w kotle centralnym VT (VT nie ma progu otwarcia zaworu) i skieruj jego polecenia na pomocnika wybranego we wtyczce."
+    },
+    "outdoor_cutoff_on": {
+      "title": "Odcięcie zewnętrzne działa od {threshold}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Odcięcie zewnętrzne działa od {threshold}",
+            "description": "Od tej aktualizacji centralne ogrzewanie jest wyłączone, gdy na zewnątrz jest cieplej niż {threshold}, nawet gdy VT woła, także przeciw mrozowi. Wraca, gdy na zewnątrz zrobi się o {band} chłodniej. Ciepła woda grzeje dalej.\n\nPotrzebny jest czujnik zewnętrzny albo encja pogody; bez bieżącego odczytu odcięcie nie wstrzymuje grzania. Czujnik w słońcu zawyża odczyt: zamontuj go w cieniu. Aby zmienić próg albo wyłączyć tę funkcję, otwórz [ustawienia wtyczki]({settings}), „Konfiguruj”, potem „Tryb sterowania”.\n\nZatwierdź, aby zamknąć to powiadomienie."
+          }
+        }
+      }
+    },
+    "outdoor_cutoff_invalid": {
+      "title": "Ustawień odcięcia zewnętrznego nie da się użyć",
+      "description": "Dlatego odcięcie jest nieaktywne: nigdy nie wstrzymuje grzania, a sterowanie działa jak dotąd. Zapisane: przełącznik {switch}, próg {threshold}, pasmo {band}. Otwórz ustawienia wtyczki, „Tryb sterowania”, i ustaw je ponownie; zapis usunie to powiadomienie."
     },
     "frost_moved_to_vt": {
       "title": "Ochrona przed mrozem należy teraz tylko do Versatile Thermostat",

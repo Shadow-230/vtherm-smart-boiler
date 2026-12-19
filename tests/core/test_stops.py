@@ -430,3 +430,65 @@ def test_the_run_start_in_the_why_after_a_rest() -> None:
     facts = {f.key: f.value for f in why.facts}
     assert facts["run_start"] == pytest.approx(NOW - 8 * H + 20 * MIN)
     assert facts["run_length"] == pytest.approx(8 * H - 20 * MIN)
+
+
+# --- W33: the outdoor cut-off's spans leave "heat asked of the boiler" (W33-D14) ---------------
+# ``History.outdoor_cutoff`` is the plan's series: True while the cut-off held heating off.
+
+
+def _held_eight_hours(*, calling: bool = True, with_series: bool = True) -> History:
+    """VT calling all the while (``calling``), the flame off 10 h to 2 h ago while the cut-off
+    held (``with_series``), a room short all along."""
+    burning = flame((20 * H, True), (10 * H, False), (2 * H, True))
+    found = history({"a": room(19.0, 21.0, since=20 * H)}, burning, call((24 * H, calling)))
+    if with_series:
+        found.outdoor_cutoff = call((24 * H, False), (10 * H, True), (2 * H, False))
+    return found
+
+
+def test_a_flame_off_while_the_cutoff_held_is_not_the_boiler_cycling() -> None:
+    """VT calling and the flame off 8 h: with no cut-off that is the boiler cycling under a
+    standing call, no stop. While the cut-off held, nothing asked the boiler: the run counts from
+    the flame coming back."""
+    plain = since_last_stop(
+        _held_eight_hours(with_series=False).signal(Signal.FLAME),
+        history_call(_held_eight_hours(with_series=False)),
+        NOW,
+        START,
+        REST,
+    )
+    assert plain.since_s != pytest.approx(2 * H)  # the pause is no rest today
+    held = _held_eight_hours()
+    look = since_last_stop(held.signal(Signal.FLAME), history_call(held), NOW, START, REST)
+    assert look.since_s == pytest.approx(2 * H)
+    assert look.stopped_now is False
+
+
+def test_a_cutoff_holding_while_vt_does_not_call_is_a_rest_as_before() -> None:
+    """VT not calling is a rest with or without the cut-off: the same look."""
+    held = _held_eight_hours(calling=False)
+    plain = _held_eight_hours(calling=False, with_series=False)
+    a = since_last_stop(held.signal(Signal.FLAME), history_call(held), NOW, START, REST)
+    b = since_last_stop(plain.signal(Signal.FLAME), history_call(plain), NOW, START, REST)
+    assert a == b
+    assert a.since_s == pytest.approx(2 * H)
+
+
+def test_the_rooms_do_not_keep_calling_through_a_cutoff_day() -> None:
+    """A day with the cut-off holding and VT calling 8 h: the run since the last stop is 2 h,
+    short of ``KEEP_CALLING_S`` — no "Rooms keep calling"; without the series the boiler never
+    stopped and the room is named."""
+    plain = look_at_stops(_held_eight_hours(with_series=False), NOW, START)
+    assert plain.rooms_keep_calling == ("a",)
+    look = look_at_stops(_held_eight_hours(), NOW, START)
+    assert look.rooms_keep_calling == ()
+    assert look.stop.since_s == pytest.approx(2 * H)
+
+
+def test_a_cutoff_series_that_tells_nothing_leaves_the_stops_as_before() -> None:
+    """Negative: unknown throughout, dated in the future or empty — the look is today's."""
+    expected = look_at_stops(_held_eight_hours(with_series=False), NOW, START)
+    for series in (Series([(NOW - 24 * H, None)]), Series([(NOW + H, True)]), Series()):
+        found = _held_eight_hours(with_series=False)
+        found.outdoor_cutoff = series
+        assert look_at_stops(found, NOW, START) == expected

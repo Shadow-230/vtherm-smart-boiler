@@ -546,7 +546,9 @@ time alone.
   zones. With every zone stopped, nothing calls for heat, so the boiler stays off. "Stopped" in
   VT does not hand the boiler back, and it means nobody heats: frost protection is VT's (see
   [Frost protection](#45-frost-protection)).
-- There is no summer switch in the plugin. If VT's zones are off, the boiler does not heat.
+- Summer and winter come from VT: if VT's zones are off, the boiler does not heat. On top of it,
+  the plugin's outdoor cut-off holds central heating off above an outdoor temperature, 20 °C by
+  default ([The outdoor cut-off](#the-outdoor-cut-off)).
 - **VT's cycle for rooms that call the boiler: at least 10 minutes for gas, 20 for oil.** VT
   switches a room's heating on and off in cycles (5 minutes by default). The plugin follows the
   rooms at once, so each gap between their pulses stops the burner. Room-thermostat makers give a
@@ -815,9 +817,77 @@ water.
 Frost protection is VT's job; the plugin has none of its own. Use VT's frost preset on a
 thermostat, or VT's central mode "Frost protection": VT then makes a cold room call, its central
 boiler turns the helper on, and the plugin heats as for any other call. So keep VT's central
-boiler on the helper. "Stopped" in VT means nobody heats, a cold room included. While control
+boiler on the helper. "Stopped" in VT means nobody heats, a cold room included. Above the outdoor
+cut-off's threshold, VT's frost calls are held off too
+([The outdoor cut-off](#the-outdoor-cut-off)). While control
 does not hold the boiler and nothing else heats, the alarm "handed back while a room is near
 freezing" tells you of a room below 5 °C ([Safety and hand-back](#6-safety-and-hand-back)).
+
+#### The outdoor cut-off
+
+Above an outdoor temperature, the plugin holds central heating off, whatever VT calls. It is
+the "warm weather shutoff" of a boiler controller. It saves fuel on mild days, when a room that
+calls does so only for a moment.
+
+- **The option** is in the settings, **Control mode**, at both levels of detail (it is hidden
+  while the mode is monitoring only): **Outdoor cut-off**, **Cut-off threshold** and **Cut-off
+  band**. The threshold and the band show only while **Outdoor cut-off** is ticked; switching it
+  off keeps their stored values. It is **on by default**, at **20 °C** with a band of **1 K**:
+  heating comes back once the outdoor temperature is at the threshold less the band (19 °C by default). The threshold
+  goes from 10 to 30 °C in steps of 0.5; the band from 0.5 to 3 K. The form refuses a point of
+  return below 9 °C. In °F the band shows in whole degrees, so 1 K shows as 2 °F. If you pick
+  the control mode while setting up, the form is shown a second time, with the cut-off
+  revealed. The default is stored only once you change it.
+- **What it compares.** The outdoor value the heating curve uses: the lower of the current
+  reading and its slow mean ([4.4](#44-the-water-temperature)). So when a warm spell begins, it
+  can take a while before the cut-off holds. It acts on today's outdoor temperature, within a
+  day. A boiler maker's seasonal switch works on a heavily damped value. This one does not.
+- **How to choose the threshold.** Pick a value at or above the temperature your rooms are kept
+  at. A lower one leaves cool days with no heat from the boiler. Where the monitor has measured
+  at what outdoor temperature your house needs heating, the form's text says so. The plugin
+  never sets the threshold for you.
+- **While it holds.** VT's call gives no heat, frost protection's call included: a cold room
+  stays cold. On OpenTherm the plugin writes what VT's "off" writes: central heating off. A
+  boiler that is told only to stop heating still makes hot water. A circuit run by another
+  automation (a hot water tank, for instance) still heats. With a relay at the room-thermostat
+  terminals the relay goes off; that it leaves hot water alone is assumed, as such a relay
+  switches space heating only. Check it on your boiler. VT's holds and its activation delay end
+  at once, and none starts while the cut-off holds.
+- **Frost.** VT's frost calls are held off above the threshold too. It is warm outdoors then, so
+  a room is unlikely to freeze. Still, keep the threshold at or above the rooms' temperature if
+  you rely on VT's frost protection.
+- **A lost sensor.** For one hour the last value counts. Then the cut-off lets go, and heating
+  follows VT. Where you picked a weather entity, it decides after the hour. If the plugin's own
+  check finds the sensor stuck or reading too warm, the weather entity decides at once. Without
+  any outdoor value the cut-off never holds: a failed sensor never means a cold house.
+- **A source that stops reporting but keeps its value.** After 6 hours without a report, the
+  cut-off lets go and heating follows VT. A sensor that sends only when its value changes may
+  be let go after 6 quiet hours, though it is fine. It comes back at its next report.
+- **Where to put the outdoor sensor.** Out of direct sun at any time of the day, away from
+  vents (kitchen, bathroom, dryer, the boiler's flue), and not in a heated or warm space. A
+  sensor in the sun reads several degrees high and holds heating off on a cool day
+  ([literature](../specification/literature.md)).
+- **VT's self-learning (Auto-TPI).** Under the cut-off VT's central boiler is still on, so
+  Auto-TPI counts those cycles as heated and may learn from cycles that gave no heat. Best
+  switch its learning off in warm weather.
+- **What it shows.** The attribute `outdoor_cutoff` of **Control state** is one of `off`,
+  `holding` (it stays `holding` while control does not run the boiler; only its text in Home
+  Assistant then says it would hold), `below`,
+  `no_live_reading` (heating follows VT) and `invalid` (a stored value cannot be used: the
+  cut-off is off, control runs, and a repair issue names it). With `outdoor_cutoff_since`,
+  `outdoor_cutoff_threshold` and `outdoor_cutoff_band`. The binary sensor **Outdoor cut-off**
+  exists only while control and the option are on; it is on while control holds heating off by
+  it. The Smart Boiler page's Overview, **Boiler now** and the VTherm Dashboard's widget say
+  "VT calls — heating held off above 20 °C (outdoors 24 °C)", with your values; the **Status and alarms**
+  tab has an **Outdoor cut-off** card. The journal has one entry where holding starts and one where
+  it ends, with the value, the threshold and the source. It records nothing inside the band, and
+  nothing while control is off.
+- **The monitor.** Its analyses of stops, starts and breaks leave out the spans when the
+  cut-off held. The building's heat-loss measure leaves out whole days on which it held while VT
+  called.
+- **After an update**, an entry with control gets a one-time repair notice, "The outdoor cut-off
+  is on at 20 °C", which you acknowledge. It says how to change the threshold or switch the
+  option off. A new entry gets the cut-off on, with no notice.
 
 ### 4.6 VT's activation delay
 
@@ -1714,7 +1784,7 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 |---|---|
 | Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, and the state of control with its reasons; for each circuit behind a mixing valve, its water now, the mixed water, what the valve was last told (°C or %), the drive's state, and whether the valve is closed for safety or does not close |
 | Alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points |
-| Journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days; a settings save with each field it changed, before and after |
+| Journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days; a settings save with each field it changed, before and after, a temperature in Home Assistant's unit |
 | Burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
 | Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather; for each circuit behind a mixing valve, whether its water is fixed or on its own curve, the fixed water or the slope and shift, its highest water, its water now and the 5 °C the boiler's water keeps above it |
 | Rooms | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
@@ -2401,6 +2471,8 @@ right in the circuit's form; the monitor keeps running.
 | Versatile Thermostat's decision is unknown (2 variants) | the helper VT's central boiler switches has been neither on nor off for ten minutes: the plugin keeps heating off, or hands the boiler back to its thermostat or its own room controller. Check that the helper exists and that VT's central boiler switches it |
 | Versatile Thermostat's central boiler switches something other than the helper | its commands must switch only the helper picked in the plugin: the activation command turning it on, the deactivation command turning it off. Two controllers must never drive the boiler, so control waits. If what it switches is the boiler's relay, pick that as the relay in the plugin's control settings |
 | Set the heat-call thresholds in Versatile Thermostat | after an update: the plugin's own heat-call settings are gone, and the issue names yours. Set VT's device-count and power thresholds and its activation delay; VT has no valve-opening threshold |
+| The outdoor cut-off is on at … | after an update, with control on: central heating now stays off above the threshold. Acknowledge it, or change the threshold or switch the option off in **Control mode** ([The outdoor cut-off](#the-outdoor-cut-off)) |
+| The outdoor cut-off's settings cannot be used | a stored threshold, band or switch is unusable: the cut-off is off and control runs as before. Set the cut-off again in **Control mode**; saving clears the issue |
 | Frost protection is now Versatile Thermostat's alone | after an update: give every thermostat a frost preset in VT, or use VT's central mode "Frost protection", and keep VT's central boiler's two commands on the helper. VT's "Stopped" heats nothing, not even against frost |
 | The heating circuit … has no rooms | one issue per circuit, with several circuits: the plugin cannot tell when it needs heat, and shows no critical room for it. Add its rooms, or remove the circuit |
 | Underfloor heating without a water limit | an unmixed floor with no highest water temperature: control stays off. Enter the floor's limit from its installer or manual ([4.10](#410-circuits-and-zones)); it only caps what the plugin sends, so fit a separate temperature limiter on the floor's supply |
@@ -2571,6 +2643,7 @@ disabled by default.
 | Mixed water setpoint, circuit N | a circuit behind a mixing valve the plugin runs: its setpoint now, unknown while control gives none; with the drive's state and a safety close's cause — kept in history, so the page draws its day ([A circuit behind a mixing valve](#a-circuit-behind-a-mixing-valve)) |
 | Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source; the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
+| Outdoor cut-off | only with control and the option on: on while control holds central heating off because it is warmer outdoors than the threshold. Its attributes give the status, since when, the threshold, the band, the outdoor value read and its source ([The outdoor cut-off](#the-outdoor-cut-off)) |
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
 | Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others; the three of a mixing valve only where a circuit has one |
@@ -2719,9 +2792,12 @@ terminals hold nothing, the boiler's electric power only for a relay.
   setpoint entity for the setpoint, the heating switch for heating on/off. It then shows the
   value as unverified.
 - **Pump running** — OpenTherm has no standard pump bit, so many boilers do not report it. Without it,
-  the installation's drawing shows the water moving while the burner burns for heating or hot water. With it, the signal
-  decides too: the water also shows moving while the pump runs on after a burn, and none while it
-  is off or not known.
+  the installation's drawing shows the water moving while the burner burns, but only where it knows
+  what the burner heats, the radiators or the hot water. A boiler with hot water and no hot-water
+  or heating-active signal does not tell what the burner heats, so no water is drawn moving there.
+  With the pump signal, it decides too: the water also shows moving while the pump runs on after a
+  burn, and none while it is off or not known. With a relay, the field is there only at the advanced
+  level, once you answer Yes to reading the boiler through another integration.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
@@ -2867,6 +2943,18 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
   with an action ([3](#3-quick-start), step 6).
 - **Off setpoint** — default 10 °C, at least 1 °C below the lowest water temperature. Control
   without a heating switch is blocked in this version, so it is not written yet.
+- **Outdoor cut-off** — on by default. Above the threshold, central heating stays off even when
+  VT calls, frost calls too. Hot water still heats, and so does a circuit run by other
+  automation. It needs an outdoor sensor or a weather entity under **Heating**; without a live
+  reading it does not hold. Risk: a cool day above the threshold stays unheated, and a sensor in
+  the sun keeps heating off ([The outdoor cut-off](#the-outdoor-cut-off)). The two fields below
+  show only while this is ticked; switching it off keeps their stored values.
+- **Cut-off threshold** — default 20 °C, 10 to 30 °C in steps of 0.5. Keep it at or above the
+  rooms' temperature.
+- **Cut-off band** — default 1 K, 0.5 to 3 K. Heating comes back once outdoors is this much
+  below the threshold; the form refuses a point of return below 9 °C. While the cut-off holds,
+  VT's self-learning may learn from cycles with no heat: best switch that learning off in warm
+  weather.
 
 ### 12.12 Lowest water temperature
 

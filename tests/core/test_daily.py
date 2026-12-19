@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 from dataclasses import fields, replace
@@ -1410,6 +1411,150 @@ def test_a_negative_or_endless_figure_inside_a_day_is_impossible(
 
 
 BAND = BandFigures(1, 0.0, 0.0, None, 0.0, 0.0, None).to_dict()
+
+
+# --- W33: the heating threshold's fit leaves out the days the cut-off held (W33-D14) ----------
+# A day's energy against its daily mean outdoor temperature: leaving out only the cut-off's hours
+# would lower a day's energy at an unchanged mean and pull the fit down, so the fit leaves out
+# whole days on which the cut-off held while VT called. ``History.outdoor_cutoff`` is the plan's
+# series; where it is read the plan names ``core/building.py``, here reached through the days'
+# summaries (``summarize_day``, ``fit_building``).
+
+BURN_KWH = 14.0 * 10 / 60  # 14 kW (50 % between 4 and 24 kW), 10 minutes
+_FIT_PARAMETERS = POWER
+
+
+def _season(
+    outdoors: list[float],
+    *,
+    held: tuple[int, ...] = (),
+    vt: list[tuple[float, bool]] | None = None,
+) -> History:
+    """A heating season from day 0: each day's burns (in the afternoon, 12:05 on, 10 minutes
+    each) as many as a house of 0.11 kW/K with a 16 °C threshold needs; VT's call as ``vt`` (on
+    all along by default); the cut-off held 04:00–12:00 on the ``held`` days."""
+    flame = Series[bool]([(0.0, False)])
+    cutoff = Series[bool]([(0.0, False)])
+    for day, outdoor in enumerate(outdoors):
+        start = day * DAY
+        wanted = 2.2 * max(0.0, 16.0 - outdoor)
+        for k in range(min(23, round(wanted / BURN_KWH))):
+            flame.append(start + 12 * HOUR + 5 * MIN + 30 * MIN * k, True)
+            flame.append(start + 12 * HOUR + 15 * MIN + 30 * MIN * k, False)
+        if day in held:
+            cutoff.append(start + 4 * HOUR, True)
+            cutoff.append(start + 12 * HOUR, False)
+    history = History(
+        signals={
+            Signal.FLAME: flame,
+            Signal.RETURN: Series([(0.0, 45.0)]),
+            Signal.MODULATION: Series([(0.0, 50.0)]),
+            Signal.DHW_ACTIVE: Series([(0.0, False)]),
+        },
+        weather=Series([(day * DAY, outdoor) for day, outdoor in enumerate(outdoors)]),
+        vt_called=Series(vt if vt is not None else [(0.0, True)]),
+    )
+    history.outdoor_cutoff = cutoff
+    return history
+
+
+def _summaries(history: History, days: int) -> list[DaySummary]:
+    return [
+        summarize_day(history, _FIT_PARAMETERS, d * DAY, (d + 1) * DAY, known_until=days * DAY)
+        for d in range(days)
+    ]
+
+
+def _plain(history: History) -> History:
+    """The same season with the cut-off's series taken away."""
+    plain = copy.copy(history)
+    plain.outdoor_cutoff = Series()
+    return plain
+
+
+def test_a_day_the_cutoff_held_while_vt_called_is_left_out_of_the_fit() -> None:
+    history = _season([4.0, 4.0], held=(1,))
+    held = _summaries(history, 2)
+    plain = _summaries(_plain(history), 2)
+    assert plain[1].fit_point is not None  # today the day counts
+    assert held[0].fit_point == plain[0].fit_point
+    assert held[0].fit_point is not None
+    # The held day keeps its point, marked: the fit leaves marked days out (W33-D14).
+    assert held[1].fit_point is None or held[1].fit_point.cutoff_held
+    assert held[1].cutoff_held
+    assert not held[0].cutoff_held
+    assert not plain[1].cutoff_held
+
+
+@pytest.mark.parametrize(
+    "vt",
+    [
+        [(0.0, False), (12 * HOUR, True)],  # VT did not call while the cut-off held
+        [(0.0, True), (2 * HOUR, False), (12 * HOUR, True)],  # it called before the hold only
+    ],
+    ids=["vt_not_calling", "called_before_the_hold_only"],
+)
+def test_a_day_the_cutoff_held_while_vt_did_not_call_is_kept(vt: list[tuple[float, bool]]) -> None:
+    history = _season([4.0], held=(0,), vt=vt)
+    [day] = _summaries(history, 1)
+    [plain] = _summaries(_plain(history), 1)
+    assert plain.fit_point is not None
+    assert day.fit_point == plain.fit_point
+
+
+@pytest.mark.parametrize(
+    "cutoff",
+    [Series[bool](), Series[bool]([(0.0, False)]), Series[bool]([(0.0, None)])],
+    ids=["no_series", "never_held", "unknown"],
+)
+def test_a_cutoff_series_that_tells_nothing_leaves_the_fit_as_before(cutoff: Series[bool]) -> None:
+    """Negative: missing, never holding or unknown — the day is kept, as today."""
+    history = _season([4.0])
+    history.outdoor_cutoff = cutoff
+    [day] = _summaries(history, 1)
+    assert day.fit_point is not None
+
+
+def test_the_fit_over_the_days_the_cutoff_left_out_is_the_fit_of_the_others_alone() -> None:
+    """The fit with the held days left out equals the fit of the other days alone, and differs
+    from the one with their hours removed — each such day kept at a lower energy and the same
+    mean."""
+    outdoors = [-2.0 + 17.0 * d / 29 for d in range(30)]
+    held = tuple(range(8, 15))
+    history = _season(outdoors, held=held)
+    with_series = _summaries(history, 30)
+    plain = _summaries(_plain(history), 30)
+    threshold = Estimate(20.0, Source.DEFAULT, DEFAULT_CONFIDENCE)
+    others = [day for d, day in enumerate(plain) if d not in held]
+    fit_of_others = fit_building(others, threshold, 40 * DAY)
+    assert fit_of_others is not None  # the season does give a fit
+    hours_removed = [
+        replace(day, heat_kwh=None if day.heat_kwh is None else day.heat_kwh * 2 / 3)
+        if d in held
+        else day
+        for d, day in enumerate(plain)
+    ]
+    assert fit_building(hours_removed, threshold, 40 * DAY) != fit_of_others
+    assert fit_building(plain, threshold, 40 * DAY) != fit_of_others
+    assert all(plain[d].fit_point is not None for d in held)
+    # The code under test: a held day gives no point, or one marked as held, and the fit is the
+    # others' alone.
+    assert all(
+        with_series[d].fit_point is None or with_series[d].fit_point.cutoff_held for d in held
+    )
+    kept = [with_series[d].fit_point for d in range(30) if d not in held]
+    assert not any(point.cutoff_held for point in kept if point is not None)
+    assert fit_building(with_series, threshold, 40 * DAY) == fit_of_others
+
+
+def test_too_few_days_left_after_the_cutoff_days_are_no_fit() -> None:
+    """Nine days over a wide spread, three of them held: six are left, short of
+    ``MIN_FIT_DAYS`` — no fit, as with too few days today."""
+    outdoors = [-4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
+    history = _season(outdoors, held=(2, 5, 7))
+    threshold = Estimate(20.0, Source.DEFAULT, DEFAULT_CONFIDENCE)
+    assert fit_building(_summaries(_plain(history), 9), threshold, 40 * DAY) is not None
+    assert fit_building(_summaries(history, 9), threshold, 40 * DAY) is None
 
 
 @pytest.mark.parametrize(

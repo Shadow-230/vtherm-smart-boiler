@@ -41,8 +41,8 @@ Order of precedence, checked on every tick:
    recorded, the fallback setpoint — the curve at −15 °C — applies (the owner's answer of
    I14.11), with zones known; FALLBACK is shown only while heating is wanted. Frost protection
    is VT's (I12, decision 4): its frost preset and central mode make the rooms call, and its central
-   boiler turns the helper on. Decision 3 (``core.zone_watch``) decides what missing zone data
-   means:
+   boiler turns the helper on — but the outdoor cut-off (point 7) holds them off too. Decision 3
+   (``core.zone_watch``) decides what missing zone data means:
    - in the recognition period (after a start, or when every zone went away at once: VT
      reloading) nothing new is decided: the command held before — this session's, or the last
      one V3 stored, given again at once after a restart where the control unit found every
@@ -54,6 +54,18 @@ Order of precedence, checked on every tick:
      once, without a latch; otherwise heating is off, with the water at the lowest temperature
      where no outdoor temperature is known — never the design flow. Either way control resumes
      by itself the step a zone answers again.
+7. The outdoor cut-off (W33, the owner's decisions of 2026-12-16 and 2026-12-18;
+   ``core.outdoor_cutoff``, ``ControlConfig.outdoor_cutoff`` — off in ``core`` unless given):
+   after the boiler's fault, the recognition period and decision 3, before VT's call. Its state is
+   followed at every step, control on or off, on the outdoor value the curve uses; while it holds,
+   VT's call is held off, VT's frost calls included — heating off as at VT's "off", the water
+   decided as there, nothing handed back. VT's off-hold and the hold through its activation delay
+   end at once, as at "Stopped"; when it ends, VT's "on" applies at the same step. Its reason,
+   ``outdoor_cutoff``, shows only where VT's helper is on (VT calls); with VT's helper off the
+   reasons are as without it, ``activation_delay`` included. A circuit run by other automation
+   asking still heats on top of it, as on top of VT (it may feed a tank). The circuits' claims on
+   the boiler's water are cleared as at "Stopped", and the comfort correction is frozen while it
+   holds.
 
 VT's activation delay is VT's own (I12): while VT's central boiler waits it out — its event said
 so and the helper is still off (``ControlInputs.vt_delay``) — "off" carries the reason
@@ -195,6 +207,7 @@ from .limits import FlowLimits, LimitCode, install_cap, limit_flow
 from .mixing import MixingCircuit, boiler_need
 from .off_hold import DEFAULT_HOLD_S as OFF_HOLD_DEFAULT_S
 from .off_hold import VT_DELAY_MAX_S, hold_in_force
+from .outdoor_cutoff import CutoffConfig, CutoffState, follow_cutoff
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
 from .zone_watch import (
     ZoneWatch,
@@ -329,6 +342,9 @@ class Reason(StrEnum):
     # I28.3: only circuits behind a mixing valve claim the boiler's water: the highest of their
     # targets plus the mixing margin, not the curve.
     MIXING_ONLY = "mixing_only"
+    # W33: VT calls (its helper on) and the outdoor cut-off holds heating off. Never with VT's
+    # helper off: there the reasons are as without the cut-off.
+    OUTDOOR_CUTOFF = "outdoor_cutoff"
 
 
 _OUTDOOR_REASON = {
@@ -402,6 +418,10 @@ class ControlConfig:
     # temperature, so the curve, the limits, the ramp and the comfort correction do not apply,
     # the outdoor temperature is not needed, and FALLBACK never shows.
     on_off: bool = False
+    # W33: the outdoor cut-off — ``None``: off. Off in ``core`` unless given, so a bare config
+    # heats as before W33; "on at 20 °C with 1 K" is the settings' default, applied where the
+    # stored options are read (``control_config``).
+    outdoor_cutoff: CutoffConfig | None = None
 
     def __post_init__(self) -> None:
         if self.decision_interval_s <= 0:
@@ -472,6 +492,14 @@ class ControlInputs:
     # is capped at it — at once, unramped — until their mixed water is back at or below it.
     mixing_closed: frozenset[str] = frozenset()
     mixing_capped: Mapping[str, float] = field(default_factory=dict)
+    # W33: the monitor's check rejected a live outdoor sensor (stuck, or deviating warm) — it then
+    # arrives as ``outdoor_sensor`` ``None``, like one without a reading, and the cut-off compares
+    # the weather entity at once (``core.outdoor_cutoff``, rule 3). And when the live source the
+    # curve takes last reported (``core.readings.Reading.reported_at``; ``None``: not known — the
+    # cut-off's frozen-reading rule then does not act, so a caller that does not give it changes
+    # nothing).
+    outdoor_sensor_rejected: bool = False
+    outdoor_reported_at: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -542,6 +570,9 @@ class ControlState:
     curve_called_at: float | None = None
     mixing_called_at: Mapping[str, float] = field(default_factory=dict)
     water_basis: tuple[bool, tuple[str, ...], tuple[tuple[str, float], ...]] = (True, (), ())
+    # W33: the outdoor cut-off, followed at every step — control on or off — and never stored:
+    # after a restart it starts "not holding" (W33-D7).
+    cutoff: CutoffState = field(default_factory=CutoffState)
 
 
 @dataclass(frozen=True, slots=True)
@@ -601,6 +632,9 @@ class ControlDecision:
     demand: Demand | None = None
     # I28: each mixed circuit at this step, at every step.
     mixing: tuple[MixingNeed, ...] = ()
+    # W33: the outdoor cut-off at this step, at every step — "would hold" while control is off,
+    # handed back or latched.
+    cutoff: CutoffState = field(default_factory=CutoffState)
 
 
 def clock_start(since: float | None, now: float) -> float:
@@ -747,9 +781,10 @@ def follow_link(state: ControlState, inputs: ControlInputs, config: ControlConfi
 def decide(
     state: ControlState, inputs: ControlInputs, config: ControlConfig
 ) -> tuple[ControlState, ControlDecision]:
-    """One tick of the controller. The boiler link and the zones are followed first, at every
-    step — switched off, latched or blocked alike — and every decision says whether the link is
-    lost (X2) and whether every zone or VT's decision is unknown (decision 3)."""
+    """One tick of the controller. The boiler link, the zones and the outdoor cut-off (W33, after
+    the outdoor update, on the value the curve uses) are followed first, at every step — switched
+    off, latched or blocked alike — and every decision says whether the link is lost (X2),
+    whether every zone or VT's decision is unknown (decision 3) and the cut-off's state."""
     now = inputs.now
     outdoor = update_outdoor(
         state.outdoor,
@@ -759,6 +794,15 @@ def decide(
         config.outdoor_time_constant_s,
         config.outdoor_hold_s,
         inputs.outdoor_day_mean,
+    )
+    cutoff = follow_cutoff(
+        state.cutoff,
+        config.outdoor_cutoff,
+        outdoor,
+        inputs.outdoor_sensor_rejected,
+        inputs.outdoor_reported_at,
+        now,
+        hold_s=config.outdoor_hold_s,  # the curve's hour, above: one source for both
     )
     seen = follow_outdoor(state.outdoor_seen, _outdoor_reading(inputs), now)
     link = follow_link(state, inputs, config)
@@ -774,6 +818,7 @@ def decide(
     state = replace(
         state,
         outdoor=outdoor,
+        cutoff=cutoff,
         outdoor_seen=seen,
         link=link,
         link_unreported=inputs.link_unreported,
@@ -785,7 +830,8 @@ def decide(
     # I23: the "heat" the start's recognition period kept counts, as it ends, as VT's "on"
     # applied: VT's "off" then is held from now.
     vt_from = replace(state, vt_heat_applied=True, vt_off_since=None) if kept_heat_ends else state
-    vt = follow_vt(vt_from, inputs, stopped_by_central_mode(inputs.zones))
+    # "Stopped", and the outdoor cut-off holding (W33), end VT's holds at once.
+    vt = follow_vt(vt_from, inputs, stopped_by_central_mode(inputs.zones) or cutoff.holding)
     state = replace(
         state,
         vt_heat_applied=vt.heat,
@@ -810,6 +856,7 @@ def decide(
         calling=demand.wanted is True,
         demand=demand,
         mixing=_mixing_needs(state, inputs, config),
+        cutoff=cutoff,
     )
 
 
@@ -997,8 +1044,10 @@ def _heating_decision(
     usual (Y1)."""
     if config.on_off:
         return _on_off_decision(state, inputs, config, demand, fault=fault)
-    if fault or stopped_by_central_mode(inputs.zones):
-        # I28.3: "Stopped" and the boiler's own fault clear the claims on the boiler's water.
+    cutoff = state.cutoff.holding
+    if fault or stopped_by_central_mode(inputs.zones) or cutoff:
+        # I28.3: "Stopped" and the boiler's own fault clear the claims on the boiler's water; so
+        # does the outdoor cut-off holding (W33): a mixed circuit's valve closes as at "Stopped".
         state = replace(state, curve_called_at=None, mixing_called_at={})
     now = inputs.now
     outdoor = state.outdoor
@@ -1012,7 +1061,9 @@ def _heating_decision(
     # heat flow or of fall, which would move the comfort correction past its rate at once.
     counted_s = min(MAX_STEP_S, step_s)
     asks = _circuits(inputs, config)
-    want_heat, heat_reason = _want_heat(demand, fault, bool(asks.asking), state.vt_delay_held)
+    want_heat, heat_reason = _want_heat(
+        demand, fault, bool(asks.asking), state.vt_delay_held, cutoff=cutoff
+    )
     waiting = _vt_waits(inputs, want_heat)
     # Decision 3's "off": every zone unknown, or VT's decision unknown, and no working thermostat
     # to hand the boiler to — nothing asks for heat.
@@ -1149,8 +1200,14 @@ def _on_off_decision(
     Modes HEATING and IDLE, and BOILER_FAULT with the relay off while the boiler reports its own
     fault (Y1); never FALLBACK, as no outdoor temperature is needed."""
     now = inputs.now
+    cutoff = state.cutoff.holding
+    if cutoff:
+        # W33: the outdoor cut-off clears the claims on the boiler's water, as on the water path.
+        state = replace(state, curve_called_at=None, mixing_called_at={})
     asks = _circuits(inputs, config)
-    want_heat, heat_reason = _want_heat(demand, fault, bool(asks.asking), state.vt_delay_held)
+    want_heat, heat_reason = _want_heat(
+        demand, fault, bool(asks.asking), state.vt_delay_held, cutoff=cutoff
+    )
     waiting = _vt_waits(inputs, want_heat)
     reasons: tuple[Reason, ...] = (
         (heat_reason, Reason.ACTIVATION_DELAY) if waiting else (heat_reason,)
@@ -1198,7 +1255,8 @@ def follow_vt(state: ControlState, inputs: ControlInputs, stopped: bool = False)
       did not heat — control off, handed back, idle, the boiler's fault —, nor where VT holds
       every room off by its central mode (``stopped``, ``stopped_by_central_mode``): VT's
       "Stopped" is no TPI cycle's boundary, so its "off" applies at once, a hold running ended
-      (the owner's decision of 2026-12-07, after J4 asked).
+      (the owner's decision of 2026-12-07, after J4 asked). ``stopped`` is also given while the
+      outdoor cut-off holds (W33): its holds end, and none starts, as at "Stopped".
     - **Through VT's activation delay** (I23): an "off" while VT says it waits its delay
       (``ControlInputs.vt_delay``) stands as "on" where the last step heated — the heating
       decision's "on", a hold, or the recognition period's kept command — until the wait has
@@ -1271,16 +1329,28 @@ def _vt_waits(inputs: ControlInputs, want_heat: bool) -> bool:
 
 
 def _want_heat(
-    demand: Demand, fault: bool = False, asking: bool = False, held: bool = False
+    demand: Demand,
+    fault: bool = False,
+    asking: bool = False,
+    held: bool = False,
+    *,
+    cutoff: bool = False,
 ) -> tuple[bool, Reason]:
     """Whether to heat now and why: never while the boiler reports its own fault that stops it
-    (Y1); VT's decision (I12) — VT's central mode, its frost protection and summer or winter act
-    on the zones themselves; ``held``: VT's "on" is the hold through its activation delay (I23),
-    which says so — else a circuit run by other automation asking (``asking``, I8, decision F3:
-    by itself, on top of VT's decision). VT's decision unknown and nothing asking asks for
-    nothing (decision 3): heating off, or the working thermostat's, before this."""
+    (Y1); then the outdoor cut-off (``cutoff``, W33): while it holds, VT's call — its frost calls
+    included — is held off, with the reason ``outdoor_cutoff`` only where VT calls (its helper
+    on); with VT's helper off or unknown, the reasons are as without it. Then VT's decision (I12)
+    — VT's central mode and its frost protection act on the zones themselves; ``held``: VT's "on"
+    is the hold through its activation delay (I23), which says so — else a circuit run by other
+    automation asking (``asking``, I8, decision F3: by itself, on top of VT's decision and of the
+    cut-off — it may feed a tank). VT's decision unknown and nothing asking asks for nothing
+    (decision 3): heating off, or the working thermostat's, before this."""
     if fault:
         return False, Reason.BOILER_FAULT
+    if cutoff and demand.wanted:
+        if asking:
+            return True, Reason.CIRCUIT_ASKS
+        return False, Reason.OUTDOOR_CUTOFF
     if demand.wanted:
         return True, Reason.ACTIVATION_DELAY_HELD if held else Reason.DEMAND
     if asking:
@@ -1551,18 +1621,20 @@ def _correction(
     """The comfort correction for this water decision, within its firm band (bounded learning),
     the rises and the trims within the last day, and rule 3's baseline. ``held``: a cap or a
     clip holds the setpoint — no rise and no deeper trim; ``floored``: a lower limit does — no
-    deeper trim. Frozen — no move either way — while hot water runs; no move away from 0 while the
-    weather is extreme or unknown (rule 5), while every step back towards 0 passes — the rooms
-    satisfied or too warm, a room short or 70 % open below the curve, rule 3's step back —, the
-    cautious side (M1 of the part-2 check); moving away from 0 only while the starts are known
-    and do not rise, stepping back while they do (rule 3). From 0 the rise comes first; with no
-    rise, the trim (I13.3)."""
+    deeper trim. Frozen — no move either way — while hot water runs or the outdoor cut-off holds
+    (W33); no move away from 0 while the weather is extreme or unknown (rule 5), while every step
+    back towards 0 passes — the rooms satisfied or too warm, a room short or 70 % open below the
+    curve, rule 3's step back —, the cautious side (M1 of the part-2 check); moving away from 0
+    only while the starts are known and do not rise, stepping back while they do (rule 3). From 0
+    the rise comes first; with no rise, the trim (I13.3)."""
     now = inputs.now
     rises, trims = _within_day(state.rises, now), _within_day(state.trims, now)
     if not config.comfort_correction:
         return 0.0, rises, trims, None
     baseline = state.starts_baseline
-    if inputs.dhw is True:
+    if inputs.dhw is True or state.cutoff.holding:
+        # Frozen while hot water runs, and while the outdoor cut-off holds heating off (W33):
+        # rooms short then say nothing of the curve.
         return state.correction, rises, trims, baseline
     extreme = extreme_weather(
         state.outdoor_seen, _outdoor_reading(inputs), now, config.curve.design_outdoor

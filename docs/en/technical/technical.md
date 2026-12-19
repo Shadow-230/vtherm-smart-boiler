@@ -493,7 +493,7 @@ step of its own (`core/relay.py`).
 **Controller (`core/controller.py`, `decide`).** A state machine that turns what the plugin
 knows into a boiler command, in a fixed order of precedence: control switched off; a latch or
 an alarm set to hand back; a missing precondition (a blocker); the boiler link lost or stale; the
-boiler's own fault; otherwise heating on or off from VT's decision (the helper), and the water
+boiler's own fault; the outdoor cut-off (below); otherwise heating on or off from VT's decision (the helper), and the water
 temperature from the curve (`core/curve.py`), limits and ramp. VT's "off" is followed once it has
 lasted the hold, and heating goes on through VT's activation delay (I23); both holds only while
 heat flows — the flame burning without hot water —, by time while the flame is not known, so a
@@ -574,6 +574,44 @@ from its own sensor only: the boiler's flow says nothing of it. The diagnostics 
 `entity`, `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`,
 `margin_k` —, the status's `mixing` as Control state shows it, and the store's `mixing`
 ([Persistent state](#6-persistent-state)).
+
+**Outdoor cut-off (`core/outdoor_cutoff.py`, `follow_cutoff`).** Central heating held off above
+an outdoor temperature. A pure function, followed at every control step, control on or off, on
+the outdoor value the curve uses (`core.curve.OutdoorState`: the lower of the current reading
+and its mean, and its source). The option's keys are in the control section of the entry's
+options: `outdoor_cutoff` (on by default), `outdoor_cutoff_temperature` (default 20 °C, 10–30 °C
+in steps of 0.5 in the form) and `outdoor_cutoff_band` (default 1 K, 0.5–3 K); the point where
+heating returns, threshold less band, never lies below `RETURN_FLOOR_C` (9 °C). In `core` the
+option is off unless given (`ControlConfig.outdoor_cutoff`); the defaults live in
+`control_config.py` (`CUTOFF_DEFAULTS`) and are not written into the stored options until the
+user changes them. A stored value that cannot be used (`parse_outdoor_cutoff`,
+`CutoffProblem`) keeps the cut-off off with the status `invalid`, control runs, and the repair
+issue `outdoor_cutoff_invalid` names the stored values. The state (`CutoffState`) has the
+statuses `off`, `holding`, `below`, `no_live_reading` and `invalid`. Rules: holding starts
+strictly above the threshold and ends at or below threshold less band; a lost reading keeps the
+curve's last value for its hour (`DEFAULT_HOLD_S`), then the weather entity decides where there
+is one (at once where the monitor's check rejected the sensor); a live source that has not
+reported for `FROZEN_S` (6 h) is let go; no live reading means no hold, and the day's mean is
+never compared. Nothing is stored: after a restart the cut-off starts "not holding". In the
+controller (`_want_heat`) it sits after the boiler's fault and before VT's call: while it
+holds and VT's helper is on, heating is off with the reason `outdoor_cutoff`, as at VT's "off"
+(CH off on OpenTherm, `selflowtemp` 0 on EMS-ESP, the heating switch or the relay off);
+hot water is not written, and a circuit run by other automation that asks still heats. VT's
+holds end at once, the mixed circuits' claims are cleared as at "Stopped", and the comfort
+correction is frozen. It shows in `ControlStatus.cutoff` and, as attributes of Control state,
+`outdoor_cutoff`, `outdoor_cutoff_since`, `outdoor_cutoff_threshold` and `outdoor_cutoff_band`
+(`entity.py`); the binary sensor "Outdoor cut-off" (`binary_sensor.py`, unique id
+`<entry>_outdoor_cutoff`) exists only with control and the option on and is on while control
+holds heating off by it; the history keeps it as the series `outdoor_cutoff` (`core/history.py`),
+where VT's call is no longer counted as heat asked of the boiler while it holds, so the analyses
+of stops, starts and breaks (`core/stops.py`, `core/starts.py`, `core/breaks.py`) leave out its
+spans; `core/daily.py` marks a day it held while VT called, and `core/building.py` leaves out
+such whole days. The journal has the kinds
+`cutoff_start` and `cutoff_end` (`core/journal.py`), with the value, the threshold and the
+source, and none inside the band or while control is off. The entry's migration to minor
+version 35 writes nothing into the options; where control is set up it raises the one-time
+repair issue `outdoor_cutoff_on` (Home Assistant's confirm flow), removed once the stored
+cut-off differs from its defaults, or the entry is monitoring only.
 
 **Zone watch (`core/zone_watch.py`, `follow_zones`).** The recognition period after a start
 (at most 10 minutes), each zone's grace period, and the case where every zone is unknown.

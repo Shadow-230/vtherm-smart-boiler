@@ -504,7 +504,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Pump running",
-                "helper": "On while the heating pump runs, where the boiler reports it (many do not). It turns on the low-flow warning. Without it, the Smart Boiler page draws the water moving while the burner burns; with it, also after a burn, and none while off."
+                "helper": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn moving while the burner burns, if the page knows what it heats; with it, also after a burn, none while off."
               },
               {
                 "selector": {
@@ -1947,15 +1947,60 @@
                 "default": "full",
                 "label": "Control mode",
                 "helper": "No default: chosen on purpose. Only the modes your connection can do are offered."
+              },
+              {
+                "selector": {
+                  "boolean": {}
+                },
+                "name": "outdoor_cutoff",
+                "required": true,
+                "default": true,
+                "label": "Outdoor cut-off",
+                "helper": "On by default: above the threshold, central heating stays off even when VT calls, frost calls too. Hot water still heats, and so does a circuit run by other automation. Needs an outdoor sensor or weather entity under “Heating”."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 10.0,
+                    "max": 30.0,
+                    "step": 0.5,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "outdoor_cutoff_temperature",
+                "required": true,
+                "default": 20.0,
+                "label": "Cut-off threshold",
+                "helper": "Default 20 °C. A sensor in the sun or a warm spot reads high and keeps heating off: mount it in the shade. A lost sensor holds an hour, then lets go or the weather entity decides; a source silent for 6 hours lets go."
+              },
+              {
+                "selector": {
+                  "number": {
+                    "min": 0.5,
+                    "max": 3.0,
+                    "step": 0.5,
+                    "mode": "box",
+                    "unit_of_measurement": "°C"
+                  }
+                },
+                "name": "outdoor_cutoff_band",
+                "required": true,
+                "default": 1.0,
+                "label": "Cut-off band",
+                "helper": "Heating comes back once outdoors is this much below the threshold; default 1 °C. While it holds, VT's self-learning may learn from cycles with no heat: best switch that learning off in warm weather."
               }
             ],
             "values": {
               "control_on": true,
-              "control_mode": "full"
+              "control_mode": "full",
+              "outdoor_cutoff": true,
+              "outdoor_cutoff_temperature": 20.0,
+              "outdoor_cutoff_band": 1.0
             },
             "errors": {},
             "error_texts": {},
-            "token": "9322aea83a7f2a69"
+            "token": "af289101925feb16"
           }
         ]
       },

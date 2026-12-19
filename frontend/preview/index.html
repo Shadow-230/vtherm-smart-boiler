@@ -31,6 +31,8 @@
   themselves under VT's thresholds, with their waits; "partial": the power threshold not read),
   ?settings=1 (the plugin's settings as the VTherm Dashboard shows them, read only here: Home
   Assistant's fields are not loaded; a circuit without a name, a long entity name).
+  ?cutoff=holding (W33: 22.5 °C outdoors, the outdoor cut-off at 20 °C holding central heating off
+  while VT calls — control idle, the heat call off for that reason, the burner unlit).
   The journal holds a long burn and "rooms keep calling" with their evidence (I16.2).
   ?dashboard=1 (plan-dashboard-ui.md, U6): the same sample handed to the VTherm Dashboard's own
   frontend instead of the page — only where the browser tests' server serves it (frontend/e2e/).
@@ -91,11 +93,21 @@
   const off = query.get("off");
   const summer = Boolean(off && query.get("summer"));
   const alone = query.get("alone");
+  // W33, ?cutoff=holding: the outdoor cut-off holds central heating off while VT calls.
+  const cutoff = !off && query.get("cutoff") === "holding";
   const states = Object.fromEntries([
     off
       ? entity("sensor.control_state", "disabled", {
           reasons_text: lang === "pl" ? "sterowanie wyłączone" : "control is off",
           target: null, curve_outdoor: null, curve_outdoor_now: T(summer ? 26 : 3.4),
+        })
+      : cutoff
+      ? entity("sensor.control_state", "idle", {
+          reasons: ["outdoor_cutoff"], call_reason: "outdoor_cutoff",
+          reasons_text: lang === "pl" ? "ogrzewanie wstrzymane powyżej progu zewnętrznego" : "heating held off above the outdoor threshold",
+          target: null, curve_outdoor: T(22.5), curve_outdoor_now: T(22.5), outdoor_source: "sensor", curve_room: 21,
+          outdoor_cutoff: "holding", outdoor_cutoff_since: "2026-10-14T09:30:00+00:00",
+          outdoor_cutoff_threshold: T(20), outdoor_cutoff_band: f ? 1.8 : 1,
         })
       : entity("sensor.control_state", "heating", {
           reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
@@ -122,15 +134,16 @@
     off
       ? entity("sensor.control_setpoint", "unknown", { unit_of_measurement: U, requested: null, read_back: T(42.0) })
       : entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
-    entity("binary_sensor.boiler_called", "on"),
+    entity("binary_sensor.boiler_called", cutoff ? "off" : "on", cutoff ? { call_reason: "outdoor_cutoff" } : undefined),
     entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
     entity("sensor.return", "34.2", { unit_of_measurement: "°C" }),
-    entity("sensor.outdoor", summer ? "26.0" : "3.8", { unit_of_measurement: "°C" }),
+    entity("sensor.outdoor", summer ? "26.0" : cutoff ? "22.5" : "3.8", { unit_of_measurement: "°C" }),
     entity("sensor.pressure", "1.6", { unit_of_measurement: "bar", device_class: "pressure" }),
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
     // W31: the boiler's CH mode (heating, not hot water, while the burner burns) and its pump.
     entity("binary_sensor.ch", query.get("flame") === "0" || query.get("dhw") || query.get("request") === "charging" ? "off" : "on"),
-    entity("binary_sensor.pump", { off: "off", unknown: "unknown" }[query.get("pump")] ?? "on"),
+    // W33, ?cutoff=holding: heating off, so the pump has stopped after its overrun.
+    entity("binary_sensor.pump", { off: "off", unknown: "unknown" }[query.get("pump")] ?? (cutoff ? "off" : "on")),
     entity("sensor.modulation", "34"),
     entity("binary_sensor.dhw", query.get("dhw") || query.get("request") === "charging" ? "on" : "off"),
     // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values;

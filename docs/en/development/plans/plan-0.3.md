@@ -16,7 +16,7 @@ For a session that picks 0.3 up:
 
 1. 0.3 starts after 0.2.5, 0.2.6 and W33's release are out ([`plan-0.2.5.md`](plan-0.2.5.md),
    [`plan-0.2.6.md`](plan-0.2.6.md), the owner's decision of 2026-12-16; 0.2.6 holds W35 alone, W33
-   a release of its own after it). Until then only
+   a release of its own after it — 0.2.7, beside W36, the owner, 2026-12-18). Until then only
    reading, the literature and the simulator work of "Releases after 0.2.5" may go ahead.
 2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
    scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,

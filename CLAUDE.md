@@ -52,8 +52,9 @@ the plugin's values on published evidence and before 0.3, in
 are testers; phases run in order. After 0.2.4's release, 0.2.5 — the fixes before 0.3 (the owner's
 decisions of 2026-12-15) — is in [`plan-0.2.5.md`][plan-0.2.5]: start at its "Start here"; then
 W33 — the central heating switched off above an outdoor temperature (the owner's decisions of
-2026-12-16) — in [`plan-0.2.6.md`][plan-0.2.6], a release of its own after 0.2.6 (released with
-W35, "Boiler now", alone; the owner, 2026-12-16); then 0.3 and the releases after it, gathered in
+2026-12-16 and 2026-12-18) — in [`plan-0.2.6.md`][plan-0.2.6] and its step plan
+`plan-0.2.6-w33.md`, built 2026-12-18, going into 0.2.7 beside W36 (the owner, 2026-12-18; 0.2.6
+held W35, "Boiler now", alone); then 0.3 and the releases after it, gathered in
 [`plan-0.3.md`][plan-0.3], whose "Releases after 0.2.5" says which item goes where. A 🔒 step whose plan says it holds nothing
 up is noted in the report and passed; work goes on with the next step. 0.1 and 0.2 are built in one
 go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; later betas
@@ -405,7 +406,8 @@ Each topic lives only in its file; do not copy it here.
   checks key parity across languages. The language is the Home Assistant instance's: the plugin
   has no language setting of its own (the user's rule, 2026-09-24).
 - Every user option has a cautious default and a translated description of what it does and what
-  it risks (`docs/en/specification/scope.md` §3, principle 11).
+  it risks (`docs/en/specification/scope.md` §3, principle 11). The one exception: the outdoor
+  cut-off is on by default (W33, the owner's decision of 2026-12-18; principle 11 says why).
 - Test layers: `docs/en/development/plan.md`, section "Test environment".
 
 ## Verified facts

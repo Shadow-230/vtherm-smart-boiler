@@ -31,6 +31,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import lib
+from options import CUTOFF_FIELDS
 from run import CONTROL_ON, SCENARIOS, NotRun, Run, in_order, main
 from tank import restart_clean
 from walk import FLOW, save_options, shown
@@ -172,6 +173,17 @@ async def _broken_read(r: Run, t: float, back: float) -> None:
         f'"Control mode" keeps full control, waiting for the file: {_seen(form)}; saved with'
         f' "Control on": {errors or "yes"}',
     )
+    # W33 (L62): the stored full control waits, so the cut-off's fields are shown, and the save
+    # keeps their values.
+    again = await mode_shown(r)
+    r.check(
+        form is not None
+        and set(form.cutoff) == set(CUTOFF_FIELDS)
+        and again is not None
+        and again.cutoff == form.cutoff,
+        f"the cut-off's fields shown while the file blocks, kept by the save: "
+        f"{form and form.cutoff} → {again and again.cutoff}",
+    )
     t_on = time.time()
     await r.ha.wait(HELD_S)
     r.check(
@@ -211,12 +223,14 @@ async def _good_read(r: Run) -> None:
 
 
 class ModeForm(NamedTuple):
-    """What "Control mode" shows a user: the modes it offers, the one it shows, and the note
-    that control waits for the device file (empty where it has none)."""
+    """What "Control mode" shows a user: the modes it offers, the one it shows, the note that
+    control waits for the device file (empty where it has none), and the outdoor cut-off's
+    fields with their values (W33; none where they are hidden)."""
 
     modes: list[str]
     shows: str | None
     note: str
+    cutoff: dict[str, object]
 
 
 async def mode_shown(r: Run) -> ModeForm | None:
@@ -237,9 +251,11 @@ async def mode_shown(r: Run) -> ModeForm | None:
         if not isinstance(options, list):
             return None
         modes = [str(o.get("value")) if isinstance(o, dict) else str(o) for o in options]
-        shows = shown(d).get(CONTROL_MODE)
+        values = shown(d)
+        shows = values.get(CONTROL_MODE)
         note = str((d.get("description_placeholders") or {}).get(WAITS) or "").strip()
-        return ModeForm(modes, None if shows is None else str(shows), note)
+        cutoff = {key: values[key] for key in CUTOFF_FIELDS if key in values}
+        return ModeForm(modes, None if shows is None else str(shows), note, cutoff)
     finally:
         await r.ha.rest("DELETE", path, None)
 
@@ -256,7 +272,8 @@ async def X1(r: Run):
     read once per run (I19.8). The repair issue names the file; the connection monitors only
     (the blocker device_file_not_checked); the boiler handed back at the stop and not taken
     again; "Control mode" keeps full control, waiting for the file — shown beside monitoring
-    only, with its note —, and a save keeps it while nothing is taken. The good file back and
+    only, with its note —, and a save keeps it while nothing is taken; the outdoor cut-off's
+    fields shown meanwhile, their values kept by that save (W33, L62). The good file back and
     Home Assistant restarted again: the issue gone, control back as left, and switched off and
     on again it takes the boiler. The good file always back at the end, and a restart on it
     where the broken one was read"""

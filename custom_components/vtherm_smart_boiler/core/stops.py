@@ -37,6 +37,11 @@ water, for the journal's entry; never at any other look. I20.1: it names a room 
 thermometer is quiet — VT's last measurement older than its thermostat's safety delay
 (``core.quiet_thermometer``) — with its age.
 
+**Under the outdoor cut-off** (W33-D14): where it held heating off while VT called, no heat was
+asked of the boiler — ``History.heat_asked`` is false there, so the flame's pause is a rest, never
+the boiler cycling, and the run does not lengthen towards "rooms keep calling"; the share of the
+day VT called counts the heat asked.
+
 Every value provisional (K4); where each comes from, beside it. No Home Assistant imports.
 """
 
@@ -129,7 +134,7 @@ class HistoryCall:
     change of VT's call, the CH setpoint and the rooms' targets and modes — the targets of the
     rooms heating only. Worked out only over the stretches asked for: the pauses."""
 
-    vt_called: Series[bool]
+    vt_called: Series[bool]  # VT's call less the outdoor cut-off's spans (``History.heat_asked``)
     setpoint: Series[float]
     zones: tuple[ZoneSeries, ...]
 
@@ -161,7 +166,7 @@ def history_call(history: History) -> HistoryCall | None:
     zones = tuple(zone for zone in history.zones.values() if len(zone.target))
     if not len(history.vt_called) and not (len(setpoint) and zones):
         return None
-    return HistoryCall(history.vt_called, setpoint, zones)
+    return HistoryCall(history.heat_asked(), setpoint, zones)
 
 
 @dataclass(frozen=True, slots=True)
@@ -315,7 +320,8 @@ def look_at_stops(
         if len(zone.calling) or len(zone.valve_open) or len(zone.on_percent)
     }
     active = combine(list(per_room.values()), day, now, _any) if per_room else None
-    called = history.vt_called if len(history.vt_called) else None
+    asked = history.heat_asked()
+    called = asked if len(asked) else None
     return StopsLook(stop, rooms, _share(active, day, now), _share(called, day, now), rest_s)
 
 

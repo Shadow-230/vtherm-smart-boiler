@@ -10,6 +10,10 @@ import math
 
 # I12.8: the helper VT's central boiler switches (every configuration in devenv/config/).
 VT_HELPER = "input_boolean.j4_vt_central_boiler"
+
+# W33: the outdoor cut-off's three fields in "Control mode" — shown where a control mode is
+# picked, hidden in monitoring only, a stored value kept either way (G2, X1: L62).
+CUTOFF_FIELDS = ("outdoor_cutoff", "outdoor_cutoff_temperature", "outdoor_cutoff_band")
 # I12.23, I17.1: the plugin follows VT's "off" once it has held this long (``VT_OFF_HOLD_S`` in
 # ``core/controller.py``, which ``tests/test_j4_config.py`` holds equal): 2 minutes since I17.1.
 # I26.2: the hold's default — the plugin works its length out from the installation's own data

@@ -55,6 +55,7 @@ from .config_flow import (
     page_circuit_field,
     page_schema,
     picked_vt_thresholds,
+    pump_signal_offered,
 )
 from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
 from .control_config import curve_problems, lowest_above_max
@@ -280,6 +281,8 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
             for circuit in installation.circuits
         ],
         "signals": {signal.value: entity_id for signal, entity_id in config.signals.items()},
+        # O10: the no-pump note names Pump running only where the settings offer it.
+        "pump_offered": pump_signal_offered(entry.options),
         # I14.20: the user's own hot-water controls, used from the page through Home Assistant's
         # own actions — the plugin writes nothing for hot water.
         "hot_water_controls": dict(config.hot_water_controls),

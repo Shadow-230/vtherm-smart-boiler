@@ -15,6 +15,7 @@
 // never as a figure, and never as heat.
 import type { HeatState, LiveInputs } from "./live";
 import { isMixing, mixingFor, mixingNow } from "./mixing";
+import { outdoorCutoff } from "./status";
 import type { CircuitInfo, HassEntity } from "./types";
 
 /** R1: on, off, not known, not picked. */
@@ -41,6 +42,14 @@ export type CircuitState =
   | "rooms_unknown"
   | "heat_unknown"
   | "none";
+
+/** W33: VT calls and the outdoor cut-off holds heating off (the Heat call's reason
+ * `outdoor_cutoff`): the threshold and the outdoor value read, °C, each `null` where the states do
+ * not hold it — a past moment keeps neither. */
+export interface CutoffHeld {
+  threshold: number | null;
+  outdoor: number | null;
+}
 
 export interface BranchesNow {
   radiator: Open;
@@ -70,8 +79,14 @@ export interface BoilerNow {
   hotWater: Reading;
   chMode: Reading;
   pump: Reading;
+  /** O10: the settings offer a pump signal to pick — only an explicit `false` from the plugin says
+   * they do not (a relay that reads nothing else), so the no-pump note does not send there. */
+  pumpOffered: boolean;
   /** R2: the boiler surely has no hot water. */
   noHotWater: boolean;
+  /** W33: the heat call is off for the outdoor cut-off — VT calls, the plugin holds heating off.
+   * `null` for any other reason, or where the states do not say it. */
+  cutoff: CutoffHeld | null;
   burner: Burner;
   valve: ValveSide;
   /** The boiler's supply and return headers heated: burner "heating". */
@@ -161,6 +176,22 @@ function readCall(inputs: LiveInputs): Reading {
     return "off";
   }
   return called ? "unknown" : "none";
+}
+
+/** W33: the call is off because the outdoor cut-off holds heating off while VT calls. The reason is
+ * the one the call was read from: the Heat call's `call_reason`, else Control state's. Said only
+ * where the call reads off and Control state's own status, where it gives one, agrees ("holding");
+ * what the states do not give — the threshold, the outdoor value — stays `null`, never filled in. */
+function readCutoff(inputs: LiveInputs, call: Reading): CutoffHeld | null {
+  if (call !== "off") return null;
+  const called = entityOf(inputs, idOf(inputs.installation.entities, "boiler_called"));
+  const control = entityOf(inputs, idOf(inputs.installation.entities, "control_state"));
+  const fromHeatCall = called?.state === "on" || called?.state === "off";
+  const reason = (fromHeatCall ? called : control)?.attributes?.call_reason;
+  if (reason !== "outdoor_cutoff") return null;
+  const status = outdoorCutoff(control);
+  if (status && status.status !== "holding") return null;
+  return { threshold: status?.threshold ?? null, outdoor: status?.outdoor ?? null };
 }
 
 /** R2: the boiler surely has no hot water; a missing or malformed type or hot water is not it. */
@@ -384,7 +415,9 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     hotWater,
     chMode,
     pump,
+    pumpOffered: installation.pump_offered !== false,
     noHotWater,
+    cutoff: readCutoff(inputs, call),
     burner,
     valve,
     heatingHeated,

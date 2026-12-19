@@ -106,11 +106,15 @@ class DayPoint:
     """One day of heating: mean outdoor temperature and the heat delivered for space heating;
     ``start``: when the day began (seconds since the Unix epoch), so the fit knows which days
     follow each other — ``None``: the points are in time order, each the day after the one
-    before."""
+    before. ``cutoff_held``: the outdoor cut-off held heating off at some moment of the day while
+    VT called (W33-D14, ``History.cutoff_held_while_called``) — the fit leaves such a day out
+    whole: with only those hours taken out, its energy would fall against an unchanged mean and
+    pull the fit down."""
 
     outdoor_mean: float
     energy_kwh: float
     start: float | None = None
+    cutoff_held: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,8 +177,9 @@ def change_point(days: Sequence[DayPoint], threshold: float) -> float | None:
     ``24 · H · max(0, threshold − outdoor)`` fitted to every day, the one with the least
     squared error — once ``MIN_FIT_DAYS`` days lie on each side of ``threshold`` (the one in
     use) and of the point found; ``None`` otherwise, or where no point gives more energy, on
-    average, to the days colder than it."""
-    known = [d for d in days if d.energy_kwh >= 0]
+    average, to the days colder than it. Days the outdoor cut-off held heating off while VT
+    called (``DayPoint.cutoff_held``, W33-D14) are not counted, on either side."""
+    known = [d for d in days if d.energy_kwh >= 0 and not d.cutoff_held]
     below = sum(1 for d in known if d.outdoor_mean < threshold)
     if below < MIN_FIT_DAYS or len(known) - below < MIN_FIT_DAYS:
         return None
@@ -226,8 +231,11 @@ def fit_daily_load(
     thumb, ``H`` would take its error. The loss carries its likely range (``range_share``):
     95 % from the fit, widened for correlated days, at least ``MIN_RANGE_SHARE``; a loss whose
     range is wider than ``MAX_USED_RANGE_SHARE`` is capped at ``CLAMPED_CONFIDENCE``.
-    ``None`` when the data cannot support a fit.
+    ``None`` when the data cannot support a fit. W33-D14: a day the outdoor cut-off held heating
+    off while VT called (``DayPoint.cutoff_held``) is left out whole, before anything else; a day
+    on which it held while VT did not call stays.
     """
+    days = [d for d in days if not d.cutoff_held]
     split = change_point(days, threshold.value)
     cut = threshold.value if split is None else split
     usable, adjacent = _in_time_order(
