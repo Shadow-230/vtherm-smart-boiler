@@ -1791,3 +1791,92 @@ async def test_g2_fails_where_a_field_is_still_shown_in_monitoring_only(
     failures = [note for note in r.notes if note.startswith("FAIL")]
     assert len(failures) == 1
     assert "monitoring only" in failures[0]
+
+
+class JournalHA:
+    """The runner's ``HA`` as ``_journal_once_running`` uses it: the journal's answers in turn
+    (an exception is raised), and each wait noted."""
+
+    def __init__(self, *answers: Any) -> None:
+        self.answers = list(answers)
+        self.asked: list[dict[str, Any]] = []
+        self.waited: list[float] = []
+
+    async def ws_cmd(self, payload: dict[str, Any]) -> Any:
+        self.asked.append(payload)
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    async def wait(self, seconds: float) -> None:
+        self.waited.append(seconds)
+
+
+async def _journal(run: Any, ha: JournalHA, since: float = 100.0) -> list[dict]:
+    return await run._journal_once_running(types.SimpleNamespace(ha=ha), since)
+
+
+async def test_the_journal_is_read_with_its_since(j4) -> None:
+    run, _vt_boiler = j4
+    entries = [{"kind": "settings"}]
+    ha = JournalHA({"entries": entries})
+    assert await _journal(run, ha, 42.5) == entries
+    assert ha.asked == [{"type": "vtherm_smart_boiler/journal", "since": 42.5}]
+    assert ha.waited == []
+
+
+async def test_the_journal_is_read_again_while_the_plugin_is_not_running(j4) -> None:
+    run, _vt_boiler = j4
+    walk = sys.modules["walk"]
+    not_running = RuntimeError("not_running: the entry is not running")
+    ha = JournalHA(not_running, not_running, {"entries": [{"kind": "settings"}]})
+    assert await _journal(run, ha) == [{"kind": "settings"}]
+    assert len(ha.asked) == 3
+    assert ha.waited == [walk.PAGE_WAIT_S, walk.PAGE_WAIT_S]
+
+
+async def test_the_journal_read_gives_up_when_the_last_try_is_not_running_too(j4) -> None:
+    run, _vt_boiler = j4
+    walk = sys.modules["walk"]
+    ha = JournalHA(RuntimeError("not_running"))
+    with pytest.raises(RuntimeError, match="not_running"):
+        await _journal(run, ha)
+    assert len(ha.asked) == walk.PAGE_TRIES
+    assert len(ha.waited) == walk.PAGE_TRIES - 1  # none after the last try
+
+
+async def test_the_journal_read_raises_another_error_at_once(j4) -> None:
+    run, _vt_boiler = j4
+    ha = JournalHA(RuntimeError("unknown_error: boom"))
+    with pytest.raises(RuntimeError, match="boom"):
+        await _journal(run, ha)
+    assert len(ha.asked) == 1
+    assert ha.waited == []
+
+
+async def test_the_journal_read_does_not_hide_an_error_after_a_not_running(j4) -> None:
+    run, _vt_boiler = j4
+    ha = JournalHA(RuntimeError("not_running"), RuntimeError("unauthorized"))
+    with pytest.raises(RuntimeError, match="unauthorized"):
+        await _journal(run, ha)
+    assert len(ha.asked) == 2
+    assert len(ha.waited) == 1
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [None, {}, {"entries": None}, {"entries": []}],
+    ids=["none", "no_entries", "entries_none", "entries_empty"],
+)
+async def test_the_journal_read_without_entries_is_an_empty_list(j4, answer: Any) -> None:
+    run, _vt_boiler = j4
+    assert await _journal(run, JournalHA(answer)) == []
+
+
+async def test_the_journal_read_returns_a_list_whatever_the_answer_holds(j4) -> None:
+    run, _vt_boiler = j4
+    entries = ({"kind": "settings"}, {"kind": "start"})
+    result = await _journal(run, JournalHA({"entries": entries}))
+    assert isinstance(result, list)
+    assert result == list(entries)

@@ -145,8 +145,28 @@ def test_sensor_problems_no_number_before_is_judged_by_its_unit_only(text: str) 
 
 def test_sensor_problems_a_new_sensor_is_judged_by_its_unit_only() -> None:
     assert fahrenheit.sensor_problems({}, {"a": ("999", F)}) == []
-    assert fahrenheit.sensor_problems({"b": ("15", C)}, {"a": ("999", F)}) == []
+    assert fahrenheit.sensor_problems({"b": ("15", C)}, {"a": ("999", F)}) == [
+        "b gone after the switch"
+    ]
     assert fahrenheit.sensor_problems({}, {"a": ("5", C)})
+
+
+def test_sensor_problems_a_sensor_gone_after_the_switch_is_told_once_by_name() -> None:
+    before = {"a": ("15", C), "b": ("20", C), "c": ("10", C)}
+    after = {"a": ("15.0", F), "c": ("50.0", F)}  # a in °C taken as °F (F40), b gone
+    problems = fahrenheit.sensor_problems(before, after)
+    assert problems.count("b gone after the switch") == 1
+    assert len(problems) == 2  # beside a's own
+    assert any(p.startswith("a ") and "gone" not in p for p in problems)
+
+
+def test_sensor_problems_a_gone_sensor_is_a_problem_beside_the_others_that_are_right() -> None:
+    before = {"a": ("15", C), "b": ("20", C)}
+    assert fahrenheit.sensor_problems(before, {"a": ("59.0", F)}) == ["b gone after the switch"]
+
+
+def test_sensor_problems_nothing_before_reports_none_gone() -> None:
+    assert fahrenheit.sensor_problems({}, {"a": ("59.0", F)}) == []
 
 
 def test_sensor_problems_one_already_in_fahrenheit_before_is_judged_by_its_unit_only() -> None:
