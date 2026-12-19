@@ -2727,7 +2727,13 @@ async def T1(r: Run):
     read in full (F29): no outdoor sensor suspicion, the sensor used"""
     targets_f = {zone: round(target * 9 / 5 + 32, 1) for zone, target in ZONES}
     metric = False
+    # cutoff imports run, so its helper is imported here, not at the top.
+    from cutoff import defaults_back
+
     try:
+        # The cut-off as the saves in °F below expect it — on, at 20 °C with 1 K —, set in °C,
+        # where "Control mode" shows what is stored; saved only where it differs.
+        await defaults_back(r)
         before = await _own_temperatures(r)
         await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "us_customary"})
         await r.ha.wait(10)
@@ -2810,6 +2816,8 @@ async def T1(r: Run):
             await r.ha.wait(10)
         if not metric:
             await _back_in_celsius(r)
+        # The cut-off back at its defaults, in °C, whatever failed after its saves in °F.
+        await defaults_back(r)
 
 
 async def _circuit_options(r: Run, changes: dict, item: str) -> None:

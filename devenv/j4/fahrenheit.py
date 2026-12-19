@@ -25,13 +25,17 @@ TEMPERATURE = "temperature"
 CELSIUS = "°C"
 FAHRENHEIT = "°F"
 KELVIN = "K"
-# Home Assistant shows a sensor in the new unit at its next write, not at the switch: the plugin's
-# temperature sensors ("Building heating threshold", "Minimum flow temperature for mild weather")
-# are written at its analysis, every 5 minutes (`const.SUMMARY_SECONDS`), so T1 waits this long.
+# Home Assistant shows a sensor in the new unit at its next write, not at the switch. The plugin
+# writes its temperature sensors at least at its analysis, every 5 minutes (`const.SUMMARY_SECONDS`)
+# — control's ("Control setpoint", the curve's, a mixing circuit's setpoint) every 30 s —, so T1
+# waits this long.
 WRITTEN_WITHIN_S = 330.0
-# The sensors are read at most that far apart, before and after the switch: both values are slow,
-# and their drift stays inside this, a °C number left as it was (F40: 15 °C shown as 15 °F, not
-# 59 °F) never does.
+# The analysis' two sensors ("Building heating threshold", "Minimum flow temperature for mild
+# weather") change at most once a day: read before and after the switch, at most that far apart,
+# each must convert within ``TOLERANCE_F``, which a °C number left as it was (F40: 15 °C shown as
+# 15 °F, not 59 °F) never does. Control's follow each step, so they are only asked to read nearer
+# their converted °C value than the °C number itself.
+SLOW = frozenset({"heating_threshold", "lowest_water_suggestion"})
 TOLERANCE_F = 3.0
 
 # "Control mode"'s cut-off texts in °F (W33, O8): as the fields show them — the threshold's
@@ -90,9 +94,10 @@ def sensor_problems(
     before: Mapping[str, tuple[str, str | None]], after: Mapping[str, tuple[str, str | None]]
 ) -> list[str]:
     """The plugin's temperature sensors after the switch to °F (``after``) against the same read
-    in °C just before (``before``): each in °F, and a number read in °C both times converted
-    (times 1.8, plus 32) within ``TOLERANCE_F``. One without a number is judged by its unit only;
-    one read before and gone after is a problem."""
+    in °C just before (``before``): each in °F; a ``SLOW`` one read as a number both times
+    converted (times 1.8, plus 32) within ``TOLERANCE_F``, any other nearer that than its °C
+    number. One without a number is judged by its unit only; one read before and gone after is a
+    problem."""
     if not after:
         return ["no temperature sensor of the plugin's found"]
     problems = [f"{key} gone after the switch" for key in sorted(set(before) - set(after))]
@@ -107,8 +112,10 @@ def sensor_problems(
         if old is None or new is None:
             continue
         expected = old * 9 / 5 + 32
-        if abs(new - expected) > TOLERANCE_F:
+        if key in SLOW and abs(new - expected) > TOLERANCE_F:
             problems.append(f"{key} {new} °F, {expected:.1f} °F expected from {old} °C")
+        elif key not in SLOW and abs(new - old) <= abs(new - expected):
+            problems.append(f"{key} {new} °F, nearer its {old} °C than {expected:.1f} °F")
     return problems
 
 
