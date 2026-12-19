@@ -321,7 +321,8 @@ export function boilerWords(now: BoilerNow): string {
 /** R6: the legend's words — the grey entry (the burner known, or not seen); what the dashes and the
  * green marks mean (`moving`: with a pump signal on or off, and with none picked, where they follow
  * the burner; null when the pump is not known now, since nothing is drawn moving); and a notice
- * beneath (`note`: no pump signal picked, or the signal not known now), null when there is none. */
+ * beneath (`note`: no pump signal picked — a relay's own wording where the settings do not offer
+ * one (O10) —, or the signal not known now), null when there is none. */
 export function legendWords(now: BoilerNow): { still: string; moving: string | null; note: string | null } {
   const seen = now.burner !== "unknown" && now.burner !== "lit_unknown";
   return {
@@ -329,7 +330,9 @@ export function legendWords(now: BoilerNow): { still: string; moving: string | n
     moving: now.pump === "unknown" ? null : "schematic.legend_moving",
     note:
       now.pump === "none"
-        ? "schematic.legend_no_pump"
+        ? now.pumpOffered
+          ? "schematic.legend_no_pump"
+          : "schematic.legend_no_pump_relay"
         : now.pump === "unknown"
           ? "schematic.legend_pump_unknown"
           : null,

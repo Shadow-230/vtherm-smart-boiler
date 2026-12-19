@@ -686,6 +686,7 @@ var Ie = {
 			legend_heat_unknown: "heat not seen by the plugin",
 			legend_moving: "white dashes — the water flows · green — a pump or valve at work",
 			legend_no_pump: "No pump signal: water is drawn moving while the burner burns, if the page knows what it heats; with a pump signal, after a burn too. Pick one in Settings → Heating and circuits → Pump running (Advanced settings).",
+			legend_no_pump_relay: "No pump signal: water is drawn moving while the burner burns, if the page knows what it heats. For a relay, Advanced settings offer Pump running once you read the boiler through another integration.",
 			legend_pump_unknown: "The pump signal is not known now: no water is drawn moving.",
 			aria: "Installation: {status}. Circuits taking heat: {circuits}.",
 			nobody: "none",
@@ -1625,6 +1626,7 @@ var Ie = {
 			legend_heat_unknown: "wtyczka nie wie, czy woda jest grzana",
 			legend_moving: "białe kreski — woda płynie · zielone — pompa lub zawór pracuje",
 			legend_no_pump: "Brak sygnału pompy: woda płynie na rysunku, gdy palnik pali, jeśli strona wie, co grzeje; z sygnałem pompy także po paleniu. Wybierz go w Ustawieniach → Ogrzewanie i obiegi → Pompa pracuje (Ustawienia zaawansowane).",
+			legend_no_pump_relay: "Brak sygnału pompy: woda płynie na rysunku, gdy palnik pali, jeśli strona wie, co grzeje. Przy przekaźniku pole Pompa pracuje (Ustawienia zaawansowane) pojawi się, gdy odczytujesz kocioł przez inną integrację.",
 			legend_pump_unknown: "Sygnał pompy jest teraz nieznany: nie rysuje się płynącej wody.",
 			aria: "Instalacja: {status}. Ciepło biorą obiegi: {circuits}.",
 			nobody: "żaden",
@@ -4964,6 +4966,7 @@ function Pa(e, t) {
 		hotWater: o,
 		chMode: s,
 		pump: c,
+		pumpOffered: n.pump_offered !== !1,
 		noHotWater: l,
 		cutoff: wa(e, i),
 		burner: u,
@@ -6021,7 +6024,7 @@ function Xo(e) {
 	return {
 		still: e.burner !== "unknown" && e.burner !== "lit_unknown" ? "schematic.legend_idle" : "schematic.legend_heat_unknown",
 		moving: e.pump === "unknown" ? null : "schematic.legend_moving",
-		note: e.pump === "none" ? "schematic.legend_no_pump" : e.pump === "unknown" ? "schematic.legend_pump_unknown" : null
+		note: e.pump === "none" ? e.pumpOffered ? "schematic.legend_no_pump" : "schematic.legend_no_pump_relay" : e.pump === "unknown" ? "schematic.legend_pump_unknown" : null
 	};
 }
 function Zo(e, t, n) {

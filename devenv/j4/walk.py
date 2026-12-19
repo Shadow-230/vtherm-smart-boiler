@@ -180,6 +180,21 @@ async def options_shown(rest: Rest, entry_id: str, item: str) -> dict[str, Any] 
         await rest("DELETE", path, None)
 
 
+async def options_texts(rest: Rest, entry_id: str, item: str) -> dict[str, Any] | None:
+    """The texts the options' ``item`` puts into its first form's description (its
+    ``description_placeholders``), read as ``options_shown`` reads the form: the flow closed,
+    nothing saved. ``None`` where the menu offers no such item or it opens no form (L66)."""
+    _status, d = await rest("POST", FLOW, {"handler": entry_id, "show_advanced_options": True})
+    path = f"{FLOW}/{d['flow_id']}"
+    try:
+        if d.get("type") != "menu" or item not in (d.get("menu_options") or []):
+            return None
+        _status, d = await rest("POST", path, {"next_step_id": item})
+        return dict(d.get("description_placeholders") or {}) if d.get("type") == "form" else None
+    finally:
+        await rest("DELETE", path, None)
+
+
 async def page_view(page: WsCmd) -> dict[str, Any]:
     """The installation as the Boiler page reads it, once the entry runs: while a save reloads
     it the plugin answers ``not_running``, and the read is tried again (``PAGE_TRIES``)."""
