@@ -91,10 +91,11 @@ def sensor_problems(
 ) -> list[str]:
     """The plugin's temperature sensors after the switch to °F (``after``) against the same read
     in °C just before (``before``): each in °F, and a number read in °C both times converted
-    (times 1.8, plus 32) within ``TOLERANCE_F``. One without a number is judged by its unit only."""
+    (times 1.8, plus 32) within ``TOLERANCE_F``. One without a number is judged by its unit only;
+    one read before and gone after is a problem."""
     if not after:
         return ["no temperature sensor of the plugin's found"]
-    problems: list[str] = []
+    problems = [f"{key} gone after the switch" for key in sorted(set(before) - set(after))]
     for key, (state, unit) in sorted(after.items()):
         if unit != FAHRENHEIT:
             problems.append(f"{key} in {unit}: {state}")
