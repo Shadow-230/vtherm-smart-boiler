@@ -26,8 +26,8 @@ are GitHub pre-releases.
   their cards. Before, they showed the °C figure under a °F label: 15 °C read as 15 °F. In °C
   nothing changes, and control never read them.
 - **Journal's settings changes**: a changed temperature setting shows in Home Assistant's unit, as
-  68 °F → 75 °F or 1.8 °F → 3 °F; in °C a difference stays °C, never K. Before, it showed the stored
-  unit, as 20 °C → 23.89 °C, even in °F.
+  68 °F → 75 °F or 1.8 °F → 3 °F; in °C a difference now shows as °C, not K. Before, it showed the
+  stored unit, as 20 °C → 23.89 °C even in °F, and 1 K → 2 K in °C.
 - **Boiler drawing, no pump signal**: the water is drawn moving while the burner burns only where
   the page knows what it heats, the radiators or the hot water. A boiler with hot water and no
   hot-water or heating-active signal does not say it, so nothing moves there. The drawing is as it
