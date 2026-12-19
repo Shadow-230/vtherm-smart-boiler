@@ -89,8 +89,10 @@ SHOWN_K = 0.15  # a value shown to 0.1 K
 
 # The room VT calls for: this far under its target, VT calls at full duty.
 LIVING = "zone_living"
+LIVING_VALVE = f"switch.boiler_sim_{LIVING}_valve"  # its underlying heater in the simulator
 CALLING_K = 3.0
 FROST_ROOM = 4.0
+FULL_DUTY = 0.99  # VT's duty (``on_percent``) for a room at its full call, as mixing.py reads it
 
 # Times, s.
 VT_CALLS_S = 420.0  # VT reacts to a room within its cycle (5 min)
@@ -205,14 +207,32 @@ def living_target() -> float:
     return dict(ZONES)[LIVING]
 
 
+async def living_calls(r: Run) -> bool:
+    """The living room's own call at one read: its duty full (where its climate shows one), its
+    valve on, and VT's helper on. VT's helper alone proves nothing: another room's short pulse
+    turns it on (a bedroom's SmartPI at 0.009), while VT applies the living room's new duty only
+    at its next cycle (L52), so a step taken at the helper's first "on" saw it go off again (L64,
+    J4 on qas 634eb54)."""
+    attributes = (await r.ha.state(f"climate.{LIVING}") or {}).get("attributes") or {}
+    duty = attributes.get("on_percent")
+    full = duty is None or (
+        isinstance(duty, int | float) and not isinstance(duty, bool) and duty >= FULL_DUTY
+    )
+    return full and await r.s(LIVING_VALVE) == "on" and await vt_calls(r)
+
+
 async def room_calls(r: Run, temperature: float | None = None) -> bool:
     """The living room put under its target — CALLING_K under it, or at ``temperature`` — and
-    VT's call for it within VT_CALLS_S, checked."""
+    its own call within VT_CALLS_S (``living_calls``), checked."""
     room = living_target() - CALLING_K if temperature is None else temperature
     await r.sim("set_room_temperature", zone=LIVING, temperature=room)
-    took = await r.ha.until(lambda: vt_calls(r), VT_CALLS_S, 5)
+    took = await r.ha.until(lambda: living_calls(r), VT_CALLS_S, 5)
+    living = (await r.ha.state(f"climate.{LIVING}") or {}).get("attributes") or {}
     return r.check(
-        took is not None, f"VT calls for the living room at {room:g} °C ({took and round(took)} s)"
+        took is not None,
+        f"VT calls for the living room at {room:g} °C, its own duty full and its valve on "
+        f"({took and round(took)} s): duty {living.get('on_percent')}, valve "
+        f"{await r.s(LIVING_VALVE)}, VT's helper {await r.s(HELPER)}",
     )
 
 
