@@ -194,6 +194,82 @@ async def test_x1_fails_where_the_check_lets_the_broken_file_through(
     assert (folder / "otgw.yaml").read_bytes() == (loader.FOLDER / "otgw.yaml").read_bytes()
 
 
+CUTOFF_CHECK = "the cut-off's fields shown while the file blocks, kept by the save"
+
+
+async def test_x1_checks_the_cutoff_s_fields_while_the_file_blocks(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L62: on the plugin X1's note names the three fields with their values, as shown before
+    and after the save."""
+    done, _folder = await x1(
+        rig,
+        runner,
+        monkeypatch,
+        tmp_path,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    passed(done, "X1")
+    options = runner("options")
+    notes = [n for n in done["X1"][1].notes if CUTOFF_CHECK in n]
+    assert len(notes) == 1, done["X1"][1].notes
+    assert notes[0].startswith("ok"), notes[0]
+    for key in options.CUTOFF_FIELDS:
+        assert notes[0].count(f"{key!r}:") == 2, notes[0]  # before the save and after it
+
+
+@pytest.mark.parametrize("fault", ["hidden", "changed_by_the_save"])
+async def test_x1_fails_where_the_cutoff_s_fields_are_hidden_or_the_save_changes_them(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+    fault: str,
+) -> None:
+    """L62: the fields hidden in "Control mode" while the stored full control waits for the
+    file, or a save that stores another band than the one shown: X1 fails that check."""
+    from custom_components.vtherm_smart_boiler import config_flow
+
+    saves: list[dict[str, Any]] = []
+    if fault == "hidden":
+        monkeypatch.setattr(config_flow, "cutoff_shown", lambda *_args, **_kwargs: False)
+    else:
+        applied = config_flow.apply_cutoff
+
+        def apply_other_band(options: dict[str, Any], user_input: dict[str, Any]) -> None:
+            applied(options, user_input)
+            saves.append(dict(user_input))
+            # Another band at every save (X1 saves "Control mode" more than once): the form read
+            # after the save differs from the one read before it.
+            band = 1.0 + 0.1 * len(saves)
+            options["control"] = {**options.get("control", {}), "outdoor_cutoff_band": band}
+
+        monkeypatch.setattr(config_flow, "apply_cutoff", apply_other_band)
+    done, folder = await x1(
+        rig,
+        runner,
+        monkeypatch,
+        tmp_path,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    assert fault == "hidden" or saves, "the save never reached apply_cutoff"
+    assert CUTOFF_CHECK in failed(done, "X1"), done["X1"][1].notes
+    assert (folder / "otgw.yaml").read_bytes() == (loader.FOLDER / "otgw.yaml").read_bytes()
+
+
 async def test_x1_stopped_half_way_leaves_the_good_file_read_again(
     rig: Rig,
     runner: Any,
