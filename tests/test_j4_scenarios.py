@@ -160,6 +160,18 @@ async def test_registry_options_of_an_empty_or_no_answer_is_nothing(
     assert found == {}
 
 
+@pytest.mark.parametrize("missing", ["absent", None, ""])
+async def test_registry_options_skips_an_entry_without_an_entity_id(j4, missing: Any) -> None:
+    run, _vt_boiler = j4
+    bad: dict[str, Any] = {"platform": "vtherm_smart_boiler", "options": PIN_C}
+    if missing != "absent":
+        bad["entity_id"] = missing
+    good = {"platform": "vtherm_smart_boiler", "entity_id": "sensor.a", "options": PIN_C}
+    found = await run._registry_options(run.Run(FakeHA([bad, good]), {}))
+    assert found == {"sensor.a": PIN_C}
+    assert await run._registry_options(run.Run(FakeHA([bad]), {})) == {}
+
+
 async def test_registry_options_of_only_other_platforms_is_nothing(j4) -> None:
     run, _vt_boiler = j4
     registry = [{"platform": "versatile_thermostat", "entity_id": "sensor.vt", "options": PIN_C}]

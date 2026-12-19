@@ -18,7 +18,8 @@ the rig has not: they are taken as saved."""
 
 from __future__ import annotations
 
-from typing import Any
+import time
+from typing import Any, ClassVar
 
 import pytest
 from homeassistant.helpers import entity_registry as er
@@ -45,19 +46,26 @@ RUNNING_BEFORE_S = 90 * 60.0
 
 class _InTheUnitsShown(OverTheNetwork):
     """The runner's ``HA``; VT's zones report in the unit system Home Assistant is switched to,
-    as VT does. ``rewrites``: the plugin's entities write their states at the switch itself, as
-    they do within half a minute (control's sensors) — a sensor pinned to °C keeps its state's
-    unit, so only a write tells what value it carries in the new unit system (L67)."""
+    as VT does. ``events``: the switch, each read of the states and each read of an entry, with
+    the rig's clock at it, to tell when T1 read the plugin's sensors after the switch (L67);
+    a test sets it afresh."""
 
-    rewrites = False
+    events: ClassVar[list[tuple[str, float]]] = []
 
     async def ws_cmd(self, payload: dict[str, Any]) -> Any:
         result = await super().ws_cmd(payload)
         if payload.get("type") == "config/core/update" and "unit_system" in payload:
             self.rig.fahrenheit = payload["unit_system"] == "us_customary"
-            if self.rewrites and self.rig.entry is not None:
-                self.rig.entry.runtime_data.async_update_listeners()
+            self.events.append(("switch", time.time()))
         return result
+
+    async def states(self) -> dict[str, dict]:
+        self.events.append(("states", time.time()))
+        return await super().states()
+
+    async def entry(self, domain: str, title: str | None = None) -> dict:
+        self.events.append(("entry", time.time()))
+        return await super().entry(domain, title)
 
 
 def temperature_sensors(rig: Rig) -> list[str]:
@@ -396,6 +404,23 @@ async def test_t1_puts_the_cutoff_back_at_20_where_the_save_in_fahrenheit_fails(
     assert rig.hass.config.units.temperature_unit == "°C"
 
 
+def _read_after_s() -> float:
+    """How long after T1's switch it read the plugin's sensors for the check: the last read of
+    the states before its first read of the entry (the next step after the check)."""
+    events = _InTheUnitsShown.events
+    first = next(i for i, (kind, _t) in enumerate(events) if kind == "switch")
+    later = events[first:]
+    last = next(i for i, (kind, _t) in enumerate(later) if kind == "entry")
+    reads = [t for kind, t in later[:last] if kind == "states"]
+    assert reads, events
+    return reads[-1] - later[0][1]
+
+
+def fahrenheit_written_within(runner: Any) -> float:
+    """The runner's wait for the plugin's sensors to write (``fahrenheit.WRITTEN_WITHIN_S``)."""
+    return float(runner("run").fahrenheit.WRITTEN_WITHIN_S)
+
+
 def _sensor_note(r: Any) -> str:
     """T1's note on the plugin's temperature sensors after the switch, with what it pinned."""
     notes = [n for n in r.notes if "the plugin's temperature sensors after" in n]
@@ -420,8 +445,9 @@ async def test_t1_passes_with_the_plugin_s_sensors_pinned_to_celsius(
 ) -> None:
     """L67: Home Assistant pinned each temperature sensor to °C, as a T1 before leaves them: the
     sensors stay in °C with the switch, T1 expects them so, judges their °C value in °C, names
-    them as pinned, and passes — also where they write at the switch, their °C value unchanged."""
-    monkeypatch.setattr(_InTheUnitsShown, "rewrites", True)
+    them as pinned, and passes. T1 reads them only once the write interval has passed since the
+    switch (a pinned sensor keeps its old state until it writes)."""
+    monkeypatch.setattr(_InTheUnitsShown, "events", [])
     r = await _t1(
         rig,
         runner,
@@ -435,6 +461,7 @@ async def test_t1_passes_with_the_plugin_s_sensors_pinned_to_celsius(
     assert held != "{}", r.notes
     assert "°C" in held, held
     assert "°F" not in held, held
+    assert _read_after_s() >= fahrenheit_written_within(runner), _InTheUnitsShown.events
 
 
 async def test_t1_finds_f40_in_sensors_pinned_to_celsius(
@@ -448,8 +475,8 @@ async def test_t1_finds_f40_in_sensors_pinned_to_celsius(
 ) -> None:
     """L67 with F40: the plugin's sensors pinned to °C and declaring the system's unit, 15 °C
     told as 15 °F, Home Assistant then converting that to −9.44 °C: T1 finds the sensors wrong,
-    and nothing else. The sensors write at the switch: a pinned one keeps its unit, so only a
-    write shows the value wrong."""
+    and nothing else. A pinned sensor keeps its unit and its old state until it writes: T1 waits
+    out the write interval, the plugin's own analysis writes them, and the wrong value shows."""
     original = BoilerSensor.native_unit_of_measurement
 
     def declares_the_system_unit(self: BoilerSensor) -> str | None:
@@ -460,7 +487,6 @@ async def test_t1_finds_f40_in_sensors_pinned_to_celsius(
     monkeypatch.setattr(
         BoilerSensor, "native_unit_of_measurement", property(declares_the_system_unit)
     )
-    monkeypatch.setattr(_InTheUnitsShown, "rewrites", True)
     r = await _t1(
         rig,
         runner,
@@ -496,3 +522,30 @@ async def test_t1_twice_in_a_row_passes_both_times(
     )
     assert r.ok, r.notes
     assert _pinned_in(_sensor_note(r)) != "{}", r.notes
+
+
+async def test_t1_waits_no_longer_than_the_sensors_take_where_none_is_pinned(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """None pinned: the sensors show °F once written and T1 reads them then, adding no wait of
+    the write interval (that is for the pinned ones)."""
+    monkeypatch.setattr(_InTheUnitsShown, "events", [])
+    r = await _t1(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    assert r.ok, r.notes
+    note = _sensor_note(r)
+    assert _pinned_in(note) == "{}", note
+    waited = float(note.split("after ", 1)[1].split(" s", 1)[0])
+    # the 10 s after the switch, the polls' own time, the reads' seconds
+    assert _read_after_s() <= 10.0 + waited + 10.0, (waited, _InTheUnitsShown.events)
