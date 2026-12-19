@@ -79,6 +79,9 @@ export interface BoilerNow {
   hotWater: Reading;
   chMode: Reading;
   pump: Reading;
+  /** O10: the settings offer a pump signal to pick — only an explicit `false` from the plugin says
+   * they do not (a relay that reads nothing else), so the no-pump note does not send there. */
+  pumpOffered: boolean;
   /** R2: the boiler surely has no hot water. */
   noHotWater: boolean;
   /** W33: the heat call is off for the outdoor cut-off — VT calls, the plugin holds heating off.
@@ -412,6 +415,7 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     hotWater,
     chMode,
     pump,
+    pumpOffered: installation.pump_offered !== false,
     noHotWater,
     cutoff: readCutoff(inputs, call),
     burner,

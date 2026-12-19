@@ -2594,6 +2594,13 @@ def signal_shown(
     return simple or options.get(LEVEL) == LEVEL_ADVANCED
 
 
+def pump_signal_offered(options: Mapping[str, Any]) -> bool:
+    """O10: whether the settings can offer "Pump running" at the advanced level — not for a relay
+    that reads nothing else, which only sees its own signals; the page's no-pump note names the
+    field only where this holds."""
+    return signal_shown({**options, LEVEL: LEVEL_ADVANCED}, "pump_running", False)
+
+
 def heats_hot_water(options: Mapping[str, Any]) -> bool:
     """I14.20: whether the boiler may heat hot water — unless its type says it does not; an entry
     whose type is not known keeps the hot-water fields."""
