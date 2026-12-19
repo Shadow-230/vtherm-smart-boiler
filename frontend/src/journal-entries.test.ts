@@ -2,7 +2,7 @@
 // ended, a restart of the boiler's interface, and what a settings save changed (before → after
 // with its unit; a withheld value only "changed") — from what the plugin keeps, each part checked:
 // a part of the wrong type or missing reads as not said, never a crash.
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   changeValue,
   fieldName,
@@ -495,5 +495,115 @@ describe("the outdoor cut-off begins and ends (W33.7)", () => {
       max: 2000,
     };
     expect(() => journal.render()).not.toThrow();
+  });
+});
+
+// O9: a setting change's value is told in Home Assistant's unit — the plugin keeps °C and kelvin;
+// the page converts a temperature by x·9/5+32, a difference by x·9/5, a rate "per kelvin" by
+// x/1.8, with at most one decimal for a temperature or a difference.
+describe("a changed value in Home Assistant's unit (O9)", () => {
+  const fahrenheit = () => followUnit({ config: { unit_system: { temperature: "°F" } } });
+  const celsius = () => followUnit({ config: { unit_system: { temperature: "°C" } } });
+  afterEach(() => followUnit(undefined)); // no later test inherits °F
+
+  it("tells a temperature in °F, a difference by the scale alone, with one decimal at most", () => {
+    fahrenheit();
+    expect(changeValue(20, "°C", EN)).toBe("68 °F");
+    expect(changeValue(23.89, "°C", EN)).toBe("75 °F");
+    expect(changeValue(0, "°C", EN)).toBe("32 °F");
+    expect(changeValue(-10, "°C", EN)).toBe("14 °F");
+    expect(changeValue(1, "K", EN)).toBe("1.8 °F");
+    expect(changeValue(1.67, "K", EN)).toBe("3 °F");
+    expect(changeValue(0, "K", EN)).toBe("0 °F");
+    expect(changeValue(5, "K", EN)).toBe("9 °F");
+    expect(changeValue(0.5, "K", EN)).toBe("0.9 °F");
+    expect(changeValue(21.9, "°C", EN)).toBe("71.4 °F"); // 71.42 cut to one decimal
+  });
+
+  it("tells a rate per kelvin per °F, and the unit of one in the same system", () => {
+    fahrenheit();
+    expect(changeValue(1, "K/min", EN)).toBe("1.8 °F/min");
+    expect(changeValue(0.5, "K/min", EN)).toBe("0.9 °F/min");
+    expect(changeValue(1.8, "kW/K", EN)).toBe("1 kW/°F"); // per kelvin, divided by 1.8
+    expect(changeValue(0.36, "kW/K", EN)).toBe("0.2 kW/°F");
+  });
+
+  it("tells the number in the user's language, with the unit after it", () => {
+    fahrenheit();
+    const polish = { t: (key: string) => localize("pl", key), language: "pl" };
+    expect(changeValue(1, "K", polish)).toBe("1,8 °F");
+    expect(changeValue(20, "°C", polish)).toBe("68 °F");
+  });
+
+  it("tells nothing else in °F: a unit that is no temperature's stays as it is", () => {
+    fahrenheit();
+    expect(changeValue(50, "%", EN)).toBe("50 %");
+    expect(changeValue(3.5, "kW", EN)).toBe("3.5 kW");
+    expect(changeValue(15, "min", EN)).toBe("15 min");
+    expect(changeValue(1.25, null, EN)).toBe("1.25");
+    expect(changeValue(0.123456, "kW", EN)).toBe("0.123 kW"); // the old three decimals stay
+  });
+
+  it("tells a °C value as °C and a kelvin difference as °C, never as K", () => {
+    celsius();
+    expect(changeValue(20, "°C", EN)).toBe("20 °C");
+    expect(changeValue(1, "K", EN)).toBe("1 °C");
+    expect(changeValue(1.5, "K", EN)).toBe("1.5 °C");
+    expect(changeValue(0.5, "K", EN)).toBe("0.5 °C");
+    expect(changeValue(1, "K", { t: (key) => localize("pl", key), language: "pl" })).toBe("1 °C");
+  });
+
+  it("tells a °C value as °C when Home Assistant's unit is not known", () => {
+    followUnit(undefined);
+    expect(changeValue(20, "°C", EN)).toBe("20 °C");
+    expect(changeValue(1, "K", EN)).toBe("1 °C");
+    followUnit({});
+    expect(changeValue(20, "°C", EN)).toBe("20 °C");
+    followUnit({ config: { unit_system: { temperature: "K" } } }); // a unit it does not know
+    expect(changeValue(20, "°C", EN)).toBe("20 °C");
+  });
+
+  it("tells a unit that is no temperature's in °C as it always did", () => {
+    celsius();
+    expect(changeValue(50, "%", EN)).toBe("50 %");
+    expect(changeValue(3.5, "kW", EN)).toBe("3.5 kW");
+    expect(changeValue(15, "min", EN)).toBe("15 min");
+    expect(changeValue(1.25, null, EN)).toBe("1.25");
+  });
+
+  it("converts nothing wrong or missing in °F: not a number, no value, a yes or no, a text", () => {
+    fahrenheit();
+    expect(changeValue(Number.NaN, "°C", EN)).toBe("—");
+    expect(changeValue(Number.NaN, "K", EN)).toBe("—");
+    expect(changeValue(Number.POSITIVE_INFINITY, "°C", EN)).toBe("—");
+    expect(changeValue(Number.NEGATIVE_INFINITY, "K/min", EN)).toBe("—");
+    expect(changeValue(null, "°C", EN)).toBe("not set");
+    expect(changeValue(undefined, "K", EN)).toBe("not set");
+    expect(changeValue("", "°C", EN)).toBe("not set");
+    expect(changeValue(true, "°C", EN)).toBe("on");
+    expect(changeValue(false, "K", EN)).toBe("off");
+    // A text that reads as a number is a text (an entity's ID, a name): never converted.
+    expect(changeValue("20", "°C", EN)).toBe("20");
+    expect(changeValue("sensor.flow", "°C", EN)).toBe("sensor.flow");
+    // A list's items carry no unit: told as they are.
+    expect(changeValue([20, 30], "°C", EN)).toBe("20, 30");
+    expect(changeValue([], "°C", EN)).toBe("not set");
+  });
+
+  it("converts nothing wrong or missing in °C either", () => {
+    celsius();
+    expect(changeValue(Number.NaN, "K", EN)).toBe("—");
+    expect(changeValue(null, "K", EN)).toBe("not set");
+    expect(changeValue(true, "K", EN)).toBe("on");
+    expect(changeValue("1", "K", EN)).toBe("1");
+  });
+
+  it("follows the unit as Home Assistant changes it, and the reset leaves °C", () => {
+    fahrenheit();
+    expect(changeValue(20, "°C", EN)).toBe("68 °F");
+    celsius();
+    expect(changeValue(20, "°C", EN)).toBe("20 °C");
+    followUnit(undefined);
+    expect(changeValue(20, "°C", EN)).toBe("20 °C");
   });
 });
