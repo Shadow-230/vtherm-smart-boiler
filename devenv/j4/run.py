@@ -2683,6 +2683,17 @@ async def _own_temperatures(r: Run) -> dict[str, tuple[str, str | None]]:
     return fahrenheit.temperatures(await r.ha.states(), r.ent)
 
 
+async def _registry_options(r: Run) -> dict[str, dict]:
+    """The plugin's own entities' registry options by entity ID — where Home Assistant keeps a
+    user's own unit and the unit it pinned (L67)."""
+    entries = await r.ha.ws_cmd({"type": "config/entity_registry/list"})
+    return {
+        entry["entity_id"]: entry.get("options") or {}
+        for entry in entries or []
+        if entry.get("platform") == "vtherm_smart_boiler" and entry.get("entity_id")
+    }
+
+
 async def _journal_once_running(r: Run, since: float) -> list[dict]:
     """The journal's entries from ``since``, once the entry runs again: while a save reloads it
     the plugin answers ``not_running``, and the read is tried again (``walk.PAGE_TRIES``)."""
@@ -2720,8 +2731,9 @@ async def _cutoff_saved_in_fahrenheit(r: Run, entered_f: float, stored_c: float)
 
 async def T1(r: Run):
     """Home Assistant in US customary units: the boiler's signals and the weather in °F, VT's
-    zones set in °F; the plugin's own temperature sensors in °F at once, "Control mode"'s
-    cut-off texts in °F, a threshold entered in °F stored and journaled in °C with the band
+    zones set in °F; the plugin's own temperature sensors in °F at their next write — or in the
+    unit an earlier reload pinned, with their value in it (L67) —, "Control mode"'s cut-off texts
+    in °F, a threshold entered in °F stored and journaled in °C with the band
     shown unchanged kept (L66); the boiler still gets what the plugin means in °C, no alarm
     from a reading taken in the wrong unit, and the hand-back arrives; back in °C, the recorder
     read in full (F29): no outdoor sensor suspicion, the sensor used"""
@@ -2735,21 +2747,43 @@ async def T1(r: Run):
         # where "Control mode" shows what is stored; saved only where it differs.
         await defaults_back(r)
         before = await _own_temperatures(r)
+        switched = time.time()
         await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "us_customary"})
         await r.ha.wait(10)
 
-        # L66: read before any save reloads the entry in °F, which pins the °C (the module's
-        # docstring); Home Assistant shows a sensor in °F at its next write.
-        async def all_in_fahrenheit() -> bool:
-            found = await _own_temperatures(r)
-            return bool(found) and all(u == fahrenheit.FAHRENHEIT for _s, u in found.values())
+        # L66, L67: read before T1's own saves reload the entry; each sensor in the unit Home
+        # Assistant shows it in — °F, or the unit an earlier reload pinned (the module's
+        # docstring) —, once written since the switch.
+        expected = fahrenheit.expected_units(
+            r.ent, await _registry_options(r), fahrenheit.FAHRENHEIT
+        )
 
-        waited = await r.ha.until(all_in_fahrenheit, fahrenheit.WRITTEN_WITHIN_S, poll=10.0)
-        r.note(f"the plugin's temperature sensors in °F after {waited} s")
+        async def all_as_expected() -> bool:
+            found = await _own_temperatures(r)
+            return bool(found) and all(
+                unit == expected.get(key, fahrenheit.FAHRENHEIT)
+                for key, (_state, unit) in found.items()
+            )
+
+        waited = await r.ha.until(all_as_expected, fahrenheit.WRITTEN_WITHIN_S, poll=10.0)
+        keys = sorted(await _own_temperatures(r))
+        held = fahrenheit.pinned(expected, keys, fahrenheit.FAHRENHEIT)
+        same = fahrenheit.unchanged(before, expected, keys, fahrenheit.FAHRENHEIT)
+        # A sensor whose unit does not change — pinned, or the user's own — shows that unit at
+        # once and its old state until it writes; a write that changes nothing shows nowhere
+        # (Home Assistant's state JSON keeps its old `last_reported`), so the whole write
+        # interval is waited out before it is judged.
+        rest = fahrenheit.WRITTEN_WITHIN_S - (time.time() - switched)
+        if same and rest > 0:
+            await r.ha.wait(rest)
         after = await _own_temperatures(r)
-        problems = fahrenheit.sensor_problems(before, after)
+        by_unit = fahrenheit.judged_by_unit(before, after)
+        r.note(
+            f"the plugin's temperature sensors after {waited} s: {after}; pinned: {held}; "
+            f"unit unchanged: {same}; judged by unit only: {by_unit}"
+        )
+        problems = fahrenheit.sensor_problems(before, after, expected)
         r.check(not problems, f"the plugin's temperature sensors in °F: {problems}")
-        r.note(f"the plugin's temperature sensors: {after}")
         entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
         texts = await options_texts(r.ha.rest, entry_id, "mode")
         problems = fahrenheit.cutoff_text_problems(texts)
