@@ -93,6 +93,8 @@ LIVING_VALVE = f"switch.boiler_sim_{LIVING}_valve"  # its underlying heater in t
 CALLING_K = 3.0
 FROST_ROOM = 4.0
 FULL_DUTY = 0.99  # VT's duty (``on_percent``) for a room at its full call, as mixing.py reads it
+FULL_CALL_S = 70.0  # that call held this long in a row: longer than an on-part at the room's old
+# duty, which VT still runs after it shows the new one (L52; mixing.py's VALVE_ON_S)
 
 # Times, s.
 VT_CALLS_S = 420.0  # VT reacts to a room within its cycle (5 min)
@@ -208,11 +210,12 @@ def living_target() -> float:
 
 
 async def living_calls(r: Run) -> bool:
-    """The living room's own call at one read: its duty full (where its climate shows one), its
+    """The living room calling at this read: its duty full (where its climate shows one), its
     valve on, and VT's helper on. VT's helper alone proves nothing: another room's short pulse
     turns it on (a bedroom's SmartPI at 0.009), while VT applies the living room's new duty only
     at its next cycle (L52), so a step taken at the helper's first "on" saw it go off again (L64,
-    J4 on qas 634eb54)."""
+    J4 on qas 634eb54). One read can still fall in the old duty's on-part: ``room_calls`` wants it
+    FULL_CALL_S in a row."""
     attributes = (await r.ha.state(f"climate.{LIVING}") or {}).get("attributes") or {}
     duty = attributes.get("on_percent")
     full = duty is None or (
@@ -223,16 +226,30 @@ async def living_calls(r: Run) -> bool:
 
 async def room_calls(r: Run, temperature: float | None = None) -> bool:
     """The living room put under its target — CALLING_K under it, or at ``temperature`` — and
-    its own call within VT_CALLS_S (``living_calls``), checked."""
+    its own call (``living_calls``) held FULL_CALL_S in a row within VT_CALLS_S of its start,
+    checked."""
     room = living_target() - CALLING_K if temperature is None else temperature
     await r.sim("set_room_temperature", zone=LIVING, temperature=room)
-    took = await r.ha.until(lambda: living_calls(r), VT_CALLS_S, 5)
+    since: list[float] = []
+
+    async def held() -> bool:
+        # One read can catch the old cycle's on-part: VT shows the new duty at once and applies
+        # it only at its next cycle (L52), so the call must hold FULL_CALL_S in a row.
+        if not await living_calls(r):
+            since.clear()
+            return False
+        if not since:
+            since.append(time.time())
+        return time.time() - since[0] >= FULL_CALL_S
+
+    took = await r.ha.until(held, VT_CALLS_S + FULL_CALL_S, 5)
     living = (await r.ha.state(f"climate.{LIVING}") or {}).get("attributes") or {}
     return r.check(
         took is not None,
-        f"VT calls for the living room at {room:g} °C, its own duty full and its valve on "
-        f"({took and round(took)} s): duty {living.get('on_percent')}, valve "
-        f"{await r.s(LIVING_VALVE)}, VT's helper {await r.s(HELPER)}",
+        f"VT calls for the living room at {room:g} °C, its own duty full and its valve on for "
+        f"{FULL_CALL_S:g} s in a row ({took and round(took)} s): duty "
+        f"{living.get('on_percent')}, valve {await r.s(LIVING_VALVE)}, VT's helper "
+        f"{await r.s(HELPER)}",
     )
 
 
