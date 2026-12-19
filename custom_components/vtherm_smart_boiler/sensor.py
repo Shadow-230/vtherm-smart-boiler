@@ -673,8 +673,12 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
     @property
     def native_unit_of_measurement(self) -> str | None:
         """I14.13: a unit measured in kelvin in Home Assistant's: °C·d or °F·d, kW/°C or kW/°F
-        — Home Assistant converts none of them itself."""
+        — Home Assistant converts none of them itself. A temperature stays in °C, whatever the
+        system's unit: Home Assistant converts it itself, with its device class (declaring the
+        system's unit over the unconverted value told 15 °C as 15 °F)."""
         unit = self._own_unit()
+        if unit == "°C":
+            return unit
         if self.entity_description.key == "gas_per_degree_day":
             # The gas meter's unit as it is now; none while it is not known (P-75).
             gas = _gas_unit(self.coordinator)

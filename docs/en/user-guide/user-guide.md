@@ -1784,7 +1784,7 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 |---|---|
 | Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, and the state of control with its reasons; for each circuit behind a mixing valve, its water now, the mixed water, what the valve was last told (°C or %), the drive's state, and whether the valve is closed for safety or does not close |
 | Alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points |
-| Journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days; a settings save with each field it changed, before and after |
+| Journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days; a settings save with each field it changed, before and after, a temperature in Home Assistant's unit |
 | Burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
 | Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather; for each circuit behind a mixing valve, whether its water is fixed or on its own curve, the fixed water or the slope and shift, its highest water, its water now and the 5 °C the boiler's water keeps above it |
 | Rooms | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
@@ -2792,9 +2792,11 @@ terminals hold nothing, the boiler's electric power only for a relay.
   setpoint entity for the setpoint, the heating switch for heating on/off. It then shows the
   value as unverified.
 - **Pump running** — OpenTherm has no standard pump bit, so many boilers do not report it. Without it,
-  the installation's drawing shows the water moving while the burner burns for heating or hot water. With it, the signal
-  decides too: the water also shows moving while the pump runs on after a burn, and none while it
-  is off or not known.
+  the installation's drawing shows the water moving while the burner burns, but only where it knows
+  what the burner heats, the radiators or the hot water. A boiler with hot water and no hot-water
+  or heating-active signal does not tell what the burner heats, so no water is drawn moving there.
+  With the pump signal, it decides too: the water also shows moving while the pump runs on after a
+  burn, and none while it is off or not known.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the

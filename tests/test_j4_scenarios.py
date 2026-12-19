@@ -210,6 +210,29 @@ def test_the_runner_offers_the_comfort_correction_as_the_plugin_does(j4) -> None
         assert "comfort_correction" not in setup.CURVE
 
 
+def test_the_runner_names_the_cutoffs_fields_as_the_plugin_keys_them(j4) -> None:
+    """L62: the three fields G2 and X1 look for in "Control mode" are the plugin's own keys, in
+    the form's order, and the cut-off's scenarios use the same names."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        CUTOFF_KEYS,
+        OUTDOOR_CUTOFF,
+        OUTDOOR_CUTOFF_BAND,
+        OUTDOOR_CUTOFF_TEMPERATURE,
+    )
+
+    _run, _vt_boiler = j4
+    options = importlib.import_module("options")
+    cutoff = importlib.import_module("cutoff")
+    assert options.CUTOFF_FIELDS == (
+        OUTDOOR_CUTOFF,
+        OUTDOOR_CUTOFF_TEMPERATURE,
+        OUTDOOR_CUTOFF_BAND,
+    )
+    assert set(options.CUTOFF_FIELDS) == set(CUTOFF_KEYS)
+    assert len(set(options.CUTOFF_FIELDS)) == 3
+    assert (cutoff.THRESHOLD, cutoff.BAND) == (OUTDOOR_CUTOFF_TEMPERATURE, OUTDOOR_CUTOFF_BAND)
+
+
 # --- X1, the broken device file (I19.12): registered, and its commands on the test machine ----
 
 
@@ -1644,3 +1667,127 @@ def test_judge_unheld_fails_with_the_count_and_span_where_a_look_held_it(j4) -> 
         "FAIL nothing held through VT's wait: activation_delay_held "
         "at 1 of 6 looks, 70 to 70 s after VT's 'off'"
     ) in r.notes
+
+
+# G2's outdoor cut-off checks (W33, L62): the fields shown before and after, hidden in
+# monitoring only; the runner's form reads and the control mode's saving are stubs.
+CUTOFF_VALUES = {
+    "outdoor_cutoff": True,
+    "outdoor_cutoff_temperature": 16.0,
+    "outdoor_cutoff_band": 1.0,
+}
+
+
+def _g2(
+    j4,
+    monkeypatch: pytest.MonkeyPatch,
+    shown: list[dict[str, Any]],
+    refused_by_form: bool = False,
+) -> tuple[Any, list[Any]]:
+    """G2 run on a stand-in: ``cutoff_shown`` answers ``shown`` in turn (before, then in
+    monitoring only if the form took it, then after), ``control_mode`` answers the form's
+    ``errors`` where it refuses monitoring only. Returns the runner and the calls made."""
+    run, _vt_boiler = j4
+    calls: list[Any] = []
+    answers = iter(shown)
+
+    async def cutoff_shown(r: Any) -> dict[str, Any]:
+        calls.append(("shown",))
+        return next(answers)
+
+    async def control_mode(r: Any, mode: str, strict: bool = True) -> dict[str, Any]:
+        calls.append(("mode", mode, strict))
+        if refused_by_form and mode == "monitor":
+            return {"errors": {"control_mode": "refused"}}
+        return {}
+
+    async def refused(r: Any, label: str, d: dict[str, Any]) -> None:
+        calls.append(("refused", label, bool(d.get("errors"))))
+
+    async def options(*args: Any, **kwargs: Any) -> None:
+        calls.append(("options",))
+
+    monkeypatch.setattr(run, "cutoff_shown", cutoff_shown)
+    monkeypatch.setattr(run, "control_mode", control_mode)
+    monkeypatch.setattr(run, "_refused", refused)
+    r = run.Run(FakeHA([]), {})
+    r.options = options
+    return r, calls
+
+
+async def test_g2_passes_where_the_fields_are_shown_hidden_and_shown_again(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    r, calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, {}, CUTOFF_VALUES])
+    await run.G2(r)
+    assert r.ok, r.notes
+    assert [c for c in calls if c[0] in ("mode", "refused")] == [
+        ("mode", "monitor", False),
+        ("refused", "monitoring only", False),
+        ("mode", "full", True),
+    ]
+    assert len([c for c in calls if c == ("shown",)]) == 3
+    assert calls[-1] == ("options",)
+    assert sum(note.startswith("ok") for note in r.notes) == 3
+
+
+async def test_g2_fails_where_the_round_trip_changes_the_values(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    changed = CUTOFF_VALUES | {"outdoor_cutoff_temperature": 15.0}
+    r, _calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, {}, changed])
+    await run.G2(r)
+    assert not r.ok
+    failures = [note for note in r.notes if note.startswith("FAIL")]
+    assert len(failures) == 1
+    assert "values kept" in failures[0]
+
+
+async def test_g2_fails_where_the_values_are_back_with_a_field_missing(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    missing = {k: v for k, v in CUTOFF_VALUES.items() if k != "outdoor_cutoff_band"}
+    r, _calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, {}, missing])
+    await run.G2(r)
+    assert not r.ok
+    assert any(note.startswith("FAIL") and "values kept" in note for note in r.notes)
+
+
+async def test_g2_fails_where_a_field_is_missing_in_full_control_to_begin_with(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    before = {"outdoor_cutoff": True}
+    r, _calls = _g2(j4, monkeypatch, [before, {}, before])
+    await run.G2(r)
+    assert not r.ok
+    assert any(note.startswith("FAIL") and "fields shown" in note for note in r.notes)
+
+
+async def test_g2_does_not_look_for_hidden_fields_where_the_form_refuses_monitoring_only(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A form that refuses "monitoring only" (its ``errors``) saved nothing: the fields are not
+    asked for in monitoring only, and no failure appears for want of that check."""
+    run, _vt_boiler = j4
+    r, calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, CUTOFF_VALUES], refused_by_form=True)
+    await run.G2(r)
+    assert r.ok, r.notes
+    assert len([c for c in calls if c == ("shown",)]) == 2
+    assert ("refused", "monitoring only", True) in calls
+    assert not any("monitoring only: no cut-off field" in note for note in r.notes)
+
+
+async def test_g2_fails_where_a_field_is_still_shown_in_monitoring_only(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, _vt_boiler = j4
+    r, _calls = _g2(j4, monkeypatch, [CUTOFF_VALUES, {"outdoor_cutoff": True}, CUTOFF_VALUES])
+    await run.G2(r)
+    assert not r.ok
+    failures = [note for note in r.notes if note.startswith("FAIL")]
+    assert len(failures) == 1
+    assert "monitoring only" in failures[0]
