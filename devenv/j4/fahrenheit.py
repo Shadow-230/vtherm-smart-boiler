@@ -12,7 +12,9 @@ switch with ``update_units``. A T1 that has run once has pinned the plugin's sen
 on qas 2cea1d3), so each sensor is judged in the unit Home Assistant shows it in by its own order
 (``shown_unit``): the user's own unit, else the pinned one, else the unit system's — and its value
 must be its °C value in that unit, never F40's °C number taken as the system's unit. T1 reads them
-right after the switch, before its own saves reload the entry.
+after the switch, before its own saves reload the entry: once each shows its new unit, or — where a
+sensor's unit does not change (``unchanged``), so that nothing shows it has written — once the
+whole write interval has passed.
 
 The journal keeps a changed setting in the plugin's own unit (°C, K); the page shows it in Home
 Assistant's (O9, ``frontend/src/journal.ts``, tested there). What J4 checks is that a value
@@ -30,9 +32,8 @@ CELSIUS = "°C"
 FAHRENHEIT = "°F"
 KELVIN = "K"
 # Home Assistant shows a sensor in the new unit at its next write, not at the switch. The plugin
-# writes its temperature sensors at least at its analysis, every 5 minutes (`const.SUMMARY_SECONDS`)
-# — control's ("Control setpoint", the curve's, a mixing circuit's setpoint) every 30 s —, so T1
-# waits this long.
+# writes all its sensors at each refresh, every 30 s (`const.TICK_SECONDS`; control's more often
+# while control runs); T1 allows its analysis' 5 minutes (`const.SUMMARY_SECONDS`) to be safe.
 WRITTEN_WITHIN_S = 330.0
 # The analysis' two sensors ("Building heating threshold", "Minimum flow temperature for mild
 # weather") change at most once a day: read before and after the switch, at most that far apart,
@@ -152,6 +153,32 @@ def expected_units(
 def pinned(expected: Mapping[str, str], keys: Sequence[str], system_unit: str) -> dict[str, str]:
     """Those of ``keys`` that Home Assistant shows in another unit than the system's."""
     return {key: expected[key] for key in keys if expected.get(key, system_unit) != system_unit}
+
+
+def unchanged(
+    before: Mapping[str, tuple[str, str | None]],
+    expected: Mapping[str, str],
+    keys: Sequence[str],
+    system_unit: str,
+) -> list[str]:
+    """Those of ``keys`` whose unit before the switch is the one Home Assistant shows them in
+    after it (``expected``; the system's where it names none): a write after the switch changes
+    nothing that shows, so only the whole write interval proves one happened."""
+    return [
+        key for key in keys if key in before and before[key][1] == expected.get(key, system_unit)
+    ]
+
+
+def judged_by_unit(
+    before: Mapping[str, tuple[str, str | None]], after: Mapping[str, tuple[str, str | None]]
+) -> list[str]:
+    """Those of ``after`` without a number before or after the switch (``unknown`` with control
+    off, a value not computed yet): ``sensor_problems`` judges them by their unit only."""
+    return [
+        key
+        for key, (state, _unit) in sorted(after.items())
+        if _number(state) is None or key not in before or _number(before[key][0]) is None
+    ]
 
 
 def sensor_problems(

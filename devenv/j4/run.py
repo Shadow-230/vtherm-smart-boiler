@@ -2766,17 +2766,22 @@ async def T1(r: Run):
             )
 
         waited = await r.ha.until(all_as_expected, fahrenheit.WRITTEN_WITHIN_S, poll=10.0)
-        held = fahrenheit.pinned(
-            expected, sorted(await _own_temperatures(r)), fahrenheit.FAHRENHEIT
-        )
-        # A pinned sensor shows its unit at once and its old state until it writes; a write that
-        # changes nothing shows nowhere (Home Assistant's state JSON keeps its old
-        # `last_reported`), so the whole write interval is waited out before it is judged.
+        keys = sorted(await _own_temperatures(r))
+        held = fahrenheit.pinned(expected, keys, fahrenheit.FAHRENHEIT)
+        same = fahrenheit.unchanged(before, expected, keys, fahrenheit.FAHRENHEIT)
+        # A sensor whose unit does not change — pinned, or the user's own — shows that unit at
+        # once and its old state until it writes; a write that changes nothing shows nowhere
+        # (Home Assistant's state JSON keeps its old `last_reported`), so the whole write
+        # interval is waited out before it is judged.
         rest = fahrenheit.WRITTEN_WITHIN_S - (time.time() - switched)
-        if held and rest > 0:
+        if same and rest > 0:
             await r.ha.wait(rest)
         after = await _own_temperatures(r)
-        r.note(f"the plugin's temperature sensors after {waited} s: {after}; pinned: {held}")
+        by_unit = fahrenheit.judged_by_unit(before, after)
+        r.note(
+            f"the plugin's temperature sensors after {waited} s: {after}; pinned: {held}; "
+            f"unit unchanged: {same}; judged by unit only: {by_unit}"
+        )
         problems = fahrenheit.sensor_problems(before, after, expected)
         r.check(not problems, f"the plugin's temperature sensors in °F: {problems}")
         entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
