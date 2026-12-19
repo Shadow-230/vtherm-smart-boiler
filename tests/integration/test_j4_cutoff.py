@@ -334,7 +334,7 @@ async def test_room_calls_fails_with_a_clear_note_while_only_the_helper_is_on(
         sims.append((args, kwargs))
 
     async def until(check: Any, wait: float, step: float) -> float | None:
-        assert wait == cutoff.VT_CALLS_S
+        assert wait == cutoff.VT_CALLS_S + cutoff.FULL_CALL_S
         return 0.0 if await check() else None
 
     def check(cond: bool, what: str) -> bool:
@@ -355,3 +355,112 @@ async def test_room_calls_fails_with_a_clear_note_while_only_the_helper_is_on(
     assert "duty 0.18" in note
     assert "valve off" in note
     assert "helper on" in note
+
+
+def _clocked_room_calls(
+    cutoff: Any, monkeypatch: pytest.MonkeyPatch, call_at: Any
+) -> tuple[Any, list[bool], list[tuple[bool, str]]]:
+    """``room_calls``'s runner with a clock and a call under the test's control: ``until`` polls
+    every ``step`` seconds of the fake clock; the living room's call at each read is
+    ``call_at(seconds since the start)``. Returns the runner, the answers ``held`` gave, and the
+    checks recorded."""
+    from types import SimpleNamespace
+
+    now = [1_000_000.0]
+    start = now[0]
+    answers: list[bool] = []
+    notes: list[tuple[bool, str]] = []
+
+    async def living_calls(r: Any) -> bool:
+        return bool(call_at(now[0] - start))
+
+    async def until(check: Any, wait: float, step: float) -> float | None:
+        waited = 0.0
+        while waited <= wait:
+            answer = await check()
+            answers.append(answer)
+            if answer:
+                return waited
+            now[0] += step
+            waited += step
+        return None
+
+    async def sim(*args: Any, **kwargs: Any) -> None:
+        pass
+
+    def check(cond: bool, what: str) -> bool:
+        notes.append((bool(cond), what))
+        return bool(cond)
+
+    entities = _living(cutoff, 1.0, "on", "on")
+    r = SimpleNamespace(
+        ha=SimpleNamespace(state=entities.state, until=until), s=entities.s, sim=sim, check=check
+    )
+    monkeypatch.setattr(cutoff, "living_calls", living_calls)
+    monkeypatch.setattr(cutoff, "living_target", lambda: 21.0)
+    monkeypatch.setattr(cutoff, "time", SimpleNamespace(time=lambda: now[0]))
+    return r, answers, notes
+
+
+async def test_room_calls_passes_once_the_call_has_held_the_full_call_time(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A call present from the first read passes at FULL_CALL_S, not before."""
+    cutoff = runner("cutoff")
+    r, answers, notes = _clocked_room_calls(cutoff, monkeypatch, lambda t: True)
+    assert await cutoff.room_calls(r) is True
+    assert answers[-1] is True
+    assert not any(answers[:-1])
+    # Reads every 5 s from 0: the first answer that passes is the one at FULL_CALL_S.
+    assert len(answers) == int(cutoff.FULL_CALL_S / 5) + 1
+    assert [ok for ok, _ in notes] == [True]
+    assert f"{cutoff.FULL_CALL_S:g} s in a row" in notes[0][1]
+
+
+async def test_room_calls_does_not_pass_on_one_read_in_the_old_duty_s_on_part(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L52: the call true at one read, gone at the next and never back — no pass."""
+    cutoff = runner("cutoff")
+    r, answers, notes = _clocked_room_calls(cutoff, monkeypatch, lambda t: t < 1)
+    assert await cutoff.room_calls(r) is False
+    assert not any(answers)
+    assert [ok for ok, _ in notes] == [False]
+
+
+async def test_room_calls_counts_again_after_a_read_in_the_old_duty_s_on_part(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """True at 0 s, gone at 5 s, back from 10 s: the count starts at 10 s, so the pass is at
+    10 s + FULL_CALL_S, not at FULL_CALL_S."""
+    cutoff = runner("cutoff")
+    r, answers, notes = _clocked_room_calls(cutoff, monkeypatch, lambda t: t < 1 or t >= 10)
+    assert await cutoff.room_calls(r) is True
+    assert not any(answers[:-1])
+    assert len(answers) == int((10 + cutoff.FULL_CALL_S) / 5) + 1
+    assert "(80 s)" in notes[0][1]
+
+
+async def test_room_calls_counts_again_from_the_return_of_a_dropped_call(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The call holds 55 s (under FULL_CALL_S), drops for the reads at 60 s and is back at 65 s:
+    the pass is FULL_CALL_S after 65 s, not at 70 s."""
+    cutoff = runner("cutoff")
+    assert cutoff.FULL_CALL_S > 60
+    r, answers, notes = _clocked_room_calls(cutoff, monkeypatch, lambda t: t < 59 or t >= 64)
+    assert await cutoff.room_calls(r) is True
+    assert not any(answers[:-1])
+    assert len(answers) == int((65 + cutoff.FULL_CALL_S) / 5) + 1
+    assert "(135 s)" in notes[0][1]
+
+
+async def test_room_calls_fails_where_the_call_never_holds_long_enough(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A call that drops for a read every 65 s never reaches FULL_CALL_S: a failed check."""
+    cutoff = runner("cutoff")
+    r, answers, notes = _clocked_room_calls(cutoff, monkeypatch, lambda t: t % 65 < 60)
+    assert await cutoff.room_calls(r) is False
+    assert not any(answers)
+    assert [ok for ok, _ in notes] == [False]

@@ -528,6 +528,44 @@ describe("a changed value in Home Assistant's unit (O9)", () => {
     expect(changeValue(0.36, "kW/K", EN)).toBe("0.2 kW/°F");
   });
 
+  it("tells degree-days and a quantity per kelvin or per degree-day in °F, by the plugin's own rules", () => {
+    // `units.py` `_IN_KELVIN`: "K·d" → "{u}·d" with power 1 (× 1.8), "/K" → "/{u}" and "/K·d" →
+    // "/{u}·d" with power −1 (÷ 1.8); three decimals at most, as any unit but a plain kelvin.
+    fahrenheit();
+    expect(changeValue(1, "K·d", EN)).toBe("1.8 °F·d");
+    expect(changeValue(2.5, "K·d", EN)).toBe("4.5 °F·d");
+    expect(changeValue(0, "K·d", EN)).toBe("0 °F·d");
+    expect(changeValue(1.8, "/K", EN)).toBe("1 /°F");
+    expect(changeValue(3.6, "/K", EN)).toBe("2 /°F");
+    expect(changeValue(0.1, "/K", EN)).toBe("0.056 /°F"); // 0.0555… to three decimals
+    expect(changeValue(0.9, "/K·d", EN)).toBe("0.5 /°F·d");
+    expect(changeValue(1.8, "/K·d", EN)).toBe("1 /°F·d");
+    expect(changeValue(0, "/K·d", EN)).toBe("0 /°F·d");
+    // Not told with one decimal as a plain kelvin is: three decimals.
+    expect(changeValue(1.23456, "K·d", EN)).toBe("2.222 °F·d");
+  });
+
+  it("tells every unit measured in kelvin in °C as °C, its number as it is", () => {
+    celsius();
+    expect(changeValue(2.5, "K·d", EN)).toBe("2.5 °C·d");
+    expect(changeValue(0.4, "kW/K", EN)).toBe("0.4 kW/°C");
+    expect(changeValue(1.5, "K/min", EN)).toBe("1.5 °C/min");
+    expect(changeValue(3.6, "/K", EN)).toBe("3.6 /°C");
+    expect(changeValue(0.9, "/K·d", EN)).toBe("0.9 /°C·d");
+    followUnit(undefined); // Home Assistant's unit not known: °C as well
+    expect(changeValue(0.4, "kW/K", EN)).toBe("0.4 kW/°C");
+    expect(changeValue(1.5, "K/min", EN)).toBe("1.5 °C/min");
+  });
+
+  it("tells a non-finite value of a unit measured in kelvin as a dash in °F", () => {
+    fahrenheit();
+    for (const unit of ["K·d", "/K", "/K·d", "kW/K", "K/min"]) {
+      expect(changeValue(Number.NaN, unit, EN)).toBe("—");
+      expect(changeValue(Number.POSITIVE_INFINITY, unit, EN)).toBe("—");
+      expect(changeValue(null, unit, EN)).toBe("not set");
+    }
+  });
+
   it("tells the number in the user's language, with the unit after it", () => {
     fahrenheit();
     const polish = { t: (key: string) => localize("pl", key), language: "pl" };
