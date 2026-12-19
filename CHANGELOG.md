@@ -8,6 +8,8 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.7] — 2026-12-19
+
 ### Changed
 
 - **Outdoor cut-off**: above 20 °C outdoors, central heating stays off even when VT calls, frost

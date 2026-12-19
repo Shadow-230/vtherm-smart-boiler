@@ -15,6 +15,9 @@ Released: 0.2.6 holds W35 alone, prepared on 2026-12-16 from `main` ee92986d (th
 2026-12-16: "make the release"). W33 stays planned here, for a release of its own after 0.2.6,
 before 0.3.
 
+Released: 0.2.7 holds W33 and W36, tagged by the owner on `main` 2d51c2ba on 2026-12-19 (the
+owner, 2026-12-19: "make the release"), after the release candidate 0.2.7-rc.1 of 2026-12-17.
+
 ## Start here
 
 1. 0.2.5 and 0.2.6 are released (2026-12-16), and W36 is in `main` (2026-12-17): a release is

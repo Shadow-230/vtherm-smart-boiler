@@ -16,8 +16,9 @@ For a session that picks 0.3 up:
 
 1. 0.3 starts after 0.2.5, 0.2.6 and W33's release are out ([`plan-0.2.5.md`](plan-0.2.5.md),
    [`plan-0.2.6.md`](plan-0.2.6.md), the owner's decision of 2026-12-16; 0.2.6 holds W35 alone, W33
-   a release of its own after it — 0.2.7, beside W36, the owner, 2026-12-18). Until then only
-   reading, the literature and the simulator work of "Releases after 0.2.5" may go ahead.
+   a release of its own after it — 0.2.7, beside W36, the owner, 2026-12-18). All three are out
+   since 2026-12-19, when 0.2.7 was released. Until then only reading, the literature and the
+   simulator work of "Releases after 0.2.5" could go ahead.
 2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
    scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,
    W5, W8) goes against principle 12, "heating follows VT at once", or reverses I12's "VT decides
@@ -68,7 +69,8 @@ the water temperature after them).
   removed, I23.5, the hot-water example automations).
 - **0.2.6 — "Boiler now" (released 2026-12-16):** W35 alone, the water drawn moving again
   while the burner burns ([`plan-0.2.6.md`](plan-0.2.6.md)).
-- **After 0.2.6, before 0.3 — the central heating switched off above an outdoor temperature:**
+- **0.2.7 — the central heating switched off above an outdoor temperature (released
+  2026-12-19, with W36):**
   [`plan-0.2.6.md`](plan-0.2.6.md) (W33; the owner's decision of 2026-12-16: Smart Boiler gets
   the function, only central heating, hot water as before, a release of its own). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
   the strike of 2026-10-10 on summer/winter switching; its step plan comes first.

@@ -220,6 +220,7 @@ testers' next.
 | 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, a circuit behind a mixing valve, the Smart Boiler page and its place in VT's dashboard |
 | 0.2.5 The fixes (released) | the documents brought in line, the "Boiler now" drawing and the heating curve's axes corrected, "experimental" removed, a settings save without a hand-back where the write lapses by itself, example automations for "heat hot water now" per boiler interface |
 | 0.2.6 The drawing (released) | "Boiler now" draws the water moving while the burner burns where no pump signal is picked |
+| 0.2.7 The outdoor cut-off (released) | central heating held off above an outdoor temperature, on by default at 20 °C; hot water as before; Home Assistant installs each release's zip |
 | 0.3 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
 | 0.4 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
 | Later, in an order set when planned | any circuit layout (a second circuit through the boiler, more mixing valves and pumps), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; the Marketplace's default list, more devices |
