@@ -57,7 +57,15 @@ from page_checks import (
     sum_problems,
     window_problems,
 )
-from walk import CONTROL_BLOCKED, options_shown, options_texts, page_view, save_options
+from walk import (
+    CONTROL_BLOCKED,
+    PAGE_TRIES,
+    PAGE_WAIT_S,
+    options_shown,
+    options_texts,
+    page_view,
+    save_options,
+)
 
 # I11.1: the tick in "Control mode" that switches control; asked again while the entry is not
 # running yet, every SWITCH_WAIT_S for SWITCH_TRIES saves.
@@ -2675,6 +2683,21 @@ async def _own_temperatures(r: Run) -> dict[str, tuple[str, str | None]]:
     return fahrenheit.temperatures(await r.ha.states(), r.ent)
 
 
+async def _journal_once_running(r: Run, since: float) -> list[dict]:
+    """The journal's entries from ``since``, once the entry runs again: while a save reloads it
+    the plugin answers ``not_running``, and the read is tried again (``walk.PAGE_TRIES``)."""
+    for attempt in range(PAGE_TRIES):
+        try:
+            found = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/journal", "since": since})
+        except RuntimeError as err:
+            if "not_running" not in str(err) or attempt == PAGE_TRIES - 1:
+                raise
+            await r.ha.wait(PAGE_WAIT_S)
+            continue
+        return list((found or {}).get("entries") or [])
+    return []  # PAGE_TRIES of 0
+
+
 async def _cutoff_saved_in_fahrenheit(r: Run, entered_f: float, stored_c: float) -> None:
     """L66: the cut-off's threshold entered in °F through "Control mode", the entry's reload
     waited, and the save as the journal keeps it: in °C, the band shown unchanged kept."""
@@ -2691,8 +2714,7 @@ async def _cutoff_saved_in_fahrenheit(r: Run, entered_f: float, stored_c: float)
     )
     await r.ha.wait(15)  # the entry reloads
     r.check(not d.get("errors"), f"{entered_f:g} °F saved: {d.get('errors') or d.get('type')}")
-    found = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/journal", "since": t - 5})
-    problems = fahrenheit.save_problems((found or {}).get("entries") or [], stored_c)
+    problems = fahrenheit.save_problems(await _journal_once_running(r, t - 5), stored_c)
     r.check(not problems, f"{entered_f:g} °F journaled as {stored_c:g} °C: {problems}")
 
 
