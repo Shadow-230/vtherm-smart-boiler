@@ -2899,9 +2899,11 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   Odczyt zwrotny może nadal być encją, do której pisze sterowanie: encją nastawy dla nastawy,
   przełącznikiem grzania dla włączenia grzania. Pokazuje wtedy wartość jako niepotwierdzoną.
 - **Pompa pracuje** — OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
-  Bez sygnału rysunek instalacji pokazuje wodę w ruchu, gdy palnik pali, ale tylko tam, gdzie wie, co palnik grzeje: grzejniki czy ciepłą wodę. Kocioł z ciepłą wodą bez sygnału ciepłej wody albo aktywnego ogrzewania tego nie mówi, więc nic nie jest tam rysowane w ruchu. Z sygnałem pompy decyduje też on sam:
-  woda jest pokazana w ruchu także, gdy pompa chodzi po zakończeniu palenia, a przy wyłączonej
-  albo nieznanej pompie wcale.
+  Bez sygnału rysunek instalacji pokazuje wodę w ruchu, gdy palnik pali, ale tylko tam, gdzie wie,
+  co palnik grzeje: grzejniki czy ciepłą wodę. Kocioł z ciepłą wodą bez sygnału ciepłej wody albo
+  aktywnego ogrzewania tego nie mówi, więc nic nie jest tam rysowane w ruchu. Z sygnałem pompy
+  decyduje też on sam: woda jest pokazana w ruchu także, gdy pompa chodzi po zakończeniu palenia,
+  a przy wyłączonej albo nieznanej pompie wcale.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany,

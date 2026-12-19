@@ -30,8 +30,8 @@ are GitHub pre-releases.
   stored unit, as 20 °C → 23.89 °C even in °F, and 1 K → 2 K in °C.
 - **Boiler drawing, no pump signal**: the water is drawn moving while the burner burns only where
   the page knows what it heats, the radiators or the hot water. A boiler with hot water and no
-  hot-water or heating-active signal does not say it, so nothing moves there. The drawing is as it
-  was; its notes in the settings and on the page now say so.
+  hot-water or heating-active signal does not tell what the burner heats, so nothing moves there.
+  The drawing is as it was; its notes in the settings and on the page now say so.
 
 ## [0.2.6] — 2026-12-16
 
