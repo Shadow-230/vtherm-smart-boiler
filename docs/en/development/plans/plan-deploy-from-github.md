@@ -43,7 +43,7 @@ Verified 2026-12-20 on 9705c637 (file:line) unless a URL is given or marked **as
    every local setting off (`env -i`, step 3's list) GitHub answers `qas`'s head anonymously; for a
    missing repository it asks for a login, so a caller's askpass or credential helper could hand a
    token over. `http.followRedirects` defaults to `initial` (<https://git-scm.com/docs/git-config>).
-   **Assumed** (seen at W39.9): a shallow anonymous clone works here as `ls-remote` does.
+   **Assumed** (seen at W39.2): a shallow anonymous clone works here as `ls-remote` does.
 8. **VT and SmartPI**: the bench's come from `vendor/` links (`deploy_test.sh` l.95-103, l.116),
    outside git; CI's are release commits (`.github/actions/test-env/action.yml` l.55-57).
 
@@ -78,7 +78,9 @@ reads the instance's `deployed.txt` over its `ssh()` and refuses unless it holds
 `SOURCE=github` and one `COMMIT` of 40 hex digits, that commit is in the checkout's objects, and
 every runner file — `devenv/j4/*` and `frontend/e2e/browser.mjs`, `checks.mjs`, `server.mjs`
 (fact 4) — is a plain file whose `git hash-object --no-filters` is the blob that commit names, with
-no other file in `devenv/j4/` but `__pycache__/` (git as in step 3, on the local repository).
+no other file in `devenv/j4/` but `__pycache__/` (git as in step 3, on the local repository). It
+also refuses where `PYTHONPATH` or `NODE_OPTIONS` is set: either adds code before the files
+checked. Where bytes differ, the message names `core.autocrlf` as one cause.
 `run.py`'s `CODE` becomes that commit. A refusal says what differs and "deploy again, or stand on
 that commit".
 
@@ -101,7 +103,8 @@ Cautious option first; none holds up anything outside W39.
 - (a) **A fresh copy of `qas`'s newest state into `.tmp/` at each deploy and dry run, removed when
   it ends.** Nothing of an earlier deploy is used.
 - (b) One copy kept in `.tmp/` and updated each time: faster, but a local store that lives on.
-- (c) GitHub's packed archive (no login): no tree to record; `qas` can move between two requests.
+- (c) GitHub's packed archive of the head's hash (no login): no tree hash to record, and no check
+  of the content by git's own hashes.
 
 **Recommended: (a)**, written into `CLAUDE.md` among the consents (W39-Q3 (a) would add a kept copy).
 
@@ -133,7 +136,9 @@ check: only the rule, and its result naming another commit than the record, catc
 ### 🔒 W39-Q4 VT and SmartPI
 
 - (a) **From `vendor/`, as today**, written down as the one exception: not this project's code,
-  moved only on the owner's word, their versions named by the test report.
+  moved only on the owner's word. First because it changes nothing, not because it is the
+  strictest. The record does not name them: the test report takes their versions from the
+  `vendor/` folders the links point to (fact 8), as today.
 - (b) Fetched at each deploy from their GitHub by CI's pinned release commits (fact 8) into `.tmp/`,
   removed after: the bench follows `qas`'s pins; two more downloads, with their own consent.
 - (c) `vendor/` compared with those release commits: the same downloads, still a local copy sent.
@@ -147,7 +152,9 @@ One pull request into `qas`; until its merge the old deploy stays. The coder's g
 
 - 🔒 **W39.0** The owner answers W39-Q1 to W39-Q4 and approves the plan, after the plan critic.
 - **W39.1** Test writer: `tests/test_deploy.py`, red first. **W39.2** Main session:
-  `scripts/deploy_test.sh`, its header comment too.
+  `scripts/deploy_test.sh`, its header comment too. Once W39-Q1 is consented, it first runs step
+  3's exact clone once by hand into `.tmp/`, removes it, and writes the result into the step's
+  note: a clone that fails here stops the build, not the bench after the merge.
 - **W39.3** Test writer: `tests/test_j4_source.py`; the eight stand-in `lib`s (fact 5) get the
   name `run.py` reads. **W39.4** Main session: `devenv/j4/lib.py`, `run.py`.
 - **W39.5** Code critic; fixes to a new subagent of the owning role. **W39.6** Docs writer: the
@@ -175,9 +182,20 @@ Deploy, positive:
   tests of fact 2 that ran the real script run the copy.
 - P4 The real script, read as text: fact 6's address, `https` only, `qas`, the clone's options,
   the three `-c` settings, the `env -i` list.
-- P5 Today's host-side tests stay, with exactly the four fields. W37.7's that go: the counting ones
-  (l.999-1254, l.1646-1776) and the "says unknown" ones (l.1358-1572); rewritten for the clone's
-  git: the git-variable and quoting ones (l.1573-1645, l.2134-2230).
+- P5 The fate of every block of `tests/test_deploy.py` from l.834 (the helpers above, l.574-831,
+  follow what they serve; l.24-560 stay, l.35 and l.322 running the copy):
+  - **Stay**, with the four fields, run on the copy against the stand-in: l.880-927 (the record
+    kept, dry run and deploy alike, UTC time), l.945-998 (a root with a space or a quote, reached
+    through a link, any working directory; `--own-vt`), l.1255-1357 (each deploy and each
+    instance, a stop before anything changes, the dry run writes nothing), l.1777-2094 (the earlier
+    record's place, a deploy broken off, `.incoming`), l.2212-2280 (the time).
+  - **Rewritten for the clone's git**: l.834-871 (the dry run names the stand-in head's commit and
+    tree, and the new head after a commit there), l.1573-1645 and l.2095-2173 (the caller's git
+    variables: N5), l.2377-2425 (one git answer not a hash: N2), l.2534-end (a replaced commit is
+    not followed, in the clone and in the runner's repository).
+  - **Go**: l.872-879 (the checkout's detached head), l.928-944 (the real checkout: P3, P4),
+    l.999-1254, l.1646-1776, l.2281-2376 (counting, renames), l.1358-1572 (says unknown),
+    l.2174-2211 and l.2508-2533 (quoting settings), l.2426-2507 (a status or filter that fails).
 
 Deploy, negative (each with a refusal's outcome, but N5 and N6's leftover and two deploys):
 - N1 No repository at the address; the stand-in `git` failing the clone, exiting 0 with half a
@@ -206,7 +224,8 @@ answers a given `deployed.txt` and logs each call):
   `unknown` or twice; `ssh` failing or timing out; `DIR` empty: refused, `ssh` only read the record.
 - R4 One byte changed in `run.py` or `browser.mjs`; a file missing; an extra file in `devenv/j4/`;
   a link in a file's place; `COMMIT` not in the objects; the caller's `GIT_DIR` pointing to
-  another repository: refused. A `__pycache__/`: passes.
+  another repository; `PYTHONPATH` or `NODE_OPTIONS` set: refused. Files checked out with
+  `core.autocrlf=true`: refused, the message naming it. A `__pycache__/`: passes.
 - R5 Drift guard: lib's list of DB1's files equals the relative imports read from
   `vt_dashboard.mjs` and the `frontend/e2e/` modules it reaches.
 
@@ -243,6 +262,8 @@ consent, release step 2's record sentence, the `vendor/` sentence ("…the test 
   deliberate edit of the check** in `lib.py` is not caught by itself; the rule forbids it.
 - **`device_files.py`** rewrites the deployed `otgw.yaml` and puts it back; a crashed X1 leaves an
   instance that differs from its record. It exists today; the next deploy repairs it.
+- **Two deploys at once to the same instance** share the host's `.incoming` (`deploy_test.sh`
+  l.329-341). It exists today; W39 does not change it.
 
 ## Out of scope
 
