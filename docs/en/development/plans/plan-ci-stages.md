@@ -1,21 +1,14 @@
 # Plan W37 — From a work branch to a release, each test run once
 
-Status: planned 2026-12-19; rewritten 2026-12-20 after the owner dropped `dev` (O7–O11);
-approved by the owner 2026-12-20, the answers to W37-Q1 … W37-Q8 recorded (O12, O13); revised
-2026-12-20 after a third review of D8, D10 and D11 (research, eighth pass): D8's check now compares
-the packages each job really installs, and two questions are open, W37-Q9 and W37-Q10; revised
-again after a fourth review (ninth pass). W37.1 (not kept), W37.2 and W37.3 (the script and
-its tests, unused by CI yet, in the shape of W37-Q9 (a), which (b) or (c) would only add to) are
-done. The stop before W37.4 is passed (O14, 2026-12-20): the owner chose W37-Q9 (a) and W37-Q10
-(a), confirmed the check's name and granted the `workflow` scope for W37.4's push. W37.4, the
-first workflow push, is built (2026-12-20). The stop before W37.6 is passed (O15, 2026-12-20):
-the owner has the switch made at once, so W37.5's five days were not waited for — what it was
-to show is measured in the week after the switch instead. W37.6, the switch, is made
-(2026-12-20): work goes from a work branch into `qas`. Next: its week's measure, W37.7 (the
-deploy's record) and the 🔒 stop before W37.8; every later 🔒 stop still holds.
-Built through the flow of `CLAUDE.md` ("Building a step with subagents"), each step its own pull
-request. It holds nothing up. Nothing here touches control: no code of the plugin changes, only
-the branches and when its tests run. History once built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
+
+Planned 2026-12-19; rewritten 2026-12-20 after the owner dropped `dev` (O7–O11); approved by the
+owner 2026-12-20 (O12, O13) and revised twice more the same day after reviews of D8, D10 and D11
+(W37-Q9, W37-Q10); built 2026-12-20 through the flow of `CLAUDE.md` ("Building a step with
+subagents"), each step its own pull request. Nothing here touches control: no code of the plugin
+changes, only the branches and when its tests run.
 
 What W37 gives, plainly: three branches instead of four — a work branch per change, `qas`,
 `main`. A finished change runs the whole test set once, in its pull request into `qas`, about 6–7
@@ -920,6 +913,21 @@ branches; only then the switch. The main session reads the measures with `gh`.
   findings, applied). No test needed a change: none pins `dev`, and the rulesets' test holds for
   any ruleset. Step 4 follows its merge; the main checkout, from which the test bench is
   deployed, moves to `qas` on the owner's word.
+  The measure, read the same day on the runs since the switch instead of after a week (O16;
+  research, "The measure after the switch"): twelve runs in an hour and a half. A full run took
+  44 to 49 minutes of job time and 7 to 8 minutes of waiting; a confirmation about 5 minutes of
+  job time, in 19 jobs of under half a minute each, and 1 min 36 s to 1 min 48 s of waiting. A
+  change that passes at once costs one full run and one confirmation. All five pushes — four
+  on `qas`, one on `main` — were confirmed, each on the run of the pull request whose tree it
+  was; in each, all ten parts named that run's packages: no job's packages differed and no run
+  ended "mixed". From opening to merge a pull request took 8 to 21 minutes, the longer ones
+  with a second full run after a second commit or a failed first run; the owner's wait was
+  none at `qas` and under 5 minutes at `main`. The pull request into `main` ran the full set,
+  not a confirmation: it took in a change of `scripts/ci_select.py` against its base. On each
+  run with a marker the comparison found the VTherm Dashboard SDK and the dashboard's zip
+  newer upstream than their pins, and the SDK's early warning ran and passed. Not seen, as
+  nothing brought them about: a job cut by its time limit, a later attempt of a run, a run
+  from a fork. The week's job-minutes cannot be read in a day; the cost per run is above.
 - ✅ **W37.7** Under W37-Q5 (a), the deploy records what it put on the test Home Assistant (main
   session: the coder's guard refuses `scripts/deploy_test.sh`, and that stays, as the script
   reaches the test Home Assistant; its tests by the test writer; the code critic reviews it as any
@@ -975,7 +983,9 @@ branches; only then the switch. The main session reads the measures with `gh`.
   contributor. One line came from W37.8's own slip: code made to read a new file of the
   repository runs the selection's drift guard too. The docs critic read both statements; its
   findings — how the floor's report is read, the page's build, the two statements differing —
-  are taken in.
+  are taken in. Its second reading found the old rule left in the technical guide's "Running
+  the checks", in English and Polish, which still ran the whole suite: brought in line; and
+  "documents only: no test" now excepts a document a test reads.
 
 ## For the owner
 
