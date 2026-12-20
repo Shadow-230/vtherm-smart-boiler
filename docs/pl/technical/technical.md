@@ -1261,17 +1261,22 @@ pomieszczenia i pogodę. Scenariusz ustala instalację, pogodę, pobory ciepłej
 stref, a w każdym okresie sterowania może wywołać sterownik; polecenia docierają do
 symulowanego kotła tak jak przez bramkę. Sterowanie jest testowane tylko na symulatorze.
 
-**Uruchamianie sprawdzeń**, tak jak opisuje [`CONTRIBUTING.md`](../../../CONTRIBUTING.md), każde
-przez `scripts/env.sh`:
+**Uruchamianie sprawdzeń**: lokalnie uruchamia się tylko to, czego dotyka zmiana. Pull request
+uruchamia każdy test raz, na obu wersjach Home Assistanta. Przy zmianie w Pythonie, każde przez
+`scripts/env.sh`:
 
 ```sh
-scripts/env.sh python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket \
-    tests/core
-scripts/env.sh python -m pytest -q --ignore=tests/core
 scripts/env.sh ruff check .
 scripts/env.sh ruff format --check .
 scripts/env.sh mypy
+scripts/env.sh python -m pytest -q -n auto -p no:homeassistant --disable-socket \
+    --allow-unix-socket tests/core
+scripts/env.sh python -m pytest -q -n auto <those files>
 ```
+
+[`CONTRIBUTING.md`](../../../CONTRIBUTING.md), „Before a pull request”, mówi, które pliki testów
+wybrać i jak sprawdzić próg pokrycia modułu oraz co uruchomić przy zmianie strony, tłumaczenia
+albo workflow.
 
 W CI (`.github/workflows/tests.yml`) testy są dzielone na części: dla każdej wersji Home Assistanta
 lint, typy i testy rdzenia, a każdy inny test trafia do jednej z czterech równych części

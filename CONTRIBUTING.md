@@ -130,12 +130,40 @@ Every pull request runs these checks on GitHub Actions:
 - Python 3.14; `core/` holds pure logic with no Home Assistant imports.
 - Start a change with a test that shows the problem; every new mechanism also gets a test with an
   unknown, missing or `None` input.
-- Run, as CI does: `ruff check .`, `ruff format --check .`, `mypy`, the core tests
-  (`python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket tests/core`)
-  and the others (`python -m pytest -q --ignore=tests/core`); add `-n auto` to run them on every
-  CPU (pytest-xdist), as CI does. A change to the Boiler page (`frontend/`): `npm test` and
-  `npm run build` there, and commit the built files under
-  `custom_components/vtherm_smart_boiler/frontend/`.
+- Run only what your change touches. You need not run the whole test suite on your machine: the
+  pull request runs every test once, on both Home Assistant versions, on the tree to be merged.
+  Running it twice only costs time. For a change to Python:
+  - `ruff check .`, `ruff format --check .` and `mypy`;
+  - the core tests without Home Assistant, measuring coverage:
+    `python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`
+  - the test files your change touches, and the ones that import a module you changed (find them
+    with `grep -rl "<module>" tests/`), added to the same measure:
+    `python -m pytest -q -n auto --cov --cov-append --cov-report= --cov-fail-under=0 <those files>`
+  - each module you changed, against its floor:
+    `python -m coverage report --include="*/vtherm_smart_boiler/<path>.py"`. The floor is 95 %
+    with branches, and 100 % for `config_flow.py`. Read the percentage, not the exit code: the
+    exit code uses 95 % for every file. A fully covered module is not listed; "skipped due to
+    complete coverage" means it is at its floor. "No data to report" means none of the tests you
+    ran touched it. Part of the tests never covers more than the whole set, so a module at its
+    floor here is at its floor in the full run on the Home Assistant version you test with.
+    GitHub also checks the oldest supported version, where it can differ. A module below its
+    floor needs more of its tests run, or new tests.
+- A change to the Boiler page (`frontend/`): `npm test` and `npm run build` there, commit the
+  built files under `custom_components/vtherm_smart_boiler/frontend/`, and run
+  `tests/test_frontend.py` for the built page. If you changed a view or the drawing, also run the
+  page's browser tests: `npm run e2e` in `frontend/`.
+- A translation: `tests/test_translations.py`, `tests/test_settings_texts.py` and
+  `tests/integration/test_e2e_fixtures.py`.
+- A workflow, a ruleset or `scripts/ci_select.py`: `tests/test_release.py` and
+  `tests/test_ci_select.py`. The deploy script: `tests/test_deploy.py`.
+- A change that makes a test, a script, the simulator, the J4 runner or the page's sources read a
+  file of the repository they did not read before: also
+  `python -m pytest -q tests/test_ci_select.py -k drift_guard`. It fails when code reads a
+  document that the selection of tests says no test reads. A change to such a document runs no
+  test on GitHub, so nothing may depend on it.
+- Documents only: no test, unless a test reads the document. Check with
+  `grep -rl "<the file's name>" tests/` and run the tests it finds. A change that touches several
+  of these: each that applies.
 - Every user-visible text goes through `translations/en.json`, with the same keys in every other
   language.
 - No installation-specific data (entity IDs, device names, one house's values) in code, defaults,

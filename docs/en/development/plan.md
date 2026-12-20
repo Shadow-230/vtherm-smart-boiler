@@ -11,8 +11,7 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
-| W37 | The tests on GitHub in stages: a work branch per change, then `qas` and `main`; the whole test set runs once per change; `dev` gone since 2026-12-20 | W37.1 to W37.4 done (W37.1, a trial, not kept); W37.5, the five days' measure, not waited for (the owner's decision; measured in the week after the switch instead); W37.6, the switch, made 2026-12-20; W37.8, the two per-version jobs renamed, done 2026-12-20; W37.7, the deploy records what it put on the test Home Assistant, done 2026-12-20; left: W37.9, the rule for the local tests (the owner's pick of 2026-12-20: run locally only what the change touches), being built now | — | [`plan-ci-stages.md`](plans/plan-ci-stages.md) |
-| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built; left: the plans' rename (DC3.7) and the documents' test (DC5) | DC3.7 and DC5 wait for W37 | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
+| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built; left: the plans' rename (DC3.7) and the documents' test (DC5) | — (W37, which DC3.7 and DC5 waited for, is done since 2026-12-20) | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
 
 ## To do
 
@@ -71,6 +70,7 @@ Newest release first. A pre-release's items went out again in each release after
 
 | Release | Code | What | Plan |
 |---|---|---|---|
+| — | W37 | The tests on GitHub run once per change: a work branch per change, its pull request into `qas` runs the whole set once, and the same code is confirmed, not tested again, on the way to `main` and a release; the branch `dev` is gone; the deploy to the test Home Assistant records what it put there; locally only what a change touches is run. In use since 2026-12-20; nothing of it is installed by a user. The measure left to the week after the switch was read the same day: a full run takes about 7 to 8 minutes of waiting, a confirmation under 2 minutes | [`plan-ci-stages.md`](plans/plan-ci-stages.md) |
 | 0.2.7 | W33 | Central heating held off above an outdoor temperature; on by default at 20 °C, with a band of 1 K | [`plan-0.2.6-w33.md`](plans/plan-0.2.6-w33.md) |
 | 0.2.7 | W36 | A release made from `main` with no file changed: the workflow writes the tag's version into the zip; first out in 0.2.7-rc.1 | [`plan-0.2.6-w36.md`](plans/plan-0.2.6-w36.md) |
 | 0.2.7 | — | Two temperature sensors (the building's heating threshold, the lowest water for mild weather) read in °F where Home Assistant uses °F | no plan of its own |

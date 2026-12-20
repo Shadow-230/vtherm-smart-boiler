@@ -107,7 +107,7 @@ znaczą więcej niż jedno”.
 |---|---|---|
 | `W1` do `W38` (elementy pracy) | jeden element listy prac po 0.2.4: unikanie krótkich cykli, hydraulika, temperatura wody, dane kotła i inne; element, który zbudowano, ma plan swojego wydania | [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”; zbudowane w [plan-0.2.5.md](../../en/development/plans/plan-0.2.5.md) (W18, W30 i W31 mają plany kroków [plan-0.2.5-w18.md](../../en/development/plans/plan-0.2.5-w18.md), [plan-0.2.5-w30.md](../../en/development/plans/plan-0.2.5-w30.md), [plan-0.2.5-w31.md](../../en/development/plans/plan-0.2.5-w31.md)) i [plan-0.2.6.md](../../en/development/plans/plan-0.2.6.md) (W33: [plan-0.2.6-w33.md](../../en/development/plans/plan-0.2.6-w33.md); W35; W36: [plan-0.2.6-w36.md](../../en/development/plans/plan-0.2.6-w36.md)) |
 | `W37`, `W37.n` | testy na GitHubie, od gałęzi roboczej do wydania; `W37.n` to jeden krok | [plan-ci-stages.md](../../en/development/plans/plan-ci-stages.md) |
-| `O1` do `O14` | prośby właściciela, na które odpowiada plan W37 | plan-ci-stages.md |
+| `O1` do `O17` | prośby właściciela, na które odpowiada plan W37 | plan-ci-stages.md |
 | `W37-Q1` do `W37-Q10`, `W36-Q1` do `W36-Q5` | pytanie do właściciela; `Wn-Qm` to pytanie m elementu pracy n | plan-ci-stages.md; plan-0.2.6-w36.md |
 | `VD1` do `VD8` | kroki wtyczki w VTherm Dashboard | [plan-vtherm-dashboard.md](../../en/development/plans/plan-vtherm-dashboard.md) |
 | `U1` do `U8` (wygląd) | kroki wyglądu wtyczki w VTherm Dashboard i na stronie Kocioł | [plan-dashboard-ui.md](../../en/development/plans/plan-dashboard-ui.md) |
