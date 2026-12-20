@@ -11,8 +11,7 @@ Status: aktualny.
 
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
-| W37 | Testy na GitHubie etapami: osobna gałąź robocza dla każdej zmiany, potem `qas` i `main`; cały zestaw testów raz na zmianę; gałęzi `dev` nie ma od 2026-12-20 | W37.1 do W37.4 zrobione (W37.1, próba, nie zostaje); na W37.5, pomiar z pięciu dni, nie czekano (decyzja właściciela; pomiar w tygodniu po przełączeniu); W37.6, przełączenie, zrobione 2026-12-20; zostały: W37.7, W37.8 i W37.9 | właściciela przy każdym postoju 🔒, który wskazuje plan: przed drugą zmianą workflow (W37.8), reguła lokalna (W37.9) | [`plan-ci-stages.md`](../../en/development/plans/plan-ci-stages.md) |
-| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | DC3.7 i DC5 czekają na W37 | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
+| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | — (W37, na które czekały DC3.7 i DC5, jest zrobione od 2026-12-20) | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
 
 ## Do zrobienia
 
@@ -71,6 +70,7 @@ Od najnowszego wydania. To, co weszło w wydanie wstępne, weszło też w każde
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
+| — | W37 | Testy na GitHubie idą raz na zmianę: osobna gałąź robocza dla każdej zmiany, jej pull request do `qas` uruchamia cały zestaw raz, a ten sam kod jest potwierdzany, nie testowany ponownie, w drodze do `main` i do wydania; gałęzi `dev` nie ma; wdrożenie na testowy Home Assistant zapisuje, co tam wgrało; lokalnie uruchamia się tylko to, czego dotyka zmiana. W użyciu od 2026-12-20; użytkownik nic z tego nie instaluje. Pomiar odłożony na tydzień po przełączeniu odczytano tego samego dnia: pełny przebieg to około 7 do 8 minut czekania, potwierdzenie poniżej 2 minut | [`plan-ci-stages.md`](../../en/development/plans/plan-ci-stages.md) |
 | 0.2.7 | W33 | C.o. wyłączone powyżej temperatury zewnętrznej; domyślnie włączone przy 20 °C, z pasmem 1 K | [`plan-0.2.6-w33.md`](../../en/development/plans/plan-0.2.6-w33.md) |
 | 0.2.7 | W36 | Wydanie z `main` bez zmiany plików: workflow wpisuje wersję z tagu do zipa; pierwszy raz w 0.2.7-rc.1 | [`plan-0.2.6-w36.md`](../../en/development/plans/plan-0.2.6-w36.md) |
 | 0.2.7 | — | Dwa czujniki temperatury (próg grzania budynku, najniższa temperatura wody przy łagodnej pogodzie) podają °F tam, gdzie Home Assistant używa °F | bez własnego planu |

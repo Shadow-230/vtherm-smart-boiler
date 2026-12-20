@@ -1214,17 +1214,22 @@ boiler, rooms and weather. A scenario sets the plant, the weather, hot-water dra
 valves, and can call a controller every control period; commands reach the simulated boiler as
 through a gateway. Control is tested only against the simulator.
 
-**Running the checks**, as [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) says, each through
+**Running the checks**: locally, run only what the change touches. The pull request runs every
+test once, on both Home Assistant versions. For a change to Python, each through
 `scripts/env.sh`:
 
 ```sh
-scripts/env.sh python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket \
-    tests/core
-scripts/env.sh python -m pytest -q --ignore=tests/core
 scripts/env.sh ruff check .
 scripts/env.sh ruff format --check .
 scripts/env.sh mypy
+scripts/env.sh python -m pytest -q -n auto -p no:homeassistant --disable-socket \
+    --allow-unix-socket tests/core
+scripts/env.sh python -m pytest -q -n auto <those files>
 ```
+
+[`CONTRIBUTING.md`](../../../CONTRIBUTING.md), "Before a pull request", says which test files to
+pick and how to check a module's coverage floor, and what to run for the page, a translation or
+a workflow.
 
 In CI (`.github/workflows/tests.yml`) the tests run split into parts: for each Home Assistant
 version, the lint, types and core tests, and every other test dealt into four equal parts side by

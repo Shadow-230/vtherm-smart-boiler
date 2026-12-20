@@ -1,21 +1,14 @@
 # Plan W37 — From a work branch to a release, each test run once
 
-Status: planned 2026-12-19; rewritten 2026-12-20 after the owner dropped `dev` (O7–O11);
-approved by the owner 2026-12-20, the answers to W37-Q1 … W37-Q8 recorded (O12, O13); revised
-2026-12-20 after a third review of D8, D10 and D11 (research, eighth pass): D8's check now compares
-the packages each job really installs, and two questions are open, W37-Q9 and W37-Q10; revised
-again after a fourth review (ninth pass). W37.1 (not kept), W37.2 and W37.3 (the script and
-its tests, unused by CI yet, in the shape of W37-Q9 (a), which (b) or (c) would only add to) are
-done. The stop before W37.4 is passed (O14, 2026-12-20): the owner chose W37-Q9 (a) and W37-Q10
-(a), confirmed the check's name and granted the `workflow` scope for W37.4's push. W37.4, the
-first workflow push, is built (2026-12-20). The stop before W37.6 is passed (O15, 2026-12-20):
-the owner has the switch made at once, so W37.5's five days were not waited for — what it was
-to show is measured in the week after the switch instead. W37.6, the switch, is made
-(2026-12-20): work goes from a work branch into `qas`. Next: its week's measure, W37.7 (the
-deploy's record) and the 🔒 stop before W37.8; every later 🔒 stop still holds.
-Built through the flow of `CLAUDE.md` ("Building a step with subagents"), each step its own pull
-request. It holds nothing up. Nothing here touches control: no code of the plugin changes, only
-the branches and when its tests run. History once built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
+
+Planned 2026-12-19; rewritten 2026-12-20 after the owner dropped `dev` (O7–O11); approved by the
+owner 2026-12-20 (O12, O13) and revised twice more the same day after reviews of D8, D10 and D11
+(W37-Q9, W37-Q10); built 2026-12-20 through the flow of `CLAUDE.md` ("Building a step with
+subagents"), each step its own pull request. Nothing here touches control: no code of the plugin
+changes, only the branches and when its tests run.
 
 What W37 gives, plainly: three branches instead of four — a work branch per change, `qas`,
 `main`. A finished change runs the whole test set once, in its pull request into `qas`, about 6–7
@@ -87,6 +80,17 @@ W37-Q9, the answer to W37-Q10, and the name `Tests – full set` confirmed):
 five days, as the next step, and the rulesets as unchanged until the switch:
 
 - **O15** "Let us switch at once."
+
+2026-12-20, after the switch was made and `qas` merged into `main` (#556); the main session had
+listed what was left — the week's measure, W37.7, the stop before W37.8, W37.9 — as "no hurry":
+
+- **O16** "Let us do everything without waiting." Then: "I have added the permission."
+
+2026-12-20, the same evening; the main session had put the three options of the local rule
+(W37-Q8) before the owner — only what the change touches, as today, or only the linters and the
+core tests:
+
+- **O17** "Only the touched modules."
 
 ## The owner's decisions
 
@@ -909,25 +913,79 @@ branches; only then the switch. The main session reads the measures with `gh`.
   findings, applied). No test needed a change: none pins `dev`, and the rulesets' test holds for
   any ruleset. Step 4 follows its merge; the main checkout, from which the test bench is
   deployed, moves to `qas` on the owner's word.
-- **W37.7** Under W37-Q5 (a), the deploy records what it put on the test Home Assistant (main
+  The measure, read the same day on the runs since the switch instead of after a week (O16;
+  research, "The measure after the switch"): twelve runs in an hour and a half. A full run took
+  44 to 49 minutes of job time and 7 to 8 minutes of waiting; a confirmation about 5 minutes of
+  job time, in 19 jobs of under half a minute each, and 1 min 36 s to 1 min 48 s of waiting. A
+  change that passes at once costs one full run and one confirmation. All five pushes — four
+  on `qas`, one on `main` — were confirmed, each on the run of the pull request whose tree it
+  was; in each, all ten parts named that run's packages: no job's packages differed and no run
+  ended "mixed". From opening to merge a pull request took 8 to 21 minutes, the longer ones
+  with a second full run after a second commit or a failed first run; the owner's wait was
+  none at `qas` and under 5 minutes at `main`. The pull request into `main` ran the full set,
+  not a confirmation: it took in a change of `scripts/ci_select.py` against its base. On each
+  run with a marker the comparison found the VTherm Dashboard SDK and the dashboard's zip
+  newer upstream than their pins, and the SDK's early warning ran and passed. Not seen, as
+  nothing brought them about: a job cut by its time limit, a later attempt of a run, a run
+  from a fork. The week's job-minutes cannot be read in a day; the cost per run is above.
+- ✅ **W37.7** Under W37-Q5 (a), the deploy records what it put on the test Home Assistant (main
   session: the coder's guard refuses `scripts/deploy_test.sh`, and that stays, as the script
   reaches the test Home Assistant; its tests by the test writer; the code critic reviews it as any
   code): the commit, its tree, and whether the deployed paths had uncommitted changes, printed and
   kept beside the instance (fact 14). Its dry run shows the record. Undo: revert.
-- 🔒 **Stop**: once both rulesets require `Tests – full set` — read by the main session with `gh
+  Done 2026-12-20 (O16: not waited for). The script asks git about its own checkout only and
+  prints one line — the commit, its tree and the number of files in the deployed paths that are
+  not as the commit has them, each file counted, ignored ones too, without what the stream
+  leaves out —, lists those files on standard error, and a real deploy keeps the record beside
+  the instance as `deployed.txt`. No answer from git is recorded as `unknown`, never as a
+  commit, and the deploy goes on. The earlier record goes as the first file is replaced and the
+  new one is written once all are in place, so a deploy broken off in between leaves none.
+  The tests, written from the specification, and the reviews found four faults in the first
+  code, each fixed before the pull request: an ignored folder counted once, whatever it held; a
+  folder whose name only ends in `__pycache__` left out of the count; a staged rename to a
+  left-out name recorded as no change, though a committed file was gone from the stream; and —
+  there before this step — a failed making of the fresh `.incoming` directory not stopping the
+  deploy, which would have put an earlier deploy's left-over files in place. The first record
+  is written by the next deploy the owner starts.
+- ✅ 🔒 **Stop**: once both rulesets require `Tests – full set` — read by the main session with `gh
   api` and compared byte for byte with the job's name, `integration_id` 15368 ("The required
   check") — the owner grants the `workflow` scope for W37.8's push, taking it back at once.
-- **W37.8** The second workflow push (main session; the workflow tests by the test writer): the two
+  Passed 2026-12-20 (O16): the rulesets as read at W37.6, the scope granted.
+- ✅ **W37.8** The second workflow push (main session; the workflow tests by the test writer): the two
   per-version jobs renamed to names no ruleset requires (proposed `Parts and floors – supported
   Home Assistant version` and `Parts and floors – oldest supported Home Assistant version`), their
   floors, their artifact pattern and their three cases unchanged, `Tests – full set` still needing
   both (W37-Q8 (b), step (iii)); the old names gone from `CONTRIBUTING.md`. Its own run is the full
   set. Undo: a revert under a new grant; `Tests – full set` keeps reporting, so the rulesets need
   no change.
-- 🔒 **Stop** (O2: the local tests after GitHub): after a week of W37.6, the owner picks the local
+  Done 2026-12-20, ahead of W37.7 (O16: the grant came at once, so this push went first). The
+  two jobs carry the proposed names, through their matrix labels; nothing else of the workflow
+  changes but the comments that said the rulesets "are to" require the one check. The code
+  critic read the change before the push: no finding on the workflow. The workflow tests pin
+  the new names byte for byte and the old ones' absence from every workflow file, say that the
+  rulesets require the full set alone and no per-version job (a test of this was missing: the
+  old one passed for any job that always runs); tried by the test writer against wrong states
+  of the workflow and the rulesets, each caught. A test that read `CONTRIBUTING.md` for the
+  names was taken out again: the selection's drift guard refused it in the pull request's first
+  full run, as that document is one no test reads (W37-Q4) — its names are checked as a
+  document's, by reading.
+- ✅ 🔒 **Stop** (O2: the local tests after GitHub): after a week of W37.6, the owner picks the local
   rule (W37-Q8, still open).
-- **W37.9** The local rule as picked (main session for `CLAUDE.md`, docs writer for
+  Passed 2026-12-20 (O16, O17): the week was not waited for, and the owner picked (a).
+- ✅ **W37.9** The local rule as picked (main session for `CLAUDE.md`, docs writer for
   `CONTRIBUTING.md`).
+  Done 2026-12-20. `CLAUDE.md`'s "Local tests: only what the change touches" replaces "Tests
+  sized to the change" and the line that ran the whole Python suite before a commit: the
+  linters and the types, the core tests, the test files the change touches and those that
+  import a changed module, and each changed module read against its floor — never the whole
+  suite, which the pull request runs once. Its three commands were tried here (the core tests
+  with the measure in 28 s). `CONTRIBUTING.md`'s "Before a pull request" says the same to a
+  contributor. One line came from W37.8's own slip: code made to read a new file of the
+  repository runs the selection's drift guard too. The docs critic read both statements; its
+  findings — how the floor's report is read, the page's build, the two statements differing —
+  are taken in. Its second reading found the old rule left in the technical guide's "Running
+  the checks", in English and Polish, which still ran the whole suite: brought in line; and
+  "documents only: no test" now excepts a document a test reads.
 
 ## For the owner
 
@@ -1047,19 +1105,20 @@ Recommended: (a). **Decided: (b)** (the owner, 2026-12-20): the owner deletes `d
 ruleset at the switch (W37.6); going back means the owner making it again from `qas`. The weekly
 schedule is unaffected: it runs on `main`.
 
-### W37-Q8 ✅ The required checks' names; the local rule (open, later)
+### W37-Q8 ✅ The required checks' names; the local rule
 
 - Names: (a) keep both — on a confirmed run both name the run that tested the code; nothing for
   the owner to change; (b) **rename them** — three steps so no merge is blocked, a second workflow
   push and grant. Recommended: (a). **Decided: (b)** (the owner, 2026-12-20): one check,
   `Tests – full set`, as proposed in "The required check" — the name confirmed by the owner at
   the stop before W37.4 (O14: "3: ok").
-- The local rule (after its stop, O2; not answered yet, 🔒): (a) **ruff, format, mypy, the core
+- The local rule (after its stop, O2): (a) **ruff, format, mypy, the core
   tests, the changed test files and those importing a changed module, with those modules'
   coverage against their floors** (a subset's coverage is never above the whole run's: reaching
   the floor is enough; falling short means running more); never the full suite locally; (b) as today; (c) only ruff, format, mypy and
   the core tests. (b) repeats GitHub; (c) sends every slip there (16 of 28 failed pull requests
   failed on the floor, the oldest version or the committed page). **Recommended: (a).**
+  **Decided: (a)** (the owner, 2026-12-20, O17).
 
 ### W37-Q9 ✅ A newer release upstream: does the full set run again?
 
