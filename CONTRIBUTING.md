@@ -150,7 +150,8 @@ Every pull request runs these checks on GitHub Actions:
     floor needs more of its tests run, or new tests.
 - A change to the Boiler page (`frontend/`): `npm test` and `npm run build` there, commit the
   built files under `custom_components/vtherm_smart_boiler/frontend/`, and run
-  `tests/test_frontend.py` for the built page.
+  `tests/test_frontend.py` for the built page. If you changed a view or the drawing, also run the
+  page's browser tests: `npm run e2e` in `frontend/`.
 - A translation: `tests/test_translations.py`, `tests/test_settings_texts.py` and
   `tests/integration/test_e2e_fixtures.py`.
 - A workflow, a ruleset or `scripts/ci_select.py`: `tests/test_release.py` and
@@ -160,7 +161,9 @@ Every pull request runs these checks on GitHub Actions:
   `python -m pytest -q tests/test_ci_select.py -k drift_guard`. It fails when code reads a
   document that the selection of tests says no test reads. A change to such a document runs no
   test on GitHub, so nothing may depend on it.
-- Documents only: no test. A change that touches several of these: each that applies.
+- Documents only: no test, unless a test reads the document. Check with
+  `grep -rl "<the file's name>" tests/` and run the tests it finds. A change that touches several
+  of these: each that applies.
 - Every user-visible text goes through `translations/en.json`, with the same keys in every other
   language.
 - No installation-specific data (entity IDs, device names, one house's values) in code, defaults,
