@@ -1,10 +1,8 @@
 # Plan 0.2.5 — The fixes before 0.3
 
-Status: gathered on 2026-12-15/16 from the owner's decisions of 2026-12-15 ("the fixes first, as
-0.2.5; the bigger part later"). Nothing here is started. An item that needs it gets a step plan of
-its own (`plan-0.2.5-<item>.md`); each is built only at the owner's word, through the flow of
-`CLAUDE.md`, "Building a step with subagents". History once built: only the ✅ of a finished item
-is added. What comes after 0.2.5 is in [`plan-0.3.md`](plan-0.3.md), "Releases after 0.2.5".
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 ## Start here
 

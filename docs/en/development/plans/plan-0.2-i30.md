@@ -1,8 +1,8 @@
 # Plan 0.2, step I30 — Every circuit's supply and return
 
-Status: planned 2026-12-11 with the owner's decision of the same day and built the same day at the
-owner's word, on its own branch with one pull request to `dev`, after 0.2.3-beta.8's code reached
-`qas`. History once built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Release (the owner, 2026-12-11).** I30 goes out in 0.2.3-beta.8, with I26 to I29: the owner put it into `qas` before the beta was tagged.
 

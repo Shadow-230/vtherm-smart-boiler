@@ -1,9 +1,10 @@
 # Plan — A bench for the plugin's control
 
 Status: planned on 2026-12-10 at the owner's request ("save it as a plan to build, probably as a
-separate repository"), after reading KipK's `vtherm_bench`. Nothing is built. B0 holds the owner's
-decisions and the new repository. It holds nothing up: no other step of the plugin waits for the
-bench. History once built: only the ✅ of a finished step is added.
+separate repository"), after reading KipK's `vtherm_bench`. Where it stands:
+[the board](../plan.md). B0 holds the owner's decisions and the new repository. It holds nothing up:
+no other step of the plugin waits for the bench. History once built: only the ✅ of a finished step
+is added.
 
 ## Start here
 

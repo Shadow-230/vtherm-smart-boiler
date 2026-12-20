@@ -1,6 +1,8 @@
 # Plan 0.2, step I11 — Control switched in the plugin's settings
 
-Status: history — kept as it was written, in English only; only the ✅ of a finished step is still added. The current documents: [the documentation map](../../README.md).
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 Goal: control is switched on and off only by an administrator, in the plugin's own settings, as
 a feature is turned on in VT's — not from a dashboard. Automations may switch it. What control

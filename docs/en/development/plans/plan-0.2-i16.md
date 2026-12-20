@@ -1,6 +1,8 @@
 # Plan 0.2, step I16 — Why the boiler did it: the long burn put right, its evidence, the starts and the zones that cannot call
 
-Status: planned 2026-12-01. History once built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 ## Where this comes from
 

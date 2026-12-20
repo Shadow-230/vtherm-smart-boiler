@@ -1,7 +1,8 @@
 # Plan 0.2, step I14 — Corrections after the first configuration
 
-Status: planned 2026-11-29; nothing built yet. History once built: only the ✅ of a finished step is
-added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Releases (the owner, 2026-11-30).** 0.2.3-beta.2 holds what was on `dev` at a78d15f: I14.1–I14.9,
 I14.14–I14.19 and the page's first part (I14.16). The curve, its numbers and the units

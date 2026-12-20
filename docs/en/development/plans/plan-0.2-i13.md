@@ -1,7 +1,8 @@
 # Plan 0.2, step I13 — Corrections from the literature
 
-Status: planned 2026-11-26; nothing built yet. History once built: only the ✅ of a finished step is
-added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 ## The user's decision (2026-11-26)
 

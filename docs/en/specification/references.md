@@ -65,11 +65,72 @@ A step is a letter and a number. Each letter belongs to one plan:
 | Letters | Plan |
 |---|---|
 | A, B, C, D | [plan 0.1](../development/plans/plan-0.1.md) |
-| F, G, H, I, J, K, S | [plan 0.2](../development/plans/plan-0.2.md); steps I6 to I12 and G11 have plans of their own in the same folder (`I12.n` is one step of plan I12) |
+| F, G, H, I, J, K, S | [plan 0.2](../development/plans/plan-0.2.md); steps I6 to I31 and G11 have plans of their own in the same folder (`I12.n` is one sub-step of step I12) |
 | L, M, N, O, R, U, W | [plan 0.2.1](../development/plans/plan-0.2.1.md) |
 | Q, V, X, Y, Z | [plan 0.2.2](../development/plans/plan-0.2.2.md); `Q3.n` is one question of the research step Q3 |
 
 Plan 0.2.3 is split into parts 1 to 4 and uses the review codes above as its steps.
+
+### Steps I13 to I31 of plan 0.2
+
+Each step has a plan of its own in the plans' folder. A code such as `I28.9` is one sub-step of
+step I28. Steps I6 to I12 and G11 are in the table above.
+
+| Step | What it is | Plan |
+|---|---|---|
+| I13 | corrections from the literature | [plan-0.2-i13.md](../development/plans/plan-0.2-i13.md) |
+| I14 | corrections after the owner's first configuration of the beta | [plan-0.2-i14.md](../development/plans/plan-0.2-i14.md) |
+| I15 | the settings and the page after the owner's look at the beta | [plan-0.2-i15.md](../development/plans/plan-0.2-i15.md) |
+| I16 | why the boiler did it: the long burn, its evidence, the starts, the zones that cannot call | [plan-0.2-i16.md](../development/plans/plan-0.2-i16.md) |
+| I17 | the fixes after a full J4 run | [plan-0.2-i17.md](../development/plans/plan-0.2-i17.md) |
+| I18 | time ranges on the Burner tab and the Overview | [plan-0.2-i18.md](../development/plans/plan-0.2-i18.md) |
+| I19 | wrong, missing and mixed-up input, everywhere | [plan-0.2-i19.md](../development/plans/plan-0.2-i19.md) |
+| I20 | what the monitor says, after the owner's real data | [plan-0.2-i20.md](../development/plans/plan-0.2-i20.md) |
+| I21 | SmartPI 1.0's new inputs and the plugin | [plan-0.2-i21.md](../development/plans/plan-0.2-i21.md) |
+| I22 | "Heat now" as a request; the page's fixes after the production check | [plan-0.2-i22.md](../development/plans/plan-0.2-i22.md) |
+| I23 | VT's activation delay while the plugin heats; `I23.5` has [its own plan](../development/plans/plan-0.2.5-i23-5.md) | [plan-0.2-i23.md](../development/plans/plan-0.2-i23.md) |
+| I24 | repair issues that last, and an "Ignore" that holds | [plan-0.2-i24.md](../development/plans/plan-0.2-i24.md) |
+| I25 | a hot-water setpoint put back that cannot creep; J4's E5 | [plan-0.2-i25.md](../development/plans/plan-0.2-i25.md) |
+| I26 | the hold of VT's "off": never a start, its length from the installation's data | [plan-0.2-i26.md](../development/plans/plan-0.2-i26.md) |
+| I27 | the Overview's chart, readable on a phone | [plan-0.2-i27.md](../development/plans/plan-0.2-i27.md) |
+| I28 | a circuit behind a mixing valve, controlled by the plugin | [plan-0.2-i28.md](../development/plans/plan-0.2-i28.md) |
+| I29 | a mixing circuit shown on every view | [plan-0.2-i29.md](../development/plans/plan-0.2-i29.md) |
+| I30 | every circuit's supply and return | [plan-0.2-i30.md](../development/plans/plan-0.2-i30.md) |
+| I31 | the work before the release candidate | [plan-0.2-i31.md](../development/plans/plan-0.2-i31.md) |
+
+## Work items and the plans after 0.2
+
+The plans after 0.2 use codes of their own. Where one code has more than one meaning, see "Codes
+that mean more than one thing" below.
+
+| Code | What it is | Where it is defined |
+|---|---|---|
+| `W1` to `W38` (work items) | one item of the list of work after 0.2.4: anti-cycling, hydraulics, the water temperature, the boiler's data and more; an item that was built has a plan of its release | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items"; built in [plan-0.2.5.md](../development/plans/plan-0.2.5.md) (W18, W30 and W31 have step plans [plan-0.2.5-w18.md](../development/plans/plan-0.2.5-w18.md), [plan-0.2.5-w30.md](../development/plans/plan-0.2.5-w30.md), [plan-0.2.5-w31.md](../development/plans/plan-0.2.5-w31.md)) and [plan-0.2.6.md](../development/plans/plan-0.2.6.md) (W33: [plan-0.2.6-w33.md](../development/plans/plan-0.2.6-w33.md); W35; W36: [plan-0.2.6-w36.md](../development/plans/plan-0.2.6-w36.md)) |
+| `W37`, `W37.n` | the tests on GitHub, from a work branch to a release; `W37.n` is one step | [plan-ci-stages.md](../development/plans/plan-ci-stages.md) |
+| `O1` to `O14` | the owner's requests that plan W37 answers | plan-ci-stages.md |
+| `W37-Q1` to `W37-Q10`, `W36-Q1` to `W36-Q5` | a question to the owner; `Wn-Qm` is question m of work item n | plan-ci-stages.md; plan-0.2.6-w36.md |
+| `VD1` to `VD8` | the steps of the plugin in the VTherm Dashboard | [plan-vtherm-dashboard.md](../development/plans/plan-vtherm-dashboard.md) |
+| `U1` to `U8` (look) | the steps of the plugin's look in the VTherm Dashboard and on the Boiler page | [plan-dashboard-ui.md](../development/plans/plan-dashboard-ui.md) |
+| `T1` to `T4` (dashboard) | the tests of that look: mount as the host does, the real dashboard, our own page, the bench | plan-dashboard-ui.md, the table of tests |
+| `M1` to `M4` (AI assistants) | the steps of the boiler's data for AI assistants | [plan-mcp.md](../development/plans/plan-mcp.md) |
+| `T1` to `T12` (device templates) | the steps of the device templates | [plan-device-templates-2.md](../development/plans/plan-device-templates-2.md), "4. Steps"; the first plan, kept as history: [plan-device-templates.md](../development/plans/plan-device-templates.md) |
+| `B0` to `B7` | the steps of the bench that compares versions of the plugin's control; `B0` is the owner's decisions | [plan-bench.md](../development/plans/plan-bench.md) |
+| `DC0` to `DC6` | the parts of the documentation's corrections; `DC3.4` is one step | [plan-docs-corrections.md](../development/plans/plan-docs-corrections.md) |
+| `DC-D1` to `DC-D13` | the owner's decisions in that plan | plan-docs-corrections.md |
+
+## Codes that mean more than one thing
+
+Some codes were used again by later plans. The code alone does not say which is meant: look at
+where it stands, the date, and the plan or report named beside it.
+
+| Code | The meanings | How to tell them apart |
+|---|---|---|
+| `W1` to `W7` | (1) a step of the monitor phase of plan 0.2.1; (2) a work item of the list after 0.2.4 (the heat call, a minimum burn, hysteresis, a restart pause, a starts budget, "gives no heat" held); (3) a J4 scenario (`W1`, `W2`); (4) when a write happens, in plan 0.2.2's table of situations (`W0` to `W7`: `W3` during a hand-back, `W6` during a hot-water draw) | (1) is from September and October 2026, [plan-0.2.1.md](../development/plans/plan-0.2.1.md), "Phase W — monitor"; (2) is from December 2026, [plan-0.3.md](../development/plans/plan-0.3.md), "Work items"; (3) is in the test reports and `devenv/j4/`; (4) stands beside a situation `M8` to `M17` or the words "hand-back" or "write", [plan-0.2.2-details.md](../development/plans/plan-0.2.2-details.md), "When". `W7` is (2) or (4); `W8` and above are always (2) |
+| `M0` to `M7` | (1) a step of the hand-back phase of plan 0.2.1; (2) a row of the table of situations in the details of plan 0.2.2 (`M1` to `M17`); (3) a step of the AI assistants' plan (`M1` to `M4`) | (1) plan 0.2.1, "Phase M"; (2) [plan-0.2.2-details.md](../development/plans/plan-0.2.2-details.md), the table of situations; (3) [plan-mcp.md](../development/plans/plan-mcp.md), and the code of `llm.py`. `M8` and above are always (2) |
+| `T-n` | a missing test found by a review | the reviews (see above); the dash tells it |
+| `T1` to `T12` | (1) a step of the device templates; (2) a test of the plugin's look in the VTherm Dashboard (`T1` to `T4`); (3) a J4 scenario (`T1` to `T5`) | (1) [plan-device-templates-2.md](../development/plans/plan-device-templates-2.md); (2) [plan-dashboard-ui.md](../development/plans/plan-dashboard-ui.md); (3) `devenv/j4/` and the test reports. Only (1) goes above `T5` |
+| `U1` and the like | (1) a step of the Home Assistant integration phase of plan 0.2.1; (2) a step of the dashboard's look; (3) a J4 scenario | the plan named beside the code; J4 scenarios are in the test reports |
+| `B1` to `B7` | (1) a J4 scenario; (2) a step of the bench plan | (2) [plan-bench.md](../development/plans/plan-bench.md); (1) the test reports |
 
 ## Codes whose subject is gone
 
@@ -94,11 +155,32 @@ references still resolve; what they describe is no longer in the plugin.
 
 | Code | Example | What it is | Where it is explained |
 |---|---|---|---|
-| a scenario | `C5`, `N2`, `L1` | one test the J4 runner plays out | `devenv/j4/run.py`; results in [the test report of 0.2.3](../testing/reports/0.2.3.md), §4, then in [the test report of 0.2.5](../testing/reports/0.2.5.md) |
+| a scenario | `C5`, `N2`, `L1` | one test the J4 runner plays out: a letter and a number | the runner `devenv/j4/run.py` and the scripts beside it; results in [the test report of 0.2.3](../testing/reports/0.2.3.md), §4, then in the reports of [0.2.5](../testing/reports/0.2.5.md) and [0.2.7](../testing/reports/0.2.7.md), §4 |
+| `MV1` to `MV8` | `MV3` | the scenarios of a circuit behind a mixing valve | [plan-0.2-i28.md](../development/plans/plan-0.2-i28.md), [plan-0.2-i29.md](../development/plans/plan-0.2-i29.md); `devenv/j4/mixing.py` |
+| `OC1` to `OC5` | `OC2` | the scenarios of the central heating held off above an outdoor temperature | [plan-0.2.6-w33.md](../development/plans/plan-0.2.6-w33.md); `devenv/j4/cutoff.py` |
+| `DB1` | `DB1` | the scenario that mounts the plugin in the real VTherm Dashboard and checks that it draws | [plan-0.2-i25.md](../development/plans/plan-0.2-i25.md), I25.5; `devenv/j4/vt_dashboard.py` |
+| `code a` to `code ap` | `code ad` | one J4 session: one version of the code, deployed and tested; the codes run in order, `a`, `b` … `z`, `aa` … `ap` | see the list below |
 | `F-n` in a report's findings | `F7` | a finding of a J4 run | the test report, §7 |
 | `L-n` in a report's findings | `L6` | a known limit found in a J4 run | the test report, §7 |
 
 A scenario and a finding can share a code (scenario `F1` is the boiler's low-pressure fault,
-finding `F1` a missing file in the simulator); the table it appears in tells which. A finding
-the report does not list yet — `F14`, from the runs of 2026-10-14 — is explained in the
-code comment that cites it until the test report adds it.
+finding `F1` a missing file in the simulator); the table it appears in tells which. A scenario
+code is also a plan step's letter and number (`I1`, `W1`, `T1`, `U1` and more): the scenario's
+code stands in the test reports and `devenv/j4/`, the step's in the plans.
+
+Where each session's code is listed, by its letter:
+
+| Codes | Report |
+|---|---|
+| `a` to `al` | [the test report of 0.2.3](../testing/reports/0.2.3.md), §4 (sections 4.1 to 4.26, one or more codes each; `ac` to `ai` in 4.23) |
+| `am`, `an` | [the test report of 0.2.5](../testing/reports/0.2.5.md), §4 |
+| `ao`, `ap` | [the test report of 0.2.7](../testing/reports/0.2.7.md), §4 |
+
+Each run also has a plain report beside them, `<date>-test-report.md`, in the same folder; the
+newest ones carry the code in their name (`2026-12-18-ao-test-report.md`). The map of the reports is
+[the reports' guide](../testing/reports/README.md).
+
+Findings and limits are numbered through all the reports, they do not restart: `F1` to `F39` and
+`L1` to `L56` are in §7 of the report of 0.2.3, `L57` to `L61` in the report of 0.2.5, `F40` and
+`L62` to `L66` in the report of 0.2.7. `F14`, from the runs of 2026-10-14, is in the report of
+0.2.3, §7.

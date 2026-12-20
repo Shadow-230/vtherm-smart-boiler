@@ -13,7 +13,7 @@ samym miejscu pod `docs/pl/`.
 | [`user-guide/`](user-guide/user-guide.md) | jak zainstalować, ustawić i używać wtyczki | użytkownicy |
 | [`technical/`](technical/technical.md) | jak wtyczka jest zbudowana: jej części, jeden krok sterowania, testy | programiści |
 | [`specification/`](specification/scope.md) | co wtyczka robi i dlaczego: zakres, połączenia kotła, kody używane w kodzie | programiści, recenzenci |
-| [`development/`](development/plan.md) | plan rozwoju; plany każdego wydania i przeglądy (tylko po angielsku) | programiści |
+| [`development/`](development/plan.md) | plan rozwoju, czyli tablica tego, co zrobione, w pracy i do zrobienia; plany każdego wydania i przeglądy (tylko po angielsku) | programiści |
 | [`testing/`](testing/test-environment.md) | testowy Home Assistant i raporty z testów | testerzy |
 | `../images/` | obrazy wspólne dla wszystkich języków | — |
 
@@ -28,16 +28,19 @@ samym miejscu pod `docs/pl/`.
 | [Szablon urządzenia z objaśnieniami](specification/device-template.yaml) (YAML) | aktualny | [tak](../en/specification/device-template.yaml) |
 | [Kody odniesień](specification/references.md) | aktualny | [tak](../en/specification/references.md) |
 | [Literatura](specification/literature.md) | aktualny | [tak](../en/specification/literature.md) |
-| [Plan rozwoju](development/plan.md) | aktualny | [tak](../en/development/plan.md) |
+| [Plan rozwoju: tablica tego, co zrobione, w pracy i do zrobienia](development/plan.md) | aktualny | [tak](../en/development/plan.md) |
 | [Środowisko testowe](testing/test-environment.md) | aktualny | [tak](../en/testing/test-environment.md) |
 | [Raporty z testów: jak powstają](testing/reports/README.md) | aktualny | [tak](../en/testing/reports/README.md) |
-| [Raport z testów w trakcie](testing/reports/unreleased.md) | aktualny | [tak](../en/testing/reports/unreleased.md) |
-| [Raport z testów 0.2.5](testing/reports/0.2.5.md) | aktualny | [tak](../en/testing/reports/0.2.5.md) |
-| [Raport z testów 0.2.6](testing/reports/0.2.6.md) | aktualny | [tak](../en/testing/reports/0.2.6.md) |
-| [Raport z testów 0.2.4](testing/reports/0.2.4.md) | aktualny | [tak](../en/testing/reports/0.2.4.md) |
-| [Raport z testów 0.2.3](testing/reports/0.2.3.md) | aktualny | [tak](../en/testing/reports/0.2.3.md) |
+| [Raport z testów w trakcie](../en/testing/reports/unreleased.md) | aktualny | tylko po angielsku |
+| [Raport z testów 0.2.7](testing/reports/0.2.7.md) | historia | [tak](../en/testing/reports/0.2.7.md) |
+| [Raport z testów 0.2.6](testing/reports/0.2.6.md) | historia | [tak](../en/testing/reports/0.2.6.md) |
+| [Raport z testów 0.2.5](testing/reports/0.2.5.md) | historia | [tak](../en/testing/reports/0.2.5.md) |
+| [Raport z testów 0.2.4](testing/reports/0.2.4.md) | historia | [tak](../en/testing/reports/0.2.4.md) |
+| [Raport z testów 0.2.3](testing/reports/0.2.3.md) | historia | [pełny, po angielsku](../en/testing/reports/0.2.3.md) |
 | [Plany wydań](../en/development/plans/) | historia | tylko po angielsku |
 | [Przeglądy kodu](../en/development/reviews/) | historia | tylko po angielsku |
+| [Przeglądy kodu: spis](../en/development/reviews/README.md) | historia | tylko po angielsku |
+| [Plan rozwoju: historia do 0.2.7](../en/development/history-to-0.2.7.md) | historia | tylko po angielsku |
 | [Raport z testów z 2026-10-11](../en/testing/reports/2026-10-11-test-report.md) | historia | tylko po angielsku |
 | [Raport z testów z 2026-10-14](../en/testing/reports/2026-10-14-test-report.md) | historia | tylko po angielsku |
 | [Raport z testów z 2026-11-22](../en/testing/reports/2026-11-22-test-report.md) | historia | tylko po angielsku |

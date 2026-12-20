@@ -1,6 +1,8 @@
 # Plan 0.2, step I17 — After the full J4 on `qas` 9924a54
 
-Status: planned 2026-12-03. History once built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Release (the owner, 2026-12-04).** 0.2.3-beta.4 holds I15, I16 and I17, with the device templates' record (T2) and the test pack's fixes — `qas` 5ae24ee: J4 on `qas` 9924a54 for I15 and I16; I17 on GitHub's automated tests, the early warnings with VT 11.0.1, SmartPI 1.0.0 and `vtherm_api` 0.14.1, and a run on Home Assistant 2026.12.0b7.
 

@@ -8,18 +8,18 @@ every minute. Changes are therefore small, tested and reviewed before they reach
 | Branch | Holds | How changes arrive |
 |---|---|---|
 | your own branch (`feature/…`, `fix/…`; the maintainer's automation uses `claude/…`) | one change | your commits |
-| `dev` | integrated work | pull requests from working branches, merged once the checks pass |
-| `qas` | the state under test on a test Home Assistant | pull requests from `dev` only, approved and merged by the repository owner |
-| `main` (default) | the documentation; from the first release on, the releases | pull requests from `qas` only, approved and merged by the repository owner |
+| `qas` | the next version in the making; the source of the test Home Assistant | pull requests from working branches, merged once `Tests – full set` is green and the branch is up to date |
+| `main` (default) | the code ready for a release, and the documentation; it may be ahead of the newest release | pull requests from `qas` only, approved and merged by the repository owner |
 
-- Nobody pushes to `dev`, `qas` or `main` directly: every change starts on its own branch and
-  moves `branch → dev → qas → main` through pull requests.
-- Open every pull request against `dev` (not the default branch `main`). Pull requests against
-  `qas` or `main` from other branches are closed. A contributor's pull request into `dev` is
-  reviewed and merged by the repository owner; the maintainer's automation merges only its own.
+- Nobody pushes to `qas` or `main` directly: every change starts on its own branch, cut from
+  `qas`, and moves `branch → qas → main` through pull requests. There is no `dev` branch.
+- Open every pull request against `qas` (not the default branch `main`). Pull requests against
+  `main` from other branches are refused. The ruleset of `qas` asks for no approval, but open
+  review threads must be resolved before a merge. The maintainer reviews and merges a
+  contributor's pull request into `qas`; the maintainer's automation merges only its own.
 - Releases (tags `v*` and GitHub releases) are made by the repository owner only, from `main`.
   Each release carries the report of the tests its version passed, `docs/en/testing/reports/<version>.md`,
-  filed in `dev` after the release (`docs/en/testing/reports/README.md`).
+  filed in `qas` after the release (`docs/en/testing/reports/README.md`).
 - Versions are `MAJOR.MINOR.PATCH`, with `-beta.N` for a beta and `-rc.N` for a release candidate
   (RC): `0.2.3-beta.1`, `0.2.3-rc.1`, `0.2.3`. The tag is the version with a `v` in front
   (`v0.2.3-beta.1`). The repository's `manifest.json` holds `0.0.0`; the release's zip holds the
@@ -35,13 +35,13 @@ every minute. Changes are therefore small, tested and reviewed before they reach
   while the newest published regular release is not yet filed in the changelog (its non-empty
   `## [X.Y.Z]` section): the next tag waits until the bookkeeping after the release before is
   merged. A refused tag drafts nothing and blocks no later tag. Otherwise the workflow writes the
-  tag's version into the zip's manifest, then drafts the GitHub release, titled with the version
-  alone: a pre-release for a beta or a release candidate, `[Unreleased]` as its notes (its wrapped
-  lines joined, as GitHub shows every line break) with a link comparing it with the release
-  before, and `vtherm_smart_boiler.zip`. The owner edits the notes and publishes. A release made
+  tag's version into the zip's manifest, then drafts the GitHub release, titled
+  `Smart Boiler vX.Y.Z`: a pre-release for a beta or a release candidate, `[Unreleased]` as its
+  notes (its wrapped lines joined, as GitHub shows every line break) with a link comparing it with
+  the release before, and `vtherm_smart_boiler.zip`. The owner edits the notes and publishes. A release made
   with GitHub's form gets the zip added, unless it is published with the zip already: then the zip
   is left as it is. After a regular release, the
-  maintainer files the bookkeeping in `dev`, documents only: `[Unreleased]` moved under the
+  maintainer files the bookkeeping in `qas`, documents only: `[Unreleased]` moved under the
   version, the test report renamed, the maps and plans updated. A beta or a release candidate takes
   its notes from `[Unreleased]` too and gets no bookkeeping.
 - A mistake found after publication is the owner's to fix: the notes with `gh release edit`, the
@@ -50,7 +50,7 @@ every minute. Changes are therefore small, tested and reviewed before they reach
 - HACS and the Marketplace install the release's zip: `hacs.json` sets `zip_release` with the file
   name `vtherm_smart_boiler.zip`, so the version Home Assistant shows is the one written in the
   zip. The default branch stays offered as well.
-- History is never rewritten on `dev`, `qas` or `main` (no force pushes, no deletions).
+- History is never rewritten on `qas` or `main` (no force pushes, no deletions).
 
 ## Checks
 
@@ -58,12 +58,14 @@ Every pull request runs these checks on GitHub Actions:
 
 | Check | Runs on | Blocks a merge |
 |---|---|---|
-| Tests – supported Home Assistant version | every pull request; pushes to `qas` and `main`; weekly | yes |
-| Tests – oldest supported Home Assistant version | same | yes |
+| Tests – supported Home Assistant version | every pull request; pushes to `qas` and `main`; weekly; when started by hand | no; the full set needs it |
+| Tests – oldest supported Home Assistant version | same | no; the full set needs it |
+| Tests – full set | same | yes, in `qas` and `main` |
 | Home Assistant integration check (hassfest) | same | no |
 | HACS repository check | same | no |
-| Early warning – newest vtherm_api | weekly, on demand, pull requests into `qas` and `main` | no |
+| Early warning – newest vtherm_api | weekly, on demand, and where something newer exists upstream (see below) | no |
 | Early warning – newest Versatile Thermostat and SmartPI | same | no |
+| Early warning – newest VTherm Dashboard SDK | same | no |
 
 - The two test checks gather five parts run side by side for their Home Assistant version — lint
   (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant; then the other
@@ -71,22 +73,54 @@ Every pull request runs these checks on GitHub Actions:
   `tests/parts.py`) — and pass only when all five did. Then they check the coverage floor over
   the five: every module at least 95 % with branches, the config and options flows 100 %. The
   Home Assistant version tested is in each part's summary, its slowest tests in its log.
+- "Tests – full set" reports the whole: both Home Assistant versions with their floors, the page
+  and the page in a browser. It is the one check the rulesets of `qas` and `main` require. It
+  needs the two checks above, which still run and report.
 - The Boiler page has its own job, "The Boiler page": its tests, its types, and its built files
-  checked against its source. The two test checks pass only when it did.
-- A pull request that changes documentation only (Markdown files, including `CLAUDE.md`, `docs/`,
-  `LICENSE`; nothing under `.github/`) passes the two test checks without running the tests, as no
-  test reads those files; a change to any other file runs them in full.
+  checked against its source. "The Boiler page in a browser" is a job of its own too: the page's
+  views and the plugin in the VTherm Dashboard, in a headless browser. The test checks pass only
+  when both did.
+- A run does not always test. There are three cases:
+  1. A pull request into `qas` that changes only documents no test reads tests nothing.
+     The test checks still report, green at once, and the hassfest and HACS checks still run. A
+     pull request from `qas` into `main` always runs or confirms, whatever it changes. Those
+     documents are the files under `docs/<language>/development/`, `docs/<language>/testing/` and
+     `docs/<language>/technical/`, `docs/images/`, `docs/<language>/README.md`, `README.md`,
+     `README.pl.md`, `CLAUDE.md`, `CONTRIBUTING.md` and `devenv/README.md`. Any other file runs
+     the tests, as a test reads it — `CHANGELOG.md`, `LICENSE`, the user guide and the
+     specification among them.
+  2. Code that a full run already passed is confirmed, not tested again. A run in which every job
+     tested and passed leaves a marker for that exact code, kept 7 days. A run that only
+     confirmed leaves no new marker, so the 7 days count from the run that tested. A later run on
+     the very same code — the push after a merge, or the pull request that takes the same code one
+     branch further — starts every job. Each job that tests Python installs its packages as
+     always, and skips its lint, types and tests only where it installed exactly the packages the
+     earlier run tested with; if any package differs, that job tests again. The page's two jobs
+     skip their steps on the marker. The run's summary names the run that tested. Any doubt runs
+     the tests.
+  3. Everything else runs the full set.
+- A pull request into `main` must come from `qas`. From any other branch the test checks fail
+  with "main takes pull requests from qas only".
 - An early warning tests this integration against the newest releases of the projects it works
-  with. Its failure is not a fault of the pull request: it says that something upstream changed
-  and needs a look. The two that run every test run them in the same five parts as the test
-  checks, each part a check of its own.
+  with: `vtherm_api`, Versatile Thermostat with SmartPI, and the VTherm Dashboard SDK. Its failure
+  is not a fault of the pull request: it says that something upstream changed and needs a look. A
+  small job, "Newer releases upstream?", compares the newest releases with the versions this
+  repository pins. An early warning runs only where its own differs. This is checked on a pull
+  request from `qas` into `main` (from any other branch the run is refused and nothing runs), on a
+  run that confirms (it found a marker), and when started by hand. Every one of them runs on the
+  weekly schedule, and when started by hand with the input `early_warnings` set to `always`. Where
+  the comparison itself fails or is cut short, every early warning runs. The two that run every
+  test run them in the same five parts as the test checks, each part a check of its own.
+- Besides the three "Tests – …" checks, a pull request shows each part as a check of its own (for
+  example "Supported Home Assistant – part 2 of 4", "Oldest supported Home Assistant – core"),
+  "The Boiler page" and "The Boiler page in a browser", and three small ones: "What to run"
+  (decides which of the three cases applies), "Full set passed" (leaves the marker) and, where it
+  applies, "Newer releases upstream?". Only "Tests – full set" must be green to merge.
 - A newer commit on a pull request cancels the runs the commit before it started; pushes, the
   weekly runs and runs started by hand are never cancelled.
-- Merging into `dev` needs both test checks green and the branch up to date with `dev`; merging
-  into `qas` or `main` needs both test checks green and the repository owner's approval, and only
-  the owner merges. Neither asks for the branch to be up to date: `qas` takes pull requests from
-  `dev` only and `main` from `qas` only, and each merge leaves an empty merge commit the source
-  branch would otherwise have to take back first (the owner's change, 2026-10-12).
+- Merging into `qas` needs `Tests – full set` green and the branch up to date with `qas`; it
+  needs no approval. Merging into `main` needs the same check green and the repository owner's
+  approval, and only the owner merges. `main` takes pull requests from `qas` only.
 
 ## Before a pull request
 

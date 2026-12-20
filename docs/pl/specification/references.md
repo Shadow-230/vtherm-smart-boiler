@@ -65,11 +65,72 @@ Krok to litera i liczba. Każda litera należy do jednego planu:
 | Litery | Plan |
 |---|---|
 | A, B, C, D | [plan 0.1](../../en/development/plans/plan-0.1.md) |
-| F, G, H, I, J, K, S | [plan 0.2](../../en/development/plans/plan-0.2.md); kroki od I6 do I12 i G11 mają własne plany w tym samym katalogu (`I12.n` to jeden krok planu I12) |
+| F, G, H, I, J, K, S | [plan 0.2](../../en/development/plans/plan-0.2.md); kroki od I6 do I31 i G11 mają własne plany w tym samym katalogu (`I12.n` to jeden podkrok kroku I12) |
 | L, M, N, O, R, U, W | [plan 0.2.1](../../en/development/plans/plan-0.2.1.md) |
 | Q, V, X, Y, Z | [plan 0.2.2](../../en/development/plans/plan-0.2.2.md); `Q3.n` to jedno pytanie kroku badawczego Q3 |
 
 Plan 0.2.3 jest podzielony na części od 1 do 4, a za kroki służą mu kody z przeglądów powyżej.
+
+### Kroki od I13 do I31 planu 0.2
+
+Każdy krok ma własny plan w katalogu planów. Kod taki jak `I28.9` to jeden podkrok kroku I28.
+Kroki od I6 do I12 i G11 są w tabeli wyżej.
+
+| Krok | Co to jest | Plan |
+|---|---|---|
+| I13 | poprawki z literatury | [plan-0.2-i13.md](../../en/development/plans/plan-0.2-i13.md) |
+| I14 | poprawki po pierwszej konfiguracji bety przez właściciela | [plan-0.2-i14.md](../../en/development/plans/plan-0.2-i14.md) |
+| I15 | ustawienia i strona po obejrzeniu bety przez właściciela | [plan-0.2-i15.md](../../en/development/plans/plan-0.2-i15.md) |
+| I16 | dlaczego kocioł to zrobił: długie palenie, jego dowody, starty i strefy, które nie mogą wołać o ciepło | [plan-0.2-i16.md](../../en/development/plans/plan-0.2-i16.md) |
+| I17 | poprawki po pełnym przebiegu J4 | [plan-0.2-i17.md](../../en/development/plans/plan-0.2-i17.md) |
+| I18 | zakresy czasu na karcie Palnik i w Przeglądzie | [plan-0.2-i18.md](../../en/development/plans/plan-0.2-i18.md) |
+| I19 | złe, brakujące i pomylone dane wejściowe, wszędzie | [plan-0.2-i19.md](../../en/development/plans/plan-0.2-i19.md) |
+| I20 | co mówi monitor, po rzeczywistych danych właściciela | [plan-0.2-i20.md](../../en/development/plans/plan-0.2-i20.md) |
+| I21 | nowe wejścia SmartPI 1.0 i wtyczka | [plan-0.2-i21.md](../../en/development/plans/plan-0.2-i21.md) |
+| I22 | „Grzej teraz” jako prośba; poprawki strony po sprawdzeniu na produkcji | [plan-0.2-i22.md](../../en/development/plans/plan-0.2-i22.md) |
+| I23 | opóźnienie włączenia VT, gdy wtyczka grzeje; `I23.5` ma [własny plan](../../en/development/plans/plan-0.2.5-i23-5.md) | [plan-0.2-i23.md](../../en/development/plans/plan-0.2-i23.md) |
+| I24 | zgłoszenia napraw, które trwają, i „Ignoruj”, które działa | [plan-0.2-i24.md](../../en/development/plans/plan-0.2-i24.md) |
+| I25 | przywrócona nastawa ciepłej wody, która nie może się przesuwać; E5 w J4 | [plan-0.2-i25.md](../../en/development/plans/plan-0.2-i25.md) |
+| I26 | wstrzymanie po „wyłączeniu” VT: nigdy start, jego długość z danych instalacji | [plan-0.2-i26.md](../../en/development/plans/plan-0.2-i26.md) |
+| I27 | wykres w Przeglądzie, czytelny na telefonie | [plan-0.2-i27.md](../../en/development/plans/plan-0.2-i27.md) |
+| I28 | obieg za zaworem mieszającym, sterowany przez wtyczkę | [plan-0.2-i28.md](../../en/development/plans/plan-0.2-i28.md) |
+| I29 | obieg mieszający pokazany na każdym widoku | [plan-0.2-i29.md](../../en/development/plans/plan-0.2-i29.md) |
+| I30 | zasilanie i powrót każdego obiegu | [plan-0.2-i30.md](../../en/development/plans/plan-0.2-i30.md) |
+| I31 | prace przed kandydatem do wydania | [plan-0.2-i31.md](../../en/development/plans/plan-0.2-i31.md) |
+
+## Elementy pracy i plany po 0.2
+
+Plany po 0.2 mają własne kody. Gdy jeden kod znaczy więcej niż jedno, patrz niżej „Kody, które
+znaczą więcej niż jedno”.
+
+| Kod | Co to jest | Gdzie jest wyjaśniony |
+|---|---|---|
+| `W1` do `W38` (elementy pracy) | jeden element listy prac po 0.2.4: unikanie krótkich cykli, hydraulika, temperatura wody, dane kotła i inne; element, który zbudowano, ma plan swojego wydania | [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”; zbudowane w [plan-0.2.5.md](../../en/development/plans/plan-0.2.5.md) (W18, W30 i W31 mają plany kroków [plan-0.2.5-w18.md](../../en/development/plans/plan-0.2.5-w18.md), [plan-0.2.5-w30.md](../../en/development/plans/plan-0.2.5-w30.md), [plan-0.2.5-w31.md](../../en/development/plans/plan-0.2.5-w31.md)) i [plan-0.2.6.md](../../en/development/plans/plan-0.2.6.md) (W33: [plan-0.2.6-w33.md](../../en/development/plans/plan-0.2.6-w33.md); W35; W36: [plan-0.2.6-w36.md](../../en/development/plans/plan-0.2.6-w36.md)) |
+| `W37`, `W37.n` | testy na GitHubie, od gałęzi roboczej do wydania; `W37.n` to jeden krok | [plan-ci-stages.md](../../en/development/plans/plan-ci-stages.md) |
+| `O1` do `O14` | prośby właściciela, na które odpowiada plan W37 | plan-ci-stages.md |
+| `W37-Q1` do `W37-Q10`, `W36-Q1` do `W36-Q5` | pytanie do właściciela; `Wn-Qm` to pytanie m elementu pracy n | plan-ci-stages.md; plan-0.2.6-w36.md |
+| `VD1` do `VD8` | kroki wtyczki w VTherm Dashboard | [plan-vtherm-dashboard.md](../../en/development/plans/plan-vtherm-dashboard.md) |
+| `U1` do `U8` (wygląd) | kroki wyglądu wtyczki w VTherm Dashboard i na stronie Kocioł | [plan-dashboard-ui.md](../../en/development/plans/plan-dashboard-ui.md) |
+| `T1` do `T4` (panel) | testy tego wyglądu: montaż tak jak robi to gospodarz, prawdziwy panel, nasza własna strona, stanowisko testowe | plan-dashboard-ui.md, tabela testów |
+| `M1` do `M4` (asystenci AI) | kroki udostępniania danych kotła asystentom AI | [plan-mcp.md](../../en/development/plans/plan-mcp.md) |
+| `T1` do `T12` (szablony urządzeń) | kroki szablonów urządzeń | [plan-device-templates-2.md](../../en/development/plans/plan-device-templates-2.md), „4. Steps”; pierwszy plan, zachowany jako historia: [plan-device-templates.md](../../en/development/plans/plan-device-templates.md) |
+| `B0` do `B7` | kroki stanowiska, które porównuje wersje sterowania wtyczki; `B0` to decyzje właściciela | [plan-bench.md](../../en/development/plans/plan-bench.md) |
+| `DC0` do `DC6` | części poprawek dokumentacji; `DC3.4` to jeden krok | [plan-docs-corrections.md](../../en/development/plans/plan-docs-corrections.md) |
+| `DC-D1` do `DC-D13` | decyzje właściciela w tym planie | plan-docs-corrections.md |
+
+## Kody, które znaczą więcej niż jedno
+
+Niektóre kody późniejsze plany wykorzystały ponownie. Sam kod nie mówi, o które chodzi: patrz,
+gdzie stoi, jaka jest data i jaki plan albo raport jest podany obok.
+
+| Kod | Znaczenia | Jak je odróżnić |
+|---|---|---|
+| `W1` do `W7` | (1) krok fazy monitora planu 0.2.1; (2) element pracy z listy po 0.2.4 (wywołanie ciepła, minimalne palenie, histereza, pauza po restarcie, budżet startów, „nie daje ciepła” utrzymane); (3) scenariusz J4 (`W1`, `W2`); (4) kiedy następuje zapis, w tabeli sytuacji planu 0.2.2 (`W0` do `W7`: `W3` podczas oddania kotła, `W6` podczas poboru ciepłej wody) | (1) pochodzi z września i października 2026, [plan-0.2.1.md](../../en/development/plans/plan-0.2.1.md), „Phase W — monitor”; (2) z grudnia 2026, [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”; (3) jest w raportach z testów i w `devenv/j4/`; (4) stoi obok sytuacji `M8` do `M17` albo słów o oddaniu kotła lub zapisie, [plan-0.2.2-details.md](../../en/development/plans/plan-0.2.2-details.md), „When”. `W7` to (2) albo (4); `W8` i wyżej to zawsze (2) |
+| `M0` do `M7` | (1) krok fazy zwrotu sterowania w planie 0.2.1; (2) wiersz tabeli sytuacji w szczegółach planu 0.2.2 (`M1` do `M17`); (3) krok planu asystentów AI (`M1` do `M4`) | (1) plan 0.2.1, „Phase M”; (2) [plan-0.2.2-details.md](../../en/development/plans/plan-0.2.2-details.md), tabela sytuacji; (3) [plan-mcp.md](../../en/development/plans/plan-mcp.md) i kod w `llm.py`. `M8` i wyżej to zawsze (2) |
+| `T-n` | brakujący test znaleziony w przeglądzie | przeglądy (patrz wyżej); odróżnia go kreska |
+| `T1` do `T12` | (1) krok szablonów urządzeń; (2) test wyglądu wtyczki w VTherm Dashboard (`T1` do `T4`); (3) scenariusz J4 (`T1` do `T5`) | (1) [plan-device-templates-2.md](../../en/development/plans/plan-device-templates-2.md); (2) [plan-dashboard-ui.md](../../en/development/plans/plan-dashboard-ui.md); (3) `devenv/j4/` i raporty z testów. Tylko (1) sięga wyżej niż `T5` |
+| `U1` i podobne | (1) krok fazy integracji z Home Assistantem w planie 0.2.1; (2) krok wyglądu w panelu; (3) scenariusz J4 | plan podany obok kodu; scenariusze J4 są w raportach z testów |
+| `B1` do `B7` | (1) scenariusz J4; (2) krok planu stanowiska | (2) [plan-bench.md](../../en/development/plans/plan-bench.md); (1) raporty z testów |
 
 ## Kody, których przedmiot zniknął
 
@@ -94,12 +155,31 @@ odwołania nadal da się odnaleźć; tego, co opisują, nie ma już we wtyczce.
 
 | Kod | Przykład | Co to jest | Gdzie jest wyjaśniony |
 |---|---|---|---|
-| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4 | `devenv/j4/run.py`; wyniki w [raporcie z testów 0.2.3](../testing/reports/0.2.3.md), §4, potem w [raporcie z testów 0.2.5](../testing/reports/0.2.5.md) |
+| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4: litera i liczba | program `devenv/j4/run.py` i skrypty obok; wyniki w [raporcie z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4, potem w raportach [0.2.5](../../en/testing/reports/0.2.5.md) i [0.2.7](../../en/testing/reports/0.2.7.md), §4 |
+| `MV1` do `MV8` | `MV3` | scenariusze obiegu za zaworem mieszającym | [plan-0.2-i28.md](../../en/development/plans/plan-0.2-i28.md), [plan-0.2-i29.md](../../en/development/plans/plan-0.2-i29.md); `devenv/j4/mixing.py` |
+| `OC1` do `OC5` | `OC2` | scenariusze centralnego ogrzewania wyłączanego powyżej temperatury zewnętrznej | [plan-0.2.6-w33.md](../../en/development/plans/plan-0.2.6-w33.md); `devenv/j4/cutoff.py` |
+| `DB1` | `DB1` | scenariusz, który montuje wtyczkę w prawdziwym VTherm Dashboard i sprawdza, że się rysuje | [plan-0.2-i25.md](../../en/development/plans/plan-0.2-i25.md), I25.5; `devenv/j4/vt_dashboard.py` |
+| `code a` do `code ap` | `code ad` | jedna sesja J4: jedna wersja kodu, wgrana i przetestowana; kody idą po kolei: `a`, `b` … `z`, `aa` … `ap` | lista niżej |
 | `F-n` w ustaleniach raportu | `F7` | ustalenie z przebiegu J4 | raport z testów, §7 |
 | `L-n` w ustaleniach raportu | `L6` | znane ograniczenie znalezione w przebiegu J4 | raport z testów, §7 |
 
 Scenariusz i ustalenie mogą mieć ten sam kod (scenariusz `F1` to usterka niskiego ciśnienia w
 kotle, ustalenie `F1` to brakujący plik w symulatorze); tabela, w której kod stoi, mówi, o które
-chodzi. Ustalenie, którego raport jeszcze nie wymienia — `F14`, z przebiegów z
-2026-10-14 — jest wyjaśnione w komentarzu w kodzie, który je przywołuje, dopóki raport go nie
-doda.
+chodzi. Kod scenariusza to też litera i liczba kroku planu (`I1`, `W1`, `T1`, `U1` i inne): kod
+scenariusza stoi w raportach z testów i w `devenv/j4/`, kod kroku w planach.
+
+Gdzie wymieniony jest kod każdej sesji, według jego litery:
+
+| Kody | Raport |
+|---|---|
+| `a` do `al` | [raport z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4 (sekcje od 4.1 do 4.26, w każdej jeden kod lub więcej; od `ac` do `ai` w 4.23) |
+| `am`, `an` | [raport z testów 0.2.5](../../en/testing/reports/0.2.5.md), §4 |
+| `ao`, `ap` | [raport z testów 0.2.7](../../en/testing/reports/0.2.7.md), §4 |
+
+Każdy przebieg ma też zwykły raport obok, `<data>-test-report.md`, w tym samym katalogu; najnowsze
+mają kod w nazwie (`2026-12-18-ao-test-report.md`). Mapa raportów to
+[przewodnik po raportach](../../en/testing/reports/README.md).
+
+Ustalenia i ograniczenia są numerowane przez wszystkie raporty i nie zaczynają się od nowa: `F1`
+do `F39` i `L1` do `L56` są w §7 raportu 0.2.3, `L57` do `L61` w raporcie 0.2.5, `F40` i `L62`
+do `L66` w raporcie 0.2.7. `F14`, z przebiegów z 2026-10-14, jest w raporcie 0.2.3, §7.

@@ -1,6 +1,8 @@
 # Plan 0.2, step I12 — Data through `vtherm_api`
 
-Status: history — kept as it was written, in English only; only the ✅ of a finished step is still added. The current documents: [the documentation map](../../README.md).
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 Goal: the data exchanged between VT, SmartPI and the plugin goes through `vtherm_api` wherever
 the API has it, and what nobody uses goes. What the API lacks is listed below, with the reason
