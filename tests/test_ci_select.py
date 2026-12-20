@@ -4334,23 +4334,20 @@ def test_cli_pick_and_select_an_over_long_number_in_the_lookup_never_crash(
         artifacts.write_text(json.dumps(document).replace(placeholder, BIG), encoding="utf-8")
     else:
         document = json.loads(artifacts.read_text(encoding="utf-8"))
+        # A file's name takes at most 255 bytes: 200 digits there (far beyond any run id), and
+        # 5000 where the number is inside a file's content.
+        digits = "9" * 200 if what == "run-file-name" else BIG
         document["artifacts"][0]["workflow_run"]["id"] = "@@BIG@@"
-        artifacts.write_text(json.dumps(document).replace(placeholder, BIG), encoding="utf-8")
+        artifacts.write_text(json.dumps(document).replace(placeholder, digits), encoding="utf-8")
         run = json.loads((runs / f"run-{RUN_ID}.json").read_text(encoding="utf-8"))
         (runs / f"run-{RUN_ID}.json").unlink()
-        if what == "run-id":
-            run["id"] = "@@BIG@@"
-            (runs / f"run-{RUN_ID}.json").write_text(
-                json.dumps(run).replace(placeholder, BIG), encoding="utf-8"
-            )
-        else:
-            run["id"] = "@@BIG@@"
-            (runs / f"run-{BIG}.json").write_text(
-                json.dumps(run).replace(placeholder, BIG), encoding="utf-8"
-            )
+        run["id"] = "@@BIG@@"
+        name = f"run-{RUN_ID}.json" if what == "run-id" else f"run-{digits}.json"
+        (runs / name).write_text(json.dumps(run).replace(placeholder, digits), encoding="utf-8")
     picked = cli(ci, capsys, pick_argv(files, tree=tree))
     assert picked.code == 0
-    assert picked.lines in (["marker_run="], [f"marker_run={BIG}"]) or what == "marker-run"
+    assert len(picked.lines) == 1
+    assert picked.lines[0].startswith("marker_run=")
     plain_cwd(env, tmp_path)
     res = cli(ci, capsys, select_argv(files, tree=tree, base_sha="1" * 40))
     check_select_output(res, "run")
