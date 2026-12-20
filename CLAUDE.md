@@ -88,9 +88,10 @@ Each topic lives only in its file; do not copy it here.
   dashboard's look (`plan-dashboard-ui.md`, decision 4): the VTherm Dashboard's release zip (0.3.1,
   Apache-2.0) from its GitHub release into `.tools/vtherm_dashboard/<version>/`, checked against its
   published SHA-256 (`scripts/bootstrap_dashboard.sh`), to render the plugin in it locally and in
-  CI. Consented 2026-11-26: useful literature is kept
-  only in the git-ignored `research/literature/`, each file listed with its source and licence in
-  its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
+  CI; its newest regular release likewise, into a folder of its own, since the owner's word of
+  2026-12-20 ("we test the newest": 0.4.0 then, below). Consented 2026-11-26: useful literature
+  is kept only in the git-ignored `research/literature/`, each file listed with its source and
+  licence in its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
   references, in `docs/en/specification/literature.md` (the user, 2026-11-26); the SmartPI
   project's documents at `/home/ai/projects/vtherm_smartpi/` may be read. Sources and documents of typical DIY boiler
   interfaces (OTGW, ESPHome, EMS-ESP, DIYLess and the like) are downloaded on purpose into the
@@ -107,9 +108,15 @@ Each topic lives only in its file; do not copy it here.
   release, a pull request moves the pins to it — CI's by the release commit, `vendor/` fetched by
   that commit into a folder of its own, `vtherm_api` from PyPI into `.venv/` — with the tests the
   new release changes and the facts below brought up to date; what the plugin must change for it
-  is reported first. `vendor/` is shared with the main checkout, from which the test bench is
-  deployed: its links move to a new release only on the owner's word, as they change what the next
-  deploy installs.
+  is reported first. The same holds for the VTherm Dashboard and its SDK (the owner, 2026-12-20:
+  "we test the newest"): the page is built with the newest regular release of
+  `@vtherm/dashboard-sdk` and the browser tests run the plugin in the newest regular release of
+  the dashboard — never a pre-release —, and a pull request moves their pins as soon as a newer
+  one is out, also where the early warning passes on it: `frontend/package.json` with its lock
+  file, the version and the published SHA-256 in `scripts/bootstrap_dashboard.sh`, the version in
+  `frontend/e2e/server.mjs`, the page built again and the browser tests run on it. `vendor/` is
+  shared with the main checkout, from which the test bench is deployed: its links move to a new
+  release only on the owner's word, as they change what the next deploy installs.
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
   Exceptions: files and directories in the agreed layout (the "Layout" sections of
@@ -534,6 +541,17 @@ Each topic lives only in its file; do not copy it here.
   with a 60 s heartbeat its discovery does not force; EMS-ESP publishes its boiler data every
   10 s by default (0: on change), under the base topic `ems-esp` by default
   (`research/2026-10-08-i6-reporting-behaviour.md`, `research/2026-10-09-i6-7-ems-esp-facts.md`).
+- **VTherm Dashboard** (`bontiv/vtherm_dashboard`, Apache-2.0; its SDK is `@vtherm/dashboard-sdk`
+  on npm). 0.4.0 (released 2026-12-10) leaves the SDK's interface as in 0.3.1 — only comments
+  differ, and the page's two modules come out of the build byte for byte the same — and gives a
+  widget's `size.rows` a new meaning: rows of the dashboard's grid, 120 px each, where 0.3.1 had
+  a least height in units of 140 px (`rows: 2` is 256 px, was at least 296 px); a widget without
+  rows takes one row, at least 120 px; a card still grows with what it holds, and small cards
+  stack beside a taller one. Its notes say no plugin needs to change. It asks for `vtherm_api`
+  0.13.1 or later and edits the settings of VT 10.6.6 to before 13.0. The 0.5 pre-releases edit
+  only VT 13 (VT 10 to 12 are read-only there) and drop the dashboard's own plugins
+  `core_auto_start_stop` and `core_heating_failure`; this plugin anchors on neither
+  (`research/2026-12-20-dashboard-0.4.0-impact.md`).
 - **Related plugins (no overlap)**: `vtherm_heating_failure_detection` (rooms),
   `vtherm_heating_optimizer` (chooses pellet/AC/electric source), `vtherm_adaptive_tpi`.
   `vtherm_pellet_stove` (MIT) drives a central heat source — a reference. No license, ideas

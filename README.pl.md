@@ -55,7 +55,7 @@ o tym sygnał pompy.
 | Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 12.1.1, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
 | SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.1.3 |
-| VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (testy automatyczne uruchamiają wtyczkę w 0.3.1; widziana w działaniu z 0.4.0 na testowym Home Assistancie) |
+| VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (testy automatyczne uruchamiają wtyczkę w 0.4.0) |
 
 Monitorować można każdy kocioł, którego sygnały Home Assistant pokazuje jako encje. Do
 sterowania wtyczka zapisuje przez OpenTherm Gateway (integrację `opentherm_gw` z Home Assistant

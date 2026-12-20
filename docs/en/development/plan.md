@@ -206,9 +206,9 @@ The Smart Boiler page and the plugin's parts in the VTherm Dashboard have tests 
 `frontend/` (`docs/en/development/plans/plan-dashboard-ui.md`, "The automated tests"):
 
 - unit tests (`npm test`, vitest), among them each part the dashboard shows, mounted the way the
-  dashboard 0.3.1 mounts it, with all it passes (T1);
+  dashboard 0.4.0 mounts it, with all it passes (T1);
 - browser tests (`npm run e2e`, Playwright, headless Chromium): the Smart Boiler page's views (T3)
-  and the plugin in the real VTherm Dashboard 0.3.1 — its released frontend, fetched by
+  and the plugin in the real VTherm Dashboard 0.4.0 — its released frontend, fetched by
   `scripts/bootstrap_dashboard.sh` and checked against its SHA-256 — with a stand-in Home
   Assistant whose data come from the plugin's own commands (T2). Each view at 1280 and 390 px:
   nothing the dashboard cannot show, no error, layout checks (cards of a row as tall as each other,

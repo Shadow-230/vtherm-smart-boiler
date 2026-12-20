@@ -1301,10 +1301,10 @@ słowo nie jest rozdzielone na dwie linie, karty obok siebie mają równą wysok
 w swojej wysokości. Najpierw sprawdzają same siebie, na stronie z celowo zrobionymi błędami.
 `../scripts/env.sh npm run e2e:page` (T3) uruchamia je na widokach strony „Smart Boiler”, na tych samych
 przykładowych danych. `../scripts/env.sh npm run e2e:dashboard` (T2) uruchamia je w prawdziwym
-VTherm Dashboard: jego wydany frontend (0.3.1) na tych samych danych, z zastępstwem Home Assistant
+VTherm Dashboard: jego wydany frontend (0.4.0) na tych samych danych, z zastępstwem Home Assistant
 (`frontend/e2e/harness/`); zgłasza też błąd, gdy panel nie mógł pokazać jakiejś części, i przy
 każdym błędzie na stronie. `scripts/env.sh scripts/bootstrap_dashboard.sh` umieszcza to wydanie
-w `.tools/vtherm_dashboard/0.3.1/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
+w `.tools/vtherm_dashboard/0.4.0/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
 Zrzuty ekranu trafiają do `.tmp/screenshots/page/` i `.tmp/screenshots/dashboard/`. Bez Chromium
 albo bez panelu test mówi o tym i jest pomijany; z `E2E_REQUIRED=1`, jak w CI, kończy się błędem.
 Zastępstwo nie umie narysować własnych elementów Home Assistant (`ha-card`, `ha-selector`): tam
