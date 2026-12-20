@@ -1,5 +1,5 @@
 {
-  "name": "qas: pull requests only, after the checks",
+  "name": "qas: pull requests from dev only, the owner approves and merges",
   "target": "branch",
   "enforcement": "active",
   "conditions": {

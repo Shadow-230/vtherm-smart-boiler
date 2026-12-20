@@ -10,8 +10,9 @@ done. The stop before W37.4 is passed (O14, 2026-12-20): the owner chose W37-Q9 
 (a), confirmed the check's name and granted the `workflow` scope for W37.4's push. W37.4, the
 first workflow push, is built (2026-12-20). The stop before W37.6 is passed (O15, 2026-12-20):
 the owner has the switch made at once, so W37.5's five days were not waited for — what it was
-to show is measured in the week after the switch instead. Next: W37.6, the switch; every later
-🔒 stop still holds.
+to show is measured in the week after the switch instead. W37.6, the switch, is made
+(2026-12-20): work goes from a work branch into `qas`. Next: its week's measure, W37.7 (the
+deploy's record) and the 🔒 stop before W37.8; every later 🔒 stop still holds.
 Built through the flow of `CLAUDE.md` ("Building a step with subagents"), each step its own pull
 request. It holds nothing up. Nothing here touches control: no code of the plugin changes, only
 the branches and when its tests run. History once built: only the ✅ of a finished step is added.
@@ -866,7 +867,7 @@ branches; only then the switch. The main session reads the measures with `gh`.
 - ✅ 🔒 **Stop**: the owner says the switch may go ahead, and when (W37-Q10 is answered, (a): its
   working rule goes into `CLAUDE.md` at step 3). The go-ahead covers explicitly Claude's merge of step 3's
   pull request — the one that rewrites the rule allowing that merge. Passed: O15, at once.
-- **W37.6** The switch, at a moment when `dev` and `qas` hold the same tree (right after a
+- ✅ **W37.6** The switch, at a moment when `dev` and `qas` hold the same tree (right after a
   promotion, no pull request open):
   1. The owner changes `qas`'s ruleset to what `dev`'s is today, its `name` too: no `update` rule; a
      pull request with 0 approvals, no code-owner review, no last-push approval; the required
@@ -885,6 +886,27 @@ branches; only then the switch. The main session reads the measures with `gh`.
   `qas`'s and `main`'s rulesets back and makes `dev` again from `qas` with its ruleset (the owner's
   action; it then holds what was merged into `qas` since the switch); step 3 reverted. The
   workflow needs no change either way.
+  Done 2026-12-20, at once (O15). The promotion it begins with was pull request #553, `dev` →
+  `qas`, carrying #550–#552 and nothing else (`qas` and `main` held one tree before it). Its own
+  run was the full set, not a confirmation — the workflow's rule for a pull request that changes
+  `scripts/ci_select.py`, new against `qas` — and the push after its merge confirmed on that
+  run's marker in 1 min 40 s, the first confirmation on a push. Step 1: the owner changed `qas`'s
+  ruleset (no `update` rule; 0 approvals, no code-owner review, no last-push approval; strict;
+  `Tests – full set` in place of the two) and `main`'s (`Tests – full set` in place of the two,
+  the rest as it was). The main session read both through the API and compared them with the
+  files rule by rule: each `context` is the job's name byte for byte, with `integration_id`
+  15368 — so the reading the stop before W37.8 asks for is made. At the first reading `qas`'s
+  check had no source ("any source": any program with write access could have reported it); the
+  owner then set GitHub Actions. `qas`'s ruleset keeps its old name, "qas: pull requests from
+  dev only, the owner approves and merges", as the owner left it: the file records it, though
+  it no longer says what the rule does. The bypass list is not shown to the bot's account, so
+  the files keep what was recorded. Step 2: the owner deleted `dev`'s ruleset; the branch is the
+  owner's to delete, and the main session merges step 3's pull request only once it is gone.
+  Step 3: this step's pull request, the first into `qas` — `CLAUDE.md`, the rulesets' files, and
+  the documents of fact 13 by the docs writer, reviewed by the docs critic (three small
+  findings, applied). No test needed a change: none pins `dev`, and the rulesets' test holds for
+  any ruleset. Step 4 follows its merge; the main checkout, from which the test bench is
+  deployed, moves to `qas` on the owner's word.
 - **W37.7** Under W37-Q5 (a), the deploy records what it put on the test Home Assistant (main
   session: the coder's guard refuses `scripts/deploy_test.sh`, and that stays, as the script
   reaches the test Home Assistant; its tests by the test writer; the code critic reviews it as any
