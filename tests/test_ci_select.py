@@ -3932,13 +3932,44 @@ ALLOWED_ENV = {
 }
 
 
-def test_script_reads_no_environment_variable_but_those_named() -> None:
-    """The interface names ten variables; any other (a token, a path) is not read."""
-    tree = script_tree()
+def env_problems(tree: ast.Module) -> list[str]:
+    """Every read of the environment in `tree` that is not one of the ten named variables.
+
+    A key is either a constant string among the ten, or a value looked up (`TABLE[x]`) in a
+    module-level table (a dict, tuple or list display) whose entries are all constant strings
+    among the ten. Any other computed key — an f-string, a concatenation, a bare variable, a call
+    — is a problem, as is the environment used as a whole (`dict(os.environ)`, a loop over it).
+    """
     parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    tables: set[str] = set()
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign | ast.AnnAssign) and stmt.value is not None:
+            targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+            display = stmt.value
+            if isinstance(display, ast.Dict):
+                entries = display.values
+            elif isinstance(display, ast.Tuple | ast.List):
+                entries = display.elts
+            else:
+                continue
+            if entries and all(
+                isinstance(e, ast.Constant) and e.value in ALLOWED_ENV for e in entries
+            ):
+                tables.update(t.id for t in targets if isinstance(t, ast.Name))
+    problems: list[str] = []
 
     def key_ok(key: ast.expr) -> bool:
-        return not isinstance(key, ast.Constant) or key.value in ALLOWED_ENV
+        if isinstance(key, ast.Constant):
+            return key.value in ALLOWED_ENV
+        return (
+            isinstance(key, ast.Subscript)
+            and isinstance(key.value, ast.Name)
+            and key.value.id in tables
+        )
+
+    def check(key: ast.expr | None, where: ast.AST) -> None:
+        if key is None or not key_ok(key):
+            problems.append(ast.unparse(where))
 
     for node in ast.walk(tree):
         is_environ = (isinstance(node, ast.Attribute) and node.attr == "environ") or (
@@ -3947,25 +3978,447 @@ def test_script_reads_no_environment_variable_but_those_named() -> None:
         if is_environ:
             parent = parents[id(node)]
             if isinstance(parent, ast.Subscript) and parent.value is node:
-                assert key_ok(parent.slice), ast.unparse(parent)
+                check(parent.slice, parent)
             elif isinstance(parent, ast.Compare) and node in parent.comparators:
-                assert key_ok(parent.left), ast.unparse(parent)
+                check(parent.left, parent)
             elif isinstance(parent, ast.Attribute) and parent.attr in {"get", "__getitem__"}:
                 call = parents[id(parent)]
-                assert isinstance(call, ast.Call), ast.unparse(parent)
-                assert call.args, ast.unparse(parent)
-                assert key_ok(call.args[0]), ast.unparse(call)
+                if isinstance(call, ast.Call) and call.args:
+                    check(call.args[0], call)
+                else:
+                    problems.append(ast.unparse(parent))
             else:
-                raise AssertionError(f"environ used as a whole: {ast.unparse(parent)}")
+                problems.append(f"environ used as a whole: {ast.unparse(parent)}")
         if isinstance(node, ast.Call):
             func = node.func
             name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
             if name == "getenv":
-                assert node.args
-                assert key_ok(node.args[0]), ast.unparse(node)
+                check(node.args[0] if node.args else None, node)
     for text in doc_free_strings(tree):
-        if re.fullmatch(r"(MARKER|GITHUB|GH|RUNNER|INPUT)_[A-Z_]+", text):
-            assert text in ALLOWED_ENV, text
+        if (
+            re.fullmatch(r"(MARKER|GITHUB|GH|RUNNER|INPUT)_[A-Z_]+", text)
+            and text not in ALLOWED_ENV
+        ):
+            problems.append(f"a name that is not among the ten: {text}")
+    return problems
+
+
+def test_script_reads_no_environment_variable_but_those_named() -> None:
+    """The interface names ten variables; any other (a token, a path) is not read, and a key
+    that is not a constant string is a value looked up in the script's one table of names."""
+    assert env_problems(script_tree()) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'import os\nx = os.environ.get("HOME")\n',
+        'import os\nx = os.environ["GH_TOKEN"]\n',
+        'import os\nx = os.getenv("PATH")\n',
+        'import os\nx = os.environ.get(f"X_{y}")\n',
+        'import os\nx = os.environ["A" + b]\n',
+        'import os\nx = os.environ.get("MARKER_" + name)\n',
+        "import os\nx = os.environ.get(name)\n",
+        'import os\nx = os.getenv(f"MARKER_{name}")\n',
+        'import os\nx = "A" in os.environ\n',
+        "import os\nx = dict(os.environ)\n",
+        "import os\nfor k in os.environ:\n    pass\n",
+        'import os\nT = {"ha": "MARKER_OK", "z": "HOME"}\nx = os.environ.get(T[g])\n',
+        'import os\nT = {"ha": "MARKER_OK"}\nx = os.environ.get(U[g])\n',
+        'from os import environ\nx = environ.get(f"{a}")\n',
+    ],
+)
+def test_the_environment_check_refuses_other_reads(source: str) -> None:
+    """The check itself: another variable, a token, a computed key (f-string, concatenation, a
+    bare variable), a table with a foreign name, or the whole environment is refused."""
+    assert env_problems(ast.parse(source))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'import os\nx = os.environ.get("MARKER_OK", "")\n',
+        'import os\nx = os.environ["ImageOS"]\n',
+        'import os\nx = os.getenv("GITHUB_STEP_SUMMARY")\n',
+        'import os\nx = "MARKER_RUN" in os.environ\n',
+        'import os\nT = {"ha": "MARKER_DIGEST_HA", "m": "MARKER_DIGEST_HA_MINIMUM"}\n'
+        "x = os.environ.get(T[g], '')\n",
+        'import os\nT = ("MARKER_OK", "MARKER_RUN")\nx = os.environ.get(T[0])\n',
+    ],
+)
+def test_the_environment_check_accepts_the_named_reads(source: str) -> None:
+    """The check itself: a named variable, and a value from the table of named ones, pass."""
+    assert env_problems(ast.parse(source)) == []
+
+
+# --- gaps found in review: the marker's writing, foreign files, path segments, ----------------
+# --- abbreviated options, over-long numbers ------------------------------------------------
+
+
+@pytest.mark.parametrize("raw", [None, "", "True", "TRUE", "yes", "1", "on", "maybe"])
+def test_cli_write_marker_anything_but_exactly_false_writes_none(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    raw: str | None,
+) -> None:
+    """Negative: with every job tested and every result success, a MARKER_OK that is unset,
+    empty or anything but exactly `false` — and no MARKER_EVIDENCE_DATE — writes no marker. Only
+    `false` says the page's jobs tested; anything else means they may have confirmed, and a
+    marker written then would carry the run's date as its evidence, so the 7 days would renew
+    themselves."""
+    if raw is not None:
+        env.setenv("MARKER_OK", raw)
+    out = tmp_path / "marker.json"
+    argv = write_marker_argv(put_dir(tmp_path / "d", both_groups_tested()), out)
+    assert_not_written(cli(ci, capsys, argv), out)
+
+
+def test_cli_write_marker_an_evidence_date_after_the_run_writes_none(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Negative: a marker accepted whose evidence date is after the run's own date → no marker."""
+    marker_env(env, MARKER_EVIDENCE_DATE=ts(NOW + dt.timedelta(hours=1)))
+    out = tmp_path / "marker.json"
+    argv = write_marker_argv(put_dir(tmp_path / "d", both_groups_tested()), out)
+    assert_not_written(cli(ci, capsys, argv), out)
+
+
+def test_build_marker_an_evidence_date_after_the_run_writes_none(ci: Any) -> None:
+    """Negative: `marker_ok` with an accepted evidence date an hour after the run → no marker."""
+    marker, message = build(ci, marker_ok=True, accepted_evidence=NOW + dt.timedelta(hours=1))
+    assert marker is None
+    assert message
+
+
+FOREIGN_FILES = {
+    "coverage.ha-5": "binary coverage data",
+    "installed.other-1.txt": installed_text("other", "1", LISTS["ha"]),
+    "sub/installed.ha-core.txt": installed_text("ha", "core", LISTS["ha"]),
+    "confirmed.ha-minimum-9": confirmed_text("ha-minimum", "9"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(FOREIGN_FILES))
+def test_build_marker_a_foreign_file_beside_the_twenty_good_ones_writes_none(
+    ci: Any, name: str
+) -> None:
+    """Negative: a file that is not one of the two groups' five parts (another part, another
+    group, a subfolder, a confirmed file of a part that does not exist) → no marker."""
+    files = both_groups_tested()
+    assert len(files) == 20
+    files[name] = FOREIGN_FILES[name]
+    marker, message = build(ci, files=files)
+    assert marker is None
+    assert message
+
+
+@pytest.mark.parametrize(
+    ("group", "part"),
+    [("ha-minimum", "2"), ("ha", "3")],
+    ids=["content-says-the-other-group", "content-says-another-part"],
+)
+def test_build_marker_an_installed_file_naming_another_group_or_part_writes_none(
+    ci: Any, group: str, part: str
+) -> None:
+    """Negative: `installed.ha-2.txt` whose own header says another group or another part — a
+    file in the wrong place, whatever its digest — → no marker."""
+    files = both_groups_tested()
+    files["installed.ha-2.txt"] = installed_text(group, part, LISTS["ha"])
+    marker, message = build(ci, files=files)
+    assert marker is None
+    assert message
+
+
+PATH_SEGMENTS = [
+    "docs/en/development/../../custom_components/x.py",
+    "docs/en/development/../../../custom_components/x.py",
+    "docs/en//development/x.md",
+    "docs//en/development/x.md",
+    "docs/en/development/./x.md",
+    "docs/./en/development/x.md",
+    "docs/en/development/..",
+    "docs/en/development/../x.md",
+    "docs/en/development//x.md",
+    "docs/images/../../custom_components/x.py",
+    "docs/images/./a.png",
+    "docs/en/../README.md",
+    "docs/en/technical/.",
+]
+
+
+@pytest.mark.parametrize("path", PATH_SEGMENTS)
+def test_documents_only_a_path_with_odd_segments_is_not_documents_only(ci: Any, path: str) -> None:
+    """Negative: `..`, `.` or an empty segment can lead out of the folder a pattern names, so a
+    path that has one is not documents only — alone or beside a good document."""
+    assert ci.documents_only([path]) is False
+    assert ci.documents_only(["README.md", path]) is False
+    assert ci.documents_only([path, "docs/en/development/plan.md"]) is False
+
+
+@pytest.mark.parametrize("group", ["ha", "ha-minimum"])
+@pytest.mark.parametrize("part", PART_NAMES)
+def test_gather_a_confirmed_part_with_an_installed_file_fails(
+    ci: Any, group: str, part: str
+) -> None:
+    """Negative: a part with its confirmed file and also an installed file (a tested part's
+    file), and no coverage, is neither tested nor confirmed → failed, never confirmed."""
+    files = confirmed_files(group)
+    files[f"installed.{group}-{part}.txt"] = installed_text(group, part, LISTS[group])
+    case, message = gather(ci, files, group=group, digest=DIGESTS[group])
+    assert case == "failed"
+    assert message
+
+
+def abbreviated(argv: list[str], full: str, short: str) -> list[str]:
+    """`argv` (in `--name=value` form) with the option `full` spelt as its prefix `short`."""
+    assert any(a.startswith(f"{full}=") for a in argv), full
+    return [short + a[len(full) :] if a.startswith(f"{full}=") else a for a in argv]
+
+
+NO_CONFIRMATION = (
+    "outcome=run",
+    "outcome=documents_only",
+    "documents_only=true",
+    "marker_ok=true",
+    "same=true",
+)
+
+
+@pytest.mark.parametrize(
+    ("full", "short"),
+    [
+        ("--selection-result", "--sel"),
+        ("--selection-result", "--selection"),
+        ("--documents-only", "--doc"),
+        ("--refused", "--ref"),
+        ("--run", "--ru"),
+    ],
+)
+def test_cli_gate_takes_full_option_names_only(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    full: str,
+    short: str,
+) -> None:
+    """Negative: an abbreviated option of `gate` is a wrong command line (exit 2) and prints no
+    outcome — argparse would take a unique prefix, which a typo could turn into another option."""
+    argv = abbreviated(equals_form(gate_argv("success", "run")), full, short)
+    res = cli(ci, capsys, argv, raw=True)
+    assert res.code == 2
+    assert not [line for line in res.lines if line in NO_CONFIRMATION]
+    assert res.lines == []
+
+
+@pytest.mark.parametrize(
+    ("full", "short"),
+    [
+        ("--event", "--ev"),
+        ("--head-branch", "--head-b"),
+        ("--repository-id", "--repository"),
+        ("--tree", "--tre"),
+        ("--before", "--bef"),
+        ("--switch", "--sw"),
+        ("--artifacts", "--art"),
+        ("--runs", "--ru"),
+        ("--marker", "--mar"),
+    ],
+)
+def test_cli_select_takes_full_option_names_only(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    full: str,
+    short: str,
+) -> None:
+    """Negative: an abbreviated option of `select` (`--bef=…` for `--before=…`) → exit 2 and no
+    `documents_only=true`, `marker_ok=true` or outcome on standard output."""
+    argv = equals_form(
+        select_argv(None, event="push", base="qas", before="0" * 40, tmp_path=tmp_path)
+    )
+    res = cli(ci, capsys, abbreviated(argv, full, short), raw=True)
+    assert res.code == 2
+    assert not [line for line in res.lines if line in NO_CONFIRMATION]
+    assert res.lines == []
+
+
+@pytest.mark.parametrize(
+    ("full", "short"),
+    [("--group", "--gr"), ("--part", "--pa"), ("--freeze", "--fre"), ("--out-dir", "--out")],
+)
+def test_cli_compare_takes_full_option_names_only(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    full: str,
+    short: str,
+) -> None:
+    """Negative: an abbreviated option of `compare` → exit 2, no `same=true`, nothing written —
+    though the packages and the marker would have made it `same=true` in full."""
+    marker_env(env)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    freeze = freeze_file(tmp_path, listing(LISTS["ha"]))
+    argv = abbreviated(equals_form(compare_argv(freeze, out_dir)), full, short)
+    res = cli(ci, capsys, argv, raw=True)
+    assert res.code == 2
+    assert not [line for line in res.lines if line in NO_CONFIRMATION]
+    assert res.lines == []
+    assert written(out_dir) == []
+
+
+# -- over-long numbers: never a crash, always the cautious value --
+
+BIG = "9" * 5000  # beyond the 4300 digits Python converts to an int by default
+BIG_INT = 10**5000
+
+
+def plain_cwd(env: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    env.chdir(plain)
+    env.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+
+
+@needs_git
+@pytest.mark.parametrize("option", ["repo_id", "head_repo"])
+def test_cli_select_an_over_long_repository_id_runs_everything(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+    option: str,
+) -> None:
+    """Negative: a 5000-digit `--repository-id` or `--head-repository-id` does not crash the
+    script: exit 0, `run=true`, `marker_ok=false`, never documents only (code changed)."""
+    repo, base_sha, tree = repo_factory("code")
+    env.chdir(repo)
+    res = cli(
+        ci,
+        capsys,
+        select_argv(None, tree=tree, base_sha=base_sha, tmp_path=tmp_path, **{option: BIG}),
+    )
+    check_select_output(res, "run")
+
+
+@pytest.mark.parametrize("what", ["marker-run", "artifact-id", "run-id", "run-file-name"])
+def test_cli_pick_and_select_an_over_long_number_in_the_lookup_never_crash(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    what: str,
+) -> None:
+    """Negative: a 5000-digit number as the marker's run, an artifact's id, a run document's id
+    or a run file's name → no crash: `pick` prints `marker_run=` and `select` runs everything
+    with `marker_ok=false`, both exit 0."""
+    tree = TREE
+    files = write_world(tmp_path, tree)
+    artifacts = Path(files["artifacts"])
+    runs = Path(files["runs"])
+    placeholder = '"@@BIG@@"'
+    if what == "marker-run":
+        marker = Path(files["marker"])
+        marker.write_text(
+            marker.read_text(encoding="utf-8").replace(f'"run_id": {RUN_ID}', f'"run_id": {BIG}'),
+            encoding="utf-8",
+        )
+    elif what == "artifact-id":
+        document = json.loads(artifacts.read_text(encoding="utf-8"))
+        document["artifacts"][0]["id"] = "@@BIG@@"
+        artifacts.write_text(json.dumps(document).replace(placeholder, BIG), encoding="utf-8")
+    else:
+        document = json.loads(artifacts.read_text(encoding="utf-8"))
+        document["artifacts"][0]["workflow_run"]["id"] = "@@BIG@@"
+        artifacts.write_text(json.dumps(document).replace(placeholder, BIG), encoding="utf-8")
+        run = json.loads((runs / f"run-{RUN_ID}.json").read_text(encoding="utf-8"))
+        (runs / f"run-{RUN_ID}.json").unlink()
+        if what == "run-id":
+            run["id"] = "@@BIG@@"
+            (runs / f"run-{RUN_ID}.json").write_text(
+                json.dumps(run).replace(placeholder, BIG), encoding="utf-8"
+            )
+        else:
+            run["id"] = "@@BIG@@"
+            (runs / f"run-{BIG}.json").write_text(
+                json.dumps(run).replace(placeholder, BIG), encoding="utf-8"
+            )
+    picked = cli(ci, capsys, pick_argv(files, tree=tree))
+    assert picked.code == 0
+    assert picked.lines in (["marker_run="], [f"marker_run={BIG}"]) or what == "marker-run"
+    plain_cwd(env, tmp_path)
+    res = cli(ci, capsys, select_argv(files, tree=tree, base_sha="1" * 40))
+    check_select_output(res, "run")
+
+
+def test_cli_compare_an_over_long_marker_run_is_not_the_same(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Negative: a 5000-digit MARKER_RUN → `same=false`, exit 0, no confirmed file, no crash."""
+    marker_env(env, run=BIG)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    res = cli(ci, capsys, compare_argv(freeze_file(tmp_path, listing(LISTS["ha"])), out_dir))
+    assert res.code == 0
+    assert res.lines == ["same=false"]
+    assert not [n for n in written(out_dir) if n.startswith("confirmed.")]
+
+
+def test_cli_gather_an_over_long_marker_run_is_not_confirmed(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Negative: a 5000-digit MARKER_RUN with five confirmed files → failed (exit 1), never
+    confirmed, no crash."""
+    marker_env(env, run=BIG)
+    res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", confirmed_files("ha"))))
+    assert res.values.get("case") == "failed"
+    assert res.code == 1
+
+
+def test_confirmed_ok_and_gather_over_long_numbers_are_cautious(ci: Any) -> None:
+    """Negative: files that name a 5000-digit run, or an accepted run that is one, are not
+    confirmed — and nothing raises."""
+    huge_text = confirmed_text("ha", "core").replace(
+        f'"marker_run": {RUN_ID}', f'"marker_run": {BIG}'
+    )
+    files = confirmed_files("ha")
+    files["confirmed.ha-core"] = huge_text
+    assert confirmed_ok(ci, files) is False
+    assert gather(ci, files)[0] == "failed"
+    assert confirmed_ok(ci, confirmed_files("ha"), run=BIG_INT) is False
+    assert gather(ci, confirmed_files("ha"), run=BIG_INT)[0] == "failed"
+
+
+def test_pure_functions_over_long_numbers_do_not_raise(ci: Any) -> None:
+    """Negative: ints of 5000 digits in the repository ids, an artifact's and a run's id, a
+    marker's run and PyPI's versions → cautious values, no exception."""
+    event = make_event(ci, "pull_request", "qas", "claude/t", head_repo=BIG_INT, repo=BIG_INT)
+    assert ci.select(event, CODE, False, None).run is True
+    entry = good_entry(art_id=BIG_INT)
+    entry["workflow_run"].update(id=BIG_INT, repository_id=REPO_ID, head_repository_id=REPO_ID)
+    got = pick(ci, [entry], {BIG_INT: good_run(run_id=BIG_INT)})
+    assert got is None or got.run_id == BIG_INT
+    assert accept(ci, good_marker(run_id=BIG_INT)) is None
+    assert accept(ci, good_marker(run_attempt=BIG_INT)) is None
+    version = "1." + "9" * 5000
+    document = {"releases": {"1.0": FILE_OK, version: FILE_OK}}
+    assert ci.newest_pypi(document) in (None, "1.0", version)
+    assert ci.differs({"a": version}, {"a": "1.0"}) == {"a": True}
+
+
+def test_cli_compare_upstream_an_over_long_pypi_version_still_prints_its_outputs(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Negative: a 5000-digit version in PyPI's document → the three outputs, exit 0 (the
+    comparison either finds the number or fails, so its warning runs; it never crashes)."""
+    document = {"releases": {"1.0": FILE_OK, "1." + "9" * 5000: FILE_OK}}
+    res = cli(ci, capsys, upstream_argv(tmp_path, pypi_doc=document))
+    upstream_values(res)
 
 
 # --- the drift guard -----------------------------------------------------------------------
