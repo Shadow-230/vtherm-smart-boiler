@@ -249,8 +249,8 @@ Only one entry of the integration can exist: it runs one boiler.
    Devices & services, once after **Create**. The dialog after **Create** says so, and a repair
    issue "Reload Versatile Thermostat once" reminds you; it goes by itself once VT has handed a
    thermostat over. Until then the plugin knows no room.
-5. **Read the boiler diagnosis.** Once it has the days of data and the burns, the sensor
-   **Diagnosis** says how the boiler runs: fine, worth a look, or not enough data yet
+5. **Read the boiler diagnosis.** Once it has 7 days of data and 20 complete heating burns, the
+   sensor **Diagnosis** says how the boiler runs: fine, worth a look, or not enough data yet
    ([4.1](#41-monitoring-and-the-boiler-diagnosis)). It says nothing about control: you may switch
    control on whenever you like.
 6. **Switch control on** in the integration's options: **Control mode**, tick **Control on**,
@@ -2607,10 +2607,12 @@ stateDiagram-v2
         Idle --> BoilerFault: the boiler reports its fault
         Heating --> BoilerFault: the boiler reports its fault
         Fallback --> BoilerFault: the boiler reports its fault
-        BoilerFault --> Idle: the fault clears
+        BoilerFault --> Idle: the fault clears, no demand
+        BoilerFault --> Heating: the fault clears, heat still asked
     }
 
-    Controlling --> HandedBack: link lost, no zone answers, monitor failing, a blocker
+    Controlling --> HandedBack: link lost, no zone answers, monitor failing
+    Controlling --> Waiting: a blocker (nothing written, handed back once)
     HandedBack --> Controlling: the cause is gone
     Controlling --> Latched: another controller, heating off or on ignored
     Controlling --> Latched: an alarm set to hand back, an internal error
@@ -2631,7 +2633,8 @@ Notes on the diagram:
   restored at once, without waiting. **Handed back** is the boiler given back to its own control.
   Inside "Controlling" the states are **Idle**, **Heating** and **Fallback setpoint**.
 - **Fallback setpoint** shows while heat is wanted and the outdoor temperature is unknown (the
-  curve is then taken at its design point, see [4.4](#44-the-water-temperature)).
+  curve is then taken at its design point, see [4.4](#44-the-water-temperature)). Never with a
+  relay: there the boiler sets its own water temperature.
 - **No zone answers** hands the boiler back only where a working thermostat or room controller
   takes over; without one, the plugin keeps heating off instead (see
   [After a restart](#47-after-a-restart)).
@@ -2898,7 +2901,7 @@ shows the boiler's band with it.
   an hour, never above 12; empty (default): above 12.
 - **Circuit: too hot above** and **too hot for** — an information alarm while the measured flow
   stays above the limit: from the circuit's maximum + 5 °C, for 10 minutes. It needs a flow
-  reading. Both fields are at the advanced level only.
+  reading and the circuit's highest water temperature. Both fields are at the advanced level only.
 
 ### 12.7 Gas and power
 

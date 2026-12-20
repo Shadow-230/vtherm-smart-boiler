@@ -265,10 +265,10 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    Versatile Thermostat w Ustawienia → Urządzenia oraz usługi. Okno po **Utwórz** mówi o tym, a
    zgłoszenie „Przeładuj raz Versatile Thermostat” przypomina; znika samo, gdy VT przekaże
    pierwszy termostat. Do tego czasu wtyczka nie zna żadnego pokoju.
-5. **Przeczytaj diagnozę kotła.** Gdy zbierze dni danych i cykle palnika, czujnik **Diagnoza** mówi,
-   jak pracuje kocioł: w porządku, warto się przyjrzeć albo jeszcze za mało danych
-   ([4.1](#41-monitorowanie-i-diagnoza-kotła)). Nie mówi nic o sterowaniu: możesz je włączyć,
-   kiedy chcesz.
+5. **Przeczytaj diagnozę kotła.** Gdy zbierze 7 dni danych i 20 pełnych cykli palnika na ogrzewanie,
+   czujnik **Diagnoza** mówi, jak pracuje kocioł: w porządku, warto się przyjrzeć albo jeszcze za
+   mało danych ([4.1](#41-monitorowanie-i-diagnoza-kotła)). Nie mówi nic o sterowaniu: możesz je
+   włączyć, kiedy chcesz.
 6. **Włącz sterowanie** w opcjach integracji: **Tryb sterowania**, zaznacz **Sterowanie
    włączone**, potem **Zapisz i zakończ** — od pierwszego dnia albo później. Opcje otwiera tylko
    administrator. Jeśli czegoś brakuje, okno mówi czego, nic się nie zmienia, a monitor dalej
@@ -2697,7 +2697,7 @@ stateDiagram-v2
     Waiting --> Controlling: brak blokad, okres rozpoznania minął
 
     state Controlling {
-        state "Bezczynność (grzanie wyłączone)" as Idle
+        state "Postój (grzanie wyłączone)" as Idle
         state "Grzanie" as Heating
         state "Nastawa awaryjna" as Fallback
         state "Usterka kotła: grzanie wyłączone" as BoilerFault
@@ -2711,10 +2711,12 @@ stateDiagram-v2
         Idle --> BoilerFault: kocioł zgłasza usterkę
         Heating --> BoilerFault: kocioł zgłasza usterkę
         Fallback --> BoilerFault: kocioł zgłasza usterkę
-        BoilerFault --> Idle: usterka ustąpiła
+        BoilerFault --> Idle: usterka ustąpiła, nikt nie woła
+        BoilerFault --> Heating: usterka ustąpiła, ciepło nadal potrzebne
     }
 
-    Controlling --> HandedBack: utrata łączności, brak odpowiedzi stref, monitor zawodzi, blokada
+    Controlling --> HandedBack: utrata łączności, brak odpowiedzi stref, monitor zawodzi
+    Controlling --> Waiting: blokada (nic nie jest zapisywane, kocioł oddany raz)
     HandedBack --> Controlling: przyczyna zniknęła
     Controlling --> Latched: inny sterownik, zignorowane wyłącz albo włącz grzanie
     Controlling --> Latched: alarm ustawiony na oddanie kotła, błąd wewnętrzny
@@ -2737,7 +2739,7 @@ Uwagi do diagramu:
   **Postój**, **Grzanie** i **Nastawa awaryjna**.
 - **Nastawa awaryjna** pojawia się, gdy ciepło jest potrzebne, a temperatura zewnętrzna jest
   nieznana (krzywa jest wtedy brana w punkcie projektowym, zobacz
-  [4.4](#44-temperatura-wody)).
+  [4.4](#44-temperatura-wody)). Nigdy przy przekaźniku: tam kocioł sam ustala temperaturę wody.
 - **Żadna strefa nie odpowiada** oddaje kocioł tylko tam, gdzie przejmuje działający termostat
   albo regulator pokojowy; bez niego wtyczka zamiast tego trzyma grzanie wyłączone (zobacz
   [Po ponownym uruchomieniu](#47-po-ponownym-uruchomieniu)).
@@ -3008,9 +3010,9 @@ kafelek pokazuje zakres kotła.
 - **Czas blokady taktowania** — niektórzy producenci używają 5 do 20 minut; jeśli kocioł skraca
   ten czas przy cieplejszej wodzie, wpisz najkrótszy. Alarm częstych startów pojawia się powyżej
   60 ÷ (ten czas + 2) startów w godzinie, nigdy powyżej 12; puste (domyślnie): powyżej 12.
-- **Obieg: za gorąco powyżej** i **za gorąco przez** — alarm informacyjny, gdy zmierzone
-  zasilanie utrzymuje się powyżej progu: od maksimum obiegu + 5 °C, przez 10 minut. Wymaga
-  odczytu zasilania. Oba pola są tylko na poziomie zaawansowanym.
+- **Obieg: za gorąco powyżej** i **za gorąco przez** — alarm informacyjny, gdy zmierzone zasilanie
+  utrzymuje się powyżej progu: od maksimum obiegu + 5 °C, przez 10 minut. Wymaga odczytu zasilania i
+  najwyższej temperatury wody obiegu. Oba pola są tylko na poziomie zaawansowanym.
 
 ### 12.7 Gaz i moc
 
