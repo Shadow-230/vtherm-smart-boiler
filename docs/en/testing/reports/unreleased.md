@@ -1,5 +1,3 @@
-[Polska wersja](../../../pl/testing/reports/unreleased.md)
-
 # Test report — unreleased (after 0.2.7)
 
 Status: current.

@@ -299,7 +299,8 @@ be cleared, deployed with this configuration and set up again.
 ## 5. What runs at J4
 
 The runner is `devenv/j4/`, and its results make the version's test report
-(`docs/en/testing/reports/README.md`).
+(`docs/en/testing/reports/README.md`). That page lists every script of the runner and says where
+a run's results are written (`research/<date>-j4-results.md`, git-ignored).
 
 The acceptance scenarios of `docs/en/development/plans/plan-0.2.md` (J4) run first in-process
 (`tests/integration/test_acceptance.py`), then here through the API. Scenarios drive the simulator's
