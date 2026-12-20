@@ -4,8 +4,6 @@
 
 Status: aktualny.
 
-> **W trakcie budowy, bez wydania.** Integracja nie pracowała jeszcze z prawdziwym kotłem.
-
 Ten dokument opisuje budowę integracji: jej części, jeden krok sterowania, cykl życia, to, co
 zapisuje, i sposób testowania. Co integracja robi dla użytkownika, opisuje
 [przewodnik użytkownika](../user-guide/user-guide.md); wszystkie zasady i decyzje są w
@@ -86,16 +84,17 @@ wygasa i sterowanie zostaje włączone.
   nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
   `register_feature_manager` z `vtherm_api`) to kanał, którym VT przekazuje każdy termostat.
-  Zachowuje to, co mówi mu VT — jego `refresh_state` i hak mocy `async_on_underlying_power` — i
-  nie publikuje niczego na termostatach VT: dane o wodzie, które pokazywał do I12.9, usunięto, bo
-  nikt ich nie czytał (decyzja użytkownika z 2026-11-25). Jest rejestrowany dopiero po wczytaniu
-  VT; termostat, który już działa, trafia do niego dopiero po następnym przeładowaniu VT, którego
-  wtyczka nigdy sama nie wywołuje. Przy pierwszej instalacji, gdy VT działa, nie przychodzi
-  żaden: zgłoszenie do naprawy „Przeładuj raz Versatile Thermostat” pojawia się, gdy VT jest
-  wczytany, rejestr Home Assistanta zna encje klimatu VT, a w tym uruchomieniu żaden termostat
-  nie został przekazany przez 15 minut od rejestracji; znika, gdy tylko pierwszy zostanie
-  przekazany, a jego przepływ naprawy (`repairs.ReloadVtFlow`) sprawdza ponownie. Ostatni krok
-  konfiguracji mówi to samo tam, gdzie to potrzebne.
+  Zachowuje to, co mówi mu VT — jego `refresh_state` i hak mocy `async_on_underlying_power` — i nie
+  publikuje niczego na termostatach VT: dane o wodzie, które pokazywał do I12.9, usunięto, bo nikt
+  ich nie czytał (decyzja użytkownika z 2026-11-25). Jest rejestrowany dopiero po wczytaniu VT;
+  termostat, który już działa, trafia do niego dopiero po następnym przeładowaniu VT, którego
+  wtyczka nigdy sama nie wywołuje. Przy pierwszej instalacji, gdy VT działa, nie przychodzi żaden:
+  zgłoszenie do naprawy „Przeładuj raz Versatile Thermostat” pojawia się, gdy VT jest wczytany,
+  rejestr Home Assistanta zna encje klimatu VT, a w tym uruchomieniu żaden termostat nie został
+  przekazany przez 60 sekund od rejestracji, gdy Home Assistant już działał (pierwsza instalacja),
+  albo przez 15 minut od niej, gdy Home Assistant dopiero startował; znika, gdy tylko pierwszy
+  zostanie przekazany, a jego przepływ naprawy (`repairs.ReloadVtFlow`) sprawdza ponownie. Ostatni
+  krok konfiguracji mówi to samo tam, gdzie to potrzebne.
 - **„Nie daje ciepła”** (`binary_sensor`, klucz `no_heat`; `core/boiler_call.py`): jeden sygnał
   dla całego domu, włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go nie daje
   (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł
@@ -122,7 +121,20 @@ tests/                                    testy: core/, integration/, sim/, tool
 sim/                                      symulator fizyki i jego komponenty HA tylko do testów
 tools/                                    import historii z recordera do analizy offline
 devenv/                                   testowy HA (Docker compose) do scenariuszy odbiorczych
-scripts/                                  env.sh (uruchamia każde polecenie w projekcie), deploy
+scripts/                                  skrypty pomocnicze
+├── env.sh                                uruchamia polecenie z narzędziami i pamięcią podręczną w projekcie
+├── deploy_test.sh                        wdraża wtyczkę, VT, SmartPI i symulator do testowego HA
+├── bootstrap_node.sh                     wkłada Node.js do .tools/, by zbudować stronę
+├── bootstrap_browser.sh                  wkłada bezgłowy Chromium do .tools/ dla zrzutów ekranu strony
+├── bootstrap_dashboard.sh                wkłada wydany frontend VTherm Dashboard do .tools/
+├── ci_select.py                          decyduje, co uruchamia przepływ testów
+└── release.py                            sprawdza tag wydania i przygotowuje jego wydanie na GitHubie
+.github/                                  ustawienia repozytorium na GitHubie
+├── workflows/                            tests.yml, validate.yml, release.yml
+├── actions/test-env/                     środowisko testowe, od którego startuje każde zadanie testów
+├── rulesets/                             reguły gałęzi i tagów: qas, main, tagi wydań (JSON)
+├── CODEOWNERS                            kto musi zatwierdzić zmianę
+└── FUNDING.yml                           przycisk „Sponsor” na stronie repozytorium
 docs/                                     dokumentacja, osobny katalog na każdy język
 ├── en/                                   angielski, wersja podstawowa
 │   ├── specification/                    co wtyczka robi (zakres) i jej interfejsy
@@ -134,170 +146,17 @@ docs/                                     dokumentacja, osobny katalog na każdy
 └── images/                               obrazy wspólne dla wszystkich języków
 ```
 
-- `sim/custom_components/` zawiera `boiler_sim` (symulowany kocioł, pomieszczenia i pogodę) oraz
-  zastępczy `opentherm_gw`, oba tylko do testów.
+- `sim/custom_components/` zawiera `boiler_sim` (symulowany kocioł, pomieszczenia i pogodę),
+  zastępczy `opentherm_gw` oraz `j4_faults` (wstrzykiwacz usterek: wywołuje awarie wtyczki,
+  restarty i starsze magazyny w prawdziwym testowym Home Assistancie), wszystkie tylko do testów.
 - `tools/import_history.py` zamienia kopię bazy recordera HA na historię rdzenia, żeby analizę
   monitora można było sprawdzić na zapisanych danych: sygnały kotła, pogodę i pomocnika
   przełączanego przez kocioł centralny VT — nigdy encje klimatu VT.
-- Strona „Smart Boiler” ([`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md)):
-  `frontend/` to jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka
-  udostępnia, do `custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm
-  Dashboard (niżej) —, razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w
-  repozytorium, więc HACS je instaluje; CI buduje je ponownie i zgłasza błąd, gdy się różnią.
-  Są tam też teksty strony (`frontend/translations/`, angielski to źródło): czyta je strona, a
-  `panel.py` nazywa stronę w menu bocznym **Smart Boiler** (`SIDEBAR_TITLE`), tak samo w każdym
-  języku — frontend Home Assistanta pokazuje nazwę własnej strony integracji tak, jak ją dostał,
-  więc przetłumaczona nie mogłaby iść za profilem każdego użytkownika (właściciel, 2026-12-08). To,
-  co mówią już
-  encje wtyczki — nazwy alarmów i sygnałów, powody diagnozy, skąd pochodzi wartość budynku —
-  strona bierze z własnych tłumaczeń wtyczki (`translations/`), które Home Assistant podaje jej
-  w języku użytkownika (`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane
-  raz. `panel.py`
-  udostępnia pliki i dodaje stronę do menu bocznego przez `panel_custom` Home Assistanta;
-  ustawienie „Strona Smart Boiler w menu bocznym” (`sidebar_page` w Ogólne opcji, domyślnie
-  włączone; do 2026-12-05 przełącznik na urządzeniu wtyczki, którego wybór przenosi migracja
-  do wersji pomocniczej 32) ją zabiera i przywraca — zapisane samo, od razu, bez przeładowania
-  (`NOT_RELOADED`). Strona zostaje na czas przeładowania — zabrana, wyrzuciłaby oglądającego
-  ją użytkownika z błędem; start rejestruje ją ponownie w jednym kroku — i znika z wyłączonym
-  albo usuniętym wpisem (F17 z J4). Jej nazwa i ikona są stałe (I15.4): bez
-  ustawienia, kolejność i ukrywanie należą do Home Assistanta. Nadpisania zapisane przez
-  `frontend/update_panel` Home Assistanta wygrywają z nimi, klucz po kluczu. Póki wpis działa,
-  `panel.py` każe
-  też Home Assistantowi wczytywać ten sam moduł na każdej stronie (`frontend.add_extra_js_url`,
-  zabierane przy wyładowaniu, starszy adres zastępowany po aktualizacji), więc części przeglądu
-  są w wyborze kart jako pięć kart — stan i kafelki, schemat, krzywa, ostatnie 24 h, modulacja
-  palnika —
-  każda to własna część strony (`frontend/src/cards.ts`), bez ustawień: każda sama znajduje
-  działający wpis przez `vtherm_smart_boiler/installation`. Gdy frontend Home Assistanta nie
-  działa, nic nie jest rejestrowane. Strona nie czyta niczego z VT i nie pokazuje pokoi
-  ([`plan-0.2-i12.md`](../../en/development/plans/plan-0.2-i12.md), decyzja 6): kafelek pokoi
-  pokazuje własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`), z odnośnikiem do strony
-  VT w ustawieniach dla administratora; schemat, stan z płomieniem i słowa
-  o obiegach biorą wszystko z jednej czystej funkcji, `boiler-now.ts`, która czyta stany raz.
-  Każdy sygnał wskazany przez użytkownika (płomień, ciepła woda, c.o., pompa) czyta jako
-  włączony, wyłączony, nieznany albo niewskazany; sygnał, którego brak, który nie ma stanu on ani
-  off, który dzielą dwa sygnały albo który — tylko teraz — **Problemy z sygnałami** nazywają
-  nieaktualnym lub niedostępnym, jest nieznany, nigdy włączony ani wyłączony. Dla chwili z
-  przeszłości **Problemy z sygnałami** nie są czytane, bo zawsze dotyczą dzisiaj. Palnik grzeje
-  tylko tam, gdzie mówią o tym płomień i własne tryby kotła: samo **Wezwanie do grzania**
-  (`boiler_called`) nigdy nie robi z niego grzejącego, a przy zgaszonym płomieniu rysuje się
-  wezwany i czekający. Woda jest rysowana jako podgrzana tylko, gdy palnik grzeje, a w ruchu, gdy
-  palnik pali (do strony ogrzewania, gdy grzeje, do zasobnika, gdy grzeje ciepłą wodę); przy
-  wybranym sygnale pompy tak, jak mówi sygnał (wyłączony albo nieznany: nic się nie rusza). Do
-  obiegu woda wchodzi według atrybutu tego czujnika `calling_circuits` — obiegi wołających
-  pokoi, zapisywane w recorderze, w przeciwieństwie do samych pokoi (`calling_zones`), więc
-  ostatnie 24 h je odtwarzają — a to, który rodzaj grzejnika w nim wziął wodę, według jego atrybutu
-  `calling_emitters`, też zapisywanego: mapy obiegu na rodzaje `floor`, `radiator` albo
-  `unknown` (pokój w więcej niż jednym obiegu albo zasilany tylko częścią swoich urządzeń). Gdy
-  `calling_emitters` brak (historia sprzed jego zapisu) albo jest błędny, strona czyta
-  `calling_zones`, jeśli je ma, inaczej zostawia gałąź nieznaną; nazwa, której nie ma w
-  `calling_circuits`, nigdy nie otwiera obiegu. Ostatnie
-  24 h czytają z recordera historię tylko sygnałów kotła, własnych encji wtyczki i pogody.
-  Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`. `websocket_api.py` to to,
-  co czytają strona, karty i VTherm Dashboard: dziewięć poleceń WebSocket tylko do odczytu, dla
-  każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej błąd
-  `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
-  grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), temperatura powrotu, poniżej której kocioł kondensuje, dla jego źródła ciepła (`boiler.condensing_return`, I22.9: rysują ją kafelek i Przegląd), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
-  (I14.20), encje wtyczki według klucza wraz z funkcją, do której należy każda z nich (`features_of`,
-  F39: zakładka Stan pomija alarm, którego funkcję czujnik Funkcje pokazuje teraz jako `inactive`,
-  tak jak polecenie alarmów), i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
-  roboczych, bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu,
-  potem limity, tak jak decyduje sterowanie przed potrzebą obiegu i rampą), ze
-  sprawdzeniami z ustawień według ich kluczy tłumaczeń; `vtherm_smart_boiler/days` — podsumowania
-  dni w zapisanej postaci, razem z gazem na stopniodzień z ostatnich 12 tygodni liczonym przez
-  `core/weekly.py` (tydzień bez gazu w którymś dniu nie ma wyniku, zasada monitora; brak też
-  poniżej 14 stopniodni; każdy z pasmem 95 %, `low` i `high`, z rozrzutu linii dni
-  obserwowanych sygnatury, a bez niej dni pod sterowaniem, z rozrzutem tygodnia liczonym
-  z powiązania dni), sygnaturą
-  energetyczną dopasowaną przez `core/signature.py` — gaz na grzanie każdego dnia na 24 h wobec
-  jego średniej temperatury zewnętrznej, osobno dni tylko obserwowane i dni pod sterowaniem, linia
-  każdej grupy przez jej dni grzania (zimniejsze niż próg grzania w użyciu, z gazem na grzanie)
-  według zasad dopasowania budynku (`core/building.py`: liczba dni, rozrzut temperatur, więcej
-  gazu w zimniejsze dni, R²) albo powód jej braku, i obie porównane w środku temperatur, które
-  obie obejmują, każda z zakresem 95 % poszerzonym na dni ze sobą powiązane
-  (`core/regression.py`), zmiana z jej zakresem i to, czy zakresy się rozchodzą (`shown`; gdy
-  zachodzą na siebie, strona mówi, że różnicy nie widać) — oraz z jednostką licznika gazu (bez licznika żadną: gaz jest wtedy szacowany w
-  jednostce danych gazu kotła); każdy dzień zapisany od I10.7 trzyma swoje starty grzania
-  godzina po godzinie od swojego początku (`hourly_starts`, 23 albo 25 godzin przy zmianie
-  czasu), które strona umieszcza na ich godzinach zegarowych; dni zapisane wcześniej ich nie mają
-  i nadal są czytane;
-  `vtherm_smart_boiler/burns` — palenia z ostatniej analizy monitora tak,
-  jak je sklasyfikował (ogrzewanie, ciepła woda, nieznane), więc strona rysuje palenia samego
-  monitora; ze `start` i `end` (I18.1) zamiast nich palenia z zakresu czasu strony, w obrębie 8 dni
-  historii wtyczki i nigdy dalej niż teraz, wyliczone poza pętlą zdarzeń według tych samych reguł
-  (`core/daily.py` `summarize_window`), z użytym oknem, jego paleniami ogrzewania policzonymi tak,
-  jak liczy je podsumowanie dnia, i kafelkami karty Palnik, każdy funkcją własnego czujnika; okno
-  odwrócone, dłuższe niż historia albo poza nią jest odrzucane z własnym kodem, który strona podaje
-  własnymi słowami. Przy kilku dniach karta Palnik czyta podsumowania dni
-  (`vtherm_smart_boiler/days` z `since`) i dzisiejsze palenia do tej chwili (I18.4);
-  `vtherm_smart_boiler/journal` — dziennik (zob. [Stan trwały](#6-stan-trwały)), od
-  podanej chwili, jeśli ją podano; `vtherm_smart_boiler/hot_water` (I14.20) — ładowania ciepłej
-  wody kotła tak, jak `core/hot_water.py` czyta je z historii „ciepła woda aktywna” i temperatury
-  ciepłej wody: ostatnie zakończone, trwające teraz, te od północy strony z ich czasem, a przy
-  zasobniku różnica startu z ostatnich 10 ładowań z widzianym początkiem (ich mediana, od 3);
-  `vtherm_smart_boiler/hot_water_request` (I22) — prośba o ciepłą wodę tak, jak podaje ją
-  `hot_water_request.py`: czy typ kotła ją ma (`available`), czy jest włączona, kiedy ją złożono
-  i do kiedy trwa (`asked_at`, `until`, `limit_s`), dlaczego naciśnięcie byłoby teraz odrzucone
-  (`refusal`: `no_hot_water`, `already_on`, `charging`) i jak skończyła się ostatnia (`last`:
-  `asked_at`, `ended_at`, `outcome` — `charge_started`, `no_charge`, `unknown`, `cut_by_stop` —
-  oraz `charge_at`); `vtherm_smart_boiler/alarms`
-  (Overview VTherm Dashboard, niżej) — alarmy włączone teraz tak, jak widzi je dziennik
-  (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem, dla którego jest
-  utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta, chwilą, w której się
-  włączył, i dowodami; alarmy, których nie da się teraz ocenić — bez tych, których funkcja jest
-  nieaktywna z powodu ustawień albo tego, co pokoje podają teraz (F37) —, a dla trendu wśród nich,
-  któremu brakuje próbek, czego mu brakuje (`shortfalls`, według klucza: `window` — `recent` albo
-  `baseline` —, `samples`, `needed` i `hours` okna ostatniego; I31.10; encja alarmu pokazuje to
-  samo jako `samples`, `samples_needed`, `samples_window` i `samples_hours`); oraz sześć punktów
-  kontrolnych — łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
-  kotła —, każdy `ok`, `problem`, `off`, `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś
-  wejście jest nieznane; kody diagnozy to jej werdykt, a przy „warto się przyjrzeć” po nim kody
-  znalezionych problemów (I31.2): nic nie jest tam oceniane, czego wtyczka już nie ocenia;
-  `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego
-  wpisu konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu
-  znaleziona w rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla
-  wtyczki (`room`, `outside`, `parent`, `unknown`); dla pokoju, z ostatniego spojrzenia wtyczki,
-  czy woła o ciepło, jego obiegi z tym, czy jest w nich strefą krytyczną, jego niedobór w
-  kelwinach (brak, gdy jego temperaturze się nie ufa) i jego okno (`open`, `closed` albo
-  `warming_back`, póki zasada okna go jeszcze trzyma); dla takiego, którego kocioł centralny VT
-  nie liczy, czy użytkownik celowo zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty,
-  którymi steruje; oraz dwa zapisy,
-  tylko dla administratora: `vtherm_smart_boiler/hot_water_request/start` składa prośbę o ciepłą
-  wodę ([Cykl życia](#5-cykl-życia)) — odpowiada `refused` (kod albo `null`, gdy prośba jest
-  włączona) z widokiem i niczego nie zapisuje do kotła —, a
-  `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej, te każdego obiegu
-  mieszającego z własną krzywą (`circuits`: według ID obiegu, `mixing_slope` i `mixing_shift`;
-  pola formularza `mixing_slope.<id>`, I28.9) oraz, na poziomie zaawansowanym, rampę i odstęp decyzji (I14.12) **przez własne ustawienia wtyczki** — uruchomione
-  z danymi strony otwierają własny formularz strony, którego nie pokazuje żadne menu, wypełniony
-  zapisanymi wartościami i zmianami, potem „Zapisz i zakończ” — więc każde sprawdzenie i sam zapis
-  z przeładowaniem są tych ustawień; wartość, której formularz teraz nie przyjmuje, daje
-  `not_available`, odmowa wraca z polem i kluczem tłumaczenia, a zapisu, przy którym ustawienia
-  by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. „Zapisz i zakończ” każdego okna
-  opcji niczego nie zapisuje, gdy zapisane opcje różnią się od tych, z którymi okno się otworzyło
-  — zmiana nazwy, za którą wtyczka poszła, naprawa, zapis strony albo innego okna, zapisane w
-  międzyczasie, nigdy nie są cofane (I19.7): okno kończy się z `changed_meanwhile`, a zapis
-  strony odpowiada tym kluczem. Sterowanie wyłączone w tym oknie i tak zostaje wyłączone
-  (wyłączenie nigdy nie jest odrzucane ani gubione, I11.1), podobnie przełączenie, które zapis
-  zrobił, zanim zmiana nadeszła: okno kończy się wtedy z `changed_meanwhile_switched`; okno, które
-  niczego nie zapisuje, nie włącza sterowania. Widok instalacji podaje, co strona
-  może zmienić, z granicami formularza, oraz dwie encje progów VT dla kafelka strony. Krzywa
-  zawsze ma nachylenie: zapis, który zostawia sekcję sterowania ustawiającą wodę bez niego —
-  „Utwórz” w konfiguracji, „Zapisz i zakończ” w opcjach — zapisuje wartość domyślną
-  (`config.with_default_curve`: 0,5, gdy każdy pokój krzywej ma podłogówkę, według pokoi
-  przekazanych wtedy przez VT, w innych przypadkach 1,2), tak samo migracja wpisu do wersji
-  pomocniczej 29; nie jest liczona ponownie, więc zmiana pokoi nie przesuwa wody (I14.12, decyzja
-  właściciela z 2026-11-30). Ich schematy używają `probatio`, jak własne polecenia Home Assistanta od 2026.10.
-  Zakładka „Stan i alarmy” zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki
-  (`button.press`), dostępnymi tylko dla administratora, po potwierdzeniu. Kafelek ciepłej wody
-  (I14.20) wywołuje akcje samego Home Assistanta na własnych encjach użytkownika, tylko dla
-  administratora: `number.set_value`, `input_number.set_value`, `water_heater.set_temperature`
-  albo `climate.set_temperature` w granicach encji (nigdy encji VT: ustawienia odrzucają ją
-  według rejestru); `switch`/`input_boolean.turn_on`/`turn_off`
-  albo `select.select_option`. Gdy formularza zadanej nie widać, kafelek mówi dlaczego: nie
-  wskazano encji, encja jest niedostępna albo nie podaje zakresu. Backend wtyczki niczego nie
-  zapisuje do ciepłej wody; jedyny zapis, jaki został, to przywrócenie przy pierwszym starcie
-  zadanej, którą zostawiło podniesioną usunięte wbudowane „grzej teraz” (I22.4,
-  [Cykl życia](#5-cykl-życia)).
+- Strona „Smart Boiler” i jej karty: `frontend/` to ich źródło, a zbudowane pliki leżą w
+  `custom_components/vtherm_smart_boiler/frontend/`. To, jak są budowane i rejestrowane, jakimi
+  zasadami strona rysuje i jakie polecenia czyta, jest w sekcji 3: [pliki i
+  rejestracja](#strona-pliki-i-rejestracja), [zasady rysowania](#strona-zasady-rysowania) i
+  [polecenia WebSocket](#strona-polecenia-websocket).
 - **VTherm Dashboard**
   ([`plan-vtherm-dashboard.md`](../../en/development/plans/plan-vtherm-dashboard.md)): własny
   panel VT, w którym od VT 11.0.0 konfiguruje się VT, przyjmuje widżety, strony i ustawienia
@@ -391,6 +250,21 @@ i jednostkę sterowania, dołącza koordynator do modułu funkcji, a przy wyład
 zatrzymuje jednostkę sterowania (oddaje ona kocioł), a koordynator na końcu. HA jest
 importowany tylko wewnątrz funkcji.
 
+Także w konfiguracji wpisu:
+
+- `const.py` — stałe wspólne dla wszystkich modułów: domena, zdarzenia, które wtyczka wysyła
+  (wezwanie kotła, koniec prośby o ciepłą wodę) i klucze jej magazynów.
+- `units.py` — zamienia odczyty na jednostki, których używa rdzeń (°C, bar, kW; W dla mocy
+  elektrycznej kotła) i z powrotem na jednostkę temperatury Home Assistanta dla tego, co użytkownik
+  widzi i wpisuje. Nie importuje niczego z Home Assistanta.
+- `diagnostics.py` — pobieranie diagnostyki, z zaczernieniem: identyfikatory encji zamieniają się
+  na stałe znaczniki, a identyfikatory bramki są ukryte; nazwy usług i wersje zostają czytelne.
+  Wpis, którego konfiguracja się nie udała, nadal podaje swoje opcje, swój stan i stan sterowania
+  odczytany z jego magazynu.
+- `button.py` — przyciski: zerowanie korekty komfortu, zerowanie zmierzonej straty ciepła albo
+  progu grzania z modelu budynku oraz „Ciepła woda teraz”, które składa prośbę o ciepłą wodę
+  (działa na niej automatyka użytkownika; do kotła nic nie jest zapisywane).
+
 **Koordynator (`coordinator.py`, `SmartBoilerCoordinator`).** Śledzi wskazane encje, trzyma
 historię kroczącą i wylicza to, co publikują encje. Szybka ścieżka działa przy zmianach stanu i
 co 30 sekund (odczyty, sprawdzenie sygnałów, ciepła woda, bieżące alarmy); analiza
@@ -426,6 +300,28 @@ histerezy — i to, czy palenia kończą się z wezwaniem, gdy dryf nie dotyczy 
 I31.10) —, krótkie palenia liczone przez niestabilny zapłon i palenia brane przez dowody
 najniższej temperatury wody. Własne szczegóły pokoi — średnia nastawa w raporcie, otwarcia
 zaworów w tych dowodach — pochodzą tylko z magazynu pokoi, więc zaczynają się od instalacji.
+
+Także w tym, co czyta koordynator:
+
+- `core/series.py` — szeregi czasowe schodkowe, w które zamienia się każde źródło: próbki czasu i
+  wartości, każda wartość trwa do następnej, `None` oznacza nieznaną.
+- `core/signals.py` — sygnały kotła, które użytkownik przypisuje do encji, każdy ze swoim
+  rodzajem, wiarygodnym zakresem i aktualnością.
+- `core/readings.py` — bieżące wartości sygnałów kotła, stref VT i pogody, każda z chwilą, kiedy jej
+  źródło ostatnio ją podało.
+- `core/signal_check.py` — sprawdzenie sygnałów: które są przypisane, obecne i aktualne, co to
+  umożliwia i czy zewnętrzny czujnik kotła zgadza się z encją pogody.
+- `core/freshness.py` — automatyczne limity aktualności: źródło dostaje limit dopiero, gdy
+  dostatecznie często powtórzyło niezmienioną wartość, a limit wynika z mediany odstępów między
+  tymi powtórzeniami.
+- `core/zones.py` — które strefy VT się liczą, gdy wtyczka jakąś wybiera: te, które biorą udział w
+  ogrzewaniu i mają ważne odczyty; pokój, którego temperaturze się nie ufa, nie jest wybierany.
+- `transport/mqtt_reports.py` — tylko do odczytu: nasłuchuje własnych tematów MQTT interfejsu kotła
+  i bierze chwilę ostatniej wiadomości z wartością sygnału za jego czas raportu, dla sygnałów,
+  których encja jest encją MQTT.
+- `vtherm_attributes.py` — to, co termostaty VT mówią wtyczce: odczyty na żywo idą przez termostat,
+  który VT podaje menedżerowi funkcji (`live_zone`); historia pokoi jest we własnym magazynie
+  wtyczki, bez niczego z encji klimatu VT.
 
 **Monitor i analiza (`core/monitor.py`, `core/analysis.py`, `core/diagnosis.py`).** Od historii
 do cykli pracy palnika, metryk, ostrzeżeń o trendach, raportu i diagnozy kotła — w porządku,
@@ -488,6 +384,24 @@ Ostrzeżenie o histerezie daje ta kontrola, która ostrzega (`either_drift`): os
 dni 4–8 wcześniej albo mediany dzienne z ostatniego tygodnia wobec tych z dni 21–42 wcześniej
 (`slow_hysteresis_drift`); jego atrybut `basis` mówi, która.
 
+Także w monitorze:
+
+- `core/cycles.py` — cykle palnika: palenia i przerwy z sygnału płomienia oraz to, czy palenie
+  grzało ciepłą wodę — z jej własnego sygnału, gdy jest przypisany, inaczej z sygnału c.o., a
+  inaczej wnioskowane, z oceną pewności.
+- `core/metrics.py` — metryki kotła: starty, czasy palenia, kondensacja, stopniodni i gaz, każda z
+  danymi, na których się opiera, więc luka nigdy nie jest brana za spokojny kocioł.
+- `core/report.py` — wyjaśnia zmianę: dlaczego jeden okres zużył więcej lub mniej niż poprzedni,
+  z podziałem na pogodę, ciepłą wodę, ustawienia i resztę; części sumują się do zmiany.
+- `core/long_run.py` — informacja i ostrzeżenie o długim paleniu, które nie dociera do pokoi; nigdy
+  sterowanie.
+- `core/lowest_water.py` — to, co monitor pokazuje o najniższej temperaturze wody i o termostacie
+  ściennym na bramce: dowody i podpowiedź; niczego nie zmienia w ustawieniach ani nie zapisuje.
+- `core/heat.py` — czy ciepło kotła dociera teraz do grzejników strefy; pokazywane w diagnostyce.
+- `core/heat_sign.py` — alarm informacyjny „brak oznak, że kocioł grzeje”: grzanie jest zlecone,
+  gdy strefa woła, a płomień jest znany jako wyłączony (albo przepływ nie rośnie) przez ustalony
+  czas; nigdy oddanie sterowania.
+
 **Jednostka sterowania (`control.py`, `ControlUnit`).** Strona HA sterowania: krok sterowania co
 kilka sekund, jego zapisy przez moduł zapisu, oddanie kotła przy każdym wyjściu (poza zapisem
 ustawień, który trzyma kocioł, niżej) i stan pokazywany przez encje — w tym „Nie daje ciepła”.
@@ -529,6 +443,20 @@ kotła, obniżane od razu — bez rampy, jak każda granica instalacji — do ma
 mieszanego, którego zawór się nie zamyka (`ControlInputs.mixing_capped`). „Zatrzymane”, usterka
 kotła, wyłączone sterowanie i oddanie kasują roszczenia. Decyzja niesie każdy obieg mieszany
 (`ControlDecision.mixing`) do napędów.
+
+Także w sterowaniu:
+
+- `core/critical_zone.py` — strefa krytyczna obiegu: strefa, której własny regulator pracuje
+  najmocniej. Ta, która jest w pełni otwarta i nadal za zimna, jest nasycona. Pokój z otwartym
+  oknem albo nadal się nagrzewający po jego zamknięciu nie jest ani jedną, ani drugą.
+- `core/comfort_rules.py` — reguły korekty komfortu: rośnie tylko, gdy starty kotła nie rosną, i
+  nie przy skrajnej pogodzie.
+- `core/off_hold.py` — jak długo sterowanie trzyma „off” VT: wyliczone z własnej historii
+  instalacji, kiedy kocioł centralny VT spada i znowu woła, z wartością domyślną przy zbyt małej
+  liczbie próbek.
+- `core/reload_carry.py` — zapis ustawień bez oddania sterowania tam, gdzie urządzenie kotła samo
+  puszcza zadaną wtyczki w znanym czasie: przeładowanie może wtedy przenieść sterowanie, a moduł
+  nazywa powód odmowy ([Cykl życia](#5-cykl-życia)).
 
 **Zapotrzebowanie (`core/demand.py`, `boiler_demand`).** Decyzja VT — pomocnik włączony,
 wyłączony albo nieznany — i policzone pokoje: ile woła (do pokazania), które są nieznane i czy
@@ -654,11 +582,12 @@ zwolnieniu, kiedy stała trzecia wartość oznacza, że cel trzyma inny sterowni
 celu dwuwartościowego jest utraconym poleceniem. Jednostka sterowania zapisuje trzy części i
 ponawia, aż zostaną potwierdzone.
 
-**Moduły zapisu (`transport/writers.py`).** Jedyny kod, który zmienia kocioł: encja do zapisu,
-OTGW przez `opentherm_gw` z HA, firmware OTGW przez MQTT albo przekaźnik. Każdy moduł zapisu zna
-usługi, które może wywołać (test sprawdza listę); nieudany zapis zgłasza `WriteError` i nigdy
-nie jest uznawany za wykonany. Odczyt kotła jest w `transport/entities.py`, który niczego nie
-zapisuje.
+**Moduły zapisu (`transport/writers.py`).** Jedyny kod, który zapisuje własne polecenia kotła: encja
+do zapisu, OTGW przez `opentherm_gw` z HA, firmware OTGW przez MQTT albo przekaźnik. Dwa inne moduły
+zapisują własne encje: `mixing_drive.py` (zawory mieszające) i `heat_now_return.py` (wartość, którą
+usunięte „grzej teraz” jeszcze zwraca). Każdy moduł zapisu zna usługi, które może wywołać (test
+sprawdza listę); nieudany zapis zgłasza `WriteError` i nigdy nie jest uznawany za wykonany. Odczyt
+kotła jest w `transport/entities.py`, który niczego nie zapisuje.
 
 **Konfiguracja (`config_flow.py`, `config.py`, `control_config.py`).** Formularze konfiguracji
 i opcji oraz opcje sterowania jako obiekty rdzenia, z blokadami, które nie pozwalają ruszyć
@@ -701,12 +630,222 @@ tymczasowo), z czasem czekania, progami VT oraz mocą i urządzeniami pokoju; zo
 któryś próg jest nieznany albo VT nie przekazał jeszcze pokoju, i znika, gdy pokój może wezwać
 kocioł, zostanie odznaczony albo usunięty. Wtyczka niczego nie zmienia w VT.
 
+Także w konfiguracji:
+
+- `core/installation.py` — instalacja: jeden kocioł, jego obiegi i pokoje na każdym obiegu. Opcje
+  trzymają tylko przypisanie pokoi do obiegów, a `Installation.with_rooms` łączy je z pokojami,
+  które VT podaje teraz.
+- `core/parameters.py` — parametry fizyczne, każdy ze źródłem i pewnością: wpis użytkownika zawsze
+  wygrywa, inaczej najlepiej dopracowana, dość pewna ocena (nauczona, potem zmierzona, potem
+  domyślna dla klasy). Wartość odczytana z integracji kotła jest tylko podpowiedzią, dopóki
+  użytkownik jej nie potwierdzi.
+- `device_template_loader.py` — raz na uruchomienie czyta pliki urządzeń, które dostarcza wtyczka,
+  i je sprawdza; plik, który tego nie przejdzie, nie jest używany, a zgłoszenie naprawy go nazywa.
+- `core/device_template.py` — reguły, które musi spełniać plik urządzenia, i sprawdzony plik jako
+  obiekt tylko do odczytu: jego protokół, zachowanie i drogi do niego.
+- `settings_state.py` — wiersz otwierający ekran ustawień: co wtyczka widzi teraz, zbudowany z tego,
+  co działająca wtyczka już ma; nie ma go tam, gdzie wtyczka nie działa.
+- `changed_defaults.py` — wartości domyślne, które zmieniły dowody: przy migracji wpisu zapisana
+  wartość równa dawnej domyślnej jest usuwana, więc działa nowa domyślna; każda inna wartość
+  zostaje, a zgłoszenie naprawy prosi użytkownika o jej przejrzenie.
+
 **Korekta komfortu jest niedostępna** (decyzja właściciela z 2026-12-08): ograniczona nauka ponad
 krzywą z zasady 13, z obniżeniem pod krzywą. Jej kod jest nieaktywny za przełącznikiem
 `COMFORT_CORRECTION_OFFERED` w `control_config.py`, czytanym przez `comfort_correction_offered()`;
 jej testy włączają ją przez fiksturę `comfort_correction_offered` (`tests/conftest.py`), a
 migracja wpisu do wersji podrzędnej 34 zapisuje „włączona” jako wyłączoną. Nie spełnia swoich
 celów i może zostać usunięta albo zastąpiona; zdecyduje osobna analiza.
+
+### Strona: pliki i rejestracja
+
+Strona „Smart Boiler” ([`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md)): `frontend/`
+to jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka udostępnia, do
+`custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm Dashboard (sekcja 2)
+—, razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w repozytorium, więc HACS je
+instaluje; CI buduje je ponownie i zgłasza błąd, gdy się różnią. Są tam też teksty strony
+(`frontend/translations/`, angielski to źródło): czyta je strona, a `panel.py` nazywa stronę w menu
+bocznym **Smart Boiler** (`SIDEBAR_TITLE`), tak samo w każdym języku — frontend Home Assistanta
+pokazuje nazwę własnej strony integracji tak, jak ją dostał, więc przetłumaczona nie mogłaby iść za
+profilem każdego użytkownika (właściciel, 2026-12-08). To, co mówią już encje wtyczki — nazwy
+alarmów i sygnałów, powody diagnozy, skąd pochodzi wartość budynku — strona bierze z własnych
+tłumaczeń wtyczki (`translations/`), które Home Assistant podaje jej w języku użytkownika
+(`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane raz. `panel.py` udostępnia
+pliki i dodaje stronę do menu bocznego przez `panel_custom` Home Assistanta; ustawienie „Strona
+Smart Boiler w menu bocznym” (`sidebar_page` w Ogólne opcji, domyślnie włączone; do 2026-12-05
+przełącznik na urządzeniu wtyczki, którego wybór przenosi migracja do wersji pomocniczej 32) ją
+zabiera i przywraca — zapisane samo, od razu, bez przeładowania (`NOT_RELOADED`).
+
+Strona zostaje na czas przeładowania — zabrana, wyrzuciłaby oglądającego ją użytkownika z błędem;
+start rejestruje ją ponownie w jednym kroku — i znika z wyłączonym albo usuniętym wpisem (F17 z J4).
+Jej nazwa i ikona są stałe (I15.4): bez ustawienia, kolejność i ukrywanie należą do Home Assistanta.
+Nadpisania zapisane przez `frontend/update_panel` Home Assistanta wygrywają z nimi, klucz po kluczu.
+
+Póki wpis działa, `panel.py` każe też Home Assistantowi wczytywać ten sam moduł na każdej stronie
+(`frontend.add_extra_js_url`, zabierane przy wyładowaniu, starszy adres zastępowany po
+aktualizacji), więc części przeglądu są w wyborze kart jako pięć kart — stan i kafelki, schemat,
+krzywa, ostatnie 24 h, modulacja palnika — każda to własna część strony (`frontend/src/cards.ts`),
+bez ustawień: każda sama znajduje działający wpis przez `vtherm_smart_boiler/installation`. Gdy
+frontend Home Assistanta nie działa, nic nie jest rejestrowane.
+
+### Strona: zasady rysowania
+
+Strona nie czyta niczego z VT i nie pokazuje pokoi
+([`plan-0.2-i12.md`](../../en/development/plans/plan-0.2-i12.md), decyzja 6): kafelek pokoi pokazuje
+własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`), z odnośnikiem do strony VT w
+ustawieniach dla administratora; schemat, stan z płomieniem i słowa o obiegach biorą wszystko z
+jednej czystej funkcji, `boiler-now.ts`, która czyta stany raz.
+
+Każdy sygnał wskazany przez użytkownika (płomień, ciepła woda, c.o., pompa) czyta jako włączony,
+wyłączony, nieznany albo niewskazany; sygnał, którego brak, który nie ma stanu on ani off, który
+dzielą dwa sygnały albo który — tylko teraz — **Problemy z sygnałami** nazywają nieaktualnym lub
+niedostępnym, jest nieznany, nigdy włączony ani wyłączony. Dla chwili z przeszłości **Problemy z
+sygnałami** nie są czytane, bo zawsze dotyczą dzisiaj.
+
+Palnik grzeje tylko tam, gdzie mówią o tym płomień i własne tryby kotła: samo **Wezwanie do
+grzania** (`boiler_called`) nigdy nie robi z niego grzejącego, a przy zgaszonym płomieniu rysuje się
+wezwany i czekający. Woda jest rysowana jako podgrzana tylko, gdy palnik grzeje, a w ruchu, gdy
+palnik pali (do strony ogrzewania, gdy grzeje, do zasobnika, gdy grzeje ciepłą wodę); przy wybranym
+sygnale pompy tak, jak mówi sygnał (wyłączony albo nieznany: nic się nie rusza).
+
+Do obiegu woda wchodzi według atrybutu tego czujnika `calling_circuits` — obiegi wołających pokoi,
+zapisywane w recorderze, w przeciwieństwie do samych pokoi (`calling_zones`), więc ostatnie 24 h je
+odtwarzają — a to, który rodzaj grzejnika w nim wziął wodę, według jego atrybutu `calling_emitters`,
+też zapisywanego: mapy obiegu na rodzaje `floor`, `radiator` albo `unknown` (pokój w więcej niż
+jednym obiegu albo zasilany tylko częścią swoich urządzeń). Gdy `calling_emitters` brak (historia
+sprzed jego zapisu) albo jest błędny, strona czyta `calling_zones`, jeśli je ma, inaczej zostawia
+gałąź nieznaną; nazwa, której nie ma w `calling_circuits`, nigdy nie otwiera obiegu.
+
+Ostatnie 24 h czytają z recordera historię tylko sygnałów kotła, własnych encji wtyczki i pogody.
+
+Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`.
+
+### Strona: polecenia WebSocket
+
+`websocket_api.py` to to, co czytają strona, karty i VTherm Dashboard: dziewięć poleceń WebSocket
+tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu
+(inaczej błąd `not_running`):
+
+- `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i grzejnikami (strona rysuje
+  grzejniki; identyfikatory pokoi służą sprawdzeniu J4), temperatura powrotu, poniżej której kocioł
+  kondensuje, dla jego źródła ciepła (`boiler.condensing_return`, I22.9: rysują ją kafelek i
+  Przegląd), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
+  (I14.20), encje wtyczki według klucza wraz z funkcją, do której należy każda z nich
+  (`features_of`, F39: zakładka Stan pomija alarm, którego funkcję czujnik Funkcje pokazuje teraz
+  jako `inactive`, tak jak polecenie alarmów), i ustawienia krzywej;
+- `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości roboczych,
+  bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu, potem limity, tak
+  jak decyduje sterowanie przed potrzebą obiegu i rampą), ze sprawdzeniami z ustawień według ich
+  kluczy tłumaczeń;
+- `vtherm_smart_boiler/days` — podsumowania dni w zapisanej postaci, razem z gazem na stopniodzień z
+  ostatnich 12 tygodni liczonym przez `core/weekly.py` (tydzień bez gazu w którymś dniu nie ma
+  wyniku, zasada monitora; brak też poniżej 14 stopniodni; każdy z pasmem 95 %, `low` i `high`, z
+  rozrzutu linii dni obserwowanych sygnatury, a bez niej dni pod sterowaniem, z rozrzutem tygodnia
+  liczonym z powiązania dni), sygnaturą energetyczną dopasowaną przez `core/signature.py` — gaz na
+  grzanie każdego dnia na 24 h wobec jego średniej temperatury zewnętrznej, osobno dni tylko
+  obserwowane i dni pod sterowaniem, linia każdej grupy przez jej dni grzania (zimniejsze niż próg
+  grzania w użyciu, z gazem na grzanie) według zasad dopasowania budynku (`core/building.py`: liczba
+  dni, rozrzut temperatur, więcej gazu w zimniejsze dni, R²) albo powód jej braku, i obie porównane
+  w środku temperatur, które obie obejmują, każda z zakresem 95 % poszerzonym na dni ze sobą
+  powiązane (`core/regression.py`), zmiana z jej zakresem i to, czy zakresy się rozchodzą (`shown`;
+  gdy zachodzą na siebie, strona mówi, że różnicy nie widać) — oraz z jednostką licznika gazu (bez
+  licznika żadną: gaz jest wtedy szacowany w jednostce danych gazu kotła); każdy dzień zapisany od
+  I10.7 trzyma swoje starty grzania godzina po godzinie od swojego początku (`hourly_starts`, 23
+  albo 25 godzin przy zmianie czasu), które strona umieszcza na ich godzinach zegarowych; dni
+  zapisane wcześniej ich nie mają i nadal są czytane;
+- `vtherm_smart_boiler/burns` — palenia z ostatniej analizy monitora tak, jak je sklasyfikował
+  (ogrzewanie, ciepła woda, nieznane), więc strona rysuje palenia samego monitora; ze `start` i
+  `end` (I18.1) zamiast nich palenia z zakresu czasu strony, w obrębie 8 dni historii wtyczki i
+  nigdy dalej niż teraz, wyliczone poza pętlą zdarzeń według tych samych reguł (`core/daily.py`
+  `summarize_window`), z użytym oknem, jego paleniami ogrzewania policzonymi tak, jak liczy je
+  podsumowanie dnia, i kafelkami karty Palnik, każdy funkcją własnego czujnika; okno odwrócone,
+  dłuższe niż historia albo poza nią jest odrzucane z własnym kodem, który strona podaje własnymi
+  słowami. Przy kilku dniach karta Palnik czyta podsumowania dni (`vtherm_smart_boiler/days` z
+  `since`) i dzisiejsze palenia do tej chwili (I18.4);
+- `vtherm_smart_boiler/journal` — dziennik (zob. [Stan trwały](#6-stan-trwały)), od podanej chwili,
+  jeśli ją podano;
+- `vtherm_smart_boiler/hot_water` (I14.20) — ładowania ciepłej wody kotła tak, jak
+  `core/hot_water.py` czyta je z historii „ciepła woda aktywna” i temperatury ciepłej wody: ostatnie
+  zakończone, trwające teraz, te od północy strony z ich czasem, a przy zasobniku różnica startu z
+  ostatnich 10 ładowań z widzianym początkiem (ich mediana, od 3);
+- `vtherm_smart_boiler/hot_water_request` (I22) — prośba o ciepłą wodę tak, jak podaje ją
+  `hot_water_request.py`: czy typ kotła ją ma (`available`), czy jest włączona, kiedy ją złożono i
+  do kiedy trwa (`asked_at`, `until`, `limit_s`), dlaczego naciśnięcie byłoby teraz odrzucone
+  (`refusal`: `no_hot_water`, `already_on`, `charging`) i jak skończyła się ostatnia (`last`:
+  `asked_at`, `ended_at`, `outcome` — `charge_started`, `no_charge`, `unknown`, `cut_by_stop` — oraz
+  `charge_at`);
+- `vtherm_smart_boiler/alarms` (Overview VTherm Dashboard, sekcja 2) — alarmy włączone teraz tak,
+  jak widzi je dziennik (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją,
+  powodem, dla którego jest utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home
+  Assistanta, chwilą, w której się włączył, i dowodami; alarmy, których nie da się teraz ocenić —
+  bez tych, których funkcja jest nieaktywna z powodu ustawień albo tego, co pokoje podają teraz
+  (F37) —, a dla trendu wśród nich, któremu brakuje próbek, czego mu brakuje (`shortfalls`, według
+  klucza: `window` — `recent` albo `baseline` —, `samples`, `needed` i `hours` okna ostatniego;
+  I31.10; encja alarmu pokazuje to samo jako `samples`, `samples_needed`, `samples_window` i
+  `samples_hours`); oraz sześć punktów kontrolnych — łączność z kotłem, sygnały, własna usterka
+  kotła, ciśnienie wody, stan sterowania, diagnoza kotła —, każdy `ok`, `problem`, `off`,
+  `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś wejście jest nieznane; kody diagnozy to jej
+  werdykt, a przy „warto się przyjrzeć” po nim kody znalezionych problemów (I31.2): nic nie jest tam
+  oceniane, czego wtyczka już nie ocenia;
+- `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego wpisu
+  konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu znaleziona w
+  rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla wtyczki
+  (`room`, `outside`, `parent`, `unknown`); dla pokoju, z ostatniego spojrzenia wtyczki, czy woła o
+  ciepło, jego obiegi z tym, czy jest w nich strefą krytyczną, jego niedobór w kelwinach (brak, gdy
+  jego temperaturze się nie ufa) i jego okno (`open`, `closed` albo `warming_back`, póki zasada okna
+  go jeszcze trzyma); dla takiego, którego kocioł centralny VT nie liczy, czy użytkownik celowo
+  zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty, którymi steruje;
+
+oraz dwa zapisy, tylko dla administratora:
+
+- `vtherm_smart_boiler/hot_water_request/start` składa prośbę o ciepłą wodę ([Cykl
+  życia](#5-cykl-życia)) — odpowiada `refused` (kod albo `null`, gdy prośba jest włączona) z
+  widokiem i niczego nie zapisuje do kotła —,
+- a `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej, te każdego obiegu
+  mieszającego z własną krzywą (`circuits`: według ID obiegu, `mixing_slope` i `mixing_shift`; pola
+  formularza `mixing_slope.<id>`, I28.9) oraz, na poziomie zaawansowanym, rampę i odstęp decyzji
+  (I14.12) **przez własne ustawienia wtyczki** — uruchomione z danymi strony otwierają własny
+  formularz strony, którego nie pokazuje żadne menu, wypełniony zapisanymi wartościami i zmianami,
+  potem „Zapisz i zakończ” — więc każde sprawdzenie i sam zapis z przeładowaniem są tych ustawień;
+  wartość, której formularz teraz nie przyjmuje, daje `not_available`, odmowa wraca z polem i
+  kluczem tłumaczenia, a zapisu, przy którym ustawienia by się zatrzymały (potwierdzenie, inna
+  sekcja), się nie robi.
+
+„Zapisz i zakończ” każdego okna opcji niczego nie zapisuje, gdy zapisane opcje różnią się od tych, z
+którymi okno się otworzyło — zmiana nazwy, za którą wtyczka poszła, naprawa, zapis strony albo
+innego okna, zapisane w międzyczasie, nigdy nie są cofane (I19.7): okno kończy się z
+`changed_meanwhile`, a zapis strony odpowiada tym kluczem.
+
+Sterowanie wyłączone w tym oknie i tak zostaje wyłączone (wyłączenie nigdy nie jest odrzucane ani
+gubione, I11.1), podobnie przełączenie, które zapis zrobił, zanim zmiana nadeszła: okno kończy się
+wtedy z `changed_meanwhile_switched`; okno, które niczego nie zapisuje, nie włącza sterowania.
+
+Widok instalacji podaje, co strona może zmienić, z granicami formularza, oraz dwie encje progów VT
+dla kafelka strony.
+
+Krzywa zawsze ma nachylenie: zapis, który zostawia sekcję sterowania ustawiającą wodę bez niego —
+„Utwórz” w konfiguracji, „Zapisz i zakończ” w opcjach — zapisuje wartość domyślną
+(`config.with_default_curve`: 0,5, gdy każdy pokój krzywej ma podłogówkę, według pokoi przekazanych
+wtedy przez VT, w innych przypadkach 1,2), tak samo migracja wpisu do wersji pomocniczej 29; nie
+jest liczona ponownie, więc zmiana pokoi nie przesuwa wody (I14.12, decyzja właściciela z
+2026-11-30).
+
+Ich schematy używają `probatio`, jak własne polecenia Home Assistanta od 2026.10.
+
+Zakładka „Stan i alarmy” zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki
+(`button.press`), dostępnymi tylko dla administratora, po potwierdzeniu.
+
+Kafelek ciepłej wody (I14.20) wywołuje akcje samego Home Assistanta na własnych encjach użytkownika,
+tylko dla administratora: `number.set_value`, `input_number.set_value`,
+`water_heater.set_temperature` albo `climate.set_temperature` w granicach encji (nigdy encji VT:
+ustawienia odrzucają ją według rejestru); `switch`/`input_boolean.turn_on`/`turn_off` albo
+`select.select_option`.
+
+Gdy formularza zadanej nie widać, kafelek mówi dlaczego: nie wskazano encji, encja jest niedostępna
+albo nie podaje zakresu.
+
+Backend wtyczki niczego nie zapisuje do ciepłej wody; jedyny zapis, jaki został, to przywrócenie
+przy pierwszym starcie zadanej, którą zostawiło podniesioną usunięte wbudowane „grzej teraz” (I22.4,
+[Cykl życia](#5-cykl-życia)).
 
 ## 4. Jeden krok sterowania
 
@@ -733,10 +872,11 @@ flowchart TD
     H --> F2
 ```
 
-- **Świeżość:** nic nie jest zapisywane bez świeżych danych kotła — przy przekaźniku bez
-  świeżego stanu samego przekaźnika; limity wieku ustawione przez użytkownika należą do
-  wskazanych sygnałów i odchodzą razem z nimi. Łączność jest oceniana w oknie (utracona, gdy
-  nieświeże kroki pokryją 5 minut w ciągu 10; wraca po 60 sekundach świeżych danych).
+- **Świeżość:** nic nie jest zapisywane bez świeżych danych kotła — przy przekaźniku bez świeżego
+  stanu samego przekaźnika; limity wieku ustawione przez użytkownika należą do wskazanych sygnałów i
+  odchodzą razem z nimi. Łączność jest oceniana w oknie (utracona, gdy nieświeże kroki pokryją 5
+  minut w ciągu 10; wraca po 60 sekundach świeżych danych, a po 10 minutach, gdy utrata zaczęła się
+  w ciągu godziny od poprzedniej).
 - **Blokady i zatrzaski** idą przed zapotrzebowaniem: zatrzask albo alarm ustawiony na oddanie
   kotła oddaje kocioł, o cokolwiek proszą strefy.
 - **Decyzja:** włączenie lub wyłączenie grzania jest ustalane w każdym kroku — decyzja VT
@@ -808,33 +948,36 @@ przywracane, jeśli nic tego nie zabrania; w przeciwnym razie najpierw kocioł j
 może pokazywać termostat, którego nie uruchomił, jako „wyłączony”; nigdy nie jest to czytane
 jako „brak zapotrzebowania”.
 
-**Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest
-on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem) — poza
+**Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest on
+oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem) — poza
 jednym przypadkiem, przeniesieniem (`core/reload_carry.py`, `carry_refusal`). Przeładowanie po
-zapisie nie jest wtedy oddaniem: wyładowywana jednostka sterowania zapisuje ostatnie podtrzymanie
-i puszcza kocioł bez oddania, a następne uruchomienie przejmuje sterowanie w czasie wygasania
-ścieżki pomniejszonym o jeden krok sterowania (50 s przy wygasaniu 60 s). Okno liczy się od
-ostatniego zapisu nastawy przed zapisem ustawień. Potrzebne jest spełnienie wszystkiego naraz:
-sterowanie jest włączone i grzeje, życzenie na następne uruchomienie nie jest „wyłączone”, nic nie
-jest zaległe, zatrzaśnięte ani nieudane, ostatni zapis nastawy się udał i jest młodszy niż okno,
-jego odczyt zwrotny go pokazuje, magazyn sterowania zapisuje, żaden napęd mieszający nie trzyma
-swojej encji, zapisane opcje czytają się bez blokady, a ścieżka zapisu i połączenie są te same
-(`carry_route`). Nastawa musi wygasać sama (`lapses_by_itself`): bramka OpenTherm, EMS-ESP albo
-wybrana encja. Wybrana encja liczy się tylko wtedy, gdy jej nastawa jest zadeklarowana jako
-wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako 1 minuta, a przełącznik
-grzania nie jest wskazany albo jest zadeklarowany jako wygasający. Wiek ostatniego zapisu liczy się
-według starszego z dwóch zegarów, monotonicznego i ściennego, więc cofnięty zegar ścienny nie
-odmłodzi zapisu, a cofnięty poza zapis odrzuca przeniesienie. Przy wybranej encji z wygasającym
-przełącznikiem grzania ostatnie podtrzymanie zapisuje też przełącznik „włączony”; gdy się nie uda,
-zapis oddaje sterowanie. Jego wartość trafia na krok encji w zapisanych limitach; gdy żadna się nie
-mieści, zapis oddaje sterowanie. Jeśli żadne nowe uruchomienie nie przejmie sterowania w oknie
-(np. wpis wyłączony zaraz po wyładowaniu), przeniesienie jest porzucane, zgłaszany jest trwały
-problem „zaległe oddanie” i nic nie jest zapisywane do kotła. `CH=` bramki nigdy nie
-wygasa. Gdy czegokolwiek brakuje, zatrzymanie oddaje sterowanie jak wyżej — tak samo przy
-przeładowaniu ze strony integracji w Home Assistancie, wyłączeniu, usunięciu i zatrzymaniu samego
-Home Assistanta. Rodzaj dziennika `kept_at_save` zapisuje, że kocioł został trzymany, a potem nowe
-uruchomienie dopisuje `took_over`. Wyładowanie zapisuje kopię historii, więc następna konfiguracja
-czyta z rejestratora tylko sekundy pomiędzy. Zapis samego poziomu niczego nie przeładowuje
+zapisie nie jest wtedy oddaniem: wyładowywana jednostka sterowania zapisuje ostatnie podtrzymanie i
+puszcza kocioł bez oddania, a następne uruchomienie przejmuje sterowanie w czasie wygasania ścieżki
+pomniejszonym o jeden krok sterowania (50 s przy wygasaniu 60 s). Okno liczy się od ostatniego
+zapisu nastawy przed zapisem ustawień. Potrzebne jest spełnienie wszystkiego naraz: sterowanie jest
+włączone i grzeje, życzenie na następne uruchomienie nie jest „wyłączone”, nic nie jest zaległe,
+zatrzaśnięte ani nieudane, ostatni zapis nastawy się udał i jest młodszy niż okno, jego odczyt
+zwrotny go pokazuje, magazyn sterowania zapisuje, żaden napęd mieszający nie trzyma swojej encji,
+zapisane opcje czytają się bez blokady, a ścieżka zapisu i połączenie są te same (`carry_route`).
+Nastawa musi wygasać sama (`lapses_by_itself`): bramka OpenTherm, której nastawa jest zapisywana
+jako wygasająca, a zwolnienie jest oddaniem — samodzielna, bez niczego na zaciskach termostatu, albo
+z termostatem OpenTherm; albo encja do zapisu (EMS-ESP albo wybrana), której nastawa jest
+zadeklarowana jako wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako 1
+minuta (albo nic niezapisane, gdy plik połączenia deklaruje limit 60 s), a przełącznik grzania nie
+jest wskazany albo jest zadeklarowany jako wygasający. Nigdy trzymana albo nieznana nastawa, oddanie
+wartością lub przełącznikiem ani przekaźnik. Wiek ostatniego zapisu liczy się według starszego z
+dwóch zegarów, monotonicznego i ściennego, więc cofnięty zegar ścienny nie odmłodzi zapisu, a
+cofnięty poza zapis odrzuca przeniesienie. Przy wybranej encji z wygasającym przełącznikiem grzania
+ostatnie podtrzymanie zapisuje też przełącznik „włączony”; gdy się nie uda, zapis oddaje sterowanie.
+Jego wartość trafia na krok encji w zapisanych limitach; gdy żadna się nie mieści, zapis oddaje
+sterowanie. Jeśli żadne nowe uruchomienie nie przejmie sterowania w oknie (np. wpis wyłączony zaraz
+po wyładowaniu), przeniesienie jest porzucane, zgłaszany jest trwały problem „zaległe oddanie” i nic
+nie jest zapisywane do kotła. `CH=` bramki nigdy nie wygasa. Gdy czegokolwiek brakuje, zatrzymanie
+oddaje sterowanie jak wyżej — tak samo przy przeładowaniu ze strony integracji w Home Assistancie,
+wyłączeniu, usunięciu i zatrzymaniu samego Home Assistanta. Rodzaj dziennika `kept_at_save`
+zapisuje, że kocioł został trzymany, a potem nowe uruchomienie dopisuje `took_over`. Wyładowanie
+zapisuje kopię historii, więc następna konfiguracja czyta z rejestratora tylko sekundy pomiędzy.
+Zapis samego poziomu albo samego ustawienia strony w panelu bocznym niczego nie przeładowuje
 (`NOT_RELOADED`) i historia nie jest wtedy czytana wcale.
 
 **Prośba o ciepłą wodę** (I22, `hot_water_request.py`, jej zasady w
@@ -877,7 +1020,9 @@ i wartość w jej jednostce; znika, gdy wartość wróci. Magazyn znika, gdy war
 razu, gdy niczego nie jest winien albo nie da się go odczytać. Usunięcie próbuje raz, gdy zostaje
 zapis, a inaczej zgłasza `heat_now_return_owed_after_removal`, które przeżywa wpis; zgłoszenia
 `heat_now_not_returned` wcześniejszej wersji są zastępowane tymi. Migracja opcji do wersji
-podrzędnej 33 usuwa pole `dhw_heat_now`.
+podrzędnej 33 usuwa pole `dhw_heat_now`. Migracja do wersji podrzędnej 35 włącza domyślnie
+odcięcie przy temperaturze zewnętrznej po aktualizacji: nic nie zapisuje w opcjach i mówi o tym raz
+w zgłoszeniu do naprawy tam, gdzie sterowanie jest ustawione (`outdoor_cutoff_on`).
 
 **Zatrzymanie HA.** Oddanie kotła działa w zadaniu zamknięcia (`hass.async_add_shutdown_job`),
 które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamknięcia mają wspólny
@@ -1010,6 +1155,21 @@ jest pełna: po pełnym odczycie, co godzinę (około 1 MB na 90 000 próbek), p
 zatrzymaniu HA; nigdy ponad 400 000 próbek (raz w logu). Znika razem z innymi magazynami wpisu, gdy
 wpis jest usuwany.
 
+**Zapis ostatniego uruchomienia** (magazyn `alive`, `<domain>.<entry_id>.alive`, wersja 1) trzyma,
+kiedy wtyczka ostatnio na pewno działała (`alive_at`), jej przestoje w obrębie kroczącej historii
+(`down`), restarty interfejsu kotła (`interface_restarts`) i znacznik uruchomienia Home Assistanta
+(`run`). Ma własny magazyn, żeby magazyn wpisu nie był zapisywany często. Zapisywany co 10 minut
+(tymczasowo, K4) i przy czystym zatrzymaniu, nigdy przed odczytem magazynów; po awarii przestój
+zaczyna się od jego ostatniego zapisu. Nieudany zapis trafia do dziennika. Znika razem z innymi
+magazynami wpisu, gdy wpis jest usuwany.
+
+**Pliki prognoz** (`forecasts.py`, jego zasady w `core/forecast.py`) trzymają zapisy prognoz
+encji pogody (`weather.get_forecasts`), jeden plik magazynu na tydzień,
+`<domain>.<entry_id>.forecast_<tydzień>`. Zapis obejmuje tylko własny tydzień, minutę po zmianie;
+zmienione tygodnie są zapisywane przy wyładowaniu. Tygodnie starsze niż 90 dni są usuwane, także te,
+których restart już nie wczytuje; tydzień, którego nie da się odczytać, kosztuje tylko ten tydzień.
+Znikają razem z innymi magazynami wpisu, gdy wpis jest usuwany.
+
 **Zgłoszenia z radą** (I24, decyzje właściciela z 2026-12-08; `advice.py`, sprawdzenia magazynu w
 `core/advice.py`). Każde zgłoszenie w Naprawach jest jednego z dwóch rodzajów, zapisanego obok
 jego nazwy w kodzie (tabela niżej). **Rada** — z analizy albo ze sprawdzenia ustawień — zostaje:
@@ -1077,6 +1237,8 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `entity_removed_…` | stan bieżący | dane wejściowe, których teraz nie ma; już trwałe, znika, gdy wrócą albo nie są już wskazane |
 | `device_template_invalid_…`, `device_templates_missing` | stan bieżący | pliki urządzeń tak, jak odczytane w tym uruchomieniu |
 | `heat_now_return_owed`, `…_after_removal`, `setup_failed_not_heated` | stan bieżący | nastawa wciąż do oddania; nieudane uruchomienie |
+| `outdoor_cutoff_on` | informacja o aktualizacji | mówiona raz przy aktualizacji tam, gdzie sterowanie było ustawione (wersja podrzędna 35); naprawialna (przepływ potwierdzenia Home Assistanta); znika po potwierdzeniu, gdy zapisane odcięcie różni się od domyślnych albo gdy wpis tylko monitoruje |
+| `outdoor_cutoff_invalid` | stan bieżący | zapisanego odcięcia przy temperaturze zewnętrznej nie da się użyć, więc jest wyłączone, a sterowanie działa; zgłaszane lub usuwane przy każdej konfiguracji z zapisanej wartości |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | informacja o aktualizacji | mówiona raz przy aktualizacji, już trwała, zostaje do usunięcia wpisu; żadna z reguł jej nie zmienia |
 
 ## 7. Testowanie
@@ -1110,6 +1272,15 @@ scripts/env.sh ruff check .
 scripts/env.sh ruff format --check .
 scripts/env.sh mypy
 ```
+
+W CI (`.github/workflows/tests.yml`) testy są dzielone na części: dla każdej wersji Home Assistanta
+lint, typy i testy rdzenia, a każdy inny test trafia do jednej z czterech równych części
+działających równolegle (`--part K/4`, `tests/parts.py`). Pokrycie liczy gałęzie, a każdy moduł ma
+własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości).
+Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`, najnowszym Versatile Thermostat
+i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od
+przypiętego: przy pull requeście do `main`, w przebiegu, który znalazł znacznik
+(`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub uruchamia z `main`.
 
 Strona „Smart Boiler”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
 (najpierw sprawdzenie typów); zbudowane pliki trafiają do repozytorium.

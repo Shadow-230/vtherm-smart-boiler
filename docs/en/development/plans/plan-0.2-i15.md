@@ -1,6 +1,8 @@
 # Plan 0.2, step I15 — The settings and the page after the owner's look at the beta
 
-Status: planned 2026-11-30. History once built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 ## Where this comes from
 

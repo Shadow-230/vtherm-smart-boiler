@@ -1,6 +1,8 @@
 # Device templates — one parameter file per boiler device
 
-Status: history — kept as it was written, in English only; only the ✅ of a finished step is still added. The current documents: [the documentation map](../../README.md).
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 Goal: what differs between boiler connections moves out of the code's tables into one YAML file
 per device, so that a new variant of a known kind needs a file, not a code change. What control

@@ -306,7 +306,8 @@ skonfigurować od nowa.
 ## 5. Co działa w J4
 
 Program uruchamiający to `devenv/j4/`, a jego wyniki tworzą raport z testów danej wersji
-(`docs/pl/testing/reports/README.md`).
+(`docs/pl/testing/reports/README.md`). Ta strona wymienia każdy skrypt programu i mówi, gdzie
+zapisują się wyniki przebiegu (`research/<date>-j4-results.md`, poza gitem).
 
 Scenariusze akceptacyjne z `docs/en/development/plans/plan-0.2.md` (J4) działają najpierw w jednym procesie
 (`tests/integration/test_acceptance.py`), a potem tutaj, przez API. Scenariusze używają usług symulatora

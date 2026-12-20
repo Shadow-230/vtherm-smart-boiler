@@ -1,15 +1,8 @@
 # Plan 0.2.6, W33 — The central heating held off above an outdoor temperature
 
-Status: approved by the owner on 2026-12-18 ("tak", after the settings form was shown); built
-the same day (W33.1 … W33.10 ✅; the J4 scenarios OC1 … OC5 written, run only when the owner
-starts a test session). Planned
-2026-12-18, revised the same day after the plan's critique (twelve findings, each checked by the
-main session), then the owner's answers recorded in each 🔒 question, then the owner's decisions
-after a review of the makers' manuals, the standards and the studies (decisions 11, 13–15), then
-the technical fixes of a second critique and the owner's answers to its two questions (decisions
-16, 17; W33-D16, W33-D17). Built only through the flow of `CLAUDE.md`, "Building a step with
-subagents". On the control path: the coder runs on Opus. History once built: only the ✅ of a
-finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 Release: W33 ships in 0.2.7, together with W36's change to how the plugin is installed (the owner,
 2026-12-18: 0.2.7 is not released for the release mechanics alone). As for every change, its pull

@@ -1,13 +1,8 @@
 # Plan 0.2.5, item 5 (W18) — The legacy modulation-cap release code goes
 
-Status: planned 2026-12-16, not started. Built only at the owner's word, through the flow of
-`CLAUDE.md` ("Building a step with subagents"), on its own branch with one pull request to `dev`.
-Two decisions wait for the owner (W18-D1, W18-D2 🔒); both hold up W18.1. Revised the same day
-after an independent critique (P-19's rename following, the warning's text per route, the J4
-runner's clean-up). The change removes writes from the hand-back and the stop: it is **on the
-control path**, not control-neutral, and its J4 is Y1 and Y2. Its coder runs on Opus
-(`CLAUDE.local.md`), and its critique and negative tests come before the merge. History once
-built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Approved by the owner on 2026-12-16:** W18-D1 (a), W18-D2 (b).
 

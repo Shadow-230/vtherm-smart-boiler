@@ -1,14 +1,15 @@
 # Plan 0.3 and after — the boiler's data, where the starts come from, and what follows
 
-Status: scope gathered on 2026-12-09 at the owner's request, from every item the repository put
-into 0.3 or deferred to it, and from the evidence of control's first days on the owner's real
-boiler. Nothing here is started. Each work item is planned in detail in a step plan of its own
-(`plan-0.3-<item>.md`) and built only at the owner's word. History once built: only the ✅ of a
-finished item is added. Reshaped on 2026-12-14/15 by the owner's decisions (below): the heat call
-went to a separate plugin, anti-cycling stays here, and more of the boiler's data came in.
-Reshaped again on 2026-12-15 into small releases ("Releases after 0.2.5", below): the fixes went
-to 0.2.5 ([`plan-0.2.5.md`](plan-0.2.5.md)); 0.3 is the boiler's data, 0.4 where the starts come
-from; the order after that is set when those releases are planned.
+Status: scope gathered on 2026-12-09 at the owner's request, from every item the repository put into
+0.3 or deferred to it, and from the evidence of control's first days on the owner's real boiler.
+Where each item stands is on [the board](../plan.md), not in this file, which says what each item
+is. Each work item is planned in detail in a step plan of its own (`plan-0.3-<item>.md`) and built
+only at the owner's word. History once built: only the ✅ of a finished item is added. Reshaped on
+2026-12-14/15 by the owner's decisions (below): the heat call went to a separate plugin,
+anti-cycling stays here, and more of the boiler's data came in. Reshaped again on 2026-12-15 into
+small releases ("Releases after 0.2.5", below): the fixes went to 0.2.5
+([`plan-0.2.5.md`](plan-0.2.5.md)); 0.3 is the boiler's data, 0.4 where the starts come from; the
+order after that is set when those releases are planned.
 
 ## Start here
 
@@ -16,8 +17,9 @@ For a session that picks 0.3 up:
 
 1. 0.3 starts after 0.2.5, 0.2.6 and W33's release are out ([`plan-0.2.5.md`](plan-0.2.5.md),
    [`plan-0.2.6.md`](plan-0.2.6.md), the owner's decision of 2026-12-16; 0.2.6 holds W35 alone, W33
-   a release of its own after it — 0.2.7, beside W36, the owner, 2026-12-18). Until then only
-   reading, the literature and the simulator work of "Releases after 0.2.5" may go ahead.
+   a release of its own after it — 0.2.7, beside W36, the owner, 2026-12-18). All three are out
+   since 2026-12-19, when 0.2.7 was released. Until then only reading, the literature and the
+   simulator work of "Releases after 0.2.5" could go ahead.
 2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
    scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,
    W5, W8) goes against principle 12, "heating follows VT at once", or reverses I12's "VT decides
@@ -68,15 +70,17 @@ the water temperature after them).
   removed, I23.5, the hot-water example automations).
 - **0.2.6 — "Boiler now" (released 2026-12-16):** W35 alone, the water drawn moving again
   while the burner burns ([`plan-0.2.6.md`](plan-0.2.6.md)).
-- **After 0.2.6, before 0.3 — the central heating switched off above an outdoor temperature:**
+- **0.2.7 — the central heating switched off above an outdoor temperature (released
+  2026-12-19, with W36):**
   [`plan-0.2.6.md`](plan-0.2.6.md) (W33; the owner's decision of 2026-12-16: Smart Boiler gets
   the function, only central heating, hot water as before, a release of its own). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
   the strike of 2026-10-10 on summer/winter switching; its step plan comes first.
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
-  W29 (group F); proposed: W21's first part (the warning before VT's safety mode) and W23 (the
-  demand now against VT's thresholds, after its open decision); the OTGW asking itself for IDs
-  113 and 114 last, once the gateway's priority-message command is checked in its documentation.
+  W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
+  now against VT's thresholds, after its open decision) and W38 (the burner's modulation in the
+  VTherm Dashboard); the OTGW asking itself for IDs 113 and 114 last, once the gateway's
+  priority-message command is checked in its documentation.
 - **0.4 — where the starts come from** (observes only; aim: every start and burner minute of a day
   with its cause, and what anti-cycling would have saved counted): W10, W7, and the "would have"
   counts of W2, W5 and W8 — W5's from the starts where the burner lit again while VT kept calling
@@ -359,6 +363,38 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     it is not taken for a measurement.
 
   Monitor only, nothing for control. Proposed with 0.2.6 or right after it; its step plan first.
+- **W38 The burner's modulation in the VTherm Dashboard** (the owner, 2026-12-19: the dashboard's
+  main page shows the burner's modulation chart too, between the plugin's last 24 h and the outdoor
+  temperature). Today the plugin puts three widgets on the dashboard's Overview
+  (`frontend/src/dashboard/widgets.ts`): the alarms first, **Boiler now** after VT's central-boiler
+  power, and the last 24 h after it, each the whole width. The dashboard's own outdoor-temperature
+  tile (`core.widget.outdoor`, two columns by two rows) follows its summary (VTherm Dashboard
+  0.3.1, `www/plugins/core.js`); on the owner's dashboard it comes right after the last 24 h. The
+  Smart Boiler page already has the chart: the burner-modulation card (I14,
+  `frontend/src/modulation-card.ts`) — the value now or "off", the highest and the mean while
+  burning, and the range on a 0–100 % chart. To build:
+  - **A fourth widget**, the whole width, placed right after the last 24 h, so it comes before
+    what followed it — the outdoor tile on the owner's dashboard. It shows the last 24 h, live, as
+    the last-24-h widget does, mounting the page's overview with its modulation part only (as
+    `DashboardDay` mounts the timeline).
+  - It shows only while the plugin runs, as the other three (decision 8 of
+    `plan-vtherm-dashboard.md`).
+  - Its texts are the card's own (EN, PL). The user guide's VTherm Dashboard part (EN, PL) and the
+    changelog name it.
+  - 🔒 **Without a modulation signal** (a relay, or a boiler read through nothing that gives it),
+    the page's card says no signal is picked. The dashboard decides whether a widget shows from
+    Home Assistant's states only, not from the plugin's settings. (a) Hidden there, as the
+    dashboard hides its own outdoor tile without an outdoor reading: the plugin then tells the
+    browser whether a modulation signal is picked, and the step plan says how. (b) The card's own
+    line, as on the page. Recommended: (a), so the main page shows only what has data.
+  - The two widgets are separate: the moment picked on the last 24 h is not marked on the
+    modulation chart, as it is on the page. The step plan says whether to link them.
+
+  Shows only, nothing for control. Tests: the widgets' order and visibility and the card in the
+  widget (`frontend/src/dashboard-widgets.test.ts`, `frontend/src/dashboard/widgets.test.ts`), and
+  the browser tests' dashboard view. J4: DB1 (`devenv/j4/vt_dashboard.py`) mounts the plugin in the
+  real dashboard; its list of contributions gains the widget. Proposed for 0.3, whose aim is the
+  boiler's data shown; its step plan first.
 
 ### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
 
@@ -416,6 +452,7 @@ OpenTherm Gateway installation exposes in Home Assistant (2026-12-15).
    first: when they are planned.
 8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap.
 9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures.
+10. **W38** (2026-12-19): in 0.3 or sooner; what the widget does without a modulation signal.
 
 ## Proposed order
 

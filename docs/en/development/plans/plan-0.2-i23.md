@@ -1,9 +1,8 @@
 # Plan 0.2, step I23 — VT's activation delay while the plugin heats
 
-Status: planned 2026-12-08 with the owner's decisions of the same day; I23.1–I23.4 built the same
-day at the owner's word, on its own branch with one pull request to `dev`; I23.5 and I23.6 are for
-consideration. History once built:
-only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Release (the owner, 2026-12-09).** 0.2.3-beta.7 is the plugin's code of `qas` 7834ab2 with only the version changed: I22 (without I22.16, which waits), I23, I24 and I25; its J4 the testing session's codes y, z and aa (#444).
 

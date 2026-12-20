@@ -1,11 +1,8 @@
 # Plan 0.2.5, item 2 (W30) — The heating curve drawn with the usual axes
 
-Status: planned 2026-12-16, not started. Built only at the owner's word, through the flow of
-`CLAUDE.md` ("Building a step with subagents"), on its own branch with one pull request to `dev`.
-W30.1 to W30.4 can be built once this plan is approved; W30.5 waits for a test session the owner
-starts. Revised the same day after an independent critique (the far marks by control's state, the
-filter in °C, the summer view made a must). History once built: only the ✅ of a finished step is
-added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Approved by the owner on 2026-12-16:** W30-D1 (a). The page's tests go to `sb-test-writer`: the
 guard lets it write `frontend/src/**/*.test.ts` and `frontend/e2e/` (the owner, 2026-12-16).
