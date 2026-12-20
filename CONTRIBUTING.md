@@ -127,12 +127,22 @@ Every pull request runs these checks on GitHub Actions:
 - Python 3.14; `core/` holds pure logic with no Home Assistant imports.
 - Start a change with a test that shows the problem; every new mechanism also gets a test with an
   unknown, missing or `None` input.
-- Run, as CI does: `ruff check .`, `ruff format --check .`, `mypy`, the core tests
-  (`python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket tests/core`)
-  and the others (`python -m pytest -q --ignore=tests/core`); add `-n auto` to run them on every
-  CPU (pytest-xdist), as CI does. A change to the Boiler page (`frontend/`): `npm test` and
-  `npm run build` there, and commit the built files under
-  `custom_components/vtherm_smart_boiler/frontend/`.
+- Run only what your change touches. You need not run the whole test suite on your machine: the
+  pull request runs every test once, on both Home Assistant versions, on the tree to be merged.
+  Running it twice only costs time. For a change to Python:
+  - `ruff check .`, `ruff format --check .` and `mypy`;
+  - the core tests without Home Assistant, measuring coverage:
+    `python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`
+  - the test files your change touches, and the ones that import a module you changed (find them
+    with `grep -rl "<module>" tests/`), added to the same measure:
+    `python -m pytest -q -n auto --cov --cov-append --cov-report= --cov-fail-under=0 <those files>`
+  - each module you changed, against its floor:
+    `python -m coverage report --include="*/vtherm_smart_boiler/<path>.py"`. The floor is 95 %
+    with branches, and 100 % for `config_flow.py`; GitHub checks the same. Part of the tests never
+    covers more than the whole set, so a module at its floor here is at its floor there. A module
+    below it needs more of its tests run, or new tests.
+- A change to the Boiler page (`frontend/`): `npm test` and `npm run build` there, and commit the
+  built files under `custom_components/vtherm_smart_boiler/frontend/`.
 - Every user-visible text goes through `translations/en.json`, with the same keys in every other
   language.
 - No installation-specific data (entity IDs, device names, one house's values) in code, defaults,
