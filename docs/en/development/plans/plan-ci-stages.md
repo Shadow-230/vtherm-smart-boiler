@@ -708,9 +708,14 @@ The selection job's order: the lookup (`gh api` into `--artifacts` and `--runs`,
 `pick`, `actions/download-artifact` where `marker_run` is not empty (errors ignored), `select`
 (which calls `pick_marker` again on the same files and `accept_marker` on the download).
 `write-marker` takes `accepted_evidence` from the selection's `marker_evidence_date` (empty →
-`None`). Assumed, not in the REST reference: a run's `path` reads exactly
-`.github/workflows/tests.yml` (A2's check in W37.5 shows it), and the runner sets `ImageOS` and
-`ImageVersion` (information only; missing → `unknown`).
+`None`). Seen on GitHub on 2026-12-20 (the main session, `gh api`, run 50613347820): a run's
+`path` reads exactly `.github/workflows/tests.yml` and carries `run_attempt`; an artifact entry
+carries `id`, `name`, `expired`, `created_at` and `workflow_run` with `id`, `repository_id`,
+`head_repository_id`; the list by `name` returns the artifacts of every run, the newest first; and
+after six attempts that run listed only its last attempt's artifacts, the one uploaded without
+`overwrite` too — so whether a job that uploads nothing in a later attempt still finds an earlier
+attempt's file is not known, and the parts' own result is checked either way. Assumed: the runner
+sets `ImageOS` and `ImageVersion` (information only; missing → `unknown`).
 
 ## Steps
 
