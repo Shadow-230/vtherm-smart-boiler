@@ -77,7 +77,7 @@ the water temperature after them).
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
-  now against VT's thresholds, after its open decision) and W37 (the burner's modulation in the
+  now against VT's thresholds, after its open decision) and W38 (the burner's modulation in the
   VTherm Dashboard); the OTGW asking itself for IDs 113 and 114 last, once the gateway's
   priority-message command is checked in its documentation.
 - **0.4 — where the starts come from** (observes only; aim: every start and burner minute of a day
@@ -362,7 +362,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     it is not taken for a measurement.
 
   Monitor only, nothing for control. Proposed with 0.2.6 or right after it; its step plan first.
-- **W37 The burner's modulation in the VTherm Dashboard** (the owner, 2026-12-19: the dashboard's
+- **W38 The burner's modulation in the VTherm Dashboard** (the owner, 2026-12-19: the dashboard's
   main page shows the burner's modulation chart too, between the plugin's last 24 h and the outdoor
   temperature). Today the plugin puts three widgets on the dashboard's Overview
   (`frontend/src/dashboard/widgets.ts`): the alarms first, **Boiler now** after VT's central-boiler
@@ -451,7 +451,7 @@ OpenTherm Gateway installation exposes in Home Assistant (2026-12-15).
    first: when they are planned.
 8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap.
 9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures.
-10. **W37** (2026-12-19): in 0.3 or sooner; what the widget does without a modulation signal.
+10. **W38** (2026-12-19): in 0.3 or sooner; what the widget does without a modulation signal.
 
 ## Proposed order
 
