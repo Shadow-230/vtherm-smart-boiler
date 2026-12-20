@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,19 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if left:
         config.hook.pytest_deselected(items=left)
     items[:] = kept
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_auto_num_workers(config: pytest.Config) -> int | None:
+    """A trial (``plan-ci-stages.md``, W37.1): on GitHub's runner ``-n auto`` starts as many
+    workers as the runner has CPUs. xdist counts physical cores, which is 2 there though the
+    runner has 4 CPUs. GitHub sets ``GITHUB_ACTIONS`` to exactly ``true``; everywhere else, and
+    where the count is unknown, nothing is answered and xdist's own count stands, so a local run
+    is unchanged. Optional: pytest refuses an unknown hook where xdist is not loaded."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return None
+    count = os.process_cpu_count()
+    return count if count else None
 
 
 @functools.cache
