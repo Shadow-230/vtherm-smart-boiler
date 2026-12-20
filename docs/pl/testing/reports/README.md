@@ -62,7 +62,8 @@ czyta, gdzie się połączyć, tylko z `devenv/local.env`.
 Są w `devenv/j4/`. Skrypty, które uruchamiają scenariusze, opierają się na `run.py` i piszą do tego
 samego pliku z wynikami.
 
-- `run.py` — program uruchamiający i większość scenariuszy; pozostałe go importują.
+- `run.py` — program uruchamiający i większość scenariuszy; większość pozostałych skryptów ze
+  scenariuszami go importuje.
 - `paths.py` — scenariusze ścieżki przez przekaźnik (instancja 6), przez encję (7) i bramki
   samodzielnej (8).
 - `restart.py` — B3, czysty restart Home Assistant, i B6, zabity kontener.

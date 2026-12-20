@@ -14,10 +14,10 @@ Each test run also gets a plain-language report beside it, `<date>-test-report.m
 tested, the results by area, the problems found and the decisions they need, in simple words for
 a reader who does not know the code (the user's request, 2026-10-11).
 
-Every test report is in English only, the one in work too (the owner, 2026-12-20). A report of a
-released version is history: it is kept as it was written and not changed again. Of the Polish
-reports, 0.2.3's is a short page that says what the report holds, and those of 0.2.4 to 0.2.7 keep
-the Polish text they had; no more are added.
+Every test report is in English only, the one in work too (the owner, 2026-12-20): it is
+[`unreleased.md`](unreleased.md). A report of a released version is history: it is kept as it was
+written and not changed again. Of the Polish reports, 0.2.3's is a short page that says what the
+report holds, and those of 0.2.4 to 0.2.7 keep the Polish text they had; no more are added.
 
 ## What a report holds
 
@@ -58,7 +58,7 @@ reads where to connect from `devenv/local.env` only.
 They are in `devenv/j4/`. The scripts that run scenarios build on `run.py` and write to the
 same results file.
 
-- `run.py` — the runner and most scenarios; the others import it.
+- `run.py` — the runner and most scenarios; most of the other scenario scripts import it.
 - `paths.py` — the scenarios of the relay path (instance 6), the entity path (7) and a
   stand-alone gateway (8).
 - `restart.py` — B3, a clean Home Assistant restart, and B6, a killed container.
