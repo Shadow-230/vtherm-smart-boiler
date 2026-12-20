@@ -492,7 +492,8 @@ the run that tested; a job that tests although a marker exists prints the packag
 
 **The owner's switch.** A repository variable `CI_FULL_SET_EVERYWHERE`, set by the owner to `true`,
 makes every run the full set with no marker check — today's behaviour, back without a workflow
-push. Unset, empty or `false`: the normal selection; any other value counts as `true` (A4).
+push. Unset, empty or `false` (in any case, spaces around it ignored): the normal selection; any
+other value counts as `true` (A4).
 
 ### The early warnings
 
@@ -517,32 +518,36 @@ its summary. No early warning renders the page in a newer dashboard today; that 
 ### Where the choice lives
 
 `scripts/ci_select.py`, beside `scripts/release.py`; pure functions with unit tests in
-`tests/test_ci_select.py`:
+`tests/test_ci_select.py`. Their exact shapes are in "The script's interface (W37.3)", below; in
+short:
 
 - `documents_only(files)` — the one list of documents no test reads; `files` is `None` where the
   diff could not be read;
-- `select(event, base, head, files, marker_ok, switch)` → three outputs, exactly one `true`:
-  `documents_only`, `refused` (a pull request into `main` whose `head` is not this repository's
-  `qas`), `run`; with `run`, `marker_ok` passed on (always false under the switch, by hand and on
-  the schedule), and false with the other two;
-- `accept_marker(artifacts, run, repository_id, now)` → of the markers found for the tree, the
-  newest valid one by its artifact's `created_at`: its run, its evidence date and, per Home
-  Assistant version, its digest and list — or nothing. Besides the rules above (aged by the
-  evidence date; `created_at` neither in the future nor before it), it refuses a marker whose
-  evidence date is missing, not a date or in the future, whose digest is not 64 hexadecimal
-  characters, whose list has a line that is not `name==version`, or whose digest is not
-  `fingerprint` of its own list;
-- `evidence_date(run_date, page_confirmed, accepted_marker)` → the new marker's evidence date: the
-  run's date where every job tested, the accepted marker's evidence date where the page's jobs
-  confirmed; `None` (no marker) where they confirmed with no accepted marker;
+- `select(event, files, marker_ok, switch)` → three outputs, exactly one `true`:
+  `documents_only`, `refused` (a pull request into `main` whose head is not this repository's
+  `qas`, read from `event`), `run`; with `run`, `marker_ok` passed on (always false under the
+  switch, by hand and on the schedule), and false with the other two;
+- `pick_marker(artifacts, runs, tree, repository_id, now)` → of the markers found for the tree,
+  the newest whose artifact and run pass, by its artifact's `created_at`; then `accept_marker(
+  candidate, marker, tree, now)` checks that one's content → its run, its evidence date and, per
+  Home Assistant version, its digest and list — or nothing (a content that fails is not replaced
+  by an older candidate). Besides the rules above (aged by the evidence date; `created_at`
+  neither in the future nor before it), it refuses a marker whose evidence date is missing, not a
+  date or in the future, whose digest is not 64 hexadecimal characters, whose list has a line
+  that is not `name==version`, or whose digest is not `fingerprint` of its own list;
+- `evidence_date(run_date, page_confirmed, accepted_evidence)` → the new marker's evidence date:
+  the run's date where every job tested, the accepted marker's evidence date where the page's
+  jobs confirmed; `None` (no marker) where they confirmed with no accepted marker;
 - `fingerprint(listing)` — the SHA-256 of the sorted `name==version` lines of a freeze listing,
   names normalised (lower case; runs of `-`, `_`, `.` as one `-`); blank lines, comments and `pip`
   left out; `None` where a line is anything else (an editable install, `name @ url`), where one
   name comes twice with two versions, or where nothing is left;
 - `same(marker_ok, marker_digest, digest)` → `true` only where `marker_ok` and both digests are
   there and equal;
-- `confirmed_ok(marker_ok, marker_run, marker_digest, files)` → the per-version jobs' "all five
-  confirmed" only where `marker_ok` and each `confirmed.*` file names that run and digest;
+- `confirmed_ok(group, marker_ok, marker_run, marker_digest, files)` → the per-version jobs' "all
+  five confirmed" only where `marker_ok` and each `confirmed.*` file names that run and digest;
+- `gate`, `gather`, `verdict`, `build_marker` → the per-version jobs', `Tests – full set`'s and
+  `Full set passed`'s decisions; `early_warnings` → which early warnings run;
 - `package_changes(marker_list, installed)` → the packages added, removed or at another version,
   with both sides, printed by a job that tests although a marker exists;
 - `differs(pins, newest)` and `pins_from(pyproject, action, lock, dashboard_script)` → one output
@@ -573,6 +578,139 @@ pass, "documents only"; `refused` → fail with its message. `Tests – full set
 `documents_only` → pass; `refused` → fail. Both fail where the selection job is not `success` or
 its outputs are not exactly one `true`, as the documentation gate does today (`tests.yml`
 l.248-251).
+
+### The script's interface (W37.3)
+
+Fixed here so that `scripts/ci_select.py` and `tests/test_ci_select.py`, written apart, meet. Where
+this section and the text above differ, this section holds.
+
+**The module.** The standard library only (`tomllib` included); runs on Python 3.12 and 3.14;
+`from __future__ import annotations`; every function typed, clean under `mypy --python-version
+3.12 scripts/ci_select.py`; no network module imported (`urllib`, `http`, `socket`, `ssl`); no
+`uv` or `gh` called. Constants: `GROUPS = ("ha", "ha-minimum")` (the groups of `pyproject.toml`
+l.29-30), `PARTS = ("core", "1", "2", "3", "4")`, `WORKFLOW_PATH = ".github/workflows/tests.yml"`,
+`MAX_AGE = datetime.timedelta(days=7)`, `NO_TEST_READS` (below). The tests load it as
+`tests/test_release.py` l.502-515 loads `release.py`: `importlib.util.spec_from_file_location`
+under the name `vtherm_smart_boiler_ci_select_script`, put into `sys.modules` before
+`exec_module` (its dataclasses look their module up there). `main(argv: Sequence[str] | None =
+None) -> int`; `if __name__ == "__main__": sys.exit(main())`.
+
+**Types.** Times are `datetime.datetime` aware in UTC; a naive `now` is a programming error
+(`ValueError`), the only exception a pure function raises. On the wire a time is
+`YYYY-MM-DDTHH:MM:SSZ` (GitHub's form); anything else does not parse. A digest is 64 lower-case
+hexadecimal characters; a tree or commit 40 or 64. A package list is `dict[str, str]`, normalised
+name → version. An `int` field never takes a `bool`. Dataclasses, all `frozen=True`:
+
+| Dataclass | Fields |
+|---|---|
+| `Event` | `name: str` (`github.event_name`); `base: str \| None` (a pull request's `github.base_ref`, a push's `github.ref_name`, else `None`); `head_branch: str \| None` (a pull request's `github.head_ref`); `head_repository_id: int \| None` (`github.event.pull_request.head.repo.id`); `repository_id: int` (`github.repository_id`) |
+| `Selection` | `documents_only: bool`; `refused: bool`; `run: bool`; `marker_ok: bool`; `reason: str` |
+| `Candidate` | `artifact_id: int`; `run_id: int`; `created_at: datetime`; `run_attempt: int` (the run's current attempt) |
+| `Marker` | `run_id: int`; `evidence_date: datetime`; `digests: dict[str, str]` and `packages: dict[str, dict[str, str]]`, each keyed by both groups |
+
+**Pure functions.** Each returns the value shown for bad input, never raises (but for a naive
+`now`).
+
+| Function | Returns | Bad, missing or mixed-up input |
+|---|---|---|
+| `documents_only(files: Sequence[str] \| None) -> bool` | `True` only where every path full-matches one of `NO_TEST_READS` | `None`, empty → `False`; one path matching none (`./README.md`, `README.MD`, a trailing space, `.github/…`, an unknown path) → `False` |
+| `select(event: Event, files: Sequence[str] \| None, marker_ok: bool, switch: str \| None) -> Selection` | the rules below | never two of the three `True` |
+| `switch_on(raw: str \| None) -> bool` | `False` for `None`, empty, or `false` in any case after stripping; `True` for anything else | — |
+| `pick_marker(artifacts: object, runs: Mapping[int, object], tree: str, repository_id: int, now: datetime) -> Candidate \| None` | of the entries of `artifacts["artifacts"]` that pass, the newest by `created_at` (equal: the larger `id`) | not a dict or no list → `None`; an entry failing any check is skipped |
+| `accept_marker(candidate: Candidate \| None, marker: object, tree: str, now: datetime) -> Marker \| None` | the marker where every check passes | any check failing → `None` (never an older candidate instead: less confirmed, never less tested) |
+| `evidence_date(run_date: datetime, page_confirmed: bool, accepted_evidence: datetime \| None) -> datetime \| None` | `run_date` where not `page_confirmed`; `accepted_evidence` where it is | `page_confirmed` with `accepted_evidence` `None` → `None` (no marker) |
+| `packages(listing: str \| None) -> dict[str, str] \| None` | the parsed list: lines stripped; blank lines and lines starting `#` skipped; the rest full-match `([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9][A-Za-z0-9.+!_-]*)`, the name lower-cased with each run of `-`, `_`, `.` made one `-`; `pip` dropped; a name twice with one version kept once | `None`, nothing left, any other line (`-e …`, `name @ url`, `name>=1`), a name twice with two versions → `None` |
+| `fingerprint(listing: str \| None) -> str \| None` | SHA-256 of `"".join(f"{n}=={v}\n" for n, v in sorted(packages(listing).items()))`, UTF-8 | `packages` `None` → `None` |
+| `encode(pkgs: Mapping[str, str]) -> str` | the list on one line: sorted `name==version`, one space between | — |
+| `same(marker_ok: bool, marker_digest: str \| None, digest: str \| None) -> bool` | `True` only where `marker_ok` and both are valid digests and equal | anything else → `False` |
+| `confirmed_ok(group: str, marker_ok: bool, marker_run: int \| None, marker_digest: str \| None, files: Mapping[str, str \| None]) -> bool` | `True` only where `marker_ok`, `files` has exactly the five parts, and each content is a valid confirmed file of this group and part naming `marker_run` and `marker_digest` | anything else → `False` |
+| `gate(selection_result: str, outputs: Mapping[str, str]) -> str` | `"documents_only"`, `"refused"` or `"run"` | selection not `success`, or not exactly one of the three outputs `true` → `"broken"` |
+| `gather(group: str, results: Mapping[str, str], marker_ok: bool, marker_run: int \| None, marker_digest: str \| None, files: Mapping[str, str \| None]) -> tuple[str, str]` | (`"tested"` \| `"confirmed"` \| `"mixed"` \| `"failed"`, message) | below |
+| `verdict(selection_result: str, outputs: Mapping[str, str], results: Mapping[str, str]) -> tuple[bool, str]` | `Tests – full set`: `gate` `documents_only` → pass; `run` → pass only where `results` holds `parts`, `page`, `browser`, `ha`, `ha-minimum` each `success` | `refused`, `broken`, a key missing or another value → fail |
+| `build_marker(*, tree: str, commit: str, run_id: int, run_attempt: int, event: str, run_date: datetime, marker_ok: bool, accepted_evidence: datetime \| None, results: Mapping[str, str], files: Mapping[str, str \| None]) -> tuple[dict[str, object] \| None, str]` | the marker's JSON (below), `created` = `run_date`, or `None` and why | below |
+| `package_changes(marker: Mapping[str, str], installed: Mapping[str, str]) -> list[tuple[str, str \| None, str \| None]]` | (name, marker's version, installed version) for each name that differs, sorted by name; `None` for a side without it | — |
+| `pins_from(pyproject: str, action: str, lock: str, dashboard_script: str) -> dict[str, str \| None]` | keys `vtherm-api`, `versatile_thermostat`, `vtherm_smartpi`, `dashboard-sdk`, `dashboard` | each key `None` where its pin is not found or malformed |
+| `newest_pypi(document: object) -> str \| None` | the highest version in `document["releases"]` that is a final or post release (`^\d+(\.\d+)*(\.post\d+)?$`), has at least one file and not every file `yanked` | malformed, none left → `None` |
+| `differs(pins: Mapping[str, str \| None], newest: Mapping[str, str \| None]) -> dict[str, bool]` | per key of `pins`: `True` where either side is `None` or empty, or they differ after a leading `v` is dropped | — |
+| `early_warnings(differ: Mapping[str, bool], event: Event, marker_ok: bool, mode: str \| None) -> dict[str, bool]` | keys `vtherm_api`, `vt_smartpi` (VT or SmartPI), `dashboard_sdk` (SDK or zip): schedule → all `True`; `workflow_dispatch` → `differ` where `mode == "if-newer"`, else all `True`; a pull request into `main` or `marker_ok` → `differ`; else all `False` | a key missing in `differ` counts as `True` |
+
+`NO_TEST_READS`, full-match regular expressions: `docs/[^/]+/(development|testing|technical)/.+`,
+`docs/images/.+`, `docs/[^/]+/README\.md`, `README\.md`, `README\.pl\.md`, `CLAUDE\.md`,
+`CONTRIBUTING\.md`, `devenv/README\.md`.
+
+`select`: the switch on → `run`, `marker_ok` false. `pull_request`: base `main` → `refused` unless
+`head_branch == "qas"` and `head_repository_id == repository_id`, else `run`; another base →
+`documents_only` where `documents_only(files)`, else `run`. `push` to `qas`: `marker_ok` → `run`;
+else `documents_only(files)` → `documents_only`; else `run`. `push` to `main` and any other push →
+`run`. `workflow_dispatch`, `schedule` and an unknown event → `run`. `marker_ok` passes through
+only with `run` on `pull_request` and `push`; else `false`.
+
+`pick_marker` checks, per entry: a dict; `name == f"full-set-{tree}"`; `expired is False`;
+`created_at` parses and is not after `now`; `workflow_run` a dict with `id`,
+`repository_id == repository_id` and `head_repository_id == repository_id`; `runs[id]` a dict
+with the same `id`, `path == WORKFLOW_PATH`, `run_attempt` an `int` ≥ 1. It reads these fields
+only (GitHub's REST reference, "List artifacts for a repository" and "Get a workflow run": the
+artifact's `id`, `name`, `expired`, `created_at`, `workflow_run.id`, `.repository_id`,
+`.head_repository_id`; the run's `id`, `path`, `run_attempt`).
+
+`accept_marker` checks: the marker a dict with `version == 1`; `tree` equal to `tree`; `run_id ==
+candidate.run_id`; `run_attempt == candidate.run_attempt`; `evidence_date` parses, is not after
+`now`, `now - evidence_date < MAX_AGE`, and `candidate.created_at >= evidence_date`; `groups` with
+exactly the two groups, each a `digest` and a `packages` list whose `packages` parse and whose
+`fingerprint` equals `digest`.
+
+`gather`, in order: `results["parts"]`, `["page"]`, `["browser"]` not all `success` → `failed`.
+`files` maps file names under the downloaded folder to their content (`None` where unreadable);
+a `coverage.*`, `installed.*` or `confirmed.*` name not of this group's five parts → `failed`. Per
+part: `coverage.<group>-<part>` without `confirmed.<group>-<part>` → tested; the confirmed file
+without the coverage file → confirmed; both or neither → `failed`. All five tested → `tested`;
+all five confirmed → `confirmed` where `confirmed_ok`, else `failed`; some of each → `mixed`
+("packages changed during the run: re-run all jobs").
+
+`build_marker` gives `None` where `marker_ok` is true and `accepted_evidence` is `None`; where any of
+`results["parts"]`, `["page"]`, `["browser"]`, `["ha"]`, `["ha-minimum"]`, `["verdict"]` is not
+`success`; where a `confirmed.*` file is present; where an `installed.<group>-<part>.txt` is
+missing, unreadable, or its digest is not the `fingerprint` of its own list; or where a group's
+five digests differ. Its evidence date is `evidence_date(run_date, marker_ok,
+accepted_evidence)`; `files` holds both groups' downloaded files by name.
+
+**The files** (UTF-8, `\n` line ends).
+
+- `.tmp/installed.<group>-<part>.txt`: header lines `# group: <group>`, `# part: <part>`, `#
+  digest: <digest>`, `# python: <version>`, `# image: <ImageOS> <ImageVersion>` (or `unknown`),
+  then the normalised, sorted `name==version` lines, `pip` left out. Its own `fingerprint` (the
+  comments skipped) equals its `# digest`.
+- `.tmp/confirmed.<group>-<part>`: one JSON object `{"group": str, "part": str, "marker_run":
+  int, "digest": str, "python": str, "image": str}`.
+- The marker, `marker.json` in the artifact `full-set-<tree>`: `{"version": 1, "tree": str,
+  "commit": str, "run_id": int, "run_attempt": int, "event": str, "created": str, "evidence_date":
+  str, "groups": {"ha": {"digest": str, "packages": [str, …]}, "ha-minimum": {…}}}`, times as
+  above, `packages` the sorted `name==version` entries.
+
+**The command line.** Arguments only; it never reads a token, opens no connection, and reads no
+environment variable but those named. Outputs go to standard output as `name=value` lines for
+`$GITHUB_OUTPUT`, booleans `true` or `false` in lower case, a list as `encode` gives it, an empty
+value as `name=`; messages go to standard error and, where `GITHUB_STEP_SUMMARY` names a file, to
+that file. Exit 2 is `argparse`'s for a wrong command line; an unexpected crash exits non-zero.
+
+| Sub-command (step) | Arguments | Prints | Exit |
+|---|---|---|---|
+| `select` (the selection, after the lookup and the download) | `--event`, `--base`, `--head-branch`, `--head-repository-id`, `--repository-id`, `--tree`, `--base-sha`, `--before`, `--switch` (the variable's raw value, empty when unset), `--artifacts FILE`, `--runs DIR` (`run-<id>.json`), `--marker FILE` | `documents_only`, `refused`, `run`, `marker_ok`, `marker_run`, `marker_evidence_date`, `digest_ha`, `digest_ha_minimum`, `packages_ha`, `packages_ha_minimum`, `started` (now) | 0 whenever it prints; a missing or unreadable file, a git error, an all-zero or unknown `--before` → `marker_ok` false or `files` `None`, still 0 |
+| `pick` (between the lookup and the download) | `--artifacts`, `--runs`, `--repository-id`, `--tree` | `marker_run` (empty where none) | 0 |
+| `compare` (a part, after the install) | `--group`, `--part`, `--freeze FILE`, `--out-dir DIR`; env `MARKER_OK`, `MARKER_RUN`, `MARKER_DIGEST_HA`, `MARKER_DIGEST_HA_MINIMUM`, `MARKER_PACKAGES_HA`, `MARKER_PACKAGES_HA_MINIMUM`, `ImageOS`, `ImageVersion` | `same`; writes the confirmed file (where `same`) or the installed file (where the freeze parses); the package changes to the summary | 0; the step wraps it so that a non-zero exit or no output gives `same=false` |
+| `gate` (the per-version jobs and `Tests – full set`, first) | `--selection-result`, `--documents-only`, `--refused`, `--run` | `outcome` | 0 for `documents_only` and `run`; 1 for `refused` and `broken` |
+| `gather` (a per-version job) | `--group`, `--dir`, `--parts-result`, `--page-result`, `--browser-result`; env `MARKER_OK`, `MARKER_RUN`, `MARKER_DIGEST_HA`, `MARKER_DIGEST_HA_MINIMUM` | `case` | 0 for `tested` (the floors follow) and `confirmed`; 1 for `mixed` and `failed` |
+| `verdict` (`Tests – full set`) | `--selection-result`, the three outputs, `--parts-result`, `--page-result`, `--browser-result`, `--ha-result`, `--ha-minimum-result` | — | 0 pass, 1 fail |
+| `write-marker` (`Full set passed`) | `--dir`, `--tree`, `--commit`, `--run-id`, `--run-attempt`, `--event`, `--run-date` (the selection's `started`), `--out FILE`, the five results and `--verdict-result`; env `MARKER_OK`, `MARKER_RUN`, `MARKER_EVIDENCE_DATE` | `written`; why not, to the summary | 0 always: no marker is a cost, not a failure |
+| `compare-upstream` (the early warnings' job) | `--pyproject`, `--action`, `--lock`, `--dashboard-script`, `--pypi FILE`, `--newest FILE` (`{"versatile_thermostat": commit, "vtherm_smartpi": commit, "dashboard-sdk": version, "dashboard": tag}`, written by the step), `--event`, `--base`, `--marker-ok`, `--mode` | `vtherm_api`, `vt_smartpi`, `dashboard_sdk` | 0; an unreadable file → that comparison failed → its warning runs |
+
+The selection job's order: the lookup (`gh api` into `--artifacts` and `--runs`, errors ignored),
+`pick`, `actions/download-artifact` where `marker_run` is not empty (errors ignored), `select`
+(which calls `pick_marker` again on the same files and `accept_marker` on the download).
+`write-marker` takes `accepted_evidence` from the selection's `marker_evidence_date` (empty →
+`None`). Assumed, not in the REST reference: a run's `path` reads exactly
+`.github/workflows/tests.yml` (A2's check in W37.5 shows it), and the runner sets `ImageOS` and
+`ImageVersion` (information only; missing → `unknown`).
 
 ## Steps
 
@@ -889,11 +1027,12 @@ Positive:
 - Every output exactly `true` or `false`, lower case only (never `True` or `TRUE`, as GitHub
   compares strings without regard to case), exactly one of `documents_only`, `refused`, `run`
   `true` in every case of this list and the next, and `marker_ok` `true` only with `run`;
-  `accept_marker` takes a marker of this repository and workflow, unexpired, its evidence date
-  under 7 days old, its `run_attempt` the run's current one, each version's digest 64 hexadecimal
-  characters and the `fingerprint` of its own list; of several valid markers for one tree it takes
-  the newest by `created_at`; `evidence_date`: every job tested → the run's date, the page's jobs
-  confirmed → the accepted marker's evidence date, so a chain of two such markers is refused 7
+  `pick_marker` and `accept_marker` together take a marker of this repository and workflow,
+  unexpired, its evidence date under 7 days old, its `run_attempt` the run's current one, each
+  version's digest 64 hexadecimal characters and the `fingerprint` of its own list; of several
+  passing markers for one tree `pick_marker` takes the newest by `created_at`; `evidence_date`:
+  every job tested → the run's date, the page's jobs confirmed → the accepted marker's evidence
+  date, so a chain of two such markers is refused 7
   days after the first one's evidence date, not the second's; `confirmed_ok` → `true` where
   `marker_ok` and the five files name the accepted marker's run and digest; `fingerprint` gives
   the same value for the same packages in another order, with blank lines and comments, with or
@@ -930,8 +1069,11 @@ Negative (each → the full set, the warning run or a refusal; never less):
   blank lines and comments only; a line that is not `name==version` (an editable install `-e …`,
   `name @ https://…`, `name>=1`); one name twice with two versions (also as `Foo_Bar` and
   `foo-bar`); unreadable bytes.
-- Several markers for one tree: a newer invalid one and an older valid one → the older valid one;
-  two valid ones → the newer by `created_at`, never the older.
+- Several markers for one tree (`pick_marker`): a newer one whose artifact or run fails and an
+  older one that passes → the older; two that pass → the newer by `created_at`, never the older;
+  the newer passing `pick_marker` but its content failing `accept_marker` → no marker, never the
+  older.
+- The switch (`switch_on`): `FALSE`, ` false ` → off.
 - `same`: `marker_ok` false with equal digests; `marker_ok` true with a digest missing on either
   side, empty, or different → `false`. The compare step's script crashing (an exception, a
   freeze that fails or prints nothing) → the step ends with `same=false` and the job tests; it
