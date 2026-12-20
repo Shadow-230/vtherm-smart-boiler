@@ -310,6 +310,12 @@ section 6).
   KipK's `vtherm_bench`, not its code — probably in a repository of its own. Planned in
   [`plan-bench.md`](plans/plan-bench.md); it waits for the owner's decisions (B0) and holds
   nothing up. Its first use: plan 0.3's part A.
+- **The tests on GitHub, from a work branch to a release** (the owner, 2026-12-19/20): a change
+  is made on a work branch of its own and merged into `qas` once the whole test set has passed on
+  it; `main` takes the same code from `qas`, and its tests are not run a second time where the
+  code and what it depends on are the same; `dev` is retired. Planned in
+  [`plan-ci-stages.md`](plans/plan-ci-stages.md) (W37), approved by the owner on 2026-12-20; it
+  stops for the owner before the workflow changes and before `dev` goes, and holds nothing up.
 - **The VTherm Dashboard's move into VT** (its author, 2026-12-07, discussion #211): no 1.0 is
   planned; the dashboard may be built into Versatile Thermostat; its SDK and hooks stay the
   standard. When it moves, check which version plugins are checked against and widen
@@ -477,3 +483,8 @@ section 6).
   control compared on the simulator over many boilers and houses, by rules written before the
   runs, probably in a repository of its own (the owner's request of 2026-12-10); waits for the
   owner's decisions (B0)
+- The tests on GitHub, from a work branch to a release —
+  `docs/en/development/plans/plan-ci-stages.md`: a work branch per change, `qas` and `main`; the
+  whole test set once per change, and a confirmation instead of a second run on the way to `main`;
+  `dev` retired (W37; the owner's decisions of 2026-12-19/20); being built, with stops for the
+  owner
