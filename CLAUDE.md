@@ -1,118 +1,37 @@
 # Smart Boiler for Versatile Thermostat
 
 Working rules, code conventions and verified facts for Claude. The documentation lives in
-`docs/<language>/` (English the default, Polish beside it for every current document); the plans are
-in [`docs/en/development/plans/`][plans]. **Where to continue:** the first step without ✅ (optional
-ones aside) in [`plan-0.1.md`][plan-0.1], then in [`plan-0.2.1.md`][plan-0.2.1] (corrections that
-come before the rest of 0.2), then in [`plan-0.2.2.md`][plan-0.2.2] (corrections after the review of
-2026-09-26; the details of each step are in [`plan-0.2.2-details.md`][plan-0.2.2-details], which
-opens with "Start here"), then in [`plan-0.2.3.md`][plan-0.2.3] (corrections after the review of
-2026-10-04, in four parts, each ending with a stop where the user decides whether the next starts),
-then in [`plan-0.2.md`][plan-0.2], whose status line says where the build stands — its steps I6,
-G11, I7, I8 and I9 are planned step by step in [`plan-0.2-i6.md`][plan-0.2-i6],
-[`plan-0.2-g11.md`][plan-0.2-g11], [`plan-0.2-i7.md`][plan-0.2-i7], [`plan-0.2-i8.md`][plan-0.2-i8]
-and [`plan-0.2-i9.md`][plan-0.2-i9]; step I10, the Boiler page in the sidebar and its cards (the
-user's decisions of 2026-11-18, before the first release), is planned in
-[`plan-0.2-i10.md`][plan-0.2-i10] and listed in the development plan, since `plan-0.2.md` is
-history; step I11, control switched only in the plugin's settings (the user's decisions of
-2026-11-22, after J4), in [`plan-0.2-i11.md`][plan-0.2-i11], listed there too; step I12, data
-through `vtherm_api` and VT deciding whether to heat (the user's decisions of 2026-11-24/25), in [`plan-0.2-i12.md`][plan-0.2-i12],
-listed there too; step I13, the corrections from the literature (the user's decision of
-2026-11-26), in [`plan-0.2-i13.md`][plan-0.2-i13], before the test environment's move and J4; step
-I14, the corrections after the owner's first configuration of the beta (the owner's decisions of
-2026-11-29/30), in [`plan-0.2-i14.md`][plan-0.2-i14] — its first part released as 0.2.3-beta.2,
-the rest as 0.2.3-beta.3 (its "Releases" note) — listed there too; step I15, the settings and
-the Boiler page after the owner's look at the beta (the owner's decisions of 2026-11-30), in
-[`plan-0.2-i15.md`][plan-0.2-i15], listed there too; step I16, why the boiler did it — the long
-burn put right, its evidence, the starts and the zones that cannot call (the owner's decisions of
-2026-12-01), in [`plan-0.2-i16.md`][plan-0.2-i16], listed there too; step I17, the fixes after
-the full J4 on `qas` 9924a54 (the owner's decision of 2026-12-03), in
-[`plan-0.2-i17.md`][plan-0.2-i17], listed there too; step I18, time ranges on the Burner tab
-and the Overview (the owner's decisions of 2026-12-05), in [`plan-0.2-i18.md`][plan-0.2-i18],
-listed there too, built beside the device templates; step I19, wrong, missing and mixed-up input
-everywhere (the owner, 2026-12-05/06), in [`plan-0.2-i19.md`][plan-0.2-i19], listed there too;
-step I20, what the monitor says after the owner's real data — stops, breaks by cause, the journal
-(the owner's decisions of 2026-12-06), in [`plan-0.2-i20.md`][plan-0.2-i20], listed there too;
-the plugin in the VTherm Dashboard (the owner's decisions of 2026-12-06), in
-[`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built 2026-12-06/07, listed there too; the
-boiler's data for AI assistants (MCP; the owner's decisions of 2026-12-07), in
-[`plan-mcp.md`][plan-mcp], built 2026-12-07, listed there too; the plugin's look in the VTherm
-Dashboard and on the Boiler page, with its automated tests (the owner's decisions of 2026-12-07),
-in [`plan-dashboard-ui.md`][plan-dashboard-ui], built now, listed there too; Boiler now with the
-installation's drawing in the dashboard (the owner's decision of 2026-12-07), in
-[`plan-dashboard-boiler-now.md`][plan-dashboard-boiler-now], built now, listed there too; a bench
-that compares versions of the plugin's control on the simulator (the owner's request of
-2026-12-10), probably in a repository of its own, in [`plan-bench.md`][plan-bench], waiting for
-the owner's decisions (B0 🔒) and holding nothing up, listed there too; the tests on GitHub from
-a work branch to a release — a work branch per change, `qas` and `main`, `dev` retired, the whole
-test set once per change (W37; the owner's decisions of 2026-12-19/20, approved 2026-12-20) — in
-[`plan-ci-stages.md`][plan-ci-stages], built step by step with stops for the owner (🔒) before
-the workflow changes and before `dev` goes, holding nothing up, listed there too; until its
-switch (W37.6) the flow below, through `dev`, stays as it is; the documentation brought in line
-with the code and with itself (the owner's decisions of 2026-12-20, approved the same day) — in
-[`plan-docs-corrections.md`][plan-docs-corrections], documents only, built part by part, each
-part a pull request and a stop, its test and the plans' renaming waiting for W37, holding
-nothing up, listed there too;
-the device
-templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
-the plugin's values on published evidence and before 0.3, in
-[`plan-device-templates-2.md`][plan-device-templates-2] — it replaces
-[`plan-device-templates.md`][plan-device-templates], kept as history, and its T1 waits until there
-are testers; phases run in order. After 0.2.4's release, 0.2.5 — the fixes before 0.3 (the owner's
-decisions of 2026-12-15) — is in [`plan-0.2.5.md`][plan-0.2.5]: start at its "Start here"; then
-W33 — the central heating switched off above an outdoor temperature (the owner's decisions of
-2026-12-16 and 2026-12-18) — in [`plan-0.2.6.md`][plan-0.2.6] and its step plan
-`plan-0.2.6-w33.md`, built 2026-12-18, released as 0.2.7 beside W36 on 2026-12-19 (0.2.6 held
-W35, "Boiler now", alone); then 0.3 and the releases after it, gathered in
-[`plan-0.3.md`][plan-0.3], whose "Releases after 0.2.5" says which item goes where. A 🔒 step whose plan says it holds nothing
-up is noted in the report and passed; work goes on with the next step. 0.1 and 0.2 are built in one
-go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; later betas
-`-beta.N`, release candidates `-rc.N` (the user, 2026-11-29; `plan-0.2.2.md`, decision 16).
+`docs/<language>/` (English the default, Polish beside it for every current document); the plans
+are in [`docs/en/development/plans/`](docs/en/development/plans/).
 
-[plans]: docs/en/development/plans/
-[plan-0.1]: docs/en/development/plans/plan-0.1.md
-[plan-0.2]: docs/en/development/plans/plan-0.2.md
-[plan-0.2-g11]: docs/en/development/plans/plan-0.2-g11.md
-[plan-0.2-i6]: docs/en/development/plans/plan-0.2-i6.md
-[plan-0.2-i7]: docs/en/development/plans/plan-0.2-i7.md
-[plan-0.2-i8]: docs/en/development/plans/plan-0.2-i8.md
-[plan-0.2-i9]: docs/en/development/plans/plan-0.2-i9.md
-[plan-0.2-i10]: docs/en/development/plans/plan-0.2-i10.md
-[plan-0.2-i11]: docs/en/development/plans/plan-0.2-i11.md
-[plan-0.2-i12]: docs/en/development/plans/plan-0.2-i12.md
-[plan-0.2-i13]: docs/en/development/plans/plan-0.2-i13.md
-[plan-0.2-i14]: docs/en/development/plans/plan-0.2-i14.md
-[plan-0.2-i15]: docs/en/development/plans/plan-0.2-i15.md
-[plan-0.2-i16]: docs/en/development/plans/plan-0.2-i16.md
-[plan-0.2-i17]: docs/en/development/plans/plan-0.2-i17.md
-[plan-0.2-i18]: docs/en/development/plans/plan-0.2-i18.md
-[plan-0.2-i19]: docs/en/development/plans/plan-0.2-i19.md
-[plan-0.2-i20]: docs/en/development/plans/plan-0.2-i20.md
-[plan-device-templates]: docs/en/development/plans/plan-device-templates.md
-[plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
-[plan-vtherm-dashboard]: docs/en/development/plans/plan-vtherm-dashboard.md
-[plan-mcp]: docs/en/development/plans/plan-mcp.md
-[plan-dashboard-ui]: docs/en/development/plans/plan-dashboard-ui.md
-[plan-dashboard-boiler-now]: docs/en/development/plans/plan-dashboard-boiler-now.md
-[plan-bench]: docs/en/development/plans/plan-bench.md
-[plan-ci-stages]: docs/en/development/plans/plan-ci-stages.md
-[plan-docs-corrections]: docs/en/development/plans/plan-docs-corrections.md
-[plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
-[plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
-[plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
-[plan-0.2.3]: docs/en/development/plans/plan-0.2.3.md
-[plan-0.2.5]: docs/en/development/plans/plan-0.2.5.md
-[plan-0.2.6]: docs/en/development/plans/plan-0.2.6.md
-[plan-0.3]: docs/en/development/plans/plan-0.3.md
+**Where to continue:** the first open row of the board,
+[`docs/en/development/plan.md`](docs/en/development/plan.md) — "In work" first, then "To do" in its
+order. The board is the one place that says what is done, what is being built and what is left to
+do; each row links its plan, and "Done" says which release each built item went out in. Inside a
+plan, work goes on at its "Start here" where it has one, else at its first step without ✅ (optional
+ones aside); a plan's ✅ marks are the fine print of its row. The pull request that finishes or
+opens an item changes its row, in English and in Polish (the owner's decisions of 2026-12-20,
+`plan-docs-corrections.md`, DC-D13).
+
+- A 🔒 step whose plan says it holds nothing up is noted in the report and passed; work goes on
+  with the next step.
+- Until the tests' flow is switched (W37.6, `plan-ci-stages.md`), the flow below, through `dev`,
+  stays as it is.
+- The first published version was a beta, 0.2.3-beta.1, a GitHub pre-release; later betas are
+  `-beta.N`, release candidates `-rc.N` (the user, 2026-11-29; `plan-0.2.2.md`, decision 16).
+
+Where things are:
 
 - **Documentation map** (every document, current or history):
   [`docs/en/README.md`](docs/en/README.md); what each reference code (`P-12`, `PB-25`, `Z4R-01` …)
   points to: [`docs/en/specification/references.md`](docs/en/specification/references.md)
 - **Scope** (general, any installation):
   [`docs/en/specification/scope.md`](docs/en/specification/scope.md)
-- **Development plan:** [`docs/en/development/plan.md`](docs/en/development/plan.md); the plans
-  per release in [`docs/en/development/plans/`](docs/en/development/plans/), the reviews in
-  [`docs/en/development/reviews/`](docs/en/development/reviews/)
+- **Development plan — the board:** [`docs/en/development/plan.md`](docs/en/development/plan.md);
+  the plans in [`docs/en/development/plans/`](docs/en/development/plans/), each with one row on the
+  board; the closed history to 0.2.7 in
+  [`docs/en/development/history-to-0.2.7.md`](docs/en/development/history-to-0.2.7.md); the reviews
+  in [`docs/en/development/reviews/`](docs/en/development/reviews/), listed in its `README.md`
 - **Research** (network reads, and the notes and raw results of every analysis and check, dated):
   `research/`
 - **Author's own assessment**, private — never a source of values for code, defaults, tests or
