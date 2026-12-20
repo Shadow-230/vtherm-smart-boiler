@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(here, "../..");
 const PLUGIN = join(ROOT, "custom_components/vtherm_smart_boiler");
-export const DASHBOARD_VERSION = "0.3.1";
+export const DASHBOARD_VERSION = "0.4.0";
 export const DASHBOARD_DIR = join(ROOT, ".tools/vtherm_dashboard", DASHBOARD_VERSION);
 
 const TYPES = {
