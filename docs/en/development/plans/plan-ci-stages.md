@@ -93,6 +93,12 @@ listed what was left — the week's measure, W37.7, the stop before W37.8, W37.9
 
 - **O16** "Let us do everything without waiting." Then: "I have added the permission."
 
+2026-12-20, the same evening; the main session had put the three options of the local rule
+(W37-Q8) before the owner — only what the change touches, as today, or only the linters and the
+core tests:
+
+- **O17** "Only the touched modules."
+
 ## The owner's decisions
 
 - **D1** `dev` goes. Work is done on a dedicated branch per function or fix (as `claude/<topic>`
@@ -941,10 +947,21 @@ branches; only then the switch. The main session reads the measures with `gh`.
   names was taken out again: the selection's drift guard refused it in the pull request's first
   full run, as that document is one no test reads (W37-Q4) — its names are checked as a
   document's, by reading.
-- 🔒 **Stop** (O2: the local tests after GitHub): after a week of W37.6, the owner picks the local
+- ✅ 🔒 **Stop** (O2: the local tests after GitHub): after a week of W37.6, the owner picks the local
   rule (W37-Q8, still open).
-- **W37.9** The local rule as picked (main session for `CLAUDE.md`, docs writer for
+  Passed 2026-12-20 (O16, O17): the week was not waited for, and the owner picked (a).
+- ✅ **W37.9** The local rule as picked (main session for `CLAUDE.md`, docs writer for
   `CONTRIBUTING.md`).
+  Done 2026-12-20. `CLAUDE.md`'s "Local tests: only what the change touches" replaces "Tests
+  sized to the change" and the line that ran the whole Python suite before a commit: the
+  linters and the types, the core tests, the test files the change touches and those that
+  import a changed module, and each changed module read against its floor — never the whole
+  suite, which the pull request runs once. Its three commands were tried here (the core tests
+  with the measure in 28 s). `CONTRIBUTING.md`'s "Before a pull request" says the same to a
+  contributor. One line came from W37.8's own slip: code made to read a new file of the
+  repository runs the selection's drift guard too. The docs critic read both statements; its
+  findings — how the floor's report is read, the page's build, the two statements differing —
+  are taken in.
 
 ## For the owner
 
@@ -1064,19 +1081,20 @@ Recommended: (a). **Decided: (b)** (the owner, 2026-12-20): the owner deletes `d
 ruleset at the switch (W37.6); going back means the owner making it again from `qas`. The weekly
 schedule is unaffected: it runs on `main`.
 
-### W37-Q8 ✅ The required checks' names; the local rule (open, later)
+### W37-Q8 ✅ The required checks' names; the local rule
 
 - Names: (a) keep both — on a confirmed run both name the run that tested the code; nothing for
   the owner to change; (b) **rename them** — three steps so no merge is blocked, a second workflow
   push and grant. Recommended: (a). **Decided: (b)** (the owner, 2026-12-20): one check,
   `Tests – full set`, as proposed in "The required check" — the name confirmed by the owner at
   the stop before W37.4 (O14: "3: ok").
-- The local rule (after its stop, O2; not answered yet, 🔒): (a) **ruff, format, mypy, the core
+- The local rule (after its stop, O2): (a) **ruff, format, mypy, the core
   tests, the changed test files and those importing a changed module, with those modules'
   coverage against their floors** (a subset's coverage is never above the whole run's: reaching
   the floor is enough; falling short means running more); never the full suite locally; (b) as today; (c) only ruff, format, mypy and
   the core tests. (b) repeats GitHub; (c) sends every slip there (16 of 28 failed pull requests
   failed on the floor, the oldest version or the committed page). **Recommended: (a).**
+  **Decided: (a)** (the owner, 2026-12-20, O17).
 
 ### W37-Q9 ✅ A newer release upstream: does the full set run again?
 
