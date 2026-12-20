@@ -332,7 +332,8 @@ Each topic lives only in its file; do not copy it here.
   the same thing is not tested twice). The whole Python suite is never run locally: the pull
   request into `qas` runs every test once, on both Home Assistant versions, on the tree to be
   merged, so nothing is skipped. Before a commit, run through `scripts/env.sh` what the changed
-  files can reach (`git diff --name-only origin/qas...HEAD`, and what is not committed yet):
+  files can reach (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) —
+  each of these that applies:
   - Python — `ruff check .`, `ruff format --check .` and `mypy`; the core tests without Home
     Assistant (`python -m pytest -q -n auto -p no:homeassistant --disable-socket
     --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`); then the test files
@@ -340,11 +341,16 @@ Each topic lives only in its file; do not copy it here.
     added to the same measure (`python -m pytest -q -n auto --cov --cov-append --cov-report=
     --cov-fail-under=0 <those files>`); then each changed module of the plugin against its floor
     (`python -m coverage report --include="*/vtherm_smart_boiler/<path>.py"`): 95 % with
-    branches, `config_flow.py` 100 %, as GitHub checks them. A part of the tests never covers
-    more than the whole set: a module at its floor here is at its floor in the full run on the
-    same Home Assistant version; one below it needs more of its tests run, or new tests.
-  - The page only — `tsc`, the page's tests (`npm test` in `frontend/`), its browser tests where
-    a view or the drawing changed, and `tests/test_frontend.py` for the built page.
+    branches, `config_flow.py` 100 %, as GitHub checks them. The report leaves a fully covered
+    module out ("skipped due to complete coverage": at its floor), says "No data to report" where
+    no test run touched it, and its exit code uses 95 % for every file: the percentage is read,
+    not the exit code. A part of the tests never covers more than the whole set: a module at its
+    floor here is at its floor in the full run on the same Home Assistant version (GitHub checks
+    the oldest supported one too, where it can differ); one below it needs more of its tests run,
+    or new tests.
+  - The page — `tsc`, the page's tests (`npm test` in `frontend/`), its browser tests where a
+    view or the drawing changed, the page built (`npm run build`) with its built files committed,
+    and `tests/test_frontend.py` for the built page.
   - A translation — `tests/test_translations.py`, `tests/test_settings_texts.py` and
     `tests/integration/test_e2e_fixtures.py` (the browser tests' settings answers;
     `UPDATE_E2E_FIXTURES=1` writes them anew).
