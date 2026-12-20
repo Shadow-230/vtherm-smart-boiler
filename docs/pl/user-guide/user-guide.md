@@ -489,6 +489,8 @@ przy własnym sterowaniu albo przy swoim termostacie.
 - Bez sygnału płomienia, albo gdy jest niedostępny lub nieświeży, przytrzymanie liczy tylko
   czas.
 
+**Kiedy wtyczka działa.**
+
 - Wtyczka sprawdza co 10 sekund i od razu, gdy pomocnik się zmieni: „włącz” grzeje od razu,
   „wyłącz” kończy grzanie, gdy trwa przez czas przytrzymania, a jeśli VT w tym czasie zacznie
   odliczać opóźnienie włączenia — gdy to opóźnienie minie; od razu, gdy płomień się nie pali albo
@@ -1719,9 +1721,9 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 
 **Doba lub mniej.**
 
-- Palenie ucięte przez początek albo koniec pokazanego czasu albo przez przerwę w zapisie kotła,
-  np. restart Home Assistanta, nie ma prawdziwej długości, więc jest pominięte, jak w kafelkach,
-  a ile ich było i dlaczego, jest tam podane.
+- Palenie ucięte przez początek albo koniec pokazanego czasu albo przez przerwę w zapisie kotła, np.
+  restart Home Assistanta, nie ma prawdziwej długości, więc jest pominięte w pokazanych długościach,
+  jak w kafelkach, a ile ich było i dlaczego, jest tam podane.
 
 **Kilka dni.**
 

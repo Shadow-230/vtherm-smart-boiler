@@ -463,6 +463,8 @@ boiler stays with its own control or its thermostat.
   once, and the flame going out or hot water starting ends a hold.
 - Without a flame signal, or with it unavailable or stale, the hold works by time alone.
 
+**When the plugin acts.**
+
 - The plugin checks every 10 seconds, and at once when the helper changes: "on" heats at once,
   "off" stops heating once it has lasted the hold, or, if VT starts its activation delay
   meanwhile, once that delay is over — at once with the flame off or hot water running. A boiler
@@ -1644,8 +1646,8 @@ above.
 **One day or less.**
 
 - A burn cut by the start or the end of the time shown, or by a gap in the boiler's record such as a
-  restart of Home Assistant, has no true length, so it is left out, as on the tiles, and how many
-  were, and why, is said there.
+  restart of Home Assistant, has no true length, so it is left out of the lengths shown, as on the
+  tiles, and how many were, and why, is said there.
 
 **Several days.**
 
