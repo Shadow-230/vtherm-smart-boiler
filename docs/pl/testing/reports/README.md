@@ -7,7 +7,7 @@ Status: aktualny.
 Każde wydanie ma raport z testów, które przeszła jego wersja: `docs/en/testing/reports/<version>.md`
 (decyzja użytkownika z 2026-10-08). Dopóki wersja nie ma nazwy (`docs/en/development/plans/plan-0.2.md`, K4 i K5),
 raport w trakcie pisania to `unreleased.md`. Nazwę wersji dostaje po wydaniu, przy porządkowaniu
-dokumentów w `dev` (same dokumenty), a nie przed nim. Beta albo kandydat do wydania (`-beta.N`,
+dokumentów w `qas` (same dokumenty), a nie przed nim. Beta albo kandydat do wydania (`-beta.N`,
 `-rc.N`) zostawia `unreleased.md`; tak porządkuje się tylko zwykłe wydanie.
 
 Każdy przebieg testów dostaje też obok raport prostym językiem, `<date>-test-report.md`: co
@@ -20,7 +20,8 @@ słowami dla czytelnika, który nie zna kodu (prośba użytkownika z 2026-10-11)
 2. **Środowisko** — Home Assistant (wersja, na której zbudowano wtyczkę, i najstarsza obsługiwana),
    Versatile Thermostat, SmartPI, `vtherm_api`, które zainstalował Home Assistant, Python.
 3. **Testy automatyczne** — liczby testów rdzenia (bez Home Assistant) i pozostałych, oczekiwane
-   niepowodzenia i dlaczego, lint i typy, przebiegi CI.
+   niepowodzenia i dlaczego, lint i typy, przebiegi CI, w tym przebieg, w którym ten kod
+   przeszedł pełny zestaw.
 4. **J4 w testowym Home Assistant** — każdy scenariusz z identyfikatorem, co sprawdza, wynik, data
    i dowody (co zapisano do kotła, jakie stany i alarmy widziano); przebiegi przejrzane ręcznie,
    z uzasadnieniem.

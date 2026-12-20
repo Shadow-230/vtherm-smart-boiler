@@ -46,9 +46,9 @@ that compares versions of the plugin's control on the simulator (the owner's req
 the owner's decisions (B0 🔒) and holding nothing up, listed there too; the tests on GitHub from
 a work branch to a release — a work branch per change, `qas` and `main`, `dev` retired, the whole
 test set once per change (W37; the owner's decisions of 2026-12-19/20, approved 2026-12-20) — in
-[`plan-ci-stages.md`][plan-ci-stages], built step by step with stops for the owner (🔒) before
-the workflow changes and before `dev` goes, holding nothing up, listed there too; until its
-switch (W37.6) the flow below, through `dev`, stays as it is;
+[`plan-ci-stages.md`][plan-ci-stages], built step by step with stops for the owner (🔒),
+holding nothing up, listed there too; its switch (W37.6) was made on 2026-12-20: `dev` is gone,
+and the flow below is the new one;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
@@ -199,22 +199,32 @@ Each topic lives only in its file; do not copy it here.
   global git config.
 - Git: commit after every completed step with a descriptive message. The repository is public on
   GitHub, `Shadow-230/vtherm-smart-boiler` (since 2026-10-07); Claude works there as the
-  collaborator account `Shadow-230-bot`. Flow: a working branch → `dev` → `qas` → `main` (release).
-  Claude pushes only to its own working branches (`claude/<topic>`, from `dev`), opens a pull
-  request from it to `dev` and merges it itself once the checks pass, deleting the working branch
+  collaborator account `Shadow-230-bot`. Flow: a working branch → `qas` → `main` (release); the
+  branch `dev` is gone (W37.6, the owner's decisions of 2026-12-20, `plan-ci-stages.md`).
+  Claude pushes only to its own working branches (`claude/<topic>`, from `qas`), opens a pull
+  request from it to `qas` and merges it itself once the checks pass, deleting the working branch
   on GitHub and locally as it merges (`gh pr merge --delete-branch`; the user's rule,
-  2026-10-08). It merges only once the whole run has finished: its last job, `Full set passed`,
-  leaves the marker by which the next stage confirms this very code instead of testing it again
-  (W37.4, `plan-ci-stages.md`); a merge before it costs a second full run, nothing else. One pull request open at a time: the next is opened only once the one before is
-  merged — `dev` must be current to merge, so one opened beside another runs its checks again
+  2026-10-08). On a working branch no test starts by itself; the pull request into `qas` runs the
+  full set once, on the tree to be merged. It merges only once the whole run has finished: its
+  last job, `Full set passed`, leaves the marker by which the next stage confirms this very code
+  instead of testing it again (W37.4); a merge before it costs a second full run, nothing else.
+  `qas` is the next version in the making and the source of the test Home Assistant; the owner
+  defines what goes into it, with no hard block. Claude merges a finished change into `qas` when
+  it belongs to what the owner has said goes into the next version — by default the work the
+  owner asked for now; the record is `plan-0.3.md`, "Releases after 0.2.5" — and whatever ships
+  nothing a user installs (CI, tests, documents, plans) when it is finished; work the owner has
+  put off to a later version waits on its branch; where Claude does not know, it asks, and the
+  change waits on its branch while other work goes on (W37-Q6, W37-Q10). One pull request open
+  at a time: the next is opened only once the one before is
+  merged — `qas` must be current to merge, so one opened beside another runs its checks again
   after that one's merge (the user's rule, 2026-11-22); meanwhile the next change waits on its
   branch, locally. Auto-merge is off in the repository: Claude merges by hand once the checks
-  pass. It never pushes to `dev`,
+  pass. It never pushes to
   `qas` or `main` directly (the one exception: their first creation on 2026-10-07, before the
   rulesets), never force-pushes or deletes them, never makes a tag or a GitHub release (the
   workflow Release drafts one from the owner's tag; the owner publishes it), and never
-  merges anyone else's pull request. A pull request from `dev` to `qas`, or from `qas` to `main`, is
-  opened only when the user says so; the user approves and merges both and makes releases
+  merges anyone else's pull request. A pull request from `qas` to `main` is
+  opened only when the user says so; the user approves and merges it and makes releases
   (`CONTRIBUTING.md`; `.github/CODEOWNERS`; the rulesets in `.github/rulesets/`). An issue or a
   comment on GitHub is published only with the user's consent.
   Every pull request's description ends with a section "J4 impact": the J4 scenarios to repeat
@@ -241,14 +251,13 @@ Each topic lives only in its file; do not copy it here.
   else a small job compares the newest releases with the pins, and an early warning runs only
   where its own differs (W37.4, `plan-ci-stages.md`): on a pull request into `main`, on a run
   that accepted a marker for its code, and by hand.
-  Claude starts them by hand on `dev` (`gh workflow run tests.yml --ref dev`; with
+  Claude starts them by hand on `qas` (`gh workflow run tests.yml --ref qas`; with
   `-f early_warnings=always` every one runs, whatever upstream holds) at a session's start when
-  the last such run on `dev` is over 7 days old; their result goes into the report (the user's
+  the last such run on `qas` is over 7 days old; their result goes into the report (the user's
   decision, 2026-10-13). None is started by hand before a pull request into `main`, which
-  compares for itself, nor before one into `qas` whose code has a marker (the user, 2026-11-30);
-  where it has none — documents were merged into `dev` last, or its full run is over 7 days old
-  — Claude starts a run on `dev` by hand first: it leaves the marker and runs the early warnings
-  that differ. An early warning that failed is tried again with a new run by hand, never with
+  compares for itself (the user, 2026-11-30); where `qas`'s code has no marker then — documents
+  were merged into it last, or its full run is over 7 days old — that pull request runs the full
+  set itself. An early warning that failed is tried again with a new run by hand, never with
   "Re-run failed jobs": a new attempt of a run makes the marker it wrote void, and the next stage
   would test everything again.
 - **How a release is made** (from W36, the owner's decisions of 2026-12-17,
@@ -270,18 +279,23 @@ Each topic lives only in its file; do not copy it here.
      candidates take their notes from `[Unreleased]` too, the workflow putting a sentence before
      them that says it is a pre-release: `[Unreleased]` grows through them, and the regular
      release takes it whole.
-  2. **`dev` → `qas`**, opened only on the owner's word, after nothing else is merged into `dev`
-     until it is merged: its description lists the pull requests, the checks and the J4 impact.
-     That pull request does not test again what a full run passed on the very same code with the
-     very same packages: it confirms it, in about two minutes (its summary names the run that
-     tested); where there is no such run, or a job installs other packages, the tests run.
-     It runs the early warnings whose upstream differs from the pins.
-  3. **`qas` → `main`**, opened on the owner's word. The owner approves and merges both. The
-     workflow itself checks that the tree to merge is the very tree a full run passed on (the
-     marker, `plan-ci-stages.md`) and then confirms instead of testing again, so no tree is
-     compared by hand and the owner merges once the checks are green; a pull request into `main`
-     from anything but `qas` is refused. The runs left after a merge are cancelled only on the
-     owner's word.
+  2. **`qas`** holds the next version in the making: every change came in by its own pull
+     request, which ran the full set once (the Git rule above); nothing is promoted into `qas`
+     any more. A test on the test Home Assistant starts on the owner's word, from a `qas` commit
+     the test report names.
+  3. **`qas` → `main`**, opened on the owner's word, after nothing else is merged into `qas`
+     until it is merged; the owner approves and merges it. Its description lists the pull
+     requests since the last one into `main`, the checks and the J4 impact; it names the `qas`
+     commit the test Home Assistant ran and says whether that commit's tree is the tree going to
+     `main` — or lists what was merged after it and what that needs repeated there (W37-Q5,
+     W37-Q6). For the automatic tests no tree is compared by hand: the workflow itself checks that
+     the tree to merge is the very tree a full run passed on (the marker, `plan-ci-stages.md`)
+     and that each job installs the very same packages, and then confirms instead of testing
+     again, in about two minutes (its summary names the run that tested); where there is no such
+     run, or a job installs other packages, the tests run. It runs the early warnings whose
+     upstream differs from the pins. The owner merges once the checks are green; a pull request
+     into `main` from anything but `qas` is refused. The runs left after a merge are cancelled
+     only on the owner's word.
   4. **Before the tag**, Claude shows the owner the notes the workflow will draft from `main`'s
      commit, with no pull request: the published releases read as the workflow reads them
      (`gh api repos/Shadow-230/vtherm-smart-boiler/releases --paginate --jq '.[] | select(.draft | not) | "\(.tag_name) \(.prerelease)"' > .tmp/published.txt`),
@@ -308,7 +322,7 @@ Each topic lives only in its file; do not copy it here.
      --draft=false`); a pre-release keeps its mark. Claude then checks the tag's commit, the run,
      the release and its zip.
   7. **The bookkeeping**, a regular release's only, Claude's: the first commit of its next pull
-     request into `dev`, documents only. `scripts/env.sh python scripts/release.py --file vX.Y.Z
+     request into `qas`, documents only. `scripts/env.sh python scripts/release.py --file vX.Y.Z
      --date <publication date>` moves the items `[Unreleased]` held at the tag under
      `## [X.Y.Z] — <date>`; the test report `docs/<language>/testing/reports/unreleased.md` becomes
      `X.Y.Z.md` beside a fresh `unreleased.md` (EN, PL); the docs maps' rows, the README roadmap's
@@ -396,8 +410,10 @@ Each topic lives only in its file; do not copy it here.
   `frontend/`), its browser tests where a view or the drawing changed, and `tests/test_frontend.py`
   for the built page; a translation — `tests/test_translations.py`,
   `tests/test_settings_texts.py` and `tests/integration/test_e2e_fixtures.py` (the browser tests'
-  settings answers; `UPDATE_E2E_FIXTURES=1` writes them anew); Python — as above; docs only — no suite. The pull request's CI
-  runs every test, so nothing is skipped there.
+  settings answers; `UPDATE_E2E_FIXTURES=1` writes them anew); Python — as above; docs only — no suite. The pull request
+  into `qas` runs every test once, on the tree to be merged, so nothing is skipped there; on a
+  working branch GitHub starts no test by itself — the full set runs there only by hand
+  (`gh workflow run tests.yml --ref <branch>`), where it is wanted before the pull request.
 
 ## Code conventions (for when code starts)
 
