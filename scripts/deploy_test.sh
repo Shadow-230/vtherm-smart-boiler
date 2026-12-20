@@ -128,9 +128,9 @@ pack() {
 
 # The record (W37.7). Git is asked about this root only: nothing from the calling environment
 # says which repository, and a repository this folder merely sits in is not this checkout. An
-# answer in any other form than a full hash is no answer: "unknown" is recorded, and only these
-# checked values ever reach the host's command. Reading it changes nothing here (no index
-# refresh is written).
+# answer in any other form than a full hash of 40 digits, this repository's form, is no answer:
+# "unknown" is recorded, and only these checked values ever reach the host's command. Reading it
+# changes nothing here (no index refresh is written).
 DEPLOYED_PATHS=(devenv/compose.yaml devenv/compose.vendored.yaml "devenv/config/$CONFIG.yaml"
     custom_components/vtherm_smart_boiler sim/custom_components/boiler_sim
     sim/custom_components/opentherm_gw sim/custom_components/j4_faults)
@@ -138,7 +138,7 @@ RECORD_COMMIT=unknown
 RECORD_TREE=unknown
 RECORD_CHANGES=unknown
 RECORD_LIST=
-HASH='^([0-9a-f]{40}|[0-9a-f]{64})$'
+HASH='^[0-9a-f]{40}$'
 git_here() {
     env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY \
         -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES \
