@@ -65,14 +65,17 @@ _DIGEST = re.compile(r"[0-9a-f]{64}")
 _OBJECT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _PACKAGE = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9][A-Za-z0-9.+!_-]*)")
 _SEPARATORS = re.compile(r"[-_.]+")
-_FINAL = re.compile(r"([0-9]+(?:\.[0-9]+)*)(?:\.post([0-9]+))?")
+# A whole number read from text: at most 18 digits, so int() never meets Python's limit on long
+# integer strings; a longer one is not a number, and each caller's cautious outcome follows.
+_DIGITS = "[0-9]{1,18}"
+_FINAL = re.compile(rf"({_DIGITS}(?:\.{_DIGITS})*)(?:\.post({_DIGITS}))?")
 _NPM_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?")
 _FETCH = re.compile(r"^[ \t]*fetch[ \t]+[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+)[ \t]+(\S+)", re.MULTILINE)
 _SCRIPT_VERSION = re.compile(r"^VERSION=(.*)$", re.MULTILINE)
 _SCRIPT_VALUE = re.compile(r"""(["']?)([0-9][0-9A-Za-z.+-]*)\1[ \t]*(?:#.*)?""")
 _PIN = re.compile(r"vtherm[-_.]api[ \t]*==[ \t]*([A-Za-z0-9][A-Za-z0-9.+!_-]*)", re.IGNORECASE)
 _NAMES_PIN = re.compile(r"vtherm[-_.]api", re.IGNORECASE)
-_RUN_FILE = re.compile(r"run-([0-9]+)\.json")
+_RUN_FILE = re.compile(rf"run-({_DIGITS})\.json")
 _MIXED = "packages changed during the run: re-run all jobs"
 _KINDS = ("coverage.", "installed.", "confirmed.")
 
@@ -882,8 +885,9 @@ def _read_folder(directory: str | None) -> dict[str, str | None]:
 
 
 def _number(raw: str | None) -> int | None:
-    """A positive whole number from the command line or the environment; else None."""
-    if raw is None or not re.fullmatch(r"[0-9]+", raw):
+    """A positive whole number of at most 18 digits from the command line or the environment;
+    else None."""
+    if raw is None or not re.fullmatch(_DIGITS, raw):
         return None
     return _int(int(raw))
 
@@ -1116,6 +1120,18 @@ def _command_write_marker(args: argparse.Namespace) -> int:
 
 
 def _command_compare_upstream(args: argparse.Namespace) -> int:
+    try:
+        warnings = _compare_upstream(args)
+    except Exception as error:  # the comparison failed: every early warning runs, said here
+        _say(f"The comparison failed ({error!r}): every early warning runs.")
+        warnings = dict.fromkeys(("vtherm_api", "vt_smartpi", "dashboard_sdk"), True)
+    for name, value in warnings.items():
+        _out(name, value)
+    return 0
+
+
+def _compare_upstream(args: argparse.Namespace) -> dict[str, bool]:
+    """The pins against the newest releases, and which early warnings run."""
     pins = pins_from(
         _read(args.pyproject) or "",
         _read(args.action) or "",
@@ -1133,18 +1149,19 @@ def _command_compare_upstream(args: argparse.Namespace) -> int:
         _say(f"{key}: pinned {pins[key] or 'unknown'}, newest {newest[key] or 'unknown'}: {state}")
     event = Event(args.event or "", args.base or None, None, None, 0)
     marker_ok = args.marker_ok not in ("false", "", None)
-    warnings = early_warnings(differ, event, marker_ok, args.mode)
-    for name, value in warnings.items():
-        _out(name, value)
-    return 0
+    return early_warnings(differ, event, marker_ok, args.mode)
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
+    # The workflow passes every value as --name=value, so an empty value or one that begins with
+    # a dash is still a value. Only the full option names are taken: no abbreviation.
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0] if __doc__ else None, allow_abbrev=False
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     def add(name: str, *options: str) -> argparse.ArgumentParser:
-        command = commands.add_parser(name)
+        command = commands.add_parser(name, allow_abbrev=False)
         for option in options:
             command.add_argument(option)
         return command
