@@ -127,10 +127,11 @@ pack() {
 }
 
 # The record (W37.7). Git is asked about this root only: nothing from the calling environment
-# says which repository, and a repository this folder merely sits in is not this checkout. An
-# answer in any other form than a full hash of 40 digits, this repository's form, is no answer:
-# "unknown" is recorded, and only these checked values ever reach the host's command. Reading it
-# changes nothing here (no index refresh is written).
+# says which repository, which objects or which settings (replaced objects are not followed),
+# and a repository this folder merely sits in is not this checkout. An answer in any other form
+# than a full hash of 40 digits, this repository's form, is no answer: "unknown" is recorded,
+# and only these checked values ever reach the host's command. Reading it changes nothing here
+# (no index refresh is written).
 DEPLOYED_PATHS=(devenv/compose.yaml devenv/compose.vendored.yaml "devenv/config/$CONFIG.yaml"
     custom_components/vtherm_smart_boiler sim/custom_components/boiler_sim
     sim/custom_components/opentherm_gw sim/custom_components/j4_faults)
@@ -142,10 +143,11 @@ HASH='^[0-9a-f]{40}$'
 git_here() {
     env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY \
         -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES \
-        GIT_OPTIONAL_LOCKS=0 git -C "$ROOT" "$@" 2>/dev/null
+        -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
+        GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 git -C "$ROOT" "$@" 2>/dev/null
 }
 read_record() {
-    local top commit tree list
+    local top commit tree list kept filtered=0
     top="$(git_here rev-parse --show-toplevel)" || return 0
     if [ "$top" != "$(cd "$ROOT" && pwd -P)" ]; then
         return 0
@@ -163,12 +165,18 @@ read_record() {
     # Every file there that is not as the commit has it: changed, staged, deleted, untracked, and
     # ignored ones too, as the stream takes them — each file of an ignored folder on its own
     # line — but for what the stream leaves out: what sits under a folder named __pycache__ (the
-    # whole name: "not__pycache__" is taken) and what ends in .pyc.
-    list="$(git_here status --porcelain --untracked-files=all --ignored=traditional -- \
-        "${DEPLOYED_PATHS[@]}")" || return 0
-    RECORD_LIST="$(printf '%s\n' "$list" \
-        | grep -v -e '^$' -e '/__pycache__/' -e '/__pycache__"\{0,1\}$' -e '\.pyc"\{0,1\}$' \
-        || true)"
+    # whole name: "not__pycache__" is taken) and what ends in .pyc. A renamed file stands as
+    # two, the one gone and the one new, each under its own name; names are quoted by git's own
+    # rule, whatever the user's settings say. Where the list cannot be filtered, the count is
+    # not known.
+    list="$(git_here -c core.quotePath=true status --porcelain --no-renames \
+        --untracked-files=all --ignored=traditional -- "${DEPLOYED_PATHS[@]}")" || return 0
+    kept="$(printf '%s\n' "$list" | LC_ALL=C grep -v -e '^$' -e '/__pycache__/' \
+        -e '/__pycache__"\{0,1\}$' -e '\.pyc"\{0,1\}$')" || filtered=$?
+    if [ "$filtered" -gt 1 ]; then
+        return 0
+    fi
+    RECORD_LIST="$kept"
     if [ -z "$RECORD_LIST" ]; then
         RECORD_CHANGES=0
     else
