@@ -815,7 +815,12 @@ branches; only then the switch. The main session reads the measures with `gh`.
   selection's checkout keeps no token for git (`persist-credentials: false`). `CLAUDE.md` also
   says: Claude merges only once the whole run has finished; before a pull request into `qas`
   whose code has no marker Claude starts a run on `dev` by hand; a failed early warning is tried
-  again with a new run, never a new attempt of the same one.
+  again with a new run, never a new attempt of the same one. The workflow's tests were then
+  tried against 61 deliberate faults put into the file, one at a time (research, "The workflow
+  tests tried with deliberate faults"): 55 were caught at once; five more after three rules were
+  added — a step that decides has no condition (the verdict skipped on an accepted marker had
+  passed every test), every argument is the run's own value or a fixed path, the floors read the
+  folder the parts were downloaded into; the last, `pipefail` in a step with no pipe, needs none.
 - **W37.5** Measure in today's layout, at least 5 days with at least two promotions into `qas` and
   one into `main`: the way to a release's job-minutes (3917 a week today, fact 6), the owner's wait
   at `dev`→`qas`, every confirmation checked by hand against `git rev-parse <ref>^{tree}`, how
