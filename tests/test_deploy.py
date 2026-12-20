@@ -690,6 +690,10 @@ def _repo(
     # A second file in the plugin's folder, so that git keeps the folder when a test removes
     # the manifest from the index.
     _write(root, f"{PLUGIN}/__init__.py", "")
+    # Files with a content of their own, so that git can tell a rename from a deletion and a
+    # new file (it pairs only files that are alike, and never empty ones).
+    _write(root, f"{PLUGIN}/module.py", "def run() -> int:\n    return 1\n" * 4)
+    _write(root, "docs/unique.md", "A document that only this file holds.\n" * 4)
     commit_id = tree_id = ""
     if repo:
         _init_repo(root, commit=commit, sha256=sha256)
@@ -740,8 +744,9 @@ def _record(stdout: str) -> tuple[str, str, str]:
     return found["commit"], found["tree"], found["changes"]
 
 
-def _kept(instance: Path) -> dict[str, str]:
-    """deployed.txt: exactly four lines, in this order, each in its form."""
+def _kept(instance: Path, *, unknown_time: bool = False) -> dict[str, str]:
+    """deployed.txt: exactly four lines, in this order, each in its form (with
+    ``unknown_time``, the time says "unknown" instead of a time near now)."""
     text = (instance / "deployed.txt").read_text(encoding="utf-8")
     lines = text.splitlines()
     assert [line.split("=", 1)[0] for line in lines] == [
@@ -751,9 +756,12 @@ def _kept(instance: Path) -> dict[str, str]:
         "CHANGES",
     ], text
     kept = dict(line.split("=", 1) for line in lines)
-    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", kept["DEPLOYED_AT"]), text
-    stamp = datetime.strptime(kept["DEPLOYED_AT"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
-    assert abs((datetime.now(UTC) - stamp).total_seconds()) < 120, text
+    if unknown_time:
+        assert kept["DEPLOYED_AT"] == "unknown", text
+    else:
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", kept["DEPLOYED_AT"]), text
+        stamp = datetime.strptime(kept["DEPLOYED_AT"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        assert abs((datetime.now(UTC) - stamp).total_seconds()) < 120, text
     assert re.fullmatch(r"[0-9a-f]{40}|unknown", kept["COMMIT"]), text
     assert re.fullmatch(r"[0-9a-f]{40}|unknown", kept["TREE"]), text
     assert re.fullmatch(r"[0-9]+|unknown", kept["CHANGES"]), text
@@ -1362,6 +1370,24 @@ def path_without_git(tmp_path_factory: pytest.TempPathFactory) -> str:
                 (folder / entry.name).symlink_to(entry)
                 seen.add(entry.name)
     assert shutil.which("git", path=str(folder)) is None
+    return f"{folder}"
+
+
+@pytest.fixture(scope="session")
+def path_without_grep(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """A PATH with every tool of the machine's own PATH but grep."""
+    folder = tmp_path_factory.mktemp("without-grep")
+    seen: set[str] = set()
+    for directory in os.environ["PATH"].split(os.pathsep):
+        if not directory or not Path(directory).is_dir():
+            continue
+        for entry in Path(directory).iterdir():
+            if entry.name in seen or entry.name in ("grep", "egrep", "fgrep"):
+                continue
+            if entry.is_file() and os.access(entry, os.X_OK):
+                (folder / entry.name).symlink_to(entry)
+                seen.add(entry.name)
+    assert shutil.which("grep", path=str(folder)) is None
     return f"{folder}"
 
 
@@ -2062,3 +2088,415 @@ def test_an_old_incoming_folder_that_can_be_removed_is_no_problem(tmp_path: Path
     assert not (repo.instance / "extra").exists()
     kept = _kept(repo.instance)
     assert (kept["COMMIT"], kept["TREE"]) == (repo.commit, repo.tree)
+
+
+# --- After the independent review: every git variable, the time, renames, the tree, the list ---
+
+EXTRA_GIT_VARIABLES = {
+    "common_dir_other": lambda o, r: {"GIT_COMMON_DIR": f"{o}/.git"},
+    "common_dir_nonsense": lambda o, r: {"GIT_COMMON_DIR": f"{o}/missing"},
+    "object_directory_other": lambda o, r: {"GIT_OBJECT_DIRECTORY": f"{o}/.git/objects"},
+    "object_directory_nonsense": lambda o, r: {"GIT_OBJECT_DIRECTORY": f"{o}/missing"},
+    "alternates_other": lambda o, r: {"GIT_ALTERNATE_OBJECT_DIRECTORIES": f"{o}/.git/objects"},
+    "alternates_nonsense": lambda o, r: {"GIT_ALTERNATE_OBJECT_DIRECTORIES": "::/nowhere:"},
+    "namespace": lambda o, r: {"GIT_NAMESPACE": "other"},
+    "namespace_nonsense": lambda o, r: {"GIT_NAMESPACE": "../../x//"},
+    "ceiling_the_root": lambda o, r: {"GIT_CEILING_DIRECTORIES": f"{r}"},
+    "ceiling_nonsense": lambda o, r: {"GIT_CEILING_DIRECTORIES": "relative:/nowhere"},
+    "parameters_quote_path": lambda o, r: {"GIT_CONFIG_PARAMETERS": "'core.quotepath'='false'"},
+    "parameters_work_tree": lambda o, r: {"GIT_CONFIG_PARAMETERS": f"'core.worktree'='{o}'"},
+    "parameters_nonsense": lambda o, r: {"GIT_CONFIG_PARAMETERS": "not a setting"},
+    "count_hide_untracked": lambda o, r: {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "status.showUntrackedFiles",
+        "GIT_CONFIG_VALUE_0": "no",
+    },
+    "count_branch_line": lambda o, r: {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "status.branch",
+        "GIT_CONFIG_VALUE_0": "true",
+    },
+    "count_renames": lambda o, r: {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "status.renames",
+        "GIT_CONFIG_VALUE_0": "copies",
+    },
+    "count_work_tree": lambda o, r: {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.worktree",
+        "GIT_CONFIG_VALUE_0": f"{o}",
+    },
+    "count_nonsense": lambda o, r: {"GIT_CONFIG_COUNT": "many"},
+    "count_without_its_key": lambda o, r: {"GIT_CONFIG_COUNT": "1"},
+}
+
+
+@pytest.mark.parametrize("name", list(EXTRA_GIT_VARIABLES))
+def test_every_git_variable_of_the_calling_environment_is_ignored(
+    tmp_path: Path, name: str
+) -> None:
+    """Pointed at another repository (the same branch name, another commit) or at nonsense, or
+    a setting handed through the environment: the record is this checkout's, with its count and
+    list, and never "unknown" because of them."""
+    repo = _repo(tmp_path)
+    other = _other_repository(tmp_path)
+    assert _git(other, "rev-parse", "--abbrev-ref", "HEAD") == _git(
+        repo.root, "rev-parse", "--abbrev-ref", "HEAD"
+    )
+    assert _git(other, "rev-parse", "HEAD") != repo.commit
+    _modify(repo.root)
+    _untracked(repo.root)
+    variables = EXTRA_GIT_VARIABLES[name](other, repo.root)
+    expected = sorted([f" M {PLUGIN}/manifest.json", f"?? {PLUGIN}/new.py"])
+    dry = _go(repo.script, tmp_path, "--dry-run", env=variables)
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "2")
+    assert _listed(dry.stderr) == expected
+    real = _deploy(repo, tmp_path, env=variables)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "2")
+    assert _listed(real.stderr) == expected
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (repo.commit, repo.tree, "2")
+
+
+@pytest.mark.parametrize("name", list(EXTRA_GIT_VARIABLES))
+def test_the_other_git_variables_make_no_record_of_a_root_without_one(
+    tmp_path: Path, name: str
+) -> None:
+    repo = _repo(tmp_path, repo=False)
+    other = _other_repository(tmp_path)
+    variables = EXTRA_GIT_VARIABLES[name](other, repo.root)
+    _assert_unknown_everywhere(repo, tmp_path, env=variables)
+    assert _git(other, "rev-parse", "HEAD") not in (repo.instance / "deployed.txt").read_text()
+
+
+QUOTE_PATH_SETTINGS = {
+    "parameters": {"GIT_CONFIG_PARAMETERS": "'core.quotepath'='false'"},
+    "count": {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "core.quotePath",
+        "GIT_CONFIG_VALUE_0": "false",
+    },
+}
+
+
+@pytest.mark.parametrize("setting", list(QUOTE_PATH_SETTINGS))
+def test_a_quoting_setting_of_the_environment_does_not_change_the_list(
+    tmp_path: Path, setting: str
+) -> None:
+    """A file of a non-ASCII name among the changes: the count, the printed line and the list
+    are as without the setting."""
+    repo = _repo(tmp_path)
+    _write(repo.root, f"{PLUGIN}/café.py", "x = 1\n")
+    _write(repo.root, f"{PLUGIN}/a b.py", "x = 1\n")
+    without = _go(repo.script, tmp_path, "--dry-run")
+    assert without.returncode == 0, without.stderr
+    assert _record(without.stdout) == (repo.commit, repo.tree, "2")
+    listed = _listed(without.stderr)
+    assert listed is not None
+    assert len(listed) == 2
+    variables = QUOTE_PATH_SETTINGS[setting]
+    with_setting = _go(repo.script, tmp_path, "--dry-run", env=variables)
+    assert with_setting.returncode == 0, with_setting.stderr
+    assert with_setting.stdout == without.stdout
+    assert with_setting.stderr == without.stderr
+    real = _deploy(repo, tmp_path, env=variables)
+    assert real.returncode == 0, real.stderr
+    assert _listed(real.stderr) == listed
+    assert _kept(repo.instance)["CHANGES"] == "2"
+
+
+# --- The time of the record ---
+
+GOOD_TIME = "2026-12-20T19:50:26Z"
+DATE_ANSWERS = {
+    "fails": ("", 1),
+    "fails_after_a_valid_time": (f"{GOOD_TIME}\n", 1),
+    "prints_nothing": ("", 0),
+    "other_form_text": ("Sun Dec 20 19:50:26 UTC 2026\n", 0),
+    "other_form_space": ("2026-12-20 19:50:26\n", 0),
+    "other_form_offset": ("2026-12-20T19:50:26+00:00\n", 0),
+    "no_zone_mark": ("2026-12-20T19:50:26\n", 0),
+    "lower_case_z": ("2026-12-20T19:50:26z\n", 0),
+    "quote": ("'; touch {inj}; '\n", 0),
+    "command_substitution": ("$(touch {inj})\n", 0),
+    "backticks": ("`touch {inj}`\n", 0),
+    "two_lines": (f"{GOOD_TIME}\n2026-12-20T19:50:27Z\n", 0),
+    "valid_then_command": (f"{GOOD_TIME}\ntouch {{inj}}\n", 0),
+    "valid_then_semicolon": (f"{GOOD_TIME}; touch {{inj}}\n", 0),
+}
+
+
+def _date_standin(base: Path, text: str, code: int) -> None:
+    (base / "bin/date-answer.txt").write_text(text, encoding="utf-8")
+    stand_in = base / "bin/date"
+    stand_in.write_text(f'#!/bin/sh\ncat "{base}/bin/date-answer.txt"\nexit {code}\n')
+    stand_in.chmod(0o755)
+
+
+@pytest.mark.parametrize("answer", list(DATE_ANSWERS))
+def test_a_time_that_is_not_in_the_form_says_unknown_and_the_deploy_goes_on(
+    tmp_path: Path, answer: str
+) -> None:
+    repo = _repo(tmp_path)
+    text, code = DATE_ANSWERS[answer]
+    _date_standin(tmp_path, text.replace("{inj}", str(tmp_path / "INJECTED")), code)
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "none")
+    assert not list(tmp_path.rglob("deployed.txt"))
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert "Deployed to host.invalid" in real.stdout
+    assert _record(real.stdout) == (repo.commit, repo.tree, "none")
+    kept = _kept(repo.instance, unknown_time=True)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (repo.commit, repo.tree, "0")
+    assert not list(tmp_path.rglob("INJECTED"))
+    assert sorted(path.name for path in repo.instance.iterdir()) == [
+        ".env",
+        ".vtherm-smart-boiler-test-ha",
+        "compose.vendored.yaml",
+        "compose.yaml",
+        "config",
+        "custom_components",
+        "deployed.txt",
+    ]
+
+
+def test_a_time_in_the_form_is_kept_as_the_machine_gives_it(tmp_path: Path) -> None:
+    """The other side of the boundary: a stand-in that answers in the form is taken whole."""
+    repo = _repo(tmp_path)
+    _date_standin(tmp_path, f"{GOOD_TIME}\n", 0)
+    result = _deploy(repo, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert (repo.instance / "deployed.txt").read_text(encoding="utf-8").splitlines()[0] == (
+        f"DEPLOYED_AT={GOOD_TIME}"
+    )
+
+
+# --- A renamed file counts as two ---
+
+
+def _rename_staged(root: Path, old: str, new: str) -> None:
+    (root / new).parent.mkdir(parents=True, exist_ok=True)
+    _git(root, "mv", old, new)
+
+
+def _rename_unstaged(root: Path, old: str, new: str) -> None:
+    (root / new).parent.mkdir(parents=True, exist_ok=True)
+    (root / old).rename(root / new)
+
+
+RENAMES = {"staged": _rename_staged, "unstaged": _rename_unstaged}
+
+
+@pytest.mark.parametrize("how", list(RENAMES))
+def test_a_renamed_file_counts_as_two_each_under_its_own_name(tmp_path: Path, how: str) -> None:
+    repo = _repo(tmp_path)
+    RENAMES[how](repo.root, f"{PLUGIN}/module.py", f"{PLUGIN}/renamed.py")
+    gone, new = (" D", "??") if how == "unstaged" else ("D ", "A ")
+    expected = sorted([f"{gone} {PLUGIN}/module.py", f"{new} {PLUGIN}/renamed.py"])
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "2")
+    assert _listed(dry.stderr) == expected
+    assert "->" not in dry.stderr
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _listed(real.stderr) == expected
+    assert _kept(repo.instance)["CHANGES"] == "2"
+
+
+@pytest.mark.parametrize("how", list(RENAMES))
+def test_a_rename_between_two_deployed_paths_counts_as_two(tmp_path: Path, how: str) -> None:
+    repo = _repo(tmp_path)
+    target = "sim/custom_components/boiler_sim/module.py"
+    RENAMES[how](repo.root, f"{PLUGIN}/module.py", target)
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "2")
+    listed = _listed(result.stderr)
+    assert listed is not None
+    assert len(listed) == 2
+    assert any(line.endswith(f" {PLUGIN}/module.py") for line in listed)
+    assert any(line.endswith(f" {target}") for line in listed)
+
+
+@pytest.mark.parametrize("how", list(RENAMES))
+@pytest.mark.parametrize(
+    "new_name",
+    [
+        "module.pyc",
+        "__pycache__/module.py",
+        "__pycache__/module.cpython-314.pyc",
+        "sub/__pycache__/other.py",
+    ],
+)
+def test_a_committed_file_renamed_to_a_left_out_name_is_a_missing_file(
+    tmp_path: Path, how: str, new_name: str
+) -> None:
+    """The only change: the stream lacks a committed file, so the count is 1 and the gone file
+    is listed — never "none"."""
+    repo = _repo(tmp_path)
+    RENAMES[how](repo.root, f"{PLUGIN}/module.py", f"{PLUGIN}/{new_name}")
+    code = " D" if how == "unstaged" else "D "
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(dry.stderr) == [f"{code} {PLUGIN}/module.py"]
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _kept(repo.instance)["CHANGES"] == "1"
+
+
+@pytest.mark.parametrize("how", list(RENAMES))
+def test_a_file_renamed_out_of_the_deployed_paths_counts_once(tmp_path: Path, how: str) -> None:
+    repo = _repo(tmp_path)
+    RENAMES[how](repo.root, f"{PLUGIN}/module.py", "docs/moved.py")
+    code = " D" if how == "unstaged" else "D "
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(result.stderr) == [f"{code} {PLUGIN}/module.py"]
+
+
+@pytest.mark.parametrize("how", list(RENAMES))
+def test_a_file_renamed_into_the_deployed_paths_counts_once(tmp_path: Path, how: str) -> None:
+    repo = _repo(tmp_path)
+    RENAMES[how](repo.root, "docs/unique.md", f"{PLUGIN}/unique.md")
+    code = "??" if how == "unstaged" else "A "
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(result.stderr) == [f"{code} {PLUGIN}/unique.md"]
+
+
+# --- The commit read, the tree not (and the other way round) ---
+
+QUESTION_ANSWERS = {
+    "fails": ("", 1),
+    "prints_nothing": ("", 0),
+    "text": ("not an object\n", 0),
+    "short_hash": (f"{FIXED_HASH[:7]}\n", 0),
+    "too_long": (f"{FIXED_HASH}0\n", 0),
+    "upper_case": (f"{FIXED_HASH.upper()}\n", 0),
+    "two_lines": (f"{FIXED_HASH}\n{FIXED_HASH}\n", 0),
+    "quote": ("abc'; touch {inj}; echo '\n", 0),
+    "command_substitution": ("$(touch {inj})\n", 0),
+    "hash_then_command": (f"{FIXED_HASH}\ntouch {{inj}}\n", 0),
+}
+
+
+@pytest.mark.parametrize("answer", list(QUESTION_ANSWERS))
+@pytest.mark.parametrize("question", ["tree", "commit"])
+def test_one_question_of_git_without_a_valid_answer_makes_the_whole_record_unknown(
+    tmp_path: Path, question: str, answer: str
+) -> None:
+    """A stand-in git passes everything on to the real one except one question: for the tree
+    (the ``rev-parse --verify`` whose argument ends in ``^{tree}``) or for the commit (the one
+    for ``HEAD``). The other is answered correctly, and still no half record: never the commit
+    with an unknown tree, never the tree with an unknown commit."""
+    assert GIT
+    repo = _repo(tmp_path)
+    text, code = QUESTION_ANSWERS[answer]
+    bin_dir = tmp_path / "bin"
+    (bin_dir / "answer.txt").write_text(
+        text.replace("{inj}", str(tmp_path / "INJECTED")), encoding="utf-8"
+    )
+    pattern = "*'^{tree}')" if question == "tree" else "HEAD | *'^{commit}')"
+    stand_in = bin_dir / "git"
+    stand_in.write_text(
+        "#!/bin/sh\n"
+        "for last; do :; done\n"
+        'case "$last" in\n'
+        f'    {pattern} cat "{bin_dir}/answer.txt"; exit {code} ;;\n'
+        "esac\n"
+        f'exec "{GIT}" "$@"\n'
+    )
+    stand_in.chmod(0o755)
+    _assert_unknown_everywhere(repo, tmp_path)
+    assert not list(tmp_path.rglob("INJECTED"))
+    assert repo.commit not in (repo.instance / "deployed.txt").read_text(encoding="utf-8")
+    assert repo.tree not in (repo.instance / "deployed.txt").read_text(encoding="utf-8")
+
+
+# --- The list that cannot be read ---
+
+STATUS_ANSWERS = {
+    "fails": ("", 1),
+    "fails_with_a_message": ("fatal: unable to read the index\n", 128),
+    "fails_after_part_of_a_list": (" M custom_components/vtherm_smart_boiler/manifest.json\n", 1),
+}
+
+
+@pytest.mark.parametrize("answer", list(STATUS_ANSWERS))
+def test_a_status_question_that_fails_keeps_the_commit_and_says_unknown_for_the_changes(
+    tmp_path: Path, answer: str
+) -> None:
+    assert GIT
+    repo = _repo(tmp_path)
+    text, code = STATUS_ANSWERS[answer]
+    bin_dir = tmp_path / "bin"
+    (bin_dir / "answer.txt").write_text(text, encoding="utf-8")
+    stand_in = bin_dir / "git"
+    stand_in.write_text(
+        "#!/bin/sh\n"
+        'case " $* " in\n'
+        f'    *" status "*) cat "{bin_dir}/answer.txt"; exit {code} ;;\n'
+        "esac\n"
+        f'exec "{GIT}" "$@"\n'
+    )
+    stand_in.chmod(0o755)
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "unknown")
+    assert _listed(dry.stderr) is None
+    assert "manifest.json" not in dry.stderr
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert "Deployed to host.invalid" in real.stdout
+    assert _record(real.stdout) == (repo.commit, repo.tree, "unknown")
+    assert _listed(real.stderr) is None
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (repo.commit, repo.tree, "unknown")
+
+
+@pytest.mark.parametrize("dirty", [False, True], ids=["clean", "uncommitted_change"])
+@pytest.mark.parametrize("failure", ["exit_2", "exit_2_after_output", "missing"])
+def test_a_filter_that_fails_says_unknown_for_the_changes_never_none(
+    tmp_path: Path, failure: str, dirty: bool, request: pytest.FixtureRequest
+) -> None:
+    """The tool that filters git's list fails: the count is not known — not 0, not "none".
+    (Nothing else the deploy runs calls grep, so a stand-in that always fails touches only the
+    record's own call.)"""
+    repo = _repo(tmp_path)
+    if dirty:
+        _modify(repo.root)
+    path: str | None = None
+    if failure == "missing":
+        path = f"{tmp_path / 'bin'}{os.pathsep}{request.getfixturevalue('path_without_grep')}"
+    else:
+        text = "?? custom_components/vtherm_smart_boiler/new.py\n" if "output" in failure else ""
+        (tmp_path / "bin/grep-answer.txt").write_text(text, encoding="utf-8")
+        stand_in = tmp_path / "bin/grep"
+        stand_in.write_text(f'#!/bin/sh\ncat "{tmp_path}/bin/grep-answer.txt"\nexit 2\n')
+        stand_in.chmod(0o755)
+    dry = _go(repo.script, tmp_path, "--dry-run", path=path)
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "unknown")
+    assert _listed(dry.stderr) is None
+    real = _go(repo.script, tmp_path, "--ha", "2026.1.1", path=path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "unknown")
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (repo.commit, repo.tree, "unknown")
+
+
+def test_a_filter_that_works_gives_the_count_beside_it(tmp_path: Path) -> None:
+    """The other side of the boundary: with the machine's own grep the same changes count."""
+    repo = _repo(tmp_path)
+    _modify(repo.root)
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "1")
