@@ -20,7 +20,7 @@ słowami dla czytelnika, który nie zna kodu (prośba użytkownika z 2026-10-11)
 2. **Środowisko** — Home Assistant (wersja, na której zbudowano wtyczkę, i najstarsza obsługiwana),
    Versatile Thermostat, SmartPI, `vtherm_api`, które zainstalował Home Assistant, Python.
 3. **Testy automatyczne** — liczby testów rdzenia (bez Home Assistant) i pozostałych, oczekiwane
-   niepowodzenia i dlaczego, lint i typy, przebiegi CI.
+   niepowodzenia i dlaczego, lint i typy, przebiegi CI, w tym przebieg, w którym ten kod przeszedł pełny zestaw.
 4. **J4 w testowym Home Assistant** — każdy scenariusz z identyfikatorem, co sprawdza, wynik, data
    i dowody (co zapisano do kotła, jakie stany i alarmy widziano); przebiegi przejrzane ręcznie,
    z uzasadnieniem.

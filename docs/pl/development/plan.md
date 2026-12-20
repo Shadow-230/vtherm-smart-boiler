@@ -59,8 +59,8 @@ serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają
 wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie razem z testami, które
 nowe wydanie zmienia. Te same wersje trafiają na testowy HA.
 
-Testy idą etapami. Na gałęzi roboczej żaden test nie rusza sam; testy uruchamia się ręcznie tam,
-gdzie sięga zmiana. Pull request do `qas` uruchamia pełny zestaw raz, na drzewie, które ma być
+Testy idą etapami. Na gałęzi roboczej żaden test nie rusza, zanim otworzy się jej pull request;
+do tego czasu testy uruchamia się ręcznie, tam gdzie sięga zmiana. Pull request do `qas` uruchamia pełny zestaw raz, na drzewie, które ma być
 scalone. Pull request z `qas` do `main` potwierdza ten kod zamiast testować go jeszcze raz, gdy
 kod i jego pakiety są te same. Testowy HA bierze `qas`, na słowo właściciela.
 

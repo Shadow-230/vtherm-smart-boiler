@@ -8,14 +8,15 @@ every minute. Changes are therefore small, tested and reviewed before they reach
 | Branch | Holds | How changes arrive |
 |---|---|---|
 | your own branch (`feature/…`, `fix/…`; the maintainer's automation uses `claude/…`) | one change | your commits |
-| `qas` | the next version in the making; the source of the test Home Assistant | pull requests from working branches, merged once `Tests – full set` is green and the branch is up to date; no approval |
+| `qas` | the next version in the making; the source of the test Home Assistant | pull requests from working branches, merged once `Tests – full set` is green and the branch is up to date |
 | `main` (default) | the code ready for a release, and the documentation; it may be ahead of the newest release | pull requests from `qas` only, approved and merged by the repository owner |
 
 - Nobody pushes to `qas` or `main` directly: every change starts on its own branch, cut from
   `qas`, and moves `branch → qas → main` through pull requests. There is no `dev` branch.
 - Open every pull request against `qas` (not the default branch `main`). Pull requests against
-  `main` from other branches are refused. A contributor's pull request into `qas` is reviewed
-  and merged by the maintainer; the maintainer's automation merges only its own.
+  `main` from other branches are refused. The ruleset of `qas` asks for no approval, but open
+  review threads must be resolved before a merge. The maintainer reviews and merges a
+  contributor's pull request into `qas`; the maintainer's automation merges only its own.
 - Releases (tags `v*` and GitHub releases) are made by the repository owner only, from `main`.
   Each release carries the report of the tests its version passed, `docs/en/testing/reports/<version>.md`,
   filed in `qas` after the release (`docs/en/testing/reports/README.md`).
