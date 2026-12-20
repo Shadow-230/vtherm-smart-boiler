@@ -132,7 +132,7 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
 - `scripts/deploy_test.sh --dry-run` pokazuje, co zostałoby skopiowane; nie potrzebuje klucza i nigdzie
   się nie łączy.
 - Każde wdrożenie zostawia zapis tego, co trafiło na instancję: commit, na którym stoi kopia
-  repozytorium (`COMMIT`), drzewo tego commita (`TREE`) i liczbę plików w wdrażanych ścieżkach,
+  repozytorium (`COMMIT`), drzewo tego commita (`TREE`) i liczbę plików we wdrażanych ścieżkach,
   które różnią się od tego commita (`CHANGES`). Wdrażane ścieżki to dwa pliki compose, wybrany
   `devenv/config/<NAME>.yaml`, wtyczka i trzy integracje symulatora; VT i SmartPI z `vendor/`
   nie są w repozytorium, więc zapis ich nie obejmuje. Liczy się plik zmieniony, dodany do
@@ -142,17 +142,26 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   - `--dry-run` wypisuje go jako jedną linię przed listą plików, a różniące się pliki wypisuje
     na standardowym wyjściu błędów: `Record: commit <commit>, tree <tree>, uncommitted changes
     in the deployed paths: <none | a number | unknown>.` Niczego nie zapisuje.
-  - Prawdziwe wdrożenie wypisuje tę samą linię po „Deployed to …” i zapisuje wynik w pliku
-    `deployed.txt` w katalogu instancji na maszynie testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`):
-    cztery linie, `DEPLOYED_AT=` (czas UTC), `COMMIT=`, `TREE=`, `CHANGES=`. Plik powstaje, gdy
-    nowe pliki są już na miejscu; wdrożenie przerwane przed jakąkolwiek zmianą zostawia
-    poprzedni zapis. Każda instancja ma własny.
-  - `unknown` znaczy, że git nie dał odpowiedzi (to nie jest własna kopia repozytorium, brak
-    gita albo odpowiedź nie jest pełnym skrótem); zapis nigdy wtedy nie podaje commita, a
-    wdrożenie idzie dalej.
-  - Test działał na zatwierdzonym stanie tylko wtedy, gdy `CHANGES` wynosi 0. Liczba większa
-    od 0 albo `unknown` znaczy, że nie. Raport i pull request z `qas` do `main` podają
-    przetestowany commit z tego zapisu i mówią, czy jego drzewo jest drzewem idącym do `main`.
+  - Prawdziwe wdrożenie wypisuje tę samą linię po „Deployed to …”, różniące się pliki wypisuje
+    na standardowym wyjściu błędów tak jak próba, a zapis trzyma w pliku `deployed.txt` w
+    katalogu instancji na maszynie testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`): cztery linie,
+    `DEPLOYED_AT=` (czas UTC), `COMMIT=`, `TREE=`, `CHANGES=`. Każda instancja ma własny.
+    Poprzedni zapis jest usuwany, gdy wymieniany jest pierwszy plik, a nowy powstaje, gdy
+    wszystkie pliki są już na miejscu. Wdrożenie przerwane przed jakąkolwiek zmianą zostawia
+    poprzedni zapis bez zmian; przerwane w trakcie nie zostawia żadnego zapisu, nigdy takiego,
+    który podaje pliki, których już nie ma.
+  - `unknown` znaczy, że git nie dał odpowiedzi. Jeśli git nie podaje commita (to nie jest własna
+    kopia repozytorium, brak gita albo odpowiedź nie jest pełnym skrótem), `COMMIT`, `TREE` i
+    `CHANGES` mają wartość `unknown`. Jeśli nie da się odczytać tylko liczby zmian, `unknown` ma
+    samo `CHANGES`. `DEPLOYED_AT` ma `unknown`, gdy zegar maszyny nie dał odpowiedzi.
+    W każdym z tych przypadków wdrożenie idzie dalej.
+  - Test działał na zatwierdzonym stanie tylko wtedy, gdy nie ma zmian: `none` w wypisanej linii,
+    `CHANGES=0` w pliku. Liczba większa od 0 albo `unknown` znaczy, że nie. Wtedy zatwierdź zmiany
+    (albo wdróż z czystej kopii) i wdróż jeszcze raz, albo niech raport z testu powie, co
+    pokazywał zapis.
+  - Raport i pull request z `qas` do `main` podają przetestowany commit z tego zapisu i mówią,
+    czy jego drzewo jest drzewem idącym do `main`. Wdrażaj więc z kopii commita `qas`, który
+    raport ma podać; zapis podaje commit, na którym stoi kopia, na jakiejkolwiek gałęzi.
 - `scripts/deploy_test.sh` kopiuje wtyczkę, dołączone VT i SmartPI, symulator (który niesie ze sobą swoją
   fizykę) i `configuration.yaml` jako pliki — dowiązania do `vendor/` są zamieniane na pliki — jednym
   strumieniem tar przez SSH, więc po obu stronach potrzeba tylko `tar` i `ssh`; każda integracja
