@@ -24,6 +24,13 @@
 # leaves compose.vendored.yaml out, so the instance runs those installed in its own
 # config/custom_components; without them there, the deploy stops before anything changes.
 #
+# Every deploy leaves a record of what it put there (docs/en/development/plans/plan-ci-stages.md,
+# W37.7): the commit this checkout stands on, that commit's tree, and how many files in the
+# deployed paths differ from it — the stream is packed from the working tree, so an uncommitted
+# change goes out with it. The record is printed and kept beside the instance as deployed.txt;
+# --dry-run prints it and keeps nothing. Where git gives no answer it says "unknown", never a
+# commit.
+#
 # It connects only to TEST_HA_HOST from devenv/local.env, with the key and known hosts kept in
 # devenv/ssh/ (both git-ignored), so nothing in the home directory changes. It never touches
 # any other Home Assistant.
@@ -119,6 +126,79 @@ pack() {
         custom_components/j4_faults
 }
 
+# The record (W37.7). Git is asked about this root only: nothing from the calling environment
+# says which repository, which objects or which settings (replaced objects are not followed),
+# and a repository this folder merely sits in is not this checkout. An answer in any other form
+# than a full hash of 40 digits, this repository's form, is no answer: "unknown" is recorded,
+# and only these checked values ever reach the host's command. Reading it changes nothing here
+# (no index refresh is written).
+DEPLOYED_PATHS=(devenv/compose.yaml devenv/compose.vendored.yaml "devenv/config/$CONFIG.yaml"
+    custom_components/vtherm_smart_boiler sim/custom_components/boiler_sim
+    sim/custom_components/opentherm_gw sim/custom_components/j4_faults)
+RECORD_COMMIT=unknown
+RECORD_TREE=unknown
+RECORD_CHANGES=unknown
+RECORD_LIST=
+HASH='^[0-9a-f]{40}$'
+git_here() {
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY \
+        -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES \
+        -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT \
+        GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 git -C "$ROOT" "$@" 2>/dev/null
+}
+read_record() {
+    local top commit tree list kept filtered=0
+    top="$(git_here rev-parse --show-toplevel)" || return 0
+    if [ "$top" != "$(cd "$ROOT" && pwd -P)" ]; then
+        return 0
+    fi
+    commit="$(git_here rev-parse --verify --quiet 'HEAD^{commit}')" || return 0
+    if [[ ! "$commit" =~ $HASH ]]; then
+        return 0
+    fi
+    tree="$(git_here rev-parse --verify --quiet "$commit^{tree}")" || return 0
+    if [[ ! "$tree" =~ $HASH ]]; then
+        return 0
+    fi
+    RECORD_COMMIT="$commit"
+    RECORD_TREE="$tree"
+    # Every file there that is not as the commit has it: changed, staged, deleted, untracked, and
+    # ignored ones too, as the stream takes them — each file of an ignored folder on its own
+    # line — but for what the stream leaves out: what sits under a folder named __pycache__ (the
+    # whole name: "not__pycache__" is taken) and what ends in .pyc. A renamed file stands as
+    # two, the one gone and the one new, each under its own name; names are quoted by git's own
+    # rule, whatever the user's settings say. Where the list cannot be filtered, the count is
+    # not known.
+    list="$(git_here -c core.quotePath=true status --porcelain --no-renames \
+        --untracked-files=all --ignored=traditional -- "${DEPLOYED_PATHS[@]}")" || return 0
+    kept="$(printf '%s\n' "$list" | LC_ALL=C grep -v -e '^$' -e '/__pycache__/' \
+        -e '/__pycache__"\{0,1\}$' -e '\.pyc"\{0,1\}$')" || filtered=$?
+    if [ "$filtered" -gt 1 ]; then
+        return 0
+    fi
+    RECORD_LIST="$kept"
+    if [ -z "$RECORD_LIST" ]; then
+        RECORD_CHANGES=0
+    else
+        RECORD_CHANGES="$(printf '%s\n' "$RECORD_LIST" | grep -c '')"
+    fi
+}
+say_record() {
+    local changes="$RECORD_CHANGES"
+    if [ "$changes" = 0 ]; then
+        changes=none
+    fi
+    echo "Record: commit $RECORD_COMMIT, tree $RECORD_TREE," \
+        "uncommitted changes in the deployed paths: $changes."
+    if [ -n "$RECORD_LIST" ]; then
+        {
+            echo "Uncommitted changes in the deployed paths:"
+            printf '%s\n' "$RECORD_LIST"
+        } >&2
+    fi
+}
+read_record
+
 # The dry run reads nothing private (P-107): devenv/local.env is not even sourced.
 if [ "$DRY_RUN" = true ]; then
     if [ "$INSTANCE" = 1 ]; then
@@ -132,6 +212,7 @@ if [ "$DRY_RUN" = true ]; then
         echo "VT and SmartPI: as vendored."
     fi
     echo "Home Assistant: ${HA_VERSION_ASKED:-the version the instance runs}."
+    say_record
     pack | tar -t -v -f -
     exit 0
 fi
@@ -208,7 +289,16 @@ SSH=(ssh -F /dev/null -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes
 # LXC: the user creates the marker file in TEST_HA_DIR there at J2 (PB-87; docs/en/testing/test-environment.md). A
 # missing directory is not created. Then everything is unpacked into a fresh directory first;
 # each integration replaces its old copy whole, so nothing removed here stays behind there.
+# The earlier record (deployed.txt) goes as the first file is replaced and the new one is written
+# once all are in place: a deploy that breaks off in between leaves none, never one that names
+# what is no longer there. Each step of the unpacking stands on its own line, so that a failure
+# of any stops the command there (in a chain with "&&" only the last one's would): nothing is
+# then replaced from a directory left by an earlier deploy, and the earlier record stays.
 MARKER=.vtherm-smart-boiler-test-ha
+RECORD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || RECORD_AT=unknown
+if [[ ! "$RECORD_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+    RECORD_AT=unknown
+fi
 pack | "${SSH[@]}" "set -eu
 cd '$TEST_HA_DIR'
 if [ ! -f '$MARKER' ]; then
@@ -236,7 +326,10 @@ if [ '$OWN_VT' = true ]; then
         fi
     done
 fi
-rm -rf .incoming && mkdir .incoming && tar -x -f - -C .incoming
+rm -rf .incoming
+mkdir .incoming
+tar -x -f - -C .incoming
+rm -f deployed.txt
 mkdir -p config custom_components
 mv .incoming/compose.yaml compose.yaml
 mv .incoming/compose.vendored.yaml compose.vendored.yaml
@@ -247,9 +340,11 @@ for component in ${COMPONENTS[*]}; do
 done
 rm -rf .incoming
 printf 'HA_CONTAINER=%s\nHA_PORT=%s\nTZ=%s\nHA_VERSION=%s\nCOMPOSE_FILE=%s\n' '$CONTAINER' '$PORT' '${TZ:-UTC}' \"\$version\" '$COMPOSE_FILES' > .env
+printf 'DEPLOYED_AT=%s\nCOMMIT=%s\nTREE=%s\nCHANGES=%s\n' '$RECORD_AT' '$RECORD_COMMIT' '$RECORD_TREE' '$RECORD_CHANGES' > deployed.txt
 docker compose up -d
 docker compose restart homeassistant"
 echo "Deployed to $TEST_HA_HOST (container $CONTAINER, port $PORT); Home Assistant is restarting."
 if [ "$OWN_VT" = true ]; then
     echo "VT and SmartPI: the instance's own."
 fi
+say_record

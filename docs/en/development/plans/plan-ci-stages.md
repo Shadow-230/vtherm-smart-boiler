@@ -914,11 +914,25 @@ branches; only then the switch. The main session reads the measures with `gh`.
   findings, applied). No test needed a change: none pins `dev`, and the rulesets' test holds for
   any ruleset. Step 4 follows its merge; the main checkout, from which the test bench is
   deployed, moves to `qas` on the owner's word.
-- **W37.7** Under W37-Q5 (a), the deploy records what it put on the test Home Assistant (main
+- ✅ **W37.7** Under W37-Q5 (a), the deploy records what it put on the test Home Assistant (main
   session: the coder's guard refuses `scripts/deploy_test.sh`, and that stays, as the script
   reaches the test Home Assistant; its tests by the test writer; the code critic reviews it as any
   code): the commit, its tree, and whether the deployed paths had uncommitted changes, printed and
   kept beside the instance (fact 14). Its dry run shows the record. Undo: revert.
+  Done 2026-12-20 (O16: not waited for). The script asks git about its own checkout only and
+  prints one line — the commit, its tree and the number of files in the deployed paths that are
+  not as the commit has them, each file counted, ignored ones too, without what the stream
+  leaves out —, lists those files on standard error, and a real deploy keeps the record beside
+  the instance as `deployed.txt`. No answer from git is recorded as `unknown`, never as a
+  commit, and the deploy goes on. The earlier record goes as the first file is replaced and the
+  new one is written once all are in place, so a deploy broken off in between leaves none.
+  The tests, written from the specification, and the reviews found four faults in the first
+  code, each fixed before the pull request: an ignored folder counted once, whatever it held; a
+  folder whose name only ends in `__pycache__` left out of the count; a staged rename to a
+  left-out name recorded as no change, though a committed file was gone from the stream; and —
+  there before this step — a failed making of the fresh `.incoming` directory not stopping the
+  deploy, which would have put an earlier deploy's left-over files in place. The first record
+  is written by the next deploy the owner starts.
 - ✅ 🔒 **Stop**: once both rulesets require `Tests – full set` — read by the main session with `gh
   api` and compared byte for byte with the job's name, `integration_id` 15368 ("The required
   check") — the owner grants the `workflow` scope for W37.8's push, taking it back at once.

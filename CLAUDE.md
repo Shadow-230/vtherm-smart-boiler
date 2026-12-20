@@ -208,7 +208,10 @@ Each topic lives only in its file; do not copy it here.
   2. **`qas`** holds the next version in the making: every change came in by its own pull
      request, which ran the full set once (the Git rule above); nothing is promoted into `qas`
      any more. A test on the test Home Assistant starts on the owner's word, from a `qas` commit
-     the test report names.
+     the test report names, as the deploy's record has it: `scripts/deploy_test.sh` prints the
+     commit, its tree and the number of files in the deployed paths that differ from it, and
+     keeps them beside the instance as `deployed.txt` (W37.7). A record with such files, or one
+     that says `unknown`, is not a committed state, and the report says so.
   3. **`qas` → `main`**, opened on the owner's word, after nothing else is merged into `qas`
      until it is merged; the owner approves and merges it. Its description lists the pull
      requests since the last one into `main`, the checks and the J4 impact; it names the `qas`
