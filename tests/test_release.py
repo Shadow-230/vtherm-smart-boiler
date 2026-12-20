@@ -4796,3 +4796,247 @@ def test_every_fetch_of_the_comparison_job_is_bound_by_a_time_limit() -> None:
     assert len(re.findall(r"timeout 60 (?:gh api|npm view)", joined)) == len(
         re.findall(r"\b(?:gh api|npm view)\b", joined)
     )
+
+
+# --- a step that decides always runs, and every argument is the run's own value ----------------
+
+DECIDING = {
+    "full_set": "ci_select.py verdict",
+    "versions": "ci_select.py gate",
+    "marker": "ci_select.py write-marker",
+    "parts": "ci_select.py compare",
+    "select": "ci_select.py select",
+    "upstream": "ci_select.py compare-upstream",
+}
+
+
+@pytest.mark.parametrize("role", sorted(DECIDING))
+def test_a_step_that_decides_has_no_condition_and_cannot_fail_unseen(role: str) -> None:
+    """The verdict, the gate, the marker's writer, the parts' comparison, the selection and the
+    upstream comparison always run: a condition on any of them could leave a required check
+    passing with no verdict, or a part skipping its tests on no comparison."""
+    job = _job(role)
+    step = _step_running(job, DECIDING[role])
+    assert "if" not in step
+    assert not step.get("continue-on-error")
+
+
+def test_the_gathering_runs_exactly_where_the_gate_said_run() -> None:
+    job = _job("versions")
+    gate = _step_running(job, "ci_select.py gate")
+    gather = _step_running(job, "ci_select.py gather")
+    key = f"steps.{gate['id']}.outputs.outcome"
+    condition = str(gather["if"])
+    assert set(re.findall(r"[A-Za-z_][\w-]*(?:\.[\w-]+)+", condition)) == {key}
+    others = {
+        f"needs.{_ids()['select']}.outputs.{name}": value
+        for name in ("marker_ok", "marker_run", "documents_only", "refused", "run")
+        for value in ("true", "false", "")
+    }
+    for marker_ok in ("true", "false", "", None):
+        for refused in ("true", "false"):
+            context = {
+                **others,
+                f"needs.{_ids()['select']}.outputs.marker_ok": marker_ok,
+                f"needs.{_ids()['select']}.outputs.refused": refused,
+            }
+            assert _wants(condition, {**context, key: "run"})
+    for outcome in ("documents_only", "refused", "broken", "", None, "ru", "runs"):
+        assert not _wants(condition, {key: outcome}), outcome
+        assert not _wants(condition, {**others, key: outcome}), outcome
+
+
+def _tables() -> dict[str, tuple[str, dict[str, str]]]:
+    """Per sub-command: the job's role and, per option, what it is given — ``"${{ … }}"``: the
+    step's variable for that argument must carry exactly this expression; ``"path"``: a fixed
+    path of the interface, written in the step; ``"$name"``: a shell variable the step itself
+    sets from its own environment."""
+    ids = _ids()
+    select = ids["select"]
+
+    def out(name: str) -> str:
+        return f"${{{{ needs.{select}.outputs.{name} }}}}"
+
+    def result(role: str) -> str:
+        return f"${{{{ needs.{ids[role]}.result }}}}"
+
+    def tree(role: str) -> str:
+        return f"${{{{ steps.{_tree_id(_job(role))}.outputs.tree }}}}"
+
+    event = "${{ github.event_name }}"
+    base = "${{ github.base_ref || github.ref_name }}"
+    repository_id = "${{ github.repository_id }}"
+    selection = {
+        "selection-result": result("select"),
+        "documents-only": out("documents_only"),
+        "refused": out("refused"),
+        "run": out("run"),
+    }
+    results = {
+        "parts-result": result("parts"),
+        "page-result": result("page"),
+        "browser-result": result("browser"),
+    }
+    return {
+        "select": (
+            "select",
+            {
+                "event": event,
+                "base": base,
+                "head-branch": "${{ github.head_ref }}",
+                "head-repository-id": "${{ github.event.pull_request.head.repo.id }}",
+                "repository-id": repository_id,
+                "tree": tree("select"),
+                "base-sha": "${{ github.event.pull_request.base.sha }}",
+                "before": "${{ github.event.before }}",
+                "switch": "$switch",
+                "artifacts": ".tmp/select/artifacts.json",
+                "runs": ".tmp/select/runs",
+                "marker": ".tmp/select/marker/marker.json",
+            },
+        ),
+        "pick": (
+            "select",
+            {
+                "artifacts": ".tmp/select/artifacts.json",
+                "runs": ".tmp/select/runs",
+                "repository-id": repository_id,
+                "tree": tree("select"),
+            },
+        ),
+        "compare": (
+            "parts",
+            {
+                "group": "${{ matrix.group }}",
+                "part": "${{ matrix.part }}",
+                "freeze": ".tmp/freeze.txt",
+                "out-dir": ".tmp",
+            },
+        ),
+        "gate": ("versions", dict(selection)),
+        "gather": (
+            "versions",
+            {"group": "${{ matrix.group }}", "dir": ".tmp/parts", **results},
+        ),
+        "verdict": (
+            "full_set",
+            {
+                **selection,
+                **results,
+                "ha-result": result("versions"),
+                "ha-minimum-result": result("versions"),
+            },
+        ),
+        "write-marker": (
+            "marker",
+            {
+                "dir": ".tmp/full-set",
+                "tree": tree("marker"),
+                "commit": "${{ github.sha }}",
+                "run-id": "${{ github.run_id }}",
+                "run-attempt": "${{ github.run_attempt }}",
+                "event": event,
+                "run-date": out("started"),
+                "out": ".tmp/marker/marker.json",
+                **results,
+                "ha-result": result("versions"),
+                "ha-minimum-result": result("versions"),
+                "verdict-result": result("full_set"),
+            },
+        ),
+        "compare-upstream": (
+            "upstream",
+            {
+                "pyproject": "pyproject.toml",
+                "action": ".github/actions/test-env/action.yml",
+                "lock": "frontend/package-lock.json",
+                "dashboard-script": "scripts/bootstrap_dashboard.sh",
+                "pypi": ".tmp/upstream/pypi.json",
+                "newest": ".tmp/upstream/newest.json",
+                "event": event,
+                "base": base,
+                "marker-ok": out("marker_ok"),
+                "mode": "${{ inputs.early_warnings }}",
+            },
+        ),
+    }
+
+
+def _same_expression(text: str) -> str:
+    return re.sub(r"\$\{\{\s*(.*?)\s*\}\}", r"${{ \1 }}", str(text).strip(), flags=re.S)
+
+
+@pytest.mark.parametrize("command", sorted(EXPECTED_OPTIONS))
+def test_every_argument_is_the_runs_own_value_or_a_fixed_path(command: str) -> None:
+    """Each argument of each call is exactly one variable (``--name=$NAME``, nothing before or
+    after it) whose ``env`` entry is the expression the plan gives, or one of the fixed paths the
+    interface names — never a literal that would stand for a value (``--mode=always``,
+    ``--ha-minimum-result=success``)."""
+    role, table = _tables()[command]
+    assert set(table) == EXPECTED_OPTIONS[command]
+    job = _job(role)
+    step = _step_running(job, f"ci_select.py {command} ")
+    ((_, arguments),) = [c for c in _invocations(step["run"]) if c[0] == command]
+    given = dict(a[2:].split("=", 1) for a in arguments)
+    assert set(given) == set(table)
+    env = step.get("env", {})
+    for option, expected in table.items():
+        value = given[option]
+        if expected.startswith("${{"):
+            assert re.fullmatch(r"\$[A-Za-z_][A-Za-z_0-9]*", value), (command, option, value)
+            name = value[1:]
+            assert name in env, (command, option, name)
+            assert _same_expression(env[name]) == expected, (command, option, name)
+        elif expected.startswith("$"):
+            assert value == expected, (command, option)
+            assert re.search(rf"^\s*{expected[1:]}=", step["run"], re.M), (command, option)
+        else:
+            assert value == expected, (command, option)
+
+
+def test_the_selections_switch_starts_as_the_owners_repository_variable() -> None:
+    step = _step_running(_job("select"), "ci_select.py select ")
+    assert _same_expression(step["env"]["SWITCH"]) == "${{ vars.CI_FULL_SET_EVERYWHERE }}"
+    assert re.search(r'^\s*switch="\$SWITCH"\s*$', step["run"], re.M)
+
+
+ENV_THE_SCRIPT_READS = {
+    "gather": (
+        "versions",
+        ("MARKER_OK", "MARKER_RUN", "MARKER_DIGEST_HA", "MARKER_DIGEST_HA_MINIMUM"),
+    ),
+    "write-marker": ("marker", ("MARKER_OK", "MARKER_RUN", "MARKER_EVIDENCE_DATE")),
+}
+
+
+@pytest.mark.parametrize("command", sorted(ENV_THE_SCRIPT_READS))
+def test_the_marker_the_script_reads_through_the_environment_is_the_selections(
+    command: str,
+) -> None:
+    role, names = ENV_THE_SCRIPT_READS[command]
+    select = _ids()["select"]
+    step = _step_running(_job(role), f"ci_select.py {command} ")
+    outputs = {
+        "MARKER_OK": "marker_ok",
+        "MARKER_RUN": "marker_run",
+        "MARKER_DIGEST_HA": "digest_ha",
+        "MARKER_DIGEST_HA_MINIMUM": "digest_ha_minimum",
+        "MARKER_EVIDENCE_DATE": "marker_evidence_date",
+    }
+    for name in names:
+        expected = f"${{{{ needs.{select}.outputs.{outputs[name]} }}}}"
+        assert _same_expression(step["env"][name]) == expected, name
+
+
+def test_the_floors_read_the_folder_the_parts_were_downloaded_into() -> None:
+    """The per-version job's ``coverage combine`` takes the one folder: the download's ``path``
+    and the gathering's ``--dir``."""
+    job = _job("versions")
+    (download,) = _steps_using(job, "actions/download-artifact")
+    folder = download["with"]["path"]
+    gather = _step_running(job, "ci_select.py gather")
+    ((_, arguments),) = _invocations(gather["run"])
+    assert f"--dir={folder}" in arguments
+    floors = _step_running(job, "coverage combine")
+    combined = re.findall(r"coverage combine(?:\s+(\S+))?", floors["run"])
+    assert combined == [folder]
