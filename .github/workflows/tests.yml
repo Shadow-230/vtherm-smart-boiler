@@ -150,6 +150,9 @@ jobs:
           SWITCH: ${{ vars.CI_FULL_SET_EVERYWHERE }}
         run: |
           mkdir -p .tmp/select
+          # What the selection is given, for whoever reads the log.
+          echo "event=$EVENT base=$BASE head=$HEAD_BRANCH head_repository=$HEAD_REPOSITORY_ID"
+          echo "repository=$REPOSITORY_ID tree=$TREE base_sha=$BASE_SHA before=$BEFORE"
           python3 scripts/ci_select.py select --event="$EVENT" --base="$BASE" \
             --head-branch="$HEAD_BRANCH" --head-repository-id="$HEAD_REPOSITORY_ID" \
             --repository-id="$REPOSITORY_ID" --tree="$TREE" --base-sha="$BASE_SHA" \
