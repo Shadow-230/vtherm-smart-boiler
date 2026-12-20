@@ -51,7 +51,7 @@ o tym sygnał pompy.
 
 | Wymaganie | Wersja |
 |---|---|
-| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (12.1.1); 0.2.4 działa jeszcze na 2026.10.4 |
+| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (12.1.1) |
 | Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 12.1.1, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
 | SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.1.3 |
@@ -68,9 +68,8 @@ sterowania: [przewodnik, część 5][guide-connect].
 
 Zainstaluj najnowsze wydanie. W skrócie:
 
-1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
-   albo jako niestandardowe repozytorium w HACS (2026.10 i starszy; proponuje tylko 0.2.4). Ten
-   przycisk otwiera je w Twoim Home Assistancie:
+1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy).
+   Ten przycisk otwiera je w Twoim Home Assistancie:
 
    [![Otwórz to repozytorium w Marketplace Twojego Home Assistanta][marketplace-badge]][marketplace-link]
 2. Zainstaluj: Home Assistant proponuje najnowsze wydanie.
@@ -230,8 +229,8 @@ Z prawdziwym kotłem: instalacja autora od 2026-12-08, przez OTGW po MQTT; potem
 | 0.4 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
 | Później, w kolejności ustalanej przy planowaniu | dowolny układ obiegów (drugi obieg przez kocioł, więcej zaworów mieszających i pomp), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; domyślna lista Marketplace, więcej urządzeń |
 
-Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Szczegóły:
-[plan rozwoju][plan].
+Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Co jest
+zrobione, w toku i do zrobienia, pozycja po pozycji: [plan rozwoju][plan].
 
 # Współtworzenie
 
