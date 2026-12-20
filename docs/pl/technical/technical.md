@@ -660,8 +660,8 @@ celów i może zostać usunięta albo zastąpiona; zdecyduje osobna analiza.
 
 Strona „Smart Boiler” ([`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md)): `frontend/`
 to jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka udostępnia, do
-`custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm Dashboard (wyżej) —,
-razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w repozytorium, więc HACS je
+`custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm Dashboard (sekcja 2)
+—, razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w repozytorium, więc HACS je
 instaluje; CI buduje je ponownie i zgłasza błąd, gdy się różnią. Są tam też teksty strony
 (`frontend/translations/`, angielski to źródło): czyta je strona, a `panel.py` nazywa stronę w menu
 bocznym **Smart Boiler** (`SIDEBAR_TITLE`), tak samo w każdym języku — frontend Home Assistanta
@@ -773,19 +773,19 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   (`refusal`: `no_hot_water`, `already_on`, `charging`) i jak skończyła się ostatnia (`last`:
   `asked_at`, `ended_at`, `outcome` — `charge_started`, `no_charge`, `unknown`, `cut_by_stop` — oraz
   `charge_at`);
-- `vtherm_smart_boiler/alarms` (Overview VTherm Dashboard, wyżej) — alarmy włączone teraz tak, jak
-  widzi je dziennik (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem,
-  dla którego jest utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta,
-  chwilą, w której się włączył, i dowodami; alarmy, których nie da się teraz ocenić — bez tych,
-  których funkcja jest nieaktywna z powodu ustawień albo tego, co pokoje podają teraz (F37) —, a dla
-  trendu wśród nich, któremu brakuje próbek, czego mu brakuje (`shortfalls`, według klucza: `window`
-  — `recent` albo `baseline` —, `samples`, `needed` i `hours` okna ostatniego; I31.10; encja alarmu
-  pokazuje to samo jako `samples`, `samples_needed`, `samples_window` i `samples_hours`); oraz sześć
-  punktów kontrolnych — łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan
-  sterowania, diagnoza kotła —, każdy `ok`, `problem`, `off`, `not_set_up` albo `unknown`, nigdy
-  `ok`, gdy jakieś wejście jest nieznane; kody diagnozy to jej werdykt, a przy „warto się przyjrzeć”
-  po nim kody znalezionych problemów (I31.2): nic nie jest tam oceniane, czego wtyczka już nie
-  ocenia;
+- `vtherm_smart_boiler/alarms` (Overview VTherm Dashboard, sekcja 2) — alarmy włączone teraz tak,
+  jak widzi je dziennik (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją,
+  powodem, dla którego jest utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home
+  Assistanta, chwilą, w której się włączył, i dowodami; alarmy, których nie da się teraz ocenić —
+  bez tych, których funkcja jest nieaktywna z powodu ustawień albo tego, co pokoje podają teraz
+  (F37) —, a dla trendu wśród nich, któremu brakuje próbek, czego mu brakuje (`shortfalls`, według
+  klucza: `window` — `recent` albo `baseline` —, `samples`, `needed` i `hours` okna ostatniego;
+  I31.10; encja alarmu pokazuje to samo jako `samples`, `samples_needed`, `samples_window` i
+  `samples_hours`); oraz sześć punktów kontrolnych — łączność z kotłem, sygnały, własna usterka
+  kotła, ciśnienie wody, stan sterowania, diagnoza kotła —, każdy `ok`, `problem`, `off`,
+  `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś wejście jest nieznane; kody diagnozy to jej
+  werdykt, a przy „warto się przyjrzeć” po nim kody znalezionych problemów (I31.2): nic nie jest tam
+  oceniane, czego wtyczka już nie ocenia;
 - `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego wpisu
   konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu znaleziona w
   rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla wtyczki

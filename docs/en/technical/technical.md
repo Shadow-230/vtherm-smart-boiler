@@ -642,12 +642,12 @@ may be removed or replaced; a separate analysis decides.
 The Smart Boiler page ([`plan-0.2-i10.md`](../development/plans/plan-0.2-i10.md)): `frontend/` is
 its source; `npm run build` there writes the module the plugin serves into
 `custom_components/vtherm_smart_boiler/frontend/` — and, beside it, the VTherm Dashboard's module
-(above) —, with the licenses of the packages bundled into either. Those files are committed, so HACS
-installs them; CI builds them again and fails where they differ. The page's texts live there too
-(`frontend/translations/`, English the source): the page reads them, and `panel.py` names the page
-in the sidebar **Smart Boiler** (`SIDEBAR_TITLE`), the same in every language — Home Assistant's
-frontend shows a custom page's title as given, so a translated one could not follow each user's
-profile (the owner, 2026-12-08). What the plugin's entities already say — the alarms' and the
+(section 2) —, with the licenses of the packages bundled into either. Those files are committed, so
+HACS installs them; CI builds them again and fails where they differ. The page's texts live there
+too (`frontend/translations/`, English the source): the page reads them, and `panel.py` names the
+page in the sidebar **Smart Boiler** (`SIDEBAR_TITLE`), the same in every language — Home
+Assistant's frontend shows a custom page's title as given, so a translated one could not follow each
+user's profile (the owner, 2026-12-08). What the plugin's entities already say — the alarms' and the
 signals' names, the diagnosis's reasons, where a building value comes from — the page takes from the
 plugin's own translations (`translations/`), which Home Assistant hands it in the user's language
 (`hass.loadBackendTranslation("entity", …)`), so each is written once. `panel.py` serves the files
@@ -754,8 +754,8 @@ WebSocket commands for any signed-in user, each answering from the running entry
   `no_hot_water`, `already_on`, `charging`) and how the last one ended (`last`: `asked_at`,
   `ended_at`, `outcome` — `charge_started`, `no_charge`, `unknown`, `cut_by_stop` — and
   `charge_at`);
-- `vtherm_smart_boiler/alarms` (the VTherm Dashboard's Overview, above) — the alarms on now as the
-  journal sees them (`journal.observed`), alarms above warnings, each with its entity, why it is
+- `vtherm_smart_boiler/alarms` (the VTherm Dashboard's Overview, section 2) — the alarms on now as
+  the journal sees them (`journal.observed`), alarms above warnings, each with its entity, why it is
   held or what it found, its limit in Home Assistant's unit, when it came on and its evidence; the
   alarms that cannot be judged now — not one whose feature is inactive, by the settings or by the
   rooms as they report now (F37) —, and for a trend among them short of samples what it lacks
