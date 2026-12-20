@@ -326,21 +326,33 @@ Each topic lives only in its file; do not copy it here.
   (swapped, duplicated, contradictory) input. Where control is involved, each asserts the outcome
   at control's level: nothing wrong written to the boiler, a blocker or a hand-back where needed, a
   clear message, no crash. New code adds them with its change.
-- Once code exists: start changes in `core/` with a test. Before a commit, run through
-  `scripts/env.sh` the checks the change can reach, as CI does for them: Python changed — the
-  core tests without Home Assistant
-  (`python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket tests/core`),
-  then the others (`python -m pytest -q --ignore=tests/core`), `ruff check .`,
-  `ruff format --check .` and `mypy`.
-- **Tests sized to the change** (the owner, 2026-12-16, after a fix to the page's drawing ran the
-  whole Python suite): locally, run only the checks the changed files can reach
-  (`git diff --name-only <base>..HEAD`). The page only — `tsc`, the page's tests (`npm test` in
-  `frontend/`), its browser tests where a view or the drawing changed, and `tests/test_frontend.py`
-  for the built page; a translation — `tests/test_translations.py`,
-  `tests/test_settings_texts.py` and `tests/integration/test_e2e_fixtures.py` (the browser tests'
-  settings answers; `UPDATE_E2E_FIXTURES=1` writes them anew); Python — as above; docs only — no suite. The pull request
-  into `qas` runs every test once, on the tree to be merged, so nothing is skipped there; on a
-  working branch GitHub starts no test by itself — the full set runs there only by hand
+- Once code exists: start changes in `core/` with a test.
+- **Local tests: only what the change touches** (the owner, 2026-12-16, after a fix to the page's
+  drawing ran the whole Python suite; and 2026-12-20, W37.9: "only the touched modules", so that
+  the same thing is not tested twice). The whole Python suite is never run locally: the pull
+  request into `qas` runs every test once, on both Home Assistant versions, on the tree to be
+  merged, so nothing is skipped. Before a commit, run through `scripts/env.sh` what the changed
+  files can reach (`git diff --name-only origin/qas...HEAD`, and what is not committed yet):
+  - Python — `ruff check .`, `ruff format --check .` and `mypy`; the core tests without Home
+    Assistant (`python -m pytest -q -n auto -p no:homeassistant --disable-socket
+    --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`); then the test files
+    the change touches and those that import a changed module (`grep -rl "<module>" tests/`),
+    added to the same measure (`python -m pytest -q -n auto --cov --cov-append --cov-report=
+    --cov-fail-under=0 <those files>`); then each changed module of the plugin against its floor
+    (`python -m coverage report --include="*/vtherm_smart_boiler/<path>.py"`): 95 % with
+    branches, `config_flow.py` 100 %, as GitHub checks them. A part of the tests never covers
+    more than the whole set: a module at its floor here is at its floor in the full run on the
+    same Home Assistant version; one below it needs more of its tests run, or new tests.
+  - The page only — `tsc`, the page's tests (`npm test` in `frontend/`), its browser tests where
+    a view or the drawing changed, and `tests/test_frontend.py` for the built page.
+  - A translation — `tests/test_translations.py`, `tests/test_settings_texts.py` and
+    `tests/integration/test_e2e_fixtures.py` (the browser tests' settings answers;
+    `UPDATE_E2E_FIXTURES=1` writes them anew).
+  - A workflow, a ruleset or `scripts/ci_select.py` — `tests/test_release.py` and
+    `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py`.
+  - Documents only — no suite.
+
+  On a working branch GitHub starts no test by itself — the full set runs there only by hand
   (`gh workflow run tests.yml --ref <branch>`), where it is wanted before the pull request.
 
 ## Code conventions (for when code starts)
