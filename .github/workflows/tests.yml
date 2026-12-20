@@ -51,7 +51,7 @@ on:
   workflow_dispatch:
     inputs:
       early_warnings:
-        description: "Early warnings: if-newer, those whose upstream differs from its pin; always, every one"
+        description: "Early warnings: if-newer, where upstream differs from the pin; always, all"
         type: choice
         options: [if-newer, always]
         default: if-newer
@@ -97,6 +97,8 @@ jobs:
           # The whole history: a pull request's base and the commit before a push must be there
           # to list the changed files; without them "documents only" never fires.
           fetch-depth: 0
+          # Nothing here fetches after the checkout: git keeps no token while the script runs.
+          persist-credentials: false
       - name: This code's tree
         id: tree
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -115,7 +117,8 @@ jobs:
             | grep -E '^[0-9]{1,18}$' | awk '!seen[$0]++' | head -n 20 \
             > .tmp/select/run-ids.txt || true
           while read -r run; do
-            gh api "repos/$REPOSITORY/actions/runs/$run" > ".tmp/select/runs/run-$run.json" || true
+            gh api "repos/$REPOSITORY/actions/runs/$run" > ".tmp/select/runs/run-$run.json" \
+              < /dev/null || true
           done < .tmp/select/run-ids.txt
       - name: The newest marker that could be accepted
         id: pick
@@ -153,10 +156,19 @@ jobs:
           # What the selection is given, for whoever reads the log.
           echo "event=$EVENT base=$BASE head=$HEAD_BRANCH head_repository=$HEAD_REPOSITORY_ID"
           echo "repository=$REPOSITORY_ID tree=$TREE base_sha=$BASE_SHA before=$BEFORE"
+          # A pull request that changes this very script is not to be judged by its own copy as
+          # "documents only" or as already passed: it runs the full set, as under the switch.
+          switch="$SWITCH"
+          if [ "$EVENT" = pull_request ] \
+              && git diff --name-only "$BASE_SHA" HEAD -- scripts/ci_select.py | grep -q .; then
+            switch=true
+            echo "scripts/ci_select.py changes in this pull request: the full set, no marker." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           python3 scripts/ci_select.py select --event="$EVENT" --base="$BASE" \
             --head-branch="$HEAD_BRANCH" --head-repository-id="$HEAD_REPOSITORY_ID" \
             --repository-id="$REPOSITORY_ID" --tree="$TREE" --base-sha="$BASE_SHA" \
-            --before="$BEFORE" --switch="$SWITCH" --artifacts=.tmp/select/artifacts.json \
+            --before="$BEFORE" --switch="$switch" --artifacts=.tmp/select/artifacts.json \
             --runs=.tmp/select/runs --marker=.tmp/select/marker/marker.json \
             > .tmp/select/outputs.txt
           cut -c1-160 .tmp/select/outputs.txt
@@ -485,6 +497,16 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Passed in full by an earlier run
+        if: needs.select.outputs.marker_ok == 'true'
+        env:
+          MARKER_RUN: ${{ needs.select.outputs.marker_run }}
+          EVIDENCE: ${{ needs.select.outputs.marker_evidence_date }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$MARKER_RUN"
+          said="This exact code passed in full in run [$MARKER_RUN]($run), tested $EVIDENCE:"
+          said="$said a job that installed the same packages confirmed it, any other tested again."
+          echo "$said" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The full set's verdict
         env:
           SELECTION: ${{ needs.select.result }}
@@ -567,14 +589,15 @@ jobs:
   # newest releases; the dashboard SDK's newest version on npm; the dashboard's newest release —
   # and the script only compares: a value it cannot read counts as a difference, so that early
   # warning runs. A newer release makes no pinned test run again: its early warning tests it.
+  # On the schedule and by hand it runs whatever became of the selection.
   upstream:
     name: Newer releases upstream?
     needs: select
     if: >-
-      needs.select.outputs.run == 'true' && (github.event_name == 'schedule' ||
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
-      needs.select.outputs.marker_ok == 'true')
+      ${{ !cancelled() && (github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' || (needs.select.result == 'success' &&
+      needs.select.outputs.run == 'true' && ((github.event_name == 'pull_request' &&
+      github.base_ref == 'main') || needs.select.outputs.marker_ok == 'true'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -589,19 +612,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p .tmp/upstream
+          # No fetch waits longer than a minute; one that fails leaves its value empty.
           curl -fsSL --max-time 60 https://pypi.org/pypi/vtherm-api/json \
             -o .tmp/upstream/pypi.json || true
           commit() {  # repository: the commit its newest release's tag points at, or nothing
             local tag sha
-            tag="$(gh api "repos/$1/releases/latest" --jq .tag_name)" || return 0
-            sha="$(gh api "repos/$1/commits/tags/$tag" --jq .sha)" || return 0
+            tag="$(timeout 60 gh api "repos/$1/releases/latest" --jq .tag_name)" || return 0
+            sha="$(timeout 60 gh api "repos/$1/commits/tags/$tag" --jq .sha)" || return 0
             echo "$sha"
           }
           vt="$(commit jmcollin78/versatile_thermostat)"
           smartpi="$(commit KipK/vtherm_smartpi)"
-          sdk="$(npm view @vtherm/dashboard-sdk dist-tags.latest 2>/dev/null)" || sdk=""
-          dashboard="$(gh api repos/bontiv/vtherm_dashboard/releases/latest --jq .tag_name)" \
-            || dashboard=""
+          sdk="$(timeout 60 npm view @vtherm/dashboard-sdk dist-tags.latest 2>/dev/null)" \
+            || sdk=""
+          dashboard="$(timeout 60 gh api repos/bontiv/vtherm_dashboard/releases/latest \
+            --jq .tag_name)" || dashboard=""
           jq -n --arg vt "$vt" --arg smartpi "$smartpi" --arg sdk "$sdk" \
             --arg dashboard "$dashboard" '{versatile_thermostat: $vt, vtherm_smartpi: $smartpi,
               "dashboard-sdk": $sdk, dashboard: $dashboard}' > .tmp/upstream/newest.json
@@ -621,13 +646,13 @@ jobs:
 
   # P-109: the newest vtherm_api, beside the pinned one — a failure here is a finding: VT's API
   # changed under the plugin. W37: each early warning runs where the comparison above says its
-  # upstream differs from the pin, or where that comparison itself failed.
+  # upstream differs from the pin, or where that comparison itself failed or was cut short.
   latest-vtherm-api:
     name: Early warning – newest vtherm_api – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
     needs: upstream
     if: >-
       ${{ !cancelled() && (needs.upstream.outputs.vtherm_api == 'true' ||
-      needs.upstream.result == 'failure') }}
+      needs.upstream.result == 'failure' || needs.upstream.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -668,7 +693,7 @@ jobs:
     needs: upstream
     if: >-
       ${{ !cancelled() && (needs.upstream.outputs.dashboard_sdk == 'true' ||
-      needs.upstream.result == 'failure') }}
+      needs.upstream.result == 'failure' || needs.upstream.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -703,7 +728,7 @@ jobs:
     needs: upstream
     if: >-
       ${{ !cancelled() && (needs.upstream.outputs.vt_smartpi == 'true' ||
-      needs.upstream.result == 'failure') }}
+      needs.upstream.result == 'failure' || needs.upstream.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
