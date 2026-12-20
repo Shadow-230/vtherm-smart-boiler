@@ -15,8 +15,10 @@ are GitHub pre-releases.
   heating burns; the outdoor cut-off is described wherever the page, the dashboard and the AI
   tools show it; every state of control is named; the settings the guide left out have their
   labels. The README begins with the requirements and the installation, and its links are full
-  addresses, for where it is shown outside GitHub. Before, those places were wrong or silent.
-  What the plugin does is unchanged.
+  addresses, for where it is shown outside GitHub. The guide no longer carries the update notes
+  of the betas and of releases long past: what still holds is told where the guide describes
+  the behaviour. Its longest paragraphs are lists now, with the page's pictures beside them.
+  Before, those places were wrong or silent. What the plugin does is unchanged.
 
 ## [0.2.7] — 2026-12-19
 

@@ -12,7 +12,7 @@ Status: aktualny.
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
 | W37 | Testy na GitHubie etapami: osobna gałąź robocza dla każdej zmiany, potem `qas` i `main`; cały zestaw testów raz na zmianę; koniec gałęzi `dev` | W37.1 do W37.4 zrobione (W37.1, próba, nie zostaje); następny W37.5, pomiar przez co najmniej 5 dni | właściciela przy każdym postoju 🔒: przed przełączeniem (W37.6), przed drugą zmianą workflow (W37.8), reguła lokalna (W37.9) | [`plan-ci-stages.md`](../../en/development/plans/plan-ci-stages.md) |
-| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 i DC1 zbudowane na gałęzi roboczej; DC2 do DC4 w budowie | zmiana nazw planów (DC3.7) i test dokumentów (DC5) czekają na W37 | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
+| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane na gałęzi roboczej, jeszcze niescalone; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | słowo właściciela na pull request; DC3.7 i DC5 czekają na W37 | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
 
 ## Do zrobienia
 

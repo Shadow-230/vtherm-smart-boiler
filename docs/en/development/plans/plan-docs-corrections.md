@@ -488,18 +488,18 @@ above, and through the Polish twin. The main session runs the link and twin chec
 
 Needs DC-D5, DC-D6, DC-D7.
 
-- **DC2.1** The user guide, section 2: the update notes of the betas and the release candidate,
+- ✅ **DC2.1** The user guide, section 2: the update notes of the betas and the release candidate,
   as DC-D5 says. Section 4.13 and the two links to it (`:112`, `:2537`). Whatever DC-D5's answer,
   the numbered top sections keep their numbers and titles in both languages: the README pair
   links thirteen of them, and the plugin's settings forms link section 12 by its anchor, also in
   the versions already released (`config_flow.py:2017-2018`).
-- **DC2.2** The user guide: the sentences on a beta, on values that may change before the first
+- ✅ **DC2.2** The user guide: the sentences on a beta, on values that may change before the first
   release, and "This guide is a summary" (`:19`) reworded — it is the user's full manual, and the
   scope is the reference for developers. Section 15's first and last lines.
-- **DC2.3** The scope: the opening's meaning of "provisional" and the marks, as DC-D6 says.
+- ✅ **DC2.3** The scope: the opening's meaning of "provisional" and the marks, as DC-D6 says.
   Section 12 "Release" rewritten in a few lines to what is true today: how the plugin is
   published and what it needs; the plan of "0.2.2b1" goes.
-- **DC2.4** No word of 0.2.4 or Home Assistant 2026.10 is left in the README pair or the guide
+- ✅ **DC2.4** No word of 0.2.4 or Home Assistant 2026.10 is left in the README pair or the guide
   (DC-D7 (b) and its two points): the sentence in the requirements and in the guide's section 1;
   the README's installation step, which keeps the Marketplace alone; the guide's steps for HACS on
   an older Home Assistant, in whose place section 2 gets the one sentence without a version; the
@@ -516,18 +516,20 @@ checked by the critic line by line against the removed text.
 
 Needs DC-D1, DC-D2, DC-D3.
 
-- **DC3.1** The board (DC-D13 (a), with DC-D2's index in it): the development plan opens with three
+- ✅ **DC3.1** The board (DC-D13 (a), with DC-D2's index in it): the development plan opens with three
   tables — in work, to do, done — one row per work item: its code, a few words, its state or its
   release, its plan. Built from each plan's own text, `plan-0.3.md`'s work items and the changelog;
   every plan file has exactly one row, and an item without a plan of its own has a row too. Below
   the board, short: the approach, the tracks, the test environment. The reviews get a small index
   of their own (`reviews/README.md`). The map links the board. Done together with DC4.1, in one
   pull request: both rebuild the same file, in English and Polish.
-- **DC3.2** The plans' status lines (DC-D1 and its point): every built plan's line becomes the one
+- ✅ **DC3.2** The plans' status lines (DC-D1 and its point): every built plan's line becomes the one
   sentence that points to the board; the plans still open get the new form too. The rule goes into
   `CLAUDE.md` (the main session) and into the map's note on history: a plan's status line holds no
   state; a frozen plan is changed only in its ✅ marks, and in a link when a file is renamed.
-- **DC3.3** The reports (DC-D3 (b) and its point): every test report is English only. A released
+  Left as it was: `plan-ci-stages.md`'s line, in work in another session; that session gives it
+  the new form.
+- ✅ **DC3.3** The reports (DC-D3 (b) and its point): every test report is English only. A released
   report's status line and the map say "history", the map's rows in the releases' order; the Polish
   report of 0.2.3 becomes the short page; the Polish reports of 0.2.4 to 0.2.7 stay as they are;
   the Polish `unreleased.md` is removed, and the Polish map and the Polish
@@ -536,7 +538,7 @@ Needs DC-D1, DC-D2, DC-D3.
   the bookkeeping's step 7 (one file renamed, not two). Before it is built, the tests and
   `scripts/release.py` are read for anything that expects a Polish report (`scripts/ci_select.py`
   and its tests name the Polish `unreleased.md` as an example path).
-- **DC3.4** The reference codes page, to today's code families:
+- ✅ **DC3.4** The reference codes page, to today's code families:
   - the steps I13 to I31, each to its plan; "I6 to I12" put right;
   - `W`: W1–W6 of plan 0.2.1 told apart from W1–W38 of the plans after 0.2.4, by where each is
     used; `M` likewise (plan 0.2.1 against the AI assistants' M1–M4);
@@ -545,14 +547,14 @@ Needs DC-D1, DC-D2, DC-D3.
   - VD1–VD8, B0, OC1–OC5, DB1, the codes of this plan;
   - the J4 session codes (`code a` … `code ap`) and where each report lists them; findings `F-n`
     and limits `L-n` by the report that holds them; the note on `F14` brought up to date.
-- **DC3.5** `testing/reports/README.md` and the test environment: the runner's scripts as they
+- ✅ **DC3.5** `testing/reports/README.md` and the test environment: the runner's scripts as they
   are today (25 files in `devenv/j4/`, where the reports' guide names four; `fahrenheit.py` and
   `lib.py` are in no current document), and where a run's results are written now.
-- **DC3.6** `CLAUDE.md`: "Where to continue" becomes "the first open row of the board"; the
+- ✅ **DC3.6** `CLAUDE.md`: "Where to continue" becomes "the first open row of the board"; the
   README pair's roadmap keeps the releases and links the board; `plan-0.3.md` keeps what each
   item is and no longer where it stands (one sentence at its top says so).
   On this machine only, with the owner's word at that step: `CLAUDE.local.md`'s old path
-  `docs/test-reports/unreleased.md`.
+  `docs/test-reports/unreleased.md` (not done: it waits for that word).
 
 - **DC3.7** The plans renamed (DC-D2 (b), by DC-D12's scheme). A pull request of its own, opened
   when no other branch is in work: every later change would meet it. What it touches (counted
@@ -577,22 +579,22 @@ comments has a row on the reference page.
 
 Needs DC-D4, DC-D9.
 
-- **DC4.1** The development plan, as DC-D4 says. The moved sections are moved whole, not
+- ✅ **DC4.1** The development plan, as DC-D4 says. The moved sections are moved whole, not
   rewritten.
-- **DC4.2** The technical document: section 2 is the tree and a short note per folder; its one
+- ✅ **DC4.2** The technical document: section 2 is the tree and a short note per folder; its one
   bullet of about 2,170 words on the page, its commands and the drawing's rules moves into
   section 3 under headings of its own. The tree gains `.github/`, `scripts/release.py` and the
   bootstrap scripts. The modules the document never names (30 of 100, among them
   `core/off_hold.py`, `core/freshness.py`, `core/signals.py`, `core/reload_carry.py` in sections
   1 to 3, `units.py`, `diagnostics.py`, `device_template_loader.py`, `transport/mqtt_reports.py`)
   each get a line in section 3.
-- **DC4.3** The scope, section 7: one sentence and a small table under "Features by stage" that
+- ✅ **DC4.3** The scope, section 7: one sentence and a small table under "Features by stage" that
   says which release holds which stage today (0.3 the boiler's data, 0.4 where the starts come
   from), so the stages and the roadmap can be read together. Nothing else in the scope moves.
-- **DC4.4** The user guide's worst cells and paragraphs, only these: the Overview's cell
+- ✅ **DC4.4** The user guide's worst cells and paragraphs, only these: the Overview's cell
   (`:1525`), the Burner's (`:1526`), the two longest paragraphs of section 4. Each becomes a
   short list; no statement is added or dropped.
-- **DC4.5** Pictures in the user guide (the analysis's S9): the pictures the README already
+- ✅ **DC4.5** Pictures in the user guide (the analysis's S9): the pictures the README already
   shows, placed in section 4.12 beside the view each shows. No new picture is made here.
 
 **Checks for DC4.** The critic compares each moved or split text with what it was: nothing lost,
