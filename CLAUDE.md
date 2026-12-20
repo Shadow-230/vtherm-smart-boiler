@@ -181,9 +181,9 @@ Each topic lives only in its file; do not copy it here.
   `-f early_warnings=always` every one runs, whatever upstream holds) at a session's start when
   the last such run on `qas` is over 7 days old; their result goes into the report (the user's
   decision, 2026-10-13). None is started by hand before a pull request into `main`, which
-  compares for itself (the user, 2026-11-30); where `qas`'s code has no marker then — documents
-  were merged into it last, or its full run is over 7 days old — that pull request runs the full
-  set itself. An early warning that failed is tried again with a new run by hand, never with
+  compares for itself (the user, 2026-11-30); where `qas`'s code has no marker then — pictures
+  alone were merged into it last, or its full run is over 7 days old — that pull request runs the
+  full set itself. An early warning that failed is tried again with a new run by hand, never with
   "Re-run failed jobs": a new attempt of a run makes the marker it wrote void, and the next stage
   would test everything again.
 - **How a release is made** (from W36, the owner's decisions of 2026-12-17,
@@ -362,10 +362,13 @@ Each topic lives only in its file; do not copy it here.
   - A test, a script, the simulator, the J4 runner or the page's sources made to read a file of
     the repository it did not read before — the drift guard too
     (`python -m pytest -q tests/test_ci_select.py -k drift_guard`): it refuses one that reads a
-    document the selection says no test reads (W37.8's pull request failed its first full run on
-    this).
-  - Documents only — no suite, but for a document a test reads (`grep -rl "<its name>" tests/`):
-    then the tests that read it.
+    file the selection says no test reads — the pictures under `docs/images/`, nothing else since
+    DC5 (W37.8's pull request failed its first full run on this).
+  - Documents only — `tests/test_docs.py` (every link and anchor, the maps, the board's rows, the
+    twins' headings, the names the guide must hold; a few seconds), and any other test that reads
+    the document (`grep -rl "<its name>" tests/`). On GitHub a change to documents alone runs the
+    full set, as a test reads every document (the owner, 2026-12-20, DC-D10); pictures alone run
+    none.
 
   On a working branch GitHub starts no test by itself — the full set runs there only by hand
   (`gh workflow run tests.yml --ref <branch>`), where it is wanted before the pull request.

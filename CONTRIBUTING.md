@@ -82,14 +82,13 @@ Every pull request runs these checks on GitHub Actions:
   views and the plugin in the VTherm Dashboard, in a headless browser. The test checks pass only
   when both did.
 - A run does not always test. There are three cases:
-  1. A pull request into `qas` that changes only documents no test reads tests nothing.
-     The test checks still report, green at once, and the hassfest and HACS checks still run. A
-     pull request from `qas` into `main` always runs or confirms, whatever it changes. Those
-     documents are the files under `docs/<language>/development/`, `docs/<language>/testing/` and
-     `docs/<language>/technical/`, `docs/images/`, `docs/<language>/README.md`, `README.md`,
-     `README.pl.md`, `CLAUDE.md`, `CONTRIBUTING.md` and `devenv/README.md`. Any other file runs
-     the tests, as a test reads it — `CHANGELOG.md`, `LICENSE`, the user guide and the
-     specification among them.
+  1. A pull request into `qas` that changes only files no test reads tests nothing. The test
+     checks still report, green at once, and the hassfest and HACS checks still run. A pull
+     request from `qas` into `main` always runs or confirms, whatever it changes. Those files are
+     the pictures under `docs/images/`, nothing else. Any other file runs the tests, as a test
+     reads it: `tests/test_docs.py` reads every Markdown document of the repository — its links
+     and anchors, the maps, the development plan's board, the Polish twins' headings, the names
+     the user guide must hold.
   2. Code that a full run already passed is confirmed, not tested again. A run in which every job
      tested and passed leaves a marker for that exact code, kept 7 days. A run that only
      confirmed leaves no new marker, so the 7 days count from the run that tested. A later run on
@@ -158,12 +157,12 @@ Every pull request runs these checks on GitHub Actions:
   `tests/test_ci_select.py`. The deploy script: `tests/test_deploy.py`.
 - A change that makes a test, a script, the simulator, the J4 runner or the page's sources read a
   file of the repository they did not read before: also
-  `python -m pytest -q tests/test_ci_select.py -k drift_guard`. It fails when code reads a
-  document that the selection of tests says no test reads. A change to such a document runs no
-  test on GitHub, so nothing may depend on it.
-- Documents only: no test, unless a test reads the document. Check with
-  `grep -rl "<the file's name>" tests/` and run the tests it finds. A change that touches several
-  of these: each that applies.
+  `python -m pytest -q tests/test_ci_select.py -k drift_guard`. It fails when code reads a file
+  that the selection of tests says no test reads (the pictures under `docs/images/`). A change to
+  such a file runs no test on GitHub, so nothing may depend on what it holds.
+- Documents only: `tests/test_docs.py`, a few seconds long, and any other test that reads the
+  document. Check with `grep -rl "<the file's name>" tests/` and run the tests it finds. A change
+  that touches several of these: each that applies.
 - Every user-visible text goes through `translations/en.json`, with the same keys in every other
   language.
 - No installation-specific data (entity IDs, device names, one house's values) in code, defaults,
