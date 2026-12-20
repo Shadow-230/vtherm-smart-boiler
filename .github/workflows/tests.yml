@@ -31,13 +31,13 @@
 # equal parts — each takes every fourth test (--part K/4, tests/parts.py), so every file, a heavy
 # one too, spreads over the four and a new test needs no list (2026-12-07: the part "rest" of
 # named files had grown to twice the others) — then a job per version gathers the parts'
-# coverage and checks every module's floor, and the job the rulesets are to require, "Tests –
-# full set", reports the whole (until the rulesets name it, the two jobs per version are the
-# required ones). Each part lists its slowest tests. The two early warnings that run every test
-# run them in the same five parts, side by side.
+# coverage and checks every module's floor, and the one job the rulesets require, "Tests – full
+# set", reports the whole (the two jobs per version carry names no ruleset requires: W37.8).
+# Each part lists its slowest tests. The two early warnings that run every test run them in the
+# same five parts, side by side.
 # The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
-# required jobs wait for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
+# required job waits for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
 # page's views (T3) and the plugin in the real VTherm Dashboard 0.3.1 (T2), fetched on GitHub's
 # servers by its SHA-256, in headless Chromium, the screenshots kept with the run.
 name: Tests
@@ -71,7 +71,7 @@ jobs:
   # packages that run tested with. scripts/ci_select.py decides, on the runner's own Python; it
   # opens no connection and reads no token: the steps before it fetch from GitHub into files, and
   # an error there leaves a file missing, so no marker is accepted and everything runs. Only this
-  # job itself failing fails the required checks.
+  # job itself failing fails the required check.
   select:
     name: What to run
     runs-on: ubuntu-latest
@@ -388,8 +388,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The two checks the rulesets require today, by their names, one per Home Assistant version
-  # (W37: until the rulesets name "Tests – full set", below). Each fails first unless the
+  # The two jobs per Home Assistant version. No ruleset requires them by name (W37.8: the
+  # rulesets require "Tests – full set", below, which needs both). Each fails first unless the
   # selection ran through and, with run, the parts, the page and the browser all succeeded: the
   # parts' files alone never pass it, as a file can outlive a failed attempt. Then, by the files
   # of its version's five parts: all tested — every module at least 95 % with branches over the
@@ -407,9 +407,9 @@ jobs:
       matrix:
         include:
           - group: ha
-            label: "Tests – supported Home Assistant version"
+            label: "Parts and floors – supported Home Assistant version"
           - group: ha-minimum
-            label: "Tests – oldest supported Home Assistant version"
+            label: "Parts and floors – oldest supported Home Assistant version"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: What the run was to do
@@ -485,7 +485,7 @@ jobs:
           sys.exit(1 if low else 0)
           PY
 
-  # The one check the rulesets are to require (W37-Q8 (b), the name confirmed by the owner,
+  # The one check the rulesets require (W37-Q8 (b), the name confirmed by the owner,
   # 2026-12-20): the full set on both Home Assistant versions with their floors, the page and
   # the browser — or documents only — or the refusal. It reads every job's own result, the parts'
   # too, and passes only where each is success.

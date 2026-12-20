@@ -2438,7 +2438,14 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
 
 DASH = "–"  # the en dash (U+2013) the rulesets' contexts carry
 FULL_SET = f"Tests {DASH} full set"
+# The two per-version jobs' names since W37.8: no ruleset requires them (``Tests – full set`` is
+# the one required check), so they can be renamed or reshaped without blocking a merge.
 VERSION_LABELS = (
+    f"Parts and floors {DASH} supported Home Assistant version",
+    f"Parts and floors {DASH} oldest supported Home Assistant version",
+)
+# Their names up to W37.8, when the rulesets could still have required them: gone since.
+OLD_VERSION_LABELS = (
     f"Tests {DASH} supported Home Assistant version",
     f"Tests {DASH} oldest supported Home Assistant version",
 )
@@ -2813,21 +2820,65 @@ def _marker_select() -> dict[str, str | None]:
 # --- names, conditions, needs ----------------------------------------------------------------
 
 
-def test_the_required_check_full_set_reports_beside_the_two_old_ones() -> None:
-    """W37-Q8 (b), step (i): ``Tests – full set`` beside the two old names, all three reporting.
-    The names match the rulesets' byte for byte, the en dash (U+2013) included: a hyphen typed in
-    its place would name a check no run reports and block every merge."""
+def test_the_required_check_full_set_reports_beside_the_two_per_version_jobs() -> None:
+    """W37-Q8 (b), steps (i) and (iii): ``Tests – full set`` is the one required check; beside it
+    the two per-version jobs report under names of their own, ``Parts and floors – …``, which no
+    ruleset requires. The names match byte for byte, the en dash (U+2013) included: a hyphen typed
+    in its place would name a check no run reports and block every merge."""
     jobs = _tests_yml()["jobs"]
     ids = _ids()
     assert jobs[ids["full_set"]]["name"] == "Tests – full set"
     assert _job_names(jobs[ids["versions"]]) == [
-        "Tests – supported Home Assistant version",
-        "Tests – oldest supported Home Assistant version",
+        "Parts and floors – supported Home Assistant version",
+        "Parts and floors – oldest supported Home Assistant version",
     ]
     names = [name for job in jobs.values() for name in _job_names(job)]
     for name in (FULL_SET, *VERSION_LABELS):
         assert names.count(name) == 1, name
     assert not any("Tests - " in name for name in names)  # no hyphen in the en dash's place
+    assert not any("Parts and floors - " in name for name in names)
+
+
+def test_the_old_names_of_the_per_version_jobs_are_gone_from_every_workflow() -> None:
+    """After W37.8 neither ``Tests – supported …`` nor ``Tests – oldest supported …`` names a job
+    of ``tests.yml`` or appears in any workflow file — not with a hyphen in the dash's place
+    either."""
+    jobs = _tests_yml()["jobs"]
+    names = {name for job in jobs.values() for name in _job_names(job)}
+    for old in OLD_VERSION_LABELS:
+        assert old not in names, old
+        assert old.replace(DASH, "-") not in names, old
+    workflows = sorted((ROOT / ".github/workflows").glob("*.yml"))
+    assert "tests.yml" in {path.name for path in workflows}
+    for path in workflows:
+        text = path.read_text("utf-8")
+        for old in OLD_VERSION_LABELS:
+            assert old not in text, (path.name, old)
+            assert old.replace(DASH, "-") not in text, (path.name, old)
+
+
+@pytest.mark.parametrize("name", [*VERSION_LABELS, *OLD_VERSION_LABELS])
+def test_a_per_version_name_with_a_hyphen_for_the_en_dash_is_no_job_name(name: str) -> None:
+    """A name typed with ``-`` instead of ``–`` is the name of no job: the check it would name is
+    one no run reports."""
+    typed = name.replace(DASH, "-")
+    assert typed != name
+    names = {n for job in _tests_yml()["jobs"].values() for n in _job_names(job)}
+    assert typed not in names
+    assert typed.encode() not in {n.encode() for n in names}
+
+
+def test_each_version_group_keeps_its_own_label() -> None:
+    """The matrix pairs the supported version's group (``ha``) with the supported label and the
+    oldest's (``ha-minimum``) with the oldest label — swapped, a failing floor would be reported
+    under the other version's name. Exactly two entries, no label twice, one leg failing does not
+    cancel the other."""
+    strategy = _job("versions")["strategy"]
+    assert [(e["group"], e["label"]) for e in strategy["matrix"]["include"]] == [
+        ("ha", VERSION_LABELS[0]),
+        ("ha-minimum", VERSION_LABELS[1]),
+    ]
+    assert strategy["fail-fast"] is False
 
 
 @pytest.mark.parametrize("role", ["full_set", "versions"])
@@ -4536,6 +4587,27 @@ def test_every_required_check_is_the_name_of_a_job_that_always_runs() -> None:
                 contexts.append(check["context"])
     assert contexts
     assert "Tests - full set" not in names  # a hyphen is not the en dash
+
+
+def test_the_rulesets_require_the_full_set_alone_and_no_per_version_job() -> None:
+    """W37-Q8 (b), step (iii): the one required check of ``qas`` and ``main`` is ``Tests – full
+    set``, from GitHub Actions (15368), and nothing else — the two per-version jobs, under their
+    old names or their new ones, are required by no ruleset, so renaming them blocks no merge."""
+    rulesets = {path.name: path for path in (ROOT / ".github/rulesets").glob("*.json")}
+    assert {"qas.json", "main.json"} <= set(rulesets)
+    per_version = {*VERSION_LABELS, *OLD_VERSION_LABELS}
+    for file_name, path in sorted(rulesets.items()):
+        rules = json.loads(path.read_text("utf-8"))["rules"]
+        required = [r for r in rules if r["type"] == "required_status_checks"]
+        assert len(required) == (file_name in {"qas.json", "main.json"}), file_name
+        for rule in required:
+            checks = rule["parameters"]["required_status_checks"]
+            assert checks == [{"context": FULL_SET, "integration_id": GITHUB_ACTIONS_APP}], (
+                file_name,
+                checks,
+            )
+            assert not {check["context"] for check in checks} & per_version
+    assert FULL_SET.encode("utf-8") == b"Tests \xe2\x80\x93 full set"  # U+2013, not a hyphen
 
 
 def test_validate_and_release_leave_the_selection_alone() -> None:
