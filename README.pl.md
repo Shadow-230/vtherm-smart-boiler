@@ -10,7 +10,7 @@
 # Smart Boiler for Versatile Thermostat
 
 <p align="center">
-  <img src="docs/images/logo.png" alt="Smart Boiler for Versatile Thermostat logo" width="280" />
+  <img src="https://raw.githubusercontent.com/Shadow-230/vtherm-smart-boiler/main/docs/images/logo.png" alt="Smart Boiler for Versatile Thermostat logo" width="280" />
 </p>
 
 <p align="center"><b>
@@ -40,11 +40,49 @@ steruje zaworami pomieszczeń ani pompami ciepła i sama nie wysyła żadnych da
 tylko asystent AI, którego tam ustawisz, może czytać dane kotła i wysyła to, co przeczyta, do
 wybranego przez ciebie dostawcy AI.
 
+**Strona Smart Boiler.** Stan i to, czy sterowanie jest włączone, kafelki oraz instalacja
+narysowana z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda podgrzana tam, gdzie bierze ciepło
+pokój, który widzi wtyczka, i płynąca, gdy palnik pali na ogrzewanie lub ciepłą wodę, albo tam, gdzie mówi o tym sygnał pompy.
+
+![Strona Smart Boiler: stan, kafelki i instalacja narysowana z ustawień](docs/images/overview-pl.png)
+
+# Wymagania
+
+| Wymaganie | Wersja |
+|---|---|
+| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (12.1.1); 0.2.4 działa jeszcze na 2026.10.4 |
+| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 12.1.1, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
+| `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
+| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.1.3 |
+| VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (testy automatyczne uruchamiają wtyczkę w 0.3.1; widziana w działaniu z 0.4.0 na testowym Home Assistancie) |
+
+Monitorować można każdy kocioł, którego sygnały Home Assistant pokazuje jako encje. Do
+sterowania wtyczka zapisuje przez OpenTherm Gateway (integrację `opentherm_gw` z Home Assistant
+albo jej firmware przez MQTT), ESPHome OpenTherm, EMS-ESP, przekaźnik dla kotła wł./wył. albo inną
+wybraną encję do zapisu. Nie jest zapisywane nic, co kocioł zachowałby w trwałej pamięci. Każde
+połączenie jest testowane z symulowanym kotłem. Co zapisuje każde połączenie i co robi po oddaniu
+sterowania: [przewodnik, część 5][guide-connect].
+
+# Instalacja
+
+Zainstaluj najnowsze wydanie. W skrócie:
+
+1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
+   albo jako niestandardowe repozytorium w HACS (2026.10 i starszy; proponuje tylko 0.2.4). Ten
+   przycisk otwiera je w Twoim Home Assistancie:
+
+   [![Otwórz to repozytorium w Marketplace Twojego Home Assistanta][marketplace-badge]][marketplace-link]
+2. Zainstaluj: Home Assistant proponuje najnowsze wydanie.
+3. Uruchom ponownie Home Assistant.
+
+Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
+[szybki start][guide-start] prowadzi przez ustawienia.
+
 # Co robi
 
 - **Monitorowanie, a sterowanie, kiedy zechcesz.** Obserwuje kocioł — cykle pracy palnika i ich
   długość, kondensację, pobory ciepłej wody, gaz na stopniodzień, problemy z sygnałami — a po
-  7 dniach danych stawia mu diagnozę: w porządku albo warto się przyjrzeć i dlaczego. Mówi, czemu
+  około tygodniu danych i 20 pełnych paleniach na ogrzewanie stawia mu diagnozę: w porządku albo warto się przyjrzeć i dlaczego. Mówi, czemu
   palnik się zatrzymał i czemu palił długo, wskazuje czujnik, który nie może być tym, do czego go
   wybrano (powrót cieplejszy od zasilania, czujnik zewnętrzny w domu), i proponuje najniższą
   temperaturę zasilania na łagodne dni. Dopóki nie włączysz sterowania, kocioł pracuje jak dotąd;
@@ -98,12 +136,6 @@ Zrzuty z testowego Home Assistanta z wtyczką, Versatile Thermostat i VTherm Das
 symulowanym kotłem: zasobnik ciepłej wody, grzejniki prosto z kotła i podłoga za zaworem
 mieszającym prowadzonym przez wtyczkę.
 
-**Strona Smart Boiler.** Stan i to, czy sterowanie jest włączone, kafelki oraz instalacja
-narysowana z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda podgrzana tam, gdzie bierze ciepło
-pokój, który widzi wtyczka, i płynąca, gdy palnik pali na ogrzewanie lub ciepłą wodę, albo tam, gdzie mówi o tym sygnał pompy.
-
-![Strona Smart Boiler: stan, kafelki i instalacja narysowana z ustawień](docs/images/overview-pl.png)
-
 **Ostatnie 24 h.** Woda kotła, własna woda każdego obiegu — woda zmieszana podłogi z jej zadaną i
 chwilami, gdy zawór zamknął się dla bezpieczeństwa —, ciepła woda i praca kotła na jednej osi
 czasu; po odtworzeniu strona pokazuje tamtą chwilę.
@@ -147,38 +179,6 @@ kontrolnymi oraz kocioł teraz — jego rysunek, woda, pokoje, które wołają, 
   potrzebuje najcieplejszy proszący obieg. Własny ogranicznik bezpieczeństwa podłogi nadal jest
   wymagany.
 
-# Wymagania
-
-| Wymaganie | Wersja |
-|---|---|
-| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (12.1.1); 0.2.4 działa jeszcze na 2026.10.4 |
-| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 12.1.1, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
-| `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
-| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.1.3 |
-| VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (sprawdzony z 0.4.0) |
-
-Monitorować można każdy kocioł, którego sygnały Home Assistant pokazuje jako encje. Do
-sterowania wtyczka zapisuje przez OpenTherm Gateway (integrację `opentherm_gw` z Home Assistant
-albo jej firmware przez MQTT), ESPHome OpenTherm, EMS-ESP, przekaźnik dla kotła wł./wył. albo inną
-wybraną encję do zapisu. Nie jest zapisywane nic, co kocioł zachowałby w trwałej pamięci. Każde
-połączenie jest testowane z symulowanym kotłem. Co zapisuje każde połączenie i co robi po oddaniu
-sterowania: [przewodnik, część 5][guide-connect].
-
-# Instalacja
-
-Zainstaluj najnowsze wydanie. W skrócie:
-
-1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
-   albo jako niestandardowe repozytorium w HACS (2026.10 i starszy; proponuje tylko 0.2.4). Ten
-   przycisk otwiera je w Twoim Home Assistancie:
-
-   [![Otwórz to repozytorium w Marketplace Twojego Home Assistanta][marketplace-badge]][marketplace-link]
-2. Zainstaluj: Home Assistant proponuje najnowsze wydanie.
-3. Uruchom ponownie Home Assistant.
-
-Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
-[szybki start][guide-start] prowadzi przez ustawienia.
-
 # Dokumentacja
 
 Wszystko, czego potrzebuje użytkownik, jest w **przewodniku** — 🇵🇱 [Przewodnik
@@ -186,18 +186,18 @@ użytkownika][guide] · 🇬🇧 [User guide][guide-en]:
 
 | Co chcesz wiedzieć | Gdzie w przewodniku |
 |---|---|
-| Co jest potrzebne, jak zainstalować, pierwsze ustawienia | [1–3][guide] |
-| Jak to działa: diagnoza kotła, włączanie i wyłączanie grzania, temperatura wody, mróz (po stronie VT), obiegi, algorytmy stref | [4][guide-how] |
-| Jak podłączyć kocioł i co robi oddanie sterowania przy każdym połączeniu | [5][guide-connect] |
-| Bezpieczeństwo: oddanie sterowania, inne sterowniki, utrata łączności, świeżość danych | [6][guide-safety] |
-| Co znaczy każdy alarm i zgłoszenie w Naprawach | [7][guide-alarms] |
-| Encje | [9][guide-entities] |
-| Jak często odświeżają się dane i co zostaje lokalnie | [10, 11][guide-updates] |
-| Opcje i czym każda ryzykuje | [12][guide-options] |
-| Przykłady automatyzacji | [13][guide-automations] |
-| Rozwiązywanie problemów | [14][guide-troubleshooting] |
-| Znane ograniczenia | [15][guide-limitations] |
-| Usuwanie | [16][guide-removal] |
+| [Co jest potrzebne][guide-prerequisites], [jak zainstalować][guide-install], [pierwsze ustawienia][guide-start] | 1–3 |
+| [Jak to działa: diagnoza kotła, włączanie i wyłączanie grzania, temperatura wody, mróz (po stronie VT), obiegi, algorytmy stref][guide-how] | 4 |
+| [Jak podłączyć kocioł i co robi oddanie sterowania przy każdym połączeniu][guide-connect] | 5 |
+| [Bezpieczeństwo: oddanie sterowania, inne sterowniki, utrata łączności, świeżość danych][guide-safety] | 6 |
+| [Co znaczy każdy alarm i zgłoszenie w Naprawach][guide-alarms] | 7 |
+| [Encje][guide-entities] | 9 |
+| [Jak często odświeżają się dane][guide-updates] i [co zostaje lokalnie][guide-local] | 10, 11 |
+| [Opcje i czym każda ryzykuje][guide-options] | 12 |
+| [Przykłady automatyzacji][guide-automations] | 13 |
+| [Rozwiązywanie problemów][guide-troubleshooting] | 14 |
+| [Znane ograniczenia][guide-limitations] | 15 |
+| [Usuwanie][guide-removal] | 16 |
 
 Specyfikacja, dokumentacja techniczna, plany i raporty z testów są wymienione na
 [mapie dokumentacji][docs-map].
@@ -258,30 +258,32 @@ zostały wydane na Apache License 2.0 i na niej zostają.
 
 [vt]: https://github.com/jmcollin78/versatile_thermostat
 [dev]: https://github.com/Shadow-230/vtherm-smart-boiler/tree/dev
-[plan]: docs/pl/development/plan.md
-[contributing]: CONTRIBUTING.md
-[license]: LICENSE
+[plan]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/development/plan.md
+[contributing]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/CONTRIBUTING.md
+[license]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/LICENSE
 [releases]: https://github.com/Shadow-230/vtherm-smart-boiler/releases
 [marketplace-link]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=Shadow-230&repository=vtherm-smart-boiler&category=integration
 [issues]: https://github.com/Shadow-230/vtherm-smart-boiler/issues
 [commits]: https://github.com/Shadow-230/vtherm-smart-boiler/commits/dev
 [bmc]: https://buymeacoffee.com/shadow23
-[guide]: docs/pl/user-guide/user-guide.md
-[guide-install]: docs/pl/user-guide/user-guide.md#2-instalacja
-[guide-start]: docs/pl/user-guide/user-guide.md#3-szybki-start
-[guide-how]: docs/pl/user-guide/user-guide.md#4-jak-to-działa
-[guide-connect]: docs/pl/user-guide/user-guide.md#5-podłączenie-kotła
-[guide-safety]: docs/pl/user-guide/user-guide.md#6-bezpieczeństwo-i-oddanie-sterowania
-[guide-alarms]: docs/pl/user-guide/user-guide.md#7-alarmy-i-zgłoszenia-w-naprawach
-[guide-entities]: docs/pl/user-guide/user-guide.md#9-encje
-[guide-updates]: docs/pl/user-guide/user-guide.md#10-jak-często-odświeżają-się-dane
-[guide-options]: docs/pl/user-guide/user-guide.md#12-opcje-i-ryzyko
-[guide-automations]: docs/pl/user-guide/user-guide.md#13-przykłady-automatyzacji
-[guide-troubleshooting]: docs/pl/user-guide/user-guide.md#14-rozwiązywanie-problemów
-[guide-limitations]: docs/pl/user-guide/user-guide.md#15-znane-ograniczenia
-[guide-removal]: docs/pl/user-guide/user-guide.md#16-usuwanie
-[guide-en]: docs/en/user-guide/user-guide.md
-[docs-map]: docs/pl/README.md
+[guide]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md
+[guide-prerequisites]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#prerequisites
+[guide-install]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#installation
+[guide-start]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#quick-start
+[guide-how]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#how-it-works
+[guide-connect]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#connecting-the-boiler
+[guide-safety]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#safety-and-hand-back
+[guide-alarms]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#alarms-and-repair-issues
+[guide-entities]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#entities
+[guide-updates]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#how-often-data-updates
+[guide-local]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#what-stays-local
+[guide-options]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#options-and-risks
+[guide-automations]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#automation-examples
+[guide-troubleshooting]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#troubleshooting
+[guide-limitations]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#known-limitations
+[guide-removal]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#removal
+[guide-en]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/en/user-guide/user-guide.md
+[docs-map]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/README.md
 [status-shield]: https://img.shields.io/badge/status-pierwsze%20wydanie-green.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
