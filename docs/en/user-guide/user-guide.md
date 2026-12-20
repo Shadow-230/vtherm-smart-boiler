@@ -15,11 +15,10 @@ another fuel; not a heat pump) and, once you switch control on, decides when the
 how warm its water is. It does not control rooms or their valves; it can run the mixing valve of
 a heating circuit, such as underfloor heating ([4.10](#410-circuits-and-zones)).
 
-This guide is a summary. The specification, with every rule and decision, is
-[`docs/en/specification/scope.md`](../specification/scope.md). Where the two differ, `docs/en/specification/scope.md` and the texts in the
-integration's own forms are the reference. Some values in the specification are still marked
-"provisional": they may change before the first release. How the plugin is built is described in
-the [technical documentation](../technical/technical.md).
+This guide is the full manual for using the plugin. The specification, with every rule and
+decision, is [`docs/en/specification/scope.md`](../specification/scope.md): it is the reference
+for developers. Where the two differ, the texts in the integration's own forms are the reference.
+How the plugin is built is described in the [technical documentation](../technical/technical.md).
 
 ## Contents
 
@@ -45,7 +44,7 @@ the [technical documentation](../technical/technical.md).
 ## 1. Prerequisites
 
 - **Home Assistant 2026.11.0 or later** — the newest Versatile Thermostat (12.1.1) needs it, and
-  the plugin is tested on it. The release 0.2.4 still runs on 2026.10.4.
+  the plugin is tested on it.
 - **Versatile Thermostat 10.6.5 or later**, with its thermostats (the plugin calls them zones
   or rooms) set up for the rooms this boiler heats, and **Used by central boiler** ticked in
   each of them: the plugin's rooms are the thermostats VT's central boiler counts. With an older
@@ -94,12 +93,8 @@ that pick).
 2. Open **Smart Boiler for Versatile Thermostat** and install it: it offers the newest release.
 3. Restart Home Assistant.
 
-**Home Assistant 2026.10 and earlier (HACS; 0.2.4 and earlier)**
-
-1. In HACS, open the menu (three dots) → **Custom repositories**, add
-   `https://github.com/Shadow-230/vtherm-smart-boiler` with the type **Integration**.
-2. Open **Smart Boiler for Versatile Thermostat** and select **Download**: it offers `v0.2.4`.
-3. Restart Home Assistant.
+On a Home Assistant older than 2026.11, update Home Assistant first: the current release does not
+install there.
 
 Home Assistant then offers each new release as an update. With the repository's pre-release
 switch on (Settings → Devices & services → **Marketplace** or **HACS** → this repository's device;
@@ -107,89 +102,6 @@ the entity is disabled at first), it offers the betas and release candidates of 
 too — for testing.
 
 **Updating:** what to do after an update, if anything, is in each release's notes.
-
-**Updating from 0.2.3-beta.1:** each circuit fed straight from the boiler is now asked whether
-it feeds underfloor loops without their own mixer. Until it is answered, control stays off and a
-repair names the circuit. With the modulation cap on, install 0.2.4 first and let it run a few
-minutes, until no repair about the modulation cap is shown; then update to this version. To pick
-0.2.4 in HACS, open the repository's menu, choose **Redownload**, pick the version under **Select
-version**, and restart Home Assistant ([4.13](#413-the-modulation-cap-removed)). The release's
-notes list the rest.
-
-**Updating from 0.2.3-beta.2:** the curve is converted to a slope and a shift. From the old
-curve's design outdoor temperature up to +15 °C the water stays within about 0.7 °C of what it
-was (1.6 °C for a straight curve, exponent 1); on colder days, down to −25 °C, it is never lower
-than before. Above +15 °C, where little heat is needed, the difference can be larger. The curve's
-numbers are changed on the Smart Boiler page now. Pick the boiler's own hot-water
-entities in **Hot water**; an entity left from the plugin's own hot-water setpoint can be
-deleted. The first start after the update reads the history in full once. A boiler stored as "not
-condensing" gets the repair "Control waits: is the boiler low-temperature or standard?", and
-water-temperature control waits for your answer. A flue-gas warning you set yourself gets the
-repair "Check your flue-gas warning: its default changed" once; one still at the old 85 °C moves
-to 90 °C by itself.
-
-**Updating from 0.2.3:** nothing needs doing — the code is the same; only the license is now the
-AGPL-3.0.
-
-**Updating from 0.2.3-rc.1:** reload the browser page after the update. Nothing else needs doing:
-no setting changes, and control works as in the release candidate. The release's notes list what
-changed: the drawing at full size, early warnings that say what they lack, "Gives no heat" steady
-through a start. With the pre-release switch on for the release candidate, you may switch it off.
-
-**Updating from 0.2.3-beta.8:** reload the browser page after the update. Nothing else needs
-doing: no setting changes, and control works as in the eighth beta. The release's notes list what
-the page now says more clearly.
-
-**Updating from 0.2.3-beta.7:** reload the browser page after the update. Nothing else needs
-doing. Where a room of the house has underfloor heating on another circuit than the curve's, every
-curve now reads the outdoor temperature slowed over about 12 hours instead of 3: when it gets mild,
-the water stays a little warmer for longer ([4.4](#44-the-water-temperature)). The hold of VT's
-"off" works only while the burner burns for heating, and its length comes from your installation's
-last 7 days; **Control state** shows it ([4.3](#43-when-heating-goes-on-and-off)). A floor behind a
-mixing valve can now be run by the plugin, as a new circuit type
-([A circuit behind a mixing valve](#a-circuit-behind-a-mixing-valve)). The release's notes list
-the rest.
-
-**Updating from 0.2.3-beta.6:** reload the browser page after the update. **Heat hot water now**
-is now a request: it turns on the sensor **Hot water: heat-now request**, and your own automation
-heats the water the way your boiler needs ([4.8](#heat-now)). The plugin's own run that raised the
-setpoint is gone, and so is the field **Your "heat hot water now" script or button**. If you picked
-a script or a button there, start it from an automation on the request instead
-([13](#13-automation-examples)). An automation that calls `vtherm_smart_boiler.heat_hot_water_now`
-with `config_entry_id` is refused now: remove that field. The **Hot water** tile's button makes the
-request and says how it ended. A setpoint the old run left raised is put back once at the first
-start; if that fails, a repair names the value to set by hand. Some repairs now come one per
-room, thermostat, sensor or circuit, and the one for all goes at the first start: if you had
-ignored it, ignore again those you mean to. Nothing else needs doing. The release's notes list
-the rest.
-
-**Updating from 0.2.3-beta.5:** reload the browser page after the update. Where **Control on** is
-now refused, or control hands the boiler back, with a reason about a hot-water entity, a read-back,
-or a setpoint entity or heating switch Home Assistant does not have, the settings hold one entity in
-two roles or one that is missing: pick the right one in the form the reason names. A repair that
-names the hot-water signal means it read "on" for over 2 hours: check the entity picked as **Hot
-water (DHW) active**. With VT 12.0.0 or later a thermostat already running joins without a reload of VT.
-Where the VTherm Dashboard is installed, the plugin shows in it by itself. An AI assistant that
-uses Home Assistant's **Assist** can read the boiler's data while one of the plugin's entities is
-exposed to voice assistants; what it reads goes to the AI provider you chose. The release's notes
-list the rest.
-
-**Updating from 0.2.3-beta.4:** reload the browser page after the update (a Smart Boiler page left open
-says so itself). The Smart Boiler page in the sidebar is a setting now — **General**, **Smart Boiler page in the
-sidebar** —; your choice is kept. "The boiler's Wi-Fi module or the maker's integration" is merged
-into **Another writable entity**; a setup that chose it keeps working. A write type your device
-fixes wins over one saved before: an ESPHome setup with the hand-back by timeout is blocked with its
-reason, so pick the hand-back by value or by switch. The release's notes list the rest.
-
-**Updating from 0.2.3-beta.3:** the settings are regrouped — the boiler's signals in panels
-(Heating, Hot water, Faults and safety, Gas and power, the wired thermostat), the level of detail
-first; nothing you stored moves. The freshness limits' form and the Smart Boiler page's sidebar
-settings are gone: the limits are the plugin's own, and the page keeps its default name and icon.
-The page stays in the sidebar: the setting **Smart Boiler page in the sidebar** in the plugin's
-**General** settings hides it, and the cards make a dashboard of your own ([4.12](#412-the-smart-boiler-page-and-cards)). The control verdict is now the boiler diagnosis
-("Diagnosis"; fine, worth a look, not enough data): an automation that read its old states needs
-its new ones. VT's "off" is followed after a short hold while the burner burns
-([4.3](#43-when-heating-goes-on-and-off)). The release's notes list the rest.
 
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
@@ -699,7 +611,9 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    whose slope and shift you change on the Smart Boiler page, as this curve's.
 
    **After an upgrade** the plugin turns the curve you had into a slope and shift that give
-   nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. Check the new values once on the Smart Boiler page.
+   nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. On colder days the water is never lower than
+   before; above +15 °C, where little heat is needed, the difference can be larger. Check the new
+   values once on the Smart Boiler page.
 2. **Lowest water temperature** — the curve never goes below it. Its default follows the
    boiler's technology:
    - **condensing:** 20 °C. Such a boiler is meant to run on cool water; Vaillant's VRC 470
@@ -1729,21 +1643,14 @@ plugin has no setting for it.
 made there is the same as one made on the Smart Boiler page or in the settings window, through the same
 checks. How the plugin controls the boiler does not change.
 
-### 4.13 The modulation cap (removed)
+### 4.13 A modulation cap left by an earlier version
 
-The modulation cap of the first beta is gone: a boiler's power is the boiler's, matched by an
-installer in the boiler, and a cap set from Home Assistant showed no gain. The plugin no longer
-removes a cap an earlier version left. It writes nothing to the boiler for it.
+An earlier version could limit the boiler's maximum modulation. The plugin has no such function
+now and writes nothing to the boiler for it.
 
-If you used 0.2.3-beta.1 with the cap on, install 0.2.4 first and let it run a few minutes, until
-no repair about the modulation cap is shown. Then update to this version. In HACS, open the
-repository's menu (three dots), choose **Redownload**, pick `0.2.4` under **Select version**, and
-restart Home Assistant.
-
-Otherwise, a repair issue "A modulation cap may still limit the boiler" comes up where the
-plugin's store says a cap may be in force. It comes once, when the plugin reads its data at a
-start, and stays until you ignore it.
-Undo the cap by hand, by the route the boiler is written through:
+A repair issue "A modulation cap may still limit the boiler" comes up where the plugin's store
+says a cap may be in force. It comes once, when the plugin reads its data at a start, and stays
+until you ignore it. Undo the cap by hand, by the route the boiler is written through:
 
 - **An OpenTherm Gateway:** clear the gateway's maximum-modulation override. In Home Assistant, use
   the OpenTherm Gateway action "Set maximum modulation" with level −1. Or switch the gateway off
@@ -1864,7 +1771,7 @@ pick "Another writable entity". An installation that chose "The boiler's Wi-Fi m
 manufacturer's integration" before keeps working as it did, with nothing to do. The first panel
 shows it as "Another writable entity"; saved with that choice, it keeps its earlier one.
 
-The values in this table are provisional until the user review before release (K4). A control
+A control
 set up for another connection is blocked ("The control set up does not fit the boiler's
 connection"). ESPHome and EMS-ESP are controllers on Home Assistant's side: their topology is
 "virtual". The Wi-Fi module and manufacturer integrations usually write to the boiler's memory
@@ -2562,7 +2469,7 @@ When "Signals" is off, its attributes name the signal with the problem.
 | The plugin cannot save its memory of the boiler | a full disk or read-only storage (the log has the error). Control does not take the boiler, as a restart could forget what it wrote; the plugin tries every minute, and control resumes once saving has worked for a few minutes |
 | The boiler may still hold a value from Smart Boiler | hand back by hand: reset the setpoint entity, or clear the gateway's overrides |
 | Hot water and heating may be told apart wrongly | the gas counted as hot water changes with the outdoor temperature, while hot water is used about the same all year: some heating burns may count as hot water, or the other way round, and the building's heat loss and the gas per degree-day take the same error. Check the hot-water and heating signals. Information only; it goes once the hot-water gas no longer follows the weather |
-| A modulation cap may still limit the boiler | an earlier version (0.2.3-beta.1) may have left a cap, and the plugin no longer removes it ([4.13](#413-the-modulation-cap-removed)). On an OpenTherm Gateway, clear its override (the action "Set maximum modulation", level −1) or switch it off and on; elsewhere set the device's maximum modulation back to its own value, usually 100 %. Then ignore the message |
+| A modulation cap may still limit the boiler | an earlier version may have left a cap, and the plugin no longer removes it ([4.13](#413-a-modulation-cap-left-by-an-earlier-version)). On an OpenTherm Gateway, clear its override (the action "Set maximum modulation", level −1) or switch it off and on; elsewhere set the device's maximum modulation back to its own value, usually 100 %. Then ignore the message |
 | A device file of the plugin failed its check | a file that came with the plugin, which says what a boiler connection can do, did not pass its check. The connections it describes stay at monitoring only until a plugin update fixes the file: control does not run for them, and where control ran, it handed the boiler back. **Control mode** keeps the mode you saved, with a note that control waits for the device file; you can still switch control off there, and a save keeps the mode. Once the file is fixed, control comes back as you left it. Update or reinstall the plugin; if the notice stays, tell the plugin's author |
 | Device files of the plugin are missing | the plugin's folder of device files holds none, or fewer than come with the plugin — an update may have stopped halfway. The notice names the folder and the connections no file there describes: they stay at monitoring only until their files are back, control is not offered for them, and where control ran, it handed the boiler back. Update or reinstall the plugin; if the notice stays, tell the plugin's author |
 | Smart Boiler's setup is not finished | sections left for later run with their defaults, and control stays off where they are needed: confirm each in the settings and choose **Save and finish**. A circuit's rooms can be picked once Versatile Thermostat has handed them over |
@@ -3078,8 +2985,7 @@ temperature, as the "Minimum flow temperature for mild weather"; it never change
 | Setpoint ramp (advanced) | 1 °C per minute, up and down (makers limit the rise: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; the fall too is the plugin's choice, from its simulation) | faster: sudden jumps of the burner's power, noise in the pipes and more starts; slower warms rooms up late |
 | Decision interval (advanced) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
 
-Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage). Values marked
-provisional are reviewed before the first release.
+Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage).
 
 <a id="automation-examples"></a>
 
@@ -3471,7 +3377,6 @@ automation on the request whose action is `script.turn_on` with your script.
 
 ## 15. Known limitations
 
-- A beta: tested against a simulated boiler and on test Home Assistant instances.
 - **Changes no read-back can see:** heating switched off or summer mode on the boiler's panel, a
   lockout, the maker's app, another controller's modulation limit, the hot-water enable, a boiler
   that clamps the setpoint behind a gateway — the gateway still shows the plugin's value. They
@@ -3499,7 +3404,6 @@ automation on the request whose action is `script.turn_on` with your script.
 - On a Home Assistant install outside its container or OS image, Home Assistant installs the
   client libraries of the MQTT and OpenTherm Gateway integrations with the plugin, even if you use
   neither; without network access then, the plugin does not set up.
-- Many values are provisional until the review before the first release.
 
 <a id="removal"></a>
 

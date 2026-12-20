@@ -17,11 +17,10 @@ sterowanie, decyduje, kiedy kocioł grzeje i jak ciepła jest jego woda. Nie ste
 ani ich zaworami; może prowadzić zawór mieszający obiegu grzewczego, np. podłogówki
 ([4.10](#410-obiegi-i-strefy)).
 
-Ten przewodnik jest streszczeniem. Specyfikacja, ze wszystkimi zasadami i decyzjami, to
-[`docs/pl/specification/scope.md`](../specification/scope.md). Gdy oba teksty się różnią, rozstrzygają `docs/pl/specification/scope.md`
-i teksty w formularzach samej integracji. Niektóre wartości w specyfikacji są wciąż oznaczone
-jako „tymczasowe” (provisional): mogą się zmienić przed pierwszym wydaniem. Budowę wtyczki
-opisuje [dokumentacja techniczna](../technical/technical.md).
+Ten przewodnik to pełna instrukcja użytkowania wtyczki. Specyfikacja, ze wszystkimi zasadami
+i decyzjami, to [`docs/pl/specification/scope.md`](../specification/scope.md): jest źródłem
+odniesienia dla twórców. Gdy oba teksty się różnią, rozstrzygają teksty w formularzach samej
+integracji. Budowę wtyczki opisuje [dokumentacja techniczna](../technical/technical.md).
 
 ## Spis treści
 
@@ -47,7 +46,7 @@ opisuje [dokumentacja techniczna](../technical/technical.md).
 ## 1. Wymagania
 
 - **Home Assistant 2026.11.0 lub nowszy** — wymaga go najnowszy Versatile Thermostat (12.1.1), a
-  wtyczka jest na nim testowana. Wydanie 0.2.4 działa jeszcze na 2026.10.4.
+  wtyczka jest na nim testowana.
 - **Versatile Thermostat 10.6.5 lub nowszy**, z termostatami (wtyczka nazywa je strefami albo
   pokojami) ustawionymi dla pomieszczeń ogrzewanych przez ten kocioł i z zaznaczonym w każdym
   **Używane przez kocioł centralny**: pokoje wtyczki to termostaty, które liczy kocioł centralny
@@ -104,13 +103,8 @@ interfejsie mogą brzmieć inaczej.
 2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje najnowsze wydanie.
 3. Uruchom ponownie Home Assistant.
 
-**Home Assistant 2026.10 i starszy (HACS; 0.2.4 i starsze)**
-
-1. W HACS otwórz menu (trzy kropki) → **Custom repositories** („Niestandardowe repozytoria”),
-   dodaj `https://github.com/Shadow-230/vtherm-smart-boiler` z typem **Integration**
-   („Integracja”).
-2. Otwórz **Smart Boiler for Versatile Thermostat** i wybierz **Download**: proponuje `v0.2.4`.
-3. Uruchom ponownie Home Assistant.
+Na Home Assistancie starszym niż 2026.11 najpierw zaktualizuj Home Assistant: obecne wydanie się
+tam nie zainstaluje.
 
 Home Assistant proponuje potem każde nowe wydanie jako aktualizację. Z włączonym przełącznikiem
 wydań wstępnych tego repozytorium (Settings → Devices & services → **Marketplace** albo **HACS** →
@@ -118,92 +112,6 @@ urządzenie tego repozytorium; encja jest na początku wyłączona) proponuje te
 wydania następnej wersji — do testów.
 
 **Aktualizacja:** co zrobić po aktualizacji, jeśli coś trzeba, jest w opisie każdego wydania.
-
-**Aktualizacja z 0.2.3-beta.1:** każdy obieg zasilany prosto z kotła dostaje pytanie, czy zasila
-pętle podłogówki bez własnego mieszacza. Dopóki nie ma odpowiedzi, sterowanie pozostaje wyłączone,
-a naprawa wskazuje obieg. Przy włączonym ograniczeniu modulacji najpierw zainstaluj 0.2.4 i zostaw
-je na kilka minut, aż zniknie naprawa o ograniczeniu modulacji; potem zaktualizuj do tej wersji.
-Żeby wybrać 0.2.4 w HACS, otwórz menu repozytorium, wybierz **Pobierz ponownie**, wskaż wersję
-w polu **Wybierz wersję** i uruchom ponownie Home Assistant
-([4.13](#413-ograniczenie-modulacji-usunięte)). Resztę zmian wymieniają informacje o wydaniu.
-
-**Aktualizacja z 0.2.3-beta.2:** krzywa przelicza się na nachylenie i przesunięcie. Od
-temperatury projektowej starej krzywej do +15 °C na zewnątrz woda zmienia się najwyżej o około
-0,7 °C (o 1,6 °C dla krzywej prostej, z wykładnikiem 1); w zimniejsze dni, do −25 °C, nigdy nie
-jest chłodniejsza niż wcześniej. Powyżej +15 °C, gdy ciepła potrzeba mało, różnica może być
-większa. Liczby krzywej zmienia się teraz na stronie Smart Boiler. Encje ciepłej wody
-kotła wybierz w sekcji **Ciepła woda**; encję pozostałą po nastawie ciepłej wody wtyczki można
-usunąć. Pierwszy start po aktualizacji raz czyta całą historię. Kocioł zapisany jako „nie
-kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy
-standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
-ustawione przez Ciebie dostaje raz naprawę „Sprawdź ostrzeżenie spalin: zmieniła się wartość
-domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
-
-**Aktualizacja z 0.2.3:** nic nie trzeba robić — kod jest ten sam; zmieniła się tylko licencja, na
-AGPL-3.0.
-
-**Aktualizacja z 0.2.3-rc.1:** po aktualizacji odśwież stronę w przeglądarce. Nic więcej nie
-trzeba robić: żadne ustawienie się nie zmienia, a sterowanie działa jak w kandydacie do wydania.
-Notatki wydania wymieniają, co się zmieniło: rysunek w pełnym rozmiarze, wczesne ostrzeżenia
-mówiące, czego im brakuje, „Nie daje ciepła” stały przez start. Jeśli dla kandydata do wydania
-włączyłeś przełącznik wydań wstępnych, możesz go wyłączyć.
-
-**Aktualizacja z 0.2.3-beta.8:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
-trzeba robić: żadne ustawienie się nie zmienia, a sterowanie działa jak w ósmej becie. Notatki
-wydania wymieniają, co strona mówi teraz jaśniej.
-
-**Aktualizacja z 0.2.3-beta.7:** po aktualizacji odśwież stronę przeglądarki. Nic więcej nie
-trzeba robić. Gdy któryś pokój domu ma ogrzewanie podłogowe w innym obiegu niż obieg krzywej,
-każda krzywa czyta teraz temperaturę zewnętrzną uśrednioną z około 12 godzin zamiast 3: przy
-ociepleniu woda zostaje dłużej nieco cieplejsza ([4.4](#44-temperatura-wody)). Przytrzymanie
-„wyłącz” z VT działa tylko wtedy, gdy palnik pali się dla ogrzewania, a jego długość wynika z
-ostatnich 7 dni Twojej instalacji; **Stan sterowania** ją pokazuje
-([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Podłogę za zaworem mieszającym może teraz
-prowadzić wtyczka, jako nowy rodzaj obiegu
-([Obieg za zaworem mieszającym](#obieg-za-zaworem-mieszającym)). Resztę podają notatki wydania.
-
-**Aktualizacja z 0.2.3-beta.6:** po aktualizacji odśwież stronę przeglądarki. **Grzej wodę
-teraz** jest teraz prośbą: włącza czujnik **Ciepła woda: prośba o grzanie teraz**, a Twoja własna
-automatyzacja grzeje wodę tak, jak potrzebuje Twój kocioł ([4.8](#grzej-wodę-teraz)). Własny
-przebieg wtyczki, który podnosił zadaną, zniknął, tak samo jak pole **Twój skrypt lub przycisk
-„grzej wodę teraz”**. Jeśli był tam wskazany skrypt albo przycisk, uruchamiaj go teraz z
-automatyzacji na tę prośbę ([13](#13-przykłady-automatyzacji)). Automatyzacja, która wywołuje
-`vtherm_smart_boiler.heat_hot_water_now` z `config_entry_id`, jest teraz odrzucana: usuń to pole.
-Przycisk kafelka **Ciepła woda** składa prośbę i mówi, jak się skończyła. Zadaną, którą stary
-przebieg zostawił podniesioną, wtyczka przywraca raz przy pierwszym starcie; jeśli to się nie uda,
-zgłoszenie w Naprawach podaje wartość do ustawienia ręcznie. Niektóre zgłoszenia w Naprawach są
-teraz osobne dla każdego pokoju, termostatu, czujnika albo obiegu, a wspólne znika przy pierwszym
-starcie: jeśli było zignorowane, zignoruj ponownie te, które chcesz. Nic więcej nie trzeba robić.
-Resztę podają notatki wydania.
-
-**Aktualizacja z 0.2.3-beta.5:** po aktualizacji odśwież stronę przeglądarki. Jeśli **Sterowanie
-włączone** jest teraz odrzucane albo sterowanie oddaje kocioł, z powodem dotyczącym encji ciepłej
-wody, odczytu zwrotnego albo encji nastawy lub przełącznika ogrzewania, których Home Assistant nie
-ma, to w ustawieniach jedna encja ma dwie role albo jej brakuje: wybierz właściwą w formularzu, który
-wskazuje powód. Naprawa, która wskazuje sygnał ciepłej wody, znaczy, że był „włączony” dłużej niż 2
-godziny: sprawdź encję wybraną jako **Ciepła woda użytkowa (c.w.u.) aktywna**. Z VT 12.0.0 lub
-nowszym działający już termostat dołącza bez przeładowania VT. Gdzie jest zainstalowany VTherm Dashboard,
-wtyczka pokazuje się w nim sama. Asystent AI, który używa **Assist** Home Assistanta, może czytać
-dane kotła, gdy któraś encja wtyczki jest udostępniona asystentom głosowym; to, co przeczyta, trafia
-do wybranego przez Ciebie dostawcy AI. Resztę zmian wymieniają informacje o wydaniu.
-
-**Aktualizacja z 0.2.3-beta.4:** po aktualizacji odśwież stronę przeglądarki (otwarta strona Smart Boiler
-sama o tym powie). Strona Smart Boiler w menu bocznym to teraz ustawienie — **Ogólne**, **Strona Smart Boiler w
-menu bocznym** —; Twój wybór zostaje. „Moduł Wi-Fi kotła lub integracja producenta” jest połączony z
-**Inną encją do zapisu**; konfiguracja, która go wybrała, działa dalej. Typ zapisu ustalony przez
-urządzenie wygrywa z zapisanym wcześniej: konfiguracja ESPHome z oddaniem kotła po czasie jest
-zablokowana z podaniem powodu, więc wybierz oddanie przez wartość albo przełącznik. Resztę zmian
-wymieniają informacje o wydaniu.
-
-**Aktualizacja z 0.2.3-beta.3:** ustawienia są ułożone na nowo — sygnały kotła w panelach
-(Ogrzewanie, Ciepła woda, Usterki i bezpieczeństwo, Gaz i moc, termostat przewodowy), poziom
-szczegółowości na początku; nic, co zapisałeś, się nie przenosi. Formularz limitów świeżości i
-ustawienia strony Smart Boiler w pasku bocznym zniknęły: limity ustala wtyczka, a strona ma domyślną
-nazwę i ikonę. Strona zostaje w menu bocznym: ukrywa ją ustawienie **Strona Smart Boiler w menu
-bocznym** w ustawieniach wtyczki, w **Ogólne**, a z kart zbudujesz własny pulpit ([4.12](#412-strona-smart-boiler-i-karty)). Werdykt sterowania to teraz diagnoza kotła
-(„Diagnoza”; w porządku, warto sprawdzić, za mało danych): automatyzacja, która czytała jego
-dawne stany, potrzebuje nowych. „Wyłącz” z VT wtyczka wykonuje po krótkim przytrzymaniu, gdy
-palnik się pali ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Resztę zmian wymieniają informacje o wydaniu.
 
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
@@ -736,8 +644,8 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
 
    **Po aktualizacji** wtyczka zamienia dotychczasową krzywą na nachylenie i przesunięcie, które
    dają prawie tę samą wodę: z dokładnością do około 1 °C, w temperaturach zewnętrznych sezonu
-   grzewczego. Sprawdź raz nowe
-   wartości na stronie Smart Boiler.
+   grzewczego. W zimniejsze dni woda nie jest nigdy niższa niż przedtem; powyżej +15 °C, gdy
+   trzeba mało ciepła, różnica może być większa. Sprawdź raz nowe wartości na stronie Smart Boiler.
 2. **Najniższa temperatura wody** — krzywa nigdy nie schodzi poniżej niej. Jej wartość
    domyślna zależy od technologii kotła:
    - **kondensacyjny:** 20 °C. Taki kocioł ma pracować na chłodnej wodzie; regulator VRC 470
@@ -1802,21 +1710,15 @@ a wtyczka nie ma do tego ustawienia.
 zrobiona tam jest taka sama jak na stronie Smart Boiler albo w oknie ustawień, przez te same
 sprawdzenia. Sposób, w jaki wtyczka steruje kotłem, się nie zmienia.
 
-### 4.13 Ograniczenie modulacji (usunięte)
+### 4.13 Ograniczenie modulacji zostawione przez wcześniejszą wersję
 
-Ograniczenia modulacji z pierwszej bety już nie ma: moc kotła należy do kotła — dopasowuje ją
-instalator w kotle — a ograniczenie ustawiane z Home Assistanta nie dało zysku. Wtyczka nie zdejmuje
-już ograniczenia zostawionego przez wcześniejszą wersję. Nic w tej sprawie nie zapisuje do kotła.
+Wcześniejsza wersja mogła ograniczać maksymalną modulację kotła. Obecna wtyczka nie ma takiej
+funkcji i nic w tej sprawie nie zapisuje do kotła.
 
-Jeśli używasz 0.2.3-beta.1 z włączonym ograniczeniem, najpierw zainstaluj 0.2.4 i zostaw je na
-kilka minut, aż zniknie naprawa o ograniczeniu modulacji. Dopiero potem zaktualizuj do tej wersji.
-W HACS otwórz menu repozytorium (trzy kropki), wybierz **Pobierz ponownie**, w polu **Wybierz
-wersję** wskaż `0.2.4` i uruchom ponownie Home Assistant.
-
-W innym razie pojawia się naprawa „Ograniczenie modulacji może nadal hamować kocioł” tam, gdzie
-magazyn wtyczki mówi, że ograniczenie mogło zostać. Przychodzi raz, gdy wtyczka odczyta swoje dane przy
-starcie, i zostaje, dopóki jej nie zignorujesz. Zdejmij ograniczenie ręcznie, drogą, którą
-zapisuje się do kotła:
+Pojawia się naprawa „Ograniczenie modulacji może nadal hamować kocioł” tam, gdzie magazyn wtyczki
+mówi, że ograniczenie mogło zostać. Przychodzi raz, gdy wtyczka odczyta swoje dane przy starcie,
+i zostaje, dopóki jej nie zignorujesz. Zdejmij ograniczenie ręcznie, drogą, którą zapisuje się
+do kotła:
 
 - **OpenTherm Gateway:** wyczyść nadpisanie maksymalnej modulacji w bramce. W Home Assistancie użyj
   akcji OpenTherm Gateway „Set maximum modulation” z poziomem −1. Albo wyłącz bramkę i włącz ją
@@ -1938,7 +1840,7 @@ zapisu”. Instalacja, która wcześniej wybrała „Moduł Wi-Fi kotła lub int
 dalej jak dotąd i nie trzeba nic robić. Pierwszy ekran pokazuje ją jako „Inną encję do zapisu”;
 zapisana z tym wyborem, zachowuje swój wcześniejszy.
 
-Wartości w tej tabeli są tymczasowe do przeglądu przed wydaniem (K4). Sterowanie ustawione dla
+Sterowanie ustawione dla
 innego połączenia jest zablokowane („Ustawione sterowanie nie pasuje do połączenia kotła”).
 ESPHome i EMS-ESP to sterowniki po stronie Home Assistant: ich topologia to „wirtualna”. Moduły
 Wi-Fi i integracje producentów zwykle zapisują do pamięci kotła albo przez chmurę, więc
@@ -2665,7 +2567,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Wtyczka nie może zapisać swojej pamięci o kotle | pełny dysk albo pamięć tylko do odczytu (błąd jest w dzienniku). Sterowanie nie przejmuje kotła, bo restart mógłby zapomnieć, co zapisało; wtyczka próbuje co minutę, a sterowanie wraca, gdy zapis działa przez kilka minut |
 | Kocioł może nadal trzymać wartość ze Smart Boiler | oddaj kocioł ręcznie: ustaw na nowo encję nastawy albo wyczyść nadpisania bramki |
 | Ciepła woda i ogrzewanie mogą być źle rozdzielone | gaz liczony jako ciepła woda zmienia się z temperaturą zewnętrzną, a ciepłej wody używa się mniej więcej tyle samo przez cały rok: część paleń na ogrzewanie może być liczona jako ciepła woda albo odwrotnie, a straty ciepła budynku i gaz na stopniodzień mają ten sam błąd. Sprawdź sygnały ciepłej wody i ogrzewania. Tylko informacja; znika, gdy gaz na ciepłą wodę przestanie iść za pogodą |
-| Ograniczenie modulacji może nadal hamować kocioł | wcześniejsza wersja (0.2.3-beta.1) mogła zostawić ograniczenie, a wtyczka już go nie zdejmuje ([4.13](#413-ograniczenie-modulacji-usunięte)). W OpenTherm Gateway wyczyść nadpisanie (akcja „Set maximum modulation”, poziom −1) albo wyłącz i włącz bramkę; w innych urządzeniach ustaw maksymalną modulację z powrotem na własną wartość, zwykle 100 %. Potem zignoruj komunikat |
+| Ograniczenie modulacji może nadal hamować kocioł | wcześniejsza wersja mogła zostawić ograniczenie, a wtyczka już go nie zdejmuje ([4.13](#413-ograniczenie-modulacji-zostawione-przez-wcześniejszą-wersję)). W OpenTherm Gateway wyczyść nadpisanie (akcja „Set maximum modulation”, poziom −1) albo wyłącz i włącz bramkę; w innych urządzeniach ustaw maksymalną modulację z powrotem na własną wartość, zwykle 100 %. Potem zignoruj komunikat |
 | Plik urządzenia wtyczki nie przeszedł sprawdzenia | plik dostarczony z wtyczką, który mówi, co potrafi połączenie z kotłem, nie przeszedł sprawdzenia. Połączenia, które opisuje, zostają przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: sterowanie dla nich nie działa, a tam, gdzie działało, oddało kocioł. **Tryb sterowania** zachowuje zapisany tryb, z uwagą, że sterowanie czeka na plik urządzenia; nadal możesz tam wyłączyć sterowanie, a zapis zachowuje tryb. Gdy plik zostanie naprawiony, sterowanie wróci tak, jak je zostawiono. Zaktualizuj wtyczkę albo zainstaluj ją ponownie; jeśli komunikat zostanie, napisz do autora wtyczki |
 | Brakuje plików urządzeń wtyczki | folder plików urządzeń wtyczki nie ma żadnego pliku albo ma ich mniej, niż jest dostarczanych z wtyczką — aktualizacja mogła zostać przerwana w połowie. Komunikat podaje folder i połączenia, których żaden plik tam nie opisuje: zostają przy samym monitorowaniu, dopóki ich pliki nie wrócą, sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie; jeśli komunikat zostanie, napisz do autora wtyczki |
 | Konfiguracja Smart Boiler nie jest skończona | sekcje zostawione na później działają z wartościami domyślnymi, a sterowanie zostaje wyłączone tam, gdzie są potrzebne: potwierdź każdą w ustawieniach i wybierz **Zapisz i zakończ**. Pomieszczenia obiegu można wybrać, gdy Versatile Thermostat je przekaże |
@@ -3201,7 +3103,6 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
 | Odstęp decyzji (zaawansowane) | 5 min | krócej szybciej idzie za pogodą, ale częściej zmienia wodę; włączanie grzania i tak idzie od razu za VT |
 
 Każda wartość domyślna i jej powód: tabela wartości domyślnych w [specyfikacji, część 7](../specification/scope.md#7-funkcje-według-etapów).
-Wartości oznaczone jako tymczasowe są przeglądane przed pierwszym wydaniem.
 
 <a id="automation-examples"></a>
 
@@ -3595,7 +3496,6 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
 
 ## 15. Znane ograniczenia
 
-- Beta: testowana z symulowanym kotłem i na testowych instancjach Home Assistant.
 - **Zmiany, których nie widać w odczycie zwrotnym:** grzanie wyłączone albo tryb letni na panelu
   kotła, blokada kotła, aplikacja producenta, limit modulacji innego sterownika, zezwolenie na
   ciepłą wodę, kocioł obcinający nastawę za bramką — bramka wciąż pokazuje wartość wtyczki. Widać
@@ -3623,7 +3523,6 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
 - W instalacji Home Assistant poza jego kontenerem albo obrazem systemu Home Assistant instaluje
   razem z wtyczką biblioteki integracji MQTT i OpenTherm Gateway, nawet jeśli nie używasz żadnej z
   nich; bez dostępu do sieci w tym momencie wtyczka się nie uruchomi.
-- Wiele wartości jest tymczasowych do przeglądu przed pierwszym wydaniem.
 
 <a id="removal"></a>
 
