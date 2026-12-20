@@ -8,8 +8,10 @@ again after a fourth review (ninth pass). W37.1 (not kept), W37.2 and W37.3 (the
 its tests, unused by CI yet, in the shape of W37-Q9 (a), which (b) or (c) would only add to) are
 done. The stop before W37.4 is passed (O14, 2026-12-20): the owner chose W37-Q9 (a) and W37-Q10
 (a), confirmed the check's name and granted the `workflow` scope for W37.4's push. W37.4, the
-first workflow push, is built (2026-12-20). Next: W37.5, the measure; every later 🔒 stop still
-holds.
+first workflow push, is built (2026-12-20). The stop before W37.6 is passed (O15, 2026-12-20):
+the owner has the switch made at once, so W37.5's five days were not waited for — what it was
+to show is measured in the week after the switch instead. Next: W37.6, the switch; every later
+🔒 stop still holds.
 Built through the flow of `CLAUDE.md` ("Building a step with subagents"), each step its own pull
 request. It holds nothing up. Nothing here touches control: no code of the plugin changes, only
 the branches and when its tests run. History once built: only the ✅ of a finished step is added.
@@ -79,6 +81,11 @@ test Home Assistant, and `main` and the tag stay the owner's.
 W37-Q9, the answer to W37-Q10, and the name `Tests – full set` confirmed):
 
 - **O14** "9: a. 10: a. 3: ok. The permission is granted."
+
+2026-12-20, after W37.4 was merged; the main session had named W37.5, the measure of at least
+five days, as the next step, and the rulesets as unchanged until the switch:
+
+- **O15** "Let us switch at once."
 
 ## The owner's decisions
 
@@ -835,7 +842,8 @@ branches; only then the switch. The main session reads the measures with `gh`.
   the jobs wait for a runner at each of the four stages). `head.repo.id` comes as plain digits.
   Not yet seen, left to W37.5: a matrix job's result where one leg fails, a job cut by its time
   limit, a later attempt of a run, a run from a fork, a job whose packages differ.
-- **W37.5** Measure in today's layout, at least 5 days with at least two promotions into `qas` and
+- ✅ **W37.5** (not waited for: the owner had the switch made at once, O15 — its note below)
+  Measure in today's layout, at least 5 days with at least two promotions into `qas` and
   one into `main`: the way to a release's job-minutes (3917 a week today, fact 6), the owner's wait
   at `dev`→`qas`, every confirmation checked by hand against `git rev-parse <ref>^{tree}`, how
   often a job's packages differed from the marker's (and which), how often a run ended "mixed"
@@ -844,9 +852,20 @@ branches; only then the switch. The main session reads the measures with `gh`.
   works with the job's token (A2). On every
   run, `Tests – full set`'s verdict is compared with the two old checks'; any difference is
   reported before the stop at W37.6. Reported to the owner; nothing changes.
-- 🔒 **Stop**: the owner says the switch may go ahead, and when (W37-Q10 is answered, (a): its
+  Not waited for (O15, 2026-12-20). What was seen before the switch, on five runs (research,
+  "The first runs on GitHub" and "The trial with one failing job"): on each, `Tests – full set`
+  and the two old checks agreed; a confirmation checked by hand against `git rev-parse
+  <ref>^{tree}`; the marker's download from another run with the job's token (A2); and, on a
+  throwaway branch with a test that fails on the oldest supported Home Assistant only, one
+  failing job of the ten — the matrix job's result was `failure`, both old checks and `Tests –
+  full set` failed, `Full set passed` was skipped and no marker was written. Left to the week
+  after the switch, with W37.6's own measure: the job-minutes, the owner's wait, how often a
+  job's packages differ from the marker's and a run ends "mixed", all ten digests per run, the
+  freeze list against the log's list (A5), a job cut by its time limit, a later attempt of a
+  run, a run from a fork.
+- ✅ 🔒 **Stop**: the owner says the switch may go ahead, and when (W37-Q10 is answered, (a): its
   working rule goes into `CLAUDE.md` at step 3). The go-ahead covers explicitly Claude's merge of step 3's
-  pull request — the one that rewrites the rule allowing that merge.
+  pull request — the one that rewrites the rule allowing that merge. Passed: O15, at once.
 - **W37.6** The switch, at a moment when `dev` and `qas` hold the same tree (right after a
   promotion, no pull request open):
   1. The owner changes `qas`'s ruleset to what `dev`'s is today, its `name` too: no `update` rule; a
