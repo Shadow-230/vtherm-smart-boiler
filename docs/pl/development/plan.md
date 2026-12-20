@@ -323,6 +323,14 @@ sekcja 6).
   [`plan-ci-stages.md`](../../en/development/plans/plan-ci-stages.md) (W37), zatwierdzone przez
   właściciela 2026-12-20; zatrzymuje się dla właściciela przed zmianą workflow i przed usunięciem
   `dev`, niczego nie wstrzymuje.
+- **Dokumentacja doprowadzona do zgodności z kodem i z samą sobą** (właściciel, 2026-12-20): po
+  analizie wszystkich dokumentów — przewodnik użytkownika, README i dokument techniczny
+  przeczytane zdanie po zdaniu z kodem — błędne i brakujące opisy są poprawiane, historia znika z
+  bieżących dokumentów, ten plan staje się jedną tablicą tego, co zrobione i co zostało, a
+  dokumentów pilnuje test. Zaplanowane w
+  [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md),
+  zatwierdzone przez właściciela 2026-12-20; tylko dokumenty, część po części; niczego nie
+  wstrzymuje.
 - **Przejście VTherm Dashboard do VT** (jego autor, 2026-12-07, dyskusja #211): wersja 1.0 nie
   jest planowana; panel może zostać wbudowany w Versatile Thermostat; jego SDK i hooki zostają
   standardem. Gdy się przeniesie, sprawdzić, z jaką wersją porównywane są wtyczki, i poszerzyć
@@ -494,3 +502,7 @@ sekcja 6).
   cały zestaw testów raz na zmianę i potwierdzenie zamiast drugiego przebiegu w drodze do `main`;
   gałąź `dev` znika (W37; decyzje właściciela z 2026-12-19/20); w budowie, z przystankami dla
   właściciela
+- Dokumentacja doprowadzona do zgodności z kodem i z samą sobą —
+  `docs/en/development/plans/plan-docs-corrections.md`: błędne i brakujące opisy, historia poza
+  bieżącymi dokumentami, jedna tablica tego, co zrobione i co zostało, nazwy plików planów, test
+  dokumentów (decyzje właściciela z 2026-12-20); w budowie, część po części

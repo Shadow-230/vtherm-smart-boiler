@@ -318,6 +318,13 @@ section 6).
   code and what it depends on are the same; `dev` is retired. Planned in
   [`plan-ci-stages.md`](plans/plan-ci-stages.md) (W37), approved by the owner on 2026-12-20; it
   stops for the owner before the workflow changes and before `dev` goes, and holds nothing up.
+- **The documentation brought in line with the code and with itself** (the owner, 2026-12-20):
+  after an analysis of every document — the user guide, the README and the technical document
+  read statement by statement against the code —, the wrong and missing statements are put
+  right, history leaves the current documents, this plan becomes one board of what is done and
+  what is left, and a test guards the documents. Planned in
+  [`plan-docs-corrections.md`](plans/plan-docs-corrections.md), approved by the owner on
+  2026-12-20; documents only, part by part; it holds nothing up.
 - **The VTherm Dashboard's move into VT** (its author, 2026-12-07, discussion #211): no 1.0 is
   planned; the dashboard may be built into Versatile Thermostat; its SDK and hooks stay the
   standard. When it moves, check which version plugins are checked against and widen
@@ -490,3 +497,7 @@ section 6).
   whole test set once per change, and a confirmation instead of a second run on the way to `main`;
   `dev` retired (W37; the owner's decisions of 2026-12-19/20); being built, with stops for the
   owner
+- The documentation brought in line with the code and with itself —
+  `docs/en/development/plans/plan-docs-corrections.md`: wrong and missing statements, history out
+  of the current documents, one board of what is done and what is left, the plans' file names, a
+  test for the documents (the owner's decisions of 2026-12-20); being built, part by part
