@@ -361,7 +361,8 @@ Each topic lives only in its file; do not copy it here.
     (`python -m pytest -q tests/test_ci_select.py -k drift_guard`): it refuses one that reads a
     document the selection says no test reads (W37.8's pull request failed its first full run on
     this).
-  - Documents only — no suite.
+  - Documents only — no suite, but for a document a test reads (`grep -rl "<its name>" tests/`):
+    then the tests that read it.
 
   On a working branch GitHub starts no test by itself — the full set runs there only by hand
   (`gh workflow run tests.yml --ref <branch>`), where it is wanted before the pull request.
