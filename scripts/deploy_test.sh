@@ -295,7 +295,7 @@ SSH=(ssh -F /dev/null -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes
 # of any stops the command there (in a chain with "&&" only the last one's would): nothing is
 # then replaced from a directory left by an earlier deploy, and the earlier record stays.
 MARKER=.vtherm-smart-boiler-test-ha
-RECORD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
+RECORD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || RECORD_AT=unknown
 if [[ ! "$RECORD_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
     RECORD_AT=unknown
 fi
