@@ -54,10 +54,8 @@ GIT_TIMEOUT = 60
 # The selection's marker per group, as the workflow hands it to a job's environment: each name in
 # full, so a search finds it. The script reads no other variable but MARKER_OK, MARKER_RUN,
 # MARKER_EVIDENCE_DATE, ImageOS, ImageVersion and GITHUB_STEP_SUMMARY.
-MARKER_ENV = {
-    "ha": {"digest": "MARKER_DIGEST_HA", "packages": "MARKER_PACKAGES_HA"},
-    "ha-minimum": {"digest": "MARKER_DIGEST_HA_MINIMUM", "packages": "MARKER_PACKAGES_HA_MINIMUM"},
-}
+DIGEST_ENV = {"ha": "MARKER_DIGEST_HA", "ha-minimum": "MARKER_DIGEST_HA_MINIMUM"}
+PACKAGES_ENV = {"ha": "MARKER_PACKAGES_HA", "ha-minimum": "MARKER_PACKAGES_HA_MINIMUM"}
 
 _TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -969,11 +967,11 @@ def _command_pick(args: argparse.Namespace) -> int:
 
 def _marker_env(group: str) -> tuple[bool, int | None, str | None]:
     """The selection's ``marker_ok``, its run and this group's digest, from the environment."""
-    names = MARKER_ENV.get(group)
+    digest = (os.environ.get(DIGEST_ENV[group]) or None) if group in GROUPS else None
     return (
         os.environ.get("MARKER_OK") == "true",
         _number(os.environ.get("MARKER_RUN")),
-        (os.environ.get(names["digest"]) or None) if names else None,
+        digest,
     )
 
 
@@ -1021,8 +1019,7 @@ def _command_compare(args: argparse.Namespace) -> int:
 def _report_changes(group: str, installed: dict[str, str] | None) -> None:
     """Which packages differ from the marker's, printed by a job that tests although a marker
     exists."""
-    names = MARKER_ENV.get(group)
-    listed = os.environ.get(names["packages"], "") if names else ""
+    listed = os.environ.get(PACKAGES_ENV[group], "") if group in GROUPS else ""
     marker = packages("\n".join(listed.split()))
     if marker is None or installed is None:
         _say("The marker's list or this job's could not be read.")
