@@ -20,7 +20,7 @@ the instance holds such a commit and the runner's files are that commit's.
 
 ## Facts
 
-Verified 2026-12-20 on 9705c637 and ecc11468 (file:line) unless a URL is given or marked **assumed**.
+Verified 2026-12-20 on 9705c637 and ecc11468 (file:line) unless a URL or a check by hand is named.
 
 1. **The stream is the working tree**: `scripts/deploy_test.sh` l.119-127 (`tar --dereference`
    from `$ROOT`, `devenv`, `sim`, `vendor`); `--config` checked locally (l.82-85); the deployed
@@ -46,18 +46,25 @@ Verified 2026-12-20 on 9705c637 and ecc11468 (file:line) unless a URL is given o
    every local setting off (`env -i`, step 3's list) GitHub answers `qas`'s head anonymously; for a
    missing repository it asks for a login, so a caller's askpass or credential helper could hand a
    token over. `http.followRedirects` defaults to `initial` (<https://git-scm.com/docs/git-config>).
-   **Assumed** (seen at W39.2): a shallow anonymous clone works here as `ls-remote` does.
+   The main session, 2026-12-20, read-only, nothing kept: step 3's exact clone works anonymously
+   from this machine (6.8 MB, a few seconds); `rev-parse`, `ls-tree -r` and `git archive | tar -x`
+   work on it; all 185 files in the deployed paths are mode 100644.
 8. **VT and SmartPI**: the bench's come from the `vendor/custom_components/` links
    (`deploy_test.sh` l.95-103, l.116), outside git. The tests' are pinned in
    `.github/actions/test-env/action.yml` l.55-61: per component `fetch <owner>/<repo> <commit>
    <name>-<version>` (VT's line split by a `\`) and `ln -s ../<name>-<version>/custom_components/…`;
-   `scripts/ci_select.py` reads the same lines (`_FETCH` l.71, `_action_pins` l.707-714).
+   `scripts/ci_select.py` reads the same lines (`_FETCH` l.71, `_action_pins` l.707-714). The
+   bench's links have exactly CI's form, `../<name>-<version>/custom_components/<name>` (the main
+   session, 2026-12-20, `ls -la`).
 9. **CI's "newest"** (`.github/workflows/tests.yml` l.609-628): `gh api repos/<repo>/releases/latest`
    for the tag, `commits/tags/<tag>` for its commit, compared with the pin by `ci_select.py`
    `differs` (l.772-783). GitHub's latest release is "the most recent non-prerelease, non-draft
    release, sorted by the created_at attribute"; reads without a login: 60 an hour per address,
    then 403 or 429 (GitHub's REST docs, "Get the latest release" and "Rate limits"; URLs in the
    notes). `gh` sends the bot's token, so the deploy does not use it. This machine has no `jq`.
+   The main session, 2026-12-20: step 7's `curl` under `env -i` answers without a login for both
+   repositories (neither draft nor pre-release; the headers give a limit of 60 an hour); `git
+   ls-remote` gives one line for each tag (both lightweight), its commit equal to the pin's.
 
 ## The design
 
@@ -81,22 +88,29 @@ Verified 2026-12-20 on 9705c637 and ecc11468 (file:line) unless a URL is given o
    `action.yml` (`git show`, never the checkout's), per `versatile_thermostat` and `vtherm_smartpi`:
    exactly one `fetch` line (a `\` joins the next line) whose repository's name and folder's
    prefix are the component's, a 40-digit commit, a folder `<name>-<version>` (`<version>`:
-   `[0-9][0-9A-Za-z.+-]*`). Refused where a pin is missing, doubled or malformed, or where the
+   `[0-9][0-9A-Za-z.+-]*`); the owner part, which goes into two addresses, of letters, digits,
+   `-`, `_`, `.`, never `.` or `..`. Refused where a pin is missing, doubled or malformed, or the
    link's `readlink` is not exactly `../<that folder>/custom_components/<name>`, as CI makes it.
    This proves the bench holds the tests' release's folder; not the files inside it (Risks).
 7. **The newest release, the owner's decision** (not with `--own-vt`). Per component, CI's source
    and meaning (fact 9), without `gh`: one read of the API's `repos/<owner>/<repo>/releases/latest`
-   by `curl -q --proto =https --fail --max-time 60` (no `-L`, `-n` or header) under `env -i`
-   (`PATH`, `HOME=/nonexistent`, `LC_ALL=C`); `python3 -I` reads it from standard input: one JSON
-   object, `draft` and `prerelease` false, `tag_name` matching `v?[0-9][0-9A-Za-z.+-]*`. The tag's
-   commit by `git ls-remote` of `refs/tags/<tag>` and its peeled `^{}` (git as in step 3). As
-   `differs` does, that commit is compared with the pin's. Equal: goes on, the line saying "the
-   newest release". Different (newer, or older as after a release withdrawn): stops, naming both,
-   with "the owner decides: update the pins first, or deploy with `--owner-declined <name>=<tag>`
-   on the owner's word". That option, once per component at most, lets it go on only where `<tag>`
-   is the newest just read and differs from the pin: a later release stops the deploy again.
-   Not read (no answer; 403 or 429, "GitHub's hourly limit for reads without a login: wait"; no
-   version): refused. Two reads per deploy or dry run: four instances with a dry run use 16 of 60.
+   by `curl -q --proto =https --max-time 60 -o <body file> -w '%{http_code}'` (no `--fail`, `-L`,
+   `-n` or header) under `env -i` (`PATH`, `HOME=/nonexistent`, `LC_ALL=C`): the status apart from
+   the body. Only 200 goes on; `python3 -I` reads the body from standard input: one JSON object,
+   `draft` and `prerelease` false, `tag_name` matching `v?[0-9][0-9A-Za-z.+-]*`. The tag's commit by
+   `git ls-remote` of `refs/tags/<tag>` and `refs/tags/<tag>^{}` (git as in step 3): only a line
+   whose ref is exactly one of the two counts (git matches the pattern against a ref's tail), the
+   `^{}` line's commit preferred. As `differs` does, that commit is compared with the pin's:
+   - equal: goes on, the line saying "the newest release";
+   - a newer release: stops, naming both, with "the owner decides: update the pins first, or
+     deploy with `--owner-declined <name>=<tag>` on the owner's word";
+   - the newest older than the pin (a release withdrawn): stops, saying the pin is ahead of the
+     newest release;
+   - `--owner-declined`, once per component at most, lets it go on only where `<tag>` is the newest
+     just read and differs from the pin: a later release stops the deploy again.
+   Not read (no answer, a status other than 200, an answer that is no version): refused, naming the
+   status; 403 or 429 say "probably GitHub's hourly limit for reads without a login: wait". Two
+   reads per deploy or dry run: four instances with a dry run use 16 of 60.
 8. The deployed paths extracted (`git archive` | `tar -x`) into the folder; `pack()` reads there
    instead of `$ROOT`; `vendor/` as today. The host step is unchanged but for the record.
 9. A refusal in 2-8: one line naming the cause, exit 6, the host not contacted, nothing replaced.
@@ -105,7 +119,8 @@ Verified 2026-12-20 on 9705c637 and ecc11468 (file:line) unless a URL is given o
 
 **The record** (`deployed.txt`, and the printed `Record:` line): `DEPLOYED_AT` (as today),
 `SOURCE=github`, `COMMIT`, `TREE`, `VT` and `SMARTPI` (the pins' versions, step 6), `VT_NEWEST` and
-`SMARTPI_NEWEST` (the tags of step 7); those four `own` with `--own-vt`. `CHANGES` goes.
+`SMARTPI_NEWEST` (the tags of step 7); those four `own` with `--own-vt`. `CHANGES` goes. Each new
+field is checked against its pattern again just before the host's command is built.
 
 **The runner** (W39-Q3 (b)): `lib.py`, at import and before anything connects to Home Assistant,
 reads the instance's `deployed.txt` over its `ssh()` and refuses unless it holds exactly one
@@ -128,6 +143,11 @@ on that commit". `run.py`'s `CODE` becomes that commit.
   instance an old script deploys has no `SOURCE=github`, and the runner refuses it.
 - **W39-Q4's "before each one" is read as before each deploy**; the owner's decision reaches it as
   `--owner-declined` naming the newest seen (step 7), never a standing setting.
+- **`--own-vt` stays outside W39-Q4's condition**: it sends no VT and no SmartPI, the instance runs
+  the ones installed in it, and it is used only on the owner's word for that deploy (the owner,
+  2026-11-17: versions change only on the user's word, `scripts/deploy_test.sh` l.21-25). The
+  record says `own`; a test report then says where it read the instance's versions. The main
+  session tells the owner this reading.
 
 ## For the owner
 
@@ -175,9 +195,9 @@ One pull request into `qas`; until its merge the old deploy stays. The coder's g
 
 - ✅ 🔒 **W39.0** The owner answered W39-Q1 to W39-Q4 (2026-12-20); the plan carries the answers.
 - **W39.1** Test writer: `tests/test_deploy.py`, red first. **W39.2** Main session:
-  `scripts/deploy_test.sh`, its header comment too. It first runs step 3's exact clone once by
-  hand into `.tmp/` and removes it, and step 7's two reads once, and writes the results into the
-  step's note: a clone or read that fails here stops the build, not the bench after the merge.
+  `scripts/deploy_test.sh`, its header comment too. Its note records the hand checks of
+  2026-12-20 (facts 7-9: the clone, the two reads, the tags' commits, the links' form): a clone or
+  read that failed there would have stopped the build, not the bench after the merge.
 - **W39.3** Test writer: `tests/test_j4_source.py`; the eight stand-in `lib`s (fact 5) get the
   name `run.py` reads. **W39.4** Main session: `devenv/j4/lib.py`, `run.py`.
 - **W39.5** Code critic; fixes to a new subagent of the owning role. **W39.6** Docs writer: the
@@ -188,13 +208,17 @@ One pull request into `qas`; until its merge the old deploy stays. The coder's g
 
 ## The tests
 
-**GitHub stood in**: every run is of a copy of the script whose address is a `file://` bare
-repository built from this checkout's `HEAD` (so the listing tests still see the real files; its
-`scripts/deploy_test.sh` is the copy, its `action.yml` written per test), with
-`GIT_ALLOW_PROTOCOL=file`; the upstreams' `https://github.com/` becomes `file://` stand-in
-repositories with light and annotated tags. A stand-in `git` and a stand-in `curl` first on `PATH`
-record their environment and arguments; `git` passes to the real one, `curl` answers from the
-test's table (body, exit code, delay); both leave a mark on any `https` or `github.com` argument.
+**GitHub stood in**: every run is of a copy of the script. The copy replaces the project's address
+by a `file://` bare repository built from this checkout's `HEAD` (so the listing tests still see
+the real files; its `scripts/deploy_test.sh` is the copy, its `action.yml` written per test), the
+upstreams' `https://github.com/` by `file://` stand-in repositories with light and annotated tags,
+and `GIT_ALLOW_PROTOCOL=https` by `file`; it keeps the API's `https://api.github.com/…` address.
+A stand-in `git` and a stand-in `curl` first on `PATH` record their environment and arguments.
+The stand-in `git` passes `file://` addresses to the real one and never a real one; the stand-in
+`curl` never runs the real one and answers from a file the test gives (status, body, exit code,
+delay). **The mark** means a real `git` or `curl` would have been handed a real address
+(`github.com` or `api.github.com`): the stand-in `git` leaves it on any such address, the stand-in
+`curl` where it is called with no answer file given.
 **A refusal's outcome**: the stand-in `ssh` never called, the stand-in instance's files and
 `deployed.txt` as they were, nothing of the run left in `.tmp/`, a non-zero exit (6 for steps
 2-8), one line on standard error naming the cause.
@@ -207,7 +231,9 @@ Deploy, positive:
 - P3 The dry run: record and list, no `ssh`, a poisoned `local.env` unread, `.tmp/` clean. The
   tests of fact 2 that ran the real script run the copy.
 - P4 The real script, read as text: fact 6's address, `https` only, `qas`, the clone's options,
-  the three `-c` settings, the `env -i` lists; the API's address, `curl`'s options, no header.
+  the three `-c` settings, the `env -i` lists; the API's address, `curl`'s options (`-q`, `--proto
+  =https`, `--max-time 60`, `-w '%{http_code}'`, the body in a file; no `--fail`, `-L`, `-n` or
+  header); `git` and `curl` called by name, never by path, so the stand-ins catch every call.
 - P5 The fate of every block of `tests/test_deploy.py` from l.834 (the helpers above, l.574-831,
   follow what they serve; l.24-560 stay, l.35 and l.322 running the copy):
   - **Stay**, with the record's fields, run on the copy against the stand-in: l.880-927 (the record
@@ -227,8 +253,8 @@ Deploy, positive:
   `--own-vt`: no comparison, no read (`curl` never called), the four fields `own`.
 - P7 A newer VT, SmartPI or both, with `--owner-declined` naming each newest: goes on; the record
   shows the release deployed and the newest seen.
-- P8 Drift guard: on the real `action.yml`, the deploy's pins are `_action_pins`'s commits, and
-  their folders are those of the `ln -s` lines.
+- P8 Drift guard, on the real `action.yml` only: the deploy's pins are `_action_pins`'s commits,
+  and their folders are those of the `ln -s` lines (on a doubled pin the deploy stays stricter).
 
 Deploy, negative (each with a refusal's outcome, but N5 and N6's leftover and two deploys):
 - N1 No repository at the address; the stand-in `git` failing the clone, exiting 0 with half a
@@ -245,16 +271,19 @@ Deploy, negative (each with a refusal's outcome, but N5 and N6's leftover and tw
   its folder removed, the host not contacted. A `deploy.*` leftover: untouched, named, the deploy
   goes on; two deploys at once to two stand-in instances: each its own folder and record.
 - N7 A `vendor/` link missing without `--own-vt`: refused before `git` runs.
-- N8 No test reaches a real address: the marks absent after every run, and a scan of `tests/`
-  finds no run of `scripts/deploy_test.sh` itself.
+- N8 No test reaches a real address: no run left the mark, and a scan of `tests/` finds no run of
+  `scripts/deploy_test.sh` itself.
 - N9 The pins: a link to another release's folder, an absolute or otherwise spelled link; a pin
-  line missing, doubled (even the same), with a short commit, a folder without a version, or a
-  repository not the component's; the two pins swapped (VT's line naming SmartPI's folder).
-- N10 The newest differs from the pin — newer, or older — without `--owner-declined`: stops,
-  naming both tags and the two ways on.
+  line missing, doubled (even the same), with a short commit, a folder without a version, a
+  repository not the component's, an owner `.`, `..` or with a `/`; the two pins swapped (VT's
+  line naming SmartPI's folder); a pin's version carrying a quote or `$`.
+- N10 The newest differs from the pin without `--owner-declined`: newer — stops, naming both tags
+  and the two ways on; older — stops, saying the pin is ahead of the newest release.
 - N11 An answer that will not do: empty, not JSON, an array, two objects, no `tag_name`, a tag that
-  is no version, `draft` or `prerelease` true; the tag missing upstream, two different commits, no
-  hash. A read that fails: `curl` exiting non-zero, 403, 429 (the limit's message), 404, a timeout.
+  is no version or carries a quote or `$`, `draft` or `prerelease` true; status 301 with its body
+  (no `tag_name`); the tag missing upstream, only a ref that merely ends in `/refs/tags/<tag>`, two
+  different commits, no hash. A read that fails: `curl` exiting non-zero, a timeout, 404, 403 and
+  429 (the "probably GitHub's hourly limit" message, the status named).
 - N12 `--owner-declined`: naming another tag than the newest (the bench's own one included), given
   where nothing newer is out, an unknown component, twice for one, a malformed value, with
   `--own-vt` (the last four before any network).
