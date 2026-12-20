@@ -897,11 +897,13 @@ branches; only then the switch. The main session reads the measures with `gh`.
   files rule by rule: each `context` is the job's name byte for byte, with `integration_id`
   15368 — so the reading the stop before W37.8 asks for is made. At the first reading `qas`'s
   check had no source ("any source": any program with write access could have reported it); the
-  owner then set GitHub Actions. `qas`'s ruleset keeps its old name, "qas: pull requests from
-  dev only, the owner approves and merges", as the owner left it: the file records it, though
-  it no longer says what the rule does. The bypass list is not shown to the bot's account, so
-  the files keep what was recorded. Step 2: the owner deleted `dev`'s ruleset; the branch is the
-  owner's to delete, and the main session merges step 3's pull request only once it is gone.
+  owner then set GitHub Actions, and gave `qas`'s ruleset the name that says what it does now,
+  "qas: pull requests only, after the checks" (it was "qas: pull requests from dev only, the
+  owner approves and merges"); the file records it. The bypass list is not shown to the bot's
+  account, so the files keep what was recorded. Step 2: the owner deleted `dev`'s ruleset, and
+  then the branch, once the main session had checked that nothing is lost with it: no commit of
+  `dev`'s missing from `qas`, the same tree, no open pull request to or from it, no rule,
+  release or setting naming it. GitHub now lists `main`, `qas` and this step's work branch.
   Step 3: this step's pull request, the first into `qas` — `CLAUDE.md`, the rulesets' files, and
   the documents of fact 13 by the docs writer, reviewed by the docs critic (three small
   findings, applied). No test needed a change: none pins `dev`, and the rulesets' test holds for
