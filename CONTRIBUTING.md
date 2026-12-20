@@ -138,11 +138,21 @@ Every pull request runs these checks on GitHub Actions:
     `python -m pytest -q -n auto --cov --cov-append --cov-report= --cov-fail-under=0 <those files>`
   - each module you changed, against its floor:
     `python -m coverage report --include="*/vtherm_smart_boiler/<path>.py"`. The floor is 95 %
-    with branches, and 100 % for `config_flow.py`; GitHub checks the same. Part of the tests never
-    covers more than the whole set, so a module at its floor here is at its floor there. A module
-    below it needs more of its tests run, or new tests.
-- A change to the Boiler page (`frontend/`): `npm test` and `npm run build` there, and commit the
-  built files under `custom_components/vtherm_smart_boiler/frontend/`.
+    with branches, and 100 % for `config_flow.py`. Read the percentage, not the exit code: the
+    exit code uses 95 % for every file. A fully covered module is not listed; "skipped due to
+    complete coverage" means it is at its floor. "No data to report" means none of the tests you
+    ran touched it. Part of the tests never covers more than the whole set, so a module at its
+    floor here is at its floor in the full run on the Home Assistant version you test with.
+    GitHub also checks the oldest supported version, where it can differ. A module below its
+    floor needs more of its tests run, or new tests.
+- A change to the Boiler page (`frontend/`): `npm test` and `npm run build` there, commit the
+  built files under `custom_components/vtherm_smart_boiler/frontend/`, and run
+  `tests/test_frontend.py` for the built page.
+- A translation: `tests/test_translations.py`, `tests/test_settings_texts.py` and
+  `tests/integration/test_e2e_fixtures.py`.
+- A workflow, a ruleset or `scripts/ci_select.py`: `tests/test_release.py` and
+  `tests/test_ci_select.py`. The deploy script: `tests/test_deploy.py`.
+- Documents only: no test. A change that touches several of these: each that applies.
 - Every user-visible text goes through `translations/en.json`, with the same keys in every other
   language.
 - No installation-specific data (entity IDs, device names, one house's values) in code, defaults,
