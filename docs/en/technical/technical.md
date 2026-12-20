@@ -4,8 +4,6 @@
 
 Status: current.
 
-> **In development, not released.** The integration has not yet run on a real boiler.
-
 This document describes how the integration is built: its parts, one control step, its
 lifecycle, what it stores and how it is tested. What it does for the user is in the
 [user guide](../user-guide/user-guide.md); every rule and decision is in [`docs/en/specification/scope.md`](../specification/scope.md).
@@ -91,7 +89,9 @@ where the setpoint lapses by itself and control stays on.
   already running is handed over only after VT's next reload, which the plugin never triggers
   itself. At a first installation while VT runs, none comes: a fixable repair issue, "Reload
   Versatile Thermostat once", is raised once VT is loaded, Home Assistant's registry lists VT
-  climates and none has been handed over in this run 15 minutes after the registration; it goes
+  climates and none has been handed over in this run 60 seconds after the registration where Home
+  Assistant already ran (a first installation), or 15 minutes after it where Home Assistant was
+  still starting; it goes
   as soon as one is handed over, and its fix flow (`repairs.ReloadVtFlow`) checks again. The
   setup's last step says the same where it applies.
 - **"Gives no heat"** (`binary_sensor`, key `no_heat`; `core/boiler_call.py`): one house-wide
@@ -132,8 +132,9 @@ docs/                                     the documentation, one folder per lang
 └── images/                               pictures shared by every language
 ```
 
-- `sim/custom_components/` holds `boiler_sim` (the simulated boiler, rooms and weather) and a
-  stand-in `opentherm_gw`, both for tests only.
+- `sim/custom_components/` holds `boiler_sim` (the simulated boiler, rooms and weather), a
+  stand-in `opentherm_gw` and `j4_faults` (a fault injector: it makes the plugin's failures,
+  restarts and older stores happen in a real test Home Assistant), all for tests only.
 - `tools/import_history.py` turns a copy of an HA recorder database into the core's history,
   so the monitor's analysis can be checked on recorded data: the boiler's signals, the weather
   and the helper VT's central boiler switches — never VT's climates.
@@ -635,8 +636,10 @@ its reported state means, and whether the boiler shows that it heats.
 steady third value means another controller holds a target, and when a two-valued target's
 change is a lost command. The control unit writes the three parts and retries until confirmed.
 
-**Writers (`transport/writers.py`).** The only code that changes the boiler: a writable entity,
-the OTGW through HA's `opentherm_gw`, the OTGW firmware over MQTT, or a relay. Each writer knows
+**Writers (`transport/writers.py`).** The only code that writes the boiler's own commands: a writable entity,
+the OTGW through HA's `opentherm_gw`, the OTGW firmware over MQTT, or a relay. Two other modules
+write entities of their own: `mixing_drive.py` (the mixing valves) and `heat_now_return.py` (a
+value the removed "heat now" still owes). Each writer knows
 the services it may call (a test checks the list); a failed write raises `WriteError` and is
 never assumed applied. Reading the boiler is in `transport/entities.py`, which writes nothing.
 
@@ -714,7 +717,7 @@ flowchart TD
 
 - **Freshness:** nothing is written without fresh boiler data — on a relay, the relay's own
   state; the user's age limits belong to mapped signals and go with them. The link is judged
-  over a window (lost once stale steps cover 5 minutes within 10; back after 60 seconds fresh).
+  over a window (lost once stale steps cover 5 minutes within 10; back after 60 seconds fresh, or 10 minutes where the loss began within an hour of the one before).
 - **Blockers and latches** come before demand: a latch, or an alarm set to hand back, hands
   back whatever the zones ask.
 - **Decide:** heating on or off is decided at every step — VT's decision (the helper), or a
@@ -793,9 +796,12 @@ control is on and heats, the wish for the next run is not "off", nothing is owed
 failed, the last setpoint write went through and is younger than the window, its read-back shows
 it, the control store writes, no mixing drive holds its entity, the saved options read without a
 blocker, and the write path and the connection are the same (`carry_route`). The setpoint must
-lapse by itself (`lapses_by_itself`): an OpenTherm Gateway, EMS-ESP, or a picked entity. A picked
-entity counts only with its setpoint declared expiring, the timeout hand-back, the device's timeout
-stored as 1 minute, and either no heating switch or one declared expiring. The age of the last write
+lapse by itself (`lapses_by_itself`): an OpenTherm Gateway whose setpoint is written as expiring and
+whose release is the hand-back, stand-alone with nothing on the thermostat terminals or with an
+OpenTherm thermostat; or a writable entity (EMS-ESP's, a picked one) with its setpoint declared
+expiring, the timeout hand-back, the device's timeout stored as 1 minute (or nothing stored where
+the connection's file declares a 60 s timeout), and either no heating switch or one declared
+expiring. Never a held or unknown setpoint, a value or switch hand-back, or the relay. The age of the last write
 is the older of the monotonic and the wall clock, so a wall clock set back cannot make it look
 younger, and one set back past the write refuses the carry. On a picked entity with an expiring
 heating switch, the final keep-alive also writes the switch "on"; if that fails, the save hands
@@ -806,7 +812,7 @@ nothing is written to the boiler. The gateway's `CH=` never lapses. Any one miss
 Assistant's integrations page, a disable, a removal and Home Assistant's own stop. The journal's
 kind `kept_at_save` records the carry, then `took_over` follows from the new run. The unload writes the
 history's copy, so the setup that follows reads the recorder only for the seconds between. A
-save of only the level reloads nothing (`NOT_RELOADED`), and the
+save of only the level, or only the sidebar-page setting, reloads nothing (`NOT_RELOADED`), and the
 history is not read again at all.
 
 **The hot-water request** (I22, `hot_water_request.py`, its rules in
@@ -845,7 +851,9 @@ the write fails or is not confirmed, or the entity stays away 5 minutes, the rep
 back. The store goes once nothing is owed, or at once where it owes nothing or cannot be read. A
 removal tries once where a write is left, else raises `heat_now_return_owed_after_removal`, which
 outlives the entry; an earlier version's `heat_now_not_returned` issues are replaced by these.
-The options migration to minor version 33 drops the field `dhw_heat_now`.
+The options migration to minor version 33 drops the field `dhw_heat_now`. The migration to minor
+version 35 puts the outdoor cut-off on by default after an update: it writes nothing into the
+options, and says so once in a repair issue where control is set up (`outdoor_cutoff_on`).
 
 **HA stop.** The hand-back runs in a shutdown job (`hass.async_add_shutdown_job`), which HA runs
 before its stop event. All shutdown jobs share one 20-second limit, after which HA cancels those
@@ -967,6 +975,21 @@ once the history is whole: after a full read, every hour (about 1 MB for 90,000 
 unload and at HA's stop; never over 400,000 samples (told once in the log). It goes with the
 entry's other stores when the entry is removed.
 
+**The last-run record** (the `alive` store, `<domain>.<entry_id>.alive`, version 1) holds when the
+plugin was last known to run (`alive_at`), its downtimes within the rolling history (`down`), the
+restarts of the boiler's interface (`interface_restarts`) and a token of Home Assistant's run
+(`run`). It has a store of its own, so the entry's store is not written often. Written every 10
+minutes (provisional, K4) and at a clean stop, never before the stores were read; after a crash the
+downtime starts at its last write. A write that fails is logged. It goes with the entry's other
+stores when the entry is removed.
+
+**The forecast files** (`forecasts.py`, its rules in `core/forecast.py`) hold the weather entity's
+forecast snapshots (`weather.get_forecasts`), one storage file a week,
+`<domain>.<entry_id>.forecast_<week>`. A save writes only its own week, a minute after a change; the
+changed weeks are written at an unload. Weeks older than the 90 days kept are removed, also those
+a restart no longer loads; a week that cannot be read costs that week only. They go with the
+entry's other stores when the entry is removed.
+
 **The advice issues** (I24, the owner's decisions of 2026-12-08; `advice.py`, the store's checks
 in `core/advice.py`). Each repair issue is one of two kinds, written beside its name in the code
 (table below). **Advice** — from an analysis or a check of the settings — lasts: it is created
@@ -1032,6 +1055,8 @@ control or of a signal keeps its own rule, as before.
 | `entity_removed_…` | live state | an input gone now; persistent already, gone once it is back or no longer named |
 | `device_template_invalid_…`, `device_templates_missing` | live state | the device files as read in this run |
 | `heat_now_return_owed`, `…_after_removal`, `setup_failed_not_heated` | live state | a setpoint still owed; a setup that failed |
+| `outdoor_cutoff_on` | update notice | told once at an update where control was set up (minor version 35); fixable (Home Assistant's confirm flow); goes once acknowledged, once the stored cut-off differs from its defaults, or where the entry only monitors |
+| `outdoor_cutoff_invalid` | live state | the stored outdoor cut-off cannot be used, so it is off and control runs; raised or deleted at each setup from the stored value |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | update notice | told once at an update, persistent already, kept until the entry goes; neither rule changes them |
 
 ## 7. Testing
@@ -1065,6 +1090,15 @@ scripts/env.sh ruff check .
 scripts/env.sh ruff format --check .
 scripts/env.sh mypy
 ```
+
+In CI (`.github/workflows/tests.yml`) the tests run split into parts: for each Home Assistant
+version, the lint, types and core tests, and every other test dealt into four equal parts side by
+side (`--part K/4`, `tests/parts.py`). Coverage counts branches, and every module keeps its own
+floor: 95 %, and 100 % for `config_flow.py` (`pyproject.toml` sets 95 % for the whole). The early
+warnings run the tests against the newest `vtherm_api`, the newest Versatile Thermostat and
+SmartPI, and the newest VTherm Dashboard SDK. Each runs where its release differs from the pin: on
+a pull request into `main`, on a run that found a marker (`scripts/ci_select.py`), by hand, and every
+week on a schedule GitHub runs from `main`.
 
 The Smart Boiler page, in `frontend/`: `../scripts/env.sh npm test` and `../scripts/env.sh npm run build`
 (types checked first); commit the built files. `../scripts/env.sh npm run screenshots` draws the
