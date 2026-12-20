@@ -8,14 +8,19 @@ HACS's from its documentation.
 from __future__ import annotations
 
 import ast
+import fnmatch
+import functools
+import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import string
 import subprocess
+import sys
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -327,28 +332,26 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
         assert '"${coverage[@]}"' in part(name), name
         assert '"${slowest[@]}"' in part(name), name
         assert "-p no:homeassistant" not in part(name) or name == "core"
-    required = workflow["jobs"]["tests"]
-    # The Boiler page's job too (I10.1), and its browser tests (plan-dashboard-ui.md, U7).
-    assert required["needs"] == ["changes", "parts", "page", "browser"]
+    ids = _ids()
+    required = workflow["jobs"][ids["versions"]]
+    # The Boiler page's job too (I10.1), and its browser tests (plan-dashboard-ui.md, U7); since
+    # W37 the parts' own result and the selection's outputs as well.
+    assert set(_needs(required)) == {ids[r] for r in ("select", "parts", "page", "browser")}
     labels = [entry["label"] for entry in required["strategy"]["matrix"]["include"]]
-    assert labels == [
-        "Tests – supported Home Assistant version",
-        "Tests – oldest supported Home Assistant version",
-    ]
+    assert labels == list(VERSION_LABELS)
     checks = "\n".join(step.get("run", "") for step in required["steps"])
-    assert "for part in core 1 2 3 4" in checks
     # Each version's floor over its own parts only: the group ends the artifact's name, so the
     # supported version's pattern cannot take the oldest version's "…-ha-minimum" (2026-12-07),
-    # and a coverage file from elsewhere fails the check.
+    # and a coverage file from elsewhere fails the check (the gather step; its cases are tested
+    # below by running it).
     upload = next(s for s in parts["steps"] if "upload-artifact" in s.get("uses", ""))
     assert upload["with"]["name"] == "coverage-${{ matrix.part }}-${{ matrix.group }}"
     download = next(s for s in required["steps"] if "download-artifact" in s.get("uses", ""))
     assert download["with"]["pattern"] == "coverage-*-${{ matrix.group }}"
-    assert "Coverage not from this version's parts" in checks
-    assert '"$PAGE" != success' in checks
-    assert '"$BROWSER" != success' in checks
     assert "coverage combine" in checks
     assert "floors = {" in checks
+    assert 'floors = {package + "config_flow.py": 100.0}' in checks
+    assert "floors.get(name, 95.0)" in checks
 
 
 def test_ci_runs_the_browser_tests_in_the_real_dashboard() -> None:
@@ -358,9 +361,10 @@ def test_ci_runs_the_browser_tests_in_the_real_dashboard() -> None:
     a missing dashboard or browser fails the job instead of skipping; the screenshots are kept
     even when a view fails. Skipped, as the page's job, for a documentation-only change."""
     jobs = _workflow("tests.yml")["jobs"]
-    job = jobs["browser"]
-    assert job["needs"] == "changes"
-    assert job["if"] == jobs["page"]["if"]
+    ids = _ids()
+    job = jobs[ids["browser"]]
+    assert _needs(job) == [ids["select"]]
+    assert job["if"] == jobs[ids["page"]]["if"]
     assert job["defaults"]["run"]["working-directory"] == "frontend"
     runs = [step.get("run", "").strip() for step in job["steps"]]
 
@@ -373,7 +377,12 @@ def test_ci_runs_the_browser_tests_in_the_real_dashboard() -> None:
     assert at("npm run build") < at("npm run e2e")
     assert runs[at("npm run e2e")] == "E2E_REQUIRED=1 npm run e2e"
     upload = next(s for s in job["steps"] if "upload-artifact" in s.get("uses", ""))
-    assert upload["if"] == "always()"
+    # Kept even when a view failed (``always()``), but not where nothing was run: on an accepted
+    # marker the job ran no browser.
+    marker_ok = f"needs.{ids['select']}.outputs.marker_ok"
+    assert _wants(upload["if"], {marker_ok: "false"}, failed=True)
+    assert _wants(upload["if"], {marker_ok: ""}, failed=True)
+    assert not _wants(upload["if"], {marker_ok: "true"}, failed=True)
     assert upload["with"]["path"] == ".tmp/screenshots/"
     assert upload["with"]["include-hidden-files"] is True
 
@@ -440,7 +449,9 @@ def test_ci_canary_runs_the_page_with_the_newest_dashboard_sdk() -> None:
     committed bundle, which the pinned SDK makes."""
     jobs = _workflow("tests.yml")["jobs"]
     job = jobs["latest-dashboard-sdk"]
-    assert job["if"] == jobs["latest-vtherm-api"]["if"]
+    # On the same triggers as the others: the comparison job names the events (W37), each early
+    # warning its own output of it.
+    _check_early_warning_condition(job, "dashboard_sdk")
     assert job["defaults"]["run"]["working-directory"] == "frontend"
     runs = [step.get("run", "").strip() for step in job["steps"]]
     assert runs.index("npm ci") < next(
@@ -2392,9 +2403,10 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     import re
 
     workflow = _workflow("tests.yml")
-    page = workflow["jobs"]["page"]
-    assert page["needs"] == "changes"
-    assert page["if"] == "needs.changes.outputs.only != 'true'"
+    ids = _ids()
+    page = workflow["jobs"][ids["page"]]
+    assert _needs(page) == [ids["select"]]
+    assert page["if"] == f"needs.{ids['select']}.outputs.run == 'true'"
     assert page["defaults"]["run"]["working-directory"] == "frontend"
     setup = next(s for s in page["steps"] if s.get("uses", "").startswith("actions/setup-node@"))
     script = (ROOT / "scripts" / "bootstrap_node.sh").read_text(encoding="utf-8")
@@ -2402,7 +2414,2385 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     assert pinned is not None
     assert str(setup["with"]["node-version"]) == pinned.group(1)
     runs = [s.get("run", "") for s in page["steps"]]
-    assert runs[2:5] == ["npm ci", "npm test", "npm run build"]
-    assert "git status --porcelain -- ../custom_components/vtherm_smart_boiler/frontend" in runs[5]
+    commands = [run for run in runs if run in ("npm ci", "npm test", "npm run build")]
+    assert commands == ["npm ci", "npm test", "npm run build"]
+    check = next(i for i, run in enumerate(runs) if "git status --porcelain" in run)
+    assert (
+        "git status --porcelain -- ../custom_components/vtherm_smart_boiler/frontend" in runs[check]
+    )
+    assert check > runs.index("npm run build")
     package = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
     assert package["scripts"]["build"] == "tsc --noEmit && node scripts/build.mjs"
+
+
+# --- the wiring of tests.yml (W37.4, plan-ci-stages.md) ---------------------------------------
+#
+# Written from the plan's "The tests", "What each event runs", "The required check", "How a later
+# run knows this exact code passed" and "The script's interface", not from the workflow: the jobs
+# are found by their names (the plan fixes those), the steps by what they run. CI's equivalent of
+# control's outcome, asserted by the negative tests: doubt never makes less run, and a required
+# check never passes for a job that did not pass. Steps that call the selection's script are
+# executed as GitHub runs them (``bash -e``) in a folder of their own, under stand-ins for every
+# tool but bash, python and coreutils; nothing here touches the network. All names, ids, versions
+# and digests are invented.
+
+DASH = "–"  # the en dash (U+2013) the rulesets' contexts carry
+FULL_SET = f"Tests {DASH} full set"
+VERSION_LABELS = (
+    f"Tests {DASH} supported Home Assistant version",
+    f"Tests {DASH} oldest supported Home Assistant version",
+)
+GITHUB_ACTIONS_APP = 15368
+CI_GROUPS = ("ha", "ha-minimum")
+CI_PARTS = ("core", "1", "2", "3", "4")
+STARTED = "2026-12-20T12:00:00Z"
+CI_TREE = "0123456789abcdef0123456789abcdef01234567"
+CI_COMMIT = "89abcdef0123456789abcdef0123456789abcdef"
+CI_LISTS = {
+    "ha": ["alpha==1.0", "beta==2.0.1", "gamma-delta==3.1+cpu"],
+    "ha-minimum": ["alpha==0.9", "beta==2.0.1", "epsilon==5"],
+}
+MARKER_RUN = "777"
+
+
+def _digest_of(lines: Sequence[str]) -> str:
+    """The plan's fingerprint, written here independently of the script."""
+    pairs = sorted(
+        (re.sub(r"[-_.]+", "-", n).lower(), v) for n, _, v in (x.partition("==") for x in lines)
+    )
+    return hashlib.sha256("".join(f"{n}=={v}\n" for n, v in pairs).encode()).hexdigest()
+
+
+CI_DIGESTS = {group: _digest_of(lines) for group, lines in CI_LISTS.items()}
+
+
+@functools.cache
+def _tests_yml() -> dict[Any, Any]:
+    return _workflow("tests.yml")
+
+
+def _job_names(job: Mapping[str, Any]) -> list[str]:
+    """The names the job reports under: its own, or its matrix's labels."""
+    name = job.get("name", "")
+    include = job.get("strategy", {}).get("matrix", {}).get("include", [])
+    if name == "${{ matrix.label }}":
+        return [entry["label"] for entry in include if "label" in entry]
+    return [] if "${{" in name else [name]
+
+
+def _all_runs(job: Mapping[str, Any]) -> str:
+    return "\n".join(step.get("run", "") for step in job.get("steps", []))
+
+
+@functools.cache
+def _ids() -> dict[str, str]:
+    """The job ids by role, found by the names the plan fixes and by what the jobs run."""
+    found: dict[str, str] = {}
+    for job_id, job in _tests_yml()["jobs"].items():
+        names = _job_names(job)
+        matrix = job.get("strategy", {}).get("matrix", {})
+        if "What to run" in names:
+            role = "select"
+        elif FULL_SET in names:
+            role = "full_set"
+        elif "Full set passed" in names:
+            role = "marker"
+        elif "The Boiler page in a browser" in names:
+            role = "browser"
+        elif "The Boiler page" in names:
+            role = "page"
+        elif VERSION_LABELS[0] in names:
+            role = "versions"
+        elif "ci_select.py compare-upstream" in _all_runs(job):
+            role = "upstream"
+        elif "group" in matrix and "part" in matrix and not job.get("name", "").startswith("Early"):
+            role = "parts"
+        else:
+            continue
+        assert role not in found, f"two jobs for {role}: {found[role]}, {job_id}"
+        found[role] = job_id
+    wanted = {"select", "full_set", "marker", "page", "browser", "versions", "upstream", "parts"}
+    assert set(found) == wanted, f"jobs not found: {sorted(wanted - set(found))}"
+    return found
+
+
+def _job(role: str) -> dict[str, Any]:
+    job: dict[str, Any] = _tests_yml()["jobs"][_ids()[role]]
+    return job
+
+
+def _early_ids() -> dict[str, str]:
+    """The early warnings by the output of the comparison job each one waits for."""
+    jobs = _tests_yml()["jobs"]
+    found = {
+        "vtherm_api": "latest-vtherm-api",
+        "vt_smartpi": "latest-vt-smartpi",
+        "dashboard_sdk": "latest-dashboard-sdk",
+    }
+    for job_id in found.values():
+        assert jobs[job_id]["name"].startswith(f"Early warning {DASH} ")
+    return found
+
+
+def _needs(job: Mapping[str, Any]) -> list[str]:
+    needs = job.get("needs", [])
+    return [needs] if isinstance(needs, str) else list(needs)
+
+
+def _step_running(job: Mapping[str, Any], text: str) -> dict[str, Any]:
+    found = [step for step in job["steps"] if text in step.get("run", "")]
+    assert len(found) == 1, f"{len(found)} steps run {text!r}"
+    step: dict[str, Any] = found[0]
+    return step
+
+
+def _steps_using(job: Mapping[str, Any], action: str) -> list[dict[str, Any]]:
+    return [step for step in job["steps"] if step.get("uses", "").startswith(f"{action}@")]
+
+
+# The expressions of ``if:`` and ``${{ … }}``: the few forms the workflow uses, read as GitHub
+# reads them — a missing value is the empty string, strings compare without regard to case — so
+# a condition's outcome can be asked for any value, missing or odd ones included.
+
+
+class _Text(str):
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, str) and self.casefold() == other.casefold()
+
+    def __ne__(self, other: object) -> bool:
+        return not self.__eq__(other)
+
+    __hash__ = str.__hash__
+
+
+_TOKEN = re.compile(
+    r"\s*(?:(?P<text>'(?:[^']|'')*')|(?P<op>&&|\|\||==|!=|!|\(|\))"
+    r"|(?P<name>[A-Za-z_][\w.\-]*)(?P<call>\(\))?)"
+)
+_STATUS = re.compile(r"\b(?:always|success|failure|cancelled)\(\)")
+
+
+def _python_of(expression: str) -> str:
+    source: list[str] = []
+    position = 0
+    while expression[position:].strip():
+        token = _TOKEN.match(expression, position)
+        assert token is not None, f"cannot read {expression!r} at {position}"
+        position = token.end()
+        if token["text"] is not None:
+            source.append(f"_Text({token['text'][1:-1].replace("''", "'")!r})")
+        elif token["op"] is not None:
+            source.append({"&&": " and ", "||": " or ", "!": " not "}.get(token["op"], token["op"]))
+        elif token["call"]:
+            source.append(f"_fn[{token['name']!r}]()")
+        else:
+            source.append(f"_look({token['name']!r})")
+    return "".join(source)
+
+
+def _evaluate(
+    expression: str,
+    context: Mapping[str, str | None],
+    *,
+    failed: bool = False,
+    cancelled: bool = False,
+) -> tuple[Any, bool]:
+    """The expression's value and whether it holds a status function."""
+    text = expression.strip()
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2].strip()
+
+    def look(path: str) -> _Text:
+        value = context.get(path)
+        return _Text("" if value is None else str(value))
+
+    functions = {
+        "always": lambda: True,
+        "success": lambda: not failed and not cancelled,
+        "failure": lambda: failed,
+        "cancelled": lambda: cancelled,
+    }
+    value = eval(  # the repository's own workflow text
+        _python_of(text), {"__builtins__": {}}, {"_Text": _Text, "_look": look, "_fn": functions}
+    )
+    return value, _STATUS.search(text) is not None
+
+
+def _wants(
+    condition: Any,
+    context: Mapping[str, str | None],
+    *,
+    failed: bool = False,
+    cancelled: bool = False,
+) -> bool:
+    """Whether GitHub runs a step or job with this ``if`` (none: ``success()``)."""
+    if condition is None:
+        return not failed and not cancelled
+    if isinstance(condition, bool):
+        return condition
+    value, has_status = _evaluate(str(condition), context, failed=failed, cancelled=cancelled)
+    return bool(value) if has_status else bool(value) and not failed and not cancelled
+
+
+def _expand(text: str, context: Mapping[str, str | None]) -> str:
+    return re.sub(
+        r"\$\{\{(.*?)\}\}", lambda m: str(_evaluate(m.group(1), context)[0]), str(text), flags=re.S
+    )
+
+
+def _ctx(
+    group: str = "ha",
+    part: str = "core",
+    select: Mapping[str, str | None] | None = None,
+    results: Mapping[str, str | None] | None = None,
+    **extra: str,
+) -> dict[str, str | None]:
+    """The values a job's expressions read: the selection's outputs, the jobs' results, the
+    matrix. ``None`` leaves a key out, as GitHub does for an output a failed job never set."""
+    ids = _ids()
+    context: dict[str, str | None] = {"matrix.group": group, "matrix.part": part}
+    outputs: dict[str, str | None] = {
+        "documents_only": "false",
+        "refused": "false",
+        "run": "true",
+        "marker_ok": "false",
+        "marker_run": "",
+        "marker_evidence_date": "",
+        "digest_ha": "",
+        "digest_ha_minimum": "",
+        "packages_ha": "",
+        "packages_ha_minimum": "",
+        "started": STARTED,
+    }
+    outputs.update(select or {})
+    for name, value in outputs.items():
+        context[f"needs.{ids['select']}.outputs.{name}"] = value
+    states: dict[str, str | None] = dict.fromkeys(
+        ("select", "parts", "page", "browser", "versions", "full_set"), "success"
+    )
+    states.update(results or {})
+    for role, value in states.items():
+        context[f"needs.{ids[role]}.result"] = value
+    context["github.token"] = "invented-token"
+    context.update(extra)
+    return context
+
+
+# The sandbox: a folder with a copy of the script, tools of the test's own in front on the path.
+
+
+def _tool(box: Path, name: str, body: str) -> None:
+    path = box / "_bin" / name
+    path.write_text(body, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _box(root: Path) -> Path:
+    """A folder as a checkout: the script, and a ``python`` and ``python3`` that are this one."""
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy(ROOT / "scripts/ci_select.py", root / "scripts/ci_select.py")
+    (root / "_bin").mkdir()
+    for name in ("python", "python3"):
+        _tool(root, name, f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    return root
+
+
+class _Ran:
+    def __init__(self, done: subprocess.CompletedProcess[str], output: Path, summary: Path) -> None:
+        self.code = done.returncode
+        self.stdout = done.stdout
+        self.stderr = done.stderr
+        self.output_text = output.read_text(encoding="utf-8")
+        self.summary = summary.read_text(encoding="utf-8")
+        self.outputs: dict[str, str] = {}
+        for line in self.output_text.splitlines():
+            name, sign, value = line.partition("=")
+            if sign:
+                self.outputs[name] = value
+
+    @property
+    def text(self) -> str:
+        return "\n".join((self.stdout, self.stderr, self.summary, self.output_text))
+
+
+def _run(
+    box: Path,
+    step: Mapping[str, Any],
+    context: Mapping[str, str | None],
+    *,
+    extra: Mapping[str, str] | None = None,
+    tag: str = "step",
+) -> _Ran:
+    """The step's ``run:`` as GitHub runs it by default (``bash -e``), with the ``env:`` the step
+    declares, expanded from ``context``, and the files GitHub gives it for outputs and summary."""
+    assert "shell" not in step, "the plan's steps run in GitHub's default shell"
+    declared = {name: _expand(value, context) for name, value in step.get("env", {}).items()}
+    output, summary = box / f"_out-{tag}", box / f"_summary-{tag}"
+    output.write_text("", encoding="utf-8")
+    summary.write_text("", encoding="utf-8")
+    env = {
+        "PATH": f"{box / '_bin'}:/usr/bin:/bin",
+        "HOME": str(box),
+        "LC_ALL": "C.UTF-8",
+        "GITHUB_OUTPUT": str(output),
+        "GITHUB_STEP_SUMMARY": str(summary),
+        "GITHUB_SERVER_URL": "https://github.example",
+        "GITHUB_REPOSITORY": "owner/repository",
+        **(extra or {}),
+        **declared,
+    }
+    bash = shutil.which("bash")
+    assert bash is not None
+    done = subprocess.run(
+        [bash, "-e", "-c", step["run"]],
+        cwd=box,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return _Ran(done, output, summary)
+
+
+def _put(folder: Path, files: Mapping[str, str]) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (folder / name).write_text(content, encoding="utf-8")
+
+
+def _installed_text(group: str, part: str, lines: Sequence[str], digest: str | None = None) -> str:
+    header = [
+        f"# group: {group}",
+        f"# part: {part}",
+        f"# digest: {digest or _digest_of(lines)}",
+        "# python: 3.14.11",
+        "# image: ubuntu24 20261215.1",
+    ]
+    return "\n".join([*header, *sorted(lines)]) + "\n"
+
+
+def _confirmed_text(group: str, part: str, run: Any = MARKER_RUN, digest: str | None = None) -> str:
+    return json.dumps(
+        {
+            "group": group,
+            "part": part,
+            "marker_run": int(run) if str(run).isdigit() else run,
+            "digest": digest or CI_DIGESTS[group],
+            "python": "3.14.11",
+            "image": "ubuntu24 20261215.1",
+        }
+    )
+
+
+def _tested_files(group: str, parts: Sequence[str] = CI_PARTS) -> dict[str, str]:
+    files: dict[str, str] = {}
+    for part in parts:
+        files[f"coverage.{group}-{part}"] = "coverage data"
+        files[f"installed.{group}-{part}.txt"] = _installed_text(group, part, CI_LISTS[group])
+    return files
+
+
+def _confirmed_files(group: str, parts: Sequence[str] = CI_PARTS, **kw: Any) -> dict[str, str]:
+    return {f"confirmed.{group}-{part}": _confirmed_text(group, part, **kw) for part in parts}
+
+
+def _marker_select() -> dict[str, str | None]:
+    """The selection's outputs where it accepted a marker for the run ``MARKER_RUN``."""
+    return {
+        "marker_ok": "true",
+        "marker_run": MARKER_RUN,
+        "marker_evidence_date": "2026-12-19T10:00:00Z",
+        "digest_ha": CI_DIGESTS["ha"],
+        "digest_ha_minimum": CI_DIGESTS["ha-minimum"],
+        "packages_ha": " ".join(CI_LISTS["ha"]),
+        "packages_ha_minimum": " ".join(CI_LISTS["ha-minimum"]),
+    }
+
+
+# --- names, conditions, needs ----------------------------------------------------------------
+
+
+def test_the_required_check_full_set_reports_beside_the_two_old_ones() -> None:
+    """W37-Q8 (b), step (i): ``Tests – full set`` beside the two old names, all three reporting.
+    The names match the rulesets' byte for byte, the en dash (U+2013) included: a hyphen typed in
+    its place would name a check no run reports and block every merge."""
+    jobs = _tests_yml()["jobs"]
+    ids = _ids()
+    assert jobs[ids["full_set"]]["name"] == "Tests – full set"
+    assert _job_names(jobs[ids["versions"]]) == [
+        "Tests – supported Home Assistant version",
+        "Tests – oldest supported Home Assistant version",
+    ]
+    names = [name for job in jobs.values() for name in _job_names(job)]
+    for name in (FULL_SET, *VERSION_LABELS):
+        assert names.count(name) == 1, name
+    assert not any("Tests - " in name for name in names)  # no hyphen in the en dash's place
+
+
+@pytest.mark.parametrize("role", ["full_set", "versions"])
+def test_a_required_job_runs_whatever_became_of_the_jobs_before(role: str) -> None:
+    """GitHub counts a skipped required job as passed: every required job, both per-version jobs
+    included, carries ``if: always()``, so a selection that failed, a part that failed or a run
+    cancelled in between still runs it — and it fails."""
+    job = _job(role)
+    assert str(job["if"]).strip() == "always()"
+    for failed in (False, True):
+        assert _wants(job["if"], {}, failed=failed)
+    assert not job.get("continue-on-error")
+
+
+def test_the_required_jobs_wait_for_every_job_they_judge() -> None:
+    ids = _ids()
+    judged = {ids[role] for role in ("select", "parts", "page", "browser")}
+    assert judged <= set(_needs(_job("versions")))
+    assert judged | {ids["versions"]} <= set(_needs(_job("full_set")))
+    assert judged | {ids["versions"], ids["full_set"]} <= set(_needs(_job("marker")))
+    for role in ("parts", "page", "browser", "upstream"):
+        assert ids["select"] in _needs(_job(role)), role
+    # Neither a required job nor the marker waits for an early warning, nor counts it.
+    outside = {ids["upstream"], *_early_ids().values()}
+    for role in ("versions", "full_set", "marker"):
+        assert not outside & set(_needs(_job(role))), role
+
+
+@pytest.mark.parametrize("role", ["parts", "page", "browser"])
+def test_a_job_that_tests_has_a_job_level_condition_on_run_alone(role: str) -> None:
+    job = _job(role)
+    key = f"needs.{_ids()['select']}.outputs.run"
+    condition = str(job["if"])
+    assert set(re.findall(r"needs\.[\w-]+\.[\w.]+", condition)) == {key}
+    assert _wants(condition, {key: "true"})
+    others = {
+        f"needs.{_ids()['select']}.outputs.{name}": "true"
+        for name in ("documents_only", "refused", "marker_ok")
+    }
+    assert _wants(condition, {key: "true", **others})
+    for value in ("false", "", "maybe", "0", None):
+        assert not _wants(condition, {key: value}), value
+        assert not _wants(condition, {key: value, **others}), value
+
+
+def test_no_checkout_picks_a_ref_and_the_selections_keeps_the_whole_history() -> None:
+    """Every checkout keeps GitHub's default ref (in a pull request, the merge); the selection's
+    keeps the whole history, else the base and ``before`` commits are missing and "documents
+    only" never fires."""
+    for job_id, job in _tests_yml()["jobs"].items():
+        for step in _steps_using(job, "actions/checkout"):
+            assert "ref" not in (step.get("with") or {}), job_id
+            assert "repository" not in (step.get("with") or {}), job_id
+    first = _job("select")["steps"][0]
+    assert first["uses"].startswith("actions/checkout@")
+    assert first["with"]["fetch-depth"] == 0
+
+
+def test_the_selection_job_has_actions_read_and_contents_read_only() -> None:
+    workflow = _tests_yml()
+    assert workflow["permissions"] == {"contents": "read"}
+    ids = _ids()
+    assert workflow["jobs"][ids["select"]]["permissions"] == {
+        "contents": "read",
+        "actions": "read",
+    }
+    for job_id, job in workflow["jobs"].items():
+        if job_id != ids["select"]:
+            assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}, job_id
+    assert "write" not in json.dumps(workflow["permissions"])
+
+
+def test_the_workflow_runs_on_the_events_the_plan_names() -> None:
+    """Pull requests of any base (the switch changes no workflow file), pushes to ``qas`` and
+    ``main``, the weekly schedule as it runs, and by hand with the early warnings' input."""
+    triggers = _tests_yml()[True]
+    assert set(triggers) == {"push", "pull_request", "schedule", "workflow_dispatch"}
+    assert set(triggers["push"]) == {"branches"}
+    assert sorted(triggers["push"]["branches"]) == ["main", "qas"]
+    assert not triggers["pull_request"]  # no branch or path filter: the selection decides
+    assert triggers["schedule"] == [{"cron": "0 4 * * 1"}]
+    given = triggers["workflow_dispatch"]["inputs"]["early_warnings"]
+    assert given["type"] == "choice"
+    assert given["options"] == ["if-newer", "always"]
+    assert given["default"] == "if-newer"
+    assert list(triggers["workflow_dispatch"]["inputs"]) == ["early_warnings"]
+
+
+def test_no_trigger_or_condition_names_a_branch_but_qas_and_main() -> None:
+    """So the switch (W37.6), which moves the work to ``qas``, changes no workflow file."""
+    text = json.dumps(_tests_yml())
+    named = re.findall(
+        r"(?:ref_name|base_ref|head_ref|github\.ref)\s*[=!]=\s*'([^']*)'"
+        r"|'([^']*)'\s*[=!]=\s*(?:github\.(?:ref_name|base_ref|head_ref|ref))",
+        text,
+    )
+    assert {a or b for a, b in named} <= {"qas", "main"}
+    assert not re.search(r"(?<!/)\bdev\b(?!/)|refs/heads|claude/|feature/|\bmaster\b", text)
+    for trigger in _tests_yml()[True].values():
+        if isinstance(trigger, dict) and "branches" in trigger:
+            assert set(trigger["branches"]) <= {"qas", "main"}
+
+
+def test_the_workflow_never_runs_a_forks_code_with_a_token_and_resolves_nothing_anew() -> None:
+    """No ``pull_request_target``, no ``workflow_run``, no ``uv pip compile`` (a fresh resolution
+    is not what was tested): in the workflow nor in the test environment's action."""
+    import yaml
+
+    texts = [
+        json.dumps(_tests_yml()),
+        json.dumps(
+            yaml.safe_load((ROOT / ".github/actions/test-env/action.yml").read_text("utf-8"))
+        ),
+    ]
+    for text in texts:
+        assert "pull_request_target" not in text
+        assert "github.event.workflow_run" not in text
+        assert not re.search(r"""["']workflow_run["']\s*:""", text)  # a trigger of that name
+        assert not re.search(r"pip\s+compile", text)
+    assert set(_tests_yml()[True]) <= {"push", "pull_request", "schedule", "workflow_dispatch"}
+
+
+def test_the_token_is_only_in_steps_that_call_gh_or_download_an_artifact() -> None:
+    """``GH_TOKEN`` / ``github-token`` in the steps that call ``gh api`` or
+    ``actions/download-artifact`` and nowhere else; never in a step that runs the script (which
+    opens no connection and reads no token), and never in a job's or the workflow's ``env``."""
+    workflow = _tests_yml()
+    assert "env" not in workflow
+    token = re.compile(r"github\.token|secrets\.|GH_TOKEN|GITHUB_TOKEN|github-token")
+    holders = 0
+    for job_id, job in workflow["jobs"].items():
+        assert "env" not in job or not token.search(json.dumps(job["env"])), job_id
+        for step in job["steps"]:
+            held = token.search(json.dumps({"env": step.get("env"), "with": step.get("with")}))
+            run = step.get("run", "")
+            if "ci_select.py" in run:
+                assert not held, f"{job_id}: a step that runs the script holds the token"
+            if held:
+                holders += 1
+                assert re.search(r"\bgh\b", run) or step.get("uses", "").startswith(
+                    "actions/download-artifact@"
+                ), f"{job_id}: {step.get('name')}"
+    assert holders >= 2  # the lookup, the download (and the comparison's fetch)
+    ids = _ids()
+    for role in ("versions", "full_set", "marker", "parts", "page", "browser"):
+        for step in _job(role)["steps"]:
+            blob = json.dumps({"env": step.get("env"), "with": step.get("with")})
+            assert not token.search(blob), f"{ids[role]}: {step.get('name')}"
+    for job in _tests_yml()["jobs"].values():
+        for step in _steps_using(job, "actions/download-artifact"):
+            if "github-token" in step.get("with", {}):
+                assert "run-id" in step["with"]  # a token only to read another run's artifact
+
+
+def test_only_the_selections_download_reads_another_runs_artifact() -> None:
+    """The marker's content: ``actions/download-artifact`` with ``run-id`` and ``github-token``
+    (fact 19), by the tree's own name, into a folder of its own, where the lookup found one."""
+    job = _job("select")
+    (download,) = _steps_using(job, "actions/download-artifact")
+    given = download["with"]
+    assert given["name"] == f"full-set-${{{{ steps.{_tree_id(job)}.outputs.tree }}}}"
+    pick = _step_running(job, "ci_select.py pick")
+    assert given["run-id"] == f"${{{{ steps.{pick['id']}.outputs.marker_run }}}}"
+    assert given["github-token"] == "${{ github.token }}"
+    key = f"steps.{pick['id']}.outputs.marker_run"
+    assert _wants(download["if"], {key: "123"})
+    for value in ("", None):  # nothing picked, or the picking failed
+        assert not _wants(download["if"], {key: value})
+    for other in _tests_yml()["jobs"].values():
+        for step in _steps_using(other, "actions/download-artifact"):
+            if step is not download:
+                assert "run-id" not in step["with"]
+
+
+def _tree_id(job: Mapping[str, Any]) -> str:
+    step = _step_running(job, "rev-parse")
+    return str(step["id"])
+
+
+@pytest.mark.parametrize("role", ["select", "marker"])
+def test_the_tree_is_the_trees_not_the_commits(role: str, tmp_path: Path) -> None:
+    """The marker is named after ``git rev-parse HEAD^{tree}``, so a rebase or a merge commit of
+    the very same code finds it; the commit's own id would never be found again."""
+    repo = _make_repo(tmp_path)
+    box = repo
+    (box / "_bin").mkdir()
+    step = _step_running(_job(role), "rev-parse")
+    ran = _run(box, step, _ctx())
+    assert ran.code == 0, ran.text
+    tree = _git(repo, "rev-parse", "HEAD^{tree}")
+    assert ran.outputs == {"tree": tree}
+    assert tree != _git(repo, "rev-parse", "HEAD")
+
+
+# --- the command line: every value as --name=value ----------------------------------------------
+
+EXPECTED_OPTIONS: dict[str, set[str]] = {
+    "select": {
+        "event",
+        "base",
+        "head-branch",
+        "head-repository-id",
+        "repository-id",
+        "tree",
+        "base-sha",
+        "before",
+        "switch",
+        "artifacts",
+        "runs",
+        "marker",
+    },
+    "pick": {"artifacts", "runs", "repository-id", "tree"},
+    "compare": {"group", "part", "freeze", "out-dir"},
+    "gate": {"selection-result", "documents-only", "refused", "run"},
+    "gather": {"group", "dir", "parts-result", "page-result", "browser-result"},
+    "verdict": {
+        "selection-result",
+        "documents-only",
+        "refused",
+        "run",
+        "parts-result",
+        "page-result",
+        "browser-result",
+        "ha-result",
+        "ha-minimum-result",
+    },
+    "write-marker": {
+        "dir",
+        "tree",
+        "commit",
+        "run-id",
+        "run-attempt",
+        "event",
+        "run-date",
+        "out",
+        "parts-result",
+        "page-result",
+        "browser-result",
+        "ha-result",
+        "ha-minimum-result",
+        "verdict-result",
+    },
+    "compare-upstream": {
+        "pyproject",
+        "action",
+        "lock",
+        "dashboard-script",
+        "pypi",
+        "newest",
+        "event",
+        "base",
+        "marker-ok",
+        "mode",
+    },
+}
+COMMAND_OF_ROLE = {
+    "select": {"select", "pick"},
+    "parts": {"compare"},
+    "versions": {"gate", "gather"},
+    "full_set": {"verdict"},
+    "marker": {"write-marker"},
+    "upstream": {"compare-upstream"},
+}
+
+
+def _invocations(run: str) -> list[tuple[str, list[str]]]:
+    """The script's sub-commands in a step's text, with their arguments as the shell passes them
+    (quotes removed, ``$NAME`` left as it is)."""
+    joined = re.sub(r"\\\n\s*", " ", run)
+    found: list[tuple[str, list[str]]] = []
+    for line in joined.splitlines():
+        called = re.search(r"\bpython3?\s+scripts/ci_select\.py\s(.*)", line)
+        if called is None:  # a message that names the script is not a call
+            continue
+        rest = called.group(1)
+        for end in (')"', " >>", " >", " ;", " &&", " ||"):
+            rest = rest.split(end, 1)[0]
+        tokens = shlex.split(rest)
+        if tokens and not tokens[0].startswith("-"):
+            found.append((tokens[0], tokens[1:]))
+    return found
+
+
+def test_every_value_reaches_the_script_as_name_equals_value() -> None:
+    """``--name=value`` only, so that an empty value or one that begins with a dash is still a
+    value (a dash-led value passed as a separate argument is a wrong command line); the options
+    of each sub-command are exactly the interface's — ``select`` takes no upstream input (W37-Q9
+    (a)) — and every ``$NAME`` an argument reads is declared by the step's ``env``."""
+    seen: dict[str, set[str]] = {}
+    for role, commands in COMMAND_OF_ROLE.items():
+        job = _job(role)
+        used: set[str] = set()
+        for step in job["steps"]:
+            for command, arguments in _invocations(step.get("run", "")):
+                used.add(command)
+                assert command in EXPECTED_OPTIONS, command
+                options: list[str] = []
+                for argument in arguments:
+                    assert re.fullmatch(r"--[a-z][a-z-]*=.*", argument, re.S), (command, argument)
+                    options.append(argument.partition("=")[0][2:])
+                assert len(options) == len(set(options)), (command, options)
+                assert set(options) == EXPECTED_OPTIONS[command], (command, options)
+                # A name is the step's ``env`` or a variable its own text sets from it.
+                known = set(step.get("env", {})) | set(
+                    re.findall(r"^\s*([A-Za-z_]+)=", step["run"], re.M)
+                )
+                for name in re.findall(r"\$\{?([A-Za-z_]+)", " ".join(arguments)):
+                    assert name in known, (command, name)
+                seen.setdefault(command, set()).add(role)
+        assert used == commands, (role, used)
+    assert set(seen) == set(EXPECTED_OPTIONS)
+
+
+def test_the_steps_that_run_the_script_hold_no_expression_in_their_text() -> None:
+    """The marker's digests and lists, like every other value, come through ``env:``: an
+    expression written into a script's text is code a crafted value could run."""
+    for role in COMMAND_OF_ROLE:
+        for step in _job(role)["steps"]:
+            assert "${{" not in step.get("run", ""), (role, step.get("name"))
+
+
+def test_the_script_runs_from_the_checkout_in_every_job_that_calls_it() -> None:
+    for role in COMMAND_OF_ROLE:
+        job = _job(role)
+        steps = job["steps"]
+        first_call = next(i for i, s in enumerate(steps) if "ci_select.py" in s.get("run", ""))
+        assert any(s.get("uses", "").startswith("actions/checkout@") for s in steps[:first_call])
+
+
+# --- the selection job ------------------------------------------------------------------------
+
+SELECT_OUTPUTS = (
+    "documents_only",
+    "refused",
+    "run",
+    "marker_ok",
+    "marker_run",
+    "marker_evidence_date",
+    "digest_ha",
+    "digest_ha_minimum",
+    "packages_ha",
+    "packages_ha_minimum",
+    "started",
+)
+
+
+def test_the_selection_hands_on_exactly_what_the_script_prints() -> None:
+    job = _job("select")
+    step = _step_running(job, "ci_select.py select")
+    assert set(job["outputs"]) == set(SELECT_OUTPUTS)
+    for name in SELECT_OUTPUTS:
+        assert str(job["outputs"][name]).strip() == f"${{{{ steps.{step['id']}.outputs.{name} }}}}"
+
+
+def test_the_selections_steps_run_in_the_plans_order_and_ignore_only_the_lookups_errors() -> None:
+    """The lookup (``gh api`` into files, errors ignored), ``pick``, the download where
+    ``marker_run`` is not empty (errors ignored), then ``select`` — whose own failure is not
+    ignored: only the selection job failing fails the required check, and nothing it hands on
+    is then trusted."""
+    job = _job("select")
+    steps = job["steps"]
+    lookup = next(s for s in steps if "gh api" in s.get("run", ""))
+    pick = _step_running(job, "ci_select.py pick")
+    (download,) = _steps_using(job, "actions/download-artifact")
+    select = _step_running(job, "ci_select.py select")
+    order = [steps.index(s) for s in (lookup, pick, download, select)]
+    assert order == sorted(order)
+    for ignored in (lookup, pick, download):
+        assert ignored.get("continue-on-error") is True
+    assert not select.get("continue-on-error")
+    assert not job.get("continue-on-error")
+    assert "actions/artifacts?name=full-set-" in lookup["run"]
+    assert "actions/runs/" in lookup["run"]
+    assert lookup["env"]["GH_TOKEN"] == "${{ github.token }}"
+
+
+def test_the_lookups_files_are_the_files_pick_and_select_read() -> None:
+    job = _job("select")
+    lookup = next(s for s in job["steps"] if "gh api" in s.get("run", ""))
+    options = {}
+    for command in ("pick", "select"):
+        step = _step_running(job, f"ci_select.py {command} ")
+        ((_, arguments),) = _invocations(step["run"])
+        options[command] = dict(a[2:].split("=", 1) for a in arguments)
+    assert options["pick"]["artifacts"] == options["select"]["artifacts"]
+    assert options["pick"]["runs"] == options["select"]["runs"]
+    assert options["pick"]["artifacts"] in lookup["run"]
+    assert f"{options['pick']['runs']}/run-" in lookup["run"]
+    (download,) = _steps_using(job, "actions/download-artifact")
+    assert options["select"]["marker"] == f"{download['with']['path']}/marker.json"
+    assert download["with"]["path"] not in ("", ".", ".tmp", ".tmp/")
+
+
+def _record(box: Path, stdout: str = "", code: int = 0) -> dict[str, str]:
+    """Stand-ins for ``python`` and ``python3`` that write down their arguments and print
+    ``stdout``; returns the extra environment they read."""
+    body = (
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "with open(os.environ['RECORDED'], 'a', encoding='utf-8') as f:\n"
+        "    f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "sys.stdout.write(os.environ.get('RECORDED_STDOUT', ''))\n"
+        "sys.exit(int(os.environ.get('RECORDED_EXIT', '0')))\n"
+    )
+    for name in ("python", "python3"):
+        _tool(box, name, body)
+    return {
+        "RECORDED": str(box / "recorded.jsonl"),
+        "RECORDED_STDOUT": stdout,
+        "RECORDED_EXIT": str(code),
+    }
+
+
+def _recorded(box: Path) -> list[list[str]]:
+    path = box / "recorded.jsonl"
+    return (
+        [json.loads(line) for line in path.read_text("utf-8").splitlines()] if path.exists() else []
+    )
+
+
+def _arguments(call: list[str]) -> dict[str, str]:
+    assert call[0] == "scripts/ci_select.py"
+    assert all(re.fullmatch(r"--[a-z-]+=.*", a, re.S) for a in call[2:]), call
+    return dict(a[2:].split("=", 1) for a in call[2:])
+
+
+SELECT_SENTINELS = {
+    "github.event_name": "event-sentinel",
+    "github.base_ref": "base-ref-sentinel",
+    "github.ref_name": "ref-name-sentinel",
+    "github.head_ref": "head-ref-sentinel",
+    "github.event.pull_request.head.repo.id": "head-repo-sentinel",
+    "github.repository_id": "repo-id-sentinel",
+    "github.event.pull_request.base.sha": "base-sha-sentinel",
+    "github.event.before": "before-sentinel",
+    "vars.CI_FULL_SET_EVERYWHERE": "switch-sentinel",
+}
+
+
+def _select_call(tmp_path: Path, values: Mapping[str, str]) -> tuple[dict[str, str], _Ran]:
+    box = _box(tmp_path)
+    job = _job("select")
+    extra = _record(box, "run=true\nmarker_ok=false\n")
+    context = _ctx(**{f"steps.{_tree_id(job)}.outputs.tree": CI_TREE})
+    context.update(values)
+    ran = _run(box, _step_running(job, "ci_select.py select"), context, extra=extra)
+    assert ran.code == 0, ran.text
+    (call,) = _recorded(box)
+    assert call[1] == "select"
+    return _arguments(call), ran
+
+
+def test_the_selection_is_given_the_events_values_under_the_interfaces_options(
+    tmp_path: Path,
+) -> None:
+    """Each option takes the value the plan names: ``base`` a pull request's ``github.base_ref``,
+    a push's ``github.ref_name``; ``switch`` the repository variable as it is."""
+    given, ran = _select_call(tmp_path, SELECT_SENTINELS)
+    assert given["event"] == "event-sentinel"
+    assert given["base"] == "base-ref-sentinel"
+    assert given["head-branch"] == "head-ref-sentinel"
+    assert given["head-repository-id"] == "head-repo-sentinel"
+    assert given["repository-id"] == "repo-id-sentinel"
+    assert given["tree"] == CI_TREE
+    assert given["base-sha"] == "base-sha-sentinel"
+    assert given["before"] == "before-sentinel"
+    assert given["switch"] == "switch-sentinel"
+    assert ran.outputs == {"run": "true", "marker_ok": "false"}  # what the script printed
+
+
+def test_the_base_of_a_push_is_its_branch(tmp_path: Path) -> None:
+    given, _ = _select_call(
+        tmp_path, {**SELECT_SENTINELS, "github.base_ref": "", "github.ref_name": "qas"}
+    )
+    assert given["base"] == "qas"
+
+
+@pytest.mark.parametrize(
+    "value", ["", "--evil", "-x", "--switch=true", "a b", "true --run=true", '"quoted"', "$(id)"]
+)
+def test_a_value_that_is_empty_or_dash_led_or_odd_is_still_one_value(
+    value: str, tmp_path: Path
+) -> None:
+    """Every value of a name the sender controls — a branch, the variable — arrives whole, as the
+    value of its own option: never as an option, never split, never run."""
+    odd = {k: value for k in SELECT_SENTINELS if k != "github.base_ref"}
+    odd["github.base_ref"] = value
+    given, _ = _select_call(tmp_path, odd)
+    assert set(given) == EXPECTED_OPTIONS["select"]
+    for option in ("event", "head-branch", "head-repository-id", "base-sha", "before", "switch"):
+        assert given[option] == value, option
+
+
+def test_a_selection_that_fails_hands_on_nothing(tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    job = _job("select")
+    extra = _record(box, "run=true\nmarker_ok=true\n", code=3)
+    context = _ctx(**{f"steps.{_tree_id(job)}.outputs.tree": CI_TREE})
+    ran = _run(box, _step_running(job, "ci_select.py select"), context, extra=extra)
+    assert ran.code != 0
+    assert ran.output_text == ""
+
+
+def test_the_selection_says_what_it_was_given_before_it_decides(tmp_path: Path) -> None:
+    _, ran = _select_call(tmp_path, SELECT_SENTINELS)
+    for sentinel in ("event-sentinel", "base-ref-sentinel", "before-sentinel", "base-sha-sentinel"):
+        assert sentinel in ran.stdout
+    assert "sentinel" not in ran.output_text  # the log says it; what is handed on is the script's
+
+
+def test_the_picking_gets_the_repository_and_the_tree(tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    job = _job("select")
+    extra = _record(box, f"marker_run={MARKER_RUN}\n")
+    context = _ctx(
+        **{
+            f"steps.{_tree_id(job)}.outputs.tree": CI_TREE,
+            "github.repository_id": "4242",
+        }
+    )
+    ran = _run(box, _step_running(job, "ci_select.py pick"), context, extra=extra)
+    assert ran.code == 0
+    (call,) = _recorded(box)
+    given = _arguments(call)
+    assert given["repository-id"] == "4242"
+    assert given["tree"] == CI_TREE
+    assert ran.outputs == {"marker_run": MARKER_RUN}
+
+
+# --- the ten Python jobs --------------------------------------------------------------------
+
+MARKER_ENV = {
+    "MARKER_OK": "marker_ok",
+    "MARKER_RUN": "marker_run",
+    "MARKER_DIGEST_HA": "digest_ha",
+    "MARKER_DIGEST_HA_MINIMUM": "digest_ha_minimum",
+    "MARKER_PACKAGES_HA": "packages_ha",
+    "MARKER_PACKAGES_HA_MINIMUM": "packages_ha_minimum",
+}
+
+
+def _compare_step() -> dict[str, Any]:
+    return _step_running(_job("parts"), "ci_select.py compare")
+
+
+def test_the_parts_list_what_they_installed_straight_after_the_environment() -> None:
+    """After the test environment's action — and nothing between, as a lint, type or test step
+    there could not wait for the answer — one step lists the packages (``uv pip freeze
+    --system``) and has the script compare them; the marker's digests and lists reach it through
+    ``env:`` from the selection's outputs, the matrix's group and part as the only other values."""
+    job = _job("parts")
+    steps = job["steps"]
+    compare = _compare_step()
+    at = steps.index(compare)
+    assert steps[at - 1]["uses"] == "./.github/actions/test-env"
+    for before in steps[:at]:
+        assert before["uses"].startswith(("actions/checkout@", "./.github/actions/test-env"))
+        assert "if" not in before
+    assert "uv pip freeze --system" in compare["run"]
+    select = _ids()["select"]
+    env = compare["env"]
+    for name, output in MARKER_ENV.items():
+        assert str(env[name]).strip() == f"${{{{ needs.{select}.outputs.{output} }}}}", name
+    rest = {str(v).strip() for k, v in env.items() if k not in MARKER_ENV}
+    assert rest == {"${{ matrix.group }}", "${{ matrix.part }}"}
+    assert not compare.get("continue-on-error")
+
+
+def test_no_step_of_the_parts_can_fail_unseen() -> None:
+    for job in (_job("parts"), _job("page"), _job("browser"), _job("versions"), _job("full_set")):
+        assert not job.get("continue-on-error")
+        for step in job["steps"]:
+            assert not step.get("continue-on-error"), step.get("name")
+
+
+def _exempt(step: Mapping[str, Any]) -> bool:
+    """The steps that run whether or not the packages were the marked run's: the upload (its
+    ``confirmed`` file is the part's answer) and the check of ``hacs.json``."""
+    return step.get("uses", "").startswith("actions/upload-artifact@") or "hacs.json" in step.get(
+        "run", ""
+    )
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+@pytest.mark.parametrize("part", CI_PARTS)
+def test_every_step_after_the_comparison_skips_only_where_same_is_true(
+    group: str, part: str
+) -> None:
+    """A step skips only where the output is ``true``: ``!= 'true'``, never ``== 'false'``, so a
+    missing, empty or odd output runs the lint, the types and the tests."""
+    job = _job("parts")
+    compare = _compare_step()
+    key = f"steps.{compare['id']}.outputs.same"
+    after = job["steps"][job["steps"].index(compare) + 1 :]
+    assert [s for s in after if not _exempt(s)], "no test, lint or type step after the comparison"
+    for step in after:
+        ours = _ctx(group=group, part=part)
+        if _exempt(step):
+            assert _wants(step.get("if"), {**ours, key: "true"}) == (
+                "hacs.json" not in step.get("run", "") or (group == "ha-minimum" and part == "core")
+            ), step.get("name")
+            continue
+        assert not _wants(step.get("if"), {**ours, key: "true"}), step.get("name")
+        runs = [_wants(step.get("if"), {**ours, key: value}) for value in ("false", "", None, "x")]
+        assert len(set(runs)) == 1, (step.get("name"), runs)
+        if part == "core":
+            assert runs[0], step.get("name")
+
+
+def test_the_lint_the_types_and_the_tests_are_among_the_steps_that_skip() -> None:
+    job = _job("parts")
+    compare = _compare_step()
+    after = job["steps"][job["steps"].index(compare) + 1 :]
+    skipping = [s.get("run", "").strip() for s in after if not _exempt(s)]
+    for command in (
+        "ruff check .",
+        "ruff format --check .",
+        "mypy",
+        "mypy --python-version 3.12 scripts/ci_select.py",
+    ):
+        assert command in skipping, command
+    assert any("pytest" in run for run in skipping)
+    # The part that does not lint still tests: the test step has no part condition of its own.
+    tests = next(s for s in after if "pytest" in s.get("run", ""))
+    key = f"steps.{compare['id']}.outputs.same"
+    assert _wants(tests.get("if"), {**_ctx(part="3"), key: "false"})
+
+
+def test_the_parts_upload_their_files_and_the_check_of_hacs_json_runs_either_way() -> None:
+    job = _job("parts")
+    (upload,) = _steps_using(job, "actions/upload-artifact")
+    given = upload["with"]
+    assert given["name"] == "coverage-${{ matrix.part }}-${{ matrix.group }}"
+    assert [line.strip() for line in given["path"].strip().splitlines()] == [
+        ".tmp/coverage.*",
+        ".tmp/installed.*.txt",
+        ".tmp/confirmed.*",
+    ]
+    assert given["if-no-files-found"] == "error"
+    assert given["include-hidden-files"] is True
+    hacs = next(s for s in job["steps"] if "hacs.json" in s.get("run", ""))
+    assert hacs["if"].strip() == "matrix.group == 'ha-minimum' && matrix.part == 'core'"
+    assert "steps." not in hacs["if"]
+    for same in ("true", "false", ""):
+        assert _wants(upload.get("if"), {f"steps.{_compare_step()['id']}.outputs.same": same})
+    # A part that failed uploads nothing a gathering could take for a pass.
+    assert not _wants(upload.get("if"), {}, failed=True)
+
+
+# The comparison step, run as GitHub runs it. ``uv`` is a stand-in that prints a fixed list.
+
+FREEZE = {group: "\n".join(lines) + "\n" for group, lines in CI_LISTS.items()}
+
+
+def _fake_uv(box: Path, listing: str, code: int = 0) -> dict[str, str]:
+    _tool(
+        box,
+        "uv",
+        '#!/bin/sh\necho "$@" >> "$UV_LOG"\ncat "$UV_OUTPUT"\nexit "$UV_EXIT"\n',
+    )
+    (box / "uv-output.txt").write_text(listing, encoding="utf-8")
+    return {
+        "UV_LOG": str(box / "uv.log"),
+        "UV_OUTPUT": str(box / "uv-output.txt"),
+        "UV_EXIT": str(code),
+    }
+
+
+def _compare(
+    tmp_path: Path,
+    group: str,
+    part: str,
+    listing: str,
+    *,
+    select: Mapping[str, str | None] | None = None,
+    code: int = 0,
+    script: str | None = None,
+) -> tuple[_Ran, Path]:
+    box = _box(tmp_path)
+    if script is not None:
+        (box / "scripts/ci_select.py").write_text(script, encoding="utf-8")
+    extra = _fake_uv(box, listing, code)
+    context = _ctx(
+        group=group, part=part, select=select if select is not None else _marker_select()
+    )
+    ran = _run(box, _compare_step(), context, extra=extra)
+    return ran, box
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+@pytest.mark.parametrize("part", CI_PARTS)
+def test_the_packages_of_the_marked_run_confirm_the_part(
+    group: str, part: str, tmp_path: Path
+) -> None:
+    ran, box = _compare(tmp_path, group, part, FREEZE[group])
+    assert ran.code == 0, ran.text
+    assert ran.output_text.splitlines() == ["same=true"]
+    assert (box / "uv.log").read_text().split() == ["pip", "freeze", "--system"]
+    written = sorted(p.name for p in (box / ".tmp").iterdir() if p.name != "freeze.txt")
+    assert written == [f"confirmed.{group}-{part}"]
+    body = json.loads((box / ".tmp" / written[0]).read_text("utf-8"))
+    assert body["marker_run"] == int(MARKER_RUN)
+    assert body["digest"] == CI_DIGESTS[group]
+    assert (body["group"], body["part"]) == (group, part)
+    # Where it is a file the gathering takes, never one the coverage's combine would read.
+    assert not fnmatch.fnmatch(written[0], "coverage.*")
+    assert fnmatch.fnmatch(written[0], "confirmed.*")
+
+
+def _changed(group: str) -> str:
+    return FREEZE[group].replace("beta==2.0.1", "beta==2.0.2")
+
+
+NOT_THE_SAME = {
+    "another version of a package": lambda g: (_changed(g), {}),
+    "a package added": lambda g: (FREEZE[g] + "zeta==1\n", {}),
+    "a package removed": lambda g: ("\n".join(CI_LISTS[g][1:]) + "\n", {}),
+    "no marker accepted": lambda g: (FREEZE[g], {"marker_ok": "false"}),
+    "marker_ok empty": lambda g: (FREEZE[g], {"marker_ok": ""}),
+    "marker_ok odd": lambda g: (FREEZE[g], {"marker_ok": "maybe"}),
+    "marker_ok missing": lambda g: (FREEZE[g], {"marker_ok": None}),
+    "no digest for this version": lambda g: (
+        FREEZE[g],
+        {"digest_ha" if g == "ha" else "digest_ha_minimum": ""},
+    ),
+    "digest missing for this version": lambda g: (
+        FREEZE[g],
+        {"digest_ha" if g == "ha" else "digest_ha_minimum": None},
+    ),
+    "digest of the wrong length": lambda g: (
+        FREEZE[g],
+        {"digest_ha" if g == "ha" else "digest_ha_minimum": CI_DIGESTS[g][:63]},
+    ),
+    "digest not hexadecimal": lambda g: (
+        FREEZE[g],
+        {"digest_ha" if g == "ha" else "digest_ha_minimum": "z" * 64},
+    ),
+    "the two versions' digests swapped": lambda g: (
+        FREEZE[g],
+        {"digest_ha": CI_DIGESTS["ha-minimum"], "digest_ha_minimum": CI_DIGESTS["ha"]},
+    ),
+    "the other version's digest only": lambda g: (
+        FREEZE[g],
+        {
+            "digest_ha" if g == "ha" else "digest_ha_minimum": CI_DIGESTS[
+                "ha-minimum" if g == "ha" else "ha"
+            ]
+        },
+    ),
+    "an empty list": lambda g: ("", {}),
+    "comments only": lambda g: ("# nothing\n\n", {}),
+    "an editable install": lambda g: (FREEZE[g] + "-e git+https://example.invalid/x#egg=x\n", {}),
+    "a package from a url": lambda g: (FREEZE[g] + "zeta @ https://example.invalid/z.whl\n", {}),
+    "a range, not a version": lambda g: (FREEZE[g] + "zeta>=1\n", {}),
+    "a name twice with two versions": lambda g: (FREEZE[g] + "Alpha_==9\nalpha==8\n", {}),
+    "a name twice, spelt differently": lambda g: (FREEZE[g] + "Gamma_Delta==1\n", {}),
+    "unreadable bytes": lambda g: ("alpha==1.0\n\x00\x01 not a list\n", {}),
+}
+
+
+@pytest.mark.parametrize("case", sorted(NOT_THE_SAME))
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_any_doubt_about_the_packages_runs_the_tests(group: str, case: str, tmp_path: Path) -> None:
+    """The step ends with ``same=false`` and exit 0 — the tests run, the job does not fail there
+    — and leaves the part's list for the marker's writer, never a ``confirmed`` file."""
+    listing, over = NOT_THE_SAME[case](group)
+    select = {**_marker_select(), **over}
+    ran, box = _compare(tmp_path, group, "2", listing, select=select)
+    assert ran.code == 0, ran.text
+    assert ran.output_text.splitlines() == ["same=false"], case
+    written = sorted(p.name for p in (box / ".tmp").iterdir() if p.name != "freeze.txt")
+    assert not any(name.startswith("confirmed.") for name in written), case
+    assert all(name == f"installed.{group}-2.txt" for name in written), (case, written)
+    for name in written:
+        assert not fnmatch.fnmatch(name, "coverage.*")
+        assert fnmatch.fnmatch(name, "installed.*.txt")
+
+
+def test_a_part_that_tests_says_which_packages_differ_from_the_marked_run(tmp_path: Path) -> None:
+    ran, _ = _compare(tmp_path, "ha", "1", _changed("ha"))
+    assert ran.outputs == {"same": "false"}
+    assert "beta" in ran.summary + ran.stderr
+    assert "2.0.1" in ran.summary + ran.stderr
+    assert "2.0.2" in ran.summary + ran.stderr
+
+
+def test_a_part_that_tests_writes_the_list_the_marker_is_made_of(tmp_path: Path) -> None:
+    ran, box = _compare(tmp_path, "ha-minimum", "core", _changed("ha-minimum"), select={})
+    assert ran.outputs == {"same": "false"}
+    text = (box / ".tmp/installed.ha-minimum-core.txt").read_text("utf-8")
+    lines = text.splitlines()
+    assert "# group: ha-minimum" in lines
+    assert "# part: core" in lines
+    digest = next(line for line in lines if line.startswith("# digest: "))[10:]
+    assert digest == _digest_of([x for x in lines if not x.startswith("#")])
+    assert not fnmatch.fnmatch("installed.ha-minimum-core.txt", "coverage.*")
+
+
+@pytest.mark.parametrize("code", [1, 2, 127])
+def test_a_freeze_that_fails_runs_the_tests_though_it_printed_the_right_list(
+    code: int, tmp_path: Path
+) -> None:
+    ran, _ = _compare(tmp_path, "ha", "3", FREEZE["ha"], code=code)
+    assert ran.code == 0, ran.text
+    assert ran.output_text.splitlines() == ["same=false"]
+
+
+CRASHES = {
+    "an exception": "raise RuntimeError('boom')\n",
+    "an exit": "import sys\nsys.exit(3)\n",
+    "no output": "pass\n",
+    "an output after a failure": "import sys\nprint('same=true')\nsys.exit(1)\n",
+    "capital letters": "print('same=TRUE')\n",
+    "a syntax error": "def (:\n",
+}
+
+
+@pytest.mark.parametrize("case", sorted(CRASHES))
+def test_a_script_that_crashes_or_says_nothing_clear_runs_the_tests(
+    case: str, tmp_path: Path
+) -> None:
+    ran, _ = _compare(tmp_path, "ha", "4", FREEZE["ha"], script=CRASHES[case])
+    assert ran.code == 0, ran.text
+    assert ran.output_text.splitlines() == ["same=false"], case
+
+
+def test_a_missing_script_runs_the_tests(tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    (box / "scripts/ci_select.py").unlink()
+    extra = _fake_uv(box, FREEZE["ha"])
+    ran = _run(box, _compare_step(), _ctx(select=_marker_select()), extra=extra)
+    assert ran.code == 0, ran.text
+    assert ran.output_text.splitlines() == ["same=false"]
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+@pytest.mark.parametrize("part", ["core", "2"])
+def test_a_failing_test_run_fails_its_step_and_leaves_no_coverage_for_the_gathering(
+    group: str, part: str, tmp_path: Path
+) -> None:
+    box = _box(tmp_path)
+    (box / ".tmp").mkdir()
+    tests = next(s for s in _job("parts")["steps"] if "pytest" in s.get("run", ""))
+    body = (
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "with open(os.environ['RECORDED'], 'a') as f:\n"
+        "    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+        "if os.environ['RECORDED_EXIT'] == '0':\n"
+        "    open('.tmp/coverage', 'w').close()\n"
+        "sys.exit(int(os.environ['RECORDED_EXIT']))\n"
+    )
+    _tool(box, "python", body)
+    context = _ctx(group=group, part=part)
+    ok = _run(box, tests, context, extra={"RECORDED": str(box / "args"), "RECORDED_EXIT": "0"})
+    assert ok.code == 0, ok.text
+    assert [p.name for p in (box / ".tmp").iterdir()] == [f"coverage.{group}-{part}"]
+    call = (box / "args").read_text("utf-8")
+    assert ("tests/core" in call.replace("--ignore=tests/core", "")) == (part == "core")
+    assert (f"--part {part}/4" in call) == (part != "core")
+    other = tmp_path / "failing"
+    other_box = _box(other)
+    (other_box / ".tmp").mkdir()
+    _tool(other_box, "python", body)
+    bad = _run(
+        other_box, tests, context, extra={"RECORDED": str(other_box / "args"), "RECORDED_EXIT": "1"}
+    )
+    assert bad.code != 0
+    assert list((other_box / ".tmp").iterdir()) == []
+
+
+# --- the page's two jobs ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("role", ["page", "browser"])
+def test_the_page_jobs_skip_every_step_but_the_summary_on_marker_ok_alone(role: str) -> None:
+    """The page's packages come from the lock file with its checksums, part of the tree, so on
+    an accepted marker the job says so and skips the rest; anything but ``true`` runs it all."""
+    job = _job(role)
+    key = f"needs.{_ids()['select']}.outputs.marker_ok"
+    summary = _step_running(job, "GITHUB_STEP_SUMMARY")
+    for step in job["steps"]:
+        for failed in (False, True):
+            assert not _wants(step.get("if"), {key: "true"}, failed=failed) or step is summary
+        for value in ("false", "", None, "maybe", "0", "yes"):
+            assert _wants(step.get("if"), {key: value}) == (step is not summary), (
+                step.get("name"),
+                value,
+            )
+    marker = _job("marker")
+    expression = _step_running(marker, "ci_select.py write-marker")["env"]["MARKER_OK"]
+    assert expression.strip() == f"${{{{ {key} }}}}"  # the very output these jobs skip on
+
+
+@pytest.mark.parametrize("role", ["page", "browser"])
+def test_the_page_jobs_say_which_run_they_rely_on(role: str, tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    step = _step_running(_job(role), "GITHUB_STEP_SUMMARY")
+    context = _ctx(
+        select={"marker_ok": "true", "marker_run": MARKER_RUN, "marker_evidence_date": STARTED},
+        **{"github.workspace": str(box)},
+    )
+    ran = _run(box, step, context)
+    assert ran.code == 0, ran.text
+    assert f"/actions/runs/{MARKER_RUN}" in ran.summary
+    assert STARTED in ran.summary
+
+
+# --- the two jobs per version ---------------------------------------------------------------
+
+
+def _version_job(
+    tmp_path: Path,
+    group: str,
+    files: Mapping[str, str] | None,
+    *,
+    results: Mapping[str, str | None] | None = None,
+    select: Mapping[str, str | None] | None = None,
+) -> tuple[bool, dict[str, str], str]:
+    """Run the gate and the gathering of a per-version job as GitHub does; returns whether the
+    job failed, the gathering's outputs and everything they said."""
+    box = _box(tmp_path)
+    job = _job("versions")
+    folder = box / _steps_using(job, "actions/download-artifact")[0]["with"]["path"]
+    if files is not None:
+        _put(folder, files)
+    context = _ctx(group=group, select=select, results=results)
+    gate = _step_running(job, "ci_select.py gate")
+    gather = _step_running(job, "ci_select.py gather")
+    first = _run(box, gate, context, tag="gate")
+    if first.code != 0:
+        return True, {}, first.text
+    context[f"steps.{gate['id']}.outputs.outcome"] = first.outputs.get("outcome")
+    assert _wants(gate.get("if"), {}), "the gate always runs"
+    if not _wants(gather.get("if"), context):
+        return False, {}, first.text
+    second = _run(box, gather, context, tag="gather")
+    return second.code != 0, second.outputs, first.text + second.text
+
+
+def test_the_per_version_job_reads_the_selection_before_anything_else() -> None:
+    job = _job("versions")
+    steps = job["steps"]
+    gate = _step_running(job, "ci_select.py gate")
+    assert steps[0]["uses"].startswith("actions/checkout@")
+    assert steps.index(gate) == 1
+    key = f"steps.{gate['id']}.outputs.outcome"
+    for step in steps[2:]:
+        assert _wants(
+            step.get("if"),
+            {
+                key: "run",
+                f"steps.{_step_running(job, 'ci_select.py gather')['id']}.outputs.case": "tested",
+            },
+        )
+        for outcome in ("documents_only", "refused", "broken", "", None, "RUN2"):
+            assert not _wants(step.get("if"), {key: outcome}), (step.get("name"), outcome)
+
+
+def test_the_per_version_job_downloads_its_versions_parts_into_a_folder_of_its_own() -> None:
+    job = _job("versions")
+    (download,) = _steps_using(job, "actions/download-artifact")
+    given = download["with"]
+    assert given["pattern"] == "coverage-*-${{ matrix.group }}"
+    assert given["merge-multiple"] is True
+    folder = given["path"]
+    assert folder not in ("", ".", ".tmp", ".tmp/")
+    gather = _step_running(job, "ci_select.py gather")
+    ((_, arguments),) = _invocations(gather["run"])
+    assert f"--dir={folder}" in arguments
+    # Nothing else writes there: no other download, and no step but the gathering and the
+    # coverage's combine names it.
+    for step in job["steps"]:
+        if step is not download and "uses" in step:
+            assert step.get("with", {}).get("path") != folder
+    namers = [s for s in job["steps"] if folder in s.get("run", "")]
+    assert gather in namers
+    assert all("coverage combine" in s["run"] or s is gather for s in namers)
+    env = gather["env"]
+    select = _ids()["select"]
+    for name, output in (
+        ("MARKER_OK", "marker_ok"),
+        ("MARKER_RUN", "marker_run"),
+        ("MARKER_DIGEST_HA", "digest_ha"),
+        ("MARKER_DIGEST_HA_MINIMUM", "digest_ha_minimum"),
+    ):
+        assert str(env[name]).strip() == f"${{{{ needs.{select}.outputs.{output} }}}}", name
+    results = {str(v).strip() for k, v in env.items() if k not in MARKER_ENV}
+    ids = _ids()
+    assert results >= {
+        f"${{{{ needs.{ids[r]}.result }}}}" for r in ("parts", "page", "browser")
+    } | {"${{ matrix.group }}"}
+
+
+def test_the_floors_of_each_version_are_checked_only_where_its_parts_all_tested() -> None:
+    job = _job("versions")
+    gather = _step_running(job, "ci_select.py gather")
+    key = f"steps.{gather['id']}.outputs.case"
+    gate = _step_running(job, "ci_select.py gate")
+    gate_key = f"steps.{gate['id']}.outputs.outcome"
+    floors = _step_running(job, "coverage combine")
+    assert "floors = {" in floors["run"]
+    assert "95.0" in floors["run"]
+    assert 'package + "config_flow.py": 100.0' in floors["run"]
+    for step in job["steps"]:
+        if "uses" in step and step["uses"].startswith("actions/setup-"):
+            assert _wants(step.get("if"), {gate_key: "run", key: "tested"})
+    for case in ("confirmed", "mixed", "failed", "", None, "TESTED2"):
+        assert not _wants(floors["if"], {gate_key: "run", key: case}), case
+    assert _wants(floors["if"], {gate_key: "run", key: "tested"})
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_version_whose_five_parts_tested_goes_on_to_the_floors(
+    group: str, tmp_path: Path
+) -> None:
+    failed, outputs, text = _version_job(tmp_path, group, _tested_files(group))
+    assert not failed, text
+    assert outputs == {"case": "tested"}
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_version_whose_five_parts_tested_passes_though_a_marker_was_accepted(
+    group: str, tmp_path: Path
+) -> None:
+    failed, outputs, text = _version_job(
+        tmp_path, group, _tested_files(group), select=_marker_select()
+    )
+    assert not failed, text
+    assert outputs == {"case": "tested"}
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_version_whose_five_parts_confirmed_passes_naming_the_run(
+    group: str, tmp_path: Path
+) -> None:
+    failed, outputs, text = _version_job(
+        tmp_path, group, _confirmed_files(group), select=_marker_select()
+    )
+    assert not failed, text
+    assert outputs == {"case": "confirmed"}
+    assert MARKER_RUN in text
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_run_of_documents_only_passes_with_nothing_downloaded(group: str, tmp_path: Path) -> None:
+    failed, outputs, text = _version_job(
+        tmp_path,
+        group,
+        None,
+        results={"parts": "skipped", "page": "skipped", "browser": "skipped"},
+        select={"documents_only": "true", "run": "false"},
+    )
+    assert not failed, text
+    assert outputs == {}
+
+
+BAD_RESULTS = ("failure", "cancelled", "skipped", "")
+
+
+@pytest.mark.parametrize("which", ["parts", "page", "browser"])
+@pytest.mark.parametrize("result", BAD_RESULTS)
+@pytest.mark.parametrize("kind", ["tested", "confirmed"])
+def test_a_job_that_did_not_pass_fails_the_version_though_all_five_files_are_there(
+    kind: str, result: str, which: str, tmp_path: Path
+) -> None:
+    """Artifacts stay with a run across its attempts: after a re-run a part that failed before
+    its upload leaves its first attempt's file, and the files alone could pass with the parts
+    red. The parts', the page's and the browser's results are read first, in every case."""
+    files = _tested_files("ha") if kind == "tested" else _confirmed_files("ha")
+    failed, outputs, text = _version_job(
+        tmp_path, "ha", files, results={which: result}, select=_marker_select()
+    )
+    assert failed, text
+    assert outputs.get("case") not in ("tested", "confirmed")
+    assert "Traceback" not in text
+
+
+@pytest.mark.parametrize("which", ["parts", "page", "browser"])
+def test_a_job_that_did_not_pass_fails_the_version_in_the_mixed_case_too(
+    which: str, tmp_path: Path
+) -> None:
+    files = {
+        **_tested_files("ha", ("core", "1", "2")),
+        **_confirmed_files("ha", ("3", "4")),
+    }
+    failed, _, text = _version_job(
+        tmp_path, "ha", files, results={which: "failure"}, select=_marker_select()
+    )
+    assert failed, text
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_parts_that_tested_and_parts_that_confirmed_fail_asking_for_a_rerun(
+    group: str, tmp_path: Path
+) -> None:
+    """A package released in the seconds while the jobs were starting: a re-run of the failed
+    jobs alone would find the same mix, so the message says to re-run all jobs."""
+    files = {
+        **_tested_files(group, ("core", "1", "2")),
+        **_confirmed_files(group, ("3", "4")),
+    }
+    failed, outputs, text = _version_job(tmp_path, group, files, select=_marker_select())
+    assert failed
+    assert outputs.get("case") == "mixed"
+    assert "re-run all jobs" in text
+
+
+def _without(files: dict[str, str], name: str) -> dict[str, str]:
+    return {k: v for k, v in files.items() if k != name}
+
+
+WRONG_FILES: dict[str, Any] = {
+    "four parts tested, one missing": lambda g: _tested_files(g, CI_PARTS[:4]),
+    "four parts confirmed, one missing": lambda g: _confirmed_files(g, CI_PARTS[:4]),
+    "no file at all": lambda g: {},
+    "a part both tested and confirmed": lambda g: {
+        **_tested_files(g),
+        f"confirmed.{g}-1": _confirmed_text(g, "1"),
+    },
+    "a confirmed file naming another run": lambda g: {
+        **_confirmed_files(g, CI_PARTS[:4]),
+        f"confirmed.{g}-4": _confirmed_text(g, "4", run="778"),
+    },
+    "a confirmed file naming the other version's digest": lambda g: {
+        **_confirmed_files(g, CI_PARTS[:4]),
+        f"confirmed.{g}-4": _confirmed_text(
+            g, "4", digest=CI_DIGESTS["ha-minimum" if g == "ha" else "ha"]
+        ),
+    },
+    "a confirmed file that is empty": lambda g: {
+        **_confirmed_files(g, CI_PARTS[:4]),
+        f"confirmed.{g}-4": "",
+    },
+    "a confirmed file that is no JSON": lambda g: {
+        **_confirmed_files(g, CI_PARTS[:4]),
+        f"confirmed.{g}-4": "not json",
+    },
+    "a confirmed file of another version": lambda g: {
+        **_confirmed_files(g, CI_PARTS[:4]),
+        f"confirmed.{g}-4": _confirmed_text("ha-minimum" if g == "ha" else "ha", "4"),
+    },
+    "a coverage file of the other version": lambda g: {
+        **_tested_files(g),
+        f"coverage.{'ha-minimum' if g == 'ha' else 'ha'}-1": "coverage data",
+    },
+    "a list of the other version": lambda g: {
+        **_tested_files(g),
+        f"installed.{'ha-minimum' if g == 'ha' else 'ha'}-2.txt": _installed_text(
+            "ha-minimum" if g == "ha" else "ha", "2", CI_LISTS["ha"]
+        ),
+    },
+    "a confirmed file of the other version, five parts": lambda g: {
+        **_tested_files(g),
+        f"confirmed.{'ha-minimum' if g == 'ha' else 'ha'}-3": _confirmed_text(
+            "ha-minimum" if g == "ha" else "ha", "3"
+        ),
+    },
+    "a coverage file of another part": lambda g: {**_tested_files(g), f"coverage.{g}-5": "data"},
+    "a list of another part": lambda g: {
+        **_tested_files(g),
+        f"installed.{g}-5.txt": _installed_text(g, "5", CI_LISTS[g]),
+    },
+    "a confirmed file of another part": lambda g: {
+        **_confirmed_files(g),
+        f"confirmed.{g}-x": _confirmed_text(g, "x"),
+    },
+}
+
+
+@pytest.mark.parametrize("case", sorted(WRONG_FILES))
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_files_that_are_missing_wrong_or_not_this_versions_fail_the_version(
+    group: str, case: str, tmp_path: Path
+) -> None:
+    failed, outputs, text = _version_job(
+        tmp_path, group, WRONG_FILES[case](group), select=_marker_select()
+    )
+    assert failed, (case, text)
+    assert outputs.get("case") not in ("tested", "confirmed"), case
+    assert "Traceback" not in text
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+@pytest.mark.parametrize(
+    "select",
+    [
+        {"marker_ok": "false"},
+        {"marker_ok": ""},
+        {"marker_ok": None},
+        {"marker_ok": "maybe"},
+        {"marker_run": ""},
+        {"marker_run": "778"},
+        {"digest_ha": "", "digest_ha_minimum": ""},
+        {"digest_ha": None, "digest_ha_minimum": None},
+        {"digest_ha": "0" * 64, "digest_ha_minimum": "0" * 64},
+        {"digest_ha": CI_DIGESTS["ha-minimum"], "digest_ha_minimum": CI_DIGESTS["ha"]},
+    ],
+    ids=lambda s: ",".join(f"{k}={v!r}" for k, v in s.items()),
+)
+def test_five_confirmed_files_pass_only_with_the_accepted_marker_they_name(
+    group: str, select: dict[str, str | None], tmp_path: Path
+) -> None:
+    failed, outputs, text = _version_job(
+        tmp_path, group, _confirmed_files(group), select={**_marker_select(), **select}
+    )
+    assert failed, text
+    assert outputs.get("case") != "confirmed"
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_missing_folder_of_parts_fails_the_version(group: str, tmp_path: Path) -> None:
+    failed, _, text = _version_job(tmp_path, group, None, select=_marker_select())
+    assert failed, text
+
+
+SELECTION_FAILS: dict[str, Any] = {
+    "the selection failed": ({"select": "failure"}, dict.fromkeys(SELECT_OUTPUTS)),
+    "the selection was cancelled": ({"select": "cancelled"}, dict.fromkeys(SELECT_OUTPUTS)),
+    "the selection was skipped": ({"select": "skipped"}, dict.fromkeys(SELECT_OUTPUTS)),
+    "the selection failed after printing": ({"select": "failure"}, {}),
+    "refused": ({}, {"refused": "true", "run": "false"}),
+    "refused and run": ({}, {"refused": "true"}),
+    "refused and documents only": (
+        {},
+        {"refused": "true", "documents_only": "true", "run": "false"},
+    ),
+    "nothing true": ({}, {"run": "false"}),
+    "documents only and run": ({}, {"documents_only": "true"}),
+    "all three": ({}, {"documents_only": "true", "refused": "true"}),
+    "run empty": ({}, {"run": ""}),
+    "run missing": ({}, {"run": None}),
+    "run odd": ({}, {"run": "yes"}),
+    "everything empty": ({}, dict.fromkeys(("documents_only", "refused", "run"), "")),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SELECTION_FAILS))
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_selection_that_failed_or_is_not_one_true_fails_the_version(
+    group: str, case: str, tmp_path: Path
+) -> None:
+    """The job still runs (``if: always()``) and fails: the selection's outputs are exactly one
+    ``true`` of ``documents_only``, ``refused``, ``run`` — and ``refused`` is a failure."""
+    results, select = SELECTION_FAILS[case]
+    failed, outputs, text = _version_job(
+        tmp_path, group, _tested_files(group), results=results, select=select
+    )
+    assert failed, (case, text)
+    assert outputs == {}
+
+
+# --- Tests – full set -----------------------------------------------------------------------
+
+
+def _full_set(
+    tmp_path: Path,
+    *,
+    results: Mapping[str, str | None] | None = None,
+    select: Mapping[str, str | None] | None = None,
+) -> _Ran:
+    box = _box(tmp_path)
+    job = _job("full_set")
+    context = _ctx(results=results, select=select)
+    assert _wants(job["if"], context, failed=True)
+    return _run(box, _step_running(job, "ci_select.py verdict"), context)
+
+
+def test_the_full_set_reads_each_jobs_own_result_and_lists_the_matrix_job() -> None:
+    job = _job("full_set")
+    ids = _ids()
+    step = _step_running(job, "ci_select.py verdict")
+    values = {str(v).strip() for v in step["env"].values()}
+    for role in ("select", "parts", "page", "browser", "versions"):
+        assert f"${{{{ needs.{ids[role]}.result }}}}" in values, role
+    for output in ("documents_only", "refused", "run"):
+        assert f"${{{{ needs.{ids['select']}.outputs.{output} }}}}" in values
+    assert ids["versions"] in _needs(job)
+    assert job["steps"][0]["uses"].startswith("actions/checkout@")
+
+
+def test_the_full_set_passes_where_the_run_tested_and_every_job_passed(tmp_path: Path) -> None:
+    ran = _full_set(tmp_path)
+    assert ran.code == 0, ran.text
+
+
+@pytest.mark.parametrize(
+    "select",
+    [
+        {"documents_only": "true", "run": "false"},
+    ],
+)
+def test_the_full_set_passes_for_documents_only_whatever_the_skipped_jobs_say(
+    select: dict[str, str], tmp_path: Path
+) -> None:
+    ran = _full_set(
+        tmp_path,
+        select=select,
+        results={
+            "parts": "skipped",
+            "page": "skipped",
+            "browser": "skipped",
+            "versions": "success",
+        },
+    )
+    assert ran.code == 0, ran.text
+
+
+@pytest.mark.parametrize("which", ["parts", "page", "browser", "versions"])
+@pytest.mark.parametrize("result", BAD_RESULTS)
+def test_the_full_set_fails_unless_each_job_it_judges_is_success(
+    which: str, result: str, tmp_path: Path
+) -> None:
+    """With ``run`` every one of the parts, the page, the browser and the per-version jobs must be
+    ``success``; the per-version jobs are one matrix job, whose result is not ``success`` where
+    either version's job is not."""
+    ran = _full_set(tmp_path, results={which: result})
+    assert ran.code != 0, ran.text
+    assert "Traceback" not in ran.text
+
+
+@pytest.mark.parametrize("case", sorted(SELECTION_FAILS))
+def test_the_full_set_fails_where_the_selection_failed_or_is_not_one_true(
+    case: str, tmp_path: Path
+) -> None:
+    results, select = SELECTION_FAILS[case]
+    ran = _full_set(tmp_path, results=results, select=select)
+    assert ran.code != 0, (case, ran.text)
+    assert "Traceback" not in ran.text
+
+
+def test_the_full_set_fails_for_documents_only_where_the_selection_failed(tmp_path: Path) -> None:
+    ran = _full_set(
+        tmp_path,
+        results={"select": "failure"},
+        select={"documents_only": "true", "run": "false"},
+    )
+    assert ran.code != 0, ran.text
+
+
+# --- Full set passed ------------------------------------------------------------------------
+
+
+def _marker_step() -> dict[str, Any]:
+    return _step_running(_job("marker"), "ci_select.py write-marker")
+
+
+def _write_marker(
+    tmp_path: Path,
+    files: Mapping[str, str],
+    *,
+    results: Mapping[str, str | None] | None = None,
+    select: Mapping[str, str | None] | None = None,
+) -> tuple[_Ran, Path]:
+    box = _box(tmp_path)
+    job = _job("marker")
+    (download,) = _steps_using(job, "actions/download-artifact")
+    _put(box / download["with"]["path"], files)
+    context = _ctx(
+        results=results,
+        select=select,
+        **{
+            f"steps.{_tree_id(job)}.outputs.tree": CI_TREE,
+            "github.sha": CI_COMMIT,
+            "github.run_id": "9001",
+            "github.run_attempt": "1",
+            "github.event_name": "pull_request",
+        },
+    )
+    ran = _run(box, _marker_step(), context)
+    return ran, box
+
+
+def _both_tested() -> dict[str, str]:
+    return {**_tested_files("ha"), **_tested_files("ha-minimum")}
+
+
+def _marker_path(box: Path) -> Path:
+    ((_, arguments),) = _invocations(_marker_step()["run"])
+    return box / dict(a[2:].split("=", 1) for a in arguments)["out"]
+
+
+def test_the_marker_job_waits_for_nothing_but_the_jobs_it_judges() -> None:
+    job = _job("marker")
+    ids = _ids()
+    assert not {ids["upstream"], *_early_ids().values()} & set(_needs(job))
+    assert "validate" not in json.dumps(job).lower()
+    base = _ctx()
+    assert _wants(job["if"], base)
+    for role, result in (
+        ("parts", "failure"),
+        ("parts", "skipped"),
+        ("parts", ""),
+        ("full_set", "failure"),
+        ("full_set", "skipped"),
+        ("full_set", ""),
+    ):
+        assert not _wants(job["if"], _ctx(results={role: result})), (role, result)
+    for output in ({"run": "false", "documents_only": "true"}, {"run": "false", "refused": "true"}):
+        assert not _wants(job["if"], _ctx(select=output)), output
+    assert not _wants(job["if"], _ctx(select={"run": ""}))
+
+
+def test_the_marker_job_downloads_every_part_of_both_versions_into_a_folder_of_its_own() -> None:
+    job = _job("marker")
+    (download,) = _steps_using(job, "actions/download-artifact")
+    assert download["with"]["pattern"] == "coverage-*"
+    assert download["with"]["merge-multiple"] is True
+    folder = download["with"]["path"]
+    assert folder not in ("", ".", ".tmp", ".tmp/")
+    ((_, arguments),) = _invocations(_marker_step()["run"])
+    assert f"--dir={folder}" in arguments
+    # The per-version jobs' folder is a different one: the two never meet.
+    other = _steps_using(_job("versions"), "actions/download-artifact")[0]["with"]["path"]
+    assert other != folder
+
+
+def test_the_marker_is_uploaded_under_the_trees_name_for_seven_days() -> None:
+    job = _job("marker")
+    (upload,) = _steps_using(job, "actions/upload-artifact")
+    given = upload["with"]
+    assert given["name"] == f"full-set-${{{{ steps.{_tree_id(job)}.outputs.tree }}}}"
+    assert given["retention-days"] == 7
+    assert given["overwrite"] is True
+    assert given["if-no-files-found"] == "error"
+    ((_, arguments),) = _invocations(_marker_step()["run"])
+    assert given["path"].strip() == dict(a[2:].split("=", 1) for a in arguments)["out"]
+    key = f"steps.{_marker_step()['id']}.outputs.written"
+    assert _wants(upload["if"], {key: "true"})
+    for value in ("false", "", None, "TRUEISH", "no"):
+        assert not _wants(upload["if"], {key: value}), value
+
+
+def test_the_marker_is_written_where_all_ten_jobs_tested_and_passed(tmp_path: Path) -> None:
+    ran, box = _write_marker(tmp_path, _both_tested())
+    assert ran.code == 0, ran.text
+    assert ran.outputs == {"written": "true"}
+    marker = json.loads(_marker_path(box).read_text("utf-8"))
+    assert marker["version"] == 1
+    assert marker["tree"] == CI_TREE
+    assert marker["commit"] == CI_COMMIT
+    assert marker["run_id"] == 9001
+    assert marker["run_attempt"] == 1
+    assert marker["event"] == "pull_request"
+    assert marker["created"] == STARTED
+    assert marker["evidence_date"] == STARTED
+    assert set(marker["groups"]) == set(CI_GROUPS)
+    for group in CI_GROUPS:
+        assert marker["groups"][group] == {
+            "digest": CI_DIGESTS[group],
+            "packages": sorted(CI_LISTS[group]),
+        }
+    assert "constraint" not in json.dumps(marker).lower()
+    assert set(marker) == {
+        "version",
+        "tree",
+        "commit",
+        "run_id",
+        "run_attempt",
+        "event",
+        "created",
+        "evidence_date",
+        "groups",
+    }
+
+
+def test_the_evidence_date_of_a_marker_made_on_an_accepted_one_is_the_accepted_ones(
+    tmp_path: Path,
+) -> None:
+    """Where the page's jobs only confirmed, so the 7 days never begin anew for what was only
+    confirmed; the Python jobs all tested."""
+    select = {
+        "marker_ok": "true",
+        "marker_run": MARKER_RUN,
+        "marker_evidence_date": "2026-12-18T08:00:00Z",
+    }
+    ran, box = _write_marker(tmp_path, _both_tested(), select=select)
+    assert ran.outputs == {"written": "true"}
+    marker = json.loads(_marker_path(box).read_text("utf-8"))
+    assert marker["evidence_date"] == "2026-12-18T08:00:00Z"
+    assert marker["created"] == STARTED
+
+
+NO_MARKER = {
+    "a part confirmed": lambda: {
+        **_without(_without(_both_tested(), "coverage.ha-2"), "installed.ha-2.txt"),
+        **_confirmed_files("ha", ("2",)),
+    },
+    "a confirmed file beside a part that tested": lambda: {
+        **_both_tested(),
+        **_confirmed_files("ha-minimum", ("2",)),
+    },
+    "a whole version confirmed": lambda: {**_confirmed_files("ha"), **_tested_files("ha-minimum")},
+    "everything confirmed": lambda: {**_confirmed_files("ha"), **_confirmed_files("ha-minimum")},
+    "a list missing": lambda: _without(_both_tested(), "installed.ha-3.txt"),
+    "a part missing": lambda: {
+        **_tested_files("ha"),
+        **_tested_files("ha-minimum", CI_PARTS[:4]),
+    },
+    "no file at all": lambda: {},
+    "a list that is empty": lambda: {**_both_tested(), "installed.ha-1.txt": ""},
+    "a list whose digest is not its own": lambda: {
+        **_both_tested(),
+        "installed.ha-1.txt": _installed_text("ha", "1", CI_LISTS["ha"], digest="0" * 64),
+    },
+    "a version whose parts disagree": lambda: {
+        **_both_tested(),
+        "installed.ha-2.txt": _installed_text("ha", "2", [*CI_LISTS["ha"], "zeta==1"]),
+    },
+    "the other version's list in a part": lambda: {
+        **_both_tested(),
+        "installed.ha-minimum-4.txt": _installed_text("ha-minimum", "4", CI_LISTS["ha"]),
+    },
+    "a list in the wrong group": lambda: {
+        **_both_tested(),
+        "installed.ha-2.txt": _installed_text("ha-minimum", "2", CI_LISTS["ha"]),
+    },
+}
+
+
+@pytest.mark.parametrize("case", sorted(NO_MARKER))
+def test_no_marker_is_written_where_any_job_confirmed_or_a_digest_differs(
+    case: str, tmp_path: Path
+) -> None:
+    """Any doubt writes none: a cost, never a failure (exit 0), and the upload is skipped."""
+    ran, box = _write_marker(tmp_path, NO_MARKER[case]())
+    assert ran.code == 0, (case, ran.text)
+    assert ran.outputs == {"written": "false"}, case
+    assert not _marker_path(box).exists(), case
+    assert "Traceback" not in ran.text
+
+
+@pytest.mark.parametrize("which", ["parts", "page", "browser", "versions", "full_set"])
+@pytest.mark.parametrize("result", BAD_RESULTS)
+def test_no_marker_is_written_where_a_job_did_not_pass(
+    which: str, result: str, tmp_path: Path
+) -> None:
+    ran, box = _write_marker(tmp_path, _both_tested(), results={which: result})
+    assert ran.code == 0, ran.text
+    assert ran.outputs == {"written": "false"}
+    assert not _marker_path(box).exists()
+
+
+def test_no_marker_is_written_on_an_accepted_one_without_its_evidence_date(tmp_path: Path) -> None:
+    select = {"marker_ok": "true", "marker_run": MARKER_RUN, "marker_evidence_date": ""}
+    ran, box = _write_marker(tmp_path, _both_tested(), select=select)
+    assert ran.code == 0, ran.text
+    assert ran.outputs == {"written": "false"}
+    assert not _marker_path(box).exists()
+
+
+# --- the early warnings ---------------------------------------------------------------------
+
+
+def test_the_comparison_job_names_the_events_the_early_warnings_run_on() -> None:
+    """Each early warning runs where its newest differs from its pin, on a pull request into
+    ``main``, on a run that accepted a marker and by hand; every one on the schedule (the script
+    prints them all ``true`` then). The comparison job runs on those events and no other."""
+    job = _job("upstream")
+    ids = _ids()
+    key = f"needs.{ids['select']}.outputs"
+
+    def runs(
+        event: str,
+        base: str = "",
+        marker_ok: str = "false",
+        run: str | None = "true",
+        selection: str = "success",
+        cancelled: bool = False,
+    ) -> bool:
+        context = _ctx(
+            select={"run": run, "marker_ok": marker_ok},
+            results={"select": selection},
+            **{"github.event_name": event, "github.base_ref": base},
+        )
+        return _wants(job["if"], context, cancelled=cancelled)
+
+    assert runs("schedule")
+    assert runs("workflow_dispatch")
+    assert runs("pull_request", "main")
+    assert runs("pull_request", "qas", marker_ok="true")
+    assert runs("push", marker_ok="true")
+    assert not runs("pull_request", "qas")
+    assert not runs("push")
+    assert not runs("pull_request", "main", run="")
+    assert not runs("pull_request", "main", run="false")  # a refusal, documents only
+    # On the schedule and by hand it runs whatever became of the selection, so "every one on the
+    # schedule" holds where the selection failed too.
+    for selection in ("failure", "skipped", "cancelled"):
+        assert runs("schedule", run=None, selection=selection), selection
+        assert runs("workflow_dispatch", run=None, selection=selection), selection
+        assert runs("schedule", run="false", selection=selection), selection
+        # The other two cases need a selection that ran through.
+        assert not runs("pull_request", "main", selection=selection), selection
+        assert not runs("push", marker_ok="true", selection=selection), selection
+    # A run cancelled runs none of it.
+    assert not runs("schedule", cancelled=True)
+    assert not runs("workflow_dispatch", cancelled=True)
+    assert key + ".run" in job["if"]
+    assert "!cancelled()" in job["if"]
+    assert f"needs.{ids['select']}.result" in job["if"]
+
+
+def test_the_comparison_fetches_into_the_files_the_script_reads() -> None:
+    job = _job("upstream")
+    fetch = next(s for s in job["steps"] if "pypi.org" in s.get("run", ""))
+    compare = _step_running(job, "ci_select.py compare-upstream")
+    ((_, arguments),) = _invocations(compare["run"])
+    given = dict(a[2:].split("=", 1) for a in arguments)
+    assert given["pypi"] in fetch["run"]
+    assert given["newest"] in fetch["run"]
+    for option in ("pyproject", "action", "lock", "dashboard-script"):
+        assert (ROOT / given[option]).is_file(), option
+    assert fetch.get("continue-on-error") is True  # a failed fetch is a difference: it runs
+    select = _ids()["select"]
+    expected = {
+        "EVENT": "${{ github.event_name }}",
+        "MARKER_OK": f"${{{{ needs.{select}.outputs.marker_ok }}}}",
+        "MODE": "${{ inputs.early_warnings }}",
+    }
+    for name, value in expected.items():
+        assert str(compare["env"][name]).strip() == value
+    for name in ("pypi.org", "releases/latest", "dist-tags.latest"):
+        assert name in fetch["run"], name
+    assert set(job["outputs"]) == set(_early_ids())
+    for name, value in job["outputs"].items():
+        assert str(value).strip() == f"${{{{ steps.{compare['id']}.outputs.{name} }}}}"
+
+
+def _check_early_warning_condition(job: Mapping[str, Any], output: str) -> None:
+    """The early warning's own output of the comparison job, or the comparison failing; no event
+    and no branch named here — the comparison job names them."""
+    upstream = _ids()["upstream"]
+    assert _needs(job) == [upstream]
+    condition = str(job["if"])
+    assert set(re.findall(r"needs\.[\w-]+\.[\w.]+", condition)) == {
+        f"needs.{upstream}.outputs.{output}",
+        f"needs.{upstream}.result",
+    }
+    assert not re.search(
+        r"github\.(?:event_name|ref|base_ref|head_ref)|\bqas\b|\bmain\b", condition
+    )
+    key, result = f"needs.{upstream}.outputs.{output}", f"needs.{upstream}.result"
+    assert _wants(condition, {key: "true", result: "success"})
+    assert not _wants(condition, {key: "false", result: "success"})
+    assert _wants(condition, {key: None, result: "failure"})  # the comparison failed: it runs
+    assert _wants(condition, {key: "false", result: "failure"})
+    # A job cut short (its time limit) is a doubt too: its early warning runs.
+    assert _wants(condition, {key: None, result: "cancelled"})
+    assert _wants(condition, {key: "false", result: "cancelled"})
+    assert not _wants(condition, {key: None, result: "skipped"})  # no comparison: no warning
+    # Where the whole run was cancelled nothing starts.
+    assert not _wants(condition, {key: "true", result: "success"}, cancelled=True)
+    assert not _wants(condition, {key: None, result: "failure"}, cancelled=True)
+
+
+@pytest.mark.parametrize("output", ["vtherm_api", "vt_smartpi", "dashboard_sdk"])
+def test_each_early_warning_waits_for_its_own_output_and_a_failed_comparison(output: str) -> None:
+    job = _tests_yml()["jobs"][_early_ids()[output]]
+    _check_early_warning_condition(job, output)
+    # Never counted: no required job nor the marker lists it (checked above); nor does it block.
+    assert "permissions" not in job or job["permissions"] == {"contents": "read"}
+
+
+def test_the_early_warnings_run_the_same_five_parts_and_check_types_as_before() -> None:
+    jobs = _tests_yml()["jobs"]
+    parts = _job("parts")["strategy"]["matrix"]["part"]
+    for name in ("vtherm_api", "vt_smartpi"):
+        job = jobs[_early_ids()[name]]
+        assert job["strategy"]["matrix"]["part"] == parts
+        assert any(s.get("run", "").strip() == "mypy" for s in job["steps"])
+    sdk = jobs[_early_ids()["dashboard_sdk"]]
+    assert any("npm test" in s.get("run", "") for s in sdk["steps"])
+    assert any("npm run build" in s.get("run", "") for s in sdk["steps"])
+
+
+# --- the rulesets, validate.yml and release.yml ---------------------------------------------
+
+
+def _jobs_that_always_run() -> set[str]:
+    return {
+        name
+        for job in _tests_yml()["jobs"].values()
+        if str(job.get("if", "")).strip() == "always()"
+        for name in _job_names(job)
+    }
+
+
+def test_every_required_check_is_the_name_of_a_job_that_always_runs() -> None:
+    """Each ``context`` of every ruleset is, byte for byte (the en dash included), the name of a
+    job of ``tests.yml`` that has ``if: always()`` — a skipped required job counts as passed —
+    with ``integration_id`` 15368, GitHub Actions."""
+    names = _jobs_that_always_run()
+    assert {FULL_SET, *VERSION_LABELS} <= names
+    contexts: list[str] = []
+    for path in sorted((ROOT / ".github/rulesets").glob("*.json")):
+        for rule in json.loads(path.read_text("utf-8"))["rules"]:
+            if rule["type"] != "required_status_checks":
+                continue
+            checks = rule["parameters"]["required_status_checks"]
+            assert checks, path.name
+            for check in checks:
+                assert check["integration_id"] == GITHUB_ACTIONS_APP, (path.name, check)
+                assert check["context"] in names, (path.name, check["context"])
+                assert check["context"].encode() in {n.encode() for n in names}
+                contexts.append(check["context"])
+    assert contexts
+    assert "Tests - full set" not in names  # a hyphen is not the en dash
+
+
+def test_validate_and_release_leave_the_selection_alone() -> None:
+    """``validate.yml`` and ``release.yml`` are unchanged by W37.4: neither uses the selection or
+    the marker, and ``validate.yml`` keeps its own triggers."""
+    for name in ("validate.yml", "release.yml"):
+        text = (ROOT / ".github/workflows" / name).read_text("utf-8")
+        for word in ("ci_select", "full-set", "marker", "Tests –"):
+            assert word not in text, (name, word)
+    validate = _workflow("validate.yml")
+    triggers = validate[True]
+    assert set(triggers) == {"push", "pull_request", "workflow_dispatch", "schedule"}
+    assert triggers["push"] == {"branches": ["qas", "main"]}
+    assert triggers["schedule"] == [{"cron": "0 3 * * 1"}]
+    assert set(validate["jobs"]) == {"hassfest", "hacs"}
+    assert validate["permissions"] == {"contents": "read"}
+
+
+def test_the_marker_jobs_folder_is_used_by_the_writer_alone() -> None:
+    job = _job("marker")
+    (download,) = _steps_using(job, "actions/download-artifact")
+    folder = download["with"]["path"]
+    assert [s for s in job["steps"] if folder in s.get("run", "")] == [_marker_step()]
+    for step in job["steps"]:
+        if step is not download:
+            assert step.get("with", {}).get("path") != folder
+
+
+def test_the_selections_marker_folder_holds_only_the_markers_download() -> None:
+    job = _job("select")
+    (download,) = _steps_using(job, "actions/download-artifact")
+    folder = download["with"]["path"]
+    for step in job["steps"]:
+        if step is not download:
+            assert step.get("with", {}).get("path") != folder
+            assert not re.search(rf"{re.escape(folder)}(?!/marker\.json)", step.get("run", "")), (
+                step
+            )
+
+
+def test_the_reader_of_conditions_tells_a_skip_on_true_from_a_skip_on_false() -> None:
+    """The tests above judge the workflow by this reader, so it is itself checked: a step that
+    skips on ``== 'false'`` runs the tests only where the output says so, one that skips on
+    ``!= 'true'`` runs them on a missing or empty output too (GitHub compares strings without
+    regard to case and reads a missing value as empty)."""
+    key = "steps.p.outputs.same"
+    runs_on_doubt = "steps.p.outputs.same != 'true'"
+    skips_on_doubt = "steps.p.outputs.same == 'false'"
+    for value in ("false", "", None, "maybe"):
+        assert _wants(runs_on_doubt, {key: value})
+    assert not _wants(runs_on_doubt, {key: "true"})
+    assert not _wants(runs_on_doubt, {key: "TRUE"})
+    assert not _wants(skips_on_doubt, {key: ""})
+    assert not _wants(skips_on_doubt, {key: None})
+    assert _wants(skips_on_doubt, {key: "false"})
+    assert _wants("matrix.part == 'core' && " + runs_on_doubt, {key: "", "matrix.part": "core"})
+    assert not _wants("matrix.part == 'core' && " + runs_on_doubt, {key: "", "matrix.part": "1"})
+    assert _wants("always() && a.b != 'true'", {}, failed=True)
+    assert not _wants("a.b != 'true'", {}, failed=True)  # an implicit success()
+    assert _wants("${{ !cancelled() && (a == 'x' || b == 'y') }}", {"b": "y"})
+    assert _wants("${{ x.y || z }}", {"z": "main"})
+    assert not _wants("${{ x.y || z }}", {})
+    assert not _wants("${{ !cancelled() && a == 'x' }}", {"a": "x"}, cancelled=True)
+    assert _wants("${{ always() }}", {}, cancelled=True)
+
+
+# --- a pull request that changes the script is not judged by its own copy ----------------------
+
+CHANGES = {
+    "the script": ("scripts/ci_select.py", True),
+    "another file": ("README.md", False),
+    "a file named like the script": ("scripts/ci_select_extra.py", False),
+    "a file beside it": ("scripts/release.py", False),
+    "the script's copy elsewhere": ("docs/scripts/ci_select.py", False),
+}
+BASES = ("first", "second", "", "0" * 40, "f" * 40, "not-a-commit", "--version")
+
+
+def _switch_given(
+    tmp_path: Path, *, event: str, change: str, base: str, switch: str | None
+) -> tuple[str, str]:
+    """Run the selection step's own text in a repository of two commits, the second changing
+    ``change``; returns the ``--switch`` the script is given and the step's summary."""
+    box = _box(tmp_path)
+    repo = box
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "README.md").write_text("one\n", encoding="utf-8")
+    (repo / "scripts/release.py").write_text("one\n", encoding="utf-8")
+    (repo / "scripts/ci_select_extra.py").write_text("one\n", encoding="utf-8")
+    (repo / "docs/scripts").mkdir(parents=True)
+    (repo / "docs/scripts/ci_select.py").write_text("one\n", encoding="utf-8")
+    _git(repo, "add", "README.md", "scripts", "docs")
+    _git(repo, "commit", "-q", "-m", "first")
+    first = _git(repo, "rev-parse", "HEAD")
+    target = repo / change
+    target.write_text(target.read_text("utf-8") + "# changed\n", encoding="utf-8")
+    _git(repo, "add", "-A", "README.md", "scripts", "docs")
+    _git(repo, "commit", "-q", "-m", "second")
+    second = _git(repo, "rev-parse", "HEAD")
+    shas = {"first": first, "second": second}.get(base, base)
+    extra = _record(box, "run=true\n")
+    job = _job("select")
+    context = _ctx(
+        **{
+            f"steps.{_tree_id(job)}.outputs.tree": CI_TREE,
+            "github.event_name": event,
+            "github.event.pull_request.base.sha": shas,
+            "vars.CI_FULL_SET_EVERYWHERE": switch,
+        }
+    )
+    ran = _run(box, _step_running(job, "ci_select.py select"), context, extra=extra)
+    assert ran.code == 0, ran.text
+    (call,) = _recorded(box)
+    return _arguments(call)["switch"], ran.summary
+
+
+@pytest.mark.parametrize("switch", ["", "false", "FALSE", " false ", "no", "--x", "true"])
+def test_a_pull_request_that_changes_the_script_runs_the_full_set_whatever_the_variable_says(
+    switch: str, tmp_path: Path
+) -> None:
+    given, summary = _switch_given(
+        tmp_path, event="pull_request", change="scripts/ci_select.py", base="first", switch=switch
+    )
+    assert given == "true"
+    assert "scripts/ci_select.py" in summary  # says why the full set runs
+
+
+@pytest.mark.parametrize("switch", [None, "", "false", " false ", "x", "--x", "TRUE", "true"])
+@pytest.mark.parametrize("case", sorted(k for k, (_, hit) in CHANGES.items() if not hit))
+def test_a_pull_request_that_leaves_the_script_alone_passes_the_variable_on_unchanged(
+    case: str, switch: str | None, tmp_path: Path
+) -> None:
+    change, _ = CHANGES[case]
+    given, summary = _switch_given(
+        tmp_path, event="pull_request", change=change, base="first", switch=switch
+    )
+    assert given == (switch or "")
+    assert "ci_select" not in summary
+
+
+@pytest.mark.parametrize("base", ["second", "", "0" * 40, "f" * 40, "not-a-commit", "--version"])
+def test_a_base_that_shows_no_change_or_cannot_be_read_passes_the_variable_on_unchanged(
+    base: str, tmp_path: Path
+) -> None:
+    """The comparison is the selection's own to make: where git cannot tell, the owner's value is
+    handed on as it is and the script's own rules (an unreadable diff runs everything) hold."""
+    for switch in ("", "false", "x"):
+        given, _ = _switch_given(
+            tmp_path / f"s{switch or 'empty'}",
+            event="pull_request",
+            change="scripts/ci_select.py",
+            base=base,
+            switch=switch,
+        )
+        assert given == switch
+
+
+@pytest.mark.parametrize("event", ["push", "workflow_dispatch", "schedule", "", "unknown"])
+@pytest.mark.parametrize("switch", ["", "false", "x", "--x", "true"])
+@pytest.mark.parametrize("base", ["first", "", "0" * 40])
+def test_on_any_other_event_the_variables_own_value_reaches_the_switch(
+    event: str, switch: str, base: str, tmp_path: Path
+) -> None:
+    given, summary = _switch_given(
+        tmp_path, event=event, change="scripts/ci_select.py", base=base, switch=switch
+    )
+    assert given == switch
+    assert "ci_select" not in summary
+
+
+def test_the_selection_step_names_the_event_and_the_script_it_looks_for() -> None:
+    run = _step_running(_job("select"), "ci_select.py select")["run"]
+    assert 'git diff --name-only "$BASE_SHA" HEAD -- scripts/ci_select.py' in run
+    assert "pull_request" in run
+
+
+# --- Tests – full set names the run that tested -------------------------------------------------
+
+
+def _full_set_note() -> dict[str, Any]:
+    return _step_running(_job("full_set"), "GITHUB_STEP_SUMMARY")
+
+
+def test_the_full_set_names_the_run_that_tested_before_its_verdict() -> None:
+    job = _job("full_set")
+    note = _full_set_note()
+    verdict = _step_running(job, "ci_select.py verdict")
+    assert job["steps"].index(note) < job["steps"].index(verdict)
+    select = _ids()["select"]
+    key = f"needs.{select}.outputs.marker_ok"
+    assert _wants(note["if"], {key: "true"}, failed=False)
+    for value in ("false", "", None, "maybe", "0"):
+        assert not _wants(note["if"], {key: value}), value
+    # No script and no token: a summary line, nothing that decides.
+    assert "ci_select" not in note["run"]
+    assert "${{" not in note["run"]
+    assert not re.search(r"github\.token|secrets\.|GH_TOKEN|github-token", json.dumps(note))
+    assert not note.get("continue-on-error")
+    assert "uses" not in note
+    for name, output in (("MARKER_RUN", "marker_run"), ("EVIDENCE", "marker_evidence_date")):
+        assert str(note["env"][name]).strip() == f"${{{{ needs.{select}.outputs.{output} }}}}"
+
+
+def test_the_full_set_summary_gives_the_run_with_its_link_and_the_evidence_date(
+    tmp_path: Path,
+) -> None:
+    box = _box(tmp_path)
+    context = _ctx(
+        select={
+            "marker_ok": "true",
+            "marker_run": MARKER_RUN,
+            "marker_evidence_date": "2026-12-19T10:00:00Z",
+        }
+    )
+    ran = _run(box, _full_set_note(), context)
+    assert ran.code == 0, ran.text
+    assert f"https://github.example/owner/repository/actions/runs/{MARKER_RUN}" in ran.summary
+    assert f"[{MARKER_RUN}]" in ran.summary
+    assert "2026-12-19T10:00:00Z" in ran.summary
+
+
+# --- the selection job holds no credentials, its fetches are bound --------------------------------
+
+
+def test_the_selections_checkout_keeps_the_history_and_no_credentials() -> None:
+    job = _job("select")
+    given = job["steps"][0]["with"]
+    assert given["fetch-depth"] == 0
+    assert given["persist-credentials"] is False
+    # Nothing after the checkout fetches, so git needs no token.
+    for step in job["steps"][1:]:
+        assert not re.search(
+            r"\bgit\s+(?:fetch|pull|push|clone|ls-remote|remote|submodule)\b", step.get("run", "")
+        ), step.get("name")
+
+
+def test_the_lookups_loop_reads_nothing_from_its_input() -> None:
+    """``gh api`` inside ``while read`` would take the rest of the loop's input as its own."""
+    job = _job("select")
+    lookup = next(s for s in job["steps"] if "gh api" in s.get("run", ""))
+    joined = re.sub(r"\\\n\s*", " ", lookup["run"])
+    inside = [line for line in joined.splitlines() if "actions/runs/$run" in line]
+    assert len(inside) == 1
+    assert "< /dev/null" in inside[0]
+    assert re.search(r"done\s*<\s*\S+run-ids", joined)  # the loop's input is the file
+
+
+def test_every_fetch_of_the_comparison_job_is_bound_by_a_time_limit() -> None:
+    fetch = next(s for s in _job("upstream")["steps"] if "pypi.org" in s.get("run", ""))
+    joined = re.sub(r"\\\n\s*", " ", fetch["run"])
+    assert re.findall(r"\bcurl\b", joined)
+    for line in joined.splitlines():
+        if re.search(r"\bcurl\b", line):
+            assert "--max-time" in line, line
+        for tool in ("gh api", "npm view"):
+            for found in re.finditer(re.escape(tool), line):
+                assert line[: found.start()].rstrip().endswith("timeout 60"), line
+    assert len(re.findall(r"timeout 60 (?:gh api|npm view)", joined)) == len(
+        re.findall(r"\b(?:gh api|npm view)\b", joined)
+    )
