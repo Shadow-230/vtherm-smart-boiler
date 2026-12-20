@@ -273,8 +273,8 @@ Each topic lives only in its file; do not copy it here.
   2. **`dev` → `qas`**, opened only on the owner's word, after nothing else is merged into `dev`
      until it is merged: its description lists the pull requests, the checks and the J4 impact.
      That pull request does not test again what a full run passed on the very same code with the
-     very same packages: it confirms it, in about a minute and a half (its summary names the run
-     that tested); where there is no such run, or a job installs other packages, the tests run.
+     very same packages: it confirms it, in about two minutes (its summary names the run that
+     tested); where there is no such run, or a job installs other packages, the tests run.
      It runs the early warnings whose upstream differs from the pins.
   3. **`qas` → `main`**, opened on the owner's word. The owner approves and merges both. The
      workflow itself checks that the tree to merge is the very tree a full run passed on (the

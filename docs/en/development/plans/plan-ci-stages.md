@@ -821,6 +821,20 @@ branches; only then the switch. The main session reads the measures with `gh`.
   added — a step that decides has no condition (the verdict skipped on an accepted marker had
   passed every test), every argument is the run's own value or a fixed path, the floors read the
   folder the parts were downloaded into; the last, `pipefail` in a step with no pipe, needs none.
+  First seen on GitHub in the step's own pull request, #552, three runs on one tree (research,
+  "The first runs on GitHub"). The first, the pull request's, tested everything and left the
+  marker: 7 min 34 s from its start to its last job. The second, by hand, tested again, as a run
+  by hand always does — the lookup found the first run's marker and the download took it from
+  that run with the job's own token, and the selection set it aside — and left a second marker;
+  its comparison with upstream ran one early warning, the dashboard SDK's (0.4.0 against the
+  pinned 0.3.1). The third, the pull request reopened, confirmed on the newer marker: all ten
+  Python jobs installed the marked run's packages (133 per version) and skipped their lint, types
+  and tests, the page's two jobs ran nothing, the three checks passed naming the run that tested,
+  the comparison ran the same one early warning, and no new marker was written — 2 min from its
+  start to `Tests – full set`, 2 min 24 s to its last job (the estimate was a minute and a half;
+  the jobs wait for a runner at each of the four stages). `head.repo.id` comes as plain digits.
+  Not yet seen, left to W37.5: a matrix job's result where one leg fails, a job cut by its time
+  limit, a later attempt of a run, a run from a fork, a job whose packages differ.
 - **W37.5** Measure in today's layout, at least 5 days with at least two promotions into `qas` and
   one into `main`: the way to a release's job-minutes (3917 a week today, fact 6), the owner's wait
   at `dev`→`qas`, every confirmation checked by hand against `git rev-parse <ref>^{tree}`, how
