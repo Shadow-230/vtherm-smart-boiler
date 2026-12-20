@@ -13,7 +13,7 @@ the same place under `docs/pl/`.
 | [`user-guide/`](user-guide/user-guide.md) | how to install, set up and use the plugin | users |
 | [`technical/`](technical/technical.md) | how the plugin is built: its parts, one control step, tests | developers |
 | [`specification/`](specification/scope.md) | what the plugin does and why: the scope, the boiler connections, the codes used in the code | developers, reviewers |
-| [`development/`](development/plan.md) | the development plan; the plans of each release and the reviews | developers |
+| [`development/`](development/plan.md) | the development plan, the board of what is done, in work and to do; the plans of each release and the reviews | developers |
 | [`testing/`](testing/test-environment.md) | the test Home Assistant and the test reports | testers |
 | `../images/` | pictures shared by every language | — |
 
@@ -28,7 +28,7 @@ the same place under `docs/pl/`.
 | [Annotated device template](specification/device-template.yaml) (YAML) | current | [yes](../pl/specification/device-template.yaml) |
 | [Reference codes](specification/references.md) | current | [yes](../pl/specification/references.md) |
 | [Literature](specification/literature.md) | current | [yes](../pl/specification/literature.md) |
-| [Development plan](development/plan.md) | current | [yes](../pl/development/plan.md) |
+| [Development plan: the board of what is done, in work and to do](development/plan.md) | current | [yes](../pl/development/plan.md) |
 | [Test environment](testing/test-environment.md) | current | [yes](../pl/testing/test-environment.md) |
 | [Test reports: how they are made](testing/reports/README.md) | current | [yes](../pl/testing/reports/README.md) |
 | [Test report in progress](testing/reports/unreleased.md) | current | no |
@@ -39,6 +39,8 @@ the same place under `docs/pl/`.
 | [Test report of 0.2.3](testing/reports/0.2.3.md) | history | [a short page](../pl/testing/reports/0.2.3.md) |
 | [Release plans](development/plans/) | history | no |
 | [Code reviews](development/reviews/) | history | no |
+| [Code reviews: the index](development/reviews/README.md) | history | no |
+| [Development plan: history to 0.2.7](development/history-to-0.2.7.md) | history | no |
 | [Test report of 2026-10-11](testing/reports/2026-10-11-test-report.md) | history | no |
 | [Test report of 2026-10-14](testing/reports/2026-10-14-test-report.md) | history | no |
 | [Test report of 2026-11-22](testing/reports/2026-11-22-test-report.md) | history | no |
