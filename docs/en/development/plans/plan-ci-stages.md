@@ -1,8 +1,11 @@
 # Plan W37 — From a work branch to a release, each test run once
 
 Status: planned 2026-12-19; rewritten 2026-12-20 after the owner dropped `dev` (O7–O11);
-approved by the owner 2026-12-20, the answers to W37-Q1 … W37-Q8 recorded (O12, O13). What may
-start now: W37.1, W37.2 and W37.3 (the owner's go-ahead covered them); every 🔒 stop still holds.
+approved by the owner 2026-12-20, the answers to W37-Q1 … W37-Q8 recorded (O12, O13); revised
+2026-12-20 after a third review of D8, D10 and D11 (research, eighth pass): D8's check now compares
+the packages each job really installs, and two questions are open, W37-Q9 and W37-Q10. What may
+start now: W37.1, W37.2 and W37.3 (the owner's go-ahead covered them; W37.3 in the shape of
+W37-Q9 (a), which (b) would only add to); every 🔒 stop still holds.
 Built through the flow of `CLAUDE.md` ("Building a step with subagents"), each step its own pull
 request. It holds nothing up. Nothing here touches control: no code of the plugin changes, only
 the branches and when its tests run. History once built: only the ✅ of a finished step is added.
@@ -10,18 +13,20 @@ the branches and when its tests run. History once built: only the ✅ of a finis
 What W37 gives, plainly: three branches instead of four — a work branch per change, `qas`,
 `main`. A finished change runs the whole test set once, in its pull request into `qas`, about 6–7
 minutes as today. After that the same code is not tested again where nothing it depends on has
-changed: the way to `main` only confirms, in about a minute, that this very code passed, its
-packages resolve as they did, and VT, SmartPI, `vtherm_api` and the dashboard SDK have no release
-other than the pins; otherwise the full set runs again. The owner no longer approves each step
-into `qas`; the owner's word still starts every test on the test Home Assistant, and `main` and
-the tag stay the owner's.
+changed: on the way to `main` every job starts as today, installs its packages, and confirms, in
+about a minute and a half, that this very code passed and that it installed the same packages as
+the run that tested it; a job whose packages differ tests again. Whether a newer release of VT,
+SmartPI, `vtherm_api` or the dashboard also makes the full set run again is open (W37-Q9). The
+owner no longer approves each step into `qas`; the owner's word still starts every test on the
+test Home Assistant, and `main` and the tag stay the owner's.
 
 ## Where this comes from
 
 - The owner's words below.
-- The analysis: `research/2026-12-19-ci-analysis/README.md` (six passes; a later pass corrects an
-  earlier one), with `inventory.tsv` and `qas-promotions.txt` beside it. The first version of this
-  plan (a light test set on `dev`) is in git, commit f9bc3e48.
+- The analysis: `research/2026-12-19-ci-analysis/README.md` (eight passes; a later pass corrects
+  an earlier one), with `inventory.tsv`, `qas-promotions.txt` and `installed/installed.tsv` (what
+  the jobs installed, eighth pass) beside it. The first version of this plan (a light test set on
+  `dev`) is in git, commit f9bc3e48.
 
 ## The owner's words (translated from Polish)
 
@@ -85,8 +90,9 @@ the tag stay the owner's.
   release. `main` is otherwise treated as today.
 - **D7** No lighter test set now (W37-Q1 (a)).
 - **D8** The same code is not tested again only where its dependencies had no update since the
-  full run (W37-Q2, O12; as the main session reads it: the same resolved packages, and no release
-  of VT, SmartPI, `vtherm_api` or the dashboard SDK other than the pins).
+  full run (W37-Q2, O12; as the main session reads it: each job installed the same packages as
+  the run that tested this code). Whether a release of VT, SmartPI, `vtherm_api` or the dashboard
+  other than the pins also counts as an update is open (W37-Q9).
 - **D9** The early warnings only where upstream differs (W37-Q3 (a)); documents turned round
   (W37-Q4 (a)); D4's check covers both kinds of test, and "the same version" means the same commit
   and tree (W37-Q5 (a)).
@@ -191,31 +197,72 @@ Verified (2026-12-20; file:line on 41cc3aae unless a URL or a research file):
     --group "$GROUP"`, which brings the pinned Home Assistant, and a second `uv pip install --system
     --group test --group "$GROUP" -c <Home Assistant's package_constraints.txt>`, the constraints
     read from the installed `homeassistant` package (l.32-42). Only part of it is pinned, so the
-    same tree can install other versions on another day. uv (docs.astral.sh, CLI reference):
-    `uv pip compile` resolves without installing and writes the resolved list; it takes `--group`,
-    `-c`, `--python-version` and `--python-platform`; `uv pip install --dry-run` "resolve[s] the
-    dependencies and print[s] the resulting plan" without installing.
+    same tree can install other versions on another day. uv's own version is not pinned: every
+    job's log says "Falling back to latest" (eighth pass; 0.13.13 → 0.14.0 from 2026-12-05 to
+    2026-12-19), and Python's patch moved 3.14.10 → 3.14.11 on 2026-12-18 (`installed.tsv`).
+    `uv pip freeze` lists the environment's packages "in a `requirements.txt` format"
+    (docs.astral.sh/uv/pip/inspection).
 16. **Where the owner's word on the next version is recorded**: `plan-0.3.md` "Releases after
     0.2.5" (l.60 on, the owner, 2026-12-15) names each coming release with its items; `CLAUDE.md`
     ("Where to continue") points to it ("which item goes where"). A pull request names no release
     (`CLAUDE.md`, the Git rule).
+17. **What the jobs really install** (eighth pass: the logs of 26 successful runs, the first and
+    the last of each day, 2026-12-05 … 2026-12-19; `installed/installed.tsv`, one list per job
+    beside it, read from uv's "+ name==version" lines): every job of one run installs the same
+    list (run 50498966658: one digest per Home Assistant version over its five jobs). Runs hours
+    and days apart install the same list while nothing was released, across uv 0.13.15 → 0.13.17
+    → 0.14.0 and Python 3.14.10 → 3.14.11 (one digest from 2026-12-16 to 2026-12-18). The list
+    changes often by itself: in 15 days the supported version's list changed 9 times with no
+    change of the repository's pins (`regex` four times, `idna`, `btsocket`, `urllib3`, `josepy`
+    with `multidict`; the oldest version's also `nab-*` twice) — about 0.6 changes a day. So a
+    confirmation within the hour finds the same packages about 97 times in 100, after two days
+    about 3 in 10 (the main session's estimate from that rate).
+18. **Job outputs** (docs.github.com, "Workflow syntax", `jobs.<job_id>.outputs`): "a maximum of 1
+    MB per job", 50 MB per run; in a matrix "the last matrix job that runs and sets the output will
+    override the output value". So the ten parts cannot hand their digests on as outputs; one job
+    (the selection) can hand on a few kilobytes.
+19. **Another run's artifact** (`actions/download-artifact`'s README, read 2026-12-20):
+    `github-token` "is required when downloading artifacts from a different repository or from a
+    different workflow run"; `run-id` names that run; its example uses `name` with `run-id` and a
+    "token with actions:read permissions on target repo". `tests.yml` pins it today by its commit
+    (l.271, v8.0.2).
+20. **The dashboard's pins**: the SDK `@vtherm/dashboard-sdk` 0.3.1 (`frontend/package.json` l.22,
+    `frontend/package-lock.json` l.12, l.881-883) and the dashboard's release zip 0.3.1
+    (`scripts/bootstrap_dashboard.sh` l.13-15, its SHA-256 beside it), while the SDK 0.4.0 is out
+    (research, second pass: the SDK's early warning tested 0.4.0). "Always the newest"
+    (`CLAUDE.md` l.173-180) covers VT, SmartPI and `vtherm_api` only. The early warnings pick the
+    newest as GitHub's `releases/latest` for VT and SmartPI (`tests.yml` l.434), npm's `latest`
+    for the SDK (l.397) and `uv pip install -U` for `vtherm-api` (l.354).
+21. **The required check's name** (`.github/rulesets/main.json`, `qas.json`, `dev.json`): each
+    `context` carries an en dash (U+2013, bytes `e2 80 93`) — "Tests – supported Home Assistant
+    version" — and `integration_id` 15368. The name is the matrix job's `name:
+    ${{ matrix.label }}` (`tests.yml` l.227-240). The per-version floors are checked in those two
+    jobs (l.312-332), over the artifacts `coverage-*-${{ matrix.group }}` (l.276, the fix of
+    2026-12-07).
 
 Assumed:
 
 - **A1** A `tests/conftest.py` hook for the worker count is loaded before xdist asks it; 4 workers
   on 2 physical cores make a part 25–35 % faster (expected from SMT, not measured).
-- **A2** A job with `actions: read` may list artifacts, read runs (with their `run_attempt`) and
-  download an artifact's content, a fork's token included.
-- **A3** The 7 days are a further guard for what the fingerprint does not see: the runner's image,
-  uv's own version, packages fetched outside the resolution.
+- **A2** A job with `actions: read` may list artifacts and read runs (with their `run_attempt`)
+  through the runner's `gh api`, and download another run's artifact with
+  `actions/download-artifact`, `run-id` and `github-token` (fact 19), a fork's token included. Its
+  README says so; it is seen working in W37.5.
+- **A3** The 7 days are the guard for what the digest does not see: Python's patch release, the
+  runner's image, uv's own version, Chromium's system libraries (apt) and Playwright's browser for
+  the browser job. The data (fact 17) shows the list did not move with uv's or Python's version;
+  the rest is not measured.
 - **A4** A repository variable reaches every run, and one that cannot read it behaves as if unset;
   `actions/upload-artifact` with `overwrite: true` replaces a first attempt's artifact on a re-run.
-- **A5** A dry resolution moves whenever the install would: both use uv's resolver on the same
-  groups and constraints, the first step of the install aside (fact 15); and uv resolves for
-  Python 3.14 from the selection job without installing that Python. Where they part, the
-  fingerprint may miss a change; the 7 days bound it.
-- **A6** Home Assistant's `package_constraints.txt` is fixed for a pinned Home Assistant version
-  (it ships inside the released package, which PyPI does not let change).
+- **A5** `uv pip freeze --system` lists every package the two install steps put into the runner's
+  Python — the list fact 17 read from the logs — plus what that Python brings itself (`pip`,
+  assumed). The `--system` flag is not on the inspection page (fact 15); W37.4 runs it before
+  relying on it. A Python patch whose `pip` differs changes the digest: the tests run, a cost only.
+- **A6** For `vtherm-api`, "newest" — the highest release on PyPI that is neither a pre-release nor
+  yanked — is what `uv pip install -U vtherm-api` picks. uv's documentation says it prefers stable
+  releases (docs.astral.sh/uv/concepts/resolution); that it skips yanked ones is assumed from PEP
+  592. Where the test environment's constraints hold the newest back, the warning runs and
+  installs an older one: a needless warning, never a missed one.
 
 Literature: none applies. W37 sets no value and no rule of control and adds no option a user
 sees; scope §3, principles 11–14 (`docs/en/specification/scope.md` l.75-174) are not touched.
@@ -227,13 +274,15 @@ sees; scope §3, principles 11–14 (`docs/en/specification/scope.md` l.75-174) 
 | work branch (`claude/<topic>`, `feature/…`) | one function or fix | none by itself; by hand: the touched area's checks locally, the full set on GitHub (`gh workflow run tests.yml --ref <branch>`) | Claude |
 | pull request into `qas` | finished changes for the next version, as the owner defines it (D10) | the full set once, on the tree merged (strict); documents no test reads: none | Claude merges once the whole run has finished, `Full set passed` included |
 | `qas` | the next version in the making; the source of the test Home Assistant | its push confirms | the owner's word starts a test |
-| pull request `qas`→`main` | D4: the very code that passed | confirms in about a minute; names the `qas` state the test Home Assistant ran | the owner approves, merges |
+| pull request `qas`→`main` | D4: the very code that passed | confirms in about a minute and a half; names the `qas` state the test Home Assistant ran | the owner approves, merges |
 | `main` | code ready for a release (D6) | its push confirms; weekly the full set and every early warning | — |
 | tag on `main` | the release (D5) | `release.yml`, unchanged | the owner |
 
-"Confirms" means, here and below: a marker for this exact tree (next section), packages that
-resolve as they did then, and no release of VT, SmartPI, `vtherm_api` or the dashboard SDK other
-than the pins (D8). Any of the three missing → the full set, as if no marker existed.
+"Confirms" means, here and below: every job starts as today; where a marker for this exact tree
+exists (next section), each Python job installs its packages and skips its tests only where it
+installed the same packages as the run that wrote the marker, and the page's two jobs skip theirs
+(D8). A Python job whose packages differ tests, as if no marker existed; no marker → every job
+tests. Whether an upstream release other than the pins also stops a confirmation is W37-Q9.
 
 ### What each event runs
 
@@ -241,19 +290,20 @@ than the pins (D8). Any of the three missing → the full set, as if no marker e
 |---|---|---|
 | pull request, base not `main`, only documents no test reads (W37-Q4) | nothing | "documents only" |
 | pull request into `main` whose head is not this repository's `qas` | nothing | fail: "`main` takes pull requests from `qas` only" (D6) |
-| any other pull request | confirms; else the full set, then its marker | "passed in full by run <link>, <date>", or the result |
-| push to `qas` | confirms; else, where only such documents changed since `before`, nothing; else the full set | as above, or "documents only" |
-| push to `main` | confirms; else the full set | as above |
+| any other pull request | every job; each confirms where the marker and, for a Python job, its packages allow, else tests; where every job tested and passed, its marker | "passed in full by run <link>, <date>", or the result (some jobs may have tested, some confirmed) |
+| push to `qas` | with a marker, as above; else, where only such documents changed since `before`, nothing; else every job tests | as above, or "documents only" |
+| push to `main` | as for any other pull request | as above |
 | by hand | the full set and its marker; early warnings `if-newer` (default) or `always` | the result |
 | schedule (on `main`, fact 7) | the full set; every early warning | the result |
 
-Wherever upstream has a release other than the pins, a run that would have confirmed runs the full
-set and the early warnings that differ. Until the switch a pull request into `dev` is "any other
-pull request": its tree is new, so it runs the full set as today, and `dev`→`qas` confirms. After
+Wherever upstream has a release other than the pins, a run that found a marker runs the early
+warnings that differ; whether it also tests everything again is W37-Q9. Until the switch a pull
+request into `dev` is "any other pull request": its tree is new, so it runs the full set as today,
+and `dev`→`qas` confirms. After
 it, a pull request into `qas` behaves the same way: W37.4's header and conditions name no branch
 but `qas` and `main`, so the switch changes no workflow file. Each push that changes the workflow
 needs its own grant of the `workflow` scope. **Two pushes by design** (W37-Q8 (b)): W37.4, and
-W37.8, which removes the two old check names once the rulesets require the new one; each reviewed
+W37.8, which renames the two old required jobs once the rulesets require the new one; each reviewed
 locally first, and every other fix to the workflow needs a further grant. A pull request into
 `main` is never "documents only" (D4), and it comes from `qas` only: one whose head is a work
 branch, or a fork's `qas`, fails (`CONTRIBUTING.md` l.17-18 already says such pull requests are
@@ -264,20 +314,37 @@ closed).
 As the main session proposes, for the owner to confirm at the stop before W37.4: **one** required
 check, `Tests – full set`, in place of the two. It reports the full set's result on both Home
 Assistant versions with their floors, the page and the browser; or "passed in full by run …"; or
-"documents only"; or the refusal. The jobs per version stay visible as jobs. Three steps, so no
+"documents only"; or the refusal. The two jobs per version stay, and keep their work: each
+gathers its version's five parts and checks every module's floor over that version's own coverage
+(fact 21). `Tests – full set` needs both and fails unless each is `success`. Three steps, so no
 merge is ever blocked: (i) W37.4 adds it beside the two old ones, all three reporting on every run;
 (ii) at the switch (W37.6) the owner, who edits `qas`'s ruleset anyway, requires the new name in
-`qas`'s and `main`'s rulesets instead of the old two; (iii) W37.8, a second workflow push, removes
-the old two. Below, "the required check" means all three until (iii).
+`qas`'s and `main`'s rulesets instead of the old two; (iii) W37.8, a second workflow push, gives
+the two per-version jobs names of their own that no ruleset requires — proposed: `Parts and floors
+– supported Home Assistant version` and `Parts and floors – oldest supported Home Assistant
+version` — their floors unchanged. Below, "the required check" means all three until (iii).
+
+The name must match byte for byte. Today's names carry an en dash (U+2013) and the rulesets name
+the check with `integration_id` 15368, GitHub Actions (fact 21); a hyphen typed in its place would
+name a check no run reports and block every merge. So at (ii) the owner picks the name from the
+list GitHub's ruleset page suggests (source: GitHub Actions) rather than typing it — that the page
+lists checks that have reported in the repository is assumed, and W37.4's runs make the new name
+report; before the stop at W37.8 the main session reads both
+rulesets (`gh api repos/Shadow-230/vtherm-smart-boiler/rulesets/<id>`) and compares each
+`context` byte for byte with the job's name in `tests.yml`, and its `integration_id` with 15368.
 
 ### How a later run knows this exact code passed
 
-Kept from the first version, as reviewed. A job `Full set passed` runs only in a run that itself
-ran the full set — never in one a marker confirmed (else the 7 days would renew themselves), never
-in a documents-only run — and only where the required checks succeeded; the early warnings and
-Validate are not part of it. It uploads `full-set-<tree>` (`git rev-parse HEAD^{tree}`: tree,
-commit, run, `run_attempt`, event, date; per Home Assistant version the packages' fingerprint and
-the constraints file it was made with, below), kept 7 days, `overwrite: true` (A4). A later run looks
+Kept from the first version, as reviewed, with what it holds changed. A job `Full set passed`
+writes a marker only in a run where every job tested — the selection accepted no marker, so no
+job confirmed (else the 7 days would renew themselves) — never in a documents-only run, only where
+every job it needs is `success`, and only where the five Python jobs of each Home Assistant version
+report the same digest (fact 17); otherwise it writes none, and its summary says why. The early
+warnings and Validate are not part of it. It uploads `full-set-<tree>` (`git rev-parse
+HEAD^{tree}`: tree, commit, run, `run_attempt`, event, date; per Home Assistant version the
+digest of the installed packages and their list, below; no constraints file), kept 7 days,
+`overwrite: true` (A4). The parts hand it their digests and lists in their artifacts, not as job
+outputs, as a matrix keeps only the last job's (fact 18). A later run looks
 the name up (`GET /repos/{owner}/{repo}/actions/artifacts?name=full-set-<tree>`) and accepts a
 marker only where `expired` is false, `created_at` is under 7 days old and not in the future,
 `workflow_run.repository_id` and `head_repository_id` are both this repository's (a fork's run
@@ -289,28 +356,64 @@ checkout keeps GitHub's default ref (in a pull request, the merge).
 
 ### "The dependencies had no update" (D8, as the main session reads O12)
 
-Two checks, beside the marker; either failing means the full set, never a confirmation:
+Two checks, beside the marker. The first is built; the second is open (W37-Q9). No dry
+resolution is made: what a job would install is not guessed beforehand, it is read after the job
+has installed it (fact 17).
 
-- **What the tests were installed with.** Per Home Assistant version, the full set's run writes a
-  fingerprint into its marker: the SHA-256 of the sorted `name==version` lines that `uv pip compile
-  --group test --group <group> -c <constraints> --python-version 3.14 --python-platform
-  x86_64-unknown-linux-gnu --no-header --no-annotate` prints — the same groups and constraints the
-  install uses (fact 15) — with the constraints file itself, read from the installed Home
-  Assistant. A confirming run downloads the marker, runs the same command with that constraints
-  file (fixed for the pinned Home Assistant, A6; the tree pins its version), nothing installed,
-  and accepts only an equal fingerprint (A5). A resolution that fails, prints nothing readable, or
-  a marker without a fingerprint → the full set. Cost, an estimate: `setup-uv` with its cache and
-  two resolutions, about 10–20 s warm and up to a minute cold, on top of the confirmation's minute.
-  This replaces the 7 days' old reason (packages below the pins drifting).
-- **The watched dependencies.** Where VT, SmartPI, `vtherm_api` or the dashboard SDK has a release
-  other than the pin (the early warnings' comparison), nothing is confirmed: the full set runs, and
-  the early warnings that differ with it (D9). What it costs: between an upstream release and the
-  pull request that moves the pins ("always the newest", `CLAUDE.md`), every event on the way to
-  `main` runs the full set — about 45 job-minutes each and 7 minutes of waiting — plus the early
-  warnings, about 37 job-minutes each (estimate from fact 6).
+- **What the tests were installed with** (the main session's design). Every job starts as today.
+  The selection job (`What to run`) does not decide "confirmed" by itself; with `run` it hands on
+  whether it accepted a marker for this tree (`marker_ok`), the run that wrote it, and the marker's
+  digest and package list per Home Assistant version (empty where none).
+  - **Each of the ten Python jobs** (`parts`) installs its environment with the same action as
+    today. One step then lists what is installed (`uv pip freeze --system`, A5), has
+    `scripts/ci_select.py` turn it into a digest — the SHA-256 of the sorted, normalised
+    `name==version` lines — and compares it with the marker's digest for its version. Equal, with
+    `marker_ok`: the step says `same=true`; the job skips Ruff, formatting, types and the tests and
+    uploads, in its usual artifact, a small "confirmed" file naming the run that tested. Anything
+    else: the steps run as today, and the artifact carries the coverage, the job's digest and its
+    list. A step skips only on exactly `same == 'true'`: a missing or misspelt output runs the
+    tests. The check that the oldest version is the one `hacs.json` declares runs either way (a
+    second).
+  - **The page's job and the browser's job** have no Python packages: their npm packages come
+    from the lock file with its checksums, part of the tree. They skip their steps on `marker_ok`
+    alone. What that does not see — Chromium's system libraries from apt, Playwright's browser
+    download, the runner's image — only the 7 days bound (A3).
+  - **The two per-version jobs** (today's required jobs, fact 21), per version: all five parts
+    tested → every part passed and every module at its floor, as today; all five confirmed → pass,
+    the floors having been checked by the run that wrote the marker, named in the summary; mixed
+    (a package released in the seconds while the jobs were starting) → fail, with the message
+    "packages changed during the run: re-run all jobs" (a re-run of the failed jobs alone would
+    find the same mix). The page's and the browser's jobs must be `success` either way.
+  - **No job is skipped as a whole** except, as today, for documents only, and for `refused`. The
+    required check needs every job `success`, as today, so GitHub's "a skipped required job counts
+    as passed" gains no new path; every required job keeps `if: always()` (below).
+  - **Where a marker exists but a Python job's packages differ**, that job tests, the page's jobs
+    confirm, and no new marker is written (the selection accepted one). A later event on that tree
+    tests those Python jobs again: a cost only (see "The numbers").
+  - **Transparency.** A job that tests although a marker exists prints which packages differ, the
+    marker's list against its own. A confirming job's summary names the run that tested.
+  - **How the marker's lists travel**: as outputs of the selection job, one line each, its
+    `name==version` entries separated by spaces. Each list is a few kilobytes, far below the 1 MB a
+    job may hand on (fact 18); outputs need no second download in ten jobs and no `actions: read`
+    there, and the selection job checks every entry before it hands the list on. The parts read
+    the outputs through their step's environment, never written into the step's script.
+  - **Fail safe.** A list that cannot be read, a line that is not `name==version`, one name twice
+    with two versions, an empty list, a marker without a digest for that version → the tests run.
+    The selection job's errors reading GitHub's API → `marker_ok` false → everything runs; only the
+    selection job itself failing fails the required check, as the documentation gate does today
+    (`tests.yml` l.248-251).
+- **The watched dependencies** (open, W37-Q9). As first written: where VT, SmartPI, `vtherm_api`
+  or the dashboard SDK has a release other than the pin, nothing is confirmed. As things stand it
+  would never confirm: the SDK is pinned at 0.3.1 while 0.4.0 is out, and "always the newest" does
+  not cover it (fact 20). Nor does it add information: the full set installs the pins, so running
+  it again because upstream moved repeats the same test; the early warning is the test that uses
+  the newer release. Until W37-Q9 is answered, W37.3 builds (a)'s shape: the selection takes no
+  upstream input; the early warnings' comparison (`differs`, `pins_from`) is built either way.
+  Under (b), W37.4 adds one condition: `upstream_differs` → `marker_ok` false.
 
-The 7 days stay as a further guard (A3). The pushes to `qas` and `main` confirm under the same
-conditions; a push to `qas` after a merge of only documents no test reads runs nothing.
+The 7 days stay as the guard for what the list does not see (A3); with the packages compared, they
+rarely decide anything now. The pushes to `qas` and `main` confirm under the same conditions; a
+push to `qas` after a merge of only documents no test reads runs nothing.
 
 A marker vouches only for its exact tree; there is no look-back across documents. So:
 
@@ -329,9 +432,10 @@ A marker vouches only for its exact tree; there is no look-back across documents
 
 **Fail safe.** Any doubt runs the full set: no marker, an API error or an answer it cannot read, a
 git error, no `before` commit, a marker from a fork, another workflow, expired or too old, a
-fingerprint missing or different, a resolution or an upstream comparison that failed. The
-selection job has `actions: read` and `contents: read` only; the workflow keeps `contents: read`,
-never `pull_request_target` or `workflow_run`. A confirmed run's summary names the run that tested.
+marker's list or digest missing, malformed or not matching, a job's own list unreadable or
+different. The selection job has `actions: read` and `contents: read` only; the workflow keeps
+`contents: read`, never `pull_request_target` or `workflow_run`. A confirming job's summary names
+the run that tested; a job that tests although a marker exists prints the packages that differ.
 
 **The owner's switch.** A repository variable `CI_FULL_SET_EVERYWHERE`, set by the owner to `true`,
 makes every run the full set with no marker check — today's behaviour, back without a workflow
@@ -344,9 +448,18 @@ A small job compares the newest releases with the pins: `vtherm-api` on PyPI aga
 `.github/actions/test-env/action.yml`; the dashboard SDK on npm against
 `frontend/package-lock.json`. Each runs where its newest **differs** from the pin (a release
 withdrawn upstream too) or the comparison fails — on pull requests into `main`, on any run that
-would otherwise have confirmed (D8), and by hand (W37-Q3 (a)); every one on the schedule and by
+accepted a marker (W37-Q2's answer), and by hand (W37-Q3 (a)); every one on the schedule and by
 hand with `always`. It blocks nothing and never counts for the marker. Claude's
 run by hand at a session's start, where the last is over 7 days old, moves from `dev` to `qas`.
+
+"Newest" means what each early warning installs (fact 20): for `vtherm-api`, the highest release on
+PyPI that is neither a pre-release nor yanked, what `uv pip install -U` picks (A6); for VT and
+SmartPI, GitHub's `releases/latest` (no pre-release, no draft), its tag's commit; for the SDK,
+npm's `dist-tags.latest`. The comparison job's steps fetch these (`curl` of PyPI's JSON, `gh api`,
+`npm view`) into files; the script only compares. Proposed: the dashboard's release zip
+(`scripts/bootstrap_dashboard.sh`) is watched with the SDK — GitHub's `releases/latest` of the
+dashboard against the script's version; a difference runs the SDK's early warning and is named in
+its summary. No early warning renders the page in a newer dashboard today; that is not added here.
 
 ### Where the choice lives
 
@@ -355,30 +468,48 @@ run by hand at a session's start, where the last is over 7 days old, moves from 
 
 - `documents_only(files)` — the one list of documents no test reads; `files` is `None` where the
   diff could not be read;
-- `select(event, base, head, files, marker_ok, upstream_differs, switch)` → four outputs, exactly
-  one `true`: `documents_only`, `confirmed`, `full_set`, `refused` (a pull request into `main`
-  whose `head` is not this repository's `qas`); `confirmed` only where `marker_ok` and not
-  `upstream_differs`;
-- `accept_marker(artifact, run, repository_id, now, fingerprints)` — `fingerprints` the fresh
-  resolution's per version, `None` where it failed;
-- `fingerprint(compiled)` — the sorted, normalised `name==version` lines' SHA-256;
-- `differs(pins, newest)` and `pins_from(pyproject, action, lock)` → one output per early warning;
-  the manual run's `early_warnings` input, any value but `if-newer`, counts as `always`;
+- `select(event, base, head, files, marker_ok, switch)` → three outputs, exactly one `true`:
+  `documents_only`, `refused` (a pull request into `main` whose `head` is not this repository's
+  `qas`), `run`; with `run`, `marker_ok` passed on (always false under the switch, by hand and on
+  the schedule), and false with the other two;
+- `accept_marker(artifact, run, repository_id, now)` → the marker's run and, per Home Assistant
+  version, its digest and list — or nothing. Besides the rules above, it refuses a marker whose
+  digest is not 64 hexadecimal characters, whose list has a line that is not `name==version`, or
+  whose digest is not `fingerprint` of its own list;
+- `fingerprint(listing)` — the SHA-256 of the sorted `name==version` lines of a freeze listing,
+  names normalised (lower case; runs of `-`, `_`, `.` as one `-`); blank lines and comments left
+  out; `None` where a line is anything else (an editable install, `name @ url`), where one name
+  comes twice with two versions, or where nothing is left;
+- `same(marker_ok, marker_digest, digest)` → `true` only where `marker_ok` and both digests are
+  there and equal;
+- `package_changes(marker_list, installed)` → the packages added, removed or at another version,
+  with both sides, printed by a job that tests although a marker exists;
+- `differs(pins, newest)` and `pins_from(pyproject, action, lock, dashboard_script)` → one output
+  per early warning; the manual run's `early_warnings` input, any value but `if-newer`, counts as
+  `always`; `newest_pypi(document)` picks from PyPI's JSON the newest as A6 defines it;
 - a drift guard in its tests: `tests/`, `frontend/src`, `frontend/e2e`, `scripts/`, `sim/` and
   `devenv/j4` scanned for a path into the "no test reads" list (also built from parts). Heuristic,
   not what safety rests on: a wrong list only delays a finding.
 
-A thin `main` does the git and HTTP calls and prints each output as exactly `true` or `false`. It
-runs on the runner's Python before `setup-python`: the standard library only; the lint step runs
-`mypy --python-version 3.12 scripts/ci_select.py`, as `ast.parse` checks syntax only. The two
-resolutions run in the selection job as a step of their own (`setup-uv`, `uv pip compile`), their
-output handed to the script. No path table, no second set of jobs: today's full-set jobs, each
-with a job-level `if` on `full_set`. Every required job — `Tests – full set`, and the two old
-ones until W37.8 — keeps `if: always()` (today's, l.227-231), because GitHub counts a skipped
-required job as passed; it checks its jobs: `full_set` → each `success`; `confirmed` or
-`documents_only` → each `skipped`; `refused` → it fails with its message; the selection job not
-`success`, or its outputs not exactly one `true` → it fails, as the documentation gate does today
-(l.248-251).
+A thin `main` does the git calls, reads the files the workflow's steps fetched, and prints each
+output as exactly `true` or `false` (the digests and lists as they are). **No network code in the
+script**: the selection job's steps fetch from GitHub — the artifact's lookup and the run with the
+runner's `gh api`, the marker's content with `actions/download-artifact`, pinned by its commit,
+with `run-id` and `github-token` (fact 19, A2) — and an error there leaves a file missing, so
+`marker_ok` is false. The token is in those steps' environment only, never in the script's; with
+no HTTP call in it, no token can be forwarded on a redirect. The script runs on the runner's
+Python before `setup-python` in the selection job and on the job's Python in the parts: the
+standard library only; the lint step runs `mypy --python-version 3.12 scripts/ci_select.py`, as
+`ast.parse` checks syntax only. No path table, no second set of jobs: today's jobs, each with a
+job-level `if` on `run`; inside, the steps skip on `same` (the Python jobs) or `marker_ok` (the
+page's two). Every required job — `Tests – full set`, and the two per-version jobs (required until
+W37.8, gathering after it) — keeps `if: always()` (today's, `tests.yml` l.227-231), because GitHub
+counts a skipped required job as passed. The per-version jobs: `run` → the three cases above;
+`documents_only` → pass, "documents only"; `refused` → fail with its message. `Tests – full set`:
+`run` → both per-version jobs, the page's job and the browser's job each `success`;
+`documents_only` → pass; `refused` → fail. Both fail where the selection job is not `success` or
+its outputs are not exactly one `true`, as the documentation gate does today (`tests.yml`
+l.248-251).
 
 ## Steps
 
@@ -400,32 +531,49 @@ branches; only then the switch. The main session reads the measures with `gh`.
   `CLAUDE.local.md`'s table brought up to date. It names `scripts/ci_select.py` only. Undo: the
   line removed.
 - **W37.3** `scripts/ci_select.py` (coder, on Opus — it decides what is tested before code reaches
-  a house) and `tests/test_ci_select.py` (test writer, from this plan); unused by CI yet. Undo:
-  revert.
-- 🔒 **Stop**: the owner confirms the new check's name (W37-Q8 (b)) and grants the `workflow` scope
-  for W37.4's push, taking it back at once.
+  a house) and `tests/test_ci_select.py` (test writer, from this plan); unused by CI yet. Its
+  functions as "Where the choice lives" lists them, in the shape of W37-Q9 (a): `select` takes no
+  upstream input; `differs`, `pins_from` and `newest_pypi` are built either way. The standard
+  library only, no network code. Undo: revert.
+- 🔒 **Stop**: the owner confirms the new check's name (W37-Q8 (b)), answers W37-Q9 — under (b) the
+  work item that moves the dashboard SDK and the dashboard's zip to the newest and adds them to
+  "Always the newest" comes first, and W37.4 adds the condition `upstream_differs` → `marker_ok`
+  false — and grants the `workflow` scope for W37.4's push, taking it back at once.
 - **W37.4** The first workflow push, reviewed locally first (main session; the workflow tests by
-  the test writer, same pull request): the job `What to run` with its two resolutions, the marker
-  with its fingerprints, `Full set passed`, the required check `Tests – full set` beside the two
-  old ones, the early warnings' comparison and events, the `workflow_dispatch` input, the switch,
-  the 3.12 mypy step, `-n logical` if W37.1 kept it, a new header naming no branch but `qas` and
-  `main` (no "last word"; the schedule as it runs).
+  the test writer, same pull request): the job `What to run` in the place of `Documentation only?`,
+  with its outputs (`documents_only`, `refused`, `run`; `marker_ok`, the marker's run, its digest
+  and list per version), its marker lookup through `gh api` and `actions/download-artifact`; in
+  each of the ten parts, after the install, the step that lists what is installed (`uv pip freeze
+  --system`, run first to see A5), computes the digest and says `same`, every later step but the
+  upload and the `hacs.json` check skipping on exactly `same == 'true'`, the artifact carrying the
+  coverage, the digest and the list, or the "confirmed" file; the page's and the browser's steps
+  skipping on `marker_ok`; the two per-version jobs with their three cases, their floors and the
+  artifact pattern `coverage-*-${{ matrix.group }}` kept; `Full set passed` writing the marker with
+  the digests and lists, only where every job tested and the digests of each version agree; the
+  required check `Tests – full set` beside the two old ones, needing both per-version jobs; the
+  early warnings' comparison and events, the `workflow_dispatch` input, the switch, the 3.12 mypy
+  step, `-n logical` if W37.1 kept it, a new header naming no branch but `qas` and `main` (no "last
+  word"; the schedule as it runs).
   `validate.yml`, `release.yml`, the rulesets unchanged. Beside it: `pyproject.toml` l.38-39;
   `CLAUDE.md`'s early warnings and release step 3; `CONTRIBUTING.md` "Checks". Its own run is the
   full set (`.github/` changed). Undo: the owner sets the switch; a revert under a new grant.
 - **W37.5** Measure in today's layout, at least 5 days with at least two promotions into `qas` and
   one into `main`: the way to a release's job-minutes (3917 a week today, fact 6), the owner's wait
-  at `dev`→`qas`, every confirmation checked by hand against `git rev-parse <ref>^{tree}`, the
-  resolutions' seconds, and how often a fingerprint or an upstream release forced the full set.
-  Reported to the owner; nothing changes.
-- 🔒 **Stop**: the owner says the switch may go ahead, and when. The go-ahead covers explicitly
-  Claude's merge of step 3's pull request — the one that rewrites the rule allowing that merge.
+  at `dev`→`qas`, every confirmation checked by hand against `git rev-parse <ref>^{tree}`, how
+  often a job's packages differed from the marker's (and which), how often a run ended "mixed",
+  and whether the marker's download from another run works with the job's token (A2). On every
+  run, `Tests – full set`'s verdict is compared with the two old checks'; any difference is
+  reported before the stop at W37.6. Reported to the owner; nothing changes.
+- 🔒 **Stop**: the owner says the switch may go ahead, and when, and answers W37-Q10 (its working
+  rule goes into `CLAUDE.md` at step 3). The go-ahead covers explicitly Claude's merge of step 3's
+  pull request — the one that rewrites the rule allowing that merge.
 - **W37.6** The switch, at a moment when `dev` and `qas` hold the same tree (right after a
   promotion, no pull request open):
   1. The owner changes `qas`'s ruleset to what `dev`'s is today, its `name` too: no `update` rule; a
      pull request with 0 approvals, no code-owner review, no last-push approval; the required
      check, strict; no deletion, no force push (facts 2–4). In `qas`'s and `main`'s rulesets the
-     owner requires `Tests – full set` instead of the two old names (W37-Q8 (b), step (ii)).
+     owner requires `Tests – full set` instead of the two old names (W37-Q8 (b), step (ii)),
+     picked from GitHub's list, not typed ("The required check").
   2. The owner deletes `dev` with its ruleset (W37-Q7 (b)); Claude never deletes it.
   3. The first pull request into `qas` (main session for `CLAUDE.md` and `.github/rulesets/`, docs
      writer for the rest): `qas.json` and `main.json` as set, `dev.json` removed, and every place of
@@ -443,12 +591,15 @@ branches; only then the switch. The main session reads the measures with `gh`.
   reaches the test Home Assistant; its tests by the test writer; the code critic reviews it as any
   code): the commit, its tree, and whether the deployed paths had uncommitted changes, printed and
   kept beside the instance (fact 14). Its dry run shows the record. Undo: revert.
-- 🔒 **Stop**: once both rulesets require `Tests – full set`, the owner grants the `workflow` scope
-  for W37.8's push, taking it back at once.
+- 🔒 **Stop**: once both rulesets require `Tests – full set` — read by the main session with `gh
+  api` and compared byte for byte with the job's name, `integration_id` 15368 ("The required
+  check") — the owner grants the `workflow` scope for W37.8's push, taking it back at once.
 - **W37.8** The second workflow push (main session; the workflow tests by the test writer): the two
-  old required jobs removed (W37-Q8 (b), step (iii)), and their names from `CONTRIBUTING.md`. Its
-  own run is the full set. Undo: a revert under a new grant, after the owner has required the old
-  names again.
+  per-version jobs renamed to names no ruleset requires (proposed `Parts and floors – supported
+  Home Assistant version` and `Parts and floors – oldest supported Home Assistant version`), their
+  floors, their artifact pattern and their three cases unchanged, `Tests – full set` still needing
+  both (W37-Q8 (b), step (iii)); the old names gone from `CONTRIBUTING.md`. Its own run is the full
+  set. Undo: a revert under a new grant, after the owner has required the old names again.
 - 🔒 **Stop** (O2: the local tests after GitHub): after a week of W37.6, the owner picks the local
   rule (W37-Q8, still open).
 - **W37.9** The local rule as picked (main session for `CLAUDE.md`, docs writer for
@@ -456,7 +607,8 @@ branches; only then the switch. The main session reads the measures with `gh`.
 
 ## For the owner
 
-The owner answered every question on 2026-12-20 (O12, O13); the options stay as they were offered.
+The owner answered W37-Q1 … W37-Q8 on 2026-12-20 (O12, O13); the options stay as they were
+offered. The third review raised two more, open: W37-Q9 and W37-Q10 (at the end).
 
 ### W37-Q1 ✅ A lighter set for manual runs on a work branch
 
@@ -482,9 +634,9 @@ decided: (a)** (the owner, 2026-12-20); (b) stays under "Possible later steps".
 Under all three nothing reaches `main` without the full set on its exact tree; today's repeats
 found no regression of the plugin (fact 6). Recommended: (a) with 7 days. **Decided** (the owner,
 2026-12-20): "only if the dependencies did not get an update" — beyond the options. As the main
-session reads it (D8): (a) with 7 days, and a confirmation only where the packages resolve as they
-did (the fingerprint) and no watched dependency has a release other than its pin; either failing →
-the full set ("The dependencies had no update", above).
+session reads it (D8): (a) with 7 days, and a job confirms only where it installed the same
+packages as the run that tested this code; else it tests ("The dependencies had no update",
+above). Whether a watched dependency's release other than its pin also counts is W37-Q9.
 
 ### W37-Q3 ✅ The early warnings
 
@@ -495,8 +647,8 @@ the full set ("The dependencies had no update", above).
 - (c) As today: every pull request into `qas` and `main`, whatever upstream did.
 
 With the pins at the newest, (c) repeats the pinned run (fact 6). **Recommended and decided: (a)**
-(the owner, 2026-12-20); with W37-Q2's answer, a run that would have confirmed runs them too
-where upstream differs.
+(the owner, 2026-12-20); with W37-Q2's answer, a run that accepted a marker runs them too where
+upstream differs.
 
 ### W37-Q4 ✅ Documents that tests read
 
@@ -584,6 +736,43 @@ schedule is unaffected: it runs on `main`.
   the core tests. (b) repeats GitHub; (c) sends every slip there (16 of 28 failed pull requests
   failed on the floor, the oldest version or the committed page). **Recommended: (a).**
 
+### W37-Q9 🔒 A newer release upstream: does the full set run again? (open; before W37.4)
+
+D8's first check — the packages each job installs — is built. Its second, as first written ("a
+release of VT, SmartPI, `vtherm_api` or the dashboard SDK other than the pin → nothing is
+confirmed"), would never confirm today: the SDK is pinned at 0.3.1 while 0.4.0 is out, and "Always
+the newest" covers VT, SmartPI and `vtherm_api` only (fact 20). It also adds no information: the
+full set installs the pins, so running it again because upstream moved repeats the same test; the
+early warning is the test that uses the newer release.
+
+- (a) **A newer release upstream runs the early warnings that differ** — they test it — and does
+  not make the pinned tests run again. The full set runs again only where what it installs changed:
+  the code, or the list of packages (D8's first check).
+- (b) As first written, after the dashboard SDK and the dashboard's zip are moved to the newest and
+  added to "Always the newest" (a work item of its own, before W37.4). Between an upstream release
+  and the pins' move, every event on the way to `main` runs the full set — about 45 job-minutes
+  and 7 minutes of waiting each — plus the early warnings, about 37 job-minutes each (estimate
+  from fact 6).
+
+**Recommended: (a).** Under both, a newer release is tested by its early warning and moves the pins
+under "Always the newest"; (b) adds cost and no test. Until answered, W37.3 builds (a)'s shape; (b)
+adds one condition to W37.4 (`upstream_differs` → `marker_ok` false) and the pins' move before it.
+
+### W37-Q10 🔒 Changes that ship nothing a user installs (open; before W37.6)
+
+D10 says `qas` takes what the owner defines as the next version, recorded in `plan-0.3.md` (fact
+16). Changes that ship nothing a user installs — CI, tests, documents, plans; W37's own steps
+among them — are not in that list.
+
+- (a) **They go into `qas` when finished**, as they go into `dev` today.
+- (b) Claude asks the owner for each.
+
+**Recommended: (a):** they change nothing in a release's zip, and every one still passes the full
+set or is a document no test reads. Either way, as the working
+rule's wording and not a new decision: where Claude asks, the change waits on its branch and other
+work goes on — no 🔒 stop. Refusing a pull request into `main` from anything but `qas` is D6's rule
+about the route, not a gate on what a version holds.
+
 ## The tests
 
 None reaches control: W37 changes no code of the plugin. CI's equivalent of a control outcome,
@@ -594,22 +783,28 @@ a job that did not pass.
 `tests/test_release.py` does with `release.py`):
 
 Positive:
-- A pull request into `qas` (or `dev`, or another branch) with code: no marker → the full set; a
-  marker for its tree → confirmed; only documents no test reads → documents only.
-- A pull request into `main` from this repository's `qas`, documents no test reads included → the
-  marker or the full set, never documents only.
-- A push to `qas`: a marker → confirmed; none and only such documents since `before` → documents
-  only; none and code → the full set. A push to `main` → the marker or the full set.
-- By hand → the full set, early warnings as the input says; the schedule → the full set and every
-  early warning.
+- A pull request into `qas` (or `dev`, or another branch) with code: no marker → `run`,
+  `marker_ok` false; a marker for its tree → `run`, `marker_ok` true; only documents no test reads
+  → documents only.
+- A pull request into `main` from this repository's `qas`, documents no test reads included →
+  `run`, with or without the marker, never documents only.
+- A push to `qas`: a marker → `run`, `marker_ok` true; none and only such documents since `before`
+  → documents only; none and code → `run`, `marker_ok` false. A push to `main` → `run`.
+- By hand → `run`, `marker_ok` false, early warnings as the input says; the schedule → `run`,
+  `marker_ok` false, and every early warning.
 - `CHANGELOG.md`, `LICENSE`, `docs/pl/specification/device-template.yaml`, a new `notes.md` → not
   documents only (W37-Q4 (a)).
-- Every output exactly `true` or `false`, exactly one of the four `true`; `accept_marker` takes a
-  marker of this repository and workflow, unexpired, under 7 days, its `run_attempt` the run's
-  current one, its fingerprint per version equal to the fresh one; `fingerprint` gives the same
-  value for the same packages in another order or case; `differs`: equal → no warning, newer or
-  older → the warning; the pins found in their files; the script parses as Python 3.12, imports
-  only the standard library; the drift guard finds nothing on the real repository.
+- Every output exactly `true` or `false`, exactly one of `documents_only`, `refused`, `run` `true`
+  in every case of this list and the next, and `marker_ok` `true` only with `run`; `accept_marker`
+  takes a marker of this repository and workflow, unexpired, under 7 days, its `run_attempt` the
+  run's current one, each version's digest 64 hexadecimal characters and the `fingerprint` of its
+  own list; `fingerprint` gives the same value for the same packages in another order, with blank
+  lines and comments, and with names in another case or spelt with `_`, `-` or `.` (the same
+  package); `same` → `true` only where `marker_ok` and the digests are equal; `package_changes`
+  names an added, a removed and a changed package with both versions; `differs`: equal → no
+  warning, newer or older → the warning; `newest_pypi` skips a pre-release and a yanked release;
+  the pins found in their files, the dashboard's zip with the SDK; the script parses as Python
+  3.12, imports only the standard library; the drift guard finds nothing on the real repository.
 
 Negative (each → the full set, the warning run or a refusal; never less):
 - Files: `None`; an empty list; an unknown path (`.gitignore`, `foo/bar.py`); `./` or a trailing
@@ -619,17 +814,31 @@ Negative (each → the full set, the warning run or a refusal; never less):
 - Event and base: an unknown event; a missing base; a push to `qas` whose `before` is missing, all
   zeros or unknown to git; base `main` with head a work branch, and with head a fork's `qas` →
   refused.
-- The switch: `true`, `TRUE`, `1`, `yes` → the full set, no marker check; unset, empty, `false` →
-  the normal selection.
-- The marker: none; `expired`; older than 7 days; `created_at` in the future or missing; a fork's
-  `head_repository_id`; another `repository_id`; no `workflow_run`; another workflow's `path`; one
-  bad and one good → only the good; its `run_attempt` older than the run's current one (a later
-  re-run that failed or wrote none); malformed JSON; an HTTP error or rate limit; no token.
-- The dependencies: a fingerprint different for either version, missing in the marker, or the
-  resolution failed (`None`, empty, unreadable) → the full set; an upstream release other than a
-  pin, with a good marker → the full set and that early warning; the comparison failed → the same.
+- The switch: `true`, `TRUE`, `1`, `yes` → `run`, `marker_ok` false, no marker check; unset,
+  empty, `false` → the normal selection.
+- The marker (each → `marker_ok` false): none; `expired`; older than 7 days; `created_at` in the
+  future or missing; a fork's `head_repository_id`; another `repository_id`; no `workflow_run`;
+  another workflow's `path`; one bad and one good → only the good; its `run_attempt` older than
+  the run's current one (a later re-run that failed or wrote none); malformed JSON; the lookup's
+  or the download's file missing or empty (the step's API error, rate limit or missing token); no
+  digest for one version; a digest of the wrong type (a number, a list, `null`) or not 64
+  hexadecimal characters; a digest that is not the `fingerprint` of its own list; a list with a
+  line that is not `name==version`.
+- The marker's two versions' digests swapped → each version's jobs find their digest different and
+  test (the outcome: no `same=true`).
+- The freeze listing (each → `fingerprint` `None`, so `same` false and the tests run): empty;
+  blank lines and comments only; a line that is not `name==version` (an editable install `-e …`,
+  `name @ https://…`, `name>=1`); one name twice with two versions (also as `Foo_Bar` and
+  `foo-bar`); unreadable bytes.
+- `same`: `marker_ok` false with equal digests; `marker_ok` true with a digest missing on either
+  side, empty, or different → `false`.
+- An upstream release other than a pin, with a good marker → that early warning runs; under (a)
+  `marker_ok` stays as the marker says (W37-Q9); the comparison failed → every early warning runs.
 - The early warnings: a pin not found or malformed; the newest empty, unreadable or not a version;
-  an unknown value of the manual run's `early_warnings` input → `always`.
+  PyPI's JSON with only pre-releases or only yanked releases above the pin → no newer release
+  found; an unknown value of the manual run's `early_warnings` input → `always`.
+- The script holds no network call: no `urllib`, `http.client` or `socket` import, no
+  `uv pip compile`.
 - The drift guard: a test reading `docs/en/development/x.md`, or that path built from parts.
 
 `tests/conftest.py` (W37.1): the hook answers only where `GITHUB_ACTIONS` is `true`; a run without
@@ -638,16 +847,38 @@ the commit and tree; a tree with uncommitted changes in the deployed paths is re
 answer → the record says unknown, never a commit.
 
 `tests/test_release.py`, the workflow tests (W37.4, W37.8):
-- `Tests – full set` pinned from W37.4; the two old names present until W37.8, absent after. Every
-  required job carries `if: always()` (today's has it, l.227-231, but only an upload step's is
+- `Tests – full set` pinned from W37.4; the two old names present until W37.8, absent after, and
+  the proposed per-version names after it. Every required job, and both per-version jobs before
+  and after W37.8, carries `if: always()` (today's has it, l.227-231, but only an upload step's is
   pinned, `tests/test_release.py` l.376), as GitHub counts a skipped required job as passed; the
   selection job failed → the required job still runs and fails; it fails where the outputs are not
-  exactly one `true` or `refused` is; `full_set` → its jobs `success`, else `skipped`; the floors on
-  both versions; each full-set job has a job-level `if`; no checkout sets `ref:`.
-- The selection job resolves both groups with `uv pip compile` and installs nothing; the full set's
-  marker carries both fingerprints and the constraints files.
-- `Full set passed` only where this run ran the full set and the required checks succeeded, waiting
-  for neither the early warnings nor Validate; `full-set-<tree>`, 7 days, `overwrite: true`.
+  exactly one `true` or `refused` is; `Tests – full set` needs both per-version jobs, the page's
+  and the browser's, and with `run` fails unless each is `success` (so it fails where either
+  version's job fails); each of the ten parts, the page's and the browser's jobs has a job-level
+  `if` on `run` alone; no checkout sets `ref:`.
+- The floors on both versions, and the artifact pattern `coverage-*-${{ matrix.group }}` with the
+  upload's name `coverage-${{ matrix.part }}-${{ matrix.group }}` (the fix of 2026-12-07), before
+  and after W37.8.
+- The parts: after the test environment's action, one step runs `uv pip freeze --system` and
+  `scripts/ci_select.py`, and every later step but the upload and the `hacs.json` check carries
+  `if:` with `steps.<id>.outputs.same != 'true'` (combined with today's `matrix.part == 'core'`
+  where it has one), so a step skips only on exactly `'true'`; the page's and the browser's steps,
+  but the one that writes the summary, likewise on `needs.<selection>.outputs.marker_ok != 'true'`;
+  no test, lint, type, build or browser step of the three job kinds without it. The marker's
+  digests and lists reach the step through `env:`, never written into its `run:`.
+- The per-version jobs' three cases, by their script: all five parts tested → the floors; all five
+  confirmed → pass, naming the run; mixed → fail with "re-run all jobs"; the page's or the
+  browser's job not `success` → fail in every case.
+- `Full set passed` only where the selection accepted no marker (`marker_ok` not `'true'`), every
+  job it needs succeeded and each version's five digests agree, waiting for neither the early
+  warnings nor Validate; `full-set-<tree>`, 7 days, `overwrite: true`; the marker carries each
+  version's digest and list and no constraints file.
+- No `uv pip compile` anywhere in the workflow; the token (`GH_TOKEN`, `github-token`) only in the
+  steps that call `gh api` or `actions/download-artifact`, never in a step that runs
+  `scripts/ci_select.py`; `actions/download-artifact` pinned by its commit.
+- The rulesets: every `context` in `.github/rulesets/*.json` is the name of a job in `tests.yml`
+  (a matrix job's names read from its `include` labels) that has `if: always()`, with
+  `integration_id` 15368, compared as exact strings (the en dash included).
 - The selection job has `actions: read`, `contents: read` only; no `pull_request_target` or
   `workflow_run`; no trigger or condition names a branch but `qas` and `main` (so the switch needs
   no workflow change); the early warnings on the comparison and W37-Q3's events, every one on the
@@ -667,15 +898,22 @@ Estimates from the research, measured at W37.5 and after W37.6:
 - A finished change waits for the full set as today, about 6–7 minutes (less if the worker trial
   pays); no promise of 4 minutes (W37-Q1).
 - The owner's wait at a release falls from two rounds of about 10–15 minutes (`dev`→`qas` and
-  `qas`→`main` with their early warnings; the main session's figure, not measured here) to about a
-  minute (plus the resolutions' 10–60 s, estimate) only where a marker under 7 days exists, the
-  packages resolve as they did and upstream has no release other than the pins — otherwise the full
-  set, about 7 minutes.
+  `qas`→`main` with their early warnings; the main session's figure, not measured here) to about
+  1–1.5 minutes where a marker under 7 days exists and each job installed the same packages —
+  otherwise those Python jobs test, about 7 minutes. A confirmation costs about 9 job-minutes —
+  twelve short jobs, each installing its environment, instead of today's one small job — against
+  about 45 for the full set (estimates).
+- How often it falls back (fact 17): a confirmation within the hour finds the same packages about
+  97 times in 100, after two days about 3 in 10. Where a marker exists but the packages differ, no
+  new marker is written, so every later event on that tree tests those Python jobs again — most of
+  the full set's 45 job-minutes each time, until a new tree's full run writes a marker. The 7 days
+  rarely decide anything now; they stay as the guard for what the list does not see (A3).
 - A week uses at best about 30 % of today's runner time: the pull requests into `dev` (1709 of 5836
-  job-minutes) moved to `qas`, plus a minute or two per confirmation and the early warnings where
-  upstream changed. It leaves out the weekly full run on `main`, manual full runs, the full runs
-  W37-Q4 (a) adds for the changelog and the guides, the full runs D8 adds while a package or an
-  upstream release has moved, and W37.1's one-off 270 job-minutes.
+  job-minutes) moved to `qas`, plus about 9 job-minutes per confirmation and the early warnings
+  where upstream changed. It leaves out the weekly full run on `main`, manual full runs, the full
+  runs W37-Q4 (a) adds for the changelog and the guides, the Python jobs that test again where the
+  packages moved, under W37-Q9 (b) the full runs while an upstream release is not yet pinned, and
+  W37.1's one-off 270 job-minutes.
 - About 20 fewer pull requests and approvals a week for the owner (fact 5).
 
 ## Risks
@@ -693,9 +931,18 @@ Estimates from the research, measured at W37.5 and after W37.6:
   **Claude cannot merge into `qas`** if the `update` rule stays (fact 3): the first merge shows
   it; nothing is merged around it. The rename's three steps keep a required name reporting at every
   moment; a ruleset that names a check no run reports would block every merge — so W37.8 waits for
-  both rulesets.
-- **The dependency check**: a fingerprint that misses a change (A5) is bounded by the 7 days; one
-  that changes for no real reason costs a full run, never less testing.
+  both rulesets, read and compared byte for byte (the en dash, `integration_id` 15368). A rename
+  that dropped the floors would let a module fall below its floor unseen: W37.8 keeps the
+  per-version jobs under new names, and `Tests – full set` needs both.
+- **The dependency check**: it compares what each job really installed, so it misses only what the
+  list does not hold (A3: Python's patch, the runner's image, uv, the browser's system libraries),
+  bounded by the 7 days. A list that changes for no real reason (a new `pip` with a Python patch,
+  A5) costs a test run, never less testing. A package released in the seconds while the jobs start
+  can leave a version's parts mixed: its per-version job fails and asks for all jobs to run again —
+  a red run, never a pass.
+- **The page's jobs confirm on the marker alone**: their npm packages are pinned with checksums in
+  the tree, but Chromium's system libraries and the runner's image are not; a break there shows at
+  the next full run, within 7 days, or at the weekly run.
 - **`main` is not strict**: the rule "into `main` from `qas` only" is what keeps the tree the
   `qas`→`main` pull request confirmed the tree merged. The push to `main` still checks, and before
   the owner's tag Claude checks that push's run is green (release step 4).
@@ -703,8 +950,8 @@ Estimates from the research, measured at W37.5 and after W37.6:
   is an ancestor of `main`, so it would pass. The owner's command tags `main`'s head, and that
   stays the guard (D5: the release flow unchanged); a check for the head is a possible later item.
 - **A marker vouching for the wrong code**: named by the tree; this repository's runs only; 7 days;
-  written only by a run that ran the full set itself; any doubt runs the full set. A wrong "no test
-  reads" list delays a finding to the release's pull request, never past it.
+  written only by a run in which every job tested and passed; any doubt runs the full set. A wrong
+  "no test reads" list delays a finding to the release's pull request, never past it.
 - **4 workers on 2 cores**: timing-sensitive tests may slow or flake; measured first (W37.1).
 - **HACS offers the default branch** (`CONTRIBUTING.md` l.50-52), and `main` may be ahead of the
   newest release (D6), as before a release already (`docs/en/development/plan.md` l.122); each of
@@ -719,10 +966,12 @@ Estimates from the research, measured at W37.5 and after W37.6:
   merges into `qas` only once the whole run has finished, `Full set passed` included, pushes to
   neither `qas` nor `main`); the release steps — step 2 "`dev` → `qas`" goes, step 3 becomes D4's
   check as W37-Q5 says, step 7's bookkeeping into `qas`; W37-Q6's working rule (the next version
-  as the owner defines it, recorded in `plan-0.3.md`; ask where unsure); "Tests sized to the
+  as the owner defines it, recorded in `plan-0.3.md`; ask where unsure, the change waiting on its
+  branch while other work goes on) with W37-Q10's answer; "Tests sized to the
   change" (l.370-377) says where the full set runs. W37.9: the local rule.
 - `CONTRIBUTING.md` (English only, docs writer): "Checks" (l.55-89) at W37.4 (the new check beside
-  the old two; the dependency condition) and W37.8 (the old two gone); "Branches" (l.6-22, l.44,
+  the old two; each job's packages compared with the marker's) and W37.8 (the old two renamed, no
+  longer required); "Branches" (l.6-22, l.44,
   l.53) and l.85-89 at W37.6 (strict `qas`, Claude's merges, contributors into `qas`, `main` from
   `qas` only); "Before a pull request" (l.91-101) at W37.9.
 - `README.md`, `README.pl.md` (W37.6): the badge and links to `qas`; "`main` holds the code ready
