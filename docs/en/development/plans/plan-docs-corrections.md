@@ -6,7 +6,9 @@ files and taken in); every decision answered by the owner the same day (DC-D1 to
 points asked back); approved by the owner on 2026-12-20 ("execute the plan"; many agents allowed).
 Being built through the flow of `CLAUDE.md`, "Building a step with subagents", part by part, each
 part one pull request and a stop — into `dev`, or by the flow in force once W37 has retired `dev`
-(`plan-ci-stages.md`, W37.6). Two steps wait for W37, which stood at W37.4 of nine that day: DC5
+(`plan-ci-stages.md`, W37.6). From DC1 on the parts are gathered on the work branch, one part's
+commits after another's, with no pull request yet (the owner, 2026-12-20: "work on your branch for
+now, do not use `dev`"). Two steps wait for W37, which stood at W37.4 of nine that day: DC5
 (after W37.9) and the rename, DC3.7 (no other branch in work, the owner's `workflow` scope).
 
 Documents only, in English and Polish alike, plus one part of tests (DC5). No code of the plugin
@@ -370,7 +372,7 @@ more text before installation than this README does.
 No decision needed, except where marked. English and Polish in the same pull request: every
 difference below was found the same in the Polish twin wherever it was opened.
 
-**DC1.1 — The user guide: wrong or incomplete statements.**
+**DC1.1 ✅ — The user guide: wrong or incomplete statements.**
 
 | Where | It says | The code |
 |---|---|---|
@@ -389,7 +391,7 @@ difference below was found the same in the Polish twin wherever it was opened.
 | `:243`, `:333`, `:654`, `:1640`, `:2620` against `:1802` | the sensor **Boiler diagnosis**, and once **Diagnosis** | its name is "Diagnosis" (`translations/en.json:1361`): one name throughout |
 | `:502`, `:1847` | the step codes "I13.6" and "K4" in a user's text | codes belong to the plans: taken out |
 
-**DC1.2 — The user guide: what it does not say.**
+**DC1.2 ✅ — The user guide: what it does not say.**
 
 - The outdoor cut-off on the Smart Boiler page and in the VTherm Dashboard (sections 4.12 to
   4.15 have no word of it): the status line, the drawing, the card on **Status and alarms**, the
@@ -424,7 +426,7 @@ them out, as it leaves out the correction's two entities. They are no dead code:
 code is kept on purpose for its analysis. DC5's test lists the two titles among the ones left
 out, with this reason; they get their rows when the correction is offered again.
 
-**DC1.4 — The technical document.**
+**DC1.4 ✅ — The technical document.**
 
 | Where | It says | The code |
 |---|---|---|
@@ -436,14 +438,14 @@ out, with this reason; they get their rows when the correction is offered again.
 | section 6 | the stores and the table of repair issues | the `alive` store and the forecast files added; the two repairs of the outdoor cut-off |
 | section 7 | the test layers and pins | CI's early warnings, the coverage floors, the tests' split into parts |
 
-**DC1.5 — Small ones elsewhere.**
+**DC1.5 ✅ — Small ones elsewhere.**
 
 - `CONTRIBUTING.md:38`: a release "titled with the version alone" — the title is "Smart Boiler
   vX.Y.Z" (`scripts/release.py:47`, `:412`). `:13`: `main` "from the first release on" reworded.
 - `development/plan.md:466`: "seven read-only tools" — eight.
 - `README.md:152`: the dashboard's version, as DC-D8 says.
 
-**DC1.6 — The README pair's links, where the README is shown outside GitHub.** On GitHub every link
+**DC1.6 ✅ — The README pair's links, where the README is shown outside GitHub.** On GitHub every link
 of both READMEs resolves (59 each, read as GitHub renders them, 2026-12-20). HACS shows the README
 too, and changes its text first (HACS's page code, `hacs/frontend`, `src/tools/markdown.ts`, read
 2026-12-20): it completes a relative link only where the link is written in one piece,
@@ -472,7 +474,7 @@ no `#` and a digit after a path.
 Also here: the table's link words are bare numbers ("4", "1–3", "10, 11" — the last leads to 10
 only): each row's link becomes the row's own words.
 
-**DC1.7 — The README pair's order (DC-D11 (a)).** Both READMEs, the same way: the introduction
+**DC1.7 ✅ — The README pair's order (DC-D11 (a)).** Both READMEs, the same way: the introduction
 and its warning box; the overview picture, moved up from "How it looks"; "Requirements";
 "Installation"; then "What it does", "How it looks" with the other five pictures, "Use cases" and
 the rest as today. Sections are moved whole: no sentence is rewritten or added, the headings keep
