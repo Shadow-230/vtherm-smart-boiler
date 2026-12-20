@@ -38,6 +38,7 @@ changes what is written to a boiler.
 | 0.4 | W5 | Duty cycling and a starts budget: counted in 0.4, acting only later, as W2 | in `plan-0.3.md` |
 | 0.4 | W8 | The zones' pulses known ahead: counted in 0.4, acting only later, as W2 | in `plan-0.3.md` |
 | 0.4 | — | Before 0.4, beside 0.3: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
+| 0.4 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-0.2-i24.md`); proposed | in `plan-0.3.md` |
 | Later | CH2 | A second circuit through the boiler: OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight from the boiler | in `plan-0.3.md` |
 | Later | W32 | The water follows the emitters that call, in any layout | in `plan-0.3.md` |
 | Later | W14 | The rest of a circuit behind a mixing valve: a three-point actuator on two switches, the circuit's pump (its main part went out as I28) | in `plan-0.3.md` |
@@ -47,15 +48,16 @@ changes what is written to a boiler.
 | Later | W13 | The "apply" mode of the lowest water temperature | in `plan-0.3.md` |
 | Later | W16 | A boiler's own thermostat entity: the thermostat-like mode | in `plan-0.3.md` |
 | Later | W17 | The wall thermostat as a fallback when Home Assistant fails | in `plan-0.3.md` |
-| Later | S-60 | The boiler known better: its own settings read; the gas worked out from its power where no gas rate is given | in `plan-0.3.md` |
+| Later | — | The boiler known better (the scope's S-60 items): its own settings read; the gas worked out from its power where no gas rate is given | in `plan-0.3.md` |
 | Later | W20 | I23.6: the analyses' figures kept a year in the daily summaries, with the advisor (its first part, I23.5, went out in 0.2.5) | in `plan-0.3.md` |
 | Later | — | The advisor: suggestions with their measured effect, the heating threshold by regression, the heat-up time after a setback | in `plan-0.3.md` |
 | Later | — | Water-side learning (the curve's shift first, then its slope), then the forecast for slow circuits | in `plan-0.3.md` |
 | Later | — | No monitoring mode for the whole plugin: an off or suggest-only choice per automatic feature | in `plan-0.3.md` |
-| Later | W34 | Resetting a measured building value: an undo, a confirmation that says what it costs, an entry in the journal; proposed with 0.2.6 or right after it, not placed in a release; two open decisions (🔒) | in `plan-0.3.md` |
+| Later | W34 | Resetting a measured building value: an undo, a confirmation that says what it costs, an entry in the journal; not placed in a release; two open decisions (🔒) | in `plan-0.3.md` |
 | Later | — | After VTherm Fine-Grained Demand's release: Smart Boiler brought in line with it (its "rooms cannot call" warning removed, the texts on VT's thresholds) | in `plan-0.3.md` |
 | Later | B0 | A bench that compares versions of the control on the simulator, probably in a repository of its own; nothing built; waits for the owner's decisions (B0); holds nothing up | [`plan-bench.md`](plans/plan-bench.md) |
 | Later | — | Other switches (a valve entity as the heating's switch, relay commands beyond a switch), if a user asks | in `plan-0.3.md` |
+| Later | — | Room relations as a separate plugin, smaller than Smart Boiler (from `plan-0.2-i16.md`) | in `plan-0.3.md` |
 | Later, parked | T1, T12 | Device templates: the testers' survey (T1) waits until there are testers; the whole J4 (T12) waits for the owner to start it | in `plan-device-templates-2.md` |
 | Later, parked | M4 | The AI assistants' last step; deferred entirely | in `plan-mcp.md` |
 | Later, parked | — | Hot-water charging and control; back if testers ask | in `plan-0.3.md` |
@@ -70,7 +72,10 @@ Newest release first. A pre-release's items went out again in each release after
 | Release | Code | What | Plan |
 |---|---|---|---|
 | 0.2.7 | W33 | Central heating held off above an outdoor temperature; on by default at 20 °C, with a band of 1 K | [`plan-0.2.6-w33.md`](plans/plan-0.2.6-w33.md) |
-| 0.2.7 | W36 | A release made from `main` with no file changed: the workflow writes the tag's version into the zip | [`plan-0.2.6-w36.md`](plans/plan-0.2.6-w36.md) |
+| 0.2.7 | W36 | A release made from `main` with no file changed: the workflow writes the tag's version into the zip; first out in 0.2.7-rc.1 | [`plan-0.2.6-w36.md`](plans/plan-0.2.6-w36.md) |
+| 0.2.7 | — | Two temperature sensors (the building's heating threshold, the lowest water for mild weather) read in °F where Home Assistant uses °F | no plan of its own |
+| 0.2.7 | — | The journal's settings changes shown in Home Assistant's unit | no plan of its own |
+| 0.2.7 | — | The boiler drawing's notes where no pump signal is picked, and a relay boiler's note on **Pump running** | no plan of its own |
 | 0.2.6 | 0.2.6 | The plan of 0.2.6 and 0.2.7: W35, W36 and W33 | [`plan-0.2.6.md`](plans/plan-0.2.6.md) |
 | 0.2.6 | W35 | "Boiler now": the water drawn moving while the burner burns, where no pump signal is picked | in `plan-0.2.6.md` |
 | 0.2.5 | 0.2.5 | The fixes before 0.3: the plan of its ten items | [`plan-0.2.5.md`](plans/plan-0.2.5.md) |
@@ -81,6 +86,8 @@ Newest release first. A pre-release's items went out again in each release after
 | 0.2.5 | W18 | The legacy modulation-cap release code removed | [`plan-0.2.5-w18.md`](plans/plan-0.2.5-w18.md) |
 | 0.2.5 | W19 | The documents brought in line | in `plan-0.2.5.md` |
 | 0.2.5 | W22 | Every release titled "Smart Boiler v<version>" | in `plan-0.3.md` |
+| 0.2.5 | — | Example automations "heat hot water now" in the user guide, for the OpenTherm Gateway, EMS-ESP and ESPHome OpenTherm | in `plan-0.2.5.md` |
+| 0.2.5 | — | Tested on VT 12.1.1 and SmartPI 1.1.3; Home Assistant 2026.11.0 or later; the user guide on SmartPI 1.1 | in `plan-0.2.5.md` |
 | 0.2.4 | — | 0.2.3's code under the AGPL-3.0, free only for open-source projects | no plan |
 | 0.2.3 | K7 | The first regular release; its notes describe the whole plugin | in `plan-0.2.md` |
 | 0.2.3-rc.1 | I31 | Before the release candidate: the Burner tab's fixes, the alarms' summary, I22.16 at the owner's word, F37, F38 | [`plan-0.2-i31.md`](plans/plan-0.2-i31.md) |
@@ -119,7 +126,7 @@ Newest release first. A pre-release's items went out again in each release after
 | 0.2.3-beta.1 | 0.2.2 | The step details of plan 0.2.2 | [`plan-0.2.2-details.md`](plans/plan-0.2.2-details.md) |
 | 0.2.3-beta.1 | 0.2.2 | The corrections after the review of 2026-09-26 | [`plan-0.2.2.md`](plans/plan-0.2.2.md) |
 | 0.2.3-beta.1 | 0.2.1 | The corrections after the review of 2026-09-24, and the user's control model | [`plan-0.2.1.md`](plans/plan-0.2.1.md) |
-| 0.2.3-beta.1 | 0.2 | The control base and the first release | [`plan-0.2.md`](plans/plan-0.2.md) |
+| 0.2.3-beta.1 | 0.2 | The control base and the first release; its release steps K5 to K7 carry no ✅ in the plan, and 0.2.3, the first release they were for, is out | [`plan-0.2.md`](plans/plan-0.2.md) |
 | 0.2.3-beta.1 | 0.1 | The monitor, read only; built 2026-09-24, published with 0.2 | [`plan-0.1.md`](plans/plan-0.1.md) |
 | Not released | T | Device templates, the first plan; replaced by the plan of T2–T11 | [`plan-device-templates.md`](plans/plan-device-templates.md) |
 | Not released | W1, W3 | The heat call and its hysteresis; moved to a separate plugin, VTherm Fine-Grained Demand | in `plan-0.3.md` |
@@ -220,15 +227,16 @@ steps: every release collects data for the next one.
 | 0.2.3-beta.6 | 2026-12-08 | The plugin in the VTherm Dashboard, data for AI assistants, wrong input caught everywhere, SmartPI 1.0's inputs |
 | 0.2.3-beta.7 | 2026-12-09 | "Heat hot water now" as a request, repairs that last, heating held through VT's activation delay |
 | 0.2.3-beta.8 | 2026-12-11 | A circuit behind a mixing valve run by the plugin, every circuit's flow and return, the hold of VT's "off" put right |
-| 0.2.3-rc.1 | 2026-12-12 | The release candidate: the code meant for 0.2.3, given a week on a real boiler |
+| 0.2.3-rc.1 | 2026-12-12 | The release candidate: the code meant for 0.2.3, meant to run a week on a real boiler |
 | 0.2.3 | 2026-12-14 | The plugin's first regular release, under the Apache License 2.0 |
 | 0.2.4 | 2026-12-14 | 0.2.3's code under the AGPL-3.0 |
 | 0.2.5 | 2026-12-16 | The fixes before 0.3: "Boiler now" as the boiler is, the curve's usual axes, no hand-back at a settings save, Home Assistant 2026.11.0 |
 | 0.2.6 | 2026-12-16 | "Boiler now": the water drawn moving while the burner burns |
+| 0.2.7-rc.1 | 2026-12-17 | A pre-release, the first made the new way: from `main` with no file changed, the zip carrying the version (W36) |
 | 0.2.7 | 2026-12-19 | Central heating off above an outdoor temperature; each release's zip carries its own version |
 | 0.3 | aim: January | The boiler's data, read and shown only |
 | 0.4 | aim: January–February | Where the starts come from, observed and counted only |
-| Later | aim: 2027 | The order set when planned: more circuits, the water temperature, the thermostat-like mode, fewer starts once the owner decides |
+| Later | aim: 2027 | The order set when planned: more circuits, the water temperature, the thermostat-like mode, the boiler known better, the advisor, water-side learning, fewer starts once the owner decides |
 
 Targets are aims, not commitments. The simulator stays minimal: enough to accept 0.2 before it
 reaches a real boiler.
@@ -245,3 +253,25 @@ in English only. The code reviews are listed in [`reviews/README.md`](reviews/RE
   stop after 0.2.
 
 Everything else open before 0.3 is on the board, under "To do".
+
+Where each item below stands is on the board above; these notes are kept here because no plan
+holds them.
+
+- **The thermostat-like mode through a boiler's thermostat entity** (the owner's decision of
+  2026-12-06): the form asked of VT in
+  [versatile_thermostat#2154](https://github.com/jmcollin78/versatile_thermostat/issues/2154),
+  where two users report the same rule working with a heat pump and with a boiler
+  (`research/2026-12-06-discussion-211-vtherm-dashboard.md`). Today the plugin only switches such
+  an entity between heat and off, as a relay.
+- **Ideas from `vtherm_api`** (read on 2026-11-22), none needed for the beta:
+  - *The zones' pulses known ahead.* VT tells a feature manager when each zone's cycle starts and
+    how long it heats (`async_on_underlying_power`, since `vtherm_api` 0.9.0). The plugin could tell
+    a short gap between two zones from a real end of demand, the gap that stops the burner with
+    VT's 5-minute cycle.
+  - *One signal for every zone algorithm: "this zone gets heat now".* It would be a small optional
+    contract in `vtherm_api`, talked over with VT's and SmartPI's authors first, with the working
+    plugin as the evidence, and no pull request before they agree.
+- **The VTherm Dashboard's move into VT** (its author, 2026-12-07, discussion #211): no 1.0 is
+  planned; the dashboard may be built into Versatile Thermostat; its SDK and hooks stay the
+  standard. When it moves, check which version plugins are checked against and widen
+  `DASHBOARD_VERSIONS` (`dashboard.py`, today `>=0.3.0-0,<1.0`) before our parts disappear.
