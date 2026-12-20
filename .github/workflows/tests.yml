@@ -1,29 +1,40 @@
-# Tests, lint, formatting and types on every push and pull request
-# (docs/en/development/plans/plan-0.2.md, K2; docs/en/development/plans/plan-0.2.1.md, R3), on the
-# Home Assistant version tested and on the declared minimum (hacs.json). vendor/ (the newest VT and
-# SmartPI, 12.1.1 and 1.1.3: the owner's rule of 2026-12-07, always the newest) is not in the
-# repository: CI fetches both on GitHub's servers by the full commit
-# their release tags pointed at, so a tag moved later changes nothing, and so runs the real-VT
-# tests on every change (docs/en/development/plans/plan-0.2.2.md, decision 14; PB-86; nothing is
-# downloaded on the developer's machine). SmartPI only for the test bench's deploy, whose zones run
-# it: the plugin reads nothing of SmartPI and no test loads it (I12.9). Coverage counts branches,
-# and every module keeps its own floor (P-35). The canaries (newest vtherm_api; newest VT and
-# SmartPI releases; newest VTherm Dashboard SDK, VD7) are early warnings of a change upstream, not
-# of ours: they run on demand and on pull requests into qas and main, not on every pull request
-# (PB-85). GitHub runs a schedule only from the default branch, main, which holds no workflow until
-# a release: so the canaries are started by hand on dev when the last such run is over a week old
-# (the user's decision, 2026-10-13); a pull request into qas or main runs them itself (the owner,
-# 2026-11-30). A pull request is checked once, up to date with its base, so the merge into dev is
-# not checked again; pushes to qas and main are, as the last word before tests on a real Home
-# Assistant and before a release. The tests run on every CPU (pytest-xdist). Actions are pinned to
-# full commits (PB-86); the comment names the version.
+# Tests, lint, formatting and types (docs/en/development/plans/plan-0.2.md, K2;
+# docs/en/development/plans/plan-0.2.1.md, R3), on the Home Assistant version tested and on the
+# declared minimum (hacs.json). vendor/ (the newest VT and SmartPI, 12.1.1 and 1.1.3: the owner's
+# rule of 2026-12-07, always the newest) is not in the repository: CI fetches both on GitHub's
+# servers by the full commit their release tags pointed at, so a tag moved later changes nothing,
+# and so runs the real-VT tests (docs/en/development/plans/plan-0.2.2.md, decision 14; PB-86;
+# nothing is downloaded on the developer's machine). SmartPI only for the test bench's deploy,
+# whose zones run it: the plugin reads nothing of SmartPI and no test loads it (I12.9). Coverage
+# counts branches, and every module keeps its own floor (P-35).
+#
+# What a run does (docs/en/development/plans/plan-ci-stages.md, W37): the job "What to run"
+# decides, with scripts/ci_select.py. A pull request that changes only documents no test reads
+# runs nothing; main takes pull requests from qas only; every other run starts every job. The
+# full set is run once for a given code: a run in which every job tested and passed leaves a
+# marker for its exact tree (the artifact full-set-<tree>, kept 7 days), and a later run on the
+# same tree — the push after a merge, the pull request from qas into main — confirms: each
+# Python job installs its packages as always and skips its lint, types and tests only where it
+# installed the very packages the marked run tested with; the page's two jobs skip theirs on the
+# marker. Any doubt runs the tests. The owner's repository variable CI_FULL_SET_EVERYWHERE, set
+# to true, runs the full set everywhere, with no marker.
+#
+# The early warnings (newest vtherm_api; newest VT and SmartPI releases; newest VTherm Dashboard
+# SDK, VD7) tell of a change upstream, not of ours (PB-85): a small job compares the newest
+# releases with the pins, and each early warning runs where its own differs — on a pull request
+# into main, on a run that found a marker, and by hand; every one on the weekly schedule, which
+# GitHub runs from the default branch, main, and by hand with early_warnings set to always.
+# The tests run on every CPU (pytest-xdist). Actions are pinned to full commits (PB-86); the
+# comment names the version.
 # The tests are CPU-bound, so a run is split across jobs side by side (2026-11-18): for each
 # Home Assistant version, the lint, types and core tests, and every other test dealt into four
 # equal parts — each takes every fourth test (--part K/4, tests/parts.py), so every file, a heavy
 # one too, spreads over the four and a new test needs no list (2026-12-07: the part "rest" of
-# named files had grown to twice the others) — then the job the rulesets require gathers the
-# parts' coverage and checks every module's floor. Each part lists its slowest tests. The two
-# early warnings that run every test run them in the same five parts, side by side.
+# named files had grown to twice the others) — then a job per version gathers the parts'
+# coverage and checks every module's floor, and the job the rulesets are to require, "Tests –
+# full set", reports the whole (until the rulesets name it, the two jobs per version are the
+# required ones). Each part lists its slowest tests. The two early warnings that run every test
+# run them in the same five parts, side by side.
 # The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
 # required jobs wait for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
@@ -38,6 +49,12 @@ on:
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
+    inputs:
+      early_warnings:
+        description: "Early warnings: if-newer, those whose upstream differs from its pin; always, every one"
+        type: choice
+        options: [if-newer, always]
+        default: if-newer
 
 permissions:
   contents: read
@@ -49,44 +66,109 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # A pull request that changes documentation only (Markdown, CLAUDE.md included, docs/, LICENSE;
-  # nothing under .github/) passes without the tests: no test reads those files. Anything else,
-  # and every push, schedule and manual run, runs everything.
-  changes:
-    name: Documentation only?
+  # What this run does (plan-ci-stages.md, W37): documents only, refused, or run — exactly one —
+  # and, with run, whether a run left a marker for this exact tree that can be accepted, with the
+  # packages that run tested with. scripts/ci_select.py decides, on the runner's own Python; it
+  # opens no connection and reads no token: the steps before it fetch from GitHub into files, and
+  # an error there leaves a file missing, so no marker is accepted and everything runs. Only this
+  # job itself failing fails the required checks.
+  select:
+    name: What to run
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      only: ${{ steps.docs.outputs.only }}
+      documents_only: ${{ steps.select.outputs.documents_only }}
+      refused: ${{ steps.select.outputs.refused }}
+      run: ${{ steps.select.outputs.run }}
+      marker_ok: ${{ steps.select.outputs.marker_ok }}
+      marker_run: ${{ steps.select.outputs.marker_run }}
+      marker_evidence_date: ${{ steps.select.outputs.marker_evidence_date }}
+      digest_ha: ${{ steps.select.outputs.digest_ha }}
+      digest_ha_minimum: ${{ steps.select.outputs.digest_ha_minimum }}
+      packages_ha: ${{ steps.select.outputs.packages_ha }}
+      packages_ha_minimum: ${{ steps.select.outputs.packages_ha_minimum }}
+      started: ${{ steps.select.outputs.started }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The whole history: a pull request's base and the commit before a push must be there
+          # to list the changed files; without them "documents only" never fires.
           fetch-depth: 0
-      - id: docs
+      - name: This code's tree
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - name: The markers left for this tree, and their runs
+        continue-on-error: true
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TREE: ${{ steps.tree.outputs.tree }}
         run: |
-          only=false
-          if [ "${{ github.event_name }}" = pull_request ]; then
-            files="$(git diff --name-only "$BASE" HEAD)"
-            echo "$files"
-            if [ -n "$files" ] && ! printf '%s\n' "$files" \
-                | grep -v -E '^(docs/.*|LICENSE|[^/]*\.md|[^.][^/]*/.*\.md)$' \
-                | grep -q . && ! printf '%s\n' "$files" \
-                | grep -q -E '^\.github/'; then
-              only=true
-              echo "Documentation only: tests skipped." | tee -a "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
-          echo "only=$only" >> "$GITHUB_OUTPUT"
+          mkdir -p .tmp/select/runs
+          gh api "repos/$REPOSITORY/actions/artifacts?name=full-set-$TREE&per_page=100" \
+            > .tmp/select/artifacts.json
+          # The runs that wrote them, the newest first, each once.
+          jq -r '.artifacts[]?.workflow_run.id // empty' .tmp/select/artifacts.json \
+            | grep -E '^[0-9]{1,18}$' | awk '!seen[$0]++' | head -n 20 \
+            > .tmp/select/run-ids.txt || true
+          while read -r run; do
+            gh api "repos/$REPOSITORY/actions/runs/$run" > ".tmp/select/runs/run-$run.json" || true
+          done < .tmp/select/run-ids.txt
+      - name: The newest marker that could be accepted
+        id: pick
+        continue-on-error: true
+        env:
+          REPOSITORY_ID: ${{ github.repository_id }}
+          TREE: ${{ steps.tree.outputs.tree }}
+        run: |
+          python3 scripts/ci_select.py pick --artifacts=.tmp/select/artifacts.json \
+            --runs=.tmp/select/runs --repository-id="$REPOSITORY_ID" --tree="$TREE" \
+            >> "$GITHUB_OUTPUT"
+      - name: The marker's content
+        if: steps.pick.outputs.marker_run != ''
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: full-set-${{ steps.tree.outputs.tree }}
+          run-id: ${{ steps.pick.outputs.marker_run }}
+          github-token: ${{ github.token }}
+          path: .tmp/select/marker
+      - name: What this run does
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref || github.ref_name }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          TREE: ${{ steps.tree.outputs.tree }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          SWITCH: ${{ vars.CI_FULL_SET_EVERYWHERE }}
+        run: |
+          mkdir -p .tmp/select
+          python3 scripts/ci_select.py select --event="$EVENT" --base="$BASE" \
+            --head-branch="$HEAD_BRANCH" --head-repository-id="$HEAD_REPOSITORY_ID" \
+            --repository-id="$REPOSITORY_ID" --tree="$TREE" --base-sha="$BASE_SHA" \
+            --before="$BEFORE" --switch="$SWITCH" --artifacts=.tmp/select/artifacts.json \
+            --runs=.tmp/select/runs --marker=.tmp/select/marker/marker.json \
+            > .tmp/select/outputs.txt
+          cut -c1-160 .tmp/select/outputs.txt
+          cat .tmp/select/outputs.txt >> "$GITHUB_OUTPUT"
 
   # One Home Assistant version and one part of the tests; each part's coverage goes to the job
   # that checks the floor (P-120: the core tests without Home Assistant's pytest plugin, sockets
-  # closed, as that plugin keeps them; every other test with it).
+  # closed, as that plugin keeps them; every other test with it). W37: every part installs its
+  # packages as always, then lists what it really installed; only where a marker was accepted
+  # and that list is the one the marked run tested with does it skip its lint, types and tests,
+  # and hand on a "confirmed" file in the place of its coverage.
   parts:
     name: ${{ matrix.label }} – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
-    needs: changes
-    if: needs.changes.outputs.only != 'true'
+    needs: select
+    if: needs.select.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -104,6 +186,28 @@ jobs:
       - uses: ./.github/actions/test-env
         with:
           group: ${{ matrix.group }}
+      # The marker's digests and lists come through the environment, never written into the
+      # script. Any error here ends as same=false: the tests run, and the job does not fail on it.
+      - name: The packages installed, against the run that tested this code
+        id: packages
+        env:
+          GROUP: ${{ matrix.group }}
+          PART: ${{ matrix.part }}
+          MARKER_OK: ${{ needs.select.outputs.marker_ok }}
+          MARKER_RUN: ${{ needs.select.outputs.marker_run }}
+          MARKER_DIGEST_HA: ${{ needs.select.outputs.digest_ha }}
+          MARKER_DIGEST_HA_MINIMUM: ${{ needs.select.outputs.digest_ha_minimum }}
+          MARKER_PACKAGES_HA: ${{ needs.select.outputs.packages_ha }}
+          MARKER_PACKAGES_HA_MINIMUM: ${{ needs.select.outputs.packages_ha_minimum }}
+        run: |
+          same=false
+          if uv pip freeze --system > .tmp/freeze.txt \
+              && printed="$(python scripts/ci_select.py compare --group="$GROUP" \
+                --part="$PART" --freeze=.tmp/freeze.txt --out-dir=.tmp)" \
+              && [ "$printed" = "same=true" ]; then
+            same=true
+          fi
+          echo "same=$same" >> "$GITHUB_OUTPUT"
       - name: The minimum is the version hacs.json declares
         if: matrix.group == 'ha-minimum' && matrix.part == 'core'
         run: |
@@ -114,15 +218,21 @@ jobs:
           assert __version__ == minimum, (__version__, minimum)
           PY
       - name: Ruff
-        if: matrix.part == 'core'
+        if: matrix.part == 'core' && steps.packages.outputs.same != 'true'
         run: ruff check .
       - name: Formatting
-        if: matrix.part == 'core'
+        if: matrix.part == 'core' && steps.packages.outputs.same != 'true'
         run: ruff format --check .
       - name: Types
-        if: matrix.part == 'core'
+        if: matrix.part == 'core' && steps.packages.outputs.same != 'true'
         run: mypy
+      # The selection's script also runs on the runner's own Python, 3.12, before any Python is
+      # set up: its types are checked for that version too (its syntax, by its own test).
+      - name: Types of the selection's script, for Python 3.12
+        if: matrix.part == 'core' && steps.packages.outputs.same != 'true'
+        run: mypy --python-version 3.12 scripts/ci_select.py
       - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+        if: steps.packages.outputs.same != 'true'
         env:
           GROUP: ${{ matrix.group }}
           PART: ${{ matrix.part }}
@@ -143,37 +253,60 @@ jobs:
         with:
           # The group last: "coverage-*-ha" cannot match the oldest version's "…-ha-minimum".
           name: coverage-${{ matrix.part }}-${{ matrix.group }}
-          path: .tmp/coverage.*
+          # A part that tested: its coverage and the list it installed; one that confirmed: its
+          # "confirmed" file. Neither of the two new names matches the coverage pattern.
+          path: |
+            .tmp/coverage.*
+            .tmp/installed.*.txt
+            .tmp/confirmed.*
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
           retention-days: 1
 
   # The Boiler page: its tests, its types (the build checks them first), and the files committed
-  # beside the plugin, which HACS installs, the same as its source builds them.
+  # beside the plugin, which HACS installs, the same as its source builds them. W37: its packages
+  # come from the lock file with its checksums, part of the tree, so on an accepted marker every
+  # step but the first is skipped.
   page:
     name: The Boiler page
-    needs: changes
-    if: needs.changes.outputs.only != 'true'
+    needs: select
+    if: needs.select.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
     steps:
+      - name: Passed in full by an earlier run
+        if: needs.select.outputs.marker_ok == 'true'
+        working-directory: ${{ github.workspace }}
+        env:
+          MARKER_RUN: ${{ needs.select.outputs.marker_run }}
+          EVIDENCE: ${{ needs.select.outputs.marker_evidence_date }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$MARKER_RUN"
+          said="This exact code passed in full in run [$MARKER_RUN]($run), tested $EVIDENCE:"
+          echo "$said not run again here." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.select.outputs.marker_ok != 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.select.outputs.marker_ok != 'true'
         with:
           node-version: 24.22.3
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Packages, as the lock file pins them
+        if: needs.select.outputs.marker_ok != 'true'
         run: npm ci
       - name: Tests
+        if: needs.select.outputs.marker_ok != 'true'
         run: npm test
       - name: Build
+        if: needs.select.outputs.marker_ok != 'true'
         run: npm run build
       - name: The committed page is the one its source builds
+        if: needs.select.outputs.marker_ok != 'true'
         run: |
           changed="$(git status --porcelain -- ../custom_components/vtherm_smart_boiler/frontend)"
           if [ -n "$changed" ]; then
@@ -184,35 +317,53 @@ jobs:
 
   # T2 and T3 (docs/en/development/plans/plan-dashboard-ui.md): the browser of the Playwright the
   # lock file pins, the VTherm Dashboard's release checked against its SHA-256 (the owner's
-  # consent of 2026-12-07, decision 4); a suite that cannot run fails here (E2E_REQUIRED).
+  # consent of 2026-12-07, decision 4); a suite that cannot run fails here (E2E_REQUIRED). W37:
+  # on an accepted marker every step but the first is skipped, as in the page's job.
   browser:
     name: The Boiler page in a browser
-    needs: changes
-    if: needs.changes.outputs.only != 'true'
+    needs: select
+    if: needs.select.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
     steps:
+      - name: Passed in full by an earlier run
+        if: needs.select.outputs.marker_ok == 'true'
+        working-directory: ${{ github.workspace }}
+        env:
+          MARKER_RUN: ${{ needs.select.outputs.marker_run }}
+          EVIDENCE: ${{ needs.select.outputs.marker_evidence_date }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$MARKER_RUN"
+          said="This exact code passed in full in run [$MARKER_RUN]($run), tested $EVIDENCE:"
+          echo "$said not run again here." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.select.outputs.marker_ok != 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.select.outputs.marker_ok != 'true'
         with:
           node-version: 24.22.3
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Packages, as the lock file pins them
+        if: needs.select.outputs.marker_ok != 'true'
         run: npm ci
       - name: Chromium, for the pinned Playwright
+        if: needs.select.outputs.marker_ok != 'true'
         run: npx playwright install --with-deps --only-shell chromium
       - name: The VTherm Dashboard's release, checked against its SHA-256
+        if: needs.select.outputs.marker_ok != 'true'
         run: ../scripts/bootstrap_dashboard.sh
       - name: Build
+        if: needs.select.outputs.marker_ok != 'true'
         run: npm run build
       - name: The page and the dashboard in the browser
+        if: needs.select.outputs.marker_ok != 'true'
         run: E2E_REQUIRED=1 npm run e2e
       - name: Screenshots
-        if: always()
+        if: always() && needs.select.outputs.marker_ok != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshots
@@ -221,12 +372,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The checks the rulesets require, by their names: every part of their Home Assistant version
-  # passed — a part that failed uploads no coverage — and, P-35, every module at least 95 % with
-  # branches over all five parts, the config and options flows 100 %.
+  # The two checks the rulesets require today, by their names, one per Home Assistant version
+  # (W37: until the rulesets name "Tests – full set", below). Each fails first unless the
+  # selection ran through and, with run, the parts, the page and the browser all succeeded: the
+  # parts' files alone never pass it, as a file can outlive a failed attempt. Then, by the files
+  # of its version's five parts: all tested — every module at least 95 % with branches over the
+  # five, the config and options flows 100 % (P-35); all confirmed — passed, where each names the
+  # accepted marker's run and this version's packages, the floors having been checked by that
+  # run; some of each — failed: packages changed during the run, re-run all jobs.
   tests:
     name: ${{ matrix.label }}
-    needs: [changes, parts, page, browser]
+    needs: [select, parts, page, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -239,81 +395,63 @@ jobs:
           - group: ha-minimum
             label: "Tests – oldest supported Home Assistant version"
     steps:
-      - name: Documentation only?
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: What the run was to do
         id: gate
         env:
-          CHANGES: ${{ needs.changes.result }}
-          ONLY: ${{ needs.changes.outputs.only }}
+          SELECTION: ${{ needs.select.result }}
+          DOCUMENTS_ONLY: ${{ needs.select.outputs.documents_only }}
+          REFUSED: ${{ needs.select.outputs.refused }}
+          RUN: ${{ needs.select.outputs.run }}
         run: |
-          if [ "$CHANGES" != success ]; then
-            echo "The documentation check did not run through: $CHANGES" >&2
-            exit 1
-          fi
-          if [ "$ONLY" = true ]; then
-            echo "Documentation only: tests skipped." | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "only=$ONLY" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.gate.outputs.only != 'true'
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        if: steps.gate.outputs.only != 'true'
-        with:
-          python-version: "3.14"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        if: steps.gate.outputs.only != 'true'
-        with:
-          enable-cache: true
-          cache-dependency-glob: pyproject.toml
-          cache-suffix: coverage
-      - name: Coverage, as the parts measured it
-        if: steps.gate.outputs.only != 'true'
-        run: uv pip install --system --group test
+          python3 scripts/ci_select.py gate --selection-result="$SELECTION" \
+            --documents-only="$DOCUMENTS_ONLY" --refused="$REFUSED" --run="$RUN" \
+            >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.gate.outputs.only != 'true'
+        if: steps.gate.outputs.outcome == 'run'
         with:
           # Only this version's parts: "coverage-ha-*" matched "coverage-ha-minimum-*" too, so
           # the supported version's floor counted the oldest version's coverage (2026-12-07).
           pattern: coverage-*-${{ matrix.group }}
           merge-multiple: true
-          path: .tmp
+          # A folder used for nothing else: no other file can be taken for a part's.
+          path: .tmp/parts
+      # The floor is this version's own: a coverage, installed or confirmed file that is not of
+      # this version's five parts fails it ("not from this version's parts").
       - name: Every part passed
-        if: steps.gate.outputs.only != 'true'
+        id: gather
+        if: steps.gate.outputs.outcome == 'run'
         env:
           GROUP: ${{ matrix.group }}
+          PARTS: ${{ needs.parts.result }}
           PAGE: ${{ needs.page.result }}
           BROWSER: ${{ needs.browser.result }}
+          MARKER_OK: ${{ needs.select.outputs.marker_ok }}
+          MARKER_RUN: ${{ needs.select.outputs.marker_run }}
+          MARKER_DIGEST_HA: ${{ needs.select.outputs.digest_ha }}
+          MARKER_DIGEST_HA_MINIMUM: ${{ needs.select.outputs.digest_ha_minimum }}
         run: |
-          missing=0
-          if [ "$PAGE" != success ]; then
-            echo "The Boiler page's job did not pass: $PAGE" >&2
-            missing=1
-          fi
-          if [ "$BROWSER" != success ]; then
-            echo "The Boiler page's browser tests did not pass: $BROWSER" >&2
-            missing=1
-          fi
-          expected=""
-          for part in core 1 2 3 4; do
-            expected="$expected coverage.$GROUP-$part"
-            if [ ! -f ".tmp/coverage.$GROUP-$part" ]; then
-              echo "The part '$part' did not pass: no coverage from it." >&2
-              missing=1
-            fi
-          done
-          # The floor is this version's own: no other coverage may be combined into it.
-          for file in .tmp/coverage.*; do
-            [ -e "$file" ] || continue
-            case "$expected " in
-              *" ${file#.tmp/} "*) ;;
-              *) echo "Coverage not from this version's parts: $file" >&2; missing=1 ;;
-            esac
-          done
-          exit "$missing"
+          python3 scripts/ci_select.py gather --group="$GROUP" --dir=.tmp/parts \
+            --parts-result="$PARTS" --page-result="$PAGE" --browser-result="$BROWSER" \
+            >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        if: steps.gather.outputs.case == 'tested'
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: steps.gather.outputs.case == 'tested'
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+          cache-suffix: coverage
+      - name: Coverage, as the parts measured it
+        if: steps.gather.outputs.case == 'tested'
+        run: uv pip install --system --group test
       # P-35: every module at least 95 % with branches, the config and options flows 100 %.
       - name: Coverage of each module
-        if: steps.gate.outputs.only != 'true'
+        if: steps.gather.outputs.case == 'tested'
         run: |
-          python -m coverage combine
+          python -m coverage combine .tmp/parts
           python -m coverage report
           python -m coverage json -o .tmp/coverage-report.json
           python - <<'PY'
@@ -331,13 +469,161 @@ jobs:
           sys.exit(1 if low else 0)
           PY
 
+  # The one check the rulesets are to require (W37-Q8 (b), the name confirmed by the owner,
+  # 2026-12-20): the full set on both Home Assistant versions with their floors, the page and
+  # the browser — or documents only — or the refusal. It reads every job's own result, the parts'
+  # too, and passes only where each is success.
+  full-set:
+    name: "Tests – full set"
+    needs: [select, parts, page, browser, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The full set's verdict
+        env:
+          SELECTION: ${{ needs.select.result }}
+          DOCUMENTS_ONLY: ${{ needs.select.outputs.documents_only }}
+          REFUSED: ${{ needs.select.outputs.refused }}
+          RUN: ${{ needs.select.outputs.run }}
+          PARTS: ${{ needs.parts.result }}
+          PAGE: ${{ needs.page.result }}
+          BROWSER: ${{ needs.browser.result }}
+          # One result for the two jobs per version: success only where both are.
+          VERSIONS: ${{ needs.tests.result }}
+        run: |
+          python3 scripts/ci_select.py verdict --selection-result="$SELECTION" \
+            --documents-only="$DOCUMENTS_ONLY" --refused="$REFUSED" --run="$RUN" \
+            --parts-result="$PARTS" --page-result="$PAGE" --browser-result="$BROWSER" \
+            --ha-result="$VERSIONS" --ha-minimum-result="$VERSIONS"
+
+  # The marker a later run on this exact tree confirms by: written only where all ten Python
+  # jobs tested and passed in this run — none confirmed —, each version's five parts installed
+  # the same packages, and every job above succeeded. It carries each version's packages and
+  # the evidence date: this run's where the page's jobs tested too, the accepted marker's where
+  # they confirmed on it, so 7 days never begin anew for what was only confirmed. No marker is
+  # a cost, never a failure: the summary says why. Nothing here waits for the early warnings.
+  marker:
+    name: Full set passed
+    needs: [select, parts, page, browser, tests, full-set]
+    if: >-
+      ${{ !cancelled() && needs.select.outputs.run == 'true' && needs.parts.result == 'success'
+      && needs.full-set.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: This code's tree
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+          # A folder used for nothing else: no other file can be taken for a part's.
+          path: .tmp/full-set
+      # MARKER_OK is the very output the page's two jobs skip on.
+      - name: The marker, where every job tested and passed
+        id: marker
+        env:
+          TREE: ${{ steps.tree.outputs.tree }}
+          COMMIT: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          EVENT: ${{ github.event_name }}
+          STARTED: ${{ needs.select.outputs.started }}
+          PARTS: ${{ needs.parts.result }}
+          PAGE: ${{ needs.page.result }}
+          BROWSER: ${{ needs.browser.result }}
+          VERSIONS: ${{ needs.tests.result }}
+          VERDICT: ${{ needs.full-set.result }}
+          MARKER_OK: ${{ needs.select.outputs.marker_ok }}
+          MARKER_RUN: ${{ needs.select.outputs.marker_run }}
+          MARKER_EVIDENCE_DATE: ${{ needs.select.outputs.marker_evidence_date }}
+        run: |
+          python3 scripts/ci_select.py write-marker --dir=.tmp/full-set --tree="$TREE" \
+            --commit="$COMMIT" --run-id="$RUN_ID" --run-attempt="$RUN_ATTEMPT" \
+            --event="$EVENT" --run-date="$STARTED" --out=.tmp/marker/marker.json \
+            --parts-result="$PARTS" --page-result="$PAGE" --browser-result="$BROWSER" \
+            --ha-result="$VERSIONS" --ha-minimum-result="$VERSIONS" \
+            --verdict-result="$VERDICT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.marker.outputs.written == 'true'
+        with:
+          name: full-set-${{ steps.tree.outputs.tree }}
+          path: .tmp/marker/marker.json
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # The newest releases upstream against the pins (W37-Q3 (a), W37-Q9 (a)): which early warnings
+  # run. The first step fetches — PyPI's list for vtherm_api; the commits of VT's and SmartPI's
+  # newest releases; the dashboard SDK's newest version on npm; the dashboard's newest release —
+  # and the script only compares: a value it cannot read counts as a difference, so that early
+  # warning runs. A newer release makes no pinned test run again: its early warning tests it.
+  upstream:
+    name: Newer releases upstream?
+    needs: select
+    if: >-
+      needs.select.outputs.run == 'true' && (github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      needs.select.outputs.marker_ok == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      vtherm_api: ${{ steps.compare.outputs.vtherm_api }}
+      vt_smartpi: ${{ steps.compare.outputs.vt_smartpi }}
+      dashboard_sdk: ${{ steps.compare.outputs.dashboard_sdk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The newest releases
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .tmp/upstream
+          curl -fsSL --max-time 60 https://pypi.org/pypi/vtherm-api/json \
+            -o .tmp/upstream/pypi.json || true
+          commit() {  # repository: the commit its newest release's tag points at, or nothing
+            local tag sha
+            tag="$(gh api "repos/$1/releases/latest" --jq .tag_name)" || return 0
+            sha="$(gh api "repos/$1/commits/tags/$tag" --jq .sha)" || return 0
+            echo "$sha"
+          }
+          vt="$(commit jmcollin78/versatile_thermostat)"
+          smartpi="$(commit KipK/vtherm_smartpi)"
+          sdk="$(npm view @vtherm/dashboard-sdk dist-tags.latest 2>/dev/null)" || sdk=""
+          dashboard="$(gh api repos/bontiv/vtherm_dashboard/releases/latest --jq .tag_name)" \
+            || dashboard=""
+          jq -n --arg vt "$vt" --arg smartpi "$smartpi" --arg sdk "$sdk" \
+            --arg dashboard "$dashboard" '{versatile_thermostat: $vt, vtherm_smartpi: $smartpi,
+              "dashboard-sdk": $sdk, dashboard: $dashboard}' > .tmp/upstream/newest.json
+      - name: Which early warnings run
+        id: compare
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref || github.ref_name }}
+          MARKER_OK: ${{ needs.select.outputs.marker_ok }}
+          MODE: ${{ inputs.early_warnings }}
+        run: |
+          python3 scripts/ci_select.py compare-upstream --pyproject=pyproject.toml \
+            --action=.github/actions/test-env/action.yml --lock=frontend/package-lock.json \
+            --dashboard-script=scripts/bootstrap_dashboard.sh --pypi=.tmp/upstream/pypi.json \
+            --newest=.tmp/upstream/newest.json --event="$EVENT" --base="$BASE" \
+            --marker-ok="$MARKER_OK" --mode="$MODE" >> "$GITHUB_OUTPUT"
+
   # P-109: the newest vtherm_api, beside the pinned one — a failure here is a finding: VT's API
-  # changed under the plugin.
+  # changed under the plugin. W37: each early warning runs where the comparison above says its
+  # upstream differs from the pin, or where that comparison itself failed.
   latest-vtherm-api:
     name: Early warning – newest vtherm_api – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+    needs: upstream
     if: >-
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && (github.base_ref == 'qas' || github.base_ref == 'main'))
+      ${{ !cancelled() && (needs.upstream.outputs.vtherm_api == 'true' ||
+      needs.upstream.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -375,9 +661,10 @@ jobs:
   # not compared with the committed bundle, which the pinned SDK makes.
   latest-dashboard-sdk:
     name: Early warning – newest VTherm Dashboard SDK
+    needs: upstream
     if: >-
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && (github.base_ref == 'qas' || github.base_ref == 'main'))
+      ${{ !cancelled() && (needs.upstream.outputs.dashboard_sdk == 'true' ||
+      needs.upstream.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -409,9 +696,10 @@ jobs:
   # Each release tag is resolved to its commit and fetched by that commit.
   latest-vt-smartpi:
     name: Early warning – newest Versatile Thermostat and SmartPI – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+    needs: upstream
     if: >-
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && (github.base_ref == 'qas' || github.base_ref == 'main'))
+      ${{ !cancelled() && (needs.upstream.outputs.vt_smartpi == 'true' ||
+      needs.upstream.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
