@@ -6,8 +6,10 @@ approved by the owner 2026-12-20, the answers to W37-Q1 … W37-Q8 recorded (O12
 the packages each job really installs, and two questions are open, W37-Q9 and W37-Q10; revised
 again after a fourth review (ninth pass). W37.1 (not kept), W37.2 and W37.3 (the script and
 its tests, unused by CI yet, in the shape of W37-Q9 (a), which (b) or (c) would only add to) are
-done. Next: the 🔒 stop before W37.4 — the owner confirms the check's name, answers W37-Q9 and
-grants the `workflow` scope; every 🔒 stop still holds.
+done. The stop before W37.4 is passed (O14, 2026-12-20): the owner chose W37-Q9 (a) and W37-Q10
+(a), confirmed the check's name and granted the `workflow` scope for W37.4's push. W37.4, the
+first workflow push, is built (2026-12-20). Next: W37.5, the measure; every later 🔒 stop still
+holds.
 Built through the flow of `CLAUDE.md` ("Building a step with subagents"), each step its own pull
 request. It holds nothing up. Nothing here touches control: no code of the plugin changes, only
 the branches and when its tests run. History once built: only the ✅ of a finished step is added.
@@ -17,8 +19,9 @@ What W37 gives, plainly: three branches instead of four — a work branch per ch
 minutes as today. After that the same code is not tested again where nothing it depends on has
 changed: on the way to `main` every job starts as today, installs its packages, and confirms, in
 about a minute and a half, that this very code passed and that it installed the same packages as
-the run that tested it; a job whose packages differ tests again. Whether a newer release of VT,
-SmartPI, `vtherm_api` or the dashboard also makes the full set run again is open (W37-Q9). The
+the run that tested it; a job whose packages differ tests again. A newer release of VT,
+SmartPI, `vtherm_api` or the dashboard runs its early warning and does not make the full set run
+again (W37-Q9 (a)). The
 owner no longer approves each step into `qas`; the owner's word still starts every test on the
 test Home Assistant, and `main` and the tag stay the owner's.
 
@@ -72,6 +75,11 @@ test Home Assistant, and `main` and the tag stay the owner's.
   "a". Q6: "what goes in is what we define as the next version". Q7: "b". Q8: "b".
 - **O13** On Q6: "It is I who define what goes in; we make no hard blocks."
 
+2026-12-20, at the stop before W37.4 (the main session had asked for three things: the answer to
+W37-Q9, the answer to W37-Q10, and the name `Tests – full set` confirmed):
+
+- **O14** "9: a. 10: a. 3: ok. The permission is granted."
+
 ## The owner's decisions
 
 - **D1** `dev` goes. Work is done on a dedicated branch per function or fix (as `claude/<topic>`
@@ -94,15 +102,20 @@ test Home Assistant, and `main` and the tag stay the owner's.
 - **D7** No lighter test set now (W37-Q1 (a)).
 - **D8** The same code is not tested again only where its dependencies had no update since the
   full run (W37-Q2, O12; as the main session reads it: each job installed the same packages as
-  the run that tested this code). Whether a release of VT, SmartPI, `vtherm_api` or the dashboard
-  other than the pins also counts as an update is open (W37-Q9).
+  the run that tested this code). A release of VT, SmartPI, `vtherm_api` or the dashboard other
+  than the pins does not count as such an update: it runs the early warnings that differ, and the
+  full set runs again only where the code or the list of installed packages changed (W37-Q9 (a),
+  O14).
 - **D9** The early warnings only where upstream differs (W37-Q3 (a)); documents turned round
   (W37-Q4 (a)); D4's check covers both kinds of test, and "the same version" means the same commit
   and tree (W37-Q5 (a)).
 - **D10** `qas` is the next version in the making; the owner defines what goes into it, with no
   hard block (W37-Q6, O12, O13).
 - **D11** `dev` deleted at once at the switch (W37-Q7 (b)); the required checks renamed (W37-Q8
-  (b)). The local rule waits for its later stop.
+  (b)) to one, `Tests – full set`, the name confirmed (O14). The local rule waits for its later
+  stop.
+- **D12** Changes that ship nothing a user installs — CI, tests, documents, plans — go into `qas`
+  when finished, as into `dev` today (W37-Q10 (a), O14).
 
 O3 and O5 were said while `dev` existed. What became of them: the full set, with its coverage
 floors, now runs once, at the first automatic gate (the pull request into `qas`), and is not
@@ -297,7 +310,7 @@ sees; scope §3, principles 11–14 (`docs/en/specification/scope.md` l.75-174) 
 exists (next section), each Python job installs its packages and skips its tests only where it
 installed the same packages as the run that wrote the marker, and the page's two jobs skip theirs
 (D8). A Python job whose packages differ tests, as if no marker existed; no marker → every job
-tests. Whether an upstream release other than the pins also stops a confirmation is W37-Q9.
+tests. An upstream release other than the pins stops no confirmation (W37-Q9 (a)).
 
 ### What each event runs
 
@@ -312,7 +325,7 @@ tests. Whether an upstream release other than the pins also stops a confirmation
 | schedule (on `main`, fact 7) | the full set; every early warning | the result |
 
 Wherever upstream has a release other than the pins, a run that found a marker runs the early
-warnings that differ; whether it also tests everything again is W37-Q9. Until the switch a pull
+warnings that differ, and tests nothing else again for it (W37-Q9 (a)). Until the switch a pull
 request into `dev` is "any other pull request": its tree is new, so it runs the full set as today,
 and `dev`→`qas` confirms. After
 it, a pull request into `qas` behaves the same way: W37.4's header and conditions name no branch
@@ -326,8 +339,8 @@ closed).
 
 ### The required check (W37-Q8 (b))
 
-As the main session proposes, for the owner to confirm at the stop before W37.4: **one** required
-check, `Tests – full set`, in place of the two. It reports the full set's result on both Home
+As the main session proposed and the owner confirmed at the stop before W37.4 (O14): **one**
+required check, `Tests – full set`, in place of the two. It reports the full set's result on both Home
 Assistant versions with their floors, the page and the browser; or "passed in full by run …"; or
 "documents only"; or the refusal. The two jobs per version stay, and keep their work: each
 gathers its version's five parts and checks every module's floor over that version's own coverage
@@ -383,7 +396,8 @@ checkout keeps GitHub's default ref (in a pull request, the merge).
 
 ### "The dependencies had no update" (D8, as the main session reads O12)
 
-Two checks, beside the marker. The first is built; the second is open (W37-Q9). No dry
+Two checks were considered, beside the marker. The first is built; the second is not made
+(W37-Q9 (a)). No dry
 resolution is made: what a job would install is not guessed beforehand, it is read after the job
 has installed it (fact 17).
 
@@ -450,18 +464,16 @@ has installed it (fact 17).
     compare step → the tests run. The selection job's errors reading GitHub's API → `marker_ok`
     false → everything runs; only the selection job itself failing fails the required check, as
     the documentation gate does today (`tests.yml` l.248-251).
-- **The watched dependencies** (open, W37-Q9). As first written: where VT, SmartPI, `vtherm_api`
+- **The watched dependencies** (not made: W37-Q9 (a), O14). As first written: where VT, SmartPI, `vtherm_api`
   or the dashboard SDK has a release other than the pin, nothing is confirmed. As things stand it
   would never confirm: the SDK is pinned at 0.3.1 while 0.4.0 is out, and "always the newest" does
   not cover it (fact 20). Nor does it add information: the full set installs the pins, so running
   it again because upstream moved repeats the same test; the early warning is the test that uses
-  the newer release, in part (W37-Q9 says what it leaves out). Until W37-Q9 is answered, W37.3
-  builds (a)'s shape: the selection takes no upstream input; the early warnings' comparison
-  (`differs`, `pins_from`) is built either way.
-  Under (b) or (c), W37.4 adds one condition: `upstream_differs` → `marker_ok` false. It would live
-  in `select` (the comparison then runs in the selection job, before the parts), so that the rule
-  "`marker_ok` only with `run`" stays in one tested function; W37.4 then carries a script change
-  and its tests.
+  the newer release, in part (W37-Q9 says what it leaves out). So W37.3's shape stays: the
+  selection takes no upstream input, and the early warnings' comparison (`differs`, `pins_from`)
+  decides only which early warnings run.
+  Under (b) or (c), not chosen, W37.4 would have added one condition: `upstream_differs` →
+  `marker_ok` false, in `select`.
 
 The 7 days stay as the guard for what the list does not see (A3); with the packages compared, they
 rarely decide anything now. The pushes to `qas` and `main` confirm under the same conditions; a
@@ -753,12 +765,13 @@ branches; only then the switch. The main session reads the measures with `gh`.
   mostly the tests' own; the code critic found no input for which the script runs less than it
   should, and its findings — tests for changes to the script that would have gone unseen, full
   option names only, over-long numbers that may not crash — are in.
-- 🔒 **Stop**: the owner confirms the new check's name (W37-Q8 (b)), answers W37-Q9 — under (b) the
+- ✅ 🔒 **Stop**: the owner confirms the new check's name (W37-Q8 (b)), answers W37-Q9 — under (b) the
   work item that moves the dashboard SDK and the dashboard's zip to the newest and adds them to
   "Always the newest" comes first; under (b) or (c) W37.4 adds the condition `upstream_differs` →
   `marker_ok` false in `select`, with its tests — and grants the `workflow` scope for W37.4's push,
-  taking it back at once.
-- **W37.4** The first workflow push, reviewed locally first (main session; the workflow tests by
+  taking it back at once. Passed 2026-12-20 (O14): the name confirmed, W37-Q9 (a) — so W37.4
+  carries no script change for it —, W37-Q10 (a) answered early, the scope granted.
+- ✅ **W37.4** The first workflow push, reviewed locally first (main session; the workflow tests by
   the test writer, same pull request): the job `What to run` in the place of `Documentation only?`,
   with its outputs (`documents_only`, `refused`, `run`; `marker_ok`, the marker's run, its digest
   and list per version), its marker lookup through `gh api` and `actions/download-artifact`; in
@@ -786,6 +799,42 @@ branches; only then the switch. The main session reads the measures with `gh`.
   the page's two jobs skip on; and the script is formatted with care — the project's formatter,
   set for Python 3.14, rewrites `except (A, B):` into a form Python 3.12 cannot read, which the
   script's own test catches.
+  Done 2026-12-20. The job ids: `select` (`What to run`), `parts`, `page`, `browser`, `tests` (the
+  two per-version jobs), `full-set` (`Tests – full set`), `marker` (`Full set passed`), `upstream`
+  (`Newer releases upstream?`) and the three early warnings. Before the push every `run:` text was
+  taken out of the file and executed locally with made-up data, a first run and then a second on
+  the same tree (research, eleventh pass); the two steps that use `jq`, the actions and the
+  conditions are first seen on GitHub. The code critic found no state in which a required check
+  passes for code that was not tested; what its review added, each pinned by a workflow test:
+  `Tests – full set` says in its summary which run tested, and when, where a marker was accepted;
+  **a pull request that changes `scripts/ci_select.py` runs the full set whatever its own copy
+  would decide** — the step that calls `select` passes `--switch=true` where `git diff` lists the
+  script, a rule kept in the workflow's own shell because the script cannot be its own judge; the
+  comparison job runs on the schedule and by hand whatever became of the selection, the early
+  warnings also where the comparison was cut short, and no fetch waits longer than a minute; the
+  selection's checkout keeps no token for git (`persist-credentials: false`). `CLAUDE.md` also
+  says: Claude merges only once the whole run has finished; before a pull request into `qas`
+  whose code has no marker Claude starts a run on `dev` by hand; a failed early warning is tried
+  again with a new run, never a new attempt of the same one. The workflow's tests were then
+  tried against 61 deliberate faults put into the file, one at a time (research, "The workflow
+  tests tried with deliberate faults"): 55 were caught at once; five more after three rules were
+  added — a step that decides has no condition (the verdict skipped on an accepted marker had
+  passed every test), every argument is the run's own value or a fixed path, the floors read the
+  folder the parts were downloaded into; the last, `pipefail` in a step with no pipe, needs none.
+  First seen on GitHub in the step's own pull request, #552, three runs on one tree (research,
+  "The first runs on GitHub"). The first, the pull request's, tested everything and left the
+  marker: 7 min 34 s from its start to its last job. The second, by hand, tested again, as a run
+  by hand always does — the lookup found the first run's marker and the download took it from
+  that run with the job's own token, and the selection set it aside — and left a second marker;
+  its comparison with upstream ran one early warning, the dashboard SDK's (0.4.0 against the
+  pinned 0.3.1). The third, the pull request reopened, confirmed on the newer marker: all ten
+  Python jobs installed the marked run's packages (133 per version) and skipped their lint, types
+  and tests, the page's two jobs ran nothing, the three checks passed naming the run that tested,
+  the comparison ran the same one early warning, and no new marker was written — 2 min from its
+  start to `Tests – full set`, 2 min 24 s to its last job (the estimate was a minute and a half;
+  the jobs wait for a runner at each of the four stages). `head.repo.id` comes as plain digits.
+  Not yet seen, left to W37.5: a matrix job's result where one leg fails, a job cut by its time
+  limit, a later attempt of a run, a run from a fork, a job whose packages differ.
 - **W37.5** Measure in today's layout, at least 5 days with at least two promotions into `qas` and
   one into `main`: the way to a release's job-minutes (3917 a week today, fact 6), the owner's wait
   at `dev`→`qas`, every confirmation checked by hand against `git rev-parse <ref>^{tree}`, how
@@ -795,8 +844,8 @@ branches; only then the switch. The main session reads the measures with `gh`.
   works with the job's token (A2). On every
   run, `Tests – full set`'s verdict is compared with the two old checks'; any difference is
   reported before the stop at W37.6. Reported to the owner; nothing changes.
-- 🔒 **Stop**: the owner says the switch may go ahead, and when, and answers W37-Q10 (its working
-  rule goes into `CLAUDE.md` at step 3). The go-ahead covers explicitly Claude's merge of step 3's
+- 🔒 **Stop**: the owner says the switch may go ahead, and when (W37-Q10 is answered, (a): its
+  working rule goes into `CLAUDE.md` at step 3). The go-ahead covers explicitly Claude's merge of step 3's
   pull request — the one that rewrites the rule allowing that merge.
 - **W37.6** The switch, at a moment when `dev` and `qas` hold the same tree (right after a
   promotion, no pull request open):
@@ -840,7 +889,8 @@ branches; only then the switch. The main session reads the measures with `gh`.
 ## For the owner
 
 The owner answered W37-Q1 … W37-Q8 on 2026-12-20 (O12, O13); the options stay as they were
-offered. The third review raised two more, open: W37-Q9 and W37-Q10 (at the end).
+offered. The third review raised two more, W37-Q9 and W37-Q10 (at the end), answered at the stop
+before W37.4 (O14).
 
 ### W37-Q1 ✅ A lighter set for manual runs on a work branch
 
@@ -868,7 +918,7 @@ found no regression of the plugin (fact 6). Recommended: (a) with 7 days. **Deci
 2026-12-20): "only if the dependencies did not get an update" — beyond the options. As the main
 session reads it (D8): (a) with 7 days, and a job confirms only where it installed the same
 packages as the run that tested this code; else it tests ("The dependencies had no update",
-above). Whether a watched dependency's release other than its pin also counts is W37-Q9.
+above). A watched dependency's release other than its pin does not count (W37-Q9 (a)).
 
 ### W37-Q3 ✅ The early warnings
 
@@ -959,8 +1009,8 @@ schedule is unaffected: it runs on `main`.
 - Names: (a) keep both — on a confirmed run both name the run that tested the code; nothing for
   the owner to change; (b) **rename them** — three steps so no merge is blocked, a second workflow
   push and grant. Recommended: (a). **Decided: (b)** (the owner, 2026-12-20): one check,
-  `Tests – full set`, as proposed in "The required check" — the name for the owner to confirm at
-  the stop before W37.4.
+  `Tests – full set`, as proposed in "The required check" — the name confirmed by the owner at
+  the stop before W37.4 (O14: "3: ok").
 - The local rule (after its stop, O2; not answered yet, 🔒): (a) **ruff, format, mypy, the core
   tests, the changed test files and those importing a changed module, with those modules'
   coverage against their floors** (a subset's coverage is never above the whole run's: reaching
@@ -968,7 +1018,7 @@ schedule is unaffected: it runs on `main`.
   the core tests. (b) repeats GitHub; (c) sends every slip there (16 of 28 failed pull requests
   failed on the floor, the oldest version or the committed page). **Recommended: (a).**
 
-### W37-Q9 🔒 A newer release upstream: does the full set run again? (open; before W37.4)
+### W37-Q9 ✅ A newer release upstream: does the full set run again?
 
 D8's first check — the packages each job installs — is built. Its second, as first written ("a
 release of VT, SmartPI, `vtherm_api` or the dashboard SDK other than the pin → nothing is
@@ -1008,7 +1058,9 @@ that, through its work item, which could also be done on its own. Until answered
 (a)'s shape; (b) and (c) add one condition to W37.4 (`upstream_differs` → `marker_ok` false), and
 (b) the pins' move before it.
 
-### W37-Q10 🔒 Changes that ship nothing a user installs (open; before W37.6)
+**Decided: (a)** (the owner, 2026-12-20, O14).
+
+### W37-Q10 ✅ Changes that ship nothing a user installs
 
 D10 says `qas` takes what the owner defines as the next version, recorded in `plan-0.3.md` (fact
 16). Changes that ship nothing a user installs — CI, tests, documents, plans; W37's own steps
@@ -1022,6 +1074,8 @@ set or is a document no test reads. Either way, as the working
 rule's wording and not a new decision: where Claude asks, the change waits on its branch and other
 work goes on — no 🔒 stop. Refusing a pull request into `main` from anything but `qas` is D6's rule
 about the route, not a gate on what a version holds.
+
+**Decided: (a)** (the owner, 2026-12-20, O14; D12).
 
 ## The tests
 
@@ -1251,6 +1305,20 @@ Estimates from the research, measured at W37.5 and after W37.6:
   "no test reads" list delays a finding to the release's pull request, never past it.
 - **4 workers on 2 cores**: timing-sensitive tests may slow or flake; measured first (W37.1), and
   not kept (−11.5 %, under the 15 % set beforehand).
+- **The script judges the run it is part of** (the code review of W37.4): a pull request runs its
+  own copy of `scripts/ci_select.py`, which the coder may change without the owner's grant
+  (W37.2), where the old "documents only" rule lived in the workflow. A pull request that changes
+  the script therefore always runs the full set — its own tests among them — by a rule in the
+  workflow's shell. That covers a mistake in what the script decides; it does not cover a copy
+  broken on purpose to print a pass, no more than the workflow guards against a pull request that
+  rewrites the workflow or a test: there the review, the main session's own run of
+  `tests/test_ci_select.py` before the pull request, and a look at every job of the run before
+  the merge — not only at the required checks — are the guard. Using the base branch's copy to
+  judge a pull request was considered and left out: a change to the script's command line
+  together with the workflow could then never pass.
+- **A new attempt of a run makes its marker void** (by design: a later attempt that fails must
+  not leave a pass behind). So "Re-run failed jobs" to try a failed early warning again costs
+  the next stage a full run; it is tried again with a new run by hand (`CLAUDE.md`).
 - **HACS offers the default branch** (`CONTRIBUTING.md` l.50-52), and `main` may be ahead of the
   newest release (D6), as before a release already (`docs/en/development/plan.md` l.122); each of
   its states passed the full set and the owner's approval.

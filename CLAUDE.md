@@ -203,7 +203,9 @@ Each topic lives only in its file; do not copy it here.
   Claude pushes only to its own working branches (`claude/<topic>`, from `dev`), opens a pull
   request from it to `dev` and merges it itself once the checks pass, deleting the working branch
   on GitHub and locally as it merges (`gh pr merge --delete-branch`; the user's rule,
-  2026-10-08). One pull request open at a time: the next is opened only once the one before is
+  2026-10-08). It merges only once the whole run has finished: its last job, `Full set passed`,
+  leaves the marker by which the next stage confirms this very code instead of testing it again
+  (W37.4, `plan-ci-stages.md`); a merge before it costs a second full run, nothing else. One pull request open at a time: the next is opened only once the one before is
   merged — `dev` must be current to merge, so one opened beside another runs its checks again
   after that one's merge (the user's rule, 2026-11-22); meanwhile the next change waits on its
   branch, locally. Auto-merge is off in the repository: Claude merges by hand once the checks
@@ -233,12 +235,22 @@ Each topic lives only in its file; do not copy it here.
   the user grants it for that one push (`gh auth refresh -h github.com -s workflow`) and takes it
   back at once (`gh auth refresh -h github.com --remove-scopes workflow`); Claude checks
   `gh auth status` after, and never keeps or asks for the scope otherwise.
-  The early warnings (the newest VT, SmartPI and `vtherm_api`) do not run on their weekly
-  schedule — GitHub runs a schedule only from `main` — so Claude starts them by hand on `dev`
-  (`gh workflow run tests.yml --ref dev`) at a session's start when the last such run on `dev` is
-  over 7 days old; their result goes into the report (the user's decision, 2026-10-13). A pull
-  request to `qas` or `main` runs them itself, with all the other tests, so none is started by
-  hand before it (the user, 2026-11-30).
+  The early warnings (the newest VT, SmartPI and `vtherm_api`; the newest VTherm Dashboard SDK)
+  run every week by their schedule, every one of them, on `main` — GitHub runs a schedule only
+  from the default branch —, so on the code ready for a release, not on the newest. Everywhere
+  else a small job compares the newest releases with the pins, and an early warning runs only
+  where its own differs (W37.4, `plan-ci-stages.md`): on a pull request into `main`, on a run
+  that accepted a marker for its code, and by hand.
+  Claude starts them by hand on `dev` (`gh workflow run tests.yml --ref dev`; with
+  `-f early_warnings=always` every one runs, whatever upstream holds) at a session's start when
+  the last such run on `dev` is over 7 days old; their result goes into the report (the user's
+  decision, 2026-10-13). None is started by hand before a pull request into `main`, which
+  compares for itself, nor before one into `qas` whose code has a marker (the user, 2026-11-30);
+  where it has none — documents were merged into `dev` last, or its full run is over 7 days old
+  — Claude starts a run on `dev` by hand first: it leaves the marker and runs the early warnings
+  that differ. An early warning that failed is tried again with a new run by hand, never with
+  "Re-run failed jobs": a new attempt of a run makes the marker it wrote void, and the next stage
+  would test everything again.
 - **How a release is made** (from W36, the owner's decisions of 2026-12-17,
   `plan-0.2.6-w36.md`, as SmartPI does it; before W36 a preparation pull request wrote the version
   into 18 files). No file changes for a release: the repository's `manifest.json` says `0.0.0`,
@@ -260,11 +272,16 @@ Each topic lives only in its file; do not copy it here.
      release takes it whole.
   2. **`dev` → `qas`**, opened only on the owner's word, after nothing else is merged into `dev`
      until it is merged: its description lists the pull requests, the checks and the J4 impact.
-     That pull request runs every test and the early warnings itself.
-  3. **`qas` → `main`**, opened on the owner's word. The owner approves and merges both. Where the
-     tree to merge is the very tree a full run passed on (`git rev-parse <ref>^{tree}`, and
-     `git merge-tree --write-tree origin/main origin/qas` for `main`), the owner may merge without
-     waiting; the runs left after a merge are cancelled only on the owner's word.
+     That pull request does not test again what a full run passed on the very same code with the
+     very same packages: it confirms it, in about two minutes (its summary names the run that
+     tested); where there is no such run, or a job installs other packages, the tests run.
+     It runs the early warnings whose upstream differs from the pins.
+  3. **`qas` → `main`**, opened on the owner's word. The owner approves and merges both. The
+     workflow itself checks that the tree to merge is the very tree a full run passed on (the
+     marker, `plan-ci-stages.md`) and then confirms instead of testing again, so no tree is
+     compared by hand and the owner merges once the checks are green; a pull request into `main`
+     from anything but `qas` is refused. The runs left after a merge are cancelled only on the
+     owner's word.
   4. **Before the tag**, Claude shows the owner the notes the workflow will draft from `main`'s
      commit, with no pull request: the published releases read as the workflow reads them
      (`gh api repos/Shadow-230/vtherm-smart-boiler/releases --paginate --jq '.[] | select(.draft | not) | "\(.tag_name) \(.prerelease)"' > .tmp/published.txt`),

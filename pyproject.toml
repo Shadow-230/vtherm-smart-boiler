@@ -36,7 +36,8 @@ testpaths = ["tests"]
 # The tests load no SmartPI: it is there for the test bench's deploy (scripts/deploy_test.sh).
 pythonpath = [".", "vendor", "sim"]
 # Work stealing: with -n, an idle worker takes tests from a busy one, so a few long tests do not
-# hold the run at its end (on 4 workers, as GitHub's runner: 268 s → 212 s, 2026-11-17).
+# hold the run at its end (on 4 workers locally: 268 s → 212 s, 2026-11-17; GitHub's runner gives
+# `-n auto` 2 workers, and 4 there gained under 15 %, not kept: plan-ci-stages.md, W37.1).
 # -p no:respx: Home Assistant 2026.11 installs its httpx alias when it is imported; respx's pytest
 # plugin imports httpx first (pytest-homeassistant's own instructions; respx itself still works).
 addopts = "--basetemp=.tmp/pytest --dist worksteal -p no:respx"
