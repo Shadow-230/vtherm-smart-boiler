@@ -314,6 +314,13 @@ sekcja 6).
   metoda z `vtherm_bench` KipKa, nie jego kod — prawdopodobnie w osobnym repozytorium. Zaplanowana
   w [`plan-bench.md`](../../en/development/plans/plan-bench.md); czeka na decyzje właściciela (B0)
   i niczego nie wstrzymuje. Pierwsze użycie: część A planu 0.3.
+- **Testy na GitHubie, od gałęzi roboczej do wydania** (właściciel, 2026-12-19/20): zmiana
+  powstaje na własnej gałęzi roboczej i trafia do `qas`, gdy przejdzie na niej cały zestaw testów;
+  `main` bierze ten sam kod z `qas`, a testy nie idą drugi raz tam, gdzie kod i to, od czego
+  zależy, są te same; gałąź `dev` znika. Zaplanowane w
+  [`plan-ci-stages.md`](../../en/development/plans/plan-ci-stages.md) (W37), zatwierdzone przez
+  właściciela 2026-12-20; zatrzymuje się dla właściciela przed zmianą workflow i przed usunięciem
+  `dev`, niczego nie wstrzymuje.
 - **Przejście VTherm Dashboard do VT** (jego autor, 2026-12-07, dyskusja #211): wersja 1.0 nie
   jest planowana; panel może zostać wbudowany w Versatile Thermostat; jego SDK i hooki zostają
   standardem. Gdy się przeniesie, sprawdzić, z jaką wersją porównywane są wtyczki, i poszerzyć
@@ -480,3 +487,8 @@ sekcja 6).
   sterowania porównywane w symulatorze na wielu kotłach i domach, według reguł spisanych przed
   uruchomieniem, prawdopodobnie w osobnym repozytorium (prośba właściciela z 2026-12-10); czeka na
   decyzje właściciela (B0)
+- Testy na GitHubie, od gałęzi roboczej do wydania —
+  `docs/en/development/plans/plan-ci-stages.md`: gałąź robocza na każdą zmianę, `qas` i `main`;
+  cały zestaw testów raz na zmianę i potwierdzenie zamiast drugiego przebiegu w drodze do `main`;
+  gałąź `dev` znika (W37; decyzje właściciela z 2026-12-19/20); w budowie, z przystankami dla
+  właściciela
