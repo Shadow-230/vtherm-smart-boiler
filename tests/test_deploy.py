@@ -1613,3 +1613,452 @@ def test_the_calling_environments_git_variables_do_not_make_a_record_of_a_root_w
     variables["GIT_CEILING_DIRECTORIES"] = str(tmp_path)
     _assert_unknown_everywhere(repo, tmp_path, env=variables)
     assert _git(other, "rev-parse", "HEAD") not in (repo.instance / "deployed.txt").read_text()
+
+
+# --- After the review: the count is of files, one by one ---
+
+IGNORE_CACHE = "*.ignored\ncache/\n"
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        PLUGIN,
+        "sim/custom_components/boiler_sim",
+        "sim/custom_components/opentherm_gw",
+        "sim/custom_components/j4_faults",
+    ],
+)
+def test_each_file_of_an_ignored_folder_counts_on_its_own(tmp_path: Path, folder: str) -> None:
+    """A folder a .gitignore rule matches is no single entry: each file in it is a file the
+    stream takes, so it counts and stands on its own line."""
+    repo = _repo(tmp_path, gitignore=IGNORE_CACHE)
+    names = ["a.txt", "b.txt", "deeper/c.txt"]
+    for name in names:
+        _write(repo.root, f"{folder}/cache/{name}", "x\n")
+    expected = sorted(f"!! {folder}/cache/{name}" for name in names)
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "3")
+    assert _listed(dry.stderr) == expected
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "3")
+    assert _listed(real.stderr) == expected
+    assert _kept(repo.instance)["CHANGES"] == "3"
+
+
+def test_files_of_an_untracked_folder_count_one_by_one_without_the_pycache(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    for name in ("one.py", "deeper/two.py", "deeper/more/three.py"):
+        _write(repo.root, f"{PLUGIN}/fresh/{name}", "x\n")
+    _write(repo.root, f"{PLUGIN}/fresh/__pycache__/one.cpython-314.pyc", "x\n")
+    _write(repo.root, f"{PLUGIN}/fresh/deeper/stray.pyc", "x\n")
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "3")
+    assert _listed(result.stderr) == sorted(
+        f"?? {PLUGIN}/fresh/{name}" for name in ("one.py", "deeper/two.py", "deeper/more/three.py")
+    )
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        ["__pycache__/x.pyc"],
+        ["__pycache__/x.pyc", "__pycache__/deeper/y.pyc"],
+        ["x.pyc", "deeper/__pycache__/y.pyc"],
+        ["__pycache__/notes.txt"],
+    ],
+    ids=["one_pyc", "two_pyc", "pyc_and_nested_pycache", "other_file_in_pycache"],
+)
+def test_an_ignored_folder_holding_only_pycache_content_is_none(
+    tmp_path: Path, files: list[str]
+) -> None:
+    repo = _repo(tmp_path, gitignore=IGNORE_CACHE)
+    for name in files:
+        _write(repo.root, f"{PLUGIN}/cache/{name}", "x\n")
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "none")
+    assert dry.stderr == ""
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _kept(repo.instance)["CHANGES"] == "0"
+
+
+def test_pycache_content_is_left_out_of_a_folder_that_also_holds_files(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, gitignore=IGNORE_CACHE)
+    for name in ("a.txt", "deeper/b.txt", "__pycache__/c.pyc", "d.pyc"):
+        _write(repo.root, f"{PLUGIN}/cache/{name}", "x\n")
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "2")
+    assert _listed(result.stderr) == [f"!! {PLUGIN}/cache/a.txt", f"!! {PLUGIN}/cache/deeper/b.txt"]
+
+
+def test_only_a_folder_named_pycache_and_only_the_pyc_suffix_are_left_out(tmp_path: Path) -> None:
+    """Names that merely look like the left-out ones are files the stream takes."""
+    repo = _repo(tmp_path)
+    _write(repo.root, f"{PLUGIN}/notes.pyc.txt", "x\n")
+    _write(repo.root, f"{PLUGIN}/not__pycache__/file.py", "x\n")
+    _write(repo.root, f"{PLUGIN}/left.pyc", "x\n")
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "2")
+    assert _listed(result.stderr) == [
+        f"?? {PLUGIN}/not__pycache__/file.py",
+        f"?? {PLUGIN}/notes.pyc.txt",
+    ]
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "docs/cache/a.txt",
+        "devenv/config/cache/a.txt",
+        "custom_components/other_integration/cache/a.txt",
+        "custom_components/vtherm_smart_boiler_extra/cache/a.txt",
+        "sim/custom_components/boiler_sim_extra/cache/a.txt",
+        "sim/cache/a.txt",
+        "docs/skipped.ignored",
+    ],
+)
+def test_an_ignored_file_or_folder_outside_the_deployed_paths_is_none(
+    tmp_path: Path, relative: str
+) -> None:
+    repo = _repo(tmp_path, gitignore=IGNORE_CACHE)
+    _write(repo.root, relative, "x\n")
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize("gitignore", ["*.ignored\n", IGNORE_CACHE], ids=["untracked", "ignored"])
+def test_an_empty_folder_is_no_file(tmp_path: Path, gitignore: str) -> None:
+    repo = _repo(tmp_path, gitignore=gitignore)
+    (repo.root / PLUGIN / "cache/empty/deeper").mkdir(parents=True)
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+
+
+# --- After the review: the record's life on the host ---
+
+ALL_COMPONENTS = [
+    "vtherm_smart_boiler",
+    "versatile_thermostat",
+    "vtherm_smartpi",
+    "boiler_sim",
+    "opentherm_gw",
+    "j4_faults",
+]
+OLD_RECORD = b"DEPLOYED_AT=old\nCOMMIT=old\nTREE=old\nCHANGES=\xff\n"
+
+
+def _standin(
+    base: Path,
+    name: str,
+    *,
+    fail_on: str | None = None,
+    log: Path | None = None,
+    only: str | None = None,
+    before_failing: str = "",
+) -> None:
+    """A stand-in for a tool the host's command uses, first in PATH. It hands every call on to
+    the real tool, except: calls not matching ``only`` are never touched; with ``log`` each
+    call is written down with whether deployed.txt is there at that moment; a call whose
+    arguments contain ``fail_on`` runs ``before_failing`` and exits 1."""
+    real = shutil.which(name)
+    assert real, name
+    lines = ["#!/bin/sh"]
+    if only:
+        lines.append(f'case " $*" in {only}) ;; *) exec "{real}" "$@" ;; esac')
+    if log:
+        lines.append(
+            "if [ -e deployed.txt ] || [ -L deployed.txt ]; then state=present; "
+            "else state=absent; fi"
+        )
+        lines.append(f'echo "{name} $state $*" >> "{log}"')
+    if fail_on:
+        before = f"{before_failing}; " if before_failing else ""
+        lines.append(f'case "$*" in *"{fail_on}"*) {before}exit 1 ;; esac')
+    lines.append(f'exec "{real}" "$@"')
+    stand_in = base / "bin" / name
+    stand_in.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    stand_in.chmod(0o755)
+
+
+def _docker_standin(base: Path, log: Path, *, fail_on: str | None = None) -> None:
+    """Writes each call with whether deployed.txt is there; fails where the arguments hold
+    ``fail_on``."""
+    lines = [
+        "#!/bin/sh",
+        "if [ -f deployed.txt ]; then r=present; else r=absent; fi",
+        f'echo "$* record=$r" >> "{log}"',
+    ]
+    if fail_on:
+        lines.append(f'case "$*" in *"{fail_on}"*) exit 1 ;; esac')
+    docker = base / "bin" / "docker"
+    docker.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    docker.chmod(0o755)
+
+
+def _unlock(folder: Path) -> None:
+    if folder.exists():
+        for path in [folder, *folder.rglob("*")]:
+            if path.is_dir() and not path.is_symlink():
+                path.chmod(0o755)
+
+
+def _needs_permissions() -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root ignores directory permissions: this case cannot be brought about")
+
+
+def _assert_stopped(result: subprocess.CompletedProcess[str]) -> None:
+    assert result.returncode != 0
+    assert "Deployed to" not in result.stdout
+    assert "Record:" not in result.stdout
+
+
+def _no_record(instance: Path) -> bool:
+    path = instance / "deployed.txt"
+    return not path.exists() and not path.is_symlink()
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+def test_the_earlier_record_goes_after_the_unpacking_and_before_the_first_replacement(
+    tmp_path: Path, earlier: bool
+) -> None:
+    repo = _repo(tmp_path)
+    steps = tmp_path / "steps.log"
+    docker_log = tmp_path / "docker-state.log"
+    _standin(tmp_path, "tar", log=steps, only='*" -x"*')
+    _standin(tmp_path, "mv", log=steps)
+    _docker_standin(tmp_path, docker_log)
+    if earlier:
+        (repo.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    result = _deploy(repo, tmp_path)
+    assert result.returncode == 0, result.stderr
+    entries = steps.read_text(encoding="utf-8").splitlines()
+    assert entries[0].startswith("tar present " if earlier else "tar absent "), entries
+    moves = [line for line in entries if line.startswith("mv ")]
+    assert moves
+    assert all(line.startswith("mv absent ") for line in moves), entries
+    started = docker_log.read_text(encoding="utf-8").splitlines()
+    assert len(started) == 2
+    assert all(line.endswith("record=present") for line in started), started
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (repo.commit, repo.tree, "0")
+
+
+def test_an_earlier_record_with_other_content_is_replaced_whole(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo.instance / "deployed.txt").write_bytes(OLD_RECORD * 20 + b"no end of line")
+    result = _deploy(repo, tmp_path)
+    assert result.returncode == 0, result.stderr
+    kept = _kept(repo.instance)  # exactly four lines
+    assert kept["COMMIT"] == repo.commit
+    assert b"old" not in (repo.instance / "deployed.txt").read_bytes()
+
+
+def test_a_read_only_earlier_record_is_replaced(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    (repo.instance / "deployed.txt").chmod(0o444)
+    result = _deploy(repo, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert _kept(repo.instance)["COMMIT"] == repo.commit
+
+
+def test_an_earlier_record_that_is_a_link_is_replaced_not_followed(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("keep\n", encoding="utf-8")
+    (repo.instance / "deployed.txt").symlink_to(elsewhere)
+    result = _deploy(repo, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert not (repo.instance / "deployed.txt").is_symlink()
+    assert elsewhere.read_text(encoding="utf-8") == "keep\n"
+    assert _kept(repo.instance)["COMMIT"] == repo.commit
+
+
+BREAKAGES = {
+    "read_only_config_folder": None,
+    "read_only_components_folder": None,
+    "mv_fails_on_the_configuration": "config/configuration.yaml",
+    "mv_fails_on_the_first_component": "custom_components/vtherm_smart_boiler",
+    "mv_fails_on_the_last_component": "custom_components/j4_faults",
+}
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("breakage", list(BREAKAGES))
+def test_a_deploy_that_breaks_off_half_way_leaves_no_record_at_all(
+    tmp_path: Path, breakage: str, earlier: bool
+) -> None:
+    """Some files are replaced, not all: the host holds a mix, so neither the earlier record
+    (it names the earlier files) nor a new one (the new files are not all there) may stand."""
+    repo = _repo(tmp_path)
+    instance = repo.instance
+    locked: Path | None = None
+    if breakage.startswith("read_only"):
+        _needs_permissions()
+        locked = instance / ("config" if "config" in breakage else "custom_components")
+        locked.mkdir()
+        locked.chmod(0o555)
+    else:
+        _standin(tmp_path, "mv", fail_on=BREAKAGES[breakage] or "")
+    if earlier:
+        (instance / "deployed.txt").write_bytes(OLD_RECORD)
+    try:
+        result = _deploy(repo, tmp_path)
+    finally:
+        if locked:
+            locked.chmod(0o755)
+    assert (instance / "compose.yaml").is_file()  # the break came after the first replacement
+    _assert_stopped(result)
+    assert _no_record(instance)
+    assert not (instance / ".env").exists()
+    assert not repo.log.exists()  # no container was started
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("failing", ["up", "restart"])
+@pytest.mark.parametrize("dirty", [False, True], ids=["clean", "uncommitted_change"])
+def test_a_failed_start_of_the_containers_keeps_the_new_record(
+    tmp_path: Path, failing: str, earlier: bool, dirty: bool
+) -> None:
+    repo = _repo(tmp_path)
+    docker_log = tmp_path / "docker-state.log"
+    _docker_standin(tmp_path, docker_log, fail_on=f"compose {failing}")
+    if earlier:
+        (repo.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    if dirty:
+        _append(repo.root, f"{PLUGIN}/manifest.json")
+    result = _deploy(repo, tmp_path)
+    assert result.returncode != 0
+    assert "Deployed to" not in result.stdout
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (
+        repo.commit,
+        repo.tree,
+        "1" if dirty else "0",
+    )
+    for name in ALL_COMPONENTS:  # the files the record names are all in place
+        assert (repo.instance / "custom_components" / name / "manifest.json").is_file(), name
+    assert (repo.instance / "compose.yaml").is_file()
+    assert (repo.instance / "config/configuration.yaml").is_file()
+    started = docker_log.read_text(encoding="utf-8").splitlines()
+    assert started[0].startswith("compose up")
+    assert started[0].endswith("record=present")
+    assert any(line.startswith(f"compose {failing}") for line in started)
+
+
+# --- After the review: a failed unpacking stops the deploy ---
+
+
+def _stale_incoming(instance: Path) -> None:
+    """What an earlier deploy left in .incoming: a whole tree that would be put in place if the
+    host's command went on."""
+    stale = instance / ".incoming"
+    for relative in ("compose.yaml", "compose.vendored.yaml", "config/configuration.yaml"):
+        _write(stale, relative, "STALE\n")
+    for name in ALL_COMPONENTS:
+        _write(stale, f"custom_components/{name}/manifest.json", "STALE\n")
+
+
+def _without_incoming(instance: Path) -> dict[str, object]:
+    return {k: v for k, v in _snapshot(instance).items() if not k.startswith(".incoming")}
+
+
+def _assert_nothing_replaced(
+    result: subprocess.CompletedProcess[str], repo: Repo, before: dict[str, object]
+) -> None:
+    _assert_stopped(result)
+    assert _without_incoming(repo.instance) == before  # files, .env and deployed.txt as they were
+    assert not repo.log.exists()  # no container was started
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("locked", ["whole_folder", "folder_inside"])
+def test_an_old_incoming_folder_that_cannot_be_removed_stops_the_deploy(
+    tmp_path: Path, locked: str, earlier: bool
+) -> None:
+    _needs_permissions()
+    repo = _repo(tmp_path)
+    instance = repo.instance
+    _stale_incoming(instance)
+    (instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    if earlier:
+        (instance / "deployed.txt").write_bytes(OLD_RECORD)
+    before = _without_incoming(instance)
+    target = instance / ".incoming" / ("custom_components" if locked == "folder_inside" else "")
+    target.chmod(0o555)
+    try:
+        result = _deploy(repo, tmp_path)
+    finally:
+        _unlock(instance / ".incoming")
+    _assert_nothing_replaced(result, repo, before)
+    assert (instance / "compose.yaml").read_text(encoding="utf-8") == OLD_COMPOSE
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("step", ["removing", "making", "extracting", "extracting_half"])
+def test_each_step_of_the_unpacking_stops_the_deploy_when_it_fails(
+    tmp_path: Path, step: str, earlier: bool
+) -> None:
+    repo = _repo(tmp_path)
+    instance = repo.instance
+    (instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    if step == "removing":
+        _stale_incoming(instance)  # writable: only the stand-in refuses to remove it
+        _standin(tmp_path, "rm", fail_on=".incoming")
+    elif step == "making":
+        _standin(tmp_path, "mkdir", fail_on=".incoming")
+    elif step == "extracting":
+        _standin(
+            tmp_path,
+            "tar",
+            only='*" -x"*',
+            fail_on="-x",
+            before_failing="cat > /dev/null",
+        )
+    else:
+        _standin(
+            tmp_path,
+            "tar",
+            only='*" -x"*',
+            fail_on="-x",
+            before_failing="cat > /dev/null; printf 'PARTIAL\\n' > .incoming/compose.yaml",
+        )
+    if earlier:
+        (instance / "deployed.txt").write_bytes(OLD_RECORD)
+    before = _without_incoming(instance)
+    result = _deploy(repo, tmp_path)
+    _assert_nothing_replaced(result, repo, before)
+    for path in instance.rglob("*"):
+        if ".incoming" not in path.parts and path.is_file():
+            assert b"STALE" not in path.read_bytes()
+            assert b"PARTIAL" not in path.read_bytes()
+
+
+def test_an_old_incoming_folder_that_can_be_removed_is_no_problem(tmp_path: Path) -> None:
+    """Left by a deploy that broke off: removed, its files never put in place."""
+    repo = _repo(tmp_path)
+    _stale_incoming(repo.instance)
+    _write(repo.instance / ".incoming", "extra/other.txt", "STALE\n")
+    (repo.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    result = _deploy(repo, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert not (repo.instance / ".incoming").exists()
+    for path in repo.instance.rglob("*"):
+        if path.is_file():
+            assert b"STALE" not in path.read_bytes(), path
+    assert not (repo.instance / "extra").exists()
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"]) == (repo.commit, repo.tree)
