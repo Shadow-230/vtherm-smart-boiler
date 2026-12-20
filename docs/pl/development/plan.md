@@ -19,7 +19,7 @@ Status: aktualny.
 Pogrupowane według wydania, do którego dana rzecz jest przeznaczona. 0.3 i 0.4 tylko odczytują i
 liczą; nic w nich nie zmienia tego, co trafia do kotła.
 
-| Wydanie | Kod | Co | Plan |
+| Planowane na | Kod | Co | Plan |
 |---|---|---|---|
 | 0.3 | 0.3 | Plan 0.3 i dalszych: dane z kotła (0.3), skąd biorą się starty (0.4) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.3 | W24 | Moc elektryczna i prąd kotła, z gniazdka z pomiarem albo z kotła | w `plan-0.3.md` |
@@ -38,6 +38,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.4 | W5 | Praca w cyklach i limit startów: liczone w 0.4, działanie dopiero później, jak W2 | w `plan-0.3.md` |
 | 0.4 | W8 | Impulsy stref znane z wyprzedzeniem: liczone w 0.4, działanie dopiero później, jak W2 | w `plan-0.3.md` |
 | 0.4 | — | Przed 0.4, obok 0.3: symulator uczy się kryterium mocy VT, bypassu i podłogówki na długim cyklu | w `plan-0.3.md` |
+| 0.4 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-0.2-i24.md`); propozycja | w `plan-0.3.md` |
 | Później | CH2 | Drugi obieg przez kocioł: OpenTherm CH2, EMS-ESP HC2–HC4, dwa obiegi zasilane prosto z kotła | w `plan-0.3.md` |
 | Później | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | w `plan-0.3.md` |
 | Później | W14 | Reszta obiegu za zaworem mieszającym: siłownik trójpunktowy na dwóch przełącznikach, pompa obiegu (główna część weszła jako I28) | w `plan-0.3.md` |
@@ -47,15 +48,16 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Później | W13 | Tryb „zastosuj” dla najniższej temperatury wody | w `plan-0.3.md` |
 | Później | W16 | Własna encja termostatu kotła: tryb podobny do termostatu | w `plan-0.3.md` |
 | Później | W17 | Termostat ścienny jako zapas, gdy Home Assistant zawiedzie | w `plan-0.3.md` |
-| Później | S-60 | Lepsza znajomość kotła: odczyt jego własnych ustawień; gaz liczony z jego mocy, gdy nie podano zużycia gazu | w `plan-0.3.md` |
+| Później | — | Lepsza znajomość kotła (punkty S-60 z zakresu): odczyt jego własnych ustawień; gaz liczony z jego mocy, gdy nie podano zużycia gazu | w `plan-0.3.md` |
 | Później | W20 | I23.6: liczby z analiz trzymane rok w podsumowaniach dziennych, razem z doradcą (pierwsza część, I23.5, weszła w 0.2.5) | w `plan-0.3.md` |
 | Później | — | Doradca: podpowiedzi ze zmierzonym skutkiem, próg grzania z regresji, czas nagrzewania po obniżeniu | w `plan-0.3.md` |
 | Później | — | Nauka po stronie wody (najpierw przesunięcie krzywej, potem jej nachylenie), potem prognoza dla wolnych obiegów | w `plan-0.3.md` |
 | Później | — | Bez trybu monitorowania dla całej wtyczki: wyłączenie albo same podpowiedzi osobno dla każdej funkcji automatycznej | w `plan-0.3.md` |
-| Później | W34 | Kasowanie zmierzonej wartości budynku: cofnięcie, potwierdzenie mówiące, ile to kosztuje, wpis w dzienniku; proponowane z 0.2.6 albo zaraz po nim, bez przypisanego wydania; dwie otwarte decyzje (🔒) | w `plan-0.3.md` |
+| Później | W34 | Kasowanie zmierzonej wartości budynku: cofnięcie, potwierdzenie mówiące, ile to kosztuje, wpis w dzienniku; bez przypisanego wydania; dwie otwarte decyzje (🔒) | w `plan-0.3.md` |
 | Później | — | Po wydaniu VTherm Fine-Grained Demand: Smart Boiler dostosowany do niej (bez ostrzeżenia, że pokoje nie mogą wezwać kotła, teksty o progach VT) | w `plan-0.3.md` |
 | Później | B0 | Stanowisko porównujące wersje sterowania na symulatorze, pewnie we własnym repozytorium; nic nie zbudowano; czeka na decyzje właściciela (B0); niczego nie wstrzymuje | [`plan-bench.md`](../../en/development/plans/plan-bench.md) |
 | Później | — | Inne przełączniki (encja zaworu jako włącznik grzania, polecenia przekaźnika poza włącznikiem), jeśli ktoś poprosi | w `plan-0.3.md` |
+| Później | — | Relacje między pokojami jako osobna wtyczka, mniejsza niż Smart Boiler (z `plan-0.2-i16.md`) | w `plan-0.3.md` |
 | Później, odłożone | T1, T12 | Szablony urządzeń: ankieta testerów (T1) czeka, aż będą testerzy; pełny J4 (T12) czeka, aż uruchomi go właściciel | w `plan-device-templates-2.md` |
 | Później, odłożone | M4 | Ostatni krok narzędzi dla asystentów AI; odłożony w całości | w `plan-mcp.md` |
 | Później, odłożone | — | Ładowanie i sterowanie c.w.u.; wraca, jeśli poproszą testerzy | w `plan-0.3.md` |
@@ -70,7 +72,10 @@ Od najnowszego wydania. To, co weszło w wydanie wstępne, weszło też w każde
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
 | 0.2.7 | W33 | C.o. wyłączone powyżej temperatury zewnętrznej; domyślnie włączone przy 20 °C, z pasmem 1 K | [`plan-0.2.6-w33.md`](../../en/development/plans/plan-0.2.6-w33.md) |
-| 0.2.7 | W36 | Wydanie z `main` bez zmiany plików: workflow wpisuje wersję z tagu do zipa | [`plan-0.2.6-w36.md`](../../en/development/plans/plan-0.2.6-w36.md) |
+| 0.2.7 | W36 | Wydanie z `main` bez zmiany plików: workflow wpisuje wersję z tagu do zipa; pierwszy raz w 0.2.7-rc.1 | [`plan-0.2.6-w36.md`](../../en/development/plans/plan-0.2.6-w36.md) |
+| 0.2.7 | — | Dwa czujniki temperatury (próg grzania budynku, najniższa temperatura wody przy łagodnej pogodzie) podają °F tam, gdzie Home Assistant używa °F | bez własnego planu |
+| 0.2.7 | — | Zmiany ustawień w dzienniku pokazane w jednostce Home Assistanta | bez własnego planu |
+| 0.2.7 | — | Uwagi do rysunku kotła tam, gdzie nie wybrano sygnału pompy, i uwaga o **Pompa pracuje** dla kotła na przekaźniku | bez własnego planu |
 | 0.2.6 | 0.2.6 | Plan 0.2.6 i 0.2.7: W35, W36 i W33 | [`plan-0.2.6.md`](../../en/development/plans/plan-0.2.6.md) |
 | 0.2.6 | W35 | „Kocioł teraz”: płynąca woda rysowana, gdy pali się palnik, tam gdzie nie wybrano sygnału pompy | w `plan-0.2.6.md` |
 | 0.2.5 | 0.2.5 | Poprawki przed 0.3: plan jego dziesięciu punktów | [`plan-0.2.5.md`](../../en/development/plans/plan-0.2.5.md) |
@@ -81,6 +86,8 @@ Od najnowszego wydania. To, co weszło w wydanie wstępne, weszło też w każde
 | 0.2.5 | W18 | Usunięty stary kod zwalniania limitu modulacji | [`plan-0.2.5-w18.md`](../../en/development/plans/plan-0.2.5-w18.md) |
 | 0.2.5 | W19 | Dokumenty zgodne ze stanem | w `plan-0.2.5.md` |
 | 0.2.5 | W22 | Każde wydanie z tytułem „Smart Boiler v<wersja>” | w `plan-0.3.md` |
+| 0.2.5 | — | Przykładowe automatyzacje „Podgrzej ciepłą wodę teraz” w przewodniku użytkownika, dla OpenTherm Gateway, EMS-ESP i ESPHome OpenTherm | w `plan-0.2.5.md` |
+| 0.2.5 | — | Testy na VT 12.1.1 i SmartPI 1.1.3; Home Assistant 2026.11.0 lub nowszy; przewodnik użytkownika o SmartPI 1.1 | w `plan-0.2.5.md` |
 | 0.2.4 | — | Kod 0.2.3 na licencji AGPL-3.0, darmowy tylko dla projektów open source | brak planu |
 | 0.2.3 | K7 | Pierwsze zwykłe wydanie; jego notatki opisują całą wtyczkę | w `plan-0.2.md` |
 | 0.2.3-rc.1 | I31 | Przed kandydatem do wydania: poprawki zakładki Palnik, podsumowanie alarmów, I22.16 na słowo właściciela, F37, F38 | [`plan-0.2-i31.md`](../../en/development/plans/plan-0.2-i31.md) |
@@ -119,7 +126,7 @@ Od najnowszego wydania. To, co weszło w wydanie wstępne, weszło też w każde
 | 0.2.3-beta.1 | 0.2.2 | Szczegóły kroków planu 0.2.2 | [`plan-0.2.2-details.md`](../../en/development/plans/plan-0.2.2-details.md) |
 | 0.2.3-beta.1 | 0.2.2 | Poprawki po przeglądzie z 2026-09-26 | [`plan-0.2.2.md`](../../en/development/plans/plan-0.2.2.md) |
 | 0.2.3-beta.1 | 0.2.1 | Poprawki po przeglądzie z 2026-09-24 i model sterowania użytkownika | [`plan-0.2.1.md`](../../en/development/plans/plan-0.2.1.md) |
-| 0.2.3-beta.1 | 0.2 | Podstawa sterowania i pierwsze wydanie | [`plan-0.2.md`](../../en/development/plans/plan-0.2.md) |
+| 0.2.3-beta.1 | 0.2 | Podstawa sterowania i pierwsze wydanie; jego kroki wydania K5 do K7 nie mają ✅ w planie, a 0.2.3, pierwsze wydanie, dla którego były, już wyszło | [`plan-0.2.md`](../../en/development/plans/plan-0.2.md) |
 | 0.2.3-beta.1 | 0.1 | Monitor, tylko odczyt; zbudowany 2026-09-24, opublikowany z 0.2 | [`plan-0.1.md`](../../en/development/plans/plan-0.1.md) |
 | Niewydane | T | Szablony urządzeń, pierwszy plan; zastąpiony planem T2–T11 | [`plan-device-templates.md`](../../en/development/plans/plan-device-templates.md) |
 | Niewydane | W1, W3 | Wezwanie ciepła i jego histereza; przeniesione do osobnej wtyczki, VTherm Fine-Grained Demand | w `plan-0.3.md` |
@@ -223,15 +230,16 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.2.3-beta.6 | 2026-12-08 | Wtyczka w VTherm Dashboard, dane dla asystentów AI, błędne dane wyłapywane wszędzie, wejścia SmartPI 1.0 |
 | 0.2.3-beta.7 | 2026-12-09 | „Podgrzej ciepłą wodę teraz” jako prośba, trwałe zgłoszenia naprawy, grzanie podtrzymane w czasie opóźnienia VT |
 | 0.2.3-beta.8 | 2026-12-11 | Obieg za zaworem mieszającym prowadzony przez wtyczkę, zasilanie i powrót każdego obiegu, poprawione przytrzymanie „wyłącz” z VT |
-| 0.2.3-rc.1 | 2026-12-12 | Kandydat do wydania: kod przeznaczony na 0.2.3, przez tydzień na prawdziwym kotle |
+| 0.2.3-rc.1 | 2026-12-12 | Kandydat do wydania: kod przeznaczony na 0.2.3, który miał przez tydzień działać na prawdziwym kotle |
 | 0.2.3 | 2026-12-14 | Pierwsze zwykłe wydanie wtyczki, na licencji Apache License 2.0 |
 | 0.2.4 | 2026-12-14 | Kod 0.2.3 na licencji AGPL-3.0 |
 | 0.2.5 | 2026-12-16 | Poprawki przed 0.3: „Kocioł teraz” zgodny z prawdą, zwykłe osie krzywej, bez oddawania kotła przy zapisie ustawień, Home Assistant 2026.11.0 |
 | 0.2.6 | 2026-12-16 | „Kocioł teraz”: płynąca woda rysowana, gdy pali się palnik |
+| 0.2.7-rc.1 | 2026-12-17 | Wydanie wstępne, pierwsze zrobione nowym sposobem: z `main` bez zmiany plików, zip ma w sobie wersję (W36) |
 | 0.2.7 | 2026-12-19 | C.o. wyłączone powyżej temperatury zewnętrznej; zip każdego wydania ma w sobie jego wersję |
 | 0.3 | cel: styczeń | Dane z kotła, tylko odczyt i pokazanie |
 | 0.4 | cel: styczeń–luty | Skąd biorą się starty, tylko obserwacja i liczenie |
-| Później | cel: 2027 | Kolejność ustalana przy planowaniu: więcej obiegów, temperatura wody, tryb podobny do termostatu, mniej startów, gdy właściciel zdecyduje |
+| Później | cel: 2027 | Kolejność ustalana przy planowaniu: więcej obiegów, temperatura wody, tryb podobny do termostatu, lepsza znajomość kotła, doradca, nauka po stronie wody, mniej startów, gdy właściciel zdecyduje |
 
 Terminy są celami, nie zobowiązaniami. Symulator pozostaje minimalny: wystarczy, by przyjąć 0.2,
 zanim trafi do prawdziwego kotła.
@@ -250,3 +258,25 @@ angielsku.
   zatrzymanie po 0.2.
 
 Wszystko inne, co jest otwarte przed 0.3, jest na tablicy, w części „Do zrobienia”.
+
+Gdzie stoi każda rzecz niżej, mówi tablica wyżej; te uwagi zostają tutaj, bo nie ma ich w żadnym
+planie.
+
+- **Tryb podobny do termostatu przez encję termostatu kotła** (decyzja właściciela z 2026-12-06):
+  postać, o którą proszono VT w
+  [versatile_thermostat#2154](https://github.com/jmcollin78/versatile_thermostat/issues/2154), gdzie
+  dwóch użytkowników pisze, że ta sama zasada działa u nich z pompą ciepła i z kotłem
+  (`research/2026-12-06-discussion-211-vtherm-dashboard.md`). Dziś wtyczka tylko przełącza taką
+  encję między grzaniem a wyłączeniem, jak przekaźnik.
+- **Pomysły z `vtherm_api`** (przeczytane 2026-11-22), żaden nie jest potrzebny do bety:
+  - *Impulsy stref znane z wyprzedzeniem.* VT mówi menedżerowi funkcji, kiedy zaczyna się cykl każdej
+    strefy i jak długo grzeje (`async_on_underlying_power`, od `vtherm_api` 0.9.0). Wtyczka mogłaby
+    odróżnić krótką przerwę między strefami od prawdziwego końca zapotrzebowania, czyli przerwę,
+    która gasi palnik przy 5-minutowym cyklu VT.
+  - *Jeden sygnał dla każdego algorytmu strefy: „ta strefa dostaje teraz ciepło”.* Byłaby to mała,
+    opcjonalna umowa w `vtherm_api`, najpierw omówiona z autorami VT i SmartPI, z działającą
+    wtyczką jako dowodem i bez pull requesta przed ich zgodą.
+- **Przejście VTherm Dashboard do VT** (jego autor, 2026-12-07, dyskusja #211): wersja 1.0 nie
+  jest planowana; panel może zostać wbudowany w Versatile Thermostat; jego SDK i hooki zostają
+  standardem. Gdy się przeniesie, sprawdzić, z jaką wersją porównywane są wtyczki, i poszerzyć
+  `DASHBOARD_VERSIONS` (`dashboard.py`, dziś `>=0.3.0-0,<1.0`), zanim nasze części znikną.
