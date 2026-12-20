@@ -88,6 +88,11 @@ five days, as the next step, and the rulesets as unchanged until the switch:
 
 - **O15** "Let us switch at once."
 
+2026-12-20, after the switch was made and `qas` merged into `main` (#556); the main session had
+listed what was left — the week's measure, W37.7, the stop before W37.8, W37.9 — as "no hurry":
+
+- **O16** "Let us do everything without waiting." Then: "I have added the permission."
+
 ## The owner's decisions
 
 - **D1** `dev` goes. Work is done on a dedicated branch per function or fix (as `claude/<topic>`
@@ -914,16 +919,26 @@ branches; only then the switch. The main session reads the measures with `gh`.
   reaches the test Home Assistant; its tests by the test writer; the code critic reviews it as any
   code): the commit, its tree, and whether the deployed paths had uncommitted changes, printed and
   kept beside the instance (fact 14). Its dry run shows the record. Undo: revert.
-- 🔒 **Stop**: once both rulesets require `Tests – full set` — read by the main session with `gh
+- ✅ 🔒 **Stop**: once both rulesets require `Tests – full set` — read by the main session with `gh
   api` and compared byte for byte with the job's name, `integration_id` 15368 ("The required
   check") — the owner grants the `workflow` scope for W37.8's push, taking it back at once.
-- **W37.8** The second workflow push (main session; the workflow tests by the test writer): the two
+  Passed 2026-12-20 (O16): the rulesets as read at W37.6, the scope granted.
+- ✅ **W37.8** The second workflow push (main session; the workflow tests by the test writer): the two
   per-version jobs renamed to names no ruleset requires (proposed `Parts and floors – supported
   Home Assistant version` and `Parts and floors – oldest supported Home Assistant version`), their
   floors, their artifact pattern and their three cases unchanged, `Tests – full set` still needing
   both (W37-Q8 (b), step (iii)); the old names gone from `CONTRIBUTING.md`. Its own run is the full
   set. Undo: a revert under a new grant; `Tests – full set` keeps reporting, so the rulesets need
   no change.
+  Done 2026-12-20, ahead of W37.7 (O16: the grant came at once, so this push went first). The
+  two jobs carry the proposed names, through their matrix labels; nothing else of the workflow
+  changes but the comments that said the rulesets "are to" require the one check. The code
+  critic read the change before the push: no finding on the workflow. The workflow tests pin
+  the new names byte for byte and the old ones' absence from every workflow file, say that the
+  rulesets require the full set alone and no per-version job (a test of this was missing: the
+  old one passed for any job that always runs), and that `CONTRIBUTING.md` names the checks as
+  they are; tried by the test writer against 18 wrong states of the workflow, the rulesets and
+  the document, each caught.
 - 🔒 **Stop** (O2: the local tests after GitHub): after a week of W37.6, the owner picks the local
   rule (W37-Q8, still open).
 - **W37.9** The local rule as picked (main session for `CLAUDE.md`, docs writer for
