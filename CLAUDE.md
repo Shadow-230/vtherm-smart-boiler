@@ -43,7 +43,12 @@ installation's drawing in the dashboard (the owner's decision of 2026-12-07), in
 [`plan-dashboard-boiler-now.md`][plan-dashboard-boiler-now], built now, listed there too; a bench
 that compares versions of the plugin's control on the simulator (the owner's request of
 2026-12-10), probably in a repository of its own, in [`plan-bench.md`][plan-bench], waiting for
-the owner's decisions (B0 🔒) and holding nothing up, listed there too;
+the owner's decisions (B0 🔒) and holding nothing up, listed there too; the tests on GitHub from
+a work branch to a release — a work branch per change, `qas` and `main`, `dev` retired, the whole
+test set once per change (W37; the owner's decisions of 2026-12-19/20, approved 2026-12-20) — in
+[`plan-ci-stages.md`][plan-ci-stages], built step by step with stops for the owner (🔒) before
+the workflow changes and before `dev` goes, holding nothing up, listed there too; until its
+switch (W37.6) the flow below, through `dev`, stays as it is;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
@@ -86,6 +91,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-dashboard-ui]: docs/en/development/plans/plan-dashboard-ui.md
 [plan-dashboard-boiler-now]: docs/en/development/plans/plan-dashboard-boiler-now.md
 [plan-bench]: docs/en/development/plans/plan-bench.md
+[plan-ci-stages]: docs/en/development/plans/plan-ci-stages.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
 [plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
