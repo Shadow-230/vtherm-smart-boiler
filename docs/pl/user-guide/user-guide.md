@@ -52,7 +52,7 @@ integracji. Budowę wtyczki opisuje [dokumentacja techniczna](../technical/techn
   **Używane przez kocioł centralny**: pokoje wtyczki to termostaty, które liczy kocioł centralny
   VT. Ze starszym VT wtyczka nie steruje
   kotłem i prosi o aktualizację VT. VT 10.6.5 przedstawia się w Home Assistancie jako 10.6.4, co
-  wtyczka przyjmuje. Sam VT 10.6.5 wymaga Home Assistanta 2026.10.4 i `vtherm_api` 0.9.0.
+  wtyczka przyjmuje. Sam VT 10.6.5 wymaga `vtherm_api` 0.9.0.
 - Biblioteka `vtherm_api` w wersji 0.9.0 lub nowszej. Home Assistant instaluje ją razem z VT i
   wtyczką.
 - **Kocioł, który Home Assistant potrafi odczytać**, przez dowolną integrację pokazującą jego

@@ -50,7 +50,7 @@ How the plugin is built is described in the [technical documentation](../technic
   each of them: the plugin's rooms are the thermostats VT's central boiler counts. With an older
   VT the plugin does not control the
   boiler and asks you to update VT. VT 10.6.5 shows itself as 10.6.4 in Home Assistant, which
-  the plugin accepts. VT 10.6.5 itself needs Home Assistant 2026.10.4 and `vtherm_api` 0.9.0.
+  the plugin accepts. VT 10.6.5 itself needs `vtherm_api` 0.9.0.
 - The `vtherm_api` library, 0.9.0 or later. Home Assistant installs it with VT and the plugin.
 - **A boiler that Home Assistant can read**, through any integration that shows its signals as
   entities: for example the OpenTherm Gateway (OTGW), EMS-ESP or an ESPHome OpenTherm controller.
