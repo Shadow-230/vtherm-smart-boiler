@@ -58,8 +58,8 @@ Every pull request runs these checks on GitHub Actions:
 
 | Check | Runs on | Blocks a merge |
 |---|---|---|
-| Tests – supported Home Assistant version | every pull request; pushes to `qas` and `main`; weekly; when started by hand | no; the full set needs it |
-| Tests – oldest supported Home Assistant version | same | no; the full set needs it |
+| Parts and floors – supported Home Assistant version | every pull request; pushes to `qas` and `main`; weekly; when started by hand | no; the full set needs it |
+| Parts and floors – oldest supported Home Assistant version | same | no; the full set needs it |
 | Tests – full set | same | yes, in `qas` and `main` |
 | Home Assistant integration check (hassfest) | same | no |
 | HACS repository check | same | no |
@@ -67,12 +67,13 @@ Every pull request runs these checks on GitHub Actions:
 | Early warning – newest Versatile Thermostat and SmartPI | same | no |
 | Early warning – newest VTherm Dashboard SDK | same | no |
 
-- The two test checks gather five parts run side by side for their Home Assistant version — lint
-  (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant; then the other
-  tests in four equal parts, each taking every fourth test (`--part 1/4` … `--part 4/4`, in
-  `tests/parts.py`) — and pass only when all five did. Then they check the coverage floor over
-  the five: every module at least 95 % with branches, the config and options flows 100 %. The
-  Home Assistant version tested is in each part's summary, its slowest tests in its log.
+- The two "Parts and floors" checks gather five parts run side by side for their Home Assistant
+  version — lint (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant;
+  then the other tests in four equal parts, each taking every fourth test (`--part 1/4` …
+  `--part 4/4`, in `tests/parts.py`) — and pass only when all five did. Then they check the
+  coverage floor over the five: every module at least 95 % with branches, the config and options
+  flows 100 %. The Home Assistant version tested is in each part's summary, its slowest tests in
+  its log.
 - "Tests – full set" reports the whole: both Home Assistant versions with their floors, the page
   and the page in a browser. It is the one check the rulesets of `qas` and `main` require. It
   needs the two checks above, which still run and report.
@@ -110,12 +111,14 @@ Every pull request runs these checks on GitHub Actions:
   run that confirms (it found a marker), and when started by hand. Every one of them runs on the
   weekly schedule, and when started by hand with the input `early_warnings` set to `always`. Where
   the comparison itself fails or is cut short, every early warning runs. The two that run every
-  test run them in the same five parts as the test checks, each part a check of its own.
-- Besides the three "Tests – …" checks, a pull request shows each part as a check of its own (for
-  example "Supported Home Assistant – part 2 of 4", "Oldest supported Home Assistant – core"),
-  "The Boiler page" and "The Boiler page in a browser", and three small ones: "What to run"
-  (decides which of the three cases applies), "Full set passed" (leaves the marker) and, where it
-  applies, "Newer releases upstream?". Only "Tests – full set" must be green to merge.
+  test run them in the same five parts as the two "Parts and floors" checks, each part a check of
+  its own.
+- Besides the two "Parts and floors" checks and "Tests – full set", a pull request shows each part
+  as a check of its own (for example "Supported Home Assistant – part 2 of 4", "Oldest supported
+  Home Assistant – core"), "The Boiler page" and "The Boiler page in a browser", and three small
+  ones: "What to run" (decides which of the three cases applies), "Full set passed" (leaves the
+  marker) and, where it applies, "Newer releases upstream?". Only
+  "Tests – full set" must be green to merge.
 - A newer commit on a pull request cancels the runs the commit before it started; pushes, the
   weekly runs and runs started by hand are never cancelled.
 - Merging into `qas` needs `Tests – full set` green and the branch up to date with `qas`; it
