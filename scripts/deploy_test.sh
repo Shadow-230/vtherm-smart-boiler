@@ -161,8 +161,9 @@ read_record() {
     RECORD_COMMIT="$commit"
     RECORD_TREE="$tree"
     # Every file there that is not as the commit has it: changed, staged, deleted, untracked, and
-    # ignored ones too, as the stream takes them — but for what the stream leaves out.
-    list="$(git_here status --porcelain --untracked-files=all --ignored=matching -- \
+    # ignored ones too, as the stream takes them — each file of an ignored folder on its own
+    # line — but for what the stream leaves out.
+    list="$(git_here status --porcelain --untracked-files=all --ignored=traditional -- \
         "${DEPLOYED_PATHS[@]}")" || return 0
     RECORD_LIST="$(printf '%s\n' "$list" \
         | grep -v -e '^$' -e '__pycache__/' -e '\.pyc"\{0,1\}$' || true)"
@@ -278,6 +279,9 @@ SSH=(ssh -F /dev/null -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes
 # LXC: the user creates the marker file in TEST_HA_DIR there at J2 (PB-87; docs/en/testing/test-environment.md). A
 # missing directory is not created. Then everything is unpacked into a fresh directory first;
 # each integration replaces its old copy whole, so nothing removed here stays behind there.
+# The earlier record (deployed.txt) goes as the first file is replaced and the new one is written
+# once all are in place: a deploy that breaks off in between leaves none, never one that names
+# what is no longer there.
 MARKER=.vtherm-smart-boiler-test-ha
 RECORD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
 if [[ ! "$RECORD_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
@@ -311,6 +315,7 @@ if [ '$OWN_VT' = true ]; then
     done
 fi
 rm -rf .incoming && mkdir .incoming && tar -x -f - -C .incoming
+rm -f deployed.txt
 mkdir -p config custom_components
 mv .incoming/compose.yaml compose.yaml
 mv .incoming/compose.vendored.yaml compose.vendored.yaml
