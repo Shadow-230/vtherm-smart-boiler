@@ -232,13 +232,15 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    innego nie jest wybierane za ciebie i nic się nie włącza.
 3. **Przejdź przez menu.** Każda pozycja to jeden ekran; po zatwierdzeniu wracasz do menu.
    Pozycje, które nie mają zastosowania, nie są pokazane.
+   - **Połączenie i typ kotła** — jak Home Assistant łączy się z kotłem, źródło ciepła, typ
+     kotła i jego technologia ([12.2](#122-połączenie-i-typ-kotła)).
    - **Interfejs kotła** — tylko tam, gdzie twoje połączenie go potrzebuje: tematy MQTT, bramka,
      sposób jej podłączenia, wskaźnik restartu.
    - **Ogrzewanie**, **Ciepła woda**, **Usterki i bezpieczeństwo**, **Gaz i moc**, **Termostat
      przewodowy** — sygnały i dane kotła, jeden zestaw funkcji na ekran. Wybierz encję dla
-     każdego sygnału, który masz, a resztę zostaw pustą. Sterowanie potrzebuje co najmniej
-     płomienia i zasilania; sterowanie temperaturą wody także nastawy c.o. odebranej przez
-     kocioł.
+     każdego sygnału, który masz, a resztę zostaw pustą. Sterowanie temperaturą wody potrzebuje
+     co najmniej płomienia i zasilania, a także nastawy c.o. odebranej przez kocioł; sterowanie
+     przekaźnikiem nie potrzebuje żadnego z tych sygnałów.
    - **Obieg: <nazwa>** — jedna pozycja na obieg grzewczy (do czterech na poziomie
      zaawansowanym): jego typ, jego pokoje, które z nich mają podłogówkę albo konwektory, jego
      najwyższa temperatura wody.
@@ -257,7 +259,7 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    Versatile Thermostat w Ustawienia → Urządzenia oraz usługi. Okno po **Utwórz** mówi o tym, a
    zgłoszenie „Przeładuj raz Versatile Thermostat” przypomina; znika samo, gdy VT przekaże
    pierwszy termostat. Do tego czasu wtyczka nie zna żadnego pokoju.
-5. **Przeczytaj diagnozę kotła.** Gdy zbierze tyle dni danych, czujnik **Diagnoza kotła** mówi,
+5. **Przeczytaj diagnozę kotła.** Gdy zbierze dni danych i cykle palnika, czujnik **Diagnoza** mówi,
    jak pracuje kocioł: w porządku, warto się przyjrzeć albo jeszcze za mało danych
    ([4.1](#41-monitorowanie-i-diagnoza-kotła)). Nie mówi nic o sterowaniu: możesz je włączyć,
    kiedy chcesz.
@@ -311,7 +313,8 @@ dopóki nie włączysz sterowania, co możesz zrobić od pierwszego dnia. Rejest
   stopniodzień (mierzone gazomierzem, który wskażesz, w przeciwnym razie szacowane);
 - problemy z sygnałami, które czyta.
 
-Diagnoza potrzebuje **7 dni danych**, a potem obejmuje ostatnie 28 dni z danymi. Liczą się dni
+Diagnoza potrzebuje **7 dni danych** (co najmniej 90 % z nich ze znanymi danymi) i **20 pełnych
+cykli palnika na ogrzewanie**, a potem obejmuje ostatnie 28 dni z danymi. Liczą się dni
 kalendarzowe od dnia utworzenia wpisu. Te wartości, jak pozostałe oceny monitora — krótkie
 palenie, powrót dla kondensacji (z paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla
 oleju; 55 °C, gdy paliwo nie jest podane), częste starty i niestabilny zapłon — są we wtyczce, bez
@@ -350,7 +353,7 @@ to, czy kocioł był wezwany, pochodzi z pokoi zapisanych przez wtyczkę. Obieg 
 automatyką, który prosi o ciepło przez wybraną dla niego encję, też liczy się jako wezwanie,
 cokolwiek pokazuje pomocnik.
 
-Potem czujnik **Diagnoza kotła** mówi, jak pracuje kocioł, z jego własnych liczb:
+Potem czujnik **Diagnoza** mówi, jak pracuje kocioł, z jego własnych liczb:
 
 | Diagnoza | Znaczenie |
 |---|---|
@@ -503,7 +506,8 @@ wymagane ustawienia, na przykład:
 - sposób zapisu do kotła i sposób jego oddania (zobacz
   [Podłączenie kotła](#5-podłączenie-kotła)), pasujące do połączenia kotła;
 - najwyżej jeden obieg grzewczy zasilany wprost z kotła; obok niego obiegi za stałym
-  termostatycznym zaworem mieszającym albo sterowane przez inną automatykę. Obiegu mieszanego
+  termostatycznym zaworem mieszającym, za zaworem mieszającym, który wtyczka sama prowadzi
+  ([4.10](#obieg-za-zaworem-mieszającym)), albo sterowane przez inną automatykę. Obiegu mieszanego
   przez sam kocioł (drugiego obiegu grzewczego kotła) sterowanie jeszcze nie obsługuje;
 - kocioł centralny VT ustawiony z oboma poleceniami na pomocniku wł./wył., a ten pomocnik wybrany
   w **Połączeniu z Versatile Thermostat** (zobacz
@@ -526,7 +530,7 @@ swoich decyzji: czyta je tylko do porad i analiz (niżej). Wtyczka
 idzie za pomocnikiem: włączony — kocioł grzeje; wyłączony — nie. Dokłada temperaturę wody i swoje
 zasady bezpieczeństwa. Opóźnienie włączenia w VT działa jak zwłoka przy wezwaniu ciepła: pokój,
 który woła tylko przez chwilę, nie uruchamia kotła. Wtyczka nie dodaje własnej przerwy (przerwę
-przed ponownym startem palnika sprawdzono na symulatorze i nie pomogła, I13.6). Gdy palnik się
+przed ponownym startem palnika sprawdzono na symulatorze i nie pomogła). Gdy palnik się
 pali, za „wyłącz” VT idzie dopiero, gdy trwa ono przez czas przytrzymania (niżej): między swoimi
 cyklami VT wyłącza pomocnika na chwilę, gdy zawór jednego pokoju zamyka się tuż przed otwarciem
 zaworu drugiego — na kilka sekund przy 5-minutowym cyklu VT, często na minutę lub dwie przy
@@ -609,13 +613,14 @@ albo gdy jest niedostępny lub nieświeży, przytrzymanie liczy tylko czas.
   - **Wezwanie do grzania** — włączone, gdy wtyczka wzywa kocioł do grzania (także dla ochrony
     przed mrozem VT, gdy VT o nią woła); wyłączone, gdy steruje kotłem i go nie wzywa, z powodem:
     nic nie woła, pokoje wołają, a kocioł centralny VT nie, kocioł centralny VT czeka na opóźnienie włączenia, kocioł zgłasza
-    usterkę; nieznane, gdy nie steruje kotłem (sterowanie wyłączone, zablokowane, kocioł oddany)
+    usterkę, VT woła, ale odcięcie zewnętrzne wstrzymuje ogrzewanie
+    ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)); nieznane, gdy nie steruje kotłem (sterowanie wyłączone, zablokowane, kocioł oddany)
     albo jeszcze nie wie. Zostaje włączone, gdy grzanie trwa przez opóźnienie włączenia VT. Jego
     atrybuty pokazują wołające pokoje i to, kiedy kończy się opóźnienie włączenia VT.
   - **Wołające o ciepło** — pokoje wołające teraz, które to są i na jakich obiegach.
   - Zdarzenie `vtherm_smart_boiler_boiler_call`, wysyłane przy zmianie wezwania i gdy kocioł
-    centralny VT zaczyna czekać na opóźnienie włączenia, do twoich automatyzacji (`boiler_called`,
-    `call_reason`, `activation_at`).
+    centralny VT zaczyna czekać na opóźnienie włączenia, do twoich automatyzacji (`entry_id`,
+    `boiler_called`, `call_reason`, `activation_at`).
 
 #### Pokoje, które same nie wezwą kotła
 
@@ -686,7 +691,7 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Interfejs kotła się restartuje | w VT ani w kotle nie ma czego zmieniać: sprawdź zasilanie i połączenie interfejsu |
 
 Wpis dziennika o ostrzeżeniu albo alarmie pokazuje to pod **Dlaczego** ([4.12](#412-strona-smart-boiler-i-karty)),
-z każdym startem i tym, jak go rozpoznano. Wiersze startów w Diagnozie kotła mówią to samo.
+z każdym startem i tym, jak go rozpoznano. Wiersze startów w czujniku **Diagnoza** mówią to samo.
 
 ### 4.4 Temperatura wody
 
@@ -1015,7 +1020,8 @@ albo pomocnik znów odpowie.
 **Działający termostat** to jedno z:
 
 - termostat OpenTherm podłączony do zacisków termostatu bramki;
-- na ścieżce przez encję zaznaczona opcja „Kocioł ma własny regulator pokojowy”;
+- na ścieżce przez encję z topologią wirtualną zaznaczona opcja „Kocioł ma własny regulator
+  pokojowy”;
 - na przekaźniku ta opcja razem ze stanem przekaźnika po oddaniu sterowania ustawionym na
   „włączony”.
 
@@ -1445,6 +1451,8 @@ Jego atrybut `reason` mówi, dlaczego jest włączony:
   wyłączony: progi VT nie są osiągnięte albo oba wynoszą 0;
 - **Kocioł grzeje ciepłą wodę** (`hot_water`) — tylko przy priorytecie ciepłej wody;
 - **Kocioł zgłasza usterkę** (`boiler_fault`);
+- **Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie** (`outdoor_cutoff`) — VT woła, ale na
+  zewnątrz jest cieplej niż próg ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne));
 - **Wtyczka nie może ręczyć za ciepło** (`handed_back`) — oddała kocioł (alarm, utracone
   połączenie z kotłem), sterowanie jest zablokowane, kocioł ma inny sterownik albo decyzja VT nie
   jest znana.

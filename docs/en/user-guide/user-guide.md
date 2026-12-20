@@ -217,12 +217,14 @@ Only one entry of the integration can exist: it runs one boiler.
    is switched on.
 3. **Go through the menu.** Each item is one screen; confirming it brings you back to the menu.
    Items that do not apply are not shown.
+   - **Connection and boiler type** — how Home Assistant reaches the boiler, the heat source, the
+     boiler type and its technology ([12.2](#122-connection-and-boiler-type)).
    - **Boiler interface** — only where your connection needs it: the MQTT topics, the gateway,
      how it is wired, the restart indicator.
    - **Heating**, **Hot water**, **Faults and safety**, **Gas and power**, **Wired thermostat**
      — the boiler's signals and facts, one set of functions per screen. Pick the entity for each
-     signal you have and leave the rest empty. Control needs at least the flame and the flow;
-     control of the water temperature also the heating setpoint the boiler received.
+     signal you have and leave the rest empty. Control of the water temperature needs at least the flame and
+     the flow, and also the heating setpoint the boiler received; control by a relay needs none of these signals.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type, its rooms, which of them are underfloor or convectors, its highest water temperature.
    - **Control items** — with full control or on/off: the control device, the control mode, the
@@ -240,7 +242,7 @@ Only one entry of the integration can exist: it runs one boiler.
    Devices & services, once after **Create**. The dialog after **Create** says so, and a repair
    issue "Reload Versatile Thermostat once" reminds you; it goes by itself once VT has handed a
    thermostat over. Until then the plugin knows no room.
-5. **Read the boiler diagnosis.** Once it has the days of data, the sensor **Boiler diagnosis**
+5. **Read the boiler diagnosis.** Once it has the days of data and the burns, the sensor **Diagnosis**
    says how the boiler runs: fine, worth a look, or not enough data yet
    ([4.1](#41-monitoring-and-the-boiler-diagnosis)). It says nothing about control: you may
    switch control on whenever you like.
@@ -294,7 +296,8 @@ example:
   meter you map, else estimated);
 - problems with the signals it reads.
 
-The diagnosis needs **7 days of data**, and then covers the latest 28 days with data. They count
+The diagnosis needs **7 days of data** (at least 90 % of them with known data) and **20 complete
+heating burns**, and then covers the latest 28 days with data. They count
 calendar days from the day you created the entry. These, like the monitor's other judgements —
 the short burn, the condensing return (from the fuel: 55 °C for natural gas, 51 °C for LPG,
 47 °C for oil; 55 °C where the fuel is not said), frequent starts and unstable ignition — have
@@ -330,7 +333,7 @@ start from the installation. Without a helper (monitoring only), whether the boi
 also comes from the rooms the plugin noted. A circuit run by other automation asking for heat,
 through the entity you picked for it, counts as a call too, whatever the helper shows.
 
-Then the sensor **Boiler diagnosis** says how the boiler runs, from its own figures:
+Then the sensor **Diagnosis** says how the boiler runs, from its own figures:
 
 | Diagnosis | Meaning |
 |---|---|
@@ -477,7 +480,8 @@ example:
 - a way to write to the boiler and a way to hand it back (see
   [Connecting the boiler](#5-connecting-the-boiler)), fitting the boiler's connection;
 - at most one heating circuit fed straight from the boiler; beside it, circuits behind a fixed
-  thermostatic mixing valve or controlled by other automation. A circuit the boiler mixes itself
+  thermostatic mixing valve, behind a mixing valve the plugin runs itself
+  ([4.10](#a-circuit-behind-a-mixing-valve)), or controlled by other automation. A circuit the boiler mixes itself
   (a second heating circuit of the boiler) is not controlled yet;
 - VT's central boiler set up with its two commands on an on/off helper, and that helper picked in
   **Link with Versatile Thermostat** (see [When heating goes on and off](#43-when-heating-goes-on-and-off)).
@@ -499,7 +503,7 @@ them to decide anything: it reads them for its advice and analyses only (below).
 The plugin follows the helper: on, the boiler heats; off, it does not. It adds the water
 temperature and its safety rules. VT's activation delay is the heat call's on-delay: a room
 calling for a moment does not start the boiler. The plugin adds no pause of its own (a pause before
-the burner starts again was tried on the simulator and did not help, I13.6). While the burner
+the burner starts again was tried on the simulator and did not help). While the burner
 burns, it follows VT's "off" once it has lasted the hold (below): between its cycles VT turns the
 helper off for a moment, as one room's valve closes just before another's opens — a few seconds at
 VT's 5-minute cycle, often up to a minute or two at 15 minutes — and following that stopped the
@@ -574,13 +578,14 @@ time alone.
   - **Heat call** — on while the plugin calls the boiler for heat (VT's frost protection
     included, as VT calls for it); off while it controls the boiler and does not call it, with the reason: nothing
     calls, rooms call but VT's central boiler does not, VT's central boiler waits its activation
-    delay, the boiler reports a fault; unknown while it does not control the boiler (control off,
+    delay, the boiler reports a fault, VT calls but the outdoor cut-off holds heating off
+    ([The outdoor cut-off](#the-outdoor-cut-off)); unknown while it does not control the boiler (control off,
     blocked, handed back) or cannot tell yet. It stays on while heating is held through VT's
     activation delay. Its attributes show the rooms calling and when VT's activation delay ends.
   - **Calling for heat** — the rooms calling now, which they are, and the circuits they are on.
   - The event `vtherm_smart_boiler_boiler_call`, fired when the call changes and when VT's
-    central boiler begins to wait its activation delay, for your automations (`boiler_called`,
-    `call_reason`, `activation_at`).
+    central boiler begins to wait its activation delay, for your automations (`entry_id`,
+    `boiler_called`, `call_reason`, `activation_at`).
 
 #### Rooms that cannot start the boiler alone
 
@@ -651,7 +656,7 @@ A trigger with more than half of the starts names the likely cause, with what to
 | The boiler's interface restarts | nothing to change in VT or the boiler: look at the interface's power supply and connection |
 
 The journal's entry for the warning or the alarm shows it under **Why** ([4.12](#412-the-smart-boiler-page-and-cards)),
-with each start and how it was told. The Boiler diagnosis's starts rows say the same.
+with each start and how it was told. The sensor **Diagnosis**'s starts rows say the same.
 
 ### 4.4 The water temperature
 
@@ -959,7 +964,7 @@ repair issue appear. Control resumes by itself when a zone, or the helper, answe
 A **working thermostat** is one of:
 
 - an OpenTherm thermostat wired to the gateway's thermostat terminals;
-- on an entity path, the tick "The boiler has its own room controller";
+- on an entity path with the virtual topology, the tick "The boiler has its own room controller";
 - on a relay, that tick together with the relay's state after hand-back set to "on".
 
 **A thermostat VT has not started** counts as unknown, even after the recognition period. VT may
@@ -1374,6 +1379,8 @@ is on:
   helper is off: VT's thresholds are not reached, or both are 0;
 - **The boiler heats hot water** (`hot_water`) — only with hot water priority;
 - **The boiler reports a fault** (`boiler_fault`);
+- **The outdoor cut-off holds central heating off** (`outdoor_cutoff`) — VT calls, but it is
+  warmer outdoors than the threshold ([The outdoor cut-off](#the-outdoor-cut-off));
 - **The plugin cannot vouch for heat** (`handed_back`) — it handed the boiler back (an alarm, a
   lost boiler link), control is blocked, another controller has the boiler, or VT's decision is
   unknown.
