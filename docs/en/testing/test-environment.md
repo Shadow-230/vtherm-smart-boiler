@@ -131,6 +131,37 @@ Proxmox host, so the firewall there is out of its reach.
 
 - `scripts/deploy_test.sh --dry-run` lists what would be copied; it needs no key and connects
   nowhere.
+- Every deploy leaves a record of what it put on the instance: the commit the checkout stands
+  on (`COMMIT`), that commit's tree (`TREE`), and how many files in the deployed paths differ
+  from that commit (`CHANGES`). The deployed paths are the two compose files, the chosen
+  `devenv/config/<NAME>.yaml`, the plugin and the simulator's three integrations; VT and
+  SmartPI under `vendor/` are not in the repository, so the record does not cover them. A
+  file counts if it is changed, staged, deleted or untracked, git-ignored ones too; `__pycache__`
+  folders and `*.pyc` files are never sent and never counted. Files are packed from the working
+  tree, so an uncommitted change goes to the instance — the record is what shows it.
+  - `--dry-run` prints it as one line before the list of files, and lists the differing files on
+    standard error: `Record: commit <commit>, tree <tree>, uncommitted changes in the deployed
+    paths: <none | a number | unknown>.` It keeps nothing.
+  - A real deploy prints the same line after "Deployed to …", lists the differing files on
+    standard error as the dry run does, and keeps the record in `deployed.txt` in the
+    instance's directory on the test machine (`TEST_HA_DIR`, or `TEST_HA_DIR_N`): four lines,
+    `DEPLOYED_AT=` (UTC time), `COMMIT=`, `TREE=`, `CHANGES=`. Every instance has its own.
+    The earlier record is removed as the first file is replaced, and the new one is written
+    once all files are in place. A deploy that stops before anything changes leaves the
+    earlier record as it was; one that breaks off in between leaves no record, never one that
+    names files no longer there.
+  - `unknown` means git gave no answer. If git gives no commit (not a git checkout of its own,
+    git missing, or no full hash), `COMMIT`, `TREE` and `CHANGES` are all `unknown`. If only the
+    count cannot be read, `CHANGES` alone is `unknown`. `DEPLOYED_AT` is `unknown` where the
+    machine's clock gave no answer. The deploy goes on in each case.
+  - A test ran a committed state only if there are no changes: `none` in the printed line,
+    `CHANGES=0` in the file. A number above 0, or `unknown`, means it did not. Then commit the
+    changes (or deploy from a clean checkout) and deploy again, or let the test report say
+    what the record said.
+  - A report and the pull request from `qas` into `main` name the tested commit from this
+    record, and say whether its tree is the tree going to `main`. So deploy from a checkout of
+    the `qas` commit the report is to name; the record names the commit the checkout stands
+    on, whatever branch that is.
 - `scripts/deploy_test.sh` copies the plugin, the vendored VT and SmartPI, the simulator (which
   carries its physics) and `configuration.yaml` as files — links into `vendor/` followed — in one
   tar stream over SSH, so only `tar` and `ssh` are needed on either side; each integration
