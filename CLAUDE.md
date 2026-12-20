@@ -104,17 +104,21 @@ Each topic lives only in its file; do not copy it here.
   2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md`
   I12.6, I12.9).
 - **Always the newest** (the owner's rule, 2026-12-07): the tests, CI and the test Home Assistant
-  run the newest released VT, SmartPI and `vtherm_api`. When an early warning fails on a new
-  release, a pull request moves the pins to it — CI's by the release commit, `vendor/` fetched by
-  that commit into a folder of its own, `vtherm_api` from PyPI into `.venv/` — with the tests the
-  new release changes and the facts below brought up to date; what the plugin must change for it
-  is reported first. The same holds for the VTherm Dashboard and its SDK (the owner, 2026-12-20:
-  "we test the newest"): the page is built with the newest regular release of
+  run the newest released VT, SmartPI and `vtherm_api`. A new release of VT or SmartPI — and of
+  `vtherm_api`, which goes with VT — is never taken on Claude's own (the owner, 2026-12-20: "a
+  check, and a question to me whether we change; never on your own"): where one is out, or an
+  early warning fails on it, Claude checks what it changes for the plugin, reports it and asks.
+  Only on the owner's yes a pull request moves the pins to it — CI's by the release commit,
+  `vendor/` fetched by that commit into a folder of its own, `vtherm_api` from PyPI into
+  `.venv/` — with the tests the new release changes and the facts below brought up to date. The
+  VTherm Dashboard and its SDK follow their newest regular release without that question (the
+  owner, 2026-12-20: "we test the newest"): the page is built with the newest regular release of
   `@vtherm/dashboard-sdk` and the browser tests run the plugin in the newest regular release of
   the dashboard — never a pre-release —, and a pull request moves their pins as soon as a newer
   one is out, also where the early warning passes on it: `frontend/package.json` with its lock
   file, the version and the published SHA-256 in `scripts/bootstrap_dashboard.sh`, the version in
-  `frontend/e2e/server.mjs`, the page built again and the browser tests run on it. `vendor/` is
+  `frontend/e2e/server.mjs`, the page built again and the browser tests run on it; what the
+  plugin must change for it is reported first. `vendor/` is
   shared with the main checkout, from which the test bench is deployed: its links move to a new
   release only on the owner's word, as they change what the next deploy installs.
 - Nothing is created without the user's consent: no files or directories (temporary ones
