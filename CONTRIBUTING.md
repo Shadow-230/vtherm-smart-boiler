@@ -155,6 +155,11 @@ Every pull request runs these checks on GitHub Actions:
   `tests/integration/test_e2e_fixtures.py`.
 - A workflow, a ruleset or `scripts/ci_select.py`: `tests/test_release.py` and
   `tests/test_ci_select.py`. The deploy script: `tests/test_deploy.py`.
+- A change that makes a test, a script, the simulator, the J4 runner or the page's sources read a
+  file of the repository they did not read before: also
+  `python -m pytest -q tests/test_ci_select.py -k drift_guard`. It fails when code reads a
+  document that the selection of tests says no test reads. A change to such a document runs no
+  test on GitHub, so nothing may depend on it.
 - Documents only: no test. A change that touches several of these: each that applies.
 - Every user-visible text goes through `translations/en.json`, with the same keys in every other
   language.
