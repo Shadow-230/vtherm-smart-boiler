@@ -483,7 +483,7 @@ sekcja 6).
   tam, gdzie jest zainstalowany — alarmy, kocioł teraz, instalacja i ostatnie 24 h na jego
   przeglądzie, własna zakładka, kafelek przy każdym termostacie, ustawienia — bez zmian tam, gdzie
   go nie ma; zbudowany 2026-12-06/07 (decyzje właściciela z 2026-12-06); wydane jako 0.2.3-beta.6
-- Dane kotła dla asystentów AI — `docs/en/development/plans/plan-mcp.md`: siedem narzędzi tylko do
+- Dane kotła dla asystentów AI — `docs/en/development/plans/plan-mcp.md`: osiem narzędzi tylko do
   odczytu w zestawie „Assist” Home Assistanta, tak jak robi to VT, dostępnych, gdy któraś encja
   wtyczki jest udostępniona asystentom głosowym (decyzje właściciela z 2026-12-07); wydane jako 0.2.3-beta.6
 - Wygląd w VTherm Dashboard i na stronie „Smart Boiler” — `docs/en/development/plans/plan-dashboard-ui.md`:

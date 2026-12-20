@@ -478,7 +478,7 @@ section 6).
   dashboard where it is installed — alarms, the boiler now, the installation and the last 24 h on
   its overview, a tab of our own, a widget on each thermostat, the settings — nothing changed where
   it is not; built 2026-12-06/07 (the owner's decisions of 2026-12-06); released as 0.2.3-beta.6
-- The boiler's data for AI assistants — `docs/en/development/plans/plan-mcp.md`: seven read-only
+- The boiler's data for AI assistants — `docs/en/development/plans/plan-mcp.md`: eight read-only
   tools in Home Assistant's "Assist" set, as VT does it, offered while one of the plugin's entities
   is exposed to voice assistants (the owner's decisions of 2026-12-07); released as 0.2.3-beta.6
 - The look in the VTherm Dashboard and on the Smart Boiler page — `docs/en/development/plans/plan-dashboard-ui.md`:

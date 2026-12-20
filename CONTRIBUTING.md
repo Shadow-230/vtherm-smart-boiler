@@ -10,7 +10,7 @@ every minute. Changes are therefore small, tested and reviewed before they reach
 | your own branch (`feature/…`, `fix/…`; the maintainer's automation uses `claude/…`) | one change | your commits |
 | `dev` | integrated work | pull requests from working branches, merged once the checks pass |
 | `qas` | the state under test on a test Home Assistant | pull requests from `dev` only, approved and merged by the repository owner |
-| `main` (default) | the documentation; from the first release on, the releases | pull requests from `qas` only, approved and merged by the repository owner |
+| `main` (default) | the released code and its documentation: every release is tagged here | pull requests from `qas` only, approved and merged by the repository owner |
 
 - Nobody pushes to `dev`, `qas` or `main` directly: every change starts on its own branch and
   moves `branch → dev → qas → main` through pull requests.
@@ -35,10 +35,10 @@ every minute. Changes are therefore small, tested and reviewed before they reach
   while the newest published regular release is not yet filed in the changelog (its non-empty
   `## [X.Y.Z]` section): the next tag waits until the bookkeeping after the release before is
   merged. A refused tag drafts nothing and blocks no later tag. Otherwise the workflow writes the
-  tag's version into the zip's manifest, then drafts the GitHub release, titled with the version
-  alone: a pre-release for a beta or a release candidate, `[Unreleased]` as its notes (its wrapped
-  lines joined, as GitHub shows every line break) with a link comparing it with the release
-  before, and `vtherm_smart_boiler.zip`. The owner edits the notes and publishes. A release made
+  tag's version into the zip's manifest, then drafts the GitHub release, titled
+  `Smart Boiler vX.Y.Z`: a pre-release for a beta or a release candidate, `[Unreleased]` as its
+  notes (its wrapped lines joined, as GitHub shows every line break) with a link comparing it with
+  the release before, and `vtherm_smart_boiler.zip`. The owner edits the notes and publishes. A release made
   with GitHub's form gets the zip added, unless it is published with the zip already: then the zip
   is left as it is. After a regular release, the
   maintainer files the bookkeeping in `dev`, documents only: `[Unreleased]` moved under the
