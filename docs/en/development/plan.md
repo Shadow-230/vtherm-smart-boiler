@@ -11,7 +11,7 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
-| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built; left: the plans' rename (DC3.7) and the documents' test (DC5) | DC3.7 and DC5 wait for W37 | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
+| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built; left: the plans' rename (DC3.7) and the documents' test (DC5) | — (W37, which DC3.7 and DC5 waited for, is done since 2026-12-20) | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
 
 ## To do
 
