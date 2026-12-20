@@ -60,9 +60,10 @@ wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie 
 nowe wydanie zmienia. Te same wersje trafiają na testowy HA.
 
 Testy idą etapami. Na gałęzi roboczej żaden test nie rusza, zanim otworzy się jej pull request;
-do tego czasu testy uruchamia się ręcznie, tam gdzie sięga zmiana. Pull request do `qas` uruchamia pełny zestaw raz, na drzewie, które ma być
-scalone. Pull request z `qas` do `main` potwierdza ten kod zamiast testować go jeszcze raz, gdy
-kod i jego pakiety są te same. Testowy HA bierze `qas`, na słowo właściciela.
+do tego czasu testy uruchamia się ręcznie, tam gdzie sięga zmiana. Pull request do `qas`
+uruchamia pełny zestaw raz, na drzewie, które ma być scalone. Pull request z `qas` do `main`
+potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są te same. Testowy
+HA bierze `qas`, na słowo właściciela.
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
 `docs/en/development/plans/plan-0.2-i19.md`). Te miejsca to pliki urządzeń, formularze, zapisane

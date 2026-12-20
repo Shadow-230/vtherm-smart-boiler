@@ -20,7 +20,8 @@ a reader who does not know the code (the user's request, 2026-10-11).
 2. **Environment** — Home Assistant (the version the plugin is built on and the oldest
    supported), Versatile Thermostat, SmartPI, the `vtherm_api` Home Assistant installed, Python.
 3. **Automated tests** — the counts of the core tests (without Home Assistant) and of the
-   others, the expected failures and why, lint and types, the CI runs, among them the run in which this code passed the full set.
+   others, the expected failures and why, lint and types, the CI runs, among them the run in
+   which this code passed the full set.
 4. **J4 in the test Home Assistant** — every scenario with its identifier, what it checks, the
    result, the date and the evidence (what was written to the boiler, the states and alarms
    seen); the runs reviewed by hand, with why.

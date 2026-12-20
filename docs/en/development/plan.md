@@ -59,9 +59,10 @@ releases out: when one fails on a new release, the pins move to it, with the tes
 release changes. The same versions go to the test HA.
 
 The tests run in stages. On a working branch no test starts before its pull request is opened;
-until then the tests are run by hand, where the change can reach them. The pull request into `qas` runs the full set once, on the tree
-to be merged. The pull request from `qas` into `main` confirms that code instead of testing it
-again, where the code and its packages are the same. The test HA takes `qas`, on the owner's word.
+until then the tests are run by hand, where the change can reach them. The pull request into
+`qas` runs the full set once, on the tree to be merged. The pull request from `qas` into `main`
+confirms that code instead of testing it again, where the code and its packages are the same.
+The test HA takes `qas`, on the owner's word.
 
 Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
 `docs/en/development/plans/plan-0.2-i19.md`). The places are the device files, the forms, the
