@@ -936,9 +936,11 @@ branches; only then the switch. The main session reads the measures with `gh`.
   critic read the change before the push: no finding on the workflow. The workflow tests pin
   the new names byte for byte and the old ones' absence from every workflow file, say that the
   rulesets require the full set alone and no per-version job (a test of this was missing: the
-  old one passed for any job that always runs), and that `CONTRIBUTING.md` names the checks as
-  they are; tried by the test writer against 18 wrong states of the workflow, the rulesets and
-  the document, each caught.
+  old one passed for any job that always runs); tried by the test writer against wrong states
+  of the workflow and the rulesets, each caught. A test that read `CONTRIBUTING.md` for the
+  names was taken out again: the selection's drift guard refused it in the pull request's first
+  full run, as that document is one no test reads (W37-Q4) — its names are checked as a
+  document's, by reading.
 - 🔒 **Stop** (O2: the local tests after GitHub): after a week of W37.6, the owner picks the local
   rule (W37-Q8, still open).
 - **W37.9** The local rule as picked (main session for `CLAUDE.md`, docs writer for
