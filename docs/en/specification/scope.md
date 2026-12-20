@@ -760,6 +760,8 @@ This table says in which release each stage stands today; the releases are in th
 | Forecast | later, after the learning on the water side |
 | DHW | 0.2 (released); example automations for "heat hot water now" came in 0.2.5 |
 
+What each stage delivers:
+
 | Stage | Delivers | Controls the boiler |
 |---|---|---|
 | **Monitor** | starts per hour, burn time, condensing share, gas per degree-day, connection state; alarms — information, with a hand-back reaction only where decision 7 allows one (§7); **early warning** (flue gas, ignitions, pressure, hysteresis); **a long burn without warming** — the flame on for 3 h with the rooms not rising: the water too cool for the rooms short, the boiler at its power limit (a warning), the water too hot (`docs/en/development/plans/plan-0.2-g11.md` E); **report explaining changes** (weather / DHW / settings); outdoor sensor check; DHW detection; **forecast recording** (FC0); **signal check** — which optional signals are present and fresh | no |
@@ -1534,7 +1536,7 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
   runs on after the burner) — needs a pump-running or CH-active signal; off during hot water and
   when a bypass or low-loss header is declared.
 
-Defaults of the safety options and why (the user reviews them at K4):
+Defaults of the safety options and why (each is checked again on real boilers' data):
 
 | Option | Default | Why |
 |---|---|---|
@@ -1572,8 +1574,8 @@ Defaults of the safety options and why (the user reviews them at K4):
 
 Fixed values (S-37) — not options. Each row is either decided (its decision or date named) or
 provisional; a row that names no decision — "existing", "reason to confirm" or a reason alone
-— is provisional. "Reason to confirm" marks a value whose reason is not recorded yet; the user
-reviews every provisional value at K4.
+— is provisional. "Reason to confirm" marks a value whose reason is not recorded yet; every
+provisional value is checked again on real boilers' data.
 
 Checked against the literature on 2026-11-26 ([literature](literature.md); step I13): agree — the
 curve's form and the radiators' exponent 1.3, "fully open" from 95 %, the most demanding circuit
@@ -1941,12 +1943,12 @@ Starts per hour count the hours with heating.
   cut none and left the rooms up to 0.13 K colder. Fewer starts come from a longer VT cycle (10–15
   minutes, the plugin's advice). Still open: whether a boiler's own timer acts after an OpenTherm
   "heating off", and rooms with fan convectors (not simulated).
-- The provisional decisions below, marked (K4), are confirmed or changed by the user at the
-  review before anything reaches a real boiler (`docs/en/development/plans/plan-0.2.md`, K4).
+- The provisional decisions below, marked (provisional), were to be confirmed or changed by the user
+  at the review before anything reaches a real boiler (`docs/en/development/plans/plan-0.2.md`, K4).
   **K4 closed on 2026-12-08** (the owner), before control's first run on a real boiler: every
-  provisional decision and value is kept as built, and each is checked again on that boiler's
-  data; the blocks stay, control without a heating switch among them; a hand-back that stops
-  heating, as on a stand-alone gateway, is accepted as designed.
+  provisional decision and value is kept as built, and each is checked again on that boiler's data;
+  the blocks stay, control without a heating switch among them; a hand-back that stops heating, as
+  on a stand-alone gateway, is accepted as designed.
 
 **Decided**
 

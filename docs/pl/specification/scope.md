@@ -796,6 +796,8 @@ w README i w `docs/en/development/plans/plan-0.3.md`, „Releases after 0.2.5”
 | Prognoza | później, po uczeniu po stronie wody |
 | C.w.u. | 0.2 (wydane); przykładowe automatyzacje „grzej wodę teraz” doszły w 0.2.5 |
 
+Co daje każdy etap:
+
 | Etap | Co daje | Steruje kotłem |
 |---|---|---|
 | **Monitor** | starty na godzinę, czas palenia, udział kondensacji, gaz na stopniodzień, stan łączności; alarmy — informacyjne, z reakcją w postaci oddania sterowania tylko tam, gdzie pozwala na nią decyzja 7 (§7); **wczesne ostrzeżenie** (spaliny, zapłony, ciśnienie, histereza); **długie palenie bez ocieplania** — płomień pali się 3 h, a temperatura w pokojach nie rośnie: woda za chłodna dla pokoi, którym brakuje ciepła, kocioł na granicy swojej mocy (ostrzeżenie), woda za gorąca (`docs/en/development/plans/plan-0.2-g11.md` E); **raport wyjaśniający zmiany** (pogoda / c.w.u. / ustawienia); kontrola czujnika zewnętrznego; wykrywanie c.w.u.; **zapis prognozy** (FC0); **kontrola sygnałów** — które opcjonalne sygnały są obecne i świeże | nie |
@@ -1625,7 +1627,8 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   (pompa pracuje jeszcze po wyłączeniu palnika) — wymaga sygnału pracy pompy lub aktywnego c.o.;
   wyłączone podczas c.w.u. i gdy zadeklarowano obejście lub sprzęgło hydrauliczne.
 
-Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je w K4):
+Wartości domyślne opcji bezpieczeństwa i dlaczego (każdą sprawdzamy ponownie na danych
+prawdziwych kotłów):
 
 | Opcja | Domyślnie | Dlaczego |
 |---|---|---|
@@ -1664,7 +1667,8 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 Stałe wartości (S-37) — nie są opcjami. Każdy wiersz jest albo postanowiony (podana jest jego
 decyzja lub data), albo tymczasowy; wiersz, który nie podaje żadnej decyzji — „istniejące”,
 „powód do potwierdzenia” lub sam powód — jest tymczasowy. „Powód do potwierdzenia” oznacza
-wartość, której powód nie jest jeszcze zapisany; użytkownik przegląda każdą tymczasową wartość w K4.
+wartość, której powód nie jest jeszcze zapisany; każdą tymczasową wartość sprawdzamy ponownie na
+danych prawdziwych kotłów.
 
 Sprawdzone z literaturą 2026-11-26 ([literatura](literature.md); krok I13): zgodne — kształt krzywej
 i wykładnik grzejników 1,3, „pełne otwarcie” od 95 %, wodę ustawia najbardziej wymagający obieg,
@@ -2038,7 +2042,8 @@ było ogrzewanie.
   chłodniejsze o najwyżej 0,13 K. Mniej startów daje dłuższy cykl VT (10–15 minut, rada wtyczki).
   Nadal otwarte: czy własny zegar kotła działa po „wyłączeniu grzania” przez OpenTherm, oraz pokoje
   z konwektorami z wentylatorem (niesymulowane).
-- Tymczasowe decyzje poniżej, oznaczone (K4), użytkownik potwierdza lub zmienia na przeglądzie
+- Tymczasowe decyzje poniżej, oznaczone (tymczasowe), użytkownik miał potwierdzić lub zmienić na
+  przeglądzie
   przed tym, zanim cokolwiek trafi do prawdziwego kotła (`docs/en/development/plans/plan-0.2.md`,
   K4). **K4 zamknięty 2026-12-08** (właściciel), przed pierwszym uruchomieniem sterowania na
   prawdziwym kotle: każda tymczasowa decyzja i wartość zostaje taka, jak ją zbudowano, i każdą
