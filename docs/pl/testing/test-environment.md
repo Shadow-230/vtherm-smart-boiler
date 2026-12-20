@@ -136,9 +136,10 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   które różnią się od tego commita (`CHANGES`). Wdrażane ścieżki to dwa pliki compose, wybrany
   `devenv/config/<NAME>.yaml`, wtyczka i trzy integracje symulatora; VT i SmartPI z `vendor/`
   nie są w repozytorium, więc zapis ich nie obejmuje. Liczy się plik zmieniony, dodany do
-  indeksu, usunięty lub nieśledzony, także ten z `.gitignore`; foldery `__pycache__` i pliki
-  `*.pyc` nigdy nie są wysyłane ani liczone. Pliki są pakowane z katalogu roboczego, więc
-  niezatwierdzona zmiana trafia na instancję — zapis to pokazuje.
+  indeksu, usunięty lub nieśledzony, także ten z `.gitignore`. Plik z nową nazwą
+  lub w nowym miejscu liczy się za dwa: ten, którego już nie ma, i nowy, każdy pod swoją nazwą.
+  Foldery `__pycache__` i pliki `*.pyc` nigdy nie są wysyłane ani liczone. Pliki są pakowane z katalogu
+  roboczego, więc niezatwierdzona zmiana trafia na instancję — zapis to pokazuje.
   - `--dry-run` wypisuje go jako jedną linię przed listą plików, a różniące się pliki wypisuje
     na standardowym wyjściu błędów: `Record: commit <commit>, tree <tree>, uncommitted changes
     in the deployed paths: <none | a number | unknown>.` Niczego nie zapisuje.

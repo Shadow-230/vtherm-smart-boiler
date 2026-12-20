@@ -136,9 +136,11 @@ Proxmox host, so the firewall there is out of its reach.
   from that commit (`CHANGES`). The deployed paths are the two compose files, the chosen
   `devenv/config/<NAME>.yaml`, the plugin and the simulator's three integrations; VT and
   SmartPI under `vendor/` are not in the repository, so the record does not cover them. A
-  file counts if it is changed, staged, deleted or untracked, git-ignored ones too; `__pycache__`
-  folders and `*.pyc` files are never sent and never counted. Files are packed from the working
-  tree, so an uncommitted change goes to the instance — the record is what shows it.
+  file counts if it is changed, staged, deleted or untracked, git-ignored ones too. A renamed or
+  moved file counts as two: the one that is gone and the new one, each under its own name.
+  `__pycache__` folders and `*.pyc` files are never sent and never counted. Files are
+  packed from the working tree, so an uncommitted change goes to the instance — the record is
+  what shows it.
   - `--dry-run` prints it as one line before the list of files, and lists the differing files on
     standard error: `Record: commit <commit>, tree <tree>, uncommitted changes in the deployed
     paths: <none | a number | unknown>.` It keeps nothing.
