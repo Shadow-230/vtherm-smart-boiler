@@ -1,12 +1,12 @@
 """Decide what the test workflow runs, and whether a later run may confirm an earlier one.
 
 GitHub's test workflow asks this script which tests a run needs before code reaches a house's
-heating (``docs/en/development/plans/plan-ci-stages.md``, W37): whether a change holds only
-documents no test reads, whether a pull request into ``main`` comes from this repository's
-``qas``, whether a marker of an earlier run vouches for this exact tree, whether each job installed
-the same packages as that run, whether the required check passes, whether a new marker may be
-written, and which early warnings run. Wherever it is unsure, the tests run: a missing, unreadable,
-malformed or contradictory input never ends as a confirmation.
+heating (``docs/en/development/plans/plan-ci-stages.md``, W37): whether a change holds pictures
+alone (the one thing no test reads), whether a pull request into ``main`` comes from this
+repository's ``qas``, whether a marker of an earlier run vouches for this exact tree, whether each
+job installed the same packages as that run, whether the required check passes, whether a new
+marker may be written, and which early warnings run. Wherever it is unsure, the tests run: a
+missing, unreadable, malformed or contradictory input never ends as a confirmation.
 
 The script only decides. The workflow's own steps fetch from GitHub (``gh api``,
 ``actions/download-artifact``) into files; the script opens no connection, reads no token and
@@ -38,17 +38,10 @@ GROUPS = ("ha", "ha-minimum")
 PARTS = ("core", "1", "2", "3", "4")
 WORKFLOW_PATH = ".github/workflows/tests.yml"
 MAX_AGE = datetime.timedelta(days=7)
-# Documents no test reads (W37-Q4), each a full-match regular expression. Anything else runs tests.
-NO_TEST_READS = (
-    r"docs/[^/]+/(development|testing|technical)/.+",
-    r"docs/images/.+",
-    r"docs/[^/]+/README\.md",
-    r"README\.md",
-    r"README\.pl\.md",
-    r"CLAUDE\.md",
-    r"CONTRIBUTING\.md",
-    r"devenv/README\.md",
-)
+# What no test reads (W37-Q4), each a full-match regular expression. The documents' test reads every
+# Markdown document; of a picture it checks only that a link to it finds the file, never what it
+# shows. So a change to pictures alone is "documents only"; anything else runs tests.
+NO_TEST_READS = (r"docs/images/.+",)
 UPSTREAM = ("vtherm-api", "versatile_thermostat", "vtherm_smartpi", "dashboard-sdk", "dashboard")
 GIT_TIMEOUT = 60
 # The selection's marker per group, as the workflow hands it to a job's environment: each name in
@@ -192,8 +185,8 @@ def _base_name(name: str) -> str:
 
 
 def documents_only(files: Sequence[str] | None) -> bool:
-    """True only where every changed path is a document no test reads; doubt (no list, an empty
-    one, a path not exactly as listed) runs the tests."""
+    """True only where every changed path is a picture, the one kind no test reads; doubt (no
+    list, an empty one, a path not exactly as listed) runs the tests."""
     if files is None or isinstance(files, str) or not isinstance(files, Sequence) or not files:
         return False
     for path in files:
