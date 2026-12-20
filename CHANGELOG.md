@@ -8,6 +8,16 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Documentation**: the user guide, the README and the technical document now say what the plugin
+  does in the places where they differed: the diagnosis needs about a week of data and 20 complete
+  heating burns; the outdoor cut-off is described wherever the page, the dashboard and the AI
+  tools show it; every state of control is named; the settings the guide left out have their
+  labels. The README begins with the requirements and the installation, and its links are full
+  addresses, for where it is shown outside GitHub. Before, those places were wrong or silent.
+  What the plugin does is unchanged.
+
 ## [0.2.7] — 2026-12-19
 
 ### Changed
