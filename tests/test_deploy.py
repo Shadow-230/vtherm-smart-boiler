@@ -4,8 +4,12 @@ nowhere."""
 from __future__ import annotations
 
 import os
+import re
+import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -557,3 +561,1055 @@ def test_a_bad_home_assistant_version_is_refused(tmp_path: Path, arguments: list
     assert result.returncode == 2
     assert "usage" in result.stderr
     assert not log.exists()
+
+
+# --- W37.7: the deploy records what it put on the test Home Assistant ---------------------------
+#
+# The record: the commit the checkout's HEAD names, its tree, and how many files in the deployed
+# paths differ from it. The dry run prints it; a real deploy prints it too and keeps it in
+# deployed.txt beside the instance. Where git gives no answer the record says "unknown" — never
+# a commit that is not the script's root's own. Every root here is a copy with its own git
+# repository (or none), made in the test's temporary folder with the real git.
+
+HEADING = "Uncommitted changes in the deployed paths:"
+RECORD_LINE = re.compile(
+    r"Record: commit (?P<commit>[0-9a-f]{40}|unknown), tree (?P<tree>[0-9a-f]{40}|unknown), "
+    r"uncommitted changes in the deployed paths: (?P<changes>none|[1-9][0-9]*|unknown)\."
+)
+PLUGIN = "custom_components/vtherm_smart_boiler"
+DEPLOYED_FILES = [
+    "devenv/compose.yaml",
+    "devenv/compose.vendored.yaml",
+    "devenv/config/configuration.yaml",
+    f"{PLUGIN}/manifest.json",
+    "sim/custom_components/boiler_sim/manifest.json",
+    "sim/custom_components/opentherm_gw/manifest.json",
+    "sim/custom_components/j4_faults/manifest.json",
+]
+# Tracked in every test repository, none of them in the deployed paths: a document, a test, a
+# script, another configuration, and folders whose names only start like a deployed one's.
+OUTSIDE_FILES = [
+    "README.md",
+    "docs/guide.md",
+    "tests/test_example.py",
+    "scripts/helper.sh",
+    "devenv/config/other.yaml",
+    "devenv/config/starts.yaml",
+    "custom_components/vtherm_smart_boiler_extra/module.py",
+    "custom_components/other_integration/module.py",
+    "sim/notes.md",
+    "sim/custom_components/boiler_sim_extra/module.py",
+]
+UNKNOWN_RECORD = ("unknown", "unknown", "unknown")
+FIXED_HASH = "0123456789abcdef0123456789abcdef01234567"
+GIT = shutil.which("git")
+
+
+class Repo(NamedTuple):
+    script: Path
+    instance: Path
+    log: Path
+    root: Path
+    commit: str
+    tree: str
+
+
+def _plain_env() -> dict[str, str]:
+    """The calling environment without any git variable, and no global or system git
+    configuration: a test's own git never depends on the machine's settings."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    env["GIT_CONFIG_SYSTEM"] = "/dev/null"
+    return env
+
+
+def _git(root: Path, *arguments: str) -> str:
+    assert GIT, "git is needed for the deploy's record tests"
+    done = subprocess.run(
+        [GIT, "-C", str(root), *arguments],
+        capture_output=True,
+        text=True,
+        env=_plain_env(),
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def _write(root: Path, relative: str, text: str) -> None:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _append(root: Path, relative: str) -> None:
+    with (root / relative).open("a", encoding="utf-8") as handle:
+        handle.write("# changed\n")
+
+
+def _init_repo(root: Path, *, commit: bool = True, sha256: bool = False) -> None:
+    """A repository of the root's own with an invented identity set locally. Only the files the
+    script's root really tracks are added: the local file, the key and vendor/ stay untracked."""
+    _git(root, "init", "-q", *(["--object-format=sha256"] if sha256 else []))
+    _git(root, "config", "user.name", "Test")
+    _git(root, "config", "user.email", "test@example.invalid")
+    _git(root, "config", "commit.gpgsign", "false")
+    _git(
+        root,
+        "add",
+        ".gitignore",
+        "scripts",
+        "docs",
+        "tests",
+        "README.md",
+        "devenv/compose.yaml",
+        "devenv/compose.vendored.yaml",
+        "devenv/config",
+        "custom_components",
+        "sim",
+    )
+    if commit:
+        _git(root, "commit", "-q", "-m", "first")
+
+
+def _repo(
+    base: Path,
+    *,
+    vendor: bool = True,
+    repo: bool = True,
+    commit: bool = True,
+    sha256: bool = False,
+    gitignore: str = "*.ignored\n",
+) -> Repo:
+    script, instance, log = _deploy_root(base, vendor=vendor)
+    root = script.parents[1]
+    for relative in OUTSIDE_FILES:
+        _write(root, relative, "v1\n")
+    _write(root, ".gitignore", gitignore)
+    # A second file in the plugin's folder, so that git keeps the folder when a test removes
+    # the manifest from the index.
+    _write(root, f"{PLUGIN}/__init__.py", "")
+    commit_id = tree_id = ""
+    if repo:
+        _init_repo(root, commit=commit, sha256=sha256)
+        if commit:
+            commit_id = _git(root, "rev-parse", "HEAD")
+            tree_id = _git(root, "rev-parse", "HEAD^{tree}")
+    return Repo(script, instance, log, root, commit_id, tree_id)
+
+
+def _go(
+    script: Path,
+    base: Path,
+    *arguments: str,
+    env: dict[str, str] | None = None,
+    path: str | None = None,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run the script with the stand-in ``ssh`` and ``docker`` of ``base/bin`` first in PATH
+    (or with ``path`` as the whole PATH), no git variable of the calling environment, and
+    ``env`` added."""
+    run_env = _plain_env()
+    run_env["PATH"] = path or f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}"
+    run_env.update(env or {})
+    return subprocess.run(
+        ["bash", str(script), *arguments],
+        capture_output=True,
+        text=True,
+        env=run_env,
+        cwd=cwd,
+        timeout=60,
+        check=False,
+    )
+
+
+def _deploy(
+    repo: Repo, base: Path, *arguments: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """A real deploy (to the stand-in host) with the Home Assistant version given."""
+    return _go(repo.script, base, "--ha", "2026.1.1", *arguments, env=env)
+
+
+def _record(stdout: str) -> tuple[str, str, str]:
+    """The one ``Record:`` line of the output: (commit, tree, changes as the line says them)."""
+    lines = [line for line in stdout.splitlines() if line.startswith("Record:")]
+    assert len(lines) == 1, stdout
+    found = RECORD_LINE.fullmatch(lines[0])
+    assert found, lines[0]
+    return found["commit"], found["tree"], found["changes"]
+
+
+def _kept(instance: Path) -> dict[str, str]:
+    """deployed.txt: exactly four lines, in this order, each in its form."""
+    text = (instance / "deployed.txt").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    assert [line.split("=", 1)[0] for line in lines] == [
+        "DEPLOYED_AT",
+        "COMMIT",
+        "TREE",
+        "CHANGES",
+    ], text
+    kept = dict(line.split("=", 1) for line in lines)
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", kept["DEPLOYED_AT"]), text
+    stamp = datetime.strptime(kept["DEPLOYED_AT"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    assert abs((datetime.now(UTC) - stamp).total_seconds()) < 120, text
+    assert re.fullmatch(r"[0-9a-f]{40}|unknown", kept["COMMIT"]), text
+    assert re.fullmatch(r"[0-9a-f]{40}|unknown", kept["TREE"]), text
+    assert re.fullmatch(r"[0-9]+|unknown", kept["CHANGES"]), text
+    return kept
+
+
+def _kept_changes(printed: str) -> str:
+    return "0" if printed == "none" else printed
+
+
+def _listed(stderr: str) -> list[str] | None:
+    """The files listed under the heading on standard error, sorted; None without a heading."""
+    lines = stderr.splitlines()
+    if HEADING not in lines:
+        return None
+    assert lines.count(HEADING) == 1, stderr
+    return sorted(lines[lines.index(HEADING) + 1 :])
+
+
+def _snapshot(base: Path) -> dict[str, object]:
+    found: dict[str, object] = {}
+    for path in sorted(base.rglob("*")):
+        key = str(path.relative_to(base))
+        if path.is_symlink():
+            found[key] = ("link", os.readlink(path))
+        elif path.is_dir():
+            found[key] = ("dir",)
+        else:
+            found[key] = (path.read_bytes(), path.stat().st_mtime_ns)
+    return found
+
+
+def _assert_unknown_everywhere(
+    repo: Repo,
+    base: Path,
+    *,
+    env: dict[str, str] | None = None,
+    path: str | None = None,
+) -> None:
+    """No git answer: the dry run and the deploy go on as before, with the same exit code and
+    output, the record says "unknown" three times, and no commit-like value appears."""
+    dry = _go(repo.script, base, "--dry-run", env=env, path=path)
+    assert dry.returncode == 0, dry.stderr
+    assert dry.stdout.splitlines()[:3] == [
+        "Would deploy to the test HA named in devenv/local.env:",
+        "VT and SmartPI: as vendored.",
+        "Home Assistant: the version the instance runs.",
+    ]
+    assert any(
+        line.endswith("custom_components/vtherm_smart_boiler/manifest.json")
+        for line in (dry.stdout.splitlines()[3:])
+    )
+    assert _record(dry.stdout) == UNKNOWN_RECORD
+    assert HEADING not in dry.stderr
+    real = _go(repo.script, base, "--ha", "2026.1.1", env=env, path=path)
+    assert real.returncode == 0, real.stderr
+    assert "Deployed to host.invalid" in real.stdout
+    assert _record(real.stdout) == UNKNOWN_RECORD
+    assert HEADING not in real.stderr
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == UNKNOWN_RECORD
+    assert _env(repo.instance)["HA_VERSION"] == "2026.1.1"
+    everything = dry.stdout + real.stdout + (repo.instance / "deployed.txt").read_text()
+    assert not re.search(r"[0-9a-f]{40}", everything), everything
+
+
+# --- The record, where the root is a repository of its own ---
+
+
+def test_the_dry_run_names_the_commit_and_tree(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[:3] == [
+        "Would deploy to the test HA named in devenv/local.env:",
+        "VT and SmartPI: as vendored.",
+        "Home Assistant: the version the instance runs.",
+    ]
+    assert len(repo.commit) == 40
+    assert lines[3] == (
+        f"Record: commit {repo.commit}, tree {repo.tree}, "
+        "uncommitted changes in the deployed paths: none."
+    )
+    names = {line.split()[-1] for line in lines[4:]}
+    assert {"compose.yaml", f"{PLUGIN}/manifest.json"} <= names
+    assert "deployed.txt" not in names
+    assert result.stderr == ""
+    assert "DEPLOYED_AT" not in result.stdout  # the time is in the kept file only
+
+
+def test_the_dry_run_shows_the_commit_the_head_names_after_a_new_commit(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _write(repo.root, f"{PLUGIN}/added.py", "x = 1\n")
+    _git(repo.root, "add", PLUGIN)
+    _git(repo.root, "commit", "-q", "-m", "second")
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    new_commit = _git(repo.root, "rev-parse", "HEAD")
+    assert new_commit != repo.commit
+    assert _record(result.stdout) == (
+        new_commit,
+        _git(repo.root, "rev-parse", "HEAD^{tree}"),
+        "none",
+    )
+
+
+def test_a_detached_head_is_recorded(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _git(repo.root, "checkout", "-q", "--detach")
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+
+
+def test_a_deploy_keeps_the_record_beside_the_instance(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    result = _deploy(repo, tmp_path)
+    assert result.returncode == 0, result.stderr
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (repo.commit, repo.tree, "0")
+    lines = result.stdout.splitlines()
+    deployed = next(i for i, line in enumerate(lines) if line.startswith("Deployed to "))
+    printed = next(i for i, line in enumerate(lines) if line.startswith("Record:"))
+    assert printed > deployed
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+    assert "DEPLOYED_AT" not in result.stdout
+    assert HEADING not in result.stderr
+    # The record is its own file: the instance's .env keeps its five settings, nothing more.
+    assert set(_env(repo.instance)) == {
+        "HA_CONTAINER",
+        "HA_PORT",
+        "TZ",
+        "HA_VERSION",
+        "COMPOSE_FILE",
+    }
+    assert (repo.instance / PLUGIN / "manifest.json").is_file()
+
+
+def test_the_dry_run_and_the_deploy_record_the_same_state(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _append(repo.root, f"{PLUGIN}/manifest.json")
+    _write(repo.root, "sim/custom_components/boiler_sim/extra.py", "x = 1\n")
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    real = _deploy(repo, tmp_path)
+    assert dry.returncode == 0, dry.stderr
+    assert real.returncode == 0, real.stderr
+    assert _record(dry.stdout) == _record(real.stdout) == (repo.commit, repo.tree, "2")
+    assert _listed(dry.stderr) == _listed(real.stderr)
+    assert _kept(repo.instance)["CHANGES"] == "2"
+
+
+def test_the_deploy_time_is_utc_whatever_the_machines_zone(tmp_path: Path) -> None:
+    """DEPLOYED_AT is the deploying machine's UTC time: a zone far from UTC, set in the
+    environment and in the local file, does not move it."""
+    repo = _repo(tmp_path)
+    local = repo.root / "devenv/local.env"
+    local.write_text(local.read_text(encoding="utf-8") + "export TZ=UTC-14\n", encoding="utf-8")
+    result = _deploy(repo, tmp_path, env={"TZ": "UTC-14"})
+    assert result.returncode == 0, result.stderr
+    assert _kept(repo.instance)["DEPLOYED_AT"].endswith("Z")  # _kept checks it is near UTC now
+
+
+def test_the_record_of_the_real_checkout(tmp_path: Path) -> None:
+    """The script run from the repository itself (a work tree may keep its git folder
+    elsewhere): the commit and tree of its HEAD."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in ("ssh", "scp", "rsync", "sftp"):
+        fake = bin_dir / tool
+        fake.write_text("#!/bin/sh\nexit 97\n")
+        fake.chmod(0o755)
+    done = _go(SCRIPT, tmp_path, "--dry-run", "--own-vt", cwd=tmp_path)
+    assert done.returncode == 0, done.stderr
+    commit, tree, changes = _record(done.stdout)
+    assert commit == _git(ROOT, "rev-parse", "HEAD")
+    assert tree == _git(ROOT, "rev-parse", "HEAD^{tree}")
+    assert changes != "unknown"
+
+
+@pytest.mark.parametrize("name", ["a b", "it's"])
+def test_a_root_whose_path_has_a_space_or_a_quote_is_recorded(tmp_path: Path, name: str) -> None:
+    base = tmp_path / name
+    base.mkdir()
+    repo = _repo(base)
+    result = _go(repo.script, base, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+
+
+def test_a_root_reached_through_a_link_is_recorded(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    link = tmp_path / "link"
+    link.symlink_to(repo.root, target_is_directory=True)
+    result = _go(link / "scripts/deploy_test.sh", tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+
+
+def test_the_record_does_not_depend_on_the_working_directory(tmp_path: Path) -> None:
+    """The script is run from another repository: the record is still its own root's."""
+    repo = _repo(tmp_path)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    _write(other, "file.txt", "other\n")
+    _git(other, "init", "-q")
+    _git(other, "config", "user.name", "Test")
+    _git(other, "config", "user.email", "test@example.invalid")
+    _git(other, "add", "file.txt")
+    _git(other, "commit", "-q", "-m", "other")
+    assert _git(other, "rev-parse", "HEAD") != repo.commit
+    result = _go(repo.script, tmp_path, "--dry-run", cwd=other)
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+
+
+def test_own_vt_records_the_same_way(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, vendor=False)
+    (repo.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    for name in ("versatile_thermostat", "vtherm_smartpi"):
+        own = repo.instance / "config/custom_components" / name
+        own.mkdir(parents=True)
+        (own / "manifest.json").write_text('{"version": "own"}', encoding="utf-8")
+    dry = _go(repo.script, tmp_path, "--dry-run", "--own-vt")
+    assert dry.returncode == 0, dry.stderr
+    result = _go(repo.script, tmp_path, "--own-vt")
+    assert result.returncode == 0, result.stderr
+    assert _record(dry.stdout) == _record(result.stdout) == (repo.commit, repo.tree, "none")
+    assert _kept(repo.instance)["COMMIT"] == repo.commit
+
+
+# --- Uncommitted changes in the deployed paths ---
+
+
+@pytest.mark.parametrize("path", DEPLOYED_FILES)
+def test_a_change_in_each_deployed_path_is_counted(tmp_path: Path, path: str) -> None:
+    repo = _repo(tmp_path)
+    _append(repo.root, path)
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(result.stderr) == [f" M {path}"]
+
+
+def _modify(root: Path) -> None:
+    _append(root, f"{PLUGIN}/manifest.json")
+
+
+def _stage(root: Path) -> None:
+    _modify(root)
+    _git(root, "add", f"{PLUGIN}/manifest.json")
+
+
+def _modify_after_staging(root: Path) -> None:
+    _stage(root)
+    _append(root, f"{PLUGIN}/manifest.json")
+
+
+def _delete(root: Path) -> None:
+    (root / PLUGIN / "manifest.json").unlink()
+
+
+def _stage_deletion(root: Path) -> None:
+    _git(root, "rm", "-q", f"{PLUGIN}/manifest.json")
+
+
+def _stage_new(root: Path) -> None:
+    _write(root, f"{PLUGIN}/new.py", "x = 1\n")
+    _git(root, "add", f"{PLUGIN}/new.py")
+
+
+def _untracked(root: Path) -> None:
+    _write(root, f"{PLUGIN}/new.py", "x = 1\n")
+
+
+def _ignored(root: Path) -> None:
+    _write(root, f"{PLUGIN}/cache.ignored", "x\n")
+
+
+@pytest.mark.parametrize(
+    ("change", "code", "name"),
+    [
+        (_modify, " M", "manifest.json"),
+        (_stage, "M ", "manifest.json"),
+        (_modify_after_staging, "MM", "manifest.json"),
+        (_delete, " D", "manifest.json"),
+        (_stage_deletion, "D ", "manifest.json"),
+        (_stage_new, "A ", "new.py"),
+        (_untracked, "??", "new.py"),
+        (_ignored, "!!", "cache.ignored"),
+    ],
+    ids=[
+        "modified",
+        "staged",
+        "modified_after_staging",
+        "deleted",
+        "staged_deletion",
+        "staged_new",
+        "untracked",
+        "ignored",
+    ],
+)
+def test_every_kind_of_change_is_counted_and_listed(
+    tmp_path: Path, change: object, code: str, name: str
+) -> None:
+    repo = _repo(tmp_path)
+    change(repo.root)  # type: ignore[operator]
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(result.stderr) == [f"{code} {PLUGIN}/{name}"]
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(real.stderr) == [f"{code} {PLUGIN}/{name}"]
+    assert _kept(repo.instance)["CHANGES"] == "1"
+
+
+def test_each_changed_file_is_counted_once_and_all_are_listed(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _modify_after_staging(repo.root)  # staged and changed again: one file
+    (repo.root / "sim/custom_components/boiler_sim/manifest.json").unlink()
+    _write(repo.root, "sim/custom_components/j4_faults/data/a.json", "{}\n")
+    _write(repo.root, "sim/custom_components/j4_faults/data/b.json", "{}\n")
+    _ignored(repo.root)
+    _append(repo.root, "devenv/compose.yaml")
+    expected = sorted(
+        [
+            f"MM {PLUGIN}/manifest.json",
+            " D sim/custom_components/boiler_sim/manifest.json",
+            "?? sim/custom_components/j4_faults/data/a.json",
+            "?? sim/custom_components/j4_faults/data/b.json",
+            f"!! {PLUGIN}/cache.ignored",
+            " M devenv/compose.yaml",
+        ]
+    )
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "6")
+    assert _listed(dry.stderr) == expected
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "6")
+    assert _listed(real.stderr) == expected
+    assert _kept(repo.instance)["CHANGES"] == "6"
+
+
+@pytest.mark.parametrize(
+    "gitignore",
+    ["*.ignored\n", "*.ignored\n__pycache__/\n*.pyc\n"],
+    ids=["seen_by_git", "ignored_by_git"],
+)
+def test_pycache_folders_and_pyc_files_are_not_counted(tmp_path: Path, gitignore: str) -> None:
+    """The stream leaves them out, so what git sees there is not what is deployed."""
+    repo = _repo(tmp_path, gitignore=gitignore)
+    for relative in (
+        f"{PLUGIN}/__pycache__/module.cpython-314.pyc",
+        f"{PLUGIN}/__pycache__/notes.txt",
+        f"{PLUGIN}/stray.pyc",
+        "sim/custom_components/boiler_sim/__pycache__/other.cpython-314.pyc",
+        "sim/custom_components/j4_faults/sub/__pycache__/more.txt",
+        "sim/custom_components/opentherm_gw/stray.pyc",
+    ):
+        _write(repo.root, relative, "x\n")
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "none")
+    assert _listed(dry.stderr) is None
+    assert dry.stderr == ""
+    _untracked(repo.root)  # one real change beside them: only that one
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(real.stderr) == [f"?? {PLUGIN}/new.py"]
+    assert _kept(repo.instance)["CHANGES"] == "1"
+
+
+@pytest.mark.parametrize("relative", OUTSIDE_FILES)
+def test_a_changed_file_outside_the_deployed_paths_is_not_counted(
+    tmp_path: Path, relative: str
+) -> None:
+    repo = _repo(tmp_path)
+    _append(repo.root, relative)
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "docs/new.md",
+        "docs/skipped.ignored",
+        "devenv/config/new.yaml",
+        "devenv/local.env.bak",
+        "custom_components/vtherm_smart_boiler_extra/new.py",
+        "custom_components/vtherm_smart_boiler.bak/new.py",
+        "sim/custom_components/other_sim/new.py",
+        "sim/custom_components/boiler_sim_extra/new.py",
+        "vendor/custom_components/versatile_thermostat/extra.py",
+        "tests/__pycache__/x.pyc",
+    ],
+)
+def test_a_new_file_outside_the_deployed_paths_is_not_counted(
+    tmp_path: Path, relative: str
+) -> None:
+    repo = _repo(tmp_path)
+    _write(repo.root, relative, "x\n")
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+    assert result.stderr == ""
+
+
+def test_a_deleted_file_outside_the_deployed_paths_is_not_counted(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    (repo.root / "docs/guide.md").unlink()
+    (repo.root / "devenv/config/other.yaml").unlink()
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "path", "counted"),
+    [
+        ((), "devenv/config/configuration.yaml", True),
+        ((), "devenv/config/starts.yaml", False),
+        ((), "devenv/config/other.yaml", False),
+        (("--config", "starts"), "devenv/config/starts.yaml", True),
+        (("--config", "starts"), "devenv/config/configuration.yaml", False),
+        (("--config", "starts"), "devenv/config/other.yaml", False),
+        (("--config", "starts", "--instance", "2"), "devenv/config/starts.yaml", True),
+    ],
+    ids=[
+        "default_changed",
+        "default_other_starts",
+        "default_other_other",
+        "starts_changed",
+        "starts_other_configuration",
+        "starts_other_other",
+        "starts_instance_2",
+    ],
+)
+def test_only_the_chosen_configuration_counts(
+    tmp_path: Path, arguments: tuple[str, ...], path: str, counted: bool
+) -> None:
+    repo = _repo(tmp_path)
+    _append(repo.root, path)
+    result = _go(repo.script, tmp_path, "--dry-run", *arguments)
+    assert result.returncode == 0, result.stderr
+    if counted:
+        assert _record(result.stdout) == (repo.commit, repo.tree, "1")
+        assert _listed(result.stderr) == [f" M {path}"]
+    else:
+        assert _record(result.stdout) == (repo.commit, repo.tree, "none")
+        assert result.stderr == ""
+
+
+def test_a_chosen_configuration_that_git_does_not_know_yet_is_counted(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _write(repo.root, "devenv/config/fresh.yaml", "{}\n")
+    result = _go(repo.script, tmp_path, "--dry-run", "--config", "fresh")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(result.stderr) == ["?? devenv/config/fresh.yaml"]
+
+
+def test_a_file_with_quotes_and_shell_text_in_its_name_is_only_counted(tmp_path: Path) -> None:
+    """A name is data: it is counted and listed, and nothing of it runs here or on the host."""
+    repo = _repo(tmp_path)
+    _write(repo.root, f"{PLUGIN}/a b'c$(touch INJECTED)`touch INJECTED`.py", "x = 1\n")
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "1")
+    listed = _listed(dry.stderr)
+    assert listed is not None
+    assert len(listed) == 1
+    assert "INJECTED" in listed[0]
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "1")
+    assert _kept(repo.instance)["CHANGES"] == "1"
+    assert not list(tmp_path.rglob("INJECTED"))
+
+
+# --- Each deploy's record, and the refusals ---
+
+
+def test_each_deploy_replaces_the_record(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    first = _deploy(repo, tmp_path)
+    assert first.returncode == 0, first.stderr
+    one = _kept(repo.instance)
+    assert (one["COMMIT"], one["TREE"], one["CHANGES"]) == (repo.commit, repo.tree, "0")
+    _write(repo.root, f"{PLUGIN}/added.py", "x = 1\n")
+    _git(repo.root, "add", PLUGIN)
+    _git(repo.root, "commit", "-q", "-m", "second")
+    new_commit = _git(repo.root, "rev-parse", "HEAD")
+    new_tree = _git(repo.root, "rev-parse", "HEAD^{tree}")
+    second = _deploy(repo, tmp_path)
+    assert second.returncode == 0, second.stderr
+    two = _kept(repo.instance)
+    assert (two["COMMIT"], two["TREE"], two["CHANGES"]) == (new_commit, new_tree, "0")
+    assert new_commit != one["COMMIT"]
+    assert new_tree != one["TREE"]
+    _append(repo.root, f"{PLUGIN}/added.py")
+    third = _deploy(repo, tmp_path)
+    assert third.returncode == 0, third.stderr
+    three = _kept(repo.instance)  # still four lines: replaced, not appended to
+    assert (three["COMMIT"], three["TREE"], three["CHANGES"]) == (new_commit, new_tree, "1")
+
+
+def test_each_instance_keeps_its_own_record(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    second = tmp_path / "instance2"
+    second.mkdir()
+    (second / ".vtherm-smart-boiler-test-ha").write_text("", encoding="utf-8")
+    local = repo.root / "devenv/local.env"
+    local.write_text(
+        local.read_text(encoding="utf-8") + f"TEST_HA_DIR_2='{second}'\n", encoding="utf-8"
+    )
+    assert _deploy(repo, tmp_path).returncode == 0
+    _write(repo.root, f"{PLUGIN}/added.py", "x = 1\n")
+    _git(repo.root, "add", PLUGIN)
+    _git(repo.root, "commit", "-q", "-m", "second")
+    new_commit = _git(repo.root, "rev-parse", "HEAD")
+    _append(repo.root, f"{PLUGIN}/added.py")
+    result = _deploy(repo, tmp_path, "--instance", "2")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout)[0] == new_commit
+    first_kept = _kept(repo.instance)
+    second_kept = _kept(second)
+    assert (first_kept["COMMIT"], first_kept["CHANGES"]) == (repo.commit, "0")
+    assert (second_kept["COMMIT"], second_kept["CHANGES"]) == (new_commit, "1")
+    assert (repo.instance / ".env").read_text() != (second / ".env").read_text()
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("case", ["no_marker", "unknown_version", "own_vt_without_vt"])
+def test_a_deploy_that_stops_before_anything_changes_leaves_the_record_as_it_was(
+    tmp_path: Path, case: str, earlier: bool
+) -> None:
+    repo = _repo(tmp_path, vendor=case != "own_vt_without_vt")
+    arguments: tuple[str, ...] = ()
+    if case == "no_marker":
+        (repo.instance / ".vtherm-smart-boiler-test-ha").unlink()
+        arguments, code = ("--ha", "2026.1.1"), 3
+    elif case == "unknown_version":
+        code = 4
+    else:
+        (repo.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+        arguments, code = ("--own-vt",), 5
+    old = b"DEPLOYED_AT=old\nCOMMIT=old\nTREE=old\nCHANGES=\xff\n"
+    if earlier:
+        (repo.instance / "deployed.txt").write_bytes(old)
+    result = _go(repo.script, tmp_path, *arguments)
+    assert result.returncode == code, result.stderr
+    assert "Deployed to" not in result.stdout
+    assert "Record:" not in result.stdout
+    if earlier:
+        assert (repo.instance / "deployed.txt").read_bytes() == old
+    else:
+        assert not (repo.instance / "deployed.txt").exists()
+
+
+# --- The dry run changes nothing ---
+
+
+def test_the_dry_run_writes_nothing_not_even_into_the_repository(tmp_path: Path) -> None:
+    """A plain ``git status`` refreshes the index file when a tracked file's time moved: the
+    dry run must leave every byte and time under the root, the repository's folder included,
+    as it was, and write no deployed.txt anywhere."""
+    repo = _repo(tmp_path)
+    tracked = repo.root / PLUGIN / "manifest.json"
+    later = tracked.stat().st_mtime + 10
+    os.utime(tracked, (later, later))  # same content, another time
+    _untracked(repo.root)
+    before = _snapshot(tmp_path)
+    result = _go(repo.script, tmp_path, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout) == (repo.commit, repo.tree, "1")
+    assert _snapshot(tmp_path) == before
+    assert not list(tmp_path.rglob("deployed.txt"))
+    assert _git(repo.root, "status", "--porcelain", "--", "custom_components") == (
+        f"?? {PLUGIN}/new.py"
+    )
+
+
+# --- No git answer: the record says unknown, never a commit ---
+
+
+@pytest.fixture(scope="session")
+def path_without_git(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """A PATH with every tool of the machine's own PATH but git."""
+    folder = tmp_path_factory.mktemp("without-git")
+    seen: set[str] = set()
+    for directory in os.environ["PATH"].split(os.pathsep):
+        if not directory or not Path(directory).is_dir():
+            continue
+        for entry in Path(directory).iterdir():
+            if entry.name in seen or entry.name.startswith("git"):
+                continue
+            if entry.is_file() and os.access(entry, os.X_OK):
+                (folder / entry.name).symlink_to(entry)
+                seen.add(entry.name)
+    assert shutil.which("git", path=str(folder)) is None
+    return f"{folder}"
+
+
+def test_a_root_without_a_repository_says_unknown(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, repo=False)
+    _assert_unknown_everywhere(repo, tmp_path, env={"GIT_CEILING_DIRECTORIES": str(tmp_path)})
+
+
+def test_a_root_inside_this_repository_says_unknown(tmp_path: Path) -> None:
+    """pytest's folders live under the repository's .tmp/: a copied root without a repository
+    of its own sits inside the checkout, whose commit is never its record."""
+    repo = _repo(tmp_path, repo=False)
+    _assert_unknown_everywhere(repo, tmp_path)
+
+
+def test_a_root_inside_another_repository_says_unknown(tmp_path: Path) -> None:
+    base = tmp_path / "outer"
+    base.mkdir()
+    repo = _repo(base, repo=False)
+    _git(base, "init", "-q")
+    _git(base, "config", "user.name", "Test")
+    _git(base, "config", "user.email", "test@example.invalid")
+    _git(base, "add", "-A")
+    _git(base, "commit", "-q", "-m", "outer")
+    outer_commit = _git(base, "rev-parse", "HEAD")
+    outer_tree = _git(base, "rev-parse", "HEAD^{tree}")
+    _assert_unknown_everywhere(repo, base)
+    for value in (outer_commit, outer_tree):
+        assert value not in (repo.instance / "deployed.txt").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("damage", ["empty_git_folder", "broken_head"])
+def test_a_damaged_repository_says_unknown(tmp_path: Path, damage: str) -> None:
+    repo = _repo(tmp_path, repo=damage == "broken_head")
+    if damage == "empty_git_folder":
+        (repo.root / ".git").mkdir()
+    else:
+        (repo.root / ".git/HEAD").write_text("not a reference\n", encoding="utf-8")
+    _assert_unknown_everywhere(repo, tmp_path)
+
+
+def test_a_repository_without_a_commit_says_unknown(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, commit=False)
+    _write(repo.root, f"{PLUGIN}/new.py", "x = 1\n")  # files are there, staged or not
+    _assert_unknown_everywhere(repo, tmp_path)
+
+
+def test_a_repository_of_another_hash_form_says_unknown(tmp_path: Path) -> None:
+    """A SHA-256 repository's commit is 64 digits: not the form the record takes."""
+    repo = _repo(tmp_path, sha256=True)
+    assert len(_git(repo.root, "rev-parse", "HEAD")) == 64
+    _assert_unknown_everywhere(repo, tmp_path)
+
+
+def test_without_git_in_the_path_the_record_says_unknown(
+    tmp_path: Path, path_without_git: str
+) -> None:
+    repo = _repo(tmp_path)
+    path = f"{tmp_path / 'bin'}{os.pathsep}{path_without_git}"
+    _assert_unknown_everywhere(repo, tmp_path, path=path)
+
+
+@pytest.mark.parametrize(
+    "output",
+    [b"", b"fatal: something broke\n", f"{FIXED_HASH}\n".encode()],
+    ids=["silent", "text", "hash"],
+)
+def test_a_git_that_fails_says_unknown(tmp_path: Path, output: bytes) -> None:
+    repo = _repo(tmp_path)
+    (tmp_path / "answer.bin").write_bytes(output)
+    stand_in = tmp_path / "bin/git"
+    stand_in.write_text(f'#!/bin/sh\ncat "{tmp_path}/answer.bin"\nexit 1\n')
+    stand_in.chmod(0o755)
+    _assert_unknown_everywhere(repo, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "quote",
+        "command_substitution",
+        "backticks",
+        "semicolon",
+        "short_hash",
+        "too_short",
+        "too_long",
+        "upper_case",
+        "two_lines",
+        "hash_then_command",
+        "text_after_hash",
+        "empty",
+    ],
+)
+def test_a_git_answer_in_another_form_says_unknown_and_runs_nothing(
+    tmp_path: Path, answer: str
+) -> None:
+    """A stand-in git passes everything on to the real one except a lone hash, which it
+    replaces: whatever it says instead is data, never a record and never a command."""
+    assert GIT
+    repo = _repo(tmp_path)
+    injected = tmp_path / "INJECTED"
+    payloads = {
+        "quote": f"abc'; touch {injected}; echo '\n",
+        "command_substitution": f"$(touch {injected})\n",
+        "backticks": f"`touch {injected}`\n",
+        "semicolon": f"{FIXED_HASH}; touch {injected}\n",
+        "short_hash": f"{FIXED_HASH[:7]}\n",
+        "too_short": f"{FIXED_HASH[:39]}\n",
+        "too_long": f"{FIXED_HASH}0\n",
+        "upper_case": f"{FIXED_HASH.upper()}\n",
+        "two_lines": f"{FIXED_HASH}\n{FIXED_HASH}\n",
+        "hash_then_command": f"{FIXED_HASH}\ntouch {injected}\n",
+        "text_after_hash": f"{FIXED_HASH} extra\n",
+        "empty": "",
+    }
+    bin_dir = tmp_path / "bin"
+    (bin_dir / "payload.bin").write_text(payloads[answer], encoding="utf-8")
+    stand_in = bin_dir / "git"
+    stand_in.write_text(
+        "#!/bin/sh\n"
+        f'tmp="{bin_dir}/answer.$$"\n'
+        f'"{GIT}" "$@" > "$tmp"\n'
+        "status=$?\n"
+        'if [ -s "$tmp" ] && ! grep -Eav \'^[0-9a-f]{40}$\' "$tmp" > /dev/null; then\n'
+        f'    cat "{bin_dir}/payload.bin"\n'
+        "else\n"
+        '    cat "$tmp"\n'
+        "fi\n"
+        'rm -f "$tmp"\n'
+        "exit $status\n"
+    )
+    stand_in.chmod(0o755)
+    _assert_unknown_everywhere(repo, tmp_path)
+    assert not list(tmp_path.rglob("INJECTED"))
+    assert FIXED_HASH not in (repo.instance / "deployed.txt").read_text(encoding="utf-8")
+
+
+def test_an_unreadable_index_keeps_the_commit_and_says_unknown_for_the_changes(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    (repo.root / ".git/index").write_bytes(b"not an index")
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "unknown")
+    assert HEADING not in dry.stderr
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "unknown")
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (repo.commit, repo.tree, "unknown")
+
+
+@pytest.mark.parametrize(
+    ("case", "code"),
+    [("no_marker", 3), ("unknown_version", 4), ("own_vt_without_vt", 5)],
+)
+def test_no_git_answer_changes_no_refusal(
+    tmp_path: Path, path_without_git: str, case: str, code: int
+) -> None:
+    """A refused deploy refuses with the same exit code whether or not git answers."""
+    repo = _repo(tmp_path, vendor=case != "own_vt_without_vt")
+    arguments: tuple[str, ...] = ()
+    if case == "no_marker":
+        (repo.instance / ".vtherm-smart-boiler-test-ha").unlink()
+        arguments = ("--ha", "2026.1.1")
+    elif case == "own_vt_without_vt":
+        (repo.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+        arguments = ("--own-vt",)
+    result = _go(
+        repo.script,
+        tmp_path,
+        *arguments,
+        path=f"{tmp_path / 'bin'}{os.pathsep}{path_without_git}",
+    )
+    assert result.returncode == code, result.stderr
+    assert not (repo.instance / "deployed.txt").exists()
+
+
+# --- The calling environment's git variables are ignored ---
+
+
+def _other_repository(tmp_path: Path) -> Path:
+    other = tmp_path / "other"
+    other.mkdir()
+    _write(other, "file.txt", "other\n")
+    _git(other, "init", "-q")
+    _git(other, "config", "user.name", "Test")
+    _git(other, "config", "user.email", "test@example.invalid")
+    _git(other, "add", "file.txt")
+    _git(other, "commit", "-q", "-m", "other")
+    return other
+
+
+def _git_variables(name: str, other: Path, root: Path) -> dict[str, str]:
+    variables = {
+        "git_dir": {"GIT_DIR": f"{other}/.git"},
+        "work_tree": {"GIT_WORK_TREE": f"{other}"},
+        "index_file": {"GIT_INDEX_FILE": f"{other}/.git/index"},
+        "git_dir_and_work_tree": {"GIT_DIR": f"{other}/.git", "GIT_WORK_TREE": f"{other}"},
+        "all_three": {
+            "GIT_DIR": f"{other}/.git",
+            "GIT_WORK_TREE": f"{other}",
+            "GIT_INDEX_FILE": f"{other}/.git/index",
+        },
+        "other_git_dir_over_this_root": {"GIT_DIR": f"{other}/.git", "GIT_WORK_TREE": f"{root}"},
+        "git_dir_that_is_not_there": {"GIT_DIR": f"{other}/missing"},
+    }
+    return variables[name]
+
+
+GIT_VARIABLE_CASES = [
+    "git_dir",
+    "work_tree",
+    "index_file",
+    "git_dir_and_work_tree",
+    "all_three",
+    "other_git_dir_over_this_root",
+    "git_dir_that_is_not_there",
+]
+
+
+@pytest.mark.parametrize("name", GIT_VARIABLE_CASES)
+def test_the_calling_environments_git_variables_do_not_change_the_record(
+    tmp_path: Path, name: str
+) -> None:
+    repo = _repo(tmp_path)
+    other = _other_repository(tmp_path)
+    assert _git(other, "rev-parse", "HEAD") != repo.commit
+    _append(repo.root, f"{PLUGIN}/manifest.json")
+    variables = _git_variables(name, other, repo.root)
+    dry = _go(repo.script, tmp_path, "--dry-run", env=variables)
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout) == (repo.commit, repo.tree, "1")
+    assert _listed(dry.stderr) == [f" M {PLUGIN}/manifest.json"]
+    real = _deploy(repo, tmp_path, env=variables)
+    assert real.returncode == 0, real.stderr
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"], kept["CHANGES"]) == (repo.commit, repo.tree, "1")
+
+
+@pytest.mark.parametrize("name", GIT_VARIABLE_CASES)
+def test_the_calling_environments_git_variables_do_not_make_a_record_of_a_root_without_one(
+    tmp_path: Path, name: str
+) -> None:
+    repo = _repo(tmp_path, repo=False)
+    other = _other_repository(tmp_path)
+    variables = _git_variables(name, other, repo.root)
+    variables["GIT_CEILING_DIRECTORIES"] = str(tmp_path)
+    _assert_unknown_everywhere(repo, tmp_path, env=variables)
+    assert _git(other, "rev-parse", "HEAD") not in (repo.instance / "deployed.txt").read_text()
