@@ -7,8 +7,9 @@ the packages each job really installs, and two questions are open, W37-Q9 and W3
 again after a fourth review (ninth pass). W37.1 (not kept), W37.2 and W37.3 (the script and
 its tests, unused by CI yet, in the shape of W37-Q9 (a), which (b) or (c) would only add to) are
 done. The stop before W37.4 is passed (O14, 2026-12-20): the owner chose W37-Q9 (a) and W37-Q10
-(a), confirmed the check's name and granted the `workflow` scope for W37.4's push. Next: W37.4;
-every later 🔒 stop still holds.
+(a), confirmed the check's name and granted the `workflow` scope for W37.4's push. W37.4, the
+first workflow push, is built (2026-12-20). Next: W37.5, the measure; every later 🔒 stop still
+holds.
 Built through the flow of `CLAUDE.md` ("Building a step with subagents"), each step its own pull
 request. It holds nothing up. Nothing here touches control: no code of the plugin changes, only
 the branches and when its tests run. History once built: only the ✅ of a finished step is added.
@@ -770,7 +771,7 @@ branches; only then the switch. The main session reads the measures with `gh`.
   `marker_ok` false in `select`, with its tests — and grants the `workflow` scope for W37.4's push,
   taking it back at once. Passed 2026-12-20 (O14): the name confirmed, W37-Q9 (a) — so W37.4
   carries no script change for it —, W37-Q10 (a) answered early, the scope granted.
-- **W37.4** The first workflow push, reviewed locally first (main session; the workflow tests by
+- ✅ **W37.4** The first workflow push, reviewed locally first (main session; the workflow tests by
   the test writer, same pull request): the job `What to run` in the place of `Documentation only?`,
   with its outputs (`documents_only`, `refused`, `run`; `marker_ok`, the marker's run, its digest
   and list per version), its marker lookup through `gh api` and `actions/download-artifact`; in
@@ -798,6 +799,23 @@ branches; only then the switch. The main session reads the measures with `gh`.
   the page's two jobs skip on; and the script is formatted with care — the project's formatter,
   set for Python 3.14, rewrites `except (A, B):` into a form Python 3.12 cannot read, which the
   script's own test catches.
+  Done 2026-12-20. The job ids: `select` (`What to run`), `parts`, `page`, `browser`, `tests` (the
+  two per-version jobs), `full-set` (`Tests – full set`), `marker` (`Full set passed`), `upstream`
+  (`Newer releases upstream?`) and the three early warnings. Before the push every `run:` text was
+  taken out of the file and executed locally with made-up data, a first run and then a second on
+  the same tree (research, eleventh pass); the two steps that use `jq`, the actions and the
+  conditions are first seen on GitHub. The code critic found no state in which a required check
+  passes for code that was not tested; what its review added, each pinned by a workflow test:
+  `Tests – full set` says in its summary which run tested, and when, where a marker was accepted;
+  **a pull request that changes `scripts/ci_select.py` runs the full set whatever its own copy
+  would decide** — the step that calls `select` passes `--switch=true` where `git diff` lists the
+  script, a rule kept in the workflow's own shell because the script cannot be its own judge; the
+  comparison job runs on the schedule and by hand whatever became of the selection, the early
+  warnings also where the comparison was cut short, and no fetch waits longer than a minute; the
+  selection's checkout keeps no token for git (`persist-credentials: false`). `CLAUDE.md` also
+  says: Claude merges only once the whole run has finished; before a pull request into `qas`
+  whose code has no marker Claude starts a run on `dev` by hand; a failed early warning is tried
+  again with a new run, never a new attempt of the same one.
 - **W37.5** Measure in today's layout, at least 5 days with at least two promotions into `qas` and
   one into `main`: the way to a release's job-minutes (3917 a week today, fact 6), the owner's wait
   at `dev`→`qas`, every confirmation checked by hand against `git rev-parse <ref>^{tree}`, how
@@ -1268,6 +1286,20 @@ Estimates from the research, measured at W37.5 and after W37.6:
   "no test reads" list delays a finding to the release's pull request, never past it.
 - **4 workers on 2 cores**: timing-sensitive tests may slow or flake; measured first (W37.1), and
   not kept (−11.5 %, under the 15 % set beforehand).
+- **The script judges the run it is part of** (the code review of W37.4): a pull request runs its
+  own copy of `scripts/ci_select.py`, which the coder may change without the owner's grant
+  (W37.2), where the old "documents only" rule lived in the workflow. A pull request that changes
+  the script therefore always runs the full set — its own tests among them — by a rule in the
+  workflow's shell. That covers a mistake in what the script decides; it does not cover a copy
+  broken on purpose to print a pass, no more than the workflow guards against a pull request that
+  rewrites the workflow or a test: there the review, the main session's own run of
+  `tests/test_ci_select.py` before the pull request, and a look at every job of the run before
+  the merge — not only at the required checks — are the guard. Using the base branch's copy to
+  judge a pull request was considered and left out: a change to the script's command line
+  together with the workflow could then never pass.
+- **A new attempt of a run makes its marker void** (by design: a later attempt that fails must
+  not leave a pass behind). So "Re-run failed jobs" to try a failed early warning again costs
+  the next stage a full run; it is tried again with a new run by hand (`CLAUDE.md`).
 - **HACS offers the default branch** (`CONTRIBUTING.md` l.50-52), and `main` may be ahead of the
   newest release (D6), as before a release already (`docs/en/development/plan.md` l.122); each of
   its states passed the full set and the owner's approval.

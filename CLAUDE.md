@@ -240,12 +240,17 @@ Each topic lives only in its file; do not copy it here.
   from the default branch —, so on the code ready for a release, not on the newest. Everywhere
   else a small job compares the newest releases with the pins, and an early warning runs only
   where its own differs (W37.4, `plan-ci-stages.md`): on a pull request into `main`, on a run
-  that found a marker for its code (so on the pull request from `dev` into `qas`), and by hand.
+  that accepted a marker for its code, and by hand.
   Claude starts them by hand on `dev` (`gh workflow run tests.yml --ref dev`; with
   `-f early_warnings=always` every one runs, whatever upstream holds) at a session's start when
   the last such run on `dev` is over 7 days old; their result goes into the report (the user's
-  decision, 2026-10-13). None is started by hand before a pull request to `qas` or `main`, which
-  compares for itself (the user, 2026-11-30).
+  decision, 2026-10-13). None is started by hand before a pull request into `main`, which
+  compares for itself, nor before one into `qas` whose code has a marker (the user, 2026-11-30);
+  where it has none — documents were merged into `dev` last, or its full run is over 7 days old
+  — Claude starts a run on `dev` by hand first: it leaves the marker and runs the early warnings
+  that differ. An early warning that failed is tried again with a new run by hand, never with
+  "Re-run failed jobs": a new attempt of a run makes the marker it wrote void, and the next stage
+  would test everything again.
 - **How a release is made** (from W36, the owner's decisions of 2026-12-17,
   `plan-0.2.6-w36.md`, as SmartPI does it; before W36 a preparation pull request wrote the version
   into 18 files). No file changes for a release: the repository's `manifest.json` says `0.0.0`,
