@@ -281,7 +281,9 @@ SSH=(ssh -F /dev/null -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes
 # each integration replaces its old copy whole, so nothing removed here stays behind there.
 # The earlier record (deployed.txt) goes as the first file is replaced and the new one is written
 # once all are in place: a deploy that breaks off in between leaves none, never one that names
-# what is no longer there.
+# what is no longer there. Each step of the unpacking stands on its own line, so that a failure
+# of any stops the command there (in a chain with "&&" only the last one's would): nothing is
+# then replaced from a directory left by an earlier deploy, and the earlier record stays.
 MARKER=.vtherm-smart-boiler-test-ha
 RECORD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
 if [[ ! "$RECORD_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
@@ -314,7 +316,9 @@ if [ '$OWN_VT' = true ]; then
         fi
     done
 fi
-rm -rf .incoming && mkdir .incoming && tar -x -f - -C .incoming
+rm -rf .incoming
+mkdir .incoming
+tar -x -f - -C .incoming
 rm -f deployed.txt
 mkdir -p config custom_components
 mv .incoming/compose.yaml compose.yaml
