@@ -131,6 +131,28 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
 
 - `scripts/deploy_test.sh --dry-run` pokazuje, co zostałoby skopiowane; nie potrzebuje klucza i nigdzie
   się nie łączy.
+- Każde wdrożenie zostawia zapis tego, co trafiło na instancję: commit, na którym stoi kopia
+  repozytorium (`COMMIT`), drzewo tego commita (`TREE`) i liczbę plików w wdrażanych ścieżkach,
+  które różnią się od tego commita (`CHANGES`). Wdrażane ścieżki to dwa pliki compose, wybrany
+  `devenv/config/<NAME>.yaml`, wtyczka i trzy integracje symulatora; VT i SmartPI z `vendor/`
+  nie są w repozytorium, więc zapis ich nie obejmuje. Liczy się plik zmieniony, dodany do
+  indeksu, usunięty lub nieśledzony, także ten z `.gitignore`; foldery `__pycache__` i pliki
+  `*.pyc` nigdy nie są wysyłane ani liczone. Pliki są pakowane z katalogu roboczego, więc
+  niezatwierdzona zmiana trafia na instancję — zapis to pokazuje.
+  - `--dry-run` wypisuje go jako jedną linię przed listą plików, a różniące się pliki wypisuje
+    na standardowym wyjściu błędów: `Record: commit <commit>, tree <tree>, uncommitted changes
+    in the deployed paths: <none | a number | unknown>.` Niczego nie zapisuje.
+  - Prawdziwe wdrożenie wypisuje tę samą linię po „Deployed to …” i zapisuje wynik w pliku
+    `deployed.txt` w katalogu instancji na maszynie testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`):
+    cztery linie, `DEPLOYED_AT=` (czas UTC), `COMMIT=`, `TREE=`, `CHANGES=`. Plik powstaje, gdy
+    nowe pliki są już na miejscu; wdrożenie przerwane przed jakąkolwiek zmianą zostawia
+    poprzedni zapis. Każda instancja ma własny.
+  - `unknown` znaczy, że git nie dał odpowiedzi (to nie jest własna kopia repozytorium, brak
+    gita albo odpowiedź nie jest pełnym skrótem); zapis nigdy wtedy nie podaje commita, a
+    wdrożenie idzie dalej.
+  - Test działał na zatwierdzonym stanie tylko wtedy, gdy `CHANGES` wynosi 0. Liczba większa
+    od 0 albo `unknown` znaczy, że nie. Raport i pull request z `qas` do `main` podają
+    przetestowany commit z tego zapisu i mówią, czy jego drzewo jest drzewem idącym do `main`.
 - `scripts/deploy_test.sh` kopiuje wtyczkę, dołączone VT i SmartPI, symulator (który niesie ze sobą swoją
   fizykę) i `configuration.yaml` jako pliki — dowiązania do `vendor/` są zamieniane na pliki — jednym
   strumieniem tar przez SSH, więc po obu stronach potrzeba tylko `tar` i `ssh`; każda integracja
