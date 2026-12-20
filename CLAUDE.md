@@ -128,7 +128,11 @@ Each topic lives only in its file; do not copy it here.
   English the default, every folder and file named in English. Every current document has its
   Polish twin at the same place under `docs/pl/`, with the same headings, and a change to one is
   made in the other in the same pull request; history — the plans, the reviews, a dated test
-  report — stays in English only, frozen (the user's rules, 2026-10-14).
+  report, a released version's report — stays in English only, frozen (the user's rules,
+  2026-10-14). Every test report is English only, the one in work too (the owner, 2026-12-20);
+  the Polish reports of 0.2.4 to 0.2.7 stay as they were. A plan's status line holds no state and
+  points to the board (`docs/en/development/plan.md`); a frozen plan is changed only in its ✅
+  marks, and in a link when a file is renamed (the owner, 2026-12-20).
   Replies to the user are in plain, less technical Polish: what was done, what it means for the
   house and the boiler, and what needs the user's answer (the user's rule, 2026-09-26/27).
 - Documentation is written in plain, accessible language: short sentences and common words, no
@@ -315,8 +319,10 @@ Each topic lives only in its file; do not copy it here.
   7. **The bookkeeping**, a regular release's only, Claude's: the first commit of its next pull
      request into `dev`, documents only. `scripts/env.sh python scripts/release.py --file vX.Y.Z
      --date <publication date>` moves the items `[Unreleased]` held at the tag under
-     `## [X.Y.Z] — <date>`; the test report `docs/<language>/testing/reports/unreleased.md` becomes
-     `X.Y.Z.md` beside a fresh `unreleased.md` (EN, PL); the docs maps' rows, the README roadmap's
+     `## [X.Y.Z] — <date>`; the test report `docs/en/testing/reports/unreleased.md` becomes
+     `X.Y.Z.md`, its status line saying history, beside a fresh `unreleased.md` (English only: the
+     owner, 2026-12-20); the board's rows (`docs/en/development/plan.md`, with its Polish twin),
+     the docs maps' rows, the README roadmap's
      "(released)" and the plans' notes. The next tag is refused until it is done.
   8. **A mistake after publication** is the owner's to fix, never Claude's: the releases are
      mutable (the owner's setting; checked 2026-12-17). The notes: `gh release edit vX.Y.Z -R
