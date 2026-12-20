@@ -50,7 +50,7 @@ signal says so.
 
 | Requirement | Version |
 |---|---|
-| Home Assistant | 2026.11.0 or later — the newest VT (12.1.1) needs it; 0.2.4 still runs on 2026.10.4 |
+| Home Assistant | 2026.11.0 or later — the newest VT (12.1.1) needs it |
 | Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.1.1, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
 | SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.1.3 |
@@ -68,8 +68,7 @@ tested against a simulated boiler. What each connection writes and what it does 
 Install the newest release. In short:
 
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
-   and later) or as a custom repository in HACS (2026.10 and earlier; it offers 0.2.4 only). This
-   button opens it in your Home Assistant:
+   and later). This button opens it in your Home Assistant:
 
    [![Open this repository in your Home Assistant's Marketplace][marketplace-badge]][marketplace-link]
 2. Install it: Home Assistant offers the newest release.
@@ -227,8 +226,8 @@ testers' next.
 | 0.4 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
 | Later, in an order set when planned | any circuit layout (a second circuit through the boiler, more mixing valves and pumps), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; the Marketplace's default list, more devices |
 
-Targets are aims, not commitments; each release collects data for the next. Details:
-[`docs/en/development/plan.md`][plan].
+Targets are aims, not commitments; each release collects data for the next. What is
+done, in work and to do, item by item: the [development plan][plan].
 
 # Contributing
 
