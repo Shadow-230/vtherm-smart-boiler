@@ -209,9 +209,9 @@ Strona Smart Boiler i części wtyczki w VTherm Dashboard mają własne testy, w
 (`docs/en/development/plans/plan-dashboard-ui.md`, „The automated tests”):
 
 - testy jednostkowe (`npm test`, vitest), wśród nich każda część, którą pokazuje panel, osadzona
-  tak, jak osadza ją panel 0.3.1, ze wszystkim, co przekazuje (T1);
+  tak, jak osadza ją panel 0.4.0, ze wszystkim, co przekazuje (T1);
 - testy w przeglądarce (`npm run e2e`, Playwright, Chromium bez okna): widoki strony Smart Boiler
-  (T3) i wtyczka w prawdziwym VTherm Dashboard 0.3.1 — jego wydanym frontendzie, pobranym przez
+  (T3) i wtyczka w prawdziwym VTherm Dashboard 0.4.0 — jego wydanym frontendzie, pobranym przez
   `scripts/bootstrap_dashboard.sh` i sprawdzonym jego SHA-256 — z zastępczym Home Assistantem,
   którego dane pochodzą z własnych poleceń wtyczki (T2). Każdy widok przy 1280 i 390 px: nic, czego
   panel nie umie pokazać, żadnego błędu, sprawdzenie układu (karty w wierszu równej wysokości, nic
