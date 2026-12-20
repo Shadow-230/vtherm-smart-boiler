@@ -204,6 +204,7 @@ jobs:
           MARKER_PACKAGES_HA_MINIMUM: ${{ needs.select.outputs.packages_ha_minimum }}
         run: |
           same=false
+          mkdir -p .tmp
           if uv pip freeze --system > .tmp/freeze.txt \
               && printed="$(python scripts/ci_select.py compare --group="$GROUP" \
                 --part="$PART" --freeze=.tmp/freeze.txt --out-dir=.tmp)" \
