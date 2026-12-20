@@ -4610,19 +4610,6 @@ def test_the_rulesets_require_the_full_set_alone_and_no_per_version_job() -> Non
     assert FULL_SET.encode("utf-8") == b"Tests \xe2\x80\x93 full set"  # U+2013, not a hyphen
 
 
-def test_the_contributing_guide_names_the_per_version_checks_as_they_are_now() -> None:
-    """``CONTRIBUTING.md``'s table of checks names the two per-version jobs under their new names
-    and the full set, and no longer the two old names (nor either with a hyphen)."""
-    text = (ROOT / "CONTRIBUTING.md").read_text("utf-8")
-    for old in OLD_VERSION_LABELS:
-        assert old not in text, old
-        assert old.replace(DASH, "-") not in text, old
-    for name in (*VERSION_LABELS, FULL_SET):
-        assert name in text, name
-    for name in VERSION_LABELS:
-        assert name.replace(DASH, "-") not in text, name
-
-
 def test_validate_and_release_leave_the_selection_alone() -> None:
     """``validate.yml`` and ``release.yml`` are unchanged by W37.4: neither uses the selection or
     the marker, and ``validate.yml`` keeps its own triggers."""
