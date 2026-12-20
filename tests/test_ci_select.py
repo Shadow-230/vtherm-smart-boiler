@@ -84,7 +84,25 @@ LISTS = {
     "ha-minimum": ["alpha==0.9", "beta==2.0.1", "epsilon==5"],
 }
 CODE = ["custom_components/vtherm_smart_boiler/climate.py"]
-DOCS = ["docs/en/development/plan.md", "README.md"]
+# Documents no test reads: since DC5 only the pictures (the list's one pattern).
+DOCS = ["docs/images/boiler/screen.png", "docs/images/a.png"]
+# Every Markdown file is read by `tests/test_docs.py`, so each changes the tests' run.
+FORMER_MEMBERS = [
+    "docs/en/development/plan.md",
+    "docs/en/development/plans/plan-ci-stages.md",
+    "docs/pl/development/plans/plan-docs-corrections.md",
+    "docs/en/testing/reports/unreleased.md",
+    "docs/pl/testing/reports/0.2.7.md",
+    "docs/en/technical/technical.md",
+    "docs/pl/technical/technical.md",
+    "docs/en/README.md",
+    "docs/pl/README.md",
+    "README.md",
+    "README.pl.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "devenv/README.md",
+]
 
 
 def ts(moment: dt.datetime) -> str:
@@ -282,18 +300,10 @@ def test_constants(ci: Any) -> None:
 
 
 def test_no_test_reads_list(ci: Any) -> None:
-    """The list of documents no test reads is exactly the plan's eight full-match patterns."""
+    """The list of documents no test reads is exactly one full-match pattern: the pictures. Every
+    Markdown document is read by the documents' test (DC5, DC-D10 (a))."""
     patterns = {getattr(p, "pattern", p) for p in ci.NO_TEST_READS}
-    assert patterns == {
-        r"docs/[^/]+/(development|testing|technical)/.+",
-        r"docs/images/.+",
-        r"docs/[^/]+/README\.md",
-        r"README\.md",
-        r"README\.pl\.md",
-        r"CLAUDE\.md",
-        r"CONTRIBUTING\.md",
-        r"devenv/README\.md",
-    }
+    assert patterns == {r"docs/images/.+"}
 
 
 def test_groups_are_the_dependency_groups_of_pyproject(ci: Any) -> None:
@@ -310,29 +320,94 @@ def test_groups_are_the_dependency_groups_of_pyproject(ci: Any) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "docs/en/development/plan.md",
-        "docs/en/development/plans/plan-ci-stages.md",
-        "docs/pl/testing/reports/unreleased.md",
-        "docs/en/technical/x.md",
+        "docs/images/a.png",
         "docs/images/boiler/screen.png",
-        "docs/en/README.md",
-        "docs/pl/README.md",
-        "README.md",
-        "README.pl.md",
-        "CLAUDE.md",
-        "CONTRIBUTING.md",
-        "devenv/README.md",
+        "docs/images/deep/er/still.jpg",
+        "docs/images/no-extension",
+        "docs/images/.hidden.png",
+        "docs/images/a b.png",
     ],
 )
 def test_documents_no_test_reads_are_documents_only(ci: Any, path: str) -> None:
-    """Positive: a change to a document no test reads alone runs no test."""
+    """Positive: a change to a picture alone — the one thing no test reads — runs no test."""
     assert ci.documents_only([path]) is True
 
 
 def test_many_documents_no_test_reads_together(ci: Any) -> None:
-    """Positive: several such documents together are documents only."""
-    files = ["README.md", "CLAUDE.md", "docs/en/testing/reports/unreleased.md", "docs/images/a.png"]
-    assert ci.documents_only(files) is True
+    """Positive: several pictures together are documents only."""
+    assert ci.documents_only(["docs/images/a.png", "docs/images/sub/b.svg"]) is True
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+def test_a_former_member_of_the_list_alone_now_runs_the_tests(ci: Any, path: str) -> None:
+    """Negative: each document the old list covered — a plan, a report, the technical document in
+    each language, a map, the READMEs, `CLAUDE.md`, `CONTRIBUTING.md`, the devenv README — is read
+    by the documents' test now, so alone it is not documents only."""
+    assert ci.documents_only([path]) is False
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_a_former_member_alone_runs_the_tests_at_the_selection(
+    ci: Any, path: str, event: str
+) -> None:
+    """Negative, at the selection's level: a pull request into qas or a push to qas that changes
+    only such a document runs the tests (run, not documents only, not refused)."""
+    sel = ci.select(make_event(ci, event, "qas", "claude/t", REPO_ID), [path], False, None)
+    assert sel.run is True
+    assert sel.documents_only is False
+    assert sel.refused is False
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+def test_a_picture_with_a_markdown_file_runs_the_tests(ci: Any, path: str) -> None:
+    """Negative: a picture beside any Markdown file (either order) is not documents only."""
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    assert ci.documents_only([path, "docs/images/a.png"]) is False
+    sel = ci.select(
+        make_event(ci, "pull_request", "qas", "claude/t", REPO_ID),
+        ["docs/images/a.png", path],
+        False,
+        None,
+    )
+    assert sel.run is True
+    assert sel.documents_only is False
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/images",
+        "docs/images/",
+        "xdocs/images/a.png",
+        "docs/imagesx/a.png",
+        "docs/image/a.png",
+        "docs/Images/a.png",
+        "docs/en/images/a.png",
+        "/docs/images/a.png",
+        "./docs/images/a.png",
+        "docs/images/../x.md",
+        "docs/images/../README.md",
+        "docs/images/./a.png",
+        "docs/images//a.png",
+        "docs//images/a.png",
+        "docs/images/a.png/",
+        " docs/images/a.png",
+        "docs/images/a.png ",
+        "docs/images/a.png\n",
+        "docs\\images\\a.png",
+        "",
+    ],
+)
+def test_a_path_that_only_looks_like_a_picture_runs_the_tests(ci: Any, path: str) -> None:
+    """Negative: the list's one pattern is matched in full and the path must be clean — a bare
+    folder, a prefixed or misspelt one, a `..` that leaves it, an empty segment or name is not a
+    picture, so it is not documents only (alone, beside a picture, and at the selection)."""
+    assert ci.documents_only([path]) is False
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    sel = ci.select(make_event(ci, "pull_request", "qas", "claude/t", REPO_ID), [path], False, None)
+    assert sel.documents_only is False
+    assert sel.run is True
 
 
 @pytest.mark.parametrize(
@@ -391,11 +466,13 @@ def test_other_paths_are_not_documents_only(ci: Any, path: str) -> None:
         [b"README.md"],
         [["README.md"]],
         ["README.md", None],
-        ["README.md", "CHANGELOG.md"],
-        ["README.md", ".github/workflows/tests.yml"],
-        ["docs/en/development/x.md", "docs/en/user-guide/hot-water.md"],
-        ["docs/en/development/x.md", "custom_components/vtherm_smart_boiler/climate.py"],
-        ["custom_components/vtherm_smart_boiler/climate.py", "docs/en/development/x.md"],
+        ["docs/images/a.png", "CHANGELOG.md"],
+        ["docs/images/a.png", ".github/workflows/tests.yml"],
+        ["docs/images/a.png", "docs/en/user-guide/hot-water.md"],
+        ["docs/images/a.png", "custom_components/vtherm_smart_boiler/climate.py"],
+        ["custom_components/vtherm_smart_boiler/climate.py", "docs/images/a.png"],
+        ["docs/images/a.png", "README.md"],
+        ["docs/en/development/x.md", "docs/images/a.png"],
     ],
     ids=lambda f: repr(f)[:60],
 )
@@ -422,8 +499,8 @@ def test_switch_is_on_for_anything_else(ci: Any, raw: str) -> None:
 
 # --- select --------------------------------------------------------------------------------
 
-GUIDE = ["docs/en/development/x.md", "docs/en/user-guide/hot-water.md"]
-REN = ["docs/en/development/moved.md", "custom_components/vtherm_smart_boiler/old.py"]
+GUIDE = ["docs/images/a.png", "docs/en/user-guide/hot-water.md"]
+REN = ["docs/images/moved.png", "custom_components/vtherm_smart_boiler/old.py"]
 EV = "pull_request"
 
 # (id, event name, base, head branch, head repository id, files, marker_ok, switch, kind)
@@ -3016,6 +3093,8 @@ def repo_factory(tmp_path: Path) -> Callable[..., tuple[Path, str, str]]:
             "docs/en/development/plan.md": "plan\n" * 20,
             "README.md": "readme\n",
             "docs/en/user-guide/guide.md": "guide\n",
+            "docs/images/a.png": "picture a\n",
+            "docs/images/b.png": "picture b\n",
         }
         for path, text in base.items():
             (repo / path).parent.mkdir(parents=True, exist_ok=True)
@@ -3027,14 +3106,21 @@ def repo_factory(tmp_path: Path) -> Callable[..., tuple[Path, str, str]]:
         if change == "code":
             (repo / "custom_components/x.py").write_text("print(2)\n", encoding="utf-8")
         elif change == "docs":
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
+            (repo / "docs/images/b.png").write_text("new picture b\n", encoding="utf-8")
+        elif change == "plan":
             (repo / "docs/en/development/plan.md").write_text("new plan\n", encoding="utf-8")
+        elif change == "readme":
+            (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+        elif change == "picture-and-readme":
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
             (repo / "README.md").write_text("new readme\n", encoding="utf-8")
         elif change == "guide":
             (repo / "docs/en/user-guide/guide.md").write_text("new guide\n", encoding="utf-8")
         elif change == "changelog":
             (repo / "CHANGELOG.md").write_text("changes\n", encoding="utf-8")
         elif change == "code-to-docs":
-            run_git(repo, "mv", "custom_components/x.py", "docs/en/development/moved.py")
+            run_git(repo, "mv", "custom_components/x.py", "docs/images/moved.png")
         elif change == "delete-code":
             run_git(repo, "rm", "-q", "custom_components/x.py")
         elif change == "docs-and-code":
@@ -3147,6 +3233,9 @@ def test_cli_select_a_marker_is_accepted_and_its_data_handed_on(
 CHANGE_KINDS = [
     ("code", "run"),
     ("docs", "docs"),
+    ("plan", "run"),
+    ("readme", "run"),
+    ("picture-and-readme", "run"),
     ("guide", "run"),
     ("changelog", "run"),
     ("code-to-docs", "run"),
@@ -3167,8 +3256,9 @@ def test_cli_select_pull_request_files_from_git(
     kind: str,
 ) -> None:
     """The files of a pull request come from git between its base and HEAD: documents no test
-    reads → documents only; code, the changelog, the user guide, a rename from code to a document
-    (both names count) or a deleted code file → run."""
+    reads (pictures) → documents only; code, the changelog, the user guide, a plan or a README (the
+    documents' test reads them), a picture with a README, a rename from code to a picture (both
+    names count) or a deleted code file → run."""
     repo, base_sha, tree = repo_factory(change)
     env.chdir(repo)
     res = cli(ci, capsys, select_argv(None, tree=tree, base_sha=base_sha, tmp_path=tmp_path))
@@ -3177,7 +3267,15 @@ def test_cli_select_pull_request_files_from_git(
 
 @needs_git
 @pytest.mark.parametrize(
-    ("change", "kind"), [("code", "run"), ("docs", "docs"), ("code-to-docs", "run")]
+    ("change", "kind"),
+    [
+        ("code", "run"),
+        ("docs", "docs"),
+        ("plan", "run"),
+        ("readme", "run"),
+        ("picture-and-readme", "run"),
+        ("code-to-docs", "run"),
+    ],
 )
 def test_cli_select_push_to_qas_files_since_before(
     ci: Any,
@@ -4143,6 +4241,10 @@ PATH_SEGMENTS = [
     "docs/en/development//x.md",
     "docs/images/../../custom_components/x.py",
     "docs/images/./a.png",
+    "docs/images/../x.md",
+    "docs/images/../README.md",
+    "docs/images//a.png",
+    "docs/images/sub/../a.png",
     "docs/en/../README.md",
     "docs/en/technical/.",
 ]
@@ -4153,8 +4255,8 @@ def test_documents_only_a_path_with_odd_segments_is_not_documents_only(ci: Any, 
     """Negative: `..`, `.` or an empty segment can lead out of the folder a pattern names, so a
     path that has one is not documents only — alone or beside a good document."""
     assert ci.documents_only([path]) is False
-    assert ci.documents_only(["README.md", path]) is False
-    assert ci.documents_only([path, "docs/en/development/plan.md"]) is False
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    assert ci.documents_only([path, "docs/images/b.png"]) is False
 
 
 @pytest.mark.parametrize("group", ["ha", "ha-minimum"])
@@ -4568,19 +4670,17 @@ def tree_with(tmp_path: Path, files: Mapping[str, str]) -> Path:
 
 
 READS = {
-    "a-whole-path": 'text = Path("docs/en/development/x.md").read_text()\n',
+    "a-whole-path": 'data = Path("docs/images/a.png").read_bytes()\n',
     "a-path-in-parts": (
         "ROOT = Path(__file__).parent\n"
-        'text = (ROOT / "docs" / "en" / "development" / "x.md").read_text()\n'
+        'data = (ROOT / "docs" / "images" / "boiler" / "a.png").read_bytes()\n'
     ),
-    "a-path-in-halves": 'text = open("docs/" + "en/" + "testing/r.md").read()\n',
-    "os-path-join": 'text = open(os.path.join("docs", "pl", "technical", "t.md")).read()\n',
-    "joinpath": 'text = ROOT.joinpath("docs", "images", "a.png").read_bytes()\n',
-    "an-iterated-folder": 'files = list((ROOT / "docs" / "en" / "development").glob("*.md"))\n',
-    "a-root-document": 'text = (ROOT / "CLAUDE.md").read_text()\n',
-    "a-readme": 'text = (ROOT / "README.pl.md").read_text()\n',
-    "the-devenv-readme": 'text = open("devenv/README.md").read()\n',
-    "a-language-readme": 'text = (ROOT / "docs" / "en" / "README.md").read_text()\n',
+    "a-path-in-halves": 'data = open("docs/" + "images/" + "boiler/a.png", "rb").read()\n',
+    "os-path-join": 'data = open(os.path.join("docs", "images", "boiler", "a.png"), "rb").read()\n',
+    "joinpath": 'data = ROOT.joinpath("docs", "images", "a.png").read_bytes()\n',
+    "an-iterated-folder": 'files = list((ROOT / "docs" / "images").glob("*.png"))\n',
+    "a-folder-with-a-slash": 'names = os.listdir("docs/images/")\n',
+    "a-bare-folder": 'names = os.listdir("docs/images")\n',
 }
 
 
@@ -4589,17 +4689,16 @@ READS = {
 def test_drift_guard_finds_a_python_read_of_a_document_no_test_reads(
     ci: Any, tmp_path: Path, name: str, folder: str
 ) -> None:
-    """Negative: a Python file reading such a path — whole, in parts or in halves — is found."""
+    """Negative: a Python file reading a picture — whole, in parts or in halves — is found."""
     base = tree_with(tmp_path, {f"{folder}/test_made_up.py": READS[name]})
     assert drift_findings(base, patterns_of(ci)), name
 
 
 TS_READS = {
-    "a-whole-path": 'const text = readFileSync("docs/en/development/x.md", "utf8");\n',
-    "single-quotes": "const t = fs.readFileSync('docs/pl/testing/y.md');\n",
-    "built-from-parts": 'const p = path.join("docs", "en", "development", "x.md");\n',
-    "in-halves": 'const p = "docs/" + "en/development/" + "x.md";\n',
-    "a-root-document": 'const t = readFileSync(path.resolve(root, "CONTRIBUTING.md"));\n',
+    "a-whole-path": 'const data = readFileSync("docs/images/a.png");\n',
+    "single-quotes": "const t = fs.readFileSync('docs/images/boiler/b.png');\n",
+    "built-from-parts": 'const p = path.join("docs", "images", "boiler", "a.png");\n',
+    "in-halves": 'const p = "docs/" + "images/" + "a.png";\n',
 }
 
 
@@ -4608,9 +4707,71 @@ TS_READS = {
 def test_drift_guard_finds_a_page_test_read_of_such_a_document(
     ci: Any, tmp_path: Path, name: str, folder: str
 ) -> None:
-    """Negative: a page test or e2e file reading such a path is found."""
+    """Negative: a page test or e2e file reading a picture is found."""
     base = tree_with(tmp_path, {f"{folder}/made-up.test.ts": TS_READS[name]})
     assert drift_findings(base, patterns_of(ci)), name
+
+
+# What the old list covered and the documents' test now reads on purpose: the guard follows the
+# list, so these are no findings any more (a guard with a list of its own would still flag them).
+DOCUMENT_READS = {
+    "a-plan": 'text = Path("docs/en/development/plans/plan-x.md").read_text()\n',
+    "a-folder-in-parts": 'files = list((ROOT / "docs" / "en" / "development").glob("*.md"))\n',
+    "a-report-in-halves": 'text = open("docs/" + "en/" + "testing/r.md").read()\n',
+    "the-technical-document": (
+        'text = open(os.path.join("docs", "pl", "technical", "t.md")).read()\n'
+    ),
+    "a-root-document": 'text = (ROOT / "CLAUDE.md").read_text()\n',
+    "a-readme": 'text = (ROOT / "README.pl.md").read_text()\n',
+    "the-devenv-readme": 'text = open("devenv/README.md").read()\n',
+    "a-language-readme": 'text = (ROOT / "docs" / "en" / "README.md").read_text()\n',
+}
+
+
+@pytest.mark.parametrize("name", sorted(DOCUMENT_READS))
+def test_drift_guard_leaves_a_read_of_a_markdown_document_alone(
+    ci: Any, tmp_path: Path, name: str
+) -> None:
+    """A read of a Markdown document is no finding with the one-pattern list: the documents' test
+    reads them all, and a change to any of them runs the tests."""
+    base = tree_with(tmp_path, {"tests/test_made_up.py": DOCUMENT_READS[name]})
+    assert drift_findings(base, patterns_of(ci)) == []
+    page = tree_with(
+        tmp_path / "page",
+        {"frontend/src/made-up.test.ts": 'const t = readFileSync("docs/en/development/x.md");\n'},
+    )
+    assert drift_findings(page, patterns_of(ci)) == []
+
+
+# A documents' test that only checks a linked picture EXISTS builds its paths from the links it
+# finds at run time: no string constant names `docs/images`, so there is nothing for the guard to
+# match, and it is not weakened for it.
+LINK_CHECK = (
+    "def check(root, source, link):\n"
+    "    target = (source.parent / link).resolve()\n"
+    '    assert target.is_file(), f"{source}: {link}"\n'
+    "\n"
+    "\n"
+    'for document in ROOT.rglob("*.md"):\n'
+    "    text = document.read_text(encoding='utf-8')\n"
+    '    for match in re.finditer(r"!\\[[^]]*\\]\\(([^)]+)\\)", text):\n'
+    "        check(ROOT, document, match.group(1))\n"
+)
+
+
+def test_drift_guard_leaves_a_picture_existence_check_built_from_links_alone(
+    ci: Any, tmp_path: Path
+) -> None:
+    """The documents' test checks that a linked picture exists with a path built from the link,
+    not a constant: no finding. A constant that names the pictures' folder, even only to test
+    existence, still is one (the guard cannot tell a read from an `exists`)."""
+    base = tree_with(tmp_path, {"tests/test_docs_made_up.py": LINK_CHECK})
+    assert drift_findings(base, patterns_of(ci)) == []
+    named = tree_with(
+        tmp_path / "named",
+        {"tests/test_docs_made_up.py": LINK_CHECK + 'PICTURES = "docs/images"\n'},
+    )
+    assert drift_findings(named, patterns_of(ci))
 
 
 CLEAN = {
