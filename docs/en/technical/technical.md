@@ -636,12 +636,12 @@ its reported state means, and whether the boiler shows that it heats.
 steady third value means another controller holds a target, and when a two-valued target's
 change is a lost command. The control unit writes the three parts and retries until confirmed.
 
-**Writers (`transport/writers.py`).** The only code that writes the boiler's own commands: a writable entity,
-the OTGW through HA's `opentherm_gw`, the OTGW firmware over MQTT, or a relay. Two other modules
-write entities of their own: `mixing_drive.py` (the mixing valves) and `heat_now_return.py` (a
-value the removed "heat now" still owes). Each writer knows
-the services it may call (a test checks the list); a failed write raises `WriteError` and is
-never assumed applied. Reading the boiler is in `transport/entities.py`, which writes nothing.
+**Writers (`transport/writers.py`).** The only code that writes the boiler's own commands: a
+writable entity, the OTGW through HA's `opentherm_gw`, the OTGW firmware over MQTT, or a relay. Two
+other modules write entities of their own: `mixing_drive.py` (the mixing valves) and
+`heat_now_return.py` (a value the removed "heat now" still owes). Each writer knows the services it
+may call (a test checks the list); a failed write raises `WriteError` and is never assumed applied.
+Reading the boiler is in `transport/entities.py`, which writes nothing.
 
 **Configuration (`config_flow.py`, `config.py`, `control_config.py`).** The setup and options
 forms, and the control options as core objects with the blockers that keep control from
@@ -715,9 +715,10 @@ flowchart TD
     H --> F2
 ```
 
-- **Freshness:** nothing is written without fresh boiler data — on a relay, the relay's own
-  state; the user's age limits belong to mapped signals and go with them. The link is judged
-  over a window (lost once stale steps cover 5 minutes within 10; back after 60 seconds fresh, or 10 minutes where the loss began within an hour of the one before).
+- **Freshness:** nothing is written without fresh boiler data — on a relay, the relay's own state;
+  the user's age limits belong to mapped signals and go with them. The link is judged over a window
+  (lost once stale steps cover 5 minutes within 10; back after 60 seconds fresh, or 10 minutes where
+  the loss began within an hour of the one before).
 - **Blockers and latches** come before demand: a latch, or an alarm set to hand back, hands
   back whatever the zones ask.
 - **Decide:** heating on or off is decided at every step — VT's decision (the helper), or a
@@ -786,34 +787,34 @@ command held before the restart is kept or restored at once if nothing forbids i
 boiler is handed back first. VT may show a thermostat it has not started as "off"; that is never
 read as "no demand".
 
-**Reload.** Saving the options reloads the integration: while control holds the boiler, it is
-handed back and taken again (a relay goes to its rest state and back) — except in one case, a
-carry (`core/reload_carry.py`, `carry_refusal`). The save's reload is then not a hand-back: the
-unloading control unit writes a last keep-alive and lets go without handing back, and the next run
-takes control up within the route's lapse less one control step (50 s for a 60 s lapse). That
-window is counted from the last setpoint write before the save. It needs every one of these:
-control is on and heats, the wish for the next run is not "off", nothing is owed, latched or
-failed, the last setpoint write went through and is younger than the window, its read-back shows
-it, the control store writes, no mixing drive holds its entity, the saved options read without a
-blocker, and the write path and the connection are the same (`carry_route`). The setpoint must
-lapse by itself (`lapses_by_itself`): an OpenTherm Gateway whose setpoint is written as expiring and
-whose release is the hand-back, stand-alone with nothing on the thermostat terminals or with an
-OpenTherm thermostat; or a writable entity (EMS-ESP's, a picked one) with its setpoint declared
-expiring, the timeout hand-back, the device's timeout stored as 1 minute (or nothing stored where
-the connection's file declares a 60 s timeout), and either no heating switch or one declared
-expiring. Never a held or unknown setpoint, a value or switch hand-back, or the relay. The age of the last write
-is the older of the monotonic and the wall clock, so a wall clock set back cannot make it look
-younger, and one set back past the write refuses the carry. On a picked entity with an expiring
-heating switch, the final keep-alive also writes the switch "on"; if that fails, the save hands
-back. Its value is put on the entity's step within the saved limits; where none fits, the save
-hands back. If no new run takes the carry within its window (the entry is disabled right after the
-unload, say), the carry is dropped, the persistent "hand-back owed" repair issue is raised and
-nothing is written to the boiler. The gateway's `CH=` never lapses. Any one missing, the stop hands back as above — as for a reload from Home
-Assistant's integrations page, a disable, a removal and Home Assistant's own stop. The journal's
-kind `kept_at_save` records the carry, then `took_over` follows from the new run. The unload writes the
-history's copy, so the setup that follows reads the recorder only for the seconds between. A
-save of only the level, or only the sidebar-page setting, reloads nothing (`NOT_RELOADED`), and the
-history is not read again at all.
+**Reload.** Saving the options reloads the integration: while control holds the boiler, it is handed
+back and taken again (a relay goes to its rest state and back) — except in one case, a carry
+(`core/reload_carry.py`, `carry_refusal`). The save's reload is then not a hand-back: the unloading
+control unit writes a last keep-alive and lets go without handing back, and the next run takes
+control up within the route's lapse less one control step (50 s for a 60 s lapse). That window is
+counted from the last setpoint write before the save. It needs every one of these: control is on and
+heats, the wish for the next run is not "off", nothing is owed, latched or failed, the last setpoint
+write went through and is younger than the window, its read-back shows it, the control store writes,
+no mixing drive holds its entity, the saved options read without a blocker, and the write path and
+the connection are the same (`carry_route`). The setpoint must lapse by itself (`lapses_by_itself`):
+an OpenTherm Gateway whose setpoint is written as expiring and whose release is the hand-back,
+stand-alone with nothing on the thermostat terminals or with an OpenTherm thermostat; or a writable
+entity (EMS-ESP's, a picked one) with its setpoint declared expiring, the timeout hand-back, the
+device's timeout stored as 1 minute (or nothing stored where the connection's file declares a 60 s
+timeout), and either no heating switch or one declared expiring. Never a held or unknown setpoint, a
+value or switch hand-back, or the relay. The age of the last write is the older of the monotonic and
+the wall clock, so a wall clock set back cannot make it look younger, and one set back past the
+write refuses the carry. On a picked entity with an expiring heating switch, the final keep-alive
+also writes the switch "on"; if that fails, the save hands back. Its value is put on the entity's
+step within the saved limits; where none fits, the save hands back. If no new run takes the carry
+within its window (the entry is disabled right after the unload, say), the carry is dropped, the
+persistent "hand-back owed" repair issue is raised and nothing is written to the boiler. The
+gateway's `CH=` never lapses. Any one missing, the stop hands back as above — as for a reload from
+Home Assistant's integrations page, a disable, a removal and Home Assistant's own stop. The
+journal's kind `kept_at_save` records the carry, then `took_over` follows from the new run. The
+unload writes the history's copy, so the setup that follows reads the recorder only for the seconds
+between. A save of only the level, or only the sidebar-page setting, reloads nothing
+(`NOT_RELOADED`), and the history is not read again at all.
 
 **The hot-water request** (I22, `hot_water_request.py`, its rules in
 `core/hot_water_request.py`). Where the boiler type heats hot water, a press — the page's
@@ -1095,10 +1096,10 @@ In CI (`.github/workflows/tests.yml`) the tests run split into parts: for each H
 version, the lint, types and core tests, and every other test dealt into four equal parts side by
 side (`--part K/4`, `tests/parts.py`). Coverage counts branches, and every module keeps its own
 floor: 95 %, and 100 % for `config_flow.py` (`pyproject.toml` sets 95 % for the whole). The early
-warnings run the tests against the newest `vtherm_api`, the newest Versatile Thermostat and
-SmartPI, and the newest VTherm Dashboard SDK. Each runs where its release differs from the pin: on
-a pull request into `main`, on a run that found a marker (`scripts/ci_select.py`), by hand, and every
-week on a schedule GitHub runs from `main`.
+warnings run the tests against the newest `vtherm_api`, the newest Versatile Thermostat and SmartPI,
+and the newest VTherm Dashboard SDK. Each runs where its release differs from the pin: on a pull
+request into `main`, on a run that found a marker (`scripts/ci_select.py`), by hand, and every week
+on a schedule GitHub runs from `main`.
 
 The Smart Boiler page, in `frontend/`: `../scripts/env.sh npm test` and `../scripts/env.sh npm run build`
 (types checked first); commit the built files. `../scripts/env.sh npm run screenshots` draws the

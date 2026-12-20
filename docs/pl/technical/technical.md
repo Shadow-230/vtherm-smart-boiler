@@ -84,17 +84,17 @@ wygasa i sterowanie zostaje włączone.
   nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
   `register_feature_manager` z `vtherm_api`) to kanał, którym VT przekazuje każdy termostat.
-  Zachowuje to, co mówi mu VT — jego `refresh_state` i hak mocy `async_on_underlying_power` — i
-  nie publikuje niczego na termostatach VT: dane o wodzie, które pokazywał do I12.9, usunięto, bo
-  nikt ich nie czytał (decyzja użytkownika z 2026-11-25). Jest rejestrowany dopiero po wczytaniu
-  VT; termostat, który już działa, trafia do niego dopiero po następnym przeładowaniu VT, którego
-  wtyczka nigdy sama nie wywołuje. Przy pierwszej instalacji, gdy VT działa, nie przychodzi
-  żaden: zgłoszenie do naprawy „Przeładuj raz Versatile Thermostat” pojawia się, gdy VT jest
-  wczytany, rejestr Home Assistanta zna encje klimatu VT, a w tym uruchomieniu żaden termostat
-  nie został przekazany przez 60 sekund od rejestracji, gdy Home Assistant już działał (pierwsza
-  instalacja), albo przez 15 minut od niej, gdy Home Assistant dopiero startował; znika, gdy tylko pierwszy zostanie
-  przekazany, a jego przepływ naprawy (`repairs.ReloadVtFlow`) sprawdza ponownie. Ostatni krok
-  konfiguracji mówi to samo tam, gdzie to potrzebne.
+  Zachowuje to, co mówi mu VT — jego `refresh_state` i hak mocy `async_on_underlying_power` — i nie
+  publikuje niczego na termostatach VT: dane o wodzie, które pokazywał do I12.9, usunięto, bo nikt
+  ich nie czytał (decyzja użytkownika z 2026-11-25). Jest rejestrowany dopiero po wczytaniu VT;
+  termostat, który już działa, trafia do niego dopiero po następnym przeładowaniu VT, którego
+  wtyczka nigdy sama nie wywołuje. Przy pierwszej instalacji, gdy VT działa, nie przychodzi żaden:
+  zgłoszenie do naprawy „Przeładuj raz Versatile Thermostat” pojawia się, gdy VT jest wczytany,
+  rejestr Home Assistanta zna encje klimatu VT, a w tym uruchomieniu żaden termostat nie został
+  przekazany przez 60 sekund od rejestracji, gdy Home Assistant już działał (pierwsza instalacja),
+  albo przez 15 minut od niej, gdy Home Assistant dopiero startował; znika, gdy tylko pierwszy
+  zostanie przekazany, a jego przepływ naprawy (`repairs.ReloadVtFlow`) sprawdza ponownie. Ostatni
+  krok konfiguracji mówi to samo tam, gdzie to potrzebne.
 - **„Nie daje ciepła”** (`binary_sensor`, klucz `no_heat`; `core/boiler_call.py`): jeden sygnał
   dla całego domu, włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go nie daje
   (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł
@@ -654,13 +654,12 @@ zwolnieniu, kiedy stała trzecia wartość oznacza, że cel trzyma inny sterowni
 celu dwuwartościowego jest utraconym poleceniem. Jednostka sterowania zapisuje trzy części i
 ponawia, aż zostaną potwierdzone.
 
-**Moduły zapisu (`transport/writers.py`).** Jedyny kod, który zapisuje własne polecenia kotła: encja do zapisu,
-OTGW przez `opentherm_gw` z HA, firmware OTGW przez MQTT albo przekaźnik. Dwa inne moduły zapisują
-własne encje: `mixing_drive.py` (zawory mieszające) i `heat_now_return.py` (wartość, którą usunięte
-„grzej teraz” jeszcze zwraca). Każdy moduł zapisu zna
-usługi, które może wywołać (test sprawdza listę); nieudany zapis zgłasza `WriteError` i nigdy
-nie jest uznawany za wykonany. Odczyt kotła jest w `transport/entities.py`, który niczego nie
-zapisuje.
+**Moduły zapisu (`transport/writers.py`).** Jedyny kod, który zapisuje własne polecenia kotła: encja
+do zapisu, OTGW przez `opentherm_gw` z HA, firmware OTGW przez MQTT albo przekaźnik. Dwa inne moduły
+zapisują własne encje: `mixing_drive.py` (zawory mieszające) i `heat_now_return.py` (wartość, którą
+usunięte „grzej teraz” jeszcze zwraca). Każdy moduł zapisu zna usługi, które może wywołać (test
+sprawdza listę); nieudany zapis zgłasza `WriteError` i nigdy nie jest uznawany za wykonany. Odczyt
+kotła jest w `transport/entities.py`, który niczego nie zapisuje.
 
 **Konfiguracja (`config_flow.py`, `config.py`, `control_config.py`).** Formularze konfiguracji
 i opcji oraz opcje sterowania jako obiekty rdzenia, z blokadami, które nie pozwalają ruszyć
@@ -735,10 +734,11 @@ flowchart TD
     H --> F2
 ```
 
-- **Świeżość:** nic nie jest zapisywane bez świeżych danych kotła — przy przekaźniku bez
-  świeżego stanu samego przekaźnika; limity wieku ustawione przez użytkownika należą do
-  wskazanych sygnałów i odchodzą razem z nimi. Łączność jest oceniana w oknie (utracona, gdy
-  nieświeże kroki pokryją 5 minut w ciągu 10; wraca po 60 sekundach świeżych danych, a po 10 minutach, gdy utrata zaczęła się w ciągu godziny od poprzedniej).
+- **Świeżość:** nic nie jest zapisywane bez świeżych danych kotła — przy przekaźniku bez świeżego
+  stanu samego przekaźnika; limity wieku ustawione przez użytkownika należą do wskazanych sygnałów i
+  odchodzą razem z nimi. Łączność jest oceniana w oknie (utracona, gdy nieświeże kroki pokryją 5
+  minut w ciągu 10; wraca po 60 sekundach świeżych danych, a po 10 minutach, gdy utrata zaczęła się
+  w ciągu godziny od poprzedniej).
 - **Blokady i zatrzaski** idą przed zapotrzebowaniem: zatrzask albo alarm ustawiony na oddanie
   kotła oddaje kocioł, o cokolwiek proszą strefy.
 - **Decyzja:** włączenie lub wyłączenie grzania jest ustalane w każdym kroku — decyzja VT
@@ -810,36 +810,36 @@ przywracane, jeśli nic tego nie zabrania; w przeciwnym razie najpierw kocioł j
 może pokazywać termostat, którego nie uruchomił, jako „wyłączony”; nigdy nie jest to czytane
 jako „brak zapotrzebowania”.
 
-**Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest
-on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem) — poza
+**Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest on
+oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem) — poza
 jednym przypadkiem, przeniesieniem (`core/reload_carry.py`, `carry_refusal`). Przeładowanie po
-zapisie nie jest wtedy oddaniem: wyładowywana jednostka sterowania zapisuje ostatnie podtrzymanie
-i puszcza kocioł bez oddania, a następne uruchomienie przejmuje sterowanie w czasie wygasania
-ścieżki pomniejszonym o jeden krok sterowania (50 s przy wygasaniu 60 s). Okno liczy się od
-ostatniego zapisu nastawy przed zapisem ustawień. Potrzebne jest spełnienie wszystkiego naraz:
-sterowanie jest włączone i grzeje, życzenie na następne uruchomienie nie jest „wyłączone”, nic nie
-jest zaległe, zatrzaśnięte ani nieudane, ostatni zapis nastawy się udał i jest młodszy niż okno,
-jego odczyt zwrotny go pokazuje, magazyn sterowania zapisuje, żaden napęd mieszający nie trzyma
-swojej encji, zapisane opcje czytają się bez blokady, a ścieżka zapisu i połączenie są te same
-(`carry_route`). Nastawa musi wygasać sama (`lapses_by_itself`): bramka OpenTherm, której nastawa jest zapisywana jako
-wygasająca, a zwolnienie jest oddaniem — samodzielna, bez niczego na zaciskach termostatu, albo
+zapisie nie jest wtedy oddaniem: wyładowywana jednostka sterowania zapisuje ostatnie podtrzymanie i
+puszcza kocioł bez oddania, a następne uruchomienie przejmuje sterowanie w czasie wygasania ścieżki
+pomniejszonym o jeden krok sterowania (50 s przy wygasaniu 60 s). Okno liczy się od ostatniego
+zapisu nastawy przed zapisem ustawień. Potrzebne jest spełnienie wszystkiego naraz: sterowanie jest
+włączone i grzeje, życzenie na następne uruchomienie nie jest „wyłączone”, nic nie jest zaległe,
+zatrzaśnięte ani nieudane, ostatni zapis nastawy się udał i jest młodszy niż okno, jego odczyt
+zwrotny go pokazuje, magazyn sterowania zapisuje, żaden napęd mieszający nie trzyma swojej encji,
+zapisane opcje czytają się bez blokady, a ścieżka zapisu i połączenie są te same (`carry_route`).
+Nastawa musi wygasać sama (`lapses_by_itself`): bramka OpenTherm, której nastawa jest zapisywana
+jako wygasająca, a zwolnienie jest oddaniem — samodzielna, bez niczego na zaciskach termostatu, albo
 z termostatem OpenTherm; albo encja do zapisu (EMS-ESP albo wybrana), której nastawa jest
-zadeklarowana jako wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako
-1 minuta (albo nic niezapisane, gdy plik połączenia deklaruje limit 60 s), a przełącznik grzania
-nie jest wskazany albo jest zadeklarowany jako wygasający. Nigdy trzymana albo nieznana nastawa,
-oddanie wartością lub przełącznikiem ani przekaźnik. Wiek ostatniego zapisu liczy się
-według starszego z dwóch zegarów, monotonicznego i ściennego, więc cofnięty zegar ścienny nie
-odmłodzi zapisu, a cofnięty poza zapis odrzuca przeniesienie. Przy wybranej encji z wygasającym
-przełącznikiem grzania ostatnie podtrzymanie zapisuje też przełącznik „włączony”; gdy się nie uda,
-zapis oddaje sterowanie. Jego wartość trafia na krok encji w zapisanych limitach; gdy żadna się nie
-mieści, zapis oddaje sterowanie. Jeśli żadne nowe uruchomienie nie przejmie sterowania w oknie
-(np. wpis wyłączony zaraz po wyładowaniu), przeniesienie jest porzucane, zgłaszany jest trwały
-problem „zaległe oddanie” i nic nie jest zapisywane do kotła. `CH=` bramki nigdy nie
-wygasa. Gdy czegokolwiek brakuje, zatrzymanie oddaje sterowanie jak wyżej — tak samo przy
-przeładowaniu ze strony integracji w Home Assistancie, wyłączeniu, usunięciu i zatrzymaniu samego
-Home Assistanta. Rodzaj dziennika `kept_at_save` zapisuje, że kocioł został trzymany, a potem nowe
-uruchomienie dopisuje `took_over`. Wyładowanie zapisuje kopię historii, więc następna konfiguracja
-czyta z rejestratora tylko sekundy pomiędzy. Zapis samego poziomu albo samego ustawienia strony w panelu bocznym niczego nie przeładowuje
+zadeklarowana jako wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako 1
+minuta (albo nic niezapisane, gdy plik połączenia deklaruje limit 60 s), a przełącznik grzania nie
+jest wskazany albo jest zadeklarowany jako wygasający. Nigdy trzymana albo nieznana nastawa, oddanie
+wartością lub przełącznikiem ani przekaźnik. Wiek ostatniego zapisu liczy się według starszego z
+dwóch zegarów, monotonicznego i ściennego, więc cofnięty zegar ścienny nie odmłodzi zapisu, a
+cofnięty poza zapis odrzuca przeniesienie. Przy wybranej encji z wygasającym przełącznikiem grzania
+ostatnie podtrzymanie zapisuje też przełącznik „włączony”; gdy się nie uda, zapis oddaje sterowanie.
+Jego wartość trafia na krok encji w zapisanych limitach; gdy żadna się nie mieści, zapis oddaje
+sterowanie. Jeśli żadne nowe uruchomienie nie przejmie sterowania w oknie (np. wpis wyłączony zaraz
+po wyładowaniu), przeniesienie jest porzucane, zgłaszany jest trwały problem „zaległe oddanie” i nic
+nie jest zapisywane do kotła. `CH=` bramki nigdy nie wygasa. Gdy czegokolwiek brakuje, zatrzymanie
+oddaje sterowanie jak wyżej — tak samo przy przeładowaniu ze strony integracji w Home Assistancie,
+wyłączeniu, usunięciu i zatrzymaniu samego Home Assistanta. Rodzaj dziennika `kept_at_save`
+zapisuje, że kocioł został trzymany, a potem nowe uruchomienie dopisuje `took_over`. Wyładowanie
+zapisuje kopię historii, więc następna konfiguracja czyta z rejestratora tylko sekundy pomiędzy.
+Zapis samego poziomu albo samego ustawienia strony w panelu bocznym niczego nie przeładowuje
 (`NOT_RELOADED`) i historia nie jest wtedy czytana wcale.
 
 **Prośba o ciepłą wodę** (I22, `hot_water_request.py`, jej zasady w

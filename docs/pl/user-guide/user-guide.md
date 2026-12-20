@@ -42,6 +42,8 @@ opisuje [dokumentacja techniczna](../technical/technical.md).
 15. [Znane ograniczenia](#15-znane-ograniczenia)
 16. [Usuwanie](#16-usuwanie)
 
+<a id="prerequisites"></a>
+
 ## 1. Wymagania
 
 - **Home Assistant 2026.11.0 lub nowszy** — wymaga go najnowszy Versatile Thermostat (12.1.1), a
@@ -78,6 +80,8 @@ termostatu dostaje widżet wtyczki **Ten pokój i kocioł**, który tylko pokazu
 ([4.12](#412-strona-smart-boiler-i-karty)). Żeby algorytm strefy nie uczył się, gdy kocioł
 nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 [Obok algorytmów stref VT](#411-obok-algorytmów-stref-vt)).
+
+<a id="installation"></a>
 
 ## 2. Instalacja
 
@@ -211,6 +215,8 @@ ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
 
 Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 
+<a id="quick-start"></a>
+
 ## 3. Szybki start
 
 1. **Przygotuj VT.** Ustaw termostaty VT dla pomieszczeń i zaznacz **Używane przez kocioł
@@ -294,6 +300,8 @@ nie zapisuje, więc nigdy nie cofa tej zmiany: zamknij okno i otwórz ustawienia
 odznaczone tam **Sterowanie włączone** i tak wyłącza sterowanie, bo wyłączenie nigdy nie jest
 odrzucane; zaznaczone niczego nie przełącza. Zapis na stronie Smart Boiler, który trafi na taką zmianę,
 mówi o tym i niczego nie zapisuje: zapisz jeszcze raz.
+
+<a id="how-it-works"></a>
 
 ## 4. Jak to działa
 
@@ -610,13 +618,14 @@ albo gdy jest niedostępny lub nieświeży, przytrzymanie liczy tylko czas.
   naprawy wymienia obieg i encję ([7.3](#73-strefy)): jakaś automatyzacja może nigdy jej nie
   wyłączać. Wtyczka dalej grzeje dla tego obiegu.
 - **Co pokazuje wtyczka** (gdy sterowanie jest ustawione):
-  - **Wezwanie do grzania** — włączone, gdy wtyczka wzywa kocioł do grzania (także dla ochrony
-    przed mrozem VT, gdy VT o nią woła); wyłączone, gdy steruje kotłem i go nie wzywa, z powodem:
-    nic nie woła, pokoje wołają, a kocioł centralny VT nie, kocioł centralny VT czeka na opóźnienie włączenia, kocioł zgłasza
-    usterkę, VT woła, ale odcięcie zewnętrzne wstrzymuje ogrzewanie
-    ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)); nieznane, gdy nie steruje kotłem (sterowanie wyłączone, zablokowane, kocioł oddany)
-    albo jeszcze nie wie. Zostaje włączone, gdy grzanie trwa przez opóźnienie włączenia VT. Jego
-    atrybuty pokazują wołające pokoje i to, kiedy kończy się opóźnienie włączenia VT.
+  - **Wezwanie do grzania** — włączone, gdy wtyczka wzywa kocioł do grzania (także dla ochrony przed
+    mrozem VT, gdy VT o nią woła); wyłączone, gdy steruje kotłem i go nie wzywa, z powodem: nic nie
+    woła, pokoje wołają, a kocioł centralny VT nie, kocioł centralny VT czeka na opóźnienie
+    włączenia, kocioł zgłasza usterkę, VT woła, ale odcięcie zewnętrzne wstrzymuje ogrzewanie
+    ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)); nieznane, gdy nie steruje kotłem (sterowanie
+    wyłączone, zablokowane, kocioł oddany) albo jeszcze nie wie. Zostaje włączone, gdy grzanie trwa
+    przez opóźnienie włączenia VT. Jego atrybuty pokazują wołające pokoje i to, kiedy kończy się
+    opóźnienie włączenia VT.
   - **Wołające o ciepło** — pokoje wołające teraz, które to są i na jakich obiegach.
   - Zdarzenie `vtherm_smart_boiler_boiler_call`, wysyłane przy zmianie wezwania i gdy kocioł
     centralny VT zaczyna czekać na opóźnienie włączenia, do twoich automatyzacji (`entry_id`,
@@ -1740,12 +1749,12 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
   Na telefonie grupy są pod rysunkiem.
 - **Ostatnie 24 h**, na całą szerokość: te same wykresy co na stronie Smart Boiler.
 
-**Zakładka Smart Boiler** na górnym pasku panelu ma jako swoje strony karty strony Smart Boiler: **Przegląd**
-z zakresem czasu, **Palnik**, **Zużycie**, **Analizy**, **Dziennik**, **Stan i alarmy** i na końcu
-**Ustawienia**. To własne widoki strony, bez jej nagłówka. Przegląd i strona Palnik mają jeden
-wspólny zakres czasu, jak na stronie; Dziennik ma własny. Dziennik nie ma tam **Pokaż na
-wykresie**. Zakładka stoi przed **VT add-ons** panelu. Administrator
-zapisuje tam krzywą grzewczą i zapomina wartość budynku tak jak na stronie, po potwierdzeniu.
+**Zakładka Smart Boiler** na górnym pasku panelu ma jako swoje strony karty strony Smart Boiler:
+**Przegląd** z zakresem czasu, **Palnik**, **Zużycie**, **Analizy**, **Dziennik**, **Stan i alarmy**
+i na końcu **Ustawienia**. To własne widoki strony, bez jej nagłówka. Przegląd i strona Palnik mają
+jeden wspólny zakres czasu, jak na stronie; Dziennik ma własny. Dziennik nie ma tam **Pokaż na
+wykresie**. Zakładka stoi przed **VT add-ons** panelu. Administrator zapisuje tam krzywą grzewczą i
+zapomina wartość budynku tak jak na stronie, po potwierdzeniu.
 
 **Na przeglądzie każdego termostatu VT** widżet **Ten pokój i kocioł** pokazuje, czy pokój woła
 teraz o ciepło, że kocioł centralny VT go liczy, jego obieg, czy najbardziej potrzebuje ciepła w
@@ -1871,22 +1880,23 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Hot water | ciepła woda teraz, ostatnie ładowania i prośba **Grzej wodę teraz**: czy jest włączona, dlaczego naciśnięcie byłoby teraz odrzucone i jak skończyła się ostatnia |
 | Boiler settings | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni; wartości, które wtyczka czyta albo wylicza — na przykład progi VT, stan odcięcia zewnętrznego teraz i temperatura zewnętrzna, którą czyta, przytrzymanie „wyłącz” z VT albo liczba godzin średniej zewnętrznej, odczytana z pokoi całego domu — z tym, skąd pochodzą. Może podać tylko jedną grupę |
 
-Nazwy narzędzi są po angielsku w każdym języku. Odpowiedzi są w twoim języku i twojej jednostce (°C albo °F) tam, gdzie wtyczka ma słowa; każda
-wartość ma też swój kod.
+Nazwy narzędzi są po angielsku w każdym języku. Odpowiedzi są w twoim języku i twojej jednostce (°C
+albo °F) tam, gdzie wtyczka ma słowa; każda wartość ma też swój kod.
 
 **Narzędzia tylko czytają.** Żadne nie zmienia kotła, sterowania, ustawień ani ciepłej wody. Nawet
 gdy poprosisz asystenta „podkręć ogrzewanie”, te narzędzia tego nie zrobią.
 
-**Jak je włączyć.** Narzędzia idą za ekranem **Udostępnij** Home Assistanta (Ustawienia →
-Asystenci głosowi → **Udostępnij**; po angielsku **Expose**). Są dostępne, dopóki choć jedna encja wtyczki jest tam
-udostępniona — na przykład **Stan sterowania** albo **Diagnoza**. Narzędzie **Rooms and the boiler** podaje
-tylko pokoje, których termostat VT jest udostępniony; dowody w pozostałych narzędziach też
-nazywają tylko te pokoje. Narzędzia **Boiler journal** i **Boiler settings** nazywają encję tylko wtedy, gdy
-jest udostępniona; inaczej mówią, że encja jest wskazana, ale nie która. Temat główny i węzeł MQTT
-nie są nigdy podawane: dziennik mówi tylko, że się zmieniły, ustawienia tylko, czy są ustawione. Uwaga: Home Assistant sam udostępnia część nowych encji, gdy włączone
-jest **Udostępniaj nowe encje** (**Expose new entities**), co jest jego ustawieniem domyślnym. Wtedy część czujników
-temperatury wtyczki jest udostępniona i narzędzia działają. Aby je wyłączyć, cofnij udostępnienie
-wszystkich encji wtyczki.
+**Jak je włączyć.** Narzędzia idą za ekranem **Udostępnij** Home Assistanta (Ustawienia → Asystenci
+głosowi → **Udostępnij**; po angielsku **Expose**). Są dostępne, dopóki choć jedna encja wtyczki
+jest tam udostępniona — na przykład **Stan sterowania** albo **Diagnoza**. Narzędzie **Rooms and the
+boiler** podaje tylko pokoje, których termostat VT jest udostępniony; dowody w pozostałych
+narzędziach też nazywają tylko te pokoje. Narzędzia **Boiler journal** i **Boiler settings**
+nazywają encję tylko wtedy, gdy jest udostępniona; inaczej mówią, że encja jest wskazana, ale nie
+która. Temat główny i węzeł MQTT nie są nigdy podawane: dziennik mówi tylko, że się zmieniły,
+ustawienia tylko, czy są ustawione. Uwaga: Home Assistant sam udostępnia część nowych encji, gdy
+włączone jest **Udostępniaj nowe encje** (**Expose new entities**), co jest jego ustawieniem
+domyślnym. Wtedy część czujników temperatury wtyczki jest udostępniona i narzędzia działają. Aby je
+wyłączyć, cofnij udostępnienie wszystkich encji wtyczki.
 
 **Prywatność.** To, co odpowie narzędzie, trafia do dostawcy AI wybranego przez ciebie dla
 asystenta lub aplikacji MCP — do usługi w chmurze, chyba że uruchamiasz model sam. Są tam fakty
@@ -1895,6 +1905,8 @@ wtedy, gdy się na to zgadzasz.
 
 **Własny asystent VT.** Własny asystent AI Versatile Thermostat przyjmuje stałą listę nazw
 narzędzi VT, więc na razie nie używa narzędzi wtyczki.
+
+<a id="connecting-the-boiler"></a>
 
 ## 5. Podłączenie kotła
 
@@ -1983,10 +1995,10 @@ Wybierasz też **sposób oddania sterowania**:
   wyżej: wygasający jest włączany ponownie co 30 sekund, trzymany przy przejęciu i co 5 minut;
   trwały albo nieznany (domyślnie) jest odrzucany.
 
-Formularz pokazuje pola danego sposobu dopiero po jego wybraniu, a typ zapisu przełącznika
-grzania (**Typ zapisu przełącznika grzania**) dopiero po wybraniu przełącznika; typu zapisu, który ustala połączenie (ESPHome, nastawa
-EMS-ESP), nie pyta: wtyczka używa typu urządzenia, cokolwiek zapisano wcześniej. Każda inna
-wartość, której pole zniknęło, zostaje taka, jak była.
+Formularz pokazuje pola danego sposobu dopiero po jego wybraniu, a typ zapisu przełącznika grzania
+(**Typ zapisu przełącznika grzania**) dopiero po wybraniu przełącznika; typu zapisu, który ustala
+połączenie (ESPHome, nastawa EMS-ESP), nie pyta: wtyczka używa typu urządzenia, cokolwiek zapisano
+wcześniej. Każda inna wartość, której pole zniknęło, zostaje taka, jak była.
 
 #### OpenTherm Gateway
 
@@ -2091,16 +2103,16 @@ Wtyczka nie potrafi odczytać własnych ustawień przekaźnika, więc formularz 
 
 - potwierdzenie „to osobny styk przekaźnika, a nie ustawienie zapisywane w pamięci kotła” —
   bez niego sterowanie nie ruszy;
-- jego stan po zaniku zasilania (**Stan po zaniku zasilania**), jego własny wyłącznik czasowy i to, czy zgłasza swój
-  rzeczywisty stan (każde domyślnie „Nie wiem”, traktowane ostrożnie):
+- jego stan po zaniku zasilania (**Stan po zaniku zasilania**), jego własny wyłącznik czasowy i to,
+  czy zgłasza swój rzeczywisty stan (każde domyślnie „Nie wiem”, traktowane ostrożnie):
   - **zgłasza swój rzeczywisty stan** — tak: wtyczka zapisuje tylko przy różnicy i sprawdza
     przekaźnik; nie albo „Nie wiem”: powtarza polecenie bez potwierdzenia;
   - **stan po zaniku zasilania** — wyłączony: kocioł czeka na Home Assistant; włączony, ostatni
     stan albo „Nie wiem”: po zaniku zasilania kocioł może grzać bez sterowania, dopóki Home
     Assistant nie wróci;
   - **własny wyłącznik czasowy** — brak, długość (**Długość wyłącznika czasowego (min)**, od 10 do
-    120 minut; „wł.” jest powtarzane w połowie tego czasu) albo „Nie wiem”. Czy przekaźnik Shelly liczy swój auto-off od nowa po
-    powtórzonym „wł.”, nie jest udokumentowane;
+    120 minut; „wł.” jest powtarzane w połowie tego czasu) albo „Nie wiem”. Czy przekaźnik Shelly
+    liczy swój auto-off od nowa po powtórzonym „wł.”, nie jest udokumentowane;
 - odstęp powtórzeń (od 10 do 300 sekund, domyślnie 300) — pytany tylko tam, gdzie coś jest
   powtarzane: przekaźnik nie podaje swojego stanu albo może mieć własny wyłącznik czasowy;
   długość zadeklarowanego wyłącznika pytana jest razem z nim, a „kocioł grzeje powyżej” przy
@@ -2200,6 +2212,8 @@ sterowanie trzyma kocioł, niczego tu nie oddaje: nowe uruchomienie zapisuje nas
   są przyjmowane, a wtyczka to zgłasza.
 - Dla świeżości danych wtyczka słucha powtórzeń EMS-ESP w jego temacie bazowym MQTT (zobacz
   [Świeżość danych](#68-świeżość-danych)).
+
+<a id="safety-and-hand-back"></a>
 
 ## 6. Bezpieczeństwo i oddanie sterowania
 
@@ -2420,6 +2434,8 @@ Gdy czas publikacji danych kotła w EMS-ESP wynosi 0 (tylko zmiany), nic się ni
 Przy ESPHome powtórzenia daje `force_update: true` na jego czujnikach
 ([5.7](#57-esphome-opentherm)). Integracja OpenTherm Gateway sama przepisuje swoje encje przy
 każdym raporcie.
+
+<a id="alarms-and-repair-issues"></a>
 
 ## 7. Alarmy i zgłoszenia w Naprawach
 
@@ -2659,6 +2675,8 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 „Kocioł może nadal trzymać wartość” i „może być nadal podniesiona” pojawiają się, gdy integracja
 została usunięta, zanim zdążyła po sobie posprzątać.
 
+<a id="state-diagram"></a>
+
 ## 8. Diagram stanów sterowania
 
 Diagram pokazuje stany, przez które przechodzi sterowanie, i to, co przenosi je z jednego do
@@ -2731,6 +2749,8 @@ Uwagi do diagramu:
 - Wartość, którą kocioł ignoruje od początku (inna niż wyłączenie albo włączenie grzania), jest
   pomijana do końca sesji i zapisywana ponownie w następnej.
 
+<a id="entities"></a>
+
 ## 9. Encje
 
 Wszystkie należą do jednego urządzenia, nazwanego tak jak wpis (domyślnie „Kocioł”). Encja
@@ -2791,6 +2811,8 @@ domyślnie wyłączone.
 
 Problemy, które wymagają twojej uwagi, pojawiają się też jako zgłoszenia w Ustawienia → Naprawy.
 
+<a id="how-often-data-updates"></a>
+
 ## 10. Jak często odświeżają się dane
 
 - Sygnały kotła są czytane przy każdej zmianie i co najmniej co **30 s**; pokoje, przez
@@ -2804,6 +2826,8 @@ Problemy, które wymagają twojej uwagi, pojawiają się też jako zgłoszenia w
   osobno dla każdego sygnału z tego, co wtyczka widzi u tego źródła; nie ma formularza do jego
   zmiany ([Świeżość danych](#68-świeżość-danych)).
 
+<a id="what-stays-local"></a>
+
 ## 11. Co zostaje lokalnie
 
 Wszystko. Wtyczka nie łączy się z żadną usługą w chmurze i nic nie wysyła poza Home Assistant.
@@ -2815,6 +2839,8 @@ zastępuje identyfikatory encji i bramki, zanim ją komuś przekażesz.
 
 Jeden wyjątek zależy od ciebie: jeśli udostępnisz encje wtyczki asystentowi AI, to, co odpowiedzą
 jej narzędzia, trafia do wybranego przez ciebie dostawcy AI ([4.15](#415-asystenci-ai-mcp)).
+
+<a id="options-and-risks"></a>
 
 ## 12. Opcje i ryzyko
 
@@ -3175,6 +3201,8 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
 Każda wartość domyślna i jej powód: tabela wartości domyślnych w [specyfikacji, część 7](../specification/scope.md#7-funkcje-według-etapów).
 Wartości oznaczone jako tymczasowe są przeglądane przed pierwszym wydaniem.
 
+<a id="automation-examples"></a>
+
 ## 13. Przykłady automatyzacji
 
 Identyfikatory encji poniżej są dla wpisu nazwanego „Boiler”; swoje znajdziesz na urządzeniu
@@ -3529,6 +3557,8 @@ liczby, zanim na niej polegasz.
 Jeśli przed aktualizacją był wskazany skrypt „grzej wodę teraz”, uruchamiaj go tak samo:
 automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skryptem.
 
+<a id="troubleshooting"></a>
+
 ## 14. Rozwiązywanie problemów
 
 - **Sterowanie się nie włącza albo stan sterowania mówi „Niedozwolone”.** Atrybuty encji
@@ -3558,6 +3588,8 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
   ostatnio użyło swojego jednego dziennego ponowienia wobec innego sterownika i od kiedy
   przysługuje następne (w `rewrites`): po tym jednym ponowieniu zmiana innego sterownika od razu
   powoduje ustąpienie — tak ma być.
+
+<a id="known-limitations"></a>
 
 ## 15. Znane ograniczenia
 
@@ -3590,6 +3622,8 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
   razem z wtyczką biblioteki integracji MQTT i OpenTherm Gateway, nawet jeśli nie używasz żadnej z
   nich; bez dostępu do sieci w tym momencie wtyczka się nie uruchomi.
 - Wiele wartości jest tymczasowych do przeglądu przed pierwszym wydaniem.
+
+<a id="removal"></a>
 
 ## 16. Usuwanie
 

@@ -40,6 +40,8 @@ the [technical documentation](../technical/technical.md).
 15. [Known limitations](#15-known-limitations)
 16. [Removal](#16-removal)
 
+<a id="prerequisites"></a>
+
 ## 1. Prerequisites
 
 - **Home Assistant 2026.11.0 or later** — the newest Versatile Thermostat (12.1.1) needs it, and
@@ -71,6 +73,8 @@ thermostat's overview gets the plugin's widget **This room and the boiler**, whi
 ([4.12](#412-the-smart-boiler-page-and-cards)). To keep a zone algorithm from learning
 while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (see
 [Beside VT's zone algorithms](#411-beside-vts-zone-algorithms)).
+
+<a id="installation"></a>
 
 ## 2. Installation
 
@@ -197,6 +201,8 @@ restart Home Assistant. Updates are then up to you.
 
 Only one entry of the integration can exist: it runs one boiler.
 
+<a id="quick-start"></a>
+
 ## 3. Quick start
 
 1. **Prepare VT.** Set up VT's thermostats for the rooms, and tick **Used by central boiler** in
@@ -221,10 +227,11 @@ Only one entry of the integration can exist: it runs one boiler.
      boiler type and its technology ([12.2](#122-connection-and-boiler-type)).
    - **Boiler interface** — only where your connection needs it: the MQTT topics, the gateway,
      how it is wired, the restart indicator.
-   - **Heating**, **Hot water**, **Faults and safety**, **Gas and power**, **Wired thermostat**
-     — the boiler's signals and facts, one set of functions per screen. Pick the entity for each
-     signal you have and leave the rest empty. Control of the water temperature needs at least the flame and
-     the flow, and also the heating setpoint the boiler received; control by a relay needs none of these signals.
+   - **Heating**, **Hot water**, **Faults and safety**, **Gas and power**, **Wired thermostat** —
+     the boiler's signals and facts, one set of functions per screen. Pick the entity for each
+     signal you have and leave the rest empty. Control of the water temperature needs at least the
+     flame and the flow, and also the heating setpoint the boiler received; control by a relay needs
+     none of these signals.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type, its rooms, which of them are underfloor or convectors, its highest water temperature.
    - **Control items** — with full control or on/off: the control device, the control mode, the
@@ -242,10 +249,10 @@ Only one entry of the integration can exist: it runs one boiler.
    Devices & services, once after **Create**. The dialog after **Create** says so, and a repair
    issue "Reload Versatile Thermostat once" reminds you; it goes by itself once VT has handed a
    thermostat over. Until then the plugin knows no room.
-5. **Read the boiler diagnosis.** Once it has the days of data and the burns, the sensor **Diagnosis**
-   says how the boiler runs: fine, worth a look, or not enough data yet
-   ([4.1](#41-monitoring-and-the-boiler-diagnosis)). It says nothing about control: you may
-   switch control on whenever you like.
+5. **Read the boiler diagnosis.** Once it has the days of data and the burns, the sensor
+   **Diagnosis** says how the boiler runs: fine, worth a look, or not enough data yet
+   ([4.1](#41-monitoring-and-the-boiler-diagnosis)). It says nothing about control: you may switch
+   control on whenever you like.
 6. **Switch control on** in the integration's options: **Control mode**, tick **Control on**,
    then **Save and finish** — on the first day or later. Only an administrator opens the options.
    If something is missing, a window says what, nothing changes, and the monitor keeps running.
@@ -276,6 +283,8 @@ or an entity's new ID the plugin followed — the save stops and saves nothing, 
 that change: close the window and open the settings again. Only **Control on** unticked there
 still switches control off, as switching off is never refused; ticked, it switches nothing. A
 save on the Smart Boiler page that meets such a change says so and saves nothing: save it again.
+
+<a id="how-it-works"></a>
 
 ## 4. How it works
 
@@ -481,8 +490,8 @@ example:
   [Connecting the boiler](#5-connecting-the-boiler)), fitting the boiler's connection;
 - at most one heating circuit fed straight from the boiler; beside it, circuits behind a fixed
   thermostatic mixing valve, behind a mixing valve the plugin runs itself
-  ([4.10](#a-circuit-behind-a-mixing-valve)), or controlled by other automation. A circuit the boiler mixes itself
-  (a second heating circuit of the boiler) is not controlled yet;
+  ([4.10](#a-circuit-behind-a-mixing-valve)), or controlled by other automation. A circuit the
+  boiler mixes itself (a second heating circuit of the boiler) is not controlled yet;
 - VT's central boiler set up with its two commands on an on/off helper, and that helper picked in
   **Link with Versatile Thermostat** (see [When heating goes on and off](#43-when-heating-goes-on-and-off)).
 
@@ -575,13 +584,14 @@ time alone.
   without a break, a repair issue names the circuit and the entity ([7.3](#73-zones)): an
   automation may never turn it off. The plugin still heats for it.
 - **What the plugin shows** (with control set up):
-  - **Heat call** — on while the plugin calls the boiler for heat (VT's frost protection
-    included, as VT calls for it); off while it controls the boiler and does not call it, with the reason: nothing
-    calls, rooms call but VT's central boiler does not, VT's central boiler waits its activation
-    delay, the boiler reports a fault, VT calls but the outdoor cut-off holds heating off
-    ([The outdoor cut-off](#the-outdoor-cut-off)); unknown while it does not control the boiler (control off,
-    blocked, handed back) or cannot tell yet. It stays on while heating is held through VT's
-    activation delay. Its attributes show the rooms calling and when VT's activation delay ends.
+  - **Heat call** — on while the plugin calls the boiler for heat (VT's frost protection included,
+    as VT calls for it); off while it controls the boiler and does not call it, with the reason:
+    nothing calls, rooms call but VT's central boiler does not, VT's central boiler waits its
+    activation delay, the boiler reports a fault, VT calls but the outdoor cut-off holds heating off
+    ([The outdoor cut-off](#the-outdoor-cut-off)); unknown while it does not control the boiler
+    (control off, blocked, handed back) or cannot tell yet. It stays on while heating is held
+    through VT's activation delay. Its attributes show the rooms calling and when VT's activation
+    delay ends.
   - **Calling for heat** — the rooms calling now, which they are, and the circuits they are on.
   - The event `vtherm_smart_boiler_boiler_call`, fired when the call changes and when VT's
     central boiler begins to wait its activation delay, for your automations (`entry_id`,
@@ -1798,21 +1808,22 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |
 | Boiler settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs; values the plugin reads or works out — VT's thresholds, the outdoor cut-off's status now and the outdoor value it reads, the hold of VT's "off" or the outdoor mean's hours, read from the rooms of the whole house, for example — with where they come from. It can tell one group only |
 
-The tools' names are in English in every language. The answers use your language and your unit (°C or °F) where the plugin has the words; each
-value comes with its code too.
+The tools' names are in English in every language. The answers use your language and your unit (°C
+or °F) where the plugin has the words; each value comes with its code too.
 
 **The tools only read.** None of them changes the boiler, control, a setting or hot water. Even
 when you ask an assistant to "turn the heating up", these tools cannot do it.
 
-**How to turn them on.** The tools follow Home Assistant's own **Expose** screen (Settings →
-Voice assistants → **Expose**). They are offered while at least one of the plugin's entities is
-exposed there — for example **Control state** or **Diagnosis**. The **Rooms and the boiler** tool tells only the
-rooms whose VT thermostat is exposed, and the evidence in the other tools names only those rooms
-too. The **Boiler journal** and **Boiler settings** tools name an entity only where it is exposed; otherwise
-they say an entity is set, not which. The MQTT top topic and node are never told: the journal says
-only that they changed, the settings only whether they are set. Note that Home Assistant exposes some new entities by itself when **Expose new entities** is
-on, which is its default: some of the plugin's temperature sensors are then exposed, and the
-tools are on. To turn the tools off, un-expose all of the plugin's entities.
+**How to turn them on.** The tools follow Home Assistant's own **Expose** screen (Settings → Voice
+assistants → **Expose**). They are offered while at least one of the plugin's entities is exposed
+there — for example **Control state** or **Diagnosis**. The **Rooms and the boiler** tool tells only
+the rooms whose VT thermostat is exposed, and the evidence in the other tools names only those rooms
+too. The **Boiler journal** and **Boiler settings** tools name an entity only where it is exposed;
+otherwise they say an entity is set, not which. The MQTT top topic and node are never told: the
+journal says only that they changed, the settings only whether they are set. Note that Home
+Assistant exposes some new entities by itself when **Expose new entities** is on, which is its
+default: some of the plugin's temperature sensors are then exposed, and the tools are on. To turn
+the tools off, un-expose all of the plugin's entities.
 
 **Privacy.** What a tool answers goes to the AI provider you chose for the assistant or the MCP
 app — a cloud service, unless you run the model yourself. It holds facts about your home: when
@@ -1820,6 +1831,8 @@ it is heated, the temperatures, room names. Expose the plugin's entities only if
 
 **VT's own assistant.** Versatile Thermostat's own AI assistant accepts a fixed list of VT's tool
 names, so it does not use the plugin's tools yet.
+
+<a id="connecting-the-boiler"></a>
 
 ## 5. Connecting the boiler
 
@@ -1908,10 +1921,10 @@ You also pick the **hand-back method**:
   every 30 seconds, held when control starts and every 5 minutes; persistent or unknown (the
   default) is refused.
 
-The form shows a method's own fields once the method is picked, and the heating switch's write
-type (**Heating switch write type**) once a heating switch is picked; a write type the connection fixes (ESPHome's, EMS-ESP's
-setpoint) is not asked: the plugin uses the device's, whatever was saved before. Any other value
-no longer shown is kept as it was.
+The form shows a method's own fields once the method is picked, and the heating switch's write type
+(**Heating switch write type**) once a heating switch is picked; a write type the connection fixes
+(ESPHome's, EMS-ESP's setpoint) is not asked: the plugin uses the device's, whatever was saved
+before. Any other value no longer shown is kept as it was.
 
 #### The OpenTherm Gateway
 
@@ -2015,15 +2028,15 @@ The plugin cannot read the relay's own settings, so the form asks you:
 
 - the tick "this is a separate relay contact, not a setting stored in the boiler's memory" —
   control does not start without it;
-- its state after a power cut (**State after a power cut**), its own switch-off timer, and whether it reports its real state
-  (each defaults to "I don't know", treated cautiously):
+- its state after a power cut (**State after a power cut**), its own switch-off timer, and whether
+  it reports its real state (each defaults to "I don't know", treated cautiously):
   - **reports its real state** — yes: the plugin writes only on a difference and checks the
     relay; no or "I don't know": it repeats its command, unconfirmed;
   - **state after a power cut** — off: the boiler waits for Home Assistant; on, last or "I don't
     know": after a power cut the boiler may heat without control until Home Assistant is back;
-  - **own switch-off timer** — none, a length (**Timer length (min)**, 10 to 120 minutes; "on"
-    is repeated at half of it), or "I don't know". Whether a Shelly relay restarts its auto-off timer on a repeated "on"
-    is not documented;
+  - **own switch-off timer** — none, a length (**Timer length (min)**, 10 to 120 minutes; "on" is
+    repeated at half of it), or "I don't know". Whether a Shelly relay restarts its auto-off timer
+    on a repeated "on" is not documented;
 - the repeat interval (10 to 300 seconds, default 300) — asked only where something is repeated:
   the relay does not report its state, or it may have its own timer; a declared timer's length
   is asked with the timer, and "boiler heats above" with the boiler's power mapped (advanced);
@@ -2118,6 +2131,8 @@ nothing back here: the new run writes the setpoint again within that minute ([5.
   setpoints are not taken, and the plugin reports it.
 - For fresh data the plugin listens to EMS-ESP's own repeats on its MQTT base topic (see
   [Fresh data](#68-fresh-data)).
+
+<a id="safety-and-hand-back"></a>
 
 ## 6. Safety and hand-back
 
@@ -2240,12 +2255,12 @@ what to do. A broken pressure sensor never stops heating.
 
 ### 6.5 No sign the boiler heats
 
-A lockout, a panel set to summer or a gas fault may leave every read-back looking right. If
-heating is on while a room calls, and for 30 minutes the flame stays off (or, without a flame
-signal, the flow temperature does not rise by 5 °C) while the water stays below the plugin's
-setpoint, the plugin raises the alarm "Control: no sign the boiler heats" and a repair issue.
-Nothing is judged during a hot-water draw and for 2 minutes after it. This never hands back: control goes on. Both clear at the first sign of heat, or when you switch
-control off.
+A lockout, a panel set to summer or a gas fault may leave every read-back looking right. If heating
+is on while a room calls, and for 30 minutes the flame stays off (or, without a flame signal, the
+flow temperature does not rise by 5 °C) while the water stays below the plugin's setpoint, the
+plugin raises the alarm "Control: no sign the boiler heats" and a repair issue. Nothing is judged
+during a hot-water draw and for 2 minutes after it. This never hands back: control goes on. Both
+clear at the first sign of heat, or when you switch control off.
 
 ### 6.6 A relay that stops taking commands
 
@@ -2323,6 +2338,8 @@ judge them. The topics are asked with the connection: the OTGW firmware's top to
 EMS-ESP's base topic. With EMS-ESP's boiler publish time at 0 (changes only), nothing repeats.
 On ESPHome the repeats come from `force_update: true` on its sensors ([5.7](#57-esphome-opentherm)).
 The OpenTherm Gateway integration rewrites its entities on every report by itself.
+
+<a id="alarms-and-repair-issues"></a>
 
 ## 7. Alarms and repair issues
 
@@ -2555,6 +2572,8 @@ When "Signals" is off, its attributes name the signal with the problem.
 "The boiler may still hold a value" and "may still be raised" appear after the integration was
 removed before it could finish its cleanup.
 
+<a id="state-diagram"></a>
+
 ## 8. State diagram of control
 
 The diagram shows the states control goes through and what moves it from one to the next. It
@@ -2625,6 +2644,8 @@ Notes on the diagram:
 - A value the boiler ignores from the start (other than heating off or on) is left out for the
   session and written again at the next one.
 
+<a id="entities"></a>
+
 ## 9. Entities
 
 All belong to one device, named as you named the entry ("Boiler" by default). A monitor entity
@@ -2685,6 +2706,8 @@ disabled by default.
 
 Problems that need you also show as repair issues under Settings → Repairs.
 
+<a id="how-often-data-updates"></a>
+
 ## 10. How often data updates
 
 - Boiler signals are read when they change, and at least every **30 s**; the rooms, through VT's
@@ -2697,6 +2720,8 @@ Problems that need you also show as repair issues under Settings → Repairs.
 - A signal counts as stale past its age limit: the plugin's own, set for each signal from what it
   sees of that source, with no form to change it ([Fresh data](#68-fresh-data)).
 
+<a id="what-stays-local"></a>
+
 ## 11. What stays local
 
 Everything. The plugin talks to no cloud service and sends nothing outside Home Assistant. It
@@ -2708,6 +2733,8 @@ entity IDs and the gateway's identifiers before you share it.
 
 One exception is yours to make: if you expose the plugin's entities to an AI assistant, what its
 tools answer goes to the AI provider you chose ([4.15](#415-ai-assistants-mcp)).
+
+<a id="options-and-risks"></a>
 
 ## 12. Options and risks
 
@@ -3050,6 +3077,8 @@ temperature, as the "Minimum flow temperature for mild weather"; it never change
 
 Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage). Values marked
 provisional are reviewed before the first release.
+
+<a id="automation-examples"></a>
 
 ## 13. Automation examples
 
@@ -3403,6 +3432,8 @@ attributes before you rely on it.
 Where you picked a "heat hot water now" script before the update, start it the same way: an
 automation on the request whose action is `script.turn_on` with your script.
 
+<a id="troubleshooting"></a>
+
 ## 14. Troubleshooting
 
 - **Control does not switch on, or the control state says "Not allowed".** The attributes of
@@ -3432,6 +3463,8 @@ automation on the request whose action is `script.turn_on` with your script.
   its one daily rewrite against another controller, and from when the next is allowed (under
   `rewrites`): after that one rewrite, another controller's change makes control step aside at
   once, by design.
+
+<a id="known-limitations"></a>
 
 ## 15. Known limitations
 
@@ -3464,6 +3497,8 @@ automation on the request whose action is `script.turn_on` with your script.
   client libraries of the MQTT and OpenTherm Gateway integrations with the plugin, even if you use
   neither; without network access then, the plugin does not set up.
 - Many values are provisional until the review before the first release.
+
+<a id="removal"></a>
 
 ## 16. Removal
 

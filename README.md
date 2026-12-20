@@ -41,7 +41,8 @@ provider you chose.
 
 **The Smart Boiler page.** The status and whether control is on, the tiles, and the installation
 drawn from your settings: the boiler, the tank and each circuit, the water heated where a room the
-plugin sees takes heat, and moving while the burner burns for heating or hot water, or where a pump signal says so.
+plugin sees takes heat, and moving while the burner burns for heating or hot water, or where a pump
+signal says so.
 
 ![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](docs/images/overview-en.png)
 
@@ -58,8 +59,8 @@ plugin sees takes heat, and moving while the burner burns for heating or hot wat
 Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the
 plugin writes through the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its firmware over
 MQTT), ESPHome OpenTherm, EMS-ESP, a relay for an on/off boiler, or another writable entity you
-pick. Nothing is written that the boiler would store in its permanent memory. Every connection
-is tested against a simulated boiler. What each connection writes and what it does after a hand-back:
+pick. Nothing is written that the boiler would store in its permanent memory. Every connection is
+tested against a simulated boiler. What each connection writes and what it does after a hand-back:
 [user guide, section 5][guide-connect].
 
 # Installation
@@ -80,11 +81,12 @@ Step by step, and by hand: [user guide, section 2][guide-install]. Then the
 # What it does
 
 - **Monitor, and control when you choose.** It watches the boiler — burns and their length,
-  condensing, hot-water draws, gas per degree-day, signal problems — and, with about a week
-  of data and 20 complete heating burns, diagnoses it: fine, or worth a look and why. It tells why the burner stopped and why a burn ran
-  long, names a sensor that cannot be what it was picked for (a return above the flow, an outdoor
-  sensor indoors), and suggests the lowest flow temperature for mild weather. Until you switch
-  control on, the boiler runs as before; you may switch it on from the first day.
+  condensing, hot-water draws, gas per degree-day, signal problems — and, with about a week of data
+  and 20 complete heating burns, diagnoses it: fine, or worth a look and why. It tells why the
+  burner stopped and why a burn ran long, names a sensor that cannot be what it was picked for (a
+  return above the flow, an outdoor sensor indoors), and suggests the lowest flow temperature for
+  mild weather. Until you switch control on, the boiler runs as before; you may switch it on from
+  the first day.
 - **Weather-compensated water temperature** on a curve you enter, bounded by the lowest and
   highest water temperature and each circuit's maximum.
 - **Every circuit as you have it:** straight from the boiler, behind a buffer or a low-loss header

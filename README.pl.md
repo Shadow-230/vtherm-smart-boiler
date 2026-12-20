@@ -40,9 +40,10 @@ steruje zaworami pomieszczeń ani pompami ciepła i sama nie wysyła żadnych da
 tylko asystent AI, którego tam ustawisz, może czytać dane kotła i wysyła to, co przeczyta, do
 wybranego przez ciebie dostawcy AI.
 
-**Strona Smart Boiler.** Stan i to, czy sterowanie jest włączone, kafelki oraz instalacja
-narysowana z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda podgrzana tam, gdzie bierze ciepło
-pokój, który widzi wtyczka, i płynąca, gdy palnik pali na ogrzewanie lub ciepłą wodę, albo tam, gdzie mówi o tym sygnał pompy.
+**Strona Smart Boiler.** Stan i to, czy sterowanie jest włączone, kafelki oraz instalacja narysowana
+z Twoich ustawień: kocioł, zasobnik i każdy obieg, woda podgrzana tam, gdzie bierze ciepło pokój,
+który widzi wtyczka, i płynąca, gdy palnik pali na ogrzewanie lub ciepłą wodę, albo tam, gdzie mówi
+o tym sygnał pompy.
 
 ![Strona Smart Boiler: stan, kafelki i instalacja narysowana z ustawień](docs/images/overview-pl.png)
 
@@ -81,12 +82,12 @@ Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
 # Co robi
 
 - **Monitorowanie, a sterowanie, kiedy zechcesz.** Obserwuje kocioł — cykle pracy palnika i ich
-  długość, kondensację, pobory ciepłej wody, gaz na stopniodzień, problemy z sygnałami — a po
-  około tygodniu danych i 20 pełnych paleniach na ogrzewanie stawia mu diagnozę: w porządku albo warto się przyjrzeć i dlaczego. Mówi, czemu
-  palnik się zatrzymał i czemu palił długo, wskazuje czujnik, który nie może być tym, do czego go
-  wybrano (powrót cieplejszy od zasilania, czujnik zewnętrzny w domu), i proponuje najniższą
-  temperaturę zasilania na łagodne dni. Dopóki nie włączysz sterowania, kocioł pracuje jak dotąd;
-  włączyć je możesz od pierwszego dnia.
+  długość, kondensację, pobory ciepłej wody, gaz na stopniodzień, problemy z sygnałami — a po około
+  tygodniu danych i 20 pełnych paleniach na ogrzewanie stawia mu diagnozę: w porządku albo warto się
+  przyjrzeć i dlaczego. Mówi, czemu palnik się zatrzymał i czemu palił długo, wskazuje czujnik,
+  który nie może być tym, do czego go wybrano (powrót cieplejszy od zasilania, czujnik zewnętrzny w
+  domu), i proponuje najniższą temperaturę zasilania na łagodne dni. Dopóki nie włączysz sterowania,
+  kocioł pracuje jak dotąd; włączyć je możesz od pierwszego dnia.
 - **Temperatura wody zależna od pogody** według krzywej, którą wpisujesz, ograniczona najniższą
   i najwyższą temperaturą wody oraz maksimum każdego obiegu.
 - **Każdy obieg taki, jaki masz:** prosto z kotła, za buforem albo sprzęgłem hydraulicznym z
