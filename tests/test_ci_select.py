@@ -250,7 +250,7 @@ def confirmed_files(group: str, **kw: Any) -> dict[str, str | None]:
     return {f"confirmed.{group}-{part}": confirmed_text(group, part, **kw) for part in PART_NAMES}
 
 
-def tested_files(group: str) -> dict[str, str | None]:
+def coverage_files(group: str) -> dict[str, str | None]:
     files: dict[str, str | None] = {}
     for part in PART_NAMES:
         files[f"coverage.{group}-{part}"] = "binary coverage data"
@@ -259,7 +259,7 @@ def tested_files(group: str) -> dict[str, str | None]:
 
 
 def both_groups_tested() -> dict[str, str | None]:
-    return {**tested_files("ha"), **tested_files("ha-minimum")}
+    return {**coverage_files("ha"), **coverage_files("ha-minimum")}
 
 
 GOOD_RESULTS = {"parts": "success", "page": "success", "browser": "success"}
@@ -1373,14 +1373,14 @@ def part_files(group: str, kinds: Mapping[str, str]) -> dict[str, str | None]:
 @pytest.mark.parametrize("marker_ok", [False, True])
 def test_gather_all_tested(ci: Any, marker_ok: bool) -> None:
     """Positive: five coverage files and no confirmed one → tested (the floors follow)."""
-    case, message = gather(ci, tested_files("ha"), marker_ok=marker_ok)
+    case, message = gather(ci, coverage_files("ha"), marker_ok=marker_ok)
     assert case == "tested"
     assert isinstance(message, str)
 
 
 def test_gather_all_tested_for_the_oldest_version(ci: Any) -> None:
     """Positive: the same for the second group, whose names carry the group's hyphen."""
-    case, _ = gather(ci, tested_files("ha-minimum"), group="ha-minimum", digest=D2)
+    case, _ = gather(ci, coverage_files("ha-minimum"), group="ha-minimum", digest=D2)
     assert case == "tested"
 
 
@@ -1401,7 +1401,7 @@ def test_gather_fails_where_a_result_is_not_success(
     or browser's result not success → failed, with all five files in place."""
     results = dict(GOOD_RESULTS)
     set_key(results, job, value)
-    files = tested_files("ha") if kind == "tested" else confirmed_files("ha")
+    files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
     case, message = gather(ci, files, results=results)
     assert case == "failed"
     assert message
@@ -1482,14 +1482,14 @@ def test_gather_fails_where_a_part_has_both_files_or_neither(
 def test_gather_fails_on_a_file_of_another_version_or_part(ci: Any, name: str, kind: str) -> None:
     """Negative: a coverage, installed or confirmed file not of this group's five parts
     (the other version's, another part's) → failed, even where the five are in place."""
-    files = tested_files("ha") if kind == "tested" else confirmed_files("ha")
+    files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
     files[name] = "x"
     assert gather(ci, files)[0] == "failed"
 
 
 def test_gather_fails_on_the_other_versions_files_sent_here(ci: Any) -> None:
     """Negative: asked for `ha`, given only the other version's files → failed."""
-    assert gather(ci, tested_files("ha-minimum"))[0] == "failed"
+    assert gather(ci, coverage_files("ha-minimum"))[0] == "failed"
     assert gather(ci, confirmed_files("ha-minimum"))[0] == "failed"
 
 
@@ -1503,7 +1503,7 @@ def test_gather_fails_on_an_unreadable_confirmed_file(ci: Any) -> None:
 @pytest.mark.parametrize("group", ["", "x", "HA", None])
 def test_gather_fails_for_an_unknown_group(ci: Any, group: Any) -> None:
     """Negative: a group that is not one of the two → failed."""
-    assert gather(ci, tested_files("ha"), group=group)[0] == "failed"
+    assert gather(ci, coverage_files("ha"), group=group)[0] == "failed"
 
 
 def test_gather_fails_on_no_files(ci: Any) -> None:
@@ -1663,7 +1663,7 @@ def test_build_marker_with_no_files(ci: Any) -> None:
 
 def test_build_marker_one_group_only(ci: Any) -> None:
     """Negative: only one version's files came in → no marker."""
-    marker, _ = build(ci, files=tested_files("ha"))
+    marker, _ = build(ci, files=coverage_files("ha"))
     assert marker is None
 
 
@@ -1797,7 +1797,7 @@ def test_pins_from_the_real_repository_finds_every_pin(ci: Any) -> None:
             },
             "vtherm_smartpi",
         ),
-        ({"action": ""}, "versatile_thermostat"),
+        ({"action": ""}, "versatile_thermostat+vtherm_smartpi"),
         ({"lock": "not json"}, "dashboard-sdk"),
         ({"lock": ""}, "dashboard-sdk"),
         ({"lock": "[]"}, "dashboard-sdk"),
@@ -1816,12 +1816,14 @@ def test_pins_from_the_real_repository_finds_every_pin(ci: Any) -> None:
 def test_pins_from_a_pin_not_found_or_malformed_is_none(
     ci: Any, override: dict[str, str], lost: str
 ) -> None:
-    """Negative: a pin not found or malformed is None (so its early warning runs), and the other
-    four are still found."""
+    """Negative: a pin not found or malformed is None (so its early warning runs), and the
+    others are still found (an empty action file loses both pins it holds: `a+b`)."""
     got = pins(ci, **override)
-    assert got[lost] is None
-    assert {k: v for k, v in got.items() if k != lost} == {
-        k: v for k, v in GOOD_PINS.items() if k != lost
+    lost_keys = lost.split("+")
+    for key in lost_keys:
+        assert got[key] is None, key
+    assert {k: v for k, v in got.items() if k not in lost_keys} == {
+        k: v for k, v in GOOD_PINS.items() if k not in lost_keys
     }
 
 
@@ -2067,8 +2069,29 @@ class Out:
                 raise AssertionError(f"booleans are lower case only: {line!r}")
 
 
-def cli(ci: Any, capsys: pytest.CaptureFixture[str], argv: list[str]) -> Out:
+def equals_form(argv: list[str]) -> list[str]:
+    """`--name value` pairs as `--name=value`, as the workflow passes them: an empty value or
+    one that begins with a dash is then still a value, never an option. The helpers build
+    `name, value` pairs after the sub-command; a stray token stays as it is."""
+    if not argv:
+        return argv
+    out = [argv[0]]
+    rest = argv[1:]
+    index = 0
+    while index < len(rest):
+        if rest[index].startswith("--") and "=" not in rest[index] and index + 1 < len(rest):
+            out.append(f"{rest[index]}={rest[index + 1]}")
+            index += 2
+        else:
+            out.append(rest[index])
+            index += 1
+    return out
+
+
+def cli(ci: Any, capsys: pytest.CaptureFixture[str], argv: list[str], *, raw: bool = False) -> Out:
     capsys.readouterr()
+    if not raw:
+        argv = equals_form(argv)
     try:
         code = ci.main(argv)
     except SystemExit as exc:
@@ -2573,7 +2596,7 @@ def test_cli_gather_tested(
 ) -> None:
     """Positive: five coverage files → `case=tested`, exit 0."""
     marker_env(env, ok="false")
-    res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", tested_files("ha"))))
+    res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", coverage_files("ha"))))
     assert res.lines == ["case=tested"]
     assert res.code == 0
 
@@ -2628,7 +2651,7 @@ def test_cli_gather_a_result_not_success_exits_1(
 ) -> None:
     """Negative: a failed parts, page or browser job with all five files in place → failed, 1."""
     marker_env(env)
-    files = tested_files("ha") if kind == "tested" else confirmed_files("ha")
+    files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", files), **{job: "failure"}))
     assert res.lines == ["case=failed"]
     assert res.code == 1
@@ -2686,7 +2709,7 @@ def test_cli_gather_files_of_the_other_version_exit_1(
 ) -> None:
     """Negative: a folder holding the other version's files (a wrong download pattern) → failed."""
     marker_env(env)
-    files = {**tested_files("ha"), **tested_files("ha-minimum")}
+    files = {**coverage_files("ha"), **coverage_files("ha-minimum")}
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", files)))
     assert res.lines == ["case=failed"]
     assert res.code == 1
@@ -2805,7 +2828,8 @@ def test_cli_write_marker_without_the_files_writes_none(
         assert_not_written(cli(ci, capsys, write_marker_argv(folder, out)), out)
     out = tmp_path / "one.json"
     assert_not_written(
-        cli(ci, capsys, write_marker_argv(put_dir(tmp_path / "half", tested_files("ha")), out)), out
+        cli(ci, capsys, write_marker_argv(put_dir(tmp_path / "half", coverage_files("ha")), out)),
+        out,
     )
 
 
@@ -3227,6 +3251,31 @@ def test_cli_select_a_base_git_cannot_use_runs_everything(
     check_select_output(
         cli(ci, capsys, select_argv(None, tree=tree, base_sha=base_sha, tmp_path=tmp_path)), "run"
     )
+
+
+@pytest.mark.parametrize("value", ["-x", "--version"])
+def test_cli_a_dash_led_value_as_a_separate_argument_is_a_wrong_command_line(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    value: str,
+) -> None:
+    """Negative: the workflow passes `--name=value`; a value that begins with a dash passed as a
+    separate argument is read as an option, so the command line is wrong (exit 2) and nothing
+    on standard output confirms anything."""
+    marker_env(env)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    freeze = freeze_file(tmp_path, listing(LISTS["ha"]))
+    select = select_argv(None, event="push", base="qas", before=value, tmp_path=tmp_path)
+    compare = [*compare_argv(freeze, out_dir)[:-4], "--freeze", value, "--out-dir", str(out_dir)]
+    for argv in (select, compare):
+        res = cli(ci, capsys, argv, raw=True)
+        assert res.code == 2
+        for confirming in ("documents_only=true", "marker_ok=true", "same=true"):
+            assert confirming not in res.lines
+    assert written(out_dir) == []
 
 
 @needs_git
@@ -3930,6 +3979,7 @@ def test_script_reads_no_environment_variable_but_those_named() -> None:
 
 GUARDED_FOLDERS = ["tests", "frontend/src", "frontend/e2e", "scripts", "sim", "devenv/j4"]
 SELF = "tests/test_ci_select.py"
+SELECTOR = "scripts/ci_select.py"  # holds the "no test reads" list itself, as data
 ROOTISH = ("ROOT", "REPO_ROOT", "PROJECT", "__file__")
 
 
@@ -4014,7 +4064,7 @@ def _typescript_candidates(source: str) -> list[tuple[str, bool]]:
 
 
 def drift_findings(
-    base: Path, patterns: list[re.Pattern[str]], *, skip: str | None = SELF
+    base: Path, patterns: list[re.Pattern[str]], *, skip: tuple[str, ...] = (SELF, SELECTOR)
 ) -> list[str]:
     """Every file under the guarded folders of `base` that holds a path the list covers."""
     findings: list[str] = []
@@ -4023,7 +4073,7 @@ def drift_findings(
             relative = path.relative_to(base).as_posix()
             if (
                 not path.is_file()
-                or relative == skip
+                or relative in skip
                 or "node_modules" in path.parts
                 or "__pycache__" in path.parts
                 or path.suffix not in {".py", ".ts", ".tsx", ".js", ".mjs"}
@@ -4053,7 +4103,9 @@ def patterns_of(ci: Any) -> list[re.Pattern[str]]:
 
 def test_drift_guard_finds_nothing_in_the_real_repository(ci: Any) -> None:
     """No test, page test, script or simulator code reads a document the "no test reads" list
-    covers — else such a change would run no test and break unseen."""
+    covers — else such a change would run no test and break unseen. `scripts/ci_select.py` is
+    left out by name, as this file is: the list lives there, so it holds those patterns as data
+    (strings like `docs/images/.+`), and it reads no document."""
     assert drift_findings(ROOT, patterns_of(ci)) == []
 
 
@@ -4142,7 +4194,9 @@ def test_drift_guard_leaves_mentions_and_documents_tests_read_alone(
 
 
 def test_drift_guard_skips_its_own_file(ci: Any, tmp_path: Path) -> None:
-    """This test file names such paths as examples and is the one file the guard leaves out."""
-    base = tree_with(tmp_path, {SELF: READS["a-whole-path"]})
-    assert drift_findings(base, patterns_of(ci)) == []
-    assert drift_findings(base, patterns_of(ci), skip=None)
+    """This test file names such paths as examples, and the script holds the list as data: they
+    are the only two files the guard leaves out."""
+    for left_out in (SELF, SELECTOR):
+        base = tree_with(tmp_path / left_out.replace("/", "-"), {left_out: READS["a-whole-path"]})
+        assert drift_findings(base, patterns_of(ci)) == []
+        assert drift_findings(base, patterns_of(ci), skip=())
