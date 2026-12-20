@@ -4,9 +4,10 @@ Status: planned 2026-12-19; rewritten 2026-12-20 after the owner dropped `dev` (
 approved by the owner 2026-12-20, the answers to W37-Q1 … W37-Q8 recorded (O12, O13); revised
 2026-12-20 after a third review of D8, D10 and D11 (research, eighth pass): D8's check now compares
 the packages each job really installs, and two questions are open, W37-Q9 and W37-Q10; revised
-again after a fourth review (ninth pass). W37.1 (not kept) and W37.2 are done. What may start
-now: W37.3 (the owner's go-ahead covered it; in the shape of W37-Q9 (a), which (b) or (c) would
-only add to); every 🔒 stop still holds.
+again after a fourth review (ninth pass). W37.1 (not kept), W37.2 and W37.3 (the script and
+its tests, unused by CI yet, in the shape of W37-Q9 (a), which (b) or (c) would only add to) are
+done. Next: the 🔒 stop before W37.4 — the owner confirms the check's name, answers W37-Q9 and
+grants the `workflow` scope; every 🔒 stop still holds.
 Built through the flow of `CLAUDE.md` ("Building a step with subagents"), each step its own pull
 request. It holds nothing up. Nothing here touches control: no code of the plugin changes, only
 the branches and when its tests run. History once built: only the ✅ of a finished step is added.
@@ -743,11 +744,15 @@ branches; only then the switch. The main session reads the measures with `gh`.
   `.claude/agents/hooks/sb_guard.py`, its checks in `test_sb_guard.py` (355 of 355 pass),
   `CLAUDE.local.md`'s table brought up to date. It names `scripts/ci_select.py` only. Undo: the
   line removed.
-- **W37.3** `scripts/ci_select.py` (coder, on Opus — it decides what is tested before code reaches
-  a house) and `tests/test_ci_select.py` (test writer, from this plan); unused by CI yet. Its
-  functions as "Where the choice lives" lists them, in the shape of W37-Q9 (a): `select` takes no
-  upstream input; `differs`, `pins_from` and `newest_pypi` are built either way. The standard
-  library only, no network code. Undo: revert.
+- ✅ **W37.3** `scripts/ci_select.py` (coder, on Opus — it decides what is tested before code
+  reaches a house) and `tests/test_ci_select.py` (test writer, from this plan); unused by CI yet.
+  Its functions as "Where the choice lives" lists them, in the shape of W37-Q9 (a): `select` takes
+  no upstream input; `differs`, `pins_from` and `newest_pypi` are built either way. The standard
+  library only, no network code. Undo: revert. Done 2026-12-20: the script and its tests were
+  written apart from "The script's interface" and met at the first run but for small faults,
+  mostly the tests' own; the code critic found no input for which the script runs less than it
+  should, and its findings — tests for changes to the script that would have gone unseen, full
+  option names only, over-long numbers that may not crash — are in.
 - 🔒 **Stop**: the owner confirms the new check's name (W37-Q8 (b)), answers W37-Q9 — under (b) the
   work item that moves the dashboard SDK and the dashboard's zip to the newest and adds them to
   "Always the newest" comes first; under (b) or (c) W37.4 adds the condition `upstream_differs` →
@@ -773,6 +778,14 @@ branches; only then the switch. The main session reads the measures with `gh`.
   `validate.yml`, `release.yml`, the rulesets unchanged. Beside it: `pyproject.toml` l.38-39;
   `CLAUDE.md`'s early warnings and release step 3; `CONTRIBUTING.md` "Checks". Its own run is the
   full set (`.github/` changed). Undo: the owner sets the switch; a revert under a new grant.
+  The wiring the code's review asks for (2026-12-20), each pinned by a workflow test: the
+  selection job's checkout keeps the whole history (`fetch-depth: 0`, as today's `Documentation
+  only?` job), else the base and `before` commits are missing and "documents only" never fires;
+  every value reaches the script as `--name=value`; the per-version jobs and `Full set passed`
+  download into a folder used for nothing else; `write-marker`'s `MARKER_OK` is the very output
+  the page's two jobs skip on; and the script is formatted with care — the project's formatter,
+  set for Python 3.14, rewrites `except (A, B):` into a form Python 3.12 cannot read, which the
+  script's own test catches.
 - **W37.5** Measure in today's layout, at least 5 days with at least two promotions into `qas` and
   one into `main`: the way to a release's job-minutes (3917 a week today, fact 6), the owner's wait
   at `dev`→`qas`, every confirmation checked by hand against `git rev-parse <ref>^{tree}`, how
