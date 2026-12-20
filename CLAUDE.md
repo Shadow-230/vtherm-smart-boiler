@@ -356,6 +356,11 @@ Each topic lives only in its file; do not copy it here.
     `UPDATE_E2E_FIXTURES=1` writes them anew).
   - A workflow, a ruleset or `scripts/ci_select.py` — `tests/test_release.py` and
     `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py`.
+  - A test, a script, the simulator, the J4 runner or the page's sources made to read a file of
+    the repository it did not read before — the drift guard too
+    (`python -m pytest -q tests/test_ci_select.py -k drift_guard`): it refuses one that reads a
+    document the selection says no test reads (W37.8's pull request failed its first full run on
+    this).
   - Documents only — no suite.
 
   On a working branch GitHub starts no test by itself — the full set runs there only by hand
