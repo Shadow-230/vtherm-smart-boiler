@@ -7,7 +7,7 @@ Status: current.
 Every release carries a report of the tests its version passed: `docs/en/testing/reports/<version>.md`
 (the user's decision, 2026-10-08). Until the version is named (`docs/en/development/plans/plan-0.2.md`, K4 and K5)
 the report being written is `unreleased.md`. It is renamed to the version after the release, by the
-bookkeeping in `dev` (documents only), not before it. A beta or a release candidate (`-beta.N`,
+bookkeeping in `qas` (documents only), not before it. A beta or a release candidate (`-beta.N`,
 `-rc.N`) keeps `unreleased.md`; only the regular release is filed so.
 
 Each test run also gets a plain-language report beside it, `<date>-test-report.md`: what was
@@ -25,7 +25,8 @@ report holds, and those of 0.2.4 to 0.2.7 keep the Polish text they had; no more
 2. **Environment** — Home Assistant (the version the plugin is built on and the oldest
    supported), Versatile Thermostat, SmartPI, the `vtherm_api` Home Assistant installed, Python.
 3. **Automated tests** — the counts of the core tests (without Home Assistant) and of the
-   others, the expected failures and why, lint and types, the CI runs.
+   others, the expected failures and why, lint and types, the CI runs, among them the run in
+   which this code passed the full set.
 4. **J4 in the test Home Assistant** — every scenario with its identifier, what it checks, the
    result, the date and the evidence (what was written to the boiler, the states and alarms
    seen); the runs reviewed by hand, with why.

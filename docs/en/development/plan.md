@@ -11,8 +11,8 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
-| W37 | The tests on GitHub in stages: a work branch per change, then `qas` and `main`; the whole test set runs once per change; `dev` retired | W37.1 to W37.4 done (W37.1, a trial, not kept); W37.5, a measure of at least 5 days, next | the owner at each 🔒 stop: before the switch (W37.6), before the second workflow push (W37.8), the local rule (W37.9) | [`plan-ci-stages.md`](plans/plan-ci-stages.md) |
-| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built on the work branch, not merged yet; left: the plans' rename (DC3.7) and the documents' test (DC5) | the owner's word for a pull request; DC3.7 and DC5 wait for W37 | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
+| W37 | The tests on GitHub in stages: a work branch per change, then `qas` and `main`; the whole test set runs once per change; `dev` gone since 2026-12-20 | W37.1 to W37.4 done (W37.1, a trial, not kept); W37.5, the five days' measure, not waited for (the owner's decision; measured in the week after the switch instead); W37.6, the switch, made 2026-12-20; left: W37.7, W37.8 and W37.9 | the owner at each 🔒 stop its plan names: before the second workflow push (W37.8), the local rule (W37.9) | [`plan-ci-stages.md`](plans/plan-ci-stages.md) |
+| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built on the work branch, not merged yet; left: the plans' rename (DC3.7) and the documents' test (DC5) | the owner's word for a pull request into `qas`; DC3.7 and DC5 wait for W37 | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
 
 ## To do
 
@@ -187,6 +187,12 @@ GitHub's servers by the commits of their releases, so the real-VT tests run on e
 (`docs/en/development/plans/plan-0.2.2.md`, decision 14). The early warnings run the newest
 releases out: when one fails on a new release, the pins move to it, with the tests that the new
 release changes. The same versions go to the test HA.
+
+The tests run in stages. On a working branch no test starts before its pull request is opened;
+until then the tests are run by hand, where the change can reach them. The pull request into
+`qas` runs the full set once, on the tree to be merged. The pull request from `qas` into `main`
+confirms that code instead of testing it again, where the code and its packages are the same.
+The test HA takes `qas`, on the owner's word.
 
 Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
 `docs/en/development/plans/plan-0.2-i19.md`). The places are the device files, the forms, the

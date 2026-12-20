@@ -132,7 +132,7 @@ scripts/                                  skrypty pomocnicze
 .github/                                  ustawienia repozytorium na GitHubie
 ├── workflows/                            tests.yml, validate.yml, release.yml
 ├── actions/test-env/                     środowisko testowe, od którego startuje każde zadanie testów
-├── rulesets/                             reguły gałęzi i tagów: dev, qas, main, tagi wydań (JSON)
+├── rulesets/                             reguły gałęzi i tagów: qas, main, tagi wydań (JSON)
 ├── CODEOWNERS                            kto musi zatwierdzić zmianę
 └── FUNDING.yml                           przycisk „Sponsor” na stronie repozytorium
 docs/                                     dokumentacja, osobny katalog na każdy język

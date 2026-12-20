@@ -11,8 +11,8 @@ Status: aktualny.
 
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
-| W37 | Testy na GitHubie etapami: osobna gałąź robocza dla każdej zmiany, potem `qas` i `main`; cały zestaw testów raz na zmianę; koniec gałęzi `dev` | W37.1 do W37.4 zrobione (W37.1, próba, nie zostaje); następny W37.5, pomiar przez co najmniej 5 dni | właściciela przy każdym postoju 🔒: przed przełączeniem (W37.6), przed drugą zmianą workflow (W37.8), reguła lokalna (W37.9) | [`plan-ci-stages.md`](../../en/development/plans/plan-ci-stages.md) |
-| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane na gałęzi roboczej, jeszcze niescalone; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | słowo właściciela na pull request; DC3.7 i DC5 czekają na W37 | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
+| W37 | Testy na GitHubie etapami: osobna gałąź robocza dla każdej zmiany, potem `qas` i `main`; cały zestaw testów raz na zmianę; gałęzi `dev` nie ma od 2026-12-20 | W37.1 do W37.4 zrobione (W37.1, próba, nie zostaje); na W37.5, pomiar z pięciu dni, nie czekano (decyzja właściciela; pomiar w tygodniu po przełączeniu); W37.6, przełączenie, zrobione 2026-12-20; zostały: W37.7, W37.8 i W37.9 | właściciela przy każdym postoju 🔒, który wskazuje plan: przed drugą zmianą workflow (W37.8), reguła lokalna (W37.9) | [`plan-ci-stages.md`](../../en/development/plans/plan-ci-stages.md) |
+| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane na gałęzi roboczej, jeszcze niescalone; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | słowo właściciela na pull request do `qas`; DC3.7 i DC5 czekają na W37 | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
 
 ## Do zrobienia
 
@@ -190,6 +190,12 @@ serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają
 (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
 wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie razem z testami, które
 nowe wydanie zmienia. Te same wersje trafiają na testowy HA.
+
+Testy idą etapami. Na gałęzi roboczej żaden test nie rusza, zanim otworzy się jej pull request;
+do tego czasu testy uruchamia się ręcznie, tam gdzie sięga zmiana. Pull request do `qas`
+uruchamia pełny zestaw raz, na drzewie, które ma być scalone. Pull request z `qas` do `main`
+potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są te same. Testowy
+HA bierze `qas`, na słowo właściciela.
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
 `docs/en/development/plans/plan-0.2-i19.md`). Te miejsca to pliki urządzeń, formularze, zapisane
