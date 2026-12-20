@@ -4,8 +4,6 @@
 
 Status: aktualny.
 
-> **W trakcie budowy, bez wydania.** Integracja nie pracowała jeszcze z prawdziwym kotłem.
-
 Ten dokument opisuje budowę integracji: jej części, jeden krok sterowania, cykl życia, to, co
 zapisuje, i sposób testowania. Co integracja robi dla użytkownika, opisuje
 [przewodnik użytkownika](../user-guide/user-guide.md); wszystkie zasady i decyzje są w
@@ -93,7 +91,8 @@ wygasa i sterowanie zostaje włączone.
   wtyczka nigdy sama nie wywołuje. Przy pierwszej instalacji, gdy VT działa, nie przychodzi
   żaden: zgłoszenie do naprawy „Przeładuj raz Versatile Thermostat” pojawia się, gdy VT jest
   wczytany, rejestr Home Assistanta zna encje klimatu VT, a w tym uruchomieniu żaden termostat
-  nie został przekazany przez 15 minut od rejestracji; znika, gdy tylko pierwszy zostanie
+  nie został przekazany przez 60 sekund od rejestracji, gdy Home Assistant już działał (pierwsza
+  instalacja), albo przez 15 minut od niej, gdy Home Assistant dopiero startował; znika, gdy tylko pierwszy zostanie
   przekazany, a jego przepływ naprawy (`repairs.ReloadVtFlow`) sprawdza ponownie. Ostatni krok
   konfiguracji mówi to samo tam, gdzie to potrzebne.
 - **„Nie daje ciepła”** (`binary_sensor`, klucz `no_heat`; `core/boiler_call.py`): jeden sygnał
@@ -134,8 +133,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
 └── images/                               obrazy wspólne dla wszystkich języków
 ```
 
-- `sim/custom_components/` zawiera `boiler_sim` (symulowany kocioł, pomieszczenia i pogodę) oraz
-  zastępczy `opentherm_gw`, oba tylko do testów.
+- `sim/custom_components/` zawiera `boiler_sim` (symulowany kocioł, pomieszczenia i pogodę),
+  zastępczy `opentherm_gw` oraz `j4_faults` (wstrzykiwacz usterek: wywołuje awarie wtyczki,
+  restarty i starsze magazyny w prawdziwym testowym Home Assistancie), wszystkie tylko do testów.
 - `tools/import_history.py` zamienia kopię bazy recordera HA na historię rdzenia, żeby analizę
   monitora można było sprawdzić na zapisanych danych: sygnały kotła, pogodę i pomocnika
   przełączanego przez kocioł centralny VT — nigdy encje klimatu VT.
@@ -654,8 +654,10 @@ zwolnieniu, kiedy stała trzecia wartość oznacza, że cel trzyma inny sterowni
 celu dwuwartościowego jest utraconym poleceniem. Jednostka sterowania zapisuje trzy części i
 ponawia, aż zostaną potwierdzone.
 
-**Moduły zapisu (`transport/writers.py`).** Jedyny kod, który zmienia kocioł: encja do zapisu,
-OTGW przez `opentherm_gw` z HA, firmware OTGW przez MQTT albo przekaźnik. Każdy moduł zapisu zna
+**Moduły zapisu (`transport/writers.py`).** Jedyny kod, który zapisuje własne polecenia kotła: encja do zapisu,
+OTGW przez `opentherm_gw` z HA, firmware OTGW przez MQTT albo przekaźnik. Dwa inne moduły zapisują
+własne encje: `mixing_drive.py` (zawory mieszające) i `heat_now_return.py` (wartość, którą usunięte
+„grzej teraz” jeszcze zwraca). Każdy moduł zapisu zna
 usługi, które może wywołać (test sprawdza listę); nieudany zapis zgłasza `WriteError` i nigdy
 nie jest uznawany za wykonany. Odczyt kotła jest w `transport/entities.py`, który niczego nie
 zapisuje.
@@ -736,7 +738,7 @@ flowchart TD
 - **Świeżość:** nic nie jest zapisywane bez świeżych danych kotła — przy przekaźniku bez
   świeżego stanu samego przekaźnika; limity wieku ustawione przez użytkownika należą do
   wskazanych sygnałów i odchodzą razem z nimi. Łączność jest oceniana w oknie (utracona, gdy
-  nieświeże kroki pokryją 5 minut w ciągu 10; wraca po 60 sekundach świeżych danych).
+  nieświeże kroki pokryją 5 minut w ciągu 10; wraca po 60 sekundach świeżych danych, a po 10 minutach, gdy utrata zaczęła się w ciągu godziny od poprzedniej).
 - **Blokady i zatrzaski** idą przed zapotrzebowaniem: zatrzask albo alarm ustawiony na oddanie
   kotła oddaje kocioł, o cokolwiek proszą strefy.
 - **Decyzja:** włączenie lub wyłączenie grzania jest ustalane w każdym kroku — decyzja VT
@@ -819,10 +821,13 @@ sterowanie jest włączone i grzeje, życzenie na następne uruchomienie nie jes
 jest zaległe, zatrzaśnięte ani nieudane, ostatni zapis nastawy się udał i jest młodszy niż okno,
 jego odczyt zwrotny go pokazuje, magazyn sterowania zapisuje, żaden napęd mieszający nie trzyma
 swojej encji, zapisane opcje czytają się bez blokady, a ścieżka zapisu i połączenie są te same
-(`carry_route`). Nastawa musi wygasać sama (`lapses_by_itself`): bramka OpenTherm, EMS-ESP albo
-wybrana encja. Wybrana encja liczy się tylko wtedy, gdy jej nastawa jest zadeklarowana jako
-wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako 1 minuta, a przełącznik
-grzania nie jest wskazany albo jest zadeklarowany jako wygasający. Wiek ostatniego zapisu liczy się
+(`carry_route`). Nastawa musi wygasać sama (`lapses_by_itself`): bramka OpenTherm, której nastawa jest zapisywana jako
+wygasająca, a zwolnienie jest oddaniem — samodzielna, bez niczego na zaciskach termostatu, albo
+z termostatem OpenTherm; albo encja do zapisu (EMS-ESP albo wybrana), której nastawa jest
+zadeklarowana jako wygasająca, limit czasu jako oddanie, limit czasu urządzenia zapisany jako
+1 minuta (albo nic niezapisane, gdy plik połączenia deklaruje limit 60 s), a przełącznik grzania
+nie jest wskazany albo jest zadeklarowany jako wygasający. Nigdy trzymana albo nieznana nastawa,
+oddanie wartością lub przełącznikiem ani przekaźnik. Wiek ostatniego zapisu liczy się
 według starszego z dwóch zegarów, monotonicznego i ściennego, więc cofnięty zegar ścienny nie
 odmłodzi zapisu, a cofnięty poza zapis odrzuca przeniesienie. Przy wybranej encji z wygasającym
 przełącznikiem grzania ostatnie podtrzymanie zapisuje też przełącznik „włączony”; gdy się nie uda,
@@ -834,7 +839,7 @@ wygasa. Gdy czegokolwiek brakuje, zatrzymanie oddaje sterowanie jak wyżej — t
 przeładowaniu ze strony integracji w Home Assistancie, wyłączeniu, usunięciu i zatrzymaniu samego
 Home Assistanta. Rodzaj dziennika `kept_at_save` zapisuje, że kocioł został trzymany, a potem nowe
 uruchomienie dopisuje `took_over`. Wyładowanie zapisuje kopię historii, więc następna konfiguracja
-czyta z rejestratora tylko sekundy pomiędzy. Zapis samego poziomu niczego nie przeładowuje
+czyta z rejestratora tylko sekundy pomiędzy. Zapis samego poziomu albo samego ustawienia strony w panelu bocznym niczego nie przeładowuje
 (`NOT_RELOADED`) i historia nie jest wtedy czytana wcale.
 
 **Prośba o ciepłą wodę** (I22, `hot_water_request.py`, jej zasady w
@@ -877,7 +882,9 @@ i wartość w jej jednostce; znika, gdy wartość wróci. Magazyn znika, gdy war
 razu, gdy niczego nie jest winien albo nie da się go odczytać. Usunięcie próbuje raz, gdy zostaje
 zapis, a inaczej zgłasza `heat_now_return_owed_after_removal`, które przeżywa wpis; zgłoszenia
 `heat_now_not_returned` wcześniejszej wersji są zastępowane tymi. Migracja opcji do wersji
-podrzędnej 33 usuwa pole `dhw_heat_now`.
+podrzędnej 33 usuwa pole `dhw_heat_now`. Migracja do wersji podrzędnej 35 włącza domyślnie
+odcięcie przy temperaturze zewnętrznej po aktualizacji: nic nie zapisuje w opcjach i mówi o tym raz
+w zgłoszeniu do naprawy tam, gdzie sterowanie jest ustawione (`outdoor_cutoff_on`).
 
 **Zatrzymanie HA.** Oddanie kotła działa w zadaniu zamknięcia (`hass.async_add_shutdown_job`),
 które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamknięcia mają wspólny
@@ -1010,6 +1017,21 @@ jest pełna: po pełnym odczycie, co godzinę (około 1 MB na 90 000 próbek), p
 zatrzymaniu HA; nigdy ponad 400 000 próbek (raz w logu). Znika razem z innymi magazynami wpisu, gdy
 wpis jest usuwany.
 
+**Zapis ostatniego uruchomienia** (magazyn `alive`, `<domain>.<entry_id>.alive`, wersja 1) trzyma,
+kiedy wtyczka ostatnio na pewno działała (`alive_at`), jej przestoje w obrębie kroczącej historii
+(`down`), restarty interfejsu kotła (`interface_restarts`) i znacznik uruchomienia Home Assistanta
+(`run`). Ma własny magazyn, żeby magazyn wpisu nie był zapisywany często. Zapisywany co 10 minut
+(tymczasowo, K4) i przy czystym zatrzymaniu, nigdy przed odczytem magazynów; po awarii przestój
+zaczyna się od jego ostatniego zapisu. Nieudany zapis trafia do dziennika. Znika razem z innymi
+magazynami wpisu, gdy wpis jest usuwany.
+
+**Pliki prognoz** (`forecasts.py`, jego zasady w `core/forecast.py`) trzymają zapisy prognoz
+encji pogody (`weather.get_forecasts`), jeden plik magazynu na tydzień,
+`<domain>.<entry_id>.forecast_<tydzień>`. Zapis obejmuje tylko własny tydzień, minutę po zmianie;
+zmienione tygodnie są zapisywane przy wyładowaniu. Tygodnie starsze niż 90 dni są usuwane, także te,
+których restart już nie wczytuje; tydzień, którego nie da się odczytać, kosztuje tylko ten tydzień.
+Znikają razem z innymi magazynami wpisu, gdy wpis jest usuwany.
+
 **Zgłoszenia z radą** (I24, decyzje właściciela z 2026-12-08; `advice.py`, sprawdzenia magazynu w
 `core/advice.py`). Każde zgłoszenie w Naprawach jest jednego z dwóch rodzajów, zapisanego obok
 jego nazwy w kodzie (tabela niżej). **Rada** — z analizy albo ze sprawdzenia ustawień — zostaje:
@@ -1077,6 +1099,8 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `entity_removed_…` | stan bieżący | dane wejściowe, których teraz nie ma; już trwałe, znika, gdy wrócą albo nie są już wskazane |
 | `device_template_invalid_…`, `device_templates_missing` | stan bieżący | pliki urządzeń tak, jak odczytane w tym uruchomieniu |
 | `heat_now_return_owed`, `…_after_removal`, `setup_failed_not_heated` | stan bieżący | nastawa wciąż do oddania; nieudane uruchomienie |
+| `outdoor_cutoff_on` | informacja o aktualizacji | mówiona raz przy aktualizacji tam, gdzie sterowanie było ustawione (wersja podrzędna 35); naprawialna (przepływ potwierdzenia Home Assistanta); znika po potwierdzeniu, gdy zapisane odcięcie różni się od domyślnych albo gdy wpis tylko monitoruje |
+| `outdoor_cutoff_invalid` | stan bieżący | zapisanego odcięcia przy temperaturze zewnętrznej nie da się użyć, więc jest wyłączone, a sterowanie działa; zgłaszane lub usuwane przy każdej konfiguracji z zapisanej wartości |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | informacja o aktualizacji | mówiona raz przy aktualizacji, już trwała, zostaje do usunięcia wpisu; żadna z reguł jej nie zmienia |
 
 ## 7. Testowanie
@@ -1110,6 +1134,15 @@ scripts/env.sh ruff check .
 scripts/env.sh ruff format --check .
 scripts/env.sh mypy
 ```
+
+W CI (`.github/workflows/tests.yml`) testy są dzielone na części: dla każdej wersji Home Assistanta
+lint, typy i testy rdzenia, a każdy inny test trafia do jednej z czterech równych części
+działających równolegle (`--part K/4`, `tests/parts.py`). Pokrycie liczy gałęzie, a każdy moduł ma
+własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości).
+Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`, najnowszym Versatile Thermostat
+i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od
+przypiętego: przy pull requeście do `main`, w przebiegu, który znalazł znacznik
+(`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub uruchamia z `main`.
 
 Strona „Smart Boiler”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
 (najpierw sprawdzenie typów); zbudowane pliki trafiają do repozytorium.
