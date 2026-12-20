@@ -31,12 +31,12 @@ samym miejscu pod `docs/pl/`.
 | [Plan rozwoju](development/plan.md) | aktualny | [tak](../en/development/plan.md) |
 | [Środowisko testowe](testing/test-environment.md) | aktualny | [tak](../en/testing/test-environment.md) |
 | [Raporty z testów: jak powstają](testing/reports/README.md) | aktualny | [tak](../en/testing/reports/README.md) |
-| [Raport z testów w trakcie](testing/reports/unreleased.md) | aktualny | [tak](../en/testing/reports/unreleased.md) |
-| [Raport z testów 0.2.5](testing/reports/0.2.5.md) | aktualny | [tak](../en/testing/reports/0.2.5.md) |
-| [Raport z testów 0.2.6](testing/reports/0.2.6.md) | aktualny | [tak](../en/testing/reports/0.2.6.md) |
-| [Raport z testów 0.2.7](testing/reports/0.2.7.md) | aktualny | [tak](../en/testing/reports/0.2.7.md) |
-| [Raport z testów 0.2.4](testing/reports/0.2.4.md) | aktualny | [tak](../en/testing/reports/0.2.4.md) |
-| [Raport z testów 0.2.3](testing/reports/0.2.3.md) | aktualny | [tak](../en/testing/reports/0.2.3.md) |
+| [Raport z testów w trakcie](../en/testing/reports/unreleased.md) | aktualny | tylko po angielsku |
+| [Raport z testów 0.2.7](testing/reports/0.2.7.md) | historia | [tak](../en/testing/reports/0.2.7.md) |
+| [Raport z testów 0.2.6](testing/reports/0.2.6.md) | historia | [tak](../en/testing/reports/0.2.6.md) |
+| [Raport z testów 0.2.5](testing/reports/0.2.5.md) | historia | [tak](../en/testing/reports/0.2.5.md) |
+| [Raport z testów 0.2.4](testing/reports/0.2.4.md) | historia | [tak](../en/testing/reports/0.2.4.md) |
+| [Raport z testów 0.2.3](testing/reports/0.2.3.md) | historia | [pełny, po angielsku](../en/testing/reports/0.2.3.md) |
 | [Plany wydań](../en/development/plans/) | historia | tylko po angielsku |
 | [Przeglądy kodu](../en/development/reviews/) | historia | tylko po angielsku |
 | [Raport z testów z 2026-10-11](../en/testing/reports/2026-10-11-test-report.md) | historia | tylko po angielsku |
