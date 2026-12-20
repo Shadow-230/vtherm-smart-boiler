@@ -7,7 +7,7 @@ Status: aktualny.
 Każde wydanie ma raport z testów, które przeszła jego wersja: `docs/en/testing/reports/<version>.md`
 (decyzja użytkownika z 2026-10-08). Dopóki wersja nie ma nazwy (`docs/en/development/plans/plan-0.2.md`, K4 i K5),
 raport w trakcie pisania to `unreleased.md`. Nazwę wersji dostaje po wydaniu, przy porządkowaniu
-dokumentów w `dev` (same dokumenty), a nie przed nim. Beta albo kandydat do wydania (`-beta.N`,
+dokumentów w `qas` (same dokumenty), a nie przed nim. Beta albo kandydat do wydania (`-beta.N`,
 `-rc.N`) zostawia `unreleased.md`; tak porządkuje się tylko zwykłe wydanie.
 
 Każdy przebieg testów dostaje też obok raport prostym językiem, `<date>-test-report.md`: co

@@ -2,7 +2,7 @@
 
 [![Status][status-shield]](#status)
 [![Release][release-shield]][releases]
-[![Commit activity on dev][commits-shield]][commits]
+[![Commit activity on qas][commits-shield]][commits]
 [![License][license-shield]][license]
 [![HACS][hacs-shield]](#installation)
 [![Buy me a coffee][bmc-shield]][bmc]
@@ -196,8 +196,8 @@ Everything a user needs is in the **user guide** — 🇬🇧 [User guide][guide
 The specification, the technical documentation, the plans and the test reports are listed in
 the [documentation map][docs-map].
 
-`main` holds the released code and these documents; the code under development lives on the
-[`dev`][dev] branch.
+`main` holds the code ready for a release and these documents; the code under development lives
+on the [`qas`][qas] branch.
 
 # Status
 
@@ -229,7 +229,7 @@ Targets are aims, not commitments; each release collects data for the next. Deta
 
 # Contributing
 
-Contributions are welcome — open pull requests against `dev`. Read
+Contributions are welcome — open pull requests against `qas`. Read
 [`CONTRIBUTING.md`][contributing] first: this integration controls a home's heating, so every
 change is small, tested and reviewed. Which automatic checks run, and when, is in its section
 [Checks](CONTRIBUTING.md#checks).
@@ -252,14 +252,14 @@ offers it over a network shares their source under the same license. Versions up
 including 0.2.3 were released under the Apache License 2.0, and stay under it.
 
 [vt]: https://github.com/jmcollin78/versatile_thermostat
-[dev]: https://github.com/Shadow-230/vtherm-smart-boiler/tree/dev
+[qas]: https://github.com/Shadow-230/vtherm-smart-boiler/tree/qas
 [plan]: docs/en/development/plan.md
 [contributing]: CONTRIBUTING.md
 [license]: LICENSE
 [releases]: https://github.com/Shadow-230/vtherm-smart-boiler/releases
 [marketplace-link]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=Shadow-230&repository=vtherm-smart-boiler&category=integration
 [issues]: https://github.com/Shadow-230/vtherm-smart-boiler/issues
-[commits]: https://github.com/Shadow-230/vtherm-smart-boiler/commits/dev
+[commits]: https://github.com/Shadow-230/vtherm-smart-boiler/commits/qas
 [bmc]: https://buymeacoffee.com/shadow23
 [guide]: docs/en/user-guide/user-guide.md
 [guide-install]: docs/en/user-guide/user-guide.md#2-installation
@@ -279,7 +279,7 @@ including 0.2.3 were released under the Apache License 2.0, and stay under it.
 [docs-map]: docs/en/README.md
 [status-shield]: https://img.shields.io/badge/status-first%20release-green.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?style=for-the-badge
-[commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
+[commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/qas.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=for-the-badge
 [hacs-shield]: https://img.shields.io/badge/HACS-custom%20repository-orange.svg?style=for-the-badge
 [marketplace-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
