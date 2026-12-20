@@ -688,7 +688,9 @@ accepted_evidence)`; `files` holds both groups' downloaded files by name.
   above, `packages` the sorted `name==version` entries.
 
 **The command line.** Arguments only; it never reads a token, opens no connection, and reads no
-environment variable but those named. Outputs go to standard output as `name=value` lines for
+environment variable but those named. The workflow's steps pass every value as `--name=value`, so
+that an empty value or one that begins with a dash is still a value; a dash-led value passed as a
+separate argument is a wrong command line (exit 2). Outputs go to standard output as `name=value` lines for
 `$GITHUB_OUTPUT`, booleans `true` or `false` in lower case, a list as `encode` gives it, an empty
 value as `name=`; messages go to standard error and, where `GITHUB_STEP_SUMMARY` names a file, to
 that file. Exit 2 is `argparse`'s for a wrong command line; an unexpected crash exits non-zero.
