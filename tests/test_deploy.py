@@ -2500,3 +2500,60 @@ def test_a_filter_that_works_gives_the_count_beside_it(tmp_path: Path) -> None:
     result = _go(repo.script, tmp_path, "--dry-run")
     assert result.returncode == 0, result.stderr
     assert _record(result.stdout) == (repo.commit, repo.tree, "1")
+
+
+# --- The checkout's own settings and replaced objects ---
+
+
+def test_the_checkouts_own_quoting_setting_does_not_change_the_list(tmp_path: Path) -> None:
+    """``core.quotePath false`` in the repository's own configuration, with a non-ASCII name and
+    a name with a space among the changes: the count, the printed line and the list are as
+    without it."""
+    repo = _repo(tmp_path)
+    _write(repo.root, f"{PLUGIN}/café.py", "x = 1\n")
+    _write(repo.root, f"{PLUGIN}/a b.py", "x = 1\n")
+    without = _go(repo.script, tmp_path, "--dry-run")
+    assert without.returncode == 0, without.stderr
+    assert _record(without.stdout) == (repo.commit, repo.tree, "2")
+    listed = _listed(without.stderr)
+    assert listed is not None
+    assert len(listed) == 2
+    _git(repo.root, "config", "core.quotePath", "false")
+    assert _git(repo.root, "config", "--get", "core.quotePath") == "false"
+    with_setting = _go(repo.script, tmp_path, "--dry-run")
+    assert with_setting.returncode == 0, with_setting.stderr
+    assert with_setting.stdout == without.stdout
+    assert with_setting.stderr == without.stderr
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout) == (repo.commit, repo.tree, "2")
+    assert _listed(real.stderr) == listed
+    assert _kept(repo.instance)["CHANGES"] == "2"
+
+
+def test_a_replaced_head_commit_is_not_followed(tmp_path: Path) -> None:
+    """A replacement for the HEAD commit that points at another commit with another tree: the
+    record names HEAD's real commit and that commit's real tree, never the other one's."""
+    repo = _repo(tmp_path)
+    branch = _git(repo.root, "rev-parse", "--abbrev-ref", "HEAD")
+    _git(repo.root, "checkout", "-q", "-b", "other-line")
+    _write(repo.root, "docs/other.md", "Another document, on another line.\n")
+    _git(repo.root, "add", "docs/other.md")
+    _git(repo.root, "commit", "-q", "-m", "other")
+    other_commit = _git(repo.root, "rev-parse", "HEAD")
+    other_tree = _git(repo.root, "rev-parse", "HEAD^{tree}")
+    _git(repo.root, "checkout", "-q", branch)
+    _git(repo.root, "replace", repo.commit, other_commit)
+    # The precondition: a plain question about the tree now answers the other one.
+    assert other_tree != repo.tree
+    assert _git(repo.root, "rev-parse", "HEAD^{tree}") == other_tree
+    assert _git(repo.root, "rev-parse", "HEAD") == repo.commit
+    dry = _go(repo.script, tmp_path, "--dry-run")
+    assert dry.returncode == 0, dry.stderr
+    assert _record(dry.stdout)[:2] == (repo.commit, repo.tree)
+    real = _deploy(repo, tmp_path)
+    assert real.returncode == 0, real.stderr
+    assert _record(real.stdout)[:2] == (repo.commit, repo.tree)
+    kept = _kept(repo.instance)
+    assert (kept["COMMIT"], kept["TREE"]) == (repo.commit, repo.tree)
+    assert other_tree not in (repo.instance / "deployed.txt").read_text(encoding="utf-8")
