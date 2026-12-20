@@ -12,7 +12,7 @@ Status: current.
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
 | W37 | The tests on GitHub in stages: a work branch per change, then `qas` and `main`; the whole test set runs once per change; `dev` gone since 2026-12-20 | W37.1 to W37.4 done (W37.1, a trial, not kept); W37.5, the five days' measure, not waited for (the owner's decision; measured in the week after the switch instead); W37.6, the switch, made 2026-12-20; left: W37.7, W37.8 and W37.9 | the owner at each 🔒 stop its plan names: before the second workflow push (W37.8), the local rule (W37.9) | [`plan-ci-stages.md`](plans/plan-ci-stages.md) |
-| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built on the work branch, not merged yet; left: the plans' rename (DC3.7) and the documents' test (DC5) | the owner's word for a pull request into `qas`; DC3.7 and DC5 wait for W37 | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
+| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built; left: the plans' rename (DC3.7) and the documents' test (DC5) | DC3.7 and DC5 wait for W37 | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
 
 ## To do
 

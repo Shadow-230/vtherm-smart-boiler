@@ -6,9 +6,9 @@ files and taken in); every decision answered by the owner the same day (DC-D1 to
 points asked back); approved by the owner on 2026-12-20 ("execute the plan"; many agents allowed).
 Where it stands: [the board](../plan.md). Being built through the flow of `CLAUDE.md`, "Building a
 step with subagents", part by part. Its pull requests go into `qas`: W37 made its switch on
-2026-12-20 and `dev` is gone (`plan-ci-stages.md`, W37.6). From DC1 on the parts are gathered on
-the work branch, one part's commits after another's, with no pull request yet (the owner,
-2026-12-20: "work on your branch for now, do not use `dev`"). Two steps wait for W37, which has
+2026-12-20 and `dev` is gone (`plan-ci-stages.md`, W37.6). DC0 to DC4 were gathered on the work
+branch, one part's commits after another's (the owner, 2026-12-20: "work on your branch for now,
+do not use `dev`"), and go into `qas` as one pull request. Two steps wait for W37, which has
 W37.7 to W37.9 left: DC5 (after W37.9) and the rename, DC3.7 (no other branch in work, the
 owner's `workflow` scope).
 
