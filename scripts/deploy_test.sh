@@ -162,11 +162,13 @@ read_record() {
     RECORD_TREE="$tree"
     # Every file there that is not as the commit has it: changed, staged, deleted, untracked, and
     # ignored ones too, as the stream takes them — each file of an ignored folder on its own
-    # line — but for what the stream leaves out.
+    # line — but for what the stream leaves out: what sits under a folder named __pycache__ (the
+    # whole name: "not__pycache__" is taken) and what ends in .pyc.
     list="$(git_here status --porcelain --untracked-files=all --ignored=traditional -- \
         "${DEPLOYED_PATHS[@]}")" || return 0
     RECORD_LIST="$(printf '%s\n' "$list" \
-        | grep -v -e '^$' -e '__pycache__/' -e '\.pyc"\{0,1\}$' || true)"
+        | grep -v -e '^$' -e '/__pycache__/' -e '/__pycache__"\{0,1\}$' -e '\.pyc"\{0,1\}$' \
+        || true)"
     if [ -z "$RECORD_LIST" ]; then
         RECORD_CHANGES=0
     else
