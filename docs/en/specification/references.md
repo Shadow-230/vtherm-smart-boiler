@@ -108,7 +108,9 @@ that mean more than one thing" below.
 | `W1` to `W38` (work items) | one item of the list of work after 0.2.4: anti-cycling, hydraulics, the water temperature, the boiler's data and more; an item that was built has a plan of its release | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items"; built in [plan-0.2.5.md](../development/plans/plan-0.2.5.md) (W18, W30 and W31 have step plans [plan-0.2.5-w18.md](../development/plans/plan-0.2.5-w18.md), [plan-0.2.5-w30.md](../development/plans/plan-0.2.5-w30.md), [plan-0.2.5-w31.md](../development/plans/plan-0.2.5-w31.md)) and [plan-0.2.6.md](../development/plans/plan-0.2.6.md) (W33: [plan-0.2.6-w33.md](../development/plans/plan-0.2.6-w33.md); W35; W36: [plan-0.2.6-w36.md](../development/plans/plan-0.2.6-w36.md)) |
 | `W37`, `W37.n` | the tests on GitHub, from a work branch to a release; `W37.n` is one step | [plan-ci-stages.md](../development/plans/plan-ci-stages.md) |
 | `O1` to `O17` | the owner's requests that plan W37 answers | plan-ci-stages.md |
-| `W37-Q1` to `W37-Q10`, `W36-Q1` to `W36-Q5` | a question to the owner; `Wn-Qm` is question m of work item n | plan-ci-stages.md; plan-0.2.6-w36.md |
+| `W37-Q1` to `W37-Q10`, `W36-Q1` to `W36-Q5`, `W39-Q1` to `W39-Q4` | a question to the owner; `Wn-Qm` is question m of work item n | plan-ci-stages.md; plan-0.2.6-w36.md; plan-deploy-from-github.md |
+| `W39`, `W39.n` | the test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy; `W39.n` is one step | [plan-deploy-from-github.md](../development/plans/plan-deploy-from-github.md) |
+| `W39-O1` | the owner's request that plan W39 answers | plan-deploy-from-github.md |
 | `VD1` to `VD8` | the steps of the plugin in the VTherm Dashboard | [plan-vtherm-dashboard.md](../development/plans/plan-vtherm-dashboard.md) |
 | `U1` to `U8` (look) | the steps of the plugin's look in the VTherm Dashboard and on the Boiler page | [plan-dashboard-ui.md](../development/plans/plan-dashboard-ui.md) |
 | `T1` to `T4` (dashboard) | the tests of that look: mount as the host does, the real dashboard, our own page, the bench | plan-dashboard-ui.md, the table of tests |

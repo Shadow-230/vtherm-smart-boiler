@@ -12,6 +12,7 @@ Status: aktualny.
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
 | DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | — (W37, na które czekały DC3.7 i DC5, jest zrobione od 2026-12-20) | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
+| W39 | Testowy Home Assistant wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej | Plan napisany i zrecenzowany; nic jeszcze nie zbudowano | Odpowiedzi właściciela na W39-Q1 do W39-Q4 i zatwierdzenie planu (🔒) | [`plan-deploy-from-github.md`](../../en/development/plans/plan-deploy-from-github.md) |
 
 ## Do zrobienia
 

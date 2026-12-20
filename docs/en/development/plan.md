@@ -12,6 +12,7 @@ Status: current.
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
 | DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built; left: the plans' rename (DC3.7) and the documents' test (DC5) | — (W37, which DC3.7 and DC5 waited for, is done since 2026-12-20) | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
+| W39 | The test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy | The plan is written and reviewed; nothing built yet | The owner's answers to W39-Q1 to W39-Q4 and the plan's approval (🔒) | [`plan-deploy-from-github.md`](plans/plan-deploy-from-github.md) |
 
 ## To do
 
