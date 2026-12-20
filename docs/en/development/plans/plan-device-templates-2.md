@@ -1,9 +1,8 @@
 # Device templates — the plan brought up to the code
 
-Status: planned 2026-11-30; T2 and T3 built, S1 passed (2026-12-04); T4, T5, T6, T7 and T8 built
-(2026-12-05), the J4 runs of T7 and T8 left to the user; S2 passed (2026-12-05); T9 built
-(2026-12-05), its J4 run left to the user; T10 and T11 built (2026-12-05); T12 next: the whole J4,
-started by the user. History once built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Release (the owner, 2026-12-06).** 0.2.3-beta.5 is `qas` 69ece67: the device templates T3–T11, I18's time ranges, the sidebar setting and the page's fixes, with J4 on that very code (in progress at the release, no plugin finding). I19, on `dev` after it, is not in it.
 

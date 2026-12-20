@@ -1,14 +1,15 @@
 # Plan 0.3 and after — the boiler's data, where the starts come from, and what follows
 
-Status: scope gathered on 2026-12-09 at the owner's request, from every item the repository put
-into 0.3 or deferred to it, and from the evidence of control's first days on the owner's real
-boiler. Nothing here is started. Each work item is planned in detail in a step plan of its own
-(`plan-0.3-<item>.md`) and built only at the owner's word. History once built: only the ✅ of a
-finished item is added. Reshaped on 2026-12-14/15 by the owner's decisions (below): the heat call
-went to a separate plugin, anti-cycling stays here, and more of the boiler's data came in.
-Reshaped again on 2026-12-15 into small releases ("Releases after 0.2.5", below): the fixes went
-to 0.2.5 ([`plan-0.2.5.md`](plan-0.2.5.md)); 0.3 is the boiler's data, 0.4 where the starts come
-from; the order after that is set when those releases are planned.
+Status: scope gathered on 2026-12-09 at the owner's request, from every item the repository put into
+0.3 or deferred to it, and from the evidence of control's first days on the owner's real boiler.
+Where each item stands is on [the board](../plan.md), not in this file, which says what each item
+is. Each work item is planned in detail in a step plan of its own (`plan-0.3-<item>.md`) and built
+only at the owner's word. History once built: only the ✅ of a finished item is added. Reshaped on
+2026-12-14/15 by the owner's decisions (below): the heat call went to a separate plugin,
+anti-cycling stays here, and more of the boiler's data came in. Reshaped again on 2026-12-15 into
+small releases ("Releases after 0.2.5", below): the fixes went to 0.2.5
+([`plan-0.2.5.md`](plan-0.2.5.md)); 0.3 is the boiler's data, 0.4 where the starts come from; the
+order after that is set when those releases are planned.
 
 ## Start here
 

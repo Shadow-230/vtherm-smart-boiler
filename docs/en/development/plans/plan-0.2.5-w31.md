@@ -1,9 +1,8 @@
 # Plan 0.2.5, item 1 — W31 "Boiler now" drawn as the boiler really is
 
-Status: planned 2026-12-16, revised the same day after the plan's critique; not started. Built
-only at the owner's word, through the flow of `CLAUDE.md`, "Building a step with subagents", after
-the owner's answers to the 🔒 decisions below. History once built: only the ✅ of a finished step
-is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Approved by the owner on 2026-12-16:** D1.1 (a), D1.2 (ii), D2 (b), D3 (a) — the guard now lets
 `sb-test-writer` write `frontend/src/**/*.test.ts` and `frontend/e2e/`, and keeps `sb-coder` from the

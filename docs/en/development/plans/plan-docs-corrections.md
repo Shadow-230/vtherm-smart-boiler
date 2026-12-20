@@ -4,12 +4,13 @@ Status: planned 2026-12-20 at the owner's request, after the analysis of the doc
 same day; revised the same day after the plan's critique (fifteen findings, each checked in the
 files and taken in); every decision answered by the owner the same day (DC-D1 to DC-D13 and the
 points asked back); approved by the owner on 2026-12-20 ("execute the plan"; many agents allowed).
-Being built through the flow of `CLAUDE.md`, "Building a step with subagents", part by part, each
-part one pull request and a stop — into `dev`, or by the flow in force once W37 has retired `dev`
-(`plan-ci-stages.md`, W37.6). From DC1 on the parts are gathered on the work branch, one part's
-commits after another's, with no pull request yet (the owner, 2026-12-20: "work on your branch for
-now, do not use `dev`"). Two steps wait for W37, which stood at W37.4 of nine that day: DC5
-(after W37.9) and the rename, DC3.7 (no other branch in work, the owner's `workflow` scope).
+Where it stands: [the board](../plan.md). Being built through the flow of `CLAUDE.md`, "Building a
+step with subagents", part by part, each part one pull request and a stop — into `dev`, or by the
+flow in force once W37 has retired `dev` (`plan-ci-stages.md`, W37.6). From DC1 on the parts are
+gathered on the work branch, one part's commits after another's, with no pull request yet (the
+owner, 2026-12-20: "work on your branch for now, do not use `dev`"). Two steps wait for W37, which
+stood at W37.4 of nine that day: DC5 (after W37.9) and the rename, DC3.7 (no other branch in work,
+the owner's `workflow` scope).
 
 Documents only, in English and Polish alike, plus one part of tests (DC5). No code of the plugin
 changes: nothing in control, nothing written to a boiler. The line numbers below are those of

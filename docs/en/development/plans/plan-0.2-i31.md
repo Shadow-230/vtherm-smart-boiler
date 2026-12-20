@@ -1,9 +1,8 @@
 # Plan 0.2, step I31 — Before the release candidate
 
-Status: planned 2026-12-11 with the owner's answers of the same day to the list of what is left
-before 0.2.3's release candidate; I31.1 to I31.3 built the same day at the owner's word, on their
-own branch with one pull request to `dev`. History once built: only the ✅ of a finished step is
-added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Release (the owner, 2026-12-12).** 0.2.3-rc.1, the first release candidate, is the plugin's code of `qas` 582a19b — beta.8's with F36 and L54 (#465), I31.1 to I31.5 (#466) and I31.6 to I31.8 (#468) — with the version, and #472 at the owner's word: the texts with a count, right for any number, and real screenshots in the README and the release's notes; its J4 the testing session's runs on `qas` bdc1a78 to 582a19b (no fault in control).
 

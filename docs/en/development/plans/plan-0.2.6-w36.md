@@ -1,14 +1,8 @@
 # Plan 0.2.6, W36 — A release made from `main` with no file changed (the SmartPI model)
 
-Status: planned 2026-12-17, approved by the owner the same day with W36-Q1 … W36-Q5 answered;
-built the same day (W36.0 … W36.7 ✅). Built only at the owner's word, through the flow of
-`CLAUDE.md` ("Building a step with subagents"), on its own branch with one pull request to `dev`.
-The owner's answers (2026-12-17): Q1 (a), Q2 (a), Q3 (b), Q4 (a), as recommended; Q5 (b), not
-hidden, as SmartPI. Nothing here
-touches control: no value written to a boiler changes, no control code changes. Revised the same
-day after an independent critique (the guards on published releases, not on tags; the zip from
-the tag's tree; the bookkeeping item by item; Q3's recommendation; Q5). History once built: only
-the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 What W36 saves, plainly: per release, the preparation pull request and its full test run, and
 the version written into 18 files. The runs of `dev` → `qas` → `main` stay as they are.

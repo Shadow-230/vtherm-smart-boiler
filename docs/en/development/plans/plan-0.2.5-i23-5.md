@@ -1,9 +1,8 @@
 # Plan 0.2.5, item 4 — I23.5: a settings save without a hand-back where the write path lapses by itself
 
-Status: planned 2026-12-16, revised the same day after the plan's critique; not started. Built only
-at the owner's word, after the owner's approval of this plan (🔒), through the flow of `CLAUDE.md`,
-"Building a step with subagents" — `sb-coder` on Opus, as the change is on the control path.
-History once built: only the ✅ of a finished step is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Approved by the owner on 2026-12-16:** D1 (a), D2 (a), D3 (a), D4 (a), D5 (a), as recommended.
 

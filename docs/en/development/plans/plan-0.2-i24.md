@@ -1,8 +1,8 @@
 # Plan 0.2, step I24 — Repair issues that last, and an "Ignore" that holds
 
-Status: planned 2026-12-08 with the owner's decisions of the same day; built the same day at the
-owner's word, reviewed independently and corrected, on one branch with one pull request to `dev`. History once built: only the ✅ of a finished step
-is added.
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 **Release (the owner, 2026-12-09).** 0.2.3-beta.7 is the plugin's code of `qas` 7834ab2 with only the version changed: I22 (without I22.16, which waits), I23, I24 and I25; its J4 the testing session's codes y, z and aa (#444).
 

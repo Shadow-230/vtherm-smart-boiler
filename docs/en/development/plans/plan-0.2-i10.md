@@ -1,6 +1,8 @@
 # Plan 0.2, step I10 — The Boiler panel and cards
 
-Status: history — kept as it was written, in English only; only the ✅ of a finished step is still added. The current documents: [the documentation map](../../README.md).
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
 
 Goal: the plugin shows its data itself, with nothing else to install: a page "Boiler" in Home
 Assistant's sidebar and the same parts as cards for the user's own dashboards. The page is used
