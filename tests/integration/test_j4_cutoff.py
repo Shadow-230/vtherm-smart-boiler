@@ -1,4 +1,4 @@
-"""J4's outdoor cut-off scenarios OC1 to OC5 (``devenv/j4/cutoff.py``, W33) in sequence, each
+"""J4's outdoor cut-off scenarios OC1 to OC6 (``devenv/j4/cutoff.py``, W33, W40) in sequence, each
 between the runner's own resets, as written, on the runner's ``HA`` in-process
 (``j4_inprocess.py``) with the simulator's gateway and its OpenTherm thermostat, as on instance 1
 — nothing connects anywhere. VT's central mode is a stand-in here: its "Frost protection" sets
@@ -25,7 +25,7 @@ from .test_acceptance import Rig, rig, start  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
-SCENARIOS = ("OC1", "OC2", "OC3", "OC4", "OC5")
+SCENARIOS = ("OC1", "OC2", "OC3", "OC4", "OC5", "OC6")
 CENTRAL_MODE = "select.central_configuration_central_mode"
 FROST_PRESET = 7.0  # VT's frost preset by default: its lowest temperature
 # Every module that registers scenarios, loaded beside the cut-off's.
@@ -113,6 +113,8 @@ async def test_the_cutoff_scenarios_pass_on_the_plugin(
     assert any("after the restart: no heat" in n for n in oc2)
     oc4 = [n for n in done["OC4"][1].notes if n.startswith("ok")]
     assert any("no_live_reading on" in n for n in oc4)
+    oc6 = [n for n in done["OC6"][1].notes if n.startswith("ok")]
+    assert any("the curve never on the sensor" in n for n in oc6)
     # The instance as it was: the option at its defaults, the signals and the outdoor back.
     assert rig.entry is not None
     control = rig.entry.options["control"]
@@ -186,6 +188,32 @@ async def test_oc5_fails_where_the_weather_entity_decides_at_once(
     )
     fails = failed(done, "OC5")
     assert "the weather entity standing in at 17.5 °C" in fails, done["OC5"][1].notes
+
+
+async def test_oc6_fails_where_a_restart_forgets_the_rejection(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """W40: a plugin that drops the stored rejection takes the stuck sensor back at once."""
+    from custom_components.vtherm_smart_boiler import control
+    from custom_components.vtherm_smart_boiler.core.signal_check import NOT_REJECTED
+
+    monkeypatch.setattr(control, "rejection_from_stored", lambda _raw, _now: NOT_REJECTED)
+    done = await _run(
+        ("OC6",),
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    fails = failed(done, "OC6")
+    assert any("the curve never on the sensor" in fail for fail in fails), done["OC6"][1].notes
 
 
 def test_the_scenarios_hold_the_plugins_values(runner: Any) -> None:

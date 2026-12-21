@@ -75,7 +75,8 @@ samego pliku z wynikami.
 - `restart.py` — B3, czysty restart Home Assistant, i B6, zabity kontener.
 - `corrections.py` — scenariusze poprawek z 2026-10-10 (G11): limit i ostrzeżenie korekty
   komfortu, reguła długiego palenia.
-- `cutoff.py` — OC1 do OC5, odcięcie przy temperaturze zewnętrznej.
+- `cutoff.py` — OC1 do OC6, odcięcie przy temperaturze zewnętrznej i czujnik zewnętrzny pominięty także po
+  restarcie.
 - `rooms.py` — własne urządzenia pokoju: czujnik temperatury, który zawodzi, okno, które się
   otwiera.
 - `vt_boiler.py` — centralny kocioł VT decydujący, czy kocioł grzeje.
