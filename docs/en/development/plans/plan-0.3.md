@@ -84,8 +84,8 @@ the water temperature after them).
   its number. The plans are ready (the owner asked for them on 2026-12-21). Their open decisions
   were settled from published sources on the same day, by the owner's rule: the literature first, the
   owner where it is silent. The one left to the owner, W42-D1, was decided on
-  2026-12-21: (a), the notice. Nothing is built before the owner's word to start (🔒). The order of
-  work, one pull request open at a time:
+  2026-12-21: (a), the notice. The owner gave the word to build the whole plan on the same day, with
+  several agents side by side. The order of work, one pull request open at a time:
 
   | Pull request | Items | Plan | Decisions |
   |---|---|---|---|

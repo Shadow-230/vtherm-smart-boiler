@@ -10,8 +10,8 @@ Both can leave the house cold, unattended. This plan settles what the curve foll
 
 ## Start here
 
-W40-D1 to W40-D4 are settled ("Decisions", below). Nothing is built before the owner's word to
-start (🔒); then W40.1. The item is aimed at the next release (the owner, 2026-12-21;
+W40-D1 to W40-D4 are settled ("Decisions", below). The owner gave the word to build it on
+2026-12-21, and every step is done. The item is aimed at the next release (the owner, 2026-12-21;
 [`plan-0.3.md`](plan-0.3.md), "Releases after 0.2.5" and group G). The session that corrected the
 documents does not build it.
 
@@ -337,11 +337,11 @@ Built by `sb-coder` **on Opus** (the control path) and `sb-test-writer` side by 
 `sb-docs-writer`. As written for the settled answers; the owner's other word would change W40.1 to
 W40.4.
 
-- **W40.1 — `core/`: what the day's mean reads** (W40-D1). A pure function in `core/curve.py` (or
+- ✅ **W40.1 — `core/`: what the day's mean reads** (W40-D1). A pure function in `core/curve.py` (or
   beside `day_mean`) that, given the two recorded series and whether the sensor is left out, gives
   the readings the mean rests on: the weather's alone when left out, `History.outdoor()`'s merge
   otherwise. `History.outdoor()` is not changed (fact 13). Tests first.
-- **W40.2 — `core/`: the kept rejection** (W40-D2). `check_outdoor` also returns, for STUCK, the
+- ✅ **W40.2 — `core/`: the kept rejection** (W40-D2). `check_outdoor` also returns, for STUCK, the
   tail's value and the time the tail began (`OutdoorCheck` gains two fields, `None` elsewhere). A
   pure state in `core/signal_check.py`: from the previous state, the check's verdict (or none), the
   live sensor reading (°C, or none) and whether control reads the weather entity fresh now, it gives
@@ -353,7 +353,7 @@ W40.4.
   weather reading and no stuck kind, its colder-wins rule is today's, unchanged. Its stored form,
   and a parser that drops an unreadable one (wrong type, unknown kind, NaN or infinite numbers) to
   "not rejected" with a log line, and clamps a time later than now to now (PB-28). Tests first.
-- **W40.3 — The Home Assistant layer.** `control.py` `_inputs` and `_outdoor_day_mean` use
+- ✅ **W40.3 — The Home Assistant layer.** `control.py` `_inputs` and `_outdoor_day_mean` use
   W40.1-W40.2, the state followed at every control step, control on or off (the cut-off runs with
   control off, `core/controller.py:60`); `sensor_rejected` for the cut-off follows the kept
   rejection (fact 3), so a sensor left out and without a reading is rejected there too. The state
@@ -365,10 +365,10 @@ W40.4.
   "while control keeps the sensor left out"; "Nothing is stored" keeps true of the cut-off's own
   state, the rejection it is given being stored by control) and of `_inputs` and
   `_outdoor_day_mean` brought in line.
-- **W40.4 — Texts** (W40-D3 a). Three new repair-issue texts for the left-out sensor (held, average,
+- ✅ **W40.4 — Texts** (W40-D3 a). Three new repair-issue texts for the left-out sensor (held, average,
   cold day), `translations/en.json` the source, the Polish in `pl.json` by the docs writer.
-- **W40.5 — Tests** (the test writer, from this plan): below.
-- **W40.6 — Docs** (English and Polish alike):
+- ✅ **W40.5 — Tests** (the test writer, from this plan): below.
+- ✅ **W40.6 — Docs** (English and Polish alike):
   - DR's interim clauses, in the scope §7 and the user guide with their Polish twins, now name
     **both** known faults — the day's mean and the lapsing verdict: both taken out, wherever they
     stand when this pull request is made.
