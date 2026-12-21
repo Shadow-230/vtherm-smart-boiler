@@ -138,16 +138,18 @@ async def left_out_rig(
     gateway: bool = False,
     control: bool = True,
     weather_entity: bool = True,
+    **control_options: Any,
 ) -> MockConfigEntry:
     """The sensor reads ``outdoor``, the weather entity ``weather``, with a recorded day of
-    ``older`` before; the analysis says ``check`` (stuck at ``outdoor`` by default); control on."""
+    ``older`` before; the analysis says ``check`` (stuck at ``outdoor`` by default); control on,
+    with ``control_options`` over the rig's."""
     rig.outdoor = outdoor
     rig.live()
     set_weather(rig, weather)
     if gateway:
         register(rig, rig.boiler.entity(Signal.OUTDOOR), "opentherm_gw")
     extra = {"weather": WEATHER_ENTITY} if weather_entity else {}
-    entry = add_current_entry(rig, options(rig.zones) | extra)
+    entry = add_current_entry(rig, options(rig.zones, **control_options) | extra)
     await set_up(rig, entry)
     if older is not None:
         history = entry.runtime_data.history
@@ -674,8 +676,8 @@ async def test_a_control_store_from_before_this_change_starts_as_today(
         # kept, counted from now (test_a_stuck_value_whose_time_cannot_be_read_is_kept_from_now)
         {"sensor": "x", "weather": "y", "stuck_value": None, "stuck_since": 1.0},
         {"sensor": "x", "weather": "y", "stuck_since": 1.0},  # a time without its value
-        {"sensor": "x", "weather": "y", "warm_since": "yesterday"},
-        {"sensor": "x", "weather": "y", "warm_since": math.inf},
+        # A warm time that cannot be read keeps the warm kind, counted from now
+        # (tests/core/test_signal_check.py, test_a_warm_time_that_cannot_be_read_…).
         {"sensor": 5, "weather": ["w"], "stuck_value": 10.0, "stuck_since": 1.0},
     ],
     ids=str,

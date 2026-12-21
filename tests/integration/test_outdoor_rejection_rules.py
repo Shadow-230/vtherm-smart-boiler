@@ -108,7 +108,10 @@ def last_setpoint(rig: Rig) -> float:
 
 async def warm_kept_and_lost(rig: Rig, monkeypatch: pytest.MonkeyPatch, **extra: Any) -> Any:
     """The sensor kept as reading warm (2 °C against the weather's −5 °C), the weather entity
-    carrying the curve a little while, then lost for 400 s: the stand-in is the held −5 °C."""
+    carrying the curve a little while, then lost for 400 s: the stand-in is the held −5 °C. No
+    ramp: what is checked is the outdoor value the curve takes, so each setpoint is the curve's
+    at the next decision rather than a step of the ramp towards it."""
+    extra.setdefault("ramp_k_per_min", "")  # stored empty: no ramp (None keeps the default)
     entry = await left_out_rig(rig, monkeypatch, deviating(7.0), outdoor=2.0, **extra)
     await rig.advance(120)
     assert source(rig) == "weather"
@@ -293,9 +296,9 @@ async def test_a_mixed_circuit_on_its_own_curve_follows_the_same_value(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A mixed circuit reads the same effective outdoor value: the weather lost for two hours,
-    the day's mean the stand-in, the sensor kept as reading warm reading −25 °C: its target (the
-    controller's entity) is the curve at −25 °C — much warmer water than at the mean — and, the
-    sensor warm again, back to the curve at the mean."""
+    the day's mean the stand-in, the sensor kept as reading warm reading −18 °C: its target (the
+    controller's entity) is the curve at −18 °C — much warmer water than at the mean, still under
+    the floor's 40 °C cap — and, the sensor warm again, back to the curve at the mean."""
     rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
     writes = devices(rig.hass)
     rig.outdoor = 2.0
@@ -323,11 +326,11 @@ async def test_a_mixed_circuit_on_its_own_curve_follows_the_same_value(
     assert targets
     at_the_mean = targets[-1]
     assert at_the_mean == pytest.approx(floor_curve.flow(OLDER_C), abs=1.5)
-    rig.outdoor = -25.0
+    rig.outdoor = -18.0
     await run(900)
     assert source(rig) == "average_24h"
     colder = [value for entity, value in writes if entity == TARGET][-1]
-    assert colder == pytest.approx(floor_curve.flow(-25.0), abs=1.5)
+    assert colder == pytest.approx(floor_curve.flow(-18.0), abs=1.5)
     assert colder > at_the_mean + 3.0
     rig.outdoor = 2.0
     await run(900)
