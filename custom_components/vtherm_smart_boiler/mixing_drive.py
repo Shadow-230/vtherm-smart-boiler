@@ -173,9 +173,10 @@ def valve_read(hass: HomeAssistant, entity_id: str) -> float | None:
 
 @dataclass(frozen=True, slots=True)
 class LeftValve:
-    """W42: a mixing valve the plugin still held as its last run ended, and that the settings no
-    longer name: nobody hands it back, so the user is told. ``drive``: ``None`` where the record
-    names none this version knows; ``found``: A, the target before control, °C, where known."""
+    """W42: a mixing valve the plugin still held as its last run ended, and that no circuit of the
+    settings takes back: nobody hands it back, so the user is told. ``drive``: ``None`` where the
+    record names none this version knows; ``found``: A, the target before control, °C, where
+    known."""
 
     entity: str
     drive: MixingDrive | None

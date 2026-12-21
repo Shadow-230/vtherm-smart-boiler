@@ -713,7 +713,7 @@
     "mixing_target": "Mixed water setpoint {value} (was {previous})",
     "mixing_target_plain": "The mixed water's setpoint changed",
     "mixing_target_detail": "the setpoint the plugin gives the mixing valve",
-    "mixing_closed": "Mixing valve closed for safety",
+    "mixing_closed": "Mixing valve: safety close asked for",
     "mixing_closed_too_hot": "The mixed water was too hot.",
     "mixing_closed_sensor_lost": "The mixed water's sensor was lost.",
     "mixing_circuit_unknown": "A mixed circuit",

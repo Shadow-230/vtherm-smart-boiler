@@ -3914,7 +3914,7 @@
     },
     "mixing_controller_range": {
       "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",
-      "description": "Najniższa temperatura, jaką przyjmuje {entity}, to {lowest}: więcej niż najwyższa temperatura obiegu {circuit}, {maximum}. Wtyczka nie ustawia tam więc żadnej temperatury i nie może przez niego zamknąć zaworu. Gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, zamiast tego woda kotła jest trzymana na {maximum}: podłoga jest chroniona, ale grzejniki na tym samym kotle też dostają chłodniejszą wodę.\n\nPopraw zakres sterownika, by przyjmował temperatury poniżej {maximum}, i sprawdź, na jaką temperaturę jest teraz ustawiony. To zgłoszenie wtedy samo zniknie."
+      "description": "Najniższa temperatura, jaką przyjmuje {entity}, to {lowest}: więcej niż najwyższa temperatura obiegu {circuit}, {maximum}. Wtyczka nie może więc ustawić tam temperatury obiegu ani zamknąć przez niego zaworu; najwyżej prosi o {lowest}. Gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, a sterownik chce więcej niż {maximum}, woda kotła jest zamiast tego trzymana na {maximum}: podłoga jest chroniona, ale grzejniki na tym samym kotle też dostają chłodniejszą wodę.\n\nPopraw zakres sterownika, by przyjmował temperatury poniżej {maximum}, i sprawdź, na jaką temperaturę jest teraz ustawiony. To zgłoszenie wtedy samo zniknie."
     },
     "mixing_left_target": {
       "title": "Ustaw sterownik zaworu mieszającego ręcznie",
@@ -3922,7 +3922,7 @@
         "step": {
           "confirm": {
             "title": "Ustaw sterownik zaworu mieszającego ręcznie",
-            "description": "Wtyczce nie udało się oddać {entity}, a jej ustawienia już tej encji nie wskazują: sterownik zostaje na ostatniej temperaturze, jaką dostał od wtyczki, a wtyczka nic już tam nie zapisze.\n\nUstaw {entity} na {temperature}, czyli na temperaturę sprzed sterowania, albo na inną, odpowiednią dla jego obiegu. Potem zatwierdź, żeby zamknąć to zgłoszenie."
+            "description": "Wtyczka nie zdołała oddać {entity} i już tą encją nie steruje: sterownik zostaje na ostatniej temperaturze, jaką dostał od wtyczki, a wtyczka nic tam teraz nie zapisuje.\n\nUstaw {entity} na {temperature}, czyli na temperaturę sprzed sterowania, albo na inną, odpowiednią dla jego obiegu. Potem zatwierdź, żeby zamknąć to zgłoszenie."
           }
         }
       }
@@ -3933,7 +3933,7 @@
         "step": {
           "confirm": {
             "title": "Ustaw sterownik zaworu mieszającego ręcznie",
-            "description": "Wtyczce nie udało się oddać {entity}, a jej ustawienia już tej encji nie wskazują: zostaje tak, jak wtyczka ustawiła ją ostatnio, a wtyczka nic już tam nie zapisze. Nie wiadomo, na co była ustawiona przed sterowaniem.\n\nUstaw {entity} na temperaturę odpowiednią dla jej obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać tamtejsza podłoga albo grzejniki. Potem zatwierdź, żeby zamknąć to zgłoszenie."
+            "description": "Wtyczka nie zdołała oddać {entity} i już tą encją nie steruje: encja zostaje tak, jak wtyczka ustawiła ją ostatnio, a wtyczka nic tam teraz nie zapisuje. Nie wiadomo, na co była ustawiona przed sterowaniem.\n\nUstaw {entity} na temperaturę odpowiednią dla jej obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać tamtejsza podłoga albo grzejniki. Potem zatwierdź, żeby zamknąć to zgłoszenie."
           }
         }
       }
@@ -3944,7 +3944,7 @@
         "step": {
           "confirm": {
             "title": "Zamknij zawór mieszający ręcznie",
-            "description": "Wtyczce nie udało się zamknąć {entity}, a jej ustawienia już tej encji nie wskazują: zawór może zostać częściowo otwarty i nic go nie reguluje, a wtyczka nic już tam nie zapisze. Obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury.\n\nZamknij {entity} ręcznie albo oddaj go pod sterownik, który go poprowadzi. Potem zatwierdź, żeby zamknąć to zgłoszenie."
+            "description": "Wtyczka nie zdołała zamknąć {entity} i już tą encją nie steruje: zawór może zostać częściowo otwarty i nic go nie reguluje, a wtyczka nic tam teraz nie zapisuje. Obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury.\n\nZamknij {entity} ręcznie albo oddaj go pod sterownik, który go poprowadzi. Potem zatwierdź, żeby zamknąć to zgłoszenie."
           }
         }
       }

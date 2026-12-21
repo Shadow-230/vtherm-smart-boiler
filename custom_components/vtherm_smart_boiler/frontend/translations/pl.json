@@ -713,7 +713,7 @@
     "mixing_target": "Zadana wody zmieszanej {value} (było {previous})",
     "mixing_target_plain": "Zmieniła się zadana wody zmieszanej",
     "mixing_target_detail": "zadana, którą wtyczka daje zaworowi mieszającemu",
-    "mixing_closed": "Zawór mieszający zamknięty dla bezpieczeństwa",
+    "mixing_closed": "Zawór mieszający: żądanie zamknięcia dla bezpieczeństwa",
     "mixing_closed_too_hot": "Woda zmieszana była za gorąca.",
     "mixing_closed_sensor_lost": "Utracono czujnik wody zmieszanej.",
     "mixing_circuit_unknown": "Obieg mieszany",

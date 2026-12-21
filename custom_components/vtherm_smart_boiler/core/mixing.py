@@ -21,9 +21,10 @@ requires to be confirmed (EN 1264-4 §4.2.2.5.1).
 Where the close cannot be made (W41), the boiler's water is held at the circuit's maximum without
 a hot reading's wait (``WaterHold``). A: a controller whose lowest is above the maximum cannot be
 told to close (``cannot_close``) — held at once when the water is too hot, or its sensor is lost
-while the controller shows a target above the maximum or has never shown one. Its lowest is still
-written where it shows a higher target, never where it shows a lower one or none, so a "close"
-never opens the valve. B: a close that has not gone out for ``STUCK_S`` while the sensor is lost.
+while the controller shows a target above the maximum or has never shown one; a hold too hot water
+began goes on through a lost sensor, whatever the target. Its lowest is still written where it
+shows a higher target, never where it shows a lower one or none, so a "close" never opens the
+valve. B: a close that has not gone out for ``STUCK_S`` while the sensor is lost.
 
 The hand-back: A puts back the target found before control, never above the circuit's maximum and
 inside the controller's range; B leaves the valve closed — the floor without heat rather than too
@@ -404,16 +405,18 @@ def follow_target_hold(
     ``shown``: the target it shows, ``None`` where it shows none now — the last one counts then.
     It starts at once where the controller cannot close and the water is too hot (the safety has
     tripped), or the sensor is lost while the target is above the maximum or was never shown.
-    A lost sensor with a target at or below the maximum starts nothing and ends a hold: the
-    controller goes on with its own loop. With a reading, a hold goes on while the water is above
-    the maximum — after too hot water also until the target is at or below it."""
+    A lost sensor with a target at or below the maximum starts nothing and ends a hold a lost
+    sensor began: the controller goes on with its own loop. After too hot water it ends none, and
+    starts one where the safety is still tripped: the water ran too hot with that target, so the
+    controller was not regulating. With a reading, a hold goes on while the water is above the
+    maximum — after too hot water also until the target is at or below it."""
     shown_now = usable(shown)
     last = hold.shown if shown_now is None else shown_now
     above = last is None or last > maximum + _EPSILON
     reading = usable(mixed)
     hot = safety.tripped or (hold.held and hold.hot)
     if reading is None:
-        held = above and (hold.held or blocked)
+        held = (hold.held or blocked) and (hot or above)
     elif hold.held:
         held = reading > maximum or (hot and above)
     else:
