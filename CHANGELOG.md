@@ -19,8 +19,11 @@ are GitHub pre-releases.
   of the betas and of releases long past: what still holds is told where the guide describes
   the behaviour. Its longest paragraphs are lists now, with the page's pictures beside them. The
   guide says when the holds may light the burner again and which outdoor sensor is left out of
-  the curve. The guide's part "How it works" is in shorter sentences and paragraphs now, and says
-  the same as before.
+  the curve. The guide's parts "How it works" and "Alarms and repair issues" are in shorter
+  sentences and paragraphs now, and say the same as before. The alarm "Long burn without
+  warming" now says that two of its reasons, the water too cool and one room not warming, are
+  named only once the water has reached its setpoint; before, the guide tied that to the first
+  reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
 
 ## [0.2.7] — 2026-12-19

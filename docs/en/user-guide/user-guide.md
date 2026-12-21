@@ -2708,13 +2708,22 @@ of Home Assistant, and shows from Home Assistant's start. If you choose **Ignore
 ignored. It goes only when the plugin finds its cause gone, when you no longer pick the input it
 rests on in the settings, or when you remove the integration. If the cause comes back after that,
 it is a new issue, and it shows again. An input that is unavailable for a while changes nothing.
-These issues are advice: the rooms that can never start the boiler alone, short cycles in
-Versatile Thermostat, the thermostats VT's central boiler leaves out, the lowest water
-temperature's suggestion, the boiler at its power limit (it goes when that burn ends: when the
-flame is seen off; while the flame is unknown it stays), hot water and heating told apart wrongly,
-flow and return swapped, the outdoor sensor reading like a room, ESPHome sensors that do not
-repeat, a heating circuit with no rooms, the setup left unfinished, and the review of a changed
-default.
+
+These issues are advice:
+
+- the rooms that can never start the boiler alone
+- short cycles in Versatile Thermostat
+- the thermostats VT's central boiler leaves out
+- the lowest water temperature's suggestion
+- the boiler at its power limit (it goes when that burn ends: when the flame is seen off; while
+  the flame is unknown it stays)
+- hot water and heating told apart wrongly
+- flow and return swapped
+- the outdoor sensor reading like a room
+- ESPHome sensors that do not repeat
+- a heating circuit with no rooms
+- the setup left unfinished
+- the review of a changed default
 
 The other issues tell what happens now: a hand-back owed, a blocker, a signal stuck now. Each
 follows its own rule. Some go at a reload and come back at once while the cause holds.
@@ -2744,16 +2753,51 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 |---|---|---|
 | Water pressure low | below the "add water" level you set | add water as the manual says |
 | Water pressure high | above the limit you set | see the repair issue below |
-| Water pressure falling | falling by more than 0.2 bar, water temperature allowed for: the last day against days 4 to 8 before, read only at still moments, the flame off for 10 minutes. The pump's push raises the reading, so where its signal or the boiler's heating mode is mapped, moments with the pump standing and with it running are never compared: the standing ones first, the running ones where those are too few — a pump that runs all season. Where the boiler burns nearly all day, the last 48 or 72 hours are taken for enough still moments. While it cannot be judged, it says how many still readings it has and needs | look for a leak |
-| Flue gas too hot | above the limits you set — by default a warning above 90 °C, which a healthy condensing boiler stays below at full power, and an alarm above 100 °C, below plastic flues' 120 °C rating; for the warning, the flue-gas temperature in the boiler's technical data at full power with 80/60 °C water, plus 5 °C, fits it best | book a boiler service |
-| Flue gas rising above return | flue gas hotter above the return than before: the last day against days 4 to 8 before, at like power — within one band of 10 modulation points, a rise of more than 5 °C; with no modulation signal, more than 10 °C, as power alone moves the difference by 10–23 °C | book a service |
+| Water pressure falling | falling by more than 0.2 bar, water temperature allowed for: the last day against days 4 to 8 before, read only at still moments, the flame off for 10 minutes. The pump's push raises the reading. So where its signal or the boiler's heating mode is mapped, moments with the pump standing and with it running are never compared. The standing ones come first, the running ones where those are too few — a pump that runs all season. Where the boiler burns nearly all day, the last 48 or 72 hours are taken for enough still moments. While it cannot be judged, it says how many still readings it has and needs | look for a leak |
+| Flue gas too hot | above the limits you set — by default a warning above 90 °C, which a healthy condensing boiler stays below at full power, and an alarm above 100 °C, below plastic flues' 120 °C rating. For the warning, the flue-gas temperature in the boiler's technical data at full power with 80/60 °C water, plus 5 °C, fits it best | book a boiler service |
+| Flue gas rising above return | flue gas hotter above the return than before: the last day against days 4 to 8 before, at like power — within one band of 10 modulation points, a rise of more than 5 °C. With no modulation signal, more than 10 °C, as power alone moves the difference by 10–23 °C | book a service |
 | Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours. It names the trigger of the starts and the likely cause ([4.3](#43-when-heating-goes-on-and-off)) | check VT's cycle (10–15 min for gas, at least 20 for oil), VT's thresholds and activation delay, the curve and the limits — as its cause says |
-| Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted — the evidence for this rule is weak; where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), instead: an alarm at a rise of 3 or more on either in a day — or your boiler's ignition tries, where you give them — and a warning for a rise on 2 or more of the last 7 days | have it checked |
-| Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter (a slow drift, about 1 °C a week shows). Its attribute says which. It is measured on the burner's own pauses while heat is asked for; where the burns end with VT's call — as under the plugin's control — such pauses hardly ever come, and it shows "does not apply" instead of staying unknown. While it cannot be judged, it says how many pauses it has and needs | have it checked |
+| Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted. The evidence for this rule is weak. Where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), the rule uses those counts instead. It then gives an alarm at a rise of 3 or more on either in a day — or of your boiler's ignition tries, where you give them. With those counts it also warns for a rise on 2 or more of the last 7 days | have it checked |
+| Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault). Or it drifts over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter. That is a slow drift: about 1 °C a week shows. Its attribute says which. It is measured on the burner's own pauses while heat is asked for; where the burns end with VT's call — as under the plugin's control — such pauses hardly ever come, and it shows "does not apply" instead of staying unknown. While it cannot be judged, it says how many pauses it has and needs | have it checked |
 | Low flow: valves closed, pump running | all valves closed while the pump runs for 15 minutes: no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |
-| Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. A run ends when the flame is off while nothing asks for heat, so one run is one request; the hours the tank charges do not count. A radiator room is judged over 3 h, an underfloor room over 6 h, as a floor answers slowly. A room whose target was just raised, or whose window is open or just closed, is left out until it is back (less than 0.3 °C under its earlier temperature, and not for more than 1 h, or 6 h for a floor). A window open more than 10 minutes in any room, longer than an ordinary airing (the Umweltbundesamt advises 5 to 10 minutes), pauses "water too cool" until it is closed and its room back; a room that fell short meanwhile is tagged "perhaps a neighbour's window". Its reason says: the water too cool for the rooms short — more than one room, or more than half of them; the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum —, one room not warming (alone in an otherwise satisfied house: check its radiator or floor loop, its valve and its window; not the curve), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot. One reason per run: the reason named stays until another has been found for 30 minutes without a break, so rooms recovering in turn do not switch it back and forth; when the first comes back within the 30 minutes, the count starts again (ASHRAE Guideline 36: a fault must last 30 minutes before it is reported, against false alarms). When the rule finds nothing, the alarm ends at once: no source gives a delay before an alarm clears. Its **Why** names a room whose thermometer has gone quiet ([4.4](#44-the-water-temperature)), with how long ago VT measured it. Where VT reads a room's humidity from a sensor picked in its thermostat's settings, a room the alarm names whose humidity rose by more than 6 points within an hour is noted in the why: cooking, a bath, drying or airing may be at play. That is twice the accuracy makers give for common room sensors (±3 %), as two readings may each be off that much; it changes nothing in the judgement | water too cool: raise the curve; one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
-| Rooms keep calling | a room calling for 6 h without the boiler resting — the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time; rooms taking turns do not count. The boiler rests when nothing asks for heat for longer than one room-control period: the longest of VT's longest cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and your boiler's anti-cycling time where you give it. A pause while heat is still asked for is the boiler cycling, not a rest. Its attributes name the rooms, and its journal entry shows each room and since when it called, and a room whose thermometer is quiet — VT's last measurement older than its thermostat's safety delay — with how long (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
+| Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. Told in full below the table. | water too cool: raise the curve; one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
+| Rooms keep calling | a room calling for 6 h without the boiler resting — the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time. Rooms taking turns do not count. The boiler rests when nothing asks for heat for longer than one room-control period: the longest of VT's longest cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and your boiler's anti-cycling time where you give it. A pause while heat is still asked for is the boiler cycling, not a rest. Its attributes name the rooms, and its journal entry shows each room and since when it called, and a room whose thermometer is quiet — VT's last measurement older than its thermostat's safety delay — with how long (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
+
+**Long burn without warming**, in full:
+
+- A run ends when the flame is off while nothing asks for heat, so one run is one request. The
+  hours the tank charges do not count.
+- A radiator room is judged over 3 h, an underfloor room over 6 h, as a floor answers slowly.
+- A room whose target was just raised, or whose window is open or just closed, is left out until
+  it is back. Back means less than 0.3 °C under its earlier temperature. It is left out for no
+  more than 1 h, or 6 h for a floor.
+- A window open more than 10 minutes in any room, longer than an ordinary airing (the
+  Umweltbundesamt advises 5 to 10 minutes), pauses "water too cool" until it is closed and its
+  room back. A room that fell short meanwhile is tagged "perhaps a neighbour's window".
+- The alarm's reason says:
+  - the water too cool for the rooms short — more than one room, or more than half of them
+  - one room not warming (alone in an otherwise satisfied house: check its radiator or floor
+    loop, its valve and its window; not the curve)
+  - the boiler at its power limit (the flame on throughout, below its setpoint at high
+    modulation)
+  - or the water too hot
+
+  The first two are named only where the flow reached its setpoint at least once in the last half
+  hour, or stays above it with the boiler at its minimum.
+- One reason per run: the reason named stays until another has been found for 30 minutes without
+  a break, so rooms recovering in turn do not switch it back and forth. When the first comes back
+  within the 30 minutes, the count starts again (ASHRAE Guideline 36: a fault must last 30
+  minutes before it is reported, against false alarms).
+- When the rule finds nothing, the alarm ends at once: no source gives a delay before an alarm
+  clears.
+- The alarm's **Why** names a room whose thermometer has gone quiet
+  ([4.4](#44-the-water-temperature)), with how long ago VT measured it.
+- Where VT reads a room's humidity from a sensor picked in its thermostat's settings, a room the
+  alarm names whose humidity rose by more than 6 points within an hour is noted in the why.
+  Such a rise may come from cooking, a bath, drying or airing. The 6 points are twice the
+  accuracy makers give for common room sensors (±3 %), as two readings may each be off that much.
+  The note changes nothing in the judgement.
 
 Repair issues:
 
@@ -2767,7 +2811,7 @@ Repair issues:
 | The boiler reports a fault that stops it | the plugin keeps heating off while the boiler reports it, and switches it on again once the fault clears. Read the fault on the boiler and follow its manual |
 | The boiler keeps stopping at the lowest water temperature | many heating burns at about the same water stopped within minutes because the water was warm enough, while rooms still asked for heat. It names a higher lowest water temperature to set under **Lowest water temperature**: longer burns are likely, fewer starts are not guaranteed. Nothing changes until you change it |
 | The boiler keeps stopping at its lowest water temperature | the same, where the device sets the water itself: raise its lowest flow temperature, or its curve's foot point; the plugin changes nothing there |
-| The boiler is at its power limit for … | 3 h of burning without a break at 90 % modulation or more, the water well below its setpoint, rooms short: check that the boiler is set to its full heating power, and whether the house loses more heat than the boiler was sized for. Control changes nothing |
+| The boiler is at its power limit for … | 3 h of burning without a break at 90 % modulation or more, the water well below its setpoint, rooms short. Check that the boiler is set to its full heating power, and whether the house loses more heat than the boiler was sized for. Control changes nothing |
 
 For pressure, your alarm limit must be below the safety valve's rating, printed on the valve.
 
@@ -2801,7 +2845,7 @@ Repair issues about control:
 
 | Repair issue | Meaning and what to do |
 |---|---|
-| The boiler could not be handed back yet | its setpoint entity, heating switch or gateway does not take the hand-back. It is retried every minute; meanwhile the boiler may keep the last water temperature. Check that the device is available. If you returned the boiler to its own control by hand, or the device is gone for good, confirm in the issue: the plugin stops retrying, forgets what it owed, and the settings accept another device. Where the connection or its devices changed in the settings since the plugin took the boiler, the hand-back still goes to the device that took it, and control takes the boiler through the new settings only once that is done or confirmed (**Control state**: **The boiler is first handed back through the connection it was taken with**). Right after a restart or a reload it can show for about a minute, where the boiler's device did not confirm the hand-back before the stop ended: it goes by itself once the hand-back is confirmed or control takes the boiler again, and the journal shows **Hand-back sent, not confirmed yet** at the stop |
+| The boiler could not be handed back yet | its setpoint entity, heating switch or gateway does not take the hand-back. It is retried every minute; meanwhile the boiler may keep the last water temperature. Check that the device is available. Told in full below the table. |
 | Another controller took the boiler after the hand-back | an automation, a device's program or another integration holds what the plugin had set. The hand-back counts as done, and the plugin does not write there again. Where a hand-back stops heating, the boiler heats only under that controller |
 | Another controller writes to the boiler: control stepped aside | it changed the plugin's value again after the plugin wrote it back once. Stop it, then switch control off and on; with **Return by itself after another controller** on, control also returns after an hour without other writes |
 | Another controller switches the boiler: control stepped aside | the same, for a switch the plugin had not switched |
@@ -2820,22 +2864,44 @@ Repair issues about control:
 | Some alarm reactions are no longer offered | those alarms now only inform; the plugin stops heating only while the boiler itself reports a fault that stops it |
 | Boiler water too low for a mixing valve | a warning, one for each circuit behind a mixing valve the plugin runs: its highest water temperature plus the 5 °C its valve needs is above the boiler's highest water temperature, or the straight circuit's. On the coldest days that circuit may stay short. Raise that maximum if the installation allows it, or lower the mixed circuit's. It is checked at each start of the plugin, after a settings save too, and goes at its stop |
 
-**Control** also names the setup answers that keep control off: monitoring only, a
-control or a topology that does not fit the boiler's connection, and on ESPHome the safe start
-not confirmed. It also names a boiler connection that no checked device file of the plugin
-describes: that connection stays at monitoring only until a plugin update (§7.5). It also names an
-entity that control writes or reads and that is also one of your hot-water entities
-([4.8](#48-hot-water)): control stays off until you pick a separate entity for each. It also
-names a read-back that has another role in the settings — a circuit's sensor, the weather, VT's
-helper or thresholds, another entity of control's ([12.4](#124-heating)): control stays off
-until you pick a separate entity for each. For a circuit behind a mixing valve the plugin runs
-([4.10](#a-circuit-behind-a-mixing-valve)) it names: a setting missing — the highest water
-temperature, its water, the mixed water's sensor or the valve's entity
-(`mixing_incomplete`); an entity of it with another role — the boiler's flow, another circuit's,
-a room or an entity control writes (`mixing_entity_in_two_roles`); such a circuit on a relay,
-which sets no water temperature (`mixing_on_relay`); and a floor on it without its safety
-limiter confirmed (`mixing_floor_limiter_not_confirmed`). Control stays off until each is put
-right in the circuit's form; the monitor keeps running.
+**The boiler could not be handed back yet**, in full:
+
+- If you returned the boiler to its own control by hand, or the device is gone for good, confirm
+  in the issue. The plugin stops retrying, forgets what it owed, and the settings accept another
+  device.
+- Where the connection or its devices changed in the settings since the plugin took the boiler,
+  the hand-back still goes to the device that took it. In that case, control takes the boiler
+  through the new settings only once the hand-back is done or confirmed (**Control state**: **The
+  boiler is first handed back through the connection it was taken with**).
+- Right after a restart or a reload the issue can show for about a minute, where the boiler's
+  device did not confirm the hand-back before the stop ended. It goes by itself once the
+  hand-back is confirmed or control takes the boiler again, and the journal shows **Hand-back
+  sent, not confirmed yet** at the stop.
+
+**Control** also names the setup answers that keep control off: monitoring only, a control or a
+topology that does not fit the boiler's connection, and on ESPHome the safe start not confirmed.
+It also names:
+
+- a boiler connection that no checked device file of the plugin describes: that connection stays
+  at monitoring only until a plugin update (§7.5)
+- an entity that control writes or reads and that is also one of your hot-water entities
+  ([4.8](#48-hot-water)): control stays off until you pick a separate entity for each
+- a read-back that has another role in the settings — a circuit's sensor, the weather, VT's
+  helper or thresholds, another entity of control's ([12.4](#124-heating)): control stays off
+  until you pick a separate entity for each
+
+For a circuit behind a mixing valve the plugin runs ([4.10](#a-circuit-behind-a-mixing-valve)),
+control names:
+
+- a setting missing — the highest water temperature, its water, the mixed water's sensor or the
+  valve's entity (`mixing_incomplete`)
+- an entity of it with another role — the boiler's flow, another circuit's, a room or an entity
+  control writes (`mixing_entity_in_two_roles`)
+- such a circuit on a relay, which sets no water temperature (`mixing_on_relay`)
+- a floor on it without its safety limiter confirmed (`mixing_floor_limiter_not_confirmed`)
+
+Control stays off until each of these is put right in the circuit's form; the monitor keeps
+running.
 
 ### 7.3 Zones
 
@@ -2860,8 +2926,8 @@ right in the circuit's form; the monitor keeps running.
 | Short cycles in Versatile Thermostat for …: many boiler starts | one issue per room: set the room's cycle in VT to at least the minutes it names (10 for gas, 20 for oil), and VT's minimal activation to at least the seconds it names (60, 240) — why: [4.3](#43-when-heating-goes-on-and-off). The plugin changes nothing in VT |
 | Versatile Thermostat is too old for the plugin | older than the oldest version the plugin supports, or it cannot load the plugin's feature manager: VT cannot hand its thermostats over. Update VT; control is blocked meanwhile |
 | Reload Versatile Thermostat once | at a first installation while VT runs: restart Home Assistant or reload VT's entries; until then the plugin knows no room. Its "Submit" checks again; the issue also goes by itself as soon as a thermostat comes |
-| Versatile Thermostat's central boiler leaves out … | one issue per thermostat: it never makes the boiler heat. Tick "Used by central boiler" in VT if this boiler heats its room; one left out on purpose (a bypass) is marked with its issue's **Fix**, or in its circuit's form (§4.10): it gets its circuit's water, never asks for heat and is named no more, and the circuit's settings undo it. A parent over other VT thermostats is never named |
-| … can never start the boiler alone | one issue per room: VT's central boiler never starts the boiler for this room on its own: it gets heat only while another room calls. It names the room and its entity, how long it waited at full demand over the last 7 days while the boiler was not called (VT's activation delay left out), VT's two thresholds and the room's power and devices in VT. It comes once the room has waited 3 hours in that week, only with both of VT's thresholds picked, and goes once the room can start the boiler alone. The plugin changes nothing in VT: lower a threshold there, or leave the room to heat with the others ([4.3](#rooms-that-cannot-start-the-boiler-alone)) |
+| Versatile Thermostat's central boiler leaves out … | one issue per thermostat: it never makes the boiler heat. Tick "Used by central boiler" in VT if this boiler heats its room. A thermostat left out on purpose (a bypass) is marked with its issue's **Fix**, or in its circuit's form (§4.10). Such a thermostat gets its circuit's water, never asks for heat and is named no more, and the circuit's settings undo it. A parent over other VT thermostats is never named |
+| … can never start the boiler alone | one issue per room: VT's central boiler never starts the boiler for this room on its own: it gets heat only while another room calls. It names the room and its entity, and how long it waited at full demand over the last 7 days while the boiler was not called (VT's activation delay left out). It also names VT's two thresholds and the room's power and devices in VT. It comes once the room has waited 3 hours in that week, only with both of VT's thresholds picked, and goes once the room can start the boiler alone. The plugin changes nothing in VT: lower a threshold there, or leave the room to heat with the others ([4.3](#rooms-that-cannot-start-the-boiler-alone)) |
 | A circuit has asked for heat for a day without a break | a circuit's **Circuit asks for heat** entity read on for over 24 hours without a break; a stretch unavailable is no break. The issue names each such circuit and its entity. The boiler still heats for it: the plugin changes nothing. Likely an automation that never turns the entity off, or an entity that means something else: check the automation, or pick another entity in the circuit's settings. The issue goes once the entity reads off |
 
 "3 variants": the boiler does not heat, or it is back on its own control (its thermostat or its
@@ -2882,7 +2948,7 @@ When "Signals" is off, its attributes name the signal with the problem.
 | Repair issue | Meaning and what to do |
 |---|---|
 | The boiler's data is lost: control handed it back | flame or flow not fresh for 5 minutes within 10: nothing is written without fresh data. Check the device, its link and the flame and flow entities; control resumes once the data is fresh for a minute |
-| The relay cannot be reached (4 variants) | out of reach for 5 minutes. The plugin sends its command again once it is back; meanwhile you can switch it in its own app or page. Until then it stays as it was, or does what its own settings say after a power cut — each variant names what you declared: off (the boiler waits off), on or its last state (the boiler may heat without control), or not known |
+| The relay cannot be reached (4 variants) | out of reach for 5 minutes. The plugin sends its command again once it is back; meanwhile you can switch it in its own app or page. Until then it stays as it was, or does what its own settings say after a power cut. Each variant names what you declared: off (the boiler waits off), on or its last state (the boiler may heat without control), or not known |
 | The relay does not take the command | three tries this session failed: control stops until you switch it off and on, and the plugin tries again when control next takes the boiler. In the "off" variant the boiler may keep heating |
 | The relay has stopped taking commands (two variants) | for about 15 minutes — three checks — it showed none of the plugin's commands. Not "on": the house is not heated, frost protection included; the plugin sends "on" again at every check. Not "off": the boiler may keep heating and control stops; the relay was set once to its state after hand-back, which cannot be relied on either |
 | Something else switches the relay: control stepped aside | an automation, its button, a person, or restarts it does not report. The plugin switched it once to its state after hand-back and leaves it alone. Declare its state after a power cut and its timer, then switch control off and on |
@@ -2913,12 +2979,12 @@ When "Signals" is off, its attributes name the signal with the problem.
 | The plugin's memory of the boiler could not be read | the file where it remembers whether it holds the boiler is missing or damaged. It hands back first, where its settings allow; the issue goes once the boiler shows that hand-back, and control then works as usual |
 | The plugin cannot save its memory of the boiler | a full disk or read-only storage (the log has the error). Control does not take the boiler, as a restart could forget what it wrote; the plugin tries every minute, and control resumes once saving has worked for a few minutes |
 | The boiler may still hold a value from Smart Boiler | hand back by hand: reset the setpoint entity, or clear the gateway's overrides |
-| Hot water and heating may be told apart wrongly | the gas counted as hot water changes with the outdoor temperature, while hot water is used about the same all year: some heating burns may count as hot water, or the other way round, and the building's heat loss and the gas per degree-day take the same error. Check the hot-water and heating signals. Information only; it goes once the hot-water gas no longer follows the weather |
+| Hot water and heating may be told apart wrongly | the gas counted as hot water changes with the outdoor temperature, while hot water is used about the same all year. So some heating burns may count as hot water, or the other way round. The building's heat loss and the gas per degree-day take the same error. Check the hot-water and heating signals. Information only; it goes once the hot-water gas no longer follows the weather |
 | A modulation cap may still limit the boiler | an earlier version may have left a cap, and the plugin no longer removes it ([4.13](#413-a-modulation-cap-left-by-an-earlier-version)). On an OpenTherm Gateway, clear its override (the action "Set maximum modulation", level −1) or switch it off and on; elsewhere set the device's maximum modulation back to its own value, usually 100 %. Then ignore the message |
 | A device file of the plugin failed its check | a file that came with the plugin, which says what a boiler connection can do, did not pass its check. The connections it describes stay at monitoring only until a plugin update fixes the file: control does not run for them, and where control ran, it handed the boiler back. **Control mode** keeps the mode you saved, with a note that control waits for the device file; you can still switch control off there, and a save keeps the mode. Once the file is fixed, control comes back as you left it. Update or reinstall the plugin; if the notice stays, tell the plugin's author |
 | Device files of the plugin are missing | the plugin's folder of device files holds none, or fewer than come with the plugin — an update may have stopped halfway. The notice names the folder and the connections no file there describes: they stay at monitoring only until their files are back, control is not offered for them, and where control ran, it handed the boiler back. Update or reinstall the plugin; if the notice stays, tell the plugin's author |
 | Smart Boiler's setup is not finished | sections left for later run with their defaults, and control stays off where they are needed: confirm each in the settings and choose **Save and finish**. A circuit's rooms can be picked once Versatile Thermostat has handed them over |
-| The hot-water setpoint has not been put back yet | after the update: the plugin's former built-in "heat now" left the hot-water setpoint raised, and the first start's one write did not bring it back as the boiler confirms it within 2 minutes — or your entity stayed away for 5 minutes, or the old run had spent its 3 tries. It names your entity and the value, in the entity's unit. Set it yourself, there or at the boiler; nothing more is written, and the issue goes once the value is back |
+| The hot-water setpoint has not been put back yet | after the update: the plugin's former built-in "heat now" left the hot-water setpoint raised. After the update, the first start's one write did not bring the setpoint back as the boiler confirms it within 2 minutes — or your entity stayed away for 5 minutes, or the old run had spent its 3 tries. It names your entity and the value, in the entity's unit. Set it yourself, there or at the boiler; nothing more is written, and the issue goes once the value is back |
 | The hot-water setpoint may still be raised | the integration was removed before a setpoint the former built-in "heat now" raised was back: set the value it names yourself |
 
 "The boiler may still hold a value" and "may still be raised" appear after the integration was
