@@ -571,9 +571,12 @@ Needs DC-D1, DC-D2, DC-D3.
   posted elsewhere — stop working: GitHub keeps no trace of a file's old name.
 
   Built 2026-12-21 on `qas` d1597e0e with DC5: 44 files renamed (W39's plan with them), their
-  889 mentions replaced in 229 files by one script; in the code only comments and docstrings
+  883 mentions replaced in 228 files by one script; in the code only comments and docstrings
   changed, the built page not at all. This plan keeps the old names where it records the
-  decisions on them (DC-D2, DC-D12) and in the list below.
+  decisions on them (DC-D2, DC-D12) and in the list below. `.github/workflows/tests.yml` was left
+  as it was, at the owner's word of 2026-12-21: no `workflow` scope is given for comments alone.
+  Its comments still name six plans by their old file names; they follow with the next change to
+  the workflow.
 
   The names, listed for the owner and approved on 2026-12-20 ("zgoda na plany"): the nine
   release plans keep theirs; the 34 step plans lose the release and gain their subject; the nine
