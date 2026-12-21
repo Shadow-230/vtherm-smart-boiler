@@ -12,12 +12,14 @@ program, so that no start can go unnoticed."""
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import importlib
 import re
 import shutil
 import subprocess
 import sys
+import time
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -190,6 +192,8 @@ class BrowseRig:
         self.started: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.sent: list[bytes] = []
         self.changed: str | None = None
+        self.delay = 0.0  # seconds the check takes, in the thread it runs in
+        self.stamps: dict[str, float] = {}
         self.node: str | None = "/stand-in/bin/node"
         self.playwright = tmp_path / "playwright"
         self.playwright.mkdir()
@@ -200,10 +204,13 @@ class BrowseRig:
 
     def _runner_changed(self) -> str | None:
         self.events.append("runner_changed")
+        time.sleep(self.delay)
+        self.stamps["checked"] = time.monotonic()
         return self.changed
 
     async def _start(self, *args: Any, **kwargs: Any) -> _Process:
         self.events.append("start")
+        self.stamps["started"] = time.monotonic()
         self.started.append((args, kwargs))
         return _Process(self.sent)
 
@@ -262,6 +269,53 @@ async def test_browse_asks_again_at_every_start_not_once_for_the_run(
         await module.browse({"views": []})
     assert len(stand_in.started) == 1
     assert stand_in.events == ["runner_changed", "start", "runner_changed"]
+
+
+async def _ticks_while(task: Any) -> int:
+    """How often another task on the loop ran while ``task`` was awaited."""
+    ticks = 0
+
+    async def ticker() -> None:
+        nonlocal ticks
+        while True:
+            await asyncio.sleep(0.01)
+            ticks += 1
+
+    side = asyncio.create_task(ticker())
+    try:
+        await task
+    except RuntimeError:
+        pass
+    finally:
+        side.cancel()
+    return ticks
+
+
+async def test_browse_does_not_hold_the_loop_while_the_files_are_compared(
+    rig: tuple[Any, BrowseRig],
+) -> None:
+    """The comparison asks git and may take a moment: the loop goes on meanwhile — and Node
+    starts only once the answer is in."""
+    module, stand_in = rig
+    stand_in.delay = 0.4
+    ticks = await _ticks_while(asyncio.create_task(module.browse({"probe": True})))
+    assert ticks >= 10, ticks  # about 40 in 0.4 s; a held loop gives none
+    assert stand_in.started != []
+    assert stand_in.stamps["started"] >= stand_in.stamps["checked"]
+    assert stand_in.events == ["runner_changed", "start"]
+
+
+async def test_browse_that_is_told_of_a_change_after_a_slow_comparison_starts_nothing(
+    rig: tuple[Any, BrowseRig],
+) -> None:
+    module, stand_in = rig
+    stand_in.delay = 0.3
+    stand_in.changed = "devenv/j4/vt_dashboard.mjs here is not the file of the deployed commit"
+    ticks = await _ticks_while(asyncio.create_task(module.browse({"probe": True})))
+    assert ticks >= 10, ticks
+    assert stand_in.started == []
+    assert "start" not in stand_in.events
+    assert stand_in.sent == []
 
 
 async def test_db1_fails_where_the_runner_changed_it_is_not_a_not_run_and_asks_nothing(

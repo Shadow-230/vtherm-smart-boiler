@@ -18,7 +18,9 @@ words: ``PYTHONPATH`` or ``NODE_OPTIONS`` set; ``lib.py`` itself a link; ``TEST_
 ``TEST_HA_SSH_USER`` missing or no user's name; the one ``ssh`` read (called with exactly the
 arguments ``ssh_options`` and ``assert_read_call`` spell out), the record's form, the commit, the
 files. ``lib.runner_changed()`` is asked again later in a process that stays (``Live``): it judges
-the files of that moment with no second read of the host.
+the files of that moment with no second read of the host. A runner module imported after ``lib``
+is compiled from its file's bytes as they are then, only where they are the commit's (``Live.load``
+imports one on request); a cached file is neither read nor written.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import py_compile
 import re
 import shlex
 import shutil
@@ -107,11 +110,24 @@ HARNESS_LIVE = (
     + """
 import lib
 print(json.dumps({"commit": lib.DEPLOYED_COMMIT, "first": lib.runner_changed()}), flush=True)
+import importlib
 for _line in sys.stdin:
+    command = json.loads(_line)
     try:
-        answer = {"reason": lib.runner_changed()}
+        if command["op"] == "ask":
+            answer = {"reason": lib.runner_changed()}
+        else:
+            if command["path"]:
+                sys.path.insert(0, command["path"])
+            module = importlib.import_module(command["name"])
+            answer = {
+                "imported": module.__name__,
+                "loader": type(module.__spec__.loader).__name__,
+                "attrs": {a: repr(getattr(module, a)) for a in command["attrs"]},
+                "dont_write_bytecode": sys.flags.dont_write_bytecode,
+            }
     except BaseException as error:
-        answer = {"raised": type(error).__name__}
+        answer = {"raised": type(error).__name__, "message": str(error)}
     print(json.dumps(answer), flush=True)
 """
 )
@@ -463,15 +479,41 @@ class Live:
         answer: dict[str, Any] = json.loads(line)
         return answer
 
-    def ask(self) -> dict[str, Any]:
-        """``{"reason": ...}`` where ``runner_changed()`` returned, ``{"raised": ...}`` where it
-        raised."""
+    def command(self, **fields: Any) -> dict[str, Any]:
         proc = self.proc
         assert proc is not None
         assert proc.stdin is not None
-        proc.stdin.write("ask\n")
+        proc.stdin.write(json.dumps(fields) + "\n")
         proc.stdin.flush()
         return self._answer()
+
+    def ask(self) -> dict[str, Any]:
+        """``{"reason": ...}`` where ``runner_changed()`` returned, ``{"raised": ...}`` where it
+        raised."""
+        return self.command(op="ask")
+
+    def load(self, name: str, *attrs: str, path: str | None = None) -> dict[str, Any]:
+        """Import ``name`` now, in the process that imported ``lib`` earlier. ``path``: a folder
+        put first on ``sys.path`` before. The answer: ``{"imported": ..., "attrs": {...}}`` where
+        it loaded, ``{"raised": <class name>, "message": ...}`` where it did not."""
+        return self.command(op="import", name=name, attrs=list(attrs), path=path)
+
+    def loaded(self, name: str, *attrs: str, path: str | None = None) -> dict[str, Any]:
+        answer = self.load(name, *attrs, path=path)
+        assert "raised" not in answer, answer
+        assert answer["imported"] == name, answer
+        return answer
+
+    def refused_import(self, name: str, rel: str) -> dict[str, Any]:
+        """The import fails with an ImportError that says why: the runner changed since the run
+        began, the file's repository path and the deployed commit's first eight digits."""
+        answer = self.load(name)
+        assert answer.get("raised") == "ImportError", answer
+        message = answer["message"]
+        assert "the runner's files changed since this run began" in message, message
+        assert rel in message, message
+        assert self.bench.commit[:8] in message, message
+        return answer
 
     def reason(self) -> str | None:
         """What ``runner_changed()`` returned: a text or ``None``; it raised nothing."""
@@ -1758,6 +1800,346 @@ def test_runner_changed_never_asks_the_host_even_where_the_host_would_now_refuse
         bench.serve_record("SOURCE=local\nCOMMIT={A}\n")
         assert live.reason() is None  # the host is not asked: the import read it once
         assert len(bench.calls()) == 1
+
+
+# --- modules imported after lib: compared as they are read ---------------------------------------
+
+OPTIONS = "devenv/j4/options.py"
+OPTIONS_VALUE = "VT_OFF_HOLD_S"  # 120.0 in the real file
+LATE_MODULES = ["run", "base", "setup_instance", "tank", "restart", "cutoff"]
+
+
+def side_effect(marker: Path) -> bytes:
+    return f"\nopen({str(marker)!r}, 'w').write('ran')\n".encode()
+
+
+def skip_if_missing_package(answer: dict[str, Any]) -> None:
+    if answer.get("raised") == "ModuleNotFoundError":
+        pytest.skip(f"the copy cannot satisfy a package this module needs: {answer['message']}")
+
+
+def test_an_unchanged_runner_module_imported_after_lib_loads_with_the_files_values(
+    bench: Bench,
+) -> None:
+    with bench.live() as live:
+        answer = live.loaded("options", OPTIONS_VALUE)
+        assert answer["attrs"][OPTIONS_VALUE] == "120.0"
+        assert live.reason() is None
+    assert len(bench.calls()) == 1
+
+
+def test_a_module_outside_the_runner_folder_loads_by_pythons_own_loader(
+    bench: Bench, tmp_path: Path
+) -> None:
+    """The standard library, and a folder added to ``sys.path`` in the process (bytes no commit
+    holds): neither is the runner's."""
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "extra_mod.py").write_text("VALUE = 7\n")
+    with bench.live() as live:
+        std = live.loaded("colorsys", "ONE_THIRD")
+        assert std["loader"] == "SourceFileLoader"
+        assert std["attrs"]["ONE_THIRD"].startswith("0.3333")
+        mine = live.loaded("extra_mod", "VALUE", path=str(extra))
+        assert mine["loader"] == "SourceFileLoader"
+        assert mine["attrs"]["VALUE"] == "7"
+        assert live.reason() is None
+
+
+@pytest.mark.parametrize("how", ["appended", "flipped"])
+@pytest.mark.parametrize("name", ["options", "walk", "vt_cycle"])
+def test_a_runner_module_changed_after_the_import_of_lib_is_refused_and_does_not_run(
+    bench: Bench, tmp_path: Path, name: str, how: str
+) -> None:
+    rel = f"devenv/j4/{name}.py"
+    path = bench.path(rel)
+    original = path.read_bytes()
+    marker = tmp_path / "ran.txt"
+    with bench.live() as live:
+        if how == "appended":
+            path.write_bytes(original + side_effect(marker))
+        else:
+            data = bytearray(original)
+            data[len(data) // 2] ^= 0x01
+            path.write_bytes(bytes(data))
+        live.refused_import(name, rel)
+        assert not marker.exists()
+        assert "reason" in live.ask()  # the process goes on
+        live.refused_import(name, rel)  # and refuses again: nothing half-loaded is kept
+        path.write_bytes(original)
+        assert live.ask() == {"reason": None}
+        live.loaded(name)
+        assert not marker.exists()
+
+
+def test_a_file_added_to_the_runner_folder_after_the_import_cannot_be_imported(
+    bench: Bench, tmp_path: Path
+) -> None:
+    rel = "devenv/j4/added_mod.py"
+    marker = tmp_path / "ran.txt"
+    with bench.live() as live:
+        bench.path(rel).write_bytes(b"VALUE = 1" + side_effect(marker))
+        live.refused_import("added_mod", rel)
+        assert not marker.exists()
+        assert "reason" in live.ask()
+        bench.path(rel).unlink()
+        assert live.ask() == {"reason": None}
+        live.loaded("options")
+
+
+def test_a_module_replaced_by_a_link_to_other_bytes_cannot_be_imported(
+    bench: Bench, tmp_path: Path
+) -> None:
+    marker = tmp_path / "ran.txt"
+    other = tmp_path / "other-options.py"
+    other.write_bytes(bench.path(OPTIONS).read_bytes() + side_effect(marker))
+    original = bench.path(OPTIONS).read_bytes()
+    with bench.live() as live:
+        bench.path(OPTIONS).unlink()
+        bench.path(OPTIONS).symlink_to(other)
+        live.refused_import("options", OPTIONS)
+        assert not marker.exists()
+        bench.path(OPTIONS).unlink()
+        bench.path(OPTIONS).write_bytes(original)
+        assert live.ask() == {"reason": None}
+        live.loaded("options")
+        assert not marker.exists()
+
+
+def stale_pyc(bench: Bench, name: str, old: bytes, new: bytes) -> Path:
+    """A cached file of ``new`` bytes (same size) whose header carries the source's time and
+    size, with the source put back as ``old`` and its time as it was: Python's own loader takes
+    the cache, whatever the bytes."""
+    source = bench.path(f"devenv/j4/{name}.py")
+    original = source.read_bytes()
+    assert old in original
+    changed = original.replace(old, new)
+    assert len(changed) == len(original)
+    source.write_bytes(changed)
+    cached = source.parent / "__pycache__" / f"{name}.{sys.implementation.cache_tag}.pyc"
+    py_compile.compile(
+        str(source),
+        cfile=str(cached),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+    )
+    seen = source.stat()
+    source.write_bytes(original)
+    os.utime(source, ns=(seen.st_atime_ns, seen.st_mtime_ns))
+    return cached
+
+
+def test_a_stale_cached_file_is_not_used_by_a_module_loaded_after_lib(bench: Bench) -> None:
+    cached = stale_pyc(bench, "options", b"120.0", b"121.0")
+    # Proof that Python's own loader would run the cache: a plain process, no lib.
+    plain = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); import options;"
+            " print(options.VT_OFF_HOLD_S)",
+            str(bench.path("devenv/j4")),
+        ],
+        capture_output=True,
+        text=True,
+        env=bench.environ(),
+        cwd=bench.base,
+        stdin=subprocess.DEVNULL,
+    )
+    assert plain.stdout.strip() == "121.0", (plain.stdout, plain.stderr)
+    before = cached.read_bytes()
+    with bench.live() as live:
+        answer = live.loaded("options", OPTIONS_VALUE)
+        assert answer["attrs"][OPTIONS_VALUE] == "120.0"  # the file's, not the cache's
+    assert cached.read_bytes() == before  # and the cache is left alone, not rewritten
+
+
+@pytest.mark.parametrize("name", ["options", "walk"])
+def test_no_cached_file_is_written_for_a_module_loaded_after_lib(bench: Bench, name: str) -> None:
+    """Also where Python is not told to write none: the caches of the runner's modules are not
+    written."""
+    with bench.live(env={"PYTHONDONTWRITEBYTECODE": None}) as live:
+        answer = live.loaded(name)
+        assert answer["dont_write_bytecode"] == 0  # Python would have written one
+        assert live.reason() is None
+    folder = bench.path("devenv/j4/__pycache__")
+    assert not list(folder.glob(f"{name}.*")) if folder.exists() else True
+
+
+@pytest.mark.parametrize("name", LATE_MODULES)
+def test_a_late_import_of_the_runners_own_module_loads_where_nothing_changed(
+    bench: Bench, name: str
+) -> None:
+    with bench.live() as live:
+        answer = live.load(name)
+        skip_if_missing_package(answer)
+        assert "raised" not in answer, answer
+
+
+@pytest.mark.parametrize("name", LATE_MODULES)
+def test_a_late_import_of_a_module_changed_since_lib_is_refused(bench: Bench, name: str) -> None:
+    rel = f"devenv/j4/{name}.py"
+    with bench.live() as live:
+        bench.path(rel).write_bytes(bench.path(rel).read_bytes() + b"\n# edited later\n")
+        live.refused_import(name, rel)
+
+
+@pytest.mark.parametrize(
+    ("name", "changed"),
+    [
+        ("run", "options"),
+        ("cutoff", "options"),
+        ("base", "walk"),
+        ("tank", "upgrade_stores"),
+        ("restart", "history_copy"),
+    ],
+)
+def test_a_module_a_late_import_pulls_in_is_compared_too(
+    bench: Bench, name: str, changed: str
+) -> None:
+    rel = f"devenv/j4/{changed}.py"
+    with bench.live() as live:
+        bench.path(rel).write_bytes(bench.path(rel).read_bytes() + b"\n# edited later\n")
+        answer = live.load(name)
+        skip_if_missing_package(answer)
+        assert answer.get("raised") == "ImportError", answer
+        assert "the runner's files changed since this run began" in answer["message"]
+        assert rel in answer["message"]
+
+
+def test_the_imports_inside_run_are_refused_once_their_files_changed(bench: Bench) -> None:
+    """``run`` loaded as J4 loads it; then the modules its functions import on demand
+    (``setup_instance`` and ``cutoff``) are changed: importing them is refused, by name."""
+    with bench.live() as live:
+        live.loaded("run")
+        for name in ("setup_instance", "cutoff"):
+            rel = f"devenv/j4/{name}.py"
+            bench.path(rel).write_bytes(bench.path(rel).read_bytes() + b"\n# edited later\n")
+            live.refused_import(name, rel)
+
+
+# --- PYTHONPYCACHEPREFIX ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", ["a-folder", ""])
+@pytest.mark.parametrize("what", ["lib", "run"])
+def test_a_cache_prefix_is_refused_before_anything_is_read(
+    bench: Bench, value: str, what: str
+) -> None:
+    break_local_env(bench, "absent")
+    out = bench.run(what, env={"PYTHONPYCACHEPREFIX": value})
+    assert_refused(out, calls=0, all_of=("PYTHONPYCACHEPREFIX is set",))
+
+
+def test_a_cache_prefix_alone_is_refused_with_the_settings_in_place(bench: Bench) -> None:
+    out = bench.run(env={"PYTHONPYCACHEPREFIX": "x"})
+    assert_refused(out, calls=0, all_of=("PYTHONPYCACHEPREFIX is set",))
+
+
+@pytest.mark.parametrize("other", ["PYTHONPATH", "NODE_OPTIONS"])
+def test_the_other_two_variables_come_before_the_cache_prefix(bench: Bench, other: str) -> None:
+    break_local_env(bench, "absent")
+    out = bench.run(env={other: "x", "PYTHONPYCACHEPREFIX": "y"})
+    assert_refused(out, calls=0, all_of=(f"{other} is set",), none_of=("PYTHONPYCACHEPREFIX",))
+
+
+def test_the_cache_prefix_comes_before_a_linked_lib(bench: Bench) -> None:
+    other = second_copy(bench)
+    link_lib_to(bench, other.path("devenv/j4/lib.py"))
+    out = bench.run(env={"PYTHONPYCACHEPREFIX": "y"})
+    assert_refused(out, calls=0, all_of=("PYTHONPYCACHEPREFIX is set",), none_of=("link",))
+
+
+# --- the host's user: what the file's reading means ----------------------------------------------
+
+
+def test_a_quoted_user_is_refused_and_the_line_says_how_the_file_is_read(bench: Bench) -> None:
+    bench.write_env(TEST_HA_SSH_USER='"deploy"')
+    out = bench.run()
+    assert_refused(out, calls=0, all_of=(MSG_NO_USER, "plain KEY=value lines"))
+    bench.write_env(TEST_HA_SSH_USER="'deploy'")
+    assert_refused(bench.run(), calls=0, all_of=(MSG_NO_USER, "plain KEY=value lines"))
+
+
+@pytest.mark.parametrize("user", BAD_USERS)
+def test_every_refused_user_gets_the_hint_on_the_files_form(bench: Bench, user: str | None) -> None:
+    bench.write_env(TEST_HA_SSH_USER=user)
+    out = bench.run()
+    assert_refused(out, calls=0, all_of=(MSG_NO_USER, "plain KEY=value lines"))
+
+
+# --- git: nothing of the caller's, no lazy fetch -------------------------------------------------
+
+EXPECTED_GIT_ENV = {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_NO_REPLACE_OBJECTS": "1",
+    "GIT_OPTIONAL_LOCKS": "0",
+    "GIT_NO_LAZY_FETCH": "1",
+    "HOME": "/nonexistent",
+    "LC_ALL": "C",
+}
+
+
+def logging_git(bench: Bench) -> None:
+    """A ``git`` first on ``PATH`` that notes its arguments and the variables it was given, then
+    runs the real one."""
+    real = shutil.which("git")
+    assert real is not None
+    script = bench.bin / "git"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'here="{bench.bin}"\n'
+        '{ echo "GIT $*"; env | grep -E "^(GIT_|HOME=|LC_ALL=)" | sort; echo END; }'
+        ' >> "$here/git-log"\n'
+        f'exec {real} "$@"\n'
+    )
+    script.chmod(0o755)
+
+
+def git_environments(bench: Bench) -> list[tuple[str, dict[str, str]]]:
+    log = bench.bin / "git-log"
+    found: list[tuple[str, dict[str, str]]] = []
+    if not log.exists():
+        return found
+    for block in log.read_text().split("END\n"):
+        lines = block.splitlines()
+        if not lines:
+            continue
+        assert lines[0].startswith("GIT "), lines
+        env = dict(line.split("=", 1) for line in lines[1:])
+        found.append((lines[0], env))
+    return found
+
+
+def test_every_git_call_of_the_check_has_exactly_this_environment(bench: Bench) -> None:
+    logging_git(bench)
+    out = bench.run(
+        env={
+            "GIT_DIR": str(bench.base / "no-such-folder"),
+            "GIT_OBJECT_DIRECTORY": str(bench.base / "nowhere"),
+            "GIT_LAZY_FETCH_SOMETHING": "1",
+        }
+    )
+    assert_loaded(out, bench)
+    calls = git_environments(bench)
+    assert len(calls) >= 3, calls
+    assert {c.split()[3] for c, _ in calls} >= {"cat-file", "ls-tree", "hash-object"}
+    for call, env in calls:
+        assert env == EXPECTED_GIT_ENV, (call, env)
+
+
+def test_runner_changed_runs_git_with_the_same_environment(bench: Bench) -> None:
+    logging_git(bench)
+    with bench.live() as live:
+        before = len(git_environments(bench))
+        edit_by_one_byte(bench.path("devenv/j4/vt_cycle.py"))
+        assert isinstance(live.reason(), str)
+    later = git_environments(bench)[before:]
+    assert later, "runner_changed asked git nothing"
+    for call, env in later:
+        assert env == EXPECTED_GIT_ENV, (call, env)
 
 
 # --- R5: lib's list of the dashboard's files is the imports' -------------------------------------
