@@ -1200,7 +1200,9 @@ _PLAIN_ABBREVIATION: Mapping[str, re.Pattern[str]] = {
 _PLAIN_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-ZŁŚŻŹĆÓ„\"*`\[(])")
 _PLAIN_LIST_ITEM = re.compile(r"[ \t]*(?:[-*]|\d+\.)[ \t]+")
 _PLAIN_LINK_ADDRESS = re.compile(r"\]\([^)]*\)")
-_PLAIN_WORD = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)*|\d+(?:[.,]\d+)?")
+_PLAIN_WORD = re.compile(
+    r"[^\W\d_]+(?:[-'\N{RIGHT SINGLE QUOTATION MARK}][^\W\d_]+)*|\d+(?:[.,]\d+)?"
+)
 
 
 @dataclass(frozen=True)
@@ -3134,8 +3136,9 @@ def test_the_plain_check_reads_the_real_guides_and_does_not_pass_for_want_of_inp
         assert len(blocks) > 500
         ranges, missing = _section_ranges(text, PLAIN_SECTION_IDS)
         assert not missing
-        (first, last), *_ = ranges
-        assert len([b for b in blocks if first <= b.line <= last]) > 100
+        assert len(ranges) == len(PLAIN_SECTION_IDS)
+        for first, last in ranges:
+            assert len([b for b in blocks if first <= b.line <= last]) > 10
         assert sum(plain_words(b.text) for b in blocks) > 20000
 
 
@@ -3331,6 +3334,7 @@ def test_the_blocks_of_a_text_are_the_paragraphs_items_and_cells_with_their_firs
         ("one two three", 3),
         ("a well-known don't room's", 4),
         ("it is 3.5 or 1,5 or 10", 7),
+        ("the room\N{RIGHT SINGLE QUOTATION MARK}s heat", 3),
         ("zażółć gęślą jaźń", 3),
         ("a `many words in code. Even a stop.` b", 3),
         ("see [the guide](docs/en/user-guide/user-guide.md#how-it-works) now", 4),
@@ -3410,7 +3414,7 @@ def test_a_sentence_does_not_end_at_a_dash_a_colon_a_lower_case_word_or_code(tex
 
 @pytest.mark.parametrize("lang", LANGUAGES)
 @pytest.mark.parametrize(
-    "abbr", sorted({a for a in _PLAIN_ABBREVIATIONS["en"] + _PLAIN_ABBREVIATIONS["pl"]})
+    "abbr", sorted(set(_PLAIN_ABBREVIATIONS["en"] + _PLAIN_ABBREVIATIONS["pl"]))
 )
 def test_an_abbreviation_of_the_language_does_not_end_a_sentence(lang: str, abbr: str) -> None:
     text = f"It is cold, {abbr}. Next words."
@@ -3506,11 +3510,12 @@ def test_a_passed_section_ends_at_the_next_level_two_heading_and_holds_its_subse
     tmp_path: Path,
 ) -> None:
     root = _plain_root(tmp_path, section=f"### 4.1 Part\n\n{_sentence(41)}", rest=_sentence(41))
-    findings = check_guide_plain(root)
-    finding = _only(findings)
+    room = {"en": (1, 0), "pl": (1, 0)}
+    finding = _only(check_guide_plain(root, ceilings=room))
     assert finding.line == line_of(root, GUIDE_EN, "### 4.1 Part") + 2
     # the same sentence under "## 5. Next" is the rest's, and passes below the ceiling
-    assert check_guide_plain(_plain_root(tmp_path / "b", rest=_sentence(41))) == []
+    alone = _plain_root(tmp_path / "b", rest=_sentence(41))
+    assert check_guide_plain(alone, ceilings=room) == []
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
