@@ -255,10 +255,12 @@ def day_mean_readings(history: History, *, left_out: bool) -> Series[float]:
 def day_mean(readings: Series[float], end: float) -> float | None:
     """The time-weighted mean of the known ``readings`` over the ``DAY_MEAN_WINDOW_S`` that end
     at ``end`` (the last good reading): each value counts for as long as it held, an unknown
-    stretch for nothing. ``None`` where the known ones cover less than ``DAY_MEAN_MIN_S`` — a
-    fresh install, or history lost."""
+    stretch — or one whose value is NaN or infinite — for nothing. ``None`` where the known ones
+    cover less than ``DAY_MEAN_MIN_S`` — a fresh install, or history lost."""
     known = [
-        part for part in readings.segments(end - DAY_MEAN_WINDOW_S, end) if part.value is not None
+        part
+        for part in readings.segments(end - DAY_MEAN_WINDOW_S, end)
+        if part.value is not None and math.isfinite(part.value)
     ]
     covered = sum(part.duration for part in known)
     if covered < DAY_MEAN_MIN_S:
