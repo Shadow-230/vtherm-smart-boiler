@@ -1650,7 +1650,7 @@ above.
 **One day or less.**
 
 - A burn cut by the start or the end of the time shown, or by a gap in the boiler's record such as a
-  restart of Home Assistant, has no true length, so it is left out of the lengths shown, as on the
+  restart of Home Assistant, has no true length. So it is left out of the lengths shown, as on the
   tiles, and how many were, and why, is said there.
 
 **Several days.**
@@ -1660,14 +1660,17 @@ above.
 
 ![The Burner tab: the burner's tiles, its burns on a timeline and how long they lasted](../../images/burner-en.png)
 
-**The time range.** On the Overview, under the installation and the heating curve — just above
-the **Burner modulation** card and the charts, which all follow it — and at the top of the Burner
-tab, buttons pick what time the page shows: **Last 24 h** (the default), **Today**, **Yesterday**,
-**7 days**, or **Choose days** — a day or several days, from–to, picked from lists of the last 8
-days. Both tabs show the same range: pick it on one, and the other follows. The page keeps it while
-it is open; reloaded, it starts again from the last 24 h. While the range ends now, **Updates as it
+**The time range.** On the Overview, under the installation and the heating curve, and at the top
+of the Burner tab, buttons pick what time the page shows. On the Overview they stand just above the
+**Burner modulation** card and the charts, which all follow the range. The buttons are **Last 24 h**
+(the default), **Today**, **Yesterday**, **7 days**, or **Choose days** — a day or several days,
+from–to, picked from lists of the last 8 days.
+
+Both tabs show the same range: pick it on one, and the other follows. The page keeps it while it is
+open; reloaded, it starts again from the last 24 h. While the range ends now, **Updates as it
 goes** shows beside the buttons, and the page goes on with the clock; a range in the past stays as
 it was read. The days are Home Assistant's own days, from midnight to midnight in its time zone.
+
 The Journal has the same buttons at its top, with **14 days** besides and days of your own two
 weeks back, as only the journal keeps that much. Its range is its own: picking one there leaves
 the Overview and the Burner tab as they were.
@@ -1679,23 +1682,26 @@ the Overview and the Burner tab as they were.
   range's mean while burning, named so, with the highest beside it.
 - **On the Burner tab**, for one day or less — the last 24 h, today, yesterday or one day of your
   own — the tiles and the burns are those of that time. For the last 24 h they are the plugin's
-  sensors, as before; for another range the plugin works them out with the monitor's own rules.
-  Over several days the tab shows the tiles for the whole range first, worked out the same way —
-  the starts per hour and the burner hours over all of it, the typical burn and the shares of all
-  its heating burns — then bars day by day: the heating starts, the short burns and the mean burn
-  (the burn time over the starts). Past days come from the plugin's daily summaries, today so
-  far from its burns, drawn fainter. A day without bars has no summary: the plugin kept none of
-  it, for example because it was not running that day. Pick a day under the bars to see its burns.
-  A line under the tiles says what they count: the tiles count heating burns only, and the typical
-  and short burns complete ones only, as a burn cut by the start or the end of the time shown, or
-  by a gap in the boiler's record such as a restart of Home Assistant, has no true length. It gives
-  the heating starts, the complete heating burns, and the burns on the timeline, of every kind,
-  with how many of them began before the time shown. So the tiles may count 1 complete burn while
-  the timeline shows 3. The typical burn is the median: the middle burn, or with an even count the
-  mean of the two middle ones. With fewer than 5 complete heating burns, the typical burn and the
-  short burns say **too few full burns to judge** and how many there are, not a figure: a single
-  burn would read 100 %. The sensors keep their values. The condensing line, on the Burner tab and on the Overview's return
-  tile, is the one for your fuel: 55 °C for natural gas, 51 °C for LPG, 47 °C for oil.
+  sensors, as before. For another range the plugin works them out with the monitor's own rules.
+  - Over several days the tab shows the tiles for the whole range first, worked out the same way.
+    They are the starts per hour and the burner hours over all of it, the typical burn and the
+    shares of all its heating burns. Then come bars day by day: the heating starts, the short burns
+    and the mean burn (the burn time over the starts).
+  - Past days come from the plugin's daily summaries, today so far from its burns, drawn fainter.
+    A day without bars has no summary: the plugin kept none of it, for example because it was not
+    running that day. Pick a day under the bars to see its burns.
+  - A line under the tiles says what they count: the tiles count heating burns only, and the
+    typical and short burns complete ones only. The reason: a burn cut by the start or the end of
+    the time shown, or by a gap in the boiler's record such as a restart of Home Assistant, has no
+    true length. The line gives the heating starts, the complete heating burns, and the burns on
+    the timeline, of every kind, with how many of them began before the time shown. So the tiles
+    may count 1 complete burn while the timeline shows 3.
+  - The typical burn is the median: the middle burn, or with an even count the mean of the two
+    middle ones. With fewer than 5 complete heating burns, the typical burn and the short burns say
+    **too few full burns to judge** and how many there are, not a figure: a single burn would read
+    100 %. The sensors keep their values.
+  - The condensing line, on the Burner tab and on the Overview's return tile, is the one for your
+    fuel: 55 °C for natural gas, 51 °C for LPG, 47 °C for oil.
 
 **Why 8 days.** The plugin keeps its own copy of the boiler's history for 8 days. Within it, the
 burns of any time can be worked out with the same rules as the last 24 h. Older days are kept only
@@ -1709,9 +1715,9 @@ last 24 h** and **Boiler: burner modulation** always show the last 24 h.
 **Changes from the page.** An administrator, after confirming:
 
 - saves the heating curve's slope and shift, and at the advanced level the ramp and the decision
-  interval, **through the plugin's own settings**: every check they make applies, a refusal shows
-  their own error text, the plugin
-  reloads as after any settings save, and the journal notes it. A save the settings would stop
+  interval, **through the plugin's own settings**. Every check the settings make applies, a refusal
+  shows their own error text, the plugin reloads as after any settings save, and the journal notes
+  it. A save the settings would stop
   for (a confirmation, another section) is not made from the page: finish it in the settings;
 - changes VT's two thresholds with Home Assistant's own `number.set_value`, as a dashboard card
   would; the plugin writes nothing there;
@@ -1727,26 +1733,33 @@ Control is not switched from the page: it is switched in the plugin's settings (
 **What it shows, and what not.** The page shows only what the plugin and Home Assistant already
 know. The curve's points, the burns, the weeks, the signature and the journal come from the
 plugin, not from a second copy of its rules. The page reads nothing of VT: it has no list of
-rooms, and no thermostat's temperature or target; those are on VT's own page — the names of the rooms calling come from the plugin. A value whose
-entity is not picked in the settings is not shown. An unknown value is a gap, never the last one
-carried on. The Overview's charts and modulation, over the time range picked, and the curve's
-last 7 days come from Home Assistant's recorder (10 days by default). The page follows your
-profile's language (English and Polish; other languages show English; its name, Smart Boiler, is
-the same in every language) and the light or dark theme, and it works on a phone.
-Times follow your profile's time zone and its time format — 12 hours with AM/PM ("8:00 PM"), 24 hours ("20:00"), or your language's or your browser's way — as Home Assistant's own pages do. The days the plugin
-counts, and the starts by hour, are days in Home Assistant's time zone; where your profile's zone
-differs, **Analyses** says so.
+rooms, and no thermostat's temperature or target; those are on VT's own page — the names of the
+rooms calling come from the plugin. A value whose entity is not picked in the settings is not
+shown. An unknown value is a gap, never the last one carried on.
+
+The Overview's charts and modulation, over the time range picked, and the curve's last 7 days come
+from Home Assistant's recorder (10 days by default). The page follows your profile's language
+(English and Polish; other languages show English; its name, Smart Boiler, is the same in every
+language) and the light or dark theme, and it works on a phone.
+
+Times follow your profile's time zone and its time format — 12 hours with AM/PM ("8:00 PM"), 24
+hours ("20:00"), or your language's or your browser's way — as Home Assistant's own pages do. The
+days the plugin counts, and the starts by hour, are days in Home Assistant's time zone; where your
+profile's zone differs, **Analyses** says so.
 
 **Cards.** The overview's parts are also cards for your own dashboards: **Boiler: status**,
 **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h** and **Boiler: burner
 modulation** (where to find them: the table at the start of this section). They have no settings:
 each finds the plugin by itself, and the same rules apply to changes. They are there while the
-plugin runs, whether the page is in the sidebar or not. After an update, reload the browser page if
-a card still shows the old version. A Smart Boiler page left open over an update says so itself, once Home
-Assistant is back: **Smart Boiler has been updated: this page is still the old version.**, with
-**Reload**. Where the plugin's answer lacks a part the page needs — a page and a plugin of
-different versions, say — the tab or card says **the answer is incomplete: the page and the plugin
-may be of different versions; reload the page** instead of failing to draw.
+plugin runs, whether the page is in the sidebar or not.
+
+After an update, reload the browser page if a card still shows the old version. A Smart Boiler page
+left open over an update says so itself, once Home Assistant is back: **Smart Boiler has been
+updated: this page is still the old version.**, with **Reload**.
+
+Where the plugin's answer lacks a part the page needs, the tab or card says **the answer is
+incomplete: the page and the plugin may be of different versions; reload the page** instead of
+failing to draw. One example is a page and a plugin of different versions.
 
 #### In the VTherm Dashboard
 
@@ -1760,36 +1773,40 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
 
 **On the dashboard's Overview**, in this order:
 
-- **Boiler: alarms and warnings**, first and the whole width. At the top, a summary: how many
-  alarms and warnings are on, or **Everything works as it should** in green when nothing is on,
-  needs a look or is unknown. With no alarm or warning on, it says where to look: each check point
-  that needs a look, with what it found, else each check point that cannot be checked now. Below it, the alarms on now, alarms above warnings. **Why?** beside
-  each unfolds what the alarm watches, why it is on, what it found, its limit, since when, and the
-  evidence the plugin kept. Alarms that cannot be judged now are named under them; one whose
-  feature is off — for example because no room reports its valve opening — is not. Then six check
-  points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**, **Control** and
-  **Boiler diagnosis**; when the diagnosis says the boiler is worth a look, it names the problems
-  it found, such as frequent starts. A check point the plugin cannot judge shows **Not known**,
-  never "fine".
+- **Boiler: alarms and warnings**, first and the whole width.
+  - At the top, a summary: how many alarms and warnings are on, or **Everything works as it
+    should** in green when nothing is on, needs a look or is unknown.
+  - With no alarm or warning on, the summary says where to look: each check point that needs a
+    look, with what it found, else each check point that cannot be checked now.
+  - Below it, the alarms on now, alarms above warnings. **Why?** beside each unfolds what the alarm
+    watches, why it is on, what it found, its limit, since when, and the evidence the plugin kept.
+    Alarms that cannot be judged now are named under them; one whose feature is off — for example
+    because no room reports its valve opening — is not.
+  - Then six check points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**,
+    **Control** and **Boiler diagnosis**. When the diagnosis says the boiler is worth a look, it
+    names the problems it found, such as frequent starts. A check point the plugin cannot judge
+    shows **Not known**, never "fine".
+
   The widget reads the plugin's own alarms; it adds none.
 
   ![The VTherm Dashboard: the boiler's alarms and warnings with its check points](../../images/dashboard-alarms-en.png)
-- **Boiler now**, after VT's own central-boiler widget, the whole width: on the left the same
-  drawing of the installation as on the Smart Boiler page, drawn larger so its words read, with its legend; beside it what
-  the boiler does now, in groups, each value only where the plugin has it:
-  - **Boiler**: what the burner does — burning, called for heat with the burner not lit, or not
-    seen by the plugin, in the words of the Overview —, a line "Control: …" with the state of
-    control (**Calls the boiler for heat** where control passes a call on, the command and not a
-    sign that the boiler heats), the burner's modulation, the curve's water now, and a line with
-    the alarms and warnings;
+- **Boiler now**, after VT's own central-boiler widget, the whole width. On the left is the same
+  drawing of the installation as on the Smart Boiler page, drawn larger so its words read, with its
+  legend. Beside it stands what the boiler does now, in groups, each value only where the plugin
+  has it:
+  - **Boiler**: what the burner does, in the words of the Overview: burning, called for heat with
+    the burner not lit, or not seen by the plugin. The group also holds a line "Control: …" with
+    the state of control, the burner's modulation, the curve's water now, and a line with the
+    alarms and warnings. In the "Control: …" line, **Calls the boiler for heat** is shown where
+    control passes a call on: it is the command, not a sign that the boiler heats;
   - **Water**: the flow and the return, the water pressure, hot water;
   - **Outdoor and rooms**: the outdoor temperature, and how many rooms call of how many there are
     (each room once);
-  - **Circuits**: each circuit by its name — one without a name by its number —, how it is fed,
-    what it does now in the drawing's words (**takes heat** only while the burner burns for
-    heating and a room in it is open), and its rooms, those calling marked. A circuit behind a mixing
-    valve the plugin runs shows its mixed water and setpoint as figures and its own curve in
-    words; beside it, the circuit straight from the boiler names the main curve.
+  - **Circuits**: each circuit by its name, or by its number where it has no name. Each circuit
+    shows how it is fed, what it does now in the drawing's words (**takes heat** only while the
+    burner burns for heating and a room in it is open), and its rooms, those calling marked. A
+    circuit behind a mixing valve the plugin runs shows its mixed water and setpoint as figures and
+    its own curve in words; beside it, the circuit straight from the boiler names the main curve.
 
   On a phone the groups go under the drawing.
 
@@ -1803,15 +1820,21 @@ Overview and the Burner page share one time range, as on the page; the Journal h
 Journal has no **Show on the chart** there. The tab stands before the dashboard's **VT add-ons**. An administrator saves the heating curve and forgets a building value there
 as on the page, after confirming.
 
-**On each VT thermostat's overview**, the widget **This room and the boiler** shows whether the
-room calls for heat now, that VT's central boiler counts it, its circuit, whether it needs heat
-most in its circuit, how far it is below or above its setpoint, and its window: open, closed, or
-closed while the room warms back. It asks the plugin again every 30 seconds. For a room VT's
-central boiler does not count, it shows one grey line instead: the room does not call the
-boiler, and to change that, tick **Used by central boiler** in that thermostat's settings in VT.
-A room you left outside the boiler on purpose, in its circuit in the plugin's settings, says that
-instead; a parent thermostat names the thermostats it drives, which call for its room. The widget
-stays hidden for a thermostat the plugin does not know and while the plugin is not running.
+**On each VT thermostat's overview**, the widget **This room and the boiler** shows:
+
+- whether the room calls for heat now;
+- that VT's central boiler counts it;
+- its circuit;
+- whether it needs heat most in its circuit;
+- how far it is below or above its setpoint;
+- its window: open, closed, or closed while the room warms back.
+
+The widget asks the plugin again every 30 seconds. For a room VT's central boiler does not count,
+the widget shows one grey line instead: the room does not call the boiler, and to change that, tick
+**Used by central boiler** in that thermostat's settings in VT. A room you left outside the boiler
+on purpose, in its circuit in the plugin's settings, says that instead; a parent thermostat names
+the thermostats it drives, which call for its room. The widget stays hidden for a thermostat the
+plugin does not know and while the plugin is not running.
 
 **The settings** are in the dashboard's **Configuration**, group **Plugins**, as **Smart
 Boiler**; the same opens from the tab's **Settings**. They are the plugin's own settings — the

@@ -1723,7 +1723,7 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 **Doba lub mniej.**
 
 - Palenie ucięte przez początek albo koniec pokazanego czasu albo przez przerwę w zapisie kotła, np.
-  restart Home Assistanta, nie ma prawdziwej długości, więc jest pominięte w pokazanych długościach,
+  restart Home Assistanta, nie ma prawdziwej długości. Więc jest pominięte w pokazanych długościach,
   jak w kafelkach, a ile ich było i dlaczego, jest tam podane.
 
 **Kilka dni.**
@@ -1733,14 +1733,17 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 
 ![Zakładka Palnik: kafelki palnika, palenia na osi czasu i ich długość](../../images/burner-pl.png)
 
-**Zakres czasu.** Na karcie Przegląd, pod instalacją i krzywą grzewczą — tuż nad kartą
-**Modulacja palnika** i wykresami, które wszystkie za nim idą — oraz na górze karty Palnik przyciski
-wybierają, jaki czas pokazuje strona: **Ostatnie 24 h** (domyślnie), **Dziś**, **Wczoraj**,
-**7 dni** albo **Wybierz dni** — jeden dzień albo kilka, od–do, wybrane z list ostatnich 8 dni. Obie
-karty pokazują ten sam zakres: wybierz go na jednej, a druga za nim pójdzie. Strona pamięta go, póki
-jest otwarta; po odświeżeniu zaczyna znów od ostatnich 24 h. Gdy zakres kończy się teraz, obok
-przycisków widać **Na bieżąco**, a strona idzie z zegarem; zakres z przeszłości zostaje taki, jak go
-odczytano. Dni to dni samego Home Assistanta, od północy do północy w jego strefie czasowej.
+**Zakres czasu.** Na karcie Przegląd, pod instalacją i krzywą grzewczą, oraz na górze karty Palnik
+przyciski wybierają, jaki czas pokazuje strona. Na karcie Przegląd stoją tuż nad kartą **Modulacja
+palnika** i wykresami, które wszystkie idą za zakresem. Przyciski to **Ostatnie 24 h** (domyślnie),
+**Dziś**, **Wczoraj**, **7 dni** albo **Wybierz dni** — jeden dzień albo kilka, od–do, wybrane z
+list ostatnich 8 dni.
+
+Obie karty pokazują ten sam zakres: wybierz go na jednej, a druga za nim pójdzie. Strona pamięta
+go, póki jest otwarta; po odświeżeniu zaczyna znów od ostatnich 24 h. Gdy zakres kończy się teraz,
+obok przycisków widać **Na bieżąco**, a strona idzie z zegarem; zakres z przeszłości zostaje taki,
+jak go odczytano. Dni to dni samego Home Assistanta, od północy do północy w jego strefie czasowej.
+
 Dziennik ma na górze te same przyciski, a do tego **14 dni** i własne dni do dwóch tygodni wstecz,
 bo tylko dziennik trzyma tak dużo. Jego zakres jest jego własny: wybór tam nie zmienia karty
 Przegląd ani karty Palnik.
@@ -1752,23 +1755,26 @@ Przegląd ani karty Palnik.
   przy paleniu z tego zakresu, tak podpisana, a obok niej najwyższa.
 - **Na karcie Palnik**, dla doby lub mniej — ostatnich 24 h, dziś, wczoraj albo jednego
   wybranego dnia — kafelki i palenia są z tego czasu. Dla ostatnich 24 h to czujniki wtyczki, jak
-  dotąd; dla innego zakresu wtyczka wylicza je według reguł monitora. Przy kilku dniach karta
-  pokazuje najpierw kafelki z całego zakresu, wyliczone tak samo — starty na godzinę i godziny
-  palnika z całego czasu, typowe palenie i udziały ze wszystkich jego paleń ogrzewania — a pod nimi
-  słupki dzień po dniu: starty grzania, krótkie palenia i średnie palenie (czas palenia przez
-  liczbę startów). Minione dni pochodzą z dziennych podsumowań wtyczki, dziś do tej chwili —
-  z jej paleń, bledsze. Dzień bez słupków nie ma podsumowania: wtyczka go nie zachowała, na
-  przykład bo tego dnia nie działała. Wybierz dzień pod słupkami, żeby zobaczyć jego palenia.
-  Wiersz pod kafelkami mówi, co liczą: kafelki tylko palenia ogrzewania, a typowe i krótkie
-  palenia tylko pełne, bo palenie ucięte przez początek albo koniec pokazanego czasu albo przez
-  przerwę w zapisie kotła, np. restart Home Assistanta, nie ma prawdziwej długości. Podaje starty
-  ogrzewania, pełne palenia ogrzewania oraz palenia na osi czasu, wszystkich rodzajów, z tym, ile
-  z nich zaczęło się przed pokazanym czasem. Kafelki mogą więc liczyć 1 pełne palenie, gdy oś
-  czasu pokazuje 3. Typowe palenie to mediana: środkowe palenie, a przy parzystej liczbie średnia
-  z dwóch środkowych. Przy mniej niż 5 pełnych paleniach ogrzewania kafelki typowego i krótkich
-  paleń piszą **za mało pełnych paleń, by ocenić** i ile ich jest, zamiast liczby: jedno palenie
-  dałoby 100 %. Czujniki zachowują swoje wartości. Linia kondensacji, na karcie Palnik i na kafelku powrotu w Przeglądzie, to ta dla
-  Twojego paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla oleju.
+  dotąd. Dla innego zakresu wtyczka wylicza je według reguł monitora.
+  - Przy kilku dniach karta pokazuje najpierw kafelki z całego zakresu, wyliczone tak samo. To
+    starty na godzinę i godziny palnika z całego czasu, typowe palenie i udziały ze wszystkich jego
+    paleń ogrzewania. Potem idą słupki dzień po dniu: starty grzania, krótkie palenia i średnie
+    palenie (czas palenia przez liczbę startów).
+  - Minione dni pochodzą z dziennych podsumowań wtyczki, dziś do tej chwili — z jej paleń,
+    bledsze. Dzień bez słupków nie ma podsumowania: wtyczka go nie zachowała, na przykład bo tego
+    dnia nie działała. Wybierz dzień pod słupkami, żeby zobaczyć jego palenia.
+  - Wiersz pod kafelkami mówi, co liczą: kafelki tylko palenia ogrzewania, a typowe i krótkie
+    palenia tylko pełne. Powód: palenie ucięte przez początek albo koniec pokazanego czasu albo
+    przez przerwę w zapisie kotła, np. restart Home Assistanta, nie ma prawdziwej długości. Wiersz
+    podaje starty ogrzewania, pełne palenia ogrzewania oraz palenia na osi czasu, wszystkich
+    rodzajów, z tym, ile z nich zaczęło się przed pokazanym czasem. Kafelki mogą więc liczyć 1 pełne
+    palenie, gdy oś czasu pokazuje 3.
+  - Typowe palenie to mediana: środkowe palenie, a przy parzystej liczbie średnia z dwóch
+    środkowych. Przy mniej niż 5 pełnych paleniach ogrzewania kafelki typowego i krótkich paleń
+    piszą **za mało pełnych paleń, by ocenić** i ile ich jest, zamiast liczby: jedno palenie
+    dałoby 100 %. Czujniki zachowują swoje wartości.
+  - Linia kondensacji, na karcie Palnik i na kafelku powrotu w Przeglądzie, to ta dla Twojego
+    paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla oleju.
 
 **Dlaczego 8 dni.** Wtyczka trzyma własną kopię historii kotła przez 8 dni. W niej palenia z
 dowolnego czasu da się wyliczyć według tych samych reguł co ostatnie 24 h. Starsze dni zostają
@@ -1782,11 +1788,10 @@ wstecz. Karta Przegląd czyta recorder Home Assistanta, który domyślnie trzyma
 **Zmiany ze strony.** Administrator, po potwierdzeniu:
 
 - zapisuje nachylenie i przesunięcie krzywej grzewczej, a na poziomie zaawansowanym rampę i
-  odstęp decyzji, **przez własne ustawienia wtyczki**: obowiązuje każde ich sprawdzenie, odmowa
-  pokazuje ich własny tekst błędu,
-  wtyczka przeładowuje się jak po każdym zapisie ustawień, a dziennik to odnotowuje. Zapisu, przy
-  którym ustawienia by się zatrzymały (potwierdzenie, inna sekcja), strona nie robi: dokończ go w
-  ustawieniach;
+  odstęp decyzji, **przez własne ustawienia wtyczki**. Obowiązuje każde sprawdzenie, które robią
+  ustawienia, odmowa pokazuje ich własny tekst błędu, wtyczka przeładowuje się jak po każdym
+  zapisie ustawień, a dziennik to odnotowuje. Zapisu, przy którym ustawienia by się zatrzymały
+  (potwierdzenie, inna sekcja), strona nie robi: dokończ go w ustawieniach;
 - zmienia dwa progi VT własnym `number.set_value` Home Assistanta, tak jak karta na pulpicie;
   wtyczka nic tam nie zapisuje;
 - zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki: jest dopasowywana od nowa
@@ -1801,26 +1806,33 @@ sterowania**, **Sterowanie włączone**), dokąd strona prowadzi administratora.
 **Co pokazuje, a czego nie.** Strona pokazuje tylko to, co wtyczka i Home Assistant już wiedzą.
 Punkty krzywej, palenia, tygodnie, sygnatura i dziennik pochodzą z wtyczki, a nie z drugiej kopii
 jej zasad. Strona nie czyta niczego z VT: nie ma listy pokoi ani temperatur i nastaw
-termostatów; są na własnej stronie VT — nazwy wołających pokoi pochodzą z wtyczki. Wartości, której encja nie jest wybrana w ustawieniach,
-strona nie pokazuje. Nieznana wartość to luka, nigdy ostatnia znana przeniesiona dalej. Wykresy i
-modulacja na karcie Przegląd, w wybranym zakresie czasu, oraz ostatnie 7 dni krzywej pochodzą z
-recordera Home Assistanta (domyślnie 10 dni). Strona używa języka twojego profilu
+termostatów; są na własnej stronie VT — nazwy wołających pokoi pochodzą z wtyczki. Wartości,
+której encja nie jest wybrana w ustawieniach, strona nie pokazuje. Nieznana wartość to luka, nigdy
+ostatnia znana przeniesiona dalej.
+
+Wykresy i modulacja na karcie Przegląd, w wybranym zakresie czasu, oraz ostatnie 7 dni krzywej
+pochodzą z recordera Home Assistanta (domyślnie 10 dni). Strona używa języka twojego profilu
 (angielski i polski; inne języki widzą angielski; jej nazwa, Smart Boiler, jest taka sama w każdym
-języku) oraz jasnego albo ciemnego motywu i działa na
-telefonie. Godziny idą za ustawieniem strefy czasowej i formatu czasu w twoim profilu — 12 godzin z AM/PM („8:00 PM”), 24 godziny („20:00”) albo tak jak w twoim języku lub przeglądarce — tak jak na stronach samego Home Assistanta. Dni liczone przez wtyczkę
-i starty według godzin to dni w strefie czasowej Home Assistanta; gdy strefa profilu jest inna,
-zakładka **Analizy** o tym mówi.
+języku) oraz jasnego albo ciemnego motywu i działa na telefonie.
+
+Godziny idą za ustawieniem strefy czasowej i formatu czasu w twoim profilu — 12 godzin z AM/PM
+(„8:00 PM”), 24 godziny („20:00”) albo tak jak w twoim języku lub przeglądarce — tak jak na
+stronach samego Home Assistanta. Dni liczone przez wtyczkę i starty według godzin to dni w strefie
+czasowej Home Assistanta; gdy strefa profilu jest inna, zakładka **Analizy** o tym mówi.
 
 **Karty.** Części przeglądu są też kartami na twoje własne pulpity: **Kocioł: stan**, **Kocioł:
 schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h** i **Kocioł: modulacja palnika**
 (gdzie je znaleźć: tabela na początku tego rozdziału). Nie mają ustawień: każda sama znajduje
 wtyczkę, a zmiany podlegają tym samym zasadom. Są dostępne, póki wtyczka działa, czy strona jest w
-menu bocznym, czy nie. Po aktualizacji odśwież stronę przeglądarki, jeśli karta pokazuje jeszcze
-starą wersję. Strona Smart Boiler otwarta podczas aktualizacji mówi to sama, gdy Home Assistant wróci:
-**Smart Boiler został zaktualizowany: ta strona to jeszcze stara wersja.**, z przyciskiem
-**Odśwież**. Gdy odpowiedzi wtyczki brakuje części, której strona potrzebuje — na przykład strona i
-wtyczka są z różnych wersji — karta lub zakładka mówi **odpowiedź jest niepełna: strona i wtyczka
-mogą być z różnych wersji; odśwież stronę**, zamiast się nie wyświetlić.
+menu bocznym, czy nie.
+
+Po aktualizacji odśwież stronę przeglądarki, jeśli karta pokazuje jeszcze starą wersję. Strona
+Smart Boiler otwarta podczas aktualizacji mówi to sama, gdy Home Assistant wróci: **Smart Boiler
+został zaktualizowany: ta strona to jeszcze stara wersja.**, z przyciskiem **Odśwież**.
+
+Gdy odpowiedzi wtyczki brakuje części, której strona potrzebuje, karta lub zakładka mówi
+**odpowiedź jest niepełna: strona i wtyczka mogą być z różnych wersji; odśwież stronę**, zamiast
+się nie wyświetlić. Przykładem są strona i wtyczka z różnych wersji.
 
 #### W VTherm Dashboard
 
@@ -1833,35 +1845,40 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
 
 **Na Overview panelu**, w tej kolejności:
 
-- **Kocioł: alarmy i ostrzeżenia**, pierwszy i na całą szerokość. Na górze podsumowanie: ile
-  alarmów i ostrzeżeń jest włączonych albo, na zielono, **Wszystko działa jak należy**, gdy nic
-  nie jest włączone, nie wymaga uwagi ani nie jest nieznane. Gdy żaden alarm ani ostrzeżenie nie
-  jest włączone, mówi, gdzie patrzeć: każdy punkt kontrolny, który wymaga uwagi, z tym, co znalazł,
-  a jeśli takiego nie ma, każdy, którego nie da się teraz sprawdzić. Pod nim alarmy włączone teraz,
-  alarmy nad ostrzeżeniami. **Dlaczego?** obok każdego rozwija to, czego alarm pilnuje, dlaczego jest
-  włączony, co znalazł, jego próg, od kiedy trwa i dowody, które wtyczka zachowała. Alarmy, których
-  nie da się teraz ocenić, są wymienione pod nimi; nie ma wśród nich alarmu, którego funkcja jest
-  wyłączona — np. dlatego, że żaden pokój nie podaje otwarcia zaworu. Potem sześć punktów kontrolnych: **Łączność z
-  kotłem**, **Sygnały**, **Usterka kotła**, **Ciśnienie wody**, **Sterowanie** i **Diagnoza
-  kotła**; gdy diagnoza mówi, że warto się przyjrzeć kotłowi, wymienia znalezione problemy, np.
-  częste starty. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
+- **Kocioł: alarmy i ostrzeżenia**, pierwszy i na całą szerokość.
+  - Na górze podsumowanie: ile alarmów i ostrzeżeń jest włączonych albo, na zielono, **Wszystko
+    działa jak należy**, gdy nic nie jest włączone, nie wymaga uwagi ani nie jest nieznane.
+  - Gdy żaden alarm ani ostrzeżenie nie jest włączone, podsumowanie mówi, gdzie patrzeć: każdy punkt
+    kontrolny, który wymaga uwagi, z tym, co znalazł, a jeśli takiego nie ma, każdy, którego nie da
+    się teraz sprawdzić.
+  - Pod nim alarmy włączone teraz, alarmy nad ostrzeżeniami. **Dlaczego?** obok każdego rozwija to,
+    czego alarm pilnuje, dlaczego jest włączony, co znalazł, jego próg, od kiedy trwa i dowody,
+    które wtyczka zachowała. Alarmy, których nie da się teraz ocenić, są wymienione pod nimi; nie
+    ma wśród nich alarmu, którego funkcja jest wyłączona — np. dlatego, że żaden pokój nie podaje
+    otwarcia zaworu.
+  - Potem sześć punktów kontrolnych: **Łączność z kotłem**, **Sygnały**, **Usterka kotła**,
+    **Ciśnienie wody**, **Sterowanie** i **Diagnoza kotła**. Gdy diagnoza mówi, że warto się
+    przyjrzeć kotłowi, wymienia znalezione problemy, np. częste starty. Punkt, którego wtyczka nie
+    umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
+
   Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
 
   ![VTherm Dashboard: alarmy i ostrzeżenia kotła z punktami kontrolnymi](../../images/dashboard-alarms-pl.png)
-- **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość: po lewej ten sam
-  rysunek instalacji co na stronie Smart Boiler, większy, żeby napisy były czytelne, z legendą; obok to, co kocioł robi teraz, w
-  grupach, każda wartość tylko tam, gdzie wtyczka ją ma:
-  - **Kocioł**: co robi palnik — pali, jest wezwany do grzania i nie pali, albo wtyczka go nie
-    widzi, słowami Przeglądu —, wiersz „Sterowanie: …” ze stanem sterowania (**Wzywa kocioł do
-    grzania**, gdy sterowanie przekazuje wezwanie dalej: polecenie, a nie znak, że kocioł grzeje),
-    modulacja palnika, woda z krzywej teraz i wiersz z alarmami i ostrzeżeniami;
+- **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość. Po lewej jest ten sam
+  rysunek instalacji co na stronie Smart Boiler, większy, żeby napisy były czytelne, z legendą. Obok
+  stoi to, co kocioł robi teraz, w grupach, każda wartość tylko tam, gdzie wtyczka ją ma:
+  - **Kocioł**: co robi palnik, słowami Przeglądu: pali, jest wezwany do grzania i nie pali, albo
+    wtyczka go nie widzi. Grupa ma też wiersz „Sterowanie: …” ze stanem sterowania, modulację
+    palnika, wodę z krzywej teraz i wiersz z alarmami i ostrzeżeniami. W wierszu „Sterowanie: …”
+    **Wzywa kocioł do grzania** pokazuje się, gdy sterowanie przekazuje wezwanie dalej: to
+    polecenie, a nie znak, że kocioł grzeje;
   - **Woda**: zasilanie i powrót, ciśnienie wody, ciepła woda;
   - **Na zewnątrz i pokoje**: temperatura na zewnątrz i ile pokoi woła z ilu (każdy pokój raz);
-  - **Obiegi**: każdy obieg po nazwie — bez nazwy po numerze —, skąd bierze wodę, co robi teraz
-    słowami rysunku (**bierze ciepło** tylko wtedy, gdy palnik pali na ogrzewanie, a pokój w nim
-    jest otwarty), i jego pokoje, z zaznaczeniem tych, które wołają. Obieg za zaworem mieszającym
-    prowadzonym przez wtyczkę pokazuje wodę zmieszaną i zadaną jako liczby oraz własną krzywą
-    słowami; obieg prosto z kotła obok niego podaje krzywą główną.
+  - **Obiegi**: każdy obieg po nazwie, a bez nazwy po numerze. Każdy obieg pokazuje, skąd bierze
+    wodę, co robi teraz słowami rysunku (**bierze ciepło** tylko wtedy, gdy palnik pali na
+    ogrzewanie, a pokój w nim jest otwarty), i jego pokoje, z zaznaczeniem tych, które wołają. Obieg
+    za zaworem mieszającym prowadzonym przez wtyczkę pokazuje wodę zmieszaną i zadaną jako liczby
+    oraz własną krzywą słowami; obieg prosto z kotła obok niego podaje krzywą główną.
 
   Na telefonie grupy są pod rysunkiem.
 
@@ -1875,15 +1892,21 @@ jeden wspólny zakres czasu, jak na stronie; Dziennik ma własny. Dziennik nie m
 wykresie**. Zakładka stoi przed **VT add-ons** panelu. Administrator zapisuje tam krzywą grzewczą i
 zapomina wartość budynku tak jak na stronie, po potwierdzeniu.
 
-**Na przeglądzie każdego termostatu VT** widżet **Ten pokój i kocioł** pokazuje, czy pokój woła
-teraz o ciepło, że kocioł centralny VT go liczy, jego obieg, czy najbardziej potrzebuje ciepła w
-swoim obiegu, o ile jest poniżej albo powyżej nastawy, i jego okno: otwarte, zamknięte albo
-zamknięte, gdy pokój się dogrzewa. Pyta wtyczkę ponownie co 30 sekund. Dla pokoju, którego kocioł
-centralny VT nie liczy, pokazuje zamiast tego jeden szary wiersz: pokój nie wzywa kotła, a żeby to
-zmienić, zaznacz „Używane przez kocioł centralny” w ustawieniach tego termostatu w VT. Pokój celowo
-zostawiony poza kotłem, w jego obiegu w ustawieniach wtyczki, mówi o tym; termostat
-nadrzędny wymienia termostaty, którymi steruje i które wołają za jego pokój. Widżet jest ukryty
-dla termostatu, którego wtyczka nie zna, i gdy wtyczka nie działa.
+**Na przeglądzie każdego termostatu VT** widżet **Ten pokój i kocioł** pokazuje:
+
+- czy pokój woła teraz o ciepło;
+- że kocioł centralny VT go liczy;
+- jego obieg;
+- czy najbardziej potrzebuje ciepła w swoim obiegu;
+- o ile jest poniżej albo powyżej nastawy;
+- jego okno: otwarte, zamknięte albo zamknięte, gdy pokój się dogrzewa.
+
+Widżet pyta wtyczkę ponownie co 30 sekund. Dla pokoju, którego kocioł centralny VT nie liczy,
+widżet pokazuje zamiast tego jeden szary wiersz: pokój nie wzywa kotła, a żeby to zmienić, zaznacz
+„Używane przez kocioł centralny” w ustawieniach tego termostatu w VT. Pokój celowo zostawiony poza
+kotłem, w jego obiegu w ustawieniach wtyczki, mówi o tym; termostat nadrzędny wymienia termostaty,
+którymi steruje i które wołają za jego pokój. Widżet jest ukryty dla termostatu, którego wtyczka
+nie zna, i gdy wtyczka nie działa.
 
 **Ustawienia** są w **Configuration** panelu, w grupie **Wtyczki**, jako **Smart
 Boiler**; to samo otwiera się ze strony **Ustawienia** w zakładce. To własne ustawienia wtyczki —
