@@ -288,9 +288,10 @@ Recommendation: (a), with (a1) for a changed weather entity.
   day's mean, for days, with the sensor showing frost. So with no weather reading the curve takes the
   colder of the stand-in (the held value, or the day's mean) and that sensor's fresh reading: decision
   12's rule, as with a weather reading. The stand-in itself is kept apart: once the sensor reads
-  warmer again, the curve is back on it. The source stays the stand-in's, so the cut-off keeps to
-  `no_live_reading` and never holds heating off by such a sensor, and the repair issue stays. The
-  cold-day value stays as it is, and the stuck kind is never used, as before.
+  warmer again, the curve is back on it. The source stays the stand-in's, and so does the repair
+  issue. On the day's mean the cut-off keeps to `no_live_reading`; in the held hour it compares the
+  colder of the two, which can end its hold and never begin one. The cold-day value stays as it is,
+  and the stuck kind is never used, as before.
 - *A gateway's 0 is no evidence.* An OpenTherm Gateway shows 0 after a reset, and near 0 °C its zero
   rule takes that for a reading. A reading of exactly 0.0 on a gateway path therefore neither ends the
   stuck kind nor counts as a move away from the stuck value; the next other value does.
