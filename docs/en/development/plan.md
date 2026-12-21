@@ -198,9 +198,9 @@ confirms that code instead of testing it again, where the code and its packages 
 The test HA takes the newest `qas` from GitHub, never a local copy, on the owner's word.
 
 Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
-`docs/en/development/plans/plan-i19-wrong-input.md`). The places are the device files, the forms, the
-stored options and stores, the entity readings and MQTT payloads, VT's data, the services, and the
-page and its commands. Each gets tests for wrong input (type, range, unit, NaN), missing input
+`docs/en/development/plans/plan-i19-wrong-input.md`). The places are the device files, the forms,
+the stored options and stores, the entity readings and MQTT payloads, VT's data, the services, and
+the page and its commands. Each gets tests for wrong input (type, range, unit, NaN), missing input
 (absent, unavailable, empty, stale) and mixed-up input (swapped, duplicated, contradictory). Where
 control is involved, the test checks the result at the boiler: nothing wrong is written, a blocker
 or a hand-back comes where needed, the message is clear, nothing crashes.

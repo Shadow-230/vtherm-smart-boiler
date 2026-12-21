@@ -237,11 +237,12 @@ What the plugin can do depends on what the integration can write:
   including entities the user made; (2) built-in support for devices without such an entity —
   first OTGW, through `opentherm_gw` or its firmware over MQTT; (3) from 0.2.2, a relay for an
   on/off boiler (class 3); (4) otherwise monitor only, with the reason shown.
-- **The connection** (I6, `docs/en/development/plans/plan-i6-connection-setup.md` decisions 1–5; provisional): the setup's
-  first panel asks how the boiler is connected, and the answer sets the boiler class (what the
-  connection can do), the write paths offered, the write types and the hand-back offered, whether
-  a heating switch is required, and the entities suggested; a control section that does not fit
-  the connection, or a topology other than "virtual" on ESPHome or EMS-ESP, is blocked.
+- **The connection** (I6, `docs/en/development/plans/plan-i6-connection-setup.md` decisions 1–5;
+  provisional): the setup's first panel asks how the boiler is connected, and the answer sets the
+  boiler class (what the connection can do), the write paths offered, the write types and the
+  hand-back offered, whether a heating switch is required, and the entities suggested; a control
+  section that does not fit the connection, or a topology other than "virtual" on ESPHome or
+  EMS-ESP, is blocked.
 
   | Connection | Write path | Write types | Hand-back | Heating switch | Class |
   |---|---|---|---|---|---|
@@ -780,26 +781,26 @@ What each stage delivers:
   the plugin does not detect it (I8.1c, the user's decision of 2026-10-10). A room it warms does not ask for heat.
 - **DHW** is detected in every stage; under control, with priority, it turns "gives no heat" on
   while heating is wanted (§5).
-- **The Smart Boiler page** (I10, `docs/en/development/plans/plan-i10-boiler-page.md`) shows what the plugin
-  knows and decides, in every stage, and nothing it does not: the overview (status and the
-  Control state with a way to the settings, tiles, the installation's schematic with the circuits taking heat, the curve with "where we
-  are", the last 24 h replayable), Burner, Use, Analyses (the energy signature, the starts by
-  hour), Journal (what the plugin decided and why, 14 days) and Status and alarms; the
-  overview's parts are also cards. Every law it shows is the plugin's own, sent to it — the page
-  keeps no copy. Changes from it (the numbers that tune control — the curve's slope and shift,
-  and at the advanced level the ramp and the decision interval, which no settings form asks
-  (I14.12, the owner's decisions 1 and 8) —, forgetting a measured building value) go through
-  the plugin's own settings and buttons, an administrator only, after confirming; each number
-  has one control and a short text on what it does and what it risks, and the slope and shift
-  are drawn on the curve before saving. The settings keep the installation's facts and the
+- **The Smart Boiler page** (I10, `docs/en/development/plans/plan-i10-boiler-page.md`) shows what
+  the plugin knows and decides, in every stage, and nothing it does not: the overview (status and
+  the Control state with a way to the settings, tiles, the installation's schematic with the
+  circuits taking heat, the curve with "where we are", the last 24 h replayable), Burner, Use,
+  Analyses (the energy signature, the starts by hour), Journal (what the plugin decided and why, 14
+  days) and Status and alarms; the overview's parts are also cards. Every law it shows is the
+  plugin's own, sent to it — the page keeps no copy. Changes from it (the numbers that tune control
+  — the curve's slope and shift, and at the advanced level the ramp and the decision interval, which
+  no settings form asks (I14.12, the owner's decisions 1 and 8) —, forgetting a measured building
+  value) go through the plugin's own settings and buttons, an administrator only, after confirming;
+  each number has one control and a short text on what it does and what it risks, and the slope and
+  shift are drawn on the curve before saving. The settings keep the installation's facts and the
   limits that protect it. VT's two thresholds, picked in the settings, are shown on a tile and
   changed there through Home Assistant's own `number.set_value`; the plugin never reads them.
-  Control is switched in the settings, where the page leads an administrator (I11). Where VT's
-  own VTherm Dashboard is installed, the plugin shows there too, with nothing to set up
-  (`docs/en/development/plans/plan-vd-vtherm-dashboard.md`): the alarms and warnings, the boiler
-  now beside the installation's drawing, and the last 24 h on its Overview, the page's views and the settings in
-  a tab of its own, and a widget on each VT thermostat. The widgets only show; the pages and
-  the settings save as the page and the settings window do, through the same checks.
+  Control is switched in the settings, where the page leads an administrator (I11). Where VT's own
+  VTherm Dashboard is installed, the plugin shows there too, with nothing to set up
+  (`docs/en/development/plans/plan-vd-vtherm-dashboard.md`): the alarms and warnings, the boiler now
+  beside the installation's drawing, and the last 24 h on its Overview, the page's views and the
+  settings in a tab of its own, and a widget on each VT thermostat. The widgets only show; the pages
+  and the settings save as the page and the settings window do, through the same checks.
 - **AI assistants (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): eight tools in Home
   Assistant's **Assist** set — the boiler's status, the alarms, the journal, the burner and the
   diagnosis, the heating curve, the rooms as the boiler sees them, hot water, and the settings in
@@ -1813,36 +1814,37 @@ curve (FC4); gas-usage modes (eco / balanced / comfort); emulated OpenTherm ther
 support for more devices without writable entities (EMS-ESP, ebusd, BSB-LAN, as needed); the gas
 estimated from the boiler's power where no gas rates are given.
 
-With no release yet, unless the user names one at K4 (S-60): the fresh flow read after a write;
-the overshoot calibration; the boiler's MemberID and supported messages; the condensing
-indicator; the boiler's installer settings;
-relay commands beyond a switch and a boiler thermostat entity (VT's free-form actions), if asked;
-a separate echo entity for a relay; for the power user (§4) the raw cycle data, the building fit's rejected samples and manual
-edits of learned values; boiler data read from the integration as suggested parameter values (§6).
-The circuit control "controlled separately" (`docs/en/development/plans/plan-0.2.3.md`, Open after 0.2.3, item 52) is
-built in 0.2 as a circuit "controlled by other automation" (§5; I8.8).
-With a release: the "apply" mode of the lowest water temperature (later, once the simulator
-shows it helps); the wall thermostat as a fallback for Home Assistant failing — one way, VT to
-the thermostat: the user picks the thermostat's setpoint entity and a VT zone, off by default;
-rounded to the thermostat's step, never stored in the thermostat's or the gateway's permanent
-memory, nothing sent in the recognition period (later; `docs/en/development/plans/plan-i8-boiler-forms.md` I1);
-radiators and underfloor behind a mixing valve as one written circuit plus passive fixed circuits
-(later; a circuit behind a mixing valve the plugin runs, with a target of its own, is built in
-I28, §5 — it replaces plan 0.3's W14). The recorded "heating commanded" entity and event, planned for a later release, are built in 0.2
-(the user's decision of 2026-10-14): **Heat call** (on, off with why not, unknown while not
-controlling — `core/boiler_call.py`), the rooms calling (**Calling for heat**), and the event
-`vtherm_smart_boiler_boiler_call` when the call changes or VT's central boiler begins to wait
-its activation delay. Since I12 VT's central boiler stays and decides, so VT's Auto-TPI skips
-its learning while it is off, as VT intends.
+With no release yet, unless the user names one at K4 (S-60): the fresh flow read after a write; the
+overshoot calibration; the boiler's MemberID and supported messages; the condensing indicator; the
+boiler's installer settings; relay commands beyond a switch and a boiler thermostat entity (VT's
+free-form actions), if asked; a separate echo entity for a relay; for the power user (§4) the raw
+cycle data, the building fit's rejected samples and manual edits of learned values; boiler data read
+from the integration as suggested parameter values (§6). The circuit control "controlled separately"
+(`docs/en/development/plans/plan-0.2.3.md`, Open after 0.2.3, item 52) is built in 0.2 as a circuit
+"controlled by other automation" (§5; I8.8). With a release: the "apply" mode of the lowest water
+temperature (later, once the simulator shows it helps); the wall thermostat as a fallback for Home
+Assistant failing — one way, VT to the thermostat: the user picks the thermostat's setpoint entity
+and a VT zone, off by default; rounded to the thermostat's step, never stored in the thermostat's or
+the gateway's permanent memory, nothing sent in the recognition period (later;
+`docs/en/development/plans/plan-i8-boiler-forms.md` I1); radiators and underfloor behind a mixing
+valve as one written circuit plus passive fixed circuits (later; a circuit behind a mixing valve the
+plugin runs, with a target of its own, is built in I28, §5 — it replaces plan 0.3's W14). The
+recorded "heating commanded" entity and event, planned for a later release, are built in 0.2 (the
+user's decision of 2026-10-14): **Heat call** (on, off with why not, unknown while not controlling —
+`core/boiler_call.py`), the rooms calling (**Calling for heat**), and the event
+`vtherm_smart_boiler_boiler_call` when the call changes or VT's central boiler begins to wait its
+activation delay. Since I12 VT's central boiler stays and decides, so VT's Auto-TPI skips its
+learning while it is off, as VT intends.
 
 **Struck by the user on 2026-10-12:** SmartPI's "better signal" — reading its controller's
 own output (`u_pi`, `u_ff`) instead of the zones' duty cycle (S-29); nothing of SmartPI is read
 since I12.9, so nothing of S-29's SmartPI part remains.
 
-**Struck by the user on 2026-10-10** (`docs/en/development/plans/plan-i8-boiler-forms.md` B): summer/winter switching of any
-kind (FC1; lifted on 2026-12-18 for the outdoor cut-off alone, a switch on the current outdoor
-temperature — FC1, a switch from a forecast, stays struck), the warning for zones the boiler does
-not feed, the proposal to the SmartPI and adaptive TPI authors, a wiring field for the relay.
+**Struck by the user on 2026-10-10** (`docs/en/development/plans/plan-i8-boiler-forms.md` B):
+summer/winter switching of any kind (FC1; lifted on 2026-12-18 for the outdoor cut-off alone, a
+switch on the current outdoor temperature — FC1, a switch from a forecast, stays struck), the
+warning for zones the boiler does not feed, the proposal to the SmartPI and adaptive TPI authors, a
+wiring field for the relay.
 
 **Excluded:** heat pumps, room regulation, valve control (the rooms' valves; a circuit's mixing
 valve is run since I28, §5), sending data outside.
@@ -1921,15 +1923,16 @@ Starts per hour count the hours with heating.
   (decision 11, answer K; L4 of `docs/en/development/plans/plan-0.2.1.md` is closed by decision 11). Lifted already
   for EMS-ESP alone, whose own setpoint 0 keeps heating off (the user, 2026-10-08; I6,
   decision 4). K4 closed with the block in place (the owner, 2026-12-08).
-- From I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, "Open after I6"): the connection table's values (K4); merging
-  the three highest-water-temperature fields — the boiler's, the circuit's, control's — which
-  the curve names meanwhile (K4; the circuit's and control's merged in I8, decision F2);
-  pellet and biomass as heat sources; controlling two circuits at once (later, with any circuit layout, the owner's second priority after 0.4 — `docs/en/development/plans/plan-0.3.md`; the stored answers
-  leave room for a second control configuration — circuits behind a fixed valve or run by
-  other automation beside the straight one are controlled since I8.8, and circuits behind a
-  mixing valve the plugin runs, each with its own target, since I28); the
-  room-temperature mode itself (later); a hint that a boiler often reporting heating and hot water
-  together may have no hot-water priority.
+- From I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, "Open after I6"): the connection
+  table's values (K4); merging the three highest-water-temperature fields — the boiler's, the
+  circuit's, control's — which the curve names meanwhile (K4; the circuit's and control's merged in
+  I8, decision F2); pellet and biomass as heat sources; controlling two circuits at once (later,
+  with any circuit layout, the owner's second priority after 0.4 —
+  `docs/en/development/plans/plan-0.3.md`; the stored answers leave room for a second control
+  configuration — circuits behind a fixed valve or run by other automation beside the straight one
+  are controlled since I8.8, and circuits behind a mixing valve the plugin runs, each with its own
+  target, since I28); the room-temperature mode itself (later); a hint that a boiler often reporting
+  heating and hot water together may have no hot-water priority.
 - The first published version and the repository's content (decision 16): the version after
   the independent check of 0.2.2 and at K4 — provisionally pre-release 0.2.2b1, then 0.2.2; the
   content at K5.

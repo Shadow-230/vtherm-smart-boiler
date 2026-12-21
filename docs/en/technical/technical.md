@@ -639,8 +639,8 @@ may be removed or replaced; a separate analysis decides.
 
 ### The page: files and registration
 
-The Smart Boiler page ([`plan-i10-boiler-page.md`](../development/plans/plan-i10-boiler-page.md)): `frontend/` is
-its source; `npm run build` there writes the module the plugin serves into
+The Smart Boiler page ([`plan-i10-boiler-page.md`](../development/plans/plan-i10-boiler-page.md)):
+`frontend/` is its source; `npm run build` there writes the module the plugin serves into
 `custom_components/vtherm_smart_boiler/frontend/` — and, beside it, the VTherm Dashboard's module
 (section 2) —, with the licenses of the packages bundled into either. Those files are committed, so
 HACS installs them; CI builds them again and fails where they differ. The page's texts live there
@@ -671,10 +671,10 @@ Home Assistant's frontend running nothing is registered.
 ### The page: drawing rules
 
 The page reads nothing of VT and shows no rooms
-([`plan-i12-vtherm-api.md`](../development/plans/plan-i12-vtherm-api.md), decision 6): the tile of the rooms shows
-the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's page in the
-settings for an administrator; the schematic, the status with its flame and the circuits' words all
-take one pure function, `boiler-now.ts`, which reads the states once.
+([`plan-i12-vtherm-api.md`](../development/plans/plan-i12-vtherm-api.md), decision 6): the tile of
+the rooms shows the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's
+page in the settings for an administrator; the schematic, the status with its flame and the
+circuits' words all take one pure function, `boiler-now.ts`, which reads the states once.
 
 It reads each signal the user picked (flame, hot water, central heating, pump) as on, off, not known
 or not picked; a signal that is missing, in no state of on or off, shared by two signals, or — now

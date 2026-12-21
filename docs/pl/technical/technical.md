@@ -658,8 +658,9 @@ celów i może zostać usunięta albo zastąpiona; zdecyduje osobna analiza.
 
 ### Strona: pliki i rejestracja
 
-Strona „Smart Boiler” ([`plan-i10-boiler-page.md`](../../en/development/plans/plan-i10-boiler-page.md)): `frontend/`
-to jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka udostępnia, do
+Strona „Smart Boiler”
+([`plan-i10-boiler-page.md`](../../en/development/plans/plan-i10-boiler-page.md)): `frontend/` to
+jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka udostępnia, do
 `custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm Dashboard (sekcja 2)
 —, razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w repozytorium, więc HACS je
 instaluje; CI buduje je ponownie i zgłasza błąd, gdy się różnią. Są tam też teksty strony
@@ -690,10 +691,10 @@ frontend Home Assistanta nie działa, nic nie jest rejestrowane.
 ### Strona: zasady rysowania
 
 Strona nie czyta niczego z VT i nie pokazuje pokoi
-([`plan-i12-vtherm-api.md`](../../en/development/plans/plan-i12-vtherm-api.md), decyzja 6): kafelek pokoi pokazuje
-własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`), z odnośnikiem do strony VT w
-ustawieniach dla administratora; schemat, stan z płomieniem i słowa o obiegach biorą wszystko z
-jednej czystej funkcji, `boiler-now.ts`, która czyta stany raz.
+([`plan-i12-vtherm-api.md`](../../en/development/plans/plan-i12-vtherm-api.md), decyzja 6): kafelek
+pokoi pokazuje własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`), z odnośnikiem do
+strony VT w ustawieniach dla administratora; schemat, stan z płomieniem i słowa o obiegach biorą
+wszystko z jednej czystej funkcji, `boiler-now.ts`, która czyta stany raz.
 
 Każdy sygnał wskazany przez użytkownika (płomień, ciepła woda, c.o., pompa) czyta jako włączony,
 wyłączony, nieznany albo niewskazany; sygnał, którego brak, który nie ma stanu on ani off, który

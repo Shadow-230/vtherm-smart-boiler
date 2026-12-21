@@ -1,8 +1,8 @@
 # Literatura
 
 Źródła, na których opierają się reguły Smart Boilera i poprawki kroku I13
-([plan](../../en/development/plans/plan-i13-literature.md), tylko po angielsku), wyłącznie jako odnośniki:
-pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej bierze.
+([plan](../../en/development/plans/plan-i13-literature.md), tylko po angielsku), wyłącznie jako
+odnośniki: pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej bierze.
 
 ## Temperatura wody
 
@@ -412,8 +412,8 @@ i rokiem.
 
 ## Postoje, przerwy i dziennik
 
-Czytane dla kroku I20 ([plan](../../en/development/plans/plan-i20-monitor.md)), według zasady właściciela
-z 2026-12-06: tak, jak mówią publikacje.
+Czytane dla kroku I20 ([plan](../../en/development/plans/plan-i20-monitor.md)), według zasady
+właściciela z 2026-12-06: tak, jak mówią publikacje.
 
 - Department for Energy Security and Net Zero (2023), *Lab testing – boiler cycling*, wyżej, s. 4:
   kocioł zaczyna taktować, gdy zapotrzebowanie spada poniżej jego mocy minimalnej. Zgaśnięcie

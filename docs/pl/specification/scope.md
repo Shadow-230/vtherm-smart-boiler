@@ -245,12 +245,12 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   encji — najpierw OTGW, przez `opentherm_gw` albo przez firmware bramki po MQTT; (3) od 0.2.2
   przekaźnik dla kotła włącz/wyłącz (klasa 3); (4) w przeciwnym razie tylko monitorowanie, z
   pokazaną przyczyną.
-- **Połączenie** (I6, `docs/en/development/plans/plan-i6-connection-setup.md` decyzje 1–5; tymczasowe):
-  pierwszy panel konfiguracji pyta, jak kocioł jest podłączony, a odpowiedź ustala klasę kotła (co
-  połączenie potrafi), oferowane ścieżki zapisu, oferowane typy zapisu i sposoby oddania
-  sterowania, to, czy wymagany jest włącznik grzania, oraz podpowiadane encje; sekcja sterowania,
-  która nie pasuje do połączenia, albo topologia inna niż „wirtualna” przy ESPHome lub EMS-ESP,
-  jest zablokowana.
+- **Połączenie** (I6, `docs/en/development/plans/plan-i6-connection-setup.md` decyzje 1–5;
+  tymczasowe): pierwszy panel konfiguracji pyta, jak kocioł jest podłączony, a odpowiedź ustala
+  klasę kotła (co połączenie potrafi), oferowane ścieżki zapisu, oferowane typy zapisu i sposoby
+  oddania sterowania, to, czy wymagany jest włącznik grzania, oraz podpowiadane encje; sekcja
+  sterowania, która nie pasuje do połączenia, albo topologia inna niż „wirtualna” przy ESPHome lub
+  EMS-ESP, jest zablokowana.
 
   | Połączenie | Ścieżka zapisu | Typy zapisu | Oddanie sterowania | Włącznik grzania | Klasa |
   |---|---|---|---|---|---|
@@ -713,10 +713,10 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
 
 ### Tryb jak termostat (później)
 
-Postanowione przez użytkownika 2026-10-10 (`docs/en/development/plans/plan-i8-boiler-forms.md` G; źródła:
-`research/2026-10-10-room-values-mode-sources.md`). Ukryte w opcjach, dopóki nie działa: wpis, który
-wcześniej wybrał „tylko temperaturę pokojową”, jest odczytywany jako tylko monitorowanie (I8.4a,
-wersja podrzędna 14), co właśnie robił.
+Postanowione przez użytkownika 2026-10-10 (`docs/en/development/plans/plan-i8-boiler-forms.md` G;
+źródła: `research/2026-10-10-room-values-mode-sources.md`). Ukryte w opcjach, dopóki nie działa:
+wpis, który wcześniej wybrał „tylko temperaturę pokojową”, jest odczytywany jako tylko monitorowanie
+(I8.4a, wersja podrzędna 14), co właśnie robił.
 
 - Włączanie i wyłączanie grzania podąża za decyzją VT, jak w innych trybach; nigdy nie jest to
   porównanie temperatur.
@@ -817,26 +817,26 @@ Co daje każdy etap:
   ono ogrzewa, nie prosi o ciepło.
 - **C.w.u.** jest wykrywane na każdym etapie; pod sterowaniem, z priorytetem, włącza „nie daje
   ciepła”, gdy grzanie jest potrzebne (§5).
-- **Strona „Smart Boiler”** (I10, `docs/en/development/plans/plan-i10-boiler-page.md`) pokazuje, co wtyczka wie
-  i decyduje, na każdym etapie, i nic poza tym: przegląd (stan i to, czy sterowanie jest włączone, z drogą do ustawień, kafelki,
-  schemat instalacji z obiegami biorącymi ciepło, krzywa z „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik,
-  Zużycie, Analizy (sygnatura energetyczna, starty według godzin), Dziennik (co wtyczka
-  zdecydowała i dlaczego, 14 dni) oraz Stan i alarmy; części przeglądu są też kartami. Każde
-  prawo, które pokazuje, jest własnym prawem wtyczki, przysłanym do strony — strona nie trzyma
-  jego kopii. Zmiany z niej (liczby, które stroją sterowanie — nachylenie i przesunięcie
-  krzywej, a na poziomie zaawansowanym rampa i odstęp decyzji, o które nie pyta żaden
-  formularz ustawień (I14.12, decyzje 1 i 8 właściciela) —, zapomnienie zmierzonej wartości
-  budynku) idą przez własne ustawienia i przyciski wtyczki, tylko dla administratora, po
-  potwierdzeniu; każda liczba ma jedną kontrolkę i krótki tekst o tym, co robi i czym ryzykuje,
-  a nachylenie i przesunięcie są rysowane na krzywej przed zapisem. Ustawienia zostawiają fakty
-  o instalacji i granice, które ją chronią. Dwa progi VT, wybrane w ustawieniach, są pokazane na
-  kafelku i zmieniane tam przez własne `number.set_value` Home Assistanta; wtyczka nigdy ich nie
-  czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
-  Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w
+- **Strona „Smart Boiler”** (I10, `docs/en/development/plans/plan-i10-boiler-page.md`) pokazuje, co
+  wtyczka wie i decyduje, na każdym etapie, i nic poza tym: przegląd (stan i to, czy sterowanie jest
+  włączone, z drogą do ustawień, kafelki, schemat instalacji z obiegami biorącymi ciepło, krzywa z
+  „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik, Zużycie, Analizy (sygnatura energetyczna,
+  starty według godzin), Dziennik (co wtyczka zdecydowała i dlaczego, 14 dni) oraz Stan i alarmy;
+  części przeglądu są też kartami. Każde prawo, które pokazuje, jest własnym prawem wtyczki,
+  przysłanym do strony — strona nie trzyma jego kopii. Zmiany z niej (liczby, które stroją
+  sterowanie — nachylenie i przesunięcie krzywej, a na poziomie zaawansowanym rampa i odstęp
+  decyzji, o które nie pyta żaden formularz ustawień (I14.12, decyzje 1 i 8 właściciela) —,
+  zapomnienie zmierzonej wartości budynku) idą przez własne ustawienia i przyciski wtyczki, tylko
+  dla administratora, po potwierdzeniu; każda liczba ma jedną kontrolkę i krótki tekst o tym, co
+  robi i czym ryzykuje, a nachylenie i przesunięcie są rysowane na krzywej przed zapisem. Ustawienia
+  zostawiają fakty o instalacji i granice, które ją chronią. Dwa progi VT, wybrane w ustawieniach,
+  są pokazane na kafelku i zmieniane tam przez własne `number.set_value` Home Assistanta; wtyczka
+  nigdy ich nie czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora
+  (I11). Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w
   nim, bez żadnych ustawień (`docs/en/development/plans/plan-vd-vtherm-dashboard.md`): alarmy i
-  ostrzeżenia, kocioł teraz obok rysunku instalacji oraz ostatnie 24 h na jego Overview, widoki strony i
-  ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko pokazują;
-  strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
+  ostrzeżenia, kocioł teraz obok rysunku instalacji oraz ostatnie 24 h na jego Overview, widoki
+  strony i ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko
+  pokazują; strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
 - **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): osiem narzędzi w zestawie
   **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, krzywa grzewcza,
   pomieszczenia tak, jak widzi je kocioł, ciepła woda oraz obowiązujące ustawienia (I22.20; encja
@@ -2020,15 +2020,16 @@ było ogrzewanie.
   (decyzja 11, odpowiedź K; L4 z `docs/en/development/plans/plan-0.2.1.md` zamyka decyzja 11). Już
   zdjęta dla samego EMS-ESP, którego własna nastawa 0 utrzymuje wyłączone grzanie (użytkownik,
   2026-10-08; I6, decyzja 4). K4 zamknięty z blokadą na miejscu (właściciel, 2026-12-08).
-- Z I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, „Open after I6”): wartości tabeli połączeń (K4);
-  scalenie trzech pól najwyższej temperatury wody — kotła, obiegu i sterowania — które krzywa na
-  razie podaje osobno (K4; pola obiegu i sterowania scalone w I8, decyzja F2); pelet i biomasa jako
-  źródła ciepła; sterowanie dwoma obiegami naraz (później, z dowolnym układem obiegów, drugi priorytet właściciela po 0.4 — `docs/en/development/plans/plan-0.3.md`; zapisane odpowiedzi zostawiają miejsce na
-  drugą konfigurację sterowania — obiegi za stałym zaworem albo sterowane przez inną automatykę obok
-  obiegu zasilanego prosto z kotła są sterowane od I8.8, a obiegi za zaworem mieszającym
-  prowadzonym przez wtyczkę, każdy z własną wodą, od I28); sam tryb temperatury pokojowej (później);
-  wskazówka, że kocioł często zgłaszający jednocześnie grzanie i c.w.u. może nie mieć priorytetu
-  c.w.u.
+- Z I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, „Open after I6”): wartości tabeli
+  połączeń (K4); scalenie trzech pól najwyższej temperatury wody — kotła, obiegu i sterowania —
+  które krzywa na razie podaje osobno (K4; pola obiegu i sterowania scalone w I8, decyzja F2); pelet
+  i biomasa jako źródła ciepła; sterowanie dwoma obiegami naraz (później, z dowolnym układem
+  obiegów, drugi priorytet właściciela po 0.4 — `docs/en/development/plans/plan-0.3.md`; zapisane
+  odpowiedzi zostawiają miejsce na drugą konfigurację sterowania — obiegi za stałym zaworem albo
+  sterowane przez inną automatykę obok obiegu zasilanego prosto z kotła są sterowane od I8.8, a
+  obiegi za zaworem mieszającym prowadzonym przez wtyczkę, każdy z własną wodą, od I28); sam tryb
+  temperatury pokojowej (później); wskazówka, że kocioł często zgłaszający jednocześnie grzanie i
+  c.w.u. może nie mieć priorytetu c.w.u.
 - Pierwsza opublikowana wersja i zawartość repozytorium (decyzja 16): wersja po niezależnym
   sprawdzeniu 0.2.2 i przy K4 — tymczasowo wersja wstępna 0.2.2b1, potem 0.2.2; zawartość przy K5.
 - Przerwa przed ponownym startem (I13.6, 2026-11-26): sprawdzona w symulatorze i niezbudowana, więc

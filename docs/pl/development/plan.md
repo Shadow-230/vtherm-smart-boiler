@@ -201,12 +201,12 @@ potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są 
 HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela.
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
-`docs/en/development/plans/plan-i19-wrong-input.md`). Te miejsca to pliki urządzeń, formularze, zapisane
-ustawienia i magazyny danych, odczyty encji i wiadomości MQTT, dane VT, usługi oraz strona i jej
-polecenia. Każde ma testy dla danych błędnych (typ, zakres, jednostka, NaN), brakujących
-(nieobecne, niedostępne, puste, nieaktualne) i pomieszanych (zamienione, zdublowane, sprzeczne).
-Gdy w grę wchodzi sterowanie, test sprawdza wynik przy kotle: nic złego nie jest zapisane,
-przychodzi blokada albo oddanie kotła, gdy trzeba, komunikat jest jasny, nic się nie wysypuje.
+`docs/en/development/plans/plan-i19-wrong-input.md`). Te miejsca to pliki urządzeń, formularze,
+zapisane ustawienia i magazyny danych, odczyty encji i wiadomości MQTT, dane VT, usługi oraz strona
+i jej polecenia. Każde ma testy dla danych błędnych (typ, zakres, jednostka, NaN), brakujących
+(nieobecne, niedostępne, puste, nieaktualne) i pomieszanych (zamienione, zdublowane, sprzeczne). Gdy
+w grę wchodzi sterowanie, test sprawdza wynik przy kotle: nic złego nie jest zapisane, przychodzi
+blokada albo oddanie kotła, gdy trzeba, komunikat jest jasny, nic się nie wysypuje.
 
 Strona Smart Boiler i części wtyczki w VTherm Dashboard mają własne testy, w `frontend/`
 (`docs/en/development/plans/plan-u-dashboard-ui.md`, „The automated tests”):
