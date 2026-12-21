@@ -616,13 +616,20 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 
 1. **The heating curve** — an administrator changes it on the Smart Boiler page, as boiler makers
    set it: its **slope** and its **shift** (0 by default). No settings form asks them.
-   Its slope starts at a default: 0.5 where every room the curve serves is underfloor heating, 1.2 otherwise — radiators, convectors, a mix, or rooms not known yet (the boiler makers' usual starting values: about 0.3–0.5 for underfloor, 1.0–1.5 for radiators). The default is stored once, when the control settings are first saved, by the rooms known then, so it never moves by itself later; control may start on it. The water is 20 °C plus the shift when it is
-   20 °C outside, and it gets warmer as it gets colder. The shift moves the whole curve up or
-   down by the same amount at every outdoor temperature; the slope turns it around its point at
-   20 °C outside, so it changes the water most in frost. Raise the shift when rooms are short
-   in mild weather, lower it when they overheat. The page draws the curve before and
-   after a change, and says what each value does, before you save. The slope is the average rise per degree
-   down to −15 °C, so the water at −15 °C is
+   Its slope starts at a default: 0.5 where every room the curve serves is underfloor heating, 1.2
+   otherwise — radiators, convectors, a mix, or rooms not known yet. These are the boiler makers'
+   usual starting values: about 0.3–0.5 for underfloor, 1.0–1.5 for radiators. The default is
+   stored once, when the control settings are first saved, by the rooms known then. So it never
+   moves by itself later. Control may start on it.
+
+   The water is 20 °C plus the shift when it is 20 °C outside, and it gets warmer as it gets
+   colder. The shift moves the whole curve up or down by the same amount at every outdoor
+   temperature. The slope turns it around its point at 20 °C outside, so it changes the water most
+   in frost. Raise the shift when rooms are short in mild weather, lower it when they overheat.
+   The page draws the curve before and after a change, and says what each value does, before you
+   save.
+
+   The slope is the average rise per degree down to −15 °C, so the water at −15 °C is
    20 °C + shift + 35 × slope. The curve bends gently, by a fixed amount between what underfloor
    heating and radiators need: a little steeper in mild weather, flatter in frost. Above 20 °C
    outside the water stays at 20 °C + shift.
@@ -632,13 +639,14 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    has its own curve, its slope and shift are a good start. The slope goes from 0.2 to 4.0, the
    shift from −15 to +15 °C. Too steep, or shifted too high, wastes gas and makes the burner start
    and stop; too low leaves rooms cold. The bend is fixed, with no setting, and the curve no
-   longer depends on a room temperature or on your rooms. The settings' **Lowest water
-   temperature** item shows the highest water temperature of the circuits fed straight from the
-   boiler and the boiler's maximum heating setpoint — the lower applies: a curve above it is cut
-   there. With several circuits, the curve
-   serves the one fed straight from the boiler. A circuit behind a mixing valve the plugin runs
-   has its own water: a fixed temperature or a curve of its own ([4.10](#410-circuits-and-zones)),
-   whose slope and shift you change on the Smart Boiler page, as this curve's.
+   longer depends on a room temperature or on your rooms.
+
+   The settings' **Lowest water temperature** item shows the highest water temperature of the
+   circuits fed straight from the boiler and the boiler's maximum heating setpoint — the lower
+   applies: a curve above it is cut there. With several circuits, the curve serves the one fed
+   straight from the boiler. A circuit behind a mixing valve the plugin runs has its own water: a
+   fixed temperature or a curve of its own ([4.10](#410-circuits-and-zones)), whose slope and
+   shift you change on the Smart Boiler page, as this curve's.
 
    **After an upgrade** the plugin turns the curve you had into a slope and shift that give
    nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. On colder days the water is never lower than
@@ -656,11 +664,14 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 
    It goes from 10 to 75 °C. A value you stored earlier is never lowered: after an update it
    stays as it was. If you then say the boiler is low-temperature or standard, the plugin asks
-   for the value again (**Lowest water temperature**) and control waits until you
-   save it. **After an update**, an entry that said the boiler does not condense, before this
+   for the value again (**Lowest water temperature**) and control waits until you save it.
+
+   **After an update**, an entry that said the boiler does not condense, before this
    question existed, gets a repair, "Control waits: is the boiler low-temperature or standard?".
    Its form asks which, and the lowest water from the boiler's manual, with no default. Control
-   waits until you answer; monitoring goes on. A condensing boiler's entry is not asked. Too low, and the boiler may stop by itself again and again in mild weather; a boiler
+   waits until you answer; monitoring goes on. A condensing boiler's entry is not asked.
+
+   Too low, and the boiler may stop by itself again and again in mild weather; a boiler
    that does not condense may condense in its flue and corrode. Too high: warmer water than the
    rooms need. The monitor may suggest a higher value if it sees many short burns; nothing
    changes by itself.
@@ -674,14 +685,17 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 4. **Highest water temperature** — the circuit's, in its form (**Circuit: <name>**): never
    above it, whatever the curve or another circuit asks; 70 °C where it
    is empty. Only the circuits fed straight from the boiler cap the water; one behind a mixer or
-   a fixed valve is guarded by them, and its own too-hot alarm tells. A circuit behind a mixing
-   valve the plugin runs needs its own highest water temperature: its water and its valve never
-   go above it. Needed when the circuit
-   feeds underfloor loops without their own mixer (section 4.10). Above the curve only another
-   circuit's need raises the water. The boiler itself may overshoot it a little; an
-   alarm tells you when the measured flow stays too high — on a circuit fed straight from the
-   boiler, not while hot water is heated: the circuit gets none of that water. (Before, the curve had a highest water
-   temperature of its own; an update keeps the lower of it and the circuit's.)
+   a fixed valve is guarded by them, and its own too-hot alarm tells.
+
+   A circuit behind a mixing valve the plugin runs needs its own highest water temperature: its
+   water and its valve never go above it. Needed when the circuit feeds underfloor loops without
+   their own mixer (section 4.10).
+
+   Above the curve only another circuit's need raises the water. The boiler itself may overshoot
+   it a little; an alarm tells you when the measured flow stays too high — on a circuit fed
+   straight from the boiler, not while hot water is heated: the circuit gets none of that water.
+   (Before, the curve had a highest water temperature of its own; an update keeps the lower of it
+   and the circuit's.)
 
 **The boiler's water with several circuits.** A mixing valve can only cool the boiler's water,
 never warm it. So the boiler gives the water the warmest circuit that calls needs, and each mixing
@@ -701,8 +715,10 @@ A radiator room under VT's TPI calls only for part of each cycle, so its call co
 So that the water does not jump up and down with each cycle, a circuit keeps its claim on the
 boiler's water for 30 minutes after its last call — or two cycles of its slowest room, where that
 is longer. The water rises at once when a warmer circuit calls, and falls to a lower need only
-once that circuit has not called for that long, both at the ramp's pace. A claim held while no
-room calls never starts the burner: VT still decides whether the boiler heats. "Stopped" in VT,
+once that circuit has not called for that long, both at the ramp's pace.
+
+A claim held while no room calls never starts the burner: VT still decides whether the boiler
+heats. "Stopped" in VT,
 the boiler's own fault, control switched off and a hand-back end every claim. The boiler's
 maximum and the straight circuit's still cap the water. Where that cap is below a mixed circuit's
 highest water plus 5 °C, a repair issue warns that the circuit may stay short on the coldest
@@ -722,14 +738,18 @@ last hours: a cold morning raises the water at once, a mild afternoon lowers it 
 is one value for the whole house: every curve reads it, the main curve and the curve of each
 circuit behind a mixing valve. Boiler makers do the same: they set how slowly the outdoor
 temperature counts once, by how heavy the building is, never per circuit or per radiator type
-(Siemens, Viessmann, Buderus). The
-mean covers about 3 hours. Where any room of the house, on any circuit, has underfloor
-heating, it covers about 12 hours (provisional): concrete floors make a house slow to warm up or
-cool down, so its water should not follow a short mild spell; the water then stays a little warmer
-for longer when it gets mild. Before, the 12 hours held only where the curve's own circuit had
+(Siemens, Viessmann, Buderus).
+
+The mean covers about 3 hours. Where any room of the house, on any circuit, has underfloor
+heating, it covers about 12 hours (provisional). Concrete floors make a house slow to warm up or
+cool down, so its water should not follow a short mild spell. The water then stays a little warmer
+for longer when it gets mild.
+
+Before, the 12 hours held only where the curve's own circuit had
 an underfloor room; a house with a floor on another circuit now uses 12 hours for every curve.
 The plugin does not know how heavy your house is: a heavy house
 with radiators keeps the 3-hour mean, and one bathroom floor makes the whole house use 12 hours.
+
 The mean is kept through a restart and a change of
 settings: it then goes on from where it was, catching up with the time it missed, rather than
 starting again at the current temperature. **Curve outdoor temperature** shows the value the curve
@@ -739,16 +759,20 @@ control state shows it too (`curve_outdoor`).
 If the outdoor sensor is lost, the plugin uses the weather entity. If both are lost, the curve
 keeps the last outdoor temperature for 1 hour. Boiler controllers do not hold a reading for
 longer: a broken wired sensor is replaced at once, and a device that gets the value over a bus
-counts it as lost after 5 to 60 minutes (Theben's KNX controller). After that it uses the **average
+counts it as lost after 5 to 60 minutes (Theben's KNX controller).
+
+After that it uses the **average
 outdoor temperature of the last 24 hours** the plugin recorded, up to the last good reading, and
 keeps it until a reading returns; Stiebel Eltron's EAC 5 does the same. If less than 6 hours of
 that day were recorded (a fresh install, or the history lost), it uses the curve's water at
 −15 °C outside (the shift included), as Buderus and Remeha controllers take their coldest design
 point. Many boiler makers assume 0 °C outside instead; on a −15 °C day that leaves rooms near
 10 °C, so the plugin takes the cold side, and the room valves stop any overheating. The water
-always stays within the lowest and highest water temperatures. Once both have been missing for 15
-minutes (inside the 5 to 60 minutes above), a repair issue says what the water follows — the last reading and until when, the
-average, or the cold-day value — and goes once an outdoor temperature comes back. The control
+always stays within the lowest and highest water temperatures.
+
+Once both have been missing for 15 minutes (inside the 5 to 60 minutes above), a repair issue
+says what the water follows. It names the last reading and until when, the average, or the
+cold-day value. It goes once an outdoor temperature comes back. The control
 state's `outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`,
 `held`, `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
 
@@ -763,10 +787,14 @@ state** lists such rooms in its attribute `room_sensor_lost_zones`; no alarm ris
 safety mode catches that only for a zone that switches its heating on and off and wants at least
 its safety minimum. So once VT's last measurement of a room is older than that thermostat's
 safety delay in VT — your setting, 60 minutes if none is set — the plugin names the room where it
-judges it: in the long burn's **Why**, with how long ago VT measured it
-([7.1](#71-boiler-and-water)). No repair issue warns of it: a quiet thermometer matters only where
+judges it. It does so in the long burn's **Why**, with how long ago VT measured it
+([7.1](#71-boiler-and-water)).
+
+No repair issue warns of it: a quiet thermometer matters only where
 the plugin judges its room. No publication says how long a healthy sensor in a steady room may
-stay silent, so the plugin takes your own VT setting. The room is not left out: many sensors send
+stay silent, so the plugin takes your own VT setting.
+
+The room is not left out: many sensors send
 a value only when it changes, and a room flat below its setpoint with its valve fully open — the
 water too cold for it — reads just like a frozen one. That room is the one that must raise the
 water.

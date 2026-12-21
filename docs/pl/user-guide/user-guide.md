@@ -648,14 +648,23 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
 
 1. **Krzywa grzewcza** — zmienia ją administrator na stronie Smart Boiler, tak jak ustawiają ją
    producenci kotłów: jej **nachylenie** i **przesunięcie** (domyślnie 0). Nie pyta o nie żaden
-   formularz ustawień. Nachylenie ma wartość domyślną: 0,5, gdy każdy pokój, któremu służy krzywa, ma ogrzewanie podłogowe, a 1,2 w innych przypadkach — grzejniki, konwektory, mieszanka albo pokoje jeszcze nieznane (zwykłe wartości startowe producentów kotłów: około 0,3–0,5 dla podłogówki, 1,0–1,5 dla grzejników). Wartość domyślna jest zapisywana raz, przy pierwszym zapisie ustawień sterowania, według pokoi znanych w tej chwili, więc później sama się nie zmienia; sterowanie może na niej ruszyć. Przy 20 °C na zewnątrz woda ma
-   20 °C plus przesunięcie, a im zimniej, tym jest cieplejsza. Przesunięcie przesuwa całą krzywą
-   w górę albo w dół o tyle samo przy każdej temperaturze na zewnątrz; nachylenie obraca ją wokół
-   jej punktu przy 20 °C na zewnątrz, więc najbardziej zmienia wodę w mrozy. Podnieś
-   przesunięcie, gdy pokojom brakuje ciepła w łagodne dni; obniż je, gdy się przegrzewają.
-   Strona rysuje
-   krzywą przed zmianą i po niej oraz mówi, co robi każda wartość, zanim zapiszesz. Nachylenie to średni przyrost na
-   stopień aż do −15 °C, więc przy −15 °C woda ma
+   formularz ustawień.
+
+   Nachylenie ma wartość domyślną: 0,5, gdy każdy pokój, któremu służy krzywa, ma ogrzewanie
+   podłogowe, a 1,2 w innych przypadkach — grzejniki, konwektory, mieszanka albo pokoje jeszcze
+   nieznane. To zwykłe wartości startowe producentów kotłów: około 0,3–0,5 dla podłogówki,
+   1,0–1,5 dla grzejników. Wartość domyślna jest zapisywana raz, przy pierwszym zapisie ustawień
+   sterowania, według pokoi znanych w tej chwili. Więc później sama się nie zmienia. Sterowanie
+   może na niej ruszyć.
+
+   Przy 20 °C na zewnątrz woda ma 20 °C plus przesunięcie, a im zimniej, tym jest cieplejsza.
+   Przesunięcie przesuwa całą krzywą w górę albo w dół o tyle samo przy każdej temperaturze na
+   zewnątrz. Nachylenie obraca ją wokół jej punktu przy 20 °C na zewnątrz, więc najbardziej
+   zmienia wodę w mrozy. Podnieś przesunięcie, gdy pokojom brakuje ciepła w łagodne dni; obniż je,
+   gdy się przegrzewają. Strona rysuje krzywą przed zmianą i po niej oraz mówi, co robi każda
+   wartość, zanim zapiszesz.
+
+   Nachylenie to średni przyrost na stopień aż do −15 °C, więc przy −15 °C woda ma
    20 °C + przesunięcie + 35 × nachylenie. Krzywa lekko się wygina, o stałą wartość pomiędzy tym,
    czego potrzebuje podłogówka, a tym, czego potrzebują grzejniki: przy łagodnej pogodzie jest
    nieco bardziej stroma, w mrozy bardziej płaska. Powyżej 20 °C na zewnątrz woda zostaje na
@@ -666,8 +675,10 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    Jeśli kocioł ma własną krzywą, jej nachylenie i przesunięcie są dobrym początkiem. Nachylenie
    wynosi od 0,2 do 4,0, przesunięcie od −15 do +15 °C. Za strome albo za wysoko przesunięte
    marnuje gaz i każe palnikowi często startować; za niskie zostawia pokoje zimne. Wygięcie jest
-   stałe, bez ustawienia, a krzywa nie zależy już od temperatury pokojowej ani od pokoi. Pozycja
-   ustawień **Najniższa temperatura wody** pokazuje najwyższą temperaturę wody obiegów zasilanych prosto z kotła i
+   stałe, bez ustawienia, a krzywa nie zależy już od temperatury pokojowej ani od pokoi.
+
+   Pozycja ustawień **Najniższa temperatura wody** pokazuje najwyższą temperaturę wody obiegów
+   zasilanych prosto z kotła i
    maksymalną nastawę c.o. kotła — obowiązuje niższa: krzywa powyżej niej jest na niej ucinana.
    Przy kilku obiegach krzywa służy obiegowi zasilanemu prosto z kotła. Obieg za zaworem
    mieszającym prowadzonym przez wtyczkę ma własną wodę: stałą temperaturę albo własną krzywą
@@ -691,11 +702,15 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    Zakres to 10 do 75 °C. Zapisana wcześniej wartość nigdy nie jest obniżana: po aktualizacji
    zostaje taka, jaka była. Jeśli potem podasz, że kocioł jest niskotemperaturowy albo
    standardowy, wtyczka pyta o wartość od nowa (**Najniższa temperatura wody**), a
-   sterowanie czeka, aż ją zapiszesz. **Po aktualizacji** wpis, który mówił, że kocioł nie
+   sterowanie czeka, aż ją zapiszesz.
+
+   **Po aktualizacji** wpis, który mówił, że kocioł nie
    kondensuje, zanim to pytanie istniało, dostaje naprawę „Sterowanie czeka: czy kocioł jest
    niskotemperaturowy, czy standardowy?”. Jej formularz pyta o rodzaj i o najniższą temperaturę
    wody z instrukcji kotła, bez wartości domyślnej. Sterowanie czeka, aż odpowiesz;
-   monitorowanie działa dalej. Wpis kotła kondensacyjnego nie jest pytany. Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz
+   monitorowanie działa dalej. Wpis kotła kondensacyjnego nie jest pytany.
+
+   Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz
    sam się wyłączać, a w kotle, który nie kondensuje, może dojść do kondensacji i korozji w
    przewodzie spalinowym. Za wysoka: woda cieplejsza, niż potrzebują pokoje. Monitor może
    zaproponować wyższą wartość, jeśli widzi wiele krótkich cykli pracy palnika; nic nie zmienia
@@ -711,8 +726,12 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    nigdy powyżej niej, cokolwiek wyliczy krzywa albo inny obieg; 70 °C, gdy
    pole jest puste. Wodę ograniczają tylko obiegi zasilane prosto z kotła; obieg za mieszaczem
    albo stałym zaworem chroni jego mieszacz lub zawór, a własny alarm za gorącej wody o tym
-   informuje. Obieg za zaworem mieszającym prowadzonym przez wtyczkę potrzebuje własnej
-   najwyższej temperatury wody: jego woda i jego zawór nigdy jej nie przekraczają. Wymagana, gdy obieg zasila pętle podłogówki bez własnego mieszacza (sekcja 4.10).
+   informuje.
+
+   Obieg za zaworem mieszającym prowadzonym przez wtyczkę potrzebuje własnej
+   najwyższej temperatury wody: jego woda i jego zawór nigdy jej nie przekraczają. Wymagana, gdy
+   obieg zasila pętle podłogówki bez własnego mieszacza (sekcja 4.10).
+
    Ponad krzywą wodę podnosi tylko potrzeba innego obiegu. Sam kocioł
    może ją nieco przekroczyć; alarm informuje, gdy zmierzone zasilanie długo jest za wysokie —
    w obiegu zasilanym prosto z kotła nie wtedy, gdy grzeje się ciepła woda: ta woda do obiegu
@@ -739,7 +758,9 @@ wezwanie pojawia się i znika. Żeby woda nie skakała w górę i w dół z każ
 zachowuje roszczenie do wody kotła przez 30 minut po ostatnim wezwaniu — albo przez dwa cykle
 swojego najwolniejszego pokoju, gdy to dłużej. Woda rośnie od razu, gdy wzywa cieplejszy obieg,
 a do niższej potrzeby opada dopiero wtedy, gdy ten obieg tak długo nie wzywał, w obu kierunkach
-w tempie rampy. Roszczenie trzymane, gdy żaden pokój nie wzywa, nigdy nie zapala palnika: o tym,
+w tempie rampy.
+
+Roszczenie trzymane, gdy żaden pokój nie wzywa, nigdy nie zapala palnika: o tym,
 czy kocioł grzeje, nadal decyduje VT. „Zatrzymane” w VT, własna usterka kotła, wyłączone
 sterowanie i oddanie kończą każde roszczenie. Maksimum kotła i obiegu prosto z kotła nadal
 ograniczają wodę. Gdy ta granica jest niższa niż najwyższa woda obiegu mieszanego plus 5 °C,
@@ -761,15 +782,20 @@ godzin: zimny poranek od razu podnosi wodę, łagodne popołudnie obniża ją ty
 wartość dla całego domu: czyta ją każda krzywa, krzywa główna i krzywa każdego obiegu za zaworem
 mieszającym. Tak samo robią producenci kotłów: to, jak wolno liczy się temperatura zewnętrzna,
 ustawiają raz, według tego, jak ciężki jest budynek, nigdy dla każdego obiegu czy rodzaju
-grzejnika (Siemens, Viessmann, Buderus). Średnia
-obejmuje około 3 godzin. Gdy którykolwiek pokój domu, w dowolnym obiegu, ma ogrzewanie
-podłogowe, obejmuje około 12 godzin (wartość tymczasowa): betonowe podłogi sprawiają, że dom
-wolno się nagrzewa i wolno stygnie, więc jego woda nie powinna iść za krótkim ociepleniem; przy
-ociepleniu woda zostaje wtedy dłużej nieco cieplejsza. Wcześniej 12 godzin obowiązywało tylko
+grzejnika (Siemens, Viessmann, Buderus).
+
+Średnia obejmuje około 3 godzin. Gdy którykolwiek pokój domu, w dowolnym obiegu, ma ogrzewanie
+podłogowe, obejmuje około 12 godzin (wartość tymczasowa). Betonowe podłogi sprawiają, że dom
+wolno się nagrzewa i wolno stygnie, więc jego woda nie powinna iść za krótkim ociepleniem. Przy
+ociepleniu woda zostaje wtedy dłużej nieco cieplejsza.
+
+Wcześniej 12 godzin obowiązywało tylko
 wtedy, gdy pokój z podłogówką był w obiegu samej krzywej; dom z podłogą w innym obiegu używa teraz
 12 godzin dla każdej krzywej. Wtyczka nie wie, jak ciężki jest Twój dom: ciężki dom z
 grzejnikami zostaje przy średniej z 3 godzin, a jedna podłoga w łazience sprawia, że cały dom
-używa 12 godzin. Średnia przetrwa restart i zmianę ustawień:
+używa 12 godzin.
+
+Średnia przetrwa restart i zmianę ustawień:
 liczy się dalej od miejsca, w którym była, nadrabiając czas, który minął, zamiast zaczynać od
 bieżącej temperatury. **Temperatura zewnętrzna dla krzywej** pokazuje wartość, której używa
 krzywa, ze średnią, ostatnim odczytem, jego źródłem i liczbą godzin średniej; pokazuje ją też
@@ -778,7 +804,9 @@ stan sterowania (`curve_outdoor`).
 Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Gdy brakuje obu, krzywa przez
 1 godzinę trzyma ostatnią temperaturę zewnętrzną. Regulatory kotłów nie trzymają odczytu dłużej:
 uszkodzony czujnik przewodowy zastępują od razu, a urządzenie, które dostaje wartość po magistrali,
-uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben). Potem używa **średniej
+uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben).
+
+Potem używa **średniej
 temperatury zewnętrznej z ostatnich 24 godzin** zapisanych przez wtyczkę, aż do ostatniego dobrego
 odczytu, i trzyma ją, dopóki odczyt nie wróci; tak samo robi EAC 5 firmy Stiebel Eltron. Jeśli z
 tej doby zapisano mniej niż 6 godzin (świeża instalacja albo utracona historia), używa wody z
@@ -786,9 +814,11 @@ krzywej przy −15 °C na zewnątrz (z przesunięciem), tak jak regulatory Buder
 swój najzimniejszy punkt projektowy. Wielu producentów kotłów przyjmuje zamiast tego 0 °C na
 zewnątrz; w dzień z −15 °C zostawia to pokoje w okolicy 10 °C, więc wtyczka wybiera stronę
 zimniejszą, a zawory pokojowe nie dopuszczają do przegrzania. Woda zawsze zostaje w granicach
-najniższej i najwyższej temperatury wody. Gdy obu brakuje od 15 minut (w ramach 5 do 60 minut
-wyżej), zgłoszenie naprawy mówi, za czym idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za
-wartością na mroźny dzień — i znika, gdy temperatura zewnętrzna wróci. Atrybut `outdoor_source`
+najniższej i najwyższej temperatury wody.
+
+Gdy obu brakuje od 15 minut (w ramach 5 do 60 minut wyżej), zgłoszenie naprawy mówi, za czym
+idzie woda. Podaje ostatni odczyt i do kiedy, średnią albo wartość na mroźny dzień. Znika, gdy
+temperatura zewnętrzna wróci. Atrybut `outdoor_source`
 stanu sterowania pokazuje, skąd jest temperatura zewnętrzna: `sensor`, `weather`, `held`,
 `average_24h` albo `cold_day`. Awaria czujnika zewnętrznego nigdy nie oznacza zerowego grzania.
 
@@ -803,11 +833,15 @@ nich alarmu.
 bezpieczeństwa VT łapie to tylko w strefie, która włącza i wyłącza grzanie i chce co najmniej
 swojego minimum bezpieczeństwa. Dlatego gdy ostatni pomiar pokoju w VT jest starszy niż
 opóźnienie bezpieczeństwa tego termostatu w VT — twoje ustawienie, 60 minut, jeśli nie jest
-ustawione — wtyczka wskazuje ten pokój tam, gdzie go ocenia: w **Dlaczego** długiego palenia, z
-tym, jak dawno VT go zmierzyło ([7.1](#71-kocioł-i-woda)). Żadne zgłoszenie naprawy o tym nie
+ustawione — wtyczka wskazuje ten pokój tam, gdzie go ocenia. Robi to w **Dlaczego** długiego
+palenia, z tym, jak dawno VT go zmierzyło ([7.1](#71-kocioł-i-woda)).
+
+Żadne zgłoszenie naprawy o tym nie
 ostrzega: termometr, który zamilkł, ma znaczenie tylko tam, gdzie wtyczka ocenia jego pokój.
 Żadna publikacja nie mówi, jak długo sprawny czujnik w pokoju o stałej temperaturze może milczeć,
-więc wtyczka bierze twoje własne ustawienie w VT. Pokój nie jest pomijany: wiele czujników wysyła
+więc wtyczka bierze twoje własne ustawienie w VT.
+
+Pokój nie jest pomijany: wiele czujników wysyła
 wartość tylko wtedy, gdy się zmienia, a pokój, który stoi poniżej nastawy przy w pełni otwartym
 zaworze — woda jest dla niego za chłodna — wygląda tak samo jak zawieszony. To właśnie ten pokój
 musi podnieść temperaturę wody.
