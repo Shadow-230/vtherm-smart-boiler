@@ -3,8 +3,9 @@
 Status: where this item stands is on [the board](../plan.md).
 
 Planned 2026-12-21 at the owner's word on DC6 of
-[`plan-dc-docs-corrections.md`](plan-dc-docs-corrections.md) ("all three: yes"). The owner
-approves this plan (🔒) before anything is built.
+[`plan-dc-docs-corrections.md`](plan-dc-docs-corrections.md) ("all three: yes"). Approved by
+the owner on 2026-12-21, with the recommended option of every decision ("carry it out with the
+recommendations"), and W-1 to start at once as its own work item.
 
 **The code.** `DR` is the main session's choice after the plan's critique (`DC0` to `DC6` are the
 first plan's, `references.md:120`); the owner may change it. The owner's word of 2026-12-21 on
@@ -18,11 +19,10 @@ step quotes the words to change, so a writer finds the place again after other e
 
 ## Start here
 
-1. DR-D1 to DR-D5 are decided (the owner, 2026-12-21). The owner confirms DR-D6 and DR-D7
-   (the changelog) at approval, answers DR-D8 to DR-D11, and approves the plan. Under DR-D11 (a)
-   W-1 starts at once as its own work item.
-2. The steps that wait for no decision may be written at once (each step says what it waits for);
-   nothing is tested or sent piece by piece.
+1. Every decision is made (the owner, 2026-12-21): DR-D1 to DR-D5 (a); DR-D6 (a); DR-D7 (b);
+   DR-D8 (a); DR-D9 (b), (i) and (α); DR-D10 (a); DR-D11 (a) — W-1 starts at once as its own work
+   item, with its own plan for the owner to approve.
+2. Every step of A to E may be written; nothing is tested or sent piece by piece.
 3. Parts A to E are one change: one pull request into `qas`, opened when every step of A to E is
    done and the local checks pass once (`CLAUDE.md`, "Local tests": documents only).
 4. Part F, as DR-D9 decides, follows in its own pull requests.
@@ -208,7 +208,8 @@ DR-D1 to DR-D5 asked which side moves where the scope and the code differ: (a) t
 what the code does; (b) the code is brought to the document, as a work item of its own. The owner
 decided all five on 2026-12-21, relayed by the main session: "we update the descriptions to the
 state of the code". So their steps are documents only, and no code work item comes from them. The
-options stay below, short, for the record. DR-D6 to DR-D11 wait for the owner.
+options stay below, short, for the record. DR-D6 to DR-D11 the owner decided at approval, on
+2026-12-21: the recommended option of each.
 
 **DR-D1 ✅ — The learned hold of VT's "off" against principle 13 (P-1).** Principle 13
 (`scope.md:154-171`) says every value the plugin learns follows rules (1) to (7), and "the only
@@ -304,19 +305,23 @@ late, or not at all; the setpoint stays capped at the circuit's maximum.
 DR-D6 and DR-D7, the changelog, the owner confirms at approval; the main session recommends as
 below.
 
-**DR-D6 — 0.2.7's missing Diagnostics section (C-1).** `[0.2.7]` (`CHANGELOG.md:23-51`) has no
+**DR-D6 ✅ — 0.2.7's missing Diagnostics section (C-1).** `[0.2.7]` (`CHANGELOG.md:23-51`) has no
 **Diagnostics**, though the outdoor cut-off brought the attribute `outdoor_cutoff` of Control state
 (with `outdoor_cutoff_since`, `outdoor_cutoff_threshold`, `outdoor_cutoff_band`), the binary sensor
 **Outdoor cut-off**, the journal's entries and the reason `outdoor_cutoff`; the guide has them all.
 Also small: its item says "acknowledge the notice in Repairs" without "where control is set up".
+
+**Decided: (a)** (the owner, 2026-12-21).
 
 - (a) *Recommended.* Left as published: a released section is history, and the guide tells all of
   it. *In a house:* nothing.
 - (b) The section is added to the file, and the owner edits the release's notes on GitHub himself
   (`gh release edit v0.2.7 … --notes-file …`), so the two stay the same.
 
-**DR-D7 — The heat-now return's three fixes since 0.2.7 (C-2).** Fact 21: defensive paths that
+**DR-D7 ✅ — The heat-now return's three fixes since 0.2.7 (C-2).** Fact 21: defensive paths that
 only a store left by a beta with the built-in "heat now" can reach. `[Unreleased]` has no item.
+
+**Decided: (b)** (the owner, 2026-12-21).
 
 The three commits harden paths the rules never reach: `step()` (`core/heat_now_return.py:128-140`)
 returns only its own members, and WAIT while the entity is away; the commits' own messages speak
@@ -333,12 +338,14 @@ owed, or a removal leave the setpoint raised without a word, is not shown to hap
 
 - (b) *Recommended.* No item: nothing a user of a released version meets.
 
-**DR-D8 — The scope's section 11, "Open decisions" (S11-1, S11-2).** Its list (`scope.md:1915`
+**DR-D8 ✅ — The scope's section 11, "Open decisions" (S11-1, S11-2).** Its list (`scope.md:1915`
 on) holds decisions, some later changed with a note ("removed at I12.10"), some with none:
 decision 9's "holds 3 h" (now 1 h, fact 17), decision 2's "default 20 °C" (now by technology).
 Candidates the writer checks too, not confirmed: decision 7 (decision 4 of 0.2.3 added "heating
 on" ignored), decision 11 and answer K ("at K4": K4 kept the blocks), decision 14 (the pins, which
 `CLAUDE.md` keeps; a copy here drifts), decision 16.
+
+**Decided: (a)** (the owner, 2026-12-21).
 
 - (a) *Recommended.* Each superseded decision keeps its words and gains a note "(changed on
   `<date>`: `<what holds now>`, §`<n>`)", as items 4 and 5 already have; the whole list checked
@@ -348,12 +355,14 @@ on" ignored), decision 11 and answer K ("at K4": K4 kept the blocks), decision 1
   `development/history-to-0.2.7.md` is "kept as it was written" (its lines 3-4). The scope is
   shorter, but the "why" of many rules leaves the reference document.
 
-**DR-D9 — The plain-language pass over the user guide (the first plan's DC-D9).** The measure
+**DR-D9 ✅ — The plain-language pass over the user guide (the first plan's DC-D9).** The measure
 (main session, `.tmp/plain_measure.py`: blocks are paragraphs, list items and table cells; code
 left out): English 43,943 words, 2,419 sentences (median 15 words), 355 over 30 words, 149 over
 40, 30 over 60; 39 blocks over 150 words, 4 over 300. Section 4, "How it works", is half the
 guide (22,209 words) and holds 208 of the 355 and 32 of the 39; section 7 next (6,759 words, 47
 and 4). Polish: 38,422 words, 234 sentences over 30, 24 blocks over 150.
+
+**Decided: (b), (i) and (α)** (the owner, 2026-12-21).
 
 *How far:*
 
@@ -395,7 +404,9 @@ numbers with their units, of backticked tokens, of bold names, of link targets a
 and gives its result to the docs critic; the critic still reads before and after for meaning,
 statement by statement, and lists every statement lost, added or changed.
 
-**DR-D10 — Guards for what the checks found unguarded.**
+**DR-D10 ✅ — Guards for what the checks found unguarded.**
+
+**Decided: (a)** (the owner, 2026-12-21).
 
 - (a) *Recommended* (cheap). `tests/test_fixed_values.py` pins the constants behind the rows this
   plan touches that it does not pin yet (each name searched in the file, 2026-12-21):
@@ -415,7 +426,7 @@ statement by statement, and lists every statement lost, added or changed.
   codes stand in prose among other codes (T-n, I13.2), so it would need its own marking. Not now.
 - (d) No new guard.
 
-**DR-D11 — W-1: a rejected outdoor sensor comes back through the day's mean, while two current
+**DR-D11 ✅ — W-1: a rejected outdoor sensor comes back through the day's mean, while two current
 documents call it left out.** The fault in the code is under "The code's matters" (W-1). It needs
 one standing fault — a sensor stuck, or reading warm in the sun, which the guide itself warns of —
 and one common outage: the weather entity without a fresh reading for over an hour, as any loss
@@ -424,6 +435,8 @@ rejected sensor stays out: `scope.md:1089-1092` ("a sensor found stuck is replac
 way … gives way to it") and `user-guide.md:2971-2972` ("a stuck or far-off one is left out of the
 curve"). The guide's sentence is inexact by itself too: a far-off sensor that reads colder than
 the weather entity is used (`core/signal_check.py:556-560`).
+
+**Decided: (a)** (the owner, 2026-12-21).
 
 - (a) *Recommended.* W-1 starts now, as its own work item on the control path, beside this plan.
   Where its fix is not merged when parts A to E are ready, both places, with their Polish twins,

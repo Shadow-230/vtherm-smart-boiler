@@ -12,7 +12,7 @@ Status: aktualny.
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
 | W39 | Testowy Home Assistant wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej | Zbudowane: wdrożenie bierze `qas` z GitHuba i najpierw sprawdza VT i SmartPI; program J4 sprawdza wdrożony commit | Słowo właściciela, by wdrożyć jeszcze raz każdą instancję testową (🔒 W39.9); do tego czasu J4 tam nie działa | [`plan-w39-deploy-from-github.md`](../../en/development/plans/plan-w39-deploy-from-github.md) |
-| DR | Druga korekta dokumentacji: zakres, środowisko testowe, literatura i dziennik zmian doprowadzone do zgodności z kodem; przewodnik użytkownika prostszym językiem | Zaplanowane 2026-12-21; DR-D1 do DR-D5 rozstrzygnięte | Decyzje właściciela DR-D6 do DR-D11 i zatwierdzenie (🔒) | [`plan-dr-docs-second-correction.md`](../../en/development/plans/plan-dr-docs-second-correction.md) |
+| DR | Druga korekta dokumentacji: zakres, środowisko testowe, literatura i dziennik zmian doprowadzone do zgodności z kodem; przewodnik użytkownika prostszym językiem | Zatwierdzone 2026-12-21. W trakcie pisania: zakres, dokument techniczny, środowisko testowe i literatura względem kodu (części A do E) | Potem rozdziały 4 i 7 przewodnika użytkownika prostszym językiem (część F) | [`plan-dr-docs-second-correction.md`](../../en/development/plans/plan-dr-docs-second-correction.md) |
 
 ## Do zrobienia
 
