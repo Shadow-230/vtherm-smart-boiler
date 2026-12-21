@@ -893,11 +893,14 @@ dni, gdy pokój woła tylko na chwilę.
 - **Opcja** jest w ustawieniach, w **Trybie sterowania**, na obu poziomach szczegółowości (przy
   samym monitorowaniu jest ukryta): **Odcięcie zewnętrzne**, **Próg odcięcia** i **Pasmo
   odcięcia**. Próg i pasmo są widoczne tylko przy zaznaczonym **Odcięciu zewnętrznym**; jego
-  wyłączenie zachowuje ich zapisane wartości. Jest **domyślnie włączona**, przy **20 °C** i
-  paśmie **1 K**: grzanie wraca, gdy temperatura na zewnątrz spadnie do progu pomniejszonego o pasmo (domyślnie 19 °C). Próg
-  mieści się w zakresie od 10 do 30 °C, co 0,5; pasmo od 0,5 do 3 K. Formularz odrzuca punkt
-  powrotu poniżej 9 °C. W °F pasmo jest pokazane w pełnych stopniach, więc 1 K to 2 °F. Jeśli
-  tryb sterowania wybierasz przy zakładaniu wpisu, formularz pokazuje się drugi raz, już z
+  wyłączenie zachowuje ich zapisane wartości.
+
+  Jest **domyślnie włączona**, przy **20 °C** i paśmie **1 K**: grzanie wraca, gdy temperatura
+  na zewnątrz spadnie do progu pomniejszonego o pasmo (domyślnie 19 °C). Próg mieści się w
+  zakresie od 10 do 30 °C, co 0,5; pasmo od 0,5 do 3 K. Formularz odrzuca punkt powrotu poniżej
+  9 °C. W °F pasmo jest pokazane w pełnych stopniach, więc 1 K to 2 °F.
+
+  Jeśli tryb sterowania wybierasz przy zakładaniu wpisu, formularz pokazuje się drugi raz, już z
   odcięciem. Wartości domyślne są zapisywane dopiero po zmianie.
 - **Co porównuje.** Temperaturę zewnętrzną, której używa krzywa grzewcza: niższą z bieżącego
   odczytu i jego wolnej średniej ([4.4](#44-temperatura-wody)). Gdy zaczyna się ciepły okres,
@@ -935,15 +938,18 @@ dni, gdy pokój woła tylko na chwilę.
   Auto-TPI liczy te cykle jako ogrzane i może uczyć się z cykli, które nie dały ciepła. W ciepłą
   pogodę najlepiej wyłączyć jego uczenie.
 - **Co pokazuje.** Atrybut `outdoor_cutoff` w **Stanie sterowania** ma jedną z wartości: `off`,
-  `holding` (zostaje `holding`, gdy sterowanie nie prowadzi kotła; dopiero jego tekst w Home
-  Assistancie mówi wtedy, że wstrzymałoby), `below`,
-  `no_live_reading` (grzanie idzie za VT) albo `invalid` (zapisanej wartości nie da się użyć:
-  odcięcie jest wyłączone, sterowanie działa, a zgłoszenie naprawy je nazywa). Do tego
-  `outdoor_cutoff_since`, `outdoor_cutoff_threshold` i `outdoor_cutoff_band`. Czujnik binarny
-  **Odcięcie zewnętrzne** istnieje tylko przy włączonym sterowaniu i opcji; jest włączony, gdy
-  sterowanie wstrzymuje przez nie grzanie. Przegląd na stronie Smart Boiler, **Kocioł teraz** i
-  widżet w VTherm Dashboard mówią „VT woła — ogrzewanie wstrzymane powyżej 20 °C (na zewnątrz
-  24 °C)”, z Twoimi wartościami; zakładka **Stan i alarmy** ma kartę **Odcięcie zewnętrzne**.
+  `holding`, `below`, `no_live_reading` albo `invalid`. `holding` zostaje, gdy sterowanie nie
+  prowadzi kotła; dopiero jego tekst w Home Assistancie mówi wtedy, że wstrzymałoby.
+  `no_live_reading` znaczy, że grzanie idzie za VT. `invalid` znaczy, że zapisanej wartości nie
+  da się użyć: odcięcie jest wyłączone, sterowanie działa, a zgłoszenie naprawy je nazywa. Do
+  tego `outdoor_cutoff_since`, `outdoor_cutoff_threshold` i `outdoor_cutoff_band`.
+
+  Czujnik binarny **Odcięcie zewnętrzne** istnieje tylko przy włączonym sterowaniu i opcji; jest
+  włączony, gdy sterowanie wstrzymuje przez nie grzanie. Przegląd na stronie Smart Boiler,
+  **Kocioł teraz** i widżet w VTherm Dashboard mówią „VT woła — ogrzewanie wstrzymane powyżej
+  20 °C (na zewnątrz 24 °C)”, z Twoimi wartościami; zakładka **Stan i alarmy** ma kartę
+  **Odcięcie zewnętrzne**.
+
   Dziennik ma jeden wpis, gdy wstrzymanie się zaczyna, i jeden, gdy się kończy, z wartością,
   progiem i źródłem. Nie zapisuje nic wewnątrz pasma ani przy wyłączonym sterowaniu.
 - **Monitor.** Jego analizy postojów, startów i przerw pomijają okresy, gdy odcięcie
@@ -978,8 +984,8 @@ przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
     sterowania, oddaniu kotła ani pomocnikowi, który nie jest ani włączony, ani wyłączony. Gdy
     opóźnienie VT wynosi 0 albo nie jest jeszcze znane, nic nie jest podtrzymywane.
   - Gdy wtyczka zna płomień, nigdy nie zapala palnika, tak jak przytrzymanie „wyłącz” z VT
-    ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)): gdy płomień się nie pali albo kocioł grzeje ciepłą
-    wodę, nic nie jest podtrzymywane, a zgaśnięcie płomienia albo start ciepłej wody kończy
+    ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Gdy płomień się nie pali albo kocioł grzeje
+    ciepłą wodę, nic nie jest podtrzymywane, a zgaśnięcie płomienia albo start ciepłej wody kończy
     podtrzymanie. Bez sygnału płomienia, albo gdy jest niedostępny lub nieświeży, podtrzymanie
     liczy tylko czas, a na kotle z przekaźnikiem może wtedy znów zapalić palnik.
 
@@ -1000,12 +1006,14 @@ się zmieniło, najpierw oddaje kocioł.
 **Opóźnienie VT po ponownym uruchomieniu.** VT przy starcie może trzymać pomocnika wyłączonego i
 odliczać opóźnienie włączenia, zanim go włączy. Jeśli ostatnie polecenie wtyczki brzmiało
 „grzej”, grzeje ona dalej przez okres rozpoznania, a potem, gdy palnik się pali — albo wtyczka
-nie umie tego ocenić —, przez resztę opóźnienia VT.
-Opóźnienie VT nie dodaje więc po ponownym uruchomieniu dodatkowego startu palnika. Jeśli VT nie
-włączy pomocnika w ciągu swojego opóźnienia i 30 sekund, grzanie się kończy
-([Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)). Jeśli VT nie ogłosił jeszcze
-odliczania, gdy okres rozpoznania się kończy, jego „wyłącz” jest przytrzymywane od tej chwili,
-tak jak na końcu cykli VT ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Jeśli VT ogłosi odliczanie w czasie
+nie umie tego ocenić —, przez resztę opóźnienia VT. Opóźnienie VT nie dodaje więc po ponownym
+uruchomieniu dodatkowego startu palnika. Jeśli VT nie włączy pomocnika w ciągu swojego opóźnienia
+i 30 sekund, grzanie się kończy
+([Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)).
+
+W tym samym przypadku, jeśli VT nie ogłosił jeszcze odliczania, gdy okres rozpoznania się
+kończy, jego „wyłącz” jest przytrzymywane od tej chwili, tak jak na końcu cykli VT
+([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Jeśli VT ogłosi odliczanie w czasie
 przytrzymania, grzanie trwa przez nie, bez przerwy. Jeśli nie, grzanie kończy się wraz z końcem
 przytrzymania. Gdy płomień się nie pali albo kocioł grzeje ciepłą wodę, tu też nic nie jest
 przytrzymywane.
