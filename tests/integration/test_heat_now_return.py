@@ -677,6 +677,14 @@ class Other(StrEnum):
     WRITE_LATER = "write_later"
 
 
+class Echo(StrEnum):
+    """Another set of rules whose steps are spelled like the look's ending steps: equal to
+    ``Step.DONE`` and ``Step.LEFT`` as text, but not those members."""
+
+    FINISHED = "done"
+    KEPT = "left"
+
+
 def answering(answer: object, calls: list[tuple[Any, ...]]) -> Callable[..., Any]:
     """Rules that give ``answer`` whatever they see, and count the looks."""
 
@@ -729,7 +737,8 @@ async def unload_cleanly(
     assert hass_storage[old_key(entry)]["data"]["pending"] == pending
 
 
-# "write", "wait" and "name" equal a ``Step`` member but are not that member: held all the same.
+# "write", "wait", "name", "done" and "left" equal a ``Step`` member but are not that member: held
+# all the same — a look-alike of an ending step must not end the return.
 UNKNOWN_STEPS = [
     "other",
     "",
@@ -742,6 +751,10 @@ UNKNOWN_STEPS = [
     "write",
     "wait",
     "name",
+    "done",
+    "left",
+    Echo.FINISHED,
+    Echo.KEPT,
 ]
 UNKNOWN_IDS = [
     "text",
@@ -755,6 +768,10 @@ UNKNOWN_IDS = [
     "plain_write",
     "plain_wait",
     "plain_name",
+    "plain_done",
+    "plain_left",
+    "other_enum_done",
+    "other_enum_left",
 ]
 
 
@@ -783,6 +800,51 @@ async def test_a_step_the_look_does_not_know_writes_nothing_and_changes_nothing(
     assert len(warned) == 1
     assert CONTROL in warned[0]
     await unload_cleanly(hass, entry, hass_storage, RAISED)
+
+
+@pytest.mark.parametrize(
+    ("shown", "confirmed", "step", "set_otherwise"),
+    [
+        (55.0, 55.0, Step.DONE, False),  # back already: nothing owed
+        (48.0, 61.0, Step.LEFT, True),  # the user set another value: left as set, and said so
+    ],
+    ids=["done", "left"],
+)
+async def test_the_real_ending_steps_still_end_the_return_with_their_own_message(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    shown: float,
+    confirmed: float,
+    step: Step,
+    set_otherwise: bool,
+) -> None:
+    """The members themselves end the return: nothing written, the store and what is owed go,
+    no repair. Only ``LEFT`` warns, and with its own words (set otherwise), not the hold's."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    tank.set_control(shown)
+    tank.set(CONFIRMED, confirmed)
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(return_module.law, "step", answering(step, calls))
+    await set_up(hass, entry)
+    assert len(calls) == 1
+    assert tank.written == []
+    assert tank.foreign == []
+    assert old_key(entry) not in hass_storage
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert issue_of(hass, REMOVAL_ISSUE, entry.entry_id) is None
+    assert entry.runtime_data.heat_now_return.owed is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+    warned = warnings_of_return(caplog)
+    if set_otherwise:
+        assert len(warned) == 1
+        assert CONTROL in warned[0]
+        assert "set otherwise" in warned[0]
+    else:
+        assert warned == []
 
 
 @pytest.mark.parametrize("away", ["unavailable", "missing"])
@@ -827,7 +889,17 @@ async def test_a_write_step_with_the_entity_away_writes_nothing_and_does_not_cra
 
 @pytest.mark.parametrize("change", ["entity", "confirmed"])
 @pytest.mark.parametrize(
-    "answer", ["other", None, Other.WRITE_LATER], ids=["text", "none", "other_enum"]
+    "answer",
+    ["other", None, Other.WRITE_LATER, "done", "left", Echo.FINISHED, Echo.KEPT],
+    ids=[
+        "text",
+        "none",
+        "other_enum",
+        "plain_done",
+        "plain_left",
+        "other_enum_done",
+        "other_enum_left",
+    ],
 )
 async def test_a_step_not_known_does_not_spend_the_one_write(
     hass: HomeAssistant,
@@ -919,7 +991,11 @@ async def test_a_wait_then_a_step_not_known_holds_the_write_but_not_the_repair(
     [{"written": True}, {"tries": 3}, {"written": True, "tries": 3}],
     ids=["write_spent", "old_tries_spent", "both_spent"],
 )
-@pytest.mark.parametrize("answer", ["other", None], ids=["text", "none"])
+@pytest.mark.parametrize(
+    "answer",
+    ["other", None, "done", "left", Echo.FINISHED, Echo.KEPT],
+    ids=["text", "none", "plain_done", "plain_left", "other_enum_done", "other_enum_left"],
+)
 async def test_a_step_not_known_with_the_write_spent_still_writes_nothing(
     hass: HomeAssistant,
     tank: Tank,
