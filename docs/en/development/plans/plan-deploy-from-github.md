@@ -224,7 +224,10 @@ One pull request into `qas`; until its merge the old deploy stays. The coder's g
 - ✅ **W39.3** Test writer: `tests/test_j4_source.py`; the eight stand-in `lib`s (fact 5) get the
   name `run.py` reads. ✅ **W39.4** Main session: `devenv/j4/lib.py`, `run.py`; after W39.5 also
   `vt_dashboard.py` (the second check before Node starts).
-- **W39.5** Code critic; fixes to a new subagent of the owning role. ✅ **W39.6** Docs writer: the
+- ✅ **W39.5** Code critic, two rounds (the second in two parts: the runner and the script; the
+  deploy's tests); fixes to a new subagent of the owning role, the script's and the runner's by
+  the main session. No blocker in either round; what was taken is in "The design" and in W39.2
+  above, what was left open in "Risks". ✅ **W39.6** Docs writer: the
   documents below; main session: `CLAUDE.md`, `devenv/README.md`. ✅ **W39.7** Docs critic.
   **W39.8** The pull request, merged once its full run has passed.
 - 🔒 **W39.9** After the merge, on the owner's word, in a session the owner starts: each instance
