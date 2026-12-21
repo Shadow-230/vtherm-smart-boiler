@@ -291,18 +291,40 @@ describe("a circuit behind a mixing valve (I28.5)", () => {
     }
   });
 
+  // The entry says that a safety close was asked for (the plugin cannot know the valve closed), in
+  // the page's words for the entry — whatever they are — with the circuit put first.
+  const closeTitle = (language: string, circuit: string): string =>
+    localize(language, "journal.mixing_circuit", { circuit, text: localize(language, "journal.mixing_closed") });
+
   it("tells a safety close and its cause; a cause it does not know is not said", () => {
     const journal = withCircuits();
     expect(journal.entryText(closed({ cause: "too_hot" }))).toEqual({
-      title: "Floor: Mixing valve closed for safety",
+      title: closeTitle("en", "Floor"),
       detail: "The mixed water was too hot.",
     });
     expect(journal.entryText(closed({ cause: "sensor_lost" })).detail).toBe("The mixed water's sensor was lost.");
     expect(journal.entryText(closed({ cause: "gremlins" })).detail).toBe("");
     expect(withCircuits("pl").entryText(closed({ cause: "too_hot" }))).toEqual({
-      title: "Floor: Zawór mieszający zamknięty dla bezpieczeństwa",
+      title: closeTitle("pl", "Floor"),
       detail: "Woda zmieszana była za gorąca.",
     });
+  });
+
+  it("does not say the valve is closed: only that a safety close was asked for", () => {
+    const en = withCircuits().entryText(closed({ cause: "too_hot" })).title;
+    const pl = withCircuits("pl").entryText(closed({ cause: "too_hot" })).title;
+    expect(en).not.toMatch(/closed/i);
+    expect(en).toMatch(/ask|request|tried|told|attempt|sent|issued|order|command/i);
+    expect(pl).not.toMatch(/zamknięty|zamknięta|zamknięte|zamknięto/i);
+    expect(pl).toMatch(/zamknięci|zamykani|zamknąć|zamknij|zażąd|poprosz|prób|polec|wysła|wydan|nakaz/i);
+    expect(localize("en", "journal.mixing_closed")).not.toMatch(/closed/i);
+    expect(localize("pl", "journal.mixing_closed")).not.toMatch(/zamknięty|zamknięta|zamknięte|zamknięto/i);
+    // the same entry with a cause the page does not know says the same, and no cause
+    const unknown = withCircuits().entryText(closed({ cause: "gremlins" }));
+    expect(unknown.title).toBe(en);
+    expect(unknown.detail).toBe("");
+    // and with no cause at all
+    expect(withCircuits().entryText(closed({})).detail).toBe("");
   });
 
   it("says nothing it cannot read: a value of the wrong type, a circuit no longer there or none", () => {
@@ -314,7 +336,7 @@ describe("a circuit behind a mixing valve (I28.5)", () => {
     expect(journal.entryText(target({ subject: "gone", value: 30 })).title).toBe("gone: Mixed water setpoint set to 30.0 °C");
     expect(journal.entryText(target({ subject: undefined, value: 30 })).title).toBe("A mixed circuit: Mixed water setpoint set to 30.0 °C");
     // A journal of an installation the page does not have: the entry's own ID.
-    expect(tab().entryText(closed({ cause: "too_hot" })).title).toBe("floor: Mixing valve closed for safety");
+    expect(tab().entryText(closed({ cause: "too_hot" })).title).toBe(closeTitle("en", "floor"));
   });
 
   it("draws in the list and the lanes without failing", () => {

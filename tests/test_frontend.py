@@ -317,6 +317,23 @@ def test_the_page_tells_every_mixing_valve_state_and_its_journal(language: str) 
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_does_not_say_the_mixing_valve_closed(language: str) -> None:
+    """W41 (after the code's critique): the entry tells that a safety close was asked for, not
+    that the valve closed — the plugin cannot know it did, and the sensor may be lost. Neither
+    the entry's title nor its causes say "closed"."""
+    found = texts(language)
+    closed = {"en": r"\bclosed\b", "pl": r"zamkni[ęe]t(y|a|e|o)"}[language]
+    for key in (
+        "journal.mixing_closed",
+        "journal.mixing_closed_too_hot",
+        "journal.mixing_closed_sensor_lost",
+    ):
+        text = found[key]
+        assert text.strip(), key
+        assert not re.search(closed, text, re.IGNORECASE), (key, text)
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_thermostat_widget_tells_every_window_and_every_kind_of_thermostat(
     language: str,
 ) -> None:
