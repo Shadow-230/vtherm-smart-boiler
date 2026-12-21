@@ -452,11 +452,15 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
   // the recorded circuits). A room that no circuit on this page lists, and that is named as calling
   // or (now) as not known, may send water to a circuit the page does not draw. Then no circuit is
   // known closed, and the headers move as for a room not known (W45-D1, b). Such a room shows up
-  // where one was added while the page stayed open, or is on no circuit.
+  // where one was added while the page stayed open, or is on no circuit. A `calling_zones` that is
+  // there but cannot be read counts the same; one that is missing does not.
   const callingCircuits = stringList(attributes.calling_circuits);
-  const callingRooms = stringList(attributes.calling_zones) ?? [];
+  const callingRooms = stringList(attributes.calling_zones);
+  const callingZonesBad = callingRooms == null && attributes.calling_zones != null;
   const unlistedRoomNamed =
-    callingRooms.some((id) => !listed.has(id)) || (live && (unknownRooms ?? []).some((id) => !listed.has(id)));
+    callingZonesBad ||
+    (callingRooms ?? []).some((id) => !listed.has(id)) ||
+    (live && (unknownRooms ?? []).some((id) => !listed.has(id)));
   function knownClosedOf(info: CircuitInfo, rooms: Rooms): boolean {
     if (rooms.safetyClosed) return true;
     if (unlistedRoomNamed) return false;
