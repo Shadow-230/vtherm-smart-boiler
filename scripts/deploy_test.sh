@@ -351,8 +351,11 @@ status=0
 waited "${GIT_GH[@]}" clone --bare --depth 1 --single-branch --branch "$BRANCH" --no-tags \
     "$REPOSITORY" "$CLONE" > /dev/null 2> "$WORK/clone.err" || status=$?
 if [ "$status" -ne 0 ]; then
-    said="$(grep -m 1 '^fatal:' "$WORK/clone.err" 2> /dev/null)" \
-        || said="$(tail -n 1 "$WORK/clone.err" 2> /dev/null)" || said=
+    # Git's own words name the cause: its first "fatal:" line, else its last line. They are made
+    # plain before anything reads them: bytes that are no text would make grep say nothing.
+    LC_ALL=C tr -c '[:print:]\n' '?' < "$WORK/clone.err" > "$WORK/clone.said" 2> /dev/null || true
+    said="$(grep -m 1 '^fatal:' "$WORK/clone.said" 2> /dev/null)" \
+        || said="$(tail -n 1 "$WORK/clone.said" 2> /dev/null)" || said=
     said="$(plain "$said")"
     refuse "$BRANCH could not be copied from $REPOSITORY" \
         "(git clone: exit $status${said:+, \"$said\"})."
