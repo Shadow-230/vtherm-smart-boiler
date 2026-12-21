@@ -1309,27 +1309,29 @@ A circuit behind a mixing valve gets cooler water than the boiler's flow, so the
 would make SmartPI give its rooms too little. Without a sensor of its own, no reading shows that
 water: leave the option off in its rooms, and SmartPI works as before. To use the option there,
 fit a sensor on the circuit's supply after the mixing valve (a pipe sensor through ESPHome or
-Zigbee, say) and pick it both in SmartPI and in the plugin as the circuit's **Circuit flow
-sensor**; the plugin then also sees the heat reaching that circuit.
+Zigbee, say). Pick it both in SmartPI and in the plugin as the circuit's **Circuit flow
+sensor**. The plugin then also sees the heat reaching that circuit.
 
 Why: the plugin moves the water — along the curve as the outdoor temperature changes, and with
 each new curve. With the sensor, SmartPI divides its command by what the radiator gives at the
-measured water and learns the room at a fixed reference water temperature, so a change of water does not look to it like a
-change in the room. A thermostat that has already learned keeps what it learned: SmartPI converts
-it once. Limits: SmartPI uses a general radiator model (75 °C for radiators and 45 °C for a floor
-as its reference), not your radiators' own, and the rest is left to its integral; while the water
-is very cold it skips part of its learning, and while the sensor gives no value it pauses all of
-it. Without a sensor, the option switches SmartPI's outdoor term off, as for a pure heating
-curve: the plugin's own changes of the water then go unseen, so pick the sensor. SmartPI's changelog says
-the option needs Home Assistant 2026.11 or later.
+measured water. It learns the room at a fixed reference water temperature. So a change of water
+does not look to it like a change in the room. A thermostat that has already learned keeps what
+it learned: SmartPI converts it once.
+
+Limits: SmartPI uses a general radiator model (75 °C for radiators and 45 °C for a floor as its
+reference), not your radiators' own. The rest is left to its integral. While the water is very
+cold it skips part of its learning, and while the sensor gives no value it pauses all of it.
+Without a sensor, the option switches SmartPI's outdoor term off, as for a pure heating curve: the
+plugin's own changes of the water then go unseen, so pick the sensor. SmartPI's changelog says the
+option needs Home Assistant 2026.11 or later.
 
 #### Gives no heat
 
 With control set up, the binary sensor **Gives no heat** (`binary_sensor.boiler_gives_no_heat`
 for an entry named "Boiler") is on while a room VT counts calls for heat and the boiler gives
-none, and off while it does, as far as the plugin drives it. While no room calls, it is off: no
-room misses heat, and a zone algorithm can learn from the rest. Its attribute `reason` says why it
-is on:
+none. It is off while the boiler does give heat, as far as the plugin drives it. While no room
+calls, it is off: no room misses heat, and a zone algorithm can learn from the rest. Its attribute
+`reason` says why it is on:
 
 - **VT's central boiler does not call for heat** (`vt_not_calling`) — a room calls, but VT's
   helper is off: VT's thresholds are not reached, or both are 0;
@@ -1346,10 +1348,10 @@ valve head takes to open, which a zone algorithm learns with the rest. **Heat ca
 names it (`activation_delay`).
 
 It is unavailable while control is off: the plugin then does not drive the boiler and cannot
-tell. While the plugin waits for data (a boiler link stale for a moment), and while Home
-Assistant starts — VT's helper may come up off for a moment then —, it keeps its last value
-(unknown after a restart until the start is over). The plugin pauses no zone's learning itself; use the
-sensor as follows.
+tell. It keeps its last value while the plugin waits for data (a boiler link stale for a
+moment), and while Home Assistant starts, when VT's helper may come up off for a moment. After a
+restart that value is unknown until the start is over. The plugin pauses no zone's learning
+itself; use the sensor as follows.
 
 - **SmartPI 1.0 and later:** pick the sensor in SmartPI's per-thermostat setting **Heating
   unavailable entity (optional)**, for each SmartPI thermostat (checked in SmartPI 1.0.2 and
@@ -1412,24 +1414,29 @@ entities in place of the three examples:
 ```
 
 It is on while a device VT counts calls for heat and VT's central boiler does not call (its
-activation delay left out), the boiler heats hot water, or it reports a fault; leave the
+activation delay left out), the boiler heats hot water, or it reports a fault. Leave the
 hot-water line out if your boiler heats the rooms and hot water together. Pick it in SmartPI 1.0
 or later as above. The attribute `central_boiler_manager` is VT's (checked in VT 10.6.5, 12.0.0
 and 12.1.1); the plugin does not read it.
 
 **When a sensor goes quiet.** VT puts a zone into its safety mode when it gets no new value from
-the room or outdoor sensor for its safety delay, 60 minutes by default, while the zone wants at
-least half of the heating time. The zone then heats for only 10% of the time until a new value
-arrives (VT's defaults). A healthy sensor that sends only changes can stay quiet that long when
-the temperature is steady. If a zone keeps going into safety mode for this reason, set a longer
-safety delay in that zone's advanced settings in VT, or give VT the sensor's `last_seen`
-attribute, if it has one. With a longer delay, a sensor that really failed is noticed later. The
-plugin does not change this setting. It keeps counting the zone's call for heat, does not rely on
-its temperature, and lists it in the attribute `room_sensor_lost_zones` of **Control state**. The
-plugin uses the same delay for every zone, safety mode or not, only to name a quiet thermometer:
-once VT's last measurement is older than it, the long burn's **Why** names the room with its age
-([4.4](#44-the-water-temperature)), and the room still counts. A sensor that sends only changes,
-in a room at a steady temperature, is named too; a longer delay, or `last_seen`, avoids it.
+the room or outdoor sensor for its safety delay, 60 minutes by default. This applies while the
+zone wants at least half of the heating time. The zone then heats for only 10% of the time until a
+new value arrives (VT's defaults). A healthy sensor that sends only changes can stay quiet that
+long when the temperature is steady.
+
+If a zone keeps going into safety mode for this reason, set a longer safety delay in that zone's
+advanced settings in VT, or give VT the sensor's `last_seen` attribute, if it has one. With a
+longer delay, a sensor that really failed is noticed later.
+
+The plugin does not change this setting. It keeps counting the zone's call for heat, does not rely
+on its temperature, and lists it in the attribute `room_sensor_lost_zones` of **Control state**.
+
+The plugin uses the same delay for every zone, safety mode or not. It uses it only to name a quiet
+thermometer: once VT's last measurement is older than it, the long burn's **Why** names the room
+with its age ([4.4](#44-the-water-temperature)), and the room still counts. A sensor that sends
+only changes, in a room at a steady temperature, is named too; a longer delay, or `last_seen`,
+avoids it.
 
 ### 4.12 The Smart Boiler page and cards
 
@@ -1910,14 +1917,32 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 
 | Tool | Answers |
 |---|---|
-| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, and the state of control with its reasons; the outdoor cut-off, whether it holds now or would hold, with its threshold, band, outdoor value, its source and since when ([The outdoor cut-off](#the-outdoor-cut-off)); for each circuit behind a mixing valve, its water now, the mixed water, what the valve was last told (°C or %), the drive's state, and whether the valve is closed for safety or does not close |
+| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, and the state of control with its reasons |
 | Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points |
-| Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days; the outdoor cut-off's starts and stops; a settings save with each field it changed, before and after, a temperature in Home Assistant's unit |
+| Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
 | Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
-| Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather; for each circuit behind a mixing valve, whether its water is fixed or on its own curve, the fixed water or the slope and shift, its highest water, its water now and the 5 °C the boiler's water keeps above it |
+| Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |
 | Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |
-| Boiler settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs; values the plugin reads or works out — VT's thresholds, the outdoor cut-off's status now and the outdoor value it reads, the hold of VT's "off" or the outdoor mean's hours, read from the rooms of the whole house, for example — with where they come from. It can tell one group only |
+| Boiler settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs. It can tell one group only |
+
+The Boiler status tool also tells the outdoor cut-off: whether it holds now or would hold, with its
+threshold, band, outdoor value, its source and since when
+([The outdoor cut-off](#the-outdoor-cut-off)). For each circuit behind a mixing valve, it tells
+its water now, the mixed water, what the valve was last told (°C or %), the drive's state, and
+whether the valve is closed for safety or does not close.
+
+The Boiler journal tool also lists the outdoor cut-off's starts and stops, and each settings save
+with each field it changed, before and after, a temperature in Home Assistant's unit.
+
+For each circuit behind a mixing valve, the Heating curve tool tells whether its water is fixed or
+on its own curve, and the fixed water or the slope and shift. It also tells its highest water, its
+water now and the 5 °C the boiler's water keeps above it.
+
+The Boiler settings tool also tells the values the plugin reads or works out, with where they come
+from. Examples are VT's thresholds, the outdoor cut-off's status now and the outdoor value it
+reads, and the hold of VT's "off" or the outdoor mean's hours, read from the rooms of the whole
+house.
 
 The tools' names are in English in every language. The answers use your language and your unit (°C
 or °F) where the plugin has the words; each value comes with its code too.
@@ -1927,14 +1952,17 @@ when you ask an assistant to "turn the heating up", these tools cannot do it.
 
 **How to turn them on.** The tools follow Home Assistant's own **Expose** screen (Settings → Voice
 assistants → **Expose**). They are offered while at least one of the plugin's entities is exposed
-there — for example **Control state** or **Diagnosis**. The **Rooms and the boiler** tool tells only
-the rooms whose VT thermostat is exposed, and the evidence in the other tools names only those rooms
-too. The **Boiler journal** and **Boiler settings** tools name an entity only where it is exposed;
-otherwise they say an entity is set, not which. The MQTT top topic and node are never told: the
-journal says only that they changed, the settings only whether they are set. Note that Home
-Assistant exposes some new entities by itself when **Expose new entities** is on, which is its
-default: some of the plugin's temperature sensors are then exposed, and the tools are on. To turn
-the tools off, un-expose all of the plugin's entities.
+there — for example **Control state** or **Diagnosis**.
+
+The **Rooms and the boiler** tool tells only the rooms whose VT thermostat is exposed, and the
+evidence in the other tools names only those rooms too. The **Boiler journal** and **Boiler
+settings** tools name an entity only where it is exposed; otherwise they say an entity is set, not
+which. The MQTT top topic and node are never told: the journal says only that they changed, the
+settings only whether they are set.
+
+Note that Home Assistant exposes some new entities by itself when **Expose new entities** is on,
+which is its default: some of the plugin's temperature sensors are then exposed, and the tools are
+on. To turn the tools off, un-expose all of the plugin's entities.
 
 **Privacy.** What a tool answers goes to the AI provider you chose for the assistant or the MCP
 app — a cloud service, unless you run the model yourself. It holds facts about your home: when
