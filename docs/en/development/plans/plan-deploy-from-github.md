@@ -108,9 +108,12 @@ Verified 2026-12-20 on 9705c637 and ecc11468 (file:line) unless a URL or a check
      newest release;
    - `--owner-declined`, once per component at most, lets it go on only where `<tag>` is the newest
      just read and differs from the pin: a later release stops the deploy again.
+   As built: the pin's version standing on another commit (a tag moved) stops like a newer
+   release; `--owner-declined` where the newest is the pin is refused ("nothing to decline").
    Not read (no answer, a status other than 200, an answer that is no version): refused, naming the
    status; 403 or 429 say "probably GitHub's hourly limit for reads without a login: wait". Two
-   reads per deploy or dry run: four instances with a dry run use 16 of 60.
+   reads of the API per deploy or dry run: four instances with a dry run use 16 of 60 (the two
+   `git ls-remote` calls are not counted by that limit).
 8. The deployed paths extracted (`git archive` | `tar -x`) into the folder; `pack()` reads there
    instead of `$ROOT`; `vendor/` as today. The host step is unchanged but for the record.
 9. A refusal in 2-8: one line naming the cause, exit 6, the host not contacted, nothing replaced.
@@ -198,14 +201,26 @@ One pull request into `qas`; until its merge the old deploy stays. The coder's g
 `scripts/deploy_test.sh` and `devenv/`: they are the main session's, as W37.7 was.
 
 - ✅ 🔒 **W39.0** The owner answered W39-Q1 to W39-Q4 (2026-12-20); the plan carries the answers.
-- **W39.1** Test writer: `tests/test_deploy.py`, red first. **W39.2** Main session:
-  `scripts/deploy_test.sh`, its header comment too. Its note records the hand checks of
-  2026-12-20 (facts 7-9: the clone, the two reads, the tags' commits, the links' form): a clone or
-  read that failed there would have stopped the build, not the bench after the merge.
-- **W39.3** Test writer: `tests/test_j4_source.py`; the eight stand-in `lib`s (fact 5) get the
-  name `run.py` reads. **W39.4** Main session: `devenv/j4/lib.py`, `run.py`.
-- **W39.5** Code critic; fixes to a new subagent of the owning role. **W39.6** Docs writer: the
-  documents below; main session: `CLAUDE.md`, `devenv/README.md`. **W39.7** Docs critic.
+- ✅ **W39.1** Test writer: `tests/test_deploy.py`, red first; the releases' checks (P6-P8, N9-N12)
+  in `tests/test_deploy_releases.py`. ✅ **W39.2** Main session: `scripts/deploy_test.sh`, its
+  header comment too. Its note records the hand checks of 2026-12-20 (facts 7-9: the clone, the
+  two reads, the tags' commits, the links' form): a clone or read that failed there would have
+  stopped the build, not the bench after the merge.
+  As built: step 6 runs for both components before step 7's first read of GitHub; the commit's
+  files are read with `git cat-file blob`; `TAR_OPTIONS` and `CDPATH` are unset at the start;
+  a refused clone quotes git's own `fatal:` line, made plain and cut at 200 characters. Hand
+  checks, 2026-12-20/21: on a stand-in of GitHub on disk, a dry run, a deploy to a stand-in host
+  and every refusal; against the real GitHub, read-only, a dry run of a scratch copy cloned
+  `qas` and stopped at step 5, as it must while `qas` holds the old script, and steps 6 and 7 on
+  the real `action.yml` and the real `vendor/` found the links the tests' releases and VT 12.1.1
+  and SmartPI 1.1.3 the newest, at the pins' commits. Faults the tests found, fixed: two
+  deploys started at the same moment both made `.tmp`, one refusing; bytes that are no text in
+  git's words left the refusal without them.
+- ✅ **W39.3** Test writer: `tests/test_j4_source.py`; the eight stand-in `lib`s (fact 5) get the
+  name `run.py` reads. ✅ **W39.4** Main session: `devenv/j4/lib.py`, `run.py`; after W39.5 also
+  `vt_dashboard.py` (the second check before Node starts).
+- **W39.5** Code critic; fixes to a new subagent of the owning role. ✅ **W39.6** Docs writer: the
+  documents below; main session: `CLAUDE.md`, `devenv/README.md`. ✅ **W39.7** Docs critic.
   **W39.8** The pull request, merged once its full run has passed.
 - 🔒 **W39.9** After the merge, on the owner's word, in a session the owner starts: each instance
   deployed again — until then every J4 run is refused, as no record says `SOURCE=github`.
