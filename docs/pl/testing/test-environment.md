@@ -176,7 +176,10 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   tutaj to: dowiązanie w `vendor/`, `python3` (chyba że podano `--own-vt`) i, przy prawdziwym
   wdrożeniu, `devenv/local.env` albo klucz. Folder `deploy.*`
   zostawiony w `.tmp/` przez inne wdrożenie albo przerwane jest pomijany i wymieniany w jednej
-  linii (`Left alone: …`).
+  linii (`Left alone: …`). Pliki są pakowane do folderu tymczasowego, zanim nastąpi połączenie z
+  hostem. Plik, którego `tar` nie może odczytać (dowiązanie w `vendor/`, które donikąd nie
+  prowadzi, albo nieczytelny plik), daje linię `Refused:` z „the files could not be packed” i
+  słowami samego `tar`, kod wyjścia 6; z hostem nie ma połączenia.
 - Co wypisuje wdrożenie (standardowe wyjście), w tej kolejności: próbny przebieg najpierw
   wypisuje `Would deploy to …`; potem `Source: qas on GitHub (<adres>), commit
   <commit>.`; po jednej linii dla VT i SmartPI — że to przypięcie z testów i najnowsze wydanie,
@@ -202,12 +205,17 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   scenariusze. Zanim cokolwiek połączy się z Home Assistantem, program robi te sprawdzenia, w tej
   kolejności. Przy pierwszym, które nie przejdzie, kończy jedną linią, `J4 refused: …`, i kodem
   wyjścia 1.
-  1. Nie jest ustawione ani `PYTHONPATH`, ani `NODE_OPTIONS` (pusta wartość też się liczy jako
-     ustawiona).
+  1. Nie jest ustawione żadne z: `PYTHONPATH`, `NODE_OPTIONS`, `PYTHONPYCACHEPREFIX` (pusta
+     wartość też się liczy jako ustawiona): postawiłyby inny kod albo kod z pamięci podręcznej
+     z innego folderu w miejsce plików programu.
   2. `devenv/j4/lib.py` nie jest dowiązaniem (pliki programu muszą leżeć w kopii, w której są
-     porównywane).
+     porównywane). Te dwa pierwsze sprawdzenia robione są, zanim przeczytany zostanie
+     `devenv/local.env`.
   3. Katalog instancji jest ustawiony w `devenv/local.env`.
-  4. `TEST_HA_SSH_USER` jest tam i jest zwykłą nazwą użytkownika.
+  4. `TEST_HA_SSH_USER` jest tam i jest zwykłą nazwą użytkownika. Program czyta
+     `devenv/local.env` jako zwykłe linie `KEY=wartość`: bez cudzysłowów, bez `export`, bez
+     komentarza po wartości. Skrypt wdrożenia czyta ten plik jak plik powłoki, więc wartość w
+     cudzysłowie działa dla wdrożenia, a program ją odrzuca.
   5. `deployed.txt` instancji, odczytany raz przez SSH, ma `SOURCE=github` raz i podaje jeden
      `COMMIT` z 40 cyfr szesnastkowych (zapis starszego skryptu nie ma `SOURCE`: instancję trzeba
      najpierw wdrożyć jeszcze raz).
@@ -221,11 +229,16 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   Odczyt czeka najwyżej 30 s; zmienia to `J4_RECORD_TIMEOUT_S` (liczba całkowita od 1 do 9999;
   każda inna wartość jest pomijana i obowiązuje 30 s). Każdy wynik podaje wdrożony commit
   (pierwsze 8 cyfr) jako przetestowany kod.
-- To sprawdzenie widzi pliki programu z danej chwili. Scenariusz z dashboardem (DB1) uruchamia
-  Node później, a ten czyta skrypt przeglądarki i jego trzy moduły dopiero wtedy. Dlatego pliki
-  programu są porównywane jeszcze raz tuż przed startem Node, bez odczytu z hosta. Jeśli któryś
-  się zmienił, DB1 kończy się błędem „the runner's files changed since this run began: …”. Stań
-  jeszcze raz na wdrożonym commicie (albo wdróż jeszcze raz) i powtórz scenariusz.
+- To sprawdzenie widzi pliki programu z danej chwili, a część z nich jest czytana później.
+  Python importuje niektóre moduły programu w trakcie przebiegu: każdy jest porównywany w chwili
+  ładowania i brany z pliku tylko wtedy, gdy bajty są nadal z wdrożonego commita, nigdy z
+  pamięci podręcznej `.pyc`. Jeśli plik się zmienił, scenariusz kończy się błędem „the runner's
+  files changed since this run began: …” (`ImportError`). Scenariusz z dashboardem (DB1)
+  uruchamia też Node później, a ten czyta skrypt przeglądarki i jego trzy moduły dopiero wtedy.
+  Dlatego pliki programu są porównywane jeszcze raz tuż przed startem Node, bez odczytu z hosta;
+  jeśli któryś się zmienił, DB1 kończy się tym samym błędem. Zasada: nie przestawiaj kopii
+  sesji na inny commit i nie edytuj plików programu, dopóki trwa przebieg. Jeśli to się stało,
+  stań jeszcze raz na wdrożonym commicie (albo wdróż jeszcze raz) i powtórz scenariusz.
 - Po zmianie skryptu każdą instancję wdraża się jeszcze raz, zanim J4 na niej ruszy: instancja z
   zapisem starszego skryptu jest odrzucana.
 - `scripts/deploy_test.sh` wysyła wtyczkę, symulator (który niesie ze sobą swoją fizykę),

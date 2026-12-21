@@ -174,7 +174,10 @@ Proxmox host, so the firewall there is out of its reach.
   1, and the host's own refusals with 3 to 5. Missing here means: a `vendor/` link, `python3`
   (unless `--own-vt` is given) and, for a real deploy, `devenv/local.env` or the key. A folder
   `deploy.*` that another deploy, or a killed one, left in `.tmp/` is left alone and named in one
-  line (`Left alone: …`).
+  line (`Left alone: …`). The files are packed into the temporary folder before the host is
+  contacted. A file `tar` cannot read (a link inside `vendor/` that leads nowhere, an unreadable
+  file) is a `Refused:` line with "the files could not be packed" and tar's own words, exit code
+  6, and the host is not contacted.
 - What the deploy prints (standard output), in this order: a dry run first prints `Would deploy
   to …`; then `Source: qas on GitHub (<address>), commit
   <commit>.`; one line for each of VT and SmartPI, saying it is the tests' pin and the newest
@@ -199,11 +202,16 @@ Proxmox host, so the firewall there is out of its reach.
   commit the deploy printed (fetch `qas` from `origin`, then check out that commit) and runs the
   scenarios. Before anything connects to Home Assistant the runner makes these checks, in this
   order. At the first one that fails it ends with one line, `J4 refused: …`, and exit code 1.
-  1. Neither `PYTHONPATH` nor `NODE_OPTIONS` is set (an empty value counts as set).
+  1. None of `PYTHONPATH`, `NODE_OPTIONS` and `PYTHONPYCACHEPREFIX` is set (an empty value counts
+     as set): they would put other code, or cached code from another folder, in place of the
+     runner's files.
   2. `devenv/j4/lib.py` is not a link (the runner's files must lie in the checkout they are
-     compared in).
+     compared in). These first two checks come before `devenv/local.env` is read.
   3. The instance's directory is set in `devenv/local.env`.
-  4. `TEST_HA_SSH_USER` is there and is a plain user name.
+  4. `TEST_HA_SSH_USER` is there and is a plain user name. The runner reads `devenv/local.env`
+     as plain `KEY=value` lines: no quotes, no `export`, no comment after a value. The deploy
+     script reads it as a shell file, so a quoted value works for the deploy and is refused by
+     the runner.
   5. The instance's `deployed.txt`, read over SSH once, says `SOURCE=github` once and names one
      `COMMIT` of 40 hex digits (a record of an earlier script has no `SOURCE`: the instance is
      deployed again first).
@@ -217,11 +225,16 @@ Proxmox host, so the firewall there is out of its reach.
   The read waits 30 s at most; `J4_RECORD_TIMEOUT_S` (a whole number from 1 to 9999; anything
   else is ignored and 30 s is used) changes that. Each result names the deployed commit (its
   first 8 digits) as the code tested.
-- That check sees the runner's files of that moment. The dashboard scenario (DB1) starts Node
-  later, which reads the browser script and its three modules only then. So the runner's files
-  are compared again just before Node starts, with no read of the host. If one changed, DB1
-  fails with "the runner's files changed since this run began: …". Stand on the deployed commit
-  again (or deploy again) and repeat the scenario.
+- That check sees the runner's files of that moment, and some are read later. Python imports
+  some runner modules later in a run: each is compared as it is loaded, and is taken from its
+  file only where the bytes are still the deployed commit's, never from a cached `.pyc`. If a
+  file changed, the scenario fails with "the runner's files changed since this run began: …" (an
+  `ImportError`). The dashboard scenario (DB1) also starts Node later, which reads the browser
+  script and its three modules only then. So the runner's files are compared again just before
+  Node starts, with no read of the host; if one changed, DB1 fails with the same words. The
+  rule: do not move the session's checkout to another commit, and do not edit runner files,
+  while a run goes on. If it happened, stand on the deployed commit again (or deploy again) and
+  repeat the scenario.
 - After the script changed, every instance is deployed again before J4 runs there: an instance
   with a record of an earlier script is refused.
 - `scripts/deploy_test.sh` sends the plugin, the simulator (which carries its physics),
