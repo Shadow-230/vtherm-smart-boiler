@@ -413,12 +413,12 @@ boiler's own fault; the outdoor cut-off (below); otherwise heating on or off fro
 (I23); both holds only while heat flows — the flame burning without hot water —, by time while the
 flame is not known, so on a relay a hold may light the burner again (I26.1). The hold's length
 comes from the installation's data (I26.2): a pure function over the history the monitor keeps of
-VT's helper, the flame and hot water — 120 s by default, else from how soon the rooms called again
-after VT's "off" over the last 7 days, within 30–180 s (0 s where VT has an activation delay, 30 s
-where it has none, when the rooms seldom call again within it) —, worked out at the start and once
-a day, moving at most 30 s a day; the control unit hands the length in force to the controller.
-Control state shows it (`vt_off_hold_s`, `vt_off_hold_source`), the diagnostics its samples,
-returns and their share.
+VT's helper, the flame and hot water — 120 s by default (VT's delay not known, or under 20
+samples), else from how soon the rooms called again after VT's "off" over the last 7 days, 30–180 s;
+or, where the rooms seldom call again within it, no hold at all where VT has an activation
+delay and 30 s where it has none —, worked out at the start and once a day, moving at most 30 s a
+day; the control unit hands the length in force to the controller. Control state shows it
+(`vt_off_hold_s`, `vt_off_hold_source`), the diagnostics its samples, returns and their share.
 With circuits behind a mixing valve the plugin runs (I28.3, `ControlConfig.mixing`), the water
 is the highest claim. Each step first follows the claims (`_follow_claims`): when the curve's
 rooms — those on no mixed circuit (`_mixing_only`), a room not known counting as calling — and

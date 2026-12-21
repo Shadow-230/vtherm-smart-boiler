@@ -472,10 +472,11 @@ przy własnym sterowaniu albo przy swoim termostacie.
 
 **Przytrzymanie.**
 
-- Gdy palnik się pali, za „wyłącz” VT idzie dopiero, gdy trwa ono przez czas przytrzymania
-  (niżej): między swoimi cyklami VT wyłącza pomocnika na chwilę, gdy zawór jednego pokoju
-  zamyka się tuż przed otwarciem zaworu drugiego — na kilka sekund przy 5-minutowym cyklu VT,
-  często na minutę lub dwie przy 15 minutach — a pójście za tym gasiło palnik bez potrzeby.
+- Gdy palnik się pali — albo wtyczka nie umie tego ocenić —, za „wyłącz” VT idzie dopiero, gdy
+  trwa ono przez czas przytrzymania (niżej): między swoimi cyklami VT wyłącza pomocnika na
+  chwilę, gdy zawór jednego pokoju zamyka się tuż przed otwarciem zaworu drugiego — na kilka
+  sekund przy 5-minutowym cyklu VT, często na minutę lub dwie przy 15 minutach — a pójście za tym
+  gasiło palnik bez potrzeby.
 - Koszt: grzanie najwyżej przez czas przytrzymania po tym, jak pokoje przestaną wołać, a
   termoelektryczne siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość
   tymczasowa).
@@ -938,8 +939,8 @@ się zmieniło, najpierw oddaje kocioł.
 
 **Opóźnienie VT po ponownym uruchomieniu.** VT przy starcie może trzymać pomocnika wyłączonego i
 odliczać opóźnienie włączenia, zanim go włączy. Jeśli ostatnie polecenie wtyczki brzmiało
-„grzej”, grzeje ona dalej przez okres rozpoznania, a potem, gdy palnik się pali, przez resztę
-opóźnienia VT.
+„grzej”, grzeje ona dalej przez okres rozpoznania, a potem, gdy palnik się pali — albo wtyczka
+nie umie tego ocenić —, przez resztę opóźnienia VT.
 Opóźnienie VT nie dodaje więc po ponownym uruchomieniu dodatkowego startu palnika. Jeśli VT nie
 włączy pomocnika w ciągu swojego opóźnienia i 30 sekund, grzanie się kończy
 ([Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)). Jeśli VT nie ogłosił jeszcze
@@ -3084,13 +3085,20 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany.
   Zawieszony jest pomijany w krzywej. Odbiegający jest pomijany tylko wtedy, gdy pokazuje cieplej
-  niż encja pogody; pokazujący zimniej jest używany. Znana usterka: gdy encja pogody też nie daje
-  odczytu — jest niedostępna albo nie aktualizowała się dłużej niż jej limit wieku (od 3 do 12
-  godzin, zależnie od tego, jak często się aktualizuje) —, wtyczka przez 1 godzinę trzyma ostatnią
-  wartość zewnętrzną, a potem wraca do średniej z ostatniej doby zapisanych odczytów zewnętrznych,
-  a wśród nich są odczyty pominiętego czujnika. Krzywa może wtedy iść za wartością tego czujnika,
-  zbyt ciepłą, aż wróci odczyt pogody. Przyszła wersja to naprawi. Do tego czasu wymień lub napraw
-  czujnik, który wtyczka zgłasza jako zawieszony lub odbiegający.
+  niż encja pogody; pokazujący zimniej jest używany. Znana usterka: encja pogody nie daje odczytu,
+  gdy jest niedostępna albo — gdy wtyczka już poznała, jak często się aktualizuje — gdy nie
+  aktualizowała się dłużej niż jej limit wieku (od 3 do 12 godzin). Wynikają z tego dwie rzeczy i
+  każda może sprawić, że krzywa pójdzie za wartością tego czujnika, co zostawia dom zbyt zimny, gdy
+  ta wartość jest zbyt ciepła:
+  - Wtyczka przez 1 godzinę trzyma ostatnią wartość zewnętrzną, a potem wraca do średniej z
+    ostatniej doby zapisanych odczytów zewnętrznych, albo — gdy zapisano mniej niż 6 godzin — do
+    wartości na mroźny dzień. Wśród zapisanych są odczyty pominiętego czujnika.
+  - Wtyczka poznaje zawieszony czujnik, porównując go z zapisanymi wartościami encji pogody, i
+    potrzebuje około 2 godzin obu. Po godzinach bez encji pogody (najdalej po dobie) albo zaraz po
+    ponownym uruchomieniu nie potrafi już tego ocenić i znów używa zawieszonego czujnika.
+
+  Przyszła wersja to naprawi. Do tego czasu napraw lub wymień czujnik, który wtyczka zgłasza jako
+  zawieszony albo pokazujący zbyt ciepło, i wybierz encję pogody, która pozostaje dostępna.
 - **Maksymalna nastawa c.o.** — zasilanie powyżej niej wskazuje ciepłą wodę.
 - Temperatury są czytane w jednostce każdej encji. Encja bez jednostki liczy się jako °C; gdy
   Home Assistant działa w °F, jest odrzucana — jej wartość może być w °C urządzenia albo w °F — więc
