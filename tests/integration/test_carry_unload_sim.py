@@ -1,8 +1,8 @@
 """I23.5.6 (b), positive, on the simulator: a settings save on a route whose setpoint lapses by
 itself leaves the simulated boiler under control all through the reload — its override never
 lapses and its burner never stops — where the fake devices of ``test_carry_unload.py`` only log
-what was sent. Written from ``plan-i23-5-settings-save.md`` ("Positive (I23.5.6 b)"), not from the code.
-The firmware-MQTT route has no simulated device (the simulator speaks ``opentherm_gw`` and
+what was sent. Written from ``plan-i23-5-settings-save.md`` ("Positive (I23.5.6 b)"), not from the
+code. The firmware-MQTT route has no simulated device (the simulator speaks ``opentherm_gw`` and
 entities): it is covered with the fake gateway there.
 """
 

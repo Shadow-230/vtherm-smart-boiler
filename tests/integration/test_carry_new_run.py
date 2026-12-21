@@ -1,5 +1,5 @@
-"""I23.5.6 (c), "Negative: the new run" (``docs/en/development/plans/plan-i23-5-settings-save.md``): what
-happens after a settings save carried control and the run that follows it does not come as
+"""I23.5.6 (c), "Negative: the new run" (``docs/en/development/plans/plan-i23-5-settings-save.md``):
+what happens after a settings save carried control and the run that follows it does not come as
 planned — it fails, it cannot take the boiler, it gets a carry that is not its own, or the
 reload is a manual one.
 

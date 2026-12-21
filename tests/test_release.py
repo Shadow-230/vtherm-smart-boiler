@@ -442,8 +442,8 @@ def test_ci_cancels_only_an_outdated_pull_request_run() -> None:
 
 
 def test_ci_canary_runs_the_page_with_the_newest_dashboard_sdk() -> None:
-    """VD7 (``plan-vd-vtherm-dashboard.md``): the newest VTherm Dashboard SDK, beside the pinned one,
-    on the same triggers as the other canaries — a failure is a finding: the dashboard's plugin
+    """VD7 (``plan-vd-vtherm-dashboard.md``): the newest VTherm Dashboard SDK, beside the pinned
+    one, on the same triggers as the other canaries — a failure is a finding: the dashboard's plugin
     API changed under the plugin. The page's packages come from the lock file first, then only
     the SDK is raised; its tests and its build run; the build is not compared with the
     committed bundle, which the pinned SDK makes."""
@@ -2456,9 +2456,9 @@ def test_icons_follow_hassfest_rules() -> None:
 
 
 def test_ci_builds_the_boiler_page_as_committed() -> None:
-    """I10.1 (``docs/en/development/plans/plan-i10-boiler-page.md``): CI installs the page's packages
-    from the lock file, runs its tests, builds it — its types checked first — and fails where
-    the files committed beside the plugin differ from what the source builds; with the Node.js
+    """I10.1 (``docs/en/development/plans/plan-i10-boiler-page.md``): CI installs the page's
+    packages from the lock file, runs its tests, builds it — its types checked first — and fails
+    where the files committed beside the plugin differ from what the source builds; with the Node.js
     version ``scripts/bootstrap_node.sh`` puts on the developer's machine. The build makes both
     modules — the page's and the VTherm Dashboard's (plan-vd-vtherm-dashboard.md, VD2) — and the
     licenses of what either bundles (``frontend/scripts/build.mjs``)."""

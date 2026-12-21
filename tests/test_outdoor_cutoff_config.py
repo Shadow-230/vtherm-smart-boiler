@@ -1,6 +1,6 @@
-"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R1, W33-D13): the outdoor cut-off's three
-stored options as control reads them — their defaults, bounds and the 9 °C return floor with its
-tolerance, and what a value that cannot be used does.
+"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R1, W33-D13): the outdoor
+cut-off's three stored options as control reads them — their defaults, bounds and the 9 °C return
+floor with its tolerance, and what a value that cannot be used does.
 
 The parser never raises on them and never stops control: a missing key or none is its default, the
 switch off ignores the hidden values, and a value of the wrong type, NaN, out of range or past the

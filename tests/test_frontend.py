@@ -1,6 +1,6 @@
-"""The Boiler page's files (``docs/en/development/plans/plan-i10-boiler-page.md``, I10.1): the built page
-and its licenses ship with the plugin; its texts exist in every language with the same keys; the
-sidebar title is read from them; and the page's packages are the ones the user consented to, at
+"""The Boiler page's files (``docs/en/development/plans/plan-i10-boiler-page.md``, I10.1): the built
+page and its licenses ship with the plugin; its texts exist in every language with the same keys;
+the sidebar title is read from them; and the page's packages are the ones the user consented to, at
 exact versions (CLAUDE.md)."""
 
 from __future__ import annotations
