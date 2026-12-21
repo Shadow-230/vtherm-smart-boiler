@@ -12,7 +12,6 @@ import datetime as dt
 import json
 import os
 import pathlib
-import subprocess
 import sys
 import time
 import traceback
@@ -24,7 +23,7 @@ from urllib.parse import quote
 
 import fahrenheit
 import history_copy
-from lib import CONTAINER, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
+from lib import CONTAINER, DEPLOYED_COMMIT, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
 from options import (
     BASE_GATEWAY,
     CIRCUIT_ASKS,
@@ -92,26 +91,9 @@ TRACE = 310
 ZONES = (("zone_living", 20.5), ("zone_bedroom", 19.5), ("zone_bath", 22.0))
 
 
-def code_under_test() -> str:
-    """The commit the runner's tree stands at — the code deployed from it — with "+changes" for
-    uncommitted ones: every result names the code it tested (J4 of 2026-10-14)."""
-    try:
-        git = ["git", "-C", str(ROOT)]
-        sha = subprocess.run(
-            [*git, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        dirty = subprocess.run(
-            [*git, "status", "--porcelain", "--untracked-files=no"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except OSError, subprocess.CalledProcessError:
-        return "unknown"
-    return f"{sha}+changes" if dirty else sha
-
-
-CODE = code_under_test()
+# The commit the instance was deployed from, GitHub's: lib has checked that the runner's files
+# here are that commit's, so every result names the code it tested (J4 of 2026-10-14; W39).
+CODE = DEPLOYED_COMMIT[:8]
 
 
 def append_result(text: str) -> None:
