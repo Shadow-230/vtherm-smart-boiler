@@ -671,9 +671,9 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    Its form asks which, and the lowest water from the boiler's manual, with no default. Control
    waits until you answer; monitoring goes on. A condensing boiler's entry is not asked.
 
-   Too low, and the boiler may stop by itself again and again in mild weather; a boiler
-   that does not condense may condense in its flue and corrode. Too high: warmer water than the
-   rooms need. The monitor may suggest a higher value if it sees many short burns; nothing
+   The lowest water too low, and the boiler may stop by itself again and again in mild weather; a
+   boiler that does not condense may condense in its flue and corrode. Too high: warmer water than
+   the rooms need. The monitor may suggest a higher value if it sees many short burns; nothing
    changes by itself.
 3. **What other circuits need** — while it asks, the water never goes below the need of a
    circuit controlled by other automation; nothing is added to it. While a circuit behind a
@@ -688,8 +688,10 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    a fixed valve is guarded by them, and its own too-hot alarm tells.
 
    A circuit behind a mixing valve the plugin runs needs its own highest water temperature: its
-   water and its valve never go above it. Needed when the circuit feeds underfloor loops without
-   their own mixer (section 4.10).
+   water and its valve never go above it.
+
+   The field is needed where a circuit feeds underfloor loops without their own mixer
+   (section 4.10).
 
    Above the curve only another circuit's need raises the water. The boiler itself may overshoot
    it a little; an alarm tells you when the measured flow stays too high — on a circuit fed
@@ -718,11 +720,10 @@ is longer. The water rises at once when a warmer circuit calls, and falls to a l
 once that circuit has not called for that long, both at the ramp's pace.
 
 A claim held while no room calls never starts the burner: VT still decides whether the boiler
-heats. "Stopped" in VT,
-the boiler's own fault, control switched off and a hand-back end every claim. The boiler's
-maximum and the straight circuit's still cap the water. Where that cap is below a mixed circuit's
-highest water plus 5 °C, a repair issue warns that the circuit may stay short on the coldest
-days ([7.2](#72-control)).
+heats. "Stopped" in VT, the boiler's own fault, control switched off and a hand-back end every
+claim. The boiler's maximum and the straight circuit's still cap the water. Where that cap is
+below a mixed circuit's highest water plus 5 °C, a repair issue warns that the circuit may stay
+short on the coldest days ([7.2](#72-control)).
 
 The water temperature changes slowly, up and down (the ramp, default 1 °C per minute). Boiler
 controllers from Siemens, Danfoss and Weil-McLain limit only the rise. Their manuals give the
@@ -745,36 +746,36 @@ heating, it covers about 12 hours (provisional). Concrete floors make a house sl
 cool down, so its water should not follow a short mild spell. The water then stays a little warmer
 for longer when it gets mild.
 
-Before, the 12 hours held only where the curve's own circuit had
-an underfloor room; a house with a floor on another circuit now uses 12 hours for every curve.
-The plugin does not know how heavy your house is: a heavy house
-with radiators keeps the 3-hour mean, and one bathroom floor makes the whole house use 12 hours.
+Before, the mean's 12 hours held only where the curve's own circuit had an underfloor room; a
+house with a floor on another circuit now uses 12 hours for every curve. The plugin does not know
+how heavy your house is: a heavy house with radiators keeps the 3-hour mean, and one bathroom
+floor makes the whole house use 12 hours.
 
-The mean is kept through a restart and a change of
-settings: it then goes on from where it was, catching up with the time it missed, rather than
-starting again at the current temperature. **Curve outdoor temperature** shows the value the curve
-uses, with the mean, the last reading, where it came from and the hours the mean covers; the
-control state shows it too (`curve_outdoor`).
+The mean is kept through a restart and a change of settings: it then goes on from where it was,
+catching up with the time it missed, rather than starting again at the current temperature.
+**Curve outdoor temperature** shows the value the curve uses, with the mean, the last reading,
+where it came from and the hours the mean covers; the control state shows it too
+(`curve_outdoor`).
 
 If the outdoor sensor is lost, the plugin uses the weather entity. If both are lost, the curve
 keeps the last outdoor temperature for 1 hour. Boiler controllers do not hold a reading for
 longer: a broken wired sensor is replaced at once, and a device that gets the value over a bus
 counts it as lost after 5 to 60 minutes (Theben's KNX controller).
 
-After that it uses the **average
-outdoor temperature of the last 24 hours** the plugin recorded, up to the last good reading, and
-keeps it until a reading returns; Stiebel Eltron's EAC 5 does the same. If less than 6 hours of
-that day were recorded (a fresh install, or the history lost), it uses the curve's water at
-−15 °C outside (the shift included), as Buderus and Remeha controllers take their coldest design
-point. Many boiler makers assume 0 °C outside instead; on a −15 °C day that leaves rooms near
-10 °C, so the plugin takes the cold side, and the room valves stop any overheating. The water
-always stays within the lowest and highest water temperatures.
+After that hour, the curve uses the **average outdoor temperature of the last 24 hours** the
+plugin recorded, up to the last good reading, and keeps it until a reading returns; Stiebel
+Eltron's EAC 5 does the same. If less than 6 hours of that day were recorded (a fresh install, or
+the history lost), it uses the curve's water at −15 °C outside (the shift included), as Buderus
+and Remeha controllers take their coldest design point. Many boiler makers assume 0 °C outside
+instead; on a −15 °C day that leaves rooms near 10 °C, so the plugin takes the cold side, and the
+room valves stop any overheating. The water always stays within the lowest and highest water
+temperatures.
 
 Once both have been missing for 15 minutes (inside the 5 to 60 minutes above), a repair issue
 says what the water follows. It names the last reading and until when, the average, or the
-cold-day value. It goes once an outdoor temperature comes back. The control
-state's `outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`,
-`held`, `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
+cold-day value. It goes once an outdoor temperature comes back. The control state's
+`outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`, `held`,
+`average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
 
 **Which rooms judge the curve.** A room's temperature counts for the long burn's "water too
 cool" and the critical zone only while the plugin can trust it. It is left out while VT runs
@@ -790,14 +791,13 @@ safety delay in VT — your setting, 60 minutes if none is set — the plugin na
 judges it. It does so in the long burn's **Why**, with how long ago VT measured it
 ([7.1](#71-boiler-and-water)).
 
-No repair issue warns of it: a quiet thermometer matters only where
-the plugin judges its room. No publication says how long a healthy sensor in a steady room may
-stay silent, so the plugin takes your own VT setting.
+No repair issue warns of a quiet thermometer: it matters only where the plugin judges its room.
+No publication says how long a healthy sensor in a steady room may stay silent, so the plugin
+takes your own VT setting.
 
-The room is not left out: many sensors send
-a value only when it changes, and a room flat below its setpoint with its valve fully open — the
-water too cold for it — reads just like a frozen one. That room is the one that must raise the
-water.
+The quiet room is not left out: many sensors send a value only when it changes, and a room flat
+below its setpoint with its valve fully open — the water too cold for it — reads just like a
+frozen one. That room is the one that must raise the water.
 
 ### 4.5 Frost protection
 
