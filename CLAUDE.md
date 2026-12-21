@@ -345,7 +345,9 @@ Each topic lives only in its file; do not copy it here.
   and that commit into the instance's `deployed.txt`. J4's runner reads that record as it
   starts and refuses to run unless the instance was deployed so and the runner's own files
   (`devenv/j4/`, and the three `frontend/e2e/` modules DB1 loads) are that commit's, byte for
-  byte: the session stands on the deployed commit (`git fetch origin qas` first). VT and
+  byte: the session stands on the deployed commit (`git fetch origin qas` first) and stays on
+  it, its runner files untouched, while a run goes on — what the runner reads later is compared
+  as it is read, and a changed file fails the scenario. VT and
   SmartPI still come from `vendor/` (W39-Q4), on the owner's condition: before each deploy the
   script checks that the `vendor/` links are the releases the tests pin, and reads the newest
   release of each from GitHub. Where a newer one is out it stops, and the owner decides: the
