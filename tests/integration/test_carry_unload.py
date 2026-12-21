@@ -1,6 +1,6 @@
 """I23.5.6 (b): a settings save while control heats through a route that lapses by itself — the
 unloading side. The save's reload hands nothing back and writes the last setpoint once more; the
-next run takes control up. Written from ``plan-0.2.5-i23-5.md`` ("What each route holds at the
+next run takes control up. Written from ``plan-i23-5-settings-save.md`` ("What each route holds at the
 save", "The rule built", "Tests"), not from the code.
 
 Every test asserts at control's level: what the boiler's device was sent, the journal, the repair

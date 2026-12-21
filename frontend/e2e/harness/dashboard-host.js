@@ -1,5 +1,5 @@
 // The VTherm Dashboard's own frontend on the page's sample (docs/en/development/plans/
-// plan-dashboard-ui.md, U6), for the browser tests only (frontend/e2e/). The preview page
+// plan-u-dashboard-ui.md, U6), for the browser tests only (frontend/e2e/). The preview page
 // (frontend/preview/index.html?dashboard=1) builds its sample `hass` and hands it here; this adds
 // what the dashboard reads and the page does not: VT's central configuration and two thermostats
 // with their states, Home Assistant's registries, the dashboard's own commands, and the plugin's

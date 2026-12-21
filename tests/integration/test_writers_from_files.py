@@ -1,4 +1,4 @@
-"""T7 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): the
+"""T7 of the device templates (``docs/en/development/plans/plan-t-device-templates-2.md``): the
 gateway writers write as their device file says. A changed file's service domain and commands, or
 its MQTT command topic and payloads, are what goes out; the data each call carries, the release's
 steps and its ``0``, and the cap's release stay the code's. ``test_writers.py`` and T2's record

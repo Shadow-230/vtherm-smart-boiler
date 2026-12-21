@@ -1,4 +1,4 @@
-// W33.7 (docs/en/development/plans/plan-0.2.6-w33.md, "What the user sees" and "The page"): the
+// W33.7 (docs/en/development/plans/plan-w33-outdoor-cutoff.md, "What the user sees" and "The page"): the
 // outdoor cut-off — central heating held off above an outdoor temperature — on the Overview, in
 // "Boiler now" and in the installation's drawing. Written from the plan, not from the code.
 //

@@ -1,6 +1,6 @@
 // The plugin's widgets on the VTherm Dashboard's Overview (docs/en/development/plans/
-// plan-vtherm-dashboard.md, "The screens", VD3): the boiler's alarms and warnings, Boiler now
-// with the installation's drawing (plan-dashboard-boiler-now.md) and the last 24 h. They live in the page's module, as the dashboard's views
+// plan-vd-vtherm-dashboard.md, "The screens", VD3): the boiler's alarms and warnings, Boiler now
+// with the installation's drawing (plan-b-dashboard-boiler-now.md) and the last 24 h. They live in the page's module, as the dashboard's views
 // do (`dashboard-views.ts`), each defined once behind `customElements.get`. The dashboard draws
 // the card around each and hands it its props — `hass`, `narrow`, `language` … (T1,
 // `dashboard/mount.test.ts`), each of which an element must accept: a widget reads what it needs

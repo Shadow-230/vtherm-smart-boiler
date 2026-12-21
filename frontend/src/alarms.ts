@@ -1,5 +1,5 @@
 // The boiler's alarms and warnings as the plugin answers them for the VTherm Dashboard's Overview
-// (docs/en/development/plans/plan-vtherm-dashboard.md, VD3; `vtherm_smart_boiler/alarms`): the
+// (docs/en/development/plans/plan-vd-vtherm-dashboard.md, VD3; `vtherm_smart_boiler/alarms`): the
 // alarms on now, alarms above warnings, the ones that cannot be judged, and the check points.
 // The plugin judges everything; this only counts what it says and sums it up. Pure.
 import { IncompleteAnswer, listIn } from "./errors";

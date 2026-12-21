@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The thermostat widget "This room and the boiler" in the SDK's fake dashboard (docs/en/development/
-// plans/plan-vtherm-dashboard.md, VD5): drawn with only what the dashboard gives — `hass`, `narrow`
+// plans/plan-vd-vtherm-dashboard.md, VD5): drawn with only what the dashboard gives — `hass`, `narrow`
 // and the thermostat's config entry —, it asks the plugin's `zone` command for the room.
 import { createFakeHost, type FakeHost } from "@vtherm/dashboard-sdk/testing";
 import type { PlacedEntry } from "@vtherm/dashboard-sdk";

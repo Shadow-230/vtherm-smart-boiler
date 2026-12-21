@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// W30 (docs/en/development/plans/plan-0.2.5-w30.md; the owner, 2026-12-15/16): the heating curve
+// W30 (docs/en/development/plans/plan-w30-curve-axes.md; the owner, 2026-12-15/16): the heating curve
 // drawn with the usual axes — the outdoor temperature rising to the right, the water up, so the
 // curve falls to the right — and the drawn axis stretched to a mark past its ends (the boiler's
 // own water in summer, a last day's dot in a hard frost), never past ±40 °C. A drawing only:

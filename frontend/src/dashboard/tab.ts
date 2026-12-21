@@ -1,9 +1,9 @@
 // The plugin's own tab in the dashboard's top bar, "Boiler", and its pages (docs/en/development/
-// plans/plan-vtherm-dashboard.md, "Our own tab"): VD2 gave it its Overview, VD4 the page's other
+// plans/plan-vd-vtherm-dashboard.md, "Our own tab"): VD2 gave it its Overview, VD4 the page's other
 // views, Status and alarms among them (all the plugin's views, the owner's decision 8), in the
 // page's order (`panel.ts`, `TABS`) — each page the very view the page shows under that tab, so the
 // two cannot drift apart. The tab stands right before the dashboard's "VT add-ons"
-// (plan-dashboard-ui.md, decision 3, U5).
+// (plan-u-dashboard-ui.md, decision 3, U5).
 import type { Contributions, TabPageContribution } from "@vtherm/dashboard-sdk";
 import {
   ANALYSES_PAGE_TAG,

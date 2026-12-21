@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// I29 (docs/en/development/plans/plan-0.2-i29.md): a circuit behind a mixing valve the plugin
+// I29 (docs/en/development/plans/plan-i29-mixing-views.md): a circuit behind a mixing valve the plugin
 // runs, shown on every view — its own chart and its valve's lane on the last 24 h (I29.3), a tile
 // on the Overview and its water and curve in Boiler now (I29.4), its sensor among the signals
 // (I29.6). Wrong, missing and mixed-up input (CLAUDE.md, the input boundary): readings that are no

@@ -8,7 +8,7 @@ added. Where it stands: [the board](../plan.md). The current documents:
 
 ## Where this comes from
 
-- `plan-0.2-i23.md`, "For consideration — a settings save without a hand-back" (I23.5, the owner,
+- `plan-i23-activation-delay.md`, "For consideration — a settings save without a hand-back" (I23.5, the owner,
   2026-12-08): every settings save reloads the plugin, and a reload hands the boiler back (the
   review's question 10, kept as built at K4 — scope §11, answer 10; P-67, Z4-08). On a stand-alone
   gateway a hand-back stops heating: the owner's first day under control had three saves and three

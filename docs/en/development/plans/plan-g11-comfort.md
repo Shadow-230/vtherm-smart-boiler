@@ -46,7 +46,7 @@ change to the plugin; N8's clean-up is the testing session's.
 ### B. The comfort correction: on by default in full control, a user limit, a warning at the edge
 
 (I8.1c, 2026-10-10: the correction no longer freezes for foreign heat — foreign heat removed,
-`docs/en/development/plans/plan-0.2-i8.md` B3.)
+`docs/en/development/plans/plan-i8-boiler-forms.md` B3.)
 
 Reverses K4.1 (`docs/en/development/plans/plan-0.2.2.md`, open item 24; the user, 2026-10-03).
 
@@ -139,7 +139,7 @@ Reverses K4.1 (`docs/en/development/plans/plan-0.2.2.md`, open item 24; the user
 ### E. "A long run that does not reach the rooms" — a monitor rule, information and warnings only
 
 (I8.1b: rooms held for a window or with one probably open are no longer left out; I8.1c: nor
-rooms warmed by foreign heat. `docs/en/development/plans/plan-0.2-i8.md` B2, B3.)
+rooms warmed by foreign heat. `docs/en/development/plans/plan-i8-boiler-forms.md` B2, B3.)
 
 1. **Judged once the flame has been on continuously for 3 h** (the flame known throughout;
    without a flame signal the rule does not run), and only while the rooms' temperatures have
@@ -183,7 +183,7 @@ rooms warmed by foreign heat. `docs/en/development/plans/plan-0.2-i8.md` B2, B3.
 ### F. An open window without a sensor
 
 (I8.1b, 2026-10-10: withdrawn by the user — windows are VT's to act on; the plugin's window
-guard, its binary sensor and every exclusion for a window removed. `docs/en/development/plans/plan-0.2-i8.md` B2.)
+guard, its binary sensor and every exclusion for a window removed. `docs/en/development/plans/plan-i8-boiler-forms.md` B2.)
 
 1. **VT's own detection:** a zone VT holds for a window is left out of B, C and E. "Held" means
    `hvac_off_reason` reads `hvac_off_window_detection`, or VT's `window_manager` shows

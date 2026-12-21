@@ -1,4 +1,4 @@
-"""W33 (``docs/en/development/plans/plan-0.2.6-w33.md``, W33-D6, "Home Assistant layer — entities,
+"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, W33-D6, "Home Assistant layer — entities,
 actions, texts"): what the user and the AI assistants see of the outdoor cut-off.
 
 - the binary sensor "Outdoor cut-off" exists only with control and the option on, and is on only

@@ -2,7 +2,7 @@
 a save while control holds the boiler (``control_holds_boiler``), but a repair, the rename
 follower or a hand edit can write one with ``async_update_entry``: the old run hands back through
 the route the boiler was taken with, whole, before anything goes to the new route; the new run
-takes control afresh. Written from ``plan-0.2.5-i23-5.md`` ("Negative: the stop"), not from the
+takes control afresh. Written from ``plan-i23-5-settings-save.md`` ("Negative: the stop"), not from the
 code.
 """
 

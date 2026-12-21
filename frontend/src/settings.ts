@@ -1,5 +1,5 @@
 // The plugin's settings in the VTherm Dashboard (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD6): what the settings' commands answer
+// plan-vd-vtherm-dashboard.md, VD6): what the settings' commands answer
 // (custom_components/vtherm_smart_boiler/settings_ws.py), the five groups, the search, the draft
 // and what a save sends. Nothing here checks a value: the options flow does, on the server.
 

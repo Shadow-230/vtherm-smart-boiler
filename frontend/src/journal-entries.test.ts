@@ -328,7 +328,7 @@ describe("a circuit behind a mixing valve (I28.5)", () => {
   });
 });
 
-// W33.7 (docs/en/development/plans/plan-0.2.6-w33.md, "What the user sees"): one entry where the
+// W33.7 (docs/en/development/plans/plan-w33-outdoor-cutoff.md, "What the user sees"): one entry where the
 // outdoor cut-off begins to hold central heating off and one where it ends — the outdoor value
 // (°C, as the plugin keeps it), its source as the one reason, the threshold (°C) and, on an end,
 // the cause: `below` or `no_live_reading`. Written from the plan, not from the code.

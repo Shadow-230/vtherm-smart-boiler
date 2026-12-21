@@ -1,4 +1,4 @@
-// The Burner tab (docs/en/development/plans/plan-0.2-i10.md, I10.5): the monitor's burner
+// The Burner tab (docs/en/development/plans/plan-i10-boiler-page.md, I10.5): the monitor's burner
 // metrics as tiles, its burns on a timeline, and how long the heating burns lasted. The burns are
 // the monitor's own (vtherm_smart_boiler/burns); nothing is judged here. I18.4: the page's time
 // range, picked at the top — for one day or less, the burns and the tiles of that window, worked

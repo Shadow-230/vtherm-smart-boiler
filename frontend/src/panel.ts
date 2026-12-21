@@ -1,4 +1,4 @@
-// The Boiler page in Home Assistant's sidebar (docs/en/development/plans/plan-0.2-i10.md). It reads
+// The Boiler page in Home Assistant's sidebar (docs/en/development/plans/plan-i10-boiler-page.md). It reads
 // the installation from the plugin once, then follows Home Assistant's states; the overview draws
 // what they say. The schematic, the curve and the last 24 h come in the next steps.
 import { LitElement, css, html, nothing } from "lit";

@@ -1,7 +1,7 @@
 // What the overview shows now, from Home Assistant's entity states: the status with its reasons,
 // the Control switch, and the tiles. A pure function: the component draws what it returns. A value
 // whose entity is not picked in the settings is not shown; nothing is filled in. Nothing of VT is
-// read (plan-0.2-i12.md, decision 6): the rooms calling are the plugin's own count, with a link to
+// read (plan-i12-vtherm-api.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
 import { boilerNow, heatStateOf, type BoilerNow } from "./boiler-now";
 import { circuitName } from "./circuit-name";
@@ -71,7 +71,7 @@ export interface LiveInputs {
 }
 
 /** °C: natural gas's condensing return (the user guide's metric), only where an older plugin does
- * not give its heat source's own (plan-0.2-i22.md, I22.9). */
+ * not give its heat source's own (plan-i22-heat-now.md, I22.9). */
 export const CONDENSING_BELOW = 55;
 /** A return the page takes as a heat source's condensing return: the fuels' lie between 47 °C
  * (oil) and 55 °C (natural gas); outside this, the answer is not one. */

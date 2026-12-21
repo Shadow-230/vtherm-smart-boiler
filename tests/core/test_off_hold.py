@@ -1,5 +1,5 @@
 """I26.2: the hold of VT's "off" — its length from the installation's own data
-(``docs/en/development/plans/plan-0.2-i26.md``)."""
+(``docs/en/development/plans/plan-i26-off-hold.md``)."""
 
 from __future__ import annotations
 

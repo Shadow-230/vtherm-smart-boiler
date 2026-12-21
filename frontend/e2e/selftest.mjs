@@ -1,5 +1,5 @@
 // The layout checks tested on purpose-made defects (harness/selftest.html), before T2 and T3 rely
-// on them (docs/en/development/plans/plan-dashboard-ui.md, U7: each test fails on the defect it
+// on them (docs/en/development/plans/plan-u-dashboard-ui.md, U7: each test fails on the defect it
 // guards): each defect found, and nothing else — nothing in the element with none. The chart's
 // checks likewise (chart.mjs, I27; harness/chart-selftest.html).
 import { checkLayout, open, report } from "./browser.mjs";

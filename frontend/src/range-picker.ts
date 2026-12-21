@@ -1,9 +1,9 @@
-// The time range's picker (docs/en/development/plans/plan-0.2-i18.md, I18.3–I18.4): the four
+// The time range's picker (docs/en/development/plans/plan-i18-time-ranges.md, I18.3–I18.4): the four
 // presets as buttons, and days of one's own — two lists offering only the days the plugin keeps —
 // on the Overview above the burner modulation and the chart, and at the top of the Burner tab.
 // One range for both: a pick goes to the panel as a `range-changed` event with the new `Range`,
 // and both views follow it. Cards on a dashboard have no picker: they keep the last 24 h. The
-// same picker at the top of the Journal (plan-dashboard-ui.md, the owner's decision 1), with 14
+// same picker at the top of the Journal (plan-u-dashboard-ui.md, the owner's decision 1), with 14
 // days besides and days of one's own two weeks back, as only the journal keeps that much; the
 // Journal keeps its range to itself.
 import { LitElement, css, html, nothing } from "lit";

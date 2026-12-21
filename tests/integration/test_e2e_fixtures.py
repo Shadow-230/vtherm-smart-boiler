@@ -1,5 +1,5 @@
 """The browser tests' answers from the plugin's own commands (``docs/en/development/plans/
-plan-dashboard-ui.md``, T2): the VTherm Dashboard's harness (``frontend/e2e/harness/
+plan-u-dashboard-ui.md``, T2): the VTherm Dashboard's harness (``frontend/e2e/harness/
 dashboard-host.js``) answers ``settings``, ``alarms`` and ``zone`` with what the real commands
 answer for a running plugin, kept in ``frontend/e2e/fixtures/``: the settings' texts filled from
 the options flow's placeholders, only the items and fields the options flow shows, an alarm the

@@ -1,4 +1,4 @@
-"""I23.5 corrections (``docs/en/development/plans/plan-0.2.5-i23-5.md``, R1.3, R2.4, R3.1 and R4):
+"""I23.5 corrections (``docs/en/development/plans/plan-i23-5-settings-save.md``, R1.3, R2.4, R3.1 and R4):
 two things about the carry's time, on the simulator's three lapsing routes.
 
 **The carry is dated on the monotonic clock.** The age of the last setpoint write is the loop's

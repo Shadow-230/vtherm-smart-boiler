@@ -1,4 +1,4 @@
-"""Device templates (T3 of ``docs/en/development/plans/plan-device-templates-2.md``): the rules a
+"""Device templates (T3 of ``docs/en/development/plans/plan-t-device-templates-2.md``): the rules a
 device's file must meet, and the checked file as a read-only object. What a connection can do
 (T4), what the forms ask and suggest (T5), the safety layer (T6) — how heating stops, the
 lowest lapsing setpoint, the hand-back and what confirms it — and the writing (T7) — a gateway's

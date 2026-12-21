@@ -1,8 +1,8 @@
 // The plugin's widgets on the dashboard's Overview (docs/en/development/plans/
-// plan-vtherm-dashboard.md, "The screens", VD3), in the owner's order: the boiler's alarms and
+// plan-vd-vtherm-dashboard.md, "The screens", VD3), in the owner's order: the boiler's alarms and
 // warnings first; Boiler now, with the installation's drawing, after VT's central-boiler power;
-// the last 24 h after it (plan-dashboard-boiler-now.md: one card for the boiler now and the
-// installation, the owner, 2026-12-07). Each takes the whole width and is as tall as what it holds (plan-dashboard-ui.md,
+// the last 24 h after it (plan-b-dashboard-boiler-now.md: one card for the boiler now and the
+// installation, the owner, 2026-12-07). Each takes the whole width and is as tall as what it holds (plan-u-dashboard-ui.md,
 // U5): no half-empty row beside VT's two-column power widget, no blank space at a widget's
 // bottom. From the dashboard 0.4.0 a widget is at least one row of its grid high, 120 px: only a
 // card that holds less than that gets the rest as blank space. Each shows only while the plugin

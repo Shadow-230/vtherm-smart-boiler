@@ -14,7 +14,7 @@ vendor/
 # A worktree may link these to the main checkout's: a link is a file, not a folder.
 /.venv
 /vendor
-# The Boiler page's packages (frontend/, plan-0.2-i10.md).
+# The Boiler page's packages (frontend/, plan-i10-boiler-page.md).
 frontend/node_modules/
 __pycache__/
 *.py[cod]

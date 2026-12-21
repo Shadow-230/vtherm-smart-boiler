@@ -1,5 +1,5 @@
 """J4's scenarios for VT's central boiler deciding whether the boiler heats (I12.8, I12.27,
-docs/en/development/plans/plan-0.2-i12.md), on the gateway instance.
+docs/en/development/plans/plan-i12-vtherm-api.md), on the gateway instance.
 
 VT's central boiler switches the helper ``input_boolean.j4_vt_central_boiler`` once enough rooms
 call — its device threshold, a number entity of VT's central configuration found by its unique
@@ -11,14 +11,14 @@ VT's settings are changed through VT's own options flow, as a user changes them 
 that exists — nor ``vt_central_boiler_not_set``, which VT's form saves only with its commands:
 they stay checks by hand, as an entry from before I12 does.
 
-I23 (docs/en/development/plans/plan-0.2-i23.md): VT's activation delay while the plugin heats is
+I23 (docs/en/development/plans/plan-i23-activation-delay.md): VT's activation delay while the plugin heats is
 held through (V6; ``delay_hold``, which ``paths.py`` R19 runs on the relay path); while it does not
 heat, VT's delay holds the start as before (V3; ``delay_start``, which ``paths.py`` R18 runs on
 the relay path). A restart while heating is not among them: when
 VT, starting, waits its delay against the plugin's recognition period is VT's own timing, which
 the runner cannot bring about; the in-process tests cover it.
 
-I26 (docs/en/development/plans/plan-0.2-i26.md): both holds run only while heat flows — the flame
+I26 (docs/en/development/plans/plan-i26-off-hold.md): both holds run only while heat flows — the flame
 burning without hot water — and end at the plugin's step where the flame goes out; the hold's
 length is the one Control state shows (``Run.vt_off_hold``). ``delay_hold`` waits for the burner
 burning before VT's "off" and judges a hold the flame ended by that end; V7 brings about VT's call
@@ -537,7 +537,7 @@ async def V6(r: Run):
 
 
 # I26.3: VT's call of a few seconds that ends before the burner lights, after which the 2-min hold
-# kept heating on until the burner lit (plan-0.2-i26.md, "Where this comes from"). Here the burner
+# kept heating on until the burner lit (plan-i26-off-hold.md, "Where this comes from"). Here the burner
 # is held off through the call by its restart lockout, counted from a hot-water run shorter than
 # the boiler's diverter switch-over (60 s, ``plant.py``), so no flame lights for that run either;
 # once VT's "off" is seen the lockout is lifted: heating held on then would light the burner as

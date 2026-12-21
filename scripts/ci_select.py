@@ -1,7 +1,7 @@
 """Decide what the test workflow runs, and whether a later run may confirm an earlier one.
 
 GitHub's test workflow asks this script which tests a run needs before code reaches a house's
-heating (``docs/en/development/plans/plan-ci-stages.md``, W37): whether a change holds pictures
+heating (``docs/en/development/plans/plan-w37-ci-stages.md``, W37): whether a change holds pictures
 alone (the one thing no test reads), whether a pull request into ``main`` comes from this
 repository's ``qas``, whether a marker of an earlier run vouches for this exact tree, whether each
 job installed the same packages as that run, whether the required check passes, whether a new

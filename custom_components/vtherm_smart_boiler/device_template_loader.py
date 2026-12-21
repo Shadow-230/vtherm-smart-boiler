@@ -1,4 +1,4 @@
-"""Device templates (``docs/en/development/plans/plan-device-templates-2.md``): the files that
+"""Device templates (``docs/en/development/plans/plan-t-device-templates-2.md``): the files that
 ship in ``device_templates/``, read once per run and checked; a file that fails is told (T3).
 
 Each file describes one device (``core.device_template``). The folder is read in an executor with

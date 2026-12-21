@@ -1,4 +1,4 @@
-"""T8 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): the
+"""T8 of the device templates (``docs/en/development/plans/plan-t-device-templates-2.md``): the
 readings are taken as the connection's device file says. A changed file's topics are the ones
 heard for report times; its gateway source, zero rule and fault gate decide which entities are
 the gateway's and how they read; its "never repeats" warning waits as long as it says. A

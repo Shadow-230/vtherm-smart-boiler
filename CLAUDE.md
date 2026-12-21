@@ -11,7 +11,7 @@ do; each row links its plan, and "Done" says which release each built item went 
 plan, work goes on at its "Start here" where it has one, else at its first step without ✅ (optional
 ones aside); a plan's ✅ marks are the fine print of its row. The pull request that finishes or
 opens an item changes its row, in English and in Polish (the owner's decisions of 2026-12-20,
-`plan-docs-corrections.md`, DC-D13).
+`plan-dc-docs-corrections.md`, DC-D13).
 
 - A 🔒 step whose plan says it holds nothing up is noted in the report and passed; work goes on
   with the next step.
@@ -72,25 +72,25 @@ Each topic lives only in its file; do not copy it here.
   consented 2026-09-24: `uv` from PyPI into `.tools/bootstrap/` (`docs/en/development/plans/plan-0.1.md` A1); Python
   3.14 through `uv` into `.tools/python/` (A2); packages from PyPI into `.venv/` (A3); VT 10.4.0
   and SmartPI 0.4.0 sources in `vendor/` (A5; VT 10.5.1 there since 2026-10-13, put in by the
-  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-0.2-i12.md` I12.6;
+  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-i12-vtherm-api.md` I12.6;
   VT 12.0.0 and SmartPI 1.0.2 fetched by Claude by their release commits, the owner's consent of
   2026-12-07 with the rule "always the newest", below; VT 12.1.1 and SmartPI 1.1.3 likewise, the
   owner's word of 2026-12-15).
-  Consented 2026-11-18 for the Boiler page (`plan-0.2-i10.md`): Node.js (LTS) from
+  Consented 2026-11-18 for the Boiler page (`plan-i10-boiler-page.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
   for the page's screenshots, `playwright` likewise, its Chromium into `.tools/ms-playwright/`,
   and the system libraries Chromium needs as Debian packages fetched with `apt-get download`
   (no root) and unpacked into `.tools/chromium-libs/` (`scripts/bootstrap_browser.sh`); any
   other package needs the user's consent first. Consented 2026-12-06 for the VTherm Dashboard
-  (`plan-vtherm-dashboard.md`, decision 5): the npm packages `@vtherm/dashboard-sdk` and
+  (`plan-vd-vtherm-dashboard.md`, decision 5): the npm packages `@vtherm/dashboard-sdk` and
   `happy-dom` with what they depend on into `frontend/node_modules/`. Consented 2026-12-07 for the
-  dashboard's look (`plan-dashboard-ui.md`, decision 4): the VTherm Dashboard's release zip (0.3.1,
+  dashboard's look (`plan-u-dashboard-ui.md`, decision 4): the VTherm Dashboard's release zip (0.3.1,
   Apache-2.0) from its GitHub release into `.tools/vtherm_dashboard/<version>/`, checked against its
   published SHA-256 (`scripts/bootstrap_dashboard.sh`), to render the plugin in it locally and in
   CI; its newest regular release likewise, into a folder of its own, since the owner's word of
   2026-12-20 ("we test the newest": 0.4.0 then, below). Consented 2026-12-20 for the test
-  bench's deploy (`plan-deploy-from-github.md`, W39-Q1, the owner's "(a)"): a fresh copy of
+  bench's deploy (`plan-w39-deploy-from-github.md`, W39-Q1, the owner's "(a)"): a fresh copy of
   `qas`'s newest state from GitHub into `.tmp/` at each deploy and dry run of
   `scripts/deploy_test.sh`, removed when it ends; nothing of an earlier deploy is used.
   Consented 2026-11-26: useful literature
@@ -105,7 +105,7 @@ Each topic lives only in its file; do not copy it here.
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
   12.1.1 (12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
   2026-10-13) for the real-VT tests and SmartPI 1.1.3 (1.0.2 until 2026-12-15, 0.4.0 until
-  2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md`
+  2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-i12-vtherm-api.md`
   I12.6, I12.9).
 - **Always the newest** (the owner's rule, 2026-12-07): the tests, CI and the test Home Assistant
   run the newest released VT, SmartPI and `vtherm_api`. A new release of VT or SmartPI — and of
@@ -143,7 +143,7 @@ Each topic lives only in its file; do not copy it here.
 - Git: commit after every completed step with a descriptive message. The repository is public on
   GitHub, `Shadow-230/vtherm-smart-boiler` (since 2026-10-07); Claude works there as the
   collaborator account `Shadow-230-bot`. Flow: a working branch → `qas` → `main` (release); the
-  branch `dev` is gone (W37.6, the owner's decisions of 2026-12-20, `plan-ci-stages.md`).
+  branch `dev` is gone (W37.6, the owner's decisions of 2026-12-20, `plan-w37-ci-stages.md`).
   Claude pushes only to its own working branches (`claude/<topic>`, from `qas`), opens a pull
   request from it to `qas` and merges it itself once the checks pass, deleting the working branch
   on GitHub and locally as it merges (`gh pr merge --delete-branch`; the user's rule,
@@ -202,7 +202,7 @@ Each topic lives only in its file; do not copy it here.
   run every week by their schedule, every one of them, on `main` — GitHub runs a schedule only
   from the default branch —, so on the code ready for a release, not on the newest. Everywhere
   else a small job compares the newest releases with the pins, and an early warning runs only
-  where its own differs (W37.4, `plan-ci-stages.md`): on a pull request into `main`, on a run
+  where its own differs (W37.4, `plan-w37-ci-stages.md`): on a pull request into `main`, on a run
   that accepted a marker for its code, and by hand.
   Claude starts them by hand on `qas` (`gh workflow run tests.yml --ref qas`; with
   `-f early_warnings=always` every one runs, whatever upstream holds) at a session's start when
@@ -214,7 +214,7 @@ Each topic lives only in its file; do not copy it here.
   "Re-run failed jobs": a new attempt of a run makes the marker it wrote void, and the next stage
   would test everything again.
 - **How a release is made** (from W36, the owner's decisions of 2026-12-17,
-  `plan-0.2.6-w36.md`, as SmartPI does it; before W36 a preparation pull request wrote the version
+  `plan-w36-release-from-main.md`, as SmartPI does it; before W36 a preparation pull request wrote the version
   into 18 files). No file changes for a release: the repository's `manifest.json` says `0.0.0`,
   the workflow writes the tag's version into the zip's, and HACS and the Marketplace install the
   zip (`hacs.json`: `zip_release`, `filename`). The owner works from a computer without the
@@ -246,7 +246,7 @@ Each topic lives only in its file; do not copy it here.
      commit the test Home Assistant ran and says whether that commit's tree is the tree going to
      `main` — or lists what was merged after it and what that needs repeated there (W37-Q5,
      W37-Q6). For the automatic tests no tree is compared by hand: the workflow itself checks that
-     the tree to merge is the very tree a full run passed on (the marker, `plan-ci-stages.md`)
+     the tree to merge is the very tree a full run passed on (the marker, `plan-w37-ci-stages.md`)
      and that each job installs the very same packages, and then confirms instead of testing
      again, in about two minutes (its summary names the run that tested); where there is no such
      run, or a job installs other packages, the tests run. It runs the early warnings whose
@@ -355,7 +355,7 @@ Each topic lives only in its file; do not copy it here.
   does not connect. The automated tests on GitHub are Claude's to start without asking.
 - **The test Home Assistant gets its code from GitHub, never from a local copy** (the owner,
   2026-12-20: "tests should always go from the current code on GitHub, never from a local copy";
-  `plan-deploy-from-github.md`, W39). `scripts/deploy_test.sh` sends only the files of the
+  `plan-w39-deploy-from-github.md`, W39). `scripts/deploy_test.sh` sends only the files of the
   newest `qas` as GitHub holds it — a fresh copy at each deploy, and the script itself must be
   `qas`'s —, so nothing that is not merged can reach an instance; it writes `SOURCE=github`
   and that commit into the instance's `deployed.txt`. J4's runner reads that record as it
@@ -374,7 +374,7 @@ Each topic lives only in its file; do not copy it here.
 - Use the Explore subagent for repository searches.
 - Read large files in parts (offset and limit, `sed -n`): the harness saves oversized tool
   output outside the project.
-- **Negative tests at every input boundary** (the owner, 2026-12-05/06, `plan-0.2-i19.md`): every
+- **Negative tests at every input boundary** (the owner, 2026-12-05/06, `plan-i19-wrong-input.md`): every
   place data enters the plugin — device files, the forms, stored options and stores, entity
   readings and MQTT payloads, VT's data, the services, the page's commands and the page — has tests
   for wrong (type, range, unit, NaN), missing (absent, unavailable, empty, stale) and mixed-up
@@ -450,8 +450,8 @@ Each topic lives only in its file; do not copy it here.
   thermometer, the window sensor), the helper VT's central boiler commands, and Home Assistant's
   registries (an entity's area, a relay's platform); and VT's two central-boiler thresholds from
   the number entities the user picks (I14.12), for the analyses and the advice only, never for
-  control (the owner's exception of 2026-12-01, `plan-0.2-i16.md`). What the API lacks is asked of VT's author,
-  not worked round (`docs/en/development/plans/plan-0.2-i12.md`, second part). Nothing is kept
+  control (the owner's exception of 2026-12-01, `plan-i16-long-burn.md`). What the API lacks is asked of VT's author,
+  not worked round (`docs/en/development/plans/plan-i12-vtherm-api.md`, second part). Nothing is kept
   that nothing uses.
 - Detect capabilities (`hasattr`, import in `try`); VT, `vtherm_api` and SmartPI change fast and
   older versions must work.
@@ -475,7 +475,7 @@ Each topic lives only in its file; do not copy it here.
   write, and the power hook at each cycle; VT 10.6.5 keeps its API while a plugin is registered;
   its `on_percent` getter calls the algorithm's `update_realized_power` when safety or the duty
   cap clamps it; built-in managers are named after the thermostat, so
-  `get_feature_manager("safety")` finds nothing (`docs/en/development/plans/plan-0.2-i12.md`,
+  `get_feature_manager("safety")` finds nothing (`docs/en/development/plans/plan-i12-vtherm-api.md`,
   second part, Facts).
   A feature manager can add attributes to the VT climate (`add_custom_attributes`); its
   `refresh_state()` runs after the algorithm (one-cycle lag). The thermostat method
@@ -534,7 +534,7 @@ Each topic lives only in its file; do not copy it here.
   or automatic by the temperature's slope (the author's office values 3 °C/h to detect, 0 °C/h to
   end); its action turns the zone off, fan only, frost or eco; the climate shows `window_manager`
   (`window_state`, `window_auto_state`: "on" or "off") and, when turned off, `hvac_off_reason`
-  `hvac_off_window_detection` (`feature_window_manager.py`; `docs/en/development/plans/plan-0.2-g11.md`, Facts).
+  `hvac_off_window_detection` (`feature_window_manager.py`; `docs/en/development/plans/plan-g11-comfort.md`, Facts).
 - **VT** uses current outdoor temperature only; forecast is on its "future improvements" list.
   Auto-TPI learns in sessions (≥ 50 cycles). `set_auto_tpi_mode` is not a pure pause: the
   `reinitialise` default is true (wipes the learning), the allow-flags are overwritten on every
@@ -555,8 +555,8 @@ Each topic lives only in its file; do not copy it here.
   the model. SmartPI 0.4.0's learning phase ("Hysteresis") runs on/off: off at setpoint + 0.5 °C,
   on at setpoint − 0.3 °C (`smartpi/const.py` `HYST_UPPER_C`, `HYST_LOWER_C`); its diagnostic
   sensor's state is "bootstrap_hysteresis" then, and the VT climate names that sensor in
-  `specific_states.regulation_diagnostics` (`docs/en/development/plans/plan-0.2-g11.md`, Facts).
-  SmartPI 1.0 (1.0.0 released 2026-12-03; checked in 1.0.2, `plan-0.2-i21.md`, Facts) takes per
+  `specific_states.regulation_diagnostics` (`docs/en/development/plans/plan-g11-comfort.md`, Facts).
+  SmartPI 1.0 (1.0.0 released 2026-12-03; checked in 1.0.2, `plan-i21-smartpi-inputs.md`, Facts) takes per
   thermostat a "heating unavailable" and a "disturbance" entity (`binary_sensor` or
   `input_boolean`, only `on` counts, read at each calculation): each holds every learning;
   "heating unavailable" also holds the integral, then for the effective dead time, puts a

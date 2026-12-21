@@ -1,5 +1,5 @@
 // The widget "This room and the boiler" on each VT thermostat's overview in the VTherm Dashboard
-// (docs/en/development/plans/plan-vtherm-dashboard.md, VD5). The dashboard hands it `hass`,
+// (docs/en/development/plans/plan-vd-vtherm-dashboard.md, VD5). The dashboard hands it `hass`,
 // `narrow` and the thermostat's VT config entry; it asks the plugin's `zone` command for the room
 // — whether it calls for heat, whether VT's central boiler counts it, its circuit, whether it needs
 // heat most there, how far below its setpoint it is, its window — and asks again on the plugin's

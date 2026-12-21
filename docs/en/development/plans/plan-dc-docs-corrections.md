@@ -6,7 +6,7 @@ files and taken in); every decision answered by the owner the same day (DC-D1 to
 points asked back); approved by the owner on 2026-12-20 ("execute the plan"; many agents allowed).
 Where it stands: [the board](../plan.md). Being built through the flow of `CLAUDE.md`, "Building a
 step with subagents", part by part. Its pull requests go into `qas`: W37 made its switch on
-2026-12-20 and `dev` is gone (`plan-ci-stages.md`, W37.6). DC0 to DC4 were gathered on the work
+2026-12-20 and `dev` is gone (`plan-w37-ci-stages.md`, W37.6). DC0 to DC4 were gathered on the work
 branch, one part's commits after another's (the owner, 2026-12-20: "work on your branch for now,
 do not use `dev`"), and go into `qas` as one pull request. Two steps wait for W37, which has
 W37.7 to W37.9 left: DC5 (after W37.9) and the rename, DC3.7 (no other branch in work, the
@@ -44,7 +44,7 @@ at `main` 2d51c2ba, the tree of `v0.2.7`.
   changelog (DC6).
 
 **Beside W37.** While this plan was written, `dev` moved on (to 94453fa0) with W37, the tests on
-GitHub in stages (`plan-ci-stages.md`), built by another session. Two things meet:
+GitHub in stages (`plan-w37-ci-stages.md`), built by another session. Two things meet:
 
 - W37 retired `dev` on 2026-12-20; this plan's pull requests go into `qas`.
 - W37's script lists the "documents no test reads" (`scripts/ci_select.py`, `NO_TEST_READS`:
@@ -73,13 +73,13 @@ Each is the owner's to make. All were answered on 2026-12-20; each answer is wri
 decision, in the owner's words where they add to the option.
 
 **DC-D1 ✅ — A built plan's status line.** Ten plans say something untrue of themselves, though they
-are built and released: "nothing built yet" (`plan-0.2-i13.md:3`, `plan-0.2-i14.md:3`), "Nothing
+are built and released: "nothing built yet" (`plan-i13-literature.md:3`, `plan-i14-first-configuration.md:3`), "Nothing
 here is started" (`plan-0.2.5.md:4`), "not started" (its five step plans: `-experimental`,
-`-i23-5`, `-w18`, `-w30`, `-w31`), a pull request "not merged yet" (`plan-dashboard-ui.md:5`), a
-step "next" (`plan-device-templates-2.md:5`). Two name a step as still waiting that DC3 checks
-(`plan-0.2-i23.md:4`, "I23.5 and I23.6 are for consideration" — I23.5 has its own plan;
-`plan-mcp.md:3`, "M4 waits for the first stable release"). Four more say only "planned `<date>`"
-(`plan-0.2-i15.md` to `-i18.md`). The rule "history: only the ✅ of a finished step is added" keeps
+`-i23-5`, `-w18`, `-w30`, `-w31`), a pull request "not merged yet" (`plan-u-dashboard-ui.md:5`), a
+step "next" (`plan-t-device-templates-2.md:5`). Two name a step as still waiting that DC3 checks
+(`plan-i23-activation-delay.md:4`, "I23.5 and I23.6 are for consideration" — I23.5 has its own plan;
+`plan-m-mcp.md:3`, "M4 waits for the first stable release"). Four more say only "planned `<date>`"
+(`plan-i15-settings-and-page.md` to `-i18.md`). The rule "history: only the ✅ of a finished step is added" keeps
 them so.
 
 **Decided: (a), as an exception** (the owner, 2026-12-20: "we are cleaning up, so it is an
@@ -527,7 +527,7 @@ Needs DC-D1, DC-D2, DC-D3.
   sentence that points to the board; the plans still open get the new form too. The rule goes into
   `CLAUDE.md` (the main session) and into the map's note on history: a plan's status line holds no
   state; a frozen plan is changed only in its ✅ marks, and in a link when a file is renamed.
-  Left as it was: `plan-ci-stages.md`'s line, in work in another session; that session gives it
+  Left as it was: `plan-w37-ci-stages.md`'s line, in work in another session; that session gives it
   the new form.
 - ✅ **DC3.3** The reports (DC-D3 (b) and its point): every test report is English only. A released
   report's status line and the map say "history", the map's rows in the releases' order; the Polish

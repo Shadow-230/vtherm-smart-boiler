@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Boiler page's views, shared with the dashboard's widgets and tab, laid out as the page's
-// Overview is (docs/en/development/plans/plan-dashboard-ui.md, U4; the owner, 2026-12-07:
+// Overview is (docs/en/development/plans/plan-u-dashboard-ui.md, U4; the owner, 2026-12-07:
 // "windows apart, without borders … far from our design"). happy-dom lays nothing out: these check
 // the structure, the sizes set and the classes; the screenshots (`npm run screenshots`) measure.
 import { describe, expect, it } from "vitest";

@@ -1,4 +1,4 @@
-"""T2 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): what
+"""T2 of the device templates (``docs/en/development/plans/plan-t-device-templates-2.md``): what
 every boiler connection does today, recorded before T3–T8 move it out of the code's tables. The
 record is ``connections_record.json`` beside this file; T3–T8 must leave it as it is — the same
 forms, the same stored options, the same calls.
@@ -84,7 +84,7 @@ WRITE = os.environ.get("SB_RECORD_CONNECTIONS") == "1"
 
 ABOUT = {
     "what": (
-        "T2 of plan-device-templates-2.md: today's behaviour of every boiler connection, "
+        "T2 of plan-t-device-templates-2.md: today's behaviour of every boiler connection, "
         "recorded before T3-T8 move it into device templates. T3-T8 must leave this file as "
         "it is; a difference stops the work and goes to the owner."
     ),

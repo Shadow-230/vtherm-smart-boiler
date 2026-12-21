@@ -1,4 +1,4 @@
-// The names both modules share (docs/en/development/plans/plan-vtherm-dashboard.md, VD2): the
+// The names both modules share (docs/en/development/plans/plan-vd-vtherm-dashboard.md, VD2): the
 // page's module defines the elements, the VTherm Dashboard's module names them in its
 // contributions. Strings only, so the dashboard's module bundles nothing of the page's.
 

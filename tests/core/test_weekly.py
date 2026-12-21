@@ -1,4 +1,4 @@
-"""The weeks the Boiler page's Use tab draws (``docs/en/development/plans/plan-0.2-i10.md``,
+"""The weeks the Boiler page's Use tab draws (``docs/en/development/plans/plan-i10-boiler-page.md``,
 I10.5): gas per degree-day week by week, from the daily summaries — the same rule as the
 monitor's, a week whose gas is not known for every day having none."""
 

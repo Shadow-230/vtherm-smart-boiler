@@ -1,10 +1,10 @@
-// One time range for the Boiler page (docs/en/development/plans/plan-0.2-i18.md, I18.2): a preset
+// One time range for the Boiler page (docs/en/development/plans/plan-i18-time-ranges.md, I18.2): a preset
 // — the last 24 h, today, yesterday, 7 days — or days of one's own, turned into a window of time.
 // Days are Home Assistant's local days, as the plugin counts them (time.ts `homeZone`), a change
 // of the clocks included; no range reaches further back than the plugin's history, nor past now.
 // The page holds one range while it is open; the Overview and the Burner tab both follow it. The
 // Journal picks its own with the same picker, and 14 days besides, as only the journal keeps that
-// much (plan-dashboard-ui.md, the owner's decision 1). Pure; times in milliseconds, as
+// much (plan-u-dashboard-ui.md, the owner's decision 1). Pure; times in milliseconds, as
 // `Date.now()` gives them.
 import { dateKey, nextMidnight, startOfDay } from "./time";
 

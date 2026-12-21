@@ -1,5 +1,5 @@
 """W33: what control does while the outdoor cut-off holds heating off (the owner's decisions of
-2026-12-18, ``docs/en/development/plans/plan-0.2.6-w33.md``, R3, R4, W33-D1 … D17).
+2026-12-18, ``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R3, R4, W33-D1 … D17).
 
 Written from the plan, not from the code. Every test asserts at control's level: what is written
 to the boiler (the path's "on" or "off"), the mode and the reasons, the status. "Heats" is the

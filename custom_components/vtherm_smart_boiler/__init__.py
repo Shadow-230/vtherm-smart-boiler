@@ -250,7 +250,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         else:
             if cards:
                 entry.async_on_unload(lambda: async_remove_cards(hass))
-        # The plugin in the VTherm Dashboard, where it is installed (plan-vtherm-dashboard.md,
+        # The plugin in the VTherm Dashboard, where it is installed (plan-vd-vtherm-dashboard.md,
         # VD1) — a display's matter too: failing, it leaves the entry running.
         try:
             withdraw = await dashboard.async_start(hass)
@@ -748,7 +748,7 @@ def _migrate_room_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_reference_room(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.1 (minor version 9): the reference room is gone
-    (`docs/en/development/plans/plan-0.2-i8.md` B1) — the plugin is for the boiler; its stored
+    (`docs/en/development/plans/plan-i8-boiler-forms.md` B1) — the plugin is for the boiler; its stored
     settings go with it. Its three sensors leave the registry at the next setup, as entities the
     options no longer create."""
     from .const import REFERENCE_ROOM
@@ -758,7 +758,7 @@ def _migrate_reference_room(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 def _migrate_foreign_heat(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """I8.1c (minor version 10): foreign heat is gone (`docs/en/development/plans/plan-0.2-i8.md`
+    """I8.1c (minor version 10): foreign heat is gone (`docs/en/development/plans/plan-i8-boiler-forms.md`
     B3) — a room warmed by something else is VT's and SmartPI's to handle; the zones' sources and
     the monitor's hold time go. Their binary sensors leave the registry at the next setup."""
     from .const import MONITOR, ZONES
@@ -780,7 +780,7 @@ def _migrate_foreign_heat(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_zone_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.1d (minor version 11): the per-zone values are gone
-    (`docs/en/development/plans/plan-0.2-i8.md` B4) — the zones' emitter output and exponent, which
+    (`docs/en/development/plans/plan-i8-boiler-forms.md` B4) — the zones' emitter output and exponent, which
     only a per-zone sensor used, and the monitor's "near room temperature". Their entities leave the
     registry at the next setup."""
     from .const import MONITOR, ZONES
@@ -802,7 +802,7 @@ def _migrate_zone_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_correction_range(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.3 (minor version 12): the curve's "correction range" is gone
-    (`docs/en/development/plans/plan-0.2-i8.md` B6); the comfort correction's own limit is the only
+    (`docs/en/development/plans/plan-i8-boiler-forms.md` B6); the comfort correction's own limit is the only
     bound above the curve. A narrower stored range becomes that limit, and one too small to let any
     correction through switches the correction off — control runs as it did."""
     from .control_config import without_correction_range
@@ -819,7 +819,7 @@ DESIGN_LOAD_BOUNDS = (0.5, 200.0)
 
 def _migrate_building(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.3b (minor version 13): the floor area, the insulation and the thermal mass are gone
-    (`docs/en/development/plans/plan-0.2-i8.md` B5) — they gave only rules of thumb no function
+    (`docs/en/development/plans/plan-i8-boiler-forms.md` B5) — they gave only rules of thumb no function
     needed. An entered loss coefficient becomes the design load it gives at the stored design
     outdoor temperature and the indoor reference (20 °C unless stored), to 0.1 kW, so the heat loss
     stays as entered; it replaced a stored design load before, and does so now (logged). A value
@@ -868,7 +868,7 @@ def _migrate_building(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_room_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.4 (minor version 14): "room temperature only" left the mode panel until it works
-    (`docs/en/development/plans/plan-0.2-i8.md` C2); an entry with it reads as monitoring only —
+    (`docs/en/development/plans/plan-i8-boiler-forms.md` C2); an entry with it reads as monitoring only —
     what it did. The boiler class stays: both keep control off, and the class follows the connection
     alike."""
     from .const import BOILER
@@ -884,7 +884,7 @@ def _migrate_room_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _migrate_topics(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.4b (minor version 15): the OTGW firmware's MQTT topics were stored twice — with the
     connection, for the repeats, and in the control section, for the writes; they are stored
-    once now, with the connection (`docs/en/development/plans/plan-0.2-i8.md` D2). Where the two
+    once now, with the connection (`docs/en/development/plans/plan-i8-boiler-forms.md` D2). Where the two
     differ, the control section's go there — what the writes used (Claude's call), logged."""
     from .const import BOILER
     from .control_config import MQTT_TOPIC_KEYS
@@ -913,7 +913,7 @@ def _migrate_topics(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.4c (minor version 16): a gateway that only listens ("monitor mode") was a topology;
-    it is the control mode "monitoring only" now (`docs/en/development/plans/plan-0.2-i8.md` B7,
+    it is the control mode "monitoring only" now (`docs/en/development/plans/plan-i8-boiler-forms.md` B7,
     Claude's call). The control section is kept, without the topology, which allowed no control; the
     class follows the connection where one is stored, as its device file gives it — where no
     checked file gives it, the class stored stays (T4)."""
@@ -941,7 +941,7 @@ def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_relay_reads(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.5a (minor version 17): a relay asks whether the boiler is read through another
-    integration too (`docs/en/development/plans/plan-0.2-i8.md` D4); an entry with a boiler signal
+    integration too (`docs/en/development/plans/plan-i8-boiler-forms.md` D4); an entry with a boiler signal
     mapped beyond what a relay reads answers Yes, so none of them goes at the next save. An age
     limit stored for a signal not mapped (or for a weather entity not set) judged nothing and goes
     (D7)."""
@@ -968,7 +968,7 @@ def _migrate_relay_reads(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_read_backs(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.5b (minor version 18): control's read-backs are boiler signals
-    (`docs/en/development/plans/plan-0.2-i8.md` D3) — the setpoint read-back the "CH setpoint"
+    (`docs/en/development/plans/plan-i8-boiler-forms.md` D3) — the setpoint read-back the "CH setpoint"
     signal, the heating on/off read-back a signal field of its own; the control section keeps
     neither. Where the setpoint read-back and the signal were set and differ, the read-back's
     entity, which control was judged with, replaces the signal's — logged. Signals of another shape
@@ -1005,7 +1005,7 @@ def _migrate_read_backs(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_highest_water(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.7a (minor version 19): the curve's highest water temperature is merged into the
-    circuits' (`docs/en/development/plans/plan-0.2-i8.md` F2). Each circuit's maximum becomes the
+    circuits' (`docs/en/development/plans/plan-i8-boiler-forms.md` F2). Each circuit's maximum becomes the
     lower of its own and the control section's — the boiler's water never went above that — and the
     section keeps none. A section that writes and stores none ran with the default, which counts as
     its; one that is no number in the circuits' range is the default too. The default is what a
@@ -1053,7 +1053,7 @@ def _migrate_highest_water(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_circuit_zones(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.7c (minor version 20): the zones are the circuits'
-    (`docs/en/development/plans/plan-0.2-i8.md` F4) — each circuit lists the zones it feeds, and of
+    (`docs/en/development/plans/plan-i8-boiler-forms.md` F4) — each circuit lists the zones it feeds, and of
     them those with underfloor heating and those with convectors (F2); the zones' section keeps
     whether a zone's valves close when it is off (``zones_on_circuits``). What cannot move safely is
     left as stored, for the options' check to report."""

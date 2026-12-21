@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy the plugin and the simulator as GitHub's qas holds them, with the vendored VT and
 # SmartPI, to the test Home Assistant in the dedicated test LXC, then (re)start it
-# (docs/en/development/plans/plan-0.2.md, J1; plan-deploy-from-github.md, W39).
+# (docs/en/development/plans/plan-0.2.md, J1; plan-w39-deploy-from-github.md, W39).
 #
 # Usage: scripts/deploy_test.sh [--dry-run] [--instance 1-8] [--config NAME] [--own-vt]
 #                               [--ha VERSION] [--owner-declined NAME=TAG]

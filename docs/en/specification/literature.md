@@ -1,7 +1,7 @@
 # Literature
 
 The sources behind Smart Boiler's rules and behind the corrections of step I13
-([plan](../development/plans/plan-0.2-i13.md)), as references only: the files are not kept in the
+([plan](../development/plans/plan-i13-literature.md)), as references only: the files are not kept in the
 repository. Each line says what the plugin takes from the source.
 
 ## The water temperature
@@ -395,7 +395,7 @@ by author and year.
 
 ## Stops, breaks and the journal
 
-Read for step I20 ([plan](../development/plans/plan-0.2-i20.md)), the owner's rule of 2026-12-06:
+Read for step I20 ([plan](../development/plans/plan-i20-monitor.md)), the owner's rule of 2026-12-06:
 as the publications say.
 
 - Department for Energy Security and Net Zero (2023), *Lab testing – boiler cycling*, above, p. 4:
@@ -435,7 +435,7 @@ as the publications say.
 
 ## A circuit behind a mixing valve
 
-Read for step I28 ([plan](../development/plans/plan-0.2-i28.md)), the owner's rule of 2026-12-09:
+Read for step I28 ([plan](../development/plans/plan-i28-mixing-control.md)), the owner's rule of 2026-12-09:
 the literature decides the values. Page numbers are the printed ones. A line marked *extract*
 rests on a search or page extract only, not on the source's own text.
 

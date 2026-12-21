@@ -9,7 +9,7 @@ added. Where it stands: [the board](../plan.md). The current documents:
 ## Where this comes from
 
 - [`plan-0.2.5.md`](plan-0.2.5.md), item 5; [`plan-0.3.md`](plan-0.3.md), W18; first agreed in
-  [`plan-device-templates-2.md`](plan-device-templates-2.md) (open point 5: the release "goes at
+  [`plan-t-device-templates-2.md`](plan-t-device-templates-2.md) (open point 5: the release "goes at
   0.3, … after a beta in which no entry still owes a release").
 - The cap (I13.7) existed only in 0.2.3-beta.1, opt-in; I14.3 removed it for good (the owner,
   2026-11-29) and kept only its **release**: at the first start after an upgrade, control clears a

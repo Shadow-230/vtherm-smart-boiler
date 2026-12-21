@@ -201,7 +201,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
 
 | Obszar | Zwykły użytkownik | Zaawansowany użytkownik |
 |---|---|---|
-| Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z jego technologią — kondensacyjny, niskotemperaturowy albo standardowy (decyzja właściciela z 2026-11-30; wcześniej kondensacja tak albo nie) — i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-0.2-i6.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, najniższa temperatura wody, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H); nachylenie i przesunięcie krzywej zmienia się na stronie Smart Boiler, zaczynając od wartości domyślnej (I14.12) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
+| Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z jego technologią — kondensacyjny, niskotemperaturowy albo standardowy (decyzja właściciela z 2026-11-30; wcześniej kondensacja tak albo nie) — i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-i6-connection-setup.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, najniższa temperatura wody, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H); nachylenie i przesunięcie krzywej zmienia się na stronie Smart Boiler, zaczynając od wartości domyślnej (I14.12) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
 | Ocena | diagnoza kotła: w porządku, warto się przyjrzeć albo za mało danych, każdy powód prostymi słowami (I15.3) | wszystkie metryki, na zakres temperatury zewnętrznej, surowe dane cykli |
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
@@ -245,7 +245,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   encji — najpierw OTGW, przez `opentherm_gw` albo przez firmware bramki po MQTT; (3) od 0.2.2
   przekaźnik dla kotła włącz/wyłącz (klasa 3); (4) w przeciwnym razie tylko monitorowanie, z
   pokazaną przyczyną.
-- **Połączenie** (I6, `docs/en/development/plans/plan-0.2-i6.md` decyzje 1–5; tymczasowe):
+- **Połączenie** (I6, `docs/en/development/plans/plan-i6-connection-setup.md` decyzje 1–5; tymczasowe):
   pierwszy panel konfiguracji pyta, jak kocioł jest podłączony, a odpowiedź ustala klasę kotła (co
   połączenie potrafi), oferowane ścieżki zapisu, oferowane typy zapisu i sposoby oddania
   sterowania, to, czy wymagany jest włącznik grzania, oraz podpowiadane encje; sekcja sterowania,
@@ -699,7 +699,7 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   jej obieg i jej typ odbiornika ciepła: encje dla poszczególnych
   stref, moc i wykładnik odbiornika ciepła stref, „blisko temperatury pokojowej” z monitora (I8.1d)
   i współczynnik mocy odbiornika ciepła (I8.2) zostały usunięte
-  (`docs/en/development/plans/plan-0.2-i8.md`).
+  (`docs/en/development/plans/plan-i8-boiler-forms.md`).
 - C.w.u. liczy się jako ciepło, którego brakuje pokojom — **Nie daje ciepła** włączony, z powodem
   „ciepła woda” — tylko tam, gdzie ma priorytet (I6, decyzja 8), i tylko gdy grzanie jest potrzebne.
 - Domyślnie temperatura wody zmienia się stopniowo, w górę i w dół (rampa, §7). Producenci
@@ -713,7 +713,7 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
 
 ### Tryb jak termostat (później)
 
-Postanowione przez użytkownika 2026-10-10 (`docs/en/development/plans/plan-0.2-i8.md` G; źródła:
+Postanowione przez użytkownika 2026-10-10 (`docs/en/development/plans/plan-i8-boiler-forms.md` G; źródła:
 `research/2026-10-10-room-values-mode-sources.md`). Ukryte w opcjach, dopóki nie działa: wpis, który
 wcześniej wybrał „tylko temperaturę pokojową”, jest odczytywany jako tylko monitorowanie (I8.4a,
 wersja podrzędna 14), co właśnie robił.
@@ -800,7 +800,7 @@ Co daje każdy etap:
 
 | Etap | Co daje | Steruje kotłem |
 |---|---|---|
-| **Monitor** | starty na godzinę, czas palenia, udział kondensacji, gaz na stopniodzień, stan łączności; alarmy — informacyjne, z reakcją w postaci oddania sterowania tylko tam, gdzie pozwala na nią decyzja 7 (§7); **wczesne ostrzeżenie** (spaliny, zapłony, ciśnienie, histereza); **długie palenie bez ocieplania** — płomień pali się 3 h, a temperatura w pokojach nie rośnie: woda za chłodna dla pokoi, którym brakuje ciepła, kocioł na granicy swojej mocy (ostrzeżenie), woda za gorąca (`docs/en/development/plans/plan-0.2-g11.md` E); **raport wyjaśniający zmiany** (pogoda / c.w.u. / ustawienia); kontrola czujnika zewnętrznego; wykrywanie c.w.u.; **zapis prognozy** (FC0); **kontrola sygnałów** — które opcjonalne sygnały są obecne i świeże | nie |
+| **Monitor** | starty na godzinę, czas palenia, udział kondensacji, gaz na stopniodzień, stan łączności; alarmy — informacyjne, z reakcją w postaci oddania sterowania tylko tam, gdzie pozwala na nią decyzja 7 (§7); **wczesne ostrzeżenie** (spaliny, zapłony, ciśnienie, histereza); **długie palenie bez ocieplania** — płomień pali się 3 h, a temperatura w pokojach nie rośnie: woda za chłodna dla pokoi, którym brakuje ciepła, kocioł na granicy swojej mocy (ostrzeżenie), woda za gorąca (`docs/en/development/plans/plan-g11-comfort.md` E); **raport wyjaśniający zmiany** (pogoda / c.w.u. / ustawienia); kontrola czujnika zewnętrznego; wykrywanie c.w.u.; **zapis prognozy** (FC0); **kontrola sygnałów** — które opcjonalne sygnały są obecne i świeże | nie |
 | **Doradca** | podpowiedzi dotyczące krzywej i ochrony przed częstymi startami, z uzasadnieniem i przyciskiem „zastosuj” | nie |
 | **Krzywa (strategia A)** | temperatura wody obok włącz/wyłącz VT, zamiast automatyzacji użytkownika; krzywa dla każdego obiegu; efektywna temperatura zewnętrzna; rampa; podtrzymanie; czujnik „nie daje ciepła” dla algorytmów stref (tylko pod sterowaniem) | tak |
 | **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasad 12 i 14, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; planowanie według prognozy (FC2: przed nami łagodne godziny → długie cykle od początku) jest odłożone i nie ma wydania | tak |
@@ -817,7 +817,7 @@ Co daje każdy etap:
   ono ogrzewa, nie prosi o ciepło.
 - **C.w.u.** jest wykrywane na każdym etapie; pod sterowaniem, z priorytetem, włącza „nie daje
   ciepła”, gdy grzanie jest potrzebne (§5).
-- **Strona „Smart Boiler”** (I10, `docs/en/development/plans/plan-0.2-i10.md`) pokazuje, co wtyczka wie
+- **Strona „Smart Boiler”** (I10, `docs/en/development/plans/plan-i10-boiler-page.md`) pokazuje, co wtyczka wie
   i decyduje, na każdym etapie, i nic poza tym: przegląd (stan i to, czy sterowanie jest włączone, z drogą do ustawień, kafelki,
   schemat instalacji z obiegami biorącymi ciepło, krzywa z „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik,
   Zużycie, Analizy (sygnatura energetyczna, starty według godzin), Dziennik (co wtyczka
@@ -833,11 +833,11 @@ Co daje każdy etap:
   kafelku i zmieniane tam przez własne `number.set_value` Home Assistanta; wtyczka nigdy ich nie
   czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
   Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w
-  nim, bez żadnych ustawień (`docs/en/development/plans/plan-vtherm-dashboard.md`): alarmy i
+  nim, bez żadnych ustawień (`docs/en/development/plans/plan-vd-vtherm-dashboard.md`): alarmy i
   ostrzeżenia, kocioł teraz obok rysunku instalacji oraz ostatnie 24 h na jego Overview, widoki strony i
   ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko pokazują;
   strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
-- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-mcp.md`): osiem narzędzi w zestawie
+- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): osiem narzędzi w zestawie
   **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, krzywa grzewcza,
   pomieszczenia tak, jak widzi je kocioł, ciepła woda oraz obowiązujące ustawienia (I22.20; encja
   nazwana tylko wtedy, gdy jest udostępniona, temat główny i węzeł MQTT nigdy wartością) — dla
@@ -1735,7 +1735,7 @@ roszczenie przez 30 minut, granice kroków zaworu, 2 K przez 60 s.
 | Korekta komfortu — niedostępna (nieaktywna): jej limit domyślnie 3 K; najszybciej 30 min na K; 3 h na krawędzi; 1 K powyżej zatrzymuje wzrost; zaspokojona poniżej 70 %; brakuje 0.3 K, po 2 cyklach VT i 60 min; 1 K na 4 cykle najwolniejszego pokoju; nieznany cykl liczy się jako 15 min; najwyżej 3 K na dobę; obniżenie najwyżej 3 K, najszybciej 2 h na K, 3 K na dobę; skrajna pogoda poniżej projektowej temperatury zewnętrznej albo szybciej niż 2 K na godzinę | `core/controller.py`, `core/comfort_rules.py` | niedostępna (decyzja właściciela z 2026-12-08, §7) |
 | Długie palenie bez nagrzewania: przebieg 3 h, przerwy płomienia do 30 min zachowane; pokój, który rośnie o mniej niż 0.2 K, się nie nagrzewa; woda doszła do nastawy, gdy zasilanie choć raz w ostatnich 30 min jest najwyżej 1 K poniżej niej albo powyżej, czy palnik gaśnie, czy nie (F15 z J4: kocioł na minimum ponad zbyt niską nastawą; uwaga użytkownika z 2026-11-22: własna histereza i opóźnienia kotła); 90 % to wysoka modulacja, przy granicy mocy z płomieniem przez cały czas; każdy pokój o 0.3 K ponad nastawą przez 1 h to woda za ciepła; średnie z 30 min | `core/long_run.py` | przerwy postanowione w K4 (użytkownik, 2026-11-17, F10 z J4: kocioł taktujący na minimum przy niedogrzanych pokojach to ten sam przypadek); reszta tymczasowa (G11 E) |
 | Odczyty spełniają próg z dokładnością 0.005 K: przyrost 0.2 K od 19.0 do 19.2 to 0.2, niedobór 0.3 K, jak odczytany, to 0.3 | `core/readings.py` | I16.1: odczyty idą co 0.1 K, czego binarna liczba zmiennoprzecinkowa nie utrzyma (19.2 − 19.0 to 0.19999…); połowa z 0.01 K jest daleko ponad zaokrągleniem i pod każdym prawdziwym krokiem. Własny wybór wtyczki. Pokój dokładnie 0.3 K pod nastawą jest więc nadal niedogrzany, nie „z powrotem” |
-| Długie palenie bez nagrzewania, poprawione (I16.1): przebieg kończy zgaszenie płomienia, gdy nic nie prosi o ciepło (centralny kocioł VT nie wzywa albo nastawa CO nie jest cieplejsza niż najcieplejsza nastawa pokoju), bez względu na długość; przebiegi liczy się raz; próbki z czasu ładowania zasobnika albo gdy nastawa nie prosi o ciepło są pomijane; pokój z podniesioną nastawą jest pomijany, aż ją osiągnie albo minie jego okno | `core/long_run.py` | decyzje właściciela z 2026-12-01 (`docs/en/development/plans/plan-0.2-i16.md`, 1), z analizy trzech przebiegów jego instalacji, które były zaokrągleniem, oknem sąsiada i powolną podłogą. Własny wybór wtyczki |
+| Długie palenie bez nagrzewania, poprawione (I16.1): przebieg kończy zgaszenie płomienia, gdy nic nie prosi o ciepło (centralny kocioł VT nie wzywa albo nastawa CO nie jest cieplejsza niż najcieplejsza nastawa pokoju), bez względu na długość; przebiegi liczy się raz; próbki z czasu ładowania zasobnika albo gdy nastawa nie prosi o ciepło są pomijane; pokój z podniesioną nastawą jest pomijany, aż ją osiągnie albo minie jego okno | `core/long_run.py` | decyzje właściciela z 2026-12-01 (`docs/en/development/plans/plan-i16-long-burn.md`, 1), z analizy trzech przebiegów jego instalacji, które były zaokrągleniem, oknem sąsiada i powolną podłogą. Własny wybór wtyczki |
 | Długie palenie: pokój z ogrzewaniem podłogowym ocenia się w oknie 6 h, pokój z grzejnikiem w 3 h | `core/long_run.py` | własny wybór wtyczki, tymczasowy: podłoga odpowiada wolno (podłoga właściciela wracała 5–13 h po długim wietrzeniu; źródła I13.8: 20–70 h, Kull i in. 2017). Dłuższe okno, nie tempo: odczyty idą co 0.1 K, zbyt zgrubnie, by czytać tempo z kilku godzin |
 | „Woda za chłodna” wymaga więcej niż jednego pokoju niedogrzanego i nienagrzewającego się albo ponad połowy ocenianych pokoi; jeden pokój sam to „jeden pokój się nie nagrzewa” (powód `room_not_warming`): sprawdź jego grzejnik, zawór albo okno | `core/long_run.py` | decyzja 3 właściciela z 2026-12-01. „Ponad połowa”: udział, który trzyma `core.controller._most_short`; własny wybór wtyczki |
 | Okno otwarte dłużej niż 10 min w którymkolwiek ocenianym pokoju wstrzymuje „wodę za chłodną”; krótkie wietrzenie nie | `core/long_run.py` | porada Umweltbundesamt o wietrzeniu: około 5 min przy zimnej pogodzie, 5–10 min w sypialni, kuchni i łazience ([literatura](literature.md), „Wietrzenie i okna”). Odczytanie jej przez wtyczkę: ponad najdłuższe to już nie zwykłe wietrzenie |
@@ -1920,7 +1920,7 @@ Z przypisanym wydaniem: tryb „zastosuj” najniższej temperatury wody (późn
 pomaga); termostat ścienny jako rezerwa na wypadek awarii Home Assistanta — w jedną stronę, od VT do
 termostatu: użytkownik wybiera encję nastawy termostatu i strefę VT, domyślnie wyłączone;
 zaokrąglone do kroku termostatu, nigdy niezapisywane w stałej pamięci termostatu ani bramki, nic nie
-wysyłane w okresie rozpoznania (później; `docs/en/development/plans/plan-0.2-i8.md` I1);
+wysyłane w okresie rozpoznania (później; `docs/en/development/plans/plan-i8-boiler-forms.md` I1);
 grzejniki i podłogówka za zaworem mieszającym jako jeden zapisywany obieg plus bierne obiegi stałe
 (później; obieg za zaworem mieszającym prowadzonym przez wtyczkę, z własną wodą, powstaje w I28, §5 —
 zastępuje W14 z planu 0.3). Zapisywana encja i zdarzenie „grzanie zlecone”, planowane na późniejsze wydanie, powstają już w 0.2
@@ -1934,7 +1934,7 @@ i decyduje, więc Auto-TPI VT pomija naukę, gdy jest on wyłączony, tak jak za
 regulatora (`u_pi`, `u_ff`) zamiast cyklu pracy stref (S-29); od I12.9 nic ze SmartPI nie jest
 czytane, więc z części SmartPI w S-29 nic nie zostaje.
 
-**Skreślone przez użytkownika 2026-10-10** (`docs/en/development/plans/plan-0.2-i8.md` B):
+**Skreślone przez użytkownika 2026-10-10** (`docs/en/development/plans/plan-i8-boiler-forms.md` B):
 przełączanie lato/zima w jakiejkolwiek formie (FC1; zdjęte 2026-12-18 tylko dla odcięcia
 zewnętrznego, przełącznika opartego na bieżącej temperaturze zewnętrznej — FC1, przełącznik z
 prognozy, zostaje skreślone), ostrzeżenie o strefach, których kocioł nie
@@ -2020,7 +2020,7 @@ było ogrzewanie.
   (decyzja 11, odpowiedź K; L4 z `docs/en/development/plans/plan-0.2.1.md` zamyka decyzja 11). Już
   zdjęta dla samego EMS-ESP, którego własna nastawa 0 utrzymuje wyłączone grzanie (użytkownik,
   2026-10-08; I6, decyzja 4). K4 zamknięty z blokadą na miejscu (właściciel, 2026-12-08).
-- Z I6 (`docs/en/development/plans/plan-0.2-i6.md`, „Open after I6”): wartości tabeli połączeń (K4);
+- Z I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, „Open after I6”): wartości tabeli połączeń (K4);
   scalenie trzech pól najwyższej temperatury wody — kotła, obiegu i sterowania — które krzywa na
   razie podaje osobno (K4; pola obiegu i sterowania scalone w I8, decyzja F2); pelet i biomasa jako
   źródła ciepła; sterowanie dwoma obiegami naraz (później, z dowolnym układem obiegów, drugi priorytet właściciela po 0.4 — `docs/en/development/plans/plan-0.3.md`; zapisane odpowiedzi zostawiają miejsce na

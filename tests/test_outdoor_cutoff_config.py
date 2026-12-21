@@ -1,4 +1,4 @@
-"""W33 (``docs/en/development/plans/plan-0.2.6-w33.md``, R1, W33-D13): the outdoor cut-off's three
+"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R1, W33-D13): the outdoor cut-off's three
 stored options as control reads them — their defaults, bounds and the 9 °C return floor with its
 tolerance, and what a value that cannot be used does.
 

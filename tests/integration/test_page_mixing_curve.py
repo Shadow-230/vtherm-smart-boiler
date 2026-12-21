@@ -1,4 +1,4 @@
-"""I28.9 (``docs/en/development/plans/plan-0.2-i28.md``; the owner's decision of 2026-12-10): a
+"""I28.9 (``docs/en/development/plans/plan-i28-mixing-control.md``; the owner's decision of 2026-12-10): a
 circuit behind a mixing valve the plugin runs on a curve of its own has that curve's slope and
 shift set on the Boiler page, as the main curve's (I14.12) — its settings form no longer asks
 them. The page's save takes them by circuit through the same settings, with their bounds; wrong,

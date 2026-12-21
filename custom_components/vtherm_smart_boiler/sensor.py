@@ -734,7 +734,7 @@ def verdict_attributes(
 ) -> dict[str, Any]:
     """The boiler diagnosis's attributes as its sensor shows them: its reasons, each in Home
     Assistant's unit ``system``, with their text (P-39), and what the diagnosis rests on. The
-    AI assistants' burner tool tells the verdict from it too (``plan-mcp.md``)."""
+    AI assistants' burner tool tells the verdict from it too (``plan-m-mcp.md``)."""
     attributes = _diagnosis_attributes(data)
     attributes["reasons_text"] = _reasons_text(coordinator, attributes["reasons"])
     attributes["reasons"] = [

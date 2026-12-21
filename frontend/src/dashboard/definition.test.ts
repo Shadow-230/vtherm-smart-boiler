@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The plugin's definition in the SDK's fake dashboard, which validates and places it with the
-// dashboard's own code (docs/en/development/plans/plan-vtherm-dashboard.md, VD2).
+// dashboard's own code (docs/en/development/plans/plan-vd-vtherm-dashboard.md, VD2).
 import { assertCompleteTranslations, createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { PARTS, definition, merged } from "./definition";

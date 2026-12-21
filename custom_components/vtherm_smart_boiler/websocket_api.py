@@ -1,5 +1,5 @@
 """What the Boiler page reads, and the one change it can make
-(``docs/en/development/plans/plan-0.2-i10.md``, I10.2, I10.4 and I10.6).
+(``docs/en/development/plans/plan-i10-boiler-page.md``, I10.2, I10.4 and I10.6).
 
 Read-only, for any signed-in user: the installation as the settings describe it, the curve's
 points with the settings' own checks, the daily summaries, the monitor's burns — of its last
@@ -7,7 +7,7 @@ analysis, or of a window of the page's own within the history (I18.1) —, the j
 the boiler's hot-water charges (I14.20) and the hot-water request (I22); with the
 installation, the rooms that cannot call the boiler by themselves (I16.3); for the VTherm
 Dashboard's Overview, the alarms and warnings active now with the check points beside them
-(``plan-vtherm-dashboard.md``, VD3, ``alarms``); and for its thermostat widget, one of VT's
+(``plan-vd-vtherm-dashboard.md``, VD3, ``alarms``); and for its thermostat widget, one of VT's
 thermostats as the plugin sees it (VD5, ``zone``).
 Two writes, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
@@ -18,7 +18,7 @@ running entry; with none
 running, the error ``not_running``. The page computes no law of its own: the curve comes from
 ``core.curve_view``, the checks from ``control_config`` and the settings. The commands are
 registered once per run of Home Assistant — one cannot be taken back. The AI assistants' tools
-(``llm.py``, ``plan-mcp.md``) answer from the same builders.
+(``llm.py``, ``plan-m-mcp.md``) answer from the same builders.
 """
 
 from __future__ import annotations
@@ -145,7 +145,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
 
 def running_coordinator(hass: HomeAssistant) -> SmartBoilerCoordinator | None:
     """The running entry's coordinator; there is at most one entry. The AI assistants' tools
-    answer from it too (``plan-mcp.md``)."""
+    answer from it too (``plan-m-mcp.md``)."""
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
             coordinator: SmartBoilerCoordinator | None = getattr(entry, "runtime_data", None)
@@ -779,7 +779,7 @@ def ws_journal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str,
 def journal_view(coordinator: SmartBoilerCoordinator, since: float | None) -> dict[str, Any] | None:
     """The journal's entries in their stored form, oldest first — from ``since`` on where it is
     given —, with how long and how many entries it keeps; ``None`` before the journal is set
-    up. The page's command and the AI assistants' journal tool read it (``plan-mcp.md``)."""
+    up. The page's command and the AI assistants' journal tool read it (``plan-m-mcp.md``)."""
     journal = coordinator.journal
     if journal is None:
         return None
@@ -804,7 +804,7 @@ WINDOW_STATES = (WINDOW_OPEN, WINDOW_WARMING_BACK, WINDOW_CLOSED)
 def zone_view(
     hass: HomeAssistant, coordinator: SmartBoilerCoordinator, vt_entry_id: str
 ) -> dict[str, Any]:
-    """VD5 (``plan-vtherm-dashboard.md``): one of VT's thermostats by its config entry, as the
+    """VD5 (``plan-vd-vtherm-dashboard.md``): one of VT's thermostats by its config entry, as the
     VTherm Dashboard names it, from what the plugin knows — its last look for a room's values.
     ``role``: what it is to the plugin (``vtherm_link.ThermostatRole``). For a room: whether it
     calls for heat (``core.demand``), its circuits, each with how its water is made
@@ -819,7 +819,7 @@ def zone_view(
 
 def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) -> dict[str, Any]:
     """One of VT's thermostats by its climate entity, as ``zone_view`` tells it — the AI
-    assistants' rooms tool tells each this way (``plan-mcp.md``)."""
+    assistants' rooms tool tells each this way (``plan-m-mcp.md``)."""
     link = coordinator.link
     role = ThermostatRole.UNKNOWN if entity_id is None else link.role(entity_id)
     view: dict[str, Any] = {

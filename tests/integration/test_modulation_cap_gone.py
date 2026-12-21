@@ -1,4 +1,4 @@
-"""W18.2: the legacy modulation-cap release is gone (``plan-0.2.5-w18.md``, "The tests"), with the
+"""W18.2: the legacy modulation-cap release is gone (``plan-w18-modulation-cap.md``, "The tests"), with the
 owner's two decisions of 2026-12-16: W18-D1 (a), the stored ``modulation_cap_entity`` stays in the
 options and is read by nothing; W18-D2 (b), a control store that still says a cap may be in force
 raises one persistent warning in Repairs and writes nothing to the boiler.

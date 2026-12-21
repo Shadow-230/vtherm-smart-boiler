@@ -1,4 +1,4 @@
-"""The plugin in the VTherm Dashboard (``docs/en/development/plans/plan-vtherm-dashboard.md``,
+"""The plugin in the VTherm Dashboard (``docs/en/development/plans/plan-vd-vtherm-dashboard.md``,
 VD1): declared to VT's API where the dashboard is loaded and the API can take it, with the
 dashboard module's address on the plugin's own path — which names the page's module by the very
 address the cards load, so the browser runs that module once — and the dashboard versions of

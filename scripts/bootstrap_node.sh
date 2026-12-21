@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put Node.js into .tools/node/ for building the Boiler page (docs/en/development/plans/plan-0.2-i10.md;
+# Put Node.js into .tools/node/ for building the Boiler page (docs/en/development/plans/plan-i10-boiler-page.md;
 # the user's consent of 2026-11-18). The official archive from nodejs.org, checked against the
 # SHA-256 written here — the one nodejs.org published for this release — so a changed download
 # is refused. Nothing outside the project is touched.

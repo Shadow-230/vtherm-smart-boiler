@@ -1,5 +1,5 @@
 """W33, R2 rule 8: the outdoor cut-off's state through a new session, at the loop's level
-(``docs/en/development/plans/plan-0.2.6-w33.md``). Written from the plan.
+(``docs/en/development/plans/plan-w33-outdoor-cutoff.md``). Written from the plan.
 
 Switching control off and on starts a new session; the cut-off's state is kept through it, so
 switching control on with the outdoor inside the band after it held keeps heating held off. Only

@@ -14,7 +14,7 @@ the instance holds such a commit and the runner's files are that commit's.
 - The owner's answers to W39-Q1 to W39-Q4, 2026-12-20 (below), and a rule of its own: "New versions
   of VT or SmartPI: a check, and a question to me whether we change; never on your own." It goes
   into `CLAUDE.md`'s "Always the newest" by its own pull request (#563); this plan applies it.
-- W37.7 (`plan-ci-stages.md` l.931-940) records the local commit, tree and uncommitted files: it
+- W37.7 (`plan-w37-ci-stages.md` l.931-940) records the local commit, tree and uncommitted files: it
   shows a local deploy, but does not stop it. W39-O1 replaces W37-Q5 (a)'s "uncommitted changes"
   (l.1056-1066): none can go any more. Notes: `research/2026-12-20-w39-deploy-from-github-facts.md`.
 

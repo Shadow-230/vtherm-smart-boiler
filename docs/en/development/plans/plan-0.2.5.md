@@ -14,7 +14,7 @@ For a session that picks 0.2.5 up:
    naming (`plan-0.3.md`, W22).
 2. Build in the order below. Items 1–3 and 6–8 change nothing in control. Items 4 (I23.5) and 5
    (W18, which removes writes from the hand-back and the stop; its step plan,
-   [`plan-0.2.5-w18.md`](plan-0.2.5-w18.md)) are on the control path: each gets its step plan, its
+   [`plan-w18-modulation-cap.md`](plan-w18-modulation-cap.md)) are on the control path: each gets its step plan, its
    critique and its negative tests first.
 3. The facts checked in the literature and in the interfaces' documents on 2026-12-15 are summed up
    under each item. The raw notes are in `research/` on the owner's machine only (git-ignored):
@@ -32,7 +32,7 @@ For a session that picks 0.2.5 up:
 - **"Experimental" goes** from the plugin's texts and documents. Control works as today: off until
   the user switches it on, and "Monitoring only" stays. Removing the monitoring mode itself is for
   later (`plan-0.3.md`, "Releases after 0.2.5").
-- **I23.5 is built**, in 0.2.5 (`plan-0.2-i23.md`, "For consideration").
+- **I23.5 is built**, in 0.2.5 (`plan-i23-activation-delay.md`, "For consideration").
 - **Hot water:** the plugin still writes nothing to hot water (I22). The user guide gets an example
   automation per route; for the OTGW, raising the setpoint and putting it back is the main example.
 - **W9** (valves held open through the pump's overrun) is kept, with a narrow exception in scope
@@ -76,7 +76,7 @@ From `plan-0.3.md` (W30, the owner, 2026-12-15). A draft step plan and its criti
 `research/2026-12-15-curve-axis/` (git-ignored).
 
 - The outdoor temperature rises from left to right and the water upwards, so the curve falls to the
-  right. This reverses I10's "as boiler manuals draw it, warmer on the left" (`plan-0.2-i10.md`).
+  right. This reverses I10's "as boiler manuals draw it, warmer on the left" (`plan-i10-boiler-page.md`).
   One function sets the direction (`frontend/src/curve.ts`, `place()`); the card, a mixing
   circuit's curve and the VTherm Dashboard's tab use it.
 - D1 (a): the axis keeps a short hint, now "Outdoor temperature ({unit}), warmer to the right — up:
@@ -111,7 +111,7 @@ From `plan-0.3.md` (W30, the owner, 2026-12-15). A draft step plan and its criti
 
 ### 4. I23.5 A settings save without a hand-back where the write path lapses by itself ✅
 
-From `plan-0.2-i23.md` (I23.5); built at the owner's decision of 2026-12-15.
+From `plan-i23-activation-delay.md` (I23.5); built at the owner's decision of 2026-12-15.
 
 - **Today:** every settings save reloads the plugin, and a reload hands the boiler back. On a
   stand-alone gateway a hand-back stops heating: the owner's first day under control had three
@@ -149,13 +149,13 @@ From `plan-0.2-i23.md` (I23.5); built at the owner's decision of 2026-12-15.
 - The cap existed only in 0.2.3-beta.1 (opt-in), which is no longer on the releases page. Its
   release code is `modulation_cap.py` and parts of seven modules. Whether every install that
   had a cap in force has released it cannot be known; where a store still says so, a one-time
-  warning in Repairs tells how to clear it ([`plan-0.2.5-w18.md`](plan-0.2.5-w18.md), W18-D2 b).
+  warning in Repairs tells how to clear it ([`plan-w18-modulation-cap.md`](plan-w18-modulation-cap.md), W18-D2 b).
 - An install of 0.2.3-beta.1 with the cap on that skips every later version would keep the cap on
   the boiler: the OTGW's `MM=` never lapses. The upgrade note says: "from 0.2.3-beta.1, install
   0.2.4 first".
 - Old stores and options must still load. Tests: the in-process upgrade tests.
 - J4: Y1 (from beta.1, a cap in force: no modulation command, the warning) and Y2 (from beta.2:
-  no warning), as [`plan-0.2.5-w18.md`](plan-0.2.5-w18.md) says.
+  no warning), as [`plan-w18-modulation-cap.md`](plan-w18-modulation-cap.md) says.
 
 ### 6. W19 The documents brought in line ✅
 
@@ -166,7 +166,7 @@ From `plan-0.3.md` (W19):
   `plan-0.3.md`;
 - the warning for zones the boiler does not feed was struck (scope, 2026-10-10), but scope §11
   still says it "comes in 0.3";
-- "two circuits at once (0.3)" (scope §11, `plan-0.2-i6.md`) and "a second circuit through the
+- "two circuits at once (0.3)" (scope §11, `plan-i6-connection-setup.md`) and "a second circuit through the
   boiler (CH2) later": both follow `plan-0.3.md` (any circuit layout, the owner's second priority);
 - `technical.md` says a request to VT's author asks for VT's two thresholds, while I14 says the
   draft was deleted and never sent;

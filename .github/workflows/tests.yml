@@ -8,9 +8,9 @@
 # whose zones run it: the plugin reads nothing of SmartPI and no test loads it (I12.9). Coverage
 # counts branches, and every module keeps its own floor (P-35).
 #
-# What a run does (docs/en/development/plans/plan-ci-stages.md, W37): the job "What to run"
-# decides, with scripts/ci_select.py. A pull request that changes only documents no test reads
-# runs nothing; main takes pull requests from qas only; every other run starts every job. The
+# What a run does (docs/en/development/plans/plan-w37-ci-stages.md, W37): the job "What to run"
+# decides, with scripts/ci_select.py. A pull request that changes only pictures, the one kind of
+# file no test reads, runs nothing; main takes pull requests from qas only; every other run starts every job. The
 # full set is run once for a given code: a run in which every job tested and passed leaves a
 # marker for its exact tree (the artifact full-set-<tree>, kept 7 days), and a later run on the
 # same tree — the push after a merge, the pull request from qas into main — confirms: each
@@ -35,9 +35,9 @@
 # set", reports the whole (the two jobs per version carry names no ruleset requires: W37.8).
 # Each part lists its slowest tests. The two early warnings that run every test run them in the
 # same five parts, side by side.
-# The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
+# The Boiler page (docs/en/development/plans/plan-i10-boiler-page.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
-# required job waits for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
+# required job waits for; and so has the page in a browser (plan-u-dashboard-ui.md, U7): the Boiler
 # page's views (T3) and the plugin in the real VTherm Dashboard (T2) — the release
 # scripts/bootstrap_dashboard.sh names, fetched on GitHub's servers by its SHA-256 —, in headless
 # Chromium, the screenshots kept with the run.
@@ -67,7 +67,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What this run does (plan-ci-stages.md, W37): documents only, refused, or run — exactly one —
+  # What this run does (plan-w37-ci-stages.md, W37): documents only, refused, or run — exactly one —
   # and, with run, whether a run left a marker for this exact tree that can be accepted, with the
   # packages that run tested with. scripts/ci_select.py decides, on the runner's own Python; it
   # opens no connection and reads no token: the steps before it fetch from GitHub into files, and
@@ -332,7 +332,7 @@ jobs:
             exit 1
           fi
 
-  # T2 and T3 (docs/en/development/plans/plan-dashboard-ui.md): the browser of the Playwright the
+  # T2 and T3 (docs/en/development/plans/plan-u-dashboard-ui.md): the browser of the Playwright the
   # lock file pins, the VTherm Dashboard's release checked against its SHA-256 (the owner's
   # consent of 2026-12-07, decision 4); a suite that cannot run fails here (E2E_REQUIRED). W37:
   # on an accepted marker every step but the first is skipped, as in the page's job.
@@ -686,7 +686,7 @@ jobs:
               python -m pytest -q -n auto --ignore=tests/core --part "$PART/4" ;;
           esac
 
-  # VD7 (plan-vtherm-dashboard.md): the newest VTherm Dashboard SDK, beside the pinned one — a
+  # VD7 (plan-vd-vtherm-dashboard.md): the newest VTherm Dashboard SDK, beside the pinned one — a
   # failure here is a finding: the dashboard's plugin API changed under the plugin. The build is
   # not compared with the committed bundle, which the pinned SDK makes.
   latest-dashboard-sdk:

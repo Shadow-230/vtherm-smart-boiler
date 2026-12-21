@@ -1,6 +1,6 @@
 """J4's scenario DB1: the plugin in the real VTherm Dashboard of a test Home Assistant (the
 owner's decision of 2026-12-09: the dashboard's tests belong on the test instances, in the J4 pack).
-CI's browser tests (``docs/en/development/plans/plan-dashboard-ui.md``, T1 to T3) mount the plugin
+CI's browser tests (``docs/en/development/plans/plan-u-dashboard-ui.md``, T1 to T3) mount the plugin
 with a fake Home Assistant; DB1 has the dashboard 0.3.x the bench deploys mount it, on the real
 instance, in a real browser — F33's case: the host assigns its whole props, ``language`` included,
 and a read-only property of the plugin's element throws.

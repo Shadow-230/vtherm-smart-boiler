@@ -1,4 +1,4 @@
-// The Status and alarms tab (docs/en/development/plans/plan-0.2-i10.md, I10.5): the boiler
+// The Status and alarms tab (docs/en/development/plans/plan-i10-boiler-page.md, I10.5): the boiler
 // diagnosis with what each of its figures means (I15.3), the alarms, the signals' health, the
 // building values and the lowest water temperature suggested — all from the plugin's own
 // entities, in its own words (its translations, loaded through Home Assistant). An

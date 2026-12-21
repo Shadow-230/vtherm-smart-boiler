@@ -1,4 +1,4 @@
-"""The documents' guards (DC5, ``docs/en/development/plans/plan-docs-corrections.md``).
+"""The documents' guards (DC5, ``docs/en/development/plans/plan-dc-docs-corrections.md``).
 
 Plain file reads, no Home Assistant, a few seconds long. Every check is a function that takes a
 root folder and returns findings (file, line, message), so the same check runs on the real

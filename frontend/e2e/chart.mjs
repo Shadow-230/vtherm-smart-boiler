@@ -1,4 +1,4 @@
-// I27 — the Overview's chart readable on a phone (docs/en/development/plans/plan-0.2-i27.md,
+// I27 — the Overview's chart readable on a phone (docs/en/development/plans/plan-i27-overview-chart.md,
 // I27.8): its three charts on one time axis — the boiler's water, hot water, the boiler's work —
 // drawn on a dense day (fixtures/chart-day.js) and checked in the browser, on the Boiler page, on
 // the card of a dashboard of one's own and in the VTherm Dashboard (page.mjs, dashboard.mjs).

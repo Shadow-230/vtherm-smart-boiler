@@ -7,7 +7,7 @@ port 8122 + N — and its token TEST_HA_TOKEN[_N], or TEST_HA_TOKEN where the in
 first one's login (docs/en/testing/test-environment.md, section 6). It connects to nothing else.
 
 J4 runs only on code from GitHub, never on a local copy (the owner, 2026-12-20;
-docs/en/development/plans/plan-deploy-from-github.md, W39). So this module, when it is imported
+docs/en/development/plans/plan-w39-deploy-from-github.md, W39). So this module, when it is imported
 and before anything connects to Home Assistant, reads the record the deploy left beside the
 instance (deployed.txt) and ends the process with one line unless the record names a commit
 deployed from GitHub, this checkout holds that commit, and every file of the runner — all of

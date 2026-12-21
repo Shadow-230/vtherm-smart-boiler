@@ -1,4 +1,4 @@
-// The overview (docs/en/development/plans/plan-0.2-i10.md, I10.3): the status with its reasons
+// The overview (docs/en/development/plans/plan-i10-boiler-page.md, I10.3): the status with its reasons
 // and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the installation
 // right under them, hot water where shown, then the curve in a row of its own (the owner,
 // 2026-12-06), the burner's modulation, and the last 24 h, whose scrubber shows any moment of
@@ -6,9 +6,9 @@
 // water. I18.3: on the page, the modulation and the chart follow the page's time range, picked
 // just above them — under the installation and the curve, so it plainly governs both (the owner,
 // 2026-12-05); a card on a dashboard keeps the last 24 h.
-// Control is switched in the plugin's settings, by an administrator (plan-0.2-i11.md, the user's
+// Control is switched in the plugin's settings, by an administrator (plan-i11-control-switch.md, the user's
 // decisions of 2026-11-22): the page shows its state and leads an administrator there. The rooms are VT's: the page counts them and leads an
-// administrator to VT's page (plan-0.2-i12.md, decision 6).
+// administrator to VT's page (plan-i12-vtherm-api.md, decision 6).
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { errorText } from "./errors";
 import { heatWords, liveView, type LiveView } from "./live";

@@ -1,4 +1,4 @@
-"""W33 (``docs/en/development/plans/plan-0.2.6-w33.md``): the names the outdoor cut-off's Home
+"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``): the names the outdoor cut-off's Home
 Assistant tests share, in one place.
 
 The plan fixes the option's keys (R1), the issue ``outdoor_cutoff_on``, the status

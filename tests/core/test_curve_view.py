@@ -1,4 +1,4 @@
-"""The curve as the Boiler page draws it (``docs/en/development/plans/plan-0.2-i10.md``, I10.2):
+"""The curve as the Boiler page draws it (``docs/en/development/plans/plan-i10-boiler-page.md``, I10.2):
 the water control asks for at each outdoor temperature — the curve at the room temperature in
 use, then the limits — before the comfort correction, a circuit's need and the ramp. The same
 water at one outdoor temperature is the sensor "Curve water now" (I20.9)."""

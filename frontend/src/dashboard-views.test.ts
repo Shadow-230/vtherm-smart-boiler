@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The plugin's views in the SDK's fake dashboard (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD2): drawn with only what the dashboard gives — `hass` and
+// plan-vd-vtherm-dashboard.md, VD2): drawn with only what the dashboard gives — `hass` and
 // `narrow` —, each reads the installation itself.
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it, vi } from "vitest";

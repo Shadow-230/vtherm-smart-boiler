@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Overview's widgets drawn in the SDK's fake dashboard (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD3), with only what the dashboard gives them: all well, an alarm
+// plan-vd-vtherm-dashboard.md, VD3), with only what the dashboard gives them: all well, an alarm
 // above a warning with its "Why?", the check points, "—" for a missing value, and no card of
 // their own — the dashboard draws it.
 import type { PlacedEntry } from "@vtherm/dashboard-sdk";
@@ -887,7 +887,7 @@ describe("the widgets' look, as the dashboard's own tiles", () => {
 
 // ---------------------------------------------------------------------------- W33.7: the outdoor cut-off
 
-// docs/en/development/plans/plan-0.2.6-w33.md, "What the user sees": the widget says "VT calls —
+// docs/en/development/plans/plan-w33-outdoor-cutoff.md, "What the user sees": the widget says "VT calls —
 // heating held off above {threshold} (outdoors {value})" in Home Assistant's unit, not that the
 // burner waits, with no flame; nothing of it from data that does not hold it.
 describe("the Boiler now widget and the outdoor cut-off (W33.7)", () => {

@@ -1,6 +1,6 @@
-// The heating curve card (docs/en/development/plans/plan-0.2-i10.md, I10.3c and I10.4): the curve
+// The heating curve card (docs/en/development/plans/plan-i10-boiler-page.md, I10.3c and I10.4): the curve
 // as the plugin decides the water, "where we are" on it, the last 7 days' decisions, the curve's
-// settings, and the panel that changes what the page may change (plan-0.2-i14.md, I14.12): the
+// settings, and the panel that changes what the page may change (plan-i14-first-configuration.md, I14.12): the
 // curve's slope and shift — each change drawn on the chart before saving, the plugin giving the
 // points and its checks — and at the advanced level control's ramp and decision interval, each with
 // a short text on what it does and what it risks. An administrator saves them, after confirming:

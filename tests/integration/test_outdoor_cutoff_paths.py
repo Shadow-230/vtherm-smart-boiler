@@ -1,4 +1,4 @@
-"""W33 (``docs/en/development/plans/plan-0.2.6-w33.md``, "Home Assistant layer — every path"):
+"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, "Home Assistant layer — every path"):
 what the cut-off writes to the boiler, on every write path.
 
 The plan's four promises, for the OpenTherm Gateway service, the OTGW firmware over MQTT, EMS-ESP,

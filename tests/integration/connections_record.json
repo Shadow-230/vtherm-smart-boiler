@@ -24,7 +24,7 @@
       "Home Assistant in degrees Celsius, the advanced level, one circuit fed straight from the boiler, no underfloor. The walks answer each form with what it shows (its defaults and suggestions) and: gas, a combi boiler, condensing; the topology of the walk, with a thermostat on the gateway's terminals an OpenTherm one; the firmware's node otgw-1; where nothing is suggested, the flame, flow and setpoint read-back sensors; a number for the setpoint and a heating switch (no switch on EMS-ESP, whose off is its setpoint 0); where the connection fixes no write type, expiring; where it names no hand-back, the value 0 with own control; on ESPHome the value 0, heating stops, its safe start ticked; the relay a switch, its separate contact ticked, its own settings left as the form has them; VT's helper."
     ],
     "regenerate": "SB_RECORD_CONNECTIONS=1 scripts/env.sh python -m pytest -q tests/integration/test_connections_record.py -- only for a change of behaviour the owner agreed to.",
-    "what": "T2 of plan-device-templates-2.md: today's behaviour of every boiler connection, recorded before T3-T8 move it into device templates. T3-T8 must leave this file as it is; a difference stops the work and goes to the owner."
+    "what": "T2 of plan-t-device-templates-2.md: today's behaviour of every boiler connection, recorded before T3-T8 move it into device templates. T3-T8 must leave this file as it is; a difference stops the work and goes to the owner."
   },
   "before_the_question": {
     "entity": {

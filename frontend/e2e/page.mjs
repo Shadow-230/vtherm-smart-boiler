@@ -1,4 +1,4 @@
-// T3 — the plugin's own Boiler page (docs/en/development/plans/plan-dashboard-ui.md, "The
+// T3 — the plugin's own Boiler page (docs/en/development/plans/plan-u-dashboard-ui.md, "The
 // automated tests"): the page on its sample (frontend/preview/index.html, the one `npm run
 // screenshots` draws), each of its views at 1280 and 390 px, with the layout checks T2 runs
 // (checks.mjs) and no error in the page; the overview with the sample's two circuits, one, and

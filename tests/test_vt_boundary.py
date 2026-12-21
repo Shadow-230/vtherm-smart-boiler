@@ -2,14 +2,14 @@
 
 VT's data are VT's own entities — the climates of VT's integration and the sensors, binary
 sensors and select it creates — and VT's config entries. What the plugin may read from Home
-Assistant is none of them (``plan-0.2-i12.md``, second part): entities its own settings name
+Assistant is none of them (``plan-i12-vtherm-api.md``, second part): entities its own settings name
 (the user picks them for the boiler's side: the signals, the write targets, the relay, the
 weather, the gas meter, the helper VT's central boiler switches), the two devices of the user's
 that VT names in ``entry_infos`` (the room thermometer, the window sensor), and Home Assistant's
 information about integrations and entries (VT loaded or not). One exception reads VT's own
 entities: its central boiler's two thresholds, the ``number`` entities the user picks (I14.12),
 for the analyses and the advice only, never for control (the owner's of 2026-12-01,
-``plan-0.2-i16.md`` decision 6).
+``plan-i16-long-burn.md`` decision 6).
 
 A read cannot tell by itself whose entity it gets, so the guard pins every place that reads, and
 says there whose entity it is:
@@ -98,7 +98,7 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink.start"): "VT's safety and window events (decision 8)",
     ("vtherm_link.py", "_threshold"): (
         "VT's two central-boiler thresholds, the number entities the user picks (I14.12): the "
-        "owner's exception of 2026-12-01 (plan-0.2-i16.md decision 6), for the analyses and the "
+        "owner's exception of 2026-12-01 (plan-i16-long-burn.md decision 6), for the analyses and the "
         "advice only, never for control"
     ),
     # feature_manager.py: finding VT's API without creating a bare one.
@@ -107,7 +107,7 @@ READS: dict[tuple[str, str], str] = {
         "Home Assistant's signal of a changed entry and its component-loaded event: VT's "
         "entries' domain and state only, to register with a new API"
     ),
-    # dashboard.py (plan-vtherm-dashboard.md, VD1)
+    # dashboard.py (plan-vd-vtherm-dashboard.md, VD1)
     ("dashboard.py", "DashboardPlugin.start"): (
         "Home Assistant's component-loaded event: the VTherm Dashboard's domain only, to declare "
         "the plugin as the dashboard loads"
@@ -240,7 +240,7 @@ READS: dict[tuple[str, str], str] = {
     ("transport/writers.py", "_GatewayWriter._read_back_now"): "the gateway's read-back entity",
     ("transport/writers.py", "RelayWriter.hand_back"): _RELAY,
     ("websocket_api.py", "running_coordinator"): "the plugin's own config entries",
-    # plan-mcp.md: the AI assistants' tools are offered while one of the plugin's own entities,
+    # plan-m-mcp.md: the AI assistants' tools are offered while one of the plugin's own entities,
     # found by its own config entries, is exposed.
     ("llm.py", "_own_entity_exposed"): "the plugin's own config entries",
     # I22.2: the hot-water request — "hot water active", the signal the user picks: its changes.

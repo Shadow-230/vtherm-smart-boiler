@@ -1,4 +1,4 @@
-"""The plugin's journal (``docs/en/development/plans/plan-0.2-i10.md``, I10.6): what it decided
+"""The plugin's journal (``docs/en/development/plans/plan-i10-boiler-page.md``, I10.6): what it decided
 and why, from one look at control and the alarms to the next — the heat call on and off, a water
 setpoint change of at least 1 K with its reason, a circuit's need holding the water, control
 handed back and taken again, an alarm raised and cleared — kept 14 days, 2,000 entries at most."""

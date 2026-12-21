@@ -1,5 +1,5 @@
 // STAND-INS for Home Assistant's own elements — for the browser tests only (docs/en/development/
-// plans/plan-dashboard-ui.md, T2). Not Home Assistant's code: each is a few lines written here so
+// plans/plan-u-dashboard-ui.md, T2). Not Home Assistant's code: each is a few lines written here so
 // that the VTherm Dashboard and the plugin take the paths they take in Home Assistant, where these
 // elements exist, instead of their fallbacks for a page without them. The dashboard (its SDK's
 // `ensureHaControls`, `haControlsStatus`) counts Home Assistant's components as loaded once

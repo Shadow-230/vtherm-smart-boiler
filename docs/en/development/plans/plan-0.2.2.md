@@ -396,7 +396,7 @@ that the user's answer changes one place in the code.
     `docs/en/specification/scope.md`'s class 3. Duty cycling, a start budget and an FC1 summer switch in `docs/en/development/plan.md` 0.3 still
     contradict principle 12; `docs/en/development/plan.md` marks them "to be decided against principle 12" (Q2).
     (I8, 2026-10-10: the FC1 summer switch struck by the user — summer and winter stay VT's; duty
-    cycling and the start budget remain to be decided; `docs/en/development/plans/plan-0.2-i8.md` B8, B9.)
+    cycling and the start budget remain to be decided; `docs/en/development/plans/plan-i8-boiler-forms.md` B8, B9.)
 14. **Tests with the real VT in CI** (P-119, review question 14). *Decided (2026-09-27):* CI fetches
     VT 10.4.0 and SmartPI 0.4.0 from their tags on GitHub's servers, so the real-VT tests run on
     every change; nothing is downloaded locally. VT 10.5.1 instead of 10.4.0 since 2026-10-13
@@ -587,7 +587,7 @@ Left on purpose for a later release:
    (review question 19, its second half) — 0.3.
 10. A recorded "heating commanded" entity and event for users leaving VT's central boiler — 0.3.
 11. ~~A wiring field for the relay (alone, parallel, series) — later, if asked.~~ Struck by the
-    user on 2026-10-10: the plugin describes no wiring (`docs/en/development/plans/plan-0.2-i8.md` C4).
+    user on 2026-10-10: the plugin describes no wiring (`docs/en/development/plans/plan-i8-boiler-forms.md` C4).
 12. Whether a Shelly relay's switch-off timer restarts on a repeated "on" (Q3.10) — K6, on the
     user's own relay if they have one; until then the relay texts say it is not documented.
 13. A broken link between the OTGW firmware's ESP and its PIC is not visible through Home
@@ -630,7 +630,7 @@ Left on purpose for a later release:
     cold weather; a rule that rises only while starts do not rise may come in 0.3 if data show a
     need — built in 0.2.3 instead (decision 11 of `docs/en/development/plans/plan-0.2.3.md`). Reversed by the user on
     2026-10-10: on by default in full control again, within the user's limit, an upgraded entry
-    keeping what it ran with (step G11, `docs/en/development/plans/plan-0.2-g11.md` B).
+    keeping what it ran with (step G11, `docs/en/development/plans/plan-g11-comfort.md` B).
 25. The simulator starts every TPI zone's cycle together (staggered cycles not modelled), and
     the wall thermostat's own overrides are not modelled (Z3) — later.
 26. A "heating stops" hand-back leaves the heating switch on where the plugin was heating, so the

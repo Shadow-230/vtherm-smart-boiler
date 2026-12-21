@@ -1,4 +1,4 @@
-// W31 (docs/en/development/plans/plan-0.2.5-w31.md, W31.6): the installation's drawing tells what
+// W31 (docs/en/development/plans/plan-w31-boiler-now.md, W31.6): the installation's drawing tells what
 // the plugin knows. On the page's sample, each case set by the preview's switches
 // (frontend/preview/index.html): the words the plan's rules R4–R6 give the circuits, the boiler,
 // the legend and the status are there, and the words of a case they rule out are not. The page's
@@ -94,7 +94,7 @@ export const NOW_CASES = [
     water: { flow: false, valve: false },
   },
   {
-    // W33.7 (plan-0.2.6-w33.md, W33-D6): VT calls, the outdoor cut-off holds central heating off
+    // W33.7 (plan-w33-outdoor-cutoff.md, W33-D6): VT calls, the outdoor cut-off holds central heating off
     // (the preview's `cutoff=holding`: Control state idle, `call_reason` outdoor_cutoff, status
     // holding, a threshold and the outdoor value) and the burner is out. The page does not say
     // the boiler is called and waiting, no flame is drawn lit or outlined, no circuit takes

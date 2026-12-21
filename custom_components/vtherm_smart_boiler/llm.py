@@ -1,4 +1,4 @@
-"""The boiler's data for AI assistants (``docs/en/development/plans/plan-mcp.md``, M1, M2).
+"""The boiler's data for AI assistants (``docs/en/development/plans/plan-m-mcp.md``, M1, M2).
 
 Home Assistant's LLM tools platform: Home Assistant gathers ``async_get_tools`` from every loaded
 integration whenever it puts a set of AI tools together — for its MCP server and for a voice

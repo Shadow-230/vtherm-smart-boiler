@@ -1,4 +1,4 @@
-"""The Smart Boiler page in the sidebar (``docs/en/development/plans/plan-0.2-i10.md``,
+"""The Smart Boiler page in the sidebar (``docs/en/development/plans/plan-i10-boiler-page.md``,
 I10.1): put there for every user under the plugin's name in every language (the owner,
 2026-12-08), taken away and put back by the
 setting "Boiler page in the sidebar" in the options' "General" — at once and with no reload where

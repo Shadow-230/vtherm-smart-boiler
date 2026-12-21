@@ -24,7 +24,7 @@ logger:
 input_boolean:
   j4_circuit_asks:
     name: J4 circuit asks for heat
-  # J4's scenario I2 (plan-0.2-i11.md, I11.2): the switch through which the automation below
+  # J4's scenario I2 (plan-i11-control-switch.md, I11.2): the switch through which the automation below
   # switches control, the only caller the action vtherm_smart_boiler.set_control takes.
   j4_set_control:
     name: J4 set control

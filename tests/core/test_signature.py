@@ -1,4 +1,4 @@
-"""The energy signature (``docs/en/development/plans/plan-0.2-i10.md``, I10.7): each day's
+"""The energy signature (``docs/en/development/plans/plan-i10-boiler-page.md``, I10.7): each day's
 heating gas against its mean outdoor temperature, the days the plugin only watched and the days
 under control apart, each with its fitted line — by the building fit's own rules — and the two
 compared where their temperatures overlap."""

@@ -1,4 +1,4 @@
-"""I23.5 corrections (``docs/en/development/plans/plan-0.2.5-i23-5.md``, D5 (a), R2.1 and R2.3) on a
+"""I23.5 corrections (``docs/en/development/plans/plan-i23-5-settings-save.md``, D5 (a), R2.1 and R2.3) on a
 picked entity: a settings save that carries control through a setpoint entity the plugin was
 given, with its heating switch where it has one.
 

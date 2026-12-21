@@ -1,4 +1,4 @@
-// The "VT thresholds" tile (docs/en/development/plans/plan-0.2-i14.md, I14.12; the owner's note
+// The "VT thresholds" tile (docs/en/development/plans/plan-i14-first-configuration.md, I14.12; the owner's note
 // 30): VT's central boiler's two thresholds, read from Home Assistant's states, each with its
 // unit; an administrator changes one through Home Assistant's own `number.set_value` — the plugin
 // writes nothing. With none picked, the tile says where to pick them. Under them, the rooms that

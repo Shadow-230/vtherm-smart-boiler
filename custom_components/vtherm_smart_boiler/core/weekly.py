@@ -1,5 +1,5 @@
 """Gas per degree-day week by week, for the Boiler page's Use tab
-(``docs/en/development/plans/plan-0.2-i10.md``, I10.5).
+(``docs/en/development/plans/plan-i10-boiler-page.md``, I10.5).
 
 Weeks are seven-day blocks counted back from the end of the newest daily summary. A week's gas is
 known only where all seven of its days have theirs — gas known for part of a week over the

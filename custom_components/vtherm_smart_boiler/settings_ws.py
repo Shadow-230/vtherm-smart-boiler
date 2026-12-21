@@ -1,5 +1,5 @@
 """The plugin's settings in the VTherm Dashboard (``docs/en/development/plans/
-plan-vtherm-dashboard.md``, VD6), for an administrator only.
+plan-vd-vtherm-dashboard.md``, VD6), for an administrator only.
 
 The options flow stays the only source of truth: nothing here knows a field, a check or a save
 of its own. ``settings`` reads, for each item the options flow's menu offers, the form it opens —

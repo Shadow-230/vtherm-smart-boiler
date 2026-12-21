@@ -157,7 +157,7 @@ docs/                                     the documentation, one folder per lang
   registration](#the-page-files-and-registration), [drawing rules](#the-page-drawing-rules) and
   [WebSocket commands](#the-page-websocket-commands).
 - **The VTherm Dashboard**
-  ([`plan-vtherm-dashboard.md`](../development/plans/plan-vtherm-dashboard.md)): VT's own
+  ([`plan-vd-vtherm-dashboard.md`](../development/plans/plan-vd-vtherm-dashboard.md)): VT's own
   dashboard, where VT is set up since VT 11.0.0, takes other integrations' widgets, pages and
   settings. `dashboard.py` declares the plugin at the end of the entry's setup through
   `vtherm_api`'s `register_ui_plugin` (0.11.0 on): under its domain, with the dashboard module's
@@ -196,7 +196,7 @@ docs/                                     the documentation, one folder per lang
   warning, answered only as the user answered that very form (its token), never for them; a save
   that meets settings changed meanwhile aborts as any options window does (I19.7). Without the
   plugin's entry both answer `not_configured`.
-- **AI assistants (MCP)** ([`plan-mcp.md`](../development/plans/plan-mcp.md)): `llm.py` is Home
+- **AI assistants (MCP)** ([`plan-m-mcp.md`](../development/plans/plan-m-mcp.md)): `llm.py` is Home
   Assistant's LLM tools platform. Home Assistant's `llm` integration gathers
   `async_get_tools(hass, llm_context, api_id)` from every loaded integration, lazily, each time it
   puts a set of AI tools together — for its MCP server (`mcp_server`) and for a conversation agent
@@ -639,7 +639,7 @@ may be removed or replaced; a separate analysis decides.
 
 ### The page: files and registration
 
-The Smart Boiler page ([`plan-0.2-i10.md`](../development/plans/plan-0.2-i10.md)): `frontend/` is
+The Smart Boiler page ([`plan-i10-boiler-page.md`](../development/plans/plan-i10-boiler-page.md)): `frontend/` is
 its source; `npm run build` there writes the module the plugin serves into
 `custom_components/vtherm_smart_boiler/frontend/` — and, beside it, the VTherm Dashboard's module
 (section 2) —, with the licenses of the packages bundled into either. Those files are committed, so
@@ -671,7 +671,7 @@ Home Assistant's frontend running nothing is registered.
 ### The page: drawing rules
 
 The page reads nothing of VT and shows no rooms
-([`plan-0.2-i12.md`](../development/plans/plan-0.2-i12.md), decision 6): the tile of the rooms shows
+([`plan-i12-vtherm-api.md`](../development/plans/plan-i12-vtherm-api.md), decision 6): the tile of the rooms shows
 the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's page in the
 settings for an administrator; the schematic, the status with its flame and the circuits' words all
 take one pure function, `boiler-now.ts`, which reads the states once.

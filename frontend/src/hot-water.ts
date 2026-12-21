@@ -1,8 +1,8 @@
-// Hot water as the boiler runs it (docs/en/development/plans/plan-0.2-i14.md, I14.20; the owner's
+// Hot water as the boiler runs it (docs/en/development/plans/plan-i14-first-configuration.md, I14.20; the owner's
 // decision of 2026-11-30): the boiler heats hot water by its own setpoint and switch-on
 // difference. The page shows how the boiler behaves and lets an administrator use the user's own
 // entities through Home Assistant's own actions — as a dashboard card would — or ask for hot
-// water now (plan-0.2-i22.md, I22.3): the plugin turns its request on, the user's own automation
+// water now (plan-i22-heat-now.md, I22.3): the plugin turns its request on, the user's own automation
 // acts on it, and the plugin tells what the boiler did; it writes nothing to the boiler. Pure:
 // what the tile shows, and which action a change calls.
 import { numberOf } from "./format";

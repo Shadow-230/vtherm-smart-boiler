@@ -1,4 +1,4 @@
-"""I26.3: the J4 runner's part of I26 (``docs/en/development/plans/plan-0.2-i26.md``) — the hold
+"""I26.3: the J4 runner's part of I26 (``docs/en/development/plans/plan-i26-off-hold.md``) — the hold
 of VT's "off" in force read from Control state, the scenarios that wait on or judge it, and V7, VT's
 call that ends before the burner lights.
 
@@ -524,7 +524,7 @@ async def test_v7_passes_where_vt_s_off_applies_at_once_with_the_flame_off(j4: A
 
 
 async def test_v7_fails_where_the_hold_keeps_heating_on_and_lights_the_burner(j4: Any) -> None:
-    """The rule before I26 (plan-0.2-i26.md): VT's "off" held 2 minutes whatever
+    """The rule before I26 (plan-i26-off-hold.md): VT's "off" held 2 minutes whatever
     the flame — the gateway's CH enable on, control heating, and the burner lit once free."""
     bench = Bench(needs_flame=False)
     r = await _v7(j4, bench)

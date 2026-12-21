@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// I28.5 (docs/en/development/plans/plan-0.2-i28.md): a circuit behind a mixing valve the plugin
+// I28.5 (docs/en/development/plans/plan-i28-mixing-control.md): a circuit behind a mixing valve the plugin
 // runs, on the page and in the VTherm Dashboard's views — the curve card draws its own water and
 // its "where we are", the installation's drawing its valve, target, mixed water, command and
 // state, a safety close and a valve that does not close plainly; Boiler now's circuits likewise;

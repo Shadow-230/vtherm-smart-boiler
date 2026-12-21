@@ -4,7 +4,7 @@
 anything connects to Home Assistant, and ends the process (``SystemExit`` with one line) unless the
 record is a GitHub one whose commit is in the checkout's git objects and every runner file — all of
 ``devenv/j4/`` and the three ``frontend/e2e/`` modules the dashboard scenario loads — is the
-commit's own file, byte for byte (``docs/en/development/plans/plan-deploy-from-github.md``, "The
+commit's own file, byte for byte (``docs/en/development/plans/plan-w39-deploy-from-github.md``, "The
 runner" and R1 to R5).
 
 Each test copies a small git repository (a commit holding a copy of the real runner files, a made-up

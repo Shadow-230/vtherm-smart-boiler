@@ -144,7 +144,7 @@ class Run:
         return await self.ha.call("boiler_sim", service, **data)
 
     async def switch(self, on: bool, refusal_ok: bool = False):
-        """Control switched as an administrator does it (I11.5, plan-0.2-i11.md): "Control
+        """Control switched as an administrator does it (I11.5, plan-i11-control-switch.md): "Control
         mode", "Control on", saved — nothing else switches it but an automation's action, which
         the runner, a person's token, may not call. The tick must be asked: while the entry is
         not running (just after a reload) it is not shown, and the save is tried again for up to
@@ -456,7 +456,7 @@ async def B5(r: Run):
     )
 
 
-# I23.5 (docs/en/development/plans/plan-0.2.5-i23-5.md, J4): a settings save on a route whose
+# I23.5 (docs/en/development/plans/plan-i23-5-settings-save.md, J4): a settings save on a route whose
 # override lapses by itself keeps control through the reload — no hand-back. The simulator lapses
 # the gateway's CS at 60 s and stops a stand-alone boiler without it, so a missed carry shows in
 # its override: watched every second through this long after the save.
@@ -2923,7 +2923,7 @@ async def V1(r: Run):
     raise NotRun(_NO_WATER_INTERFACE)
 
 
-# --- I11: control switched in the settings and by automations (plan-0.2-i11.md) -----------
+# --- I11: control switched in the settings and by automations (plan-i11-control-switch.md) -----------
 
 
 async def _control_is(r: Run, state: str) -> bool:
