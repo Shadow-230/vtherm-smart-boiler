@@ -231,11 +231,11 @@ dopóki nie włączysz sterowania, co możesz zrobić od pierwszego dnia. Rejest
 
 Diagnoza potrzebuje **7 dni danych** (co najmniej 90 % z nich ze znanymi danymi) i **20 pełnych
 cykli palnika na ogrzewanie**, a potem obejmuje ostatnie 28 dni z danymi. Liczą się dni
-kalendarzowe od dnia utworzenia wpisu. Te wartości, jak pozostałe oceny monitora — krótkie
-palenie, powrót dla kondensacji (z paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla
-oleju; 55 °C, gdy paliwo nie jest podane), częste starty i niestabilny zapłon — są we wtyczce, bez
-pól; Twoje są tylko granice spalin, bo zależą od kotła. Źródło każdej wartości jest w tabeli
-wartości stałych w specyfikacji.
+kalendarzowe od dnia utworzenia wpisu. Te wartości, jak pozostałe oceny monitora, są we wtyczce,
+bez pól. Pozostałe oceny to krótkie palenie, powrót dla kondensacji (z paliwa: 55 °C dla gazu
+ziemnego, 51 °C dla LPG, 47 °C dla oleju; 55 °C, gdy paliwo nie jest podane), częste starty i
+niestabilny zapłon. Twoje są tylko granice spalin, bo zależą od kotła. Źródło każdej wartości jest
+w tabeli wartości stałych w specyfikacji.
 
 Dwa fakty o Twoim kotle, oba opcjonalne, na poziomie zaawansowanym w kroku **Usterki i bezpieczeństwo**, sprawiają,
 że dwie z tych ocen idą za nim. Jego **czas blokady taktowania** — ile czeka po paleniu na
@@ -250,18 +250,24 @@ skraca czas blokady taktowania przy cieplejszej wodzie, wpisz najkrótszy.
 **Skąd bierze się przeszłość.** Sygnały kotła są odczytywane z rejestratora Home Assistant:
 ostatnie 8 dni i starsze dni tak daleko, jak sięga rejestrator, do roku wstecz. Liczba jest
 zapisywana dopiero, gdy zmieni się o więcej niż mały próg (0,1 °C, 0,02 bar, 1 punkt), więc drobne
-drgania bramki nie zapełniają pamięci; dzień już podsumowany nie jest czytany ponownie, poza
-ostatnimi czterema tygodniami po zmianie ustawień. Wtyczka trzyma też własną kopię tych 8 dni. Po
-ponownym uruchomieniu albo zapisie ustawień, który ją przeładowuje, czyta kopię, a potem tylko to,
-co rejestrator dostał od tego czasu — sekundy albo minuty, a nie 8 dni. Kopia jest zapisywana co godzinę i przy
-zatrzymaniu Home Assistant. Gdy coś w niej budzi wątpliwość — pierwszy start, inne encje, inna
-jednostka, nowa wersja wtyczki, przestój dłuższy niż 8 dni — wtyczka czyta 8 dni z rejestratora
-jak dawniej. Robi to dopiero, gdy Home Assistant już wystartował: najpierw ostatnią dobę, potem
-resztę małymi krokami. Do tego czasu wartości, które potrzebują starszych dni, są nieznane. To,
-czy kocioł był wezwany do grzania — co odróżnia palenie na grzanie od poboru
-ciepłej wody — pochodzi z pomocnika przełączanego przez kocioł centralny VT: włączony oznacza, że
-VT wezwał ciepło. Liczy się też jego historia w rejestratorze, więc działa to także dla dni sprzed
-instalacji wtyczki. Szczegóły pokoi — temperatury, nastawy, które pokoje wzywają ciepła, otwarcia
+drgania bramki nie zapełniają pamięci. Dzień już podsumowany nie jest czytany ponownie, poza
+ostatnimi czterema tygodniami po zmianie ustawień.
+
+Wtyczka trzyma też własną kopię tych 8 dni. Po ponownym uruchomieniu albo zapisie ustawień, który
+ją przeładowuje, czyta kopię, a potem tylko to, co rejestrator dostał od tego czasu — sekundy albo
+minuty, a nie 8 dni. Kopia jest zapisywana co godzinę i przy zatrzymaniu Home Assistant.
+
+Gdy coś w niej budzi wątpliwość — pierwszy start, inne encje, inna jednostka, nowa wersja wtyczki,
+przestój dłuższy niż 8 dni — wtyczka czyta 8 dni z rejestratora jak dawniej. Robi to dopiero, gdy
+Home Assistant już wystartował: najpierw ostatnią dobę, potem resztę małymi krokami. Do tego czasu
+wartości, które potrzebują starszych dni, są nieznane.
+
+To, czy kocioł był wezwany do grzania — co odróżnia palenie na grzanie od poboru ciepłej wody —
+pochodzi z pomocnika przełączanego przez kocioł centralny VT: włączony oznacza, że VT wezwał
+ciepło. Liczy się też jego historia w rejestratorze, więc działa to także dla dni sprzed instalacji
+wtyczki.
+
+Szczegóły pokoi — temperatury, nastawy, które pokoje wzywają ciepła, otwarcia
 zaworów — są własne wtyczki: zapisuje je przy każdym odczycie pokoi i trzyma ostatnie 8 dni we
 własnym magazynie. Nie odczytuje ich z termostatów VT w rejestratorze, więc analizy, które
 potrzebują szczegółów pokoi, zaczynają się od instalacji. Bez pomocnika (samo monitorowanie) także
@@ -290,24 +296,27 @@ próbie mierników strat ciepła tydzień danych rozrzucał się o około ±33 %
 
 Miesiąc zimą i miesiąc wiosną dają kotłowi różne starty i kondensację. Dlatego diagnoza dzieli
 temperaturę zewnętrzną na pasma co 5 °C i waży każde godzinami, jakie ma w nim cały sezon
-grzewczy, tak jak robią to badania terenowe (Landry i inni 2016): przeciętny sezon europejski
-(Ecodesign, 4 910 godzin od −10 do +15 °C), dopóki wtyczka nie zachowa pełnego roku dni, potem
-własny rok tego domu. Dni zimniejsze lub cieplejsze liczą się jak najzimniejsze lub najcieplejsze
-pasmo sezonu. Pasma, w których jeszcze nie było grzania, są pomijane, a diagnoza mówi, jakiej
-części sezonu **jeszcze nie widziała**. Pozostaje wstępna, dopóki nie zobaczy 60 % — to wybór
-wtyczki, bo żadna publikacja tego nie podaje.
+grzewczy, tak jak robią to badania terenowe (Landry i inni 2016). Bierze przeciętny sezon
+europejski (Ecodesign, 4 910 godzin od −10 do +15 °C), dopóki wtyczka nie zachowa pełnego roku
+dni, potem własny rok tego domu. Dni zimniejsze lub cieplejsze liczą się jak najzimniejsze lub
+najcieplejsze pasmo sezonu. Pasma, w których jeszcze nie było grzania, są pomijane, a diagnoza
+mówi, jakiej części sezonu **jeszcze nie widziała**. Pozostaje wstępna, dopóki nie zobaczy 60 % —
+to wybór wtyczki, bo żadna publikacja tego nie podaje.
 
 **Która metoda i z jakich dni.** Ważenie potrzebuje godzin grzania każdego dnia w pasmach
 temperatury zewnętrznej. Dni odczytane z historii Home Assistanta, sprzed czasu, gdy wtyczka je
 zachowywała, ich nie mają. Dopóki taki dzień jest w oknie diagnozy, starty, paliwo tracone na
 startach i kondensacja to zwykłe liczby z okna, bez ważenia. Diagnoza mówi, która metoda działa,
-więc widać, czemu liczba się zmienia w dniu, gdy ostatni taki dzień wypada z okna. Obok startów
-pokazuje też ostatnie 24 godziny. **Wstępna** mówi dlaczego: mniej niż 21 dni z grzaniem, dni bez
-godzin w pasmach albo mniej niż 60 % sezonu widziane. Każda liczba podaje dni, które obejmuje:
-starty, krótkie palenia, paliwo tracone na startach i kondensacja obejmują okno diagnozy; średni
-powrót dni, które go zachowały; starty według wyzwalacza dni, które zachowały ten podział; przerwy
-ostatnie 8 dni. Nagłówek pokazuje dzień, od którego trwa monitorowanie, a gdy starsze dni
-odczytano z historii, także ich liczbę.
+więc widać, czemu liczba się zmienia w dniu, gdy ostatni taki dzień wypada z okna.
+
+Obok startów diagnoza pokazuje też ostatnie 24 godziny. **Wstępna** mówi dlaczego: mniej niż 21
+dni z grzaniem, dni bez godzin w pasmach albo mniej niż 60 % sezonu widziane.
+
+Każda liczba podaje dni, które obejmuje. Starty, krótkie palenia, paliwo tracone na startach i
+kondensacja obejmują okno diagnozy. Średni powrót obejmuje dni, które go zachowały. Starty według
+wyzwalacza obejmują dni, które zachowały ten podział. Przerwy obejmują ostatnie 8 dni. Nagłówek
+pokazuje dzień, od którego trwa monitorowanie, a gdy starsze dni odczytano z historii, także ich
+liczbę.
 
 Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich nie pokazuje):
 
@@ -318,11 +327,13 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   około 3,2 sekundy pełnej mocy wejściowej kotła, według modelu z badania terenowego
   (EST/GASTEC 2009). Diagnoza sumuje to po startach i spalonym paliwie i od **1 %** nazywa to
   problemem — mniej więcej tyle oszczędza lepsza regulacja. Tak ocenia się krótkie palenia: dużo
-  krótkich paleń, które tracą mało paliwa, jest w porządku. Przy pełnej mocy 1 % to średnie
-  palenie około 5 minut. Gdy wtyczka zna modulację oraz najniższą i najwyższą moc kotła, liczy, jak mocno
-  palił palnik: przy jednej trzeciej mocy 15-minutowe palenie kosztuje tyle co 5-minutowe przy
-  pełnej. Bez nich liczy jak przy pełnej mocy, co daje niższą liczbę. Obok udziały paleń krótszych
-  niż 10 minut i niż 3 minuty; te poniżej 3 minut tracą najwięcej (1,5 % każde i więcej).
+  krótkich paleń, które tracą mało paliwa, jest w porządku.
+  - Przy pełnej mocy 1 % to średnie palenie około 5 minut.
+  - Gdy wtyczka zna modulację oraz najniższą i najwyższą moc kotła, liczy, jak mocno palił
+    palnik: przy jednej trzeciej mocy 15-minutowe palenie kosztuje tyle co 5-minutowe przy
+    pełnej. Bez nich liczy jak przy pełnej mocy, co daje niższą liczbę.
+  - Obok paliwa traconego na startach udziały paleń krótszych niż 10 minut i niż 3 minuty; te
+    poniżej 3 minut tracą najwięcej (1,5 % każde i więcej).
 - **Obciążenie poniżej najniższej mocy kotła.** Gdy dom potrzebuje mniej niż najniższa moc
   kotła, kocioł musi się włączać i wyłączać: grzeje z przerwami.
   - **Co to mierzy.**
@@ -335,49 +346,56 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
     - Ekran podaje, z ilu dni jest ta część, i z ilu dni jest średnie palenie.
     - Czas grzania jest zapisany co cały stopień.
     - Gdy ta temperatura albo próg grzania wypada w środku stopnia, po każdej stronie liczy się
-      tylko ta część stopnia, która po niej leży; palenie, które trwa przez północ, liczy
+      tylko ta część stopnia, która po niej leży. Palenie, które trwa przez północ, liczy
       się w następnym dniu za swoją część w nim (w dniach podsumowanych po aktualizacji).
   - **Kiedy to problem.**
     - Od 30 % czasu grzania to **informacja**: w porządku, dopóki palenia są długie.
-    - **Problemem** staje się tylko wtedy, gdy najniższa moc kotła to połowa obciążenia
-      projektowego domu lub więcej (kocioł za duży na łagodne dni: Bennett i Elwell 2020) albo
-      gdy kocioł też często startuje lub traci 1 % na startach (HEM-VAL-05).
+    - **Problemem** staje się tylko w dwóch przypadkach:
+      - gdy najniższa moc kotła to połowa obciążenia projektowego domu lub więcej (kocioł za duży
+        na łagodne dni: Bennett i Elwell 2020);
+      - albo gdy kocioł też często startuje lub traci 1 % na startach (HEM-VAL-05).
   - **Powody.**
     - Ekran mówi **łagodne dni** tylko wtedy, gdy pokazują to przerwy z ostatnich dni (niżej):
       większość z nich to kocioł gasnący przy wezwaniu powyżej tej temperatury, gdy
       pomieszczenia mają swoją nastawę.
-    - W przeciwnym razie ekran podaje, co przeważa: **sterowanie w pomieszczeniach** — odpoczynki
-      i krótkie przerwy wezwania, więc nie łagodne dni —, **wodę za ciepłą dla
-      pomieszczeń** — kocioł gasnący przy wezwaniu w tej temperaturze lub niżej, gdzie
-      mógłby dopasować się do domu, gdy pomieszczenia mają swoją nastawę —, albo **wodę za
-      zimną** — kocioł gasnący przy wezwaniu, gdy któreś pomieszczenie jest niedogrzane, przy
-      każdej pogodzie: przy tej temperaturze wody grzejniki nie odbiorą najmniejszego płomienia
-      kotła, więc nie może on pracować bez przerw; zobacz **Minimalna temperatura zasilania na
-      łagodne dni**.
+    - W przeciwnym razie ekran podaje, co przeważa:
+      - **sterowanie w pomieszczeniach** — odpoczynki i krótkie przerwy wezwania, więc nie łagodne
+        dni;
+      - **wodę za ciepłą dla pomieszczeń** — kocioł gasnący przy wezwaniu w tej temperaturze lub
+        niżej, gdzie mógłby dopasować się do domu, gdy pomieszczenia mają swoją nastawę;
+      - albo **wodę za zimną** — kocioł gasnący przy wezwaniu, gdy któreś pomieszczenie jest
+        niedogrzane, przy każdej pogodzie. Przy tej temperaturze wody grzejniki nie odbiorą
+        najmniejszego płomienia kotła, więc nie może on pracować bez przerw; zobacz **Minimalna
+        temperatura zasilania na łagodne dni**.
     - Każdy z powodów dotyczących wody to też problem, gdy kocioł często startuje lub
       traci 1 % na startach.
     - Gdy nic nie przeważa, ekran mówi to.
   - **Niższe udziały i dalsze liczby.**
     - Od 10 % do 30 % to też informacja, a poniżej 10 % jest w porządku.
-    - Obok powodów diagnoza pokazuje najniższą i najwyższą moc kotła, to, czego dom potrzebuje
-      w najzimniejszy dzień, na który go zaprojektowano (straty ciepła przy projektowej
-      temperaturze zewnętrznej), i najniższą moc jako część tego obciążenia — dobrze
-      dobraną poniżej połowy, za dużą od połowy — każdą, jeśli jest znana.
+    - Obok powodów diagnoza pokazuje, każdą z tych wartości, jeśli jest znana:
+      - najniższą i najwyższą moc kotła;
+      - to, czego dom potrzebuje w najzimniejszy dzień, na który go zaprojektowano (straty ciepła
+        przy projektowej temperaturze zewnętrznej);
+      - najniższą moc jako część tego obciążenia — dobrze dobraną poniżej połowy, za dużą od
+        połowy.
 - **Przerwy według temperatury na zewnątrz.** Każde zgaśnięcie płomienia w ostatnich 8 dniach
-  jest przypisane do tego, co zakończyło palenie, i liczone w paśmie 5 °C ówczesnej temperatury
+  jest przypisane do tego, co zakończyło palenie. Jest liczone w paśmie 5 °C ówczesnej temperatury
   na zewnątrz, obok godzin z płomieniem w tym paśmie — tak, jak pokazują to badania terenowe
   (Landry i in. 2016):
   - **odpoczynek**: nic nie prosiło o ciepło dłużej niż jeden okres sterowania w pomieszczeniach
     — kocioł odpoczywa, tak jak liczy to „Od ostatniego zatrzymania kotła”;
   - **zgasł przy wezwaniu**: ciepło wciąż było potrzebne, więc palenie zakończyło własne
-    sterowanie kotła — taktowanie, które przychodzi, gdy dom potrzebuje mniej niż najmniejszy
+    sterowanie kotła. To taktowanie, które przychodzi, gdy dom potrzebuje mniej niż najmniejszy
     płomień kotła (DESNZ 2023), albo gdy woda dochodzi do swojej granicy, zanim pomieszczenia się
     nagrzeją (Bennett, Elwell, Oreszczyn 2019). Dwie kolumny, według pomieszczeń w chwili
-    zgaśnięcia płomienia: **pomieszczenia niedogrzane** — grzejące pomieszczenie 0,5 °C lub
-    więcej poniżej nastawy albo przy pełnym zapotrzebowaniu VT: woda za zimna, bo grzejnik oddaje
-    tym mniej, im chłodniejsza jest jego woda (EN 442); **pomieszczenia w nastawie** — każde
-    pomieszczenie znane i żadne niedogrzane: woda cieplejsza, niż pomieszczenia potrzebują. Gdy
-    żadne nie jest niedogrzane, ale któreś jest nieznane (jego tryb, temperatura lub nastawa),
+    zgaśnięcia płomienia:
+    - **pomieszczenia niedogrzane** — grzejące pomieszczenie 0,5 °C lub więcej poniżej nastawy albo
+      przy pełnym zapotrzebowaniu VT: woda za zimna, bo grzejnik oddaje tym mniej, im chłodniejsza
+      jest jego woda (EN 442);
+    - **pomieszczenia w nastawie** — każde pomieszczenie znane i żadne niedogrzane: woda
+      cieplejsza, niż pomieszczenia potrzebują.
+
+    Gdy żadne nie jest niedogrzane, ale któreś jest nieznane (jego tryb, temperatura lub nastawa),
     albo nie zachowano żadnego pomieszczenia, przerwa liczy się jako nieustalona;
   - **krótka przerwa wezwania**: wezwanie skończyło się z płomieniem i wróciło w ciągu jednego
     okresu sterowania — sterowanie w pomieszczeniach działa cyklami (BRE 2017);
@@ -413,10 +431,10 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   prawdopodobnie leży jego wartość, z tego, jak bardzo dni tego domu rozrzucone są wokół linii.
 - **Ciepła woda a pogoda.** Ciepłej wody używa się mniej więcej tyle samo przez cały rok. Jeśli
   gaz, który wtyczka liczy jako ciepłą wodę, przez co najmniej 4 tygodnie wyraźnie idzie za
-  temperaturą zewnętrzną (spada albo rośnie o 3 % swojej średniej lub więcej na każdy stopień),
-  zgłoszenie mówi, że ciepła woda i ogrzewanie mogą być źle rozdzielone; sprawdź sygnały ciepłej
-  wody i ogrzewania. Straty ciepła i gaz na stopniodzień miałyby ten sam błąd. To tylko
-  informacja.
+  temperaturą zewnętrzną, zgłoszenie mówi, że ciepła woda i ogrzewanie mogą być źle rozdzielone.
+  Iść za nią znaczy spadać albo rosnąć o 3 % swojej średniej lub więcej na każdy stopień. Sprawdź
+  sygnały ciepłej wody i ogrzewania. Straty ciepła i gaz na stopniodzień miałyby ten sam błąd. To
+  tylko informacja.
 - **Zużycie wobec wczoraj** porównuje dwa dni; zużycie z dnia na dzień zmienia się samo sporo
   (budynek jeszcze ciepły albo zimny po wczoraj, słońce, ludzie). Gdy część, której żadna
   przyczyna nie wyjaśnia, mieści się w 15 % zużycia z dnia poprzedniego, jest oznaczona jako
