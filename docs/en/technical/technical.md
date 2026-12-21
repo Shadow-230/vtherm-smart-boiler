@@ -122,7 +122,7 @@ tools/                                    recorder history importer for offline 
 devenv/                                   the test HA (Docker compose) for acceptance scenarios
 scripts/                                  helper scripts
 ├── env.sh                                runs a command with its tools and caches inside the project
-├── deploy_test.sh                        deploys the plugin, VT, SmartPI and the simulator to the test HA
+├── deploy_test.sh                        deploys the newest `qas` from GitHub, with the vendored VT and SmartPI, to the test HA
 ├── bootstrap_node.sh                     puts Node.js into .tools/ to build the page
 ├── bootstrap_browser.sh                  puts a headless Chromium into .tools/ for the page's screenshots
 ├── bootstrap_dashboard.sh                puts the VTherm Dashboard's released frontend into .tools/
