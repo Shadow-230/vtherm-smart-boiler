@@ -1497,7 +1497,7 @@ above.
 - Gas per degree-day and the degree-days: for each day, how many degrees colder than the heating
   threshold it was outside, added up over the last 7 days. The tile names the threshold now.
 - The last 12 weeks' gas per degree-day. The weather evens out per degree of cold, so the weeks
-  compare, and lower is better. Each week is shown from 14 degree-days, and with its likely band
+  compare, and lower is better. Each week has its value from 14 degree-days, and its likely band
   from the house's own day-to-day scatter.
 - The change against yesterday, cause by cause: **Weather**, **Hot water**, **Room targets** (the
   rooms' mean target temperature, set in VT, not the plugin's settings) and **The rest**.
@@ -1508,9 +1508,9 @@ above.
 - The energy signature: each day's heating gas against its mean outdoor temperature. Colder days
   take more, and the line says how much more per degree. Where no gas meter is picked, the gas is
   estimated from the modulation, in the unit of the boiler's gas figures.
-- The days the plugin only watched and the days under control apart, each with its fitted line, and
-  the two compared at the same temperature, each with its likely range. Where the two ranges
-  overlap, it says that no difference is shown.
+- The energy signature shows the days the plugin only watched and the days under control apart,
+  each with its fitted line, and the two compared at the same temperature, each with its likely
+  range. Where the two ranges overlap, it says that no difference is shown.
 - The burner's heating starts by hour over the last 4 weeks, darker for more, the bottom row each
   hour's mean. Many hours in a row with starts mean the boiler cycles.
 - Until a whole day is over and kept, it says that no day is there yet.
@@ -1572,9 +1572,9 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   heating off now, with its threshold, band, the outdoor value, where that comes from and since
   when.
 - Every alarm, the active ones first, each opening its history. One that cannot be judged says why,
-  and a trend says how many readings it has and needs. One that does not apply here is folded apart
-  as **not applicable**, with why: the hysteresis drift where the burns end with VT's call, or a
-  circuit's water too hot where no circuit's own flow is measured.
+  and a trend says how many readings it has and needs. One that does not apply here — the
+  hysteresis drift where the burns end with VT's call, or a circuit's water too hot where no
+  circuit's own flow is measured — is folded apart as **not applicable**, with why.
 - The signals' health.
 - The building values with where they come from: a value you entered always wins, a measured one is
   fitted from the monitored days.
@@ -1587,9 +1587,9 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
 - The status with its reasons — while control may not run (**Not allowed**), what blocks it, each
   named, so you know what to fix — and whether **Control** is on. An administrator gets
   **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control
-  is switched. Its flame is filled while the burner burns, outlined in the heating colour while the
-  boiler is called for heat and the burner is not lit — also where the plugin does not see the
-  burner — and grey otherwise.
+  is switched. The status's flame is filled while the burner burns, outlined in the heating colour
+  while the boiler is called for heat and the burner is not lit — also where the plugin does not
+  see the burner — and grey otherwise.
 - The status's title says **Calls the boiler for heat** where control passes a call on (with
   "fallback setpoint" while it uses its fallback): the command the plugin gives, not a sign that the
   boiler heats.
@@ -1706,9 +1706,9 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
 
 - The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Link with Versatile
   Thermostat**, with their units. An administrator changes them there, through Home Assistant's own
-  `number.set_value`. Under them it lists the rooms that cannot start the boiler alone and waited
-  for it, the others folded under **Show all** ([4.3](#43-when-heating-goes-on-and-off)). A
-  threshold of 0 shows as off.
+  `number.set_value`. Under them the tile lists the rooms that cannot start the boiler alone and
+  waited for it, the others folded under **Show all**
+  ([4.3](#43-when-heating-goes-on-and-off)). A threshold of 0 shows as off.
 - With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler
   running.
 

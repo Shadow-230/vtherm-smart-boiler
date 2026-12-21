@@ -1554,7 +1554,7 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 | Przegląd | Od góry: stan, kafelki, instalacja, ciepła woda, krzywa grzewcza, potem zakres czasu z modulacją palnika i wykresami. Opis w całości pod tabelą. |
 | Palnik | Dla pokazanego zakresu czasu (niżej), doba lub mniej: metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok i palenia (ogrzewanie, ciepła woda, nieznane). Także jak długo trwały pełne palenia ogrzewania, z wyróżnionymi krótkimi. Opis w całości pod tabelą. |
 | Zużycie | Gaz na stopniodzień i stopniodni, gaz na stopniodzień z ostatnich 12 tygodni i zmiana wobec przedwczoraj według przyczyn. Przy nieznanej wartości mówi, dlaczego. Opis w całości pod tabelą. |
-| Analizy | Sygnatura energetyczna i starty grzania palnika według godzin z ostatnich 4 tygodni. Opis w całości pod tabelą. |
+| Analizy | Sygnatura energetyczna oraz starty grzania palnika według godzin — te z ostatnich 4 tygodni. Opis w całości pod tabelą. |
 | Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Opis w całości pod tabelą. |
 | Stan i alarmy | Diagnoza kotła, moce kotła wobec tego, czego potrzebuje dom, karta odcięcia zewnętrznego, wszystkie alarmy, stan sygnałów, wartości budynku i minimalna temperatura zasilania na łagodne dni. Opis w całości pod tabelą. |
 
@@ -1563,8 +1563,8 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 - Gaz na stopniodzień i stopniodni: dla każdego dnia, o ile stopni na dworze było zimniej niż próg
   grzania, zsumowane z ostatnich 7 dni. Kafelek podaje obecny próg.
 - Gaz na stopniodzień z ostatnich 12 tygodni. Pogoda wyrównuje się na stopień chłodu, więc tygodnie
-  da się porównać, a niżej znaczy lepiej. Każdy tydzień jest pokazany od 14 stopniodni i z
-  prawdopodobnym pasmem z rozrzutu dni tego domu.
+  da się porównać, a niżej znaczy lepiej. Każdy tydzień ma wartość od 14 stopniodni i
+  prawdopodobne pasmo z rozrzutu dni tego domu.
 - Zmiana wobec przedwczoraj według przyczyn: **Pogoda**, **Ciepła woda**, **Temperatury w
   pokojach** (średnia temperatura zadana w pokojach, ustawiana w VT, a nie ustawienia wtyczki) i
   **Reszta**.
@@ -1575,9 +1575,9 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 - Sygnatura energetyczna: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej.
   Zimniejsze dni biorą więcej, a linia mówi, o ile więcej na każdy stopień. Bez wybranego licznika
   gazu gaz jest oszacowany z modulacji, w jednostce danych gazu kotła.
-- Osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią, i obie porównane
-  przy tej samej temperaturze, każda z prawdopodobnym zakresem. Gdy oba zakresy na siebie zachodzą,
-  mówi, że różnicy nie widać.
+- Sygnatura pokazuje osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią,
+  i obie porównane przy tej samej temperaturze, każda z prawdopodobnym zakresem. Gdy oba zakresy
+  na siebie zachodzą, mówi, że różnicy nie widać.
 - Starty grzania palnika według godzin z ostatnich 4 tygodni, ciemniej znaczy więcej, dolny wiersz
   to średnia każdej godziny. Wiele godzin z rzędu ze startami to taktowanie kotła.
 - Dopóki żaden cały dzień się nie skończył i nie został zapisany, mówi, że nie ma jeszcze żadnego
@@ -1642,9 +1642,9 @@ diagnostyce.
 - Karta **Odcięcie zewnętrzne**, widoczna, gdy odcięcie jest włączone. Mówi, czy teraz wstrzymuje
   centralne ogrzewanie, z progiem, pasmem, temperaturą zewnętrzną, skąd pochodzi i od kiedy.
 - Wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię. Ten, którego nie da się ocenić,
-  mówi dlaczego, a trend, ile ma odczytów i ile potrzeba. Ten, który tu nie ma zastosowania, jest
-  osobno w grupie **Nie dotyczy**, z powodem: dryf histerezy, gdy palenia kończą się z wezwaniem
-  VT, albo zbyt gorąca woda w obiegu, gdy żaden obieg nie ma własnego pomiaru.
+  mówi dlaczego, a trend, ile ma odczytów i ile potrzeba. Ten, który tu nie ma zastosowania — dryf
+  histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
+  obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem.
 - Stan sygnałów.
 - Wartości budynku z ich źródłem: wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka
   dopasowuje z obserwowanych dni.
@@ -1658,7 +1658,7 @@ diagnostyce.
 - Stan z przyczynami — gdy sterowanie nie może działać (**Niedozwolone**), to, co je blokuje,
   każda blokada z nazwy, żeby było wiadomo, co poprawić — i to, czy **Sterowanie** jest
   włączone. Administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w
-  ustawieniach Home Assistanta, gdzie przełącza się sterowanie. Jego płomień jest wypełniony,
+  ustawieniach Home Assistanta, gdzie przełącza się sterowanie. Płomień stanu jest wypełniony,
   gdy palnik pali, obrysowany w kolorze grzania, gdy kocioł jest wezwany do grzania, a palnik nie
   pali — także wtedy, gdy wtyczka nie widzi palnika — i szary w pozostałych przypadkach.
 - Tytuł stanu mówi **Wzywa kocioł do grzania**, gdy sterowanie przekazuje wezwanie dalej (z
@@ -1784,9 +1784,9 @@ diagnostyce.
 
 - Kafelek **Progi VT** pokazuje dwa progi VT, jeśli wybrałeś je w **Połączeniu z Versatile
   Thermostat**, z ich jednostkami. Administrator zmienia je tam, przez własne `number.set_value`
-  Home Assistanta. Pod nimi wymienia pokoje, które same nie wezwą kotła i na niego czekały, a
-  pozostałe zwija pod **Pokaż wszystkie** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
-  Próg 0 pokazuje jako wyłączony.
+  Home Assistanta. Pod nimi kafelek wymienia pokoje, które same nie wezwą kotła i na niego czekały,
+  a pozostałe zwija pod **Pokaż wszystkie** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
+  Kafelek pokazuje próg 0 jako wyłączony.
 - Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła.
 
 **Wykresy.**
