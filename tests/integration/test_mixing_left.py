@@ -190,6 +190,13 @@ def held_in_store(hass_storage: dict[str, Any], rig: Rig) -> Any:
     return stored_control(hass_storage, rig).get("mixing")
 
 
+def held_for(hass_storage: dict[str, Any], rig: Rig, entity: str) -> bool:
+    """Whether the control store holds a record of ``entity`` now; a new circuit's own hold, of
+    another entity, may stand beside it."""
+    records = held_in_store(hass_storage, rig) or {}
+    return any(record["entity"] == entity for record in records.values())
+
+
 def written_to(writes: list[tuple[str, Any]], entity: str, since: int = 0) -> list[Any]:
     return [value for name, value in writes[since:] if name == entity]
 
@@ -627,11 +634,14 @@ async def test_the_outline_that_proves_the_fault_a_target_left_by_a_save_is_told
     writes = await hold_target(rig)
     target_gone(rig)
     change, driven = LEAVINGS[leaving]
+    before = len(writes)
     await save(rig, change(rig, now_options(rig)))
     assert rig.entry is not None
     assert rig.entry.state is ConfigEntryState.LOADED
     assert_told_target(rig.hass, TARGET, 35.0)
-    assert held_in_store(hass_storage, rig) is None
+    assert not held_for(hass_storage, rig, TARGET)
+    if driven is None:
+        assert held_in_store(hass_storage, rig) is None
     assert written_to(writes, TARGET) == [FLOOR_TARGET]  # nothing more, the hand-back failed
     target_back(rig)
     if driven is not None:
@@ -643,9 +653,9 @@ async def test_the_outline_that_proves_the_fault_a_target_left_by_a_save_is_told
     assert mixing_raised(raised) == [f"mixing_left_{TARGET}"]  # told once
     if driven is not None:
         entity, value = driven
-        assert written_to(writes, entity, count), f"the new circuit is driven through {entity}"
+        assert written_to(writes, entity, before), f"the new circuit is driven through {entity}"
         if value is not None:
-            assert written_to(writes, entity, count)[0] == value
+            assert written_to(writes, entity, before)[0] == value
 
 
 async def test_the_outline_for_a_valve_it_is_told_to_close(
@@ -687,7 +697,7 @@ async def test_a_valve_whose_drive_changed_to_a_controller_is_told(
         circuit.pop("mixing_valve_entity", None)
     await save(rig, opts)
     assert_told_valve(rig.hass, VALVE)
-    assert held_in_store(hass_storage, rig) is None
+    assert not held_for(hass_storage, rig, VALVE)
     count = len(writes)
     rig.hass.states.async_set(VALVE, "open", {"current_position": 40, "supported_features": 15})
     await rig.advance(60)
@@ -1585,22 +1595,30 @@ PLACEHOLDERS = {
 }
 
 
+def left_text(texts: dict[str, Any], key: str) -> str:
+    """What the user reads: a fixable issue's description is its confirm step's."""
+    step = texts["issues"][key]["fix_flow"]["step"]["confirm"]
+    assert step["title"] == texts["issues"][key]["title"]
+    description = step["description"]
+    assert isinstance(description, str)
+    return description
+
+
 @pytest.mark.parametrize("texts", [EN_TEXTS, PL_TEXTS], ids=["en", "pl"])
 @pytest.mark.parametrize("key", KEYS)
 def test_the_mixing_left_issues_are_translated_with_their_placeholders(
     texts: dict[str, Any], key: str
 ) -> None:
-    found = texts["issues"][key]
-    assert found["title"].strip()
-    assert found["description"].strip()
-    both = PLACEHOLDER.findall(found["title"]) + PLACEHOLDER.findall(found["description"])
-    assert set(both) <= set(PLACEHOLDERS[key]), "a placeholder no issue fills"
-    assert set(PLACEHOLDER.findall(found["description"])) == set(PLACEHOLDERS[key])
+    title, description = texts["issues"][key]["title"], left_text(texts, key)
+    assert title.strip()
+    assert description.strip()
+    assert PLACEHOLDER.findall(title) == []
+    assert set(PLACEHOLDER.findall(description)) == set(PLACEHOLDERS[key])
 
 
 @pytest.mark.parametrize("key", KEYS)
 def test_the_mixing_left_texts_say_what_to_set_by_hand(key: str) -> None:
-    text = EN_TEXTS["issues"][key]["description"].lower()
+    text = left_text(EN_TEXTS, key).lower()
     if key == "mixing_left_valve":
         assert "close" in text
     else:
@@ -1611,11 +1629,11 @@ def test_the_old_temperature_text_names_no_unit_of_its_own() -> None:
     """The unit comes with the placeholder, in Home Assistant's own."""
     for texts in (EN_TEXTS, PL_TEXTS):
         for key in KEYS:
-            for part in ("title", "description"):
-                assert not re.search(r"(\d|\})\s?°[CF]", texts["issues"][key][part]), (key, part)
+            for text in (texts["issues"][key]["title"], left_text(texts, key)):
+                assert not re.search(r"(\d|\})\s?°[CF]", text), (key, text)
 
 
 @pytest.mark.parametrize("key", KEYS)
 def test_every_mixing_left_key_has_a_polish_twin(key: str) -> None:
     assert key in PL_TEXTS["issues"]
-    assert PL_TEXTS["issues"][key]["description"] != EN_TEXTS["issues"][key]["description"]
+    assert left_text(PL_TEXTS, key) != left_text(EN_TEXTS, key)
