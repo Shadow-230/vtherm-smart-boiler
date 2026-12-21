@@ -601,3 +601,554 @@ async def test_a_straight_circuit_with_sensors_of_its_own_shows_them(rig: Rig) -
     assert first["return_sensor"] == "sensor.after_buffer"
     assert first["supply_sensor"] == coordinator.config.signals.get(Signal.FLOW)
     assert first["own_water"] is True
+
+
+# --- W41: a controller that cannot close ---
+# A controller whose lowest temperature is above the circuit's maximum (40 °C), or a position
+# valve whose close does not go out: the boiler's water is held at the maximum. The number
+# service of these tests rejects a value outside the entity's range, as Home Assistant does.
+
+from custom_components.vtherm_smart_boiler.core.mixing import VALVE_CLOSED  # noqa: E402
+
+from .test_mixing_drive import (  # noqa: E402
+    _W41_NUMBER_VALVE,
+    _w41_break,
+    _w41_mend,
+    _w41_range,
+    _w41_services,
+    _w41_show,
+    _w41_target,
+    _w41_valve,
+)
+
+_W41_ISSUE = "mixing_controller_range"
+_W41_HOT = "43.0"  # the maximum + 3 K: too hot after a minute
+_W41_COLD_DAY = -10.0  # the radiators' curve is above the floor's maximum
+
+
+def _w41_keep_reporting(rig: Rig) -> None:
+    """The mixed water's sensor reports again at every tick, its value as the test last set it
+    (a lost one reports its state again too): a sensor that never reports is judged stale by the
+    boiler's flow's age limit, which these tests do not mean — they set a lost sensor by its
+    state."""
+    plain = rig.advance
+
+    async def advance(seconds: float, step: float = 10.0) -> None:
+        elapsed = 0.0
+        while elapsed < seconds:
+            state = rig.hass.states.get(MIXED)
+            if state is not None:
+                rig.hass.states.async_set(MIXED, state.state, state.attributes)
+            await plain(step, step)
+            elapsed += step
+
+    rig.advance = advance  # type: ignore[method-assign]
+
+
+async def _w41_start(
+    rig: Rig,
+    drive: str = "target",
+    *,
+    low: float = 45.0,
+    high: float = 80.0,
+    shown: object = 60.0,
+    mixed_water: str = "29.0",
+    lowest_water: float | None = None,
+    only_floor: bool = False,
+    **circuit: Any,
+) -> Any:
+    """The floor behind a mixing valve, at most 40 °C, its controller's range wrong by default
+    (45–80 °C, showing 60); a cold day, so that the radiators' curve is above the floor's maximum.
+    Control is not switched on. Returns the devices' log (writes taken, writes rejected)."""
+    rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    devices(rig.hass, mixed_water)
+    log = _w41_services(rig.hass)  # replaces the plain services: a value out of range raises
+    if drive == "target":
+        _w41_target(rig.hass, TARGET, low=low, high=high, shown=shown)
+    elif circuit.get("mixing_valve_entity", VALVE) != VALVE:
+        _w41_valve(rig.hass, circuit["mixing_valve_entity"])
+    found = mixing_options(rig, drive, **circuit)
+    if lowest_water is not None:
+        found["control"]["hard_min"] = lowest_water
+    await set_up(rig, add_entry(rig, found))
+    _w41_keep_reporting(rig)
+    rig.outdoor = _W41_COLD_DAY
+    if only_floor:
+        rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    return log
+
+
+def _w41_alarm(rig: Rig, key: str) -> str:
+    return rig.state("binary_sensor", f"alarm_{key}").state
+
+
+def _w41_held(rig: Rig) -> bool:
+    """The valve's second stage's alarm, which the hold shares: on while the water is held."""
+    return _w41_alarm(rig, "mixing_valve_not_closing") == "on"
+
+
+def _w41_issue(rig: Rig) -> ir.IssueEntry | None:
+    return ir.async_get(rig.hass).async_get_issue(
+        DOMAIN, f"{_W41_ISSUE}_{rig.entry.entry_id}_floor"
+    )
+
+
+async def _w41_tripped(rig: Rig, log: Any) -> None:
+    """Control on, a cold day settled, then the mixed water too hot for a minute and some."""
+    await rig.switch(True)
+    await rig.advance(900)
+    mixed(rig, _W41_HOT)
+    await rig.advance(OVERHEAT_S + 20)
+
+
+@pytest.mark.parametrize("only_floor", [False, True], ids=["radiators_call_too", "floor_alone"])
+async def test_w41_a_close_the_controller_cannot_make_holds_the_boiler_at_the_maximum(
+    rig: Rig, only_floor: bool
+) -> None:
+    """Range changed to 45–80 while the controller was held at 30, then too hot: the lowest is
+    written, and the next step the boiler's setpoint is 40, never higher until the hold ends —
+    also with only the floor calling (the main curve would apply to it then)."""
+    log = await _w41_start(rig, low=10.0, high=60.0, shown=35.0, only_floor=only_floor)
+    await rig.switch(True)
+    await rig.advance(900)
+    assert log.writes[-1] == (TARGET, FLOOR_TARGET)  # held at 30
+    assert not _w41_held(rig)
+    if only_floor:
+        assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + MIXING_MARGIN_K
+    else:
+        assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    _w41_range(rig.hass, TARGET, 45.0, 80.0)  # the controller's range changed
+    _w41_show(rig.hass, TARGET, 60.0)
+    taken = len(log.writes)
+    mixed(rig, _W41_HOT)
+    await rig.advance(OVERHEAT_S + 20)
+    assert log.writes[taken:] == [(TARGET, 45.0)]  # the lowest, once, at the trip
+    assert log.rejected == []
+    assert _w41_alarm(rig, "mixed_water_too_hot") == "on"
+    assert _w41_held(rig)  # at once, well before 180 s after the trip
+    assert mixing_state(rig)["valve_not_closing"] is True
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    seen = len(rig.gateway.setpoints())
+    await rig.advance(100)  # still short of the old rule's 180 s
+    assert all(value <= FLOOR_MAX for value in rig.gateway.setpoints()[seen - 1 :])
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    assert len(log.writes) == taken + 1
+    # control off: handed back once; nothing above the maximum is written, nothing repeated
+    await rig.switch(False)
+    await rig.advance(60)
+    assert log.rejected == []
+    assert len(log.writes) == taken + 1  # shown 45 is the lowest already: nothing more
+    assert _w41_issue(rig) is None
+
+
+async def test_w41_the_hold_wins_over_a_boilers_lowest_water_and_gives_it_back(rig: Rig) -> None:
+    """A boiler whose lowest water is 50 °C: its water is 40 while held, then back above 50."""
+    log = await _w41_start(rig, lowest_water=50.0)
+    await _w41_tripped(rig, log)
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    mixed(rig, "38.0")
+    _w41_show(rig.hass, TARGET, 35.0)
+    await rig.advance(60)
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] >= 50.0
+
+
+async def test_w41_tripped_and_cooled_a_controller_showing_45_keeps_the_hold_until_lowered(
+    rig: Rig,
+) -> None:
+    log = await _w41_start(rig)
+    await _w41_tripped(rig, log)
+    assert _w41_held(rig)
+    mixed(rig, "38.0")  # cooled: the water is back, the controller still shows 45
+    await rig.advance(30)
+    seen = len(rig.gateway.setpoints())
+    await rig.advance(300)
+    assert _w41_alarm(rig, "mixed_water_too_hot") == "off"
+    assert _w41_held(rig)
+    assert all(value <= FLOOR_MAX for value in rig.gateway.setpoints()[seen - 1 :])
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    _w41_show(rig.hass, TARGET, 35.0)  # lowered
+    await rig.advance(60)
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX  # the radiators back on their curve
+    assert log.rejected == []
+
+
+async def test_w41_tripped_and_cooled_a_controller_showing_35_ends_the_hold(rig: Rig) -> None:
+    log = await _w41_start(rig)
+    await _w41_tripped(rig, log)
+    assert _w41_held(rig)
+    mixed(rig, "38.0")
+    _w41_show(rig.hass, TARGET, 35.0)
+    await rig.advance(60)
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    assert log.rejected == []
+
+
+async def test_w41_the_range_put_right_ends_the_hold_and_the_issue(rig: Rig) -> None:
+    log = await _w41_start(rig)
+    await _w41_tripped(rig, log)
+    mixed(rig, "38.0")
+    await rig.advance(30)
+    assert _w41_held(rig)
+    assert _w41_issue(rig) is not None
+    _w41_range(rig.hass, TARGET, 10.0, 60.0)
+    await rig.advance(120)
+    assert not _w41_held(rig)
+    assert _w41_issue(rig) is None
+    assert log.writes[-1] == (TARGET, FLOOR_TARGET)  # the circuit's own target again
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    assert log.rejected == []
+
+
+async def test_w41_the_target_lowered_while_the_water_is_still_hot_keeps_the_hold(
+    rig: Rig,
+) -> None:
+    log = await _w41_start(rig)
+    await _w41_tripped(rig, log)
+    _w41_show(rig.hass, TARGET, 35.0)
+    await rig.advance(60)
+    assert _w41_held(rig)  # the water is still above the maximum
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    mixed(rig, "38.0")
+    await rig.advance(60)
+    assert not _w41_held(rig)
+
+
+# The sensor lost, the range wrong.
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", "nan"])
+async def test_w41_a_lost_sensor_with_the_controller_showing_45_holds_the_boiler(
+    rig: Rig, reading: str
+) -> None:
+    log = await _w41_start(rig, shown=45.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    mixed(rig, reading)
+    await rig.advance(30)
+    assert _w41_alarm(rig, "mixed_sensor_lost") == "on"
+    assert _w41_held(rig)  # at once, with no hot reading
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    assert log.writes == []  # it shows the lowest: nothing is written, nothing opens
+    assert log.rejected == []
+    await rig.advance(300)
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    mixed(rig, "29.0")  # a reading back
+    await rig.advance(60)
+    assert not _w41_held(rig)
+    assert _w41_alarm(rig, "mixed_sensor_lost") == "off"
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+
+
+async def test_w41_a_lost_sensor_hold_ends_when_the_controller_is_lowered_to_35(rig: Rig) -> None:
+    log = await _w41_start(rig, shown=45.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    mixed(rig, "unavailable")
+    await rig.advance(60)
+    assert _w41_held(rig)
+    _w41_show(rig.hass, TARGET, 35.0)
+    await rig.advance(60)
+    assert not _w41_held(rig)  # the sensor is still lost: the controller's own loop goes on
+    assert _w41_alarm(rig, "mixed_sensor_lost") == "on"
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    assert log.rejected == []
+
+
+async def test_w41_a_lost_sensor_with_the_controller_showing_35_from_the_start_holds_nothing(
+    rig: Rig,
+) -> None:
+    log = await _w41_start(rig, shown=35.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    mixed(rig, "unavailable")
+    await rig.advance(600)
+    assert _w41_alarm(rig, "mixed_sensor_lost") == "on"
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX  # the radiators on their curve
+    assert log.writes == []
+    assert log.rejected == []
+    assert _w41_issue(rig) is not None  # the range is told all the same
+
+
+async def test_w41_a_controller_unavailable_for_an_hour_with_the_sensor_lost_range_right_holds_nothing(  # noqa: E501
+    rig: Rig,
+) -> None:
+    log = await _w41_start(rig, low=10.0, high=60.0, shown=35.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    assert log.writes[-1] == (TARGET, FLOOR_TARGET)
+    mixed(rig, "unavailable")
+    rig.hass.states.async_set(TARGET, "unavailable")
+    await rig.advance(3600)
+    assert not _w41_held(rig)
+    assert mixing_state(rig)["drive_failed"] is True
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    assert log.rejected == []
+
+
+# B: a position valve whose close does not go out, the sensor lost with it.
+
+
+_W41_B_KINDS = [
+    pytest.param(VALVE, "unavailable", id="unavailable"),
+    pytest.param(_W41_NUMBER_VALVE, "lowest_rose", id="number_lowest_10"),
+    pytest.param(VALVE, "no_position", id="valve_without_position"),
+]
+
+
+@pytest.mark.parametrize(("entity", "kind"), _W41_B_KINDS)
+async def test_w41_a_valve_that_cannot_be_closed_with_the_sensor_lost_holds_the_boiler_after_180_s(
+    rig: Rig, entity: str, kind: str
+) -> None:
+    log = await _w41_start(rig, "position", mixed_water="25.0", mixing_valve_entity=entity)
+    await rig.switch(True)
+    await rig.advance(900)
+    assert [v for e, v in log.writes if e == entity][-1] > 0  # the loop has it open
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    _w41_break(rig.hass, entity, kind)
+    mixed(rig, "unavailable")  # both on one device
+    await rig.advance(150)
+    assert not _w41_held(rig)  # short of 180 s from the first close that did not go out
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    assert mixing_state(rig)["drive_failed"] is True
+    await rig.advance(50)
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    assert mixing_state(rig)["valve_not_closing"] is True
+    await rig.advance(300)
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    # the valve back: its close goes out — 0 % — and the hold goes
+    _w41_mend(rig.hass, entity, kind)
+    await rig.advance(30)
+    assert log.writes[-1] == (entity, VALVE_CLOSED)
+    assert not _w41_held(rig)
+    assert _w41_alarm(rig, "mixed_sensor_lost") == "on"
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+
+
+@pytest.mark.parametrize(("entity", "kind"), _W41_B_KINDS)
+async def test_w41_the_sensor_back_ends_the_hold_of_a_valve_that_cannot_be_reached(
+    rig: Rig, entity: str, kind: str
+) -> None:
+    log = await _w41_start(rig, "position", mixed_water="25.0", mixing_valve_entity=entity)
+    await rig.switch(True)
+    await rig.advance(900)
+    _w41_break(rig.hass, entity, kind)
+    mixed(rig, "unavailable")
+    await rig.advance(240)
+    assert _w41_held(rig)
+    mixed(rig, "25.0")
+    await rig.advance(60)
+    assert not _w41_held(rig)
+    assert log.rejected  # the closes that could not go out were tried, not written
+
+
+# The wrong range alone: the issue, and nothing else.
+
+
+async def test_w41_a_wrong_range_alone_is_told_after_a_minute_and_changes_nothing_else(
+    rig: Rig,
+) -> None:
+    log = await _w41_start(rig, shown=60.0)
+    assert _w41_issue(rig) is None
+    await rig.switch(True)
+    await rig.advance(30)
+    assert _w41_issue(rig) is None  # not before a minute
+    await rig.advance(90)
+    issue = _w41_issue(rig)
+    assert issue is not None
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert issue.is_fixable is False
+    assert issue.is_persistent is False
+    assert issue.translation_key == _W41_ISSUE
+    placeholders = issue.translation_placeholders
+    assert placeholders is not None
+    assert set(placeholders) == {"circuit", "entity", "lowest", "maximum"}
+    assert placeholders["entity"] == TARGET
+    assert "45" in placeholders["lowest"]
+    assert "40" in placeholders["maximum"]
+    # the water is fine: nothing written, no hold; the controller shows 60 with no hot water
+    await rig.advance(600)
+    assert log.writes == []
+    assert log.rejected == []
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    assert rig.state("binary_sensor", "control").attributes["blockers"] == []  # not refused
+    # the range right: the issue is gone
+    _w41_range(rig.hass, TARGET, 10.0, 60.0)
+    await rig.advance(30)
+    assert _w41_issue(rig) is None
+
+
+async def test_w41_the_issue_is_gone_at_control_off(rig: Rig) -> None:
+    await _w41_start(rig)
+    await rig.switch(True)
+    await rig.advance(120)
+    assert _w41_issue(rig) is not None
+    await rig.switch(False)
+    await rig.advance(10)
+    assert _w41_issue(rig) is None  # the range is still wrong
+    await rig.advance(120)
+    assert _w41_issue(rig) is None
+
+
+async def test_w41_a_range_wrong_for_less_than_a_minute_is_not_told(rig: Rig) -> None:
+    await _w41_start(rig, low=10.0, high=60.0, shown=35.0)
+    await rig.switch(True)
+    await rig.advance(60)
+    assert _w41_issue(rig) is None
+    _w41_range(rig.hass, TARGET, 45.0, 80.0)
+    await rig.advance(30)
+    assert _w41_issue(rig) is None
+    _w41_range(rig.hass, TARGET, 10.0, 60.0)  # right again before the minute
+    await rig.advance(120)
+    assert _w41_issue(rig) is None
+
+
+async def test_w41_a_right_range_has_no_issue(rig: Rig) -> None:
+    await _w41_start(rig, low=10.0, high=60.0, shown=35.0)
+    await rig.switch(True)
+    await rig.advance(300)
+    assert _w41_issue(rig) is None
+
+
+# Wrong input to the range: no crash, nothing above the maximum written, today's rule.
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {"min": 80.0, "max": 45.0},  # swapped
+        {"min": "low", "max": "high"},  # text
+        {"min": float("nan"), "max": float("nan")},
+        {"min": 45.0, "max": 80.0, "unit_of_measurement": "W"},  # no temperature
+    ],
+    ids=["swapped", "text", "nan", "not_a_temperature"],
+)
+async def test_w41_a_range_that_cannot_be_read_is_no_crash_and_keeps_todays_180_s(
+    rig: Rig, attributes: dict[str, Any]
+) -> None:
+    log = await _w41_start(rig)
+    state = rig.hass.states.get(TARGET)
+    assert state is not None
+    rig.hass.states.async_set(TARGET, "60.0", {**state.attributes, **attributes})
+    await rig.switch(True)
+    await rig.advance(900)
+    mixed(rig, _W41_HOT)
+    await rig.advance(OVERHEAT_S + 20)
+    assert _w41_alarm(rig, "mixed_water_too_hot") == "on"
+    assert not _w41_held(rig)  # today's 180 s, not at once
+    assert all(value <= FLOOR_MAX for _, value in log.writes)
+    await rig.advance(STUCK_S + 20)
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    assert all(value <= FLOOR_MAX for _, value in log.writes)
+    assert rig.state("binary_sensor", "control").state == "on"
+
+
+async def test_w41_a_controller_that_is_gone_is_no_crash_and_keeps_todays_180_s(
+    rig: Rig,
+) -> None:
+    log = await _w41_start(rig, low=10.0, high=60.0, shown=35.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    rig.hass.states.async_remove(TARGET)
+    mixed(rig, _W41_HOT)
+    await rig.advance(OVERHEAT_S + 20)
+    assert _w41_alarm(rig, "mixed_water_too_hot") == "on"
+    assert not _w41_held(rig)
+    await rig.advance(STUCK_S + 20)
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    assert all(value <= FLOOR_MAX for _, value in log.writes)
+    assert rig.state("binary_sensor", "control").state == "on"
+
+
+# A restart with the range wrong: handed back once, nothing repeated.
+
+
+@pytest.mark.parametrize(
+    ("shown", "expected"),
+    [(60.0, [(TARGET, 45.0)]), (45.0, [])],
+    ids=["shown_above_the_lowest", "shown_at_the_lowest"],
+)
+async def test_w41_a_restart_with_the_range_wrong_hands_back_once_into_the_range(
+    rig: Rig, shown: float, expected: list[tuple[str, float]]
+) -> None:
+    rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    devices(rig.hass)
+    log = _w41_services(rig.hass)
+    _w41_target(rig.hass, TARGET, low=45.0, high=80.0, shown=shown)
+    entry = add_entry(rig, mixing_options(rig, "target"))
+    key = f"{DOMAIN}.{entry.entry_id}.control"
+    rig.storage[key]["data"] |= {
+        "mixing": {"floor": {"entity": TARGET, "drive": "target", "found": 42.0, "written": 45.0}}
+    }
+    await set_up(rig, entry)
+    await rig.advance(30)
+    assert log.writes == expected  # the found 42 capped at 40, moved into 45–80
+    assert log.rejected == []
+    await rig.advance(180)
+    assert log.writes == expected  # nothing repeated
+    assert log.rejected == []
+    assert "mixing" not in rig.entry.runtime_data.control.stored()
+
+
+# Texts: the two alarms no longer say "valve closed".
+
+
+def _w41_translations(language: str) -> dict[str, Any]:
+    import json
+    from pathlib import Path
+
+    import custom_components.vtherm_smart_boiler as plugin
+
+    path = Path(plugin.__file__).parent / "translations" / f"{language}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _w41_find(tree: Any, key: str) -> Any:
+    if isinstance(tree, dict):
+        if key in tree:
+            return tree[key]
+        for value in tree.values():
+            found = _w41_find(value, key)
+            if found is not None:
+                return found
+    return None
+
+
+def test_w41_the_two_alarms_do_not_say_the_valve_is_closed() -> None:
+    """Untrue where nothing closed: the names end after the cause."""
+    english = _w41_translations("en")
+    assert _w41_find(english, "alarm_mixed_water_too_hot")["name"] == (
+        "Control: mixed water too hot"
+    )
+    assert _w41_find(english, "alarm_mixed_sensor_lost")["name"] == (
+        "Control: mixed water's sensor lost"
+    )
+    polish = _w41_translations("pl")
+    for key in ("alarm_mixed_water_too_hot", "alarm_mixed_sensor_lost"):
+        name = _w41_find(polish, key)["name"]
+        assert name.strip()
+        assert "zamkni" not in name.lower(), name  # "zawór zamknięty"
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_w41_the_repair_issue_has_its_text_and_leaves_no_placeholder_open(language: str) -> None:
+    import re
+
+    issue = _w41_translations(language)["issues"][_W41_ISSUE]
+    assert issue["title"].strip()
+    assert issue["description"].strip()
+    found = set(re.findall(r"\{(\w+)\}", issue["description"]))
+    assert found <= {"circuit", "entity", "lowest", "maximum"}
+    assert {"entity", "lowest", "maximum"} <= found
