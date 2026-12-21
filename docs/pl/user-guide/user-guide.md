@@ -1161,10 +1161,11 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
     podłogowego, i ustaw też własne maksimum kotła.
   - Dopóki odpowiedź nie brzmi „Tak” albo „Nie”, sterowanie jest wyłączone, a naprawa wskazuje
     obieg. Pokój tego obiegu oznaczony jako podłogówka liczy się jak „Tak”.
-  - Przy takiej podłodze pole najwyższej temperatury wody mówi, co wpisać. Wartość powyżej 55 °C
-    raz prosi o potwierdzenie, które nazywa ryzyko: ta sama wartość wysłana ponownie zostaje, bo
-    podłogę oceniasz Ty. Potwierdzenie zostaje zapisane przy obiegu, więc kolejny zapis już nie
-    pyta; nowa wartość powyżej 55 °C pyta znowu.
+  - Przy pętlach podłogówki na tym obiegu (odpowiedź „Tak” albo pokój oznaczony jako podłogówka)
+    pole najwyższej temperatury wody mówi, co wpisać. Wartość powyżej 55 °C raz prosi o
+    potwierdzenie, które nazywa ryzyko: ta sama wartość wysłana ponownie zostaje, bo podłogę
+    oceniasz Ty. Potwierdzenie zostaje zapisane przy obiegu, więc kolejny zapis już nie pyta;
+    nowa wartość powyżej 55 °C pyta znowu.
 - **Termostatyczny zawór mieszający (stały)** — pytamy o jego nastawę: mówi strefom, jaką wodę
   dostają. Kocioł idzie po krzywej; zawór stoi otwarty, gdy woda jest na poziomie nastawy lub
   niżej.
@@ -1188,10 +1189,10 @@ dopisuje swoje pokoje przy zapisie), a z nich te z podłogówką albo konwektora
 drugi obieg, pierwszy zatrzymuje wszystkie pokoje, których nie bierze nowy; gdy zostanie jeden
 obieg, znów obejmuje wszystkie pokoje.
 
-Pokój zasilany przez dwa obiegi — grzejnik z jednego,
-pętla podłogówki z drugiego — trafia do każdego przez swoje urządzenia (**Pojedyncze urządzenia
-pokoju**, poziom zaawansowany); pozostaje jednym pokojem, liczonym raz. Pokój poza obiegami
-liczy się do tego, ile pokoi woła o ciepło, ale nie do wody żadnego obiegu.
+Pokój zasilany przez dwa obiegi — grzejnik z jednego, pętla podłogówki z drugiego — trafia do
+każdego przez swoje urządzenia (**Pojedyncze urządzenia pokoju**, poziom zaawansowany);
+pozostaje jednym pokojem, liczonym raz. Pokój poza obiegami liczy się do tego, ile pokoi woła o
+ciepło, ale nie do wody żadnego obiegu.
 
 Termostaty VT, których jego kocioł centralny nie liczy, wymieniają naprawy, osobna dla każdego
 termostatu: zaznacz je w VT, gdy kocioł grzeje ich pokój i mają prosić o ciepło. Dwa rodzaje są
@@ -1262,12 +1263,12 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
   - Siłownik trójpunktowy na dwóch przełącznikach (otwórz, zamknij) nie jest obsługiwany.
 - **Ogranicznik bezpieczeństwa podłogi jest zamontowany** — pytanie, gdy któryś pokój obiegu ma
   podłogówkę. Norma europejska EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika
-  bezpieczeństwa, niezależnego od sterowania i działającego także bez prądu. Ogranicznik odcina
-  podłodze ciepło — najczęściej jako termostat na zasilaniu podłogi, który wyłącza jej pompę.
-  Wymagają go też producenci kotłów i podłogówki (Buderus, Viessmann, Wolf, ESBE). **Sterowanie
-  zostaje wyłączone, dopóki nie potwierdzisz, że jest zamontowany.** Bezpieczeństwo wtyczki go
-  nie zastępuje: gdy Home Assistant stanie albo zawór zatnie się otwarty, podłogę chroni tylko
-  ogranicznik.
+  bezpieczeństwa, niezależnego od sterowania i działającego także bez prądu. Ogranicznik musi
+  odciąć podłodze ciepło — najczęściej to termostat na zasilaniu podłogi, który wyłącza jej
+  pompę. Wymagają go też producenci kotłów i podłogówki (Buderus, Viessmann, Wolf, ESBE).
+  **Sterowanie zostaje wyłączone, dopóki nie potwierdzisz, że jest zamontowany.** Bezpieczeństwo
+  wtyczki go nie zastępuje: gdy Home Assistant stanie albo zawór zatnie się otwarty, podłogę
+  chroni tylko ogranicznik.
 
 **Bezpieczeństwo zaworu.** Dla obu rodzajów napędu:
 
@@ -1304,10 +1305,10 @@ zatrzymuje sterowania kotłem.
   albo `off`);
 - przyczynę zamknięcia dla bezpieczeństwa (`too_hot`, `sensor_lost`).
 
-Wodę teraz obiegu pokazuje też osobny czujnik, **Zadana wody zmieszanej, obieg N**, zapisywany w
-historii Home Assistanta razem ze stanem napędu i przyczyną zamknięcia dla bezpieczeństwa. Dziennik
-zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla bezpieczeństwa
-([4.12](#412-strona-smart-boiler-i-karty)).
+Wodę teraz każdego obiegu pokazuje też osobny czujnik, **Zadana wody zmieszanej, obieg N**,
+zapisywany w historii Home Assistanta razem ze stanem napędu i przyczyną zamknięcia dla
+bezpieczeństwa. Dziennik zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla
+bezpieczeństwa ([4.12](#412-strona-smart-boiler-i-karty)).
 
 Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
 
@@ -1315,12 +1316,12 @@ Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
 - swój opis pod rysunkiem instalacji — zadaną i stan zaworu krótkimi słowami, np. **nie
   prowadzi**. Pełne słowa widać po wskazaniu opisu i na liście pod wąskim rysunkiem. Wodę
   zmieszaną widać przy zaworze;
-- własny wykres w **Ostatnich 24 h**, pod wodą kotła:
+- własny wykres w **Ostatnich 24 h**, pod wodą kotła. Wykres wypełnia się od aktualizacji:
+  godzin sprzed niej na nim nie ma. Pokazuje:
   - wodę zmieszaną i zadaną (przerywaną), w kolorze obiegu z krzywej grzewczej, z czasem
     zamknięcia zaworu dla bezpieczeństwa zaznaczonym na czerwono;
   - tor **<obieg>: zawór** obok pracy kotła — zielony, gdy wtyczka prowadzi zawór, czerwony, gdy
     jest zamknięty dla bezpieczeństwa.
-  - Wykres wypełnia się od aktualizacji: godzin sprzed niej na nim nie ma;
 - w **Kocioł teraz** wodę zmieszaną i zadaną jako liczby oraz własną krzywą słowami (nachylenie,
   przesunięcie i najwyższa woda albo stała woda); obieg prosto z kotła podaje nachylenie i
   przesunięcie krzywej głównej;
@@ -1340,8 +1341,10 @@ i przerywaną zadaną tego zaworu. **Kocioł teraz** pokazuje jego zasilanie i p
 obiegiem. Obieg prosto z kotła bez własnych czujników nie pokazuje żadnych: jego woda to woda
 kotła z grupy **Woda**.
 
-Rysunek pokazuje zasilanie przy zaworze i powrót obok rury powrotnej, a na wąskiej karcie wymienia
-oba pod rysunkiem. Powrót służy tylko do wyświetlania: sterowanie nigdy go nie czyta.
+Dla obiegu z własnymi czujnikami rysunek pokazuje zasilanie przy zaworze i powrót obok rury
+powrotnej, a na wąskiej karcie wymienia oba pod rysunkiem.
+
+Powrót służy tylko do wyświetlania: sterowanie nigdy go nie czyta.
 
 Zawór zostawiony zamknięty przez całe lato może się zaciąć: producenci kotłów codziennie krótko
 nim ruszają, a wtyczka jeszcze tego nie robi. Poruszaj nim czasem ręcznie albo zostaw to jego
