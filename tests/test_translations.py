@@ -1752,3 +1752,21 @@ def test_the_left_out_texts_do_not_say_the_sensor_gives_nothing() -> None:
     # I14.13: a degree in a text is a placeholder in Home Assistant's unit, never "°C" in the text.
     for key in LEFT_OUT_TEXTS:
         assert not re.search(r"\d\s*°", issues[key]["description"]), key
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_the_outdoor_sensor_alarm_names_its_attributes_and_each_reason(language: str) -> None:
+    """W40, the third rule added after the code's critique: the alarm "outdoor sensor left out"
+    carries ``reason`` (``stuck`` before ``warm``) and ``since``. Both attributes have a name in
+    every language, and ``reason`` a text for each of its two states — Home Assistant shows
+    the text, not the code. The repair issue's ``reason`` placeholder is filled from these."""
+    alarm = _texts(language)["entity"]["binary_sensor"]["alarm_outdoor_sensor_suspect"]
+    attributes = alarm["state_attributes"]
+    assert attributes["reason"]["name"].strip(), language
+    assert attributes["since"]["name"].strip(), language
+    states = attributes["reason"]["state"]
+    assert set(states) == {"stuck", "warm"}, language
+    for code, text in states.items():
+        assert text.strip(), (language, code)
+        assert text != code, (language, code)
+    assert states["stuck"] != states["warm"], language
