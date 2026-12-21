@@ -15,9 +15,10 @@ and 2026-12-18, ``docs/en/development/plans/plan-w33-outdoor-cutoff.md`` R2):
 3. The outdoor sensor without a reading and the weather entity standing in: for the curve's hour
    (``ControlConfig.outdoor_hold_s``, by default ``core.curve.DEFAULT_HOLD_S``) after the
    cut-off last acted on the sensor, the state stays as it was, as on ``held``; then the weather
-   entity is compared. Not where the monitor's check rejected a live sensor (stuck, or deviating
-   warm): the weather entity is compared at once. So a sensor that drops out and comes back
-   changes the state at most once an hour.
+   entity is compared. Not while control keeps the sensor left out (stuck, or reading too warm:
+   ``core.signal_check.OutdoorRejection``), with or without a reading of its own: the weather
+   entity is compared at once. So a sensor that drops out and comes back changes the state at most
+   once an hour.
 4. A frozen reading: where the live source — the sensor or the weather entity — has sent no report
    for ``FROZEN_S``, the cut-off lets go (``no_live_reading``). A source that reports only on a
    change earns no age limit (``core.freshness``), so its last value would otherwise stay "fresh"
@@ -32,8 +33,9 @@ and 2026-12-18, ``docs/en/development/plans/plan-w33-outdoor-cutoff.md`` R2):
    Logamatic 4000 the design minimum, Honeywell undoes its cut-off — and none keeps its cut-off
    (research/2026-12-18-w33-literature-manufacturers.md §15.8; the owner's decision 13).
 7. A live reading back after rule 4 or 6 is compared from "not holding", with no re-arm delay.
-8. Nothing is stored: after a restart the cut-off starts "not holding", and the time it last acted
-   on the sensor is unknown (rule 3 then compares the weather entity at once).
+8. Nothing of the cut-off's own state is stored: after a restart it starts "not holding", and the
+   time it last acted on the sensor is unknown (rule 3 then compares the weather entity at once).
+   Whether the sensor is left out, which the cut-off is given, control stores (W40).
 
 Pure: no Home Assistant import.
 """
@@ -194,8 +196,8 @@ def follow_cutoff(
 ) -> CutoffState:
     """The cut-off after this step (the module's rules): from the ``previous`` state, the option
     (``config``; ``None``: off), the outdoor state the curve uses after this step (``outdoor``),
-    whether the monitor's check rejected a live outdoor sensor (``sensor_rejected``: stuck, or
-    deviating warm), when the live source the curve took last reported (``reported_at``,
+    whether the outdoor sensor is left out (``sensor_rejected``: control keeps it so, stuck or
+    reading too warm), when the live source the curve took last reported (``reported_at``,
     ``None``: not known — rule 4 does not act) and the curve's hour (``hold_s``, rule 3: the one
     the curve holds its last value for)."""
     value, source = _finite(outdoor.effective), outdoor.source
@@ -218,7 +220,7 @@ def follow_cutoff(
     report = _report_time(previous, raw, now)
     sensor_at = None if previous.sensor_at is None else min(previous.sensor_at, now)
     if sensor_rejected:
-        sensor_at = None  # rule 3 is for a sensor without a reading, not one the check rejected
+        sensor_at = None  # rule 3 is for a sensor without a reading, not one left out
 
     def state(holding: bool, status: CutoffStatus, acted_at: float | None) -> CutoffState:
         return CutoffState(

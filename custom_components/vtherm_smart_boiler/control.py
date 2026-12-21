@@ -225,6 +225,7 @@ from .core.curve import (
     OutdoorSource,
     OutdoorState,
     day_mean,
+    day_mean_readings,
     last_known_at,
 )
 from .core.demand import zone_wants_heat
@@ -320,7 +321,15 @@ from .core.reload_carry import (
     carry_taken,
     carry_window_s,
 )
-from .core.signal_check import OutdoorStatus, curve_sensor
+from .core.signal_check import (
+    NOT_REJECTED,
+    OutdoorCheck,
+    OutdoorRejection,
+    curve_sensor,
+    follow_rejection,
+    rejection_from_stored,
+    rejection_to_stored,
+)
 from .core.signals import Signal
 from .core.zone_watch import in_recognition, no_zone_issue_due, vt_unknown_issue_due
 from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
@@ -488,8 +497,9 @@ READ_BACK_WAIT_ISSUE = "read_back_waiting"
 READ_BACK_WAIT_S = 300.0
 # I14.11: while control runs without any outdoor reading — on the last value held, then the last
 # day's mean, or the curve's value at −15 °C with too little recorded — a repair issue (warning)
-# says what the water follows, ``<this>_<source>`` its text, once both have been missing this
-# long (a short dropout tells nothing); it goes once a reading returns. 15 min lies inside the
+# says what the water follows, ``<this>_<source>`` its text (``…_left_out`` while the sensor is
+# left out, W40), once both have been missing this long (a short dropout tells nothing); it goes
+# once a reading returns. 15 min lies inside the
 # 5–60 min after which bus devices declare a value lost (Theben EU 1 KNX, p. 32); a wired
 # sensor's fault is shown at once (research/2026-11-30-deep-control-values.md, 1c).
 OUTDOOR_LOST_ISSUE = "outdoor_lost"
@@ -802,6 +812,30 @@ def _outdoor(raw: Any) -> OutdoorState:
 _OUTDOOR_SOURCES_BEFORE = frozenset({"none"})
 
 
+def _outdoor_rejection(
+    raw: Any, now: float, sensor: str | None, weather: str | None
+) -> OutdoorRejection:
+    """W40: the outdoor sensor's rejection the last run kept, for the ``sensor`` and ``weather``
+    entities the options name now; anything else raises ``ValueError``. Dropped where the outdoor
+    sensor is another entity, or no weather entity is left to check one with. With another weather
+    entity only the stuck kind stays: it ends by the sensor's own change, while reading too warm
+    was judged against the old one (W40-D2, a1)."""
+    rejection = rejection_from_stored(raw, now)
+    judged, against = raw.get("sensor"), raw.get("weather")
+    if not isinstance(judged, str) or not isinstance(against, str):
+        raise ValueError(f"not an outdoor rejection: {raw!r}")
+    if judged != sensor or not weather:
+        return NOT_REJECTED
+    return rejection if against == weather else replace(rejection, warm_since=None)
+
+
+def _left_out_kind(rejection: OutdoorRejection) -> str | None:
+    """Why the outdoor sensor is left out, as its text's code: "stuck" before "warm"."""
+    if rejection.stuck:
+        return "stuck"
+    return "warm" if rejection.warm else None
+
+
 def _times(raw: Any) -> tuple[float, ...]:
     """A stored list of moments; anything else raises ``ValueError``."""
     if not isinstance(raw, list):
@@ -874,7 +908,7 @@ class ControlAlarm(StrEnum):
     CONTROL_ERROR = "control_error"
     BOILER_LINK_LOST = "boiler_link_lost"  # the boiler's data lost while control is on (X2)
     CORRECTION_AT_LIMIT = "correction_at_limit"  # the comfort correction at 3 K for hours
-    OUTDOOR_SENSOR_SUSPECT = "outdoor_sensor_suspect"  # stuck, or far from the weather
+    OUTDOOR_SENSOR_SUSPECT = "outdoor_sensor_suspect"  # kept as stuck, or as reading too warm (W40)
     MONITOR_FAILED = "monitor_failed"  # the plugin's own monitor fails for five minutes
     # Control does not hold the boiler where a hand-back stops heating, and a room is near
     # freezing: frost protection rests on the boiler's own (S-57). Information only.
@@ -1275,10 +1309,24 @@ class ControlUnit:
         # whether its repair issue is up.
         self._read_back_wait_since: float | None = None
         self._read_back_issue = False
+        # W40: the outdoor sensor's rejection kept, stored with the control state; the sensor and
+        # the weather entity it is judged by; and the last analysis whose verdict it took — each
+        # is taken once, at the first step that sees it.
+        self._outdoor_rejection = NOT_REJECTED
+        self._outdoor_judged_by: tuple[str | None, str | None] = (
+            coordinator.config.signals.get(Signal.OUTDOOR),
+            coordinator.config.weather,
+        )
+        self._outdoor_analysis: object = None
         # I14.11: since when both outdoor readings are missing, and the stand-in (with the hold's
-        # end) the outdoor-lost repair issue tells of, while it is up.
+        # end, and why the sensor is left out where it is) the outdoor-lost repair issue tells
+        # of, while it is up.
         self._outdoor_missing_since: float | None = None
-        self._outdoor_lost_issue: tuple[OutdoorSource | None, str | None] = (None, None)
+        self._outdoor_lost_issue: tuple[OutdoorSource | None, str | None, str | None] = (
+            None,
+            None,
+            None,
+        )
         # Z4-11: whether the issue of a command ignored from the start, with nothing else heating
         # the house, is up.
         self._ignored_issue = False
@@ -1445,12 +1493,20 @@ class ControlUnit:
 
     def rename_entity(self, old: str, new: str) -> bool:
         """P-19: Home Assistant renamed an entity: what this unit keeps for it follows — the
-        options the boiler was taken with (stored with the control state) and a target another
-        controller holds. Whether anything changed; the options themselves are saved by the
-        caller, which reloads."""
+        options the boiler was taken with (stored with the control state), a target another
+        controller holds, and the two entities a kept outdoor rejection was judged by (W40: the
+        same sensor under another name stays left out). Whether anything changed; the options
+        themselves are saved by the caller, which reloads."""
         raw = rename_in_control(self._raw, old, new)
         taken = {new if target == old else target for target in self._taken_targets}
         changed = raw != self._raw or taken != self._taken_targets
+        sensor, weather = self._outdoor_judged_by
+        if old in (sensor, weather):
+            self._outdoor_judged_by = (
+                new if sensor == old else sensor,
+                new if weather == old else weather,
+            )
+            changed = changed or self._outdoor_rejection.kept
         self._raw = raw
         self._taken_targets = taken
         if isinstance(self._taken_with, Mapping):
@@ -1553,6 +1609,8 @@ class ControlUnit:
             "link_lost_issue": HAND_BACK_LINK in self._hand_back_issues and not self.hand_back_only,
             # I12.22: the curve's outdoor mean, kept through a reload and a restart.
             **_stored_outdoor(session.loop.control.outdoor),
+            # W40: the outdoor sensor kept left out, with the entities it was judged by.
+            **self._stored_outdoor_rejection(),
             # I28.4: each mixing valve's drive that holds its entity, A's target found with it.
             **({"mixing": self._mixing.stored()} if self._mixing.holding else {}),
             # I26.2: the hold of VT's "off" in force and when it last moved — it moves at most
@@ -1569,6 +1627,15 @@ class ControlUnit:
             theirs = earlier.stored()
             state |= {key: theirs[key] for key in _EARLIER_DEBT}
         return state
+
+    def _stored_outdoor_rejection(self) -> dict[str, Any]:
+        """W40: the kept rejection of the outdoor sensor as stored — absent where none is kept —
+        with the sensor and the weather entity it was judged by, so a changed setting drops it."""
+        if not self._outdoor_rejection.kept:
+            return {}
+        sensor, weather = self._outdoor_judged_by
+        kept = rejection_to_stored(self._outdoor_rejection)
+        return {"outdoor_rejection": {"sensor": sensor, "weather": weather, **kept}}
 
     def restore(self, data: Mapping[str, Any], carry: ReloadCarry | None = None) -> None:
         """What the last run stored, field by field: a broken field is skipped and logged, the
@@ -1602,6 +1669,14 @@ class ControlUnit:
         relay_timer_seen: float | None = field("relay_timer_seen_s", _length, None)
         relay_lapses: tuple[tuple[float, float], ...] = field("relay_lapses", _lapses, ())
         outdoor: OutdoorState = field("outdoor", _outdoor, OutdoorState())
+        # W40: unreadable, none is kept: the first analysis judges the sensor again.
+        self._outdoor_rejection = field(
+            "outdoor_rejection",
+            lambda raw: _outdoor_rejection(
+                raw, dt_util.utcnow().timestamp(), *self._outdoor_judged_by
+            ),
+            NOT_REJECTED,
+        )
         relay = self.options.relay
         if data.get("relay_timer_entity") != relay.entity or relay.timer is not RelayTimer.UNKNOWN:
             # Another relay's, or its timer declared since: nothing to recognise any more.
@@ -3200,7 +3275,7 @@ class ControlUnit:
             # The relay out of reach for five minutes while the switch is on (R6): no hand-back.
             (self.enabled and out.relay_unreachable, ControlAlarm.RELAY_UNREACHABLE),
             (out.decision.correction_at_limit, ControlAlarm.CORRECTION_AT_LIMIT),  # information
-            (self._outdoor_suspect(now), ControlAlarm.OUTDOOR_SENSOR_SUSPECT),  # left out
+            (self._outdoor_suspect(), ControlAlarm.OUTDOOR_SENSOR_SUSPECT),  # left out
             (monitor_failed, ControlAlarm.MONITOR_FAILED),  # a blocker: control is handed back
         ):
             if flagged:
@@ -3366,8 +3441,9 @@ class ControlUnit:
         the weather entity's — have been missing for ``OUTDOOR_LOST_ISSUE_S``, a repair issue
         (warning) says what the water follows: the last reading, held until a given time; the
         last day's mean of the recorded readings; or the curve's value at −15 °C with too little
-        recorded — its text following the source. It goes once a reading returns, and with
-        control off."""
+        recorded — its text following the source. While the outdoor sensor is left out (W40-D3 a),
+        a text of its own says so and why, and names the mean as the weather entity's: the sensor
+        may well read. It goes once a reading returns, and with control off."""
         control = self._session.loop.control
         outdoor = control.outdoor
         if outdoor.source not in _OUTDOOR_STAND_INS:
@@ -3385,23 +3461,27 @@ class ControlUnit:
         if outdoor is not None and source is OutdoorSource.HELD and outdoor.updated_at is not None:
             hold = self.options.loop.control.outdoor_hold_s
             until = _local_minute(outdoor.updated_at + hold)
-        if (source, until) == self._outdoor_lost_issue:
+        left_out = None if source is None else _left_out_kind(self._outdoor_rejection)
+        if (source, until, left_out) == self._outdoor_lost_issue:
             return
         issue_id = f"{OUTDOOR_LOST_ISSUE}_{self._coordinator.config_entry.entry_id}"
         if source is None:
-            if self._outdoor_lost_issue != (None, None):
+            if self._outdoor_lost_issue != (None, None, None):
                 ir.async_delete_issue(self._hass, DOMAIN, issue_id)
                 _LOGGER.info("An outdoor temperature is read again: the curve follows it")
-            self._outdoor_lost_issue = (None, None)
+            self._outdoor_lost_issue = (None, None, None)
             return
         _LOGGER.warning(
-            "No outdoor temperature from the sensor or the weather entity: the water follows %s",
+            "No outdoor temperature from the %s: the water follows %s",
+            "sensor or the weather entity"
+            if left_out is None
+            else "weather entity, and the outdoor sensor is left out",
             {
                 OutdoorSource.HELD: f"the last reading until {until}",
                 OutdoorSource.AVERAGE: "the last day's mean",
             }.get(source, "the cold-day value"),
         )
-        self._outdoor_lost_issue = (source, until)
+        self._outdoor_lost_issue = (source, until, left_out)
         ir.async_create_issue(
             self._hass,
             DOMAIN,
@@ -3409,14 +3489,25 @@ class ControlUnit:
             is_fixable=False,
             is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
-            translation_key=f"{OUTDOOR_LOST_ISSUE}_{source.value}",
+            translation_key=f"{OUTDOOR_LOST_ISSUE}_{source.value}"
+            + ("" if left_out is None else "_left_out"),
             translation_placeholders={
                 **({"until": until} if until is not None else {}),
+                **({"reason": self._left_out_text(left_out)} if left_out is not None else {}),
                 # I14.13: the cold day's outdoor temperature in Home Assistant's unit; the makers'
                 # usual stand-in (0 °C) is in the user guide (I15.5).
                 "cold_day_outdoor": format_temperature(CURVE_REFERENCE_OUTDOOR_C, self._system),
             },
         )
+
+    def _left_out_text(self, kind: str) -> str:
+        """Why the outdoor sensor is left out (``_left_out_kind``), in Home Assistant's language —
+        a coded text as the entities' attributes take theirs (P-39), kept with the alarm "outdoor
+        sensor left out": only the outdoor-lost issue shows it."""
+        from .entity import code_text  # imports this module itself
+
+        alarm = f"alarm_{ControlAlarm.OUTDOOR_SENSOR_SUSPECT.value}"
+        return code_text(self._coordinator, "binary_sensor", alarm, "reason", kind)
 
     def _delete_read_back_issue(self) -> None:
         if self._read_back_issue:
@@ -4217,9 +4308,9 @@ class ControlUnit:
         # limit — the user's, or the one its source earned by repeating unchanged values (I6) —
         # each by its own, the weather entity's apart from the outdoor sensor's (P-41). A sensor
         # the monitor found stuck leaves the curve to the weather entity, then the held value and
-        # the fallback; one far from the weather gives way where the weather reads colder (more
-        # heat, which the valves throttle), and without a weather reading where the check saw it
-        # read warmer.
+        # the stand-ins, until its reading changes; one far from the weather gives way where the
+        # weather reads colder (more heat, which the valves throttle), and one found reading too
+        # warm, without a weather reading, until a check with the weather finds it good (W40).
         outdoor_age = coordinator.max_age(Signal.OUTDOOR)
         weather = None
         weather_reported_at = None
@@ -4228,17 +4319,18 @@ class ControlUnit:
             if reading.is_fresh(now, coordinator.weather_max_age()):
                 weather = float(reading.value) if reading.value is not None else None
                 weather_reported_at = reading.reported_at
-        check = getattr(self._coordinator.analysis, "outdoor", None)
         fresh_sensor = snapshot.number(Signal.OUTDOOR, outdoor_age)
-        sensor = curve_sensor(check, fresh_sensor, weather)
+        check = self._follow_outdoor_rejection(now, fresh_sensor, weather_fresh=weather is not None)
+        rejection = self._outdoor_rejection
+        sensor = curve_sensor(check, rejection, fresh_sensor, weather)
         day = self._outdoor_day_mean(now) if sensor is None and weather is None else None
-        # W33 (R2 rules 3 and 4): the outdoor cut-off is told whether the monitor's check
-        # rejected a live sensor — stuck, or deviating warm: it then reaches the controller as
-        # none, like a sensor without a reading, and the weather entity decides at once — and
-        # when the live source the curve takes (the sensor before the weather entity, as
-        # ``core.curve.update_outdoor`` takes them) last reported, changed or not; none where
-        # the curve takes neither.
-        sensor_rejected = fresh_sensor is not None and sensor is None
+        # W33 (R2 rules 3 and 4): the outdoor cut-off is told whether the sensor is left out —
+        # kept as stuck or reading too warm, with or without a reading of its own (W40), or the
+        # warmer of two that disagree: it reaches the controller as none, like a sensor without a
+        # reading, and the weather entity decides at once — and when the live source the curve
+        # takes (the sensor before the weather entity, as ``core.curve.update_outdoor`` takes
+        # them) last reported, changed or not; none where the curve takes neither.
+        sensor_rejected = sensor is None and (fresh_sensor is not None or rejection.kept)
         if sensor is not None:
             reported_at = snapshot.reading(Signal.OUTDOOR).reported_at
         elif weather is not None:
@@ -4294,12 +4386,48 @@ class ControlUnit:
             mixing_capped=self._mixing.capped,
         )
 
+    def _follow_outdoor_rejection(
+        self, now: float, sensor: float | None, *, weather_fresh: bool
+    ) -> OutdoorCheck | None:
+        """W40: whether the outdoor sensor is kept left out, followed at every control step,
+        control on or off, before the curve takes a reading — also with no analysis at all, as
+        after a restart: a verdict that lapses never brings a bad sensor back. Each analysis'
+        verdict is taken once, at the first step that sees it, with the weather entity's freshness
+        of that step: an old one, made while the weather was lost, must not end the rejection
+        merely because the weather reads again. A change is stored at once. The last analysis'
+        check, not aged, for ``curve_sensor``."""
+        coordinator = self._coordinator
+        analysis = coordinator.analysis
+        check: OutdoorCheck | None = getattr(analysis, "outdoor", None)
+        verdict = check if analysis is not self._outdoor_analysis else None
+        self._outdoor_analysis = analysis
+        before = self._outdoor_rejection
+        after = follow_rejection(before, verdict, sensor, weather_fresh=weather_fresh, now=now)
+        if after == before:
+            return check
+        self._outdoor_rejection = after
+        if _left_out_kind(after) != _left_out_kind(before):
+            if after.kept:
+                _LOGGER.info(
+                    "The outdoor sensor is left out of the heating curve: %s",
+                    f"stuck at {after.stuck_value:.1f} °C"
+                    if after.stuck_value is not None
+                    else "it reads much warmer than the weather entity",
+                )
+            else:
+                _LOGGER.info("The outdoor sensor is taken into the heating curve again")
+        # While the control store fails, its retry once a minute carries the change (PB-16).
+        if not coordinator.control_store_failing:
+            coordinator.schedule_control_save()
+        return check
+
     def _outdoor_day_mean(self, now: float) -> float | None:
         """The owner's answer (I14.11): without any outdoor reading and the hold over, the last
         day's mean of the plugin's recorded readings — the sensor's, the weather entity's where
-        it had none — over the 24 hours that end at the last good one; ``None`` with too little
-        recorded, while the last value still holds, and once taken (the controller holds it
-        while the readings stay lost)."""
+        it had none; the weather entity's alone while the sensor is left out (W40-D1 a), with or
+        without a reading of its own — over the 24 hours that end at the last good one; ``None``
+        with too little recorded, while the last value still holds, and once taken (the controller
+        holds it while the readings stay lost)."""
         outdoor = self._session.loop.control.outdoor
         if outdoor.source is OutdoorSource.AVERAGE:
             return None
@@ -4308,7 +4436,9 @@ class ControlUnit:
         held = outdoor.source is not OutdoorSource.COLD_DAY and outdoor.effective is not None
         if held and since is not None and now - since <= hold:
             return None  # the last value still holds (``DEFAULT_HOLD_S``)
-        readings = self._coordinator.history.outdoor()
+        readings = day_mean_readings(
+            self._coordinator.history, left_out=self._outdoor_rejection.kept
+        )
         end = outdoor.updated_at if outdoor.updated_at is not None else last_known_at(readings, now)
         return None if end is None else day_mean(readings, min(end, now))
 
@@ -4317,11 +4447,12 @@ class ControlUnit:
         never be seen to get through, so control does not take the boiler (P-21)."""
         return not gateway_read_back_confirms(self.options) or self._confirmed() is not None
 
-    def _outdoor_suspect(self, now: float) -> bool:
-        """The monitor's check found the outdoor sensor stuck, or far from the weather — from an
-        analysis recent enough to judge by (PB-18)."""
-        check = self._coordinator.outdoor_check(now)
-        return check is not None and check.status in (OutdoorStatus.STUCK, OutdoorStatus.DEVIATES)
+    def _outdoor_suspect(self) -> bool:
+        """W40 (W40-D3 a): control keeps the outdoor sensor as stuck or as reading too warm — on
+        for as long as it is distrusted, also at a step where the warm one reads colder than the
+        weather entity and is used. A sensor reading colder than the weather is no reason: the
+        curve uses it."""
+        return self._outdoor_rejection.kept
 
     def _hand_back_alarms(self) -> tuple[str, ...]:
         """The active alarms that latch control (decision 7's allow-list, S-30): another
