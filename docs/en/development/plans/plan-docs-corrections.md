@@ -572,7 +572,8 @@ Needs DC-D1, DC-D2, DC-D3.
 
   The names, listed for the owner and approved on 2026-12-20 ("zgoda na plany"): the nine
   release plans keep theirs; the 34 step plans lose the release and gain their subject; the nine
-  topic plans get their code in front.
+  topic plans get their code in front, and so does W39's plan, written since
+  (`plan-deploy-from-github.md` → `plan-w39-deploy-from-github.md`).
   `plan-0.2-g11.md` → `plan-g11-comfort.md`; `plan-0.2-i6.md` → `plan-i6-connection-setup.md`;
   `plan-0.2-i7.md` → `plan-i7-settings-menu.md`; `plan-0.2-i8.md` → `plan-i8-boiler-forms.md`;
   `plan-0.2-i9.md` → `plan-i9-water-data.md`; `plan-0.2-i10.md` → `plan-i10-boiler-page.md`;
