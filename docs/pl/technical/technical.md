@@ -519,7 +519,7 @@ bezpieczeństwo — alarmy `mixed_water_too_hot`, `mixed_sensor_lost` i `mixing_
 które istnieją tylko wtedy, gdy opcje mają taki obieg (`control_alarms_for`), i włączają się tylko
 wtedy, gdy sterowanie trzyma kocioł; jej obiegi zamknięte i ograniczone idą do sterownika
 (`ControlInputs.mixing_closed`, `mixing_capped`; ograniczone idą za `Safety.stuck` albo trzymaniem).
-`MixingDrives.cannot_close` daje obiegi, których regulator nie może zamknąć, z jego najniższą
+`MixingDrives.cannot_close` daje obiegi, których sterownik nie może zamknąć, z jego najniższą
 wartością, dla zgłoszenia `mixing_controller_range_<wpis>_<obieg>` (ostrzeżenie, bez naprawy,
 pojawia się, gdy zakres jest błędny od `MIXING_RANGE_S`, 60 s, przy włączonym sterowaniu; znika
 razem z błędem albo przy wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko
@@ -1078,10 +1078,13 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   sterowania albo obiegu nie ma, wybrano przekaźnik. Zgłoszenie `mixing_left_<encja>`
   (ostrzeżenie, z naprawą, trwałe; teksty `mixing_left_target` z zastaną temperaturą,
   `mixing_left_target_unknown` i `mixing_left_valve` dla zaworu położeniowego) mówi, co ustawić
-  ręcznie, a zapis opuszcza magazyn. Tak samo, gdy ustawień nie da się odczytać (zapis zostaje), i
+  ręcznie, a zapis opuszcza magazyn. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
+  więc zawór jest zgłaszany znowu przy każdym starcie, aż ustawienia da się odczytać. Tak samo
   przy usunięciu wpisu, gdy zawór jest trzymany (zgłoszenie przeżywa wpis). Encja o zmienionej
-  nazwie jest śledzona (`MixingDrives.rename_entity`), więc jej oddanie idzie pod nową nazwę.
-  Zapis bez nazwy encji jest porzucany z wpisem w dzienniku.
+  nazwie jest śledzona (`MixingDrives.rename_entity`), więc jej oddanie idzie pod nową nazwę;
+  encja sterownika albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
+  one wskazują (`_circuit_entities` w `config.py`). Zgłoszenie wskazuje encję usuniętą z Home
+  Assistanta tak samo jak pozostałe. Zapis bez nazwy encji jest porzucany z wpisem w dzienniku.
 - **Zapisywane od razu:** każda zmiana, której awaria nie może zgubić — znacznik sterowania,
   zatrzask, zaległe oddanie kotła — jest zapisywana natychmiast i atomowo. Wynik każdego zapisu
   jest odnotowywany; nieudany zapis tworzy zgłoszenie w Naprawach (pełny dysk albo pamięć tylko
