@@ -98,7 +98,8 @@ wygasa i sterowanie zostaje włączone.
 - **„Nie daje ciepła”** (`binary_sensor`, klucz `no_heat`; `core/boiler_call.py`): jeden sygnał
   dla całego domu, włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go nie daje
   (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł
-  centralny VT nie wzywa ciepła, ciepła woda, usterka kotła albo wtyczka nie może ręczyć za ciepło;
+  centralny VT nie wzywa ciepła, ciepła woda, usterka kotła, odcięcie zewnętrzne albo wtyczka nie może
+  ręczyć za ciepło;
   wyłączony w czasie opóźnienia włączenia VT (I21.3). Wyliczany z decyzji sterowania w każdym kroku; niedostępny,
   gdy sterowanie jest wyłączone; trzyma ostatnią wartość, dopóki stoją tylko blokady startu, cokolwiek
   zdecyduje sterowanie, poza oddaniem kotła i usterką kotła (I12.16, F30). Użytkownik wybiera go w ustawieniu „heating unavailable” w
@@ -420,10 +421,11 @@ wyłączenie grzania z decyzji VT (pomocnik), a temperatura wody z krzywej (`cor
 limitów i rampy. „Wyłącz” VT jest wykonywane, gdy trwa przez czas przytrzymania, a grzanie trwa
 przez odliczanie opóźnienia włączenia VT (I23); oba przytrzymania tylko wtedy, gdy płynie ciepło
 — płomień pali się bez ciepłej wody —, według czasu, gdy płomień nie jest znany, więc
-przytrzymanie nigdy nie zapala palnika (I26.1). Długość przytrzymania pochodzi z danych
+na przekaźniku przytrzymanie może znów zapalić palnik (I26.1). Długość przytrzymania pochodzi z danych
 instalacji (I26.2): czysta funkcja na historii, którą monitor trzyma dla pomocnika VT, płomienia
 i ciepłej wody — domyślnie 120 s, inaczej z tego, jak szybko pokoje znów wołały po „wyłącz” VT
-w ostatnich 7 dniach, w granicach 30–180 s —, wyliczana przy starcie i raz na dobę, zmienia się
+w ostatnich 7 dniach, w granicach 30–180 s (0 s, gdy VT ma opóźnienie włączenia, 30 s, gdy go nie
+ma, jeśli pokoje rzadko wołają znów w tym czasie) —, wyliczana przy starcie i raz na dobę, zmienia się
 najwyżej o 30 s na dobę; jednostka sterowania przekazuje obowiązującą długość sterownikowi. Stan
 sterowania ją pokazuje (`vt_off_hold_s`, `vt_off_hold_source`), diagnostyka — jej próbki,
 powroty i ich udział.

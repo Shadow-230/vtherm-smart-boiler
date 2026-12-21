@@ -97,7 +97,8 @@ where the setpoint lapses by itself and control stays on.
 - **"Gives no heat"** (`binary_sensor`, key `no_heat`; `core/boiler_call.py`): one house-wide
   signal, on while a room VT counts calls for heat and the boiler gives none (off while no room
   calls, I13.1), with its reason — VT's central boiler
-  not calling, hot water, a boiler fault, or the plugin unable to vouch for heat; off during VT's
+  not calling, hot water, a boiler fault, the outdoor cut-off, or the plugin unable to vouch for
+  heat; off during VT's
   activation delay (I21.3). Mapped from control's decision at each step; unavailable while control
   is off; its last value kept while a start's blockers alone stand, whatever control decides, but
   for a hand-back or the boiler's fault (I12.16, F30). The user
@@ -411,11 +412,12 @@ an alarm set to hand back; a missing precondition (a blocker); the boiler link l
 boiler's own fault; the outdoor cut-off (below); otherwise heating on or off from VT's decision (the helper), and the water
 temperature from the curve (`core/curve.py`), limits and ramp. VT's "off" is followed once it has
 lasted the hold, and heating goes on through VT's activation delay (I23); both holds only while
-heat flows — the flame burning without hot water —, by time while the flame is not known, so a
-hold never lights the burner (I26.1). The hold's length comes from the installation's data
+heat flows — the flame burning without hot water —, by time while the flame is not known, so on
+a relay a hold may light the burner again (I26.1). The hold's length comes from the installation's data
 (I26.2): a pure function over the history the monitor keeps of VT's helper, the flame and hot
 water — 120 s by default, else from how soon the rooms called again after VT's "off" over the
-last 7 days, within 30–180 s —, worked out at the start and once a day, moving at most 30 s a
+last 7 days, within 30–180 s (0 s where VT has an activation delay, 30 s where it has none, when
+the rooms seldom call again within it) —, worked out at the start and once a day, moving at most 30 s a
 day; the control unit hands the length in force to the controller. Control state shows it
 (`vt_off_hold_s`, `vt_off_hold_source`), the diagnostics its samples, returns and their share.
 With circuits behind a mixing valve the plugin runs (I28.3, `ControlConfig.mixing`), the water
