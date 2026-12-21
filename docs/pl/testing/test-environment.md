@@ -275,10 +275,11 @@ instancjach testowych uruchamiasz Ty), poleceniem `HA_INSTANCE=N scripts/env.sh 
 devenv/j4/setup_instance.py ROLA` (gateway, starts, relay, entity albo standalone): tworzy to, czego
 brakuje z punktów 1 do 5 (rola relay nie dostaje symulowanej bramki, punkt 4), raz restartuje
 instancję i ustawia próg urządzeń VT na 1. Gdy Home Assistant wróci, zapisuje krzywą bazową tak,
-jak robi to strona kotła (punkt 5). W rolach standalone i entity daje też wtyczce drugi obieg za
-zaworem mieszającym (zob. „Obieg z zaworem mieszającym” niżej). Z argumentem `mqtt` zamiast roli
-dodaje tylko wpis MQTT Home Assistanta na brokerze stanowiska (usługa `mqtt` z `compose.yaml`; na
-instancji entity, gdzie działa N11), a restart nie następuje:
+jak robi to strona kotła (punkt 5), w każdej roli oprócz relay. W rolach standalone i entity daje
+też wtyczce drugi obieg za zaworem mieszającym (zob. „Obieg z zaworem mieszającym” niżej). Z
+argumentem `mqtt` zamiast roli dodaje tylko wpis MQTT Home Assistanta na brokerze stanowiska
+(usługa `mqtt` z `compose.yaml`, uruchamiana tylko z jej profilem; na instancji entity, gdzie
+działa N11), a restart nie następuje:
 
 1. **Konfiguracja centralna VT**: z listą wyboru trybu centralnego i włączonym kotłem centralnym
    VT, z jego progiem liczby urządzeń na 1 (progi VT mają domyślnie 0, a 0 wyłącza próg, więc VT
@@ -291,8 +292,8 @@ instancji entity, gdzie działa N11), a restart nie następuje:
 2. **Jeden termostat VT na każdą symulowaną strefę** (`zone_living`, `zone_bedroom`, `zone_bath`):
    typ „over switch”; przełącznik bazowy `switch.boiler_sim_<zone>_valve`; temperatura pokojowa
    `sensor.boiler_sim_<zone>_temperature`; temperatura zewnętrzna `sensor.boiler_sim_outdoor`. W
-   sypialni użyj SmartPI tylko w roli gateway (algorytm strefy, który się uczy; jej wpis powstaje
-   pierwszy); w każdej innej roli TPI w każdej strefie. Każda strefa jest liczona przez kocioł
+   sypialni użyj SmartPI tylko w roli gateway (algorytm strefy, który się uczy; własny wpis SmartPI
+   powstaje przed strefami); w każdej innej roli TPI w każdej strefie. Każda strefa jest liczona przez kocioł
    centralny VT. Opóźnienie bezpieczeństwa jest to z konfiguracji centralnej (punkt 1), 1440 min:
    VT uznaje za martwy czujnik, którego stan nie był zapisany przez czas tego opóźnienia (domyślnie
    60 min), i przełącza strefę w tryb bezpieczeństwa, a ustabilizowane pokoje symulatora albo stała
@@ -332,8 +333,10 @@ instancji entity, gdzie działa N11), a restart nie następuje:
    `binary_sensor.otgw_sim_boiler_master_ch_enabled` (grzanie włączone/wyłączone); **Urządzenie sterujące** —
    ścieżka zapisu „OpenTherm Gateway”, tylko dla wpisu utworzonego przed pytaniem o połączenie;
    **Krzywa grzewcza** — nachylenie 0,97, przesunięcie 1,3 i najniższa woda 20 °C (formularz pyta o
-   najniższą wodę; nachylenie i przesunięcie zapisuje strona kotła, gdy Home Assistant wróci, a
-   własną krzywą roli starts ustawia `base.py`); **Połączenie z Versatile Thermostat** —
+   najniższą wodę; nachylenie i przesunięcie zapisuje strona kotła, gdy Home Assistant wróci, tak
+   samo w roli starts; własna krzywa roli starts — nachylenie 1,07, przesunięcie 1,7, najniższa
+   woda 25 °C — przychodzi dopiero, gdy potem uruchomisz `base.py starts`, zob. „Kryterium startów
+   na czterech instancjach” w rozdziale 5); **Połączenie z Versatile Thermostat** —
    pomocnik `input_boolean.j4_vt_central_boiler`. Program uruchamiający przywraca ten stan
    bazowy po każdym scenariuszu, który go zmienia (`devenv/j4/options.py`, zapisywany pozycja po pozycji
    w menu przez `devenv/j4/walk.py`; `tests/integration/test_j4_walk.py` przeprowadza ten sam stan
@@ -366,7 +369,7 @@ instancji entity, gdzie działa N11), a restart nie następuje:
      (własne sterowanie kotła); nie pyta o odczyty zwrotne, nastawę sterowania bierze z
      `sensor.boiler_sim_ch_setpoint`, a jej krzywa grzewcza jest jak wyżej. Rola relay ma ścieżkę
      przekaźnika: `switch.boiler_sim_relay` jako osobny styk, który zgłasza swój stan,
-     wyłączony po zaniku zasilania i w spoczynku, bez zegara wyłączania i bez własnego regulatora
+     wyłączony po włączeniu zasilania i w spoczynku, bez zegara wyłączania i bez własnego regulatora
      pokoju, i bez krzywej grzewczej.
 
 Żaden okres monitorowania nie wstrzymuje sterowania (decyzja użytkownika z 2026-10-08): sterowanie można
@@ -382,10 +385,12 @@ sprawia, że to urządzenie zachowuje się tak, jak opisuje je jeden z plików u
 (T9): `ems_esp` wygasa po czasie z pliku, a jego 0 oznacza wyłączenie grzania;
 `esphome_opentherm` trzyma to, co dostało, do swojego restartu, a potem startuje od
 `initial_setpoint` (bez niej — wartość nieznana). Przekaźnik (kocioł typu włącz/wyłącz) to
-`relay.yaml`: ma blok przekaźnika i nie ma termostatu ściennego; klasa kotła to „Włącz/wyłącz”, a
-ścieżka przekaźnika używa `switch.boiler_sim_relay`, podanego tak, jak daje go blok, z
-zaznaczonym „to jest osobny styk przekaźnika”. Ścieżka MQTT przez firmware bramki wymaga brokera w
-LXC i `mqtt_topic` w konfiguracji — tylko jeśli droga przez atrapę zawiedzie. Wdrożenie wysyła
+`relay.yaml`: ma blok przekaźnika i nie ma termostatu ściennego; tryb sterowania to „Wł./wył.
+(przekaźnik)”, a ścieżka przekaźnika używa `switch.boiler_sim_relay`, podanego tak, jak daje go
+blok, z zaznaczonym „Ten przekaźnik albo encja termostatu nie jest ustawieniem zapisywanym w
+pamięci kotła”. Ścieżka MQTT przez firmware bramki wymaga brokera (stanowisko ma go: usługa `mqtt`
+z `devenv/compose.yaml`, uruchamiana tylko z jej profilem) i `mqtt_topic` w konfiguracji — tylko
+jeśli droga przez atrapę zawiedzie. Wdrożenie wysyła
 tylko pliki `qas` w stanie, jaki trzyma GitHub, więc lokalna zmiana konfiguracji nie trafia do
 żadnej instancji: zmiana idzie przez pull request do `qas` (rozdział 3) i stamtąd jest wdrażana.
 
@@ -635,8 +640,11 @@ Test z wahaniem, uruchamiany w jednym procesie, zostaje ścisłym xfail przy dom
 i przechodzi przy cyklu 15-minutowym, który zaleca wtyczka. W Z3
 zmierzono, że kryterium jest spełnione tylko przy wyłączonej korekcie komfortu
 (`research/2026-10-02-z3-starts-ratio.md`). Kontaktowane adresy to `TEST_HA_URL` i `TEST_HA_URL_N`
-instancji oraz maszyna testowa przez SSH: runner czyta tam zapis wdrożenia przy starcie, B3 i B6
-czytają log instancji (B6 zabija też jej kontener), a X1 zmienia plik w katalogu instancji.
+instancji oraz maszyna testowa przez SSH. Co jest czytane: zapis wdrożenia, gdy runner startuje;
+zapisane wpisy instancji, w sprawdzeniu stanu bazowego przed każdym scenariuszem; log instancji,
+do diagnozy każdego nieudanego scenariusza, dla linii startu wtyczki (B1, B5) i dla powodu, dla
+którego zapis oddał kocioł (S4). Co jest zabijane: kontener instancji (B6 i Z4). Co jest zmieniane:
+plik w katalogu instancji (X1). B3 też czyta log.
 
 X1 (I19.12, `devenv/j4/device_files.py`) działa na instancji 1: to scenariusz negatywny dla
 plików urządzeń. Gdy sterowanie trzyma kocioł, wstawia zepsutą kopię pliku urządzenia bramki i
