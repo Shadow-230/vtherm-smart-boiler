@@ -1218,27 +1218,30 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
 
 - **Prosto z kotła** — obieg krzywej; sterowany jest najwyżej jeden. Jego formularz pyta zaraz
   po typie: **Pętle podłogówki bez własnego mieszacza** — Tak, Nie albo Nie wiem. Odpowiedź nie
-  czeka na pokoje z VT, więc da się ją dać już przy pierwszej konfiguracji. „Tak” wymaga
-  najwyższej temperatury wody obiegu — granicy podłogi od instalatora albo z instrukcji: za
-  gorąca woda może uszkodzić podłogę. Norma europejska EN 1264 ogranicza powierzchnię podłogi do
-  29 °C, 35 °C przy krawędziach i 33 °C w łazienkach; Uponor pokazuje, że typowa podłoga
-  przekracza 29 °C powyżej zasilania około 54 °C, więc granica to często tyle albo mniej.
-  **Limit wtyczki niczego nie odcina.** Ogranicza tylko nastawę, którą wysyła wtyczka, a jej alarm
-  może oddać kocioł; gdy wtyczka nie steruje kotłem — po oddaniu, przy wyłączonym Home
-  Assistancie — obowiązują własne ustawienia kotła. Zamontuj więc na zasilaniu podłogi osobny
-  ogranicznik temperatury, który wyłącza pompę podłogi, jak wymagają producenci ogrzewania
-  podłogowego, i ustaw też własne maksimum kotła. Dopóki odpowiedź nie brzmi „Tak” albo „Nie”,
-  sterowanie jest wyłączone, a naprawa wskazuje obieg. Pokój tego obiegu oznaczony jako
-  podłogówka liczy się jak „Tak”. Przy takiej podłodze pole najwyższej temperatury wody mówi, co
-  wpisać. Wartość powyżej 55 °C raz prosi o potwierdzenie, które nazywa ryzyko: ta sama wartość
-  wysłana ponownie zostaje, bo podłogę oceniasz Ty. Potwierdzenie zostaje zapisane przy obiegu,
-  więc kolejny zapis już nie pyta; nowa wartość powyżej 55 °C pyta znowu.
+  czeka na pokoje z VT, więc da się ją dać już przy pierwszej konfiguracji.
+  - „Tak” wymaga najwyższej temperatury wody obiegu — granicy podłogi od instalatora albo z
+    instrukcji: za gorąca woda może uszkodzić podłogę. Norma europejska EN 1264 ogranicza
+    powierzchnię podłogi do 29 °C, 35 °C przy krawędziach i 33 °C w łazienkach. Uponor pokazuje,
+    że typowa podłoga przekracza 29 °C powyżej zasilania około 54 °C, więc granica to często
+    tyle albo mniej.
+  - **Limit wtyczki niczego nie odcina.** Ogranicza tylko nastawę, którą wysyła wtyczka, a jej
+    alarm może oddać kocioł. Gdy wtyczka nie steruje kotłem — po oddaniu, przy wyłączonym Home
+    Assistancie — obowiązują własne ustawienia kotła. Zamontuj więc na zasilaniu podłogi osobny
+    ogranicznik temperatury, który wyłącza pompę podłogi, jak wymagają producenci ogrzewania
+    podłogowego, i ustaw też własne maksimum kotła.
+  - Dopóki odpowiedź nie brzmi „Tak” albo „Nie”, sterowanie jest wyłączone, a naprawa wskazuje
+    obieg. Pokój tego obiegu oznaczony jako podłogówka liczy się jak „Tak”.
+  - Przy pętlach podłogówki na tym obiegu (odpowiedź „Tak” albo pokój oznaczony jako podłogówka)
+    pole najwyższej temperatury wody mówi, co wpisać. Wartość powyżej 55 °C raz prosi o
+    potwierdzenie, które nazywa ryzyko: ta sama wartość wysłana ponownie zostaje, bo podłogę
+    oceniasz Ty. Potwierdzenie zostaje zapisane przy obiegu, więc kolejny zapis już nie pyta;
+    nowa wartość powyżej 55 °C pyta znowu.
 - **Termostatyczny zawór mieszający (stały)** — pytamy o jego nastawę: mówi strefom, jaką wodę
   dostają. Kocioł idzie po krzywej; zawór stoi otwarty, gdy woda jest na poziomie nastawy lub
   niżej.
 - **Sterowany przez inną automatykę** — mieszacz albo pompa, którymi steruje coś innego; wtyczka
   nigdy nimi nie steruje. Może wskazać encję włączoną, gdy chce ciepła (**Obieg prosi o
-  ciepło**), i potrzebną wodę (wartość albo encja, której odczyt ma pierwszeństwo); gdy prosi,
+  ciepło**), i potrzebną wodę (wartość albo encja, której odczyt ma pierwszeństwo). Gdy prosi,
   woda trzyma co najmniej tę potrzebę, bez dodatku. Potrzeba jest dla odbiornika, który chce wody
   cieplejszej, niż daje krzywa, niezależnie od pogody — nagrzewnicy, wentylacji, zasobnika. Dla
   podłogówki za mieszaczem zostaw ją pustą: krzywa wystarcza, a potrzeba podnosi kocioł przy
@@ -1254,29 +1257,31 @@ obiegu wszystkie pokoje są w nim, a jego formularz pyta tylko, które pokoje ma
 konwektory; pozostałe to grzejniki. Przy kilku obiegach każdy wymienia zasilane pokoje (obszar
 dopisuje swoje pokoje przy zapisie), a z nich te z podłogówką albo konwektorami. Gdy dodasz
 drugi obieg, pierwszy zatrzymuje wszystkie pokoje, których nie bierze nowy; gdy zostanie jeden
-obieg, znów obejmuje wszystkie pokoje. Pokój zasilany przez dwa obiegi — grzejnik z jednego,
-pętla podłogówki z drugiego — trafia do każdego przez swoje urządzenia (**Pojedyncze urządzenia
-pokoju**, poziom zaawansowany); pozostaje jednym pokojem, liczonym raz. Pokój poza obiegami
-liczy się do tego, ile pokoi woła o ciepło, ale nie do wody żadnego obiegu.
+obieg, znów obejmuje wszystkie pokoje.
+
+Pokój zasilany przez dwa obiegi — grzejnik z jednego, pętla podłogówki z drugiego — trafia do
+każdego przez swoje urządzenia (**Pojedyncze urządzenia pokoju**, poziom zaawansowany);
+pozostaje jednym pokojem, liczonym raz. Pokój poza obiegami liczy się do tego, ile pokoi woła o
+ciepło, ale nie do wody żadnego obiegu.
 
 Termostaty VT, których jego kocioł centralny nie liczy, wymieniają naprawy, osobna dla każdego
 termostatu: zaznacz je w VT, gdy kocioł grzeje ich pokój i mają prosić o ciepło. Dwa rodzaje są
 pominięte celowo i wtyczka je rozróżnia:
 
 - **Termostat nadrzędny nad innymi termostatami VT.** Pokój z dwoma rodzajami urządzeń — pętlą
-  podłogówki na przekaźniku i głowicą grzejnika — ma po jednym termostacie VT na rodzaj, a nad
-  nimi „termostat na klimacie”, którego urządzeniami są te termostaty: jedna nastawa, presety
+  podłogówki na przekaźniku i głowicą grzejnika — ma po jednym termostacie VT na rodzaj. Nad
+  nimi jest „termostat na klimacie”, którego urządzeniami są te termostaty: jedna nastawa, presety
   i harmonogram dla pokoju. Kocioł centralny VT liczy dwa termostaty pod nim, nie nadrzędny,
   inaczej pokój liczyłby się dwa razy. Wtyczka rozpoznaje taki termostat z ustawień VT (wśród
-  jego urządzeń jest termostat VT) i nigdy go nie wymienia; pokój nosi nazwę nadrzędnego,
+  jego urządzeń jest termostat VT) i nigdy go nie wymienia. Pokój nosi nazwę nadrzędnego,
   a wołanie o ciepło, obieg i odbiorniki pochodzą z termostatów pod nim.
 - **Strefa celowo poza kotłem** — na przykład grzejnik zostawiony otwarty, bez harmonogramu,
   jako obejście obiegu. Z ustawień VT nie da się jej odróżnić od pominiętego zaznaczenia, więc
   naprawa pyta: **Napraw** oznacza wybrane jako celowo poza kotłem, w ich obiegu. Taka strefa
-  dostaje wodę obiegu i nigdy nie prosi o ciepło; nie jest pokojem, więc nie bierze udziału
-  w „Nie daje ciepła” ani sprawdzeniach pokoi; jej zawór, gdy VT go podaje,
-  liczy się jako droga dla wody w ostrzeżeniu o małym przepływie. Formularz obiegu (**Celowo
-  poza kotłem**) pokazuje ten wybór i pozwala go cofnąć.
+  dostaje wodę obiegu i nigdy nie prosi o ciepło. Nie jest pokojem, więc nie bierze udziału
+  w „Nie daje ciepła” ani sprawdzeniach pokoi. Jej zawór, gdy VT go podaje, liczy się jako
+  droga dla wody w ostrzeżeniu o małym przepływie. Formularz obiegu (**Celowo poza kotłem**)
+  pokazuje ten wybór i pozwala go cofnąć.
 
 #### Obieg za zaworem mieszającym
 
@@ -1328,12 +1333,12 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
   - Siłownik trójpunktowy na dwóch przełącznikach (otwórz, zamknij) nie jest obsługiwany.
 - **Ogranicznik bezpieczeństwa podłogi jest zamontowany** — pytanie, gdy któryś pokój obiegu ma
   podłogówkę. Norma europejska EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika
-  bezpieczeństwa, niezależnego od sterowania i działającego także bez prądu, który odcina
-  podłodze ciepło — najczęściej termostatu na zasilaniu podłogi, który wyłącza jej pompę.
-  Wymagają go też producenci kotłów i podłogówki (Buderus, Viessmann, Wolf, ESBE). **Sterowanie
-  zostaje wyłączone, dopóki nie potwierdzisz, że jest zamontowany.** Bezpieczeństwo wtyczki go
-  nie zastępuje: gdy Home Assistant stanie albo zawór zatnie się otwarty, podłogę chroni tylko
-  ogranicznik.
+  bezpieczeństwa, niezależnego od sterowania i działającego także bez prądu. Ogranicznik musi
+  odciąć podłodze ciepło — najczęściej to termostat na zasilaniu podłogi, który wyłącza jej
+  pompę. Wymagają go też producenci kotłów i podłogówki (Buderus, Viessmann, Wolf, ESBE).
+  **Sterowanie zostaje wyłączone, dopóki nie potwierdzisz, że jest zamontowany.** Bezpieczeństwo
+  wtyczki go nie zastępuje: gdy Home Assistant stanie albo zawór zatnie się otwarty, podłogę
+  chroni tylko ogranicznik.
 
 **Bezpieczeństwo zaworu.** Dla obu rodzajów napędu:
 
@@ -1353,33 +1358,40 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 
 **Gdy sterowanie oddaje** — wyłączone, oddanie z dowolnego powodu albo zatrzymanie Home
 Assistanta: regulator dostaje z powrotem temperaturę zadaną, którą miał, zanim przejęło go
-sterowanie, ale nigdy powyżej najwyższej temperatury wody obiegu; zawór prowadzony położeniem
+sterowanie, ale nigdy powyżej najwyższej temperatury wody obiegu. Zawór prowadzony położeniem
 zostaje zamknięty — podłoga bez ciepła zamiast za gorącej. Włącz wtedy grzanie podłogi sam albo
 włącz sterowanie z powrotem. Po restarcie wtyczka wie, co wzięła, i to oddaje. W pierwszych
 minutach po starcie (okres rozpoznania) nic nowego nie jest zapisywane. Nieudany zapis jest
 ponawiany w następnym kroku i pokazywany w **Stanie sterowania** (`drive_failed`); nigdy nie
 zatrzymuje sterowania kotłem.
 
-**Co widzisz.** **Stan sterowania** wymienia każdy taki obieg w atrybucie `mixing_circuits`: jego
-wodę teraz, wodę zmieszaną, co wtyczka ostatnio zapisała (°C dla regulatora, % dla zaworu), co
-pokazuje encja, stan napędu (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`,
-`no_value` albo `off`) i przyczynę zamknięcia dla bezpieczeństwa (`too_hot`, `sensor_lost`). Jego
-wodę teraz pokazuje też osobny czujnik, **Zadana wody zmieszanej, obieg N**, zapisywany w historii
-Home Assistanta razem ze stanem napędu i przyczyną zamknięcia dla bezpieczeństwa. Dziennik
-zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla bezpieczeństwa
-([4.12](#412-strona-smart-boiler-i-karty)).
+**Co widzisz.** **Stan sterowania** wymienia każdy taki obieg w atrybucie `mixing_circuits`:
+
+- jego wodę teraz;
+- wodę zmieszaną;
+- co wtyczka ostatnio zapisała (°C dla regulatora, % dla zaworu);
+- co pokazuje encja;
+- stan napędu (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`, `no_value`
+  albo `off`);
+- przyczynę zamknięcia dla bezpieczeństwa (`too_hot`, `sensor_lost`).
+
+Wodę teraz każdego obiegu pokazuje też osobny czujnik, **Zadana wody zmieszanej, obieg N**,
+zapisywany w historii Home Assistanta razem ze stanem napędu i przyczyną zamknięcia dla
+bezpieczeństwa. Dziennik zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla
+bezpieczeństwa ([4.12](#412-strona-smart-boiler-i-karty)).
 
 Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
 
 - kafelek w Przeglądzie, **<obieg> — woda zmieszana**, a pod nim zadaną i stan zaworu;
 - swój opis pod rysunkiem instalacji — zadaną i stan zaworu krótkimi słowami, np. **nie
-  prowadzi**; pełne słowa widać po wskazaniu opisu i na liście pod wąskim rysunkiem; wodę zmieszaną
-  widać przy zaworze;
-- własny wykres w **Ostatnich 24 h**, pod wodą kotła: wodę zmieszaną i zadaną (przerywaną), w
-  kolorze obiegu z krzywej grzewczej, z czasem zamknięcia zaworu dla bezpieczeństwa zaznaczonym
-  na czerwono; i tor **<obieg>: zawór** obok pracy kotła — zielony, gdy wtyczka prowadzi zawór,
-  czerwony, gdy jest zamknięty dla bezpieczeństwa. Wykres wypełnia się od aktualizacji: godzin
-  sprzed niej na nim nie ma;
+  prowadzi**. Pełne słowa widać po wskazaniu opisu i na liście pod wąskim rysunkiem. Wodę
+  zmieszaną widać przy zaworze;
+- własny wykres w **Ostatnich 24 h**, pod wodą kotła. Wykres wypełnia się od aktualizacji:
+  godzin sprzed niej na nim nie ma. Pokazuje:
+  - wodę zmieszaną i zadaną (przerywaną), w kolorze obiegu z krzywej grzewczej, z czasem
+    zamknięcia zaworu dla bezpieczeństwa zaznaczonym na czerwono;
+  - tor **<obieg>: zawór** obok pracy kotła — zielony, gdy wtyczka prowadzi zawór, czerwony, gdy
+    jest zamknięty dla bezpieczeństwa.
 - w **Kocioł teraz** wodę zmieszaną i zadaną jako liczby oraz własną krzywą słowami (nachylenie,
   przesunięcie i najwyższa woda albo stała woda); obieg prosto z kotła podaje nachylenie i
   przesunięcie krzywej głównej;
@@ -1391,13 +1403,18 @@ Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
 Obieg, który bierze wodę prosto z kotła, ma zasilanie i powrót kotła, chyba że wybierzesz jego
 własne — przy kilku obiegach za buforem albo sprzęgłem jego woda nie jest wodą kotła. Każdy inny
 obieg ma własne: swój **Czujnik zasilania obiegu** i, jeśli go wybierzesz, **Czujnik powrotu
-obiegu**. Każdy obieg z własnymi czujnikami ma wykres w
-**Ostatnich 24 h** — zasilanie (przy zaworze prowadzonym przez wtyczkę: wodę zmieszaną) w kolorze
-obiegu, powrót w niebieskim kolorze powrotu i przerywaną zadaną tego zaworu —; **Kocioł teraz**
-pokazuje jego zasilanie i powrót jako liczby pod obiegiem — obieg prosto z kotła bez własnych
-czujników nie pokazuje żadnych: jego woda to woda kotła z grupy **Woda**; rysunek pokazuje zasilanie przy zaworze i powrót obok rury powrotnej, a na
-wąskiej karcie wymienia oba pod rysunkiem. Powrót służy tylko do wyświetlania: sterowanie nigdy
-go nie czyta.
+obiegu**.
+
+Każdy obieg z własnymi czujnikami ma wykres w **Ostatnich 24 h**: zasilanie (przy zaworze
+prowadzonym przez wtyczkę: wodę zmieszaną) w kolorze obiegu, powrót w niebieskim kolorze powrotu
+i przerywaną zadaną tego zaworu. **Kocioł teraz** pokazuje jego zasilanie i powrót jako liczby pod
+obiegiem. Obieg prosto z kotła bez własnych czujników nie pokazuje żadnych: jego woda to woda
+kotła z grupy **Woda**.
+
+Dla obiegu z własnymi czujnikami rysunek pokazuje zasilanie przy zaworze i powrót obok rury
+powrotnej, a na wąskiej karcie wymienia oba pod rysunkiem.
+
+Powrót służy tylko do wyświetlania: sterowanie nigdy go nie czyta.
 
 Zawór zostawiony zamknięty przez całe lato może się zaciąć: producenci kotłów codziennie krótko
 nim ruszają, a wtyczka jeszcze tego nie robi. Poruszaj nim czasem ręcznie albo zostaw to jego
