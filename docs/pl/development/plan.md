@@ -22,12 +22,12 @@ właściciel zobaczył na stronie, stoi przy nich, dopóki właściciel nie wska
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
-| Następne wydanie | W40 | Odrzucony czujnik zewnętrzny nie może wracać do krzywej grzewczej; czeka na decyzje właściciela | [`plan-w40-outdoor-day-mean.md`](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
-| Następne wydanie | W41 | Sterownik zaworu mieszającego, którego najniższa wartość leży powyżej maksimum obiegu: nie ma czego zapisać, gdy zawór ma się zamknąć przy zbyt gorącej wodzie | w `plan-0.3.md` |
-| Następne wydanie | W42 | Przytrzymany napęd mieszający w jednostce, która tylko oddaje sterowanie: najpierw prześledzone w kodzie, poprawka tylko po potwierdzeniu usterki | w `plan-0.3.md` |
-| Następne wydanie | W43 | Przestarzałe komentarze w kodzie, jeden z wartością z podłogi autora; tylko komentarze | w `plan-0.3.md` |
+| Następne wydanie | W40 | Odrzucony czujnik zewnętrzny nie może wracać do krzywej grzewczej; plan gotowy, jego decyzje rozstrzygnięte na podstawie literatury | [`plan-w40-outdoor-day-mean.md`](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
+| Następne wydanie | W41 | Sterownik zaworu mieszającego, którego najniższa wartość leży powyżej maksimum obiegu: nie ma czego zapisać, gdy zawór ma się zamknąć przy zbyt gorącej wodzie; plan gotowy, jego decyzje rozstrzygnięte na podstawie literatury | [`plan-w41-mixing-range.md`](../../en/development/plans/plan-w41-mixing-range.md) |
+| Następne wydanie | W42 | Zawór mieszający zostawiony tak, jak ustawiła go wtyczka: jego oddanie się nie udało, gdy obieg albo sterowanie znikały z ustawień, albo zmieniono nazwę jego encji; prześledzone w kodzie, potwierdzone w części; plan gotowy, decyzja właściciela zapadła | [`plan-w42-mixing-hand-back.md`](../../en/development/plans/plan-w42-mixing-hand-back.md) |
+| Następne wydanie | W43 | Przestarzałe komentarze w kodzie oraz te z danymi z domu autora; tylko komentarze; jedyna decyzja rozstrzygnięta na podstawie literatury | w `plan-0.3.md` |
 | Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie i dwa miejsca w polskim przewodniku, które za nią idą | w `plan-0.3.md` |
-| Następne wydanie | W45 | „Kocioł teraz”, gdy pokoje przestają wołać: bez płynącej wody rysowanej w ślepą rurę, napis przy kotle, gdy płomień jeszcze się pali i gdy pompa jeszcze pracuje, oraz powód, dla którego kocioł stoi, choć pokoje wołają; tylko strona, najpierw krótki plan kroku | w `plan-0.3.md` |
+| Następne wydanie | W45 | „Kocioł teraz”, gdy pokoje przestają wołać: bez płynącej wody rysowanej w ślepą rurę, napis przy kotle, gdy płomień jeszcze się pali i gdy pompa jeszcze pracuje, oraz powód, dla którego kocioł stoi, choć pokoje wołają; tylko strona; plan gotowy, jego decyzja rozstrzygnięta na podstawie opublikowanych wytycznych | [`plan-w45-boiler-now-no-call.md`](../../en/development/plans/plan-w45-boiler-now-no-call.md) |
 | 0.3 | 0.3 | Plan 0.3 i dalszych: dane z kotła (0.3), skąd biorą się starty (0.4) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.3 | W24 | Moc elektryczna i prąd kotła, z gniazdka z pomiarem albo z kotła | w `plan-0.3.md` |
 | 0.3 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w `plan-0.3.md` |
