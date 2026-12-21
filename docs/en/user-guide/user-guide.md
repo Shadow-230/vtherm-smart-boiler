@@ -1091,26 +1091,28 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
 
 - **Straight from the boiler** — the curve's circuit; at most one is controlled. Its form asks
   right after the type: **Underfloor loops without their own mixer** — Yes, No or I don't know.
-  The answer does not wait for VT's rooms, so it can be given at the first setup. "Yes" needs
-  the circuit's highest water temperature, the floor's limit from its installer or manual: too
-  hot water can damage a floor. The European standard EN 1264 caps a floor's surface at 29 °C,
-  35 °C at its edges and 33 °C in bathrooms; Uponor shows a typical floor passing 29 °C above a
-  supply of about 54 °C, so the limit is often that or lower. **The plugin's limit cuts nothing.**
-  It only caps the setpoint the plugin sends, and its alarm can hand the boiler back; whenever the
-  plugin does not control the boiler — handed back, Home Assistant down — the boiler's own
-  settings apply. So fit a separate temperature limiter on the floor's supply that stops the
-  floor's pump, as floor-heating makers require, and set the boiler's own maximum too. Until the
-  answer is "Yes" or "No", control stays off, and a repair names the circuit. A room marked with
-  underfloor heating on this circuit counts as "Yes". For such a floor the highest water field
-  says what to enter. A value above 55 °C asks once for a confirmation that names the risk: the
-  same value sent again keeps it, as the floor is yours to judge. The confirmation is kept with
-  the circuit, so a later save does not ask again; a new value above 55 °C asks again.
+  The answer does not wait for VT's rooms, so it can be given at the first setup.
+  - "Yes" needs the circuit's highest water temperature, the floor's limit from its installer or
+    manual: too hot water can damage a floor. The European standard EN 1264 caps a floor's
+    surface at 29 °C, 35 °C at its edges and 33 °C in bathrooms. Uponor shows a typical floor
+    passing 29 °C above a supply of about 54 °C, so the limit is often that or lower.
+  - **The plugin's limit cuts nothing.** It only caps the setpoint the plugin sends, and its
+    alarm can hand the boiler back. Whenever the plugin does not control the boiler — handed
+    back, Home Assistant down — the boiler's own settings apply. So fit a separate temperature
+    limiter on the floor's supply that stops the floor's pump, as floor-heating makers require,
+    and set the boiler's own maximum too.
+  - Until the answer is "Yes" or "No", control stays off, and a repair names the circuit. A room
+    marked with underfloor heating on this circuit counts as "Yes".
+  - For such a floor the highest water field says what to enter. A value above 55 °C asks once
+    for a confirmation that names the risk: the same value sent again keeps it, as the floor is
+    yours to judge. The confirmation is kept with the circuit, so a later save does not ask
+    again; a new value above 55 °C asks again.
 - **Thermostatic mixing valve (fixed)** — its setting is asked: it tells the zones what water
   they get. The boiler follows its curve; the valve stands open while the water is at or below
   its setting.
 - **Controlled by other automation** — a mixer or a pump that something else runs; the plugin
   never drives it. It may name an entity that is on while it wants heat (**Circuit asks for
-  heat**) and the water it needs (a value, or an entity whose reading comes first); while it
+  heat**) and the water it needs (a value, or an entity whose reading comes first). While it
   asks, the water stays at that need at least, nothing added. A need is for a load that wants
   water hotter than the curve whatever the weather — a fan heater, a ventilation coil, a tank.
   Leave it empty for underfloor heating behind a mixer: the curve is enough, and a need there
@@ -1126,7 +1128,9 @@ every room is on it, and its form only asks which rooms have underfloor heating 
 the rest are radiators. With several circuits each lists the rooms it feeds (an area adds its
 rooms at the save), and of them those with underfloor heating or convectors. When you add a
 second circuit, the first keeps every room the new one does not take; when one circuit is left,
-it takes every room again. A room fed by two circuits — a radiator on one, a floor loop on the
+it takes every room again.
+
+A room fed by two circuits — a radiator on one, a floor loop on the
 other — goes into each by its own devices (**Single devices of a room**, advanced level); it
 stays one room, counted once. A room in no circuit still counts for how many rooms call, but
 for no circuit's water.
@@ -1136,18 +1140,18 @@ thermostat: tick them in VT where the boiler heats their room and they should as
 purpose, and the plugin tells them apart:
 
 - **A parent over other VT thermostats.** A room with two kinds of devices — a floor loop on a
-  relay and a radiator head — has one VT thermostat per kind, and above them a "thermostat over
+  relay and a radiator head — has one VT thermostat per kind. Above them is a "thermostat over
   climate" whose devices are those thermostats: one setpoint, presets and schedule for the room.
   VT's central boiler counts the two below it, not the parent, or the room would count twice.
   The plugin recognises such a parent from VT's settings (its devices include a VT thermostat)
-  and never names it; the room is named by the parent, while its call for heat, its circuit and
+  and never names it. The room is named by the parent, while its call for heat, its circuit and
   its emitters come from the thermostats below.
 - **A zone outside the boiler on purpose** — a radiator left open, unscheduled, as the circuit's
   bypass, say. VT's settings cannot tell it from a forgotten tick, so the repair asks: **Fix**
   marks the ones you pick as outside the boiler on purpose, on their circuit. Such a zone gets
-  the circuit's water and never asks for heat; it is no room, so it plays no part in "Gives no
-  heat" or the rooms' checks; its valve, where VT tells it, counts as a
-  path for the water in the low-flow warning. The circuit's form (**Outside the boiler on
+  the circuit's water and never asks for heat. It is no room, so it plays no part in "Gives no
+  heat" or the rooms' checks. Its valve, where VT tells it, counts as a path for the water in
+  the low-flow warning. The circuit's form (**Outside the boiler on
   purpose**) shows and undoes the choice.
 
 #### A circuit behind a mixing valve
@@ -1198,42 +1202,48 @@ The form asks, besides the rooms and which of them have underfloor heating:
   - A three-point actuator on two switches (open, close) is not supported.
 - **The floor's safety limiter is fitted** — asked where a room on the circuit has underfloor
   heating. The European standard EN 1264-4 requires every water-heated floor to have a safety
-  limiter, independent of any control and working without power too, that cuts the floor's heat
-  — most often a thermostat on the floor's supply that stops its pump. Boiler and floor makers
-  (Buderus, Viessmann, Wolf, ESBE) require it too. **Control stays off until you confirm it is
-  fitted.** The plugin's own safety does not replace it: if Home Assistant stops, or a valve
-  sticks open, only the limiter protects the floor.
+  limiter, independent of any control and working without power too. The limiter cuts the
+  floor's heat — most often a thermostat on the floor's supply that stops its pump. Boiler and
+  floor makers (Buderus, Viessmann, Wolf, ESBE) require it too. **Control stays off until you
+  confirm it is fitted.** The plugin's own safety does not replace it: if Home Assistant stops,
+  or a valve sticks open, only the limiter protects the floor.
 
 **The valve's safety.** For both kinds of drive:
 
 - The mixed water above the circuit's highest water temperature by 2 °C for a minute: the plugin
   closes the valve — a position of 0 %, or the controller's lowest target (10 °C where the
-  entity tells none) — and the alarm **Control: mixed water too hot, valve closed** comes on. The
+  entity tells none). The alarm **Control: mixed water too hot, valve closed** comes on. The
   valve opens again once the water is back at or below the highest water temperature.
 - Still that hot 3 minutes after the close: the valve does not close. The plugin caps the
   boiler's water at the circuit's highest water temperature, so the radiators may get less, and
   the alarm **Control: mixing valve does not close, boiler water capped** comes on. Check the
   valve and its actuator.
 - The mixed water's sensor lost — unavailable, unknown, not a number, out of range or not
-  reported for too long (the boiler flow's age limit): the plugin closes the valve at once, and
-  the alarm **Control: mixed water's sensor lost, valve closed** comes on.
+  reported for too long (the boiler flow's age limit): the plugin closes the valve at once. The
+  alarm **Control: mixed water's sensor lost, valve closed** comes on.
 - A circuit closed for safety asks nothing of the boiler. The boiler's control goes on for the
   other circuits.
 
 **When control lets go** — switched off, a hand-back for any reason, or Home Assistant stopping:
 a controller gets back the target it had before control took it, but never above the circuit's
-highest water temperature; a valve driven by position is left closed — the floor without heat
+highest water temperature. A valve driven by position is left closed — the floor without heat
 rather than too hot. Turn the floor's heating back on yourself, or switch control on again. After
 a restart the plugin knows what it took, and hands it back. In the first minutes after a start
 (the recognition period) nothing new is written. A write that fails is tried again at the next
 step and shown in **Control state** (`drive_failed`); it never stops the boiler's control.
 
 **What you see.** **Control state** lists each such circuit in its attribute `mixing_circuits`:
-its water now, the mixed water, what the plugin last wrote (°C for a controller, % for a valve),
-what the entity shows, the drive's state (`regulating`, `idle`, `held`, `full_open`, `safety`,
-`recognition`, `no_value` or `off`) and a safety close's cause (`too_hot`, `sensor_lost`). Its
-water now is also a sensor of its own, **Mixed water setpoint, circuit N**, kept in Home
-Assistant's history with the drive's state and a safety close's cause. The journal notes the
+
+- its water now;
+- the mixed water;
+- what the plugin last wrote (°C for a controller, % for a valve);
+- what the entity shows;
+- the drive's state (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`,
+  `no_value` or `off`);
+- a safety close's cause (`too_hot`, `sensor_lost`).
+
+A circuit's water now is also a sensor of its own, **Mixed water setpoint, circuit N**, kept in
+Home Assistant's history with the drive's state and a safety close's cause. The journal notes the
 circuit's setpoint written (changes of 1 °C or more) and each safety close
 ([4.12](#412-the-smart-boiler-page-and-cards)).
 
@@ -1242,13 +1252,14 @@ On the Smart Boiler page and in the VTherm Dashboard, each such circuit has:
 - a tile on the Overview, **<circuit> — mixed water**, with its setpoint and its valve's state
   under it;
 - its words under the installation's drawing — its setpoint and its valve's state in short words,
-  such as **not driven**; the whole words show when you point at them, and in the list under a
-  narrow drawing; the mixed water stands at the valve;
-- its own chart in **The last 24 h**, under the boiler's water: the mixed water, its setpoint
-  dashed, in the circuit's colour from the heating curve, and the times its valve was closed for
-  safety shaded red; and a lane **<circuit>: valve** with the boiler's work — green while the
-  plugin drives the valve, red while it is closed for safety. The chart fills from the update on:
-  the hours before it are not there;
+  such as **not driven**. The whole words show when you point at them, and in the list under a
+  narrow drawing. The mixed water stands at the valve;
+- its own chart in **The last 24 h**, under the boiler's water:
+  - the mixed water, its setpoint dashed, in the circuit's colour from the heating curve, and
+    the times its valve was closed for safety shaded red;
+  - a lane **<circuit>: valve** with the boiler's work — green while the plugin drives the
+    valve, red while it is closed for safety.
+  - The chart fills from the update on: the hours before it are not there;
 - in **Boiler now**, its mixed water and setpoint as figures and its own curve in words (slope,
   shift and highest water, or its fixed water); the circuit straight from the boiler names the
   main curve's slope and shift;
@@ -1260,12 +1271,15 @@ On the Smart Boiler page and in the VTherm Dashboard, each such circuit has:
 circuit. A circuit fed straight from the boiler shares the boiler's flow and return, unless you
 pick its own — with several circuits behind a buffer or a separator, its water is not the
 boiler's. Every other circuit has its own: its **Circuit flow sensor** and, where you pick one,
-its **Circuit return sensor**. Each circuit with its own has a chart in **The last 24 h** — its supply (a mixing valve the plugin runs: its mixed water) in its colour, its return
-in the return's blue, and that valve's setpoint dashed —; **Boiler now** shows its supply and
-return as figures under the circuit — a straight circuit without its own shows none: its water
-is the boiler's, in the **Water** group; the
-drawing shows its supply at its valve and its return beside its return pipe, and on a narrow card
-names both under it. The return is shown only: control never reads it.
+its **Circuit return sensor**.
+
+Each circuit with its own has a chart in **The last 24 h**: its supply (a mixing valve the plugin
+runs: its mixed water) in its colour, its return in the return's blue, and that valve's setpoint
+dashed. **Boiler now** shows its supply and return as figures under the circuit. A straight
+circuit without its own shows none: its water is the boiler's, in the **Water** group.
+
+The drawing shows its supply at its valve and its return beside its return pipe, and on a narrow
+card names both under it. The return is shown only: control never reads it.
 
 A valve left closed all summer may stick: boiler makers move theirs briefly every day, and the
 plugin does not yet. Move it by hand now and then, or let its controller do it.
