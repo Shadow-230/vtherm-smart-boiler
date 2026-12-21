@@ -17,7 +17,9 @@ are GitHub pre-releases.
   labels. The README begins with the requirements and the installation, and its links are full
   addresses, for where it is shown outside GitHub. The guide no longer carries the update notes
   of the betas and of releases long past: what still holds is told where the guide describes
-  the behaviour. Its longest paragraphs are lists now, with the page's pictures beside them.
+  the behaviour. Its longest paragraphs are lists now, with the page's pictures beside them. The
+  guide says when the holds may light the burner again and which outdoor sensor is left out of
+  the curve.
   Before, those places were wrong or silent. What the plugin does is unchanged.
 
 ## [0.2.7] — 2026-12-19

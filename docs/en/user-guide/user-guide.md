@@ -459,9 +459,11 @@ boiler stays with its own control or its thermostat.
   helper on.
 - The plugin keeps heating through that wait too, so the burner does not stop and start again (see
   [VT's activation delay](#46-vts-activation-delay)).
-- The hold never lights the burner: with the flame off, or hot water running, VT's "off" applies at
-  once, and the flame going out or hot water starting ends a hold.
-- Without a flame signal, or with it unavailable or stale, the hold works by time alone.
+- Where the plugin knows the flame, the hold never lights the burner: with the flame off, or hot
+  water running, VT's "off" applies at once, and the flame going out or hot water starting ends a
+  hold.
+- Without a flame signal, or with it unavailable or stale, the hold works by time alone. On a relay
+  boiler a hold may then light the burner again.
 
 **When the plugin acts.**
 
@@ -869,10 +871,11 @@ pump start. The plugin has no delay of its own.
   - It never holds heating against VT's central mode "Stopped", a boiler fault, control switched
     off, a hand-back, or a helper that is neither on nor off. With VT's delay at 0, or not known
     yet, nothing is held.
-  - It never lights the burner, as the hold of VT's "off"
+  - Where the plugin knows the flame, it never lights the burner, as the hold of VT's "off"
     ([4.3](#43-when-heating-goes-on-and-off)): with the flame off, or hot water running, nothing is
     held, and the flame going out or hot water starting ends the hold. Without a flame signal, or
-    with it unavailable or stale, it holds by time alone.
+    with it unavailable or stale, it holds by time alone, and on a relay boiler it may then light
+    the burner again.
 
 ### 4.7 After a restart
 
@@ -2969,7 +2972,14 @@ terminals hold nothing, the boiler's electric power only for a relay.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
-  forecast itself is named, and a stuck or far-off one is left out of the curve.
+  forecast itself is named. A stuck one is left out of the curve. A far-off one is left out only
+  while it reads warmer than the weather entity; one that reads colder is used. Known fault: where
+  the weather entity gives no reading either — it is unavailable, or has not updated for longer
+  than its age limit (3 to 12 hours, by how often it updates) —, the plugin keeps the last outdoor
+  value for 1 hour and then falls back to the last day's mean of the recorded outdoor readings,
+  the left-out sensor's among them. The curve may then follow that sensor's value, too warm,
+  until the weather reading is back. A coming version puts this right. Until then, replace or
+  repair a sensor the plugin reports as stuck or far-off.
 - **Maximum heating setpoint** — flow above it points to hot water.
 - Temperatures are read in each entity's own unit. An entity that states no unit counts as °C;
   with Home Assistant set to °F it is refused — its value could be the device's own °C or °F —
