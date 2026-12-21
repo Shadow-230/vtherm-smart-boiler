@@ -42,12 +42,14 @@ który miały; nowych nie przybywa.
 
 Testowy Home Assistant to dedykowany testowy LXC (`docs/pl/testing/test-environment.md`). Jego
 instancje są wdrażane poleceniem `scripts/deploy_test.sh --instance N [--config NAME]` i
-konfigurowane tak, jak mówi sekcja 4 pliku `docs/pl/testing/test-environment.md`. Przetestowany
-commit oraz wersje VT i SmartPI pochodzą z zapisu wdrożenia (`COMMIT`, `VT`, `SMARTPI` i
-najnowsze widziane wydania, `VT_NEWEST` i `SMARTPI_NEWEST`); program odmawia pracy tam, gdzie
-zapis nie podaje commita z GitHuba. Z `--own-vt` zapis ma `own` przy VT i SmartPI, a raport mówi,
-skąd odczytano wersje instancji. Scenariusze uruchamia program w `devenv/j4/`. Przebieg startuje się tak:
-`HA_INSTANCE=N scripts/env.sh python devenv/j4/<skrypt>.py ID...`, z identyfikatorami scenariuszy
+konfigurowane tak, jak mówi sekcja 4 pliku `docs/pl/testing/test-environment.md`. Raport podaje
+przetestowany commit oraz wersje VT i SmartPI z zapisu wdrożenia (`COMMIT`, `VT`, `SMARTPI` i
+najnowsze widziane wydania, `VT_NEWEST` i `SMARTPI_NEWEST`). Program sprawdza tylko commit:
+odmawia pracy tam, gdzie zapis nie podaje commita z GitHuba. Z `--own-vt` zapis ma `own` przy VT
+i SmartPI, a raport mówi, skąd odczytano wersje instancji. Scenariusze uruchamia program w
+`devenv/j4/`.
+
+Przebieg startuje się tak: `HA_INSTANCE=N scripts/env.sh python devenv/j4/<skrypt>.py ID...`, z identyfikatorami scenariuszy
 po nazwie skryptu (`run.py B1 C2`); `HA_INSTANCE` wybiera instancję (1, gdy go nie ustawiono).
 Długi przebieg (`run.py L1`, liczbę godzin ustawia `J4_HOURS`) trwa dłużej niż dwie godziny
 polecenia w tle i działa odłączony.
