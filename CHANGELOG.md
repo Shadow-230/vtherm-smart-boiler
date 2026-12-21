@@ -58,6 +58,8 @@ are GitHub pre-releases.
   activation delay, or the boiler reports a fault. Before, moving water ended nowhere, and nothing
   said why. Where the plugin does not see the rooms, the drawing is as before. Control is
   unchanged.
+- **Page's use comparison in Polish**: the label says "Zużycie wobec wczoraj", as the sensor does.
+  Before, it said yesterday against the day before; the figures were right.
 
 ## [0.2.7] — 2026-12-19
 

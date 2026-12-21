@@ -89,9 +89,10 @@ announces its wait meanwhile — so VT's own start adds no burner start, wheneve
 the end of a period VT's reload began (``ZoneWatch.at_start``), nor where nothing, "off" or "off"
 for the boiler's fault was kept.
 
-I26.1 (the owner's decision of 2026-12-09): the holds never light the burner — they only let a
-burn that is running go on. Both, VT's "off" and VT's delay held through, apply only while heat
-flows (S-24, as below: the flame burning without hot water). The flame off, or hot water on, at
+I26.1 (the owner's decision of 2026-12-09): where the flame is known, the holds never light the
+burner — they only let a burn that is running go on. Both, VT's "off" and VT's delay held
+through, apply only while heat flows (S-24, as below: the flame burning without hot water). The
+flame off, or hot water on, at
 VT's "off" or at the step VT's wait is seen: nothing is held, VT's decision applies at once; the
 flame going out, or hot water starting, during a hold ends it at that step, and it does not start
 again — the last step no longer heated. The flame not known — no signal picked, unavailable, stale
@@ -256,9 +257,8 @@ OUTAGE_BACK_REPEAT_S = 600.0
 # - The cost: up to 2 minutes of heating after the rooms stop calling, while the rooms' thermal
 #   valve actuators take 2–4 minutes to close anyway (the owner's reasoning); still below a
 #   boiler's anti-cycle wait (3 min with most makers, ``core.alarms``).
-# - On the owner's boiler (0.2.3-beta.6, 2026-12-09) VT's activation delay was as long as the
-#   hold, so VT never came back within it; and the hold lit the burner three times in 16 h, VT
-#   calling for 4–23 s before the burner lit (I26).
+# - Where VT's activation delay is as long as the hold, VT never comes back within it; and a hold
+#   could light the burner, VT calling only seconds before the burner lit (I26).
 # A boiler fault, a lost link, control switched off and VT's decision unknown are never held.
 VT_OFF_HOLD_S = OFF_HOLD_DEFAULT_S
 # I23 (the owner's decision of 2026-12-08): heating the last step applied goes on while VT waits

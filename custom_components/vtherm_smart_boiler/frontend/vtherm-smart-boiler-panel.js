@@ -1880,7 +1880,7 @@ var Fe = {
 				other: "teraz nieznane — monitor nie ma wartości z ostatnich 7 dni"
 			},
 			weeks_none: "Jeszcze żadnego tygodnia: podsumowania dni przybywają dzień po dniu.",
-			change: "Wczoraj wobec przedwczoraj",
+			change: "Zużycie wobec wczoraj",
 			change_hint: "Skąd wzięła się różnica.",
 			total: "{sign}{value} {unit} ({percent})",
 			less: "mniej",

@@ -16,13 +16,10 @@ Status: aktualny.
 ## Do zrobienia
 
 Pogrupowane według wydania, do którego dana rzecz jest przeznaczona. 0.3 i 0.4 tylko odczytują i
-liczą; nic w nich nie zmienia tego, co trafia do kotła. Następne wydanie obejmuje usterki, które
-znalazło sprawdzenie dokumentów.
+liczą; nic w nich nie zmienia tego, co trafia do kotła.
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
-| Następne wydanie | W43 | Przestarzałe komentarze w kodzie oraz te z danymi z domu autora; tylko komentarze; jedyna decyzja rozstrzygnięta na podstawie literatury | w `plan-0.3.md` |
-| Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie i dwa miejsca w polskim przewodniku, które za nią idą | w `plan-0.3.md` |
 | 0.3 | 0.3 | Plan 0.3 i dalszych: dane z kotła (0.3), skąd biorą się starty (0.4) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.3 | W24 | Moc elektryczna i prąd kotła, z gniazdka z pomiarem albo z kotła | w `plan-0.3.md` |
 | 0.3 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w `plan-0.3.md` |
@@ -74,6 +71,8 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
+| Następne wydanie | W43 | Przestarzałe komentarze w kodzie poprawione, a dane z domu autora usunięte z kodu i z zakresu; tylko komentarze. Najdłuższe czekanie po zamknięciu okna w pokoju z ogrzewaniem podłogowym zostaje 6 h, teraz z publicznym uzasadnieniem | w `plan-0.3.md` |
+| Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie: „Zużycie wobec wczoraj”, jak mówi czujnik wtyczki, oraz dwa miejsca w polskim przewodniku, które za nią idą | w `plan-0.3.md` |
 | Następne wydanie | W45 | „Kocioł teraz”, gdy pokoje przestają wołać: płynąca woda jest rysowana tylko do ostatniego obiegu, do którego wpływa, kocioł mówi **pali · żaden pokój nie woła** albo **stoi · pompa pracuje**, a jego wiersz stanu mówi, dlaczego stoi, choć pokoje wołają; tylko strona. Usterka, którą właściciel zobaczył na stronie; stoi przy następnym wydaniu, dopóki właściciel nie wskaże jej wydania | [`plan-w45-boiler-now-no-call.md`](../../en/development/plans/plan-w45-boiler-now-no-call.md) |
 | Następne wydanie | W41 | Sterownik zaworu mieszającego, którego najniższa wartość leży powyżej maksimum obiegu: woda z kotła jest od razu trzymana na maksimum obiegu, gdy woda zmieszana jest za gorąca albo gdy jej czujnik zniknął, a sterownik chce więcej; zgłoszenie naprawy wskazuje sterownik | [`plan-w41-mixing-range.md`](../../en/development/plans/plan-w41-mixing-range.md) |
 | Następne wydanie | W42 | Zawór mieszający, którego wtyczka już nie prowadzi, gdy nie udało się go oddać: zgłoszenie naprawy wskazuje encję i to, co ustawić ręcznie, jeden raz; zmiana nazwy encji jest śledzona w ustawieniach | [`plan-w42-mixing-hand-back.md`](../../en/development/plans/plan-w42-mixing-hand-back.md) |

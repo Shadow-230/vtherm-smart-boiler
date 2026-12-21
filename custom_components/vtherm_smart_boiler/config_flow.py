@@ -3740,7 +3740,7 @@ def off_too_close_in(options: Mapping[str, Any], hard_min: float | None = None) 
     """P-25: on a path without heating writes, "off" (stored, else its default) must stay at
     least 1 K below the lowest water temperature (``hard_min``: as entered, else stored). With a
     heating switch "off" is no setpoint: nothing to check. Decision 11 blocks control without
-    one in 0.2.2; the check stays for when K4 lifts the block."""
+    one in 0.2.2; the check stays for when the block is lifted."""
     control = options.get(CONTROL)
     if not isinstance(control, Mapping) or not control.get("write_path"):
         return False

@@ -484,21 +484,21 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
   carry the author's own house, against the rule on installation data. No value and no behaviour
   changes. Checked on `qas` 6d564213; plan DR's list had the first places, the rest were found on
   2026-12-21. Steps:
-  - **W43.1 The source's hours.** "20–70 h, Kull et al. 2017" becomes "1.9 to 94 h", as the scope
+  - ✅ **W43.1 The source's hours.** "20–70 h, Kull et al. 2017" becomes "1.9 to 94 h", as the scope
     and the literature say, and the underfloor circuit's slower outdoor mean rests on Kull et al.
     2020 and Siemens: `core/curve.py:221`, `core/long_run.py:97`; in the tests
     `tests/core/test_curve.py:399`, `tests/sim/test_control_loop.py:694`.
-  - **W43.2 K4 is closed** (2026-12-08; its values and blocks stay). Said to wait for it still:
+  - ✅ **W43.2 K4 is closed** (2026-12-08; its values and blocks stay). Said to wait for it still:
     `core/relay.py:99`, `core/lowest_water.py:38`, `control_config.py:10`, `:20`, `:1397`, `:3252`,
     `config_flow.py:3743`. The short mark "(provisional, K4)" beside a value stays everywhere: it
     names the plugin's own choices, as the scope explains.
-  - **W43.3 The holds and the burner.** "The holds never light the burner" gets its condition,
+  - ✅ **W43.3 The holds and the burner.** "The holds never light the burner" gets its condition,
     "where the flame is known": `core/controller.py:92`, `core/off_hold.py:7`,
     `devenv/j4/run.py:2065`; the section titles at `tests/core/test_controller.py:4149` and
     `tests/integration/test_control.py:1559`.
-  - **W43.4 The bench sends no dashboard** (J-6): `devenv/j4/vt_dashboard.py:4` and `:12-13`,
+  - ✅ **W43.4 The bench sends no dashboard** (J-6): `devenv/j4/vt_dashboard.py:4` and `:12-13`,
     `devenv/j4/run.py:1436`. The runner's files change by their comments only.
-  - **W43.5 The author's house out of the code and the scope.** The numbers go, the reasons stay;
+  - ✅ **W43.5 The author's house out of the code and the scope.** The numbers go, the reasons stay;
     in the tests only the words go ("the owner's case"), the figures stay as test data:
     `core/long_run.py:12`, `:97`, `:117`; `core/off_hold.py:62`; `core/controller.py:259`; the
     scope's row on the room left out after a window closes, in English and Polish; in the tests
@@ -523,10 +523,10 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
   the 24 hours before (`core/analysis.py`, `_report`). The English, "Use against yesterday", and
   the Polish name of the plugin's own sensor for the same figure, "Zużycie wobec wczoraj", are
   right. Steps:
-  - **W44.1** `custom_components/vtherm_smart_boiler/frontend/translations/pl.json`, key `change`:
+  - ✅ **W44.1** `custom_components/vtherm_smart_boiler/frontend/translations/pl.json`, key `change`:
     "Zużycie wobec wczoraj", as the sensor says; the page built again (only its panel module holds
     the label).
-  - **W44.2** The Polish guide's two places (`docs/pl/user-guide/user-guide.md:1656`, `:1668`):
+  - ✅ **W44.2** The Polish guide's two places (`docs/pl/user-guide/user-guide.md:1656`, `:1668`):
     "zmiana wobec wczoraj według przyczyn". The English guide is right as it is.
   - Checks: `tests/test_translations.py`, `tests/test_frontend.py`, `npm test`,
     `tests/test_docs.py`. No picture in the docs shows the label. J4 impact: none. Changelog, under

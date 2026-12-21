@@ -96,7 +96,7 @@ of 0.2.3), rows in this order:
 
 Stepping aside stops every write; the control unit then makes the relay's hand-back — its rest
 state, written once and then left alone (answers H, L). Restarts with a trace do not count toward
-the fourth (this module's reading of N, to confirm at K4).
+the fourth (this module's reading of N; K4, closed on 2026-12-08, left it as it is).
 
 The proof that the boiler heats (R12) is information only: the flame, the flow risen by
 ``PROOF_FLOW_RISE_K`` since the "on", the gas meter moved on since it, or the boiler's electric

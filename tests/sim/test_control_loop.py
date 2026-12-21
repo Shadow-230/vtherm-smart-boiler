@@ -690,8 +690,8 @@ def test_an_underfloor_house_on_the_slower_outdoor_mean_is_no_colder() -> None:
     nearer the night's — its lowest about 1.4 K higher (28.7 °C against 27.3 °C) — no room is
     colder, the gas is within 1 % (185.5 kWh against 185.4 kWh over two days) and the burner
     starts under once an hour. The simulator shows no gain either: its floors pass their heat on
-    within about 2 h (P-112), where real rooms with underfloor heating take 20–70 h (Kull et al.
-    2017) — the reason for the slower mean."""
+    within about 2 h (P-112), where real rooms with underfloor heating take 1.9 to 94 h (Kull et
+    al. 2017) — the reason for the slower mean."""
     slow = underfloor_loop()
     assert slow.control.outdoor_time_constant_s == 12 * HOUR
     assert slow.control.curve.exponent == CURVE_BEND  # I14.11: the rooms no longer bend it

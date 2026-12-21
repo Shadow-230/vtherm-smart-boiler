@@ -429,6 +429,19 @@ by author and year.
 - Umweltbundesamt. Right airing in schools: in winter 3–5 minutes every 20 minutes.
   [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
   Not used for a value; it shows the same order of length.
+- Klemke, M., Saeb Gilani, B., Kriegel, M. (2016). Dynamic Simulation and Experimental Validation
+  of Unsteady State Operation of Floor Heating Systems. In *CLIMA 2016 – proceedings of the 12th
+  REHVA World Congress*, volume 9, paper 228, Fig. 4. A cooled room over a conventional screed
+  floor reaches 22 °C operative temperature after about 4.6 h with water of 35 °C, about 2.7 h
+  with 45 °C and about 2 h with 55 °C. Taken: the order of size of a floor's answer; the 6 h
+  longest wait after a window closes in an underfloor room covers the slowest of these, with a
+  margin.
+  [vbn.aau.dk, paper 228](https://vbn.aau.dk/ws/portalfiles/portal/233778820/paper_228.pdf).
+- Ning, B., Schiavon, S., Bauman, F. S. (2017). A novel classification scheme for design and
+  control of radiant system based on thermal response time. *Energy and Buildings* 137.
+  Radiant systems with embedded pipes reach 95 % of their surface response in 1 to 9 h. Taken:
+  the same range, as a check on the 6 h. Read in an extract only, not in full.
+  [escholarship.org/uc/item/2j75g92w](https://escholarship.org/uc/item/2j75g92w).
 
 ## Stops, breaks and the journal
 

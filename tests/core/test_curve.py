@@ -399,9 +399,9 @@ R, C, U = EmitterType.RADIATOR, EmitterType.CONVECTOR, EmitterType.UNDERFLOOR
 def test_an_underfloor_circuit_takes_the_slower_outdoor_mean(
     emitters: set[EmitterType], expected: float
 ) -> None:
-    """I13.8: a floor answers over tens of hours (Kull et al. 2017: 20–70 h), so the curve's
-    circuit with an underfloor room follows a 12-hour outdoor mean; radiators and convectors keep
-    3 hours (provisional, K4)."""
+    """I13.8: a house with a screed floor answers slowly (Kull et al. 2020: about 12 h for
+    setbacks), so the curve's circuit with an underfloor room follows a 12-hour outdoor mean;
+    radiators and convectors keep 3 hours (provisional, K4)."""
     assert UNDERFLOOR_TIME_CONSTANT_S == 12 * HOUR
     assert DEFAULT_TIME_CONSTANT_S == 3 * HOUR
     assert outdoor_time_constant(frozenset(emitters)) == expected

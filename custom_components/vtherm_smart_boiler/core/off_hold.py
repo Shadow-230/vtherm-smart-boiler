@@ -3,8 +3,8 @@ decisions of 2026-12-09, ``docs/en/development/plans/plan-i26-off-hold.md``).
 
 VT's central boiler drops at a TPI cycle's boundary, as one room's valve closes just before
 another's opens; control holds its "off" a while (I12.23, I17.1) — only while heat flows, so the
-hold never lights the burner (I26.1, ``core.controller.follow_vt``). How long it lasts is worked
-out here (I26.2), each value provisional (K4):
+hold never lights the burner where the flame is known (I26.1, ``core.controller.follow_vt``).
+How long it lasts is worked out here (I26.2), each value provisional (K4):
 
 - **Samples.** From the history the monitor keeps (``core.history.History``), over the last
   ``WINDOW_S``: each "off" of VT's helper (on → off) at which heat flowed — the flame burning
@@ -50,17 +50,15 @@ DEFAULT_HOLD_S = 120.0
 # delay, and the least a learned hold is.
 MIN_HOLD_S = 30.0
 # No hold: VT's "off" followed at once — where the hold seldom pays and VT has an activation
-# delay, it cannot come back sooner than that delay (the owner's decision of 2026-12-09: on his
-# boiler, with VT's delay of 120 s, about 1 in 6 offs saw the rooms call again within minutes; a
-# hold costs about 0.24 kWh of gas an "off"; stopping at once costs about 7 more starts a day and
-# saves about 1.5 h of burning a day).
+# delay, it cannot come back sooner than that delay (the owner's decision of 2026-12-09: with VT's
+# delay of 120 s only a small share of the offs saw the rooms call again within minutes, and a
+# hold costs gas at every "off" where stopping at once costs burner starts).
 NO_HOLD_S = 0.0
 # The longest: a return later than this is a true stop (``RETURN_WITHIN_S``); a boiler's
 # anti-cycling wait is 3 min with most makers (``core.alarms``), so a longer hold saves no start.
 MAX_HOLD_S = 180.0
 RETURN_WITHIN_S = MAX_HOLD_S
-# Fewer samples than this tell too little: three a day over a week (the owner's boiler had 36
-# offs in 16 h, on 0.2.3-beta.6).
+# Fewer samples than this tell too little: three a day over a week.
 MIN_SAMPLES = 20
 # Returns in at least this share of the samples — 1 in 3 — and the hold pays; in fewer it seldom
 # bridges a gap, and its cost — heating on after the rooms stopped calling — comes at nearly every

@@ -445,6 +445,19 @@ i rokiem.
 - Umweltbundesamt. Właściwe wietrzenie w szkołach: zimą 3–5 minut co 20 minut.
   [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
   Nie służy do żadnej wartości; pokazuje ten sam rząd wielkości.
+- Klemke, M., Saeb Gilani, B., Kriegel, M. (2016). Dynamic Simulation and Experimental Validation
+  of Unsteady State Operation of Floor Heating Systems. W: *CLIMA 2016 – proceedings of the 12th
+  REHVA World Congress*, tom 9, artykuł 228, rys. 4. Wychłodzony pokój nad tradycyjną wylewką
+  osiąga 22 °C temperatury operatywnej po około 4,6 h przy wodzie 35 °C, po około 2,7 h przy 45 °C
+  i po około 2 h przy 55 °C. Przyjęte: rząd wielkości odpowiedzi podłogi; najdłuższe 6 h czekania
+  po zamknięciu okna w pokoju z ogrzewaniem podłogowym obejmuje najwolniejszy z tych przypadków,
+  z zapasem.
+  [vbn.aau.dk, artykuł 228](https://vbn.aau.dk/ws/portalfiles/portal/233778820/paper_228.pdf).
+- Ning, B., Schiavon, S., Bauman, F. S. (2017). A novel classification scheme for design and
+  control of radiant system based on thermal response time. *Energy and Buildings* 137.
+  Systemy promieniujące z wbudowanymi rurami osiągają 95 % odpowiedzi powierzchni w 1–9 h.
+  Przyjęte: ten sam zakres, jako sprawdzian 6 h. Czytane tylko we fragmencie, nie w całości.
+  [escholarship.org/uc/item/2j75g92w](https://escholarship.org/uc/item/2j75g92w).
 
 ## Postoje, przerwy i dziennik
 

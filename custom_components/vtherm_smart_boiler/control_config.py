@@ -7,7 +7,8 @@ declared expiring or held, and a heating switch declared otherwise is left alone
 low setpoint). The hand-back value is bound by the highest water temperature, never clamped, and
 "off" must not read as it (S-21, S-49); "off" sent as a low setpoint stays at least 1 K below the
 lowest water temperature, or the boiler would not see a change (P-43). Provisional
-decisions of phase F (to be confirmed at the review, `docs/en/development/plans/plan-0.2.md` K4):
+decisions of phase F (K4, the review, closed on 2026-12-08 and left them standing,
+`docs/en/development/plans/plan-0.2.md`):
 control only for an installation with one circuit fed by the boiler flow (unmixed, or passive
 fixed); the curve starts from a default slope by the rooms it serves, stored once (I14.12, the
 owner's decision of 2026-11-30, ``with_default_slope``). VT's central boiler decides whether
@@ -17,8 +18,8 @@ never the boiler; without the helper control does not start.
 What the form refuses is a blocker too, for options that reach the plugin without it (a hand
 edit, an older version's options — X5): one entity in two roles (P-03), one entity for two
 signals (P-16), a topology that does not suit the path (P-44), a curve whose values do not fit
-together (P-68), and — decision 11, until the user lifts it at K4 — control without a heating
-switch the boiler does not store, where "off" would be a low setpoint (S-39).
+together (P-68), and — decision 11, which K4 (closed on 2026-12-08) left standing — control
+without a heating switch the boiler does not store, where "off" would be a low setpoint (S-39).
 
 Both gateway topologies ask what is wired to the gateway's thermostat terminals (decision 1,
 S-01): an OpenTherm thermostat, an on/off contact, nothing, or "I don't know". The gateway keeps
@@ -1394,7 +1395,7 @@ HAND_BACK_TIMEOUT_DEFAULT_MIN = DEVICE_TIMEOUT_DEFAULT_S / MINUTE
 RELAY_HEATS_ABOVE_W = (10.0, 10000.0)  # the power above which the boiler counts as heating
 # Boiler classes the plugin monitors only: nothing it can write controls them.
 _MONITOR_ONLY_CLASSES = frozenset({BoilerClass.CURVE_ONLY, BoilerClass.READ_ONLY})
-# Decision 11 (S-39; provisional until the user lifts it at K4, even where the research is
+# Decision 11 (S-39; K4, closed on 2026-12-08, left it standing, even where the research is
 # favourable): control without a heating switch the boiler does not store is blocked — "off"
 # would be a low setpoint, and whether that stops the boiler and its pump is not known. Such
 # installations get the monitor. The one place that lifts the block.
@@ -3249,7 +3250,7 @@ def _entity_path_blockers(control: ControlOptions) -> list[str]:
     if control.write_type not in WRITABLE_TYPES:
         found.append("write_type_not_supported")
     if not control.loop.ch_writes and not off_as_low_setpoint_allowed(control):
-        found.append("no_heating_switch")  # decision 11: the monitor only, until K4
+        found.append("no_heating_switch")  # decision 11: the monitor only (K4 left it standing)
     if (
         control.hand_back is None
         or (control.hand_back is HandBack.SWITCH and not control.hand_back_entity)

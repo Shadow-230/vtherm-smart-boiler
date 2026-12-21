@@ -40,7 +40,7 @@ def test_full_demand_is_the_zones_own_saturation() -> None:
 
 
 def test_a_floor_loop_under_the_power_threshold_never_calls_alone() -> None:
-    """The owner's case: 300 W against 800 W — VT sums each zone's power times its demand, so this
+    """A small floor loop: 300 W against 800 W — VT sums each zone's power times its demand, so this
     zone reaches 300 W at most."""
     found = by_power(FLOOR, 800.0)
     assert (found.answer, found.from_demand) == (CallAnswer.NEVER, None)
@@ -147,7 +147,7 @@ def test_a_zone_not_handed_over_is_unknown() -> None:
 
 
 def test_either_threshold_calls() -> None:
-    """The owner's floor loop: power never, but a device threshold of 1 lets it call."""
+    """The small floor loop: power never, but a device threshold of 1 lets it call."""
     found = zone_call(FLOOR, VtThresholds(devices=1, power_w=800.0))
     assert (found.answer, found.decided_by) == (CallAnswer.YES, "devices")
     assert found.power.answer is CallAnswer.NEVER

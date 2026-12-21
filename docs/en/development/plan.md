@@ -16,12 +16,10 @@ Status: current.
 ## To do
 
 Grouped by the release each item is aimed at. 0.3 and 0.4 only read and count; nothing in them
-changes what is written to a boiler. The next release holds the faults the documents' check found.
+changes what is written to a boiler.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
-| Next release | W43 | The code's stale comments, and those that carry the author's own house; comments only; its one decision settled from the literature | in `plan-0.3.md` |
-| Next release | W44 | The Polish label of the page's day-to-day comparison, and the Polish guide's two places that follow it | in `plan-0.3.md` |
 | 0.3 | 0.3 | The plan of 0.3 and after: the boiler's data (0.3), where the starts come from (0.4), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.3 | W24 | The boiler's electrical power and current, from a smart plug or from the boiler | in `plan-0.3.md` |
 | 0.3 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in `plan-0.3.md` |
@@ -73,6 +71,8 @@ items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
+| Next release | W43 | The code's stale comments put right, and the author's own house out of the code and the scope; comments only. The longest wait after a window closes in an underfloor room stays 6 h, now with a public reason | in `plan-0.3.md` |
+| Next release | W44 | The Polish label of the page's day-to-day comparison: "Zużycie wobec wczoraj", as the plugin's sensor says, and the Polish guide's two places that follow it | in `plan-0.3.md` |
 | Next release | W45 | "Boiler now" once the rooms stop calling: moving water is drawn only as far as the last circuit it enters, the boiler says **burning · no room calls** or **idle · the pump runs**, and its status line says why it stands while rooms call; the page only. A fault the owner saw on the page; it stands with the next release until the owner names its release | [`plan-w45-boiler-now-no-call.md`](plans/plan-w45-boiler-now-no-call.md) |
 | Next release | W41 | A mixing valve's controller whose lowest value is above the circuit's maximum: the boiler's water is held at the circuit's maximum at once when the mixed water is too hot, or its sensor is lost while the controller asks for more, and a repair issue names the controller | [`plan-w41-mixing-range.md`](plans/plan-w41-mixing-range.md) |
 | Next release | W42 | A mixing valve the plugin no longer drives after its hand-back failed: a repair issue names the entity and what to set by hand, once; a renamed entity is followed in the settings | [`plan-w42-mixing-hand-back.md`](plans/plan-w42-mixing-hand-back.md) |
