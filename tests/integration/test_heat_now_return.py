@@ -677,6 +677,14 @@ class Other(StrEnum):
     WRITE_LATER = "write_later"
 
 
+class Echo(StrEnum):
+    """Another set of rules whose steps are spelled like the look's ending steps: equal to
+    ``Step.DONE`` and ``Step.LEFT`` as text, but not those members."""
+
+    FINISHED = "done"
+    KEPT = "left"
+
+
 def answering(answer: object, calls: list[tuple[Any, ...]]) -> Callable[..., Any]:
     """Rules that give ``answer`` whatever they see, and count the looks."""
 
@@ -729,7 +737,8 @@ async def unload_cleanly(
     assert hass_storage[old_key(entry)]["data"]["pending"] == pending
 
 
-# "write", "wait" and "name" equal a ``Step`` member but are not that member: held all the same.
+# "write", "wait", "name", "done" and "left" equal a ``Step`` member but are not that member: held
+# all the same — a look-alike of an ending step must not end the return.
 UNKNOWN_STEPS = [
     "other",
     "",
@@ -742,6 +751,10 @@ UNKNOWN_STEPS = [
     "write",
     "wait",
     "name",
+    "done",
+    "left",
+    Echo.FINISHED,
+    Echo.KEPT,
 ]
 UNKNOWN_IDS = [
     "text",
@@ -755,6 +768,10 @@ UNKNOWN_IDS = [
     "plain_write",
     "plain_wait",
     "plain_name",
+    "plain_done",
+    "plain_left",
+    "other_enum_done",
+    "other_enum_left",
 ]
 
 
@@ -783,6 +800,51 @@ async def test_a_step_the_look_does_not_know_writes_nothing_and_changes_nothing(
     assert len(warned) == 1
     assert CONTROL in warned[0]
     await unload_cleanly(hass, entry, hass_storage, RAISED)
+
+
+@pytest.mark.parametrize(
+    ("shown", "confirmed", "step", "set_otherwise"),
+    [
+        (55.0, 55.0, Step.DONE, False),  # back already: nothing owed
+        (48.0, 61.0, Step.LEFT, True),  # the user set another value: left as set, and said so
+    ],
+    ids=["done", "left"],
+)
+async def test_the_real_ending_steps_still_end_the_return_with_their_own_message(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    shown: float,
+    confirmed: float,
+    step: Step,
+    set_otherwise: bool,
+) -> None:
+    """The members themselves end the return: nothing written, the store and what is owed go,
+    no repair. Only ``LEFT`` warns, and with its own words (set otherwise), not the hold's."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    tank.set_control(shown)
+    tank.set(CONFIRMED, confirmed)
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(return_module.law, "step", answering(step, calls))
+    await set_up(hass, entry)
+    assert len(calls) == 1
+    assert tank.written == []
+    assert tank.foreign == []
+    assert old_key(entry) not in hass_storage
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert issue_of(hass, REMOVAL_ISSUE, entry.entry_id) is None
+    assert entry.runtime_data.heat_now_return.owed is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+    warned = warnings_of_return(caplog)
+    if set_otherwise:
+        assert len(warned) == 1
+        assert CONTROL in warned[0]
+        assert "set otherwise" in warned[0]
+    else:
+        assert warned == []
 
 
 @pytest.mark.parametrize("away", ["unavailable", "missing"])
@@ -827,7 +889,17 @@ async def test_a_write_step_with_the_entity_away_writes_nothing_and_does_not_cra
 
 @pytest.mark.parametrize("change", ["entity", "confirmed"])
 @pytest.mark.parametrize(
-    "answer", ["other", None, Other.WRITE_LATER], ids=["text", "none", "other_enum"]
+    "answer",
+    ["other", None, Other.WRITE_LATER, "done", "left", Echo.FINISHED, Echo.KEPT],
+    ids=[
+        "text",
+        "none",
+        "other_enum",
+        "plain_done",
+        "plain_left",
+        "other_enum_done",
+        "other_enum_left",
+    ],
 )
 async def test_a_step_not_known_does_not_spend_the_one_write(
     hass: HomeAssistant,
@@ -919,7 +991,11 @@ async def test_a_wait_then_a_step_not_known_holds_the_write_but_not_the_repair(
     [{"written": True}, {"tries": 3}, {"written": True, "tries": 3}],
     ids=["write_spent", "old_tries_spent", "both_spent"],
 )
-@pytest.mark.parametrize("answer", ["other", None], ids=["text", "none"])
+@pytest.mark.parametrize(
+    "answer",
+    ["other", None, "done", "left", Echo.FINISHED, Echo.KEPT],
+    ids=["text", "none", "plain_done", "plain_left", "other_enum_done", "other_enum_left"],
+)
 async def test_a_step_not_known_with_the_write_spent_still_writes_nothing(
     hass: HomeAssistant,
     tank: Tank,
@@ -973,6 +1049,197 @@ async def test_repeated_steps_not_known_grow_no_state(
     warned = warnings_of_return(caplog)
     assert len(warned) == len(calls)
     assert all(CONTROL in message for message in warned)
+
+
+# -- the removal: a step the removal does not know still names the value ---------------------------
+
+
+async def removed_with(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+    calls: list[tuple[Any, ...]],
+    *,
+    record: dict[str, Any] | None = None,
+    away: str | None = None,
+) -> MockConfigEntry:
+    """Run the entry with the entity away (the real rules wait and write nothing), unload it,
+    bring the entity back raised (or keep it ``away``), and remove the entry while the rules give
+    ``answer`` whatever they see."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": {**RAISED, **(record or {})}})
+    tank.set_control("unavailable")
+    await set_up(hass, entry)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    if away == "missing":
+        hass.states.async_remove(CONTROL)
+    elif away is None:
+        tank.set_control(61.0)
+    tank.set(CONFIRMED, 61.0)
+    with monkeypatch.context() as patched:
+        patched.setattr(return_module.law, "step", answering(answer, calls))
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    return entry
+
+
+def assert_removal_named(
+    hass: HomeAssistant,
+    tank: Tank,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+) -> None:
+    """Nothing written, the removal's issue names the value, the entry's own issue and the old
+    store are gone, the entry is removed, no error was logged."""
+    assert tank.written == []
+    assert tank.foreign == []
+    left = issue_of(hass, REMOVAL_ISSUE, entry.entry_id)
+    assert left is not None
+    assert left.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert old_key(entry) not in hass_storage
+    assert hass.config_entries.async_get_entry(entry.entry_id) is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+@pytest.mark.parametrize("answer", UNKNOWN_STEPS, ids=UNKNOWN_IDS)
+async def test_a_removal_with_a_step_not_known_writes_nothing_and_names_the_value(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+    request: pytest.FixtureRequest,
+) -> None:
+    """The entity still shows the raised value and the one write is unspent, but the rules answer
+    a step not known — also a plain look-alike of any of the five. Nothing is written; the
+    setpoint is not left raised with no word: the issue names the value to set by hand."""
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, answer, calls)
+    assert len(calls) == 1
+    assert_removal_named(hass, tank, entry, hass_storage, caplog)
+    # The two look-alikes the issue told already today: whether they warn is not pinned.
+    if not request.node.callspec.id.endswith(("plain_wait", "plain_name")):
+        warned = warnings_of_return(caplog)
+        assert len(warned) == 1
+        assert CONTROL in warned[0]
+
+
+@pytest.mark.parametrize("away", ["unavailable", "missing"])
+async def test_a_removal_with_a_write_step_and_the_entity_away_writes_nothing_and_names_it(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    away: str,
+) -> None:
+    """The rules never give a write for an entity that is away; if they did, nothing can be
+    written (no crash) and the value is named."""
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, Step.WRITE, calls, away=away)
+    assert len(calls) == 1
+    assert calls[0][0] is None  # the rules were shown an entity that is away
+    assert_removal_named(hass, tank, entry, hass_storage, caplog)
+    warned = warnings_of_return(caplog)
+    assert len(warned) == 1
+    assert CONTROL in warned[0]
+
+
+@pytest.mark.parametrize(
+    "record",
+    [{"written": True}, {"tries": 3}, {"written": True, "tries": 3}],
+    ids=["write_spent", "old_tries_spent", "both_spent"],
+)
+@pytest.mark.parametrize(
+    "answer",
+    ["other", None, "done", "left", Echo.FINISHED, Echo.KEPT, Other.WRITE_LATER],
+    ids=[
+        "text",
+        "none",
+        "plain_done",
+        "plain_left",
+        "other_enum_done",
+        "other_enum_left",
+        "other_enum",
+    ],
+)
+async def test_a_removal_with_a_step_not_known_and_the_write_spent_names_the_value(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+    record: dict[str, Any],
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, answer, calls, record=record)
+    assert len(calls) == 1
+    assert_removal_named(hass, tank, entry, hass_storage, caplog)
+    assert len(warnings_of_return(caplog)) == 1
+
+
+@pytest.mark.parametrize(
+    ("step", "written", "named"),
+    [
+        (Step.DONE, [], False),
+        (Step.LEFT, [], False),
+        (Step.WRITE, [55.0], False),
+        (Step.WAIT, [], True),
+        (Step.NAME, [], True),
+    ],
+    ids=["done", "left", "write", "wait", "name"],
+)
+async def test_a_removal_with_the_real_steps_is_as_it_was(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    step: Step,
+    written: list[float],
+    named: bool,
+) -> None:
+    """The members themselves: DONE and LEFT end it with no write and no issue; WRITE puts the
+    value back once, no issue where it goes through; WAIT and NAME name the value."""
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, step, calls)
+    assert len(calls) == 1
+    assert tank.written == written
+    assert tank.foreign == (["number.set_value"] if written else [])
+    left = issue_of(hass, REMOVAL_ISSUE, entry.entry_id)
+    assert (left is not None) is named
+    if left is not None:
+        assert left.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert old_key(entry) not in hass_storage
+    assert hass.config_entries.async_get_entry(entry.entry_id) is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+async def test_a_removal_with_a_write_that_fails_names_the_value(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``Step.WRITE`` with the entity there: the one write is tried; where it fails the issue
+    names the value."""
+    tank.fail = True
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, Step.WRITE, calls)
+    assert tank.written == [55.0]
+    left = issue_of(hass, REMOVAL_ISSUE, entry.entry_id)
+    assert left is not None
+    assert left.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
+    assert old_key(entry) not in hass_storage
+    assert hass.config_entries.async_get_entry(entry.entry_id) is None
 
 
 # -- minor version 33 ---------------------------------------------------------------------------
