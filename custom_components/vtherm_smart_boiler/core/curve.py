@@ -218,10 +218,10 @@ class OutdoorState:
 
 
 DEFAULT_TIME_CONSTANT_S = 3 * HOUR
-# I13.8 (provisional, K4): rooms with underfloor heating answer over 20–70 hours (Kull et al.
-# 2017), and a weather compensator's manual filters the outdoor temperature with a building time
-# constant of 10–20 hours for most buildings (Siemens LMS14): the curve of an underfloor circuit
-# follows a slower mean.
+# I13.8 (provisional, K4): building time constants run from 1.9 to 94 hours (Kull et al. 2017),
+# about 12 hours for a house with screed floors (Kull et al. 2020), and a weather compensator's
+# manual filters the outdoor temperature with a building time constant of 10–20 hours for most
+# buildings (Siemens LMS14): the curve of an underfloor circuit follows a slower mean.
 UNDERFLOOR_TIME_CONSTANT_S = 12 * HOUR
 # The hold is its own value, whatever the mean's time constant: the last effective value stands
 # in this long, then the day's mean. One hour (the owner's decision of 2026-11-30, "we update

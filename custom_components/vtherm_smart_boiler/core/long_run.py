@@ -1,7 +1,7 @@
 """A long burn that does not reach the rooms (G11 E, put right in I16.1): information and a
 warning, never control.
 
-The case behind it: about 12 h of heat demand with the flame on throughout, the flow holding its
+The case behind it: hours of heat demand with the flame on throughout, the flow holding its
 setpoint within about a kelvin, a low flue temperature, and rooms never reaching their setpoints
 — the boiler had reserve; the water was simply too cool and nobody raised it.
 
@@ -9,8 +9,8 @@ setpoint within about a kelvin, a low flue temperature, and rooms never reaching
 for heat (K4, the user's decision of 2026-11-17, J4's F10: a boiler cycling at its minimum under
 a standing request while the rooms stay short is the same case — Salford's test house cycled and
 lost comfort at a low flow; Bennett: cycling from the minimum output against the demand). A
-flame-off while nothing asks for heat ends it, whatever its length (I16.1: the owner's house had
-eleven request cycles stitched into one run): VT's central boiler not calling, the CH setpoint no
+flame-off while nothing asks for heat ends it, whatever its length (I16.1: many request cycles
+were once stitched into one run): VT's central boiler not calling, the CH setpoint no
 warmer than the warmest room's target — water that cannot warm a room asks for no heat
 (``asks_for_heat``). The flame unknown ends it too.
 
@@ -93,8 +93,8 @@ from .why import Fact, Row, Unit, Why, bounded
 
 HOUR = 3600.0
 LONG_RUN_S = 3 * HOUR  # a run this long is judged; a radiator room's window
-# I16.1: an underfloor room's window — the plugin's own choice: a floor answers slowly (the owner's
-# floor took 5–13 h to come back after long airings; I13.8's sources: 20–70 h, Kull et al. 2017).
+# I16.1: an underfloor room's window — the plugin's own choice: a floor answers slowly (I13.8's
+# sources: building time constants of 1.9 to 94 h, Kull et al. 2017).
 # A longer window, not a rate test: readings come in steps of 0.1 K, so a rate over a few hours is
 # too coarse to read (one step in 3 h is 0.033 K/h, the next doubles it); over 6 h the same 0.2 K
 # bar sees a floor rising slowly but steadily.
@@ -114,8 +114,10 @@ SAMPLE_S = 5 * 60.0  # a room's temperature kept this often
 # (research/2026-12-01-airing-threshold.md); a longer opening is no ordinary airing.
 WINDOW_PAUSE_S = 10 * 60.0
 # I16.1: how long after a window closes the pause, and the room's own leaving out, hold at most
-# while the room is not back — the plugin's own choice from the owner's data: a radiator room is
-# back within the hour; an underfloor room took 5–13 h after long airings.
+# while the room is not back — the plugin's own choice: a radiator room is back within the hour.
+# A floor answers slowly: a cooled room over a conventional screed floor is back after about 4.6 h
+# with water of 35 °C and about 2 h with 55 °C (Klemke, Saeb Gilani, Kriegel, CLIMA 2016, Fig. 4),
+# and 6 h covers the slowest of them.
 WINDOW_HOLD_S = HOUR
 UNDERFLOOR_WINDOW_HOLD_S = 6 * HOUR
 # I20.4: a room's humidity rising by more than this, in points of relative humidity, within
