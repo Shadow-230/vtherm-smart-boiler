@@ -240,7 +240,7 @@ class HeatNowReturn:
         control = read_control(self._hass, owed.entity_id)
         confirmed, mapped = self._confirmed()
         found = law.step(None if control is None else control.value, confirmed, owed)
-        if found in (Step.DONE, Step.LEFT):
+        if found is Step.DONE or found is Step.LEFT:
             if found is Step.LEFT:
                 _LOGGER.warning(
                     "%s was set otherwise since the old heat now raised it; it is left as set",
