@@ -1378,9 +1378,9 @@ przylgowy przez ESPHome albo Zigbee). Wybierz go zarówno w SmartPI, jak i we wt
 
 Dlaczego: wtyczka zmienia wodę — wzdłuż krzywej, gdy zmienia się temperatura zewnętrzna, i przy
 każdej nowej krzywej. Z czujnikiem SmartPI dzieli swoje polecenie przez to, ile grzejnik daje przy
-zmierzonej wodzie. Uczy się pomieszczenia przy stałej, wzorcowej temperaturze wody. Zmiana wody nie
-wygląda więc dla niego jak zmiana w pomieszczeniu. Termostat, który już się nauczył, zachowuje to,
-czego się nauczył: SmartPI raz to przelicza.
+zmierzonej wodzie. Z czujnikiem uczy się też pomieszczenia przy stałej, wzorcowej temperaturze
+wody. Zmiana wody nie wygląda więc dla niego jak zmiana w pomieszczeniu. Termostat, który już się
+nauczył, zachowuje to, czego się nauczył: SmartPI raz to przelicza.
 
 Ograniczenia: SmartPI używa ogólnego modelu grzejnika (jako wzorca 75 °C dla grzejników i 45 °C dla
 podłogówki), nie modelu twoich grzejników. Resztę zostawia członowi całkującemu. Przy bardzo
@@ -1413,8 +1413,8 @@ podaje (`activation_delay`).
 
 Gdy sterowanie jest wyłączone, czujnik jest niedostępny: wtyczka wtedy nie steruje kotłem i nie
 może tego ocenić. Zostawia ostatnią wartość, gdy wtyczka czeka na dane (połączenie z kotłem na
-chwilę nieświeże) i gdy Home Assistant się uruchamia, bo pomocnik VT może wtedy na chwilę pokazać
-„wyłączony”. Po restarcie ta wartość jest nieznana, dopóki start się nie skończy. Wtyczka sama nie
+chwilę nieświeże) i gdy Home Assistant się uruchamia (pomocnik VT może wtedy na chwilę pokazać
+„wyłączony”). Po restarcie ta wartość jest nieznana, dopóki start się nie skończy. Wtyczka sama nie
 wstrzymuje nauki żadnej strefy; użyj czujnika tak:
 
 - **SmartPI 1.0 i nowsze:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating
@@ -1999,23 +1999,23 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Boiler settings | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni. Może podać tylko jedną grupę |
 
 Narzędzie Boiler status podaje też odcięcie zewnętrzne: czy teraz wstrzymuje, czy by wstrzymało, z
-progiem, pasmem, temperaturą zewnętrzną, jej źródłem i od kiedy
-([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)). Dla każdego obiegu za zaworem mieszającym podaje jego
-wodę teraz, wodę zmieszaną, co ostatnio dostał zawór (°C albo %), stan napędu i to, czy zawór jest
-zamknięty dla bezpieczeństwa albo się nie zamyka.
+progiem, pasmem, temperaturą zewnętrzną, jej źródłem i od kiedy ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
+Dla każdego obiegu za zaworem mieszającym podaje jego wodę teraz, wodę zmieszaną, co ostatnio
+dostał zawór (°C albo %), stan napędu i to, czy zawór jest zamknięty dla bezpieczeństwa albo się
+nie zamyka.
 
 Narzędzie Boiler journal wymienia też początki i końce wstrzymywania przez odcięcie zewnętrzne oraz
 każdy zapis ustawień z każdym zmienionym polem, przed i po, z temperaturą w jednostce Home
 Assistanta.
 
 Dla każdego obiegu za zaworem mieszającym narzędzie Heating curve podaje, czy jego woda jest stała,
-czy według własnej krzywej, oraz stałą wodę albo nachylenie i przesunięcie. Podaje też jego
-najwyższą wodę, jego wodę teraz i 5 °C, które woda kotła trzyma ponad nią.
+czy według własnej krzywej, oraz stałą wodę albo nachylenie i przesunięcie. Dla każdego takiego
+obiegu podaje też jego najwyższą wodę, jego wodę teraz i 5 °C, które woda kotła trzyma ponad nią.
 
 Narzędzie Boiler settings podaje też wartości, które wtyczka czyta albo wylicza, z tym, skąd
-pochodzą. Na przykład progi VT, stan odcięcia zewnętrznego teraz i temperaturę zewnętrzną, którą
-czyta, przytrzymanie „wyłącz” z VT albo liczbę godzin średniej zewnętrznej, odczytaną z pokoi
-całego domu.
+pochodzą. Są to na przykład progi VT, stan odcięcia zewnętrznego teraz i temperatura zewnętrzna,
+którą czyta, przytrzymanie „wyłącz” z VT albo liczba godzin średniej zewnętrznej, odczytana z
+pokoi całego domu.
 
 Nazwy narzędzi są po angielsku w każdym języku. Odpowiedzi są w twoim języku i twojej jednostce (°C
 albo °F) tam, gdzie wtyczka ma słowa; każda wartość ma też swój kod.

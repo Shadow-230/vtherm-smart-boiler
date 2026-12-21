@@ -1314,9 +1314,9 @@ sensor**. The plugin then also sees the heat reaching that circuit.
 
 Why: the plugin moves the water — along the curve as the outdoor temperature changes, and with
 each new curve. With the sensor, SmartPI divides its command by what the radiator gives at the
-measured water. It learns the room at a fixed reference water temperature. So a change of water
-does not look to it like a change in the room. A thermostat that has already learned keeps what
-it learned: SmartPI converts it once.
+measured water. With the sensor, it also learns the room at a fixed reference water temperature.
+So a change of water does not look to it like a change in the room. A thermostat that has already
+learned keeps what it learned: SmartPI converts it once.
 
 Limits: SmartPI uses a general radiator model (75 °C for radiators and 45 °C for a floor as its
 reference), not your radiators' own. The rest is left to its integral. While the water is very
@@ -1349,7 +1349,7 @@ names it (`activation_delay`).
 
 It is unavailable while control is off: the plugin then does not drive the boiler and cannot
 tell. It keeps its last value while the plugin waits for data (a boiler link stale for a
-moment), and while Home Assistant starts, when VT's helper may come up off for a moment. After a
+moment), and while Home Assistant starts (VT's helper may come up off for a moment then). After a
 restart that value is unknown until the start is over. The plugin pauses no zone's learning
 itself; use the sensor as follows.
 
@@ -1927,17 +1927,17 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Boiler settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs. It can tell one group only |
 
 The Boiler status tool also tells the outdoor cut-off: whether it holds now or would hold, with its
-threshold, band, outdoor value, its source and since when
-([The outdoor cut-off](#the-outdoor-cut-off)). For each circuit behind a mixing valve, it tells
-its water now, the mixed water, what the valve was last told (°C or %), the drive's state, and
-whether the valve is closed for safety or does not close.
+threshold, band, outdoor value, its source and since when ([The outdoor cut-off](#the-outdoor-cut-off)).
+For each circuit behind a mixing valve, it tells its water now, the mixed water, what the valve
+was last told (°C or %), the drive's state, and whether the valve is closed for safety or does not
+close.
 
 The Boiler journal tool also lists the outdoor cut-off's starts and stops, and each settings save
 with each field it changed, before and after, a temperature in Home Assistant's unit.
 
 For each circuit behind a mixing valve, the Heating curve tool tells whether its water is fixed or
-on its own curve, and the fixed water or the slope and shift. It also tells its highest water, its
-water now and the 5 °C the boiler's water keeps above it.
+on its own curve, and the fixed water or the slope and shift. For each such circuit it also tells its
+highest water, its water now and the 5 °C the boiler's water keeps above it.
 
 The Boiler settings tool also tells the values the plugin reads or works out, with where they come
 from. Examples are VT's thresholds, the outdoor cut-off's status now and the outdoor value it
