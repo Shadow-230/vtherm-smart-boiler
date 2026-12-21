@@ -2776,14 +2776,15 @@ Alarms from the monitor. They inform; the plugin keeps heating.
   Umweltbundesamt advises 5 to 10 minutes), pauses "water too cool" until it is closed and its
   room back. A room that fell short meanwhile is tagged "perhaps a neighbour's window".
 - The alarm's reason says:
-  - the water too cool for the rooms short — more than one room, or more than half of them. For
-    this, the flow reached its setpoint at least once in the last half hour, or stays above it
-    with the boiler at its minimum
+  - the water too cool for the rooms short — more than one room, or more than half of them
   - one room not warming (alone in an otherwise satisfied house: check its radiator or floor
     loop, its valve and its window; not the curve)
   - the boiler at its power limit (the flame on throughout, below its setpoint at high
     modulation)
   - or the water too hot
+
+  The first two are named only where the flow reached its setpoint at least once in the last half
+  hour, or stays above it with the boiler at its minimum.
 - One reason per run: the reason named stays until another has been found for 30 minutes without
   a break, so rooms recovering in turn do not switch it back and forth. When the first comes back
   within the 30 minutes, the count starts again (ASHRAE Guideline 36: a fault must last 30

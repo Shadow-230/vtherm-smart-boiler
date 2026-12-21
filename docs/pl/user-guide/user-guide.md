@@ -2883,13 +2883,14 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
   (Umweltbundesamt radzi 5 do 10 minut), wstrzymuje „wodę za chłodną”, aż okno się zamknie, a
   pokój wróci. Pokój, któremu zabrakło ciepła w tym czasie, dostaje znacznik „może okno sąsiada”.
 - Przyczyna alarmu mówi:
-  - woda za chłodna dla niedogrzanych pokoi — więcej niż jednego albo ponad połowy. Przy tym woda
-    choć raz w ostatnich 30 minutach doszła do nastawy albo jest ponad nią, bo kocioł pracuje na
-    minimum
+  - woda za chłodna dla niedogrzanych pokoi — więcej niż jednego albo ponad połowy
   - jeden pokój się nie nagrzewa (sam w zaspokojonym domu: sprawdź jego grzejnik lub pętlę
     podłogową, zawór i okno; nie krzywą)
   - kocioł na granicy mocy (płomień cały czas, poniżej nastawy przy wysokiej modulacji)
   - albo woda za ciepła
+
+  Dwie pierwsze są podawane tylko wtedy, gdy woda choć raz w ostatnich 30 minutach doszła do
+  nastawy albo jest ponad nią, bo kocioł pracuje na minimum.
 - Jedna przyczyna na przebieg: wskazana przyczyna zostaje, dopóki inna nie jest znajdowana bez
   przerwy przez 30 minut, więc pokoje dochodzące do nastawy po kolei nie przełączają jej tam i z
   powrotem. Gdy pierwsza wraca w ciągu tych 30 minut, liczenie zaczyna się od nowa (ASHRAE
