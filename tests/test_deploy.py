@@ -2994,8 +2994,9 @@ def test_control_characters_in_gits_words_are_made_plain(
     line = result.stderr.splitlines()[0]
     assert result.stderr.count("\n") == 1
     assert result.stderr.endswith("\n")
-    for bad in "\x1b\x07\t\x7f\r\x0b\x0c\x00\x1c\x1e\x85 ":
+    for bad in map(chr, (0x1B, 0x07, 0x09, 0x7F, 0x0D, 0x0B, 0x0C, 0x00, 0x1C, 0x1E, 0x85, 0x2028)):
         assert bad not in result.stderr, repr(bad)
+    # noqa: RUF003  (the character after the colon is U+2028, the line separator, tried above): ":
     assert all(c.isprintable() for c in line), repr(line)
     assert _quoted_text(line).startswith(expected), (_quoted_text(line), expected)
 
