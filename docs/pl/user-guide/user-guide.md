@@ -1830,11 +1830,11 @@ diagnostyce.
   woda**, **wezwany · palnik nie pali**, **stoi · pompa pracuje**, **ciepła woda · palnik nie
   pali**, **pali · nie wiadomo, czy na ogrzewanie, czy na ciepłą wodę**.
   Gdy nie widzi palnika, mówi **wtyczka nie widzi palnika**.
-  - **pali · żaden pokój nie woła** jest mówione tylko teraz, nie dla chwili z przeszłości, gdy
-    palnik grzeje, a wtyczka wie, że żaden pokój nie woła: **Wołające o ciepło** wynosi 0, żaden
-    pokój nie jest nieznany, a pomocnik kotła centralnego VT jest wyłączony. Gdy nie wybrano
-    pomocnika albo jest niedostępny, kocioł mówi **pali · ogrzewanie**, bo pokój, którego wtyczka
-    nie widzi, mógłby wołać.
+  - **pali · żaden pokój nie woła** jest mówione, gdy palnik grzeje, a wtyczka wie, że żaden pokój
+    nie woła: **Wołające o ciepło** wynosi 0, żaden pokój nie jest nieznany, a pomocnik kotła
+    centralnego VT jest wyłączony. Mówi to tylko teraz, nie dla chwili z przeszłości. Gdy nie
+    wybrano pomocnika albo jest niedostępny, kocioł mówi **pali · ogrzewanie**, bo pokój, którego
+    wtyczka nie widzi, mógłby wołać.
   - **stoi · pompa pracuje** jest mówione, gdy palnik nie pali, kocioł nie jest wezwany, a
     sygnał pompy jest włączony. Gdy grzanie wstrzymuje odcięcie zewnętrzne, zamiast tego stoją jego
     własne słowa. Pompa może chodzić także z innych powodów, na przykład z ochrony przed mrozem,

@@ -1759,10 +1759,11 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   water**, **called · the burner is not lit**, **idle · the pump runs**, **hot water · the burner
   is not lit**, **burning · heating or hot water not reported**.
   Where it cannot see the burner, it says **the plugin does not see the burner**.
-  - **burning · no room calls** is said only for now, not for a past moment, while the burner heats
-    and the plugin knows that no room calls: **Calling for heat** is 0, no room is unknown, and
-    VT's central boiler helper is off. With no helper picked, or one that is not available, the
-    boiler says **burning · heating**, because a room the plugin does not see might call.
+  - **burning · no room calls** is said while the burner heats and the plugin knows that no room
+    calls: **Calling for heat** is 0, no room is unknown, and VT's central boiler helper is off. It
+    is said only for now, not for a past moment. With no helper picked, or one that is not
+    available, the boiler says **burning · heating**, because a room the plugin does not see might
+    call.
   - **idle · the pump runs** is said while the burner is not lit, the boiler is not called and
     the pump signal is on. While the outdoor cut-off holds heating off, its own words stand
     instead. A pump may run for other reasons too, such as frost protection, so the words do not say
@@ -2011,9 +2012,9 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
     the burner not lit, or not seen by the plugin. The group also holds a line "Control: …" with
     the state of control, the burner's modulation, the curve's water now, and a line with the
     alarms and warnings. In the "Control: …" line, **Calls the boiler for heat** is shown where
-    control passes a call on: it is the command, not a sign that the boiler heats. While rooms
-    call but the boiler is not called, and the burner is not lit or not seen, the group's first
-    line says why the boiler stands: VT's
+    control passes a call on: it is the command, not a sign that the boiler heats. Where rooms
+    call, the boiler is not called and the burner does not show a flame, the group's first line
+    says why. There are three reasons: VT's
     central boiler does not call, it waits its activation delay, or the boiler reports a fault.
     The Overview says the same in its flame's detail;
   - **Water**: the flow and the return, the water pressure, hot water;
