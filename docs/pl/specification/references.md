@@ -111,6 +111,9 @@ znaczą więcej niż jedno”.
 | `W37-Q1` do `W37-Q10`, `W36-Q1` do `W36-Q5`, `W39-Q1` do `W39-Q4` | pytanie do właściciela; `Wn-Qm` to pytanie m elementu pracy n | plan-w37-ci-stages.md; plan-w36-release-from-main.md; plan-w39-deploy-from-github.md |
 | `W39`, `W39.n` | testowy Home Assistant wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej; `W39.n` to jeden krok | [plan-w39-deploy-from-github.md](../../en/development/plans/plan-w39-deploy-from-github.md) |
 | `W39-O1` | prośba właściciela, na którą odpowiada plan W39 | plan-w39-deploy-from-github.md |
+| `W40`, `W40.n` | odrzucony czujnik zewnętrzny nie może wracać do krzywej grzewczej; `W40.n` to jeden krok | [plan-w40-outdoor-day-mean.md](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
+| `W40-D1` do `W40-D4` | decyzja dla właściciela w planie W40 | plan-w40-outdoor-day-mean.md |
+| `W41` do `W44` | pozostałe usterki w kodzie, które znalazło sprawdzenie dokumentów z 2026-12-21: najniższa wartość sterownika mieszania powyżej maksimum obiegu, przytrzymany napęd mieszający w jednostce, która tylko oddaje sterowanie, przestarzałe komentarze w kodzie, polska etykieta porównania dzień do dnia na stronie | [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”, grupa G |
 | `VD1` do `VD8` | kroki wtyczki w VTherm Dashboard | [plan-vd-vtherm-dashboard.md](../../en/development/plans/plan-vd-vtherm-dashboard.md) |
 | `U1` do `U8` (wygląd) | kroki wyglądu wtyczki w VTherm Dashboard i na stronie Kocioł | [plan-u-dashboard-ui.md](../../en/development/plans/plan-u-dashboard-ui.md) |
 | `T1` do `T4` (panel) | testy tego wyglądu: montaż tak jak robi to gospodarz, prawdziwy panel, nasza własna strona, stanowisko testowe | plan-u-dashboard-ui.md, tabela testów |
