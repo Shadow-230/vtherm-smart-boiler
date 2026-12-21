@@ -19,8 +19,9 @@ step quotes the words to change, so a writer finds the place again after other e
 
 ## Start here
 
-0. **Where it stands:** parts A to E are written (DR.1 to DR.15 and DR.28 ✅). Part F is next:
-   DR.17 first; DR.16 at the end of F1.
+0. **Where it stands:** parts A to E and F1 are done (DR.1 to DR.25 and DR.28 ✅). F2 is next:
+   DR.26, then DR.27, with the ceilings of DR.16's test lowered and the id
+   `alarms-and-repair-issues` added to its passed sections at its end.
 1. Every decision is made (the owner, 2026-12-21): DR-D1 to DR-D5 (a); DR-D6 (a); DR-D7 (b);
    DR-D8 (a); DR-D9 (b), (i) and (α); DR-D10 (a); DR-D11 (a) — W-1 starts at once as its own work
    item, with its own plan for the owner to approve.
@@ -721,19 +722,19 @@ critic reads for meaning, statement by statement (DR-D9); then measures the grou
 
 | Step | Sections | Pull request |
 |---|---|---|
-| DR.17 | 4.1 Monitoring and the boiler diagnosis (2,658) | F1 |
-| DR.18 | 4.2 Control is opt-in, 4.3 When heating goes on and off (about 2,600) | F1 |
-| DR.19 | 4.4 The water temperature (2,299) | F1 |
-| DR.20 | 4.5 Frost protection, 4.6 VT's activation delay, 4.7 After a restart (about 2,000) | F1 |
-| DR.21 | 4.8 Hot water, 4.9 Open windows (about 1,800) | F1 |
-| DR.22 | 4.10 Circuits and zones (2,446) | F1 |
-| DR.23 | 4.11 Beside VT's zone algorithms (1,564), 4.13 to 4.15 (about 1,300) | F1 |
-| DR.24 | 4.12 The Smart Boiler page and cards, its first half (about 3,000) | F1 |
-| DR.25 | 4.12, its second half (about 2,900) | F1 |
+| ✅ DR.17 | 4.1 Monitoring and the boiler diagnosis (2,658) | F1 |
+| ✅ DR.18 | 4.2 Control is opt-in, 4.3 When heating goes on and off (about 2,600) | F1 |
+| ✅ DR.19 | 4.4 The water temperature (2,299) | F1 |
+| ✅ DR.20 | 4.5 Frost protection, 4.6 VT's activation delay, 4.7 After a restart (about 2,000) | F1 |
+| ✅ DR.21 | 4.8 Hot water, 4.9 Open windows (about 1,800) | F1 |
+| ✅ DR.22 | 4.10 Circuits and zones (2,446) | F1 |
+| ✅ DR.23 | 4.11 Beside VT's zone algorithms (1,564), 4.13 to 4.15 (about 1,300) | F1 |
+| ✅ DR.24 | 4.12 The Smart Boiler page and cards, its first half (about 3,000) | F1 |
+| ✅ DR.25 | 4.12, its second half (about 2,900) | F1 |
 | DR.26 | 7.1 Boiler and water, 7.2 Control (about 3,400) | F2 |
 | DR.27 | 7.3 to 7.5 (about 3,300) | F2 |
 
-- **DR.16** (`sb-test-writer`, at the end of F1, under DR-D9 (i)): in `tests/test_docs.py`, for
+- **DR.16 ✅** (`sb-test-writer`, at the end of F1, under DR-D9 (i)): in `tests/test_docs.py`, for
   `docs/en/user-guide/user-guide.md` and `docs/pl/user-guide/user-guide.md`:
   - **Passed sections**: a list in the test of the anchors of the sections a pass has finished
     (F1 adds section 4's, F2 section 7's); a section runs from its heading to the next heading of
@@ -761,6 +762,18 @@ critic reads for meaning, statement by statement (DR-D9); then measures the grou
     separator lines and abbreviations do not count or split; an anchor in the list that the guide
     does not have fails.
   - It also stops a long sentence in any later edit of the guide, by anyone: that is meant.
+
+**What F1 reached.** Section 4 held 93 sentences over 40 words and 33 blocks over 150 words in
+English, and 52 and 19 in Polish. It now holds none in either language. The rest of the guide
+holds 57 and 7 in English and 38 and 5 in Polish; these are the test's ceilings. The test names
+the passed section by its id, `how-it-works`. The mechanical comparison found every number,
+backticked token, bold name, link and anchor of the old section still there, and these additions:
+four bold lead-ins under the page's table of tabs ("Use, in full.", "Analyses, in full.",
+"Journal, in full.", "Status and alarms, in full.", after the pattern of "Overview, in full." and
+"Burner, in full."), with "12 weeks" and "4 weeks" standing once more each (in the table's cell
+and in the text under it), and the backticked `invalid` and `no_live_reading` once more each in
+4.5. An independent critic read every changed block of every group against its old text, and each
+finding was checked and put right.
 
 Under (a) the other sections follow in F3 and F4; under (c) the outliers are three steps in one
 pull request.
@@ -843,6 +856,12 @@ Each is its own work item for the owner to start, with its own plan, on the cont
   holds never light the burner", without the unknown-flame case); `core/long_run.py:97`, which
   carries a value of the author's own floor — against the rule on installation data. Comments
   only: no behaviour changes; a coder's small item (the test's comment the main session's).
+- **The Polish label of the page's day-to-day comparison.** It says "Wczoraj wobec przedwczoraj"
+  (`custom_components/vtherm_smart_boiler/frontend/translations/pl.json`, key `change`) and the
+  Polish guide follows it ("zmiana wobec przedwczoraj", section 4.12), while the English says "Use
+  against yesterday" and the code compares the last 24 hours with the 24 hours before
+  (`core/analysis.py`, `_report`). The Polish label and the guide's two places would be put right
+  together, with the page built again: a change of the page's texts, for the owner to start.
 
 DR-D1 to DR-D5 were answered with (a): no code item comes from them. W-1 is the one to start
 first, under DR-D11 (a) at once, beside this plan.

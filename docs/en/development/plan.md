@@ -12,7 +12,7 @@ Status: current.
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
 | W39 | The test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy | Built: the deploy takes `qas` from GitHub and checks VT and SmartPI first; J4's runner checks the deployed commit | The owner's word to deploy each test instance again (🔒 W39.9); until then J4 does not run there | [`plan-w39-deploy-from-github.md`](plans/plan-w39-deploy-from-github.md) |
-| DR | The documentation's second correction: the scope, the test environment, the literature and the changelog brought in line with the code; the user guide in plainer words | Approved 2026-12-21. Done: the scope, the technical document, the test environment and the literature in line with the code (parts A to E) | To do: the user guide's sections 4 and 7 in plainer words (part F) | [`plan-dr-docs-second-correction.md`](plans/plan-dr-docs-second-correction.md) |
+| DR | The documentation's second correction: the scope, the test environment, the literature and the changelog brought in line with the code; the user guide in plainer words | Approved 2026-12-21. Done: the scope, the technical document, the test environment and the literature in line with the code (parts A to E); the user guide's section 4 in plainer words, with a test that keeps it so (part F1) | To do: the user guide's section 7 in plainer words (part F2) | [`plan-dr-docs-second-correction.md`](plans/plan-dr-docs-second-correction.md) |
 
 ## To do
 
