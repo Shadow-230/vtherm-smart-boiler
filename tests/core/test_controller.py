@@ -4400,3 +4400,80 @@ def test_the_relay_path_holds_only_while_the_flame_burns() -> None:
     steps = [lit(0.0, vt_heat=True), lit(10.0, vt_heat=False, flame=False)]
     _state, decisions = run(steps, ON_OFF)
     assert [d.command for d in decisions] == [BoilerCommand(True, None), BoilerCommand(False, None)]
+
+
+def lost_with_warm(warm: float | None, *, late: bool = False, **kw) -> ControlDecision:
+    """W40, rule 1: the outdoor sensor read 5 °C at time 0, then is lost and the weather entity
+    gives nothing; a sensor kept as reading warm shows ``warm``. The decision 30 min later (held),
+    or 61 min later with the day's mean 2 °C (``late``)."""
+    config = replace(CONFIG, decision_interval_s=60.0)
+    t = 3660.0 if late else 1800.0
+    first = inputs(0.0)
+    step = inputs(t, outdoor_sensor=None, outdoor_day_mean=2.0, outdoor_warm_sensor=warm, **kw)
+    _state, decisions = run([first, step], config)
+    return decisions[1]
+
+
+def test_a_colder_warm_sensor_lowers_the_water_while_the_weather_is_lost() -> None:
+    """W40, rule 1: the curve follows the colder warm sensor — held value and day's mean alike —
+    and the reason stays the stand-in's."""
+    held = lost_with_warm(-5.0)
+    assert Reason.OUTDOOR_HELD in held.reasons
+    assert held.effective_outdoor == -5.0
+    assert held.command == BoilerCommand(True, pytest.approx(CURVE.flow(-5.0)))
+    mean = lost_with_warm(-5.0, late=True)
+    assert Reason.OUTDOOR_AVERAGE in mean.reasons
+    assert mean.effective_outdoor == -5.0
+    assert mean.command == BoilerCommand(True, pytest.approx(CURVE.flow(-5.0)))
+
+
+@pytest.mark.parametrize("warm", [None, math.nan, math.inf, -math.inf, 5.0, 12.0])
+def test_a_warm_sensor_that_is_not_colder_changes_nothing_in_the_decision(
+    warm: float | None,
+) -> None:
+    """W40, rule 1: NaN, infinity, no reading, an equal or a warmer one: exactly the decision
+    without the sensor, and the water stays on the stand-in."""
+    for late, stand_in in ((False, 5.0), (True, 2.0)):
+        plain = lost_with_warm(None, late=late)
+        assert lost_with_warm(warm, late=late) == plain
+        assert plain.command == BoilerCommand(True, pytest.approx(CURVE.flow(stand_in)))
+
+
+def test_the_water_goes_back_to_the_stand_in_when_the_warm_sensor_reads_warmer_again() -> None:
+    """W40, rule 1, no ratchet at control's level: colder, then warmer, then colder again."""
+    config = replace(CONFIG, decision_interval_s=60.0)
+    steps = [inputs(0.0)]
+    for t, warm in ((600.0, -5.0), (1200.0, 9.0), (1800.0, -8.0), (2400.0, None)):
+        steps.append(inputs(t, outdoor_sensor=None, outdoor_warm_sensor=warm))
+    _state, decisions = run(steps, config)
+    flows = [d.command.setpoint for d in decisions[1:] if d.command is not None]
+    assert flows == [pytest.approx(CURVE.flow(value)) for value in (-5.0, 5.0, -8.0, 5.0)]
+
+
+@pytest.mark.parametrize("warm", [-20.0, 30.0, math.nan])
+def test_a_live_outdoor_reading_ignores_the_warm_sensor_in_the_decision(warm: float) -> None:
+    """W40, rule 1: with a live sensor or weather reading the warm sensor is not used."""
+    _state, [plain] = run([inputs(0.0, outdoor_sensor=5.0)])
+    _state, [sensor] = run([inputs(0.0, outdoor_sensor=5.0, outdoor_warm_sensor=warm)])
+    assert sensor == plain
+    _state, [plain] = run([inputs(0.0, outdoor_sensor=None, outdoor_weather=3.0)])
+    _state, [weather] = run(
+        [inputs(0.0, outdoor_sensor=None, outdoor_weather=3.0, outdoor_warm_sensor=warm)]
+    )
+    assert weather == plain
+    assert weather.command == BoilerCommand(True, pytest.approx(CURVE.flow(3.0)))
+
+
+@pytest.mark.parametrize("warm", [-20.0, 30.0, None])
+def test_the_cold_day_value_is_not_changed_by_the_warm_sensor_in_the_decision(
+    warm: float | None,
+) -> None:
+    """W40, rule 1: no mean yet and the hour over: the fallback as without a warm sensor."""
+    config = replace(CONFIG, decision_interval_s=60.0)
+    late = 3660.0
+    steps = [inputs(0.0), inputs(late, outdoor_sensor=None, outdoor_warm_sensor=warm)]
+    _state, decisions = run(steps, config)
+    _state, plain = run([inputs(0.0), inputs(late, outdoor_sensor=None)], config)
+    assert decisions[1] == plain[1]
+    assert Reason.OUTDOOR_UNKNOWN in decisions[1].reasons
+    assert decisions[1].command == BoilerCommand(True, pytest.approx(CURVE.design_flow))
