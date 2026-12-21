@@ -776,13 +776,15 @@ def _memory_moved(before: LoopState, after: LoopState) -> bool:
 
 def _stored_outdoor(outdoor: OutdoorState) -> dict[str, Any]:
     """I12.22: the curve's outdoor mean as stored, with the value the curve used and when its
-    last reading came; nothing while no reading has come."""
+    last reading came; nothing while no reading has come. Where a sensor that reads too warm is
+    the colder one (W40), the value standing in is stored, never the sensor's: a restart goes on
+    from it."""
     if outdoor.average is None or outdoor.updated_at is None:
         return {}
     return {
         "outdoor": {
             "average": outdoor.average,
-            "effective": outdoor.effective,
+            "effective": outdoor.standing,
             "source": outdoor.source.value,
             "updated_at": outdoor.updated_at,
         }
@@ -834,6 +836,12 @@ def _left_out_kind(rejection: OutdoorRejection) -> str | None:
     if rejection.stuck:
         return "stuck"
     return "warm" if rejection.warm else None
+
+
+def _left_out_since(rejection: OutdoorRejection) -> float | None:
+    """Since when the kind ``_left_out_kind`` names is kept: a stuck sensor from where its reading
+    stood still, one reading too warm from when it was found so."""
+    return rejection.stuck_since if rejection.stuck else rejection.warm_since
 
 
 def _times(raw: Any) -> tuple[float, ...]:
@@ -1062,6 +1070,10 @@ class ControlStatus:
     # followed at every step, control off too — for the Boiler page's "where we are" while
     # control does not set the water, °C.
     outdoor_effective: float | None = None
+    # W40: why the outdoor sensor is left out ("stuck", "warm"; ``None``: it is not) and since
+    # when, for its alarm's attributes.
+    outdoor_left_out: str | None = None
+    outdoor_left_out_since: float | None = None
     activation_at: float | None = None  # when VT's central boiler's activation delay ends
     # X8, the relay path (R15): the relay as seen ("on", "off", "other", "unreachable"), where
     # the command stands with it (``core.relay.RelayCheck``), whether the boiler shows it heats
@@ -3040,6 +3052,8 @@ class ControlUnit:
             outdoor_source=session.loop.control.outdoor.source.value,
             outdoor_mean_hours=self._outdoor_hours,
             outdoor_effective=session.loop.control.outdoor.effective,
+            outdoor_left_out=_left_out_kind(self._outdoor_rejection),
+            outdoor_left_out_since=_left_out_since(self._outdoor_rejection),
             activation_at=self._vt_delay_end(now),
             relay_state=relay_state,
             relay_check=relay_shown,
@@ -4310,7 +4324,9 @@ class ControlUnit:
         # the monitor found stuck leaves the curve to the weather entity, then the held value and
         # the stand-ins, until its reading changes; one far from the weather gives way where the
         # weather reads colder (more heat, which the valves throttle), and one found reading too
-        # warm, without a weather reading, until a check with the weather finds it good (W40).
+        # warm, without a weather reading, until a check with the weather finds it good (W40) —
+        # used meanwhile only where it reads colder than the stand-in, as outside it is at least as
+        # cold as it shows.
         outdoor_age = coordinator.max_age(Signal.OUTDOOR)
         weather = None
         weather_reported_at = None
@@ -4324,6 +4340,7 @@ class ControlUnit:
         rejection = self._outdoor_rejection
         sensor = curve_sensor(check, rejection, fresh_sensor, weather)
         day = self._outdoor_day_mean(now) if sensor is None and weather is None else None
+        warm_alone = weather is None and rejection.warm and not rejection.stuck
         # W33 (R2 rules 3 and 4): the outdoor cut-off is told whether the sensor is left out —
         # kept as stuck or reading too warm, with or without a reading of its own (W40), or the
         # warmer of two that disagree: it reaches the controller as none, like a sensor without a
@@ -4360,6 +4377,7 @@ class ControlUnit:
             outdoor_day_mean=day,
             outdoor_sensor_rejected=sensor_rejected,
             outdoor_reported_at=reported_at,
+            outdoor_warm_sensor=fresh_sensor if warm_alone else None,
             zones=tuple(zones),
             # I12: VT's decision, and whether VT's central boiler waits its activation delay —
             # I23: since its announcement, and that delay as VT's settings give it now.
@@ -4394,25 +4412,32 @@ class ControlUnit:
         after a restart: a verdict that lapses never brings a bad sensor back. Each analysis'
         verdict is taken once, at the first step that sees it, with the weather entity's freshness
         of that step: an old one, made while the weather was lost, must not end the rejection
-        merely because the weather reads again. A change is stored at once. The last analysis'
-        check, not aged, for ``curve_sensor``."""
+        merely because the weather reads again. An OpenTherm Gateway's 0 is handed over as no
+        reading: it shows 0 after a reset, which near 0 °C passes its zero rule
+        (``core.signals.GatewayOutdoor``), so it is no evidence that the sensor's value moved.
+        A change is stored at once. The last analysis' check, not aged, for ``curve_sensor``."""
         coordinator = self._coordinator
         analysis = coordinator.analysis
         check: OutdoorCheck | None = getattr(analysis, "outdoor", None)
         verdict = check if analysis is not self._outdoor_analysis else None
         self._outdoor_analysis = analysis
+        gateway_zero = sensor == 0.0 and coordinator.transport.gateway_outdoor
+        evidence = None if gateway_zero else sensor
         before = self._outdoor_rejection
-        after = follow_rejection(before, verdict, sensor, weather_fresh=weather_fresh, now=now)
+        after = follow_rejection(before, verdict, evidence, weather_fresh=weather_fresh, now=now)
         if after == before:
             return check
         self._outdoor_rejection = after
         if _left_out_kind(after) != _left_out_kind(before):
-            if after.kept:
+            if after.stuck_value is not None:
                 _LOGGER.info(
-                    "The outdoor sensor is left out of the heating curve: %s",
-                    f"stuck at {after.stuck_value:.1f} °C"
-                    if after.stuck_value is not None
-                    else "it reads much warmer than the weather entity",
+                    "The outdoor sensor is left out of the heating curve: stuck at %.1f °C",
+                    after.stuck_value,
+                )
+            elif after.warm:
+                _LOGGER.info(
+                    "The outdoor sensor is no longer trusted: it reads much warmer than the "
+                    "weather entity, and is used only while it reads colder"
                 )
             else:
                 _LOGGER.info("The outdoor sensor is taken into the heating curve again")

@@ -3065,8 +3065,11 @@
             "name": "Why it is left out",
             "state": {
               "stuck": "its reading stood still while the weather changed",
-              "warm": "it read much warmer than the weather entity"
+              "warm": "it read much warmer than the weather entity; it counts only where it reads colder"
             }
+          },
+          "since": {
+            "name": "Since"
           }
         }
       },

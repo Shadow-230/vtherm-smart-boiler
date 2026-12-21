@@ -500,6 +500,10 @@ class ControlInputs:
     # does not give it changes nothing).
     outdoor_sensor_rejected: bool = False
     outdoor_reported_at: float | None = None
+    # W40: the fresh reading of a sensor left out as reading too warm, while the weather entity has
+    # none: the curve takes it where it is colder than the value standing in
+    # (``core.curve.update_outdoor``). ``None`` in every other case, a stuck sensor's too.
+    outdoor_warm_sensor: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -794,6 +798,7 @@ def decide(
         config.outdoor_time_constant_s,
         config.outdoor_hold_s,
         inputs.outdoor_day_mean,
+        warm_sensor=inputs.outdoor_warm_sensor,
     )
     cutoff = follow_cutoff(
         state.cutoff,

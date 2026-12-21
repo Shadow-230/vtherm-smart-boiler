@@ -11,7 +11,9 @@ and 2026-12-18, ``docs/en/development/plans/plan-w33-outdoor-cutoff.md`` R2):
    cannot be used (``cutoff_problem``) never holds either (``invalid``).
 2. A live reading — the curve's source ``sensor`` or ``weather`` — or the curve's last value
    held for its hour after the readings are lost (``held``) is compared by the band (rule 5): a
-   dropout under the hour changes nothing.
+   dropout under the hour changes nothing. While a sensor kept as reading too warm reads colder
+   than the held value, its reading is the value compared (W40, ``core.curve.update_outdoor``):
+   being the lower one, it can end the holding, never start it.
 3. The outdoor sensor without a reading and the weather entity standing in: for the curve's hour
    (``ControlConfig.outdoor_hold_s``, by default ``core.curve.DEFAULT_HOLD_S``) after the
    cut-off last acted on the sensor, the state stays as it was, as on ``held``; then the weather

@@ -21,7 +21,9 @@ holds for an hour (``DEFAULT_HOLD_S``); then the mean of the last day's recorded
 in, held until a reading returns, as Stiebel Eltron's EAC 5 does with a stored daily value; with
 too little recorded, the curve's value at −15 °C, the design point Buderus and Remeha take (the
 owner's answer, I14.11; ``day_mean``). A sensor left out as stuck or reading too warm counts as
-lost, and that mean is then the weather entity's alone (W40, ``day_mean_readings``).
+lost, and that mean is then the weather entity's alone (W40, ``day_mean_readings``); one that
+reads too warm still counts while it reads colder than the value standing in, as outside it is at
+least as cold as it shows (``update_outdoor``).
 """
 
 from __future__ import annotations
@@ -217,6 +219,15 @@ class OutdoorState:
     source: OutdoorSource = OutdoorSource.COLD_DAY
     updated_at: float | None = None  # when a real reading last came in
     current: float | None = None  # the last real reading, shown beside the mean
+    # W40: the held value or the day's mean, kept apart while a sensor that reads too warm reads
+    # colder than it and is the effective value in its place; ``None`` in every other case.
+    stand_in: float | None = None
+
+    @property
+    def standing(self) -> float | None:
+        """The effective value without the sensor that reads too warm: what a stand-in goes on
+        from, and what is stored."""
+        return self.effective if self.stand_in is None else self.stand_in
 
 
 DEFAULT_TIME_CONSTANT_S = 3 * HOUR
@@ -302,6 +313,18 @@ def outdoor_time_constant(emitters: Collection[EmitterType]) -> float:
     return DEFAULT_TIME_CONSTANT_S
 
 
+def _with_warm_sensor(standing: OutdoorState, warm_sensor: float | None) -> OutdoorState:
+    """The ``standing`` state with the ``warm_sensor``'s reading as its effective value where that
+    is the colder one (W40); unchanged without a finite reading, and on the cold-day value, which
+    has no effective value to compare."""
+    value = standing.effective
+    if value is None or warm_sensor is None or not math.isfinite(warm_sensor):
+        return standing
+    if warm_sensor >= value:
+        return standing
+    return replace(standing, effective=warm_sensor, stand_in=value)
+
+
 def update_outdoor(
     previous: OutdoorState,
     sensor: float | None,
@@ -310,6 +333,8 @@ def update_outdoor(
     time_constant_s: float = DEFAULT_TIME_CONSTANT_S,
     hold_s: float = DEFAULT_HOLD_S,
     day_mean: float | None = None,
+    *,
+    warm_sensor: float | None = None,
 ) -> OutdoorState:
     """The effective outdoor temperature from fresh readings (``None`` = missing or stale).
 
@@ -320,6 +345,11 @@ def update_outdoor(
     restart (I12.22) is aged by the time since its last reading, as every step is. No step of
     resolution: one of 0.2 or 0.5 K on the value the curve uses, either way or on warming only,
     left a room 1 K short and raised the boiler's starts in the simulator (I12.22, 2026-11-28).
+
+    ``warm_sensor``: the fresh reading of a sensor kept as reading too warm (W40), given apart
+    from ``sensor``. It counts only while a value stands in — held, or the day's mean — and only
+    where it is the colder of the two. The source and the times stay the stand-in's, and the
+    stand-in is kept apart, so the effective value is back on it once the sensor reads warmer.
     """
     if sensor is not None:
         current, source = sensor, OutdoorSource.SENSOR
@@ -328,14 +358,18 @@ def update_outdoor(
     else:
         # A reading "later than now" (the wall clock set back) counts from now (PB-28).
         since = None if previous.updated_at is None else min(previous.updated_at, now)
-        last = previous.effective
-        if previous.source is OutdoorSource.AVERAGE and last is not None:
-            return replace(previous, updated_at=since)  # held while the readings stay lost
+        last = previous.standing
         holding = previous.source not in (OutdoorSource.AVERAGE, OutdoorSource.COLD_DAY)
-        if holding and last is not None and since is not None and now - since <= hold_s:
-            return OutdoorState(previous.average, last, OutdoorSource.HELD, since, previous.current)
-        source = OutdoorSource.COLD_DAY if day_mean is None else OutdoorSource.AVERAGE
-        return OutdoorState(previous.average, day_mean, source, since, previous.current)
+        value: float | None
+        if previous.source is OutdoorSource.AVERAGE and last is not None:
+            value, source = last, OutdoorSource.AVERAGE  # held while the readings stay lost
+        elif holding and last is not None and since is not None and now - since <= hold_s:
+            value, source = last, OutdoorSource.HELD
+        else:
+            value = day_mean
+            source = OutdoorSource.COLD_DAY if day_mean is None else OutdoorSource.AVERAGE
+        standing = OutdoorState(previous.average, value, source, since, previous.current)
+        return _with_warm_sensor(standing, warm_sensor)
     if previous.average is None or previous.updated_at is None:
         average = current
     else:

@@ -3065,8 +3065,11 @@
             "name": "Dlaczego jest pominięty",
             "state": {
               "stuck": "jego odczyt stał w miejscu, choć pogoda się zmieniała",
-              "warm": "pokazywał dużo wyższą temperaturę niż encja pogody"
+              "warm": "pokazywał dużo wyższą temperaturę niż encja pogody; liczy się tylko tam, gdzie pokazuje niższą"
             }
+          },
+          "since": {
+            "name": "Od kiedy"
           }
         }
       },

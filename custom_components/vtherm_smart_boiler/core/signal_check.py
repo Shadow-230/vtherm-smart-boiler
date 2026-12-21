@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import StrEnum
 
 from .readings import BoilerSnapshot
@@ -599,9 +599,10 @@ def follow_rejection(
     now: float,
 ) -> OutdoorRejection:
     """The kept rejection after this step (W40-D2 a), from the check's verdict new at this step
-    (``check``; ``None``: none), the live reading (``sensor``, °C; ``None``: none) and whether the
-    weather entity reads fresh now. The caller hands each verdict over once: judged again at a
-    later step, an old one would count as made with the weather of that step.
+    (``check``; ``None``: none), the live reading (``sensor``, °C; ``None``: none, or one that is
+    no evidence, as an OpenTherm Gateway's 0) and whether the weather entity reads fresh now. The
+    caller hands each verdict over once: judged again at a later step, an old one would count as
+    made with the weather of that step.
 
     Stuck: kept from a STUCK verdict until the sensor reads ``STUCK_CLEARS_K`` or more from the
     stuck value; a verdict whose value the live reading has already left does not set it. The value
@@ -637,22 +638,34 @@ def rejection_to_stored(rejection: OutdoorRejection) -> dict[str, float]:
 
 def rejection_from_stored(raw: object, now: float) -> OutdoorRejection:
     """A stored rejection (``rejection_to_stored``); ``ValueError`` where it cannot be read: not a
-    mapping, a value that is no finite number, a stuck value without its time or the time without
-    its value, or no known key among those it has. A time later than ``now`` (the clock set back)
-    counts from now (PB-28)."""
+    mapping, a stuck value that is no finite number, its time without the value, or no known key
+    among those it has. A broken time is no evidence that the sensor is good, so it counts from
+    ``now``: a stuck value whose time is missing or cannot be read is kept. Reading too warm has
+    only its time, stored only while that kind is kept: a ``warm_since`` that is there but cannot
+    be read (``None`` too) keeps it — the cautious way, as the next check with the weather ends it
+    where the sensor is good. A time later than ``now`` (the clock set back) counts from now too
+    (PB-28)."""
     if not isinstance(raw, Mapping):
         raise ValueError(f"not an outdoor rejection: {raw!r}")
     if not raw:
         return NOT_REJECTED
-    found = {key: _finite_number(raw[key]) for key in _REJECTION_KEYS if key in raw}
-    if not found or ("stuck_value" in found) != ("stuck_since" in found):
+    stuck, warm = "stuck_value" in raw, "warm_since" in raw
+    if not (stuck or warm) or ("stuck_since" in raw and not stuck):
         raise ValueError(f"not an outdoor rejection: {raw!r}")
-    kept = OutdoorRejection(**found)
-    return replace(
-        kept,
-        stuck_since=None if kept.stuck_since is None else min(kept.stuck_since, now),
-        warm_since=None if kept.warm_since is None else min(kept.warm_since, now),
+    return OutdoorRejection(
+        stuck_value=_finite_number(raw["stuck_value"]) if stuck else None,
+        stuck_since=_time_or_now(raw.get("stuck_since"), now) if stuck else None,
+        warm_since=_time_or_now(raw["warm_since"], now) if warm else None,
     )
+
+
+def _time_or_now(raw: object, now: float) -> float:
+    """A stored time, at most ``now``; ``now`` where it is no finite number, or before 1970."""
+    try:
+        value = _finite_number(raw)
+    except ValueError:
+        return now
+    return min(value, now) if value >= 0.0 else now
 
 
 def _finite_number(raw: object) -> float:
@@ -679,8 +692,9 @@ def curve_sensor(
     used only while it reads colder: the colder value asks for more heat, which the valves
     throttle, where the warmer one could leave the house cold — a sensor in a cold-air pool is
     right, a weather entity for somewhere else is not. Without a weather reading, one kept as
-    reading too warm gives way to the held value and the fallback, which ask for more heat; one
-    that has been the colder of the two carries on."""
+    reading too warm gives way to the held value and the stand-ins, and counts beside them only
+    while it reads colder (``core.curve.update_outdoor``); one that has been the colder of the two
+    carries on."""
     if sensor is None or rejection.stuck:
         return None
     if weather is None:
