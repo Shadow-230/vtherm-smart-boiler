@@ -100,14 +100,16 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     bezpiecznym oddaniem sterowania — nigdy walka (§7); oddanie sterowania przy każdym wyjściu w bezpiecznej kolejności
     (jeden wyjątek: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama wygasa, §7),
     ze zdjętymi wszystkimi nadpisaniami, nigdy niewstrzymywane przez strażnika i ponawiane do potwierdzenia —
-    z wyjątkiem celu, który inny sterownik przejmuje po oddaniu: ten liczy się jako oddany; sterowanie tylko ze znanym
-    oddaniem i, przy sterowaniu nastawą, ze źródłem potwierdzonej nastawy; przy awarii czujnika zewnętrznego
-    bezpieczna nastawa awaryjna, nigdy brak ciepła, albo w trybie podobnym do termostatu wyczyszczone jego wartości,
-    żeby własne sterowanie kotła działało dalej; bit włączenia c.w.u. zostawiony taki, jaki był. Wartości limitów
-    są opcjami; same zabezpieczenia nie są i żadne z nich nie decyduje, czy grzać (zasada 12). Przekaźnik,
-    który nie zgłasza własnego stanu, jest sterowany ślepymi powtórzeniami i pokazany jako
-    „sterowany bez potwierdzenia”; świeżość dotyczy wtedy wejść decyzji — stref i temperatury
-    zewnętrznej.
+    z wyjątkiem celu, który inny sterownik przejmuje po oddaniu: ten liczy się jako oddany, oraz
+    oddania zaworu mieszającego, które się nie udało, gdy wtyczka już tym zaworem nie steruje: o
+    nim mówi się raz i nie ponawia się go (§7); sterowanie tylko ze znanym oddaniem i, przy
+    sterowaniu nastawą, ze źródłem potwierdzonej nastawy; przy awarii czujnika zewnętrznego
+    bezpieczna nastawa awaryjna, nigdy brak ciepła, albo w trybie podobnym do termostatu
+    wyczyszczone jego wartości, żeby własne sterowanie kotła działało dalej; bit włączenia c.w.u.
+    zostawiony taki, jaki był. Wartości limitów są opcjami; same zabezpieczenia nie są i żadne z
+    nich nie decyduje, czy grzać (zasada 12). Przekaźnik, który nie zgłasza własnego stanu, jest
+    sterowany ślepymi powtórzeniami i pokazany jako „sterowany bez potwierdzenia”; świeżość dotyczy
+    wtedy wejść decyzji — stref i temperatury zewnętrznej.
 12. **VT decyduje, czy grzać** — centralny kocioł VT, z własnymi progami i opóźnieniem włączenia,
     przełącza pomocnika, za którym idzie wtyczka (I12): grzanie włącza się i wyłącza tak, jak
     decyduje VT — włącza od razu, wyłącza, gdy „wyłącz” VT trwa przez czas przytrzymania, bo VT
@@ -528,12 +530,12 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     głównej — od jednej efektywnej temperatury zewnętrznej domu (§7).
     Potrzebuje swojej najwyższej temperatury wody i nigdy jej nie przekracza. Bez temperatury
     zewnętrznej jego krzywa bierze punkt obliczeniowy, −15 °C, jak krzywa główna.
-  - **Jego napęd**, jeden z dwóch (odpowiedź właściciela 1). **A — regulator, który przyjmuje
+  - **Jego napęd**, jeden z dwóch (odpowiedź właściciela 1). **A — sterownik, który przyjmuje
     temperaturę zadaną** (`number`, `input_number` albo temperatura encji `climate`): wtyczka
     zapisuje wodę obiegu w jednostce encji, w jej granicach i z jej krokiem, nigdy powyżej
     maksimum obiegu. Zapisuje zmianę co najmniej 0,5 K (albo kroku encji, gdy jest większy),
     zwykłe zapisy najwyżej raz na minutę, utrzymywaną wartość ponownie co 5 minut, a zapis
-    bezpieczeństwa od razu. Zaworem kieruje regulator. **B — zawór, który przyjmuje położenie**,
+    bezpieczeństwa od razu. Zaworem kieruje sterownik. **B — zawór, który przyjmuje położenie**,
     0–100 % (`number` w % albo `valve` z położeniem): pętlę zaworu według wody zmieszanej prowadzi
     wtyczka — przyrostowa pętla proporcjonalno-całkująca co 30 s, 2,5 % na K, czas całkowania
     240 s, strefa nieczułości ±0,5 K; na krok otwiera najwyżej o 5 %, zamyka najwyżej o 20 % i nie
@@ -568,6 +570,19 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     wieku — zamyka zawór od razu, z alarmem „utracony czujnik wody zmieszanej”. Obieg zamknięty
     dla bezpieczeństwa o nic nie rości. Alarmy informują i włączają się tylko wtedy, gdy
     sterowanie trzyma kocioł; sterowanie kotłem trwa dalej.
+    Napęd, który nie może zamknąć zaworu, trzyma wodę kotła na maksimum obiegu tak samo, bez
+    czekania 180 s. A: najniższa temperatura sterownika jest powyżej maksimum obiegu, więc nie da
+    się tam ustawić temperatury równej maksimum ani niższej. Woda jest trzymana od razu, gdy woda
+    zmieszana jest za gorąca. Jest trzymana też, gdy zniknie jej czujnik, a sterownik pokazuje
+    cel powyżej maksimum albo nigdy żadnego nie pokazał. Najniższa wartość sterownika jest nadal
+    zapisywana, gdy pokazuje wyższy cel, nigdy gdy pokazuje niższy: zamknięcie nigdy nie
+    otwiera zaworu. Zgłoszenie naprawy wskazuje sterownik, gdy zakres jest błędny od minuty, a
+    sterowanie jest włączone. Po za gorącej wodzie trzymanie kończy się, gdy woda jest na
+    maksimum lub niżej, a sterownik pokazuje cel na maksimum lub niżej; utracony czujnik go nie
+    kończy, cokolwiek pokazuje sterownik (woda była za gorąca przy tym celu). Po utraconym czujniku
+    kończy się, gdy sterownik pokaże taki cel albo gdy czujnik wróci, a woda jest na maksimum
+    lub niżej. B: zamknięcie, które nie poszło przez 180 s
+    przy utraconym czujniku, trzyma wodę tak samo, aż zostanie wysłane albo czujnik wróci.
   - **Własny ogranicznik bezpieczeństwa podłogi jest wymagany:** EN 1264-4 wymaga przy każdej
     podłodze grzanej wodą urządzenia bezpieczeństwa niezależnego od sterowania, działającego też
     bez prądu, które odcina podłodze ciepło; producenci stawiają go jako warunek. Obieg z pokojem
@@ -587,10 +602,23 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     trzyma zawór. Nieudany zapis jest ponawiany w następnym kroku i pokazywany (`drive_failed`);
     nigdy nie zatrzymuje sterowania kotłem.
   - **Oddanie**, przy każdym wyjściu, a przy zatrzymaniu Home Assistanta przed oddaniem kotła:
-    A przywraca temperaturę zadaną zastaną przed sterowaniem, nigdy powyżej maksimum obiegu; B
-    zostawia zawór zamknięty — podłoga bez ciepła zamiast za gorącej. Napęd, który trzyma swoją
-    encję, jest zapisywany ze stanem sterowania, więc po restarcie oddawane jest to, co wziął
-    poprzedni przebieg.
+    A przywraca temperaturę zadaną zastaną przed sterowaniem, nigdy powyżej maksimum obiegu
+    i w zakresie sterownika (sterownik, którego najniższa wartość jest powyżej maksimum, dostaje
+    swoją najniższą, gdy pokazuje wyższy cel, a inaczej nic); B zostawia zawór zamknięty —
+    podłoga bez ciepła zamiast za gorącej. Napęd, który trzyma swoją encję, jest zapisywany ze
+    stanem sterowania, więc po restarcie oddawane jest to, co wziął poprzedni przebieg;
+    zastany cel jest zapisywany z limitem do maksimum obiegu. Encja sterownika albo zaworu o
+    zmienionej nazwie jest śledzona, także w ustawieniach.
+    Nieudane oddanie jest ponawiane, jak w kotle. Jedyny wyjątek: wtyczka już nie steruje
+    zaworem — odeszły z ustawień jego obieg, jego encja albo sterowanie, wtyczkę usunięto lub
+    wyłączono, jej uruchomienie nie udało się na stałe albo ustawień nie da się odczytać —, a
+    ostatni przebieg wciąż go trzymał. Bez zgłoszenia, gdy tę encję steruje teraz inny obieg przy
+    włączonym sterowaniu. Z dwóch pól napędu obiegu liczy się tylko to, którego używa jego napęd.
+    Nie jest wtedy ponawiane:
+    zgłoszenie naprawy dla encji, trwałe i z możliwością potwierdzenia, mówi, co ustawić ręcznie —
+    temperaturę sterownika sprzed sterowania, gdy jest znana, albo „zamknij zawór” —, a wtyczka
+    nic już tam nie zapisuje. Znika po potwierdzeniu przez użytkownika albo gdy obieg przejmie
+    zawór z powrotem, także przy późniejszym uruchomieniu. Nie wstrzymuje oddania kotła.
   - Co widzi użytkownik (I28.5): atrybut `mixing_circuits` Stanu sterowania (woda każdego obiegu,
     woda zmieszana, co napęd ostatnio zapisał i co pokazuje encja, stan napędu i przyczyna
     zamknięcia dla bezpieczeństwa), trzy alarmy, wpisy dziennika o zapisanej wodzie (zmiany o 1 K
@@ -628,7 +656,7 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
   (Uponor), i doradzają osobny ogranicznik temperatury na zasilaniu podłogi, jak wymagają
   producenci (decyzja właściciela z 2026-11-30; same teksty, [literatura](literature.md)).
   Podłoga za zaworem mieszającym prowadzonym przez wtyczkę opiera się wtedy na tym, co zostawiło
-  oddanie — na własnej temperaturze zadanej i granicach regulatora (A) albo na zamkniętym zaworze
+  oddanie — na własnej temperaturze zadanej i granicach sterownika (A) albo na zamkniętym zaworze
   (B) — oraz na własnym ograniczniku bezpieczeństwa, którego wymaga sterowanie (I28).
 - Obie topologie bramki — z termostatem i samodzielna — pytają, co jest podłączone do zacisków
   termostatu bramki: termostat OpenTherm, styk włącz/wyłącz, nic albo „nie wiem” (decyzja 1).
@@ -1441,14 +1469,15 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
 - Zapis oddający sterowanie nie jest decyzją sterowania: nie wstrzymuje go żaden strażnik — ani
   świeżość, ani strażnik częstości zapisu — a jego wartość (np. `CS=0`) nie podlega twardym limitom
   poza tymi z §5. Oczekujące oddanie sterowania jest zapamiętane, pokazywane i ponawiane co minutę,
-  aż zostanie potwierdzone (§5 dla celu, który przejmuje inny sterownik), i przetrwa restarty oraz
-  zmiany opcji: zmiana, która by je usunęła, jest odrzucana albo jednostka, która tylko oddaje
-  sterowanie, ponawia je dalej, ze zgłoszeniem naprawy. Nieudana konfiguracja najpierw wysyła
-  zaległe oddanie sterowania, a jeśli jest ono jeszcze zaległe, gdy konfiguracja się poddaje,
-  zgłasza to trwałym zgłoszeniem. Tam, gdzie oddanie sterowania zatrzymuje grzanie — według opcji,
-  które da się odczytać, lub tych, z którymi sterowanie zostało przejęte — a zapamiętane życzenie to
-  „sterowanie włączone”, nieudana konfiguracja od razu podnosi też trwałe zgłoszenie naprawy na
-  poziomie błędu: wtyczka nie wystartowała, a dom nie jest ogrzewany (decyzja 12 z
+  aż zostanie potwierdzone (§5 dla celu, który przejmuje inny sterownik; zawór mieszający, którym
+  wtyczka już nie steruje, jest zgłaszany raz, ze zgłoszeniem naprawy, i nie jest ponawiany), i
+  przetrwa restarty oraz zmiany opcji: zmiana, która by je usunęła, jest odrzucana albo jednostka,
+  która tylko oddaje sterowanie, ponawia je dalej, ze zgłoszeniem naprawy. Nieudana konfiguracja
+  najpierw wysyła zaległe oddanie sterowania, a jeśli jest ono jeszcze zaległe, gdy konfiguracja się
+  poddaje, zgłasza to trwałym zgłoszeniem. Tam, gdzie oddanie sterowania zatrzymuje grzanie — według
+  opcji, które da się odczytać, lub tych, z którymi sterowanie zostało przejęte — a zapamiętane
+  życzenie to „sterowanie włączone”, nieudana konfiguracja od razu podnosi też trwałe zgłoszenie
+  naprawy na poziomie błędu: wtyczka nie wystartowała, a dom nie jest ogrzewany (decyzja 12 z
   `docs/en/development/plans/plan-0.2.3.md`).
 - **Stan sterowania** — znacznik „steruje”, zaległe oddanie sterowania i opcje, z którymi sterowanie
   zostało przejęte, zatrzaski, życzenie użytkownika (włączone lub wyłączone), ostatnie polecenie dane
@@ -1878,7 +1907,7 @@ roszczenie przez 30 minut, granice kroków zaworu, 2 K przez 60 s.
 | Sprawdzenie zapasu na mieszanie: ostrzeżenie, gdy granica wody kotła jest niższa niż najwyższa woda obiegu mieszanego + 5 K | `control_config.py` (`mixing_margin_short`) | Wolf MM s. 29: maksimum kotła co najmniej maksimum obiegu mieszanego, jego zapas i różnica załączania palnika (HG08 ≥ MI02 + MI03 + HG01) |
 | Woda zmieszana za gorąca: powyżej maksimum obiegu o 2 K przez 60 s zamyka zawór, aż woda wróci do maksimum lub niżej | `core/mixing.py` (`OVERHEAT_K`, `OVERHEAT_S`) | z planu, zachowane po literaturze (tymczasowo): między odcięciem ESBE na samym maksimum (90C) a alarmem Danfossa po 10 min (ECL, A230); czujnik klasy B mierzy z dokładnością około ±0,5 K przy 40 °C (IEC 60751), więc 2 K to nie błąd czujnika; ponowne otwarcie przy maksimum, jak u ESBE |
 | Zawór się nie zamyka: wciąż powyżej maksimum + 2 K 180 s po zamknięciu — czas przebiegu zaworu 120 s i te 60 s — ogranicza wodę kotła do maksimum tego obiegu | `core/mixing.py` (`VALVE_RUN_S`, `STUCK_S`) | Wolf MM: kocioł blokowany, gdy otworzy się ogranicznik podłogi, bo mieszacz, który się nie zamyka, to awaria, na którą jest ogranicznik; 120 s to domyślny czas przebiegu u producentów (Siemens RVS46 linia 834, Buderus RC310, ESBE 90C); tymczasowo |
-| Utracony czujnik wody zmieszanej — nieznany, niedostępny, nie liczba, poza −20 do 110 °C albo starszy niż limit wieku zasilania kotła — zamyka zawór od razu | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) s. 25, 28, kody Viessmanna 40, 44, 48, 4C („Mischer wird zugefahren”), tekmar 354 zamykają zawór; Buderus MM100 ustawia stałe położenie, licząc na wymagany ogranicznik — wtyczka nie może liczyć, że jest, więc zamyka |
+| Utracony czujnik wody zmieszanej — nieznany, niedostępny, nie liczba, poza −20 do 110 °C albo starszy niż limit wieku zasilania kotła — zamyka zawór od razu; napęd, który nie może zamknąć, trzyma wodę kotła na maksimum | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) s. 25, 28, kody Viessmanna 40, 44, 48, 4C („Mischer wird zugefahren”), tekmar 354 zamykają zawór; Buderus MM100 ustawia stałe położenie, licząc na wymagany ogranicznik — wtyczka nie może liczyć, że jest, więc zamyka |
 | A, temperatura zadana przy zamkniętym zaworze: najniższa wartość encji, 10 °C, gdy encja jej nie podaje | `core/mixing.py` (`CLOSED_TARGET_C`) | temperatura wody, którą nie grzeje żadna podłoga ani grzejnik; tymczasowo |
 | A, zapisy: zmiana co najmniej 0,5 K albo kroku encji, gdy większy; najwyżej raz na minutę; utrzymywana wartość ponownie co 5 min; zapis bezpieczeństwa od razu | `core/mixing.py` (`TARGET_STEP_K`, `TARGET_INTERVAL_S`, `TARGET_REFRESH_S`) | regulatory nie reagują na mniej (strefa nieczułości Danfoss ECL 3 K, Wolf MM 1 K); ESPHome zapisuje flash najwyżej raz na minutę; utrzymywane zapisy wtyczki co 5 min (`core/guards.py`); tymczasowo |
 | B, pętla: co 30 s; 2,5 % na K; czas całkowania 240 s; strefa nieczułości ±0,5 K | `core/mixing.py` (`VALVE_INTERVAL_S`, `VALVE_KP`, `VALVE_TI_S`, `VALVE_DEADBAND_K`) | Siemens RVL470 Xp 32 K (około 3 % na K) i Tn 120 s, Danfoss ECL Tn 50 s, zgrubna ocena SIMC 2,5–5 % na K (Skogestad 2003); 240 s, dwa razy tyle co u Siemensa, strona ostrożna — pętla mieszania jest szybka (rura i siłownik), powolność podłogi należy do jej krzywej; Wolf MM nie reaguje poniżej 1 K; tymczasowo |

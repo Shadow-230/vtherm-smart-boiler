@@ -36,6 +36,21 @@ are GitHub pre-releases.
   instead. The alarm "Control: outdoor sensor left out" no longer comes on for a sensor colder
   than the weather entity, and says why and since when. Before, the left-out sensor's own
   readings could carry the curve again and leave the house cold. Nothing to do after the update.
+- **Mixing valve**: where a controller's lowest temperature is above the circuit's maximum, the
+  boiler's water is held at that maximum at once when the mixed water is too hot, or its sensor
+  is lost while the controller shows a higher target. A hold begun by too hot water goes on if
+  the sensor is then lost. A repair issue names the controller. A position valve whose close is
+  not sent for 3 minutes with the sensor lost does the same. Before, the water was held only
+  3 minutes after a hot reading, never without the sensor. Set the controller's range to take
+  values below the circuit's maximum. The alarms are now "Control: mixed water too hot" and
+  "Control: mixed water's sensor lost".
+- **Mixing valve, hand-back**: if the hand-back of a valve failed and the plugin no longer drives
+  it — its circuit, its entity or control left the settings, or the plugin was removed, disabled
+  or failed to set up —, a repair issue names the entity and what to set by hand, once. There is
+  none where another circuit drives the entity with control on. Renaming the entity is followed
+  in the settings, and no longer loses the temperature it had before control. Before, the valve
+  stayed as the plugin had left it, with no notice. The boiler's own hand-back is still retried
+  until confirmed.
 
 ## [0.2.7] — 2026-12-19
 

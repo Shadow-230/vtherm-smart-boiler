@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from .control import ControlUnit
     from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
     from .core.reload_carry import ReloadCarry
+    from .mixing_drive import LeftValve
 
 PLATFORMS = ("sensor", "binary_sensor", "button")
 # The platforms gone, whose entities the setup removes: the switch, with its last switch — the
@@ -49,6 +50,11 @@ KIND_ISSUE = "thermostat_kind_missing"
 # I24.2, live state: the input is gone now; persistent already, it goes once it is back or no
 # longer named.
 REMOVED_ISSUE = "entity_removed"
+# W42-D1 (a): a mixing valve the last run still held and the plugin no longer drives — its
+# hand-back failed, or was never made — told once and lastingly, one issue per entity: persistent
+# and fixable (Home Assistant's own confirm flow, which calls nothing of the plugin). It goes on
+# the user's confirmation, or once a circuit drives the entity again; it outlives the entry.
+MIXING_LEFT_ISSUE = "mixing_left"
 # Y1's migration: stored alarm reactions decision 7 no longer offers were removed (a warning).
 # I24.2: a notice of an update — persistent already, told once, kept until the entry goes; neither
 # kind's rule changes it.
@@ -107,7 +113,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     # follows — a setup that fails, now or later, never leaves it for another setup to use.
     carry: ReloadCarry | None = hass.data.get(CARRY_KEY, {}).pop(entry.entry_id, None)
     _cancel_carry_expiry(hass, entry.entry_id)  # a setup follows: its own rules hold
-    from homeassistant.exceptions import ConfigEntryError
+    from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
     from homeassistant.helpers.importlib import async_import_module
 
     for module in _RUNTIME_MODULES:
@@ -182,6 +188,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         await coordinator.hot_water_request.async_load()
         coordinator.heat_now_return = HeatNowReturn(hass, coordinator)
         await coordinator.heat_now_return.async_load()
+        # W42: before any unit is made, whatever the settings are now — the mixing valves the last
+        # run still held and no circuit takes back. The boiler's own hand-back, below, waits for
+        # none of it: the state without them is saved after it.
+        told = _tell_left_valves(coordinator, config)
         if config.control.configured:
             raw = control_as_run(entry.options)
             control = ControlUnit(hass, coordinator, config.control, raw=raw)
@@ -198,6 +208,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             _forget_latch_issue(hass, entry)
         for unit in _units(coordinator):
             await unit.async_hand_back_owed(dt_util.utcnow().timestamp())
+        if told:
+            await _async_save_told_valves(coordinator)
         _report_control_problem(hass, entry, config)
         _report_outdoor_cutoff(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
@@ -261,8 +273,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         else:
             if withdraw is not None:
                 entry.async_on_unload(withdraw)
-    except Exception:
-        await _async_setup_failed(hass, entry, coordinator, forwarded=forwarded)
+    except Exception as err:
+        retried = isinstance(err, ConfigEntryNotReady)  # by Home Assistant itself, again and again
+        await _async_setup_failed(hass, entry, coordinator, forwarded=forwarded, retried=retried)
         raise
     return True
 
@@ -372,14 +385,17 @@ async def _async_setup_failed(
     coordinator: SmartBoilerCoordinator,
     *,
     forwarded: bool = False,
+    retried: bool = False,
 ) -> None:
     """Nothing of a failed setup keeps running: the units hand back again if still owed (a
     persistent issue tells of one that did not get through), the platforms forwarded are
     unloaded — their entities go, their registry entries stay — so the next setup sets them up
     again (PB-07), then every clock, listener and task stops. Home Assistant retries a setup
     that is not ready, which hands back first again; after an error, the issue stays until a
-    reload or an options change. Last, where the house is left unheated, SB-10's issue says so
-    (``_report_not_heated``)."""
+    reload or an options change. Then, where the house is left unheated, SB-10's issue says so
+    (``_report_not_heated``). Last, a mixing valve still held is told (W42) — not where Home
+    Assistant tries the setup again by itself (``retried``): each try hands it back again, and its
+    notice would come and go with every one."""
     from . import feature_manager
     from .control import report_owed_hand_back
 
@@ -408,6 +424,8 @@ async def _async_setup_failed(
             # Owed with nothing to make it (the options that took the boiler are gone).
             report_owed_hand_back(hass, entry.entry_id, persistent=True)
         _report_not_heated(hass, entry, coordinator.stored_control)
+        if not retried:
+            _tell_held_valves(coordinator)
     if hasattr(entry, "runtime_data"):
         # Not left for the options flow or a listener to take for a running entry.
         object.__delattr__(entry, "runtime_data")
@@ -1304,6 +1322,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
             # the timers, listeners, store writes and notices running until a restart.
             await coordinator.async_stop()
     finally:
+        if entry.disabled_by is not None:
+            # W42: the units have stopped, and no run follows to hand back a mixing valve that did
+            # not take it — also where the entry was disabled during this very unload.
+            _tell_held_valves(coordinator)
         if control is not None and carried is not None:
             await _async_pass_carry(hass, entry, carried, unloaded is True, control.shutdown_begun)
     return unloaded
@@ -1436,9 +1458,9 @@ def _expire_carry(hass: HomeAssistant, entry: ConfigEntry, carried: ReloadCarry)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The entry is gone: a hand-back it still owed can no longer be retried, so the user is
-    told, with a repair issue that outlives the entry. A control state that cannot be read
-    counts as owed wherever control was configured."""
+    """The entry is gone: a hand-back it still owed can no longer be retried — the boiler's, a
+    mixing valve's (W42) —, so the user is told, with a repair issue that outlives the entry. A
+    control state that cannot be read counts as owed wherever control was configured."""
     from pathlib import Path
 
     from homeassistant.helpers import issue_registry as ir
@@ -1448,6 +1470,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_import_module(hass, f"{__package__}.journal")
     await async_import_module(hass, f"{__package__}.heat_now_return")
     await async_import_module(hass, f"{__package__}.hot_water_request")
+    await async_import_module(hass, f"{__package__}.mixing_drive")
     from .advice import advice_store, delete_entry_advice
     from .changed_defaults import CHANGED_DEFAULTS
     from .coordinator import (
@@ -1531,6 +1554,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             severity=ir.IssueSeverity.ERROR,
             translation_key="hand_back_owed_after_removal",
         )
+    _tell_stored_valves(hass, read.state)  # W42: each outlives the entry, as those already up
     # Nothing of the entry stays behind: its stores — the last-run record, the rooms' history
     # and the history's copy too — and its forecast weeks.
     # I22.4: a hot-water setpoint the removed built-in "heat now" still leaves raised is put
@@ -1708,8 +1732,8 @@ async def _async_report_owed_stored(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> Mapping[str, Any] | None:
     """The persistent "hand-back owed" issue where the stored control state says the boiler may
-    hold a value of ours — or cannot be read while the options hold a control section. The
-    state as read; ``None`` where it could not be."""
+    hold a value of ours — or cannot be read while the options hold a control section —, and the
+    mixing valves it holds (W42). The state as read; ``None`` where it could not be."""
     from .control import report_owed_hand_back
     from .coordinator import async_read_control_state
 
@@ -1723,6 +1747,9 @@ async def _async_report_owed_stored(
         owed, state = read.owed, read.state
     if owed:
         report_owed_hand_back(hass, entry.entry_id, persistent=True)
+    if state is not None:
+        # W42: the holds stay stored; the next setup that reads the settings decides.
+        _tell_stored_valves(hass, state)
     return state
 
 
@@ -1813,6 +1840,165 @@ def _hand_back_unit(
     unit = ControlUnit(hass, coordinator, options, raw=taken_with, hand_back_only=True)
     unit.restore(stored, carry)
     return unit
+
+
+def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) -> bool:
+    """W42, at each setup: the mixing valves the last run still held, against the circuits control
+    drives now — none where control is not in the options, is a relay's, or cannot be used. A hold
+    with its circuit stays in the control state for the unit, which hands it back or goes on with
+    it, and its notice goes; every other one is told and leaves the state — one that could not be
+    told is logged and stays in it, told at the next start. An entity control will write to now
+    (its stored wish on; one that cannot be read is off) has its notice cleared and is only
+    logged. Whether the state changed, for the caller to save. Never raises."""
+    from .mixing_drive import split_stored
+
+    hass, control = coordinator.hass, config.control
+    stored = coordinator.stored_control
+    running = {m.circuit_id for m in control.loop.control.mixing} if control.configured else set()
+    options = tuple(m for m in control.mixing if m.complete and m.circuit_id in running)
+    on = stored.get("enabled") is True
+    driven = {m.entity for m in options if m.entity} if on else set()
+    for entity in sorted(driven):
+        _each_valve(_forget_left_valve, hass, entity)
+    if "mixing" not in stored:
+        return False
+    try:
+        kept, left = split_stored(stored["mixing"], options)
+    except Exception:  # the setup and the boiler's own hand-back go on
+        logging.getLogger(__name__).exception("Could not read the mixing valves the last run held")
+        return False
+    for record in kept.values():  # its circuit's drive hands it back, or goes on with it
+        _each_valve(_forget_left_valve, hass, record["entity"])
+    for valve in left:
+        if valve.entity in driven:
+            _each_valve(_log_taken_valve, hass, valve)
+    left = tuple(valve for valve in left if valve.entity not in driven)
+    untold = [v.entity for v in left if not _each_valve(_report_left_valve, hass, v)]
+    if untold:
+        kept |= {
+            key: record
+            for key, record in stored["mixing"].items()
+            if key not in kept and isinstance(record, Mapping) and record.get("entity") in untold
+        }
+    if kept == stored["mixing"]:
+        return False
+    state = {name: value for name, value in stored.items() if name != "mixing"}
+    coordinator.stored_control = {**state, "mixing": kept} if kept else state
+    return True
+
+
+def _each_valve[T](act: Callable[[HomeAssistant, T], None], hass: HomeAssistant, what: T) -> bool:
+    """One mixing valve's notice raised or cleared (``act``) apart from the others': one that
+    fails is logged and hides no other's (W42). Whether it went through. Never raises: the setup
+    and the boiler's own hand-back go on."""
+    try:
+        act(hass, what)
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Could not tell of a mixing valve the last run left held"
+        )
+        return False
+    return True
+
+
+async def _async_save_told_valves(coordinator: SmartBoilerCoordinator) -> None:
+    """The control state without the mixing valves told (``_tell_left_valves``), in both stores
+    at once. Never raises: a save that fails tells again at the next start, as the same issue."""
+    try:
+        await coordinator.async_save_control_now()
+        # The entry store's copy at once too, not with the slow save 15 minutes on.
+        await coordinator.async_save_now()
+    except Exception:  # the setup goes on
+        logging.getLogger(__name__).exception(
+            "Could not save the control state without the mixing valves told"
+        )
+
+
+def _tell_stored_valves(hass: HomeAssistant, state: Mapping[str, Any]) -> None:
+    """W42, where nothing takes a hold back now — the options cannot be read, the setup failed, the
+    entry is disabled or gone: every mixing valve the control state (``state``) holds is told; the
+    state stays as it is. Never raises."""
+    from .mixing_drive import split_stored
+
+    try:
+        left = split_stored(state.get("mixing"), ())[1]
+    except Exception:  # the boiler's own report, and what follows it, go on
+        logging.getLogger(__name__).exception("Could not read the mixing valves the last run held")
+        return
+    for valve in left:
+        _each_valve(_report_left_valve, hass, valve)
+
+
+def _tell_held_valves(coordinator: SmartBoilerCoordinator) -> None:
+    """W42, once an entry's units have stopped and no run follows by itself — the entry disabled,
+    or its setup failed for good: every mixing valve still held is told. The record stays, and the
+    next setup decides (``_tell_left_valves``). Never raises."""
+    try:
+        state = coordinator.control_state
+    except Exception:  # the unload, or the failed setup, goes on to its end
+        logging.getLogger(__name__).exception("Could not read the mixing valves still held")
+        return
+    _tell_stored_valves(coordinator.hass, state)
+
+
+def _log_taken_valve(hass: HomeAssistant, valve: LeftValve) -> None:
+    """A hold whose entity another circuit, or another kind of drive, has now: the plugin writes
+    there again, so only the log keeps what the entity was set to before control."""
+    from .units import format_temperature, system_unit
+
+    before = "not known"
+    if valve.found is not None:
+        before = format_temperature(valve.found, system_unit(hass.config.units.temperature_unit))
+    logging.getLogger(__name__).warning(
+        "The mixing valve %s was not handed back, and the settings drive it otherwise now: its "
+        "earlier hold is dropped. Its temperature before control: %s",
+        valve.entity,
+        before,
+    )
+
+
+def _report_left_valve(hass: HomeAssistant, valve: LeftValve) -> None:
+    """The repair issue of a mixing valve left as the plugin set it: what to set by hand — a
+    controller its target before control, where known; a position valve closed."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .core.installation import MixingDrive
+    from .units import format_temperature, system_unit
+
+    placeholders = {"entity": valve.entity}
+    position = valve.drive is MixingDrive.POSITION or (
+        valve.drive is None and valve.entity.startswith("valve.")
+    )
+    if position:
+        key = f"{MIXING_LEFT_ISSUE}_valve"
+    elif valve.drive is None or valve.found is None:
+        key = f"{MIXING_LEFT_ISSUE}_target_unknown"
+    else:
+        key = f"{MIXING_LEFT_ISSUE}_target"
+        system = system_unit(hass.config.units.temperature_unit)
+        placeholders["temperature"] = format_temperature(valve.found, system)
+    logging.getLogger(__name__).warning(
+        "The mixing valve %s stays as the plugin last set it: it was not handed back, and the "
+        "plugin no longer drives it",
+        valve.entity,
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{MIXING_LEFT_ISSUE}_{valve.entity}",
+        is_fixable=True,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=key,
+        translation_placeholders=placeholders,
+    )
+
+
+def _forget_left_valve(hass: HomeAssistant, entity: str) -> None:
+    """A circuit drives the entity again: nothing is left to be done by hand."""
+    from homeassistant.helpers import issue_registry as ir
+
+    ir.async_delete_issue(hass, DOMAIN, f"{MIXING_LEFT_ISSUE}_{entity}")
 
 
 async def _async_warn_cap_left(coordinator: SmartBoilerCoordinator, config: EntryConfig) -> None:

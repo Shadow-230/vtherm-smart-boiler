@@ -436,6 +436,13 @@ STOPPED_HEATING_S = 60.0
 STORE_NOT_SAVED = "control_state_not_saved"
 # I28: a mixed circuit's highest water plus the mixing margin above the cap of the boiler's water.
 MIXING_MARGIN_ISSUE = "mixing_margin_short"
+# W41: a mixed circuit's controller whose lowest temperature is above the circuit's maximum: it
+# cannot be told to close its valve. One warning per circuit, once the range has been so for
+# ``MIXING_RANGE_S`` while control is on (a device may tell another range for a moment as it
+# starts); gone once the range is right, or at control off. Control goes on: handing the boiler
+# back could give the floor hotter water, and stop the heating of a house without a thermostat.
+MIXING_RANGE_ISSUE = "mixing_controller_range"
+MIXING_RANGE_S = 60.0
 STORE_RETRY_S = 60.0
 STORE_HOLD_S = 300.0
 # The last run left a hand-back owed through another route than the options give now — the
@@ -938,7 +945,8 @@ class ControlAlarm(StrEnum):
     MIXED_WATER_TOO_HOT = "mixed_water_too_hot"
     MIXED_SENSOR_LOST = "mixed_sensor_lost"
     # The second stage: the mixed water still too hot one valve run time and a minute after the
-    # close — the valve does not close; the boiler's water is capped at the circuit's maximum.
+    # close — the valve does not close —, or the close cannot be made (W41,
+    # ``core.mixing.WaterHold``); the boiler's water is capped at the circuit's maximum.
     MIXING_VALVE_NOT_CLOSING = "mixing_valve_not_closing"
 
 
@@ -1384,7 +1392,11 @@ class ControlUnit:
         # run has worked it out yet (at the start, then once a day).
         self._off_hold = OffHold()
         self._off_hold_seen = False
-        self._mixing_held = False  # I28.4: a mixing drive held its entity at the last step
+        # I28.4: the circuits whose mixing drive held its entity at the last step.
+        self._mixing_held: frozenset[str] = frozenset()
+        # W41: by circuit, since when its controller cannot close, and the lowest its issue shows.
+        self._mixing_range_since: dict[str, float] = {}
+        self._mixing_range_shown: dict[str, float] = {}
         self._off_hold_failed_at: float | None = None  # a working-out that failed: tried a day on
         # Y1 (S-16): when the alarm "handed back in frost" was last judged — it holds its state
         # for an hour without a watched room known, then shows unknown.
@@ -1506,12 +1518,14 @@ class ControlUnit:
     def rename_entity(self, old: str, new: str) -> bool:
         """P-19: Home Assistant renamed an entity: what this unit keeps for it follows — the
         options the boiler was taken with (stored with the control state), a target another
-        controller holds, and the two entities a kept outdoor rejection was judged by (W40: the
+        controller holds, a mixing valve's drive, so that the save's own hand-back goes to the
+        new name (W42), and the two entities a kept outdoor rejection was judged by (W40: the
         same sensor under another name stays left out). Whether anything changed; the options
         themselves are saved by the caller, which reloads."""
         raw = rename_in_control(self._raw, old, new)
         taken = {new if target == old else target for target in self._taken_targets}
         changed = raw != self._raw or taken != self._taken_targets
+        changed = self._mixing.rename_entity(old, new) or changed
         sensor, weather = self._outdoor_judged_by
         if old in (sensor, weather):
             self._outdoor_judged_by = (
@@ -1624,7 +1638,7 @@ class ControlUnit:
             # W40: the outdoor sensor kept left out, with the entities it was judged by.
             **self._stored_outdoor_rejection(),
             # I28.4: each mixing valve's drive that holds its entity, A's target found with it.
-            **({"mixing": self._mixing.stored()} if self._mixing.holding else {}),
+            **({"mixing": mixing} if (mixing := self._mixing.stored()) else {}),
             # I26.2: the hold of VT's "off" in force and when it last moved — it moves at most
             # 30 s a day, a restart included.
             "vt_off_hold": self._off_hold.to_stored(),
@@ -1773,7 +1787,9 @@ class ControlUnit:
         # I26.2: a hold that cannot be read starts again from the default (``OffHold.from_stored``).
         self._off_hold = OffHold.from_stored(data.get("vt_off_hold"))
         # I28.4: a mixing valve the last run held is held again, to be handed back or driven on.
+        # Held from the start, so a hand-back at the very first step is saved too (W42).
         self._mixing.restore(data.get("mixing"))
+        self._mixing_held = self._mixing.held
         self._carry_debt(data, carry)
         if carry is not None and carry.fresh(self._hass.loop.time()) and self._hand_back_pending:
             # R3.5: the unit that owes the hand-back the last run skipped makes it whole while
@@ -2119,6 +2135,7 @@ class ControlUnit:
         self._delete_not_shown_issue()  # the next run tells again, after its 5 minutes
         self._end_heat_sign()  # the next run counts afresh
         self._show_mixing_margin(start=False)  # the next run checks the settings again
+        self._show_mixing_range({})  # the next run tells again, after its minute (W41)
 
     async def _async_stop_hand_back(self, now: float, deadline: float) -> None:
         """The stop's own hand-back, each write capped at ``STOP_WRITE_TIMEOUT_S``. One its
@@ -3101,11 +3118,22 @@ class ControlUnit:
                 alarms.add(alarm)
             else:
                 alarms.discard(alarm)
+        self._follow_mixing_range(now)
         if self._mixing.took:
             await self._coordinator.async_save_control_now()
-        elif self._mixing.holding != self._mixing_held:
+        elif self._mixing.held != self._mixing_held:
             self._coordinator.schedule_control_save()
-        self._mixing_held = self._mixing.holding
+        self._mixing_held = self._mixing.held
+
+    def _follow_mixing_range(self, now: float) -> None:
+        """W41: the circuits whose controller cannot close, each told once that has lasted
+        ``MIXING_RANGE_S`` while control is on."""
+        wrong = self._mixing.cannot_close() if self.enabled else {}
+        since = {cid: clock_start(self._mixing_range_since.get(cid), now) for cid in wrong}
+        self._mixing_range_since = since
+        self._show_mixing_range(
+            {cid: low for cid, low in wrong.items() if now - since[cid] >= MIXING_RANGE_S}
+        )
 
     async def _async_ready_to_decide(self, now: float) -> bool:
         """Before any decision: a hand-back the last run left owed is followed first — unless
@@ -3998,6 +4026,35 @@ class ControlUnit:
                     "highest": format_temperature(highest, system),
                 },
             )
+
+    def _show_mixing_range(self, wrong: Mapping[str, float]) -> None:
+        """W41: a warning issue per mixed circuit whose controller cannot close (``wrong``, with
+        its lowest, °C) — raised, brought up to date and gone with it."""
+        if wrong == self._mixing_range_shown:
+            return
+        base = f"{MIXING_RANGE_ISSUE}_{self._coordinator.config_entry.entry_id}"
+        for circuit_id in self._mixing_range_shown.keys() - wrong.keys():
+            ir.async_delete_issue(self._hass, DOMAIN, f"{base}_{circuit_id}")
+        names = self._coordinator.config.circuit_names
+        maximums = {m.circuit_id: m.maximum for m in self.options.loop.control.mixing}
+        entities = {m.circuit_id: m.entity for m in self.options.mixing}
+        for circuit_id, lowest in wrong.items():
+            ir.async_create_issue(
+                self._hass,
+                DOMAIN,
+                f"{base}_{circuit_id}",
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=MIXING_RANGE_ISSUE,
+                translation_placeholders={
+                    "circuit": names.get(circuit_id, circuit_id),
+                    "entity": entities[circuit_id] or "-",
+                    "lowest": format_temperature(lowest, self._system),
+                    "maximum": format_temperature(maximums[circuit_id], self._system),
+                },
+            )
+        self._mixing_range_shown = dict(wrong)
 
     def _show_store_issue(self, failing: bool) -> None:
         """The repair issue of a control store that cannot be written (PB-16): an error,

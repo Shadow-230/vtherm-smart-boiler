@@ -1036,9 +1036,9 @@ var Ie = {
 			about_alarm_vt_decision_unknown: "VT's decision to heat is not known: nothing can ask for heat.",
 			about_alarm_relay_unreachable: "The relay is out of reach.",
 			about_alarm_boiler_not_responding: "Heating is on, with no sign that the boiler heats.",
-			about_alarm_mixed_water_too_hot: "The mixed water stayed above its circuit's highest temperature for a minute: the valve is closed until it cools.",
-			about_alarm_mixed_sensor_lost: "The mixed water's sensor gives no usable reading: the valve is closed until it does.",
-			about_alarm_mixing_valve_not_closing: "The mixed water stayed too hot after the valve was closed: the boiler's water is held at the circuit's highest temperature.",
+			about_alarm_mixed_water_too_hot: "The mixed water stayed above its circuit's highest temperature for a minute: control closes the valve, as far as it can, until the water cools.",
+			about_alarm_mixed_sensor_lost: "The mixed water's sensor gives no usable reading: control closes the valve, as far as it can, until it does.",
+			about_alarm_mixing_valve_not_closing: "The mixed water stayed too hot after the valve was told to close, or the valve cannot be told to: the boiler's water is held at the circuit's highest temperature.",
 			about_long_burn: "The burner ran for hours and the rooms did not warm.",
 			about_rooms_keep_calling: "A room called for hours and the boiler never rested.",
 			about_outdoor_sensor_problem: "The outdoor sensor is stuck or disagrees with the weather entity.",
@@ -1085,7 +1085,7 @@ var Ie = {
 			mixing_target: "Mixed water setpoint {value} (was {previous})",
 			mixing_target_plain: "The mixed water's setpoint changed",
 			mixing_target_detail: "the setpoint the plugin gives the mixing valve",
-			mixing_closed: "Mixing valve closed for safety",
+			mixing_closed: "Mixing valve: safety close asked for",
 			mixing_closed_too_hot: "The mixed water was too hot.",
 			mixing_closed_sensor_lost: "The mixed water's sensor was lost.",
 			mixing_circuit_unknown: "A mixed circuit",
@@ -1976,9 +1976,9 @@ var Ie = {
 			about_alarm_vt_decision_unknown: "Decyzja VT o grzaniu jest nieznana: nic nie może wezwać ciepła.",
 			about_alarm_relay_unreachable: "Przekaźnik jest poza zasięgiem.",
 			about_alarm_boiler_not_responding: "Grzanie jest włączone, a nie widać, by kocioł grzał.",
-			about_alarm_mixed_water_too_hot: "Woda zmieszana przez minutę była powyżej najwyższej temperatury obiegu: zawór jest zamknięty, aż ostygnie.",
-			about_alarm_mixed_sensor_lost: "Czujnik wody zmieszanej nie daje użytecznego odczytu: zawór jest zamknięty, aż znów go da.",
-			about_alarm_mixing_valve_not_closing: "Woda zmieszana została za gorąca po zamknięciu zaworu: woda kotła jest ograniczona do najwyższej temperatury obiegu.",
+			about_alarm_mixed_water_too_hot: "Woda zmieszana przez minutę była powyżej najwyższej temperatury obiegu: sterowanie zamyka zawór, na ile może, aż woda ostygnie.",
+			about_alarm_mixed_sensor_lost: "Czujnik wody zmieszanej nie daje użytecznego odczytu: sterowanie zamyka zawór, na ile może, aż czujnik znów go da.",
+			about_alarm_mixing_valve_not_closing: "Woda zmieszana została za gorąca, choć zawór dostał polecenie zamknięcia, albo nie da się go zamknąć: woda kotła jest ograniczona do najwyższej temperatury obiegu.",
 			about_long_burn: "Palnik pali się od godzin, a pomieszczenia się nie nagrzewają.",
 			about_rooms_keep_calling: "Pokój wołał godzinami, a kocioł ani razu nie odpoczął.",
 			about_outdoor_sensor_problem: "Czujnik zewnętrzny stoi w miejscu albo odbiega od encji pogody.",
@@ -2025,7 +2025,7 @@ var Ie = {
 			mixing_target: "Zadana wody zmieszanej {value} (było {previous})",
 			mixing_target_plain: "Zmieniła się zadana wody zmieszanej",
 			mixing_target_detail: "zadana, którą wtyczka daje zaworowi mieszającemu",
-			mixing_closed: "Zawór mieszający zamknięty dla bezpieczeństwa",
+			mixing_closed: "Zawór mieszający: żądanie zamknięcia dla bezpieczeństwa",
 			mixing_closed_too_hot: "Woda zmieszana była za gorąca.",
 			mixing_closed_sensor_lost: "Utracono czujnik wody zmieszanej.",
 			mixing_circuit_unknown: "Obieg mieszany",
@@ -2915,7 +2915,7 @@ function $t(e) {
 	return (e % 3 + 3) % 3;
 }
 function en(e, t) {
-	return e.notClosing ? t("mixing.not_closing") : e.state === "safety" || e.safety ? e.safety ? t(`mixing.safety_${e.safety}`) : t("mixing.state_safety") : e.state ? t(`mixing.state_${e.state}`) : null;
+	return e.notClosing ? t("mixing.not_closing") : e.state === "no_value" ? t("mixing.state_no_value") : e.state === "safety" || e.safety ? e.safety ? t(`mixing.safety_${e.safety}`) : t("mixing.state_safety") : e.state ? t(`mixing.state_${e.state}`) : null;
 }
 function tn(e, t, n) {
 	return e.command == null ? null : e.drive === "position" ? n("mixing.command_position", { value: `${G(e.command, t, 0)} %` }) : n("mixing.command_target", { value: K(e.command, t) });
@@ -4922,7 +4922,7 @@ function Pa(e, t) {
 		}, a = !1;
 		if (q(e)) {
 			let t = Qt(ee, e.id);
-			a = t != null && (t.state === "safety" || t.safety != null) && !t.notClosing;
+			a = t != null && (t.state === "safety" || t.safety != null) && !t.notClosing && t.state !== "no_value";
 		}
 		if (!v) return i("unknown", null, a);
 		if (a) return i("closed", null, !0);

@@ -17,13 +17,11 @@ Status: aktualny.
 
 Pogrupowane według wydania, do którego dana rzecz jest przeznaczona. 0.3 i 0.4 tylko odczytują i
 liczą; nic w nich nie zmienia tego, co trafia do kotła. Następne wydanie obejmuje usterki, które
-znalazło sprawdzenie dokumentów; W41 i W42 leżą na ścieżce sterowania. W45, usterka, którą
-właściciel zobaczył na stronie, stoi przy nich, dopóki właściciel nie wskaże jej wydania.
+znalazło sprawdzenie dokumentów. W45, usterka, którą właściciel zobaczył na stronie, stoi przy
+nich, dopóki właściciel nie wskaże jej wydania.
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
-| Następne wydanie | W41 | Sterownik zaworu mieszającego, którego najniższa wartość leży powyżej maksimum obiegu: nie ma czego zapisać, gdy zawór ma się zamknąć przy zbyt gorącej wodzie; plan gotowy, jego decyzje rozstrzygnięte na podstawie literatury | [`plan-w41-mixing-range.md`](../../en/development/plans/plan-w41-mixing-range.md) |
-| Następne wydanie | W42 | Zawór mieszający zostawiony tak, jak ustawiła go wtyczka: jego oddanie się nie udało, gdy obieg albo sterowanie znikały z ustawień, albo zmieniono nazwę jego encji; prześledzone w kodzie, potwierdzone w części; plan gotowy, decyzja właściciela zapadła | [`plan-w42-mixing-hand-back.md`](../../en/development/plans/plan-w42-mixing-hand-back.md) |
 | Następne wydanie | W43 | Przestarzałe komentarze w kodzie oraz te z danymi z domu autora; tylko komentarze; jedyna decyzja rozstrzygnięta na podstawie literatury | w `plan-0.3.md` |
 | Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie i dwa miejsca w polskim przewodniku, które za nią idą | w `plan-0.3.md` |
 | Następne wydanie | W45 | „Kocioł teraz”, gdy pokoje przestają wołać: bez płynącej wody rysowanej w ślepą rurę, napis przy kotle, gdy płomień jeszcze się pali i gdy pompa jeszcze pracuje, oraz powód, dla którego kocioł stoi, choć pokoje wołają; tylko strona; plan gotowy, jego decyzja rozstrzygnięta na podstawie opublikowanych wytycznych | [`plan-w45-boiler-now-no-call.md`](../../en/development/plans/plan-w45-boiler-now-no-call.md) |
@@ -78,6 +76,8 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
+| Następne wydanie | W41 | Sterownik zaworu mieszającego, którego najniższa wartość leży powyżej maksimum obiegu: woda z kotła jest od razu trzymana na maksimum obiegu, gdy woda zmieszana jest za gorąca albo gdy jej czujnik zniknął, a sterownik chce więcej; zgłoszenie naprawy wskazuje sterownik | [`plan-w41-mixing-range.md`](../../en/development/plans/plan-w41-mixing-range.md) |
+| Następne wydanie | W42 | Zawór mieszający, którego wtyczka już nie prowadzi, gdy nie udało się go oddać: zgłoszenie naprawy wskazuje encję i to, co ustawić ręcznie, jeden raz; zmiana nazwy encji jest śledzona w ustawieniach | [`plan-w42-mixing-hand-back.md`](../../en/development/plans/plan-w42-mixing-hand-back.md) |
 | Następne wydanie | W40 | Czujnik zewnętrzny uznany za zacięty albo za ciepły nie wraca do krzywej grzewczej, dopóki coś nie pokaże, że znów jest dobry, także po utracie encji pogody i po restarcie; średnia z ostatniej doby, która go zastępuje, pochodzi wtedy tylko z encji pogody | [`plan-w40-outdoor-day-mean.md`](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
 | — | DR | Druga korekta dokumentacji: zakres, dokument techniczny, środowisko testowe i literatura zgodne z kodem; części przewodnika użytkownika „Jak to działa” i „Alarmy i zgłoszenia w Naprawach” krótszymi zdaniami i akapitami, z testem, który to pilnuje; użytkownik niczego z tego nie instaluje | [`plan-dr-docs-second-correction.md`](../../en/development/plans/plan-dr-docs-second-correction.md) |
 | — | DC | Dokumentacja zgodna z kodem i sama ze sobą: przewodnik, pliki README, dokument techniczny, zakres i kody odwołań poprawione; ta tablica i historia do 0.2.7; plany pod nowymi nazwami; testy, które pilnują dokumentów (odnośniki, bliźniacze nagłówki, mapy, wiersze tablicy, nazwy w przewodniku). Nic z tego użytkownik nie instaluje | [`plan-dc-docs-corrections.md`](../../en/development/plans/plan-dc-docs-corrections.md) |

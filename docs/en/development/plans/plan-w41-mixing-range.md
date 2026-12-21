@@ -9,9 +9,9 @@ boiler's water is held down only 3 minutes later — and never, if the mixed wat
 
 ## Start here
 
-W41-D1 and W41-D2 are settled ("Decisions", below). Nothing is built before the owner's word to
-start (🔒); then W41.1. The item is aimed at the next release ([`plan-0.3.md`](plan-0.3.md),
-group G).
+W41-D1 and W41-D2 are settled ("Decisions", below). The owner gave the word to build it on
+2026-12-21, and every step is done. The item is aimed at the next release
+([`plan-0.3.md`](plan-0.3.md), group G).
 
 **Order with W42** ([`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md)): both change
 `mixing_drive.py`. W41 first, then W42, **one pull request for both**.
@@ -103,6 +103,13 @@ as the sensor stays lost, for nothing.
 - **(b) As today:** held 3 minutes later, never with the sensor lost. *In a house:* minutes of
   too-hot water in the floor, or longer; only its safety limiter protects it.
 
+**Added after the code's critique (2026-12-21).** A hold that began with too hot water goes on when
+the sensor is then lost, whatever target the controller shows: it ran too hot with that target, so it
+was not regulating, and the last known water was above the maximum. "With the sensor lost, it ends when
+the controller shows such a target" holds only for a hold that a lost sensor began. It ends once a
+reading returns and the two conditions above are met. The journal's entry says that a safety close was
+asked for, not that the valve closed.
+
 ### W41-D2 A position valve that does not get the close, with the sensor lost
 
 - **(a) Recommended. Held after 3 minutes.** When a safety close has not gone out to a position
@@ -135,16 +142,16 @@ as the sensor stays lost, for nothing.
 
 `sb-coder` **on Opus** and `sb-test-writer` side by side, then `sb-docs-writer`.
 
-- **W41.1 — `core/mixing.py`.** Whether the controller cannot close (lowest above the maximum;
+- ✅ **W41.1 — `core/mixing.py`.** Whether the controller cannot close (lowest above the maximum;
   an unknown lowest does not count); the close downwards only, urgent against the shown value; the
   hand-back into the range; the hold's start and end for D1 and D2, beside `Safety.stuck`, which
   stays. Pure, and safe against a clock set back (`_since`). The module's docstring too.
-- **W41.2 — `mixing_drive.py`, `control.py`, texts.** `capped` and the alarm "does not close" follow
+- ✅ **W41.2 — `mixing_drive.py`, `control.py`, texts.** `capped` and the alarm "does not close" follow
   the hold; `core/controller.py` needs no change. B's close counts as gone out once its write went
   through. The issue as `_show_mixing_margin` (`control.py:3869`). `translations/en.json:3172`,
   `:3175`, `pl.json`; `frontend/translations/*.json:667-669`.
-- **W41.3 — tests**, below.
-- **W41.4 — docs** (English and Polish): `scope.md` "Its safety, for both drives" (`:530-542`;
+- ✅ **W41.3 — tests**, below.
+- ✅ **W41.4 — docs** (English and Polish): `scope.md` "Its safety, for both drives" (`:530-542`;
   Polish `:556-570`), "The hand-back" (`:560-563`; `:588-593`), the table row (`:1764`; `:1864`);
   `user-guide.md` "The valve's safety" (`:1291-1305`; `:1351-1365`), the alarms (`:2840-2842`;
   `:2948-2950`), the repair issues (after `:2865`; `:2973`); `technical.md:480-497` and its twin.
