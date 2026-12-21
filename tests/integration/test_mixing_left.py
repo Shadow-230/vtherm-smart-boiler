@@ -1637,3 +1637,178 @@ def test_the_old_temperature_text_names_no_unit_of_its_own() -> None:
 def test_every_mixing_left_key_has_a_polish_twin(key: str) -> None:
     assert key in PL_TEXTS["issues"]
     assert left_text(PL_TEXTS, key) != left_text(EN_TEXTS, key)
+
+
+# === a valve that could not be told stays stored, to be told at the next start ==================
+
+OLD_WALL = "number.old_wall_target"
+OLD_FLOOR = "number.old_floor_target"
+
+
+def entities_stored(hass_storage: dict[str, Any], rig: Rig) -> set[str]:
+    """The entities the control store's mixing records name, on disk."""
+    return {record["entity"] for record in (held_in_store(hass_storage, rig) or {}).values()}
+
+
+def issue_failing(monkeypatch: pytest.MonkeyPatch, issue_id: str) -> None:
+    """Raising this one issue fails, as an issue registry that cannot take it."""
+    original = ir.async_create_issue
+
+    def create(hass: HomeAssistant, domain: str, wanted: str, *args: Any, **kwargs: Any) -> Any:
+        if wanted == issue_id:
+            raise RuntimeError("the issue registry failed")
+        return original(hass, domain, wanted, *args, **kwargs)
+
+    monkeypatch.setattr(ir, "async_create_issue", create)
+
+
+async def test_a_valve_that_could_not_be_told_stays_stored_while_control_runs_then_is_told(
+    rig: Rig, hass_storage: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control is configured and runs; the notice of an old hold cannot be raised. The unit's own
+    saves (taking its valve, handing it back) keep that record in the control store beside its
+    own; the next start tells it, and the record leaves the store."""
+    rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    writes = devices(rig.hass)
+    entry = add_entry(rig, mixing_options(rig, "target"))
+    seed(rig, entry, {"wall": target_record(OLD_WALL, 33.0)})
+    issue_failing(monkeypatch, f"mixing_left_{OLD_WALL}")
+    await set_up(rig, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert issue_for(rig.hass, OLD_WALL) is None  # it could not be raised
+    assert entities_stored(hass_storage, rig) == {OLD_WALL}
+    await rig.switch(True)
+    await rig.advance(60)
+    assert written_to(writes, TARGET)[0] == FLOOR_TARGET  # control holds its own valve
+    assert entities_stored(hass_storage, rig) == {TARGET, OLD_WALL}  # the old one is kept
+    await rig.switch(False)
+    await rig.advance(90)
+    assert written_to(writes, TARGET)[-1] == 35.0  # handed back
+    assert entities_stored(hass_storage, rig) == {OLD_WALL}  # still kept through the unit's saves
+    assert written_to(writes, OLD_WALL) == []  # never written to
+    monkeypatch.undo()
+    await rig.hass.config_entries.async_reload(entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(30)
+    assert_told_target(rig.hass, OLD_WALL, 33.0)
+    assert held_in_store(hass_storage, rig) is None  # told: it leaves the store
+    assert written_to(writes, OLD_WALL) == []
+
+
+async def test_a_valve_not_told_whose_circuit_now_holds_another_entity_is_kept_and_told_later(
+    rig: Rig, hass_storage: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The record's circuit ID is in the settings, with another entity: its notice fails, the
+    circuit drives its own entity, and both stand in the store until the next start tells the
+    old one. Neither hides the other."""
+    rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    writes = devices(rig.hass)
+    entry = add_entry(rig, mixing_options(rig, "target"))
+    seed(rig, entry, {"floor": target_record(OLD_FLOOR, 33.0)})
+    issue_failing(monkeypatch, f"mixing_left_{OLD_FLOOR}")
+    await set_up(rig, entry)
+    assert issue_for(rig.hass, OLD_FLOOR) is None
+    assert entities_stored(hass_storage, rig) == {OLD_FLOOR}
+    await rig.switch(True)
+    await rig.advance(60)
+    assert written_to(writes, TARGET)[0] == FLOOR_TARGET
+    assert entities_stored(hass_storage, rig) == {TARGET, OLD_FLOOR}
+    await rig.switch(False)
+    await rig.advance(90)
+    assert written_to(writes, TARGET)[-1] == 35.0
+    assert entities_stored(hass_storage, rig) == {OLD_FLOOR}
+    monkeypatch.undo()
+    await rig.hass.config_entries.async_reload(entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(30)
+    assert_told_target(rig.hass, OLD_FLOOR, 33.0)
+    assert held_in_store(hass_storage, rig) is None  # told: gone from the store
+    assert written_to(writes, OLD_FLOOR) == []
+    assert issue_for(rig.hass, TARGET) is None  # the circuit's own entity is no notice
+
+
+# === two valves held, one handed back while the other stays held ===============================
+
+
+@pytest.mark.parametrize("unavailable", ["wall", "floor"])
+async def test_a_valve_handed_back_leaves_the_store_while_another_is_still_held(
+    rig: Rig, hass_storage: dict[str, Any], unavailable: str
+) -> None:
+    """Two valves held; control is switched off, one is handed back and the other's entity is
+    unavailable, so it stays held: the store no longer holds the first, only the second."""
+    rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    writes = devices(rig.hass)
+    rig.hass.states.async_set(WALL, "30.0", {"unit_of_measurement": "°C"})
+    rig.hass.states.async_set(WALL_TARGET, "34.0", TARGET_ATTRIBUTES)
+    await set_up(rig, add_entry(rig, two_valves(rig)))
+    mixed(rig, "20.0")
+    await rig.switch(True)
+    await rig.advance(90)
+    assert written_to(writes, VALVE)[-1] > 0
+    assert written_to(writes, WALL_TARGET)[0] == 32.0
+    assert set(held_in_store(hass_storage, rig)) == {"floor", "wall"}
+    if unavailable == "wall":
+        rig.hass.states.async_set(WALL_TARGET, "unavailable")
+        handed, kept = VALVE, "wall"
+    else:
+        rig.hass.states.async_set(VALVE, "unavailable", {"supported_features": 15})
+        handed, kept = WALL_TARGET, "floor"
+    await rig.switch(False)
+    await rig.advance(90)
+    assert set(held_in_store(hass_storage, rig)) == {kept}
+    assert written_to(writes, handed)[-1] == (0 if handed == VALVE else 34.0)
+    assert issues_left(rig.hass) == {}  # their circuits are in the settings: not told
+
+
+# === a removed mixing entity: the removal notice names it ========================================
+
+
+@pytest.mark.parametrize(
+    ("drive", "entity", "field"),
+    [("target", TARGET, "mixing_target_entity"), ("position", VALVE, "mixing_valve_entity")],
+    ids=["controller", "position_valve"],
+)
+async def test_a_removed_mixing_entity_is_named_by_the_removal_notice(
+    rig: Rig, drive: str, entity: str, field: str
+) -> None:
+    """The entity deleted from the registry: the "entity removed" notice names it and its field,
+    for a target controller and for a position valve; the plugin goes on."""
+    register(rig, entity)
+    await start_mixing(rig, drive)
+    assert rig.entry is not None
+    er.async_get(rig.hass).async_remove(entity)
+    rig.hass.states.async_remove(entity)
+    await rig.hass.async_block_till_done()
+    found = ir.async_get(rig.hass).async_get_issue(
+        DOMAIN, f"entity_removed_{rig.entry.entry_id}_{entity}"
+    )
+    assert found is not None
+    assert found.translation_key == "entity_removed"
+    assert found.severity is ir.IssueSeverity.WARNING
+    assert found.is_persistent
+    assert not found.is_fixable
+    holders = found.translation_placeholders
+    assert holders is not None
+    assert holders["entity"] == entity
+    assert field in holders["field"]
+    assert rig.entry.state is ConfigEntryState.LOADED
+    # The field's form label is in both languages, and says something of its own.
+    en = EN_TEXTS["options"]["step"]["circuit"]["data"][field]
+    pl = PL_TEXTS["options"]["step"]["circuit"]["data"][field]
+    assert en.strip()
+    assert pl.strip()
+    assert en != pl
+
+
+async def test_a_mixing_entity_back_in_the_registry_clears_its_removal_notice(rig: Rig) -> None:
+    register(rig, TARGET)
+    await start_mixing(rig, "target")
+    assert rig.entry is not None
+    er.async_get(rig.hass).async_remove(TARGET)
+    rig.hass.states.async_remove(TARGET)
+    await rig.hass.async_block_till_done()
+    issue_id = f"entity_removed_{rig.entry.entry_id}_{TARGET}"
+    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id) is not None
+    register(rig, TARGET)
+    await rig.hass.async_block_till_done()
+    assert ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id) is None
