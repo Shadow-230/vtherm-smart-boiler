@@ -219,11 +219,12 @@ example:
 
 The diagnosis needs **7 days of data** (at least 90 % of them with known data) and **20 complete
 heating burns**, and then covers the latest 28 days with data. They count
-calendar days from the day you created the entry. These, like the monitor's other judgements —
-the short burn, the condensing return (from the fuel: 55 °C for natural gas, 51 °C for LPG,
-47 °C for oil; 55 °C where the fuel is not said), frequent starts and unstable ignition — have
-their values in the plugin, with no field; only the flue-gas limits are yours, as they depend on
-the boiler. Each value's source is in the specification's table of fixed values.
+calendar days from the day you created the entry. These, like the monitor's other judgements,
+have their values in the plugin, with no field. The other judgements are the short burn, the
+condensing return (from the fuel: 55 °C for natural gas, 51 °C for LPG, 47 °C for oil; 55 °C
+where the fuel is not said), frequent starts and unstable ignition. Only the flue-gas limits are
+yours, as they depend on the boiler. Each value's source is in the specification's table of fixed
+values.
 
 Two facts about your boiler, both optional, at the advanced level in **Faults and safety**, make two of those
 judgements follow it. Its **anti-cycling time** — how long it waits after a heating burn before it
@@ -236,18 +237,24 @@ shortest.
 
 **Where the past comes from.** The boiler's signals are read back from Home Assistant's recorder:
 the last 8 days, and older days as far back as the recorder reaches, up to a year. A number is kept
-only once it moves past a small band (0.1 °C, 0.02 bar, 1 point), so a gateway's tiny jitter does not
-fill the memory; a day already summarised is not read again, but for the last four weeks after a
-change of settings. The plugin also keeps its own copy of these 8 days. After a restart or a
-settings save that reloads it it reads the copy, then only what the recorder got since — seconds
-or minutes, not 8 days. The copy is written every hour and when Home Assistant stops. If anything about it is in
-doubt — the first start, other entities, another unit, a new plugin version, more than 8 days
-down — the plugin reads the 8 days from the recorder as before. It does so only once Home
-Assistant has started, the last day first, then the rest in small steps. Until then the figures
-that need the older days show unknown. Whether the boiler was called for heat — which tells a heating burn from a hot
-water draw — comes from the helper VT's central boiler switches: on means VT called for heat. Its
-recorder history counts too, so this works for the days before you installed the plugin. The
-rooms' details — temperatures, targets, which rooms call, valve openings — are the plugin's own:
+only once it moves past a small band (0.1 °C, 0.02 bar, 1 point), so a gateway's tiny jitter does
+not fill the memory. A day already summarised is not read again, but for the last four weeks after
+a change of settings.
+
+The plugin also keeps its own copy of these 8 days. After a restart or a settings save that
+reloads it, it reads the copy, then only what the recorder got since — seconds or minutes, not 8
+days. The copy is written every hour and when Home Assistant stops.
+
+If anything about it is in doubt — the first start, other entities, another unit, a new plugin
+version, more than 8 days down — the plugin reads the 8 days from the recorder as before. It does
+so only once Home Assistant has started, the last day first, then the rest in small steps. Until
+then the figures that need the older days show unknown.
+
+Whether the boiler was called for heat — which tells a heating burn from a hot water draw —
+comes from the helper VT's central boiler switches: on means VT called for heat. Its recorder
+history counts too, so this works for the days before you installed the plugin.
+
+The rooms' details — temperatures, targets, which rooms call, valve openings — are the plugin's own:
 it notes them every time it reads the rooms and keeps the last 8 days in its own storage. It does
 not read them back from VT's thermostats in the recorder, so analyses that need room details
 start from the installation. Without a helper (monitoring only), whether the boiler was called
@@ -275,24 +282,26 @@ trial of heat-loss meters, a week of data scattered about ±33 %, three weeks ab
 
 A month in winter and one in spring give a boiler different starts and condensing. So the
 diagnosis splits the outdoor temperature into 5 °C bands and weighs each by the hours a whole
-heating season has in it, as field studies do (Landry et al. 2016): the average European season
-(Ecodesign, 4,910 hours from −10 to +15 °C) until the plugin has kept a full year of days, then
-this house's own year. Colder or warmer days count as the season's coldest or warmest band. Bands
-with no heating yet are left out, and the diagnosis says how much of the season it has **not
-seen yet**. It stays provisional until it has seen 60 % of it — the plugin's choice, as no
+heating season has in it, as field studies do (Landry et al. 2016). It uses the average European
+season (Ecodesign, 4,910 hours from −10 to +15 °C) until the plugin has kept a full year of days,
+then this house's own year. Colder or warmer days count as the season's coldest or warmest
+band. Bands with no heating yet are left out, and the diagnosis says how much of the season it has
+**not seen yet**. It stays provisional until it has seen 60 % of it — the plugin's choice, as no
 publication sets one.
 
 **Which method, and over which days.** The weighting needs each day's heating hours by outdoor
 band. Days read back from Home Assistant's history, from before the plugin kept them, do not have
 them. While such a day is in the diagnosis's window, the starts, the fuel lost to starts and the
 condensing are the plain figures of the window, not weighted. The diagnosis says which method
-applies, so you see why a figure moves on the day the last such day leaves the window. Beside the
-starts it shows the last 24 hours too. **Provisional** says why: fewer than 21 days with heating,
-days without their hours by band, or less than 60 % of the season seen. Each figure names the days
-it covers: the starts, the short burns, the fuel lost to starts and the condensing cover the
-diagnosis's window; the mean return the days that kept it; the starts by trigger the days that
-kept that split; the breaks the last 8 days. Its header shows the day monitoring began and, where
-older days were read back from the history, how many.
+applies, so you see why a figure moves on the day the last such day leaves the window.
+
+Beside the starts it shows the last 24 hours too. **Provisional** says why: fewer than 21 days
+with heating, days without their hours by band, or less than 60 % of the season seen.
+
+Each figure names the days it covers. The starts, the short burns, the fuel lost to starts and the
+condensing cover the diagnosis's window. The mean return covers the days that kept it. The starts
+by trigger cover the days that kept that split. The breaks cover the last 8 days. Its header shows
+the day monitoring began and, where older days were read back from the history, how many.
 
 What each check and the building values mean (the sources are here; the screen shows none):
 
@@ -304,11 +313,13 @@ What each check and the building values mean (the sources are here; the screen s
   seconds of the boiler's full input, from a field trial's model (EST/GASTEC 2009). The diagnosis
   adds it up over the starts and the fuel burnt, and names a problem from **1 %** — about what a
   better control saves. This is how short burns are judged: many short burns that lose little
-  fuel are fine. At full power 1 % is a mean burn of about 5 minutes. Where the plugin
-  knows the modulation and the boiler's lowest and highest output, it counts how hard the burner
-  fired: at a third of full power, a 15-minute burn costs as much as a 5-minute one. Without them
-  it counts as if at full power, which gives the lower figure. Beside it, the shares of burns
-  under 10 minutes and under 3 minutes; the 3-minute ones lose most (1.5 % each and more).
+  fuel are fine.
+  - At full power 1 % is a mean burn of about 5 minutes.
+  - Where the plugin knows the modulation and the boiler's lowest and highest output, it counts
+    how hard the burner fired: at a third of full power, a 15-minute burn costs as much as a
+    5-minute one. Without them it counts as if at full power, which gives the lower figure.
+  - Beside it, the shares of burns under 10 minutes and under 3 minutes; the 3-minute ones lose
+    most (1.5 % each and more).
 - **Load below the boiler's lowest output.** When the house needs less than the boiler's lowest
   output, the boiler must switch on and off: it heats in rounds.
   - **What it measures.**
@@ -321,44 +332,48 @@ What each check and the building values mean (the sources are here; the screen s
     - The screen says how many days the share covers, and how many the mean burn covers.
     - The heating time is kept by whole degree.
     - Where that temperature, or the heating threshold, falls inside a degree, only the part of the
-      degree on each side counts there; a burn that runs past midnight counts in the next day for
+      degree on each side counts there. A burn that runs past midnight counts in the next day for
       its part in it (for days summarised after the update).
   - **When it is a problem.**
     - From 30 % of heating time this load is **information**: fine while the rounds are long.
-    - This load becomes a **problem** only where the boiler's lowest output is half the house's
-      design load or more (a boiler too big for mild days: Bennett and Elwell 2020), or where the
-      boiler also starts often or loses 1 % to its starts (HEM-VAL-05).
+    - This load becomes a **problem** only in two cases:
+      - where the boiler's lowest output is half the house's design load or more (a boiler too big
+        for mild days: Bennett and Elwell 2020);
+      - or where the boiler also starts often or loses 1 % to its starts (HEM-VAL-05).
   - **The reasons.**
     - The screen says **mild days** only where the last days' breaks (below) show it: most of them
       the boiler going out under a call above that temperature, the rooms at their setpoint.
-    - Otherwise the screen names what leads: **the rooms' control** — rests and short gaps in the
-      call, so not mild days —, **water warmer than the rooms take** — the boiler going out
-      under a call at or below that temperature, where it could match the house, the rooms at their
-      setpoint —, or **water too cold** — the boiler going out under a call while a room was
-      short, in any weather: at this water temperature the radiators cannot take the boiler's
-      smallest flame, so it cannot run without breaks; see **Minimum flow temperature for mild
-      weather**.
+    - Otherwise the screen names what leads:
+      - **the rooms' control** — rests and short gaps in the call, so not mild days;
+      - **water warmer than the rooms take** — the boiler going out under a call at or below that
+        temperature, where it could match the house, the rooms at their setpoint;
+      - or **water too cold** — the boiler going out under a call while a room was short, in any
+        weather. At this water temperature the radiators cannot take the boiler's smallest flame,
+        so it cannot run without breaks; see **Minimum flow temperature for mild weather**.
     - Either water reason is a problem too where the boiler starts often or loses 1 % to its starts.
     - Where no cause leads, the screen says so.
   - **Lower shares, and more figures.**
     - Between 10 % and 30 % this load is information too, and below 10 % it is fine.
-    - Beside the reasons, the diagnosis shows the boiler's lowest and highest output, what the house
-      needs on the coldest day it is designed for (the heat loss at the design outdoor temperature),
-      and the lowest output as a share of it — well matched below half, too large from half —
-      each where it is known.
+    - Beside the reasons, the diagnosis shows, each where it is known:
+      - the boiler's lowest and highest output;
+      - what the house needs on the coldest day it is designed for (the heat loss at the design
+        outdoor temperature);
+      - the lowest output as a share of it — well matched below half, too large from half.
 - **Breaks by outdoor temperature.** Each time the flame went out in the last 8 days is classed
-  by what ended the burn, and counted in the 5 °C band of the outdoor temperature then, beside the
-  hours the flame was on in that band — the form field studies use (Landry et al. 2016):
+  by what ended the burn. It is counted in the 5 °C band of the outdoor temperature then, beside
+  the hours the flame was on in that band — the form field studies use (Landry et al. 2016):
   - **rest**: nothing asked for heat for longer than one room-control period — the boiler resting,
     as "Since the boiler last stopped" counts it;
-  - **out under a call**: heat was still asked for, so the boiler's own control ended the burn —
-    cycling, which comes when the house needs less than the boiler's smallest flame (DESNZ 2023),
-    or when the water reaches its limit before the rooms are warm (Bennett, Elwell, Oreszczyn
-    2019). Two columns, by the rooms as the flame went out: **rooms short** — a heating room 0.5
-    °C or more below its setpoint, or at VT's full demand: the water too cold, as a radiator gives
-    less the cooler its water (EN 442); **rooms at setpoint** — every room known and none short:
-    the water warmer than the rooms need. Where no room is short but one is not known (its mode,
-    temperature or setpoint), or no room is kept, the break is counted as not told;
+  - **out under a call**: heat was still asked for, so the boiler's own control ended the burn.
+    This is cycling, which comes when the house needs less than the boiler's smallest flame (DESNZ
+    2023), or when the water reaches its limit before the rooms are warm (Bennett, Elwell,
+    Oreszczyn 2019). Two columns, by the rooms as the flame went out:
+    - **rooms short** — a heating room 0.5 °C or more below its setpoint, or at VT's full demand:
+      the water too cold, as a radiator gives less the cooler its water (EN 442);
+    - **rooms at setpoint** — every room known and none short: the water warmer than the rooms
+      need;
+    - where no room is short but one is not known (its mode, temperature or setpoint), or no room
+      is kept, the break is counted as not told;
   - **short call gap**: the call ended with the flame and came back within one control period —
     the rooms' control working in cycles (BRE 2017);
   - **hot water**: the burn before heated hot water; a rest after it still counts as a rest;
@@ -391,10 +406,10 @@ What each check and the building values mean (the sources are here; the screen s
   say little about the house. Once the energy signature has a line, each week gets a band: where
   its value likely lies, from how much the house's own days scatter around that line.
 - **Hot water against the weather.** Hot water is used about the same all year. If the gas the
-  plugin counts as hot water clearly follows the outdoor temperature over at least 4 weeks
-  (falling or rising by 3 % or more of its mean for each degree), a repair issue says that hot
-  water and heating may be told apart wrongly; check the hot-water and heating signals. The heat
-  loss and the gas per degree-day would carry the same error. It is information only.
+  plugin counts as hot water clearly follows the outdoor temperature over at least 4 weeks, a
+  repair issue says that hot water and heating may be told apart wrongly. Following means falling
+  or rising by 3 % or more of its mean for each degree. Check the hot-water and heating signals.
+  The heat loss and the gas per degree-day would carry the same error. It is information only.
 - **Use against yesterday** compares two days; a day's use moves a lot on its own (the building
   still warm or cold from yesterday, sun, people). When the part no cause explains stays within
   15 % of the day before, it is marked as normal variation.
