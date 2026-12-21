@@ -309,8 +309,8 @@ zachowywała, ich nie mają. Dopóki taki dzień jest w oknie diagnozy, starty, 
 startach i kondensacja to zwykłe liczby z okna, bez ważenia. Diagnoza mówi, która metoda działa,
 więc widać, czemu liczba się zmienia w dniu, gdy ostatni taki dzień wypada z okna.
 
-Obok startów pokazuje też ostatnie 24 godziny. **Wstępna** mówi dlaczego: mniej niż 21 dni z
-grzaniem, dni bez godzin w pasmach albo mniej niż 60 % sezonu widziane.
+Obok startów diagnoza pokazuje też ostatnie 24 godziny. **Wstępna** mówi dlaczego: mniej niż 21
+dni z grzaniem, dni bez godzin w pasmach albo mniej niż 60 % sezonu widziane.
 
 Każda liczba podaje dni, które obejmuje. Starty, krótkie palenia, paliwo tracone na startach i
 kondensacja obejmują okno diagnozy. Średni powrót obejmuje dni, które go zachowały. Starty według
@@ -332,8 +332,8 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   - Gdy wtyczka zna modulację oraz najniższą i najwyższą moc kotła, liczy, jak mocno palił
     palnik: przy jednej trzeciej mocy 15-minutowe palenie kosztuje tyle co 5-minutowe przy
     pełnej. Bez nich liczy jak przy pełnej mocy, co daje niższą liczbę.
-  - Obok udziały paleń krótszych niż 10 minut i niż 3 minuty; te poniżej 3 minut tracą najwięcej
-    (1,5 % każde i więcej).
+  - Obok paliwa traconego na startach udziały paleń krótszych niż 10 minut i niż 3 minuty; te
+    poniżej 3 minut tracą najwięcej (1,5 % każde i więcej).
 - **Obciążenie poniżej najniższej mocy kotła.** Gdy dom potrzebuje mniej niż najniższa moc
   kotła, kocioł musi się włączać i wyłączać: grzeje z przerwami.
   - **Co to mierzy.**
@@ -393,9 +393,10 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
       przy pełnym zapotrzebowaniu VT: woda za zimna, bo grzejnik oddaje tym mniej, im chłodniejsza
       jest jego woda (EN 442);
     - **pomieszczenia w nastawie** — każde pomieszczenie znane i żadne niedogrzane: woda
-      cieplejsza, niż pomieszczenia potrzebują;
-    - gdy żadne nie jest niedogrzane, ale któreś jest nieznane (jego tryb, temperatura lub
-      nastawa), albo nie zachowano żadnego pomieszczenia, przerwa liczy się jako nieustalona;
+      cieplejsza, niż pomieszczenia potrzebują.
+
+    Gdy żadne nie jest niedogrzane, ale któreś jest nieznane (jego tryb, temperatura lub nastawa),
+    albo nie zachowano żadnego pomieszczenia, przerwa liczy się jako nieustalona;
   - **krótka przerwa wezwania**: wezwanie skończyło się z płomieniem i wróciło w ciągu jednego
     okresu sterowania — sterowanie w pomieszczeniach działa cyklami (BRE 2017);
   - **ciepła woda**: palenie przed przerwą grzało ciepłą wodę; odpoczynek po nim liczy się jako

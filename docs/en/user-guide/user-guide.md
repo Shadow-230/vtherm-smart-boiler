@@ -245,10 +245,10 @@ The plugin also keeps its own copy of these 8 days. After a restart or a setting
 reloads it, it reads the copy, then only what the recorder got since — seconds or minutes, not 8
 days. The copy is written every hour and when Home Assistant stops.
 
-If anything about it is in doubt — the first start, other entities, another unit, a new plugin
-version, more than 8 days down — the plugin reads the 8 days from the recorder as before. It does
-so only once Home Assistant has started, the last day first, then the rest in small steps. Until
-then the figures that need the older days show unknown.
+If anything about the copy is in doubt — the first start, other entities, another unit, a new
+plugin version, more than 8 days down — the plugin reads the 8 days from the recorder as before.
+It does so only once Home Assistant has started, the last day first, then the rest in small steps.
+Until then the figures that need the older days show unknown.
 
 Whether the boiler was called for heat — which tells a heating burn from a hot water draw —
 comes from the helper VT's central boiler switches: on means VT called for heat. Its recorder
@@ -295,13 +295,14 @@ them. While such a day is in the diagnosis's window, the starts, the fuel lost t
 condensing are the plain figures of the window, not weighted. The diagnosis says which method
 applies, so you see why a figure moves on the day the last such day leaves the window.
 
-Beside the starts it shows the last 24 hours too. **Provisional** says why: fewer than 21 days
-with heating, days without their hours by band, or less than 60 % of the season seen.
+Beside the starts, the diagnosis shows the last 24 hours too. **Provisional** says why: fewer than
+21 days with heating, days without their hours by band, or less than 60 % of the season seen.
 
 Each figure names the days it covers. The starts, the short burns, the fuel lost to starts and the
 condensing cover the diagnosis's window. The mean return covers the days that kept it. The starts
-by trigger cover the days that kept that split. The breaks cover the last 8 days. Its header shows
-the day monitoring began and, where older days were read back from the history, how many.
+by trigger cover the days that kept that split. The breaks cover the last 8 days. The diagnosis's
+header shows the day monitoring began and, where older days were read back from the history, how
+many.
 
 What each check and the building values mean (the sources are here; the screen shows none):
 
@@ -318,8 +319,8 @@ What each check and the building values mean (the sources are here; the screen s
   - Where the plugin knows the modulation and the boiler's lowest and highest output, it counts
     how hard the burner fired: at a third of full power, a 15-minute burn costs as much as a
     5-minute one. Without them it counts as if at full power, which gives the lower figure.
-  - Beside it, the shares of burns under 10 minutes and under 3 minutes; the 3-minute ones lose
-    most (1.5 % each and more).
+  - Beside the fuel lost to starts, the shares of burns under 10 minutes and under 3 minutes; the
+    3-minute ones lose most (1.5 % each and more).
 - **Load below the boiler's lowest output.** When the house needs less than the boiler's lowest
   output, the boiler must switch on and off: it heats in rounds.
   - **What it measures.**
@@ -371,9 +372,10 @@ What each check and the building values mean (the sources are here; the screen s
     - **rooms short** — a heating room 0.5 °C or more below its setpoint, or at VT's full demand:
       the water too cold, as a radiator gives less the cooler its water (EN 442);
     - **rooms at setpoint** — every room known and none short: the water warmer than the rooms
-      need;
-    - where no room is short but one is not known (its mode, temperature or setpoint), or no room
-      is kept, the break is counted as not told;
+      need.
+
+    Where no room is short but one is not known (its mode, temperature or setpoint), or no room is
+    kept, the break is counted as not told;
   - **short call gap**: the call ended with the flame and came back within one control period —
     the rooms' control working in cycles (BRE 2017);
   - **hot water**: the burn before heated hot water; a rest after it still counts as a rest;
