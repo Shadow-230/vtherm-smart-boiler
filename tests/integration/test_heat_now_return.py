@@ -1091,14 +1091,17 @@ def assert_removal_named(
     entry: MockConfigEntry,
     hass_storage: dict[str, Any],
     caplog: Any,
+    *,
+    named_by: str = "dhw setpoint",
 ) -> None:
     """Nothing written, the removal's issue names the value, the entry's own issue and the old
-    store are gone, the entry is removed, no error was logged."""
+    store are gone, the entry is removed, no error was logged. The entity is named by its
+    state's name, and by its entity ID where it has no state (``named_by``)."""
     assert tank.written == []
     assert tank.foreign == []
     left = issue_of(hass, REMOVAL_ISSUE, entry.entry_id)
     assert left is not None
-    assert left.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
+    assert left.translation_placeholders == {"entity": named_by, "value": "55 °C"}
     assert issue_of(hass, ISSUE, entry.entry_id) is None
     assert old_key(entry) not in hass_storage
     assert hass.config_entries.async_get_entry(entry.entry_id) is None
@@ -1144,7 +1147,9 @@ async def test_a_removal_with_a_write_step_and_the_entity_away_writes_nothing_an
     entry = await removed_with(hass, tank, hass_storage, monkeypatch, Step.WRITE, calls, away=away)
     assert len(calls) == 1
     assert calls[0][0] is None  # the rules were shown an entity that is away
-    assert_removal_named(hass, tank, entry, hass_storage, caplog)
+    # An entity with a state is named by it; one that is not there has no name, only its ID.
+    named_by = CONTROL if away == "missing" else "dhw setpoint"
+    assert_removal_named(hass, tank, entry, hass_storage, caplog, named_by=named_by)
     warned = warnings_of_return(caplog)
     assert len(warned) == 1
     assert CONTROL in warned[0]
