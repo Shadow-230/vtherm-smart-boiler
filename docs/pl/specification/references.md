@@ -119,6 +119,8 @@ znaczą więcej niż jedno”.
 | `B0` do `B7` | kroki stanowiska, które porównuje wersje sterowania wtyczki; `B0` to decyzje właściciela | [plan-b0-bench.md](../../en/development/plans/plan-b0-bench.md) |
 | `DC0` do `DC6` | części poprawek dokumentacji; `DC3.4` to jeden krok | [plan-dc-docs-corrections.md](../../en/development/plans/plan-dc-docs-corrections.md) |
 | `DC-D1` do `DC-D13` | decyzje właściciela w tym planie | plan-dc-docs-corrections.md |
+| `DR.1` do `DR.28` | kroki drugiej korekty dokumentacji | [plan-dr-docs-second-correction.md](../../en/development/plans/plan-dr-docs-second-correction.md) |
+| `DR-D1` do `DR-D11` | decyzje właściciela w tym planie | plan-dr-docs-second-correction.md |
 
 ## Kody, które znaczą więcej niż jedno
 

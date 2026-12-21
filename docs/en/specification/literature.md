@@ -6,6 +6,9 @@ the repository. Each line says what the plugin takes from the source.
 
 ## The water temperature
 
+The comfort correction is not offered in this version (the scope says why); the entries below that
+name it stay as the sources of its design.
+
 - Åström, K. J., Hägglund, T. (1995). *PID Controllers: Theory, Design, and Tuning*, 2nd ed. ISA.
   Selectors and splitting one output between two loops: the most demanding circuit sets the
   water.
@@ -57,7 +60,10 @@ the repository. Each line says what the plugin takes from the source.
   minute; none of them sets a domestic default. They limit only the rise and give no reason a
   fall must be immediate: the plugin slows the fall too, its own choice from its simulation
   (1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only, the
-  comfort correction on, a daily swing at −5 °C; `tests/sim/test_control_loop.py`).
+  comfort correction on, a daily swing at −5 °C; measured on 2026-11-30 with a 30-s hold on VT's
+  "off", before I17.1; the 1.27 now stands only in a comment in
+  `tests/sim/test_control_loop.py`, the 1.46 is no longer in that file; since I17.1's 2-min hold
+  the same case measures 0 to 0.05, the test's bounds).
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the supply reset in 5-minute steps, at most
   +7 °F (3.9 K) a step up — the ramp's 1 K a minute lies near it; the lowest supply 90 °F (32 °C)
   for condensing plants and 155 °F (68 °C) for non-condensing ones — why a standard boiler gets
@@ -136,6 +142,12 @@ the repository. Each line says what the plugin takes from the source.
   measurements*. About ±15 % at best for a measured heat loss: the range's floor.
 - Meng, Q., Mourshed, M., Wei, S. (2018). Change-point regression of a building's heating base
   temperature (subject, not the title). *IEEE Access*. The heating threshold found from the days.
+- Manfren, Liao, Nastasi (2026). *Applied Energy* 404 (title not recorded). Analytical
+  change-point regression of a building's energy use: three-parameter heating, three-parameter
+  cooling and five-parameter models. With Meng et al. (2018), the heating threshold is found as
+  the change point of the days' energy against the outdoor temperature
+  (`core/building.py`). *Read for I13.4 online (abstract only, from a search summary); the full
+  text not read.*
 - Gondian, Thiery (2026). The uncertainty of daily energy signatures with autocorrelated errors
   (subject, not the title). arXiv:2607.25382, preprint. The comparison's ranges.
 - Lomas, K. J. et al. (2018). *Renewable and Sustainable Energy Reviews*. The independent evidence
@@ -291,7 +303,14 @@ by author and year.
   optimised, about 3 % gained: little left to gain for a boiler that condenses.
 - Arena, L. (2013). *Measure guideline: condensing boilers — control strategies …*. NREL, US DOE
   Building America. Dew points by fuel, 130 / 125 / 115 °F (54.4 / 51.7 / 46.1 °C): the
-  condensing lines of natural gas, LPG and oil.
+  condensing lines of natural gas, LPG and oil. The plugin's lines, 55 / 51 / 47 °C, rest on
+  Bosch's whitepaper (55.6 / 51.4 °C and oil) and, for gas, on BEIS (2022), below; Arena's agree
+  with them within 1 K.
+- EN 15502-1, the European standard for gas-fired heating boilers (part 1: general requirements
+  and tests). The plugin calculates nothing from it: a form's text on the flue-gas warning tells
+  the user to compare it with the datasheet's value at full power with 80/60 °C water
+  (`config.py`). The 80/60 °C test water is taken from boiler datasheets and the code's comment,
+  not from the standard's own text, which was not read (paid).
 - Butcher, T. A. (2004). *Hydronic baseboard thermal distribution system with outdoor reset
   control to enable the use of a condensing boiler*. Brookhaven National Laboratory. With outdoor
   reset, 96 / 90 / 80 % of the season's load condensing on gas / propane / oil: "good
@@ -372,7 +391,10 @@ by author and year.
 - Hägglund, T., Åström, K. J. (2000). Supervision of adaptive control algorithms. *Automatica*
   36(8), 1171–1180.
   [doi:10.1016/S0005-1098(00)00026-1](https://doi.org/10.1016/S0005-1098(00)00026-1). Learning
-  held only while the controller asks for an input it does not get: "Gives no heat".
+  held only while the controller asks for an input it does not get: the plugin publishes the
+  "Gives no heat" signal; the user picks it in SmartPI as "heating unavailable". What SmartPI
+  does with it is SmartPI's: 1.0 held its learning; from 1.1 it counts no heat delivered for
+  that time.
 - Veronesi, M., Visioli, A. (2008). A technique for abrupt load disturbance detection in process
   control systems. 17th IFAC World Congress.
 - Ramadane, M., Bohnet, M. (2026). Preventing parasitic learning in online identification of
@@ -636,4 +658,5 @@ what the plugin takes from each source is on its line.
   Wohnen und Umwelt, Darmstadt, Tab. 1 (p. 7), and SwissEnergy / Swiss Federal Office of Energy
   (SFOE) (2022). *Operational optimisation – heating: Set the heating curve*, p. 3: the heating
   limit of a building, by its standard. It differs from house to house, so no single default
-  fits all; the plugin shows what the monitor measured and never sets the threshold itself.
+  fits all; the plugin shows what the monitor measured and never applies the building's own
+  heating limit as a threshold. The cut-off itself is on by default at 20 °C.

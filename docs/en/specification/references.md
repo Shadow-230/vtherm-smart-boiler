@@ -119,6 +119,8 @@ that mean more than one thing" below.
 | `B0` to `B7` | the steps of the bench that compares versions of the plugin's control; `B0` is the owner's decisions | [plan-b0-bench.md](../development/plans/plan-b0-bench.md) |
 | `DC0` to `DC6` | the parts of the documentation's corrections; `DC3.4` is one step | [plan-dc-docs-corrections.md](../development/plans/plan-dc-docs-corrections.md) |
 | `DC-D1` to `DC-D13` | the owner's decisions in that plan | plan-dc-docs-corrections.md |
+| `DR.1` to `DR.28` | the steps of the documentation's second correction | [plan-dr-docs-second-correction.md](../development/plans/plan-dr-docs-second-correction.md) |
+| `DR-D1` to `DR-D11` | the owner's decisions in that plan | plan-dr-docs-second-correction.md |
 
 ## Codes that mean more than one thing
 

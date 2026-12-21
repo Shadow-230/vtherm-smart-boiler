@@ -472,10 +472,11 @@ przy własnym sterowaniu albo przy swoim termostacie.
 
 **Przytrzymanie.**
 
-- Gdy palnik się pali, za „wyłącz” VT idzie dopiero, gdy trwa ono przez czas przytrzymania
-  (niżej): między swoimi cyklami VT wyłącza pomocnika na chwilę, gdy zawór jednego pokoju
-  zamyka się tuż przed otwarciem zaworu drugiego — na kilka sekund przy 5-minutowym cyklu VT,
-  często na minutę lub dwie przy 15 minutach — a pójście za tym gasiło palnik bez potrzeby.
+- Gdy palnik się pali — albo wtyczka nie umie tego ocenić —, za „wyłącz” VT idzie dopiero, gdy
+  trwa ono przez czas przytrzymania (niżej): między swoimi cyklami VT wyłącza pomocnika na
+  chwilę, gdy zawór jednego pokoju zamyka się tuż przed otwarciem zaworu drugiego — na kilka
+  sekund przy 5-minutowym cyklu VT, często na minutę lub dwie przy 15 minutach — a pójście za tym
+  gasiło palnik bez potrzeby.
 - Koszt: grzanie najwyżej przez czas przytrzymania po tym, jak pokoje przestaną wołać, a
   termoelektryczne siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość
   tymczasowa).
@@ -483,11 +484,11 @@ przy własnym sterowaniu albo przy swoim termostacie.
   włączenia, zanim włączy pomocnika.
 - Wtyczka grzeje też przez to odliczanie, więc palnik nie gaśnie i nie startuje znowu (zobacz
   [Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)).
-- Przytrzymanie nigdy nie zapala palnika: gdy płomień się nie pali albo kocioł grzeje ciepłą
-  wodę, „wyłącz” z VT działa od razu, a zgaśnięcie płomienia albo start ciepłej wody
-  kończy przytrzymanie.
+- Gdy wtyczka zna płomień, przytrzymanie nigdy nie zapala palnika: gdy płomień się nie pali albo
+  kocioł grzeje ciepłą wodę, „wyłącz” z VT działa od razu, a zgaśnięcie płomienia albo start
+  ciepłej wody kończy przytrzymanie.
 - Bez sygnału płomienia, albo gdy jest niedostępny lub nieświeży, przytrzymanie liczy tylko
-  czas.
+  czas. Na kotle z przekaźnikiem przytrzymanie może wtedy znów zapalić palnik.
 
 **Kiedy wtyczka działa.**
 
@@ -916,11 +917,11 @@ przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
   - Nigdy nie trzyma grzania wbrew trybowi centralnemu VT „Stopped”, usterce kotła, wyłączeniu
     sterowania, oddaniu kotła ani pomocnikowi, który nie jest ani włączony, ani wyłączony. Gdy
     opóźnienie VT wynosi 0 albo nie jest jeszcze znane, nic nie jest podtrzymywane.
-  - Nigdy nie zapala palnika, tak jak przytrzymanie „wyłącz” z VT
+  - Gdy wtyczka zna płomień, nigdy nie zapala palnika, tak jak przytrzymanie „wyłącz” z VT
     ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)): gdy płomień się nie pali albo kocioł grzeje ciepłą
     wodę, nic nie jest podtrzymywane, a zgaśnięcie płomienia albo start ciepłej wody kończy
     podtrzymanie. Bez sygnału płomienia, albo gdy jest niedostępny lub nieświeży, podtrzymanie
-    liczy tylko czas.
+    liczy tylko czas, a na kotle z przekaźnikiem może wtedy znów zapalić palnik.
 
 ### 4.7 Po ponownym uruchomieniu
 
@@ -938,8 +939,8 @@ się zmieniło, najpierw oddaje kocioł.
 
 **Opóźnienie VT po ponownym uruchomieniu.** VT przy starcie może trzymać pomocnika wyłączonego i
 odliczać opóźnienie włączenia, zanim go włączy. Jeśli ostatnie polecenie wtyczki brzmiało
-„grzej”, grzeje ona dalej przez okres rozpoznania, a potem, gdy palnik się pali, przez resztę
-opóźnienia VT.
+„grzej”, grzeje ona dalej przez okres rozpoznania, a potem, gdy palnik się pali — albo wtyczka
+nie umie tego ocenić —, przez resztę opóźnienia VT.
 Opóźnienie VT nie dodaje więc po ponownym uruchomieniu dodatkowego startu palnika. Jeśli VT nie
 włączy pomocnika w ciągu swojego opóźnienia i 30 sekund, grzanie się kończy
 ([Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)). Jeśli VT nie ogłosił jeszcze
@@ -3082,8 +3083,22 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   przemilcza prawdziwe.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
-  sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany,
-  a zawieszony lub odbiegający jest pomijany w krzywej.
+  sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany.
+  Zawieszony jest pomijany w krzywej. Odbiegający jest pomijany tylko wtedy, gdy pokazuje cieplej
+  niż encja pogody; pokazujący zimniej jest używany. Znana usterka: encja pogody nie daje odczytu,
+  gdy jest niedostępna albo — gdy wtyczka już poznała, jak często się aktualizuje — gdy nie
+  aktualizowała się dłużej niż jej limit wieku (od 3 do 12 godzin). Wynikają z tego dwie rzeczy i
+  każda może sprawić, że krzywa pójdzie za wartością tego czujnika, co zostawia dom zbyt zimny, gdy
+  ta wartość jest zbyt ciepła:
+  - Wtyczka przez 1 godzinę trzyma ostatnią wartość zewnętrzną, a potem wraca do średniej z
+    ostatniej doby zapisanych odczytów zewnętrznych, albo — gdy zapisano mniej niż 6 godzin — do
+    wartości na mroźny dzień. Wśród zapisanych są odczyty pominiętego czujnika.
+  - Wtyczka poznaje zawieszony czujnik, porównując go z zapisanymi wartościami encji pogody, i
+    potrzebuje około 2 godzin obu. Po godzinach bez encji pogody (najdalej po dobie) albo zaraz po
+    ponownym uruchomieniu nie potrafi już tego ocenić i znów używa zawieszonego czujnika.
+
+  Przyszła wersja to naprawi. Do tego czasu napraw lub wymień czujnik, który wtyczka zgłasza jako
+  zawieszony albo pokazujący zbyt ciepło, i wybierz encję pogody, która pozostaje dostępna.
 - **Maksymalna nastawa c.o.** — zasilanie powyżej niej wskazuje ciepłą wodę.
 - Temperatury są czytane w jednostce każdej encji. Encja bez jednostki liczy się jako °C; gdy
   Home Assistant działa w °F, jest odrzucana — jej wartość może być w °C urządzenia albo w °F — więc

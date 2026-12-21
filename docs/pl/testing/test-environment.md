@@ -106,9 +106,9 @@ ani Claude — nie może jej zmienić (decyzja użytkownika z 2026-10-08).
   powtarza je przez SSH dopiero po tym, jak powiesz, że zaczynamy J4, a wtedy także jako
   `docker exec ha-test python3 -c "…"` wewnątrz działającego Home Assistanta.
 - Dostęp do internetu, żeby pobrać obraz i wymagania Pythona dla VT (`vtherm_api` z PyPI).
-  Home Assistant instaluje najnowszy `vtherm_api` przy pierwszym uruchomieniu, a nie wersję 0.5.0,
-  do której przypięte są testy; raport z J4 zapisuje zainstalowaną wersję (zadanie CI z najnowszym
-  `vtherm_api` uruchamia to samo zestawienie).
+  Home Assistant instaluje `vtherm_api` przy pierwszym uruchomieniu, i nie musi to być wersja,
+  do której przypięte są testy (`pyproject.toml`); raport z J4 zapisuje zainstalowaną wersję
+  (zadanie CI z najnowszym `vtherm_api` uruchamia to samo zestawienie).
 
 ## 2. Dostęp dla Claude'a (ty — J2)
 
@@ -186,9 +186,10 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   albo że wyszło nowsze, pominięte na słowo właściciela (`--owner-declined`); z `--own-vt` jedna
   linia `VT and SmartPI: the instance's own (--own-vt).`; linię o Home Assistancie; przy
   prawdziwym wdrożeniu, po krokach na hoście, `Deployed to <host> (container …, port …); Home
-  Assistant is restarting.`; i na końcu zapis w jednej linii: `Record: SOURCE=github
+  Assistant is restarting.`; i potem zapis w jednej linii: `Record: SOURCE=github
   COMMIT=<commit> TREE=<tree> VT=<wersja> SMARTPI=<wersja> VT_NEWEST=<tag>
-  SMARTPI_NEWEST=<tag>`.
+  SMARTPI_NEWEST=<tag>`. Próbny przebieg wypisuje zapis po linii o Home Assistancie, a po zapisie
+  listę plików, które by wysłał.
 - Prawdziwe wdrożenie trzyma zapis w pliku `deployed.txt` w katalogu instancji na maszynie
   testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`), osiem linii: `DEPLOYED_AT=` (czas UTC albo
   `unknown`, gdy zegar maszyny nie dał odpowiedzi), `SOURCE=github`, `COMMIT=`, `TREE=`, `VT=`,
@@ -241,9 +242,13 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   stań jeszcze raz na wdrożonym commicie (albo wdróż jeszcze raz) i powtórz scenariusz.
 - Po zmianie skryptu każdą instancję wdraża się jeszcze raz, zanim J4 na niej ruszy: instancja z
   zapisem starszego skryptu jest odrzucana.
-- `scripts/deploy_test.sh` wysyła wtyczkę, symulator (który niesie ze sobą swoją fizykę),
-  `configuration.yaml` oraz — chyba że podano `--own-vt` — dołączone VT i SmartPI jako pliki —
-  dowiązania do `vendor/` są zamieniane na pliki — jednym strumieniem tar przez SSH. Maszyna,
+- `scripts/deploy_test.sh` wysyła wtyczkę, symulator (który niesie ze sobą swoją fizykę) z jego
+  atrapą bramki tylko do testów i wstrzykiwaczem usterek `j4_faults`, `compose.yaml`,
+  `compose.vendored.yaml`, konfigurację, którą nazywa `--config NAME` (`devenv/config/NAME.yaml`;
+  domyślnie `devenv/config/configuration.yaml`) oraz — chyba że podano `--own-vt` — dołączone VT i
+  SmartPI jako pliki — dowiązania do `vendor/` są zamieniane na pliki — jednym strumieniem tar
+  przez SSH. Wysyła tylko pliki `qas` w stanie, jaki trzyma GitHub, więc lokalna zmiana nie trafia
+  do żadnej instancji. Maszyna,
   która uruchamia skrypt, potrzebuje `git`, `curl`, `tar` i `ssh`, a także `python3`, chyba że
   podano
   `--own-vt` (czyta odpowiedź GitHuba; gdy brakuje `python3`, wdrożenie kończy się kodem 1 przed
@@ -259,22 +264,27 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   nimi tylko do odczytu.
 - Pierwsze uruchomienie: otwórz adres URL, utwórz konto właściciela, ustaw lokalizację i jednostki metryczne.
 
-W `configuration.yaml` nie ma `default_config`, więc nic nie skanuje sieci lokalnej. Do `config/`
-kopiowany jest tylko `configuration.yaml`; własne pliki instancji w tym katalogu zostają nietknięte.
+W konfiguracjach nie ma `default_config`, więc nic nie skanuje sieci lokalnej. Do `config/`
+kopiowana jest tylko wybrana konfiguracja, jako `configuration.yaml`; własne pliki instancji w tym
+katalogu zostają nietknięte.
 
 ## 4. Instalacja testowa
 
 Ustawiana w interfejsie użytkownika — albo przez API w sesji J4, którą uruchamiasz (testy na
 instancjach testowych uruchamiasz Ty), poleceniem `HA_INSTANCE=N scripts/env.sh python
 devenv/j4/setup_instance.py ROLA` (gateway, starts, relay, entity albo standalone): tworzy to, czego
-brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń VT na 1. W rolach
-standalone i entity daje też wtyczce drugi obieg za zaworem mieszającym (zob. „Obieg z zaworem
-mieszającym” niżej):
+brakuje z punktów 1 do 5 (rola relay nie dostaje symulowanej bramki, punkt 4), raz restartuje
+instancję i ustawia próg urządzeń VT na 1. Gdy Home Assistant wróci, zapisuje krzywą bazową tak,
+jak robi to strona kotła (punkt 5), w każdej roli oprócz relay. W rolach standalone i entity daje
+też wtyczce drugi obieg za zaworem mieszającym (zob. „Obieg z zaworem mieszającym” niżej). Z
+argumentem `mqtt` zamiast roli dodaje tylko wpis MQTT Home Assistanta na brokerze stanowiska
+(usługa `mqtt` z `compose.yaml`, uruchamiana tylko z jej profilem; na instancji entity, gdzie
+działa N11), a restart nie następuje:
 
 1. **Konfiguracja centralna VT**: z listą wyboru trybu centralnego i włączonym kotłem centralnym
    VT, z jego progiem liczby urządzeń na 1 (progi VT mają domyślnie 0, a 0 wyłącza próg, więc VT
-   nigdy nie przełączyłby pomocnika), progiem mocy i opóźnieniem włączenia na 0 oraz oboma
-   poleceniami na pomocniku
+   nigdy nie przełączyłby pomocnika), progiem mocy i opóźnieniem włączenia na 0, opóźnieniem
+   bezpieczeństwa 1440 min, za którym idą strefy (punkt 2), oraz oboma poleceniami na pomocniku
    `input_boolean.j4_vt_central_boiler`, który ma każda konfiguracja w `devenv/config/`:
    `input_boolean.j4_vt_central_boiler/input_boolean.turn_on` i `…/input_boolean.turn_off`.
    O tym, czy kocioł grzeje, decyduje VT; wtyczka idzie za pomocnikiem (I12.8). Nigdy nie kieruj
@@ -282,36 +292,51 @@ mieszającym” niżej):
 2. **Jeden termostat VT na każdą symulowaną strefę** (`zone_living`, `zone_bedroom`, `zone_bath`):
    typ „over switch”; przełącznik bazowy `switch.boiler_sim_<zone>_valve`; temperatura pokojowa
    `sensor.boiler_sim_<zone>_temperature`; temperatura zewnętrzna `sensor.boiler_sim_outdoor`. W
-   sypialni użyj SmartPI, czyli algorytmu strefy, który się uczy. W ustawieniach zaawansowanych każdej strefy
-   ustaw jej własne opóźnienie bezpieczeństwa 1440 min: VT uznaje za martwy czujnik, którego stan nie był
-   zapisany przez czas tego opóźnienia (domyślnie 60 min), i przełącza strefę w tryb bezpieczeństwa,
-   a ustabilizowane pokoje symulatora albo stała temperatura zewnętrzna trzymają jedną wartość dłużej.
+   sypialni użyj SmartPI tylko w roli gateway (algorytm strefy, który się uczy; własny wpis SmartPI
+   powstaje przed strefami); w każdej innej roli TPI w każdej strefie. Każda strefa jest liczona przez kocioł
+   centralny VT. Opóźnienie bezpieczeństwa jest to z konfiguracji centralnej (punkt 1), 1440 min:
+   VT uznaje za martwy czujnik, którego stan nie był zapisany przez czas tego opóźnienia (domyślnie
+   60 min), i przełącza strefę w tryb bezpieczeństwa, a ustabilizowane pokoje symulatora albo stała
+   temperatura zewnętrzna trzymają jedną wartość dłużej.
    W łazience wykrywanie okna czujnikiem, `binary_sensor.boiler_sim_zone_bath_window`, z własnymi
    ustawieniami okna o wartościach domyślnych VT (30 s, 30 s, strefa wyłączana) — konfiguracja
    centralna ich nie ma, a z nimi VT uznaje okno za nieustawione: W2 otwiera to okno
    (`devenv/j4/rooms.py`), a bez niego nie jest uruchamiany.
 3. **Smart Boiler for Versatile Thermostat**:
-   - Sygnały: `binary_sensor.boiler_sim_flame`, `sensor.boiler_sim_flow`,
-     `sensor.boiler_sim_return`, `sensor.boiler_sim_modulation`,
+   - Sygnały, podawane na poziomie zaawansowanym: `binary_sensor.boiler_sim_flame`,
+     `sensor.boiler_sim_flow`, `sensor.boiler_sim_return`, `sensor.boiler_sim_modulation`,
      `binary_sensor.boiler_sim_dhw_active`, `sensor.boiler_sim_pressure` i
-     `sensor.boiler_sim_outdoor`. Na poziomie zaawansowanym także nastawa sterowania
-     `sensor.boiler_sim_ch_setpoint`, `binary_sensor.boiler_sim_ch_active` i
-     `binary_sensor.boiler_sim_pump_running`.
+     `sensor.boiler_sim_outdoor`, z `binary_sensor.boiler_sim_ch_active` i
+     `binary_sensor.boiler_sim_pump_running` oraz trzy sygnały usterek
+     `binary_sensor.boiler_sim_low_pressure_fault`, `binary_sensor.boiler_sim_boiler_lockout`
+     i `binary_sensor.boiler_sim_fault_indication`. Rola relay czyta tylko płomień, zasilanie,
+     powrót, temperaturę zewnętrzną i pogodę, a stanu kotła nie bierze z przekaźnika. Role
+     z bramką (gateway, starts, standalone) dodają odczyty zwrotne bramki (punkt 5); rola entity
+     dodaje nastawę sterowania `sensor.boiler_sim_ch_setpoint`.
    - Pogoda: `weather.boiler_sim_weather`.
-   - Kocioł: klasa „Nastawa zasilania”, c.w.u. „combi”; jeden obieg niemieszany, który obejmuje
-     wszystkie pokoje: trzy strefy VT, każda z zaznaczonym w VT „Używane przez kocioł
-     centralny” (I12.11).
-4. **Symulowana bramka**: Settings → Devices & services → Add integration → „OpenTherm Gateway
+   - Ciepła woda: priorytet ciepłej wody zaznaczony, w każdej roli.
+   - Kocioł: formularz pyta o połączenie (zależnie od roli: bramka OpenTherm, przekaźnik albo
+     inna encja), źródło ciepła („gas”), typ kotła („combi”; w roli standalone kocioł
+     jednofunkcyjny z zasobnikiem) i jego technologię („condensing”). Tryb sterowania to pełne
+     sterowanie, w roli relay włącz/wyłącz. Jeden obieg niemieszany, który obejmuje wszystkie
+     pokoje: trzy strefy VT, każda z zaznaczonym w VT „Używane przez kocioł centralny” (I12.11).
+4. **Symulowana bramka** (każda rola oprócz relay): Settings → Devices & services → Add integration → „OpenTherm Gateway
    (simulator stub, test only)” → Submit. Jej wpis ma identyfikator bramki `sim`. To zamiennik tylko do
    testów, na symulatorze, w miejsce własnej integracji OpenTherm Gateway Home Assistanta, którą
    nadpisuje tylko w tej instancji (`scripts/deploy_test.sh` nigdzie indziej go nie wdraża).
-5. **Sterowanie** (menu opcji, I8): **Interfejs kotła** — połączenie bramki „Bramka z termostatem”,
-   zaciski termostatu „Termostat OpenTherm” (identyfikator bramki `sim` jest pytany tylko tam, gdzie
+5. **Sterowanie** (menu opcji, I8) w rolach z bramką. Role gateway i starts mają bramkę z
+   termostatem; rola standalone ma samą bramkę, bez pytania o zaciski. Role entity i relay opisane
+   są po tym punkcie. **Interfejs kotła** — połączenie bramki „Bramka z termostatem”, zaciski
+   termostatu „Termostat OpenTherm” (identyfikator bramki `sim` jest pytany tylko tam, gdzie
    bramek jest kilka); **Ogrzewanie** — odczyty zwrotne
    `sensor.otgw_sim_boiler_control_setpoint` (nastawa grzania, którą dostał kocioł) i
    `binary_sensor.otgw_sim_boiler_master_ch_enabled` (grzanie włączone/wyłączone); **Urządzenie sterujące** —
    ścieżka zapisu „OpenTherm Gateway”, tylko dla wpisu utworzonego przed pytaniem o połączenie;
-   **Krzywa grzewcza** — projektowa temperatura zasilania 55 °C; **Połączenie z Versatile Thermostat** —
+   **Krzywa grzewcza** — nachylenie 0,97, przesunięcie 1,3 i najniższa woda 20 °C (formularz pyta o
+   najniższą wodę; nachylenie i przesunięcie zapisuje strona kotła, gdy Home Assistant wróci, tak
+   samo w roli starts; własna krzywa roli starts — nachylenie 1,07, przesunięcie 1,7, najniższa
+   woda 25 °C — przychodzi dopiero, gdy potem uruchomisz `base.py starts`, zob. „Kryterium startów
+   na czterech instancjach” w rozdziale 5); **Połączenie z Versatile Thermostat** —
    pomocnik `input_boolean.j4_vt_central_boiler`. Program uruchamiający przywraca ten stan
    bazowy po każdym scenariuszu, który go zmienia (`devenv/j4/options.py`, zapisywany pozycja po pozycji
    w menu przez `devenv/j4/walk.py`; `tests/integration/test_j4_walk.py` przeprowadza ten sam stan
@@ -337,23 +362,37 @@ mieszającym” niżej):
    NOT RUN, tak jak Q5 i Q6.
    - Na poziomie zaawansowanym sygnał „Nastawa termostatu przewodowego”
      `sensor.otgw_sim_thermostat_room_setpoint` (własne ustawienie termostatu ściennego, 21 °C w godzinach 06:00–22:00
-     i 17 °C poza tym czasem, UTC).
+     i 17 °C poza tym czasem, UTC), tam gdzie symulator go pokazuje: konfiguracja gateway ma
+     termostat ścienny, pozostałe go nie mają.
+   - Rola entity nie ma bramki. Jej urządzenie sterujące to `number.boiler_sim_flow_setpoint` i
+     `switch.boiler_sim_ch_enable`, oba zapisywane jako utrzymywane, z oddaniem wartością 0
+     (własne sterowanie kotła); nie pyta o odczyty zwrotne, nastawę sterowania bierze z
+     `sensor.boiler_sim_ch_setpoint`, a jej krzywa grzewcza jest jak wyżej. Rola relay ma ścieżkę
+     przekaźnika: `switch.boiler_sim_relay` jako osobny styk, który zgłasza swój stan,
+     wyłączony po włączeniu zasilania i w spoczynku, bez zegara wyłączania i bez własnego regulatora
+     pokoju, i bez krzywej grzewczej.
 
 Żaden okres monitorowania nie wstrzymuje sterowania (decyzja użytkownika z 2026-10-08): sterowanie można
 włączyć, gdy tylko instalacja jest skonfigurowana; diagnoza kotła przychodzi po 7 dniach danych.
 
-Inne ścieżki zapisu: ustaw `write_type: held` (lub `persistent`) i `ch_write_type` w
-`configuration.yaml` i użyj ścieżki przez encje z `number.boiler_sim_flow_setpoint` i
-`switch.boiler_sim_ch_enable`; oddanie sterowania przełącznikiem używa `switch.boiler_sim_external_control`.
-`device` w tym samym bloku sprawia, że to urządzenie zachowuje się tak, jak opisuje je jeden z
-plików urządzeń samej wtyczki (T9): `ems_esp` wygasa po czasie z pliku, a jego 0 oznacza
-wyłączenie grzania; `esphome_opentherm` trzyma to, co dostało, do swojego restartu, a potem startuje
-od `initial_setpoint` (bez niej — wartość nieznana). Przekaźnik
-(kocioł typu włącz/wyłącz): odkomentuj blok przekaźnika w `configuration.yaml` (i usuń
-`wall_thermostat`), wdróż ponownie, ustaw klasę kotła „Włącz/wyłącz” i użyj ścieżki przekaźnika z
-`switch.boiler_sim_relay`, podając jego ustawienia tak, jak daje je blok, i zaznaczając „to jest osobny
-styk przekaźnika”. Ścieżka MQTT przez firmware bramki wymaga brokera w LXC i `mqtt_topic` w
-`configuration.yaml` — tylko jeśli droga przez atrapę zawiedzie.
+Inne ścieżki zapisu: każda rola ma w `devenv/config/` własną konfigurację. Rola gateway używa
+`configuration.yaml`, domyślnej konfiguracji wdrożenia (nie ma `gateway.yaml`); pozostałe wysyła
+się z `--config relay`, `--config entity`, `--config standalone` albo `--config starts`. Ścieżka
+przez encje ma `write_type: held` i `ch_write_type: held` w bloku `boiler_sim:` pliku
+`entity.yaml`, z `number.boiler_sim_flow_setpoint` i `switch.boiler_sim_ch_enable`; oddanie
+sterowania przełącznikiem używa `switch.boiler_sim_external_control`. `device` w tym samym bloku
+sprawia, że to urządzenie zachowuje się tak, jak opisuje je jeden z plików urządzeń samej wtyczki
+(T9): `ems_esp` wygasa po czasie z pliku, a jego 0 oznacza wyłączenie grzania;
+`esphome_opentherm` trzyma to, co dostało, do swojego restartu, a potem startuje od
+`initial_setpoint` (bez niej — wartość nieznana). Przekaźnik (kocioł typu włącz/wyłącz) to
+`relay.yaml`: ma blok przekaźnika i nie ma termostatu ściennego; tryb sterowania to „Wł./wył.
+(przekaźnik)”, a ścieżka przekaźnika używa `switch.boiler_sim_relay`, podanego tak, jak daje go
+blok, z zaznaczonym „Ten przekaźnik albo encja termostatu nie jest ustawieniem zapisywanym w
+pamięci kotła”. Ścieżka MQTT przez firmware bramki wymaga brokera (stanowisko ma go: usługa `mqtt`
+z `devenv/compose.yaml`, uruchamiana tylko z jej profilem) i `mqtt_topic` w konfiguracji — tylko
+jeśli droga przez atrapę zawiedzie. Wdrożenie wysyła
+tylko pliki `qas` w stanie, jaki trzyma GitHub, więc lokalna zmiana konfiguracji nie trafia do
+żadnej instancji: zmiana idzie przez pull request do `qas` (rozdział 3) i stamtąd jest wdrażana.
 
 Zasobnik ciepłej wody: konfiguracja bramki samodzielnej (`standalone.yaml`) ma go także, dla
 prośby o ciepłą wodę wtyczki. Kocioł grzeje go według własnej nastawy, 50 °C, i własnej różnicy
@@ -451,7 +490,7 @@ zmieszanej niedostępny; także `mixing_return`, `mixing_valve`, `mixing_target`
 jego encji); a w każdej konfiguracji `ignition_faults` (nieudane starty i zaniki płomienia podnoszą
 liczniki) i `reset_ignition_counters` (oba liczniki z powrotem na 0, tak jak zeruje je serwisant)
 — oraz własnej usługi atrapy `opentherm_gw.reset_gateway` i opcji (przez nie przełącza się sterowanie: „Tryb sterowania”, „Sterowanie włączone”, I11), a także
-testowego wstrzykiwacza usterek `j4_faults` (w instancji 1, przez `configuration.yaml`): `monitor` (własny
+testowego wstrzykiwacza usterek `j4_faults` (zadeklarowanego w każdej konfiguracji oprócz `starts.yaml`): `monitor` (własny
 monitor wtyczki zawodzi albo znów działa), `restart_with_stores` (wpis zatrzymany, jego magazyny danych
 podmienione lub usunięte tak, jak zostawia je awaria, utrata pliku albo inna wersja, i wpis uruchomiony ponownie;
 z `options`, `minor_version` i `leftovers` — wpis taki, jak zapisała go wcześniejsza wersja, i encje,
@@ -558,7 +597,8 @@ każdą stronę, więc w modelu symulatora startuje w godzinie E6 około 11 razy
 (L36, `tests/sim/test_control_loop.py`); T1 najpierw, zaraz po przełączeniu na jednostki amerykańskie i przed zapisem, który przeładowuje wpis, czyta rejestr encji wtyczki i porównuje każdy z jej własnych czujników temperatury, w jednostce, w jakiej pokazuje go Home Assistant (jednostka wybrana przez użytkownika, inaczej przypięta, inaczej °F), z odczytem w °C, zapisując, które czujniki są przypięte, które zachowały jednostkę, a które oceniono tylko po jednostce; gdy któryś czujnik pokazuje tę samą jednostkę przed przełączeniem i po nim, nic nie wskazuje, że został zapisany na nowo, więc T1 czeka od przełączenia cały interwał zapisu wtyczki (około 5,5 minuty) przed oceną, a w innym razie ocenia każdy, gdy tylko pokaże nową jednostkę (po przeładowaniu wpisu po przełączeniu jednostek Home Assistant trzyma dawną jednostkę czujników przez każde kolejne przełączenie, aż do przełączenia z `update_units`); sprawdza teksty progu wyłączenia w „Trybie sterowania” w °F oraz zapisuje próg wyłączenia jako 70 °F, sprawdzając, że dziennik trzyma go jako 21,11 °C, a pasmo, pokazane bez zmian, zachowuje zapisaną wartość, potem 68 °F z powrotem na 20 °C; T1 nie toleruje żadnego alarmu, a po powrocie do °C
 uruchamia wpis ponownie bez kopii historii — pełny odczyt, jaki daje zapis ustawień — i przez
 10 minut przy włączonym sterowaniu pilnuje, by nie przyszło żadne podejrzenie czujnika
-zewnętrznego, a krzywa brała czujnik (F29). Q6 (`devenv/j4/corrections.py`) urządza własny dom dla obniżenia wody poniżej krzywej
+zewnętrznego, a krzywa brała czujnik (F29). Q6 (`devenv/j4/corrections.py`) nie jest uruchamiany, dopóki korekta komfortu jest niedostępna
+(I22), tak jak E4, Q1 i Q5; poza tym urządza własny dom dla obniżenia wody poniżej krzywej
 przez korektę komfortu: krzywa 46,2 °C przy +3 °C (nachylenie 1,3) z włączoną korektą, każdy pokój
 ustawiony na 17,6 °C — mniej więcej tam, gdzie TPI VT trzyma go poniżej nastawy, więc jego zawór
 od pierwszego cyklu otwiera się dość długo —, a potem nastawa każdego pokoju ustawiona na 18 °C
@@ -575,7 +615,7 @@ inną automatykę z E7 woła o ciepło; E7 dodaje ten obieg przez „Dodaj obieg
 Jej `input_boolean.j4_set_control` steruje automatyzacją „J4 set control”, która wywołuje
 `vtherm_smart_boiler.set_control`: I2 przełącza przez nią sterowanie i sprawdza, że ta sama akcja
 wywołana tokenem runnera — osoby — jest odrzucana; I1 zaznacza „Sterowanie włączone” razem z
-inną zmianą w „Trybie sterowania” (I11). Jej `input_boolean.j4_living_heater` to drugie urządzenie
+inną zmianą, priorytetem ciepłej wody w „Ciepłej wodzie” (I11). Jej `input_boolean.j4_living_heater` to drugie urządzenie
 w salonie: T4 robi dla niego termostat VT i termostat nadrzędny VT nad nim i nad termostatem zaworu
 pokoju, przez własny kreator VT, i usuwa oba na końcu; T5 zostawia łazienkę poza kotłem przez
 naprawę wtyczki i to cofa (I14.8, `devenv/j4/rooms.py`). Oba czytają pokoje po ich prawdziwych
@@ -599,8 +639,12 @@ albo co najwyżej 6 startów na godzinę przy medianie palenia co najmniej 10 mi
 Test z wahaniem, uruchamiany w jednym procesie, zostaje ścisłym xfail przy domyślnym 5-minutowym cyklu TPI w VT
 i przechodzi przy cyklu 15-minutowym, który zaleca wtyczka. W Z3
 zmierzono, że kryterium jest spełnione tylko przy wyłączonej korekcie komfortu
-(`research/2026-10-02-z3-starts-ratio.md`). Jedyne kontaktowane adresy to `TEST_HA_URL` i
-`TEST_HA_URL_N` instancji.
+(`research/2026-10-02-z3-starts-ratio.md`). Kontaktowane adresy to `TEST_HA_URL` i `TEST_HA_URL_N`
+instancji oraz maszyna testowa przez SSH. Co jest czytane: zapis wdrożenia, gdy runner startuje;
+zapisane wpisy instancji, w sprawdzeniu stanu bazowego przed każdym scenariuszem; log instancji,
+do diagnozy każdego nieudanego scenariusza, dla linii startu wtyczki (B1, B5) i dla powodu, dla
+którego zapis oddał kocioł (S4). Co jest zabijane: kontener instancji (B6 i Z4). Co jest zmieniane:
+plik w katalogu instancji (X1). B3 też czyta log.
 
 X1 (I19.12, `devenv/j4/device_files.py`) działa na instancji 1: to scenariusz negatywny dla
 plików urządzeń. Gdy sterowanie trzyma kocioł, wstawia zepsutą kopię pliku urządzenia bramki i
@@ -624,8 +668,9 @@ wcześniejsze uruchomienie wraca najpierw; wdrożenie usuwa ją razem z folderem
 jednym procesie, a jego polecenia w lokalnej powłoce, na kopii plików: X1 przechodzi na wtyczce i
 nie przechodzi, gdy sprawdzenie przepuszcza zepsuty plik.
 
-DB1 (`devenv/j4/vt_dashboard.py`) sprawdza wtyczkę w prawdziwym VTherm Dashboard. Stanowisko
-wdraża dashboard z jego wpisem na każdej instancji, więc DB1 działa na instancji o dowolnej roli.
+DB1 (`devenv/j4/vt_dashboard.py`) sprawdza wtyczkę w prawdziwym VTherm Dashboard. Wdrożenie nie
+wysyła żadnego dashboardu: DB1 potrzebuje VTherm Dashboard z jego wpisem na instancji, a bez niego
+daje NOT RUN. Gdy go ma, DB1 działa na instancji o dowolnej roli.
 Testy przeglądarkowe w CI montują wtyczkę z udawanym Home Assistantem. DB1 otwiera dashboard,
 który serwuje instancja, w Chromium bez okna, zalogowanym tokenem runnera, więc dashboard montuje
 każdą część wtyczki tak, jak robi to dla użytkownika: ze wszystkimi swoimi właściwościami (props),
@@ -731,7 +776,7 @@ Podtrzymanie „wyłącz” VT (I26; `devenv/j4/options.py`, `run.py`, `vt_boile
 podtrzymuje „wyłącz” VT tylko wtedy, gdy płomień pali się bez ciepłej wody. Długość podtrzymania
 wylicza z danych samej instalacji. Stan sterowania pokazuje podtrzymanie w mocy (`vt_off_hold_s`)
 i jego źródło (`vt_off_hold_source`: `default`, `learned`, `minimum` albo `none`). Skrypt odczytuje
-je przed każdym czekaniem po „wyłącz” VT: R1, R13, N9, N10, E7, V3, L1, E5, V6, R19, V7 i V10. Gdy stan
+je przed każdym czekaniem po „wyłącz” VT: R1, R13, R18, N9, N10, E5, E7, L1, V3, V6, R19, V7, V8, V9 i V10. Gdy stan
 sterowania nie pokazuje podtrzymania albo nie pokazuje liczby 0 lub większej, skrypt bierze
 wartość domyślną, 120 s. Podtrzymanie 0 s jest poprawne: wtedy „wyłącz” VT działa od razu. Nowa
 instancja pokazuje 120 s, dopóki wtyczka nie zbierze dość próbek.

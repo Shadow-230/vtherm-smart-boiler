@@ -113,7 +113,14 @@ stages"), and sends what it reads to the AI provider the user chose.
     cycles' boundaries (I12.23, I17.1; its length from the installation's data, I26.2) — and
     where the plugin heats as VT starts to wait its activation delay, once that wait is over
     (I23: the delay lets slow valves open before the boiler starts; while it heats, waiting gains
-    nothing); both holds only while the burner burns, so they never light it (I26.1); the plugin
+    nothing); both holds only while the burner burns where the flame is known (I26.1), and hot
+    water running ends or prevents both, the flame known or not; where it
+    is not known — no flame signal picked, the signal unavailable, or stale past its age limit —
+    both run by time: the hold of VT's "off" for the hold in force (120 s by default), and the
+    hold through VT's activation delay for VT's delay + 30 s, at most 630 s (VT's form takes
+    0–600 s). Only the relay path goes on with the flame not known (on the water path no write
+    follows), so there a boiler that had stopped on its own thermostat may light again within a
+    hold; the plugin
     decides only how warm the water is — the curve, the limits and the ramp. Beyond these holds, nothing the plugin
     counts or times holds heating off, or on, against VT: an old boiler with a high minimum output cycles a lot
     on its own, and blocking it would leave the house cold. Frequent starts are information — an
@@ -124,8 +131,8 @@ stages"), and sends what it reads to the AI provider the user chose.
     2. The grace period: a zone that becomes unknown keeps its last answer for 10 min. Reason:
        reloading one zone should neither start nor stop the boiler.
     3. No heating when every zone is unknown, or VT's decision is unknown (its helper neither on
-       nor off), after the grace, and no working thermostat is there (§7). Reason: nothing can
-       ask for heat (decision 3).
+       nor off), after the grace, and no working thermostat is there (§7) — unless a circuit run
+       by other automation asks (exception 7). Reason: nothing can ask for heat (decision 3).
     4. The usual "off" while the boiler reports a fault that stops it (a known "on" held 5 min,
        provisional). Reason: the plugin follows the boiler's own logic.
     5. The lost boiler link: no write from the first step without fresh data, then a hand-back
@@ -141,6 +148,11 @@ stages"), and sends what it reads to the AI provider the user chose.
        stays: after the curve's hour with no live reading, or after 6 hours of a source that
        reports nothing, the cut-off lets go and heating follows VT — a failed sensor never keeps
        a house cold. A stored value that cannot be used turns the cut-off off, with a repair issue.
+    7. A circuit run by other automation that asks for heat: it heats whatever VT decides, VT's
+       decision unknown included where no working thermostat is there (with one, the boiler is
+       handed to it, exception 3; I8, decision F3). Reason: it may feed a tank. Never against
+       the boiler's own fault, never in the recognition period's place (exception 1: no new
+       decision), and through the outdoor cut-off (exception 6).
 
     Frost protection and the activation delay were exceptions too until I12; both are VT's now:
     VT's frost preset or central mode makes a cold room call, and VT's central boiler waits its
@@ -170,7 +182,11 @@ stages"), and sends what it reads to the AI provider the user chose.
     a learning feature runs (off / suggest / apply) and principle 8's tuning band (Low / Medium /
     High / Custom) (provisional). Each value shows its source — class default, the user's
     entry, measured, learned; the user's entry always wins over measured and learned values, and
-    "apply" (later) moves only within the band around it (S-58).
+    "apply" (later) moves only within the band around it (S-58). One learned value exists
+    under control, with its own, narrower rules: the hold of VT's "off" (I12.23, I26.2) — a band
+    of 0–180 s from the default 120 s, at most 30 s a day, worked out anew each day from the
+    last 7 days; it is shown with its source in Control state (`vt_off_hold_s`,
+    `vt_off_hold_source`), and has no reset and no switch (the owner's decision, 2026-12-21).
 
 14. **The rooms get warm and the boiler stops** — the aim is rooms at their setpoints and a boiler
     that then stops until the next call. Both extremes are wrong: burning at the minimum around
@@ -201,7 +217,7 @@ stages"), and sends what it reads to the AI provider the user chose.
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
 | The Smart Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
-| Learning | none under control in this version; later learning on within safe bounds | pause and resume, the tuning band (principle 13), learning windows |
+| Learning | control uses one learned value, the hold of VT's "off" (principle 13); later learning on within safe bounds | pause and resume, the tuning band (principle 13), learning windows |
 
 Switching advanced → simple offers "restore advanced settings to defaults" (unchecked by
 default). It never touches learned values; those have their own "restore profile defaults"
@@ -303,8 +319,11 @@ What the plugin can do depends on what the integration can write:
   plugin steps aside from another controller (§7, answer H): every target is handed back, even
   one the other controller holds, each part written once.
   - Not made at one exit: a settings save while control heats through a setpoint that lapses by
-    itself within a minute — an OpenTherm Gateway, EMS-ESP, or a picked entity declared as
-    expiring after one minute — where the saved settings keep control on, on the same write path
+    itself within a minute — an OpenTherm Gateway whose setpoint is written as expiring and whose
+    release is the hand-back (stand-alone with nothing on the thermostat terminals, or with an
+    OpenTherm thermostat), or a picked entity (EMS-ESP's included) with an expiring setpoint, the
+    timeout as its hand-back, no heating switch or an expiring one, and a timeout of one minute —
+    where the saved settings keep control on, on the same write path
     and connection (§7). The new run takes control up within the lapse; if it does not, the
     boiler's own control returns within the lapse (on a stand-alone gateway, heating stops). The
     gateway's `CH=` never lapses.
@@ -313,8 +332,9 @@ What the plugin can do depends on what the integration can write:
     the release is not confirmed, the boiler stays at the lowest water temperature: an alarm
     rises at once, and the release is retried every minute until it is confirmed.
   - A target another controller takes after the hand-back counts as handed back, with no retry:
-    the setpoint when a steady foreign value holds for 2 retries — counted only once the
-    plugin's hand-back write to it got through in this debt, and not while a trace of an outage
+    the setpoint when a steady foreign value holds for 2 retries (3 where hot water is not
+    known; nothing is judged during a hot-water draw or for 2 min after it) — counted only once
+    the plugin's hand-back write to it got through in this debt, and not while a trace of an outage
     of its device, or a restart, seen since that write says the device lost it (a held master
     restarting during the hand-back comes back with its own start value: J4's F7); a two-valued
     target (the
@@ -327,8 +347,9 @@ What the plugin can do depends on what the integration can write:
     expected result, not another controller (J4 finding F27, 2026-11-30): the release is shown
     as on an expiring target — the hand-back value, or a value more than 0.5 K from both the
     plugin's last value and the lowest water temperature just written, reported after the
-    command — or by such a value held steady at 2 retries. Either counts only once the hand-back
-    write got through in this debt and with no trace of an outage or restart since (F7). No
+    command — or by such a value held steady at 2 retries (3 where hot water is not known, the
+    same pause for hot water). Either counts only once the hand-back write got through in this
+    debt and with no trace of an outage or restart since (F7). No
     `hand_back_taken_by_other` is raised for such a target; a device still at the lowest water
     temperature or the plugin's value is retried as above.
   - A missing or `unavailable` target means the hand-back failed: Home Assistant drops such a
@@ -346,9 +367,12 @@ What the plugin can do depends on what the integration can write:
     hand-back value declared "the device's own control resumes" (S-49). Once handed back, the
     boiler's or the wall thermostat's own maximum is the only one: an unmixed underfloor loop
     rests on it, as the relay texts say.
-  - An owed hand-back can be settled by hand: its repair issue is offered while it is owed, and
-    the user confirms that the boiler runs on its own control again; the plugin then forgets the
-    debt and stops retrying (S-45).
+  - An owed hand-back can be settled by hand: its repair issue comes up at once for a unit
+    without the control entities, or where the options that took the boiler could not be read;
+    otherwise once the hand-back has failed, and for good when the entry unloads owing it (within
+    a minute of a start the issue the last stop left stays as it was). The user confirms that
+    the boiler runs on its own control again; the plugin then forgets the debt and stops
+    retrying (S-45).
   - Removing the entry: Home Assistant offers no veto. The plugin makes a last attempt and, if it
     fails, raises a persistent repair issue (S-54).
 - Class 2: suggestions only; the plugin writes no curve parameters, as they are persistent
@@ -371,18 +395,20 @@ What the plugin can do depends on what the integration can write:
   - Flame and flow are optional for the whole entry; water-temperature control gets a blocker
     where either is missing.
   - The link is the relay: available and, where it reports, in the commanded state. A relay out
-    of reach raises the alarm "relay unreachable" and a repair issue after 5 min, and gets the
+    of reach raises, after 5 min, the alarm "relay unreachable" and a repair issue, and gets the
     command again when it returns; no hand-back is attempted meanwhile, as it could not arrive.
     For relays this departs from "a lost link hands back" (2026-09-25).
   - Its own reported state confirms the relay, not that the boiler heats — an exception to "a
     read-back from the written entity confirms nothing". An `assumed_state` entity confirms nothing.
     The state is checked every 5 min (provisional) and the command sent again on a mismatch
-    only; a relay that reports no state, or may have a switch-off timer, gets blind repeats every
-    repeat interval and is shown as "controlled without confirmation". With a declared timer length,
-    "on" is renewed every min(timer ÷ 2, repeat interval), and a switch-off within 60 s of a whole
-    multiple of the timer, at most 3×, since the "on" that started the on-period or since the last
-    renewal is the timer's lapse, answered with "on" and not counted; any other switch-off is a
-    change seen on the relay, under answers C and N below (decision 6 of `docs/en/development/plans/plan-0.2.3.md`).
+    only; a relay that reports no state gets blind repeats — its command, on or off, every
+    repeat interval — and is shown as "controlled without confirmation"; one that reports its
+    state and may have a switch-off timer has "on" renewed and "off" never repeated. With a
+    declared timer length, "on" is renewed every min(timer ÷ 2, repeat interval), and a
+    switch-off within 60 s of a whole multiple of the timer, at most 3×, since the "on" that
+    started the on-period or since the last renewal is the timer's lapse, answered with "on" and
+    not counted; any other switch-off is a change seen on the relay, under answers C and N below
+    (decision 6 of `docs/en/development/plans/plan-0.2.3.md`).
     With "I don't know", a switch-off at least one repeat interval after the on-period's "on" is
     answered with "on" too, but counted as a restart the relay did not report (answer N):
     the fourth within 24 h makes the plugin step aside (provisional; Z4-02). Switch-offs
@@ -404,13 +430,16 @@ What the plugin can do depends on what the integration can write:
     The warning says that an automation switching the relay off that long after "on" (a "maximum run
     time") looks the same (Z4R2-02, Z4R2-05).
   - Changes seen on the relay follow §7's matrix (rows R1–R9): a relay found in another state
-    after a power or link loss, or back in its declared power-cut state, is sent the command
-    again (a restart); 3 such restarts within 24 h raise an information warning, and a fourth
-    within 24 h counts as another controller. With the power-cut state declared "last" or "I
-    don't know", a change while it stayed available is a possible restart in the same way, up to
-    3 times within 24 h. Otherwise a change to another state while it stayed available — an
-    automation, a person, its own button — counts as another controller: rewritten once, then
-    the plugin steps aside, never fighting (answers C, D, N).
+    after a power or link loss, with a trace of the outage, is sent the command again (a lost
+    command), and 3 of these within 24 h raise the information warning "commands lost"; they
+    never lead to stepping aside. A relay found back in its declared power-cut state with no
+    trace (row R2a) is sent the command again too and is the restart that counts: 3 within 24 h
+    raise an information warning, and a fourth within 24 h counts as another controller. With
+    the power-cut state declared "last" or "I don't know", a change while it stayed available is
+    a possible restart in the same way, up to 3 times within 24 h. Otherwise a change to another
+    state while it stayed available — an automation, a person, its own button — counts as
+    another controller: rewritten once, then the plugin steps aside, never fighting (answers C,
+    D, N).
   - A reporting relay that has shown the plugin's command in this session, and then does not show
     it over 3 checks running (about 15 min; provisional), has stopped taking commands: an
     error-level repair issue; where the command is "off", control is also blocked and the relay
@@ -491,8 +520,8 @@ What the plugin can do depends on what the integration can write:
     both through the ramp. A circuit's own valve still follows its own target. The curve's claim
     is made by the rooms on no mixed circuit; such a room not known counts as calling (the warmer
     side). With only mixed circuits claiming, the water is their highest target plus the margin
-    (reason `mixing_only`), with no correction. "Stopped", the boiler's own fault, control
-    switched off and a hand-back clear the claims.
+    (reason `mixing_only`), with no correction. "Stopped", the boiler's own fault, the outdoor
+    cut-off holding, control switched off and a hand-back clear the claims.
   - **The mixing margin:** 5 K, fixed, on the mixed circuit's target (the owner's answer 3; the
     makers' most common factory value). Where the cap of the boiler's water — the boiler's
     maximum, the straight circuit's — is under a mixed circuit's highest water plus the margin, a
@@ -642,11 +671,14 @@ takes the emitter types of its zones (S-33); the burner is shared.
   power hook reports, the room temperature against its target, whether a device is on.
 - Nothing of SmartPI or Auto-TPI is read, and the plugin pauses no zone's learning (I12.9, the
   user's decision of 2026-11-25: pausing a zone algorithm is the user's). With control set up, one
-  binary sensor, **Gives no heat**, is on while the boiler gives the rooms no heat — VT's central
-  boiler not calling, hot water with priority, a boiler fault, or the plugin unable to vouch for
-  heat (handed back, blocked, another controller, VT's decision unknown) — with its reason, and
-  unavailable while control is off. VT's activation delay is no such time: it is part of every
-  start, and SmartPI 1.0 starts no calibration pulse at hours that held a cut on the two days
+  binary sensor, **Gives no heat**, is on while a room calls and the boiler gives it no heat —
+  VT's central boiler not calling, hot water with priority, a boiler fault, the outdoor cut-off
+  holding while VT calls, or the plugin unable to vouch for heat (handed back, blocked, another
+  controller, VT's decision unknown) — with its reason; it is off only while the plugin knows
+  that no room calls, whatever the boiler does, and unavailable while control is off; while
+  control waits for data, or at a start's blockers alone, it keeps its last value. VT's
+  activation delay is no such time — the sensor is off during it: it is part of every start, and
+  SmartPI 1.0 starts no calibration pulse at hours that held a cut on the two days
   before (I21.3, the owner's decision of 2026-12-08). The user picks it in SmartPI 1.0's "heating
   unavailable" input, or uses it in an automation (the user guide gives SmartPI 0.6.x's, to be
   removed on 1.0, and a template of the user's own for monitoring only). SmartPI's "better
@@ -743,8 +775,9 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   sensor (the boiler's own, a weather station's or another). The setpoint and the room
   temperature of a thermostat connected to the boiler or its interface are recorded for the
   assessment, for every connection but a relay read through nothing else. An age limit belongs
-  to a mapped signal only and goes with it; on a relay the limits judge the monitor only —
-  control switches the relay by the relay's own state.
+  to a mapped signal only and goes with it; on a relay the limits judge the monitor and, in
+  control, the flame for the holds and the outdoor temperature for the cut-off — control
+  switches the relay by the relay's own state.
 
 ## 7. Features by stage
 
@@ -765,7 +798,7 @@ What each stage delivers:
 
 | Stage | Delivers | Controls the boiler |
 |---|---|---|
-| **Monitor** | starts per hour, burn time, condensing share, gas per degree-day, connection state; alarms — information, with a hand-back reaction only where decision 7 allows one (§7); **early warning** (flue gas, ignitions, pressure, hysteresis); **a long burn without warming** — the flame on for 3 h with the rooms not rising: the water too cool for the rooms short, the boiler at its power limit (a warning), the water too hot (`docs/en/development/plans/plan-g11-comfort.md` E); **report explaining changes** (weather / DHW / settings); outdoor sensor check; DHW detection; **forecast recording** (FC0); **signal check** — which optional signals are present and fresh | no |
+| **Monitor** | starts per hour, burn time, condensing share, gas per degree-day, connection state; alarms — information, with a hand-back reaction only where decision 7 allows one (§7); **early warning** (flue gas, ignitions, pressure, hysteresis); **a long burn without warming** — the flame on for 3 h (6 h for an underfloor room) with the rooms not rising: the water too cool for the rooms short, the boiler at its power limit (a warning), the water too hot (`docs/en/development/plans/plan-g11-comfort.md` E); **report explaining changes** (weather / DHW / settings); outdoor sensor check; DHW detection; **forecast recording** (FC0); **signal check** — which optional signals are present and fresh | no |
 | **Advisor** | curve and anti-cycling suggestions with rationale and an "apply" button | no |
 | **Curve (strategy A)** | the water temperature beside VT's on/off, in place of user automations; curve per circuit; effective outdoor temperature; ramp; keep-alive; the "gives no heat" sensor for zone algorithms (under control only) | yes |
 | **Anti-cycling** (to be decided against principles 12 and 14, decision 13) | duty cycling at low load, starts-per-hour budget; planning from the forecast (FC2: mild hours ahead → long cycles from the start) is parked and has no release | yes |
@@ -888,13 +921,16 @@ How control decides (principle 12):
   helper changes: on at once, off once VT's "off" has lasted the hold (I12.23, I17.1, I26.2;
   below). The decision interval (an option, default 5 min) applies
   only to the water temperature.
-- **The holds never light the burner** (I26.1, the owner's decision of 2026-12-09): VT's "off"
-  is held, and VT's activation delay held through, only while heat flows — the flame burning
-  without hot water (S-24). The flame off, or hot water on, at VT's "off" or at the step VT's
-  wait is seen: nothing is held, VT's decision applies at once. The flame going out, or hot water
-  starting, during a hold ends it at that step. The flame not known (no signal picked,
-  unavailable, stale past its age limit): the holds work by time. The same after the command
-  the recognition period keeps. A hold only lets a running burn go on.
+- **The holds light no burner where the flame is known** (I26.1, the owner's decision of
+  2026-12-09): VT's "off" is held, and VT's activation delay held through, only while heat
+  flows — the flame burning without hot water (S-24). The flame off, or hot water on, at VT's
+  "off" or at the step VT's wait is seen: nothing is held, VT's decision applies at once. The
+  flame going out, or hot water starting, during a hold ends it at that step. The flame not known (no signal picked,
+  unavailable, stale past its age limit): both holds work by time — VT's "off" for the hold in
+  force (120 s by default), the hold through VT's delay for VT's delay and 30 s, at most 630 s —,
+  and only the relay path goes on then, so on a relay a hold may light the burner again
+  (principle 12). The same after the command the recognition period keeps. Where the flame is
+  known, a hold only lets a running burn go on.
 - **The hold's length from the installation's data** (I26.2, the owner's decision of
   2026-12-09; values provisional). Samples: each VT "off" (the helper on → off) of the last
   7 days at which heat flowed; its return is the helper's next "on" less VT's activation delay as
@@ -943,7 +979,7 @@ How control decides (principle 12):
   after the recognition period, never "no demand" (decision 1 of
   `docs/en/development/plans/plan-0.2.3.md`). A started room whose mode is "off" does not call
   (S-34). Power shedding turns its devices off, so it does not call. A room in "auto" or
-  heat_cool calls only while its action says so.
+  heat_cool calls only while its action says so; with its action not known, by its valve or duty.
 - **The recognition period** (decision 3): after Home Assistant starts or VT reloads, until every
   room has reported — VT has started its thermostat and handed it over — at most 10 min; until
   then the rooms are those the plugin knew (its rooms' store). No new decision is taken
@@ -974,7 +1010,8 @@ How control decides (principle 12):
   not a relay resting "on" without the tick, not the tick with the rest state "off", not a
   hand-back value declared "the device's own control resumes" without the tick. The tick is not
   offered on a gateway (answers F, M). Without a working thermostat the plugin does not heat —
-  its usual "off", for a relay the relay off, never its rest state — with no hand-back. Either
+  its usual "off", for a relay the relay off, never its rest state — with no hand-back; a circuit
+  run by other automation that asks still heats (principle 12's seventh exception). Either
   way an alarm — "no zone known", or "VT's decision unknown" — and a repair issue rise, with the
   monitor only too — an error where heating stops, a warning after a hand-back or with the
   monitor only — and control resumes by itself when a room or the helper answers again (after a
@@ -1021,14 +1058,17 @@ How control decides (principle 12):
   "handed back in frost" still tells of a room below 5 °C (S-57). Above the outdoor cut-off's
   threshold VT's frost calls are held off like any other call.
 - **VT's activation delay is VT's own** (I12.8): VT's central boiler waits it out before it turns
-  the helper on; the plugin holds and times nothing. While VT waits — its event said so and the
-  helper is still off — "off" carries the reason `activation_delay` and when the delay ends. The
-  delay the plugin carried over from VT (decision 5) went at I12.8.
+  the helper on; the plugin times none of it, but where it was heating it holds heating on
+  through the wait for VT's delay and 30 s at most (above). While VT waits — its event said so
+  and the helper is still off — "off" carries the reason `activation_delay` and when the delay
+  ends. The delay the plugin carried over from VT (decision 5) went at I12.8.
 - The water temperature follows the curve on the effective outdoor temperature, within the
   limits, and changes at the ramp's rate, in K per minute, at every step. The ramp is skipped
-  only for installation limits — the highest water temperature, a circuit, the boiler — not for
-  a falling curve (S-23; kept by the owner's decision of 2026-11-30, the plugin's choice from its
-  simulation, [literature](literature.md)).
+  for installation limits — the highest water temperature, a circuit, the boiler — where the
+  last setpoint is above the limit (the setpoint then goes to the limit at once), for the first
+  setpoint of a session and where no ramp is set, not for a falling curve (S-23; kept by the
+  owner's decision of 2026-11-30, the plugin's choice from its simulation,
+  [literature](literature.md)).
 - **The effective outdoor temperature** is the lower of the current one and its moving mean, so
   a cold snap is followed at once and a mild spell only slowly. It is **one value for the whole
   house**, which every curve reads — the main curve and each mixed circuit's (I28.2, the owner's
@@ -1083,9 +1123,9 @@ How control decides (principle 12):
   a time, both the user's settings at the advanced level, pre-filled with the circuit's maximum +
   5 K and 10 min (decision 10). It needs a flow reading, and a circuit with a maximum; without
   them it is inactive. On a circuit fed straight from the boiler and measured by the boiler's
-  flow, it does not count the time hot water with priority runs: the circuit gets none of that
-  water (the user's decision, 2026-10-12); hot water not known is counted, so a real overheat is
-  not missed.
+  flow, it is not judged while hot water with priority runs, and its wait starts anew after it: the
+  circuit gets none of that water (the user's decision, 2026-10-12); hot water not known is
+  counted, so a real overheat is not missed.
 - The outdoor temperature comes from the outdoor sensor, else from the weather entity; a sensor
   found stuck is replaced in the same way, with an alarm, and one found deviating from the
   weather entity gives way to it only while the weather entity reads colder — the colder value
@@ -1093,18 +1133,22 @@ How control decides (principle 12):
   check saw it read warmer (decision 12). Without either, the last effective outdoor temperature
   holds for 1 h (the owner's decision of 2026-11-30, from the makers' manuals: a wired sensor's
   fault switches at once, a bus value is declared lost after 5–60 min); then (the owner's answer
-  of I14.11, as Stiebel Eltron's EAC 5 does) the time-weighted mean of the
-  plugin's recorded outdoor readings over the 24 h that end at the last good one stands in, held
-  while the readings stay lost; where those readings cover less than 6 h of the day, the curve's
-  water at −15 °C, the shift in it (no field) — the design point, as Buderus and Remeha take it;
-  most makers assume 0 °C, which on a −15 °C day leaves an unknown house near 10 °C. Always within
-  the limits, the circuit's maximum
-  among them. Once both have been missing for 15 min (inside the bus devices' 5–60 min) while
-  control runs, a repair issue
-  (warning) says what the water follows — the last reading and until when, the mean, or the
-  cold-day value — its text following the source, and goes once a reading returns; the control
-  state's `outdoor_source` names the source — `sensor`, `weather`, `held`, `average_24h` or
-  `cold_day`.
+  of I14.11, as Stiebel Eltron's EAC 5 does) the time-weighted mean of the plugin's recorded
+  outdoor readings over the 24 h that end at the last good one stands in, held while the readings
+  stay lost; where those readings cover less than 6 h of the day, the curve's water at −15 °C,
+  the shift in it (no field) — the design point, as Buderus and Remeha take it; most makers
+  assume 0 °C, which on a −15 °C day leaves an unknown house near 10 °C. Always within the
+  limits, the circuit's maximum among them. Two known faults, to be put right: that mean is taken
+  from the recorded readings, the rejected sensor's among them, so where the weather entity too
+  has no fresh reading past the 1-h hold the curve may follow the value of a sensor found stuck
+  or far off; and the check tells a stuck sensor only against the weather entity's recorded
+  values, so after hours without them (about a day at the latest), or after a restart until the
+  first analysis, the verdict is gone and the sensor is used again, by the curve and by the
+  outdoor cut-off. Once both are missing for 15 min (inside the bus devices' 5–60 min) while
+  control runs, a repair issue (warning) says what the water follows — the last reading and
+  until when, the mean, or the cold-day value — its text following the source, and goes once a
+  reading returns; the control state's `outdoor_source` names the source — `sensor`, `weather`,
+  `held`, `average_24h` or `cold_day`.
 - **The comfort correction is not offered** (the owner's decision of 2026-12-08): principle 13's
   bounded learning above the curve, with its trim below it. Its code is inert behind
   `COMFORT_CORRECTION_OFFERED` in `control_config.py`. It does not meet its aims and may be
@@ -1217,7 +1261,8 @@ the thermostat-like mode's values (later) and a relay:
   one step in five is still lost — stops every write; the alarm "boiler link lost" rises whenever
   control is on and the link is lost, whatever blockers or a latch show, and control
   hands back: with a thermostat, the thermostat takes over; stand-alone, heating stops. It
-  resumes once the link has been fresh for 60 s without a break (provisional). A relay out of
+  resumes once the link has been fresh for 60 s without a break, for 10 min where the loss
+  began within 1 h of the one before (provisional). A relay out of
   reach instead raises its own alarm after 5 min, with no hand-back (§5 class 3). A failed
   outdoor sensor is not a lost link: it leads to the fallback setpoint, never to zero heat.
 - Every value within hard limits — the lowest and the highest water temperature — with two
@@ -1282,7 +1327,10 @@ the thermostat-like mode's values (later) and a relay:
   monitor failing for 5 min (answer I), a step aside — stops every control loop but the
   hand-back's own retry, and makes the safe hand-back (§5), clearing every override. One exit makes
   none: a settings save while control heats through a setpoint that lapses by itself within a
-  minute (an OpenTherm Gateway, EMS-ESP, or a picked entity declared as expiring after one minute),
+  minute (an OpenTherm Gateway whose setpoint is written as expiring and whose release is the
+  hand-back, stand-alone with nothing on the thermostat terminals or with an OpenTherm
+  thermostat; or a picked entity, EMS-ESP's included, with an expiring setpoint, the timeout as
+  its hand-back, no heating switch or an expiring one, and a timeout of one minute),
   where the saved settings keep control on, the write path and the connection are the same and no
   hand-back is owed. The old run writes its last keep-alive and stops; the new run takes control up
   within the lapse. The journal reads "Control kept the boiler through the settings save (no
@@ -1345,11 +1393,13 @@ The four classes of a change seen in the read-back:
 - **Ignored from the start** — the boiler never takes the value: never read back as the plugin's for
   longer than 120 s after each of the session's first 3 sends (provisional). The plugin stops
   sending it for the session and says "the boiler does not accept the command — check the settings";
-  the other target goes on; no block, no latch; tried again at the next session.
+  the other target goes on; no block, no latch but for the exception below; tried again at the
+  next session.
   Where a hand-back stops heating — stand-alone, a value declared "heating stops" — the house is
   then not heated, and an error-level repair issue says so; it is tried again at the next session (Z4-11). A fall-back to the baseline
   without a trace after every send from the start of the session stays here. Except (answer O):
-  where the heating switch's "off" is ignored from the start, control is blocked and the boiler
+  where the heating switch's "off" — or "off" written as the setpoint itself, as EMS-ESP's 0 —
+  is ignored from the start, control is blocked and the boiler
   handed back at once, with an alarm, and a blocker names the reason until the user switches control
   off and on after fixing it; for a relay, the notification says the boiler may keep heating. Its
   "on" ignored from the start is treated the same (decision 4 of `docs/en/development/plans/plan-0.2.3.md`): control
@@ -1411,12 +1461,12 @@ plugin step aside by themselves (Z4-01, Z4R-01, Z4R2-03).
 | Held values refreshed | not required | — | sent every 5 min, with no echo required; not a rewrite |
 | A single fall-back without a trace | back at the baseline | lost command | as after an outage |
 | A second untraced fall-back within 60 min that no send explains | back at the baseline | another controller | the day's one rewrite; the next change within 24 h → step aside |
-| Refused from the start | never the plugin's value for more than 120 s after each of the first 3 sends | ignored from the start | not sent again this session; information; the heating switch's "off" or "on": blocked and handed back (answer O; decision 4 of 0.2.3) |
+| Refused from the start | never the plugin's value for more than 120 s after each of the first 3 sends | ignored from the start | not sent again this session; information; the heating switch's "off" or "on", and "off" written as the setpoint itself (EMS-ESP's 0): blocked and handed back (answer O; decision 4 of 0.2.3) |
 | The same lower value whatever is sent | a clip | clipped | information; the plugin keeps its own value |
 | A foreign value, also while the plugin's value keeps changing or after an unknown read-back at the send | another steady value for 2 steps | another controller | rewritten once; a second change within 24 h → step aside |
-| A difference in one step only | — | — | not judged until it holds 2 steps |
+| A difference in one step only | — | — | not judged until it holds 2 steps; but a fall-back to the value from before the plugin is judged at its first step, by the rows above |
 | Read-back unknown or unavailable while writing | unknown | — | nothing judged; "confirmation missing" after 5 min; never a hand-back by itself |
-| A hand-back against another controller | its value held for 2 retries, or a two-valued target changed after its hand-back state was read back | — | counts as handed back; no retry |
+| A hand-back against another controller | its value held for 2 retries (3 where hot water is not known; none judged during a hot-water draw or for 2 min after it), or a two-valued target changed after its hand-back state was read back | — | counts as handed back; no retry |
 | A held release not confirmed | the lowest water temperature | — | an alarm at once; the release retried every minute |
 | The external-control switch turned off while available | off, with no trace | another controller | step aside at once, without a rewrite |
 | The external-control switch off after a device restart | off, after unavailable or unknown | lost command | switched on again |
@@ -1448,7 +1498,7 @@ How control resumes after it stopped:
 | An internal error | at any change of the user's wish (control off or on); the latch outlives a restart |
 | The heating switch's "off" or "on" ignored from the start, or a relay that stops taking "off" | blocked until the user switches control off and on (answer O; decisions 4 and 6 of 0.2.3) |
 | Any other command ignored from the start | at the next session |
-| A lost boiler link | on its own, once the data has been fresh for 60 s |
+| A lost boiler link | on its own, once the data has been fresh for 60 s (10 min where the loss began within 1 h of the one before) |
 | A relay out of reach | the command again when it returns |
 | The boiler's own fault | on its own, in the step where every mapped fault reads off, unknown or unavailable |
 | Every zone unknown | on its own, when a zone answers again |
@@ -1631,10 +1681,10 @@ own, not found in any publication: the 30-minute claim, the valve's step bounds,
 | Hand-back retry 60 s | `control.py` | existing |
 | Lost link: 5 min stale within 10 min; back after 60 s fresh, after 10 min following a second loss within an hour (I13.2) | `core/controller.py` | 5 min decided 2026-09-25; window and recovery provisional |
 | VT's "off" followed once it has lasted the hold (the next row); "on" at once (I12.23, I17.1); at once where VT holds every room off by its central mode, "Stopped"; this hold and the one through VT's activation delay only while heat flows — the flame burning without hot water —, by time while the flame is not known (I26.1) | `core/controller.py` | provisional: the hold, the user's decision of 2026-11-28, from the literature; 2 minutes, the owner's decision of 2026-12-03, after J4 on `qas` 9924a54 — at VT's 15-minute cycle 75 of VT's offs lasted 30 s or more and 67 of them stopped the burner after a 30-s hold, 59 of those within 2 minutes; the rooms' thermal valve actuators take 2–4 minutes to close anyway; "Stopped" at once, the owner's decision of 2026-12-07, after J4 on `qas` e31cbda asked: it is no cycle's boundary; only while heat flows, the owner's decision of 2026-12-09: a call of a few seconds that ended before the burner lit was held into a start |
-| The hold's length from the installation's data (I26.2): 120 s by default, with fewer than 20 samples or VT's activation delay not known; samples, each VT "off" of the last 7 days at which heat flowed, its return the helper's next "on" less VT's delay, counted within 180 s; returns in at least 1 in 3 of the samples: their 80th percentile, rounded up to 10 s, within 30–180 s; fewer: 0 s where VT has an activation delay, 30 s where it has none; worked out at the start and once a day, moving at most 30 s a day | `core/off_hold.py`, `control.py` | the owner's decision of 2026-12-09: the hold pays only where the rooms call again within it, and where VT's activation delay is as long as the hold they cannot, so one length does not suit every installation. 120 s: the hold before (I17.1); 20 samples, 7 days, 180 s, 10 %, 30 s, the 80th percentile, 10 s and 30 s a day: the plugin's choice, provisional |
+| The hold's length from the installation's data (I26.2): 120 s by default, with fewer than 20 samples or VT's activation delay not known; samples, each VT "off" of the last 7 days at which heat flowed, its return the helper's next "on" less VT's delay, counted within 180 s; returns in at least 1 in 3 of the samples: their 80th percentile, rounded up to 10 s, within 30–180 s; fewer: 0 s where VT has an activation delay, 30 s where it has none; worked out at the start and once a day, moving at most 30 s a day | `core/off_hold.py`, `control.py` | the owner's decision of 2026-12-09: the hold pays only where the rooms call again within it, and where VT's activation delay is as long as the hold they cannot, so one length does not suit every installation. 120 s: the hold before (I17.1); 1 in 3 of the samples: the owner's decision of 2026-12-09; 20 samples, 7 days, 180 s, 30 s, the 80th percentile, 10 s and 30 s a day: the plugin's choice, provisional |
 | Heating the plugin applied goes on while VT waits its activation delay, the hold of VT's "off" ending only into it: until VT's "on", at most VT's delay as configured — no more than 600 s — and 30 s from VT's announcement of the wait; nothing held with the delay 0 or not known (I23), nor while no heat flows (I26.1) | `core/controller.py` | the hold, the owner's decision of 2026-12-08, after a Home Assistant restart while the boiler heated gave one extra burner start: VT waits its delay at every switch-on, so a gap between two calls is never shorter than the delay, and the 2-minute hold almost never covered one; the delay lets slow valves open before the boiler starts, and while it heats waiting gains nothing. 30 s: the plugin's choice, provisional — Home Assistant's event loop, where VT's timer and its command run, lags under load, most at a start, and the plugin sees VT's "on" at its next step; a quarter of a usual 120-s delay, and the most heating the hold adds where VT does not heat at the delay's end — up to VT 12.0.0 VT decides so at its end; 12.1.0 cancels the delay as the rooms stop calling, with no word to the plugin, and begins a fresh one, announced anew, once they call again. 600 s: VT's own range for the delay (VT 12.0.0 and 12.1.1 `config_schema.py`) |
 | Outdoor hold 1 h; then the mean of the last 24 h recorded, from 6 h of them; outdoor time constant 3 h, 12 h where any room of the house has underfloor heating — one value for the house, which every curve reads (I13.8, I28.2) | `core/curve.py`, `control_config.py` (`house_emitters`) | the hold: the owner's decision of 2026-11-30 — no maker holds a reading for hours (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 switch at once; Theben EU 1 KNX declares a bus value lost after 5–60 min); the mean: the owner's answer of I14.11, as Stiebel Eltron's EAC 5 stores a daily value; one value for the house: the makers damp once, for the building, never by emitter (Siemens RVS46 line 6110 and LMS14, Viessmann Vitotronic 200-H coding 90, Buderus RC310 "Dämpfung"; I28.2, 2026-12-09); the time constants: provisional (3 h: Buderus RC310's default acts "within three hours", the only maker reference, Open after 0.2.2, #27; 12 h: concrete floors make a building slow, Kull et al. 2020, and the makers' building time constants are 10–20 h for most buildings, Siemens RVS46 and LMS14, 15–21 h by default — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
-| The ramp works both ways: the water's fall at its rate as its rise; skipped only for installation caps (S-23) | `core/controller.py` | the plugin's choice (the owner's decision of 2026-11-30): makers limit only the rise — Siemens RVL482 against cracking noise, Danfoss ECL against load peaks, Weil-McLain NURO against the firing rate overreacting — and none gives a reason the fall must be immediate; the simulator measured 1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only (comfort correction on, daily swing at −5 °C; with the 30-s hold on VT's "off" before I17.1) |
+| The ramp works both ways: the water's fall at its rate as its rise; skipped for installation caps — to the cap only where the last setpoint is above it —, for the first setpoint of a session and where no ramp is set (S-23) | `core/controller.py` | the plugin's choice (the owner's decision of 2026-11-30): makers limit only the rise — Siemens RVL482 against cracking noise, Danfoss ECL against load peaks, Weil-McLain NURO against the firing rate overreacting — and none gives a reason the fall must be immediate; the simulator measured 1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only (comfort correction on, daily swing at −5 °C; with the 30-s hold on VT's "off" before I17.1) |
 | Stuck sensor: one value held 12 h while the weather moves 3 K or more — a weather value held under 1 min from the sensor's change left out (F32, the owner's decision of 2026-12-07: both changing at one moment is not the weather moving); deviation 6 K over at least 2 h of overlap | `core/signal_check.py` | provisional (reason to confirm) |
 | Flow and return swapped, a warning (I19.11): the return more than 5 K above the flow for over 1 h of the last day's heating burns, without the flow more than 5 K above it in between; a burn's first 10 min, hot water and 2 min after it not judged | `core/plausibility.py` | 5 K: beyond two boiler sensors of ±2 °C (Bennett, Elwell, Oreszczyn 2019; Buderus: ±3 % at 25 °C); 2 min: the plugin's quiet time after a draw; 10 min: its 3 min to a steady heating burn, widened for a boiler with much water; 1 h: six times that. The plugin's own choice, on the cautious side |
 | An indoor sensor picked as outdoor, a warning (I19.11): over a day known for 90 % of it, the outdoor sensor within 3 K of the rooms' mean and at or above 15.5 °C for 95 % of the time, while the house called for heat 6 h — or, with the weather entity known as long, its mean more than 6 K away | `core/plausibility.py` | 3 K: heated rooms' design temperatures 2 K either side of their span's middle (IES VE Table 12) plus the thermometers; 15.5 °C: the UK degree-day base, above which no heating is needed (Carbon Trust CTG004); 95 %: an airing of 5–10 min two or three times a day (Umweltbundesamt); 90 %: the plugin's share for a usable period; 6 K: its deviation from the weather (above); 6 h: a quarter of the day, the plugin's choice |
@@ -1642,7 +1692,7 @@ own, not found in any publication: the 30-minute claim, the valve's step bounds,
 | Long burn without warming: a run of 3 h, the flame's gaps up to 30 min kept; a room rising under 0.2 K is not warming; the water has reached its setpoint when the flow, at some moment of the last 30 min, is under it by at most 1 K or above it, the burner stopping or not (J4's F15: a boiler at its minimum above a setpoint too low; the user's note of 2026-11-22: the boiler's own hysteresis and delays); 90 % is high modulation, with the flame on throughout for the power limit; every room 0.3 K over for 1 h is too hot; 30-min averages | `core/long_run.py` | the gaps decided at K4 (the user, 2026-11-17, J4's F10: a boiler cycling at its minimum with the rooms short is the same case); the rest provisional (G11 E) |
 | Readings meet a threshold within 0.005 K: a rise of 0.2 K from 19.0 to 19.2 is 0.2, a deficit of 0.3 K as read is 0.3 | `core/readings.py` | I16.1: readings come in steps of 0.1 K, which binary floating point cannot hold (19.2 − 19.0 is 0.19999…); half of 0.01 K is far above the rounding and below any real step. The plugin's own choice. So a room exactly 0.3 K under its target is still short, not back |
 | Long burn without warming, put right (I16.1): a run ends at a flame-off while nothing asks for heat (VT's central boiler not calling, or the CH setpoint no warmer than the warmest target), whatever its length; runs are counted once each; samples taken while the tank charges or the setpoint asks for no heat are left out; a room whose target was raised is left out until it reaches it or its window has passed | `core/long_run.py` | the owner's decisions of 2026-12-01 (`docs/en/development/plans/plan-i16-long-burn.md`, 1), from the analysis of three runs of his installation that were a rounding error, a neighbour's window and a slow floor. The plugin's own choice |
-| Long burn: an underfloor room is judged over 6 h, a radiator room over 3 h | `core/long_run.py` | the plugin's own choice, provisional: a floor answers slowly (the owner's floor took 5–13 h to come back after long airings; I13.8's sources: 20–70 h, Kull et al. 2017). A longer window, not a rate: readings come in steps of 0.1 K, too coarse to read a rate over a few hours |
+| Long burn: an underfloor room is judged over 6 h, a radiator room over 3 h | `core/long_run.py` | the plugin's own choice, provisional: a floor answers slowly (I13.8's sources: 1.9 to 94 h, Kull et al. 2017). A longer window, not a rate: readings come in steps of 0.1 K, too coarse to read a rate over a few hours |
 | "Water too cool" needs more than one room short and not warming, or more than half of the rooms judged; one room alone is named "one room not warming" (the reason `room_not_warming`): check its emitter, valve or window | `core/long_run.py` | the owner's decision 3 of 2026-12-01. "More than half": the share `core.controller._most_short` holds; the plugin's own choice |
 | A window open longer than 10 min in any room judged pauses "water too cool"; a short airing does not | `core/long_run.py` | Umweltbundesamt's airing advice: about 5 min in cold weather, 5–10 min for a bedroom, a kitchen or a bathroom ([literature](literature.md), "Airing and windows"). The plugin's reading of it: beyond the longest, it is no ordinary airing |
 | After a window closes, the room is left out, and the pause holds, until it is back near its temperature from before — at most 1 h for a radiator room, 6 h for an underfloor room | `core/long_run.py` | the plugin's own choice from the owner's data (5–13 h for a floor after long airings), not from a publication. "Back" is less than 0.3 K under it |
@@ -1673,7 +1723,7 @@ own, not found in any publication: the 30-minute claim, the valve's step bounds,
 | Clipped: one lower value within 0.5 K across at least 2 sent values at least 1 K apart | guards | provisional |
 | "Confirmation missing" after 5 min | guards | provisional |
 | A boiler-state echo not judged within 2 min of a draw | guards | provisional |
-| A hand-back taken by another controller after 2 retries | hand-back | provisional |
+| A hand-back taken by another controller after 2 retries (3 where hot water is not known) | hand-back | provisional |
 | An alarm level counts once held 5 min; a notification closes after 60 min in range; an unknown input held 60 min, then unknown | alarms | provisional |
 | A boiler fault stops heating after 5 min on | control | provisional |
 | Wall-thermostat warning below 18 °C | monitor | the WHO's lowest indoor temperature in the cold season (WHO Housing and health guidelines 2018, ch. 4); the owner's decision of 2026-11-30 |
@@ -1692,11 +1742,9 @@ own, not found in any publication: the 30-minute claim, the valve's step bounds,
 | The monitor failing: 300 s within 600 s; control resuming after 60 s without a failed refresh | control (V6) | 300 s decided (answer I); the rest provisional |
 | The "blocker stopped heating" issue after 60 s | control (V7) | provisional (reason to confirm) |
 | A joint fall-back of both targets within 20 s counted as one loss; an attempt with a trace not counted toward "ignored from the start" | guards (X1) | provisional (reason to confirm) |
-| The P-105 grace 600 s | `control.py` (X3) | provisional (reason to confirm) |
 | Circuit-alarm hysteresis 1 K; its time 1–120 min | control (X4) | provisional (reason to confirm) |
 | Design flow at least the room + 5 K; design outdoor at most the room − 10 K | form (X5) | provisional (reason to confirm) |
 | The suggestion's evidence: 7 days, 20 burns, a share of 0.5, 1 K bands, 50 % opening, +2 K, 2 K under the caps; the wall-thermostat issue after 30 min; the 25 °C migration floor | monitor (X6) | provisional (reason to confirm) |
-| VT's setup-error issue after 10 min | `control.py` (X7) | provisional (reason to confirm) |
 | Relay timer tolerance 60 s; a flow rise of 5 K as proof of heat; 20 remembered contexts | control (X8) | provisional (reason to confirm) |
 | Alarm holds 5 min; an unknown input held 1 h; 50 % known flame; the limit − 2; 2 K; a 10-K slope span; 0.05 bar/K; 40 °C; 0.1 bar; a pressure sample every 10 min, taken after 10 min without a flame | `core/alarms.py` (Y1) | provisional (reason to confirm) |
 | Hot-water inference 0.35–0.65; 12 h; 6 h; 10 min; 1 h | monitor (Y2) | provisional (reason to confirm) |
@@ -1935,7 +1983,8 @@ Starts per hour count the hours with heating.
   heating and hot water together may have no hot-water priority.
 - The first published version and the repository's content (decision 16): the version after
   the independent check of 0.2.2 and at K4 — provisionally pre-release 0.2.2b1, then 0.2.2; the
-  content at K5.
+  content at K5 (changed on 2026-11-29: the first release is the beta 0.2.3-beta.1, a GitHub
+  pre-release, `docs/en/development/history-to-0.2.7.md`).
 - A restart pause (I13.6, 2026-11-26): tried on the simulator and not built, so principle 12 has no
   such exception. A pause of 3 minutes after a heating stop cut no start in any case: VT's cycles of
   5, 10 and 15 minutes, −5 °C and +8 °C with the daily swing, the zones' cycles in step or not, with
@@ -1976,7 +2025,8 @@ Starts per hour count the hours with heating.
   built-in OTGW through `opentherm_gw` or its firmware over MQTT (2026-09-24).
 - GitHub and every publication come after 0.2.2 — 0.2.1 and 0.2.2 correct 0.2 after its reviews;
   the first pre-release is 0.2.2b1 (provisional, decision 16) and monitors first because control
-  is off by default (2026-09-24, 2026-09-25, 2026-09-27).
+  is off by default (2026-09-24, 2026-09-25, 2026-09-27; changed on 2026-11-29: the first release
+  is the beta 0.2.3-beta.1, `docs/en/development/history-to-0.2.7.md`).
 - Writable flow-setpoint entities (research F1, 2026-09-24): ESPHome `opentherm` (`number`, held
   by the ESP, which repeats it itself), DIYLess (ESPHome, or its own `climate`), EMS-ESP
   (`selflowtemp` expiring — repeated within a minute; `heatingtemp` persistent). OTGW firmware up
@@ -2022,9 +2072,14 @@ Starts per hour count the hours with heating.
 - The user's decisions of 2026-09-26/27 (`docs/en/development/plans/plan-0.2.2.md`):
   1. Both gateway topologies ask what is wired to the thermostat terminals; control is blocked
      for an on/off contact and for "I don't know".
-  2. One setting, the lowest water temperature, default 20 °C; 0.2.2 only suggests a value.
+  2. One setting, the lowest water temperature, default 20 °C; 0.2.2 only suggests a value
+     (changed on 2026-11-30: the default follows the boiler's technology — condensing 20 °C,
+     low-temperature 40 °C, standard none, the manual's value is asked —, §7).
   3. A recognition period and a 10-min grace; with every zone unknown, a hand-back to a working
-     thermostat, else no heating, with an alarm.
+     thermostat, else no heating, with an alarm (changed at I12, 2026-11-25: also where VT's
+     decision is unknown, its helper neither on nor off; at I8.8, 2026-10-12, decision F3: a
+     circuit run by other automation that asks still heats where no working thermostat is
+     there, §7).
   4. Frost protection heats only zones that can take heat; a repair issue for a closed one
      (removed at I12.10: frost protection is VT's).
   5. VT's activation delay carried over, 0–600 s, default 0 (removed at I12.8: the delay is
@@ -2032,12 +2087,17 @@ Starts per hour count the hours with heating.
   6. Four classes of outside change: lost command, ignored from the start, clipped, another
      controller.
   7. Only an internal error, the lost link, another controller, the monitor failing and "heating
-     off" ignored from the start hand back; everything else informs.
+     off" ignored from the start hand back; everything else informs (changed on 2026-10-05:
+     "heating on" ignored from the start, and a relay that stops taking "off", hand back too,
+     decisions 4 and 6 of 0.2.3, §7).
   8. Merged into decision 6.
   9. The outdoor temperature's last value holds 3 h; then the last day's mean of the recorded
-     ones, held; with under 6 h of it, the curve's water at −15 °C.
+     ones, held; with under 6 h of it, the curve's water at −15 °C (changed on 2026-11-30: the
+     last value holds 1 h, §7).
   10. The circuit maximum limits the setpoint; an information alarm above an alarm temperature.
-  11. Control without a heating switch is blocked until the user lifts it at K4.
+  11. Control without a heating switch is blocked until the user lifts it at K4 (changed on
+      2026-10-08: lifted for EMS-ESP alone, whose own setpoint 0 keeps heating off; K4 closed on
+      2026-12-08 with the block kept for the rest, §7).
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.
   13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling, later, is to
       be decided against principle 12.
@@ -2046,7 +2106,9 @@ Starts per hour count the hours with heating.
       10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13; SmartPI 0.4.0 until 2026-12-07), by their
       release commits on GitHub's servers.
   15. J4 provokes an unclean restart and a lost link in the test container only.
-  16. The first published version after the independent check and at K4; the content at K5.
+  16. The first published version after the independent check and at K4; the content at K5
+      (changed on 2026-11-29: the first release is the beta 0.2.3-beta.1, a GitHub pre-release,
+      `docs/en/development/history-to-0.2.7.md`).
   Also: the missing-data rule, boiler protection by the boiler's own fault, the safe hand-back,
   on/off control through a relay, and the wall thermostat on a gateway (§5, §7).
 - The user's answers of 2026-09-27: C, D — a relay switched while available is another
@@ -2056,7 +2118,8 @@ Starts per hour count the hours with heating.
   contact" tick; H — stepping aside is the full safe hand-back; I — the plugin's own monitor
   failing for 5 min hands back and resumes by itself; J — a "Reset comfort correction" button; K —
   a lost store means "was controlling", control returns as the user left it, the verdict counted
-  only what 0.2.2 changes (it went in I15.3), lifting blocks waits for K4, a gateway entry without the terminals
+  only what 0.2.2 changes (it went in I15.3), lifting blocks waits for K4 (settled on 2026-12-08:
+  K4 kept the blocks, §7), a gateway entry without the terminals
   answer stays stopped; L — a relay set once to its rest state at a step aside; M — the "own room
   controller" tick counts on the relay path only with the rest state "on", and is not offered on a
   gateway; N — a fourth relay restart within 24 h is another controller; O — "heating off" ignored
