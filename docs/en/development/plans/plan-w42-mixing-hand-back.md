@@ -10,8 +10,9 @@ lose the old temperature.
 
 ## Start here
 
-Nothing is built before the owner's answer to W42-D1 (🔒). Then W42.1. The item is aimed at the next
-release ([`plan-0.3.md`](plan-0.3.md), group G).
+W42-D1 is decided: (a), the notice (the owner, 2026-12-21). Nothing is built before the owner's word
+to start (🔒); then W42.1. The item is aimed at the next release ([`plan-0.3.md`](plan-0.3.md),
+group G).
 
 **Order with W41** ([`plan-w41-mixing-range.md`](plan-w41-mixing-range.md)): both change
 `mixing_drive.py`. W41 first, then W42, **one pull request for both**.
@@ -63,12 +64,13 @@ Verified on `qas` 6d564213 by reading the code (paths under
 Assumed: that a write fails at the very moment of a save is rare — a device off the network, or one
 being replaced, which is also when a circuit is edited.
 
-## For the owner (🔒)
+## Decision
 
-The one decision of the next release's plans that no source settles (the owner's rule of 2026-12-21:
-the literature first, the owner where it is silent). Makers' papers describe where an actuator goes
-by itself when its bus is lost, not who puts back a valve that a removed controller had set. What was
-read: `research/2026-12-21-next-release-decisions-literature.md` (git-ignored).
+**The owner, 2026-12-21: (a), as recommended.** The one decision of the next release's plans that no
+source settles (the owner's rule of 2026-12-21: the literature first, the owner where it is silent).
+Makers' papers describe where an actuator goes by itself when its bus is lost, not who puts back a
+valve that a removed controller had set. What was read:
+`research/2026-12-21-next-release-decisions-literature.md` (git-ignored).
 
 ### W42-D1 A valve's hand-back that failed, and the settings no longer name it
 

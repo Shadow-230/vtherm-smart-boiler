@@ -83,13 +83,14 @@ the water temperature after them).
   is written to a boiler", holds for their own items: these fixes are the next release's, whatever
   its number. The plans are ready (the owner asked for them on 2026-12-21). Their open decisions
   were settled from published sources on the same day, by the owner's rule: the literature first, the
-  owner where it is silent. One is left to the owner, W42-D1 (🔒). Nothing is built before the
-  owner's word to start. The order of work, one pull request open at a time:
+  owner where it is silent. The one left to the owner, W42-D1, was decided on
+  2026-12-21: (a), the notice. Nothing is built before the owner's word to start (🔒). The order of
+  work, one pull request open at a time:
 
   | Pull request | Items | Plan | Decisions |
   |---|---|---|---|
   | 1 | W40, a rejected outdoor sensor coming back into the heating curve | [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md) | W40-D1 to W40-D4, settled |
-  | 2 | W41, a mixing valve that cannot be told to close, and W42, one left as the plugin set it: the same files, W41 first | [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md) | W41-D1, W41-D2, settled; 🔒 W42-D1, the owner's |
+  | 2 | W41, a mixing valve that cannot be told to close, and W42, one left as the plugin set it: the same files, W41 first | [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md) | W41-D1, W41-D2, W42-D1, settled |
   | 3 | W45, "Boiler now" once the rooms stop calling: the page only, so it may be built beside the first two | [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md) | W45-D1, settled |
   | 4 | W43, the code's stale comments, and W44, the Polish label of the page's day-to-day comparison: last, as W43's comments stand in files the others change | group G below | W43-D1, settled |
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
@@ -478,7 +479,7 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
   held. A fix only if the fault is confirmed. Traced on 2026-12-21, confirmed in part: the
   ordinary ends of control are sound; the valve is left where a hand-back fails while the settings
   stop naming it, and where its entity is renamed. Plan: [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md),
-  which waits for the owner's decision W42-D1.
+  its decision W42-D1 made: (a), the notice.
 - **W43 The code's stale comments.** Comments that say what is no longer so, and comments that
   carry the author's own house, against the rule on installation data. No value and no behaviour
   changes. Checked on `qas` 6d564213; plan DR's list had the first places, the rest were found on
