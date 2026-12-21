@@ -889,6 +889,85 @@ async def test_w41_a_lost_sensor_hold_ends_when_the_controller_is_lowered_to_35(
     assert log.rejected == []
 
 
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", "nan"])
+async def test_w41_too_hot_water_then_a_lost_sensor_keeps_the_hold_whatever_the_controller_shows(
+    rig: Rig, reading: str
+) -> None:
+    """Added after the code's critique. Maximum 40 °C, the controller's lowest 45, showing 35,
+    the mixed water 60 °C: the boiler's water is capped at 40. The sensor lost: still 40, for an
+    hour, never the curve (the water ran too hot with that target: the controller was not
+    regulating). The sensor back at 38 with the target at 35: the cap goes."""
+    log = await _w41_start(rig, shown=35.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX  # the radiators on their curve
+    mixed(rig, "60.0")
+    await rig.advance(OVERHEAT_S + 20)
+    assert _w41_alarm(rig, "mixed_water_too_hot") == "on"
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    mixed(rig, reading)  # the sensor lost
+    await rig.advance(30)
+    assert _w41_alarm(rig, "mixed_sensor_lost") == "on"
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    seen = len(rig.gateway.setpoints())
+    await rig.advance(3600)  # an hour
+    assert _w41_held(rig)
+    assert all(value <= FLOOR_MAX for value in rig.gateway.setpoints()[seen - 1 :])
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    assert mixing_state(rig)["valve_not_closing"] is True
+    assert log.rejected == []
+    assert log.writes == []  # it shows 35, below its lowest: a close writes nothing, nothing opens
+    mixed(rig, "38.0")  # the sensor back, the controller still showing 35
+    await rig.advance(60)
+    assert not _w41_held(rig)
+    assert _w41_alarm(rig, "mixed_sensor_lost") == "off"
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX  # the radiators back on their curve
+    assert log.rejected == []
+
+
+async def test_w41_too_hot_then_lost_then_back_with_the_controller_showing_45_keeps_the_hold(
+    rig: Rig,
+) -> None:
+    """The reading back at or below the maximum ends the hold only with a target at or below it."""
+    log = await _w41_start(rig, shown=45.0)
+    await _w41_tripped(rig, log)
+    assert _w41_held(rig)
+    mixed(rig, "unavailable")
+    await rig.advance(600)
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    mixed(rig, "38.0")
+    await rig.advance(300)
+    assert _w41_held(rig)  # the controller still shows 45
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    _w41_show(rig.hass, TARGET, 35.0)
+    await rig.advance(60)
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    assert log.rejected == []
+
+
+async def test_w41_a_lost_sensor_hold_with_the_reading_back_at_the_maximum_ends(
+    rig: Rig,
+) -> None:
+    """A hold that a lost sensor began (no hot water in it) ends with a reading at or below the
+    maximum, as before the critique."""
+    log = await _w41_start(rig, shown=45.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    mixed(rig, "unavailable")
+    await rig.advance(60)
+    assert _w41_held(rig)
+    mixed(rig, "40.0")
+    await rig.advance(60)
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    assert log.rejected == []
+
+
 async def test_w41_a_lost_sensor_with_the_controller_showing_35_from_the_start_holds_nothing(
     rig: Rig,
 ) -> None:

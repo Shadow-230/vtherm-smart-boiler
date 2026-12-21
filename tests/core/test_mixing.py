@@ -675,10 +675,79 @@ def test_w41_a_hold_by_a_lost_sensor_ends_with_a_reading_back() -> None:
     assert _target_hold(held, mixed=43.0, shown=45.0).held
 
 
-def test_w41_a_hold_by_hot_water_stays_while_the_sensor_is_lost() -> None:
+def test_w41_a_hold_by_hot_water_stays_while_the_sensor_is_lost_whatever_is_shown() -> None:
+    """Added after the code's critique: it ran too hot with that target, so it was not
+    regulating, and the last known water was above the maximum."""
     held = WaterHold(True, True, 45.0)
-    assert _target_hold(held, LOST, mixed=None, shown=45.0).held
-    assert not _target_hold(held, LOST, mixed=None, shown=35.0).held
+    for shown in (45.0, 60.0, MAX, 35.0, None):
+        assert _target_hold(held, LOST, mixed=None, shown=shown).held, shown
+    # a target at or below the maximum: still held, still "hot"
+    below = _target_hold(WaterHold(True, True, 35.0), LOST, mixed=None, shown=35.0)
+    assert below.held
+    assert below.hot
+    assert _target_hold(WaterHold(True, True, 35.0), TRIPPED, mixed=None, shown=None).held
+
+
+LOST_TRIPPED = Safety(0.0, True, 60.0, lost=True)  # too hot, then the sensor lost: it stays tripped
+
+
+@pytest.mark.parametrize("shown", [60.0, 45.0, MAX, 35.0, None])
+def test_w41_too_hot_water_with_the_sensor_then_lost_holds_whatever_the_target_shown(
+    shown: float | None,
+) -> None:
+    """A tripped safety, no reading, a controller whose lowest is above the maximum: held at
+    once — also with a target at or below the maximum, or never shown."""
+    hold = _target_hold(safety=LOST_TRIPPED, mixed=None, shown=shown)
+    assert hold.held
+    assert hold.hot
+    assert hold.shown == shown
+
+
+def test_w41_too_hot_then_lost_with_a_range_that_can_close_starts_no_hold() -> None:
+    assert not _target_hold(safety=LOST_TRIPPED, mixed=None, shown=60.0, blocked=False).held
+    assert not _target_hold(safety=LOST_TRIPPED, mixed=None, shown=None, blocked=False).held
+
+
+def test_w41_too_hot_then_lost_keeps_the_last_shown_when_nothing_is_shown_now() -> None:
+    hold = _target_hold(WaterHold(shown=35.0), LOST_TRIPPED, mixed=None, shown=None)
+    assert hold.held
+    assert hold.shown == 35.0
+
+
+def test_w41_the_hold_after_too_hot_water_and_a_lost_sensor_ends_with_the_reading_back() -> None:
+    """Too hot, the sensor lost, a reading back: it ends once the water is at or below the maximum
+    and the target shown is at or below it — as for a hold that was never lost."""
+    hold = _target_hold(safety=TRIPPED, mixed=60.0, shown=35.0)
+    assert hold.held
+    hold = _target_hold(hold, LOST_TRIPPED, mixed=None, shown=35.0)
+    assert hold.held
+    assert hold.hot
+    # a reading back, still above the maximum: goes on
+    assert _target_hold(hold, TRIPPED, mixed=43.0, shown=35.0).held
+    # at or below the maximum with the target at or below: ends
+    assert not _target_hold(hold, mixed=38.0, shown=35.0).held
+    assert not _target_hold(hold, mixed=MAX, shown=MAX).held
+    assert not _target_hold(hold, mixed=38.0, shown=None).held  # the last shown, 35
+    # at or below the maximum with the controller showing above it: goes on
+    assert _target_hold(hold, mixed=38.0, shown=45.0).held
+    assert _target_hold(WaterHold(True, True, None), mixed=38.0, shown=None).held  # never shown
+
+
+def test_w41_a_hold_a_lost_sensor_began_still_ends_at_a_target_at_or_below_the_maximum() -> None:
+    """As before the critique: only a hold that began with too hot water goes on with a lost
+    sensor whatever the target."""
+    began_lost = _target_hold(safety=LOST, mixed=None, shown=45.0)
+    assert began_lost.held
+    assert not began_lost.hot
+    for shown in (35.0, MAX):
+        assert not _target_hold(began_lost, LOST, mixed=None, shown=shown).held, shown
+    assert _target_hold(began_lost, LOST, mixed=None, shown=None).held  # the last shown, 45
+    # the reading back at or below the maximum: ends, with either target
+    assert not _target_hold(began_lost, mixed=38.0, shown=35.0).held
+    assert not _target_hold(began_lost, mixed=MAX, shown=MAX).held
+    assert not _target_hold(began_lost, mixed=38.0, shown=45.0).held
+    # a reading back above the maximum: goes on
+    assert _target_hold(began_lost, mixed=43.0, shown=35.0).held
 
 
 def test_w41_no_start_no_hold_on_a_good_reading() -> None:
