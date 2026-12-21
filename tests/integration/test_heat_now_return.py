@@ -703,6 +703,15 @@ def warnings_of_return(caplog: Any) -> list[str]:
     ]
 
 
+def assert_warned_of(caplog: Any, step: object) -> None:
+    """One warning of the return, naming the user's entity and the step it was given (its
+    ``repr``); the rest of its wording is not pinned."""
+    warned = warnings_of_return(caplog)
+    assert len(warned) == 1
+    assert CONTROL in warned[0]
+    assert repr(step) in warned[0]
+
+
 def assert_held(
     hass: HomeAssistant,
     tank: Tank,
@@ -796,9 +805,7 @@ async def test_a_step_the_look_does_not_know_writes_nothing_and_changes_nothing(
     await set_up(hass, entry)
     assert len(calls) == 1  # the rules were asked, and answered
     assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
-    warned = warnings_of_return(caplog)
-    assert len(warned) == 1
-    assert CONTROL in warned[0]
+    assert_warned_of(caplog, answer)
     await unload_cleanly(hass, entry, hass_storage, RAISED)
 
 
@@ -875,9 +882,7 @@ async def test_a_write_step_with_the_entity_away_writes_nothing_and_does_not_cra
         assert calls
         assert calls[0][0] is None  # the rules were shown an entity that is away
         assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
-        warned = warnings_of_return(caplog)
-        assert len(warned) == 1
-        assert CONTROL in warned[0]
+        assert_warned_of(caplog, Step.WRITE)
     # The real rules again: it comes back raised, the one write goes out.
     tank.set_control(61.0)
     await settle(hass)
@@ -964,9 +969,7 @@ async def test_a_wait_then_a_step_not_known_holds_the_write_but_not_the_repair(
         await settle(hass)
         assert len(calls) == 1
         assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
-        warned = warnings_of_return(caplog)
-        assert len(warned) == 1
-        assert CONTROL in warned[0]
+        assert_warned_of(caplog, "other")
         await advance(hass, freezer, ISSUE_AFTER_S + 30, step=30)
         found = issue_of(hass, ISSUE, entry.entry_id)
         assert found is not None
@@ -1015,7 +1018,7 @@ async def test_a_step_not_known_with_the_write_spent_still_writes_nothing(
     monkeypatch.setattr(return_module.law, "step", answering(answer, []))
     await set_up(hass, entry)
     assert_held(hass, tank, entry, hass_storage, caplog, pending)
-    assert len(warnings_of_return(caplog)) == 1
+    assert_warned_of(caplog, answer)
     await unload_cleanly(hass, entry, hass_storage, pending)
 
 
@@ -1048,7 +1051,7 @@ async def test_repeated_steps_not_known_grow_no_state(
     assert len(calls) > looks  # every change was looked at: the watch stayed
     warned = warnings_of_return(caplog)
     assert len(warned) == len(calls)
-    assert all(CONTROL in message for message in warned)
+    assert all(CONTROL in message and repr("other") in message for message in warned)
 
 
 # -- the removal: a step the removal does not know still names the value ---------------------------
@@ -1116,20 +1119,16 @@ async def test_a_removal_with_a_step_not_known_writes_nothing_and_names_the_valu
     caplog: Any,
     monkeypatch: pytest.MonkeyPatch,
     answer: object,
-    request: pytest.FixtureRequest,
 ) -> None:
     """The entity still shows the raised value and the one write is unspent, but the rules answer
     a step not known — also a plain look-alike of any of the five. Nothing is written; the
-    setpoint is not left raised with no word: the issue names the value to set by hand."""
+    setpoint is not left raised with no word: the issue names the value to set by hand, and one
+    warning names the entity and the step."""
     calls: list[tuple[Any, ...]] = []
     entry = await removed_with(hass, tank, hass_storage, monkeypatch, answer, calls)
     assert len(calls) == 1
     assert_removal_named(hass, tank, entry, hass_storage, caplog)
-    # The two look-alikes the issue told already today: whether they warn is not pinned.
-    if not request.node.callspec.id.endswith(("plain_wait", "plain_name")):
-        warned = warnings_of_return(caplog)
-        assert len(warned) == 1
-        assert CONTROL in warned[0]
+    assert_warned_of(caplog, answer)
 
 
 @pytest.mark.parametrize("away", ["unavailable", "missing"])
@@ -1150,9 +1149,7 @@ async def test_a_removal_with_a_write_step_and_the_entity_away_writes_nothing_an
     # An entity with a state is named by it; one that is not there has no name, only its ID.
     named_by = CONTROL if away == "missing" else "dhw setpoint"
     assert_removal_named(hass, tank, entry, hass_storage, caplog, named_by=named_by)
-    warned = warnings_of_return(caplog)
-    assert len(warned) == 1
-    assert CONTROL in warned[0]
+    assert_warned_of(caplog, Step.WRITE)
 
 
 @pytest.mark.parametrize(
@@ -1186,7 +1183,7 @@ async def test_a_removal_with_a_step_not_known_and_the_write_spent_names_the_val
     entry = await removed_with(hass, tank, hass_storage, monkeypatch, answer, calls, record=record)
     assert len(calls) == 1
     assert_removal_named(hass, tank, entry, hass_storage, caplog)
-    assert len(warnings_of_return(caplog)) == 1
+    assert_warned_of(caplog, answer)
 
 
 @pytest.mark.parametrize(
@@ -1225,6 +1222,9 @@ async def test_a_removal_with_the_real_steps_is_as_it_was(
     assert old_key(entry) not in hass_storage
     assert hass.config_entries.async_get_entry(entry.entry_id) is None
     assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+    # The members are no step "not known": no warning of the "not known" kind, and none for a
+    # write that went through.
+    assert warnings_of_return(caplog) == []
 
 
 async def test_a_removal_with_a_write_that_fails_names_the_value(
@@ -1239,12 +1239,21 @@ async def test_a_removal_with_a_write_that_fails_names_the_value(
     tank.fail = True
     calls: list[tuple[Any, ...]] = []
     entry = await removed_with(hass, tank, hass_storage, monkeypatch, Step.WRITE, calls)
+    assert len(calls) == 1
     assert tank.written == [55.0]
+    assert tank.foreign == ["number.set_value"]  # tried once, through the entity's own action
     left = issue_of(hass, REMOVAL_ISSUE, entry.entry_id)
     assert left is not None
     assert left.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
     assert old_key(entry) not in hass_storage
     assert hass.config_entries.async_get_entry(entry.entry_id) is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+    # The failed write is told once, as a failed write: the step was known, so it is not the
+    # warning of a step not known (which names the step it was given).
+    warned = warnings_of_return(caplog)
+    assert len(warned) == 1
+    assert repr(Step.WRITE) not in warned[0]
 
 
 # -- minor version 33 ---------------------------------------------------------------------------
