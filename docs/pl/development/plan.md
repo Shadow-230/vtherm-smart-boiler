@@ -17,7 +17,8 @@ Status: aktualny.
 
 Pogrupowane według wydania, do którego dana rzecz jest przeznaczona. 0.3 i 0.4 tylko odczytują i
 liczą; nic w nich nie zmienia tego, co trafia do kotła. Następne wydanie obejmuje usterki, które
-znalazło sprawdzenie dokumentów; W40, W41 i W42 leżą na ścieżce sterowania.
+znalazło sprawdzenie dokumentów; W40, W41 i W42 leżą na ścieżce sterowania. W45, usterka, którą
+właściciel zobaczył na stronie, stoi przy nich, dopóki właściciel nie wskaże jej wydania.
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
@@ -26,6 +27,7 @@ znalazło sprawdzenie dokumentów; W40, W41 i W42 leżą na ścieżce sterowania
 | Następne wydanie | W42 | Przytrzymany napęd mieszający w jednostce, która tylko oddaje sterowanie: najpierw prześledzone w kodzie, poprawka tylko po potwierdzeniu usterki | w `plan-0.3.md` |
 | Następne wydanie | W43 | Przestarzałe komentarze w kodzie, jeden z wartością z podłogi autora; tylko komentarze | w `plan-0.3.md` |
 | Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie i dwa miejsca w polskim przewodniku, które za nią idą | w `plan-0.3.md` |
+| Następne wydanie | W45 | „Kocioł teraz”, gdy pokoje przestają wołać: bez płynącej wody rysowanej w ślepą rurę, napis przy kotle, gdy płomień jeszcze się pali i gdy pompa jeszcze pracuje, oraz powód, dla którego kocioł stoi, choć pokoje wołają; tylko strona, najpierw krótki plan kroku | w `plan-0.3.md` |
 | 0.3 | 0.3 | Plan 0.3 i dalszych: dane z kotła (0.3), skąd biorą się starty (0.4) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.3 | W24 | Moc elektryczna i prąd kotła, z gniazdka z pomiarem albo z kotła | w `plan-0.3.md` |
 | 0.3 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w `plan-0.3.md` |
