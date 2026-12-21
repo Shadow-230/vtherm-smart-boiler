@@ -85,8 +85,9 @@ Every pull request runs these checks on GitHub Actions:
   1. A pull request into `qas` that changes only files no test reads tests nothing. The test
      checks still report, green at once, and the hassfest and HACS checks still run. A pull
      request from `qas` into `main` always runs or confirms, whatever it changes. Those files are
-     the pictures under `docs/images/`, nothing else. Any other file runs the tests, as a test
-     reads it: `tests/test_docs.py` reads every Markdown document of the repository — its links
+     the pictures under `docs/images/` (`.png`, `.svg`, `.jpg`, `.jpeg`, `.gif`, `.webp`), added
+     or changed, nothing else. A change that deletes or renames any file runs the tests: a
+     document may still link it. Any other file runs the tests, as a test reads it: `tests/test_docs.py` reads every Markdown document of the repository — its links
      and anchors, the maps, the development plan's board, the Polish twins' headings, the names
      the user guide must hold.
   2. Code that a full run already passed is confirmed, not tested again. A run in which every job

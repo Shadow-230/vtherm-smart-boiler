@@ -423,8 +423,9 @@ Each topic lives only in its file; do not copy it here.
   - Documents only — `tests/test_docs.py` (every link and anchor, the maps, the board's rows, the
     twins' headings, the names the guide must hold; a few seconds), and any other test that reads
     the document (`grep -rl "<its name>" tests/`). On GitHub a change to documents alone runs the
-    full set, as a test reads every document (the owner, 2026-12-20, DC-D10); pictures alone run
-    none.
+    full set, as a test reads every document (the owner, 2026-12-20, DC-D10); pictures alone,
+    added or changed, run none — a deleted or renamed one runs the tests, as a document may still
+    link it.
 
   On a working branch GitHub starts no test by itself — the full set runs there only by hand
   (`gh workflow run tests.yml --ref <branch>`), where it is wanted before the pull request.
