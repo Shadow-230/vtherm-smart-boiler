@@ -28,8 +28,8 @@ boiler's two thresholds, suggested in the settings for the Boiler page (I14.12,
 ``vt_threshold_entities``), and the climate entity of one of VT's config entries, by which the
 VTherm Dashboard names a thermostat (``plan-vd-vtherm-dashboard.md`` VD5, ``thermostat_of_entry``).
 The thresholds' states are read — the one exception to "VT's data only through
-``vtherm_api``" (the owner's, 2026-12-01, ``plan-i16-long-burn.md`` decision 6: ``vtherm_api`` 0.13.1
-has neither) — for the analyses and the advice only, never for control: the zones that cannot
+``vtherm_api``" (the owner's, 2026-12-01, ``plan-i16-long-burn.md`` decision 6: ``vtherm_api``
+0.13.1 has neither) — for the analyses and the advice only, never for control: the zones that cannot
 call the boiler by themselves (I16.3, ``read_vt_thresholds``, ``VThermLink.zone_loads``).
 
 VT's central boiler decides whether the boiler heats (I12): its settings reach the plugin in each

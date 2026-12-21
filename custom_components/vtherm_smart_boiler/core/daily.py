@@ -322,7 +322,8 @@ def _wrong_figures(day: DaySummary) -> list[str]:
 
 def impossible(day: DaySummary, now: float) -> str | None:
     """I19.9: why a stored day cannot be true, the first reason found; ``None``: it can. The
-    load drops such a day and keeps the rest (``docs/en/development/plans/plan-i19-wrong-input.md``)."""
+    load drops such a day and keeps the rest
+    (``docs/en/development/plans/plan-i19-wrong-input.md``)."""
     if not (math.isfinite(day.start) and math.isfinite(day.end)):
         return "its start or end is not a number"
     if day.end < day.start:
