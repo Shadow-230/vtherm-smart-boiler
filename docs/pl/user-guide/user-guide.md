@@ -1788,8 +1788,8 @@ diagnostyce.
 - Gdy nie wybrano sygnału pompy, woda jest rysowana w ruchu, gdy palnik pali na ogrzewanie albo na
   ciepłą wodę. Płynie do strony ogrzewania, gdy palnik pali na ogrzewanie, a do zasobnika, gdy
   grzeje ciepłą wodę. Pompa kotła robi się zielona.
-- Gdy wtyczka nie odróżnia ogrzewania od ciepłej wody (**pali · ogrzewanie lub ciepła woda
-  niepodane**), nic nie jest rysowane w ruchu.
+- Gdy wtyczka nie odróżnia ogrzewania od ciepłej wody (**pali · nie wiadomo, czy na ogrzewanie, czy
+  na ciepłą wodę**), nic nie jest rysowane w ruchu.
 - Kocioł z zasobnikiem ma na rysunku też zawór trójdrogowy i obieg zasobnika, a port zaworu po
   tej stronie robi się zielony.
 - Kocioł dwufunkcyjny nie ma zaworu trójdrogowego: gdy grzeje ciepłą wodę, rysowany jest w
@@ -1828,16 +1828,17 @@ diagnostyce.
     obiegu**, gdy sygnał albo pokoje są nieznane.
 - Sam kocioł mówi **pali · ogrzewanie**, **pali · żaden pokój nie woła**, **pali · ciepła
   woda**, **wezwany · palnik nie pali**, **stoi · pompa pracuje**, **ciepła woda · palnik nie
-  pali**, **pali · ogrzewanie lub c.w.u., nie podano**.
+  pali**, **pali · nie wiadomo, czy na ogrzewanie, czy na ciepłą wodę**.
   Gdy nie widzi palnika, mówi **wtyczka nie widzi palnika**.
-  - **pali · żaden pokój nie woła** jest mówione tylko wtedy, gdy palnik grzeje, a wtyczka wie, że
-    żaden pokój nie woła: **Wołające o ciepło** wynosi 0, żaden pokój nie jest nieznany, a
-    pomocnik kotła centralnego VT jest wyłączony. Gdy nie wybrano pomocnika albo jest
-    niedostępny, kocioł mówi **pali · ogrzewanie**, bo pokój, którego wtyczka nie widzi, mógłby
-    wołać.
-  - **stoi · pompa pracuje** jest mówione, gdy palnik nie pali, a sygnał pompy jest włączony.
-    Pompa może chodzić także z innych powodów, na przykład z ochrony przed mrozem, więc te słowa
-    nie mówią, dlaczego.
+  - **pali · żaden pokój nie woła** jest mówione tylko teraz, nie dla chwili z przeszłości, gdy
+    palnik grzeje, a wtyczka wie, że żaden pokój nie woła: **Wołające o ciepło** wynosi 0, żaden
+    pokój nie jest nieznany, a pomocnik kotła centralnego VT jest wyłączony. Gdy nie wybrano
+    pomocnika albo jest niedostępny, kocioł mówi **pali · ogrzewanie**, bo pokój, którego wtyczka
+    nie widzi, mógłby wołać.
+  - **stoi · pompa pracuje** jest mówione, gdy palnik nie pali, kocioł nie jest wezwany, a
+    sygnał pompy jest włączony. Gdy grzanie wstrzymuje odcięcie zewnętrzne, zamiast tego stoją jego
+    własne słowa. Pompa może chodzić także z innych powodów, na przykład z ochrony przed mrozem,
+    więc te słowa nie mówią, dlaczego.
 - Dla chwili z przeszłości rysunek bierze to, co zapisano: obiegi, które wołały, a przy obiegu
   zasilającym i grzejniki, i podłogówkę — jaki rodzaj pokoju wołał. Historia sprzed tego
   zapisu pokazuje tylko zasilanie obiegu, bez gałęzi.
@@ -2085,9 +2086,10 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
     wtyczka go nie widzi. Grupa ma też wiersz „Sterowanie: …” ze stanem sterowania, modulację
     palnika, wodę z krzywej teraz i wiersz z alarmami i ostrzeżeniami. W wierszu „Sterowanie: …”
     **Wzywa kocioł do grzania** pokazuje się, gdy sterowanie przekazuje wezwanie dalej: to
-    polecenie, a nie znak, że kocioł grzeje. Gdy pokoje wołają, a palnik nie pali, wiersz obok
-    rysunku mówi, dlaczego kocioł stoi: kocioł centralny VT nie woła, czeka na opóźnienie
-    włączenia albo kocioł zgłasza usterkę. Przegląd mówi to samo w szczegółach płomienia;
+    polecenie, a nie znak, że kocioł grzeje. Gdy pokoje wołają, ale kocioł nie jest wezwany, a
+    palnik nie pali albo go nie widać, pierwszy wiersz grupy mówi, dlaczego kocioł stoi: kocioł
+    centralny VT nie woła, czeka na opóźnienie włączenia albo kocioł zgłasza usterkę. Przegląd mówi
+    to samo w szczegółach płomienia;
   - **Woda**: zasilanie i powrót, ciśnienie wody, ciepła woda;
   - **Na zewnątrz i pokoje**: temperatura na zewnątrz i ile pokoi woła z ilu (każdy pokój raz);
   - **Obiegi**: każdy obieg po nazwie, a bez nazwy po numerze. Każdy obieg pokazuje, skąd bierze
