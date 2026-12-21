@@ -99,7 +99,9 @@ stages"), and sends what it reads to the AI provider the user chose.
     safe hand-back — never a fight (§7); hand-back on every exit in a safe order (one exception: a
     settings save while control heats through a setpoint that lapses by itself, §7), with every
     override cleared, never held back by a guard, and retried until it is confirmed — except a
-    target another controller takes after the hand-back, which counts as handed back; control
+    target another controller takes after the hand-back, which counts as handed back, and a
+    mixing valve's hand-back that failed while the settings no longer name the valve, which is
+    told once and not retried (§7); control
     only with a known hand-back and, for setpoint control, a source for the confirmed setpoint;
     on a failed outdoor sensor a safe fallback setpoint, never zero heat, or in the thermostat-like
     mode its values cleared so the boiler's own control carries on; the DHW-enable bit kept as it
@@ -540,6 +542,18 @@ What the plugin can do depends on what the integration can write:
     closes the valve at once, with the alarm "mixed water's sensor lost". A circuit closed for
     safety claims nothing. The alarms inform and rise only while control holds the boiler; the
     boiler's control goes on.
+    A drive that cannot close the valve holds the boiler's water at the circuit's maximum the same
+    way, without the 180 s wait. A: the controller's lowest temperature is above the circuit's
+    maximum, so no temperature at or below the maximum can be set there. The water is held at
+    once when the mixed water is too hot, or when its sensor is lost while the controller shows a
+    target above the maximum or has never shown one. The controller's lowest is still written
+    where it shows a higher target, never where it shows a lower one: a close never opens the
+    valve. A repair issue names the controller once the range has been wrong for a minute while
+    control is on. The hold ends when the water is at or below the maximum and, after too hot
+    water, the controller shows a target at or below it; where the sensor is lost, once the
+    controller shows a target at or below the maximum. B: a close that has not gone out for 180 s
+    while the sensor is lost holds the water the same way, until the close goes out or the sensor
+    is back.
   - **The floor's own safety limiter is required:** EN 1264-4 asks every water-heated floor for a
     safety device independent of the control, working without power too, that cuts the floor's
     heat; the makers make it a condition. A circuit with an underfloor room is not controlled
@@ -558,9 +572,19 @@ What the plugin can do depends on what the integration can write:
     the valve. A failed write is tried again at the next step and shown (`drive_failed`); it never
     stops the boiler's control.
   - **The hand-back**, on every exit, and at Home Assistant's stop before the boiler's own: A puts
-    back the target found before control, never above the circuit's maximum; B leaves the valve
-    closed — the floor without heat rather than too hot. A drive that holds its entity is stored
-    with the control state, so a restart hands back what the last run took.
+    back the target found before control, never above the circuit's maximum and inside the
+    controller's range (a controller whose lowest is above the maximum gets its lowest where it
+    shows a higher target, else nothing); B leaves the valve closed — the floor without heat
+    rather than too hot. A drive that holds its entity is stored with the control state, so a
+    restart hands back what the last run took; the target found is stored capped at the circuit's
+    maximum. A renamed entity is followed.
+    A hand-back that failed is tried again, as for the boiler. The one exception: the settings no
+    longer name the valve — its circuit, its entity or control left them, the plugin was removed,
+    or the settings cannot be read — and the last run still held it. It is not tried again: a
+    repair issue for the entity, lasting and fixable, says what to set by hand — the controller's
+    temperature before control where it is known, or "close the valve" — and the plugin writes
+    there no more. It goes on the user's confirmation, or when a circuit takes the valve back. It
+    does not hold up the boiler's own hand-back.
   - What the user sees (I28.5): Control state's attribute `mixing_circuits` (each circuit's
     target, mixed water, what its drive last wrote and what the entity shows, the drive's state
     and a safety close's cause), the three alarms, the journal's entries for the target written
@@ -1350,7 +1374,8 @@ the thermostat-like mode's values (later) and a relay:
 - A hand-back write is not a control decision: no guard holds it back — not freshness or the
   write-rate guard — and its value (e.g. `CS=0`) is not bound by the hard limits beyond §5's. A
   pending hand-back is stored, shown and retried every minute until it is confirmed (§5 for a
-  target another controller takes), and it outlives restarts and option changes: a change that
+  target another controller takes; a mixing valve the settings no longer name is told once, with
+  a repair issue, and not retried), and it outlives restarts and option changes: a change that
   would drop it is refused, or a unit that only hands back keeps retrying, with a repair issue. A
   setup that fails sends an owed hand-back first, and reports it by a persistent issue if it is
   still owed when setup gives up. Where a hand-back stops heating — by the options that can be
@@ -1762,7 +1787,7 @@ own, not found in any publication: the 30-minute claim, the valve's step bounds,
 | The mixing margin checked: a warning where the cap of the boiler's water is under a mixed circuit's highest water + 5 K | `control_config.py` (`mixing_margin_short`) | Wolf MM p. 29: the boiler's maximum at least the mixed circuit's maximum, its margin and the burner's switching difference (HG08 ≥ MI02 + MI03 + HG01) |
 | The mixed water too hot: above the circuit's maximum by 2 K for 60 s closes the valve, until the water is back at or below the maximum | `core/mixing.py` (`OVERHEAT_K`, `OVERHEAT_S`) | the plan's, kept after the literature (provisional): between ESBE's cut at the maximum itself (90C) and Danfoss's alarm after 10 min (ECL, A230); a class B sensor reads within about ±0.5 K at 40 °C (IEC 60751), so 2 K is no sensor error; opening again at the maximum, as ESBE |
 | The valve does not close: still above the maximum + 2 K 180 s after the close — a valve run time of 120 s and the 60 s — caps the boiler's water at that circuit's maximum | `core/mixing.py` (`VALVE_RUN_S`, `STUCK_S`) | Wolf MM: the boiler locked out when the floor's limiter opens, as a mixer that no longer closes is the failure a limiter is for; 120 s the makers' default run time (Siemens RVS46 line 834, Buderus RC310, ESBE 90C); provisional |
-| The mixed water's sensor lost — unknown, unavailable, not a number, outside −20 to 110 °C, or past the boiler's flow's age limit — closes the valve at once | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) pp. 25, 28, Viessmann codes 40, 44, 48, 4C ("Mischer wird zugefahren"), tekmar 354 close the valve; Buderus MM100 sets a fixed position, relying on its required limiter — the plugin cannot rely on one being there, so it closes |
+| The mixed water's sensor lost — unknown, unavailable, not a number, outside −20 to 110 °C, or past the boiler's flow's age limit — closes the valve at once; a drive that cannot close holds the boiler's water at the maximum | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) pp. 25, 28, Viessmann codes 40, 44, 48, 4C ("Mischer wird zugefahren"), tekmar 354 close the valve; Buderus MM100 sets a fixed position, relying on its required limiter — the plugin cannot rely on one being there, so it closes |
 | A, the target while closed: the entity's own lowest, 10 °C where it tells none | `core/mixing.py` (`CLOSED_TARGET_C`) | a water temperature no floor or radiator heats with; provisional |
 | A, writes: a change of at least 0.5 K, or the entity's step where larger; at most once a minute; a held target sent again every 5 min; a safety write at once | `core/mixing.py` (`TARGET_STEP_K`, `TARGET_INTERVAL_S`, `TARGET_REFRESH_S`) | controllers do not act on less (Danfoss ECL's neutral zone 3 K, Wolf MM's 1 K); ESPHome writes its flash at most once a minute; the plugin's held writes every 5 min (`core/guards.py`); provisional |
 | B, the loop: every 30 s; 2.5 % per K; an integral time of 240 s; a neutral zone of ±0.5 K | `core/mixing.py` (`VALVE_INTERVAL_S`, `VALVE_KP`, `VALVE_TI_S`, `VALVE_DEADBAND_K`) | Siemens RVL470 Xp 32 K (about 3 % per K) and Tn 120 s, Danfoss ECL Tn 50 s, a rough SIMC estimate of 2.5–5 % per K (Skogestad 2003); 240 s, twice Siemens's, the cautious side — a mixing loop is quick (the pipe and the actuator), the floor's slowness belongs to its curve; Wolf MM acts on nothing under 1 K; provisional |

@@ -26,6 +26,21 @@ are GitHub pre-releases.
   reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
 
+### Fixed
+
+- **Mixing valve**: where a controller's lowest temperature is above the circuit's maximum, the
+  boiler's water is held at that maximum as soon as the mixed water is too hot, or its sensor is
+  lost while the controller shows a higher target, and a repair issue names the controller after a
+  minute. A position valve whose close does not go out for 3 minutes with the sensor lost does the
+  same. Before, the water was held only 3 minutes after a hot reading, and never without the
+  sensor. The alarms "mixed water too hot" and "mixed water's sensor lost" no longer say "valve
+  closed". Set such a controller's range to take values below the circuit's maximum.
+- **Mixing valve, hand-back**: if the hand-back of a valve failed and its circuit, its entity or
+  control has left the settings, or the plugin was removed, a repair issue names the entity and
+  what to set by hand, once. Renaming the entity no longer loses the temperature it had before
+  control. Before, the valve stayed as the plugin had left it, with no notice. The boiler's own
+  hand-back is still retried until confirmed.
+
 ## [0.2.7] — 2026-12-19
 
 ### Changed

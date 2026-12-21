@@ -1292,25 +1292,48 @@ The form asks, besides the rooms and which of them have underfloor heating:
 
 - The mixed water above the circuit's highest water temperature by 2 °C for a minute: the plugin
   closes the valve — a position of 0 %, or the controller's lowest target (10 °C where the
-  entity tells none). The alarm **Control: mixed water too hot, valve closed** comes on. The
-  valve opens again once the water is back at or below the highest water temperature.
+  entity tells none). The alarm **Control: mixed water too hot** comes on. The valve opens again
+  once the water is back at or below the highest water temperature.
 - Still that hot 3 minutes after the close: the valve does not close. The plugin caps the
   boiler's water at the circuit's highest water temperature, so the radiators may get less, and
   the alarm **Control: mixing valve does not close, boiler water capped** comes on. Check the
   valve and its actuator.
 - The mixed water's sensor lost — unavailable, unknown, not a number, out of range or not
   reported for too long (the boiler flow's age limit): the plugin closes the valve at once. The
-  alarm **Control: mixed water's sensor lost, valve closed** comes on.
+  alarm **Control: mixed water's sensor lost** comes on.
 - A circuit closed for safety asks nothing of the boiler. The boiler's control goes on for the
   other circuits.
+- A controller whose **lowest temperature is above the circuit's highest water temperature**
+  cannot be told to close: it takes no value at or below the highest. The plugin then holds the
+  boiler's water at that highest value at once, without the 3 minutes' wait. It does so when the
+  mixed water is too hot. It does so too when the sensor is lost and the controller shows a
+  target above the highest value, or has never shown one. The alarm **Control: mixing valve does
+  not close, boiler water capped** comes on. The hold ends when the water is at or below the
+  highest value and the controller shows a target at or below it.
+  - The plugin still writes the controller's lowest value where the controller shows a higher
+    target, never where it shows a lower one. So a close never opens the valve.
+  - After a minute with the range wrong, while control is on, a repair issue names the
+    controller. Fix its range, so that it takes values below the highest water temperature.
+- A position valve whose close does not go out for 3 minutes while the mixed water's sensor is
+  lost: the boiler's water is held the same way, until the close goes out or the sensor is back.
 
 **When control lets go** — switched off, a hand-back for any reason, or Home Assistant stopping:
-a controller gets back the target it had before control took it, but never above the circuit's
-highest water temperature. A valve driven by position is left closed — the floor without heat
-rather than too hot. Turn the floor's heating back on yourself, or switch control on again. After
-a restart the plugin knows what it took, and hands it back. In the first minutes after a start
-(the recognition period) nothing new is written. A write that fails is tried again at the next
-step and shown in **Control state** (`drive_failed`); it never stops the boiler's control.
+a controller gets back the target it had before control took it. It is never above the
+circuit's highest water temperature, and always inside the controller's range. A controller
+whose lowest temperature is above that highest value gets its lowest value where it shows a
+higher target, else nothing. A valve driven by position is left closed — the floor without heat rather than too
+hot. Turn the floor's heating back on yourself, or switch control on again. After a restart the
+plugin knows what it took, and hands it back; a renamed entity is followed. In the first minutes
+after a start (the recognition period) nothing new is written. A write that fails is tried again
+at the next step and shown in **Control state** (`drive_failed`); it never stops the boiler's
+control.
+
+One case is not tried again: a valve the settings no longer name — its circuit, its entity or
+control left them, or the plugin was removed — whose hand-back failed, or was never made. The
+plugin cannot reach it any more, so it tells you once with a repair issue for that entity
+(see the repair issues below), and writes there no more. The controller then stays at the last
+temperature the plugin gave it, and a position valve may stay part open with nothing regulating
+it. Set it by hand as the issue says.
 
 **What you see.** **Control state** lists each such circuit in its attribute `mixing_circuits`:
 
@@ -2526,7 +2549,8 @@ A circuit behind a mixing valve the plugin runs is handed back too, first at Hom
 stop: a controller gets back the target it had before control took it, never above the circuit's
 highest water temperature; a valve driven by position is left closed — the floor without heat
 rather than too hot ([4.10](#a-circuit-behind-a-mixing-valve)). A write that fails there is
-tried again at the next step.
+tried again at the next step — except for a valve the settings no longer name, which is told
+once with a repair issue and not tried again.
 
 A hand-back is **retried every minute until it is confirmed**, and the plugin remembers it
 through restarts. While it is owed, a repair issue says so. If you return the boiler to its own
@@ -2837,9 +2861,9 @@ Control alarms are named "Control: …".
 | No outdoor temperature (3 variants: the water follows the last reading until a given time, the last day's average, or the cold-day value; a repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
 | Control: no sign the boiler heats | heating on for 30 minutes with no flame or rise |
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
-| Control: mixed water too hot, valve closed | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. The valve is closed until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
-| Control: mixed water's sensor lost, valve closed | that circuit's mixed water cannot be read: unavailable, unknown or not reported for too long. The valve is closed until a reading returns; check the sensor |
-| Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close. The boiler's water is capped at that circuit's highest water temperature until the mixed water is back at or below it; check the valve and its actuator, and that the floor's safety limiter works |
+| Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
+| Control: mixed water's sensor lost | that circuit's mixed water cannot be read: unavailable, unknown or not reported for too long. Control closes the valve, as far as it can, until a reading returns; check the sensor |
+| Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close, or the valve cannot be told to close. That is a controller whose lowest temperature is above the circuit's highest, or a close that has not gone out for 3 minutes with the sensor lost. The boiler's water is capped at that circuit's highest water temperature until it is over; check the valve and its actuator, the controller's range, and that the floor's safety limiter works |
 
 Repair issues about control:
 
@@ -2863,6 +2887,9 @@ Repair issues about control:
 | Control waits: is the boiler low-temperature or standard? | the settings say the boiler does not condense, but not which kind. Answer in its form, with the lowest water from the boiler's manual ([4.4](#44-the-water-temperature)); a value stored before is used only once you confirm it. Monitoring goes on |
 | Some alarm reactions are no longer offered | those alarms now only inform; the plugin stops heating only while the boiler itself reports a fault that stops it |
 | Boiler water too low for a mixing valve | a warning, one for each circuit behind a mixing valve the plugin runs: its highest water temperature plus the 5 °C its valve needs is above the boiler's highest water temperature, or the straight circuit's. On the coldest days that circuit may stay short. Raise that maximum if the installation allows it, or lower the mixed circuit's. It is checked at each start of the plugin, after a settings save too, and goes at its stop |
+| The mixing valve's controller cannot go low enough | a warning, one for each circuit behind a mixing valve the plugin runs whose controller's lowest temperature is above the circuit's highest water temperature. It comes after a minute with control on. The plugin cannot close the valve through it. If the mixed water gets too hot or its sensor is lost, the boiler's water is held at the highest value instead, so the radiators on the same boiler get cooler water too. Put the controller's range right, so that it takes values below the highest water temperature, and check the temperature it is set to. It goes by itself |
+| Set the mixing valve's controller back by hand | a mixing valve's controller the plugin held, whose hand-back failed or was never made, and the settings no longer name it. The plugin does not write there again. Set the controller to the temperature the issue names (the one it had before control), or to another that suits its circuit. Where that is not known, pick a temperature that suits the circuit, never above the highest the floor or the radiators may get. Confirm in the issue to dismiss it. It also goes by itself where a circuit takes the valve back |
+| Close the mixing valve by hand | the same for a valve driven by position: it may stay part open with nothing regulating it, and the circuit behind it, a floor for example, may get water that is too hot; only its own safety limiter protects it. Close it by hand, or give it to a controller of its own, then confirm in the issue |
 
 **The boiler could not be handed back yet**, in full:
 

@@ -485,11 +485,17 @@ bez temperatury zewnętrznej — swoją krzywą w punkcie obliczeniowym. Czyste 
 `core/mixing.py`: zapas na mieszanie (`boiler_need`: woda + `MIXING_MARGIN_K`, 5 K);
 bezpieczeństwo (`follow_safety`, `Safety`: za gorąco, gdy powyżej maksimum + `OVERHEAT_K` przez
 `OVERHEAT_S`, `stuck`, gdy wciąż tak gorąco `STUCK_S` po zamknięciu, `lost` od razu bez użytecznego
-odczytu; oba kończą się przy maksimum lub niżej); napęd A (`target_wanted`, `drive_target`,
+odczytu; oba kończą się przy maksimum lub niżej); trzymanie wody kotła, gdy zaworu nie da się
+zamknąć (`WaterHold`; `follow_target_hold` dla A, `follow_valve_hold` dla B: A, gdy
+`cannot_close` — najniższa wartość encji znana i powyżej maksimum — trzymane od razu przy za
+gorącej wodzie albo przy utraconym czujniku, gdy pokazywany cel jest powyżej maksimum albo nigdy
+go nie pokazano; B, gdy zamknięcie dla bezpieczeństwa nie poszło przez `STUCK_S` przy utraconym
+czujniku); napęd A (`target_wanted`, `drive_target`,
 `hand_back_target` — wartość w granicach maksimum obiegu oraz granic i kroku encji, zmiana o
 `TARGET_STEP_K` najwyżej co `TARGET_INTERVAL_S`, utrzymywana wartość ponownie co
 `TARGET_REFRESH_S`, zapis pilny od razu, zastana temperatura zadana przywracana z ograniczeniem do
-maksimum); napęd B (`drive_valve`, `hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy
+maksimum i przesunięta do zakresu encji; przy `cannot_close` najniższa wartość tylko dopóki
+pokazywany cel jest powyżej niej, więc zamknięcie nigdy nie otwiera zaworu); napęd B (`drive_valve`, `hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy
 ograniczone przez `VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
 `VALVE_MIN_CHANGE_PCT` zachowany; zamknięty od razu przy bezpieczeństwie albo po wygaśnięciu
 roszczenia, zatrzymany, gdy kocioł ma polecenie nie grzać, zostawiony zamknięty przy oddaniu).
@@ -512,7 +518,11 @@ każdego obiegu (`mixing_sensor`, `mixing_setpoint`, I29.2); jej bezpieczeństwo
 `mixed_sensor_lost` i `mixing_valve_not_closing`, które istnieją tylko wtedy, gdy opcje mają taki
 obieg (`control_alarms_for`), i włączają się tylko wtedy, gdy sterowanie trzyma kocioł; jej
 obiegi zamknięte i ograniczone idą do sterownika (`ControlInputs.mixing_closed`,
-`mixing_capped`). `core/supply.py` czyta wodę obiegu mieszanego tylko z jego własnego czujnika:
+`mixing_capped`; ograniczone idą za `Safety.stuck` albo trzymaniem). `MixingDrives.cannot_close`
+daje obiegi, których regulator nie może zamknąć, z jego najniższą wartością, dla zgłoszenia
+`mixing_controller_range_<wpis>_<obieg>` (ostrzeżenie, bez naprawy, pojawia się, gdy zakres jest
+błędny od `MIXING_RANGE_S`, 60 s, przy włączonym sterowaniu; znika razem z błędem albo przy
+wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko z jego własnego czujnika:
 zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control` `mixing` — każdy taki obieg
 tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`, `complete`,
 `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —, `mixing`
@@ -1059,10 +1069,18 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   zatrzaski i ich przyczyny, zaległe oddanie kotła i dowody zwolnienia, wartości bazowe, z którymi porównują zabezpieczenia, obserwacje przekaźnika i aktywne alarmy
   sterowania. Od I28.4 także `mixing`, tylko dopóki napęd zaworu mieszającego trzyma swoją encję:
   dla każdego obiegu `entity` i `drive`, które trzyma, zastana przez A temperatura zadana
-  (`found`) sprzed przejęcia i to, co ostatnio zapisał (`written`: °C dla A, % dla B). Przy
-  następnym starcie napęd trzymany przez tę samą encję i ten sam napęd jest trzymany znowu —
-  prowadzony dalej albo oddawany w pierwszym kroku, w którym sterowanie nie trzyma kotła —; ten,
-  którego encja albo napęd zmieniły się w ustawieniach, zostaje użytkownikowi.
+  (`found`) sprzed przejęcia i to, co ostatnio zapisał (`written`: °C dla A, % dla B); `found`
+  jest zapisywane z ograniczeniem do maksimum obiegu. Przy następnym starcie napęd trzymany przez
+  ten sam obieg, tę samą encję i ten sam napęd jest trzymany znowu — prowadzony dalej albo
+  oddawany w pierwszym kroku, w którym sterowanie nie trzyma kotła. Każdy inny zapis
+  (`split_stored`) jest zgłaszany raz: obieg, encja albo napęd zmieniły się w ustawieniach,
+  sterowania albo obiegu nie ma, wybrano przekaźnik. Zgłoszenie `mixing_left_<encja>`
+  (ostrzeżenie, z naprawą, trwałe; teksty `mixing_left_target` z zastaną temperaturą,
+  `mixing_left_target_unknown` i `mixing_left_valve` dla zaworu położeniowego) mówi, co ustawić
+  ręcznie, a zapis opuszcza magazyn. Tak samo, gdy ustawień nie da się odczytać (zapis zostaje), i
+  przy usunięciu wpisu, gdy zawór jest trzymany (zgłoszenie przeżywa wpis). Encja o zmienionej
+  nazwie jest śledzona (`MixingDrives.rename_entity`), więc jej oddanie idzie pod nową nazwę.
+  Zapis bez nazwy encji jest porzucany z wpisem w dzienniku.
 - **Zapisywane od razu:** każda zmiana, której awaria nie może zgubić — znacznik sterowania,
   zatrzask, zaległe oddanie kotła — jest zapisywana natychmiast i atomowo. Wynik każdego zapisu
   jest odnotowywany; nieudany zapis tworzy zgłoszenie w Naprawach (pełny dysk albo pamięć tylko

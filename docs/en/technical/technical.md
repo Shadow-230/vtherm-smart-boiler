@@ -472,10 +472,16 @@ outdoor temperature, its curve at the design point. The pure laws are in `core/m
 mixing margin (`boiler_need`: the target + `MIXING_MARGIN_K`, 5 K); the safety
 (`follow_safety`, a `Safety`: too hot once above the maximum + `OVERHEAT_K` for `OVERHEAT_S`,
 `stuck` once still that hot `STUCK_S` after the close, `lost` at once without a usable reading;
-both end at or below the maximum); drive A (`target_wanted`, `drive_target`, `hand_back_target`
-— the value within the circuit's maximum and the entity's limits and step, a change of
-`TARGET_STEP_K` at most every `TARGET_INTERVAL_S`, the held value again every
-`TARGET_REFRESH_S`, an urgent write at once, the target found put back capped at the maximum);
+both end at or below the maximum); the hold of the boiler's water where the valve cannot be closed
+(`WaterHold`; `follow_target_hold` for A, `follow_valve_hold` for B: A where `cannot_close` — the
+entity's lowest known and above the maximum — held at once on too hot water, or on a lost sensor
+while the target shown is above the maximum or never shown; B where a safety close has not gone
+out for `STUCK_S` with the sensor lost); drive A (`target_wanted`, `drive_target`,
+`hand_back_target` — the value within the circuit's maximum and the entity's limits and step, a
+change of `TARGET_STEP_K` at most every `TARGET_INTERVAL_S`, the held value again every
+`TARGET_REFRESH_S`, an urgent write at once, the target found put back capped at the maximum and
+moved into the entity's range; where `cannot_close`, the lowest only while the target shown is
+above it, so a close never opens the valve);
 drive B (`drive_valve`, `hand_back_valve` — an incremental PI every `VALVE_INTERVAL_S`, its moves
 bounded by `VALVE_OPEN_STEP_PCT` and `VALVE_CLOSE_STEP_PCT`, the position within 0–100 %, a move
 under `VALVE_MIN_CHANGE_PCT` kept; closed at once on safety or once the claim has expired, held
@@ -498,7 +504,11 @@ the page draws — the installation the page reads names both per circuit (`mixi
 `mixed_water_too_hot`, `mixed_sensor_lost` and `mixing_valve_not_closing`, which exist only
 where the options have such a circuit (`control_alarms_for`) and are raised only while control
 holds the boiler; its closed and capped circuits go to the controller
-(`ControlInputs.mixing_closed`, `mixing_capped`). `core/supply.py` reads a mixed circuit's water
+(`ControlInputs.mixing_closed`, `mixing_capped`; the capped ones follow `Safety.stuck` or the
+hold). `MixingDrives.cannot_close` gives the circuits whose controller cannot close, with its
+lowest, for the repair issue `mixing_controller_range_<entry>_<circuit>` (a warning, not
+fixable, raised once the range has been wrong for `MIXING_RANGE_S`, 60 s, while control is on;
+gone with it or at control off). `core/supply.py` reads a mixed circuit's water
 from its own sensor only: the boiler's flow says nothing of it. The diagnostics hold, under
 `control`, `mixing` — each such circuit as control reads it: `circuit`, `drive`, `sensor`,
 `entity`, `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`,
@@ -1022,9 +1032,17 @@ store, which holds the monitor's small data and day summaries.
   baselines the guards compare against, the relay's observations, and the active
   control alarms. Since I28.4 also `mixing`, only while a mixing valve's drive holds its entity:
   per circuit, the `entity` and the `drive` it holds, A's target `found` before control took it,
-  and what it last `written` (°C for A, % for B). At the next start a drive held through the same
-  entity and drive is held again — driven on, or handed back at the first step control does not
-  hold the boiler —; one whose entity or drive changed in the settings is left as the user's.
+  and what it last `written` (°C for A, % for B); `found` is stored capped at the circuit's
+  maximum. At the next start a drive held through the same circuit, entity and drive is held
+  again — driven on, or handed back at the first step control does not hold the boiler. Any
+  other record (`split_stored`) is told, once: the circuit, the entity or the drive changed in
+  the settings, control or the circuit gone, a relay chosen. A repair issue `mixing_left_<entity>`
+  (a warning, fixable, persistent; the texts `mixing_left_target` with the temperature found,
+  `mixing_left_target_unknown`, `mixing_left_valve` for a position valve) says what to set by
+  hand, and the record leaves the store. The same where the settings cannot be read (the record
+  stays), and when the entry is removed while a valve is held (the issue outlives the entry). A
+  renamed entity is followed (`MixingDrives.rename_entity`), so its hand-back goes to the new
+  name. A record without an entity's name is dropped with a log line.
 - **Written at once:** every change that a crash must not lose — the controlling marker, a
   latch, an owed hand-back — is saved immediately and atomically. The outcome of each write is
   noted; a write that failed raises a repair issue (full disk or read-only storage).
