@@ -1528,7 +1528,7 @@ o potwierdzenie.
 
 **Strona w menu bocznym.** Strona ma stałą nazwę i ikonę. Ustawienie **Strona Smart Boiler w menu
 bocznym** (ustawienia wtyczki, **Ogólne**; domyślnie włączone) ją pokazuje albo ukrywa, od razu
-i bez przeładowania wtyczki; gdy jest wyłączone, strony nie ma, a jej adres już jej nie
+i bez przeładowania wtyczki. Gdy jest wyłączone, strony nie ma, a jej adres już jej nie
 otwiera, ale karty zostają. Nie ma ustawienia nazwy, ikony ani odbiorców. Kolejność w menu
 bocznym i to, co każdy w nim widzi, należą do Home Assistanta (tabela wyżej). Własna strona pulpitów
 w ustawieniach Home Assistanta (Ustawienia → Pulpity) nie może pokazać tej strony: pokazuje tylko
@@ -1552,11 +1552,104 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 | Zakładka | Co pokazuje |
 |---|---|
 | Przegląd | Od góry: stan, kafelki, instalacja, ciepła woda, krzywa grzewcza, potem zakres czasu z modulacją palnika i wykresami. Opis w całości pod tabelą. |
-| Palnik | Dla pokazanego zakresu czasu (niżej), doba lub mniej: metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok; palenia (ogrzewanie, ciepła woda, nieznane); jak długo trwały pełne palenia ogrzewania, z wyróżnionymi krótkimi. Opis w całości pod tabelą. |
-| Zużycie | Gaz na stopniodzień i stopniodni — dla każdego dnia, o ile stopni na dworze było zimniej niż próg grzania, zsumowane z ostatnich 7 dni; kafelek podaje obecny próg; gaz na stopniodzień z ostatnich 12 tygodni — pogoda wyrównuje się na stopień chłodu, więc tygodnie da się porównać, a niżej znaczy lepiej — każdy tydzień od 14 stopniodni i z prawdopodobnym pasmem z rozrzutu dni tego domu; zmianę wobec przedwczoraj według przyczyn: **Pogoda**, **Ciepła woda**, **Temperatury w pokojach** (średnia temperatura zadana w pokojach, ustawiana w VT, a nie ustawienia wtyczki) i **Reszta**. Przy nieznanej wartości mówi, dlaczego |
-| Analizy | Sygnaturę energetyczną: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej — zimniejsze dni biorą więcej, a linia mówi, o ile więcej na każdy stopień; bez wybranego licznika gazu gaz jest oszacowany z modulacji, w jednostce danych gazu kotła —, osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią, i obie porównane przy tej samej temperaturze, każda z prawdopodobnym zakresem; gdy oba zakresy na siebie zachodzą, mówi, że różnicy nie widać. Starty grzania palnika według godzin z ostatnich 4 tygodni, ciemniej znaczy więcej, dolny wiersz to średnia każdej godziny: wiele godzin z rzędu ze startami to taktowanie kotła. Dopóki żaden cały dzień się nie skończył i nie został zapisany, mówi, że nie ma jeszcze żadnego dnia |
-| Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Pokazuje jej starty i zatrzymania, przejęcie kotła przez sterowanie, jego oddanie albo trzymanie go przez zapis ustawień, albo, przy zatrzymaniu, oddanie wysłane, ale jeszcze niepotwierdzone, które następny start ponawia — wezwanie ciepła, każdy początek i koniec wstrzymywania centralnego ogrzewania przez odcięcie zewnętrzne, z temperaturą zewnętrzną, progiem i powodem końca, zapisaną nastawę wody (zmiany o 1 °C i więcej), potrzebę obiegu, wodę obiegu za zaworem mieszającym, dopóki prowadzi go sterowanie (pierwszą wartość, potem zmiany o 1 °C i więcej), i każde zamknięcie jego zaworu dla bezpieczeństwa, z przyczyną, przytrzymanie „wyłącz” z VT, gdy zmienia się jego długość, alarmy, każdą prośbę **Grzej wodę teraz** i to, jak się skończyła, restart interfejsu kotła z czasem, po którym sterowanie znów wysłało swoje polecenia, oraz zapisane ustawienia, każde zmienione pole z wartością przed i po (temat główny i węzeł MQTT tylko jako „zmienione”). Każdy start i zatrzymanie mówi, dlaczego: Home Assistant wystartował albo się zatrzymuje, przeładowanie, zapisanie ustawień, integracja wyłączona albo znów włączona, nowa wersja; gdy wtyczka tego nie wie, mówi to. Każdy alarm ma wpis, gdy się zaczyna — z tym, co ustalił, a bez tego z tym, czego pilnuje — gdy zmienia się jego poziom albo ustalenie, a on trwa, i gdy się kończy: ustąpił, wtyczka się zatrzymała albo zmieniono ustawienia, z tym, jak długo trwał. Przy zatrzymaniu każdy trwający alarm się kończy; po starcie ten, który nadal trwa, otwiera się znowu jako „nadal trwa po ponownym starcie”, liczony od chwili, gdy się zaczął. Wpisy zapisane przez wcześniejszą wersję zostają, jakie były. Widać to jako pasy, które przybliża się przeciągnięciem, i jako listę z filtrami. **Dlaczego:** wpis o długim paleniu, o pokojach, które ciągle wołają, albo o częstych startach rozwija się pod **Dlaczego**: co wtyczka zobaczyła w tej chwili — jej liczby, każdy pokój i jak się miał (niedogrzany i nienagrzewający się, pominięty z powodu okna, świeżo podniesiona nastawa i tak dalej; termometr, który zamilkł, z tym, jak dawno VT go zmierzyło), wartości reguły, a dla startów każdy start z tym, co go wywołało. **Pokaż na wykresie** przesuwa wykresy na karcie Przegląd do tej chwili, w ciągu ostatnich 24 godzin; gdy wybrany jest inny zakres czasu, który jej nie obejmuje, wykresy wracają do ostatnich 24 h. Dowody zbiera się tylko w chwili zdarzenia, na 100 najnowszych wpisach, i są też w diagnostyce |
-| Stan i alarmy | Diagnoza kotła, każdy powód prostymi słowami z jego liczbami i dniami, które każda liczba obejmuje, metoda, którą oceniono starty, powód, dla którego jest wstępna, oraz dzień początku monitorowania z liczbą dni odczytanych sprzed niego ([4.1](#41-monitorowanie-i-diagnoza-kotła)); moce kotła wobec tego, czego potrzebuje dom; karta **Odcięcie zewnętrzne**, widoczna, gdy odcięcie jest włączone, mówi, czy teraz wstrzymuje centralne ogrzewanie, z progiem, pasmem, temperaturą zewnętrzną, skąd pochodzi i od kiedy; wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię — ten, którego nie da się ocenić, mówi dlaczego, a trend, ile ma odczytów i ile potrzeba; ten, który tu nie ma zastosowania — dryf histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem; stan sygnałów; wartości budynku z ich źródłem — wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka dopasowuje z obserwowanych dni; minimalną temperaturę zasilania na łagodne dni z uzasadnieniem albo z powodem, dla którego teraz nic nie proponuje |
+| Palnik | Dla pokazanego zakresu czasu (niżej), doba lub mniej: metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok i palenia (ogrzewanie, ciepła woda, nieznane). Także jak długo trwały pełne palenia ogrzewania, z wyróżnionymi krótkimi. Opis w całości pod tabelą. |
+| Zużycie | Gaz na stopniodzień i stopniodni, gaz na stopniodzień z ostatnich 12 tygodni i zmiana wobec przedwczoraj według przyczyn. Przy nieznanej wartości mówi, dlaczego. Opis w całości pod tabelą. |
+| Analizy | Sygnatura energetyczna i starty grzania palnika według godzin z ostatnich 4 tygodni. Opis w całości pod tabelą. |
+| Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Opis w całości pod tabelą. |
+| Stan i alarmy | Diagnoza kotła, moce kotła wobec tego, czego potrzebuje dom, karta odcięcia zewnętrznego, wszystkie alarmy, stan sygnałów, wartości budynku i minimalna temperatura zasilania na łagodne dni. Opis w całości pod tabelą. |
+
+**Zużycie, w całości.**
+
+- Gaz na stopniodzień i stopniodni: dla każdego dnia, o ile stopni na dworze było zimniej niż próg
+  grzania, zsumowane z ostatnich 7 dni. Kafelek podaje obecny próg.
+- Gaz na stopniodzień z ostatnich 12 tygodni. Pogoda wyrównuje się na stopień chłodu, więc tygodnie
+  da się porównać, a niżej znaczy lepiej. Każdy tydzień jest pokazany od 14 stopniodni i z
+  prawdopodobnym pasmem z rozrzutu dni tego domu.
+- Zmiana wobec przedwczoraj według przyczyn: **Pogoda**, **Ciepła woda**, **Temperatury w
+  pokojach** (średnia temperatura zadana w pokojach, ustawiana w VT, a nie ustawienia wtyczki) i
+  **Reszta**.
+- Przy nieznanej wartości mówi, dlaczego.
+
+**Analizy, w całości.**
+
+- Sygnatura energetyczna: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej.
+  Zimniejsze dni biorą więcej, a linia mówi, o ile więcej na każdy stopień. Bez wybranego licznika
+  gazu gaz jest oszacowany z modulacji, w jednostce danych gazu kotła.
+- Osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią, i obie porównane
+  przy tej samej temperaturze, każda z prawdopodobnym zakresem. Gdy oba zakresy na siebie zachodzą,
+  mówi, że różnicy nie widać.
+- Starty grzania palnika według godzin z ostatnich 4 tygodni, ciemniej znaczy więcej, dolny wiersz
+  to średnia każdej godziny. Wiele godzin z rzędu ze startami to taktowanie kotła.
+- Dopóki żaden cały dzień się nie skończył i nie został zapisany, mówi, że nie ma jeszcze żadnego
+  dnia.
+
+**Dziennik, w całości.**
+
+Dziennik pokazuje:
+
+- starty i zatrzymania wtyczki;
+- przejęcie kotła przez sterowanie, jego oddanie albo trzymanie go przez zapis ustawień;
+- przy zatrzymaniu oddanie wysłane, ale jeszcze niepotwierdzone, które następny start ponawia;
+- wezwanie ciepła;
+- każdy początek i koniec wstrzymywania centralnego ogrzewania przez odcięcie zewnętrzne, z
+  temperaturą zewnętrzną, progiem i powodem końca;
+- zapisaną nastawę wody (zmiany o 1 °C i więcej);
+- potrzebę obiegu;
+- wodę obiegu za zaworem mieszającym, dopóki prowadzi go sterowanie (pierwszą wartość, potem
+  zmiany o 1 °C i więcej), i każde zamknięcie jego zaworu dla bezpieczeństwa, z przyczyną;
+- przytrzymanie „wyłącz” z VT, gdy zmienia się jego długość;
+- alarmy;
+- każdą prośbę **Grzej wodę teraz** i to, jak się skończyła;
+- restart interfejsu kotła z czasem, po którym sterowanie znów wysłało swoje polecenia;
+- zapisane ustawienia, każde zmienione pole z wartością przed i po (temat główny i węzeł MQTT
+  tylko jako „zmienione”).
+
+Każdy start i zatrzymanie mówi, dlaczego: Home Assistant wystartował albo się zatrzymuje,
+przeładowanie, zapisanie ustawień, integracja wyłączona albo znów włączona, nowa wersja. Gdy
+wtyczka tego nie wie, mówi to.
+
+Każdy alarm ma wpis, gdy się zaczyna — z tym, co ustalił, a bez tego z tym, czego pilnuje. Ma
+kolejny wpis, gdy zmienia się jego poziom albo ustalenie, a on trwa, i wpis, gdy się kończy:
+ustąpił, wtyczka się zatrzymała albo zmieniono ustawienia, z tym, jak długo trwał.
+
+Przy zatrzymaniu każdy trwający alarm się kończy; po starcie ten, który nadal trwa, otwiera się
+znowu jako „nadal trwa po ponownym starcie”, liczony od chwili, gdy się zaczął. Wpisy zapisane
+przez wcześniejszą wersję zostają, jakie były.
+
+Widać to jako pasy, które przybliża się przeciągnięciem, i jako listę z filtrami.
+
+**Dlaczego:** wpis o długim paleniu, o pokojach, które ciągle wołają, albo o częstych startach
+rozwija się pod **Dlaczego**. Pokazuje, co wtyczka zobaczyła w tej chwili:
+
+- jej liczby;
+- każdy pokój i jak się miał (niedogrzany i nienagrzewający się, pominięty z powodu okna, świeżo
+  podniesiona nastawa i tak dalej; termometr, który zamilkł, z tym, jak dawno VT go zmierzyło);
+- wartości reguły;
+- dla startów, każdy start z tym, co go wywołało.
+
+**Pokaż na wykresie** przesuwa wykresy na karcie Przegląd do tej chwili, w ciągu ostatnich 24
+godzin; gdy wybrany jest inny zakres czasu, który jej nie obejmuje, wykresy wracają do ostatnich
+24 h. Dowody zbiera się tylko w chwili zdarzenia, na 100 najnowszych wpisach, i są też w
+diagnostyce.
+
+**Stan i alarmy, w całości.**
+
+- Diagnoza kotła, każdy powód prostymi słowami z jego liczbami i dniami, które każda liczba
+  obejmuje. Do tego metoda, którą oceniono starty, powód, dla którego jest wstępna, oraz dzień
+  początku monitorowania z liczbą dni odczytanych sprzed niego
+  ([4.1](#41-monitorowanie-i-diagnoza-kotła)).
+- Moce kotła wobec tego, czego potrzebuje dom.
+- Karta **Odcięcie zewnętrzne**, widoczna, gdy odcięcie jest włączone. Mówi, czy teraz wstrzymuje
+  centralne ogrzewanie, z progiem, pasmem, temperaturą zewnętrzną, skąd pochodzi i od kiedy.
+- Wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię. Ten, którego nie da się ocenić,
+  mówi dlaczego, a trend, ile ma odczytów i ile potrzeba. Ten, który tu nie ma zastosowania, jest
+  osobno w grupie **Nie dotyczy**, z powodem: dryf histerezy, gdy palenia kończą się z wezwaniem
+  VT, albo zbyt gorąca woda w obiegu, gdy żaden obieg nie ma własnego pomiaru.
+- Stan sygnałów.
+- Wartości budynku z ich źródłem: wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka
+  dopasowuje z obserwowanych dni.
+- Minimalna temperatura zasilania na łagodne dni z uzasadnieniem albo z powodem, dla którego teraz
+  nic nie proponuje.
 
 **Przegląd, w całości.**
 
@@ -1564,22 +1657,22 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 
 - Stan z przyczynami — gdy sterowanie nie może działać (**Niedozwolone**), to, co je blokuje,
   każda blokada z nazwy, żeby było wiadomo, co poprawić — i to, czy **Sterowanie** jest
-  włączone — administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w
-  ustawieniach Home Assistanta, gdzie przełącza się sterowanie; jego płomień jest wypełniony,
+  włączone. Administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w
+  ustawieniach Home Assistanta, gdzie przełącza się sterowanie. Jego płomień jest wypełniony,
   gdy palnik pali, obrysowany w kolorze grzania, gdy kocioł jest wezwany do grzania, a palnik nie
   pali — także wtedy, gdy wtyczka nie widzi palnika — i szary w pozostałych przypadkach.
 - Tytuł stanu mówi **Wzywa kocioł do grzania**, gdy sterowanie przekazuje wezwanie dalej (z
   dopiskiem „temperatura awaryjna”, gdy używa temperatury awaryjnej): to polecenie, które
   wtyczka wydaje, a nie znak, że kocioł grzeje.
-- Wiersz stanu pod tytułem mówi, co robi palnik: **Kocioł wezwany do grzania — palnik w tej
+- Wiersz stanu pod tytułem mówi, co robi palnik. Mówi **Kocioł wezwany do grzania — palnik w tej
   chwili nie pali**, **Kocioł wezwany do grzania — wtyczka nie widzi palnika** albo **Wtyczka nie
   widzi palnika**, gdy nie da się odczytać sygnału płomienia.
 - Gdy VT woła, a odcięcie zewnętrzne wstrzymuje centralne ogrzewanie, wiersz to mówi, z progiem
   i temperaturą zewnętrzną, jeśli wtyczka je zna ([Odcięcie
   zewnętrzne](#odcięcie-zewnętrzne)).
 - Kafelki z zadaną temperaturą wody, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem
-  i liczbą wołających pokoi, tak jak liczy je wtyczka — każdy pokój raz, nazwany tak, jak
-  nazywa go wtyczka: dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod
+  i liczbą wołających pokoi, tak jak liczy je wtyczka: każdy pokój raz, nazwany tak, jak
+  nazywa go wtyczka. Dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod
   nazwą nadrzędnego.
 - Obieg za zaworem mieszającym, który prowadzi wtyczka, ma własny kafelek: jego woda zmieszana, z
   jego nastawą i stanem jego zaworu.
@@ -1593,8 +1686,8 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 - Woda jest rysowana jako podgrzana tylko wtedy, gdy palnik pali na ogrzewanie (płomień
   włączony, poza ciepłą wodą): samo wezwanie do grzania jej nie podgrzewa.
 - Gdy nie wybrano sygnału pompy, woda jest rysowana w ruchu, gdy palnik pali na ogrzewanie albo na
-  ciepłą wodę: do strony ogrzewania, gdy pali na ogrzewanie, do zasobnika, gdy grzeje ciepłą
-  wodę; pompa kotła robi się zielona.
+  ciepłą wodę. Płynie do strony ogrzewania, gdy palnik pali na ogrzewanie, a do zasobnika, gdy
+  grzeje ciepłą wodę. Pompa kotła robi się zielona.
 - Gdy wtyczka nie odróżnia ogrzewania od ciepłej wody (**pali · ogrzewanie lub ciepła woda
   niepodane**), nic nie jest rysowane w ruchu.
 - Kocioł z zasobnikiem ma na rysunku też zawór trójdrogowy i obieg zasobnika, a port zaworu po
@@ -1607,29 +1700,31 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 - Gdy kocioł grzeje ciepłą wodę, obiegi stoją i są szare, bo woda idzie do zasobnika: kocioł
   daje ciepłej wodzie pierwszeństwo, to nie usterka.
 - Gdy wybrano sygnał **Pompa pracuje**, woda jest rysowana tak, jak mówi sygnał, także po
-  zakończeniu palenia, tam gdzie wtyczka wie, w którą stronę kocioł kieruje wodę (kocioł z
-  zasobnikiem bez sygnału ciepłej wody tego nie mówi, więc nic się tam nie rusza); gdy sygnał
+  zakończeniu palenia, tam gdzie wtyczka wie, w którą stronę kocioł kieruje wodę. Kocioł z
+  zasobnikiem bez sygnału ciepłej wody tego nie mówi, więc nic się tam nie rusza. Gdy sygnał
   jest wyłączony albo nieznany, żadna woda nie jest rysowana w ruchu.
 - Rury samego kotła ruszają się, gdy pali na ogrzewanie, także gdy żaden pokój nie jest
   otwarty.
 - Woda wchodzi do obiegu tylko tam, gdzie jest otwarte urządzenie jakiegoś pokoju w nim, tak jak
   liczy pokoje wtyczka (**Wołające o ciepło**).
-- Wtyczka liczy pokoje tylko przy sterowaniu, więc przy wyłączonym sterowaniu (**Tylko
+- Wtyczka liczy pokoje tylko przy sterowaniu. Dlatego przy wyłączonym sterowaniu (**Tylko
   monitorowanie**) obieg mówi, że wtyczka nie widzi jego pokoi, wszędzie tam, gdzie palnik może
   grzać, a **nie bierze ciepła**, gdy wiadomo, że palnik nie pali.
-- Każdy obieg mówi, co robi: **bierze ciepło** (podgrzany, a pokój w nim jest otwarty); **woda
-  krąży, teraz niepodgrzana** (pompa chodzi, palnik nie pali, pokój jest otwarty); **woda
-  krąży, żaden znany wtyczce pokój nie bierze ciepła** (widoczne, gdy pompa chodzi: woda
-  krąży, żaden pokój w nim nie woła); **żaden znany wtyczce pokój nie bierze ciepła**
-  (widoczne, gdy pompa nie chodzi albo nie wiadomo, czy chodzi); **nie bierze ciepła** (grzana jest
-  ciepła woda albo wiadomo, że palnik nie pali); **wtyczka nie widzi, czy ten obieg bierze
-  ciepło** albo **wtyczka teraz nie widzi pokoi tego obiegu**, gdy sygnał albo pokoje są
-  nieznane.
+- Każdy obieg mówi, co robi:
+  - **bierze ciepło** (podgrzany, a pokój w nim jest otwarty);
+  - **woda krąży, teraz niepodgrzana** (pompa chodzi, palnik nie pali, pokój jest otwarty);
+  - **woda krąży, żaden znany wtyczce pokój nie bierze ciepła** (widoczne, gdy pompa chodzi: woda
+    krąży, żaden pokój w nim nie woła);
+  - **żaden znany wtyczce pokój nie bierze ciepła** (widoczne, gdy pompa nie chodzi albo nie
+    wiadomo, czy chodzi);
+  - **nie bierze ciepła** (grzana jest ciepła woda albo wiadomo, że palnik nie pali);
+  - **wtyczka nie widzi, czy ten obieg bierze ciepło** albo **wtyczka teraz nie widzi pokoi tego
+    obiegu**, gdy sygnał albo pokoje są nieznane.
 - Sam kocioł mówi **pali · ogrzewanie**, **pali · ciepła woda**, **wezwany · palnik nie
   pali**, **ciepła woda · palnik nie pali**, **pali · ogrzewanie lub c.w.u., nie podano** albo
   **wtyczka nie widzi palnika**.
 - Dla chwili z przeszłości rysunek bierze to, co zapisano: obiegi, które wołały, a przy obiegu
-  zasilającym i grzejniki, i podłogówkę — jaki rodzaj pokoju wołał; historia sprzed tego
+  zasilającym i grzejniki, i podłogówkę — jaki rodzaj pokoju wołał. Historia sprzed tego
   zapisu pokazuje tylko zasilanie obiegu, bez gałęzi.
 - Obieg, który zasila i grzejniki, i podłogówkę, rozgałęzia się pod pompą na dwie gałęzie:
   grzejnik i pętlę podłogówki, osobno, każde podpisane pod spodem w szerokiej karcie.
@@ -1642,11 +1737,14 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 
 **Modulacja.**
 
-- Modulację palnika: jej wartość teraz — **Palnik nie pali**, gdy sygnał płomienia mówi, że
-  palnik nie pali, a nie 0 % —, najwyższą i średnią przy paleniu w pokazanym zakresie czasu,
-  średnią ważoną czasem i liczoną tylko z czasu, gdy płomień palił — dla zakresu z
-  przeszłości dużą liczbą jest ta średnia, tak podpisana, a obok stoi tylko najwyższa; pod
-  nimi ten zakres czasu na wykresie 0–100 % z zaznaczonym najwyższym punktem.
+- Modulacja palnika:
+  - jej wartość teraz — **Palnik nie pali**, gdy sygnał płomienia mówi, że palnik nie pali, a nie
+    0 %;
+  - najwyższa i średnia przy paleniu w pokazanym zakresie czasu, średnia ważona czasem i liczona
+    tylko z czasu, gdy płomień palił;
+  - dla zakresu z przeszłości dużą liczbą jest ta średnia, tak podpisana, a obok stoi tylko
+    najwyższa;
+  - pod nimi ten zakres czasu na wykresie 0–100 % z zaznaczonym najwyższym punktem.
 - Linia modulacji urywa się, gdy palnik nie pali, więc kocioł, który podaje wtedy 0 %, nie
   pokazuje spadku do 0.
 - Bez sygnału płomienia linia pokazuje wartości tak, jak je podaje kocioł, a średnia nie jest
@@ -1657,43 +1755,44 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 **Krzywa grzewcza i progi VT.**
 
 - Krzywa grzewcza z „gdzie jesteśmy”, decyzjami z ostatnich 7 dni i podglądem zmian jej
-  nachylenia i przesunięcia, rysowana jak zwykły wykres: temperatura na zewnątrz rośnie w prawo,
-  a woda w górę, więc krzywa opada w prawo (niektóre sterowniki kotłów rysują ją odwrotnie);
-  znacznik poza końcami wykresu rozciąga oś, do ±40 °C — zimny koniec zaczyna się od
-  −20 °C lub niżej, według projektowego mrozu, ciepły od +20 °C — a linie krzywej kończą się na
-  +20 °C; jej linie wyznaczają najniższą wodę i najwyższą, jaką przepuszcza instalacja —
-  najniższą z maksimum obiegu (70 °C, gdy go nie ma), maksimum kotła i sterowania.
+  nachylenia i przesunięcia. Jest rysowana jak zwykły wykres:
+  - temperatura na zewnątrz rośnie w prawo, a woda w górę, więc krzywa opada w prawo (niektóre
+    sterowniki kotłów rysują ją odwrotnie);
+  - znacznik poza końcami wykresu rozciąga oś, do ±40 °C. Zimny koniec zaczyna się od −20 °C lub
+    niżej, według projektowego mrozu, ciepły od +20 °C, a linie krzywej kończą się na +20 °C;
+  - jej linie wyznaczają najniższą wodę i najwyższą, jaką przepuszcza instalacja: najniższą z
+    maksimum obiegu (70 °C, gdy go nie ma), maksimum kotła i sterowania.
 - Gdy najniższej wody nie wpisano — kocioł standardowy albo zapisany jako niekondensacyjny przed
-  tym pytaniem — strona pokazuje „—” i prosi o wartość z instrukcji kotła, nigdy 20 °C,
+  tym pytaniem — strona pokazuje „—”. Prosi o wartość z instrukcji kotła, nigdy 20 °C,
   które tylko zastępuje ją, gdy sterowanie czeka.
-- Przy wyłączonym sterowaniu karta krzywej pokazuje, gdzie krzywa jest teraz — przy temperaturze
+- Przy wyłączonym sterowaniu karta krzywej pokazuje, gdzie krzywa jest teraz: przy temperaturze
   zewnętrznej, której by teraz użyła, wartość tylko do odczytu (atrybut `curve_outdoor_now`
-  **Stanu sterowania**) — oraz, jako osobny znacznik, własną wodę kotła teraz; kropki z
+  **Stanu sterowania**). Jako osobny znacznik pokazuje też własną wodę kotła teraz. Kropki z
   ostatnich 7 dni to własna woda kotła na tle temperatury zewnętrznej, godzina po godzinie.
-- Pod wykresem panel zmienia to, co może zmienić strona — nachylenie i przesunięcie, a na
-  poziomie zaawansowanym rampę i odstęp decyzji — każde własną kontrolką, z krótkim tekstem
-  o tym, co robi i czym ryzykuje; nachylenie i przesunięcie są rysowane na wykresie, przed i po
-  — przerywana linia to zapisana krzywa, ciągła to nowa — aż do zapisu; nachylenie można
+- Pod wykresem panel zmienia to, co może zmienić strona: nachylenie i przesunięcie, a na
+  poziomie zaawansowanym rampę i odstęp decyzji. Każde ma własną kontrolkę, z krótkim tekstem
+  o tym, co robi i czym ryzykuje. Nachylenie i przesunięcie są rysowane na wykresie, przed i po
+  — przerywana linia to zapisana krzywa, ciągła to nowa — aż do zapisu. Nachylenie można
   też zmienić, przeciągając niebieski punkt przy największym mrozie albo strzałkami w górę i
   w dół.
 - Przy obiegu za zaworem mieszającym z własną krzywą najpierw wybierz krzywą do zmiany,
-  **Główna** albo nazwę obiegu: nachylenie i przesunięcie zmieniają wtedy krzywą tego obiegu,
+  **Główna** albo nazwę obiegu. Nachylenie i przesunięcie zmieniają wtedy krzywą tego obiegu,
   rysowaną ciągłą linią w jego kolorze nad jego zapisaną, przerywaną, a jeden zapis zapisuje
   każdą zmienioną krzywą.
 
 ![Krzywa grzewcza z tym, gdzie jest teraz, i własną krzywą podłogi](../../images/curve-pl.png)
 
 - Kafelek **Progi VT** pokazuje dwa progi VT, jeśli wybrałeś je w **Połączeniu z Versatile
-  Thermostat**, z ich jednostkami; administrator zmienia je tam, przez własne `number.set_value`
-  Home Assistanta; pod nimi wymienia pokoje, które same nie wezwą kotła i na niego czekały, a
-  pozostałe zwija pod **Pokaż wszystkie** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza));
-  próg 0 pokazuje jako wyłączony.
+  Thermostat**, z ich jednostkami. Administrator zmienia je tam, przez własne `number.set_value`
+  Home Assistanta. Pod nimi wymienia pokoje, które same nie wezwą kotła i na niego czekały, a
+  pozostałe zwija pod **Pokaż wszystkie** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
+  Próg 0 pokazuje jako wyłączony.
 - Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła.
 
 **Wykresy.**
 
 - Pokazany zakres czasu — ostatnie 24 h, chyba że wybierzesz inny (niżej) — z recordera, jako
-  najwyżej trzy wykresy na jednej osi czasu, każdy tylko tam, gdzie jego encje są wskazane; obieg
+  najwyżej trzy wykresy na jednej osi czasu, każdy tylko tam, gdzie jego encje są wskazane. Obieg
   z własną wodą dodaje wykres (niżej).
 - Woda kotła: zasilanie jako pas od najniższego do najwyższego w każdym krótkim odcinku czasu,
   ze średnią jako linią; powrót; zadana, przerywana; i zacieniowany czas, gdy kocioł grzał
@@ -1703,7 +1802,7 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
   płomień, ogrzewanie i ciepła woda — każde na swoim pasku, gdy jego encja jest wskazana, ze
   stanem w zaznaczonej chwili.
 - Obieg z własną wodą — za zaworem mieszającym, który prowadzi wtyczka, albo z własnym
-  czujnikiem — ma własny wykres, **nazwa: woda obiegu**, po wodzie kotła: jego zasilanie i
+  czujnikiem — ma własny wykres, **nazwa: woda obiegu**, po wodzie kotła. Pokazuje jego zasilanie i
   powrót z własnych czujników, a dla zaworu mieszającego, który prowadzi wtyczka, także jego
   nastawę, z zacieniowanymi odcinkami, gdy zawór był zamknięty dla bezpieczeństwa.
 - Taki zawór ma jeszcze jeden pasek w pracy kotła, **nazwa: zawór**, gdy jego encja nastawy jest
