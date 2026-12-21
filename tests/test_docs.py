@@ -1175,15 +1175,14 @@ PLAIN_BLOCK_WORDS = 150
 
 # The sections a pass has put into plain language, by the ids both guides carry on a line of
 # their own right before the level-2 heading: no sentence over 40 words, no block over 150 words
-# may come back into them, in English or in Polish. A later pass adds its section's id
-# ("alarms-and-repair-issues").
-PLAIN_SECTION_IDS = ("how-it-works",)
+# may come back into them, in English or in Polish. A later pass adds its section's id.
+PLAIN_SECTION_IDS = ("how-it-works", "alarms-and-repair-issues")
 
 # The rest of the guide, per language: (sentences over 40 words, blocks over 150 words) at most,
 # as the last pass reached them. The counts may not rise. Each later pass lowers these ceilings;
 # a count below its ceiling passes, so lower the ceiling then, or the room it leaves is spent by
 # the next long sentence.
-PLAIN_CEILINGS: Mapping[str, tuple[int, int]] = {"en": (57, 7), "pl": (38, 5)}
+PLAIN_CEILINGS: Mapping[str, tuple[int, int]] = {"en": (36, 3), "pl": (22, 2)}
 
 # What does not end a sentence, per language (compared without case; the full stop is the one
 # after the abbreviation).
@@ -3161,11 +3160,19 @@ def _paragraph(words: int, lang: str = "en") -> str:
     return " ".join(parts)
 
 
+# The made-up guide holds every passed section of the real list, so a later pass that adds an id
+# breaks no test here: the tests work in the first one ("how-it-works"), the others are short.
+_PLAIN_OTHER_SECTIONS = "".join(
+    f'\n<a id="{anchor_id}"></a>\n\n## {number}. Passed too\n\nShort text.\n'
+    for number, anchor_id in enumerate(PLAIN_SECTION_IDS[1:], 6)
+)
+
+
 def _plain_guide(section: str, rest: str = "Short text.") -> str:
     return (
         "# Guide\n\n## 1. Start\n\nShort text.\n\n"
         '<a id="how-it-works"></a>\n\n## 4. How it works\n\n'
-        f"{section}\n\n## 5. Next\n\n{rest}\n"
+        f"{section}\n\n## 5. Next\n\n{rest}\n{_PLAIN_OTHER_SECTIONS}"
     )
 
 
@@ -3543,7 +3550,8 @@ def test_an_id_in_a_code_fence_or_with_no_heading_after_it_is_not_a_passed_secti
     root2 = _plain_root(tmp_path / "second")
     edit(root2, GUIDE_PL, "## 4. How it works", "### 4. How it works")
     edit(root2, GUIDE_PL, "## 5. Next", "### 5. Next")
-    finding = _only(check_guide_plain(root2))
+    edit(root2, GUIDE_PL, _PLAIN_OTHER_SECTIONS, "")  # no level-2 heading is left after the id
+    finding = _only(check_guide_plain(root2, passed=("how-it-works",)))
     assert (finding.file, finding.line) == (GUIDE_PL, 1)
     assert "how-it-works" in finding.message
 
