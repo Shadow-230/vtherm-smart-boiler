@@ -161,7 +161,13 @@ Each topic lives only in its file; do not copy it here.
   at a time: the next is opened only once the one before is
   merged — `qas` must be current to merge, so one opened beside another runs its checks again
   after that one's merge (the user's rule, 2026-11-22); meanwhile the next change waits on its
-  branch, locally. Auto-merge is off in the repository: Claude merges by hand once the checks
+  branch, locally. Small fixes that belong together — the same file, or the same fault in
+  several places — go into one pull request, not one each: every pull request into `qas` costs
+  a full run (the owner, 2026-12-21). So before asking the owner about one, Claude looks for the
+  fault's other places and asks once. What belongs to another work item, or waits for a
+  separate decision of the owner, stays apart. The full run itself is not cut to save time: it
+  is what keeps a broken change out of `qas` (the owner, 2026-12-21). Auto-merge is off in the
+  repository: Claude merges by hand once the checks
   pass. It never pushes to
   `qas` or `main` directly (the one exception: their first creation on 2026-10-07, before the
   rulesets), never force-pushes or deletes them, never makes a tag or a GitHub release (the
@@ -307,7 +313,10 @@ Each topic lives only in its file; do not copy it here.
   in line (English and Polish); `sb-docs-critic` challenges them. A critic gets the work, the
   rules and the sources, never its author's reasoning; the test writer works from the plan, not
   from the new code. A finding's fix goes to a new subagent of the role that owns the files (a
-  small one to the same). The main session checks every finding before it reaches the owner,
+  small one to the same). One exception (the owner, 2026-12-21): a small fix of tests alone — an
+  existing test or its helper put right, while the code it tests does not change — the main
+  session writes itself, with no subagent; tests for new or changed code stay the test
+  writer's, from the plan. The main session checks every finding before it reaches the owner,
   merges the branches, runs the checks the change can reach (below) and opens one pull request.
   Up to five subagents run at once, at most two of them on heavy work (the full test suite, the
   page's build, the tests in a browser).
