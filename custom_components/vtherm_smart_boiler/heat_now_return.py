@@ -435,8 +435,12 @@ async def async_return_at_removal(hass: HomeAssistant, entry_id: str) -> None:
         control = read_control(hass, owed.entity_id)
         # The boiler's confirmation is not followed any more: the entity tells.
         found = law.step(None if control is None else control.value, None, owed)
-        failed = found in (Step.WAIT, Step.NAME)
-        if found is Step.WRITE and control is not None:
+        if found is Step.DONE or found is Step.LEFT:
+            failed = False
+        elif found is Step.WAIT or found is Step.NAME:
+            failed = True
+        elif found is Step.WRITE and control is not None:
+            failed = False
             try:
                 await async_write(hass, control, value_for(owed, control))
             except WriteError as err:
@@ -444,6 +448,15 @@ async def async_return_at_removal(hass: HomeAssistant, entry_id: str) -> None:
                     "Putting the hot-water setpoint back failed at the removal: %s", err
                 )
                 failed = True
+        else:
+            # At a removal nothing looks again later: what cannot be judged is told to the user.
+            _LOGGER.warning(
+                "%s: unexpected step %r for the old heat now at the removal; nothing is "
+                "written, the value is named in a repair",
+                owed.entity_id,
+                found,
+            )
+            failed = True
         if failed:
             ir.async_create_issue(
                 hass,
