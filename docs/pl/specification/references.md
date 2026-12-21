@@ -114,6 +114,7 @@ znaczą więcej niż jedno”.
 | `W40`, `W40.n` | odrzucony czujnik zewnętrzny nie może wracać do krzywej grzewczej; `W40.n` to jeden krok | [plan-w40-outdoor-day-mean.md](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
 | `W40-D1` do `W40-D4` | decyzja dla właściciela w planie W40 | plan-w40-outdoor-day-mean.md |
 | `W41` do `W44` | pozostałe usterki w kodzie, które znalazło sprawdzenie dokumentów z 2026-12-21: najniższa wartość sterownika mieszania powyżej maksimum obiegu, przytrzymany napęd mieszający w jednostce, która tylko oddaje sterowanie, przestarzałe komentarze w kodzie, polska etykieta porównania dzień do dnia na stronie | [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”, grupa G |
+| `W45` | „Kocioł teraz”, gdy pokoje przestają wołać: bez płynącej wody rysowanej w ślepą rurę, napis przy kotle, gdy płomień jeszcze się pali i gdy pompa jeszcze pracuje, oraz powód, dla którego kocioł stoi, choć pokoje wołają | [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”, grupa H |
 | `VD1` do `VD8` | kroki wtyczki w VTherm Dashboard | [plan-vd-vtherm-dashboard.md](../../en/development/plans/plan-vd-vtherm-dashboard.md) |
 | `U1` do `U8` (wygląd) | kroki wyglądu wtyczki w VTherm Dashboard i na stronie Kocioł | [plan-u-dashboard-ui.md](../../en/development/plans/plan-u-dashboard-ui.md) |
 | `T1` do `T4` (panel) | testy tego wyglądu: montaż tak jak robi to gospodarz, prawdziwy panel, nasza własna strona, stanowisko testowe | plan-u-dashboard-ui.md, tabela testów |

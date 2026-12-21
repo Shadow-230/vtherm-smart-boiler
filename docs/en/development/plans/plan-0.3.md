@@ -84,7 +84,10 @@ the water temperature after them).
   the code) and W44 (the Polish label of the page's day-to-day comparison) are small and need
   none; they may go together. The owner gave this release no number. The rule of 0.3 and 0.4,
   "read and count only, nothing changes what is written to a boiler", holds for their own items:
-  these fixes are the next release's, whatever its number.
+  these fixes are the next release's, whatever its number. Beside them W45 (group H): what "Boiler
+  now" draws and says once the rooms stop calling, a fault the owner saw on the page on
+  2026-12-21. It changes the page only and gets a short step plan first. The owner asked for it
+  and named no release: it stands with the next release until the owner says otherwise.
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
@@ -477,6 +480,47 @@ W40, W41, W42; W43 and W44 are small and may go together.
   przedwczoraj", and the Polish guide follows it in two places, while the code compares the last 24
   hours with the 24 hours before. The label and the guide's two places are put right together, and
   the page is built again. A change of the page's texts. Small: no step plan.
+
+### H. "Boiler now" once the rooms stop calling (the owner, 2026-12-21)
+
+- **W45 The drawing and the boiler's words once the rooms stop calling.** The owner watched
+  "Boiler now" on a real installation while every room stopped calling, and then one called again.
+  Control did what it should; the page showed it badly at three moments:
+  1. **The rooms have stopped calling and the flame is still lit** — for the hold of VT's "off"
+     (`plan-i26-off-hold.md`), or while the boiler itself goes out. The boiler's words are
+     "burning · heating", the supply and return are drawn heated and moving, and every circuit is
+     still: the moving water ends above the circuits and starts again from nowhere. Nothing says
+     that no room calls.
+  2. **The flame is out and the pump still runs.** The same dead end, in the still colour, and the
+     boiler's words are only "idle".
+  3. **A room calls again while the boiler stands** — VT's central boiler below its threshold, or
+     waiting its activation delay. The drawing is right: water moves into the open branch, not
+     heated. But "Boiler now" does not say why the boiler stands. The reason is only in the Heat
+     call's `call_reason` and in the journal; the page shows it only for the outdoor cut-off (W33).
+
+  What is built — the simplest version, the owner's choice: nothing remembered from the last call,
+  no time limit, nothing new from the plugin:
+  - **No moving water into a dead end.** On the heating side the dashes run only as far as the
+    last circuit the water moves into. Where it moves into none, no dashes are drawn there, and
+    the pump's green mark alone says that it runs. The circuit's own words stay ("circulates, no
+    room the plugin sees takes heat"). The tank's loop is drawn as it is now. This changes the
+    rows of `plan-w31-boiler-now.md`, R4, that say "the headers move" with every circuit still,
+    and how W35-D1's rule is drawn.
+  - **The boiler's words.** The flame lit for heating while the rooms are known and none calls:
+    "burning · no room calls". The burner idle while the pump runs: "idle · the pump runs". The
+    owner's own wording for the second was "pump overrun"; the step plan settles it, since a pump
+    may run for another reason and the page says only what it sees.
+  - **Why the boiler stands while rooms call.** "Boiler now" says the Heat call's reason, as it
+    does for the outdoor cut-off: the rooms call and VT's central boiler does not, VT waits its
+    activation delay, the boiler reports a fault.
+
+  The known cost, accepted by the owner: for the minutes a room's valve takes to close after its
+  call ends, the drawing does not show the water that still moves through that room.
+
+  The page only: nothing changes in control or in what is written to a boiler. The same drawing is
+  shown in the VTherm Dashboard, so it changes there too. With it go the texts in English and
+  Polish, the page's tests and its browser tests, and the guide's section on "Boiler now" with its
+  pictures. A short step plan first.
 
 ## Before 0.3, and beside it
 

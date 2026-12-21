@@ -17,7 +17,8 @@ Status: current.
 
 Grouped by the release each item is aimed at. 0.3 and 0.4 only read and count; nothing in them
 changes what is written to a boiler. The next release holds the faults the documents' check found;
-W40, W41 and W42 are on the control path.
+W40, W41 and W42 are on the control path. W45, a fault the owner saw on the page, stands with them
+until the owner names its release.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
@@ -26,6 +27,7 @@ W40, W41 and W42 are on the control path.
 | Next release | W42 | A held mixing drive of a unit that only hands back: traced in the code first, a fix only if the fault is confirmed | in `plan-0.3.md` |
 | Next release | W43 | The code's stale comments, one with a value of the author's own floor; comments only | in `plan-0.3.md` |
 | Next release | W44 | The Polish label of the page's day-to-day comparison, and the Polish guide's two places that follow it | in `plan-0.3.md` |
+| Next release | W45 | "Boiler now" once the rooms stop calling: no moving water drawn into a dead end, the boiler's words for a flame still lit and for the pump running on, and why the boiler stands while rooms call; the page only, a short step plan first | in `plan-0.3.md` |
 | 0.3 | 0.3 | The plan of 0.3 and after: the boiler's data (0.3), where the starts come from (0.4), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.3 | W24 | The boiler's electrical power and current, from a smart plug or from the boiler | in `plan-0.3.md` |
 | 0.3 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in `plan-0.3.md` |
