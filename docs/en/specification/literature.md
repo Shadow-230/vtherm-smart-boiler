@@ -369,6 +369,15 @@ by author and year.
 - Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, pp. 10, 60: with the
   sensor and the forecast lost, the effective outdoor value it stores every 24 hours. The last
   day's mean after the hold.
+- U.S. Integrated Ocean Observing System (2020). *Manual for Real-Time Quality Control of In-situ
+  Temperature and Salinity Data*, v2.1, Test 8 "Flat Line Test", p. 19: each new reading is
+  flagged while it repeats the ones before it within a tolerance, so the finding lasts as long as
+  the value does and ends with the first reading beyond the tolerance, with no second source
+  asked. A standard for sea water, used by analogy; the band of 0.1 K is the plugin's own. A
+  sensor found stuck stays out until its reading moves.
+- U.S. Integrated Ocean Observing System (2020). *Manual for the Use of Real-Time Oceanographic
+  Data Quality Control Flags*, v1.2: "not evaluated, not available or unknown" is a flag apart
+  from "pass". No verdict is no all-clear: a missing or failed check does not take a sensor back.
 - Carbon Trust (2010). *Degree days for energy management*, CTG004. UK degree days use a base of
   15.5 °C for most buildings: above it no heating is needed. An outdoor reading at or above it
   all day while the house asks for heat is not outdoors (I19.11).
@@ -401,6 +410,12 @@ by author and year.
   building RC thermal models. *Energy and Buildings* 369, 117997.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Unmeasured heat gains absorbed by a room model.
+- U.S. Nuclear Regulatory Commission (2020). *Human-System Interface Design Review Guidelines*,
+  NUREG-0700, Rev. 3, 1.1-15, 5.2-3 and 5.2-4: a display shows the equipment's actual status, apart
+  from what is demanded; it gives no false indication of the plant's status; information that is
+  not validated is shown as such. Guidance for control rooms, used by analogy for the boiler's
+  drawing: moving water is not drawn where every circuit is known closed, and is drawn as before
+  where a circuit is not known.
 
 ## Airing and windows
 

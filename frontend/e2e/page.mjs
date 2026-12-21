@@ -9,7 +9,7 @@
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
 import { chartView } from "./chart.mjs";
 import { SCHEMATIC_DRAWING_MAX_PX, SCHEMATIC_MAX_HEIGHT_PX } from "./checks.mjs";
-import { deepText, drawnWater, NOW_CASES, waterProblems, wordProblems } from "./now.mjs";
+import { boilerBodyProblems, deepText, drawnWater, NOW_CASES, waterProblems, wordProblems } from "./now.mjs";
 
 /** The page's views (src/panel.ts, `TABS`), each with what shows it has drawn its data, as
  * scripts/screenshots.mjs waits for them. */
@@ -83,6 +83,8 @@ export async function runPage(browser, origin) {
         );
         problems.push(...wordProblems(nowCase, await page.evaluate(deepText, "vtherm-smart-boiler-overview"), lang));
         problems.push(...waterProblems(nowCase, await page.evaluate(drawnWater, "vtherm-smart-boiler-overview")));
+        // W45: the boiler's words stay inside its body, not cut.
+        problems.push(...((await page.evaluate(boilerBodyProblems, "vtherm-smart-boiler-overview")) ?? []));
         const shot = await screenshot(page, "page", `${nowCase.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);

@@ -164,6 +164,12 @@ class EntityTransport:
         # (I6, decision 9; ``mqtt_reports``): a later report than Home Assistant's own.
         self.heard: Mapping[Signal, float] = {}
 
+    @property
+    def gateway_outdoor(self) -> bool:
+        """Whether the outdoor temperature comes from the OpenTherm Gateway, whose 0 is not always
+        a reading (``core.signals.GatewayOutdoor``)."""
+        return Signal.OUTDOOR in self.gateway
+
     def signal_of(self, entity_id: str) -> Signal | None:
         return self._by_entity.get(entity_id)
 
@@ -189,7 +195,7 @@ class EntityTransport:
         default. ``unit``: a recorded state's unit where it was read without its attributes
         (I14.19)."""
         no_unit = unitless(self._hass)
-        if signal is Signal.OUTDOOR and signal in self.gateway:
+        if signal is Signal.OUTDOOR and self.gateway_outdoor:
             memory = self.outdoor if outdoor is None else outdoor
             reading = reading_from_state(signal, state, unitless=no_unit, unit=unit)
             return Reading(memory.read(reading.value), reading.reported_at, reading.changed_at)

@@ -388,3 +388,22 @@ def test_a_valve_that_does_not_close_caps_the_boiler_s_water_at_once() -> None:
     assert setpoint(decisions[1]) == 40.0
     assert Reason.LIMIT_CIRCUIT_MAX in decisions[1].reasons
     assert decisions[2].target == pytest.approx(CURVE.flow(cold))
+
+
+def test_w41_with_two_circuits_held_the_lower_maximum_holds() -> None:
+    """W41: a circuit held at 40 and another at 35 (a controller that cannot close, a valve that
+    cannot be reached): the boiler's water is the lowest of the maxima, at once."""
+    low = MixingCircuit("low", maximum=35.0, fixed=25.0, zones=frozenset({"hall"}))
+    two = replace(CONFIG, mixing=(FLOOR, low))
+    cold = -10.0
+    steps = [
+        step(0.0, outdoor_sensor=cold),
+        step(MIN, outdoor_sensor=cold, mixing_capped={"floor": 40.0, "low": 35.0}),
+        step(2 * MIN, outdoor_sensor=cold, mixing_capped={"floor": 40.0}),
+        step(3 * MIN, outdoor_sensor=cold, mixing_capped={"low": 35.0}),
+    ]
+    _state, decisions = run(steps, two)
+    assert setpoint(decisions[0]) == pytest.approx(CURVE.flow(cold))
+    assert setpoint(decisions[1]) == 35.0
+    assert setpoint(decisions[2]) == 40.0
+    assert setpoint(decisions[3]) == 35.0

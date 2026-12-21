@@ -33,11 +33,15 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     SafetyCause,
     TargetDrive,
     ValveDrive,
+    WaterHold,
     _on_step,
     boiler_need,
+    cannot_close,
     drive_target,
     drive_valve,
     follow_safety,
+    follow_target_hold,
+    follow_valve_hold,
     hand_back_target,
     hand_back_valve,
     target_wanted,
@@ -220,7 +224,9 @@ def test_closed_writes_the_entity_s_lowest() -> None:
 
 
 def test_an_entity_that_takes_nothing_at_or_below_the_maximum_gets_nothing() -> None:
-    """A target entity that cannot take the range: nothing written, closed or not."""
+    """A target entity that cannot take the range: nothing written while open. W41: the old rule
+    wrote nothing for a close either, whatever the controller showed; a close now writes the
+    lowest downwards only (``test_w41_…`` below) — with no shown value it still writes nothing."""
     above = EntityLimits(low=45.0, high=80.0, step=1.0)
     assert target_wanted(31.0, 40.0, above, closed=False) is None
     assert target_wanted(31.0, 40.0, above, closed=True) is None
@@ -438,3 +444,378 @@ def test_the_hand_back_leaves_the_valve_closed() -> None:
     drive = ValveDrive(True, 40.0, 0.0, 0.0, 40.0, 0.0)
     assert hand_back_valve(drive) == (ValveDrive(), 0.0)
     assert hand_back_valve(ValveDrive()) == (ValveDrive(), None)
+
+
+# --- W41: a controller that cannot close ---------------------------------------------------
+# The circuit's maximum is 40 °C in each of these.
+
+MAX = 40.0
+ABOVE = EntityLimits(low=45.0, high=80.0, step=0.5)  # a range wrong for a circuit of 40 °C
+
+
+@pytest.mark.parametrize(
+    ("low", "cannot"),
+    [(39.9, False), (40.0, False), (40.1, True), (45.0, True), (10.0, False), (None, False)],
+)
+def test_w41_a_controller_cannot_close_only_with_a_known_lowest_above_the_maximum(
+    low: float | None, cannot: bool
+) -> None:
+    assert cannot_close(EntityLimits(low=low, high=80.0), MAX) is cannot
+    assert cannot_close(EntityLimits(low=low), MAX) is cannot
+
+
+def test_w41_an_entity_that_tells_no_range_is_no_controller_that_cannot_close() -> None:
+    assert not cannot_close(EntityLimits(), MAX)
+    assert target_wanted(31.0, MAX, EntityLimits(), closed=True) == CLOSED_TARGET_C
+    assert target_wanted(31.0, MAX, EntityLimits(), closed=True, shown=60.0) == CLOSED_TARGET_C
+
+
+def test_w41_a_close_writes_the_lowest_where_the_controller_shows_more() -> None:
+    assert target_wanted(30.0, MAX, ABOVE, closed=True, shown=60.0) == 45.0
+    assert target_wanted(30.0, MAX, ABOVE, closed=True, shown=45.1) == 45.0
+
+
+@pytest.mark.parametrize("shown", [45.0, 35.0, 0.0, -5.0, None, math.nan])
+def test_w41_a_close_never_opens_the_valve_it_writes_nothing_downwards_only(
+    shown: float | None,
+) -> None:
+    """Shown at the lowest, below it, or not known: nothing — a close never raises a target."""
+    assert target_wanted(30.0, MAX, ABOVE, closed=True, shown=shown) is None
+
+
+def test_w41_an_open_circuit_gets_nothing_from_a_range_that_cannot_close() -> None:
+    assert target_wanted(30.0, MAX, ABOVE, closed=False, shown=60.0) is None
+    assert target_wanted(30.0, MAX, ABOVE, closed=False) is None
+
+
+def test_w41_a_range_that_can_close_closes_to_its_lowest_whatever_is_shown() -> None:
+    low = EntityLimits(low=5.0, high=60.0, step=0.5)
+    for shown in (None, 3.0, 5.0, 30.0, 60.0):
+        assert target_wanted(30.0, MAX, low, closed=True, shown=shown) == 5.0
+    assert target_wanted(30.0, MAX, EntityLimits(low=40.0), closed=True) == 40.0  # at the maximum
+
+
+def test_w41_a_close_goes_out_at_once_against_what_the_controller_shows() -> None:
+    """Written 30, shown 60, the lowest 45: the close is above the value written, below the shown
+    one: at once — the old rule compared with the value written alone and waited."""
+    drive = TargetDrive(True, 60.0, 30.0, 0.0)
+    after, written = drive_target(drive, 45.0, 10.0, read_back=60.0, urgent=True)
+    assert written == 45.0
+    assert after.written == 45.0
+    assert after.written_at == 10.0
+    assert after.found == 60.0
+    # not urgent: the same call waits for its interval
+    assert drive_target(drive, 45.0, 10.0, read_back=60.0)[1] is None
+
+
+def test_w41_a_close_already_written_and_not_yet_shown_waits_for_the_interval() -> None:
+    drive = TargetDrive(True, 60.0, 45.0, 100.0)
+    assert drive_target(drive, 45.0, 101.0, read_back=60.0, urgent=True)[1] is None
+    just_before = 100.0 + TARGET_INTERVAL_S - 1.0
+    assert drive_target(drive, 45.0, just_before, read_back=60.0, urgent=True)[1] is None
+    due = 100.0 + TARGET_INTERVAL_S
+    again, written = drive_target(drive, 45.0, due, read_back=60.0, urgent=True)
+    assert written == 45.0
+    assert again.written_at == due
+
+
+@pytest.mark.parametrize("read_back", [None, 45.0, 30.0, 10.0])
+def test_w41_an_urgent_value_not_below_what_is_shown_does_not_go_out_early(
+    read_back: float | None,
+) -> None:
+    """Urgent never writes upwards: a value above what is written and not below what the
+    controller shows waits as an ordinary change does."""
+    drive = TargetDrive(True, 60.0, 30.0, 0.0)
+    assert drive_target(drive, 45.0, 10.0, read_back=read_back, urgent=True)[1] is None
+
+
+def test_w41_an_urgent_value_below_the_one_written_still_goes_out_at_once() -> None:
+    drive = TargetDrive(True, 45.0, 31.0, 0.0)
+    after, written = drive_target(drive, 5.0, 1.0, urgent=True)
+    assert written == 5.0
+    assert after.written == 5.0
+    again, written = drive_target(drive, 5.0, 1.0, read_back=31.0, urgent=True)
+    assert written == 5.0
+    assert again.written == 5.0
+
+
+def test_w41_the_hand_back_is_moved_into_the_controllers_range() -> None:
+    """Found 35, range 45–80, the controller shows 60: the lowest, once; shown at or below the
+    lowest, or not known: nothing — and the drive lets go in every case."""
+    drive = TargetDrive(True, 35.0, 30.0, 0.0)
+    assert hand_back_target(drive, MAX, ABOVE, shown=60.0) == (TargetDrive(), 45.0)
+    for shown in (45.0, 30.0, None):
+        assert hand_back_target(drive, MAX, ABOVE, shown=shown) == (TargetDrive(), None)
+    assert hand_back_target(drive, MAX, ABOVE) == (TargetDrive(), None)
+
+
+def test_w41_the_hand_back_is_capped_at_the_maximum_and_the_highest_then_the_lowest() -> None:
+    drive = TargetDrive(True, 38.0, 30.0, 0.0)
+    assert hand_back_target(drive, MAX, EntityLimits(low=10.0, high=36.0)) == (TargetDrive(), 36.0)
+    wide = EntityLimits(low=10.0, high=60.0)
+    assert hand_back_target(replace(drive, found=55.0), MAX, wide) == (TargetDrive(), 40.0)
+    assert hand_back_target(replace(drive, found=5.0), MAX, wide) == (TargetDrive(), 10.0)
+
+
+def test_w41_a_normal_range_hands_back_as_before() -> None:
+    drive = TargetDrive(True, 38.0, 31.0, 0.0)
+    normal = EntityLimits(low=10.0, high=60.0, step=0.5)
+    assert hand_back_target(drive, MAX, normal) == (TargetDrive(), 38.0)
+    assert hand_back_target(drive, MAX, normal, shown=31.0) == (TargetDrive(), 38.0)
+    assert hand_back_target(drive, MAX) == (TargetDrive(), 38.0)
+    assert hand_back_target(replace(drive, found=55.0), MAX) == (TargetDrive(), 40.0)
+    nothing_found = TargetDrive(True, None, 31.0, 0.0)
+    assert hand_back_target(nothing_found, MAX, normal) == (TargetDrive(), None)
+    never = TargetDrive()
+    assert hand_back_target(never, MAX, ABOVE, shown=60.0) == (never, None)
+
+
+# W41: the water hold — the boiler's water held at the circuit's maximum.
+
+
+NO_HOLD = WaterHold()
+FINE = Safety()
+TRIPPED = Safety(0.0, True, 60.0)
+LOST = Safety(lost=True)
+
+
+def _target_hold(
+    hold: WaterHold = NO_HOLD,
+    safety: Safety = FINE,
+    *,
+    mixed: float | None = 30.0,
+    shown: float | None = None,
+    blocked: bool = True,
+) -> WaterHold:
+    return follow_target_hold(hold, safety, mixed=mixed, shown=shown, maximum=MAX, blocked=blocked)
+
+
+def test_w41_a_hold_is_off_by_default() -> None:
+    assert WaterHold() == WaterHold(False, False, None, None)
+    assert not WaterHold().held
+
+
+@pytest.mark.parametrize("shown", [60.0, 45.0, 35.0, None])
+def test_w41_a_trip_with_a_range_that_cannot_close_holds_at_once_whatever_is_shown(
+    shown: float | None,
+) -> None:
+    hold = _target_hold(safety=TRIPPED, mixed=43.0, shown=shown)
+    assert hold.held
+    assert hold.hot
+    assert hold.shown == shown
+
+
+def test_w41_a_trip_with_a_range_that_can_close_starts_no_hold_the_slow_rule_stays() -> None:
+    assert not _target_hold(safety=TRIPPED, mixed=43.0, shown=60.0, blocked=False).held
+    assert not _target_hold(safety=Safety(), mixed=43.0, shown=60.0).held  # not tripped yet
+    assert not _target_hold(safety=Safety(hot_since=0.0), mixed=43.0, shown=60.0).held
+
+
+@pytest.mark.parametrize(("shown", "held"), [(45.0, True), (60.0, True), (35.0, False)])
+def test_w41_the_sensor_lost_holds_where_the_controller_shows_above_the_maximum(
+    shown: float, held: bool
+) -> None:
+    hold = _target_hold(safety=LOST, mixed=None, shown=shown)
+    assert hold.held is held
+    assert not hold.hot  # hot water was not among its reasons
+
+
+def test_w41_the_sensor_lost_with_no_target_ever_shown_holds() -> None:
+    assert _target_hold(safety=LOST, mixed=None, shown=None).held
+
+
+def test_w41_the_sensor_lost_with_the_target_at_the_maximum_is_no_hold() -> None:
+    assert not _target_hold(safety=LOST, mixed=None, shown=MAX).held
+
+
+def test_w41_a_shown_value_not_known_now_is_the_last_one_shown() -> None:
+    assert _target_hold(WaterHold(shown=45.0), LOST, mixed=None, shown=None).held
+    assert not _target_hold(WaterHold(shown=35.0), LOST, mixed=None, shown=None).held
+    assert _target_hold(WaterHold(shown=35.0), LOST, mixed=None, shown=45.0).held
+    assert _target_hold(WaterHold(shown=45.0), LOST, mixed=None, shown=45.0).shown == 45.0
+    assert _target_hold(WaterHold(shown=45.0), LOST, mixed=None, shown=None).shown == 45.0
+    assert _target_hold(WaterHold(shown=45.0), LOST, mixed=None, shown=35.0).shown == 35.0
+
+
+def test_w41_the_hold_ends_only_with_both_the_water_back_and_the_target_at_or_below() -> None:
+    held = WaterHold(True, True, 45.0)
+    # water back at or below the maximum, the controller still shows above: goes on
+    assert _target_hold(held, mixed=38.0, shown=45.0).held
+    assert _target_hold(held, mixed=MAX, shown=45.0).held
+    assert _target_hold(held, mixed=38.0, shown=None).held  # the last one shown, 45
+    # the target at or below the maximum, the water still above: goes on
+    assert _target_hold(held, TRIPPED, mixed=43.0, shown=35.0).held
+    assert _target_hold(held, mixed=41.0, shown=35.0).held
+    # both: ends
+    assert not _target_hold(held, mixed=38.0, shown=35.0).held
+    assert not _target_hold(held, mixed=MAX, shown=MAX).held
+    assert not _target_hold(WaterHold(True, True, 35.0), mixed=38.0, shown=None).held
+
+
+def test_w41_the_hold_once_started_does_not_ask_for_the_range_again() -> None:
+    """The range put right (``blocked`` off) does not end it: the target shown still does."""
+    held = WaterHold(True, True, 45.0)
+    assert _target_hold(held, mixed=38.0, shown=45.0, blocked=False).held
+    assert not _target_hold(held, mixed=38.0, shown=35.0, blocked=False).held
+
+
+def test_w41_a_hold_by_a_lost_sensor_goes_on_while_the_target_is_above() -> None:
+    held = WaterHold(True, False, 45.0)
+    assert _target_hold(held, LOST, mixed=None, shown=45.0).held
+    assert _target_hold(held, LOST, mixed=None, shown=None).held
+    # lowered to 35: gone, the sensor still lost
+    assert not _target_hold(held, LOST, mixed=None, shown=35.0).held
+
+
+def test_w41_a_hold_by_a_lost_sensor_ends_with_a_reading_back() -> None:
+    held = WaterHold(True, False, 45.0)
+    for reading in (30.0, 38.0, MAX):
+        assert not _target_hold(held, mixed=reading, shown=45.0).held, reading
+    # a reading back above the maximum goes on
+    assert _target_hold(held, mixed=43.0, shown=45.0).held
+
+
+def test_w41_a_hold_by_hot_water_stays_while_the_sensor_is_lost_whatever_is_shown() -> None:
+    """Added after the code's critique: it ran too hot with that target, so it was not
+    regulating, and the last known water was above the maximum."""
+    held = WaterHold(True, True, 45.0)
+    for shown in (45.0, 60.0, MAX, 35.0, None):
+        assert _target_hold(held, LOST, mixed=None, shown=shown).held, shown
+    # a target at or below the maximum: still held, still "hot"
+    below = _target_hold(WaterHold(True, True, 35.0), LOST, mixed=None, shown=35.0)
+    assert below.held
+    assert below.hot
+    assert _target_hold(WaterHold(True, True, 35.0), TRIPPED, mixed=None, shown=None).held
+
+
+LOST_TRIPPED = Safety(0.0, True, 60.0, lost=True)  # too hot, then the sensor lost: it stays tripped
+
+
+@pytest.mark.parametrize("shown", [60.0, 45.0, MAX, 35.0, None])
+def test_w41_too_hot_water_with_the_sensor_then_lost_holds_whatever_the_target_shown(
+    shown: float | None,
+) -> None:
+    """A tripped safety, no reading, a controller whose lowest is above the maximum: held at
+    once — also with a target at or below the maximum, or never shown."""
+    hold = _target_hold(safety=LOST_TRIPPED, mixed=None, shown=shown)
+    assert hold.held
+    assert hold.hot
+    assert hold.shown == shown
+
+
+def test_w41_too_hot_then_lost_with_a_range_that_can_close_starts_no_hold() -> None:
+    assert not _target_hold(safety=LOST_TRIPPED, mixed=None, shown=60.0, blocked=False).held
+    assert not _target_hold(safety=LOST_TRIPPED, mixed=None, shown=None, blocked=False).held
+
+
+def test_w41_too_hot_then_lost_keeps_the_last_shown_when_nothing_is_shown_now() -> None:
+    hold = _target_hold(WaterHold(shown=35.0), LOST_TRIPPED, mixed=None, shown=None)
+    assert hold.held
+    assert hold.shown == 35.0
+
+
+def test_w41_the_hold_after_too_hot_water_and_a_lost_sensor_ends_with_the_reading_back() -> None:
+    """Too hot, the sensor lost, a reading back: it ends once the water is at or below the maximum
+    and the target shown is at or below it — as for a hold that was never lost."""
+    hold = _target_hold(safety=TRIPPED, mixed=60.0, shown=35.0)
+    assert hold.held
+    hold = _target_hold(hold, LOST_TRIPPED, mixed=None, shown=35.0)
+    assert hold.held
+    assert hold.hot
+    # a reading back, still above the maximum: goes on
+    assert _target_hold(hold, TRIPPED, mixed=43.0, shown=35.0).held
+    # at or below the maximum with the target at or below: ends
+    assert not _target_hold(hold, mixed=38.0, shown=35.0).held
+    assert not _target_hold(hold, mixed=MAX, shown=MAX).held
+    assert not _target_hold(hold, mixed=38.0, shown=None).held  # the last shown, 35
+    # at or below the maximum with the controller showing above it: goes on
+    assert _target_hold(hold, mixed=38.0, shown=45.0).held
+    assert _target_hold(WaterHold(True, True, None), mixed=38.0, shown=None).held  # never shown
+
+
+def test_w41_a_hold_a_lost_sensor_began_still_ends_at_a_target_at_or_below_the_maximum() -> None:
+    """As before the critique: only a hold that began with too hot water goes on with a lost
+    sensor whatever the target."""
+    began_lost = _target_hold(safety=LOST, mixed=None, shown=45.0)
+    assert began_lost.held
+    assert not began_lost.hot
+    for shown in (35.0, MAX):
+        assert not _target_hold(began_lost, LOST, mixed=None, shown=shown).held, shown
+    assert _target_hold(began_lost, LOST, mixed=None, shown=None).held  # the last shown, 45
+    # the reading back at or below the maximum: ends, with either target
+    assert not _target_hold(began_lost, mixed=38.0, shown=35.0).held
+    assert not _target_hold(began_lost, mixed=MAX, shown=MAX).held
+    assert not _target_hold(began_lost, mixed=38.0, shown=45.0).held
+    # a reading back above the maximum: goes on
+    assert _target_hold(began_lost, mixed=43.0, shown=35.0).held
+
+
+def test_w41_no_start_no_hold_on_a_good_reading() -> None:
+    for shown in (None, 35.0, 45.0, 60.0):
+        assert not _target_hold(mixed=30.0, shown=shown).held
+        assert not _target_hold(mixed=MAX, shown=shown, safety=Safety()).held
+
+
+# B: a valve that takes a position; a close that has not gone out.
+
+
+def _valve_hold(hold: WaterHold, safety: Safety, *, unsent: bool, now: float) -> WaterHold:
+    return follow_valve_hold(hold, safety, unsent=unsent, now=now)
+
+
+def test_w41_a_close_not_gone_out_holds_after_180_s_with_the_sensor_lost() -> None:
+    assert STUCK_S == 180.0
+    hold = _valve_hold(WaterHold(), LOST, unsent=True, now=1000.0)
+    assert not hold.held
+    assert hold.unsent_since == 1000.0
+    hold = _valve_hold(hold, LOST, unsent=True, now=1000.0 + STUCK_S - 1.0)
+    assert not hold.held
+    assert hold.unsent_since == 1000.0
+    hold = _valve_hold(hold, LOST, unsent=True, now=1000.0 + STUCK_S)
+    assert hold.held
+    assert _valve_hold(hold, LOST, unsent=True, now=5000.0).held  # goes on
+
+
+def test_w41_a_close_that_has_gone_out_ends_the_hold_and_the_wait() -> None:
+    held = WaterHold(True, False, None, 0.0)
+    ended = _valve_hold(held, LOST, unsent=False, now=500.0)
+    assert not ended.held
+    assert ended.unsent_since is None
+    waiting = _valve_hold(WaterHold(unsent_since=0.0), LOST, unsent=False, now=100.0)
+    assert not waiting.held
+    assert waiting.unsent_since is None
+    # a new failure counts from its own start
+    again = _valve_hold(ended, LOST, unsent=True, now=600.0)
+    assert again.unsent_since == 600.0
+    assert not _valve_hold(again, LOST, unsent=True, now=600.0 + STUCK_S - 1.0).held
+
+
+def test_w41_the_sensor_back_ends_the_hold() -> None:
+    held = WaterHold(True, False, None, 0.0)
+    assert not _valve_hold(held, Safety(), unsent=True, now=500.0).held
+
+
+def test_w41_a_close_not_gone_out_with_the_sensor_there_is_no_hold_of_this_kind() -> None:
+    hold = WaterHold()
+    for now in (0.0, 100.0, 1000.0, 100000.0):
+        hold = _valve_hold(hold, Safety(), unsent=True, now=now)
+        assert not hold.held
+    hot = _valve_hold(WaterHold(), TRIPPED, unsent=True, now=0.0)
+    assert not _valve_hold(hot, TRIPPED, unsent=True, now=10000.0).held
+
+
+def test_w41_nothing_unsent_is_no_wait() -> None:
+    assert _valve_hold(WaterHold(), LOST, unsent=False, now=0.0) == WaterHold()
+    assert not _valve_hold(WaterHold(), Safety(), unsent=False, now=10.0).held
+
+
+def test_w41_a_clock_set_back_starts_the_wait_again() -> None:
+    waiting = WaterHold(unsent_since=1000.0)
+    hold = _valve_hold(waiting, LOST, unsent=True, now=500.0)
+    assert not hold.held
+    assert hold.unsent_since == 500.0
+    assert not _valve_hold(hold, LOST, unsent=True, now=500.0 + STUCK_S - 1.0).held
+    assert _valve_hold(hold, LOST, unsent=True, now=500.0 + STUCK_S).held
+    # a time in the future while held: the wait starts again, nothing breaks
+    back = _valve_hold(WaterHold(True, False, None, 1000.0), LOST, unsent=True, now=500.0)
+    assert back.unsent_since == 500.0

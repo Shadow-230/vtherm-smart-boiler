@@ -8,7 +8,9 @@
 // A call is not heating: the burner counts as heating only where the flame and the boiler's own
 // modes say so, never from the call alone. Water is drawn moving where a pump signal the user
 // mapped says a pump runs; with no pump signal picked, while the burner burns on that side
-// (`movesOn`, plan-0.2.6.md W35-D1); and into a circuit only where a room device in it is open. A
+// (`movesOn`, plan-0.2.6.md W35-D1); and into a circuit only where a room device in it is open.
+// Plan W45: the heating side's headers move only while some circuit is open or not known closed;
+// where every circuit is known closed, the pump's green mark alone says it runs. A
 // signal the page cannot read as on or off, or that Signal problems calls stale or unavailable
 // (now only: it is always today's), or that shares its entity with another signal, is not known —
 // never on and never off. Wrong, missing and mixed-up input reads as not known or not picked,
@@ -69,7 +71,16 @@ export interface CircuitHeat {
   heated: boolean;
   /** Drawn with the dashes: the water moves on the heating side (`movesOn`) and `open === "open"`. */
   moving: boolean;
+  /** W45, K: the circuit takes no water — its mixing valve closed for safety, or, the rooms known,
+   * it is not open, `calling_circuits` is a list that does not name it and no room on it is in
+   * `unknown_zones` (not asked for a past moment, which does not hold that list). Never a guess:
+   * a list that cannot be read leaves it `false`. */
+  knownClosed: boolean;
 }
+
+/** W45, W1: why the boiler stands while rooms call — the Heat call's reason, one of the three the
+ * page tells. */
+export type Stands = "below_threshold" | "activation_delay" | "boiler_fault";
 
 export interface BoilerNow {
   /** Now (true) or a past moment (false): Signal problems is read only now. */
@@ -91,8 +102,21 @@ export interface BoilerNow {
   valve: ValveSide;
   /** The boiler's supply and return headers heated: burner "heating". */
   heatingHeated: boolean;
-  /** The headers moving: the water moves on the heating side (`movesOn`). */
+  /** The headers drawn moving: the water moves on the heating side (`movesOn`) and a circuit is
+   * open or one is not known closed (W45, M1 and M2). The drawing ends the dashes at the last
+   * circuit `moving`; with none moving, at the installation's last circuit. */
   heatingMoving: boolean;
+  /** W45, M3: the boiler's pump drawn at work — its signal on, or, with no signal picked, while the
+   * burner burns for heating or hot water. */
+  pumpAtWork: boolean;
+  /** W45, B1 but the burner's: now, **Calling for heat** is 0 with both its lists empty, Control
+   * state's `unknown_zones` is an empty list and VT's helper is `off`. Anything missing or
+   * unreadable is `false`: a room the plugin does not see might call. */
+  noRoomCalls: boolean;
+  /** W45, W1: why the boiler stands while rooms call — the Heat call's reason (as the cut-off's,
+   * from the entity the call was read from), while **Calling for heat** is above 0; else `null`.
+   * The burner's condition is the caller's. */
+  stands: Stands | null;
   /** The tank's loop heated: burner "hot_water". */
   tankHeated: boolean;
   /** The tank's loop moving: the water moves on the hot-water side (`movesOn`). */
@@ -184,14 +208,37 @@ function readCall(inputs: LiveInputs): Reading {
  * what the states do not give — the threshold, the outdoor value — stays `null`, never filled in. */
 function readCutoff(inputs: LiveInputs, call: Reading): CutoffHeld | null {
   if (call !== "off") return null;
-  const called = entityOf(inputs, idOf(inputs.installation.entities, "boiler_called"));
   const control = entityOf(inputs, idOf(inputs.installation.entities, "control_state"));
-  const fromHeatCall = called?.state === "on" || called?.state === "off";
-  const reason = (fromHeatCall ? called : control)?.attributes?.call_reason;
-  if (reason !== "outdoor_cutoff") return null;
+  if (callReason(inputs) !== "outdoor_cutoff") return null;
   const status = outdoorCutoff(control);
   if (status && status.status !== "holding") return null;
   return { threshold: status?.threshold ?? null, outdoor: status?.outdoor ?? null };
+}
+
+/** The Heat call's `call_reason` as the call was read: from the Heat call where it reads on or
+ * off, else from Control state. Whatever the entity holds — the caller tests it. */
+function callReason(inputs: LiveInputs): unknown {
+  const called = entityOf(inputs, idOf(inputs.installation.entities, "boiler_called"));
+  const control = entityOf(inputs, idOf(inputs.installation.entities, "control_state"));
+  const fromHeatCall = called?.state === "on" || called?.state === "off";
+  return (fromHeatCall ? called : control)?.attributes?.call_reason;
+}
+
+const STANDS: readonly string[] = ["below_threshold", "activation_delay", "boiler_fault"];
+
+/** W45, W1: the reason the boiler stands while rooms call — only with the call off and
+ * **Calling for heat** a number above 0; one of the three words, never another one. */
+function readStands(inputs: LiveInputs, call: Reading, calling: number | null): Stands | null {
+  if (call !== "off" || calling == null || !(calling > 0)) return null;
+  const reason = callReason(inputs);
+  return typeof reason === "string" && STANDS.includes(reason) ? (reason as Stands) : null;
+}
+
+/** An attribute that is a list of strings, else `null` (missing, no list, or an entry that is not
+ * a string: unreadable). */
+function stringList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.every((item) => typeof item === "string") ? (value as string[]) : null;
 }
 
 /** R2: the boiler surely has no hot water; a missing or malformed type or hot water is not it. */
@@ -311,13 +358,24 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
   const valve = valveOf(burner, hotWater, noHotWater);
   const heatingHeated = burner === "heating";
   const tankHeated = burner === "hot_water";
-  const heatingMoving = movesOn("heating", pump, burner, valve);
+  // Water moves on the heating side; whether the headers are drawn so also needs a circuit that is
+  // open or not known closed (W45), settled once the circuits are read.
+  const movesHeating = movesOn("heating", pump, burner, valve);
   const tankMoving = movesOn("hot_water", pump, burner, valve);
 
   // The rooms: "Calling for heat" with a number as its state.
   const entities = installation.entities;
   const demand = entityOf(inputs, idOf(entities, "demand_count"));
   const roomsKnown = demand != null && finiteNumber(demand.state);
+  const calling = roomsKnown ? Number(demand.state) : null;
+  // W45: Control state's rooms not known now. Read only now (a past moment does not hold it) and
+  // only from a Control state that is there; a list that cannot be read is `null`.
+  const controlState = entityOf(inputs, idOf(entities, "control_state"));
+  const controlReadable =
+    controlState != null &&
+    typeof controlState.state === "string" &&
+    !["", "unavailable", "unknown"].includes(controlState.state);
+  const unknownRooms = controlReadable ? stringList(controlState.attributes?.unknown_zones) : null;
   const infos = Array.isArray(installation.circuits) ? installation.circuits : [];
   const ids = new Set(infos.map((c) => c.id));
   const attributes = demand?.attributes ?? {};
@@ -336,7 +394,7 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
   const split = (room: Room) => (listed.get(room.id) ?? 0) > 1;
 
   // I28.5: a mixing valve the plugin closed for safety lets no water into its circuit — unless it
-  // does not close.
+  // does not close, or its controller takes no value low enough to close it (`no_value`, W41).
   const drives = mixingNow(inputs.states[idOf(entities, "control_state") ?? ""]);
 
   function roomsOf(info: CircuitInfo): Rooms {
@@ -358,7 +416,7 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     if (isMixing(info)) {
       const now = mixingFor(drives, info.id);
       const closed = now != null && (now.state === "safety" || now.safety != null);
-      safetyClosed = closed && !now.notClosing;
+      safetyClosed = closed && !now.notClosing && now.state !== "no_value";
     }
     // Rooms not known: every circuit not known, whatever the safety close says.
     if (!roomsKnown) return result("unknown", null, safetyClosed);
@@ -388,6 +446,29 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     return result(members.some(split) ? "unknown" : "open", null);
   }
 
+  // W45, K: a circuit is known closed where the plugin closed its mixing valve for safety. Else it
+  // is, where the rooms are known, not open, `calling_circuits` can be read and does not name it,
+  // and no room on it is in Control state's `unknown_zones` (read only now; a past moment goes by
+  // the recorded circuits). A room that no circuit on this page lists, and that is named as calling
+  // or (now) as not known, may send water to a circuit the page does not draw. Then no circuit is
+  // known closed, and the headers move as for a room not known (W45-D1, b). Such a room shows up
+  // where one was added while the page stayed open, or is on no circuit. A `calling_zones` that is
+  // there but cannot be read counts the same; one that is missing does not.
+  const callingCircuits = stringList(attributes.calling_circuits);
+  const callingRooms = stringList(attributes.calling_zones);
+  const callingZonesBad = callingRooms == null && attributes.calling_zones != null;
+  const unlistedRoomNamed =
+    callingZonesBad ||
+    (callingRooms ?? []).some((id) => !listed.has(id)) ||
+    (live && (unknownRooms ?? []).some((id) => !listed.has(id)));
+  function knownClosedOf(info: CircuitInfo, rooms: Rooms): boolean {
+    if (rooms.safetyClosed) return true;
+    if (unlistedRoomNamed) return false;
+    if (!roomsKnown || rooms.open === "open" || callingCircuits == null || callingCircuits.includes(info.id)) return false;
+    if (!live) return true; // a past moment: the recorded circuits decide
+    return unknownRooms != null && !roomsOn(info).some((room) => unknownRooms.includes(room.id));
+  }
+
   const seen = new Set<string>();
   const circuits: CircuitHeat[] = [];
   for (const info of infos) {
@@ -404,9 +485,24 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
       heated: state === "heat",
       // Water moves into the circuit only where it moves on the heating side (`movesOn`) and a
       // room device is open.
-      moving: heatingMoving && rooms.open === "open",
+      moving: movesHeating && rooms.open === "open",
+      knownClosed: knownClosedOf(info, rooms),
     });
   }
+  // W45, M1 and M2: the headers move where the water moves and some circuit is open or not known
+  // closed; with every circuit known closed (or none at all) nothing moves on the heating side.
+  const heatingMoving = movesHeating && circuits.some((c) => c.open === "open" || !c.knownClosed);
+
+  // W45, B1: no room calls — only now, with every reading there and empty, and VT's helper off.
+  const helperId = installation.heat_demand;
+  const helper = entityOf(inputs, typeof helperId === "string" && helperId !== "" ? helperId : null);
+  const noRoomCalls =
+    live &&
+    calling === 0 &&
+    stringList(attributes.calling_zones)?.length === 0 &&
+    callingCircuits?.length === 0 &&
+    unknownRooms?.length === 0 &&
+    helper?.state === "off";
 
   return {
     live,
@@ -422,6 +518,11 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     valve,
     heatingHeated,
     heatingMoving,
+    // M3: green with the signal on, or, with no signal picked, while the burner burns (the water
+    // moves through the boiler on either side), whatever the circuits do.
+    pumpAtWork: pump === "on" || movesHeating || tankMoving,
+    noRoomCalls,
+    stands: readStands(inputs, call, calling),
     tankHeated,
     tankMoving,
     roomsKnown,

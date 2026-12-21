@@ -674,14 +674,18 @@ def _visit_item(
 
 
 def _circuit_entities(visit: EntityVisit, item: Any) -> Any:
-    """A circuit with its flow sensor and the zones it lists visited (I8, decision F4: the
-    zones are the circuits')."""
+    """A circuit with its sensors, the entities of its own controller or mixing valve and the
+    zones it lists visited (I8, decision F4: the zones are the circuits')."""
     if not isinstance(item, Mapping):
         return item
     prefix = f"{CIRCUITS}.{item.get('id')}"
     result = _visit_item(visit, item, "flow_entity", f"{prefix}.flow_entity")
     result = _visit_item(visit, result, RETURN_ENTITY, f"{prefix}.{RETURN_ENTITY}")  # I30
-    for key in (REQUEST_ENTITY, NEEDED_ENTITY):  # I8 (F3)
+    # I8 (F3); W42: a mixing valve's entity too, of the drive in force — the other drive's, kept
+    # hidden, names nothing: not followed, not missed, free for another field.
+    drive = _mixing_drive(item)
+    driven = () if drive is None else (MIXING_DRIVE_ENTITIES[drive],)
+    for key in (REQUEST_ENTITY, NEEDED_ENTITY, *driven):
         result = _visit_item(visit, result, key, f"{prefix}.{key}")
     for key in (CIRCUIT_ZONES, *CIRCUIT_EMITTERS):
         listed = item.get(key)
@@ -894,7 +898,7 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
         # I14.8: the thermostats outside the boiler on purpose; anything but entity IDs passed.
         outside = item.get(OUTSIDE_BOILER)
         mixing = control is CircuitControl.MIXING_VALVE  # I28.1: its settings, kept otherwise
-        drive = _stored_answer(MixingDrive, item.get(MIXING_DRIVE)) if mixing else None
+        drive = _mixing_drive(item)
         circuits.append(
             Circuit(
                 circuit_id,
@@ -930,6 +934,14 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
             if other and item.get(key):
                 found[circuit_id] = str(item[key])
     return tuple(circuits), entities
+
+
+def _mixing_drive(item: Mapping[str, Any]) -> MixingDrive | None:
+    """How a circuit's mixing valve is driven; ``None`` for a circuit without one the plugin runs,
+    or without an answer."""
+    if item.get("control") != CircuitControl.MIXING_VALVE:
+        return None
+    return _stored_answer(MixingDrive, item.get(MIXING_DRIVE))
 
 
 def _stored_answer[E: StrEnum](kind: type[E], raw: object) -> E | None:

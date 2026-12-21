@@ -230,7 +230,7 @@ READS: dict[tuple[str, str], str] = {
     ("mixing_drive.py", "target_cannot_take"): _MIXING,
     ("mixing_drive.py", "valve_cannot_take"): _MIXING,
     ("mixing_drive.py", "valve_read"): _MIXING,
-    ("mixing_drive.py", "MixingDrives._async_write"): _MIXING,
+    ("mixing_drive.py", "MixingDrives._out_of_reach"): _MIXING + ", whether it exists",
     ("mixing_drive.py", "MixingDrives._own"): _MIXING,
     ("transport/writers.py", "_ServiceWriter._check_target"): _WRITE,
     ("transport/writers.py", "EntityWriter.hand_back"): _WRITE,

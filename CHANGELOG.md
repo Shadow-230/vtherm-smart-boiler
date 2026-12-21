@@ -28,6 +28,36 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **Outdoor sensor**: a sensor found stuck stays out of the heating curve and the outdoor cut-off
+  until its reading moves 0.1 °C, also after a restart; on an OpenTherm Gateway a reading of exactly
+  0 is no such move. One found reading too warm stays out while the weather entity gives no
+  reading, until a check with the weather finds it good, but still counts where it reads colder
+  than the held value or the weather entity's last-day average, which the curve then follows
+  instead. The alarm "Control: outdoor sensor left out" no longer comes on for a sensor colder
+  than the weather entity, and says why and since when. Before, the left-out sensor's own
+  readings could carry the curve again and leave the house cold. Nothing to do after the update.
+- **Mixing valve**: where a controller's lowest temperature is above the circuit's maximum, the
+  boiler's water is held at that maximum at once when the mixed water is too hot, or its sensor
+  is lost while the controller shows a higher target. A hold begun by too hot water goes on if
+  the sensor is then lost. A repair issue names the controller. A position valve whose close is
+  not sent for 3 minutes with the sensor lost does the same. Before, the water was held only
+  3 minutes after a hot reading, never without the sensor. Set the controller's range to take
+  values below the circuit's maximum. The alarms are now "Control: mixed water too hot" and
+  "Control: mixed water's sensor lost".
+- **Mixing valve, hand-back**: if the hand-back of a valve failed and the plugin no longer drives
+  it — its circuit, its entity or control left the settings, or the plugin was removed, disabled
+  or failed to set up —, a repair issue names the entity and what to set by hand, once. There is
+  none where another circuit drives the entity with control on. Renaming the entity is followed
+  in the settings, and no longer loses the temperature it had before control. Before, the valve
+  stayed as the plugin had left it, with no notice. The boiler's own hand-back is still retried
+  until confirmed.
+- **Boiler now, once the rooms stop calling**: moving water is drawn only as far as the last
+  circuit it enters; where every circuit is closed, only the pump's green mark shows it runs. The
+  boiler says **burning · no room calls** or **idle · the pump runs**. While rooms call and the
+  boiler stands, its status line says why: VT's central boiler does not call or waits its
+  activation delay, or the boiler reports a fault. Before, moving water ended nowhere, and nothing
+  said why. Where the plugin does not see the rooms, the drawing is as before. Control is
+  unchanged.
 - **Page's use comparison in Polish**: the label says "Zużycie wobec wczoraj", as the sensor does.
   Before, it said yesterday against the day before; the figures were right.
 

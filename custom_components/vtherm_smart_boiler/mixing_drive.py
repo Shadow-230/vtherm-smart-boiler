@@ -12,6 +12,9 @@ out whenever the drive holds the valve. Control no longer holding the boiler han
 once: A puts back the target found before control, B leaves the valve closed. What a drive holds
 is stored with the control state, so a restart hands back what the last run took. A write that
 fails is retried at the next step and shown (``drive_failed``); it never stops the boiler's control.
+W41: where the valve cannot be closed — a controller whose lowest is above the circuit's maximum, a
+position valve the close does not reach while the sensor is lost —, the boiler's water is held at
+the circuit's maximum (``core.mixing.WaterHold``) as where the valve does not close.
 """
 
 from __future__ import annotations
@@ -37,9 +40,13 @@ from .core.mixing import (
     SafetyCause,
     TargetDrive,
     ValveDrive,
+    WaterHold,
+    cannot_close,
     drive_target,
     drive_valve,
     follow_safety,
+    follow_target_hold,
+    follow_valve_hold,
     hand_back_target,
     hand_back_valve,
     target_wanted,
@@ -50,7 +57,8 @@ from .units import celsius_to, parse_number, temperature_to_celsius
 
 _LOGGER = logging.getLogger(__name__)
 
-# The second stage's finding: the valve does not close (``core.mixing.Safety.stuck``).
+# The second stage's finding: the valve does not close (``core.mixing.Safety.stuck``), or cannot be
+# told to (``core.mixing.WaterHold``, W41).
 VALVE_NOT_CLOSING = "valve_not_closing"
 # What each drive's entity may be (the form's filters, checked again at the save).
 TARGET_DOMAINS = ("number", "input_number", "climate")
@@ -163,6 +171,55 @@ def valve_read(hass: HomeAssistant, entity_id: str) -> float | None:
     return parse_number(raw)
 
 
+@dataclass(frozen=True, slots=True)
+class LeftValve:
+    """W42: a mixing valve the plugin still held as its last run ended, and that no circuit of the
+    settings takes back: nobody hands it back, so the user is told. ``drive``: ``None`` where the
+    record names none this version knows; ``found``: A, the target before control, °C, where
+    known."""
+
+    entity: str
+    drive: MixingDrive | None
+    found: float | None
+
+
+def split_stored(
+    raw: object, options: tuple[MixingOptions, ...]
+) -> tuple[dict[str, Any], tuple[LeftValve, ...]]:
+    """W42: the holds the last run stored (``MixingDrives.stored``), read against the circuits
+    control will drive (``options``): the records of a complete circuit with the same ID, entity
+    and drive, as stored — that circuit's drive takes them back —, then every other one, to be
+    told. A record that names no entity cannot be told: logged and dropped."""
+    if not isinstance(raw, Mapping):
+        if raw is not None:
+            _LOGGER.warning("Ignoring stored mixing valves that are not a mapping")
+        return {}, ()
+    drives = {m.circuit_id: m for m in options if m.complete}
+    kept: dict[str, Any] = {}
+    left: list[LeftValve] = []
+    for key, record in raw.items():
+        entity = record.get("entity") if isinstance(record, Mapping) else None
+        if not isinstance(record, Mapping) or not isinstance(entity, str) or not entity:
+            _LOGGER.warning("Ignoring a stored mixing valve that names no entity: %s", key)
+            continue
+        circuit_id = str(key)
+        drive = _drive_of(record.get("drive"))
+        mixing = drives.get(circuit_id)
+        same = mixing is not None and mixing.entity == entity and mixing.drive is drive
+        if same and drive is not None:
+            kept[circuit_id] = dict(record)
+        else:
+            left.append(LeftValve(entity, drive, parse_number(record.get("found"))))
+    return kept, tuple(left)
+
+
+def _drive_of(raw: object) -> MixingDrive | None:
+    try:
+        return MixingDrive(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return None
+
+
 @dataclass
 class _Circuit:
     """One circuit's drive at run time."""
@@ -178,10 +235,17 @@ class _Circuit:
     read_back: float | None = None  # what the entity shows now: °C (A) or % (B)
     failed: bool = False  # the last write failed: retried at the next step
     target_now: float | None = None  # the circuit's target at the last step, °C
+    hold: WaterHold = field(default_factory=WaterHold)  # W41: the boiler's water held
+    unsent: bool = False  # B: the safety close was tried and has not gone out
 
     @property
     def holding(self) -> bool:
         return self.target.holding or self.valve.holding
+
+    @property
+    def not_closing(self) -> bool:
+        """The valve does not close, or cannot be told to: the boiler's water is held."""
+        return self.safety.stuck or self.hold.held
 
 
 class MixingDrives:
@@ -204,6 +268,9 @@ class MixingDrives:
             if m.circuit_id in by_id and m.complete
         }
         self.took = False  # a drive took its entity this step: the store saves at once
+        # W42: stored holds no circuit here takes back and the setup could not tell the user of
+        # (the told ones have left the state before): stored again, to be told at the next start.
+        self._untold: dict[str, Any] = {}
 
     @property
     def configured(self) -> bool:
@@ -211,7 +278,12 @@ class MixingDrives:
 
     @property
     def holding(self) -> bool:
-        return any(c.holding for c in self._circuits.values())
+        return bool(self.held)
+
+    @property
+    def held(self) -> frozenset[str]:
+        """The circuits whose drive holds its entity: the control state is saved as they change."""
+        return frozenset(cid for cid, c in self._circuits.items() if c.holding)
 
     @property
     def closed(self) -> frozenset[str]:
@@ -220,9 +292,28 @@ class MixingDrives:
 
     @property
     def capped(self) -> dict[str, float]:
-        """The circuits whose valve does not close, with their maximum: the boiler's water is
-        capped at it (``ControlInputs.mixing_capped``, the second stage)."""
-        return {cid: c.circuit.maximum for cid, c in self._circuits.items() if c.safety.stuck}
+        """The circuits whose valve does not close, or cannot be told to, with their maximum: the
+        boiler's water is capped at it (``ControlInputs.mixing_capped``, the second stage)."""
+        return {cid: c.circuit.maximum for cid, c in self._circuits.items() if c.not_closing}
+
+    def cannot_close(self) -> dict[str, float]:
+        """W41: the circuits whose controller cannot close now — its lowest above the circuit's
+        maximum —, with that lowest in °C."""
+        found: dict[str, float] = {}
+        for cid, c in self._circuits.items():
+            limits = self._limits(c)
+            if limits is None or limits.low is None:
+                continue
+            if cannot_close(limits, c.circuit.maximum):
+                found[cid] = limits.low
+        return found
+
+    def _limits(self, c: _Circuit) -> EntityLimits | None:
+        """What A's controller takes now; ``None`` for B's valve."""
+        if c.circuit.drive is not MixingDrive.TARGET:
+            return None
+        assert c.options.entity is not None  # a complete circuit has one
+        return target_limits(self._hass, c.options.entity)
 
     def safety_alarms(self) -> set[str]:
         """What the safety finds now, of every circuit — the control alarms it raises: the mixed
@@ -234,7 +325,7 @@ class MixingDrives:
                 found.add(SafetyCause.TOO_HOT.value)
             if c.safety.lost:
                 found.add(SafetyCause.SENSOR_LOST.value)
-            if c.safety.stuck:
+            if c.not_closing:
                 found.add(VALVE_NOT_CLOSING)
         return found
 
@@ -250,7 +341,7 @@ class MixingDrives:
                 "read_back": None if c.read_back is None else round(c.read_back, 1),
                 "state": c.state.value,
                 "safety": None if c.safety.cause is None else c.safety.cause.value,
-                "valve_not_closing": c.safety.stuck,
+                "valve_not_closing": c.not_closing,
                 "drive_failed": c.failed,
             }
             for cid, c in self._circuits.items()
@@ -298,6 +389,26 @@ class MixingDrives:
                 c.state = DriveState.RECOGNITION if recognition else c.state
             else:
                 await self._async_drive(c, need, now, heating)
+            self._follow_hold(c, now)
+
+    def _follow_hold(self, c: _Circuit, now: float) -> None:
+        """W41: whether the boiler's water is held at the circuit's maximum from the next step on,
+        control holding the boiler: A by the controller's range and the target it showed as the
+        step began, B by its close gone out or not."""
+        if not c.safety.closes:
+            c.unsent = False
+        limits = self._limits(c)
+        if limits is None:
+            c.hold = follow_valve_hold(c.hold, c.safety, unsent=c.unsent, now=now)
+            return
+        c.hold = follow_target_hold(
+            c.hold,
+            c.safety,
+            mixed=c.mixed,
+            shown=c.read_back,
+            maximum=c.circuit.maximum,
+            blocked=cannot_close(limits, c.circuit.maximum),
+        )
 
     def _read_back(self, c: _Circuit) -> float | None:
         entity = c.options.entity
@@ -315,7 +426,9 @@ class MixingDrives:
         assert entity is not None  # a complete circuit has one
         if c.circuit.drive is MixingDrive.TARGET:
             limits = target_limits(self._hass, entity)
-            wanted = target_wanted(target, c.circuit.maximum, limits, closed=closed)
+            wanted = target_wanted(
+                target, c.circuit.maximum, limits, closed=closed, shown=c.read_back
+            )
             urgent = closed or (c.target.written or 0.0) > c.circuit.maximum
             drive, value = drive_target(
                 c.target,
@@ -326,8 +439,8 @@ class MixingDrives:
                 step=limits.step,
                 urgent=urgent,
             )
-            if wanted is None:
-                c.state = DriveState.NO_VALUE
+            if wanted is None or cannot_close(limits, c.circuit.maximum):
+                c.state = DriveState.NO_VALUE  # its lowest written at a close closes no valve
             else:
                 c.state = DriveState.SAFETY if closed else DriveState.REGULATING
             took = not c.target.holding and drive.holding
@@ -349,26 +462,36 @@ class MixingDrives:
         )
         c.state = valve.state
         took = not c.valve.holding and valve.holding
-        if position is None or await self._async_write(c, entity, position, None):
+        sent = position is None or await self._async_write(c, entity, position, None)
+        c.unsent = closed and not sent
+        if sent:
             c.valve = valve
             self.took = self.took or took
             c.command = valve.position
 
     async def _async_hand_back(self, c: _Circuit, timeout_s: float = WRITE_TIMEOUT_S) -> None:
-        """Hand one drive back, once: A's target found put back, B's valve left closed. A write
-        that fails keeps it held, tried again at the next step."""
+        """Hand one drive back, once: A's target found put back, inside its controller's range,
+        B's valve left closed. A write that fails keeps it held, tried again at the next step —
+        and so does a controller out of reach whose range is wrong (W41): whether its lowest is
+        to be written is known only once it shows its target again."""
         c.state = DriveState.OFF
+        c.hold, c.unsent = WaterHold(), False  # only while control holds the boiler
         if not c.holding:
             return
         entity = c.options.entity
         assert entity is not None
         if c.circuit.drive is MixingDrive.TARGET:
-            drive, value = hand_back_target(c.target, c.circuit.maximum)
             limits = target_limits(self._hass, entity)
+            maximum, found = c.circuit.maximum, c.target.found
+            shown = target_read(self._hass, entity)
+            if found is not None and cannot_close(limits, maximum) and self._out_of_reach(entity):
+                c.failed = True
+                return
+            drive, value = hand_back_target(c.target, maximum, limits, shown=shown)
             if value is None or await self._async_write(
                 c, entity, value, limits, exact=True, timeout_s=timeout_s
             ):
-                c.target, c.command = drive, None
+                c.target, c.command, c.failed = drive, None, False
             return
         valve, position = hand_back_valve(c.valve)
         if position is None or await self._async_write(
@@ -386,6 +509,10 @@ class MixingDrives:
             except Exception:  # the boiler's own hand-back must still go out
                 _LOGGER.exception("Handing a mixing valve back failed")
 
+    def _out_of_reach(self, entity: str) -> bool:
+        state = self._hass.states.get(entity)
+        return state is None or state.state == "unavailable"
+
     async def _async_write(
         self,
         c: _Circuit,
@@ -399,11 +526,10 @@ class MixingDrives:
         """One write, in the entity's own unit, within ``timeout_s``; whether it went through. A
         failure is logged once until a write gets through again, and shown."""
         domain = _domain(entity)
-        state = self._hass.states.get(entity)
         service, key = _SERVICES[domain]
         data: float | int = round(value) if domain == "valve" else value
         try:
-            if state is None or state.state == "unavailable":
+            if self._out_of_reach(entity):
                 raise ValueError(f"{entity} is not there")
             if limits is not None:
                 data = self._own(entity, value, limits, exact=exact)
@@ -442,30 +568,54 @@ class MixingDrives:
 
     # --- the store -----------------------------------------------------------------------
 
+    def rename_entity(self, old: str, new: str) -> bool:
+        """W42: Home Assistant renamed an entity: a drive of it goes on through the new name, its
+        hold stored under it. Whether one did."""
+        changed = False
+        for c in self._circuits.values():
+            if c.options.entity == old:
+                c.options = replace(c.options, entity=new)
+                changed = True
+        return changed
+
     def stored(self) -> dict[str, Any]:
-        """What a restart must know: each drive that holds its entity, with A's target found."""
+        """What a restart must know: each drive that holds its entity, with A's target found —
+        never above the circuit's maximum, as it is put back and as the user may be told it. With
+        them the holds the user could not be told of yet (W42)."""
         found: dict[str, Any] = {}
         for cid, c in self._circuits.items():
             if c.holding:
+                before = c.target.found
                 found[cid] = {
                     "entity": c.options.entity,
                     "drive": c.circuit.drive.value,
-                    "found": c.target.found,
+                    "found": None if before is None else min(before, c.circuit.maximum),
                     "written": c.command,
                 }
+        driven = {record["entity"] for record in found.values()}
+        for cid, record in self._untold.items():
+            if record["entity"] in driven:
+                continue  # held again: nobody has to put it right by hand
+            key = cid
+            while key in found:  # its circuit holds another entity now
+                key += "_"
+            found[key] = record
         return found
 
     def restore(self, raw: object) -> None:
         """What the last run stored: a drive held through the same entity and drive is held again
-        — handed back at the first step control does not hold the boiler; another's is left (its
-        options changed: the user's own)."""
+        — handed back at the first step control does not hold the boiler; another's is left: the
+        setup has told the user of it (``split_stored``), or could not and it stays stored."""
+        self._untold = {}
         if not isinstance(raw, Mapping):
             return
         for cid, kept in raw.items():
-            c = self._circuits.get(str(cid))
-            if c is None or not isinstance(kept, Mapping):
+            if not isinstance(kept, Mapping):
                 continue
-            if kept.get("entity") != c.options.entity or kept.get("drive") != c.circuit.drive:
+            c, entity = self._circuits.get(str(cid)), kept.get("entity")
+            if c is None or entity != c.options.entity or kept.get("drive") != c.circuit.drive:
+                if isinstance(entity, str) and entity:
+                    self._untold[str(cid)] = dict(kept)
                 continue
             written = parse_number(kept.get("written"))
             if c.circuit.drive is MixingDrive.TARGET:

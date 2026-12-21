@@ -3,7 +3,7 @@
 // whose entity is not picked in the settings is not shown; nothing is filled in. Nothing of VT is
 // read (plan-i12-vtherm-api.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
-import { boilerNow, heatStateOf, type BoilerNow } from "./boiler-now";
+import { boilerNow, heatStateOf, type BoilerNow, type Stands } from "./boiler-now";
 import { circuitName } from "./circuit-name";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
@@ -37,6 +37,11 @@ export interface StatusView {
    * the outdoor cut-off holds heating off and the burner is not lit; absent otherwise. It takes
    * the place of the burner's words (`heatWords`): nothing waits for the burner here. */
   held?: string;
+  /** W45: why the boiler stands while rooms call — "Rooms call, VT's central boiler does not", "VT's
+   * central boiler waits its activation delay" or "The boiler reports a fault", in the plugin's own
+   * words (`callReasonText`), where the burner is not lit or not seen; absent otherwise, and where
+   * the plugin's texts are not loaded. Takes the burner's words' place as `held` does, after it. */
+  stands?: string;
   /** The control state's own code ("heating", "idle", …), or "monitoring" without control. */
   code: string;
 }
@@ -66,6 +71,9 @@ export interface LiveInputs {
   reasonText?: (code: string) => string;
   /** A blocker's text in the user's language; empty where it is not to be had (I28). */
   blockerText?: (code: string) => string;
+  /** W45: a Heat call reason's text (`call_reason`) in the user's language; empty where it is not
+   * to be had. */
+  callReasonText?: (code: string) => string;
   /** The states are a past moment's (the Overview's picked moment); absent: now. */
   past?: boolean;
 }
@@ -129,13 +137,38 @@ function codesDetail(
  * blocker named, so the page says what to fix (I28, the owner's decision of 2026-12-10); else
  * its reasons. `held` (W33): the outdoor cut-off is told in its own sentence, so its reason is
  * not told twice. */
-function reasonsDetail(inputs: LiveInputs, control: HassEntity, held: string | null): string {
+function reasonsDetail(
+  inputs: LiveInputs,
+  control: HassEntity,
+  held: string | null,
+  stands: { text: string; skip: string } | null,
+): string {
   if (control.state === "not_allowed") {
     const blockers = codesDetail(control, "blockers", inputs.blockerText);
     if (blockers) return blockers;
   }
-  const reasons = codesDetail(control, "reasons", inputs.reasonText, held == null ? undefined : "outdoor_cutoff");
-  return held == null ? reasons : [held, reasons].filter(Boolean).join(" · ");
+  // W45: the sentence of why the boiler stands leads, and the control reason that says the same is
+  // not told twice (the others stay).
+  const skip = held == null ? stands?.skip : "outdoor_cutoff";
+  const reasons = codesDetail(control, "reasons", inputs.reasonText, skip);
+  const lead = held ?? stands?.text ?? null;
+  return lead == null ? reasons : [lead, reasons].filter(Boolean).join(" · ");
+}
+
+/** W45, the plugin's words for each reason the boiler stands, and the control reason that tells the
+ * same (`below_threshold`: no room's call reaches the boiler, so Control state says "no demand"). */
+const STANDS_SKIPS: Record<Stands, string> = {
+  below_threshold: "no_demand",
+  activation_delay: "activation_delay",
+  boiler_fault: "boiler_fault",
+};
+
+/** W45, W1: the sentence of why the boiler stands while rooms call, with the control reason it
+ * replaces; `null` where there is none to tell or the plugin's text for it is not to be had. */
+function standsWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: string } | null {
+  if (now.stands == null) return null;
+  const text = inputs.callReasonText?.(now.stands);
+  return typeof text === "string" && text.trim() !== "" ? { text, skip: STANDS_SKIPS[now.stands] } : null;
 }
 
 /** W33 (the owner's decisions of 2026-12-18): VT calls and the outdoor cut-off holds heating off —
@@ -154,9 +187,9 @@ function heldWords(inputs: LiveInputs, now: BoilerNow): string | null {
 }
 
 /** The status line's words for the burner and the call: the cut-off's sentence where it applies,
- * else the burner's (`status.heat_<heat>`). */
+ * else (W45) why the boiler stands while rooms call, else the burner's (`status.heat_<heat>`). */
 export function heatWords(status: StatusView, t: Translate): string {
-  return status.held ?? t(`status.heat_${status.heat}`);
+  return status.held ?? status.stands ?? t(`status.heat_${status.heat}`);
 }
 
 function statusView(inputs: LiveInputs): StatusView {
@@ -165,14 +198,19 @@ function statusView(inputs: LiveInputs): StatusView {
   const heat = heatStateOf(now);
   // The call is off for the cut-off, and the burner is not lit: not "called, the burner waits".
   // Where the flame burns (hot water) the burner's own words stand.
-  const held = heat === "off" || heat === "unknown" ? heldWords(inputs, now) : null;
+  const notLit = heat === "off" || heat === "unknown";
+  const held = notLit ? heldWords(inputs, now) : null;
+  // W45: rooms call and the boiler stands (the burner not lit or not seen): the plugin's own words
+  // for why; never together with the cut-off's sentence.
+  const stands = notLit && held == null ? standsWords(inputs, now) : null;
   const control = plugin(inputs, "control_state");
   if (control && control.state !== "unavailable") {
     return {
       title: controlStateText(control.state, inputs.stateText(control), t),
-      detail: reasonsDetail(inputs, control, held),
+      detail: reasonsDetail(inputs, control, held, stands),
       heat,
       ...(held == null ? {} : { held }),
+      ...(stands == null ? {} : { stands: stands.text }),
       code: control.state,
     };
   }
