@@ -834,34 +834,59 @@ def test_a_linked_lib_is_refused_though_the_other_copy_it_points_to_would_pass(
     assert other.calls() == []  # and nothing asked the other copy's host either
 
 
-def test_a_linked_lib_whose_target_lies_in_no_checkout_asks_the_host_nothing(
-    bench: Bench, tmp_path: Path
-) -> None:
-    """The link leads to a folder that holds no ``devenv/local.env``: ``lib.py`` reads that file
-    for its configuration before it judges anything, so the import ends there. Whatever the
-    ending, the process fails and nothing is asked of the host."""
-    target = tmp_path / "lib-copy.py"
-    shutil.copyfile(bench.path("devenv/j4/lib.py"), target)
-    link_lib_to(bench, target)
-    out = bench.run()
-    assert out.proc.returncode != 0
-    assert out.proc.stdout == ""
-    assert out.calls == []
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="lib.py reads devenv/local.env at ROOT, which a link leads elsewhere, before it"
-    " judges the link: the import ends in a FileNotFoundError traceback, not the one line",
-)
+@pytest.mark.parametrize("what", ["lib", "run"])
 def test_a_linked_lib_whose_target_lies_in_no_checkout_is_refused_with_the_one_line(
-    bench: Bench, tmp_path: Path
+    bench: Bench, tmp_path: Path, what: str
 ) -> None:
+    """The link leads to a folder that holds no ``devenv/local.env``: the link is judged before
+    that file is read, so the line is the refusal, not a traceback."""
     target = tmp_path / "lib-copy.py"
     shutil.copyfile(bench.path("devenv/j4/lib.py"), target)
     link_lib_to(bench, target)
-    out = bench.run()
+    out = bench.run(what)
     assert_refused(out, calls=0, all_of=(MSG_LINKED_LIB,))
+
+
+def break_local_env(bench: Bench, how: str) -> None:
+    env_file = bench.path("devenv/local.env")
+    if how == "absent":
+        env_file.unlink()
+    else:
+        env_file.chmod(0)
+
+
+@pytest.mark.parametrize("how", ["absent", "unreadable"])
+def test_the_variables_are_judged_before_local_env_is_read(bench: Bench, how: str) -> None:
+    if how == "unreadable" and os.geteuid() == 0:
+        pytest.skip("root reads any file")
+    break_local_env(bench, how)
+    try:
+        out = bench.run(env={"PYTHONPATH": "x"})
+        assert_refused(out, calls=0, all_of=("PYTHONPATH is set",))
+        out = bench.run(env={"NODE_OPTIONS": ""})
+        assert_refused(out, calls=0, all_of=("NODE_OPTIONS is set",))
+    finally:
+        if how == "unreadable":
+            bench.path("devenv/local.env").chmod(0o644)
+
+
+@pytest.mark.parametrize("how", ["absent", "unreadable"])
+def test_a_linked_lib_is_judged_before_local_env_is_read(bench: Bench, how: str) -> None:
+    if how == "unreadable" and os.geteuid() == 0:
+        pytest.skip("root reads any file")
+    other = second_copy(bench)
+    link_lib_to(bench, other.path("devenv/j4/lib.py"))
+    # lib.py's root is where the link leads (the other copy), so that copy's file is the one
+    # that would be read; the bench's own is broken too
+    break_local_env(other, how)
+    break_local_env(bench, how)
+    try:
+        out = bench.run()
+        assert_refused(out, calls=0, all_of=(MSG_LINKED_LIB,))
+    finally:
+        if how == "unreadable":
+            for copy in (bench, other):
+                copy.path("devenv/local.env").chmod(0o644)
 
 
 def test_a_link_to_a_file_beside_it_is_refused_too(bench: Bench) -> None:
