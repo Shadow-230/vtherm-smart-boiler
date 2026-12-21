@@ -3059,7 +3059,19 @@
         "name": "Control: comfort correction at its limit"
       },
       "alarm_outdoor_sensor_suspect": {
-        "name": "Control: outdoor sensor left out"
+        "name": "Control: outdoor sensor left out",
+        "state_attributes": {
+          "reason": {
+            "name": "Why it is left out",
+            "state": {
+              "stuck": "its reading stood still while the weather changed",
+              "warm": "it read much warmer than the weather entity; it counts only where it reads colder"
+            }
+          },
+          "since": {
+            "name": "Since"
+          }
+        }
       },
       "alarm_monitor_failed": {
         "name": "Control: the monitor keeps failing"
@@ -3891,6 +3903,18 @@
     "outdoor_lost_cold_day": {
       "title": "No outdoor temperature: the water follows the cold-day value",
       "description": "Neither the outdoor sensor nor the weather entity gives a temperature, and too little is recorded for an average, so the water follows the curve at {cold_day_outdoor} outdoors; the room valves keep rooms from overheating. Check both; this notice goes once a reading returns."
+    },
+    "outdoor_lost_held_left_out": {
+      "title": "No outdoor temperature to trust: the water follows the last value until {until}",
+      "description": "The outdoor sensor is left out: {reason}. The weather entity has given no temperature for 15 minutes, so the heating curve keeps the last value until {until}, then the weather entity's average of the last day. Check both; this notice goes once the weather entity reads again or the sensor can be trusted again."
+    },
+    "outdoor_lost_average_24h_left_out": {
+      "title": "No outdoor temperature to trust: the water follows the weather's last-day average",
+      "description": "The outdoor sensor is left out: {reason}. The weather entity gives no temperature, so the heating curve uses the weather entity's average of the last 24 hours, without the sensor's readings. Check both; this notice goes once the weather entity reads again or the sensor can be trusted again."
+    },
+    "outdoor_lost_cold_day_left_out": {
+      "title": "No outdoor temperature to trust: the water follows the cold-day value",
+      "description": "The outdoor sensor is left out: {reason}. The weather entity gives no temperature, and too little of it is recorded for an average, so the water follows the curve at {cold_day_outdoor} outdoors; the room valves keep rooms from overheating. Check both; this notice goes once the weather entity reads again or the sensor can be trusted again."
     },
     "heat_now_return_owed": {
       "title": "The hot-water setpoint has not been put back yet",

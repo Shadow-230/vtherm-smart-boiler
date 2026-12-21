@@ -1,15 +1,17 @@
-"""Signal check: which signals are mapped, present and fresh, what that enables, and whether
-the boiler's outdoor sensor agrees with the weather entity."""
+"""Signal check: which signals are mapped, present and fresh, what that enables, whether the
+boiler's outdoor sensor agrees with the weather entity, and how long a sensor found wrong stays out
+of the heating curve (``OutdoorRejection``)."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
 from .readings import BoilerSnapshot
 from .series import Series
-from .signals import SIGNAL_SPECS, Signal
+from .signals import SIGNAL_SPECS, Signal, history_band
 
 HOUR = 3600.0
 
@@ -434,6 +436,10 @@ class OutdoorCheck:
     status: OutdoorStatus
     mean_difference: float | None = None  # sensor minus weather, K
     overlap_s: float = 0.0
+    # W40: a stuck sensor's one value, °C, and since when it has held it — the window's start
+    # where the window cuts it. ``None`` for every other status.
+    stuck_value: float | None = None
+    stuck_since: float | None = None
 
 
 DEFAULT_MAX_DEVIATION_K = 6.0
@@ -493,8 +499,9 @@ def check_outdoor(
     if overlap < MIN_OVERLAP_S:
         return OutdoorCheck(OutdoorStatus.UNKNOWN, None, overlap)
     mean_difference = total_difference / overlap
-    if _stuck(sensor, weather, start, end):
-        return OutdoorCheck(OutdoorStatus.STUCK, mean_difference, overlap)
+    stuck = _stuck(sensor, weather, start, end)
+    if stuck is not None:
+        return OutdoorCheck(OutdoorStatus.STUCK, mean_difference, overlap, *stuck)
     if (
         overlap >= FOLLOWS_MIN_S
         and same >= FOLLOWS_SHARE * overlap
@@ -506,8 +513,11 @@ def check_outdoor(
     return OutdoorCheck(OutdoorStatus.OK, mean_difference, overlap)
 
 
-def _stuck(sensor: Series[float], weather: Series[float], start: float, end: float) -> bool:
-    """The tail since the sensor's last change, within ``[start, end)``: its value known for
+def _stuck(
+    sensor: Series[float], weather: Series[float], start: float, end: float
+) -> tuple[float, float] | None:
+    """The value the sensor is stuck at and when its tail began; ``None`` where it is not stuck.
+    The tail since the sensor's last change, within ``[start, end)``: its value known for
     ``STUCK_WINDOW_S`` at least, and the weather over those stretches spanning
     ``STUCK_WEATHER_RANGE_K`` or more — but for the weather's first stretch where the tail
     starts at the sensor's change and that stretch lasts under ``STUCK_SAME_MOMENT_S`` (F32:
@@ -525,7 +535,7 @@ def _stuck(sensor: Series[float], weather: Series[float], start: float, end: flo
         value = segment.value
         tail.append((segment.start, segment.end))
     if value is None or sum(stop - begin for begin, stop in tail) < STUCK_WINDOW_S:
-        return False
+        return None
     first = counted = tail[-1][0]  # the tail's start: its stretches run latest first
     if changed:
         moment = next(weather.segments(first, first + STUCK_SAME_MOMENT_S))
@@ -537,25 +547,159 @@ def _stuck(sensor: Series[float], weather: Series[float], start: float, end: flo
         for part in weather.segments(max(begin, counted), stop)
         if part.value is not None
     ]
-    return bool(moved) and max(moved) - min(moved) >= STUCK_WEATHER_RANGE_K
+    if not moved or max(moved) - min(moved) < STUCK_WEATHER_RANGE_K:
+        return None
+    return value, first
+
+
+# W40 (W40-D2 a): how far a sensor kept as stuck must read from its stuck value to be taken back —
+# the band past which the history keeps a change of it (I14.19). The check reads the history, so
+# the two call the same thing a change, and a wobble below it ends neither.
+STUCK_CLEARS_K = history_band(Signal.OUTDOOR)
+
+
+@dataclass(frozen=True, slots=True)
+class OutdoorRejection:
+    """W40: the outdoor sensor kept out of the heating curve until there is evidence that it is
+    good again — a verdict that lapses is none. Two kinds, each with its own rule, which may both
+    be kept: stuck at a value, and reading too warm."""
+
+    stuck_value: float | None = None  # kept as stuck at this value, °C
+    stuck_since: float | None = None
+    warm_since: float | None = None  # kept as reading too warm since then
+
+    @property
+    def stuck(self) -> bool:
+        return self.stuck_value is not None
+
+    @property
+    def warm(self) -> bool:
+        return self.warm_since is not None
+
+    @property
+    def kept(self) -> bool:
+        """Either kind is kept: the sensor is distrusted."""
+        return self.stuck or self.warm
+
+
+NOT_REJECTED = OutdoorRejection()
+
+
+def _moved_from(value: float, stuck_value: float) -> bool:
+    """A change as the history keeps one (``Series.append_beyond``): ``STUCK_CLEARS_K`` or more."""
+    return abs(value - stuck_value) >= STUCK_CLEARS_K
+
+
+def follow_rejection(
+    rejection: OutdoorRejection,
+    check: OutdoorCheck | None,
+    sensor: float | None,
+    *,
+    weather_fresh: bool,
+    now: float,
+) -> OutdoorRejection:
+    """The kept rejection after this step (W40-D2 a), from the check's verdict new at this step
+    (``check``; ``None``: none), the live reading (``sensor``, °C; ``None``: none, or one that is
+    no evidence, as an OpenTherm Gateway's 0) and whether the weather entity reads fresh now. The
+    caller hands each verdict over once: judged again at a later step, an old one would count as
+    made with the weather of that step.
+
+    Stuck: kept from a STUCK verdict until the sensor reads ``STUCK_CLEARS_K`` or more from the
+    stuck value; a verdict whose value the live reading has already left does not set it. The value
+    first kept stays the measure, so a slow creep ends it too. Reading too warm: kept from a
+    DEVIATES verdict with the sensor the warmer one on average, until a verdict taken with the
+    weather fresh finds it good, or the colder one. A STUCK verdict does not end it: it says
+    nothing of how warm the sensor reads. UNKNOWN, no verdict and no reading change neither."""
+    stuck_value, stuck_since = rejection.stuck_value, rejection.stuck_since
+    if sensor is not None and stuck_value is not None and _moved_from(sensor, stuck_value):
+        stuck_value = stuck_since = None
+    if check is not None and check.status is OutdoorStatus.STUCK and check.stuck_value is not None:
+        found = check.stuck_value
+        left = sensor is not None and _moved_from(sensor, found)
+        if not left and (stuck_value is None or _moved_from(found, stuck_value)):
+            stuck_value = found
+            stuck_since = now if check.stuck_since is None else min(check.stuck_since, now)
+    warm_since = rejection.warm_since
+    if check is not None:
+        if check.status is OutdoorStatus.DEVIATES and (check.mean_difference or 0.0) > 0.0:
+            warm_since = now if warm_since is None else warm_since
+        elif weather_fresh and check.status not in (OutdoorStatus.UNKNOWN, OutdoorStatus.STUCK):
+            warm_since = None
+    return OutdoorRejection(stuck_value, stuck_since, warm_since)
+
+
+_REJECTION_KEYS = ("stuck_value", "stuck_since", "warm_since")
+
+
+def rejection_to_stored(rejection: OutdoorRejection) -> dict[str, float]:
+    """The kept rejection as stored: only what is set, so nothing where nothing is kept."""
+    return {key: value for key in _REJECTION_KEYS if (value := getattr(rejection, key)) is not None}
+
+
+def rejection_from_stored(raw: object, now: float) -> OutdoorRejection:
+    """A stored rejection (``rejection_to_stored``); ``ValueError`` where it cannot be read: not a
+    mapping, a stuck value that is no finite number, its time without the value, or no known key
+    among those it has. A broken time is no evidence that the sensor is good, so it counts from
+    ``now``: a stuck value whose time is missing or cannot be read is kept. Reading too warm has
+    only its time, stored only while that kind is kept: a ``warm_since`` that is there but cannot
+    be read (``None`` too) keeps it — the cautious way, as the next check with the weather ends it
+    where the sensor is good. A time later than ``now`` (the clock set back) counts from now too
+    (PB-28)."""
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"not an outdoor rejection: {raw!r}")
+    if not raw:
+        return NOT_REJECTED
+    stuck, warm = "stuck_value" in raw, "warm_since" in raw
+    if not (stuck or warm) or ("stuck_since" in raw and not stuck):
+        raise ValueError(f"not an outdoor rejection: {raw!r}")
+    return OutdoorRejection(
+        stuck_value=_finite_number(raw["stuck_value"]) if stuck else None,
+        stuck_since=_time_or_now(raw.get("stuck_since"), now) if stuck else None,
+        warm_since=_time_or_now(raw["warm_since"], now) if warm else None,
+    )
+
+
+def _time_or_now(raw: object, now: float) -> float:
+    """A stored time, at most ``now``; ``now`` where it is no finite number, or before 1970."""
+    try:
+        value = _finite_number(raw)
+    except ValueError:
+        return now
+    return min(value, now) if value >= 0.0 else now
+
+
+def _finite_number(raw: object) -> float:
+    if isinstance(raw, bool) or not isinstance(raw, int | float):
+        raise ValueError(f"not a number: {raw!r}")
+    try:
+        value = float(raw)
+    except OverflowError as err:
+        raise ValueError("a number too large") from err
+    if not math.isfinite(value):
+        raise ValueError(f"not a finite number: {raw!r}")
+    return value
 
 
 def curve_sensor(
-    check: OutdoorCheck | None, sensor: float | None, weather: float | None
+    check: OutdoorCheck | None,
+    rejection: OutdoorRejection,
+    sensor: float | None,
+    weather: float | None,
 ) -> float | None:
-    """The boiler's outdoor sensor as the curve may take it. A stuck sensor is never used. One
-    that deviates from the weather entity is used only while it reads colder: the colder value
-    asks for more heat, which the valves throttle, where the warmer one could leave the house
-    cold — a sensor in a cold-air pool is right, a weather entity for somewhere else is not.
-    Without a weather reading, the check's day tells which of the two is the colder one; the
-    warmer sensor gives way to the held value and the fallback, which ask for more heat."""
-    if sensor is None or check is None:
-        return sensor
-    if check.status is OutdoorStatus.STUCK:
+    """The boiler's outdoor sensor as the curve may take it, by the last check and the rejection
+    kept after it (``follow_rejection``, W40). A sensor kept as stuck is never used. One that
+    deviates from the weather entity — the check says so, or it is kept as reading too warm — is
+    used only while it reads colder: the colder value asks for more heat, which the valves
+    throttle, where the warmer one could leave the house cold — a sensor in a cold-air pool is
+    right, a weather entity for somewhere else is not. Without a weather reading, one kept as
+    reading too warm gives way to the held value and the stand-ins, and counts beside them only
+    while it reads colder (``core.curve.update_outdoor``); one that has been the colder of the two
+    carries on."""
+    if sensor is None or rejection.stuck:
         return None
-    if check.status is OutdoorStatus.DEVIATES:
-        if weather is not None:
-            return sensor if sensor <= weather else None
-        colder = check.mean_difference is not None and check.mean_difference < 0.0
-        return sensor if colder else None
+    if weather is None:
+        return None if rejection.warm else sensor
+    deviates = check is not None and check.status is OutdoorStatus.DEVIATES
+    if (deviates or rejection.warm) and sensor > weather:
+        return None
     return sensor

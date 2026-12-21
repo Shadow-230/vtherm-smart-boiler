@@ -3059,7 +3059,19 @@
         "name": "Sterowanie: korekta komfortu na granicy"
       },
       "alarm_outdoor_sensor_suspect": {
-        "name": "Sterowanie: czujnik zewnętrzny pominięty"
+        "name": "Sterowanie: czujnik zewnętrzny pominięty",
+        "state_attributes": {
+          "reason": {
+            "name": "Dlaczego jest pominięty",
+            "state": {
+              "stuck": "jego odczyt stał w miejscu, choć pogoda się zmieniała",
+              "warm": "pokazywał dużo wyższą temperaturę niż encja pogody; liczy się tylko tam, gdzie pokazuje niższą"
+            }
+          },
+          "since": {
+            "name": "Od kiedy"
+          }
+        }
       },
       "alarm_monitor_failed": {
         "name": "Sterowanie: monitor stale zawodzi"
@@ -3891,6 +3903,18 @@
     "outdoor_lost_cold_day": {
       "title": "Brak temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
       "description": "Ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, a zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci."
+    },
+    "outdoor_lost_held_left_out": {
+      "title": "Brak pewnej temperatury zewnętrznej: woda idzie za ostatnią wartością do {until}",
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podała temperatury od 15 minut, więc krzywa grzewcza trzyma ostatnią wartość do {until}, a potem średnią z encji pogody z ostatniej doby. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
+    },
+    "outdoor_lost_average_24h_left_out": {
+      "title": "Brak pewnej temperatury zewnętrznej: woda idzie za średnią pogody z ostatniej doby",
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podaje temperatury, więc krzywa grzewcza używa średniej z encji pogody z ostatnich 24 godzin, bez odczytów czujnika. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
+    },
+    "outdoor_lost_cold_day_left_out": {
+      "title": "Brak pewnej temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podaje temperatury, a jej odczytów zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
     },
     "heat_now_return_owed": {
       "title": "Zadana ciepłej wody nie wróciła jeszcze do swojej wartości",

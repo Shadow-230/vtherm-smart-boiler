@@ -26,6 +26,17 @@ are GitHub pre-releases.
   reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
 
+### Fixed
+
+- **Outdoor sensor**: a sensor found stuck stays out of the heating curve and the outdoor cut-off
+  until its reading moves 0.1 °C, also after a restart; on an OpenTherm Gateway a reading of exactly
+  0 is no such move. One found reading too warm stays out while the weather entity gives no
+  reading, until a check with the weather finds it good, but still counts where it reads colder
+  than the held value or the weather entity's last-day average, which the curve then follows
+  instead. The alarm "Control: outdoor sensor left out" no longer comes on for a sensor colder
+  than the weather entity, and says why and since when. Before, the left-out sensor's own
+  readings could carry the curve again and leave the house cold. Nothing to do after the update.
+
 ## [0.2.7] — 2026-12-19
 
 ### Changed

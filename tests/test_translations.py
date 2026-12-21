@@ -1704,3 +1704,69 @@ def test_each_changed_defaults_review_is_translated(language: str) -> None:
         assert set(PLACEHOLDER.findall(step["description"])) == filled
         assert set(step["menu_options"]) == {"keep", "use_default"}
         assert set(issue["fix_flow"]["abort"]) == {"not_running", "default_does_not_fit"}
+
+
+# W40-D3 (a) (``plan-w40-outdoor-day-mean.md``): the repair issue of a lost outdoor temperature
+# has its own three texts while the sensor is left out — the plain ones said "neither the sensor
+# nor the weather entity gives a temperature", which is not true then. Each keeps the placeholders
+# of the plain one and may add one, ``reason`` (the brief: unless the code words it in two
+# sentences, with none).
+LEFT_OUT_TEXTS = {
+    "outdoor_lost_held_left_out": ({"until"}, {"until", "reason"}),
+    "outdoor_lost_average_24h_left_out": (set(), {"reason"}),
+    "outdoor_lost_cold_day_left_out": ({"cold_day_outdoor"}, {"cold_day_outdoor", "reason"}),
+}
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_the_left_out_outdoor_issues_have_texts_and_no_placeholder_left_open(
+    language: str,
+) -> None:
+    """Each of the three has a title and a text in every language; the placeholders are those the
+    code fills in — the plain issue's own, and at most ``reason`` — none a text names that code
+    does not give, none that the text of the plain one has and this lacks."""
+    issues = _texts(language)["issues"]
+    for key, (required, allowed) in LEFT_OUT_TEXTS.items():
+        issue = issues[key]
+        assert issue["title"].strip(), (language, key)
+        assert issue["description"].strip(), (language, key)
+        found = set(PLACEHOLDER.findall(issue["title"] + " " + issue["description"]))
+        assert required <= found <= allowed, (language, key, found)
+
+
+def test_the_left_out_texts_do_not_say_the_sensor_gives_nothing() -> None:
+    """The plain texts' claim, "neither the outdoor sensor nor the weather entity", is what was
+    wrong: the new ones name the sensor as left out and the weather entity as the one lost; the
+    plain ones are still there for a sensor that is simply lost."""
+    issues = SOURCE["issues"]
+    for key in ("outdoor_lost_held", "outdoor_lost_average_24h", "outdoor_lost_cold_day"):
+        assert "Neither the outdoor sensor nor the weather entity" in issues[key]["description"]
+    for key in LEFT_OUT_TEXTS:
+        text = issues[key]["description"]
+        assert "Neither the outdoor sensor nor the weather entity" not in text, key
+        assert "left out" in (issues[key]["title"] + " " + text).lower(), key
+        assert "weather" in text.lower(), key
+    average = issues["outdoor_lost_average_24h_left_out"]["description"].lower()
+    assert "average" in average
+    assert "weather" in average  # whose average it is: the weather entity's
+    # I14.13: a degree in a text is a placeholder in Home Assistant's unit, never "°C" in the text.
+    for key in LEFT_OUT_TEXTS:
+        assert not re.search(r"\d\s*°", issues[key]["description"]), key
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_the_outdoor_sensor_alarm_names_its_attributes_and_each_reason(language: str) -> None:
+    """W40, the third rule added after the code's critique: the alarm "outdoor sensor left out"
+    carries ``reason`` (``stuck`` before ``warm``) and ``since``. Both attributes have a name in
+    every language, and ``reason`` a text for each of its two states — Home Assistant shows
+    the text, not the code. The repair issue's ``reason`` placeholder is filled from these."""
+    alarm = _texts(language)["entity"]["binary_sensor"]["alarm_outdoor_sensor_suspect"]
+    attributes = alarm["state_attributes"]
+    assert attributes["reason"]["name"].strip(), language
+    assert attributes["since"]["name"].strip(), language
+    states = attributes["reason"]["state"]
+    assert set(states) == {"stuck", "warm"}, language
+    for code, text in states.items():
+        assert text.strip(), (language, code)
+        assert text != code, (language, code)
+    assert states["stuck"] != states["warm"], language

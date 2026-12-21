@@ -17,12 +17,11 @@ Status: current.
 
 Grouped by the release each item is aimed at. 0.3 and 0.4 only read and count; nothing in them
 changes what is written to a boiler. The next release holds the faults the documents' check found;
-W40, W41 and W42 are on the control path. W45, a fault the owner saw on the page, stands with them
+W41 and W42 are on the control path. W45, a fault the owner saw on the page, stands with them
 until the owner names its release.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
-| Next release | W40 | A rejected outdoor sensor must not come back into the heating curve; the plan is ready, its decisions settled from the literature | [`plan-w40-outdoor-day-mean.md`](plans/plan-w40-outdoor-day-mean.md) |
 | Next release | W41 | A mixing valve's controller whose lowest value is above the circuit's maximum: nothing to write when the valve must close for too-hot water; the plan is ready, its decisions settled from the literature | [`plan-w41-mixing-range.md`](plans/plan-w41-mixing-range.md) |
 | Next release | W42 | A mixing valve left as the plugin set it: its hand-back failed while its circuit or control left the settings, or its entity was renamed; traced in the code, confirmed in part; the plan is ready, the owner's decision made | [`plan-w42-mixing-hand-back.md`](plans/plan-w42-mixing-hand-back.md) |
 | Next release | W43 | The code's stale comments, and those that carry the author's own house; comments only; its one decision settled from the literature | in `plan-0.3.md` |
@@ -74,10 +73,12 @@ until the owner names its release.
 
 ## Done
 
-Newest release first. A pre-release's items went out again in each release after it.
+Newest release first; what is marked "Next release" is built and goes out with it. A pre-release's
+items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
+| Next release | W40 | An outdoor sensor found stuck, or reading too warm, stays out of the heating curve until there is evidence that it is good again, also after the weather entity is lost and across a restart; the last day's average that stands in is then the weather entity's alone | [`plan-w40-outdoor-day-mean.md`](plans/plan-w40-outdoor-day-mean.md) |
 | — | DR | The documentation's second correction: the scope, the technical document, the test environment and the literature brought in line with the code; the user guide's "How it works" and "Alarms and repair issues" in shorter sentences and paragraphs, with a test that keeps them so; nothing of it is installed by a user | [`plan-dr-docs-second-correction.md`](plans/plan-dr-docs-second-correction.md) |
 | — | DC | The documentation brought in line with the code and with itself: the guide, the README pair, the technical document, the scope and the reference codes corrected; this board and the history to 0.2.7; the plans under their new names; tests that guard the documents (links, the twins' headings, the maps, the board's rows, the names in the guide). Nothing of it is installed by a user | [`plan-dc-docs-corrections.md`](plans/plan-dc-docs-corrections.md) |
 | — | W37 | The tests on GitHub run once per change: a work branch per change, its pull request into `qas` runs the whole set once, and the same code is confirmed, not tested again, on the way to `main` and a release; the branch `dev` is gone; the deploy to the test Home Assistant records what it put there; locally only what a change touches is run. In use since 2026-12-20; nothing of it is installed by a user. The measure left to the week after the switch was read the same day: a full run takes about 7 to 8 minutes of waiting, a confirmation under 2 minutes | [`plan-w37-ci-stages.md`](plans/plan-w37-ci-stages.md) |
