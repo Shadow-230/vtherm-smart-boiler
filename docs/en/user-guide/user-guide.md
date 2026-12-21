@@ -449,10 +449,10 @@ boiler stays with its own control or its thermostat.
 
 **The hold.**
 
-- While the burner burns, the plugin follows VT's "off" once it has lasted the hold (below): between
-  its cycles VT turns the helper off for a moment, as one room's valve closes just before another's
-  opens — a few seconds at VT's 5-minute cycle, often up to a minute or two at 15 minutes — and
-  following that stopped the burner for nothing.
+- While the burner burns — or the plugin cannot tell —, the plugin follows VT's "off" once it has
+  lasted the hold (below): between its cycles VT turns the helper off for a moment, as one room's
+  valve closes just before another's opens — a few seconds at VT's 5-minute cycle, often up to a
+  minute or two at 15 minutes — and following that stopped the burner for nothing.
 - The cost: heating for up to the hold after the rooms stop calling, while the rooms' thermal valve
   actuators take 2–4 minutes to close anyway (provisional).
 - If the rooms call again within the hold, VT first waits its activation delay before it turns the
@@ -888,7 +888,8 @@ the boiler back first.
 
 **VT's delay at a restart.** VT, as it starts, may keep its helper off and wait its activation
 delay before it turns the helper on. If the plugin's last command was "heat", it keeps heating
-through the recognition period and then, while the burner burns, through the rest of VT's delay.
+through the recognition period and then, while the burner burns — or the plugin cannot tell —,
+through the rest of VT's delay.
 So VT's delay adds no extra burner start after a restart. If VT has not turned the helper on
 within its delay and 30 seconds, heating stops ([VT's activation delay](#46-vts-activation-delay)).
 If VT has not announced its wait yet when the recognition period ends, its "off" is held from
@@ -2973,13 +2974,20 @@ terminals hold nothing, the boiler's electric power only for a relay.
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
   forecast itself is named. A stuck one is left out of the curve. A far-off one is left out only
-  while it reads warmer than the weather entity; one that reads colder is used. Known fault: where
-  the weather entity gives no reading either — it is unavailable, or has not updated for longer
-  than its age limit (3 to 12 hours, by how often it updates) —, the plugin keeps the last outdoor
-  value for 1 hour and then falls back to the last day's mean of the recorded outdoor readings,
-  the left-out sensor's among them. The curve may then follow that sensor's value, too warm,
-  until the weather reading is back. A coming version puts this right. Until then, replace or
-  repair a sensor the plugin reports as stuck or far-off.
+  while it reads warmer than the weather entity; one that reads colder is used. Known fault: the
+  weather entity gives no reading when it is unavailable or, once the plugin has learned how often
+  it updates, when it has not updated for longer than its age limit (3 to 12 hours). Two things
+  follow, and either may let the curve follow that sensor's value, which leaves the house too cold
+  if the value is too warm:
+  - The plugin keeps the last outdoor value for 1 hour and then falls back to the last day's mean
+    of the recorded outdoor readings, or, with under 6 hours recorded, to the cold-day value. The
+    left-out sensor's readings are among those recorded.
+  - The plugin tells a stuck sensor by comparing it with the weather entity's recorded values, and
+    needs about 2 hours of both. After hours without the weather entity (a day at the latest), or
+    right after a restart, it can no longer tell, and uses the stuck sensor again.
+
+  A coming version puts this right. Until then, repair or replace a sensor the plugin reports as
+  stuck or reading too warm, and pick a weather entity that stays available.
 - **Maximum heating setpoint** — flow above it points to hot water.
 - Temperatures are read in each entity's own unit. An entity that states no unit counts as °C;
   with Home Assistant set to °F it is refused — its value could be the device's own °C or °F —

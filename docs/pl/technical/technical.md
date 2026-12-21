@@ -422,12 +422,13 @@ przytrzymania, a grzanie trwa przez odliczanie opóźnienia włączenia VT (I23)
 tylko wtedy, gdy płynie ciepło — płomień pali się bez ciepłej wody —, według czasu, gdy płomień
 nie jest znany, więc na przekaźniku przytrzymanie może znów zapalić palnik (I26.1). Długość
 przytrzymania pochodzi z danych instalacji (I26.2): czysta funkcja na historii, którą monitor
-trzyma dla pomocnika VT, płomienia i ciepłej wody — domyślnie 120 s, inaczej z tego, jak szybko
-pokoje znów wołały po „wyłącz” VT w ostatnich 7 dniach, w granicach 30–180 s (0 s, gdy VT ma
-opóźnienie włączenia, 30 s, gdy go nie ma, jeśli pokoje rzadko wołają znów w tym czasie) —,
-wyliczana przy starcie i raz na dobę, zmienia się najwyżej o 30 s na dobę; jednostka sterowania
-przekazuje obowiązującą długość sterownikowi. Stan sterowania ją pokazuje (`vt_off_hold_s`,
-`vt_off_hold_source`), diagnostyka — jej próbki, powroty i ich udział.
+trzyma dla pomocnika VT, płomienia i ciepłej wody — domyślnie 120 s (opóźnienie VT nieznane albo
+mniej niż 20 próbek), inaczej z tego, jak szybko pokoje znów wołały po „wyłącz” VT w ostatnich 7
+dniach, 30–180 s; albo, gdy pokoje rzadko wołają znów w tym czasie, wcale bez przytrzymania, gdy VT
+ma opóźnienie włączenia, i 30 s, gdy go nie ma —, wyliczana przy starcie i raz na dobę, zmienia
+się najwyżej o 30 s na dobę; jednostka sterowania przekazuje obowiązującą długość sterownikowi.
+Stan sterowania ją pokazuje (`vt_off_hold_s`, `vt_off_hold_source`), diagnostyka — jej próbki,
+powroty i ich udział.
 Przy obiegach za zaworem mieszającym prowadzonym przez wtyczkę (I28.3, `ControlConfig.mixing`)
 woda to najwyższe roszczenie. Każdy krok najpierw śledzi roszczenia (`_follow_claims`): kiedy
 ostatnio wzywały pokoje krzywej — te spoza obiegów mieszanych (`_mixing_only`), przy czym pokój
