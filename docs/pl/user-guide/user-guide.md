@@ -1068,14 +1068,14 @@ opcjonalnie i tylko tam, gdzie kocioł grzeje ciepłą wodę:
 - **Zadaną ciepłej wody, potwierdzoną przez kocioł** (ID 56; `TdhwSet`).
 - **Twoją encję, która zmienia zadaną ciepłej wody** — liczbę, pole liczbowe, podgrzewacz wody
   albo termostat (climate), np. wybraną temperaturę c.w.u. w EMS-ESP, własną liczbę z szablonu
-  albo „DHW Control” z firmware OTGW; nigdy encję Versatile Thermostat, bo ciepła woda nie ma
+  albo „DHW Control” z firmware OTGW. Nigdy encję Versatile Thermostat, bo ciepła woda nie ma
   termostatu VT. Wybrana sama, jej wartość jest pokazywana jako zadana.
 - **Ciepłą wodę włączoną** — włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę
   (bit mastera; `dhw_enable` w firmware OTGW).
 - Na poziomie zaawansowanym: **Twoje włączanie ciepłej wody** (przełącznik, lista wyboru albo
-  pomocnik włącz/wyłącz) oraz **histerezę załączania ciepłej wody w kotle** — ustawienie kotła,
-  którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”); z nią kafelek pokazuje
-  zakres kotła.
+  pomocnik włącz/wyłącz) oraz **histerezę załączania ciepłej wody w kotle**. Histereza załączania to
+  ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Z nią
+  kafelek pokazuje zakres kotła.
 
 Żadna z Twoich encji ciepłej wody nie może być encją, którą sterowanie zapisuje lub czyta — jego
 encją nastawy, przełącznikiem grzania, przełącznikiem sterowania zewnętrznego, odczytem zwrotnym
@@ -1088,41 +1088,51 @@ zapisane wcześniej zostają ukryte i nieużywane, i nic nie jest z nimi porówn
 **Ciepła woda użytkowa (c.w.u.) aktywna**, też w sekcji **Ciepła woda**, jest włączona tylko
 wtedy, gdy kocioł grzeje ciepłą wodę — to nie **Ciepła woda włączona**, która jest włączona cały
 dzień. Gdy ciepła woda leci, sterowanie nie ocenia niczego, co pobór może wyjaśnić
-([6.2](#62-zmiany-z-zewnątrz)). Prawdziwy pobór albo ładowanie trwa dużo
-krócej niż 2 godziny: pełny zasobnik 200 litrów nagrzewa się w około pół godziny przy 20 kW.
-Dlatego gdy **Ciepła woda użytkowa (c.w.u.) aktywna** pokazuje włączenie bez przerwy przez ponad
-2 godziny, sterowanie przestaje brać to za ciepłą wodę, dopóki raz nie pokaże wyłączenia, a
-zgłoszenie w Naprawach ją wskazuje ([7.4](#74-łączność)). Bez sygnału ciepłej wody ciepła woda jest
-rozpoznawana po płomieniu, który pali się, gdy **C.o. aktywne** jest wyłączone; takie palenie
-trwające ponad 2 godziny bez przerwy też nie jest dla sterowania ciepłą wodą, a zgłoszenie
-wskazuje **C.o. aktywne**. Sygnał niedostępny przez chwilę nie przerywa. Prawdziwego poboru
-krótszego niż 2 godziny to nie zmienia.
+([6.2](#62-zmiany-z-zewnątrz)).
+
+Prawdziwy pobór albo ładowanie trwa dużo krócej niż 2 godziny: pełny zasobnik 200 litrów nagrzewa
+się w około pół godziny przy 20 kW. Dlatego gdy **Ciepła woda użytkowa (c.w.u.) aktywna** pokazuje
+włączenie bez przerwy przez ponad 2 godziny, sterowanie przestaje brać to za ciepłą wodę, dopóki
+raz nie pokaże wyłączenia. Zgłoszenie w Naprawach ją wskazuje ([7.4](#74-łączność)).
+
+Bez sygnału ciepłej wody ciepła woda jest rozpoznawana po płomieniu, który pali się, gdy **C.o.
+aktywne** jest wyłączone. Takie palenie trwające ponad 2 godziny bez przerwy też nie jest dla
+sterowania ciepłą wodą, a zgłoszenie wskazuje **C.o. aktywne**. Sygnał niedostępny przez chwilę nie
+przerywa. Prawdziwego poboru krótszego niż 2 godziny to nie zmienia.
 
 Z bramką OpenTherm w Home Assistancie temperatura, zadana i „włączona” są podpowiadane przy nowym
-wskazywaniu sygnałów; przez MQTT firmware OTGW podobnie, a jako encja zadanej — Twoja encja do
-zapisu, która czyta `TdhwSet`, a bez niej termostat „DHW Control” z samego firmware. Integracja
-bramki nie ma encji, która zmienia zadaną: wtedy kafelek ją pokazuje i mówi, że zmienia się ją
-w kotle albo w jego własnej integracji.
+wskazywaniu sygnałów. Przez MQTT firmware OTGW są podpowiadane podobnie, a jako encja zadanej —
+Twoja encja do zapisu, która czyta `TdhwSet`, a bez niej termostat „DHW Control” z samego firmware.
+Integracja bramki nie ma encji, która zmienia zadaną: wtedy kafelek ją pokazuje i mówi, że zmienia
+się ją w kotle albo w jego własnej integracji.
 
-Kafelek **Ciepła woda** na stronie Smart Boiler ([4.12](#412-strona-smart-boiler-i-karty)) pokazuje
-temperaturę, potwierdzoną zadaną, zakres kotła, gdy wskażesz jego histerezę, to, czy kocioł grzeje
-teraz wodę, ostatnie ładowanie — kiedy, jak długo, temperaturę zasobnika na jego początku i końcu
-— i dzisiejsze ładowania. Przy zasobniku z priorytetem ich czas to czas, w którym pokoje nie
-dostawały ciepła. Bez histerezy kotła kafelek zasobnika pokazuje różnicę widzianą przy ostatnich
-ładowaniach: jak daleko poniżej zadanej był zasobnik, gdy każde się zaczynało — ich medianę, od 3
-ładowań, w przybliżeniu, bo odczyt może mieć minutę. Gdy ciepła woda jest wyłączona w kotle lub w
-bramce, kafelek mówi to wprost; nie ma zgłoszenia do naprawy, bo ludzie wyłączają ją celowo.
+Kafelek **Ciepła woda** na stronie Smart Boiler ([4.12](#412-strona-smart-boiler-i-karty)) pokazuje:
+
+- temperaturę;
+- potwierdzoną zadaną;
+- zakres kotła, gdy wskażesz jego histerezę;
+- to, czy kocioł grzeje teraz wodę;
+- ostatnie ładowanie: kiedy, jak długo, temperaturę zasobnika na jego początku i końcu;
+- dzisiejsze ładowania.
+
+Przy zasobniku z priorytetem czas ładowań to czas, w którym pokoje nie dostawały ciepła. Bez
+histerezy kotła kafelek zasobnika pokazuje różnicę widzianą przy ostatnich ładowaniach: jak daleko
+poniżej zadanej był zasobnik, gdy każde się zaczynało — ich medianę, od 3 ładowań, w przybliżeniu,
+bo odczyt może mieć minutę. Gdy ciepła woda jest wyłączona w kotle lub w bramce, kafelek mówi to
+wprost; nie ma zgłoszenia do naprawy, bo ludzie wyłączają ją celowo.
 
 Administrator może z kafelka używać Twoich własnych encji, akcjami samego Home Assistanta, tak jak
 zrobiłaby to karta pulpitu: ustawić zadaną w granicach minimum i maksimum samej encji oraz włączyć
 lub wyłączyć ciepłą wodę. Gdy brakuje formularza zadanej, kafelek mówi dlaczego: nie wskazano
-encji do zmiany zadanej, Twoja encja jest niedostępna albo nie podaje zakresu. Po zmianie zadanej
-kafelek mówi „czekam na kocioł”, dopóki potwierdzona zadana się nie zgodzi, i „kocioł nie
-potwierdził”, jeśli nie zgodzi się w ciągu 2 minut. Gdy Twoje włączanie i „włączona” z kotła
-różnią się dłużej niż minutę, mówi, że polecenie nie zostało przyjęte. Za wysoka zadana parzy w
-kranie; kocioł może trzymać wartość w pamięci, która zużywa się przy wielu zapisach, a zostawione
-wyłączenie oznacza brak ciepłej wody, aż ktoś to zauważy. **Grzej wodę teraz** na kafelku składa
-prośbę ([niżej](#grzej-wodę-teraz)).
+encji do zmiany zadanej, Twoja encja jest niedostępna albo nie podaje zakresu.
+
+Po zmianie zadanej kafelek mówi „czekam na kocioł”, dopóki potwierdzona zadana się nie zgodzi, i
+„kocioł nie potwierdził”, jeśli nie zgodzi się w ciągu 2 minut. Gdy Twoje włączanie i „włączona”
+z kotła różnią się dłużej niż minutę, mówi, że polecenie nie zostało przyjęte.
+
+Za wysoka zadana parzy w kranie; kocioł może trzymać wartość w pamięci, która zużywa się przy wielu
+zapisach, a zostawione wyłączenie oznacza brak ciepłej wody, aż ktoś to zauważy. **Grzej wodę
+teraz** na kafelku składa prośbę ([niżej](#grzej-wodę-teraz)).
 
 #### Grzej wodę teraz
 
@@ -1170,8 +1180,8 @@ która przywraca Twoją zadaną, wystarcza więc ten jeden wyzwalacz, cokolwiek 
 Atrybuty czujnika mówią, kiedy złożono prośbę i kiedy najpóźniej się skończy, oraz jak skończyła
 się ostatnia: kiedy ją złożono, kiedy się skończyła i kiedy ruszyło grzanie. Kafelek pokazuje to
 samo — „prośba o 14:35”, „kocioł grzeje ciepłą wodę od 14:36”, „kocioł nie zaczął grzać ciepłej
-wody w ciągu 5 min” — albo powód odrzucenia naciśnięcia, a jego przycisk jest wyszarzony, gdy prośba jest
-włączona. Dziennik zapisuje każdą prośbę i to, jak się skończyła.
+wody w ciągu 5 min” — albo powód odrzucenia naciśnięcia. Przycisk kafelka jest wyszarzony, gdy
+prośba jest włączona. Dziennik zapisuje każdą prośbę i to, jak się skończyła.
 
 Bez **Ciepła woda użytkowa (c.w.u.) aktywna** wtyczka nie widzi, że kocioł grzeje ciepłą wodę:
 prośba trwa wtedy zawsze swoje 5 minut i kończy się „nie wiadomo”. Wskaż ten sygnał, żeby prośba
