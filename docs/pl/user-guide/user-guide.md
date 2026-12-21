@@ -1468,28 +1468,29 @@ Obieg za zaworem mieszającym dostaje chłodniejszą wodę niż zasilanie kotła
 sprawiłby, że SmartPI dawałby jego pomieszczeniom za mało. Bez własnego czujnika żaden odczyt nie
 pokazuje tej wody: zostaw opcję wyłączoną w jego pomieszczeniach, a SmartPI działa jak dotąd. Żeby
 użyć tam opcji, załóż czujnik na zasilaniu obiegu za zaworem mieszającym (na przykład czujnik
-przylgowy przez ESPHome albo Zigbee) i wybierz go zarówno w SmartPI, jak i we wtyczce jako
-**Czujnik zasilania obiegu**; wtyczka zobaczy wtedy też ciepło docierające do tego obiegu.
+przylgowy przez ESPHome albo Zigbee). Wybierz go zarówno w SmartPI, jak i we wtyczce jako
+**Czujnik zasilania obiegu**. Wtyczka zobaczy wtedy też ciepło docierające do tego obiegu.
 
 Dlaczego: wtyczka zmienia wodę — wzdłuż krzywej, gdy zmienia się temperatura zewnętrzna, i przy
-każdej nowej krzywej. Z czujnikiem SmartPI dzieli
-swoje polecenie przez to, ile grzejnik daje przy zmierzonej wodzie, i uczy się pomieszczenia przy
-stałej, wzorcowej temperaturze wody, więc zmiana wody nie wygląda dla niego jak zmiana w
-pomieszczeniu. Termostat, który już się nauczył, zachowuje to, czego się nauczył: SmartPI raz to
-przelicza. Ograniczenia: SmartPI używa ogólnego modelu grzejnika (jako wzorca 75 °C dla grzejników i
-45 °C dla podłogówki), nie modelu twoich grzejników, a resztę zostawia członowi całkującemu; przy
-bardzo zimnej wodzie pomija część nauki, a gdy czujnik nie daje wartości, wstrzymuje całą. Bez
-czujnika opcja wyłącza człon zewnętrzny SmartPI, jak przy samej krzywej grzewczej: zmiany wody,
-które robi wtyczka, są wtedy niewidoczne, więc wybierz czujnik. Według dziennika zmian SmartPI opcja wymaga
+każdej nowej krzywej. Z czujnikiem SmartPI dzieli swoje polecenie przez to, ile grzejnik daje przy
+zmierzonej wodzie. Z czujnikiem uczy się też pomieszczenia przy stałej, wzorcowej temperaturze
+wody. Zmiana wody nie wygląda więc dla niego jak zmiana w pomieszczeniu. Termostat, który już się
+nauczył, zachowuje to, czego się nauczył: SmartPI raz to przelicza.
+
+Ograniczenia: SmartPI używa ogólnego modelu grzejnika (jako wzorca 75 °C dla grzejników i 45 °C dla
+podłogówki), nie modelu twoich grzejników. Resztę zostawia członowi całkującemu. Przy bardzo
+zimnej wodzie pomija część nauki, a gdy czujnik nie daje wartości, wstrzymuje całą. Bez czujnika
+opcja wyłącza człon zewnętrzny SmartPI, jak przy samej krzywej grzewczej: zmiany wody, które robi
+wtyczka, są wtedy niewidoczne, więc wybierz czujnik. Według dziennika zmian SmartPI opcja wymaga
 Home Assistanta 2026.11 lub nowszego.
 
 #### Nie daje ciepła
 
 Przy ustawionym sterowaniu czujnik binarny **Nie daje ciepła** (`binary_sensor.boiler_gives_no_heat`
 dla wpisu o nazwie „Boiler”) jest włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go
-nie daje, i wyłączony, gdy daje — na tyle, na ile wtyczka nim steruje. Gdy żaden pokój nie woła,
-jest wyłączony: żadnemu pokojowi nie brakuje ciepła, a algorytm strefy może uczyć się z postoju.
-Jego atrybut `reason` mówi, dlaczego jest włączony:
+nie daje. Jest wyłączony, gdy kocioł daje ciepło — na tyle, na ile wtyczka nim steruje. Gdy żaden
+pokój nie woła, jest wyłączony: żadnemu pokojowi nie brakuje ciepła, a algorytm strefy może uczyć
+się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
 
 - **Kocioł centralny VT nie wzywa ciepła** (`vt_not_calling`) — pokój woła, ale pomocnik VT jest
   wyłączony: progi VT nie są osiągnięte albo oba wynoszą 0;
@@ -1506,10 +1507,10 @@ otwiera się głowica zaworu, a algorytm strefy uczy się go razem z resztą. **
 podaje (`activation_delay`).
 
 Gdy sterowanie jest wyłączone, czujnik jest niedostępny: wtyczka wtedy nie steruje kotłem i nie
-może tego ocenić. Gdy wtyczka czeka na dane (połączenie z kotłem na chwilę nieświeże) i gdy Home
-Assistant się uruchamia — pomocnik VT może wtedy na chwilę pokazać „wyłączony” —, zostawia
-ostatnią wartość (po restarcie nieznaną, dopóki start się nie skończy). Wtyczka sama nie wstrzymuje nauki żadnej
-strefy; użyj czujnika tak:
+może tego ocenić. Zostawia ostatnią wartość, gdy wtyczka czeka na dane (połączenie z kotłem na
+chwilę nieświeże) i gdy Home Assistant się uruchamia (pomocnik VT może wtedy na chwilę pokazać
+„wyłączony”). Po restarcie ta wartość jest nieznana, dopóki start się nie skończy. Wtyczka sama nie
+wstrzymuje nauki żadnej strefy; użyj czujnika tak:
 
 - **SmartPI 1.0 i nowsze:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating
   unavailable entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI
@@ -1572,7 +1573,7 @@ binarnego, z takim stanem, z twoimi encjami w miejscu trzech przykładowych:
 ```
 
 Jest włączony, gdy urządzenie liczone przez VT woła o ciepło, a kocioł centralny VT nie wzywa (bez
-jego opóźnienia włączenia), kocioł grzeje ciepłą wodę albo zgłasza usterkę; pomiń wiersz ciepłej
+jego opóźnienia włączenia), kocioł grzeje ciepłą wodę albo zgłasza usterkę. Pomiń wiersz ciepłej
 wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie. Wybierz go w SmartPI 1.0
 lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5,
 12.0.0 i 12.1.1); wtyczka go nie czyta.
@@ -1581,17 +1582,21 @@ lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzo
 bezpieczeństwa, domyślnie 60 minut, nie dostaje nowej wartości z czujnika pokojowego albo
 zewnętrznego, a strefa chce grzać przez co najmniej połowę czasu. Strefa grzeje wtedy tylko przez
 10% czasu, aż przyjdzie nowa wartość (to domyślne ustawienia VT). Sprawny czujnik, który wysyła
-tylko zmiany, może milczeć tak długo, gdy temperatura się nie zmienia. Jeśli strefa z tego powodu
-często wchodzi w tryb bezpieczny, ustaw dłuższe opóźnienie bezpieczeństwa w ustawieniach
-zaawansowanych tej strefy w VT albo wskaż VT atrybut `last_seen` czujnika, jeśli go ma. Przy
-dłuższym opóźnieniu czujnik, który naprawdę się zepsuł, zostanie zauważony później. Wtyczka nie
-zmienia tego ustawienia. Nadal liczy wezwanie strefy na ciepło, nie opiera się na jej temperaturze
-i podaje ją w atrybucie `room_sensor_lost_zones` encji **Stan sterowania**. Wtyczka używa tego
-samego opóźnienia dla każdej strefy, w trybie bezpiecznym czy nie, ale tylko do wskazania
-termometru, który zamilkł: gdy ostatni pomiar w VT jest starszy, **Dlaczego** długiego palenia
-wskazuje pokój z wiekiem pomiaru ([4.4](#44-temperatura-wody)), a pokój dalej się liczy. Czujnik,
-który wysyła tylko zmiany, przy stałej temperaturze też jest wskazywany; dłuższe opóźnienie albo
-`last_seen` tego unika.
+tylko zmiany, może milczeć tak długo, gdy temperatura się nie zmienia.
+
+Jeśli strefa z tego powodu często wchodzi w tryb bezpieczny, ustaw dłuższe opóźnienie
+bezpieczeństwa w ustawieniach zaawansowanych tej strefy w VT albo wskaż VT atrybut `last_seen`
+czujnika, jeśli go ma. Przy dłuższym opóźnieniu czujnik, który naprawdę się zepsuł, zostanie
+zauważony później.
+
+Wtyczka nie zmienia tego ustawienia. Nadal liczy wezwanie strefy na ciepło, nie opiera się na jej
+temperaturze i podaje ją w atrybucie `room_sensor_lost_zones` encji **Stan sterowania**.
+
+Wtyczka używa tego samego opóźnienia dla każdej strefy, w trybie bezpiecznym czy nie. Używa go
+tylko do wskazania termometru, który zamilkł: gdy ostatni pomiar w VT jest starszy, **Dlaczego**
+długiego palenia wskazuje pokój z wiekiem pomiaru ([4.4](#44-temperatura-wody)), a pokój dalej się
+liczy. Czujnik, który wysyła tylko zmiany, przy stałej temperaturze też jest wskazywany; dłuższe
+opóźnienie albo `last_seen` tego unika.
 
 ### 4.12 Strona „Smart Boiler” i karty
 
@@ -2102,14 +2107,33 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 
 | Narzędzie | Odpowiada |
 |---|---|
-| Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda oraz stan sterowania z powodami; odcięcie zewnętrzne: czy teraz wstrzymuje, czy by wstrzymało, z progiem, pasmem, temperaturą zewnętrzną, jej źródłem i od kiedy ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)); dla każdego obiegu za zaworem mieszającym jego woda teraz, woda zmieszana, co ostatnio dostał zawór (°C albo %), stan napędu i czy zawór jest zamknięty dla bezpieczeństwa albo się nie zamyka |
+| Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda oraz stan sterowania z powodami |
 | Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, oraz sześć punktów kontroli |
-| Boiler journal | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni; początki i końce wstrzymywania przez odcięcie zewnętrzne; zapis ustawień z każdym zmienionym polem, przed i po, temperatura w jednostce Home Assistanta |
+| Boiler journal | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni |
 | Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna |
-| Heating curve | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni; dla każdego obiegu za zaworem mieszającym, czy jego woda jest stała, czy według własnej krzywej, stała woda albo nachylenie i przesunięcie, jego najwyższa woda, jego woda teraz i 5 °C, które woda kotła trzyma ponad nią |
+| Heating curve | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni |
 | Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |
 | Hot water | ciepła woda teraz, ostatnie ładowania i prośba **Grzej wodę teraz**: czy jest włączona, dlaczego naciśnięcie byłoby teraz odrzucone i jak skończyła się ostatnia |
-| Boiler settings | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni; wartości, które wtyczka czyta albo wylicza — na przykład progi VT, stan odcięcia zewnętrznego teraz i temperatura zewnętrzna, którą czyta, przytrzymanie „wyłącz” z VT albo liczba godzin średniej zewnętrznej, odczytana z pokoi całego domu — z tym, skąd pochodzą. Może podać tylko jedną grupę |
+| Boiler settings | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni. Może podać tylko jedną grupę |
+
+Narzędzie Boiler status podaje też odcięcie zewnętrzne: czy teraz wstrzymuje, czy by wstrzymało, z
+progiem, pasmem, temperaturą zewnętrzną, jej źródłem i od kiedy ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
+Dla każdego obiegu za zaworem mieszającym podaje jego wodę teraz, wodę zmieszaną, co ostatnio
+dostał zawór (°C albo %), stan napędu i to, czy zawór jest zamknięty dla bezpieczeństwa albo się
+nie zamyka.
+
+Narzędzie Boiler journal wymienia też początki i końce wstrzymywania przez odcięcie zewnętrzne oraz
+każdy zapis ustawień z każdym zmienionym polem, przed i po, z temperaturą w jednostce Home
+Assistanta.
+
+Dla każdego obiegu za zaworem mieszającym narzędzie Heating curve podaje, czy jego woda jest stała,
+czy według własnej krzywej, oraz stałą wodę albo nachylenie i przesunięcie. Dla każdego takiego
+obiegu podaje też jego najwyższą wodę, jego wodę teraz i 5 °C, które woda kotła trzyma ponad nią.
+
+Narzędzie Boiler settings podaje też wartości, które wtyczka czyta albo wylicza, z tym, skąd
+pochodzą. Są to na przykład progi VT, stan odcięcia zewnętrznego teraz i temperatura zewnętrzna,
+którą czyta, przytrzymanie „wyłącz” z VT albo liczba godzin średniej zewnętrznej, odczytana z
+pokoi całego domu.
 
 Nazwy narzędzi są po angielsku w każdym języku. Odpowiedzi są w twoim języku i twojej jednostce (°C
 albo °F) tam, gdzie wtyczka ma słowa; każda wartość ma też swój kod.
@@ -2119,15 +2143,18 @@ gdy poprosisz asystenta „podkręć ogrzewanie”, te narzędzia tego nie zrobi
 
 **Jak je włączyć.** Narzędzia idą za ekranem **Udostępnij** Home Assistanta (Ustawienia → Asystenci
 głosowi → **Udostępnij**; po angielsku **Expose**). Są dostępne, dopóki choć jedna encja wtyczki
-jest tam udostępniona — na przykład **Stan sterowania** albo **Diagnoza**. Narzędzie **Rooms and the
-boiler** podaje tylko pokoje, których termostat VT jest udostępniony; dowody w pozostałych
-narzędziach też nazywają tylko te pokoje. Narzędzia **Boiler journal** i **Boiler settings**
-nazywają encję tylko wtedy, gdy jest udostępniona; inaczej mówią, że encja jest wskazana, ale nie
-która. Temat główny i węzeł MQTT nie są nigdy podawane: dziennik mówi tylko, że się zmieniły,
-ustawienia tylko, czy są ustawione. Uwaga: Home Assistant sam udostępnia część nowych encji, gdy
-włączone jest **Udostępniaj nowe encje** (**Expose new entities**), co jest jego ustawieniem
-domyślnym. Wtedy część czujników temperatury wtyczki jest udostępniona i narzędzia działają. Aby je
-wyłączyć, cofnij udostępnienie wszystkich encji wtyczki.
+jest tam udostępniona — na przykład **Stan sterowania** albo **Diagnoza**.
+
+Narzędzie **Rooms and the boiler** podaje tylko pokoje, których termostat VT jest udostępniony;
+dowody w pozostałych narzędziach też nazywają tylko te pokoje. Narzędzia **Boiler journal** i
+**Boiler settings** nazywają encję tylko wtedy, gdy jest udostępniona; inaczej mówią, że encja jest
+wskazana, ale nie która. Temat główny i węzeł MQTT nie są nigdy podawane: dziennik mówi tylko, że
+się zmieniły, ustawienia tylko, czy są ustawione.
+
+Uwaga: Home Assistant sam udostępnia część nowych encji, gdy włączone jest **Udostępniaj nowe
+encje** (**Expose new entities**), co jest jego ustawieniem domyślnym. Wtedy część czujników
+temperatury wtyczki jest udostępniona i narzędzia działają. Aby je wyłączyć, cofnij udostępnienie
+wszystkich encji wtyczki.
 
 **Prywatność.** To, co odpowie narzędzie, trafia do dostawcy AI wybranego przez ciebie dla
 asystenta lub aplikacji MCP — do usługi w chmurze, chyba że uruchamiasz model sam. Są tam fakty
