@@ -13,13 +13,18 @@ instance (deployed.txt) and ends the process with one line unless the record nam
 deployed from GitHub, this checkout holds that commit, and every file of the runner — all of
 devenv/j4/ and the three frontend/e2e/ modules the dashboard scenario loads — is that commit's
 file, byte for byte. DEPLOYED_COMMIT is that commit; each result names it. That check sees the
-files of that moment: code that hands a runner file to another program later (the dashboard
-scenario's browser script) asks runner_changed() just before.
+files of that moment. What is read later is compared as it is read: a runner module Python
+imports after this one (some are imported inside functions, minutes into a run) is compiled from
+its file only where the bytes are still that commit's, never from a cached .pyc; and code that
+hands a runner file to another program (the dashboard scenario's browser script) asks
+runner_changed() just before.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import importlib.machinery
 import json
 import os
 import pathlib
@@ -27,7 +32,9 @@ import re
 import shlex
 import stat
 import subprocess
+import sys
 import time
+import types
 from typing import NoReturn
 from urllib.parse import urlsplit
 
@@ -52,6 +59,11 @@ def _own_files_only() -> None:
                 f"{name} is set: it puts other code before the runner's files, which must be"
                 " the deployed commit's. Unset it"
             )
+    if "PYTHONPYCACHEPREFIX" in os.environ:
+        _refuse(
+            "PYTHONPYCACHEPREFIX is set: Python would run cached code from another folder in"
+            " place of the runner's files, which must be the deployed commit's. Unset it"
+        )
     if pathlib.Path(__file__).is_symlink():
         # The files compared would be another checkout's, not the scripts' that run beside the
         # link.
@@ -186,6 +198,9 @@ def _git(*arguments: str) -> subprocess.CompletedProcess[bytes]:
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_NO_REPLACE_OBJECTS": "1",
         "GIT_OPTIONAL_LOCKS": "0",
+        # A checkout that holds only part of its objects asks its remote for a missing one:
+        # nothing is fetched for this check.
+        "GIT_NO_LAZY_FETCH": "1",
     }
     try:
         return subprocess.run(
@@ -216,8 +231,9 @@ def _runner_files_here() -> list[str]:
     return found
 
 
-def _deployed_commit() -> str:
-    """The commit the instance was deployed from, once this checkout's runner is that commit's.
+def _deployed_commit() -> tuple[str, dict[str, str]]:
+    """The commit the instance was deployed from, once this checkout's runner is that commit's,
+    and git's name of each runner file's bytes in it.
 
     Order, after _own_files_only() at this module's top: the instance's directory and the host's
     user; one read of the record; the record's form; the commit in this checkout; the files."""
@@ -229,16 +245,17 @@ def _deployed_commit() -> str:
     if _USER_NAME.fullmatch(CFG.get("TEST_HA_SSH_USER", "")) is None:
         _refuse(
             "TEST_HA_SSH_USER is missing in devenv/local.env, or is not a user's name: the"
-            f" deploy record of test instance {N} cannot be read from the test host"
+            f" deploy record of test instance {N} cannot be read from the test host (the file"
+            " is read as plain KEY=value lines: no quotes, no export, no comment after a value)"
         )
     commit = _recorded_commit(_read_record())
-    _compare_runner(commit)
-    return commit
+    return commit, _compare_runner(commit)
 
 
-def _compare_runner(commit: str) -> None:
+def _compare_runner(commit: str) -> dict[str, str]:
     """Refuse unless this checkout holds ``commit`` and every file of the runner here is that
-    commit's file, byte for byte, with nothing added and nothing missing."""
+    commit's file, byte for byte, with nothing added and nothing missing. Each file's blob in
+    that commit, by its repository path."""
     short = commit[:8]
     kind = _git("cat-file", "-t", commit)
     if kind.returncode != 0 or kind.stdout.strip() != b"commit":
@@ -296,17 +313,57 @@ def _compare_runner(commit: str) -> None:
                 " (a checkout with core.autocrlf changes every file): deploy again, or stand on"
                 " that commit"
             )
+    return {path: theirs[path][1] for path in compared}
 
 
-DEPLOYED_COMMIT = _deployed_commit()
+DEPLOYED_COMMIT, _DEPLOYED_BLOBS = _deployed_commit()
+
+
+class _DeployedLoader(importlib.machinery.SourceFileLoader):
+    """Loads a runner module that is imported after the check above. Its code is compiled from
+    the file's bytes as they are now, only where they are still the deployed commit's; a cached
+    .pyc is neither read nor written."""
+
+    def get_code(self, fullname: str) -> types.CodeType:
+        path = self.get_filename(fullname)
+        data = self.get_data(path)
+        try:
+            relative = pathlib.Path(path).resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            relative = path
+        # Git's own name of these bytes, as _compare_runner has it from git itself.
+        blob = hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+        if _DEPLOYED_BLOBS.get(relative) != blob:
+            raise ImportError(
+                f"the runner's files changed since this run began: {relative} here is not the"
+                f" file of the deployed commit {DEPLOYED_COMMIT[:8]}. Stand on that commit"
+                " again, then repeat the scenario",
+                name=fullname,
+                path=path,
+            )
+        code: types.CodeType = self.source_to_code(data, path)
+        return code
+
+
+def _runner_finder(path: str) -> importlib.machinery.FileFinder:
+    """Python's finder for the runner's folder alone, with the loader above; every other folder
+    keeps Python's own."""
+    if os.path.realpath(path or os.getcwd()) != os.path.realpath(ROOT / _RUNNER_FOLDER):
+        raise ImportError("not the runner's folder")
+    return importlib.machinery.FileFinder(path, (_DeployedLoader, [".py"]))
+
+
+sys.path_hooks.insert(0, _runner_finder)
+sys.path_importer_cache.clear()
 
 
 def runner_changed() -> str | None:
     """Why the runner's files here are no longer the deployed commit's; None while they are.
 
-    The check at import saw the files of that moment. Python's modules were loaded then; a file
-    another program reads later (DB1's browser script and the modules it loads) is compared
-    again just before that program starts. Nothing is read from the test host for it."""
+    The check at import saw the files of that moment. A module Python imports later goes
+    through _DeployedLoader; a file another program reads later (DB1's browser script and the
+    modules it loads) is compared again here, just before that program starts. Nothing is read
+    from the test host for it."""
     try:
         _compare_runner(DEPLOYED_COMMIT)
     except SystemExit as refused:

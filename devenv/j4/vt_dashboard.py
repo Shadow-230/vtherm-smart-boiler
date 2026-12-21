@@ -501,7 +501,7 @@ async def browse(plan: Mapping[str, Any]) -> dict[str, Any]:
         }
     # Node reads the browser script and its modules only now: they must still be the deployed
     # commit's, as they were when this run began (lib's check at import).
-    changed = lib.runner_changed()
+    changed = await asyncio.to_thread(lib.runner_changed)
     if changed is not None:
         raise RuntimeError(f"the runner's files changed since this run began: {changed}")
     env = {

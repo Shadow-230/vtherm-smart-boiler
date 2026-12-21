@@ -135,9 +135,14 @@ refuses where `PYTHONPATH` or `NODE_OPTIONS` is set (either adds code before the
 where bytes differ, the message names `core.autocrlf` as one cause and says "deploy again, or stand
 on that commit". `run.py`'s `CODE` becomes that commit. As built (W39.5's findings): it also
 refuses where `lib.py` itself is a link (its checkout would then not be the scripts' beside it) and
-where `TEST_HA_SSH_USER` is missing or no user's name; and `lib.runner_changed()` compares the
-files again, with no read of the host, just before DB1 starts Node — the one program that reads
-runner files after the start. A file changed by then fails DB1 with the reason.
+where `TEST_HA_SSH_USER` is missing or no user's name; `PYTHONPATH`, `NODE_OPTIONS`,
+`PYTHONPYCACHEPREFIX` and the link are refused first, before `devenv/local.env` is read. What is
+read after the start is compared as it is read: a runner module Python imports later (some are
+imported inside functions, minutes into a run) is compiled from its file only where the bytes are
+still the commit's, never from a cached `.pyc`, and fails the scenario otherwise; and
+`lib.runner_changed()` compares the files again, with no read of the host, just before DB1 starts
+Node. The deploy packs its stream into the folder before the host is contacted: a file `tar`
+cannot read is a refusal, not a record of a deploy that lacks it.
 
 ## Decided without a question, and why
 
@@ -361,6 +366,16 @@ step 2's record sentence; the `vendor/` sentence ("…the test bench is deployed
   holds, and the record says `own`.
 - **Between `runner_changed()` and Node's own read** of the browser script a file can still change:
   an instant, not closed.
+- **A cached `.pyc`** is what Python runs where its source's time and size match, whatever the
+  bytes. Modules imported after `lib.py` never come from one; the started script itself never
+  does; `lib.py` and a module imported before it could, where files were restored with their
+  times kept (git never keeps them). Not closed.
+- **A caller's exported shell functions or `BASH_ENV`** can replace the tools the deploy calls by
+  name (`tar` among them); git and curl run under `env -i`. That is a deliberate act, which the
+  rule forbids; the script does not guard against it.
+- **`devenv/local.env` is read in two ways**: the deploy sources it, the runner reads plain
+  `KEY=value` lines. A quoted value works in the first and not in the second; the runner's
+  refusals say so where they can.
 - **`vendor/`'s files are not compared** with the release's: step 6 proves the folder, not its
   content. Comparing the files with the release commit's list on GitHub would need a read at each
   deploy and its own consent: out of scope.

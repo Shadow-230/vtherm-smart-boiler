@@ -542,7 +542,7 @@ read_newest() {
             "the newest release cannot be compared with the tests' pin."
     fi
 }
-# One component's first check: its pin, and the vendor/ link against it. Nothing is asked of
+# One component's first check: its pin, and the vendor/ link against it. No release is asked of
 # GitHub before both components have passed it.
 check_pin() {
     local name="$1" target wanted is
@@ -676,6 +676,15 @@ if ! matches "$COMMIT" "$HASH" || ! matches "$TREE" "$HASH" \
     || ! matches "$RECORD_SMARTPI_NEWEST" "$TAG|^own\$"; then
     refuse "a value of the record is not in its form."
 fi
+# The stream is packed into the folder before anything is printed or the host is asked: a file
+# tar cannot read (a link inside vendor/ that leads nowhere) stops the deploy here, not after
+# the host has unpacked a stream that lacks it and written its record.
+STREAM="$WORK/stream.tar"
+if ! pack > "$STREAM" 2> "$WORK/pack.err"; then
+    said="$(LC_ALL=C tr -c '[:print:]\n' '?' < "$WORK/pack.err" 2> /dev/null | head -n 1)" || said=
+    said="$(plain "$said")"
+    refuse "the files could not be packed${said:+ (\"$said\")}."
+fi
 say_source() {
     echo "Source: $BRANCH on GitHub ($REPOSITORY), commit $COMMIT."
     if [ "$OWN_VT" = true ]; then
@@ -698,8 +707,8 @@ if [ "$DRY_RUN" = true ]; then
     fi
     say_source
     say_record
-    if ! pack | tar -t -v -f -; then
-        refuse "the stream could not be packed or listed (tar says why, above)."
+    if ! tar -t -v -f "$STREAM"; then
+        refuse "the packed stream could not be listed (tar says why, above)."
     fi
     exit 0
 fi
@@ -719,7 +728,7 @@ RECORD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || RECORD_AT=unknown
 if ! matches "$RECORD_AT" '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'; then
     RECORD_AT=unknown
 fi
-pack | "${SSH[@]}" "set -eu
+"${SSH[@]}" "set -eu
 cd '$TEST_HA_DIR'
 if [ ! -f '$MARKER' ]; then
     echo 'No $MARKER in $TEST_HA_DIR on this host: not the test LXC, nothing changed.' >&2
@@ -762,6 +771,6 @@ rm -rf .incoming
 printf 'HA_CONTAINER=%s\nHA_PORT=%s\nTZ=%s\nHA_VERSION=%s\nCOMPOSE_FILE=%s\n' '$CONTAINER' '$PORT' '${TZ:-UTC}' \"\$version\" '$COMPOSE_FILES' > .env
 printf 'DEPLOYED_AT=%s\nSOURCE=github\nCOMMIT=%s\nTREE=%s\nVT=%s\nSMARTPI=%s\nVT_NEWEST=%s\nSMARTPI_NEWEST=%s\n' '$RECORD_AT' '$COMMIT' '$TREE' '$RECORD_VT' '$RECORD_SMARTPI' '$RECORD_VT_NEWEST' '$RECORD_SMARTPI_NEWEST' > deployed.txt
 docker compose up -d
-docker compose restart homeassistant"
+docker compose restart homeassistant" < "$STREAM"
 echo "Deployed to $TEST_HA_HOST (container $CONTAINER, port $PORT); Home Assistant is restarting."
 say_record
