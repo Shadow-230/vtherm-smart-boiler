@@ -22,8 +22,8 @@ run to the last circuit of the installation, open or not.
 
 ## Start here
 
-W45-D1 is settled, below. Nothing is built before the owner's word to start (🔒); then W45.1. The
-rules, the table and the tests below are written for the settled answer.
+W45-D1 is settled, below. The owner gave the word to build it on 2026-12-21, and every step is
+done. The rules, the table and the tests below are written for the settled answer.
 
 ## Where this comes from
 
@@ -256,18 +256,18 @@ The preview's new switches (`frontend/preview/index.html`), on its two circuits,
 
 Existing ones go with them: `flame=0`, `pump=…`, `dhw=1`, `rooms=0`.
 
-- **W45.1 — the code** (coder): `boiler-now.ts` (the readings), `schematic.ts` (the dashes' end, apart
+- ✅ **W45.1 — the code** (coder): `boiler-now.ts` (the readings), `schematic.ts` (the dashes' end, apart
   from the pipes' colours; the pump's mark; `boilerWords`), `live.ts` (the sentence, the Overview's
   detail), `overview.ts` and `dashboard-widgets.ts` (the plugin's texts), the comments that state the
   old rules, the texts above in English and Polish.
-- **W45.2 — the tests** (test writer), below.
-- **W45.3 — the preview's switches** (main session: no writing role owns the file).
-- **W45.4 — the page built** (main session): `npm run build` where `frontend/node_modules` is a real
+- ✅ **W45.2 — the tests** (test writer), below.
+- ✅ **W45.3 — the preview's switches** (main session: no writing role owns the file).
+- ✅ **W45.4 — the page built** (main session): `npm run build` where `frontend/node_modules` is a real
   folder, not a link; the built files in `custom_components/vtherm_smart_boiler/frontend/` committed;
   the settings' browser fixtures written anew (`UPDATE_E2E_FIXTURES=1`) for the field's description.
-- **W45.5 — the critique** (code critic), its fixes, then the build again.
-- **W45.6 — the documents** (docs writer, docs critic), below.
-- **W45.7 — the small local tests once, then one pull request into `qas`** (main session).
+- ✅ **W45.5 — the critique** (code critic), its fixes, then the build again.
+- ✅ **W45.6 — the documents** (docs writer, docs critic), below.
+- ✅ **W45.7 — the small local tests once, then one pull request into `qas`** (main session).
 
 ## Tests
 
