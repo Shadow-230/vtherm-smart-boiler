@@ -791,12 +791,15 @@ calls does so only for a moment.
 - **The option** is in the settings, **Control mode**, at both levels of detail (it is hidden
   while the mode is monitoring only): **Outdoor cut-off**, **Cut-off threshold** and **Cut-off
   band**. The threshold and the band show only while **Outdoor cut-off** is ticked; switching it
-  off keeps their stored values. It is **on by default**, at **20 °C** with a band of **1 K**:
-  heating comes back once the outdoor temperature is at the threshold less the band (19 °C by default). The threshold
-  goes from 10 to 30 °C in steps of 0.5; the band from 0.5 to 3 K. The form refuses a point of
-  return below 9 °C. In °F the band shows in whole degrees, so 1 K shows as 2 °F. If you pick
-  the control mode while setting up, the form is shown a second time, with the cut-off
-  revealed. The default is stored only once you change it.
+  off keeps their stored values.
+
+  It is **on by default**, at **20 °C** with a band of **1 K**: heating comes back once the
+  outdoor temperature is at the threshold less the band (19 °C by default). The threshold goes
+  from 10 to 30 °C in steps of 0.5; the band from 0.5 to 3 K. The form refuses a point of return
+  below 9 °C. In °F the band shows in whole degrees, so 1 K shows as 2 °F.
+
+  If you pick the control mode while setting up, the form is shown a second time, with the
+  cut-off revealed. The default is stored only once you change it.
 - **What it compares.** The outdoor value the heating curve uses: the lower of the current
   reading and its slow mean ([4.4](#44-the-water-temperature)). So when a warm spell begins, it
   can take a while before the cut-off holds. It acts on today's outdoor temperature, within a
@@ -830,17 +833,20 @@ calls does so only for a moment.
   Auto-TPI counts those cycles as heated and may learn from cycles that gave no heat. Best
   switch its learning off in warm weather.
 - **What it shows.** The attribute `outdoor_cutoff` of **Control state** is one of `off`,
-  `holding` (it stays `holding` while control does not run the boiler; only its text in Home
-  Assistant then says it would hold), `below`,
-  `no_live_reading` (heating follows VT) and `invalid` (a stored value cannot be used: the
-  cut-off is off, control runs, and a repair issue names it). With `outdoor_cutoff_since`,
-  `outdoor_cutoff_threshold` and `outdoor_cutoff_band`. The binary sensor **Outdoor cut-off**
-  exists only while control and the option are on; it is on while control holds heating off by
-  it. The Smart Boiler page's Overview, **Boiler now** and the VTherm Dashboard's widget say
-  "VT calls — heating held off above 20 °C (outdoors 24 °C)", with your values; the **Status and alarms**
-  tab has an **Outdoor cut-off** card. The journal has one entry where holding starts and one where
-  it ends, with the value, the threshold and the source. It records nothing inside the band, and
-  nothing while control is off.
+  `holding`, `below`, `no_live_reading` and `invalid`. `holding` stays so while control does not
+  run the boiler; only its text in Home Assistant then says it would hold. `no_live_reading`
+  means heating follows VT. `invalid` means a stored value cannot be used: the cut-off is off,
+  control runs, and a repair issue names it. With `outdoor_cutoff_since`,
+  `outdoor_cutoff_threshold` and `outdoor_cutoff_band`.
+
+  The binary sensor **Outdoor cut-off** exists only while control and the option are on; it is
+  on while control holds heating off by it. The Smart Boiler page's Overview, **Boiler now** and
+  the VTherm Dashboard's widget say "VT calls — heating held off above 20 °C (outdoors 24 °C)",
+  with your values; the **Status and alarms** tab has an **Outdoor cut-off** card.
+
+  The journal has one entry where holding starts and one where it ends, with the value, the
+  threshold and the source. It records nothing inside the band, and nothing while control is
+  off.
 - **The monitor.** Its analyses of stops, starts and breaks leave out the spans when the
   cut-off held. The building's heat-loss measure leaves out whole days on which it held while VT
   called.
@@ -872,10 +878,10 @@ pump start. The plugin has no delay of its own.
     off, a hand-back, or a helper that is neither on nor off. With VT's delay at 0, or not known
     yet, nothing is held.
   - Where the plugin knows the flame, it never lights the burner, as the hold of VT's "off"
-    ([4.3](#43-when-heating-goes-on-and-off)): with the flame off, or hot water running, nothing is
-    held, and the flame going out or hot water starting ends the hold. Without a flame signal, or
-    with it unavailable or stale, it holds by time alone, and on a relay boiler it may then light
-    the burner again.
+    ([4.3](#43-when-heating-goes-on-and-off)). With the flame off, or hot water running, nothing
+    is held, and the flame going out or hot water starting ends the hold. Without a flame signal,
+    or with it unavailable or stale, it holds by time alone, and on a relay boiler it may then
+    light the burner again.
 
 ### 4.7 After a restart
 
@@ -889,13 +895,16 @@ the boiler back first.
 **VT's delay at a restart.** VT, as it starts, may keep its helper off and wait its activation
 delay before it turns the helper on. If the plugin's last command was "heat", it keeps heating
 through the recognition period and then, while the burner burns — or the plugin cannot tell —,
-through the rest of VT's delay.
-So VT's delay adds no extra burner start after a restart. If VT has not turned the helper on
-within its delay and 30 seconds, heating stops ([VT's activation delay](#46-vts-activation-delay)).
+through the rest of VT's delay. So VT's delay adds no extra burner start after a restart.
+
+If VT has not turned the helper on within its delay and 30 seconds, heating stops
+([VT's activation delay](#46-vts-activation-delay)).
+
 If VT has not announced its wait yet when the recognition period ends, its "off" is held from
-then, as at the end of VT's cycles ([4.3](#43-when-heating-goes-on-and-off)). If VT announces its
-wait within the hold, heating goes on through it, with no break. If it does not, heating stops
-once the hold is over. With the flame off, or hot water running, nothing is held here either.
+then, as at the end of VT's cycles ([4.3](#43-when-heating-goes-on-and-off)). If VT announces
+its wait within the hold, heating goes on through it, with no break. If it does not, heating
+stops once the hold is over. With the flame off, or hot water running, nothing is held here
+either.
 
 **The history after a start.** Once Home Assistant has started, the plugin reads its own copy
 of the last 8 days and then only the time since the copy was written (see
