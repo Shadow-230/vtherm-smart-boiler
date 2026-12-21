@@ -1087,11 +1087,13 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   inną automatykę nadal grzeje. Wstrzymanie zaczyna się powyżej progu, a kończy przy progu
   pomniejszonym o pasmo albo niżej; pomiędzy stan zostaje. Brak danych: utracony czujnik trzyma
   ostatnią wartość przez godzinę krzywej, potem odcięcie puszcza albo decyduje encja pogody, gdy
-  ją wybrano (od razu, gdy sprawdzenie monitora uznało czujnik za zablokowany albo zbyt ciepły);
+  ją wybrano (od razu, dopóki sterowanie trzyma czujnik pominięty jako zawieszony albo zbyt
+  ciepły, także po restarcie);
   źródło dostępne, ale milczące przez 6 godzin, jest puszczane; brak bieżącego odczytu to brak
   wstrzymania, nigdy średnia dobowa. Zapisana wartość, której nie da się użyć, wyłącza
-  odcięcie, sterowanie działa, a zgłoszenie naprawy ją nazywa. Nic nie jest zapisywane: po
-  restarcie wstrzymuje ponownie po okresie rozpoznania. Widać je jako status `outdoor_cutoff`
+  odcięcie, sterowanie działa, a zgłoszenie naprawy ją nazywa. Samo odcięcie niczego nie zapisuje:
+  po restarcie wstrzymuje ponownie po okresie rozpoznania. Ustalenie, że czujnik jest pominięty,
+  należy do sterowania i jest zapisane z jego stanem. Widać je jako status `outdoor_cutoff`
   (`off`, `holding`, `below`, `no_live_reading`, `invalid`) z czasem, progiem i pasmem, jako
   czujnik binarny „Odcięcie zewnętrzne”, w dzienniku (początek i koniec) i na stronie. Analizy
   monitora (postoje, starty, przerwy) pomijają jego okresy, a dopasowanie strat ciepła budynku
@@ -1183,7 +1185,16 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   czujnik, który utknął, jest zastępowany w ten sam sposób, z alarmem, a czujnik odbiegający od
   encji pogody ustępuje jej tylko wtedy, gdy encja pogody pokazuje zimniej — zimniejsza wartość
   prosi o więcej ciepła, które zawory ograniczają — oraz, bez odczytu pogody, tam, gdzie kontrola
-  widziała, że czujnik pokazuje cieplej (decyzja 12). Gdy nie ma żadnego z nich, ostatnia
+  widziała, że czujnik pokazuje cieplej (decyzja 12). Czujnika nie przywraca sam późniejszy
+  werdykt: sterowanie trzyma go pominiętego, dopóki nie ma dowodu, że jest dobry. Zawieszony
+  zostaje pominięty, dopóki jego odczyt nie oddali się o 0,1 K lub więcej od wartości, przy której
+  stanął (pasmo, które historia zapisuje jako zmianę), bez względu na encję pogody. Pokazujący
+  cieplej zostaje pominięty, gdy encja pogody nie daje odczytu, dopóki sprawdzenie zrobione przy
+  świeżym odczycie pogody nie uzna go za dobry albo zimniejszy; przy odczycie pogody używana jest
+  niższa z dwóch wartości, jak wyżej. Brak, nieznany lub nieudany wynik sprawdzenia nie kończy
+  żadnego z nich. Restart i przeładowanie zachowują ustalenie; inna encja czujnika zewnętrznego
+  je kasuje, tak samo usunięcie encji pogody; zmieniona encja pogody kasuje tylko ten „cieplejszy”,
+  bo oceniono go względem starej encji. Gdy nie ma żadnego z nich, ostatnia
   efektywna temperatura zewnętrzna obowiązuje przez 1 h (decyzja właściciela z 2026-11-30, z
   instrukcji producentów: uszkodzenie czujnika przewodowego przełącza od razu, wartość z magistrali
   jest uznawana za utraconą po 5–60 min); potem (jak w EAC 5 firmy Stiebel Eltron; odpowiedź
@@ -1192,18 +1203,17 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   dopóki odczytów nie ma; gdy te odczyty pokrywają mniej niż 6 h doby — woda z krzywej przy
   −15 °C, z przesunięciem (bez pola) — punkt projektowy, tak jak przyjmują go Buderus i Remeha;
   większość producentów przyjmuje 0 °C, co w dzień z −15 °C zostawia nieznany dom w okolicy 10 °C.
-  Zawsze w granicach limitów, w tym maksimum obiegu. Dwie znane usterki, do poprawienia: ta
-  średnia jest liczona z zapisanych odczytów, także z odczytów odrzuconego czujnika, więc gdy
-  encja pogody też nie ma świeżego odczytu po przytrzymaniu 1 h, krzywa może iść za wartością
-  czujnika uznanego za zawieszony albo odbiegającego; a kontrola rozpoznaje zawieszony czujnik
-  tylko względem zapisanych wartości encji pogody, więc po godzinach bez nich (najdalej po
-  około dobie) albo po restarcie, do pierwszej analizy, werdykt znika i czujnik jest znów używany
-  — przez krzywą i przez odcięcie zewnętrzne. Gdy obu brakuje od 15 min (w ramach 5–60 min
-  urządzeń na magistrali), a sterowanie działa, zgłoszenie naprawy (ostrzeżenie) mówi, za czym
-  idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za wartością na mroźny dzień —
-  z tekstem zmieniającym się ze źródłem, i znika, gdy odczyt wróci; atrybut `outdoor_source`
-  stanu sterowania podaje źródło — `sensor`, `weather`, `held`, `average_24h` albo
-  `cold_day`.
+  Zawsze w granicach limitów, w tym maksimum obiegu. Gdy czujnik jest pominięty, ta średnia opiera
+  się wyłącznie na zapisanych odczytach encji pogody, nie czujnika. Gdy obu brakuje od 15 min
+  (w ramach 5–60 min urządzeń na magistrali), a sterowanie działa, zgłoszenie naprawy
+  (ostrzeżenie) mówi, za czym idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za
+  wartością na mroźny dzień — z tekstem zmieniającym się ze źródłem, a gdy czujnik jest pominięty,
+  mówi o tym i podaje powód; znika, gdy odczyt wróci albo czujnikowi znów można ufać. Alarm
+  „Sterowanie: czujnik zewnętrzny pominięty” jest włączony, gdy sterowanie trzyma czujnik
+  pominięty jako zawieszony albo pokazujący za ciepło (atrybut `reason` mówi który), a nie dla
+  czujnika pokazującego zimniej niż encja pogody, który jest używany; ten przypadek nadal pokazuje
+  ukryty „Problem z czujnikiem zewnętrznym”. Atrybut `outdoor_source` stanu sterowania podaje
+  źródło — `sensor`, `weather`, `held`, `average_24h` albo `cold_day`.
 - **Korekta komfortu jest niedostępna** (decyzja właściciela z 2026-12-08): ograniczona nauka
   ponad krzywą z zasady 13, z obniżeniem pod krzywą. Jej kod jest nieaktywny za przełącznikiem
   `COMFORT_CORRECTION_OFFERED` w `control_config.py`. Nie spełnia swoich celów i może zostać
@@ -1699,7 +1709,7 @@ prawdziwych kotłów):
 | Nastawa „wyłączone” | 10 °C — używana tylko bez włącznika grzania, co decyzja 11 blokuje; z włącznikiem „wyłączone” to wyłączony włącznik, a nastawa zostaje przy wartości z krzywej (OTGW: `CH=0`, `CS` z krzywej, nigdy poniżej 8 °C) (Z4-07) | daleko poniżej każdej wartości grzania; sama niska nastawa to nie „wyłączone” (decyzja 11) |
 | Wartość oddania sterowania (encja) | brak — wpisywana razem ze swoim skutkiem | 0 może oznaczać „brak ciepła” w jednym urządzeniu, a „własne sterowanie” w innym |
 | Limit czasu urządzenia przy oddaniu sterowania przez limit czasu | 1 min (1–60), własny limit urządzenia wpisuje użytkownik | zwolnienie jest oceniane dopiero po jego wykonaniu, a „oddanie sterowania nie powiodło się” po 3 min od niego; dłuższy rzeczywisty limit czasu daje fałszywy alarm, który znika, gdy zwolnienie się pokaże (decyzja 5 z `docs/en/development/plans/plan-0.2.3.md`; tymczasowe) |
-| Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 1 h, potem średnia z zapisanych odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja właściciela z 2026-11-30, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem. Godzina: żaden producent nie trzyma odczytu przez godziny — uszkodzenie przewodowe przełącza od razu (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), wartość z magistrali jest tracona po 5–60 min (Theben EU 1 KNX); średnia z doby: Stiebel Eltron EAC 5; −15 °C: punkt projektowy, jak przyjmują go Buderus Logamatic 4321 i Remeha Tzerra, gdy większość producentów przyjmuje 0 °C ([literatura](literature.md)) |
+| Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 1 h, potem średnia z zapisanych odczytów ostatniej doby (przy pominiętym czujniku — tylko encji pogody), trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja właściciela z 2026-11-30, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem. Godzina: żaden producent nie trzyma odczytu przez godziny — uszkodzenie przewodowe przełącza od razu (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), wartość z magistrali jest tracona po 5–60 min (Theben EU 1 KNX); średnia z doby: Stiebel Eltron EAC 5; −15 °C: punkt projektowy, jak przyjmują go Buderus Logamatic 4321 i Remeha Tzerra, gdy większość producentów przyjmuje 0 °C ([literatura](literature.md)) |
 | Pomocnik VT | żaden — użytkownik wybiera pomocnika przełączanego przez kocioł centralny VT; sterowanie na niego czeka | wtyczka idzie za decyzją VT i nigdy jej nie zgaduje (I12.8) |
 | Korekta komfortu — niedostępna (nieaktywna) | wyłączona, cokolwiek zapisano, bez pola; domyślny limit 3 K (0,5–10 K), zachowany tak, jak zapisany | niedostępna (decyzja właściciela z 2026-12-08, §7) |
 | Reakcja alarmu | informacja; oddania sterowania z decyzji 7 zawsze | inny sterownik zapisuje wartości — nigdy z nim nie walczymy; wtyczka zatrzymuje grzanie tylko tam, gdzie sam kocioł się zatrzymuje |

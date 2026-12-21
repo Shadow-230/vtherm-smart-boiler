@@ -829,14 +829,17 @@ czas, który minął, zamiast zaczynać od bieżącej temperatury. **Temperatura
 krzywej** pokazuje wartość, której używa krzywa, ze średnią, ostatnim odczytem, jego źródłem i
 liczbą godzin średniej; pokazuje ją też stan sterowania (`curve_outdoor`).
 
-Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Gdy brakuje obu, krzywa przez
+Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Czujnik, który wtyczka uzna za
+zawieszony albo pokazujący zbyt ciepło, jest pomijany tak samo i zostaje pominięty, dopóki nie
+ma dowodu, że znów jest dobry (zob. pole „Czujnik temperatury zewnętrznej”). Gdy brakuje obu, krzywa przez
 1 godzinę trzyma ostatnią temperaturę zewnętrzną. Regulatory kotłów nie trzymają odczytu dłużej:
 uszkodzony czujnik przewodowy zastępują od razu, a urządzenie, które dostaje wartość po magistrali,
 uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben).
 
 Po tej godzinie krzywa używa **średniej temperatury zewnętrznej z ostatnich 24 godzin**
 zapisanych przez wtyczkę, aż do ostatniego dobrego odczytu, i trzyma ją, dopóki odczyt nie wróci;
-tak samo robi EAC 5 firmy Stiebel Eltron. Jeśli z tej doby zapisano mniej niż 6 godzin (świeża
+tak samo robi EAC 5 firmy Stiebel Eltron. Gdy czujnik jest pominięty, średnia używa tylko
+odczytów encji pogody. Jeśli z tej doby zapisano mniej niż 6 godzin (świeża
 instalacja albo utracona historia), używa wody z krzywej przy −15 °C na zewnątrz (z
 przesunięciem), tak jak regulatory Buderusa i Remehy biorą swój najzimniejszy punkt projektowy.
 Wielu producentów kotłów przyjmuje zamiast tego 0 °C na zewnątrz; w dzień z −15 °C zostawia to
@@ -844,8 +847,10 @@ pokoje w okolicy 10 °C, więc wtyczka wybiera stronę zimniejszą, a zawory pok
 do przegrzania. Woda zawsze zostaje w granicach najniższej i najwyższej temperatury wody.
 
 Gdy obu brakuje od 15 minut (w ramach 5 do 60 minut wyżej), zgłoszenie naprawy mówi, za czym
-idzie woda. Podaje ostatni odczyt i do kiedy, średnią albo wartość na mroźny dzień. Znika, gdy
-temperatura zewnętrzna wróci. Atrybut `outdoor_source` stanu sterowania pokazuje, skąd jest
+idzie woda. Podaje ostatni odczyt i do kiedy, średnią albo wartość na mroźny dzień. Gdy czujnik
+zewnętrzny jest pominięty, mówi o tym i podaje powód: jego odczyt stał w miejscu, choć pogoda się
+zmieniała, albo pokazywał dużo wyższą temperaturę niż encja pogody. Znika, gdy temperatura
+zewnętrzna wróci albo czujnikowi znów można ufać. Atrybut `outdoor_source` stanu sterowania pokazuje, skąd jest
 temperatura zewnętrzna: `sensor`, `weather`, `held`, `average_24h` albo `cold_day`. Awaria
 czujnika zewnętrznego nigdy nie oznacza zerowego grzania.
 
@@ -923,9 +928,9 @@ dni, gdy pokój woła tylko na chwilę.
   pokój raczej nie zamarznie. Mimo to trzymaj próg na poziomie temperatury pokoi albo wyżej, jeśli
   polegasz na ochronie przeciwmrozowej VT.
 - **Utracony czujnik.** Przez godzinę liczy się ostatnia wartość. Potem odcięcie puszcza, a
-  grzanie idzie za VT. Gdy wybrano encję pogody, ona decyduje po tej godzinie. Jeśli własne
-  sprawdzenie wtyczki uzna czujnik za zablokowany albo zbyt ciepły, encja pogody decyduje od
-  razu. Bez żadnej wartości zewnętrznej odcięcie nigdy nie wstrzymuje: zepsuty czujnik nigdy nie
+  grzanie idzie za VT. Gdy wybrano encję pogody, ona decyduje po tej godzinie. Jeśli
+  wtyczka pomija czujnik jako zawieszony albo zbyt ciepły, encja pogody decyduje od razu, także
+  po restarcie. Bez żadnej wartości zewnętrznej odcięcie nigdy nie wstrzymuje: zepsuty czujnik nigdy nie
   znaczy zimnego domu.
 - **Źródło, które przestało raportować, ale trzyma wartość.** Po 6 godzinach bez raportu
   odcięcie puszcza, a grzanie idzie za VT. Czujnik, który wysyła tylko przy zmianie wartości,
@@ -2943,6 +2948,7 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: brak potwierdzenia z kotła | nastawa nie jest pokazywana z powrotem przez 5 minut |
 | Sterowanie: polecenia często giną | 3 utracone polecenia w ciągu 24 godzin (informacja) |
 | Brak temperatury zewnętrznej (3 warianty: woda idzie za ostatnim odczytem do podanej godziny, za średnią z ostatniej doby albo za wartością na mroźny dzień; zgłoszenie naprawy) | ani czujnik zewnętrzny, ani encja pogody nie podają temperatury od 15 minut, gdy sterowanie działa; sprawdź oba — zgłoszenie znika, gdy odczyt wróci |
+| Brak pewnej temperatury zewnętrznej (te same 3 warianty; zgłoszenie naprawy) | to samo, ale wtyczka pomija czujnik zewnętrzny jako zawieszony albo pokazujący zbyt ciepło i mówi, który to powód; średnia opiera się wtedy tylko na encji pogody. Sprawdź oba — zgłoszenie znika, gdy encja pogody znów czyta albo czujnikowi znów można ufać |
 | Sterowanie: brak oznak grzania kotła | grzanie włączone przez 30 minut bez płomienia i bez wzrostu temperatury |
 | Sterowanie: monitor stale zawodzi | monitor wtyczki zawodził przez 5 minut; kocioł oddany |
 | Sterowanie: woda zmieszana za gorąca, zawór zamknięty | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Zawór jest zamknięty, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
@@ -3053,7 +3059,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Sterowanie: utracono dane kotła | płomień albo zasilanie nieświeże przez 5 minut w ciągu 10; kocioł oddany |
 | Sterowanie: przekaźnik poza zasięgiem | przekaźnik niedostępny przez 5 minut; bez oddania sterowania |
 | Problem z czujnikiem zewnętrznym | czujnik zewnętrzny utknął, mocno odbiega od encji pogody albo pokazuje wartość samej encji pogody |
-| Sterowanie: czujnik zewnętrzny pominięty | sterowanie używa zamiast niego encji pogody albo wartości awaryjnej |
+| Sterowanie: czujnik zewnętrzny pominięty | włączony, gdy wtyczka trzyma czujnik zewnętrzny pominięty jako zawieszony albo pokazujący zbyt ciepło; sterowanie używa zamiast niego encji pogody albo wartości awaryjnej. Atrybut mówi, o który powód chodzi. Nie włącza się dla czujnika pokazującego zimniej niż encja pogody: ten jest używany |
 
 | Zgłoszenie | Znaczenie i co zrobić |
 |---|---|
@@ -3396,21 +3402,24 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany.
-  Zawieszony jest pomijany w krzywej. Odbiegający jest pomijany tylko wtedy, gdy pokazuje cieplej
-  niż encja pogody; pokazujący zimniej jest używany. Znana usterka: encja pogody nie daje odczytu,
-  gdy jest niedostępna albo — gdy wtyczka już poznała, jak często się aktualizuje — gdy nie
-  aktualizowała się dłużej niż jej limit wieku (od 3 do 12 godzin). Wynikają z tego dwie rzeczy i
-  każda może sprawić, że krzywa pójdzie za wartością tego czujnika, co zostawia dom zbyt zimny, gdy
-  ta wartość jest zbyt ciepła:
-  - Wtyczka przez 1 godzinę trzyma ostatnią wartość zewnętrzną, a potem wraca do średniej z
-    ostatniej doby zapisanych odczytów zewnętrznych, albo — gdy zapisano mniej niż 6 godzin — do
-    wartości na mroźny dzień. Wśród zapisanych są odczyty pominiętego czujnika.
-  - Wtyczka poznaje zawieszony czujnik, porównując go z zapisanymi wartościami encji pogody, i
-    potrzebuje około 2 godzin obu. Po godzinach bez encji pogody (najdalej po dobie) albo zaraz po
-    ponownym uruchomieniu nie potrafi już tego ocenić i znów używa zawieszonego czujnika.
+  Zawieszony jest pomijany w krzywej i w odcięciu zewnętrznym. Odbiegający jest pomijany tylko
+  wtedy, gdy pokazuje cieplej niż encja pogody; pokazujący zimniej jest używany. Wtyczka przywraca
+  pominięty czujnik dopiero na dowód, że jest dobry:
+  - Zawieszony czujnik zostaje pominięty, dopóki jego odczyt nie oddali się o 0,1 °C lub więcej od
+    wartości, przy której stanął, bez względu na encję pogody.
+  - Czujnik, który pokazywał dużo cieplej, zostaje pominięty, gdy encja pogody nie daje odczytu,
+    dopóki sprawdzenie zrobione przy świeżym odczycie pogody nie uzna go za dobry albo
+    zimniejszy. Gdy encja pogody czyta, używana jest niższa z dwóch wartości, jak dawniej.
+  - Brak albo nieudane sprawdzenie nie przywraca żadnego z nich. Restart zachowuje oba. Wybranie
+    innego czujnika je kasuje.
 
-  Przyszła wersja to naprawi. Do tego czasu napraw lub wymień czujnik, który wtyczka zgłasza jako
-  zawieszony albo pokazujący zbyt ciepło, i wybierz encję pogody, która pozostaje dostępna.
+  Encja pogody nie daje odczytu, gdy jest niedostępna albo — gdy wtyczka już poznała, jak często
+  się aktualizuje — gdy nie aktualizowała się dłużej niż jej limit wieku (od 3 do 12 godzin).
+  Wtyczka trzyma wtedy przez 1 godzinę ostatnią wartość zewnętrzną, a potem wraca do średniej
+  encji pogody z ostatniej doby albo — gdy zapisano mniej niż 6 godzin — do wartości na mroźny
+  dzień. Odczyty pominiętego czujnika nigdy nie wchodzą do tej średniej. Napraw lub wymień czujnik,
+  który wtyczka zgłasza jako zawieszony albo pokazujący zbyt ciepło, i wybierz encję pogody, która
+  pozostaje dostępna.
 - **Maksymalna nastawa c.o.** — zasilanie powyżej niej wskazuje ciepłą wodę.
 - Temperatury są czytane w jednostce każdej encji. Encja bez jednostki liczy się jako °C; gdy
   Home Assistant działa w °F, jest odrzucana — jej wartość może być w °C urządzenia albo w °F — więc

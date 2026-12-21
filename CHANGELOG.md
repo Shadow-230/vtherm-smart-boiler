@@ -26,6 +26,16 @@ are GitHub pre-releases.
   reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
 
+### Fixed
+
+- **Outdoor sensor**: a sensor found stuck stays out of the heating curve and the outdoor cut-off
+  until its reading moves 0.1 K, also after a restart. One found reading too warm stays out while
+  the weather entity gives no reading, until a check with the weather finds it good. After the
+  hour's hold, the curve uses the weather entity's last-day average, never the left-out sensor's
+  readings. The alarm "Control: outdoor sensor left out" is on only while it is left out. Before,
+  the average was mostly that sensor's own readings and it could carry the curve again after a
+  day: the house could stay cold. Nothing to do after the update.
+
 ## [0.2.7] — 2026-12-19
 
 ### Changed

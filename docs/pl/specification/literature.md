@@ -383,6 +383,16 @@ i rokiem.
 - Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, s. 10, 60: po utracie
   czujnika i prognozy efektywna temperatura zewnętrzna zapisywana co 24 godziny. Średnia z
   ostatniej doby po utrzymaniu.
+- U.S. Integrated Ocean Observing System (2020). *Manual for Real-Time Quality Control of In-situ
+  Temperature and Salinity Data*, v2.1, test 8 „Flat Line Test”, s. 19: każdy nowy odczyt jest
+  oznaczany, dopóki powtarza poprzednie w granicach tolerancji, więc ustalenie trwa tak długo jak
+  wartość, a kończy je pierwszy odczyt poza tolerancją, bez pytania drugiego źródła. Norma dla
+  wody morskiej, użyta przez analogię; pasmo 0,1 K jest własne wtyczki. Czujnik uznany za
+  zawieszony zostaje pominięty, dopóki jego odczyt się nie ruszy.
+- U.S. Integrated Ocean Observing System (2020). *Manual for the Use of Real-Time Oceanographic
+  Data Quality Control Flags*, v1.2: „nie oceniono, niedostępne lub nieznane” to osobna flaga,
+  różna od „pass”. Brak werdyktu to nie jest zgoda: brak albo nieudane sprawdzenie nie przywraca
+  czujnika.
 - Carbon Trust (2010). *Degree days for energy management*, CTG004. Brytyjskie stopniodni liczy
   się od podstawy 15,5 °C dla większości budynków: powyżej niej ogrzewanie nie jest potrzebne.
   Odczyt zewnętrzny na tym poziomie lub wyżej przez całą dobę, gdy dom prosi o ciepło, nie
