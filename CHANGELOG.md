@@ -29,13 +29,12 @@ are GitHub pre-releases.
 ### Fixed
 
 - **Outdoor sensor**: a sensor found stuck stays out of the heating curve and the outdoor cut-off
-  until its reading moves 0.1 K, also after a restart. One found reading too warm stays out while
+  until its reading moves 0.1 °C, also after a restart. One found reading too warm stays out while
   the weather entity gives no reading, until a check with the weather finds it good. After the
-  hour's hold, the curve uses the weather entity's last-day average, never the left-out sensor's
-  readings. The alarm "Control: outdoor sensor left out" no longer comes on for a sensor reading
-  colder than the weather entity, which the curve uses. Before, the average was mostly the
-  left-out sensor's own readings, and within a day it could carry the curve again: the house could
-  stay cold. Nothing to do after the update.
+  hour's hold, the curve then uses the weather entity's last-day average alone. The alarm
+  "Control: outdoor sensor left out" no longer comes on for a sensor colder than the weather
+  entity. Before, the left-out sensor's own readings could carry the curve again and leave the
+  house cold. Nothing to do after the update.
 
 ## [0.2.7] — 2026-12-19
 

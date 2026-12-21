@@ -831,10 +831,10 @@ liczbą godzin średniej; pokazuje ją też stan sterowania (`curve_outdoor`).
 
 Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Czujnik, który wtyczka uzna za
 zawieszony albo pokazujący zbyt ciepło, jest pomijany tak samo i zostaje pominięty, dopóki nie
-ma dowodu, że znów jest dobry (zob. pole „Czujnik temperatury zewnętrznej”). Gdy brakuje obu, krzywa przez
-1 godzinę trzyma ostatnią temperaturę zewnętrzną. Regulatory kotłów nie trzymają odczytu dłużej:
-uszkodzony czujnik przewodowy zastępują od razu, a urządzenie, które dostaje wartość po magistrali,
-uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben).
+ma dowodu, że znów jest dobry (zob. pole „Czujnik temperatury zewnętrznej”). Gdy brakuje obu, krzywa
+przez 1 godzinę trzyma ostatnią temperaturę zewnętrzną. Regulatory kotłów nie trzymają odczytu
+dłużej: uszkodzony czujnik przewodowy zastępują od razu, a urządzenie, które dostaje wartość po
+magistrali, uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben).
 
 Po tej godzinie krzywa używa **średniej temperatury zewnętrznej z ostatnich 24 godzin**
 zapisanych przez wtyczkę, aż do ostatniego dobrego odczytu, i trzyma ją, dopóki odczyt nie wróci;
@@ -850,9 +850,9 @@ Gdy obu brakuje od 15 minut (w ramach 5 do 60 minut wyżej), zgłoszenie naprawy
 idzie woda. Podaje ostatni odczyt i do kiedy, średnią albo wartość na mroźny dzień. Gdy czujnik
 zewnętrzny jest pominięty, mówi o tym i podaje powód: jego odczyt stał w miejscu, choć pogoda się
 zmieniała, albo pokazywał dużo wyższą temperaturę niż encja pogody. Znika, gdy temperatura
-zewnętrzna wróci albo czujnikowi znów można ufać. Atrybut `outdoor_source` stanu sterowania pokazuje, skąd jest
-temperatura zewnętrzna: `sensor`, `weather`, `held`, `average_24h` albo `cold_day`. Awaria
-czujnika zewnętrznego nigdy nie oznacza zerowego grzania.
+zewnętrzna wróci albo czujnikowi znów można ufać. Atrybut `outdoor_source` stanu sterowania
+pokazuje, skąd jest temperatura zewnętrzna: `sensor`, `weather`, `held`, `average_24h` albo
+`cold_day`. Awaria czujnika zewnętrznego nigdy nie oznacza zerowego grzania.
 
 **Które pokoje oceniają krzywą.** Temperatura pokoju liczy się dla „za chłodnej wody” przy
 długim spalaniu i strefy krytycznej tylko wtedy, gdy wtyczka może jej ufać. Jest pomijana, gdy VT prowadzi ten termostat w trybie
@@ -930,8 +930,8 @@ dni, gdy pokój woła tylko na chwilę.
 - **Utracony czujnik.** Przez godzinę liczy się ostatnia wartość. Potem odcięcie puszcza, a
   grzanie idzie za VT. Gdy wybrano encję pogody, ona decyduje po tej godzinie. Jeśli
   wtyczka pomija czujnik jako zawieszony albo zbyt ciepły, encja pogody decyduje od razu, także
-  po restarcie. Bez żadnej wartości zewnętrznej odcięcie nigdy nie wstrzymuje: zepsuty czujnik nigdy nie
-  znaczy zimnego domu.
+  po restarcie. Bez żadnej wartości zewnętrznej odcięcie nigdy nie wstrzymuje: zepsuty czujnik nigdy
+  nie znaczy zimnego domu.
 - **Źródło, które przestało raportować, ale trzyma wartość.** Po 6 godzinach bez raportu
   odcięcie puszcza, a grzanie idzie za VT. Czujnik, który wysyła tylko przy zmianie wartości,
   może zostać puszczony po 6 cichych godzinach, choć jest sprawny. Wraca przy następnym raporcie.
@@ -3411,7 +3411,8 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
     dopóki sprawdzenie zrobione przy świeżym odczycie pogody nie uzna go za dobry albo
     zimniejszy. Gdy encja pogody czyta, używana jest niższa z dwóch wartości, jak dawniej.
   - Brak albo nieudane sprawdzenie nie przywraca żadnego z nich. Restart zachowuje oba. Wybranie
-    innego czujnika je kasuje.
+    innego czujnika albo usunięcie encji pogody je kasuje. Wybranie innej encji pogody kasuje tylko
+    ten o zbyt ciepłym odczycie.
 
   Encja pogody nie daje odczytu, gdy jest niedostępna albo — gdy wtyczka już poznała, jak często
   się aktualizuje — gdy nie aktualizowała się dłużej niż jej limit wieku (od 3 do 12 godzin).

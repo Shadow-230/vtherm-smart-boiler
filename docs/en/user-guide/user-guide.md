@@ -885,7 +885,8 @@ calls does so only for a moment.
 - **A lost sensor.** For one hour the last value counts. Then the cut-off lets go, and heating
   follows VT. Where you picked a weather entity, it decides after the hour. If the plugin leaves
   the sensor out as stuck or reading too warm, the weather entity decides at once, also after a
-  restart. Without any outdoor value the cut-off never holds: a failed sensor never means a cold house.
+  restart. Without any outdoor value the cut-off never holds: a failed sensor never means a cold
+  house.
 - **A source that stops reporting but keeps its value.** After 6 hours without a report, the
   cut-off lets go and heating follows VT. A sensor that sends only when its value changes may
   be let go after 6 quiet hours, though it is fine. It comes back at its next report.
@@ -3294,8 +3295,9 @@ terminals hold nothing, the boiler's electric power only for a relay.
   - A sensor that read much warmer stays out while the weather entity gives no reading, until a
     check made with a fresh weather reading finds it good, or colder. Where the weather entity
     reads, the colder of the two values is used, as before.
-  - A missing or failed check takes neither back. A restart keeps both. Picking another sensor
-    clears them.
+  - A missing or failed check takes neither back. A restart keeps both. Picking another sensor,
+    or removing the weather entity, clears them. Picking another weather entity clears only the
+    one for reading too warm.
 
   The weather entity gives no reading when it is unavailable or, once the plugin has learned how
   often it updates, when it has not updated for longer than its age limit (3 to 12 hours). The
