@@ -44,7 +44,7 @@ MAX_AGE = datetime.timedelta(days=7)
 # it finds the file, never what it shows. So the list names pictures by their file type, in lower
 # case only, under ``docs/images/``; any other name there runs the tests, and so does a name that is
 # only the suffix, as the file's own name needs a character before it. A change that adds or
-# changes pictures alone is "documents only"; one that deletes any path runs the tests
+# changes pictures alone is "documents only"; one that deletes or retypes any path runs the tests
 # (``_changed_files``), as does anything else.
 NO_TEST_READS = (r"docs/images/(?:[^/]+/)*[^/]+\.(?:png|svg|jpg|jpeg|gif|webp)",)
 UPSTREAM = ("vtherm-api", "versatile_thermostat", "vtherm_smartpi", "dashboard-sdk", "dashboard")
@@ -895,9 +895,10 @@ def _now() -> datetime.datetime:
 
 def _changed_files(event: Event, base_sha: str | None, before: str | None) -> list[str] | None:
     """The files a pull request or a push changed, a rename's both names; None on any doubt (no
-    base, an all-zero or unknown ``before``, a git error) and where the change deletes any path, a
-    rename's old name included: a file that is gone may be one a document still links, which the
-    documents' test then fails on, so a deletion never ends as "documents only"."""
+    base, an all-zero or unknown ``before``, a git error) and where any path is neither added nor
+    modified (deleted, a rename's old name, type-changed, unmerged): only files added or changed
+    can be "documents only"; a file that is gone or has become something else may be one a
+    document still links."""
     since = base_sha if event.name == "pull_request" else before
     if event.name not in ("pull_request", "push") or _object_id(since) is None or since is None:
         return None
@@ -917,17 +918,17 @@ def _changed_files(event: Event, base_sha: str | None, before: str | None) -> li
             check=True,
         )
         names = done.stdout.decode("utf-8")
-        gone = subprocess.run(
-            ["git", "diff", "--name-only", "--no-renames", "--diff-filter=D", "-z", since, "HEAD"],
+        other = subprocess.run(
+            ["git", "diff", "--name-only", "--no-renames", "--diff-filter=am", "-z", since, "HEAD"],
             capture_output=True,
             timeout=GIT_TIMEOUT,
             check=True,
         )
-        deleted = gone.stdout.decode("utf-8")
+        not_added_or_modified = other.stdout.decode("utf-8")
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
         _say(f"the changed files could not be read: {error}")
         return None
-    if any(deleted.split("\0")):
+    if any(not_added_or_modified.split("\0")):
         return None
     return [name for name in names.split("\0") if name]
 
