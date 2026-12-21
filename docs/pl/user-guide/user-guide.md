@@ -1723,8 +1723,8 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 **Doba lub mniej.**
 
 - Palenie ucięte przez początek albo koniec pokazanego czasu albo przez przerwę w zapisie kotła, np.
-  restart Home Assistanta, nie ma prawdziwej długości. Więc jest pominięte w pokazanych długościach,
-  jak w kafelkach, a ile ich było i dlaczego, jest tam podane.
+  restart Home Assistanta, nie ma prawdziwej długości. Dlatego jest pominięte w pokazanych
+  długościach, jak w kafelkach, a ile ich było i dlaczego, jest tam podane.
 
 **Kilka dni.**
 
@@ -1736,7 +1736,7 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 **Zakres czasu.** Na karcie Przegląd, pod instalacją i krzywą grzewczą, oraz na górze karty Palnik
 przyciski wybierają, jaki czas pokazuje strona. Na karcie Przegląd stoją tuż nad kartą **Modulacja
 palnika** i wykresami, które wszystkie idą za zakresem. Przyciski to **Ostatnie 24 h** (domyślnie),
-**Dziś**, **Wczoraj**, **7 dni** albo **Wybierz dni** — jeden dzień albo kilka, od–do, wybrane z
+**Dziś**, **Wczoraj**, **7 dni** i **Wybierz dni** — jeden dzień albo kilka, od–do, wybrane z
 list ostatnich 8 dni.
 
 Obie karty pokazują ten sam zakres: wybierz go na jednej, a druga za nim pójdzie. Strona pamięta
@@ -1763,12 +1763,12 @@ Przegląd ani karty Palnik.
   - Minione dni pochodzą z dziennych podsumowań wtyczki, dziś do tej chwili — z jej paleń,
     bledsze. Dzień bez słupków nie ma podsumowania: wtyczka go nie zachowała, na przykład bo tego
     dnia nie działała. Wybierz dzień pod słupkami, żeby zobaczyć jego palenia.
-  - Wiersz pod kafelkami mówi, co liczą: kafelki tylko palenia ogrzewania, a typowe i krótkie
-    palenia tylko pełne. Powód: palenie ucięte przez początek albo koniec pokazanego czasu albo
-    przez przerwę w zapisie kotła, np. restart Home Assistanta, nie ma prawdziwej długości. Wiersz
-    podaje starty ogrzewania, pełne palenia ogrzewania oraz palenia na osi czasu, wszystkich
-    rodzajów, z tym, ile z nich zaczęło się przed pokazanym czasem. Kafelki mogą więc liczyć 1 pełne
-    palenie, gdy oś czasu pokazuje 3.
+  - Wiersz pod kafelkami mówi, co liczą: kafelki tylko palenia ogrzewania. Typowe i krótkie
+    palenia liczą tylko pełne, bo palenie ucięte przez początek albo koniec pokazanego czasu nie ma
+    prawdziwej długości. To samo dotyczy palenia uciętego przez przerwę w zapisie kotła, np.
+    restart Home Assistanta. Wiersz podaje starty ogrzewania, pełne palenia ogrzewania oraz palenia
+    na osi czasu, wszystkich rodzajów, z tym, ile z nich zaczęło się przed pokazanym czasem.
+    Kafelki mogą więc liczyć 1 pełne palenie, gdy oś czasu pokazuje 3.
   - Typowe palenie to mediana: środkowe palenie, a przy parzystej liczbie średnia z dwóch
     środkowych. Przy mniej niż 5 pełnych paleniach ogrzewania kafelki typowego i krótkich paleń
     piszą **za mało pełnych paleń, by ocenić** i ile ich jest, zamiast liczby: jedno palenie
@@ -1830,9 +1830,9 @@ Po aktualizacji odśwież stronę przeglądarki, jeśli karta pokazuje jeszcze s
 Smart Boiler otwarta podczas aktualizacji mówi to sama, gdy Home Assistant wróci: **Smart Boiler
 został zaktualizowany: ta strona to jeszcze stara wersja.**, z przyciskiem **Odśwież**.
 
-Gdy odpowiedzi wtyczki brakuje części, której strona potrzebuje, karta lub zakładka mówi
-**odpowiedź jest niepełna: strona i wtyczka mogą być z różnych wersji; odśwież stronę**, zamiast
-się nie wyświetlić. Przykładem są strona i wtyczka z różnych wersji.
+W odpowiedzi wtyczki może brakować części, której strona potrzebuje — na przykład gdy strona i
+wtyczka są z różnych wersji. Karta lub zakładka mówi wtedy **odpowiedź jest niepełna: strona i
+wtyczka mogą być z różnych wersji; odśwież stronę**, zamiast się nie wyświetlić.
 
 #### W VTherm Dashboard
 
@@ -1851,11 +1851,11 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
   - Gdy żaden alarm ani ostrzeżenie nie jest włączone, podsumowanie mówi, gdzie patrzeć: każdy punkt
     kontrolny, który wymaga uwagi, z tym, co znalazł, a jeśli takiego nie ma, każdy, którego nie da
     się teraz sprawdzić.
-  - Pod nim alarmy włączone teraz, alarmy nad ostrzeżeniami. **Dlaczego?** obok każdego rozwija to,
-    czego alarm pilnuje, dlaczego jest włączony, co znalazł, jego próg, od kiedy trwa i dowody,
-    które wtyczka zachowała. Alarmy, których nie da się teraz ocenić, są wymienione pod nimi; nie
-    ma wśród nich alarmu, którego funkcja jest wyłączona — np. dlatego, że żaden pokój nie podaje
-    otwarcia zaworu.
+  - Pod podsumowaniem alarmy włączone teraz, alarmy nad ostrzeżeniami. **Dlaczego?** obok każdego
+    rozwija to, czego alarm pilnuje, dlaczego jest włączony, co znalazł, jego próg, od kiedy trwa i
+    dowody, które wtyczka zachowała. Alarmy, których nie da się teraz ocenić, są wymienione pod
+    nimi; nie ma wśród nich alarmu, którego funkcja jest wyłączona — np. dlatego, że żaden pokój nie
+    podaje otwarcia zaworu.
   - Potem sześć punktów kontrolnych: **Łączność z kotłem**, **Sygnały**, **Usterka kotła**,
     **Ciśnienie wody**, **Sterowanie** i **Diagnoza kotła**. Gdy diagnoza mówi, że warto się
     przyjrzeć kotłowi, wymienia znalezione problemy, np. częste starty. Punkt, którego wtyczka nie

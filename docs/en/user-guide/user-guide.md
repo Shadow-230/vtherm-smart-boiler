@@ -1663,7 +1663,7 @@ above.
 **The time range.** On the Overview, under the installation and the heating curve, and at the top
 of the Burner tab, buttons pick what time the page shows. On the Overview they stand just above the
 **Burner modulation** card and the charts, which all follow the range. The buttons are **Last 24 h**
-(the default), **Today**, **Yesterday**, **7 days**, or **Choose days** — a day or several days,
+(the default), **Today**, **Yesterday**, **7 days** and **Choose days** — a day or several days,
 from–to, picked from lists of the last 8 days.
 
 Both tabs show the same range: pick it on one, and the other follows. The page keeps it while it is
@@ -1690,12 +1690,12 @@ the Overview and the Burner tab as they were.
   - Past days come from the plugin's daily summaries, today so far from its burns, drawn fainter.
     A day without bars has no summary: the plugin kept none of it, for example because it was not
     running that day. Pick a day under the bars to see its burns.
-  - A line under the tiles says what they count: the tiles count heating burns only, and the
-    typical and short burns complete ones only. The reason: a burn cut by the start or the end of
-    the time shown, or by a gap in the boiler's record such as a restart of Home Assistant, has no
-    true length. The line gives the heating starts, the complete heating burns, and the burns on
-    the timeline, of every kind, with how many of them began before the time shown. So the tiles
-    may count 1 complete burn while the timeline shows 3.
+  - A line under the tiles says what they count: the tiles count heating burns only. The typical
+    and short burns count complete ones only, because a burn cut by the start or the end of the
+    time shown has no true length. The same holds for a burn cut by a gap in the boiler's record,
+    such as a restart of Home Assistant. The line gives the heating starts, the complete heating
+    burns, and the burns on the timeline, of every kind, with how many of them began before the
+    time shown. So the tiles may count 1 complete burn while the timeline shows 3.
   - The typical burn is the median: the middle burn, or with an even count the mean of the two
     middle ones. With fewer than 5 complete heating burns, the typical burn and the short burns say
     **too few full burns to judge** and how many there are, not a figure: a single burn would read
@@ -1717,8 +1717,8 @@ last 24 h** and **Boiler: burner modulation** always show the last 24 h.
 - saves the heating curve's slope and shift, and at the advanced level the ramp and the decision
   interval, **through the plugin's own settings**. Every check the settings make applies, a refusal
   shows their own error text, the plugin reloads as after any settings save, and the journal notes
-  it. A save the settings would stop
-  for (a confirmation, another section) is not made from the page: finish it in the settings;
+  it. A save the settings would stop for (a confirmation, another section) is not made from the
+  page: finish it in the settings;
 - changes VT's two thresholds with Home Assistant's own `number.set_value`, as a dashboard card
   would; the plugin writes nothing there;
 - forgets a measured building value with the plugin's own reset buttons: it is fitted again
@@ -1757,9 +1757,9 @@ After an update, reload the browser page if a card still shows the old version. 
 left open over an update says so itself, once Home Assistant is back: **Smart Boiler has been
 updated: this page is still the old version.**, with **Reload**.
 
-Where the plugin's answer lacks a part the page needs, the tab or card says **the answer is
-incomplete: the page and the plugin may be of different versions; reload the page** instead of
-failing to draw. One example is a page and a plugin of different versions.
+The plugin's answer may lack a part the page needs — for example where the page and the plugin are
+of different versions. The tab or card then says **the answer is incomplete: the page and the
+plugin may be of different versions; reload the page** instead of failing to draw.
 
 #### In the VTherm Dashboard
 
@@ -1778,10 +1778,10 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
     should** in green when nothing is on, needs a look or is unknown.
   - With no alarm or warning on, the summary says where to look: each check point that needs a
     look, with what it found, else each check point that cannot be checked now.
-  - Below it, the alarms on now, alarms above warnings. **Why?** beside each unfolds what the alarm
-    watches, why it is on, what it found, its limit, since when, and the evidence the plugin kept.
-    Alarms that cannot be judged now are named under them; one whose feature is off — for example
-    because no room reports its valve opening — is not.
+  - Below the summary, the alarms on now, alarms above warnings. **Why?** beside each unfolds what
+    the alarm watches, why it is on, what it found, its limit, since when, and the evidence the
+    plugin kept. Alarms that cannot be judged now are named under them; one whose feature is off —
+    for example because no room reports its valve opening — is not.
   - Then six check points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**,
     **Control** and **Boiler diagnosis**. When the diagnosis says the boiler is worth a look, it
     names the problems it found, such as frequent starts. A check point the plugin cannot judge
