@@ -19,9 +19,9 @@ step quotes the words to change, so a writer finds the place again after other e
 
 ## Start here
 
-0. **Where it stands:** parts A to E and F1 are done (DR.1 to DR.25 and DR.28 ✅). F2 is next:
-   DR.26, then DR.27, with the ceilings of DR.16's test lowered and the id
-   `alarms-and-repair-issues` added to its passed sections at its end.
+0. **Where it stands:** every part is done, A to F (DR.1 to DR.28 ✅). What the plan found in
+   the code and did not build is listed under "What this plan does not build", for the owner to
+   start.
 1. Every decision is made (the owner, 2026-12-21): DR-D1 to DR-D5 (a); DR-D6 (a); DR-D7 (b);
    DR-D8 (a); DR-D9 (b), (i) and (α); DR-D10 (a); DR-D11 (a) — W-1 starts at once as its own work
    item, with its own plan for the owner to approve.
@@ -234,6 +234,11 @@ guide's measure (the main session's `.tmp/plain_measure.py`, read, not run, by t
     only in a form's text; the plugin calculates nothing from them. *L-7*: the 1.27 stands only
     in a comment of the test file now.
   - *Two more places of P-2 in the guide* (`user-guide.md:452`, `:891`) joined DR.28.
+- **The long burn's reasons** (DR.26): the guide tied "the flow reached its setpoint at least once
+  in the last half hour, or stays above it with the boiler at its minimum" to the reason "water
+  too cool" only. In the code (`core/long_run.py`, the rule's point 2) that condition stands
+  before both "water too cool" and "one room not warming". Found by the critic of F2 and put
+  right in the guide's 7.1, English and Polish, as its own commit.
 
 ## The owner's decisions 🔒
 
@@ -731,8 +736,8 @@ critic reads for meaning, statement by statement (DR-D9); then measures the grou
 | ✅ DR.23 | 4.11 Beside VT's zone algorithms (1,564), 4.13 to 4.15 (about 1,300) | F1 |
 | ✅ DR.24 | 4.12 The Smart Boiler page and cards, its first half (about 3,000) | F1 |
 | ✅ DR.25 | 4.12, its second half (about 2,900) | F1 |
-| DR.26 | 7.1 Boiler and water, 7.2 Control (about 3,400) | F2 |
-| DR.27 | 7.3 to 7.5 (about 3,300) | F2 |
+| ✅ DR.26 | 7.1 Boiler and water, 7.2 Control (about 3,400) | F2 |
+| ✅ DR.27 | 7.3 to 7.5 (about 3,300) | F2 |
 
 - **DR.16 ✅** (`sb-test-writer`, at the end of F1, under DR-D9 (i)): in `tests/test_docs.py`, for
   `docs/en/user-guide/user-guide.md` and `docs/pl/user-guide/user-guide.md`:
@@ -774,6 +779,18 @@ four bold lead-ins under the page's table of tabs ("Use, in full.", "Analyses, i
 and in the text under it), and the backticked `invalid` and `no_live_reading` once more each in
 4.5. An independent critic read every changed block of every group against its old text, and each
 finding was checked and put right.
+
+**What F2 reached.** Section 7 held 21 sentences over 40 words and 4 blocks over 150 words in
+English, and 16 and 3 in Polish. It now holds none in either language. The rest of the guide
+holds 36 and 3 in English and 22 and 2 in Polish; these are the test's ceilings now. The test
+names two passed sections, `how-it-works` and `alarms-and-repair-issues`. The mechanical
+comparison found every number, backticked token, bold name, link, anchor and every table's first
+cell of the old section still there, and these additions: the names "Long burn without warming"
+and "The boiler could not be handed back yet" in bold once more each, where the long text of
+their rows now stands under their tables ("…, in full:"), and the figure "6" once more ("The 6
+points"). An independent critic read every changed block against its old text, and each finding
+was checked and put right — among them a split that had made a thermostat into a boiler (7.3),
+and a warning cut off from its condition (the "Unstable ignition" row).
 
 Under (a) the other sections follow in F3 and F4; under (c) the outliers are three steps in one
 pull request.
