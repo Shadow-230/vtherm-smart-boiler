@@ -446,11 +446,20 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     return result(members.some(split) ? "unknown" : "open", null);
   }
 
-  // W45, K: the circuits the plugin lists as not calling, where that list and (now) Control state's
-  // rooms not known can be read.
+  // W45, K: a circuit is known closed where the plugin closed its mixing valve for safety. Else it
+  // is, where the rooms are known, not open, `calling_circuits` can be read and does not name it,
+  // and no room on it is in Control state's `unknown_zones` (read only now; a past moment goes by
+  // the recorded circuits). A room that no circuit on this page lists, and that is named as calling
+  // or (now) as not known, may send water to a circuit the page does not draw. Then no circuit is
+  // known closed, and the headers move as for a room not known (W45-D1, b). Such a room shows up
+  // where one was added while the page stayed open, or is on no circuit.
   const callingCircuits = stringList(attributes.calling_circuits);
+  const callingRooms = stringList(attributes.calling_zones) ?? [];
+  const unlistedRoomNamed =
+    callingRooms.some((id) => !listed.has(id)) || (live && (unknownRooms ?? []).some((id) => !listed.has(id)));
   function knownClosedOf(info: CircuitInfo, rooms: Rooms): boolean {
     if (rooms.safetyClosed) return true;
+    if (unlistedRoomNamed) return false;
     if (!roomsKnown || rooms.open === "open" || callingCircuits == null || callingCircuits.includes(info.id)) return false;
     if (!live) return true; // a past moment: the recorded circuits decide
     return unknownRooms != null && !roomsOn(info).some((room) => unknownRooms.includes(room.id));
