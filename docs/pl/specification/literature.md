@@ -6,6 +6,9 @@ odnośniki: pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyc
 
 ## Temperatura wody
 
+Korekta komfortu nie jest oferowana w tej wersji (powód podaje zakres); pozycje niżej, które ją
+nazywają, zostają jako źródła jej projektu.
+
 - Åström, K. J., Hägglund, T. (1995). *PID Controllers: Theory, Design, and Tuning*, wyd. 2. ISA.
   Selektory i podział jednego wyjścia między dwie pętle: wodę ustawia najbardziej wymagający obieg.
 - Skogestad, S. (2023). Advanced control using decomposition and simple elements. *Annual Reviews
@@ -58,7 +61,9 @@ odnośniki: pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyc
   nie podają powodu, by spadek był natychmiastowy: wtyczka spowalnia też spadek, to jej własny
   wybór z symulacji (1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony
   wobec 1,46 razy tylko przy wzroście, korekta komfortu włączona, dobowe wahanie przy −5 °C;
-  `tests/sim/test_control_loop.py`).
+  zmierzone 30.11.2026 przy 30-sekundowym wstrzymaniu na „off” VT, przed I17.1; 1,27 to przypadek
+  z `tests/sim/test_control_loop.py`, 1,46 zmierzono z rampą tylko przy wzroście i nie ma go już
+  w tym pliku).
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: przestawianie temperatury zasilania co
   5 minut, najwyżej +7 °F (3,9 K) na krok w górę — rampa 1 K na minutę jest blisko tego;
   najniższe zasilanie 90 °F (32 °C) dla instalacji kondensacyjnych i 155 °F (68 °C) dla
@@ -139,6 +144,11 @@ odnośniki: pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyc
   measurements*. Najwyżej około ±15 % dla zmierzonych strat ciepła: dolna granica zakresu.
 - Meng, Q., Mourshed, M., Wei, S. (2018). Regresja z punktem zmiany dla temperatury bazowej
   ogrzewania budynku (temat, nie tytuł). *IEEE Access*. Próg grzania wyznaczany z dni.
+- Manfren, Liao, Nastasi (2026). *Applied Energy* 404 (tytułu nie zapisano). Analityczna regresja
+  z punktem zmiany dla zużycia energii przez budynek: modele trójparametrowe dla ogrzewania i dla
+  chłodzenia oraz pięcioparametrowy. Razem z Meng i in. (2018): próg grzania wyznaczany jako punkt
+  zmiany dziennej energii względem temperatury zewnętrznej (`core/building.py`). *Czytane dla
+  I13.4 online (tylko streszczenie, z podsumowania wyszukiwarki); pełnego tekstu nie czytano.*
 - Gondian, Thiery (2026). Niepewność dziennych sygnatur energetycznych przy błędach powiązanych
   w czasie (temat, nie tytuł). arXiv:2607.25382, preprint. Zakresy porównania.
 - Lomas, K. J. i inni (2018). *Renewable and Sustainable Energy Reviews*. Niezależne dowody
@@ -304,7 +314,10 @@ i rokiem.
   ponad 96 % po optymalizacji, zysk około 3 %: kotłowi, który kondensuje, zostaje niewiele.
 - Arena, L. (2013). *Measure guideline: condensing boilers — control strategies …*. NREL, US DOE
   Building America. Punkty rosy według paliwa, 130 / 125 / 115 °F (54,4 / 51,7 / 46,1 °C): progi
-  kondensacji gazu ziemnego, LPG i oleju.
+  kondensacji gazu ziemnego, LPG i oleju; 55 / 51 / 47 °C we wtyczce są z nich zaokrąglone.
+- EN 15502-1, europejska norma dla gazowych kotłów grzewczych (część 1: wymagania ogólne i
+  badania). Dane katalogowe pełnej mocy podaje się dla wody badawczej 80/60 °C: wtyczka tak je
+  traktuje (`config.py`). *Tekstu samej normy nie czytano (płatna).*
 - Butcher, T. A. (2004). *Hydronic baseboard thermal distribution system with outdoor reset
   control to enable the use of a condensing boiler*. Brookhaven National Laboratory. Z
   kompensacją pogodową kondensowało 96 / 90 / 80 % sezonowego obciążenia na gazie / propanie /
@@ -389,7 +402,8 @@ i rokiem.
 - Hägglund, T., Åström, K. J. (2000). Supervision of adaptive control algorithms. *Automatica*
   36(8), 1171–1180.
   [doi:10.1016/S0005-1098(00)00026-1](https://doi.org/10.1016/S0005-1098(00)00026-1). Nauka
-  wstrzymana tylko wtedy, gdy regulator prosi o wejście, którego nie dostaje: „Nie daje ciepła”.
+  wstrzymana tylko wtedy, gdy regulator prosi o wejście, którego nie dostaje: wtyczka publikuje
+  sygnał „Nie daje ciepła”; użytkownik wybiera go w SmartPI, który sam wstrzymuje swoją naukę.
 - Veronesi, M., Visioli, A. (2008). A technique for abrupt load disturbance detection in process
   control systems. 17th IFAC World Congress.
 - Ramadane, M., Bohnet, M. (2026). Preventing parasitic learning in online identification of
@@ -663,5 +677,5 @@ temperatury na zewnątrz; przy każdej pozycji: co wtyczka z niej bierze.
   Wohnen und Umwelt, Darmstadt, tab. 1 (s. 7), oraz SwissEnergy / Swiss Federal Office of Energy
   (SFOE) (2022). *Operational optimisation – heating: Set the heating curve*, s. 3: granica
   ogrzewania budynku, zależnie od jego standardu. Różni się między domami, więc jedna wartość
-  domyślna nie pasuje do wszystkich; wtyczka pokazuje to, co zmierzył monitor, i sama nigdy nie
-  ustawia progu.
+  domyślna nie pasuje do wszystkich; wtyczka pokazuje to, co zmierzył monitor, i nigdy nie stosuje
+  własnej granicy ogrzewania budynku jako progu. Samo odcięcie jest domyślnie włączone przy 20 °C.
