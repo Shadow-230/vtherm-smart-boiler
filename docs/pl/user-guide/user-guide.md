@@ -1325,11 +1325,11 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 - **Czujnik powrotu obiegu** — nieobowiązkowy: powrót podłogi, pokazywany obok wody zmieszanej
   (niżej); sterowanie go nie używa.
 - **Jak sterowany jest zawór** — jeden z dwóch sposobów:
-  - **Regulator, który przyjmuje temperaturę zadaną** (domyślnie): moduł albo regulator
+  - **Sterownik, który przyjmuje temperaturę zadaną** (domyślnie): moduł albo sterownik
     mieszacza z własną pętlą, widoczny w Home Assistancie jako encja `number`, `input_number` albo
     `climate`. Wybierz go w **Temperatura zadana regulatora**. Wtyczka zapisuje tam wodę obiegu, w
     jednostce encji, w jej granicach i z jej krokiem. Zapisuje zmianę o 0,5 °C lub więcej,
-    najwyżej raz na minutę, a tę samą wartość ponownie co 5 minut. Zaworem kieruje regulator i
+    najwyżej raz na minutę, a tę samą wartość ponownie co 5 minut. Zaworem kieruje sterownik i
     pilnuje własnego bezpieczeństwa. Encja musi przyjmować wartości do najwyższej temperatury wody
     obiegu.
   - **Zawór, który przyjmuje położenie** (0–100 %): encja `valve` z położeniem albo `number` w %.
@@ -1351,7 +1351,7 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 **Bezpieczeństwo zaworu.** Dla obu rodzajów napędu:
 
 - Woda zmieszana o 2 °C powyżej najwyższej temperatury wody obiegu przez minutę: wtyczka zamyka
-  zawór — położenie 0 % albo najniższa temperatura zadana regulatora (10 °C, gdy encja jej nie
+  zawór — położenie 0 % albo najniższa temperatura zadana sterownika (10 °C, gdy encja jej nie
   podaje) — i włącza się alarm **Sterowanie: woda zmieszana za gorąca**. Zawór otwiera się
   znowu, gdy woda wróci do najwyższej temperatury wody lub niżej.
 - Wciąż tak gorąca 3 minuty po zamknięciu: zawór się nie zamyka. Wtyczka ogranicza wodę kotła
@@ -1363,44 +1363,51 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
   alarm **Sterowanie: utracony czujnik wody zmieszanej**.
 - Obieg zamknięty dla bezpieczeństwa o nic kotła nie prosi. Sterowanie kotłem dla innych obiegów
   trwa dalej.
-- Regulator, którego **najniższa temperatura jest powyżej najwyższej temperatury wody obiegu**,
+- Sterownik, którego **najniższa temperatura jest powyżej najwyższej temperatury wody obiegu**,
   nie może dostać polecenia zamknięcia: nie przyjmuje wartości równej tej najwyższej ani niższej.
-  Wtyczka trzyma wtedy wodę kotła na tej najwyższej wartości od razu, bez czekania 3 minut, gdy
-  woda zmieszana jest za gorąca albo gdy zniknie jej czujnik, a regulator pokazuje cel powyżej
-  niej (albo nigdy żadnego nie pokazał). Włącza się alarm **Sterowanie: zawór mieszający się nie
-  zamyka, woda kotła ograniczona**. Trzymanie kończy się, gdy woda jest na tej najwyższej
-  wartości lub niżej, a regulator pokazuje cel na niej lub niżej. Wtyczka nadal zapisuje
-  najniższą wartość regulatora, gdy ten pokazuje wyższy cel, nigdy gdy pokazuje niższy, więc
-  zamknięcie nigdy nie otwiera zaworu. Po minucie błędnego zakresu, przy włączonym sterowaniu,
-  zgłoszenie w Naprawach wskazuje regulator. Popraw jego zakres, by przyjmował wartości poniżej
-  najwyższej temperatury wody.
+  Wtyczka trzyma wtedy wodę kotła na tej najwyższej wartości od razu, bez czekania 3 minut. Robi
+  to, gdy woda zmieszana jest za gorąca. Robi to też, gdy zniknie czujnik wody zmieszanej, a
+  sterownik pokazuje cel powyżej tej wartości albo nigdy żadnego nie pokazał. Włącza się alarm
+  **Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona**.
+  - Po za gorącej wodzie trzymanie kończy się, gdy woda jest na tej najwyższej wartości lub
+    niżej, a sterownik pokazuje cel na niej lub niżej.
+  - Po utraconym czujniku kończy się, gdy sterownik pokaże cel na tej wartości lub niżej albo gdy
+    czujnik wróci, a woda jest na niej lub niżej.
+  - Wtyczka nadal zapisuje najniższą wartość sterownika, gdy ten pokazuje wyższy cel, nigdy gdy
+    pokazuje niższy. Zamknięcie nigdy więc nie otwiera zaworu.
+  - Po minucie błędnego zakresu, przy włączonym sterowaniu, zgłoszenie w Naprawach wskazuje
+    sterownik. Popraw jego zakres, by przyjmował wartości poniżej najwyższej temperatury wody.
 - Zawór prowadzony położeniem, którego zamknięcie nie wychodzi przez 3 minuty przy utraconym
   czujniku wody zmieszanej: woda kotła jest trzymana tak samo, aż zamknięcie zostanie wysłane albo
   czujnik wróci.
 
 **Gdy sterowanie oddaje** — wyłączone, oddanie z dowolnego powodu albo zatrzymanie Home
-Assistanta: regulator dostaje z powrotem temperaturę zadaną, którą miał, zanim przejęło go
-sterowanie, ale nigdy powyżej najwyższej temperatury wody obiegu i zawsze w zakresie regulatora.
-Regulator, którego najniższa temperatura jest powyżej tej najwyższej wartości, dostaje swoją
+Assistanta: sterownik dostaje z powrotem temperaturę zadaną, którą miał, zanim przejęło go
+sterowanie, ale nigdy powyżej najwyższej temperatury wody obiegu i w zakresie sterownika.
+Sterownik, którego najniższa temperatura jest powyżej tej najwyższej wartości, dostaje swoją
 najniższą, gdy pokazuje wyższy cel, a inaczej nic. Zawór prowadzony położeniem zostaje
 zamknięty — podłoga bez ciepła zamiast za gorącej. Włącz wtedy grzanie podłogi sam albo włącz
-sterowanie z powrotem. Po restarcie wtyczka wie, co wzięła, i to oddaje; encja o zmienionej
-nazwie jest śledzona. W pierwszych minutach po starcie (okres rozpoznania) nic nowego nie jest
-zapisywane. Nieudany zapis jest ponawiany w następnym kroku i pokazywany w **Stanie
-sterowania** (`drive_failed`); nigdy nie zatrzymuje sterowania kotłem.
+sterowanie z powrotem. Po restarcie wtyczka wie, co wzięła, i to oddaje. W pierwszych minutach
+po starcie (okres rozpoznania) nic nowego nie jest zapisywane. Nieudany zapis jest ponawiany w
+następnym kroku i pokazywany w **Stanie sterowania** (`drive_failed`); nigdy nie zatrzymuje
+sterowania kotłem.
+
+Encja sterownika albo zaworu, której nazwę zmieniono w Home Assistancie, jest śledzona także w
+ustawieniach, jak każda inna encja, którą wskazują ustawienia.
 
 Jeden przypadek nie jest ponawiany: zawór, którego ustawienia już nie wskazują — odeszły z nich
 jego obieg, jego encja albo sterowanie, albo wtyczkę usunięto —, a jego oddanie się nie udało
 albo nie zostało zrobione. Wtyczka nie ma już do niego dostępu, więc mówi o tym raz, zgłoszeniem
-w Naprawach dla tej encji (niżej), i nic tam już nie zapisuje. Regulator zostaje wtedy na
+w Naprawach dla tej encji (niżej), i nic tam już nie zapisuje. Sterownik zostaje wtedy na
 ostatniej temperaturze, jaką mu dała wtyczka, a zawór prowadzony położeniem może zostać
 częściowo otwarty, bez niczego, co go reguluje. Ustaw go ręcznie, jak mówi zgłoszenie.
+Zgłoszenie wskazuje encję usuniętą z Home Assistanta tak samo jak pozostałe.
 
 **Co widzisz.** **Stan sterowania** wymienia każdy taki obieg w atrybucie `mixing_circuits`:
 
 - jego wodę teraz;
 - wodę zmieszaną;
-- co wtyczka ostatnio zapisała (°C dla regulatora, % dla zaworu);
+- co wtyczka ostatnio zapisała (°C dla sterownika, % dla zaworu);
 - co pokazuje encja;
 - stan napędu (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`, `no_value`
   albo `off`);
@@ -2635,7 +2642,7 @@ niezależnie od pozostałych:
 Przekaźnik zamiast tego przechodzi w swój stan „Przekaźnik po oddaniu sterowania”.
 
 Obieg za zaworem mieszającym prowadzonym przez wtyczkę też jest oddawany, przy zatrzymaniu Home
-Assistanta jako pierwszy: regulator dostaje z powrotem temperaturę zadaną, którą miał, zanim
+Assistanta jako pierwszy: sterownik dostaje z powrotem temperaturę zadaną, którą miał, zanim
 przejęło go sterowanie, nigdy powyżej najwyższej temperatury wody obiegu; zawór prowadzony
 położeniem zostaje zamknięty — podłoga bez ciepła zamiast za gorącej
 ([4.10](#obieg-za-zaworem-mieszającym)). Nieudany zapis jest tam ponawiany w następnym kroku —
@@ -2972,7 +2979,7 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: monitor stale zawodzi | monitor wtyczki zawodził przez 5 minut; kocioł oddany |
 | Sterowanie: woda zmieszana za gorąca | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Sterowanie zamyka zawór, na ile może, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
 | Sterowanie: utracony czujnik wody zmieszanej | wody zmieszanej tego obiegu nie da się odczytać: niedostępna, nieznana albo zbyt długo bez odczytu. Sterowanie zamyka zawór, na ile może, aż odczyt wróci; sprawdź czujnik |
-| Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu albo zawór nie może dostać polecenia zamknięcia (regulator, którego najniższa temperatura jest powyżej najwyższej obiegu, albo zamknięcie, które nie poszło przez 3 minuty przy utraconym czujniku). Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż to minie; sprawdź zawór i jego siłownik, zakres regulatora oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
+| Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu albo zawór nie może dostać polecenia zamknięcia (sterownik, którego najniższa temperatura jest powyżej najwyższej obiegu, albo zamknięcie, które nie poszło przez 3 minuty przy utraconym czujniku). Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż to minie; sprawdź zawór i jego siłownik, zakres sterownika oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
 
 Zgłoszenia w Naprawach dotyczące sterowania:
 
@@ -2996,8 +3003,8 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy standardowy? | ustawienia mówią, że kocioł nie kondensuje, ale nie, jakiego jest rodzaju. Odpowiedz w formularzu zgłoszenia, z najniższą temperaturą wody z instrukcji kotła ([4.4](#44-temperatura-wody)); wcześniej zapisana wartość działa dopiero po jej potwierdzeniu. Monitorowanie trwa dalej |
 | Część reakcji na alarmy nie jest już dostępna | te alarmy teraz tylko informują; wtyczka wyłącza grzanie tylko wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje |
 | Woda kotła za niska dla zaworu mieszającego | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę: jego najwyższa temperatura wody plus 5 °C, których potrzebuje zawór, jest wyższa niż najwyższa temperatura wody kotła albo obiegu prosto z kotła. W najzimniejsze dni temu obiegowi może zabraknąć. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego. Jest sprawdzane przy każdym starcie wtyczki, także po zapisie ustawień, i znika przy jej zatrzymaniu |
-| Sterownik zaworu mieszającego nie zejdzie dość nisko | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę, którego regulator ma najniższą temperaturę powyżej najwyższej temperatury wody obiegu. Pojawia się po minucie przy włączonym sterowaniu. Wtyczka nie może przez niego zamknąć zaworu: gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, woda kotła jest zamiast tego trzymana na tej najwyższej wartości, więc grzejniki na tym samym kotle też dostają chłodniejszą wodę. Popraw zakres regulatora, by przyjmował wartości poniżej najwyższej temperatury wody, i sprawdź, na jaką temperaturę jest ustawiony. Znika samo |
-| Ustaw sterownik zaworu mieszającego ręcznie | regulator zaworu mieszającego, który wtyczka trzymała, a jego oddanie się nie udało albo nie zostało zrobione, i ustawienia już go nie wskazują. Wtyczka nic tam już nie zapisze. Ustaw regulator na temperaturę z zgłoszenia (tę sprzed sterowania) albo na inną, odpowiednią dla jego obiegu; gdy nie jest znana — na temperaturę odpowiednią dla obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać podłoga albo grzejniki. Potwierdź w zgłoszeniu, żeby je zamknąć. Znika też samo, gdy obieg przejmie zawór z powrotem |
+| Sterownik zaworu mieszającego nie zejdzie dość nisko | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę, którego sterownik ma najniższą temperaturę powyżej najwyższej temperatury wody obiegu. Pojawia się po minucie przy włączonym sterowaniu. Wtyczka nie może przez niego zamknąć zaworu: gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, woda kotła jest zamiast tego trzymana na tej najwyższej wartości, więc grzejniki na tym samym kotle też dostają chłodniejszą wodę. Popraw zakres sterownika, by przyjmował wartości poniżej najwyższej temperatury wody, i sprawdź, na jaką temperaturę jest ustawiony. Znika samo |
+| Ustaw sterownik zaworu mieszającego ręcznie | sterownik zaworu mieszającego, który wtyczka trzymała, a jego oddanie się nie udało albo nie zostało zrobione, i ustawienia już go nie wskazują. Wtyczka nic tam już nie zapisze. Ustaw sterownik na temperaturę z zgłoszenia (tę sprzed sterowania) albo na inną, odpowiednią dla jego obiegu; gdy nie jest znana — na temperaturę odpowiednią dla obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać podłoga albo grzejniki. Potwierdź w zgłoszeniu, żeby je zamknąć. Znika też samo, gdy obieg przejmie zawór z powrotem |
 | Zamknij zawór mieszający ręcznie | to samo dla zaworu prowadzonego położeniem: może zostać częściowo otwarty, bez niczego, co go reguluje, a obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury. Zamknij go ręcznie albo oddaj pod własny sterownik, potem potwierdź w zgłoszeniu |
 
 **Nie udało się jeszcze oddać kotła**, w całości:

@@ -530,12 +530,12 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     głównej — od jednej efektywnej temperatury zewnętrznej domu (§7).
     Potrzebuje swojej najwyższej temperatury wody i nigdy jej nie przekracza. Bez temperatury
     zewnętrznej jego krzywa bierze punkt obliczeniowy, −15 °C, jak krzywa główna.
-  - **Jego napęd**, jeden z dwóch (odpowiedź właściciela 1). **A — regulator, który przyjmuje
+  - **Jego napęd**, jeden z dwóch (odpowiedź właściciela 1). **A — sterownik, który przyjmuje
     temperaturę zadaną** (`number`, `input_number` albo temperatura encji `climate`): wtyczka
     zapisuje wodę obiegu w jednostce encji, w jej granicach i z jej krokiem, nigdy powyżej
     maksimum obiegu. Zapisuje zmianę co najmniej 0,5 K (albo kroku encji, gdy jest większy),
     zwykłe zapisy najwyżej raz na minutę, utrzymywaną wartość ponownie co 5 minut, a zapis
-    bezpieczeństwa od razu. Zaworem kieruje regulator. **B — zawór, który przyjmuje położenie**,
+    bezpieczeństwa od razu. Zaworem kieruje sterownik. **B — zawór, który przyjmuje położenie**,
     0–100 % (`number` w % albo `valve` z położeniem): pętlę zaworu według wody zmieszanej prowadzi
     wtyczka — przyrostowa pętla proporcjonalno-całkująca co 30 s, 2,5 % na K, czas całkowania
     240 s, strefa nieczułości ±0,5 K; na krok otwiera najwyżej o 5 %, zamyka najwyżej o 20 % i nie
@@ -573,13 +573,14 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     Napęd, który nie może zamknąć zaworu, trzyma wodę kotła na maksimum obiegu tak samo, bez
     czekania 180 s. A: najniższa temperatura sterownika jest powyżej maksimum obiegu, więc nie da
     się tam ustawić temperatury równej maksimum ani niższej. Woda jest trzymana od razu, gdy woda
-    zmieszana jest za gorąca albo gdy zniknie jej czujnik, a sterownik pokazuje cel powyżej
-    maksimum albo nigdy żadnego nie pokazał. Najniższa wartość sterownika jest nadal zapisywana,
-    gdy pokazuje wyższy cel, nigdy gdy pokazuje niższy: zamknięcie nigdy nie otwiera zaworu.
-    Zgłoszenie naprawy wskazuje sterownik, gdy zakres jest błędny od minuty, a sterowanie jest
-    włączone. Trzymanie kończy się, gdy woda jest na maksimum lub niżej, a po za gorącej wodzie
-    także gdy sterownik pokazuje cel na maksimum lub niżej; przy utraconym czujniku — gdy
-    sterownik pokazuje cel na maksimum lub niżej. B: zamknięcie, które nie poszło przez 180 s
+    zmieszana jest za gorąca. Jest trzymana też, gdy zniknie jej czujnik, a sterownik pokazuje
+    cel powyżej maksimum albo nigdy żadnego nie pokazał. Najniższa wartość sterownika jest nadal
+    zapisywana, gdy pokazuje wyższy cel, nigdy gdy pokazuje niższy: zamknięcie nigdy nie
+    otwiera zaworu. Zgłoszenie naprawy wskazuje sterownik, gdy zakres jest błędny od minuty, a
+    sterowanie jest włączone. Po za gorącej wodzie trzymanie kończy się, gdy woda jest na
+    maksimum lub niżej, a sterownik pokazuje cel na maksimum lub niżej. Po utraconym czujniku
+    kończy się, gdy sterownik pokaże taki cel albo gdy czujnik wróci, a woda jest na maksimum
+    lub niżej. B: zamknięcie, które nie poszło przez 180 s
     przy utraconym czujniku, trzyma wodę tak samo, aż zostanie wysłane albo czujnik wróci.
   - **Własny ogranicznik bezpieczeństwa podłogi jest wymagany:** EN 1264-4 wymaga przy każdej
     podłodze grzanej wodą urządzenia bezpieczeństwa niezależnego od sterowania, działającego też
@@ -605,8 +606,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     swoją najniższą, gdy pokazuje wyższy cel, a inaczej nic); B zostawia zawór zamknięty —
     podłoga bez ciepła zamiast za gorącej. Napęd, który trzyma swoją encję, jest zapisywany ze
     stanem sterowania, więc po restarcie oddawane jest to, co wziął poprzedni przebieg;
-    zastany cel jest zapisywany z limitem do maksimum obiegu. Encja o zmienionej nazwie jest
-    śledzona.
+    zastany cel jest zapisywany z limitem do maksimum obiegu. Encja sterownika albo zaworu o
+    zmienionej nazwie jest śledzona, także w ustawieniach.
     Nieudane oddanie jest ponawiane, jak w kotle. Jedyny wyjątek: ustawienia już nie wskazują
     zaworu — odeszły z nich jego obieg, jego encja albo sterowanie, wtyczkę usunięto albo
     ustawień nie da się odczytać —, a ostatni przebieg wciąż go trzymał. Nie jest wtedy ponawiane:
@@ -651,7 +652,7 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
   (Uponor), i doradzają osobny ogranicznik temperatury na zasilaniu podłogi, jak wymagają
   producenci (decyzja właściciela z 2026-11-30; same teksty, [literatura](literature.md)).
   Podłoga za zaworem mieszającym prowadzonym przez wtyczkę opiera się wtedy na tym, co zostawiło
-  oddanie — na własnej temperaturze zadanej i granicach regulatora (A) albo na zamkniętym zaworze
+  oddanie — na własnej temperaturze zadanej i granicach sterownika (A) albo na zamkniętym zaworze
   (B) — oraz na własnym ograniczniku bezpieczeństwa, którego wymaga sterowanie (I28).
 - Obie topologie bramki — z termostatem i samodzielna — pytają, co jest podłączone do zacisków
   termostatu bramki: termostat OpenTherm, styk włącz/wyłącz, nic albo „nie wiem” (decyzja 1).

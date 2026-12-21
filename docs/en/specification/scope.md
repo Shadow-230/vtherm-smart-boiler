@@ -549,9 +549,10 @@ What the plugin can do depends on what the integration can write:
     target above the maximum or has never shown one. The controller's lowest is still written
     where it shows a higher target, never where it shows a lower one: a close never opens the
     valve. A repair issue names the controller once the range has been wrong for a minute while
-    control is on. The hold ends when the water is at or below the maximum and, after too hot
-    water, the controller shows a target at or below it; where the sensor is lost, once the
-    controller shows a target at or below the maximum. B: a close that has not gone out for 180 s
+    control is on. After too hot water, the hold ends when the water is at or below the maximum
+    and the controller shows a target at or below it. After a lost sensor, it ends once the
+    controller shows such a target, or once the sensor is back and the water is at or below the
+    maximum. B: a close that has not gone out for 180 s
     while the sensor is lost holds the water the same way, until the close goes out or the sensor
     is back.
   - **The floor's own safety limiter is required:** EN 1264-4 asks every water-heated floor for a
@@ -577,7 +578,7 @@ What the plugin can do depends on what the integration can write:
     shows a higher target, else nothing); B leaves the valve closed — the floor without heat
     rather than too hot. A drive that holds its entity is stored with the control state, so a
     restart hands back what the last run took; the target found is stored capped at the circuit's
-    maximum. A renamed entity is followed.
+    maximum. A renamed controller or valve entity is followed, in the settings too.
     A hand-back that failed is tried again, as for the boiler. The one exception: the settings no
     longer name the valve — its circuit, its entity or control left them, the plugin was removed,
     or the settings cannot be read — and the last run still held it. It is not tried again: a

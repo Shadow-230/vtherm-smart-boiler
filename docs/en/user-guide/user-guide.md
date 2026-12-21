@@ -1306,10 +1306,13 @@ The form asks, besides the rooms and which of them have underfloor heating:
 - A controller whose **lowest temperature is above the circuit's highest water temperature**
   cannot be told to close: it takes no value at or below the highest. The plugin then holds the
   boiler's water at that highest value at once, without the 3 minutes' wait. It does so when the
-  mixed water is too hot. It does so too when the sensor is lost and the controller shows a
-  target above the highest value, or has never shown one. The alarm **Control: mixing valve does
-  not close, boiler water capped** comes on. The hold ends when the water is at or below the
-  highest value and the controller shows a target at or below it.
+  mixed water is too hot, and when the sensor is lost while the controller shows a target above
+  the highest value, or has never shown one. The alarm **Control: mixing valve does not close,
+  boiler water capped** comes on.
+  - After too hot water, the hold ends when the water is at or below the highest value and the
+    controller shows a target at or below it.
+  - After a lost sensor, it ends once the controller shows a target at or below the highest
+    value, or once the sensor is back and the water is at or below it.
   - The plugin still writes the controller's lowest value where the controller shows a higher
     target, never where it shows a lower one. So a close never opens the valve.
   - After a minute with the range wrong, while control is on, a repair issue names the
@@ -1319,21 +1322,24 @@ The form asks, besides the rooms and which of them have underfloor heating:
 
 **When control lets go** — switched off, a hand-back for any reason, or Home Assistant stopping:
 a controller gets back the target it had before control took it. It is never above the
-circuit's highest water temperature, and always inside the controller's range. A controller
+circuit's highest water temperature, and inside the controller's range. A controller
 whose lowest temperature is above that highest value gets its lowest value where it shows a
 higher target, else nothing. A valve driven by position is left closed — the floor without heat
-rather than too hot. Turn the floor's heating back on yourself, or switch control on again. After a
-restart the plugin knows what it took, and hands it back; a renamed entity is followed. In the first
-minutes after a start (the recognition period) nothing new is written. A write that fails is tried
-again at the next step and shown in **Control state** (`drive_failed`); it never stops the boiler's
-control.
+rather than too hot. Turn the floor's heating back on yourself, or switch control on again.
+After a restart the plugin knows what it took, and hands it back. In the first minutes after a
+start (the recognition period) nothing new is written. A write that fails is tried again at the
+next step and shown in **Control state** (`drive_failed`); it never stops the boiler's control.
+
+A controller or valve entity renamed in Home Assistant is followed, in the settings too, as
+every other entity the settings name.
 
 One case is not tried again: a valve the settings no longer name — its circuit, its entity or
 control left them, or the plugin was removed — whose hand-back failed, or was never made. The
 plugin cannot reach it any more, so it tells you once with a repair issue for that entity
 (see the repair issues below), and writes there no more. The controller then stays at the last
 temperature the plugin gave it, and a position valve may stay part open with nothing regulating
-it. Set it by hand as the issue says.
+it. Set it by hand as the issue says. The issue names an entity removed from Home Assistant as
+it names the others.
 
 **What you see.** **Control state** lists each such circuit in its attribute `mixing_circuits`:
 

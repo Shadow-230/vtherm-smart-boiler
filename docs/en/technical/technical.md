@@ -1039,10 +1039,13 @@ store, which holds the monitor's small data and day summaries.
   the settings, control or the circuit gone, a relay chosen. A repair issue `mixing_left_<entity>`
   (a warning, fixable, persistent; the texts `mixing_left_target` with the temperature found,
   `mixing_left_target_unknown`, `mixing_left_valve` for a position valve) says what to set by
-  hand, and the record leaves the store. The same where the settings cannot be read (the record
-  stays), and when the entry is removed while a valve is held (the issue outlives the entry). A
-  renamed entity is followed (`MixingDrives.rename_entity`), so its hand-back goes to the new
-  name. A record without an entity's name is dropped with a log line.
+  hand, and the record leaves the store. The same where the settings cannot be read: the record
+  stays, so the valve is told again at each start until they can be read. The same when the
+  entry is removed while a valve is held (the issue outlives the entry). A renamed entity is
+  followed (`MixingDrives.rename_entity`), so its hand-back goes to the new name; the circuit's
+  controller or valve entity is followed in the settings too, as every other entity they name
+  (`_circuit_entities` in `config.py`). The issue names an entity removed from Home Assistant as
+  it names the others. A record without an entity's name is dropped with a log line.
 - **Written at once:** every change that a crash must not lose — the controlling marker, a
   latch, an owed hand-back — is saved immediately and atomically. The outcome of each write is
   noted; a write that failed raises a repair issue (full disk or read-only storage).
