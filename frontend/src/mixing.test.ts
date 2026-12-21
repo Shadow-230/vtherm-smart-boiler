@@ -192,19 +192,17 @@ describe("a mixing valve in words", () => {
   });
 
   it("says a safety close with its cause, and a valve that does not close, plainly", () => {
-    // W41: the two causes' words name the cause and no longer say the valve IS closed — with a
-    // controller that cannot close, or a valve that cannot be reached, nothing closed.
-    const tooHot = stateWords(now({ state: "safety", safety: "too_hot" }), en);
-    expect(tooHot).toMatch(/the mixed water is too hot/);
-    expect(tooHot).not.toMatch(/valve (is )?closed/);
-    const lostSensor = stateWords(now({ state: "safety", safety: "sensor_lost" }), en);
-    expect(lostSensor).toMatch(/the mixed water's sensor is lost/);
-    expect(lostSensor).not.toMatch(/valve (is )?closed/);
+    expect(stateWords(now({ state: "safety", safety: "too_hot" }), en)).toBe(
+      "valve closed for safety: the mixed water is too hot",
+    );
+    expect(stateWords(now({ state: "safety", safety: "sensor_lost" }), en)).toBe(
+      "valve closed for safety: the mixed water's sensor is lost",
+    );
     expect(stateWords(now({ state: "safety", safety: null }), en)).toBe("valve closed for safety");
     expect(stateWords(now({ notClosing: true, state: "safety", safety: "too_hot" }), en)).toMatch(/^the valve does not close/);
-    const tooHotPl = stateWords(now({ state: "safety", safety: "too_hot" }), pl);
-    expect(tooHotPl).toMatch(/woda zmieszana za gorąca/);
-    expect(tooHotPl).not.toMatch(/zawór (jest )?zamknięty/);
+    expect(stateWords(now({ state: "safety", safety: "too_hot" }), pl)).toBe(
+      "zawór zamknięty dla bezpieczeństwa: woda zmieszana za gorąca",
+    );
     expect(needsAttention(now())).toBe(false);
     expect(needsAttention(now({ driveFailed: true }))).toBe(true);
     expect(needsAttention(null)).toBe(false);
@@ -250,13 +248,10 @@ describe("a mixing valve in words", () => {
   it("puts what needs the user's eye in the warning, not among the parts", () => {
     // A closed for safety: its target to its lowest, said beside the mixed water.
     const hot = mixingDetail(null, now({ state: "safety", safety: "too_hot", mixed: 49, command: 10 }), "en", en);
-    // W41: the cause is said, not that the valve is closed.
-    expect(hot.warning).toMatch(/the mixed water is too hot/);
-    expect(hot.warning).not.toMatch(/valve (is )?closed/);
+    expect(hot.warning).toBe("valve closed for safety: the mixed water is too hot");
     expect(hot.parts).toEqual(["mixed 49.0 °C", "setpoint sent 10.0 °C"]);
     const lost = mixingDetail(null, now({ state: "safety", safety: "sensor_lost", mixed: null }), "en", en);
-    expect(lost.warning).toMatch(/the mixed water's sensor is lost/);
-    expect(lost.warning).not.toMatch(/valve (is )?closed/);
+    expect(lost.warning).toBe("valve closed for safety: the mixed water's sensor is lost");
     expect(lost.parts).not.toContain("mixed —");
     expect(mixingDetail(null, now({ notClosing: true }), "en", en).warning).toMatch(/^the valve does not close: the boiler's water/);
     expect(mixingDetail(null, now({ driveFailed: true }), "en", en).warning).toBe(

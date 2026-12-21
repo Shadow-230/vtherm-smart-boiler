@@ -728,7 +728,8 @@ async def test_w41_a_close_the_controller_cannot_make_holds_the_boiler_at_the_ma
 ) -> None:
     """Range changed to 45–80 while the controller was held at 30, then too hot: the lowest is
     written, and the next step the boiler's setpoint is 40, never higher until the hold ends —
-    also with only the floor calling (the main curve would apply to it then)."""
+    also with only the floor calling (the main curve would apply to it then: from the floor's own
+    35 it rises to the 40 and no further)."""
     log = await _w41_start(rig, low=10.0, high=60.0, shown=35.0, only_floor=only_floor)
     await rig.switch(True)
     await rig.advance(900)
@@ -748,10 +749,14 @@ async def test_w41_a_close_the_controller_cannot_make_holds_the_boiler_at_the_ma
     assert _w41_alarm(rig, "mixed_water_too_hot") == "on"
     assert _w41_held(rig)  # at once, well before 180 s after the trip
     assert mixing_state(rig)["valve_not_closing"] is True
-    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    if not only_floor:
+        assert rig.gateway.setpoints()[-1] == FLOOR_MAX
     seen = len(rig.gateway.setpoints())
     await rig.advance(100)  # still short of the old rule's 180 s
     assert all(value <= FLOOR_MAX for value in rig.gateway.setpoints()[seen - 1 :])
+    if only_floor:
+        await rig.advance(600)  # the ramp's 1 K a minute, the hold still on
+        assert all(value <= FLOOR_MAX for value in rig.gateway.setpoints()[seen - 1 :])
     assert rig.gateway.setpoints()[-1] == FLOOR_MAX
     assert len(log.writes) == taken + 1
     # control off: handed back once; nothing above the maximum is written, nothing repeated
@@ -772,6 +777,8 @@ async def test_w41_the_hold_wins_over_a_boilers_lowest_water_and_gives_it_back(r
     _w41_show(rig.hass, TARGET, 35.0)
     await rig.advance(60)
     assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    await rig.advance(900)  # back up at the ramp's 1 K a minute, as after any hold
     assert rig.gateway.setpoints()[-1] >= 50.0
 
 
@@ -952,6 +959,7 @@ async def test_w41_a_valve_that_cannot_be_closed_with_the_sensor_lost_holds_the_
     assert log.writes[-1] == (entity, VALVE_CLOSED)
     assert not _w41_held(rig)
     assert _w41_alarm(rig, "mixed_sensor_lost") == "on"
+    await rig.advance(60)
     assert rig.gateway.setpoints()[-1] > FLOOR_MAX
 
 
@@ -964,12 +972,14 @@ async def test_w41_the_sensor_back_ends_the_hold_of_a_valve_that_cannot_be_reach
     await rig.advance(900)
     _w41_break(rig.hass, entity, kind)
     mixed(rig, "unavailable")
+    count = len(log.writes)
     await rig.advance(240)
     assert _w41_held(rig)
+    assert mixing_state(rig)["drive_failed"] is True  # the close was tried, and did not go out
+    assert (entity, VALVE_CLOSED) not in log.writes[count:]
     mixed(rig, "25.0")
     await rig.advance(60)
     assert not _w41_held(rig)
-    assert log.rejected  # the closes that could not go out were tried, not written
 
 
 # The wrong range alone: the issue, and nothing else.

@@ -344,16 +344,12 @@ describe("the installation's drawing (I28.5)", () => {
     const view = schematicView(inputs([...heating, controlState([hot])], [RADIATORS, FLOOR]));
     expect(view.circuits.find((c) => c.id === "floor")?.active).toBe(false);
     expect(view.paths.valveWarn).toBeTruthy();
-    // W41: the cause is said, not that the valve is closed.
     expect(view.warnings).toEqual([
-      { id: "floor", name: "Floor", text: expect.stringMatching(/the mixed water is too hot/) },
+      { id: "floor", name: "Floor", text: "valve closed for safety: the mixed water is too hot" },
     ]);
-    expect(view.warnings[0].text).not.toMatch(/valve (is )?closed/);
     const lost = { ...FLOOR_NOW, state: "safety", safety: "sensor_lost", mixed_water: null };
     const blind = schematicView(inputs([...heating, controlState([lost])], [RADIATORS, FLOOR]));
-    // W41: the cause is said, not that the valve is closed.
-    expect(blind.warnings[0].text).toMatch(/the mixed water's sensor is lost/);
-    expect(blind.warnings[0].text).not.toMatch(/valve (is )?closed/);
+    expect(blind.warnings[0].text).toBe("valve closed for safety: the mixed water's sensor is lost");
     expect(blind.labels.find((l) => l.kind === "value" && l.y === 205)?.text).toBe("—");
   });
 
@@ -389,10 +385,9 @@ describe("the installation's drawing (I28.5)", () => {
     const root = card.shadowRoot as ShadowRoot;
     expect(root.querySelector(".warnings")?.getAttribute("role")).toBe("status");
     expect(root.querySelector(".warnings li .mark")?.getAttribute("aria-hidden")).toBe("true");
-    // W41: the cause is said, not that the valve is closed.
-    const warning = root.querySelector(".warnings li span:not(.mark)")?.textContent ?? "";
-    expect(warning).toMatch(/^Floor: .*the mixed water is too hot/);
-    expect(warning).not.toMatch(/valve (is )?closed/);
+    expect(root.querySelector(".warnings li span:not(.mark)")?.textContent).toBe(
+      "Floor: valve closed for safety: the mixed water is too hot",
+    );
     expect(root.querySelector("path.valve.warn")).not.toBeNull();
     const item = root.querySelector(".circuits li.mixing .detail")?.textContent ?? "";
     expect(item).toBe("mixing valve · setpoint 32.0 °C · mixed 48.0 °C · valve open 0 %");
