@@ -1836,8 +1836,9 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
     """W42, at each setup: the mixing valves the last run still held, against the circuits control
     drives now — none where control is not in the options, is a relay's, or cannot be used. A hold
     with its circuit stays in the control state for the unit, which hands it back or goes on with
-    it, and its notice goes; every other one is told and leaves the state. Whether the state
-    changed, for the caller to save. Never raises: what cannot be told is logged."""
+    it, and its notice goes; every other one is told and leaves the state — one that could not be
+    told is logged and stays in it, told at the next start. Whether the state changed, for the
+    caller to save. Never raises."""
     from .mixing_drive import split_stored
 
     stored = coordinator.stored_control
@@ -1849,19 +1850,36 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
         kept, left = split_stored(
             stored["mixing"], tuple(m for m in control.mixing if m.circuit_id in driven)
         )
-        for record in kept.values():
-            _forget_left_valve(hass, record["entity"])
-        for valve in left:
-            _report_left_valve(hass, valve)
     except Exception:  # the setup and the boiler's own hand-back go on
-        logging.getLogger(__name__).exception(
-            "Could not tell of a mixing valve the last run left held"
-        )
+        logging.getLogger(__name__).exception("Could not read the mixing valves the last run held")
         return False
+    for record in kept.values():
+        _each_valve(_forget_left_valve, hass, record["entity"])
+    untold = [v.entity for v in left if not _each_valve(_report_left_valve, hass, v)]
+    if untold:
+        kept |= {
+            key: record
+            for key, record in stored["mixing"].items()
+            if key not in kept and isinstance(record, Mapping) and record.get("entity") in untold
+        }
     if kept == stored["mixing"]:
         return False
     state = {name: value for name, value in stored.items() if name != "mixing"}
     coordinator.stored_control = {**state, "mixing": kept} if kept else state
+    return True
+
+
+def _each_valve[T](act: Callable[[HomeAssistant, T], None], hass: HomeAssistant, what: T) -> bool:
+    """One mixing valve's notice raised or cleared (``act``) apart from the others': one that
+    fails is logged and hides no other's (W42). Whether it went through. Never raises: the setup
+    and the boiler's own hand-back go on."""
+    try:
+        act(hass, what)
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Could not tell of a mixing valve the last run left held"
+        )
+        return False
     return True
 
 
@@ -1885,12 +1903,12 @@ def _tell_stored_valves(hass: HomeAssistant, state: Mapping[str, Any]) -> None:
     from .mixing_drive import split_stored
 
     try:
-        for valve in split_stored(state.get("mixing"), ())[1]:
-            _report_left_valve(hass, valve)
+        left = split_stored(state.get("mixing"), ())[1]
     except Exception:  # the boiler's own report, and what follows it, go on
-        logging.getLogger(__name__).exception(
-            "Could not tell of a mixing valve the last run left held"
-        )
+        logging.getLogger(__name__).exception("Could not read the mixing valves the last run held")
+        return
+    for valve in left:
+        _each_valve(_report_left_valve, hass, valve)
 
 
 def _report_left_valve(hass: HomeAssistant, valve: LeftValve) -> None:

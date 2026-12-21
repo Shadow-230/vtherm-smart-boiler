@@ -674,14 +674,15 @@ def _visit_item(
 
 
 def _circuit_entities(visit: EntityVisit, item: Any) -> Any:
-    """A circuit with its flow sensor and the zones it lists visited (I8, decision F4: the
-    zones are the circuits')."""
+    """A circuit with its sensors, the entities of its own controller or mixing valve and the
+    zones it lists visited (I8, decision F4: the zones are the circuits')."""
     if not isinstance(item, Mapping):
         return item
     prefix = f"{CIRCUITS}.{item.get('id')}"
     result = _visit_item(visit, item, "flow_entity", f"{prefix}.flow_entity")
     result = _visit_item(visit, result, RETURN_ENTITY, f"{prefix}.{RETURN_ENTITY}")  # I30
-    for key in (REQUEST_ENTITY, NEEDED_ENTITY):  # I8 (F3)
+    # I8 (F3); I28.1: a mixing valve's drive entities (W42: a rename of one is followed too).
+    for key in (REQUEST_ENTITY, NEEDED_ENTITY, MIXING_TARGET_ENTITY, MIXING_VALVE_ENTITY):
         result = _visit_item(visit, result, key, f"{prefix}.{key}")
     for key in (CIRCUIT_ZONES, *CIRCUIT_EMITTERS):
         listed = item.get(key)

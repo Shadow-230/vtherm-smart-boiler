@@ -216,7 +216,8 @@ def _gridded(
     ``caps``: the maximums of the mixed circuits whose valve does not close
     (``ControlInputs.mixing_capped``) — caps of the installation as the decision takes them, so
     the lowest water temperature does not lift the setpoint back above them (W41); where the
-    entity takes nothing that low, the nearest it takes, not the hotter water written before."""
+    entity takes nothing that low, the nearest it takes, not the hotter water written before —
+    never above the other caps, the straight circuit's and the boiler's."""
     if grid is None:
         return value
     if off:
@@ -225,7 +226,10 @@ def _gridded(
     circuit_max = min((v for v in (control.circuit_max, *caps) if v is not None), default=None)
     low, high = write_bounds(control.limits, circuit_max, control.boiler_max)
     found = grid.put(value, low, high)
-    return grid.put(value) if found is None and caps else found
+    if found is not None or not caps:
+        return found
+    _low, high = write_bounds(control.limits, control.circuit_max, control.boiler_max)
+    return grid.put(value, None, high)
 
 
 # F14 (J4 of 2026-10-14): the water held at a bound — the lowest or highest water temperature, a

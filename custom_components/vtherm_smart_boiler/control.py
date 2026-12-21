@@ -1332,7 +1332,8 @@ class ControlUnit:
         # run has worked it out yet (at the start, then once a day).
         self._off_hold = OffHold()
         self._off_hold_seen = False
-        self._mixing_held = False  # I28.4: a mixing drive held its entity at the last step
+        # I28.4: the circuits whose mixing drive held its entity at the last step.
+        self._mixing_held: frozenset[str] = frozenset()
         # W41: by circuit, since when its controller cannot close, and the lowest its issue shows.
         self._mixing_range_since: dict[str, float] = {}
         self._mixing_range_shown: dict[str, float] = {}
@@ -1567,7 +1568,7 @@ class ControlUnit:
             # I12.22: the curve's outdoor mean, kept through a reload and a restart.
             **_stored_outdoor(session.loop.control.outdoor),
             # I28.4: each mixing valve's drive that holds its entity, A's target found with it.
-            **({"mixing": self._mixing.stored()} if self._mixing.holding else {}),
+            **({"mixing": mixing} if (mixing := self._mixing.stored()) else {}),
             # I26.2: the hold of VT's "off" in force and when it last moved — it moves at most
             # 30 s a day, a restart included.
             "vt_off_hold": self._off_hold.to_stored(),
@@ -1699,7 +1700,9 @@ class ControlUnit:
         # I26.2: a hold that cannot be read starts again from the default (``OffHold.from_stored``).
         self._off_hold = OffHold.from_stored(data.get("vt_off_hold"))
         # I28.4: a mixing valve the last run held is held again, to be handed back or driven on.
+        # Held from the start, so a hand-back at the very first step is saved too (W42).
         self._mixing.restore(data.get("mixing"))
+        self._mixing_held = self._mixing.held
         self._carry_debt(data, carry)
         if carry is not None and carry.fresh(self._hass.loop.time()) and self._hand_back_pending:
             # R3.5: the unit that owes the hand-back the last run skipped makes it whole while
@@ -3029,9 +3032,9 @@ class ControlUnit:
         self._follow_mixing_range(now)
         if self._mixing.took:
             await self._coordinator.async_save_control_now()
-        elif self._mixing.holding != self._mixing_held:
+        elif self._mixing.held != self._mixing_held:
             self._coordinator.schedule_control_save()
-        self._mixing_held = self._mixing.holding
+        self._mixing_held = self._mixing.held
 
     def _follow_mixing_range(self, now: float) -> None:
         """W41: the circuits whose controller cannot close, each told once that has lasted

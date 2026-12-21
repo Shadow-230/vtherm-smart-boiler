@@ -267,6 +267,9 @@ class MixingDrives:
             if m.circuit_id in by_id and m.complete
         }
         self.took = False  # a drive took its entity this step: the store saves at once
+        # W42: stored holds no circuit here takes back and the setup could not tell the user of
+        # (the told ones have left the state before): stored again, to be told at the next start.
+        self._untold: dict[str, Any] = {}
 
     @property
     def configured(self) -> bool:
@@ -274,7 +277,12 @@ class MixingDrives:
 
     @property
     def holding(self) -> bool:
-        return any(c.holding for c in self._circuits.values())
+        return bool(self.held)
+
+    @property
+    def held(self) -> frozenset[str]:
+        """The circuits whose drive holds its entity: the control state is saved as they change."""
+        return frozenset(cid for cid, c in self._circuits.items() if c.holding)
 
     @property
     def closed(self) -> frozenset[str]:
@@ -571,7 +579,8 @@ class MixingDrives:
 
     def stored(self) -> dict[str, Any]:
         """What a restart must know: each drive that holds its entity, with A's target found —
-        never above the circuit's maximum, as it is put back and as the user may be told it."""
+        never above the circuit's maximum, as it is put back and as the user may be told it. With
+        them the holds the user could not be told of yet (W42)."""
         found: dict[str, Any] = {}
         for cid, c in self._circuits.items():
             if c.holding:
@@ -582,19 +591,30 @@ class MixingDrives:
                     "found": None if before is None else min(before, c.circuit.maximum),
                     "written": c.command,
                 }
+        driven = {record["entity"] for record in found.values()}
+        for cid, record in self._untold.items():
+            if record["entity"] in driven:
+                continue  # held again: nobody has to put it right by hand
+            key = cid
+            while key in found:  # its circuit holds another entity now
+                key += "_"
+            found[key] = record
         return found
 
     def restore(self, raw: object) -> None:
         """What the last run stored: a drive held through the same entity and drive is held again
-        — handed back at the first step control does not hold the boiler; another's is left, as
-        the setup has told the user of it (``split_stored``)."""
+        — handed back at the first step control does not hold the boiler; another's is left: the
+        setup has told the user of it (``split_stored``), or could not and it stays stored."""
+        self._untold = {}
         if not isinstance(raw, Mapping):
             return
         for cid, kept in raw.items():
-            c = self._circuits.get(str(cid))
-            if c is None or not isinstance(kept, Mapping):
+            if not isinstance(kept, Mapping):
                 continue
-            if kept.get("entity") != c.options.entity or kept.get("drive") != c.circuit.drive:
+            c, entity = self._circuits.get(str(cid)), kept.get("entity")
+            if c is None or entity != c.options.entity or kept.get("drive") != c.circuit.drive:
+                if isinstance(entity, str) and entity:
+                    self._untold[str(cid)] = dict(kept)
                 continue
             written = parse_number(kept.get("written"))
             if c.circuit.drive is MixingDrive.TARGET:
