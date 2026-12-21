@@ -2974,11 +2974,12 @@ terminals hold nothing, the boiler's electric power only for a relay.
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
   forecast itself is named. A stuck one is left out of the curve. A far-off one is left out only
   while it reads warmer than the weather entity; one that reads colder is used. Known fault: where
-  the weather entity too has had no fresh reading for hours, the plugin falls back to the last
-  day's mean of the recorded outdoor readings, and the readings of the left-out sensor are among
-  them. The curve may then follow that sensor's value, too warm, until the weather reading is
-  back. A coming version puts this right. Until then, replace or repair a sensor the plugin
-  reports as stuck or far-off.
+  the weather entity gives no reading either — it is unavailable, or has not updated for longer
+  than its age limit (3 to 12 hours, by how often it updates) —, the plugin keeps the last outdoor
+  value for 1 hour and then falls back to the last day's mean of the recorded outdoor readings,
+  the left-out sensor's among them. The curve may then follow that sensor's value, too warm,
+  until the weather reading is back. A coming version puts this right. Until then, replace or
+  repair a sensor the plugin reports as stuck or far-off.
 - **Maximum heating setpoint** — flow above it points to hot water.
 - Temperatures are read in each entity's own unit. An entity that states no unit counts as °C;
   with Home Assistant set to °F it is refused — its value could be the device's own °C or °F —

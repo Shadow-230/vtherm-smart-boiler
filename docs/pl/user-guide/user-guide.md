@@ -3084,11 +3084,13 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany.
   Zawieszony jest pomijany w krzywej. Odbiegający jest pomijany tylko wtedy, gdy pokazuje cieplej
-  niż encja pogody; pokazujący zimniej jest używany. Znana usterka: gdy także encja pogody od godzin
-  nie ma świeżego odczytu, wtyczka wraca do średniej z ostatniej doby zapisanych odczytów
-  zewnętrznych, a wśród nich są odczyty pominiętego czujnika. Krzywa może wtedy iść za wartością
-  tego czujnika, zbyt ciepłą, aż wróci odczyt pogody. Przyszła wersja to naprawi. Do tego czasu
-  wymień lub napraw czujnik, który wtyczka zgłasza jako zawieszony lub odbiegający.
+  niż encja pogody; pokazujący zimniej jest używany. Znana usterka: gdy encja pogody też nie daje
+  odczytu — jest niedostępna albo nie aktualizowała się dłużej niż jej limit wieku (od 3 do 12
+  godzin, zależnie od tego, jak często się aktualizuje) —, wtyczka przez 1 godzinę trzyma ostatnią
+  wartość zewnętrzną, a potem wraca do średniej z ostatniej doby zapisanych odczytów zewnętrznych,
+  a wśród nich są odczyty pominiętego czujnika. Krzywa może wtedy iść za wartością tego czujnika,
+  zbyt ciepłą, aż wróci odczyt pogody. Przyszła wersja to naprawi. Do tego czasu wymień lub napraw
+  czujnik, który wtyczka zgłasza jako zawieszony lub odbiegający.
 - **Maksymalna nastawa c.o.** — zasilanie powyżej niej wskazuje ciepłą wodę.
 - Temperatury są czytane w jednostce każdej encji. Encja bez jednostki liczy się jako °C; gdy
   Home Assistant działa w °F, jest odrzucana — jej wartość może być w °C urządzenia albo w °F — więc
