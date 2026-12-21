@@ -26,6 +26,11 @@ are GitHub pre-releases.
   reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
 
+### Fixed
+
+- **Page's use comparison in Polish**: the label says "Zużycie wobec wczoraj", as the sensor does.
+  Before, it said yesterday against the day before; the figures were right.
+
 ## [0.2.7] — 2026-12-19
 
 ### Changed
