@@ -1,12 +1,13 @@
 """Decide what the test workflow runs, and whether a later run may confirm an earlier one.
 
 GitHub's test workflow asks this script which tests a run needs before code reaches a house's
-heating (``docs/en/development/plans/plan-w37-ci-stages.md``, W37): whether a change holds pictures
-alone (the one thing no test reads), whether a pull request into ``main`` comes from this
-repository's ``qas``, whether a marker of an earlier run vouches for this exact tree, whether each
-job installed the same packages as that run, whether the required check passes, whether a new
-marker may be written, and which early warnings run. Wherever it is unsure, the tests run: a
-missing, unreadable, malformed or contradictory input never ends as a confirmation.
+heating (``docs/en/development/plans/plan-w37-ci-stages.md``, W37): whether a change adds or
+changes pictures alone (the one thing no test reads; a deleted file is never that), whether a pull
+request into ``main`` comes from this repository's ``qas``, whether a marker of an earlier run
+vouches for this exact tree, whether each job installed the same packages as that run, whether the
+required check passes, whether a new marker may be written, and which early warnings run. Wherever
+it is unsure, the tests run: a missing, unreadable, malformed or contradictory input never ends as
+a confirmation.
 
 The script only decides. The workflow's own steps fetch from GitHub (``gh api``,
 ``actions/download-artifact``) into files; the script opens no connection, reads no token and
@@ -39,9 +40,13 @@ PARTS = ("core", "1", "2", "3", "4")
 WORKFLOW_PATH = ".github/workflows/tests.yml"
 MAX_AGE = datetime.timedelta(days=7)
 # What no test reads (W37-Q4), each a full-match regular expression. The documents' test reads every
-# Markdown document; of a picture it checks only that a link to it finds the file, never what it
-# shows. So a change to pictures alone is "documents only"; anything else runs tests.
-NO_TEST_READS = (r"docs/images/.+",)
+# Markdown document, also one under the pictures' folder; of a picture it checks only that a link to
+# it finds the file, never what it shows. So the list names pictures by their file type, in lower
+# case only, under ``docs/images/``; any other name there runs the tests, and so does a name that is
+# only the suffix, as the file's own name needs a character before it. A change that adds or
+# changes pictures alone is "documents only"; one that deletes or retypes any path runs the tests
+# (``_changed_files``), as does anything else.
+NO_TEST_READS = (r"docs/images/(?:[^/]+/)*[^/]+\.(?:png|svg|jpg|jpeg|gif|webp)",)
 UPSTREAM = ("vtherm-api", "versatile_thermostat", "vtherm_smartpi", "dashboard-sdk", "dashboard")
 GIT_TIMEOUT = 60
 # The selection's marker per group, as the workflow hands it to a job's environment: each name in
@@ -185,8 +190,9 @@ def _base_name(name: str) -> str:
 
 
 def documents_only(files: Sequence[str] | None) -> bool:
-    """True only where every changed path is a picture, the one kind no test reads; doubt (no
-    list, an empty one, a path not exactly as listed) runs the tests."""
+    """True only where every changed path is an added or changed picture under ``docs/images/``
+    (by its file type, see ``NO_TEST_READS``), the one kind no test reads; doubt (no list, an empty
+    one, a path not exactly as listed, a Markdown file or any other name) runs the tests."""
     if files is None or isinstance(files, str) or not isinstance(files, Sequence) or not files:
         return False
     for path in files:
@@ -889,7 +895,10 @@ def _now() -> datetime.datetime:
 
 def _changed_files(event: Event, base_sha: str | None, before: str | None) -> list[str] | None:
     """The files a pull request or a push changed, a rename's both names; None on any doubt (no
-    base, an all-zero or unknown ``before``, a git error)."""
+    base, an all-zero or unknown ``before``, a git error) and where any path is neither added nor
+    modified (deleted, a rename's old name, type-changed, unmerged): only files added or changed
+    can be "documents only"; a file that is gone or has become something else may be one a
+    document still links."""
     since = base_sha if event.name == "pull_request" else before
     if event.name not in ("pull_request", "push") or _object_id(since) is None or since is None:
         return None
@@ -909,8 +918,17 @@ def _changed_files(event: Event, base_sha: str | None, before: str | None) -> li
             check=True,
         )
         names = done.stdout.decode("utf-8")
+        other = subprocess.run(
+            ["git", "diff", "--name-only", "--no-renames", "--diff-filter=am", "-z", since, "HEAD"],
+            capture_output=True,
+            timeout=GIT_TIMEOUT,
+            check=True,
+        )
+        not_added_or_modified = other.stdout.decode("utf-8")
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
         _say(f"the changed files could not be read: {error}")
+        return None
+    if any(not_added_or_modified.split("\0")):
         return None
     return [name for name in names.split("\0") if name]
 

@@ -1315,8 +1315,9 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
   zadeklarowany jako trzymany, jest zapisywany przy każdej zmianie i co 5 min — około 288 zapisów na
   dobę; ostatnie trzymane polecenie, także „wyłączone”, zostaje, gdy Home Assistant nie działa.
   Nie ma wyjątku: zadana ciepłej wody, jedyny wyjątek przyznany 2026-11-29 (I14.18, który nie
-  wyszedł w żadnym wydaniu), nie jest już zapisywana przez wtyczkę (I14.20, 2026-11-30) — kocioł trzyma własną, a
-  zmiana zrobiona ze strony Smart Boiler jest własną akcją użytkownika na jego własnej encji.
+  trafił do żadnego wydania), nie jest już zapisywana przez wtyczkę (I14.20, 2026-11-30) — kocioł
+  trzyma własną, a zmiana zrobiona ze strony Smart Boiler jest własną akcją użytkownika na jego
+  własnej encji.
 - W środku temperatury są w °C, a różnice w K. Wszystko, co użytkownik widzi i wpisuje, jest w
   jednostce Home Assistanta, °C albo °F — także różnice, nigdy K (I14.13, decyzja 3 właściciela):
   formularze pokazują wartości, granice i kroki w tej jednostce (całe °F tam, gdzie °C ma połówki
