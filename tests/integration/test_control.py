@@ -4697,7 +4697,7 @@ async def test_a_stuck_outdoor_sensor_leaves_the_curve(
     assert "outdoor_sensor" not in rig.state("sensor", "control_state").attributes["reasons"]
     assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == "on"
     rig.outdoor = OUTDOOR + 0.2  # the sensor moves: the evidence it is alive
-    await rig.advance(30)
+    await rig.advance(310)  # past the next water decision
     assert "outdoor_sensor" in rig.state("sensor", "control_state").attributes["reasons"]
     assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == "off"
 

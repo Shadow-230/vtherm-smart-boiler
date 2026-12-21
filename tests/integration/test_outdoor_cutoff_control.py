@@ -544,7 +544,7 @@ async def test_a_wobbling_stuck_sensor_changes_neither_the_cutoff_nor_the_setpoi
     does not change, the source stays the weather's, and the setpoint does not move with it."""
     entry = await two_sources(rig, 3.0)
     await analysed(rig, entry, monkeypatch, stuck_at_25())
-    await rig.advance(60)
+    await rig.advance(1800, step=60)  # the water's first rise, 1 K a minute, is over
     assert status(rig) == "below"
     sent = len(rig.gateway.calls)
     first = rig.gateway.setpoints()[-1]

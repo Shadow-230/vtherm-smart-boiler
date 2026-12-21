@@ -50,7 +50,7 @@ from .test_control import (  # the rig fixture comes with them
     seed_control,
     set_up,
 )
-from .test_control_mixing import TARGET, devices, mixing_options
+from .test_control_mixing import MIXED, TARGET, devices, mixing_options
 from .test_outdoor_cutoff_control import analysed, control_state, set_weather
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -491,7 +491,10 @@ async def test_a_mixed_circuit_follows_the_weathers_mean_not_the_stuck_sensor(
     await rig.switch(True)
     await rig.advance(120)
     set_weather(rig, None)
-    await rig.advance(2 * HOUR_S, step=60.0)
+    for _ in range(24):  # two hours, the mixed water's sensor reporting on
+        attributes = {"unit_of_measurement": "°C", "device_class": "temperature"}
+        rig.hass.states.async_set(MIXED, "29.0", attributes, force_update=True)
+        await rig.advance(300, step=60.0)
     assert source(rig) == "average_24h"
     floor_curve = curve_of(0.5, 0.0)
     targets = [value for entity, value in writes if entity == TARGET]
