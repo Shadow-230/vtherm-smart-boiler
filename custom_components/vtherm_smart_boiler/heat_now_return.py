@@ -259,7 +259,15 @@ class HeatNowReturn:
         if found is Step.NAME:
             self._raise_issue(owed)
             return
-        assert control is not None  # WRITE: the entity is there
+        # Only the named step writes to the boiler, and only to an entity that is there.
+        # Anything else writes nothing and changes nothing: the watch looks again later.
+        if found is not Step.WRITE or control is None:
+            _LOGGER.warning(
+                "%s: unexpected step %r for the old heat now; nothing is written",
+                owed.entity_id,
+                found,
+            )
+            return
         # Counted first: nothing is written twice, whatever happens next.
         owed = replace(owed, written=True)
         self.owed = owed
