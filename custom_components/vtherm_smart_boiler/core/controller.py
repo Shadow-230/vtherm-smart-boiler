@@ -492,12 +492,12 @@ class ControlInputs:
     # is capped at it — at once, unramped — until their mixed water is back at or below it.
     mixing_closed: frozenset[str] = frozenset()
     mixing_capped: Mapping[str, float] = field(default_factory=dict)
-    # W33: the monitor's check rejected a live outdoor sensor (stuck, or deviating warm) — it then
-    # arrives as ``outdoor_sensor`` ``None``, like one without a reading, and the cut-off compares
-    # the weather entity at once (``core.outdoor_cutoff``, rule 3). And when the live source the
-    # curve takes last reported (``core.readings.Reading.reported_at``; ``None``: not known — the
-    # cut-off's frozen-reading rule then does not act, so a caller that does not give it changes
-    # nothing).
+    # W33, W40: the outdoor sensor is left out (stuck, or reading too warm), with or without a
+    # reading of its own — it arrives as ``outdoor_sensor`` ``None``, like one without a reading,
+    # and the cut-off compares the weather entity at once (``core.outdoor_cutoff``, rule 3). And
+    # when the live source the curve takes last reported (``core.readings.Reading.reported_at``;
+    # ``None``: not known — the cut-off's frozen-reading rule then does not act, so a caller that
+    # does not give it changes nothing).
     outdoor_sensor_rejected: bool = False
     outdoor_reported_at: float | None = None
 

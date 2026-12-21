@@ -20,7 +20,8 @@ Without any reading — the sensor and the weather entity both lost — the last
 holds for an hour (``DEFAULT_HOLD_S``); then the mean of the last day's recorded readings stands
 in, held until a reading returns, as Stiebel Eltron's EAC 5 does with a stored daily value; with
 too little recorded, the curve's value at −15 °C, the design point Buderus and Remeha take (the
-owner's answer, I14.11; ``day_mean``).
+owner's answer, I14.11; ``day_mean``). A sensor left out as stuck or reading too warm counts as
+lost, and that mean is then the weather entity's alone (W40, ``day_mean_readings``).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from .history import History
 from .installation import EmitterType
 from .series import Series
 
@@ -240,6 +242,14 @@ DEFAULT_HOLD_S = 1 * HOUR
 # valves stop any overheating (research/2026-11-30-deep-control-values.md, 1b and 6).
 DAY_MEAN_WINDOW_S = 24 * HOUR
 DAY_MEAN_MIN_S = 6 * HOUR
+
+
+def day_mean_readings(history: History, *, left_out: bool) -> Series[float]:
+    """The recorded readings the day's mean rests on (W40-D1 a): the weather entity's alone while
+    the outdoor sensor is left out as stuck or reading too warm (``left_out``) — the history keeps
+    the sensor's values whatever the check found, and a mean of them would bring the faulty sensor
+    back —, else the sensor's, the weather entity's where it had none (``History.outdoor``)."""
+    return history.weather if left_out else history.outdoor()
 
 
 def day_mean(readings: Series[float], end: float) -> float | None:
