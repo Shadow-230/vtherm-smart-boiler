@@ -11,7 +11,6 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
-| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC5 built; left: the plans' rename (DC3.7) | the owner's `workflow` scope for the rename's push | [`plan-dc-docs-corrections.md`](plans/plan-dc-docs-corrections.md) |
 | W39 | The test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy | Built: the deploy takes `qas` from GitHub and checks VT and SmartPI first; J4's runner checks the deployed commit | The owner's word to deploy each test instance again (🔒 W39.9); until then J4 does not run there | [`plan-w39-deploy-from-github.md`](plans/plan-w39-deploy-from-github.md) |
 
 ## To do
@@ -71,6 +70,7 @@ Newest release first. A pre-release's items went out again in each release after
 
 | Release | Code | What | Plan |
 |---|---|---|---|
+| — | DC | The documentation brought in line with the code and with itself: the guide, the README pair, the technical document, the scope and the reference codes corrected; this board and the history to 0.2.7; the plans under their new names; tests that guard the documents (links, the twins' headings, the maps, the board's rows, the names in the guide). Nothing of it is installed by a user | [`plan-dc-docs-corrections.md`](plans/plan-dc-docs-corrections.md) |
 | — | W37 | The tests on GitHub run once per change: a work branch per change, its pull request into `qas` runs the whole set once, and the same code is confirmed, not tested again, on the way to `main` and a release; the branch `dev` is gone; the deploy to the test Home Assistant records what it put there; locally only what a change touches is run. In use since 2026-12-20; nothing of it is installed by a user. The measure left to the week after the switch was read the same day: a full run takes about 7 to 8 minutes of waiting, a confirmation under 2 minutes | [`plan-w37-ci-stages.md`](plans/plan-w37-ci-stages.md) |
 | 0.2.7 | W33 | Central heating held off above an outdoor temperature; on by default at 20 °C, with a band of 1 K | [`plan-w33-outdoor-cutoff.md`](plans/plan-w33-outdoor-cutoff.md) |
 | 0.2.7 | W36 | A release made from `main` with no file changed: the workflow writes the tag's version into the zip; first out in 0.2.7-rc.1 | [`plan-w36-release-from-main.md`](plans/plan-w36-release-from-main.md) |

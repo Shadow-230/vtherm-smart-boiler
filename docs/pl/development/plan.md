@@ -11,7 +11,6 @@ Status: aktualny.
 
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
-| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC5 zbudowane; została zmiana nazw planów (DC3.7) | uprawnienie `workflow` od właściciela na wysłanie zmiany nazw | [`plan-dc-docs-corrections.md`](../../en/development/plans/plan-dc-docs-corrections.md) |
 | W39 | Testowy Home Assistant wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej | Zbudowane: wdrożenie bierze `qas` z GitHuba i najpierw sprawdza VT i SmartPI; program J4 sprawdza wdrożony commit | Słowo właściciela, by wdrożyć jeszcze raz każdą instancję testową (🔒 W39.9); do tego czasu J4 tam nie działa | [`plan-w39-deploy-from-github.md`](../../en/development/plans/plan-w39-deploy-from-github.md) |
 
 ## Do zrobienia
@@ -71,6 +70,7 @@ Od najnowszego wydania. To, co weszło w wydanie wstępne, weszło też w każde
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
+| — | DC | Dokumentacja zgodna z kodem i sama ze sobą: przewodnik, pliki README, dokument techniczny, zakres i kody odwołań poprawione; ta tablica i historia do 0.2.7; plany pod nowymi nazwami; testy, które pilnują dokumentów (odnośniki, bliźniacze nagłówki, mapy, wiersze tablicy, nazwy w przewodniku). Nic z tego użytkownik nie instaluje | [`plan-dc-docs-corrections.md`](../../en/development/plans/plan-dc-docs-corrections.md) |
 | — | W37 | Testy na GitHubie idą raz na zmianę: osobna gałąź robocza dla każdej zmiany, jej pull request do `qas` uruchamia cały zestaw raz, a ten sam kod jest potwierdzany, nie testowany ponownie, w drodze do `main` i do wydania; gałęzi `dev` nie ma; wdrożenie na testowy Home Assistant zapisuje, co tam wgrało; lokalnie uruchamia się tylko to, czego dotyka zmiana. W użyciu od 2026-12-20; użytkownik nic z tego nie instaluje. Pomiar odłożony na tydzień po przełączeniu odczytano tego samego dnia: pełny przebieg to około 7 do 8 minut czekania, potwierdzenie poniżej 2 minut | [`plan-w37-ci-stages.md`](../../en/development/plans/plan-w37-ci-stages.md) |
 | 0.2.7 | W33 | C.o. wyłączone powyżej temperatury zewnętrznej; domyślnie włączone przy 20 °C, z pasmem 1 K | [`plan-w33-outdoor-cutoff.md`](../../en/development/plans/plan-w33-outdoor-cutoff.md) |
 | 0.2.7 | W36 | Wydanie z `main` bez zmiany plików: workflow wpisuje wersję z tagu do zipa; pierwszy raz w 0.2.7-rc.1 | [`plan-w36-release-from-main.md`](../../en/development/plans/plan-w36-release-from-main.md) |

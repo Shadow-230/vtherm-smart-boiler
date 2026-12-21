@@ -1,16 +1,16 @@
 # Plan — The documentation brought in line with the code and with itself
 
-Status: planned 2026-12-20 at the owner's request, after the analysis of the documentation of the
-same day; revised the same day after the plan's critique (fifteen findings, each checked in the
-files and taken in); every decision answered by the owner the same day (DC-D1 to DC-D13 and the
-points asked back); approved by the owner on 2026-12-20 ("execute the plan"; many agents allowed).
-Where it stands: [the board](../plan.md). Being built through the flow of `CLAUDE.md`, "Building a
-step with subagents", part by part. Its pull requests go into `qas`: W37 made its switch on
-2026-12-20 and `dev` is gone (`plan-w37-ci-stages.md`, W37.6). DC0 to DC4 were gathered on the work
-branch, one part's commits after another's (the owner, 2026-12-20: "work on your branch for now,
-do not use `dev`"), and go into `qas` as one pull request. Two steps wait for W37, which has
-W37.7 to W37.9 left: DC5 (after W37.9) and the rename, DC3.7 (no other branch in work, the
-owner's `workflow` scope).
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
+
+Planned 2026-12-20 at the owner's request, after the analysis of the documentation of the same
+day; revised the same day after the plan's critique (fifteen findings, each checked in the files
+and taken in); every decision answered by the owner the same day (DC-D1 to DC-D13 and the points
+asked back); approved by the owner on 2026-12-20 ("execute the plan"; many agents allowed). Built
+through the flow of `CLAUDE.md`, "Building a step with subagents", in three pull requests into
+`qas`: DC0 to DC4 as one, gathered on the work branch at the owner's word; DC5 after W37 was
+finished; the rename, DC3.7, alone and last.
 
 Documents only, in English and Polish alike, plus one part of tests (DC5). No code of the plugin
 changes: nothing in control, nothing written to a boiler. The line numbers below are those of
@@ -556,7 +556,7 @@ Needs DC-D1, DC-D2, DC-D3.
   On this machine only, with the owner's word at that step: `CLAUDE.local.md`'s old path
   `docs/test-reports/unreleased.md` (not done: it waits for that word).
 
-- **DC3.7** The plans renamed (DC-D2 (b), by DC-D12's scheme). A pull request of its own, opened
+- ✅ **DC3.7** The plans renamed (DC-D2 (b), by DC-D12's scheme). A pull request of its own, opened
   when no other branch is in work: every later change would meet it. What it touches (counted
   2026-12-20 on `dev` 94453fa0): 1,488 mentions of a plan's file name in 255 files — 771 in the
   plans and reviews themselves, 90 in `CLAUDE.md`, the current documents in both languages, and 300
@@ -569,6 +569,11 @@ Needs DC-D1, DC-D2, DC-D3.
   checked against its sources and built anew only if they differ; the pull request's tests run in
   full. Links from outside the repository to an old name — older pull requests, issues, anything
   posted elsewhere — stop working: GitHub keeps no trace of a file's old name.
+
+  Built 2026-12-21 on `qas` d1597e0e with DC5: 44 files renamed (W39's plan with them), their
+  889 mentions replaced in 229 files by one script; in the code only comments and docstrings
+  changed, the built page not at all. This plan keeps the old names where it records the
+  decisions on them (DC-D2, DC-D12) and in the list below.
 
   The names, listed for the owner and approved on 2026-12-20 ("zgoda na plany"): the nine
   release plans keep theirs; the 34 step plans lose the release and gain their subject; the nine
