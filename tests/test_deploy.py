@@ -379,7 +379,23 @@ if [ "$sub" = clone ] && [ -f "$BEHAVE/clone" ]; then
             exec sleep "${value:-30}"
             ;;
         delay) sleep "$value" ;;
+        say)
+            if [ -f "$BEHAVE/clone-stdout" ]; then cat "$BEHAVE/clone-stdout"; fi
+            if [ -f "$BEHAVE/clone-stderr" ]; then cat "$BEHAVE/clone-stderr" >&2; fi
+            exit "${value:-128}"
+            ;;
     esac
+fi
+if [ "$sub" = ls-remote ] && [ -d "$BEHAVE/ls-remote" ]; then
+    address=
+    for arg in "$@"; do
+        case "$arg" in file://*) address=$arg ;; esac
+    done
+    answer="$BEHAVE/ls-remote/${address##*/}"
+    if [ -f "$answer" ]; then
+        { read -r code; cat; } < "$answer"
+        exit "$code"
+    fi
 fi
 if [ "$sub" = rev-parse ]; then
     case "$last" in
@@ -757,6 +773,22 @@ class Deploy:
 
     def commit_answer(self, which: str, printed: str, code: int = 0) -> None:
         self.behave(f"answer-{which}", f"{code}\n{printed}")
+
+    def clone_says(self, stderr: str | bytes, *, stdout: str | bytes = "", code: int = 128) -> None:
+        """The stand-in ``git`` fails the clone with ``code``, having printed exactly these
+        bytes on its two streams (a clone that goes wrong in git's own words)."""
+        for stream, text in (("stdout", stdout), ("stderr", stderr)):
+            data = text.encode() if isinstance(text, str) else text
+            (self.standin / "behave" / f"clone-{stream}").write_bytes(data)
+        self.behave("clone", f"say {code}")
+
+    def ls_remote(self, name: str, lines: str, code: int = 0) -> None:
+        """What the stand-in ``git`` prints (and exits with) for ``ls-remote`` of a component's
+        upstream: the lines as given, instead of the stand-in repository's own refs. Needed where
+        the commit must be one the stand-in upstream cannot hold (the real pins' commits)."""
+        folder = self.standin / "behave" / "ls-remote"
+        folder.mkdir(exist_ok=True)
+        (folder / self.pins[name].name).write_text(f"{code}\n{lines}", encoding="utf-8")
 
     def check_mark(self, *, expect: bool = False) -> None:
         if expect:
@@ -1424,6 +1456,44 @@ def test_the_stand_in_git_can_answer_one_rev_parse_question_with_given_text(
     d.commit_answer("commit", "", 1)
     failing = _gh_git(d, gd, "rev-parse", "--verify", "--quiet", f"refs/heads/{BRANCH}^{{commit}}")
     assert (failing.returncode, failing.stdout) == (1, "")
+
+
+def test_the_stand_in_git_can_fail_the_clone_in_given_words(tmp_path: Path) -> None:
+    d = _world(tmp_path)
+    d.clone_says(b"fatal: odd \xff words\n", stdout="to the output\n", code=3)
+    done = subprocess.run(
+        ["env", "-i", f"PATH={d.base / 'bin'}:{os.environ['PATH']}", "GIT_ALLOW_PROTOCOL=file",
+         "git", "clone", "--bare", d.repository, str(tmp_path / "clone")],
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )  # fmt: skip
+    assert (done.returncode, done.stdout, done.stderr) == (
+        3,
+        b"to the output\n",
+        b"fatal: odd \xff words\n",
+    )
+    assert not (tmp_path / "clone").exists()
+
+
+def test_the_stand_in_git_can_answer_ls_remote_with_given_lines(tmp_path: Path) -> None:
+    d = _world(tmp_path)
+    pin = d.pins[VT]
+    address = f"{d.upstream.address}/{pin.owner}/{pin.name}"
+    ask = ("ls-remote", address, f"refs/tags/{pin.tag}")
+    d.ls_remote(VT, f"{FIXED_HASH}\trefs/tags/{pin.tag}\n")
+    done = _gh_git(d, *ask)
+    assert (done.returncode, done.stdout) == (0, f"{FIXED_HASH}\trefs/tags/{pin.tag}\n")
+    d.ls_remote(VT, "", 2)
+    failing = _gh_git(d, *ask)
+    assert (failing.returncode, failing.stdout) == (2, "")
+    other = d.pins[SMARTPI]  # a component with no answer given: the stand-in repository's own
+    own = _gh_git(
+        d, "ls-remote", f"{d.upstream.address}/{other.owner}/{other.name}", f"refs/tags/{other.tag}"
+    )
+    assert own.returncode == 0
+    assert own.stdout.split()[0] == other.commit
+    d.check_mark()
 
 
 def test_the_stand_in_git_can_sleep_during_the_clone(tmp_path: Path) -> None:
@@ -2792,12 +2862,13 @@ def _assert_calls_are_as_listed(d: Deploy, *, path: str | None = None) -> None:
 
 # --- N1: GitHub does not answer ------------------------------------------------------------------
 
+# kind, text, git's exit code (None: the clone "worked"), how git's quoted words begin
 CLONE_TROUBLES = {
-    "fails_128": ("clone", "fail 128", ("could not be copied",)),
-    "fails_1": ("clone", "fail 1", ("could not be copied",)),
-    "login_prompt": ("clone", "prompt 128", ("could not be copied",)),
-    "half_a_folder": ("clone", "half", ("commit", "not a full hash")),
-    "no_folder": ("clone", "none", ("commit", "not a full hash")),
+    "fails_128": ("clone", "fail 128", 128, "fatal: unable to access the repository"),
+    "fails_1": ("clone", "fail 1", 1, "fatal: unable to access the repository"),
+    "login_prompt": ("clone", "prompt 128", 128, "Username for"),
+    "half_a_folder": ("clone", "half", None, ""),
+    "no_folder": ("clone", "none", None, ""),
 }
 
 
@@ -2805,14 +2876,128 @@ CLONE_TROUBLES = {
 @pytest.mark.parametrize("trouble", list(CLONE_TROUBLES))
 def test_a_clone_that_goes_wrong_is_refused(tmp_path: Path, trouble: str, mode: str) -> None:
     """N1: the stand-in ``git`` failing the clone, exiting 0 with half a folder or none, or
-    printing a login prompt: refused, nothing of git's own words on either stream."""
+    printing a login prompt: refused. Where git failed, the one line holds ``could not be
+    copied``, ``git clone: exit <code>`` and git's first ``fatal:`` line (else its last line)
+    quoted; nothing of git's goes to standard output. Where git said nothing wrong (exit 0), the
+    cause is the head's missing hash and no word of git's is quoted."""
     d = _deploy_root(tmp_path)
-    kind, text, contains = CLONE_TROUBLES[trouble]
+    kind, text, code, quoted = CLONE_TROUBLES[trouble]
     d.behave(kind, text)
-    result = _refused(d, mode=mode, contains=contains)
-    assert "Username" not in result.stdout + result.stderr
-    assert "fatal" not in result.stdout + result.stderr
+    if code is None:
+        result = _refused(d, mode=mode, contains=("commit", "not a full hash"))
+        assert "git clone" not in result.stderr
+        assert "fatal" not in result.stdout + result.stderr
+    else:
+        result = _refused(
+            d,
+            mode=mode,
+            contains=("could not be copied", f"git clone: exit {code}", f'"{quoted}'),
+        )
+    assert "Username" not in result.stdout
+    assert "fatal" not in result.stdout
     assert d.curl_calls() == []  # no later step was reached
+
+
+def _quoted_text(line: str, code: int = 128) -> str:
+    """The words of git the refusal's line quotes: ``(git clone: exit <code>, "<text>")``."""
+    found = re.search(rf'\(git clone: exit {code}, "(.*)"\)', line)
+    assert found, line
+    return found.group(1)
+
+
+# what git printed on its error stream, and how the words the line quotes of it begin
+CLONE_WORDS = {
+    "the_first_fatal_line_not_the_first_line": (
+        "warning: first\nfatal: the right one\nerror: after\nhint: last\n",
+        "fatal: the right one",
+    ),
+    "two_fatal_lines_the_first": ("fatal: one\nfatal: two\n", "fatal: one"),
+    "no_fatal_line_the_last_line": ("error: first\nhint: the last one\n", "hint: the last one"),
+    "no_fatal_line_no_final_break": ("error: first\nhint: no break at the end", "hint: no break"),
+    "a_fatal_line_after_blank_lines": ("\n\nfatal: late\n\n", "fatal: late"),
+    "the_login_prompt_without_a_break": ("Username for 'https://x.invalid': ", "Username for"),
+}
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("case", list(CLONE_WORDS))
+def test_a_refused_clone_quotes_gits_first_fatal_line_or_its_last(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    d = _deploy_root(tmp_path)
+    said, expected = CLONE_WORDS[case]
+    d.clone_says(said)
+    result = _refused(d, mode=mode, contains=("could not be copied", "git clone: exit 128"))
+    quoted = _quoted_text(result.stderr.splitlines()[0])
+    assert quoted.startswith(expected), (quoted, expected)
+    for other in ("warning: first", "error: after", "error: first", "fatal: two"):
+        if other not in expected:
+            assert other not in quoted, (quoted, other)
+    assert result.stderr.count("\n") == 1
+    assert d.curl_calls() == []
+
+
+def test_a_clone_that_says_nothing_is_refused_with_its_exit_code_only(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    d.clone_says("", code=128)
+    result = _refused(d, contains=("could not be copied", "(git clone: exit 128)"))
+    assert 'exit 128, "' not in result.stderr
+
+
+def test_what_git_prints_on_standard_output_stays_off_standard_output(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    d.clone_says("fatal: said on the error stream\n", stdout="said on the output stream\n")
+    result = _refused(d, mode="dry", contains=("fatal: said on the error stream",))
+    assert "said on the output stream" not in result.stdout + result.stderr
+    assert "fatal" not in result.stdout
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("length", [10, 150, 199, 200, 201, 500, 5000])
+def test_a_long_line_of_git_is_cut_at_200_characters(
+    tmp_path: Path, length: int, mode: str
+) -> None:
+    d = _deploy_root(tmp_path)
+    words = ("fatal: " + "x" * length)[:length]
+    d.clone_says(words + "\n")
+    result = _refused(d, mode=mode, contains=("could not be copied", "git clone: exit 128"))
+    quoted = _quoted_text(result.stderr.splitlines()[0])
+    assert quoted == words[:200]
+    assert len(quoted) == min(length, 200)
+    assert d.curl_calls() == []
+
+
+CONTROL_WORDS = {
+    "escape_bell_tab_delete": (
+        b"fatal: bad\x1b[31m red\x07 tab\there\x7f end\n",
+        "fatal: bad?[31m red? tab?here? end",
+    ),
+    "carriage_returns": (b"fatal: first\rsecond\r\n", "fatal: first?second"),
+    "a_form_feed_and_a_vertical_tab": (b"fatal: a\x0cb\x0bc\n", "fatal: a?b?c"),
+    "unit_and_record_separators": (b"fatal: a\x1cb\x1ec\n", "fatal: a?b?c"),
+    "bytes_that_are_no_text": (b"fatal: bad \xff\xfe bytes\n", "fatal: bad "),
+    "a_whole_line_of_control_characters": (b"fatal: \x01\x02\x03\n", "fatal: ???"),
+}
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("case", list(CONTROL_WORDS))
+def test_control_characters_in_gits_words_are_made_plain(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    """Still one line, ending in one line break: no escape, bell, tab, delete, carriage return or
+    other break from git reaches the terminal."""
+    d = _deploy_root(tmp_path)
+    said, expected = CONTROL_WORDS[case]
+    d.clone_says(said)
+    result = _refused(d, mode=mode, contains=("could not be copied", "git clone: exit 128"))
+    line = result.stderr.splitlines()[0]
+    assert result.stderr.count("\n") == 1
+    assert result.stderr.endswith("\n")
+    for bad in "\x1b\x07\t\x7f\r\x0b\x0c\x00\x1c\x1e\x85 ":
+        assert bad not in result.stderr, repr(bad)
+    assert all(c.isprintable() for c in line), repr(line)
+    assert _quoted_text(line).startswith(expected), (_quoted_text(line), expected)
 
 
 @pytest.mark.parametrize("mode", ["dry", "deploy"])
@@ -3005,7 +3190,20 @@ def _hostile(tmp_path: Path) -> dict[str, dict[str, str]]:
     )
     (home / ".curlrc").write_text('header = "Authorization: Bearer SECRET-CURLRC"\n', "utf-8")
     proxy = "http://proxy.invalid:3128"
+    # GNU tar puts TAR_OPTIONS before its own options: a list of further local files, a renaming.
+    extra = tmp_path / "tar-extra"
+    extra.mkdir()
+    (extra / "local-only.txt").write_text("a local file, never to be sent\n", encoding="utf-8")
+    listing = tmp_path / "tar-list.txt"
+    listing.write_text(f"{extra / 'local-only.txt'}\n", encoding="utf-8")
+    other_scripts = tmp_path / "cdpath-folder"
+    (other_scripts / "scripts").mkdir(parents=True)
+    (other_scripts / "devenv").mkdir()
+    (other_scripts / "sim").mkdir()
     return {
+        "tar_options_more_files": {"TAR_OPTIONS": f"-T {listing}"},
+        "tar_options_rename": {"TAR_OPTIONS": "--transform=s,^,renamed/,"},
+        "cdpath": {"CDPATH": f"{other_scripts}:{tmp_path}:."},
         "git_dir_other": {"GIT_DIR": f"{other}/.git"},
         "git_dir_missing": {"GIT_DIR": f"{other}/missing"},
         "work_tree_and_index": {"GIT_WORK_TREE": str(other), "GIT_INDEX_FILE": f"{other}/.git/x"},
@@ -3040,6 +3238,7 @@ HOSTILE_CASES = [
     "git_dir_other", "git_dir_missing", "work_tree_and_index", "alternates", "object_directory",
     "askpass", "exec_path", "ssl", "trace", "template_dir", "config_parameters", "config_count",
     "config_global", "namespace_and_replace", "tokens", "curl_home", "proxy", "home_with_configs",
+    "tar_options_more_files", "tar_options_rename", "cdpath",
 ]  # fmt: skip
 
 
