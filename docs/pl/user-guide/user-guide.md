@@ -450,8 +450,8 @@ przy własnym sterowaniu albo przy swoim termostacie.
 
 - O tym, czy kocioł grzeje, decyduje kocioł centralny Versatile Thermostat.
 - Ustaw go w konfiguracji centralnej VT, tak jak opisuje dokumentacja VT: jego progi (ile urządzeń
-  woła albo ile mocy) i opóźnienie włączenia. Oba polecenia ustaw na pomocniku wł./wył.
-  (`input_boolean`), którego tworzysz — nigdy na samym kotle.
+  woła albo ile mocy) i opóźnienie włączenia. Tam ustaw jego dwa polecenia na pomocniku
+  wł./wył. (`input_boolean`), którego tworzysz — nigdy na samym kotle.
 - Co najmniej jeden próg musi być powyżej 0: oba mają domyślnie 0, a próg 0 jest wyłączony,
   więc VT nigdy nie przełącza pomocnika i nic nie grzeje.
 - Potem wybierz tego pomocnika w **Połączeniu z Versatile Thermostat** wtyczki.
@@ -501,7 +501,7 @@ przy własnym sterowaniu albo przy swoim termostacie.
 - **Jak długo trwa przytrzymanie.** Wtyczka wylicza je z danych twojej instalacji, przy starcie i
   raz na dobę. Patrzy na każde „wyłącz” VT z ostatnich 7 dni, przy którym palnik palił się do
   grzania, i na to, kiedy pokoje znów zawołały: pomocnik VT znów włączony, minus opóźnienie
-  włączenia VT.
+  włączenia VT. Wszystkie te wartości są tymczasowe.
   - Dopóki takich „wyłącz” jest mniej niż 20 albo opóźnienie włączenia VT nie jest znane,
     przytrzymanie trwa 2 minuty.
   - Gdy co najmniej 1 na 3 z nich kończyło się ponownym wezwaniem pokoi w ciągu 3 minut, trwa tyle,
@@ -509,8 +509,7 @@ przy własnym sterowaniu albo przy swoim termostacie.
     minut.
   - Gdy rzadziej, przytrzymanie rzadko się opłaca: nie ma go wcale, gdy VT ma opóźnienie włączenia
     (VT i tak nie wróci szybciej), a trwa 30 sekund, gdy VT go nie ma.
-  - Zmienia się najwyżej o 30 sekund na dobę, więc jeden nietypowy dzień nie może go przestawić
-    (wszystko wartości tymczasowe).
+  - Zmienia się najwyżej o 30 sekund na dobę, więc jeden nietypowy dzień nie może go przestawić.
   - **Stan sterowania** pokazuje je w `vt_off_hold_s` (sekundy), a to, skąd pochodzi, w
     `vt_off_hold_source`: `default`, `learned`, `minimum` albo `none`.
   - Dziennik notuje każdą zmianę; pobrana diagnostyka zawiera policzone „wyłącz”, powroty i ich
@@ -543,8 +542,8 @@ przy własnym sterowaniu albo przy swoim termostacie.
   włącza i wyłącza grzanie pokoju w cyklach (domyślnie co 5 minut). Wtyczka idzie za pokojami od
   razu, więc każda przerwa między ich impulsami zatrzymuje palnik.
   - Producenci termostatów pokojowych dają kotłowi gazowemu najwyżej 6 cykli na godzinę, z co
-    najmniej 1 minutą pracy i postoju. Olejowemu dają 3 cykle na godzinę, z co najmniej 4 minutami
-    (Honeywell DT90; BRE przyjmuje 6 na godzinę dla gazu).
+    najmniej 1 minutą pracy i postoju. Olejowemu dają najwyżej 3 cykle na godzinę, z co najmniej 4
+    minutami (Honeywell DT90; BRE przyjmuje 6 na godzinę dla gazu).
   - Kotły same też czekają przed ponownym startem: domyślnie 7 minut (Wolf), 10 (Bosch, Buderus)
     albo 20 (Vaillant).
   - Ustaw więc cykl w VT na co najmniej 10 minut dla kotła gazowego i 20 dla olejowego, a
@@ -559,12 +558,11 @@ przy własnym sterowaniu albo przy swoim termostacie.
     VT nie zmienia.
 - Obieg sterowany przez inną automatykę prosi o ciepło, gdy jego encja **Obieg prosi o ciepło**
   jest włączona albo gdy potrzebuje ciepła któraś z jego stref. Grzanie włącza się wtedy dla
-  niego, bez względu na kocioł centralny VT — jego mieszacz potrzebuje wody. Gdy tej
-  encji nie da się odczytać (niedostępna, nieznana), obieg o nic nie prosi (jego strefy dalej
-  mogą), a stan sterowania pokazuje powód
-  `circuit_request_unknown`. Gdy pokazuje włączenie bez przerwy od ponad 24 godzin, zgłoszenie
-  naprawy wymienia obieg i encję ([7.3](#73-strefy)): jakaś automatyzacja może nigdy jej nie
-  wyłączać. Wtyczka dalej grzeje dla tego obiegu.
+  niego, bez względu na kocioł centralny VT — jego mieszacz potrzebuje wody. Gdy tej encji nie da
+  się odczytać (niedostępna, nieznana), obieg o nic nie prosi (jego strefy dalej mogą), a stan
+  sterowania pokazuje powód `circuit_request_unknown`. Gdy pokazuje włączenie bez przerwy od ponad
+  24 godzin, zgłoszenie naprawy wymienia obieg i encję ([7.3](#73-strefy)): jakaś automatyzacja
+  może nigdy jej nie wyłączać. Wtyczka dalej grzeje dla tego obiegu.
 - **Co pokazuje wtyczka** (gdy sterowanie jest ustawione):
   - **Wezwanie do grzania** — włączone, gdy wtyczka wzywa kocioł do grzania (także dla ochrony przed
     mrozem VT, gdy VT o nią woła).
@@ -607,11 +605,12 @@ Widać pokoje, które czekały w ostatnich 7 dniach albo 24 h, najdłużej czeka
 wymienia też je. Próg 0 kafelek pokazuje jako **wyłączony (0)**, tak jak czyta go VT, a uwagę o
 progu urządzeń równym 1 tylko wtedy, gdy wynosi 1.
 
-Pokój, którego nie ma na liście nawet po **Pokaż wszystkie**, wzywa kocioł sam. Kafelek ocenia według jednego progu, gdy drugi
-nie jest wskazany albo nie da się go odczytać, i mówi o tym. To tylko informacja: wtyczka niczego
-nie zmienia. Co zmienić, jest w VT: obniżyć próg (albo ustawić 1 urządzenie) albo pozwolić takim
-pokojom grzać razem z innymi. Wtyczka czyta moc, jednostkę mocy i urządzenia każdego pokoju
-z ustawień VT; limit wypełnienia VT ustawiony w jego YAML nie jest widoczny.
+Pokój, którego nie ma na liście nawet po **Pokaż wszystkie**, wzywa kocioł sam. Kafelek ocenia
+według jednego progu, gdy drugi nie jest wskazany albo nie da się go odczytać, i mówi o tym. To
+tylko informacja: wtyczka niczego nie zmienia. Co zmienić, jest w VT: obniżyć próg (albo ustawić 1
+urządzenie) albo pozwolić takim pokojom grzać razem z innymi. Wtyczka czyta moc, jednostkę mocy i
+urządzenia każdego pokoju z ustawień VT; limit wypełnienia VT ustawiony w jego YAML nie jest
+widoczny.
 
 **Zgłoszenie dla każdego pokoju.** Gdy taki pokój czekał przy pełnym zapotrzebowaniu 3 godziny w
 ostatnich 7 dniach, bez opóźnienia aktywacji VT, dostaje własne zgłoszenie w Naprawach, **Pokój …
@@ -621,19 +620,19 @@ progi VT oraz moc i urządzenia pokoju w VT. Potrzebuje obu wskazanych progów: 
 usuniesz pokój w VT, albo gdy przestaniesz wskazywać jeden z progów. Przetrwa przeładowanie i
 restart Home Assistant.
 
-Jeśli wybierzesz **Ignoruj**, zostaje zignorowane tylko dla tego pokoju:
-inny pokój, który zacznie czekać, dostanie własne zgłoszenie. Zmiana nazwy pokoju zachowuje jego
-zgłoszenie. 3 godziny to wybór wtyczki, wstępny: niższy próg w VT to więcej startów, więc
-zgłoszenie czeka na więcej niż jeden zimny poranek.
+Jeśli wybierzesz w zgłoszeniu **Ignoruj**, zostaje zignorowane tylko dla tego pokoju: inny pokój,
+który zacznie czekać, dostanie własne zgłoszenie. Zmiana nazwy pokoju zachowuje jego zgłoszenie. 3
+godziny to wybór wtyczki, wstępny: niższy próg w VT to więcej startów, więc zgłoszenie czeka na
+więcej niż jeden zimny poranek.
 
 #### Częste starty i co je wywołało
 
 Gdy starty są zbyt częste, wtyczka mówi, co wywołało każdy z nich, w ostatnich 3 godzinach
 (alarm: w ostatniej godzinie):
 
-- **VT wezwał** — wezwanie VT przyszło najwyżej 5 minut przed płomieniem. Jest dłuższe, gdy znany
-  jest własny czas oczekiwania kotła: ten czas i 2 minuty. Do tego dochodzi opóźnienie aktywacji
-  VT, gdy wezwanie pokoi zastępuje pomocnika;
+- **VT wezwał** — wezwanie VT przyszło najwyżej 5 minut przed płomieniem. Ten czas jest dłuższy,
+  gdy znany jest własny czas oczekiwania kotła: ten czas i 2 minuty. Do tego dochodzi opóźnienie
+  aktywacji VT, gdy wezwanie pokoi zastępuje pomocnika;
 - **zapalił się znów** — VT wciąż wzywał, a kocioł zgasł i zapalił się sam (gdy sterowanie grzeje,
   przerwa VT krótsza niż 2 minuty, domyślne przytrzymanie, liczy się jako wezwanie);
 - **po ciepłej wodzie** — tuż przed tym pracowała ciepła woda;

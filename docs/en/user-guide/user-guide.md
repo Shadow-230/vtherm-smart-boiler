@@ -426,8 +426,8 @@ boiler stays with its own control or its thermostat.
 
 - Versatile Thermostat's central boiler decides whether the boiler heats.
 - Set it up in VT's central configuration, as VT's documentation describes: its thresholds (how many
-  devices call, or how much power) and its activation delay. Put its two commands on an on/off
-  helper (`input_boolean`) you create — never on the boiler itself.
+  devices call, or how much power) and its activation delay. There, put its two commands on an
+  on/off helper (`input_boolean`) you create — never on the boiler itself.
 - At least one threshold must be above 0: both are 0 by default, and a threshold at 0 is off, so VT
   never switches the helper and nothing heats.
 - Then pick that helper in the plugin's **Link with Versatile Thermostat**.
@@ -474,14 +474,15 @@ boiler stays with its own control or its thermostat.
   VT's central mode "Stopped": with every room off by it, VT's "off" stops heating at once.
 - **How long the hold is.** The plugin works it out from your installation, at the start and once a
   day. It looks at each VT "off" of the last 7 days at which the burner burned for heating, and at
-  when the rooms called again: VT's helper back on, less VT's activation delay.
+  when the rooms called again: VT's helper back on, less VT's activation delay. All these values
+  are provisional.
   - Until there are 20 such "offs", or while VT's activation delay is not known, the hold is 2
     minutes.
   - Where at least 1 in 3 of them saw the rooms call again within 3 minutes, it is long enough for
     8 in 10 of those quick returns, rounded up to 10 seconds, from 30 seconds to 3 minutes.
   - Where fewer did, the hold seldom pays: there is none where VT has an activation delay (VT
     cannot come back sooner), and it is 30 seconds where VT has none.
-  - It moves at most 30 seconds a day, so one odd day cannot swing it (all provisional).
+  - It moves at most 30 seconds a day, so one odd day cannot swing it.
   - **Control state** shows it in `vt_off_hold_s` (seconds), and where it comes from in
     `vt_off_hold_source`: `default`, `learned`, `minimum` or `none`.
   - The journal notes each change; the diagnostics download holds the "offs" counted, the returns
@@ -511,8 +512,8 @@ boiler stays with its own control or its thermostat.
   switches a room's heating on and off in cycles (5 minutes by default). The plugin follows the
   rooms at once, so each gap between their pulses stops the burner.
   - Room-thermostat makers give a gas boiler 6 cycles an hour at most, with at least 1 minute on
-    and off. They give an oil boiler 3 cycles an hour, with at least 4 minutes (Honeywell DT90; BRE
-    takes 6 an hour for gas).
+    and off. They give an oil boiler 3 cycles an hour at most, with at least 4 minutes (Honeywell
+    DT90; BRE takes 6 an hour for gas).
   - Boilers also wait before they start again by themselves: by default 7 minutes (Wolf), 10
     (Bosch, Buderus) or 20 (Vaillant).
   - So set VT's cycle to at least 10 minutes for a gas boiler and 20 for an oil boiler, and VT's
@@ -573,11 +574,11 @@ no wait, or none known yet — are folded into one line: **Show all** lists them
 a threshold of 0 as **off (0)**, as VT reads it, and the note on a device threshold of 1 only when
 it is 1.
 
-A room that does not appear even under **Show all** calls the boiler alone. The tile judges by one threshold if the other
-is not picked or cannot be read, and says so. It is information only: the plugin changes nothing.
-What to change is in VT: lower the threshold (or set it to 1 device), or leave such rooms to heat
-with the others. The plugin reads each room's power, power unit and devices from VT's own
-settings for it; where VT's duty cap is set in its YAML, it is not seen.
+A room that does not appear even under **Show all** calls the boiler alone. The tile judges by one
+threshold if the other is not picked or cannot be read, and says so. It is information only: the
+plugin changes nothing. What to change is in VT: lower the threshold (or set it to 1 device), or
+leave such rooms to heat with the others. The plugin reads each room's power, power unit and
+devices from VT's own settings for it; where VT's duty cap is set in its YAML, it is not seen.
 
 **A repair for each room.** Once such a room has waited 3 hours at full demand over the last 7
 days, VT's activation delay left out, it gets its own repair issue, **… can never start the boiler
@@ -587,8 +588,8 @@ told. It goes once the room can start the boiler alone, once you untick or remov
 or once you no longer pick one of the thresholds. It stays through a reload and a restart of Home
 Assistant.
 
-If you choose **Ignore**, it stays ignored for that room only: another room that comes to wait gets
-its own issue. Renaming the room keeps its issue. The 3 hours are the plugin's choice,
+If you choose **Ignore** on the issue, it stays ignored for that room only: another room that comes
+to wait gets its own issue. Renaming the room keeps its issue. The 3 hours are the plugin's choice,
 provisional: a lower threshold in VT means more starts, so the notice waits for more than one cold
 morning.
 
@@ -597,9 +598,9 @@ morning.
 When starts come too often, the plugin says what started each one, over the last 3 hours (the
 alarm: the last hour):
 
-- **VT called** — VT's call came at most 5 minutes before the flame. It is longer where the
-  boiler's own waiting time is known: that time and 2 minutes. VT's activation delay is added where
-  the rooms' call stands in for the helper;
+- **VT called** — VT's call came at most 5 minutes before the flame. This time is longer where
+  the boiler's own waiting time is known: that time and 2 minutes. VT's activation delay is added
+  where the rooms' call stands in for the helper;
 - **lit again** — VT kept calling and the boiler stopped and lit again by itself (while control
   heats, a pause of VT's shorter than 2 minutes, the hold's default, counts as calling);
 - **after hot water** — hot water ran just before;
