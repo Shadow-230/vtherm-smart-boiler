@@ -111,6 +111,9 @@ that mean more than one thing" below.
 | `W37-Q1` to `W37-Q10`, `W36-Q1` to `W36-Q5`, `W39-Q1` to `W39-Q4` | a question to the owner; `Wn-Qm` is question m of work item n | plan-w37-ci-stages.md; plan-w36-release-from-main.md; plan-w39-deploy-from-github.md |
 | `W39`, `W39.n` | the test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy; `W39.n` is one step | [plan-w39-deploy-from-github.md](../development/plans/plan-w39-deploy-from-github.md) |
 | `W39-O1` | the owner's request that plan W39 answers | plan-w39-deploy-from-github.md |
+| `W40`, `W40.n` | a rejected outdoor sensor must not come back into the heating curve; `W40.n` is one step | [plan-w40-outdoor-day-mean.md](../development/plans/plan-w40-outdoor-day-mean.md) |
+| `W40-D1` to `W40-D4` | a decision for the owner in plan W40 | plan-w40-outdoor-day-mean.md |
+| `W41` to `W44` | the other faults the documents' check of 2026-12-21 found in the code: a mixing controller's lowest value above the circuit's maximum, a held mixing drive of a unit that only hands back, the code's stale comments, the Polish label of the page's day-to-day comparison | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items", group G |
 | `VD1` to `VD8` | the steps of the plugin in the VTherm Dashboard | [plan-vd-vtherm-dashboard.md](../development/plans/plan-vd-vtherm-dashboard.md) |
 | `U1` to `U8` (look) | the steps of the plugin's look in the VTherm Dashboard and on the Boiler page | [plan-u-dashboard-ui.md](../development/plans/plan-u-dashboard-ui.md) |
 | `T1` to `T4` (dashboard) | the tests of that look: mount as the host does, the real dashboard, our own page, the bench | plan-u-dashboard-ui.md, the table of tests |

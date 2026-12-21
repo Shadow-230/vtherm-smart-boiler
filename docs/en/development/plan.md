@@ -16,10 +16,16 @@ Status: current.
 ## To do
 
 Grouped by the release each item is aimed at. 0.3 and 0.4 only read and count; nothing in them
-changes what is written to a boiler.
+changes what is written to a boiler. The next release holds the faults the documents' check found;
+W40, W41 and W42 are on the control path.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
+| Next release | W40 | A rejected outdoor sensor must not come back into the heating curve; waits for the owner's decisions | [`plan-w40-outdoor-day-mean.md`](plans/plan-w40-outdoor-day-mean.md) |
+| Next release | W41 | A mixing valve's controller whose lowest value is above the circuit's maximum: nothing to write when the valve must close for too-hot water | in `plan-0.3.md` |
+| Next release | W42 | A held mixing drive of a unit that only hands back: traced in the code first, a fix only if the fault is confirmed | in `plan-0.3.md` |
+| Next release | W43 | The code's stale comments, one with a value of the author's own floor; comments only | in `plan-0.3.md` |
+| Next release | W44 | The Polish label of the page's day-to-day comparison, and the Polish guide's two places that follow it | in `plan-0.3.md` |
 | 0.3 | 0.3 | The plan of 0.3 and after: the boiler's data (0.3), where the starts come from (0.4), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.3 | W24 | The boiler's electrical power and current, from a smart plug or from the boiler | in `plan-0.3.md` |
 | 0.3 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in `plan-0.3.md` |

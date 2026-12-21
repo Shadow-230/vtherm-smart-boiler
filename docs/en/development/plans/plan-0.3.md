@@ -75,6 +75,16 @@ the water temperature after them).
   [`plan-0.2.6.md`](plan-0.2.6.md) (W33; the owner's decision of 2026-12-16: Smart Boiler gets
   the function, only central heating, hot water as before, a release of its own). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
   the strike of 2026-10-10 on summer/winter switching; its step plan comes first.
+- **The next release — the faults the documents' check found (the owner, 2026-12-21):** W40, W41,
+  W42, W43 and W44 (group G), in this order of work. W40, a rejected outdoor sensor coming back
+  into the heating curve, comes first: it has its step plan,
+  [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md), and waits for the owner's
+  decisions. W41 (a mixing controller's lowest value above the circuit's maximum) and W42 (a held
+  mixing drive of a unit that only hands back) get their step plans first. W43 (stale comments in
+  the code) and W44 (the Polish label of the page's day-to-day comparison) are small and need
+  none; they may go together. The owner gave this release no number. The rule of 0.3 and 0.4,
+  "read and count only, nothing changes what is written to a boiler", holds for their own items:
+  these fixes are the next release's, whatever its number.
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
@@ -422,6 +432,51 @@ OpenTherm Gateway installation exposes in Home Assistant (2026-12-15).
   nothing); a code's meaning comes only from the maker's published table, e.g. in a device template.
 - **W29 The gateway's health** (OTGW: firmware and PIC versions, uptime, restarts, dropped
   publications), for the interface-restart detection and the OTGW device template.
+
+### G. Faults found by the documents' check (the owner, 2026-12-21)
+
+These come from the documents' second correction, whose last section lists the code's matters it
+found and did not build:
+[`plan-dr-docs-second-correction.md`](plan-dr-docs-second-correction.md), "What this plan does not
+build: the code's matters". There the file and line references are. The owner's word of
+2026-12-21: they go into the plan for the next release; the session that corrected the documents
+builds none of them. Each one on the control path (W40, W41, W42) gets a step plan first, with the
+owner's decisions, Opus for the coder and negative tests at its input boundaries. Order of work:
+W40, W41, W42; W43 and W44 are small and may go together.
+
+- **W40 A rejected outdoor sensor comes back into the heating curve (serious).** The plugin leaves
+  an outdoor sensor out of the curve when it finds it stuck, or reading too warm. Where the
+  weather entity then has no fresh reading either, for over an hour, the curve follows the last
+  day's mean, and that mean is made of the same rejected sensor's readings. The check's verdict
+  can also lapse after hours without the weather, or after a restart, and hand the sensor back.
+  In a house: the curve follows a warm value on a colder day, for as long as the weather is lost —
+  a cold house, unattended; a sensor stuck warm could also hold heating off through the outdoor
+  cut-off. Known from reading the code; not reproduced by a test. Plan:
+  [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md), which waits for the owner's
+  decisions W40-D1 to W40-D4. Until its fix is merged, the scope and the user guide carry an
+  interim "known fault" clause; the plan's last step takes it out.
+- **W41 A mixing controller whose lowest value is above the circuit's maximum.** When the mixed
+  water is too hot, the valve must close, and the drive goes to the controller's lowest value. If
+  that value is above the circuit's maximum, there is nothing to write. The form refuses such an
+  entity; nothing catches one whose range changes later. Then only the boiler's cap protects, 3
+  minutes later. In a house: an underfloor loop may get too-hot water for three minutes more. To
+  trace first: what the drive does when there is nothing to write, and where the entity's range is
+  read again while running. No step plan yet.
+- **W42 A held mixing drive of a unit that only hands back.** Such a unit is built with no mixing
+  drives, so a drive stored as held and left out of the options at the next start may be neither
+  restored nor handed back. Whether "a restart hands back what the last run took" covers it is not
+  settled. To trace in the code first: the control store's record of a drive's hold, the start of
+  a unit that only hands back with such a record, and the removal of a circuit while its valve is
+  held. A fix only if the fault is confirmed. No step plan yet.
+- **W43 The code's stale comments.** Comments that say what is no longer so: a source's range of
+  hours, an item "to confirm" that was closed, the bench said to deploy the dashboard, and "the
+  holds never light the burner" without the case of an unknown flame. One comment carries a value
+  of the author's own floor, against the rule on installation data. Comments only: no behaviour
+  changes. The list, with its places, is in plan DR's section above. Small: no step plan.
+- **W44 The Polish label of the page's day-to-day comparison.** It says "Wczoraj wobec
+  przedwczoraj", and the Polish guide follows it in two places, while the code compares the last 24
+  hours with the 24 hours before. The label and the guide's two places are put right together, and
+  the page is built again. A change of the page's texts. Small: no step plan.
 
 ## Before 0.3, and beside it
 

@@ -17,9 +17,15 @@ Status: aktualny.
 
 Pogrupowane według wydania, do którego dana rzecz jest przeznaczona. 0.3 i 0.4 tylko odczytują i
 liczą; nic w nich nie zmienia tego, co trafia do kotła.
+Następne wydanie obejmuje usterki, które znalazło sprawdzenie dokumentów; W40, W41 i W42 leżą na ścieżce sterowania.
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
+| Następne wydanie | W40 | Odrzucony czujnik zewnętrzny nie może wracać do krzywej grzania; czeka na decyzje właściciela | [`plan-w40-outdoor-day-mean.md`](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
+| Następne wydanie | W41 | Sterownik zaworu mieszającego, którego najniższa wartość leży powyżej maksimum obiegu: nie ma czego zapisać, gdy zawór ma się zamknąć przy zbyt gorącej wodzie | w `plan-0.3.md` |
+| Następne wydanie | W42 | Przytrzymany napęd mieszający w jednostce, która tylko oddaje sterowanie: najpierw prześledzone w kodzie, poprawka tylko po potwierdzeniu usterki | w `plan-0.3.md` |
+| Następne wydanie | W43 | Przestarzałe komentarze w kodzie, jeden z wartością z podłogi autora; tylko komentarze | w `plan-0.3.md` |
+| Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie i dwa miejsca w polskim poradniku, które za nią idą | w `plan-0.3.md` |
 | 0.3 | 0.3 | Plan 0.3 i dalszych: dane z kotła (0.3), skąd biorą się starty (0.4) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.3 | W24 | Moc elektryczna i prąd kotła, z gniazdka z pomiarem albo z kotła | w `plan-0.3.md` |
 | 0.3 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w `plan-0.3.md` |

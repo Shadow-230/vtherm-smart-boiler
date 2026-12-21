@@ -10,19 +10,21 @@ Both can leave the house cold, unattended. This plan settles what the curve foll
 
 ## Start here
 
-W40.1 is the first step; nothing is built before the owner's answers to W40-D1 to W40-D4 (🔒).
+Nothing is built before the owner's answers to W40-D1 to W40-D4 (🔒). The item is aimed at the
+next release (the owner, 2026-12-21; [`plan-0.3.md`](plan-0.3.md), "Releases after 0.2.5" and
+group G). The session that corrected the documents does not build it. W40.1 is the first step once
+the decisions are made.
 
 ## Where this comes from
 
 - Finding **W-1** of the documents' check of 2026-12-21: `research/2026-12-21-dc6-checks.md`,
   section 4.5 ("Finding W-1") and section 9.
-- `plan-dr-docs-second-correction.md` (in work beside this item, not yet on `qas`), **DR-D11**, decided
-  (a) by the owner on 2026-12-21: W-1 starts at once as its own work item on the control path.
-  DR's pull request (open into `qas`) puts interim clauses into the scope (§7) and the user guide,
-  in English and Polish, naming both known faults — the day's mean and the lapsing verdict; this
-  item's pull request takes them out (W40.6).
-- The owner, 2026-12-21: start W-1 now, from its plan; the owner approves the plan (🔒) before any
-  code is written.
+- `plan-dr-docs-second-correction.md` (done and merged), **DR-D11**, decided (a) by the owner on
+  2026-12-21: W-1 gets its own work item on the control path. Plan DR's interim clauses are in the
+  scope (§7) and the user guide, in English and Polish, naming both known faults — the day's mean
+  and the lapsing verdict; this item's pull request takes them out (W40.6).
+- The owner, 2026-12-21: first had this plan written at once (DR-D11 (a)), then put the item into
+  the plan for the next release. The owner approves the plan (🔒) before any code is written.
 - The plan's critique of 2026-12-21 (twelve points), taken after each was checked in the code:
   W40-D2 keeps decision 12's colder-wins rule, the stuck kind ends by the history's band, the
   weather entity changed is a sub-question, W40-D4 offers the control store's short scenario.
