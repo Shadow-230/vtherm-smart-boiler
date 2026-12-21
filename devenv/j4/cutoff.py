@@ -618,11 +618,14 @@ async def OC6(r: Run):
         await r.sim("fail_signal", signal="weather")
         # The control store as a run left it that had found the sensor stuck and lost the weather
         # entity two hours ago (the plugin's ``control``, "outdoor_rejection" and "outdoor").
+        # Its outdoor value is what the weather entity read then and reads again once back: the
+        # curve takes the lower of the reading and the running average.
         last = time.time() - HOURS_BACK_S
+        weather = WARM + WEATHER_BIAS
         control = {
             "outdoor": {
-                "average": BASE_OUTDOOR,
-                "effective": BASE_OUTDOOR,
+                "average": weather,
+                "effective": weather,
                 "source": "weather",
                 "updated_at": last,
             },
@@ -663,7 +666,6 @@ async def OC6(r: Run):
         alarm = await r.s(LEFT_OUT_ALARM)
         r.check(alarm == "on", f'the alarm "outdoor sensor left out": {alarm}')
         await r.sim("fail_signal", signal="weather", failed=False)
-        weather = WARM + WEATHER_BIAS
         read = await r.ha.until(lambda: reads(r, weather, "weather"), STEP_S, 2)
         r.check(
             read is not None,
