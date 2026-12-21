@@ -111,8 +111,9 @@ as today.
   critique, 2026-12-21): a hold still in the state then is told too, and the record stays. The next
   setup takes it back and the issue goes. The boiler's own "hand-back owed" is told in these cases
   already.
-- **The entity is driven by another circuit now** (added likewise): no issue, and one that is up
-  goes, since the plugin writes there again. The record leaves the state; the log keeps the old
+- **The entity is driven by another circuit now** (added likewise), with control switched on: no
+  issue, and one that is up goes, since the plugin writes there again. With control switched off
+  nothing writes there, so it is told as above. The record leaves the state; the log keeps the old
   temperature. The new circuit's hand-back puts back what it found itself.
 - **The entity a circuit no longer uses** (added likewise): of a circuit's two drive fields only the
   one its drive uses counts as named. The other, hidden in the form, is not followed in a rename,

@@ -489,7 +489,8 @@ odczytu; oba kończą się przy maksimum lub niżej); trzymanie wody kotła, gdy
 zamknąć (`WaterHold`; `follow_target_hold` dla A, `follow_valve_hold` dla B: A, gdy
 `cannot_close` — najniższa wartość encji znana i powyżej maksimum — trzymane od razu przy za
 gorącej wodzie albo przy utraconym czujniku, gdy pokazywany cel jest powyżej maksimum albo nigdy
-go nie pokazano; B, gdy zamknięcie dla bezpieczeństwa nie poszło przez `STUCK_S` przy utraconym
+go nie pokazano, oraz dalej przy utraconym czujniku po za gorącej wodzie — trzymanie, które zaczął
+utracony czujnik, kończy się przy celu na maksimum lub niżej; B, gdy zamknięcie dla bezpieczeństwa nie poszło przez `STUCK_S` przy utraconym
 czujniku); napęd A (`target_wanted`, `drive_target`,
 `hand_back_target` — wartość w granicach maksimum obiegu oraz granic i kroku encji, zmiana o
 `TARGET_STEP_K` najwyżej co `TARGET_INTERVAL_S`, utrzymywana wartość ponownie co
@@ -1075,12 +1076,17 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   ten sam obieg, tę samą encję i ten sam napęd jest trzymany znowu — prowadzony dalej albo
   oddawany w pierwszym kroku, w którym sterowanie nie trzyma kotła. Każdy inny zapis
   (`split_stored`) jest zgłaszany raz: obieg, encja albo napęd zmieniły się w ustawieniach,
-  sterowania albo obiegu nie ma, wybrano przekaźnik. Zgłoszenie `mixing_left_<encja>`
+  sterowania albo obiegu nie ma, wybrano przekaźnik — poza encją, którą teraz steruje inny obieg
+  przy włączonym sterowaniu: ta jest tylko wpisana do dziennika, a jej zgłoszenie znika. Z dwóch
+  pól napędu obiegu encję wskazuje tylko to, którego używa jego napęd (`_mixing_drive` w
+  `config.py`). Zgłoszenie `mixing_left_<encja>`
   (ostrzeżenie, z naprawą, trwałe; teksty `mixing_left_target` z zastaną temperaturą,
   `mixing_left_target_unknown` i `mixing_left_valve` dla zaworu położeniowego) mówi, co ustawić
   ręcznie, a zapis opuszcza magazyn. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
   więc zawór jest zgłaszany znowu przy każdym starcie, aż ustawienia da się odczytać. Tak samo
-  przy usunięciu wpisu, gdy zawór jest trzymany (zgłoszenie przeżywa wpis). Encja o zmienionej
+  przy usunięciu albo wyłączeniu wpisu, albo gdy jego uruchomienie nie udaje się na stałe (nie takie,
+  które Home Assistant ponawia sam), gdy zawór jest trzymany (`_tell_held_valves`; zgłoszenie
+  przeżywa wpis, zapis zostaje, a późniejsze uruchomienie go przejmuje i zgłoszenie znika). Encja o zmienionej
   nazwie jest śledzona (`MixingDrives.rename_entity`), więc jej oddanie idzie pod nową nazwę;
   encja sterownika albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
   one wskazują (`_circuit_entities` w `config.py`). Zgłoszenie wskazuje encję usuniętą z Home
@@ -1109,7 +1115,7 @@ ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytr
 gdy zmienia się jego długość (`vt_off_hold`, I26.2), obieg za zaworem mieszającym prowadzonym
 przez wtyczkę (I28.5: `mixing_target`, jego woda, dopóki prowadzi go sterowanie — obieg jako
 `subject`, `value` i `previous` w °C — od pierwszej wartości, potem przy każdej zmianie o co
-najmniej 1 K, `MIXING_STEP_K`; `mixing_closed`, jego zawór zamknięty dla bezpieczeństwa,
+najmniej 1 K, `MIXING_STEP_K`; `mixing_closed`, zażądano zamknięcia jego zaworu dla bezpieczeństwa,
 `cause` `too_hot` albo `sensor_lost`), alarm podniesiony (albo z
 podniesionym poziomem) i ustąpiony, każdy zapis ustawień, ze strony albo z ustawień, z każdym
 polem, które zmienił (I22.19: `changes`, każde z `field` jako `<sekcja>.<klucz>`, `before`,

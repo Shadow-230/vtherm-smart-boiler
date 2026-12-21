@@ -100,7 +100,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     settings save while control heats through a setpoint that lapses by itself, §7), with every
     override cleared, never held back by a guard, and retried until it is confirmed — except a
     target another controller takes after the hand-back, which counts as handed back, and a
-    mixing valve's hand-back that failed while the settings no longer name the valve, which is
+    mixing valve's hand-back that failed while the plugin no longer drives the valve, which is
     told once and not retried (§7); control
     only with a known hand-back and, for setpoint control, a source for the confirmed setpoint;
     on a failed outdoor sensor a safe fallback setpoint, never zero heat, or in the thermostat-like
@@ -550,7 +550,8 @@ What the plugin can do depends on what the integration can write:
     where it shows a higher target, never where it shows a lower one: a close never opens the
     valve. A repair issue names the controller once the range has been wrong for a minute while
     control is on. After too hot water, the hold ends when the water is at or below the maximum
-    and the controller shows a target at or below it. After a lost sensor, it ends once the
+    and the controller shows a target at or below it; a lost sensor does not end it, whatever the
+    controller shows (the water ran too hot with that target). After a lost sensor, it ends once the
     controller shows such a target, or once the sensor is back and the water is at or below the
     maximum. B: a close that has not gone out for 180 s
     while the sensor is lost holds the water the same way, until the close goes out or the sensor
@@ -579,12 +580,15 @@ What the plugin can do depends on what the integration can write:
     rather than too hot. A drive that holds its entity is stored with the control state, so a
     restart hands back what the last run took; the target found is stored capped at the circuit's
     maximum. A renamed controller or valve entity is followed, in the settings too.
-    A hand-back that failed is tried again, as for the boiler. The one exception: the settings no
-    longer name the valve — its circuit, its entity or control left them, the plugin was removed,
-    or the settings cannot be read — and the last run still held it. It is not tried again: a
+    A hand-back that failed is tried again, as for the boiler. The one exception: the plugin no
+    longer drives the valve — its circuit, its entity or control left the settings, the plugin was
+    removed or disabled, its setup failed for good, or the settings cannot be read — and the last
+    run still held it. Not told: an entity another circuit drives now with control on. Of a
+    circuit's two drive fields only the one its drive uses counts. It is not tried again: a
     repair issue for the entity, lasting and fixable, says what to set by hand — the controller's
     temperature before control where it is known, or "close the valve" — and the plugin writes
-    there no more. It goes on the user's confirmation, or when a circuit takes the valve back. It
+    there no more. It goes on the user's confirmation, or when a circuit takes the valve back,
+    also in a later setup. It
     does not hold up the boiler's own hand-back.
   - What the user sees (I28.5): Control state's attribute `mixing_circuits` (each circuit's
     target, mixed water, what its drive last wrote and what the entity shows, the drive's state
@@ -1375,7 +1379,7 @@ the thermostat-like mode's values (later) and a relay:
 - A hand-back write is not a control decision: no guard holds it back — not freshness or the
   write-rate guard — and its value (e.g. `CS=0`) is not bound by the hard limits beyond §5's. A
   pending hand-back is stored, shown and retried every minute until it is confirmed (§5 for a
-  target another controller takes; a mixing valve the settings no longer name is told once, with
+  target another controller takes; a mixing valve the plugin no longer drives is told once, with
   a repair issue, and not retried), and it outlives restarts and option changes: a change that
   would drop it is refused, or a unit that only hands back keeps retrying, with a repair issue. A
   setup that fails sends an owed hand-back first, and reports it by a persistent issue if it is

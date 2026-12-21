@@ -1310,7 +1310,8 @@ The form asks, besides the rooms and which of them have underfloor heating:
   the highest value, or has never shown one. The alarm **Control: mixing valve does not close,
   boiler water capped** comes on.
   - After too hot water, the hold ends when the water is at or below the highest value and the
-    controller shows a target at or below it.
+    controller shows a target at or below it. A lost sensor does not end it, whatever the
+    controller shows.
   - After a lost sensor, it ends once the controller shows a target at or below the highest
     value, or once the sensor is back and the water is at or below it.
   - The plugin still writes the controller's lowest value where the controller shows a higher
@@ -1333,13 +1334,14 @@ next step and shown in **Control state** (`drive_failed`); it never stops the bo
 A controller or valve entity renamed in Home Assistant is followed, in the settings too, as
 every other entity the settings name.
 
-One case is not tried again: a valve the settings no longer name — its circuit, its entity or
-control left them, or the plugin was removed — whose hand-back failed, or was never made. The
-plugin cannot reach it any more, so it tells you once with a repair issue for that entity
-(see the repair issues below), and writes there no more. The controller then stays at the last
-temperature the plugin gave it, and a position valve may stay part open with nothing regulating
-it. Set it by hand as the issue says. The issue names an entity removed from Home Assistant as
-it names the others.
+One case is not tried again: a valve the plugin no longer drives, whose hand-back failed, or
+was never made. Its circuit, its entity or control left the settings, or the plugin was
+removed, disabled or failed to set up for good. The plugin cannot reach it any more, so it
+tells you once with a repair issue for that entity (see the repair issues below), and writes
+there no more. The controller then stays at the last temperature the plugin gave it, and a position valve
+may stay part open with nothing regulating it. Set it by hand as the issue says. The issue goes
+when a later setup takes the valve back. There is none where another circuit drives that entity
+now with control on. Of a circuit's two drive entities, only the one its drive uses counts.
 
 **What you see.** **Control state** lists each such circuit in its attribute `mixing_circuits`:
 
@@ -1353,7 +1355,7 @@ it names the others.
 
 A circuit's water now is also a sensor of its own, **Mixed water setpoint, circuit N**, kept in
 Home Assistant's history with the drive's state and a safety close's cause. The journal notes the
-circuit's setpoint written (changes of 1 °C or more) and each safety close
+circuit's setpoint written (changes of 1 °C or more) and each safety close asked for
 ([4.12](#412-the-smart-boiler-page-and-cards)).
 
 On the Smart Boiler page and in the VTherm Dashboard, each such circuit has:
@@ -1660,7 +1662,7 @@ The Journal shows:
 - the water setpoint written (changes of 1 °C or more);
 - a circuit's need;
 - the water of a circuit behind a mixing valve while control drives it (its first value, then
-  changes of 1 °C or more), and each time its valve is closed for safety, with the cause;
+  changes of 1 °C or more), and each time a safety close of its valve is asked for, with the cause;
 - the hold of VT's "off" when its length changes;
 - the alarms;
 - each **Heat hot water now** request and how it ended;
@@ -2555,7 +2557,7 @@ A circuit behind a mixing valve the plugin runs is handed back too, first at Hom
 stop: a controller gets back the target it had before control took it, never above the circuit's
 highest water temperature; a valve driven by position is left closed — the floor without heat
 rather than too hot ([4.10](#a-circuit-behind-a-mixing-valve)). A write that fails there is
-tried again at the next step — except for a valve the settings no longer name, which is told
+tried again at the next step — except for a valve the plugin no longer drives, which is told
 once with a repair issue and not tried again.
 
 A hand-back is **retried every minute until it is confirmed**, and the plugin remembers it
@@ -2893,8 +2895,8 @@ Repair issues about control:
 | Control waits: is the boiler low-temperature or standard? | the settings say the boiler does not condense, but not which kind. Answer in its form, with the lowest water from the boiler's manual ([4.4](#44-the-water-temperature)); a value stored before is used only once you confirm it. Monitoring goes on |
 | Some alarm reactions are no longer offered | those alarms now only inform; the plugin stops heating only while the boiler itself reports a fault that stops it |
 | Boiler water too low for a mixing valve | a warning, one for each circuit behind a mixing valve the plugin runs: its highest water temperature plus the 5 °C its valve needs is above the boiler's highest water temperature, or the straight circuit's. On the coldest days that circuit may stay short. Raise that maximum if the installation allows it, or lower the mixed circuit's. It is checked at each start of the plugin, after a settings save too, and goes at its stop |
-| The mixing valve's controller cannot go low enough | a warning, one for each circuit behind a mixing valve the plugin runs whose controller's lowest temperature is above the circuit's highest water temperature. It comes after a minute with control on. The plugin cannot close the valve through it. If the mixed water gets too hot or its sensor is lost, the boiler's water is held at the highest value instead, so the radiators on the same boiler get cooler water too. Put the controller's range right, so that it takes values below the highest water temperature, and check the temperature it is set to. It goes by itself |
-| Set the mixing valve's controller back by hand | a mixing valve's controller the plugin held, whose hand-back failed or was never made, and the settings no longer name it. The plugin does not write there again. Set the controller to the temperature the issue names (the one it had before control), or to another that suits its circuit. Where that is not known, pick a temperature that suits the circuit, never above the highest the floor or the radiators may get. Confirm in the issue to dismiss it. It also goes by itself where a circuit takes the valve back |
+| The mixing valve's controller cannot go low enough | a warning, one for each circuit behind a mixing valve the plugin runs whose controller's lowest temperature is above the circuit's highest water temperature. It comes after a minute with control on. The plugin can neither set the circuit's temperature there nor close the valve through it; at most it asks for the controller's lowest. The mixed water may get too hot. Its sensor may be lost while the controller asks for more than the highest value. Then the boiler's water is held at the highest value instead, so the radiators on the same boiler get cooler water too. Put the controller's range right, so that it takes values below the highest water temperature, and check the temperature it is set to. It goes by itself |
+| Set the mixing valve's controller back by hand | a mixing valve's controller the plugin held, whose hand-back failed or was never made, and the plugin no longer drives it. The plugin does not write there now. Set the controller to the temperature the issue names (the one it had before control), or to another that suits its circuit. Where that is not known, pick a temperature that suits the circuit, never above the highest the floor or the radiators may get. Confirm in the issue to dismiss it. It also goes by itself where a circuit takes the valve back |
 | Close the mixing valve by hand | the same for a valve driven by position: it may stay part open with nothing regulating it, and the circuit behind it, a floor for example, may get water that is too hot; only its own safety limiter protects it. Close it by hand, or give it to a controller of its own, then confirm in the issue |
 
 **The boiler could not be handed back yet**, in full:
