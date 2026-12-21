@@ -34,7 +34,7 @@ stops every write until the next step steps aside.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 
 from .controller import (
@@ -204,16 +204,28 @@ def _outputs(
     return ignored, unconfirmed, not_shown
 
 
-def _gridded(value: float, grid: Grid | None, config: LoopConfig, off: bool) -> float | None:
+def _gridded(
+    value: float,
+    grid: Grid | None,
+    config: LoopConfig,
+    off: bool,
+    caps: Collection[float] = (),
+) -> float | None:
     """A setpoint on the entity's grid: inside the limits for heating, never above itself for
-    "off" (it must stay below the lowest water temperature). ``None``: no grid value fits."""
+    "off" (it must stay below the lowest water temperature). ``None``: no grid value fits.
+    ``caps``: the maximums of the mixed circuits whose valve does not close
+    (``ControlInputs.mixing_capped``) — caps of the installation as the decision takes them, so
+    the lowest water temperature does not lift the setpoint back above them (W41); where the
+    entity takes nothing that low, the nearest it takes, not the hotter water written before."""
     if grid is None:
         return value
     if off:
         return grid.put(value, None, value)
     control = config.control
-    low, high = write_bounds(control.limits, control.circuit_max, control.boiler_max)
-    return grid.put(value, low, high)
+    circuit_max = min((v for v in (control.circuit_max, *caps) if v is not None), default=None)
+    low, high = write_bounds(control.limits, circuit_max, control.boiler_max)
+    found = grid.put(value, low, high)
+    return grid.put(value) if found is None and caps else found
 
 
 # F14 (J4 of 2026-10-14): the water held at a bound — the lowest or highest water temperature, a
@@ -310,6 +322,7 @@ def loop_step(
     command = decision.command
     off = command.ch_enable is False
     off_value = _gridded(config.off_setpoint, grid, config, True)
+    caps = tuple(inputs.mixing_capped.values())
     if config.ch_writes:
         heat = plan_write(
             state.switch,
@@ -325,10 +338,10 @@ def loop_step(
         heat = GuardResult(state.switch)
         # A water path's command always carries its setpoint; without one nothing is written.
         water = command.setpoint
-        heating_value = None if water is None else _gridded(water, grid, config, False)
+        heating_value = None if water is None else _gridded(water, grid, config, False, caps)
         desired = off_value if off else heating_value
     if config.ch_writes and desired is not None:
-        desired = _gridded(desired, grid, config, False)
+        desired = _gridded(desired, grid, config, False, caps)
     if not off and at_bound(decision, config.control.correction_max_k):
         setpoint_context = replace(setpoint_context, exact=True)  # F14: met exactly
     planned = plan_write(

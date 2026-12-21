@@ -3169,10 +3169,10 @@
         }
       },
       "alarm_mixed_water_too_hot": {
-        "name": "Sterowanie: woda zmieszana za gorąca, zawór zamknięty"
+        "name": "Sterowanie: woda zmieszana za gorąca"
       },
       "alarm_mixed_sensor_lost": {
-        "name": "Sterowanie: utracony czujnik wody zmieszanej, zawór zamknięty"
+        "name": "Sterowanie: utracony czujnik wody zmieszanej"
       },
       "alarm_mixing_valve_not_closing": {
         "name": "Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona"
@@ -3911,6 +3911,10 @@
     "mixing_margin_short": {
       "title": "Woda kotła za niska dla zaworu mieszającego",
       "description": "Obieg {circuit} może prosić o wodę do {maximum} za swoim zaworem mieszającym, a zawór potrzebuje wody kotła o kilka stopni wyższej — {needed}. Najwyższa temperatura wody kotła albo obiegu prosto z kotła trzyma ją na {highest}: w najzimniejsze dni ten obieg może nie dostać dość. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego."
+    },
+    "mixing_controller_range": {
+      "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",
+      "description": "Najniższa temperatura, jaką przyjmuje {entity}, to {lowest}: więcej niż najwyższa temperatura obiegu {circuit}, {maximum}. Wtyczka nie ustawia tam więc żadnej temperatury i nie może przez niego zamknąć zaworu. Gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, zamiast tego woda kotła jest trzymana na {maximum}: podłoga jest chroniona, ale grzejniki na tym samym kotle też dostają chłodniejszą wodę.\n\nPopraw zakres sterownika, by przyjmował temperatury poniżej {maximum}, i sprawdź, na jaką temperaturę jest teraz ustawiony. To zgłoszenie wtedy samo zniknie."
     }
   },
   "services": {

@@ -3169,10 +3169,10 @@
         }
       },
       "alarm_mixed_water_too_hot": {
-        "name": "Control: mixed water too hot, valve closed"
+        "name": "Control: mixed water too hot"
       },
       "alarm_mixed_sensor_lost": {
-        "name": "Control: mixed water's sensor lost, valve closed"
+        "name": "Control: mixed water's sensor lost"
       },
       "alarm_mixing_valve_not_closing": {
         "name": "Control: mixing valve does not close, boiler water capped"
@@ -3911,6 +3911,10 @@
     "mixing_margin_short": {
       "title": "Boiler water too low for a mixing valve",
       "description": "The circuit {circuit} may ask for water up to {maximum} behind its mixing valve, and the valve needs the boiler's water some degrees above it — {needed}. The boiler's highest water temperature, or the straight circuit's, holds it at {highest}: on the coldest days that circuit may stay short. Raise that maximum if the installation allows it, or lower the mixing circuit's."
+    },
+    "mixing_controller_range": {
+      "title": "The mixing valve's controller cannot go low enough",
+      "description": "The lowest temperature {entity} takes is {lowest}, above the circuit {circuit}'s highest, {maximum}. So the plugin sets no temperature there, and cannot close the valve through it. If the mixed water gets too hot, or its sensor is lost, the boiler's water is held at {maximum} instead: the floor is protected, but the radiators on the same boiler get cooler water too.\n\nPut the controller's range right so that it takes temperatures below {maximum}, and check the temperature it is set to now. This notice then goes by itself."
     }
   },
   "services": {
