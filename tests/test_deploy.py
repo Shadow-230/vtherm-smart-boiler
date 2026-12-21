@@ -3689,19 +3689,50 @@ def test_own_vt_needs_no_vendor_links_at_all(tmp_path: Path, mode: str) -> None:
 # --- python3 is needed to read GitHub's answers (not with --own-vt) ------------------------------
 
 
+def _link_programs_but_python(folder: Path, directories: Iterable[str]) -> None:
+    """Links in ``folder`` to every program of the given directories but those called ``python*``,
+    each name once (the first directory's wins, whatever its target: ``/bin`` is often a link to
+    ``/usr/bin``, so a name comes twice, and a program may be a link that leads nowhere)."""
+    for directory in directories:
+        try:
+            entries = list(os.scandir(directory))
+        except OSError:  # not there, not a folder, or not readable: it holds nothing to link
+            continue
+        for entry in entries:
+            link = folder / entry.name
+            if entry.name.startswith("python") or os.path.lexists(link):
+                continue
+            link.symlink_to(entry.path)
+
+
 def _path_without_python(d: Deploy) -> str:
-    """The stand-ins, then a folder of links to every other program on the process's PATH: all but
-    those called ``python*``."""
+    """The stand-ins, then a folder of links to every other program on the process's PATH."""
     folder = d.base / "no-python"
     folder.mkdir()
-    for directory in os.environ["PATH"].split(os.pathsep):
-        if not os.path.isdir(directory):
-            continue
-        for entry in os.scandir(directory):
-            if entry.name.startswith("python") or (folder / entry.name).exists():
-                continue
-            (folder / entry.name).symlink_to(entry.path)
+    _link_programs_but_python(folder, os.environ["PATH"].split(os.pathsep))
     return f"{d.base / 'bin'}{os.pathsep}{folder}"
+
+
+def test_the_path_without_python_is_built_from_folders_that_overlap_and_dangle(
+    tmp_path: Path,
+) -> None:
+    """Two folders, one a link to the other, holding a link that leads nowhere, a ``python3`` and a
+    plain program: no ``python*`` in the result, each name once, nothing raised."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "plain").write_text("#!/bin/sh\n", encoding="utf-8")
+    (real / "python3").write_text("#!/bin/sh\n", encoding="utf-8")
+    (real / "python3.14").symlink_to("python3")
+    (real / "leads-nowhere").symlink_to("/nonexistent/at/all")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real, target_is_directory=True)
+    out = tmp_path / "out"
+    out.mkdir()
+    _link_programs_but_python(out, [str(real), str(alias), str(tmp_path / "absent"), str(real)])
+    assert sorted(p.name for p in out.iterdir()) == ["leads-nowhere", "plain"]
+    assert os.path.lexists(out / "leads-nowhere")
+    assert not (out / "leads-nowhere").exists()  # still a link that leads nowhere
+    assert (out / "plain").is_file()
 
 
 @pytest.mark.parametrize("mode", ["dry", "deploy"])
