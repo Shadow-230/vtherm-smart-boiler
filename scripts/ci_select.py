@@ -42,10 +42,11 @@ MAX_AGE = datetime.timedelta(days=7)
 # What no test reads (W37-Q4), each a full-match regular expression. The documents' test reads every
 # Markdown document, also one under the pictures' folder; of a picture it checks only that a link to
 # it finds the file, never what it shows. So the list names pictures by their file type, in lower
-# case only, under ``docs/images/``; any other name there runs the tests. A change that adds or
+# case only, under ``docs/images/``; any other name there runs the tests, and so does a name that is
+# only the suffix, as the file's own name needs a character before it. A change that adds or
 # changes pictures alone is "documents only"; one that deletes any path runs the tests
 # (``_changed_files``), as does anything else.
-NO_TEST_READS = (r"docs/images/.+\.(?:png|svg|jpg|jpeg|gif|webp)",)
+NO_TEST_READS = (r"docs/images/(?:[^/]+/)*[^/]+\.(?:png|svg|jpg|jpeg|gif|webp)",)
 UPSTREAM = ("vtherm-api", "versatile_thermostat", "vtherm_smartpi", "dashboard-sdk", "dashboard")
 GIT_TIMEOUT = 60
 # The selection's marker per group, as the workflow hands it to a job's environment: each name in
