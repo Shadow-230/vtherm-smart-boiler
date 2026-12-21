@@ -790,8 +790,7 @@ where it came from and the hours the mean covers; the control state shows it too
 
 If the outdoor sensor is lost, the plugin uses the weather entity. A sensor the plugin finds
 stuck, or reading too warm, is left out in the same way, and it stays out until there is
-evidence it is good again (see the field "Outdoor temperature sensor"). If both are
-lost, the curve
+evidence it is good again (see the field "Outdoor temperature sensor"). If both are lost, the curve
 keeps the last outdoor temperature for 1 hour. Boiler controllers do not hold a reading for
 longer: a broken wired sensor is replaced at once, and a device that gets the value over a bus
 counts it as lost after 5 to 60 minutes (Theben's KNX controller).
