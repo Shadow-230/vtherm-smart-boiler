@@ -81,16 +81,17 @@ the water temperature after them).
   and named no release: it stands with the next release until the owner says otherwise. The owner
   gave this release no number. The rule of 0.3 and 0.4, "read and count only, nothing changes what
   is written to a boiler", holds for their own items: these fixes are the next release's, whatever
-  its number. The plans are ready (the owner asked for them on 2026-12-21); each waits for the
-  owner's decisions (🔒), and nothing is built before them. The order of work, one pull request
-  open at a time:
+  its number. The plans are ready (the owner asked for them on 2026-12-21). Their open decisions
+  were settled from published sources on the same day, by the owner's rule: the literature first, the
+  owner where it is silent. One is left to the owner, W42-D1 (🔒). Nothing is built before the
+  owner's word to start. The order of work, one pull request open at a time:
 
   | Pull request | Items | Plan | Decisions |
   |---|---|---|---|
-  | 1 | W40, a rejected outdoor sensor coming back into the heating curve | [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md) | W40-D1 to W40-D4 |
-  | 2 | W41, a mixing valve that cannot be told to close, and W42, one left as the plugin set it: the same files, W41 first | [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md) | W41-D1, W41-D2, W42-D1 |
-  | 3 | W45, "Boiler now" once the rooms stop calling: the page only, so it may be built beside the first two | [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md) | W45-D1 |
-  | 4 | W43, the code's stale comments, and W44, the Polish label of the page's day-to-day comparison: last, as W43's comments stand in files the others change | group G below | W43-D1 |
+  | 1 | W40, a rejected outdoor sensor coming back into the heating curve | [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md) | W40-D1 to W40-D4, settled |
+  | 2 | W41, a mixing valve that cannot be told to close, and W42, one left as the plugin set it: the same files, W41 first | [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md) | W41-D1, W41-D2, settled; 🔒 W42-D1, the owner's |
+  | 3 | W45, "Boiler now" once the rooms stop calling: the page only, so it may be built beside the first two | [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md) | W45-D1, settled |
+  | 4 | W43, the code's stale comments, and W44, the Polish label of the page's day-to-day comparison: last, as W43's comments stand in files the others change | group G below | W43-D1, settled |
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
@@ -458,8 +459,8 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
   In a house: the curve follows a warm value on a colder day, for as long as the weather is lost —
   a cold house, unattended; a sensor stuck warm could also hold heating off through the outdoor
   cut-off. Known from reading the code; not reproduced by a test. Plan:
-  [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md), which waits for the owner's
-  decisions W40-D1 to W40-D4. Until its fix is merged, the scope and the user guide carry an
+  [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md), its decisions W40-D1 to W40-D4
+  settled. Until its fix is merged, the scope and the user guide carry an
   interim "known fault" clause; the plan's last step takes it out.
 - **W41 A mixing controller whose lowest value is above the circuit's maximum.** When the mixed
   water is too hot, the valve must close, and the drive goes to the controller's lowest value. If
@@ -467,8 +468,8 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
   entity; nothing catches one whose range changes later. Then only the boiler's cap protects, 3
   minutes later. In a house: an underfloor loop may get too-hot water for three minutes more. To
   trace first: what the drive does when there is nothing to write, and where the entity's range is
-  read again while running. Traced since; plan: [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), which waits for the
-  owner's decisions W41-D1 and W41-D2.
+  read again while running. Traced since; plan: [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), its
+  decisions W41-D1 and W41-D2 settled.
 - **W42 A held mixing drive of a unit that only hands back.** Such a unit is built with no mixing
   drives, so a drive stored as held and left out of the options at the next start may be neither
   restored nor handed back. Whether "a restart hands back what the last run took" covers it is not
@@ -503,11 +504,15 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
     `tests/core/test_long_run.py:84` and `:620`, `tests/core/test_zone_call.py:43` and `:150`,
     `tests/core/test_rooms_cannot_call.py:59`, `tests/integration/test_rooms_cannot_call.py:55`,
     `tests/integration/test_features.py:646`, `tests/core/test_controller.py:4153`.
-  - 🔒 **W43-D1** The longest wait after a window closes in an underfloor room is 6 h
+  - **W43-D1** The longest wait after a window closes in an underfloor room is 6 h
     (`UNDERFLOOR_WINDOW_HOLD_S`), and its only stated basis is the author's floor. It serves the
-    long-burn diagnosis, not control. (a) Recommended: the value stays, its reason becomes the
-    plugin's own choice — a floor answers slowly, the same 6 h over which such a room is judged.
-    (b) The value is worked out anew from the literature, a work item of its own.
+    long-burn diagnosis, not control. **Settled on 2026-12-21 from published sources: the value
+    stays, with a public reason.** Klemke, Saeb Gilani, Kriegel (2016), CLIMA 2016, vol. 9, paper
+    228, Fig. 4: a cooled room over a conventional screed floor is back at 22 °C after about 4.6 h
+    with water of 35 °C, about 2 h with 55 °C. Ning, Schiavon, Bauman (2017), *Energy and
+    Buildings*: floors with embedded pipes reach 95 % of their response in 1 to 9 h (an extract, the
+    paper not read). 6 h covers the slowest case measured, with a margin; the plugin's own choice
+    within that range. Both go into `literature.md` with this step, in English and Polish.
   - Who: the coder for the plugin, the main session for the tests' and the runner's comments, the
     docs writer for the scope's row. Checks: `ruff`, `mypy`, the core tests, the test files
     touched, `tests/test_docs.py`. J4 impact: none by behaviour; the runner's files change, so the
@@ -567,8 +572,8 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
   shown in the VTherm Dashboard, so it changes there too. With it go the texts in English and
   Polish, the page's tests and its browser tests, and the guide's section on "Boiler now" with its
   pictures. Its short step plan:
-  [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md), which waits for the owner's
-  decision W45-D1.
+  [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md), its decision
+  W45-D1 settled.
 
 ## Before 0.3, and beside it
 

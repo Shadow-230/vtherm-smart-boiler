@@ -9,8 +9,9 @@ boiler's water is held down only 3 minutes later — and never, if the mixed wat
 
 ## Start here
 
-Nothing is built before the owner's answers to W41-D1 and W41-D2 (🔒). Then W41.1. The item is
-aimed at the next release ([`plan-0.3.md`](plan-0.3.md), group G).
+W41-D1 and W41-D2 are settled ("Decisions", below). Nothing is built before the owner's word to
+start (🔒); then W41.1. The item is aimed at the next release ([`plan-0.3.md`](plan-0.3.md),
+group G).
 
 **Order with W42** ([`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md)): both change
 `mixing_drive.py`. W41 first, then W42, **one pull request for both**.
@@ -63,7 +64,22 @@ that takes a target temperature, "B" a valve that takes a position.
 Assumed: how a controller comes to change its range — other firmware, another heating mode. No case
 was seen.
 
-## For the owner (🔒)
+## Decisions
+
+Settled on 2026-12-21 from published sources, by the owner's rule of that day: open questions are
+answered from the literature, and the owner is asked only where it is silent. The options stay below
+as they were weighed; the owner may overrule either. The sources are in
+[literature](../../specification/literature.md), "A circuit behind a mixing valve"; what was read:
+`research/2026-12-21-next-release-decisions-literature.md` (git-ignored).
+
+- **W41-D1: (a), at once.** Where the mixer does not close, the makers' second stage does not wait:
+  Wolf's module MM (p. 7) has the limiter lock the whole boiler, as without it a fault can crack the
+  floor; ESBE's 90C switches the circuit off above its maximum until the water is below it again; EN
+  1264-4 (§4.2.2.5.1) asks for a safety device independent of the control. Holding the boiler's
+  water at the circuit's maximum is the milder form of the same: the radiators keep some heat.
+- **W41-D2: (a), after 180 s.** A lost flow sensor closes the valve at Danfoss (A230, pp. 25, 28),
+  Viessmann (codes 40, 44, 48, 4C) and tekmar (354, p. 11); where the close cannot go out, Wolf's
+  second stage is what is left. The 180 s is today's value, from an actuator's 120 s.
 
 ### W41-D1 The controller cannot close the valve: what protects the floor
 

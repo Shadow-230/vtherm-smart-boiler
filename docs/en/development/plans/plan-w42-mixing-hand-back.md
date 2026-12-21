@@ -65,6 +65,11 @@ being replaced, which is also when a circuit is edited.
 
 ## For the owner (🔒)
 
+The one decision of the next release's plans that no source settles (the owner's rule of 2026-12-21:
+the literature first, the owner where it is silent). Makers' papers describe where an actuator goes
+by itself when its bus is lost, not who puts back a valve that a removed controller had set. What was
+read: `research/2026-12-21-next-release-decisions-literature.md` (git-ignored).
+
 ### W42-D1 A valve's hand-back that failed, and the settings no longer name it
 
 Also where the plugin was removed. As long as the same circuit is in the settings, it is tried again

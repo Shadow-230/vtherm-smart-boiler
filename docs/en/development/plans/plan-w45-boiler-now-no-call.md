@@ -22,8 +22,8 @@ run to the last circuit of the installation, open or not.
 
 ## Start here
 
-Nothing is built before the owner's answer to W45-D1 (🔒) and the approval of this plan. W45.1 is
-the first step. The rules, the table and the tests below are written for the recommended answer.
+W45-D1 is settled, below. Nothing is built before the owner's word to start (🔒); then W45.1. The
+rules, the table and the tests below are written for the settled answer.
 
 ## Where this comes from
 
@@ -186,9 +186,18 @@ reach them as the journal does (`journal-view.ts:314`):
 Until they are loaded, or where one is missing, the line stays "The boiler is not heating", or, with
 the burner not seen, today's words.
 
-## Open decision (🔒, the owner)
+## Decision
 
-### W45-D1 🔒 No circuit known open, and at least one not known
+### W45-D1 No circuit known open, and at least one not known
+
+**Settled: (b)**, on 2026-12-21 from published guidance, by the owner's rule of that day (the
+literature first, the owner where it is silent); the owner may overrule it. U.S. Nuclear Regulatory
+Commission, *Human-System Interface Design Review Guidelines*, NUREG-0700, Rev. 3 (2020): a display
+shows the equipment's actual status, apart from what is demanded (1.1-15); it gives no false
+indication of the plant's status (5.2-3); and information that is not validated is shown as such
+(5.2-4). Here the pump or the burner is known to move water, so headers drawn still would be false,
+and the circuit already says in words that its rooms are not known. Guidance for control rooms, used
+by analogy. What was read: `research/2026-12-21-next-release-decisions-literature.md` (git-ignored).
 
 This happens in three cases: only a room split between two circuits calls; one room is not known;
 **Monitoring only**, where the rooms are never known. The settled rule does not name them.
@@ -199,7 +208,7 @@ This happens in three cases: only a room split between two circuits calls; one r
 - **(b)** The headers move there as today, to the installation's last circuit. Its cost: the dead
   end stays in these three cases.
 
-Recommended: **(b)**. The dead end is shown to be wrong only where every circuit is known closed.
+The dead end is shown to be wrong only where every circuit is known closed.
 
 ## Settled by this plan (the owner may overrule)
 
@@ -329,6 +338,7 @@ tests above.
   stands. **Pump running** (`:3269-3275`): as the field's text.
 - **Pictures:** none to retake for this item. `overview-*.png` and `dashboard-boiler-now-*.png` show
   a boiler burning with every circuit taking heat, and that view does not change.
+- **`literature.md`:** the guidance of W45-D1, with what is taken from it.
 - **The board**, its Polish twin, and this item's line in `plan-0.3.md`: a link to this plan, put in
   with the plan itself (`tests/test_docs.py` asks one board row for every plan).
 - **The changelog**, `[Unreleased]`, **Fixed**:

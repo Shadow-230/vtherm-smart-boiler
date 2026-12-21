@@ -10,10 +10,10 @@ Both can leave the house cold, unattended. This plan settles what the curve foll
 
 ## Start here
 
-Nothing is built before the owner's answers to W40-D1 to W40-D4 (🔒). The item is aimed at the
-next release (the owner, 2026-12-21; [`plan-0.3.md`](plan-0.3.md), "Releases after 0.2.5" and
-group G). The session that corrected the documents does not build it. W40.1 is the first step once
-the decisions are made.
+W40-D1 to W40-D4 are settled ("Decisions", below). Nothing is built before the owner's word to
+start (🔒); then W40.1. The item is aimed at the next release (the owner, 2026-12-21;
+[`plan-0.3.md`](plan-0.3.md), "Releases after 0.2.5" and group G). The session that corrected the
+documents does not build it.
 
 ## Where this comes from
 
@@ -157,9 +157,9 @@ long as the weather stays lost (fact 4). Also where the stuck sensor has no read
     Danfoss ECL, tekmar, Siemens RVL470), the design minimum (Buderus Logamatic, Remeha) — and
     Stiebel Eltron's EAC 5 its stored daily value with the sensor and the forecast lost
     ([literature](../../specification/literature.md), lines 340-352, 612-619). None keeps using a
-    sensor it has found faulty. No source says when a "stuck" finding may end; W40-D2's rule is the
-    plugin's own, on the cautious side. This plan sets no new value: the hour, the 24 h, the 6 h
-    and −15 °C stay.
+    sensor it has found faulty. No heating source says when a "stuck" finding may end; the U.S.
+    standard for sea temperature sensors does (W40-D2, "Settled"). This plan sets no new value:
+    the hour, the 24 h, the 6 h and −15 °C stay.
 
 ### Assumed
 
@@ -168,7 +168,28 @@ long as the weather stays lost (fact 4). Also where the stuck sensor has no read
 - That a weather integration that loses the internet turns its entity unavailable, or stops it
   updating; both are covered (fact 10 a, b).
 
-## For the owner (🔒)
+## Decisions
+
+Settled on 2026-12-21 from published sources, by the owner's rule of that day: open questions are
+answered from the literature, and the owner is asked only where it is silent. The options stay below
+as they were weighed; the owner may overrule any of them. What was read:
+`research/2026-12-21-next-release-decisions-literature.md` (git-ignored).
+
+- **W40-D1: (a).** With the sensor and the forecast both lost, Stiebel Eltron's EAC 5 goes on with the
+  outdoor value it stores every 24 hours; no maker goes on with a sensor it has found faulty
+  (fact 23). So a last-day value, and not the faulty sensor's.
+- **W40-D2: (a), with (a1).** U.S. Integrated Ocean Observing System, *Manual for Real-Time Quality
+  Control of In-situ Temperature and Salinity Data*, v2.1 (2020), Test 8 "Flat Line Test", p. 19:
+  each new reading is flagged while it repeats the ones before it within a tolerance. The finding
+  so lasts as long as the value does, ends with the first reading beyond the tolerance, and asks no
+  second source. Its flag manual, v1.2 (2020): "not evaluated, not available or unknown" is a flag
+  apart from "pass", so no verdict is no all-clear. A standard for sea water, used by analogy; the
+  0.1 K is the plugin's own band.
+- **W40-D3: (a).** ISA-18.2, as Siemens' white paper of 2021 gives it: an alarm asks for a timely
+  response, and where none is needed it should not be configured. A sensor reading colder is used, and
+  only makes the water warmer.
+- **W40-D4: (b).** A matter of how the change is tested, not of what the plugin does; no source
+  applies. The scenario is written with the change; a run is still started by the owner only.
 
 ### W40-D1 What the day's mean rests on while the sensor is left out
 
@@ -313,7 +334,8 @@ Assistant, and cheap.
 ## Steps
 
 Built by `sb-coder` **on Opus** (the control path) and `sb-test-writer` side by side; then
-`sb-docs-writer`. As written for the recommended answers; another answer changes W40.1 to W40.4.
+`sb-docs-writer`. As written for the settled answers; the owner's other word would change W40.1 to
+W40.4.
 
 - **W40.1 — `core/`: what the day's mean reads** (W40-D1). A pure function in `core/curve.py` (or
   beside `day_mean`) that, given the two recorded series and whether the sensor is left out, gives
@@ -367,6 +389,8 @@ Built by `sb-coder` **on Opus** (the control path) and `sb-test-writer` side by 
     (`:2969-2972`; Polish `:3086`); the alarm "Control: outdoor sensor left out" in the guide's
     alarm table (`:2635`, Polish twin): when it comes on (W40-D3).
   - The repair issue's description in the guide where it lists the three texts.
+  - `literature.md`, "Safety and data quality" (English and Polish): the two manuals of W40-D2, each
+    with what is taken from it.
   - `CHANGELOG.md` `[Unreleased]`, **Fixed**, the owner's format, e.g.: "**Outdoor temperature**:
     an outdoor sensor found stuck stays out of the heating curve and the outdoor cut-off until its
     reading moves, also after a restart; one found reading too warm stays out while the weather
