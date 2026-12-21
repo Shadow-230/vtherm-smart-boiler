@@ -416,6 +416,12 @@ i rokiem.
   building RC thermal models. *Energy and Buildings* 369, 117997.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Niezmierzone zyski ciepła wchłaniane przez model pokoju.
+- U.S. Nuclear Regulatory Commission (2020). *Human-System Interface Design Review Guidelines*,
+  NUREG-0700, Rev. 3, 1.1-15, 5.2-3 i 5.2-4: wyświetlacz pokazuje rzeczywisty stan urządzeń,
+  osobno od tego, co jest żądane; nie daje fałszywego obrazu stanu instalacji; informacja
+  niepotwierdzona jest pokazana jako taka. Wytyczne dla nastawni, użyte przez analogię do rysunku
+  kotła: woda w ruchu nie jest rysowana, gdy każdy obieg jest znany jako zamknięty, a gdy obieg
+  nie jest znany, jest rysowana jak dotąd.
 
 ## Wietrzenie i okna
 

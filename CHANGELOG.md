@@ -26,6 +26,16 @@ are GitHub pre-releases.
   reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
 
+### Fixed
+
+- **Boiler now, once the rooms stop calling**: moving water is drawn only as far as the last
+  circuit it enters; where every circuit is closed, only the pump's green mark shows it runs. The
+  boiler says **burning · no room calls** or **idle · the pump runs**. While rooms call and the
+  boiler stands, the line beside says why: VT's central boiler does not call or waits its
+  activation delay, or the boiler reports a fault. Before, moving water ended nowhere, and nothing
+  said why. Where the plugin does not see the rooms, the drawing is as before. Control is
+  unchanged.
+
 ## [0.2.7] — 2026-12-19
 
 ### Changed
