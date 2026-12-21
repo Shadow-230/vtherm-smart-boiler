@@ -1830,8 +1830,8 @@ diagnostyce.
 - Gdy nie wybrano sygnału pompy, woda jest rysowana w ruchu, gdy palnik pali na ogrzewanie albo na
   ciepłą wodę. Płynie do strony ogrzewania, gdy palnik pali na ogrzewanie, a do zasobnika, gdy
   grzeje ciepłą wodę. Pompa kotła robi się zielona.
-- Gdy wtyczka nie odróżnia ogrzewania od ciepłej wody (**pali · ogrzewanie lub ciepła woda
-  niepodane**), nic nie jest rysowane w ruchu.
+- Gdy wtyczka nie odróżnia ogrzewania od ciepłej wody (**pali · nie wiadomo, czy na ogrzewanie, czy
+  na ciepłą wodę**), nic nie jest rysowane w ruchu.
 - Kocioł z zasobnikiem ma na rysunku też zawór trójdrogowy i obieg zasobnika, a port zaworu po
   tej stronie robi się zielony.
 - Kocioł dwufunkcyjny nie ma zaworu trójdrogowego: gdy grzeje ciepłą wodę, rysowany jest w
@@ -1845,10 +1845,16 @@ diagnostyce.
   zakończeniu palenia, tam gdzie wtyczka wie, w którą stronę kocioł kieruje wodę. Kocioł z
   zasobnikiem bez sygnału ciepłej wody tego nie mówi, więc nic się tam nie rusza. Gdy sygnał
   jest wyłączony albo nieznany, żadna woda nie jest rysowana w ruchu.
-- Rury samego kotła ruszają się, gdy pali na ogrzewanie, także gdy żaden pokój nie jest
-  otwarty.
 - Woda wchodzi do obiegu tylko tam, gdzie jest otwarte urządzenie jakiegoś pokoju w nim, tak jak
-  liczy pokoje wtyczka (**Wołające o ciepło**).
+  liczy pokoje wtyczka (**Wołające o ciepło**). Rury samego kotła ruszają się tylko do ostatniego
+  obiegu, do którego woda wchodzi. Gdy żaden pokój liczony przez wtyczkę nie woła, a każdy obieg
+  jest znany jako zamknięty, żadna rura się nie rusza, a o pracy pompy mówi tylko jej zielony
+  znacznik. Obieg jest znany jako zamknięty, gdy wtyczka zamknęła jego zawór mieszający ze
+  względów bezpieczeństwa albo gdy pokoje są znane i żaden z jego pokoi nie woła.
+- Gdy wtyczka nie widzi pokoi obiegu, rury samego kotła nadal ruszają się, gdy pali na ogrzewanie,
+  aż do ostatniego obiegu instalacji. Tak jest przy **Tylko monitorowanie**, przy pokoju
+  nieznanym i gdy woła tylko pokój podzielony między dwa obiegi.
+- Woda przy zaworze pokoju, który jeszcze się zamyka, nie jest rysowana.
 - Wtyczka liczy pokoje tylko przy sterowaniu. Dlatego przy wyłączonym sterowaniu (**Tylko
   monitorowanie**) obieg mówi, że wtyczka nie widzi jego pokoi, wszędzie tam, gdzie palnik może
   grzać, a **nie bierze ciepła**, gdy wiadomo, że palnik nie pali.
@@ -1862,9 +1868,19 @@ diagnostyce.
   - **nie bierze ciepła** (grzana jest ciepła woda albo wiadomo, że palnik nie pali);
   - **wtyczka nie widzi, czy ten obieg bierze ciepło** albo **wtyczka teraz nie widzi pokoi tego
     obiegu**, gdy sygnał albo pokoje są nieznane.
-- Sam kocioł mówi **pali · ogrzewanie**, **pali · ciepła woda**, **wezwany · palnik nie
-  pali**, **ciepła woda · palnik nie pali**, **pali · ogrzewanie lub c.w.u., nie podano** albo
-  **wtyczka nie widzi palnika**.
+- Sam kocioł mówi **pali · ogrzewanie**, **pali · żaden pokój nie woła**, **pali · ciepła
+  woda**, **wezwany · palnik nie pali**, **stoi · pompa pracuje**, **ciepła woda · palnik nie
+  pali**, **pali · nie wiadomo, czy na ogrzewanie, czy na ciepłą wodę**.
+  Gdy nie widzi palnika, mówi **wtyczka nie widzi palnika**.
+  - **pali · żaden pokój nie woła** jest mówione, gdy palnik grzeje, a wtyczka wie, że żaden pokój
+    nie woła: **Wołające o ciepło** wynosi 0, żaden pokój nie jest nieznany, a pomocnik kotła
+    centralnego VT jest wyłączony. Mówi to tylko teraz, nie dla chwili z przeszłości. Gdy nie
+    wybrano pomocnika albo jest niedostępny, kocioł mówi **pali · ogrzewanie**, bo pokój, którego
+    wtyczka nie widzi, mógłby wołać.
+  - **stoi · pompa pracuje** jest mówione, gdy palnik nie pali, kocioł nie jest wezwany, a
+    sygnał pompy jest włączony. Gdy grzanie wstrzymuje odcięcie zewnętrzne, zamiast tego stoją jego
+    własne słowa. Pompa może chodzić także z innych powodów, na przykład z ochrony przed mrozem,
+    więc te słowa nie mówią, dlaczego.
 - Dla chwili z przeszłości rysunek bierze to, co zapisano: obiegi, które wołały, a przy obiegu
   zasilającym i grzejniki, i podłogówkę — jaki rodzaj pokoju wołał. Historia sprzed tego
   zapisu pokazuje tylko zasilanie obiegu, bez gałęzi.
@@ -2112,7 +2128,10 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
     wtyczka go nie widzi. Grupa ma też wiersz „Sterowanie: …” ze stanem sterowania, modulację
     palnika, wodę z krzywej teraz i wiersz z alarmami i ostrzeżeniami. W wierszu „Sterowanie: …”
     **Wzywa kocioł do grzania** pokazuje się, gdy sterowanie przekazuje wezwanie dalej: to
-    polecenie, a nie znak, że kocioł grzeje;
+    polecenie, a nie znak, że kocioł grzeje. Gdy pokoje wołają, ale kocioł nie jest wezwany, a
+    palnik nie pali albo go nie widać, pierwszy wiersz grupy mówi, dlaczego kocioł stoi: kocioł
+    centralny VT nie woła, czeka na opóźnienie włączenia albo kocioł zgłasza usterkę. Przegląd mówi
+    to samo w szczegółach płomienia;
   - **Woda**: zasilanie i powrót, ciśnienie wody, ciepła woda;
   - **Na zewnątrz i pokoje**: temperatura na zewnątrz i ile pokoi woła z ilu (każdy pokój raz);
   - **Obiegi**: każdy obieg po nazwie, a bez nazwy po numerze. Każdy obieg pokazuje, skąd bierze
@@ -3430,8 +3449,9 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   Odczyt zwrotny może nadal być encją, do której pisze sterowanie: encją nastawy dla nastawy,
   przełącznikiem grzania dla włączenia grzania. Pokazuje wtedy wartość jako niepotwierdzoną.
 - **Pompa pracuje** — OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
-  Bez sygnału rysunek instalacji pokazuje wodę w ruchu, gdy palnik pali, ale tylko tam, gdzie wie,
-  co palnik grzeje: grzejniki czy ciepłą wodę. Kocioł z ciepłą wodą bez sygnału ciepłej wody albo
+  Bez sygnału, gdy palnik pali, rysunek instalacji pokazuje wodę w ruchu w obiegach, w których
+  pokój jest otwarty, albo na ciepłą wodę, ale tylko tam, gdzie wie, co palnik grzeje: grzejniki
+  czy ciepłą wodę. Kocioł z ciepłą wodą bez sygnału ciepłej wody albo
   aktywnego ogrzewania tego nie mówi, więc nic nie jest tam rysowane w ruchu. Z sygnałem pompy
   decyduje też on sam: woda jest pokazana w ruchu także, gdy pompa chodzi po zakończeniu palenia,
   a przy wyłączonej albo nieznanej pompie wcale. Przy przekaźniku to pole jest tylko na poziomie

@@ -5,7 +5,9 @@
 // their own — the dashboard draws it.
 import type { PlacedEntry } from "@vtherm/dashboard-sdk";
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import enPlugin from "../../custom_components/vtherm_smart_boiler/translations/en.json";
+import plPlugin from "../../custom_components/vtherm_smart_boiler/translations/pl.json";
 import { alarmsOf, counts, summaryOf, type AlarmsView, type CheckPoint } from "./alarms";
 import { circuitsNow, DashboardAlarms, DashboardBoilerNow, DashboardDay } from "./dashboard-widgets";
 import { definition } from "./dashboard/definition";
@@ -1048,5 +1050,341 @@ describe("the Boiler now widget and the outdoor cut-off (W33.7)", () => {
       const shown = await show(held({}, { [ENTITIES.control_state]: [state, {}] }));
       expect(shown.whole, state).not.toMatch(HELD_OFF);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------- W45: once the rooms stop calling
+
+// W45 (docs/en/development/plans/plan-w45-boiler-now-no-call.md): Boiler now's drawing says
+// "burning · no room calls" or "idle · the pump runs", draws no water into a dead end, and its strong
+// line says why the boiler stands while rooms call — in the plugin's own texts the widget loads, as
+// the alarms' widget does (`texts`). Until they are loaded, or where one is missing, the line is
+// "The boiler is not heating".
+describe("W45: the Boiler now widget once the rooms stop calling", () => {
+  const HELPER = "input_boolean.vt_helper";
+  const VT = { ...PUMPED, heat_demand: HELPER } as unknown as Installation;
+  const NOT_HEATING = "The boiler is not heating";
+  const REASONS = {
+    below_threshold: "Rooms call, VT's central boiler does not",
+    activation_delay: "VT's central boiler waits its activation delay",
+    boiler_fault: "The boiler reports a fault",
+  } as const;
+  const NEVER = /NaN|undefined|null|\[object|Infinity|\b(status|schematic|dashboard)\.[a-z_]+|below_threshold|activation_delay|boiler_fault/;
+
+  /** The plugin's own texts as Home Assistant hands them out: a dotted key under `component.<domain>.`. */
+  function textsOfTree(tree: unknown): (key: string) => string {
+    return (key) => {
+      let node: unknown = tree;
+      for (const part of key.split(".").slice(2)) {
+        if (typeof node !== "object" || node === null) return "";
+        node = (node as Record<string, unknown>)[part];
+      }
+      return typeof node === "string" ? node : "";
+    };
+  }
+  const PLUGIN_TEXTS = { en: textsOfTree(enPlugin), pl: textsOfTree(plPlugin) };
+  const reasonKey = (code: string) =>
+    `component.vtherm_smart_boiler.entity.binary_sensor.boiler_called.state_attributes.call_reason.state.${code}`;
+
+  /** No room calls: the burner heats, the pump runs, every room known, VT's helper off. */
+  const NO_CALL: Setup = {
+    [FLAME]: "on", [DHW]: "off", [PUMP]: "on", [CALL]: "off",
+    [DEMAND]: ["0", { calling_zones: [], calling_circuits: [] }],
+    [ENTITIES.control_state]: ["idle", { unknown_zones: [] }],
+    [HELPER]: "off",
+  };
+  const OUT: Setup = { [FLAME]: "off", [DHW]: "off" };
+  const standing = (reason: unknown, extra: Setup = {}): Setup => ({
+    ...OUT, [PUMP]: "on", [HELPER]: "off",
+    [CALL]: ["off", reason === undefined ? {} : { call_reason: reason }],
+    [DEMAND]: calling(["climate.living_b"], ["1"]),
+    [ENTITIES.control_state]: ["idle", { unknown_zones: [] }],
+    ...extra,
+  });
+
+  type Texts = (key: string) => string;
+  /** Home Assistant's `loadBackendTranslation`: what the widget asks for the plugin's texts with. */
+  type Loader = (category: string, integration?: string) => Promise<Texts>;
+
+  async function boilerNow(
+    setup: Setup,
+    options: { language?: string; texts?: Texts | null; installation?: Installation; load?: Loader } = {},
+  ) {
+    const { show, host } = overview(answering(ALL_WELL, options.installation ?? VT), options.language ?? "en");
+    for (const [id, value] of Object.entries(setup)) {
+      if (typeof value === "string") host.hass.setState(id, value);
+      else host.hass.setState(id, value[0], value[1]);
+    }
+    // The fake `hass` has no `loadBackendTranslation`, as an older Home Assistant; a test may give one.
+    if (options.load) (host.hass as unknown as { loadBackendTranslation: Loader }).loadBackendTranslation = options.load;
+    const { element, root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    if (options.texts !== undefined) {
+      (element as unknown as { texts: Texts | null }).texts = options.texts;
+      await element.updateComplete;
+    }
+    /** What the widget shows now, once what it waits for has settled. */
+    async function read() {
+      await settle();
+      await element.updateComplete;
+      const drawing = root.querySelector("vtherm-smart-boiler-schematic") as HTMLElement & { updateComplete: Promise<boolean> };
+      await drawing.updateComplete;
+      const of = (css: string) => drawing.shadowRoot?.querySelector(css)?.getAttribute("d") ?? "";
+      return {
+        root,
+        strong: root.querySelector(".status strong")?.textContent?.trim(),
+        drawingText: (drawing.shadowRoot?.textContent ?? "").replace(/\s+/g, " ").trim(),
+        flow: of("path.flow"),
+        pumpOn: of("path.pump-mark.on"),
+        pills: [...root.querySelectorAll('[data-group="circuits"] li.circuit .pill')].map((p) => p.textContent?.trim()),
+      };
+    }
+    return { ...(await read()), host, element, again: read };
+  }
+
+  it("draws no water into a dead end and says 'burning · no room calls', the pump's mark green", async () => {
+    const shown = await boilerNow(NO_CALL);
+    expect(shown.drawingText).toContain("burning · no room calls");
+    expect(shown.flow).toBe("");
+    expect(shown.pumpOn).not.toBe("");
+    expect(shown.strong).toBe("The burner is lit");
+    expect(shown.pills).toEqual(["circulates, no room the plugin sees takes heat", "circulates, no room the plugin sees takes heat"]);
+    const pl = await boilerNow(NO_CALL, { language: "pl" });
+    expect(pl.drawingText).toContain("pali · żaden pokój nie woła");
+    expect(pl.drawingText).not.toMatch(/\bschematic\./);
+  });
+
+  it("says 'burning · heating' where VT's helper is not off, or a room calls, and draws the water as before", async () => {
+    for (const helper of ["on", "unavailable", "unknown"]) {
+      const shown = await boilerNow({ ...NO_CALL, [HELPER]: helper });
+      expect(shown.drawingText, helper).toContain("burning · heating");
+      expect(shown.drawingText, helper).not.toContain("no room calls");
+    }
+    const open = await boilerNow({ ...NO_CALL, [DEMAND]: calling(["climate.living_b"], ["1"]), [HELPER]: "on" });
+    expect(open.drawingText).toContain("burning · heating");
+    expect(open.flow).not.toBe("");
+    expect(open.pills.map((p) => p)).toEqual(["takes heat", "circulates, no room the plugin sees takes heat"]);
+  });
+
+  it("says 'idle · the pump runs' while the burner is out and the pump runs, nothing drawn moving where no room calls", async () => {
+    const shown = await boilerNow({ ...NO_CALL, ...OUT });
+    expect(shown.drawingText).toContain("idle · the pump runs");
+    expect(shown.flow).toBe("");
+    expect(shown.pumpOn).not.toBe("");
+    expect(shown.strong).toBe(NOT_HEATING);
+    const pl = await boilerNow({ ...NO_CALL, ...OUT }, { language: "pl" });
+    expect(pl.drawingText).toContain("stoi · pompa pracuje");
+    // The pump stands, or its signal is not known: plain "idle", never the pump's words.
+    for (const pump of ["off", "unavailable", "unknown"]) {
+      const still = await boilerNow({ ...NO_CALL, ...OUT, [PUMP]: pump });
+      expect(still.drawingText, pump).not.toContain("the pump runs");
+      expect(still.pumpOn, pump).toBe("");
+    }
+  });
+
+  it("never says 'no room calls' where the plugin cannot be sure: wrong, missing or contradicting input", async () => {
+    const cases: [string, Setup][] = [
+      ["VT's helper unavailable", { ...NO_CALL, [HELPER]: "unavailable" }],
+      ["VT's helper on", { ...NO_CALL, [HELPER]: "on" }],
+      ["a room is calling", { ...NO_CALL, [DEMAND]: ["1", { calling_zones: ["climate.living_b"], calling_circuits: ["1"] }] }],
+      ["a count that is no number", { ...NO_CALL, [DEMAND]: ["abc", { calling_zones: [], calling_circuits: [] }] }],
+      ["the lists missing", { ...NO_CALL, [DEMAND]: ["0", {}] }],
+      ["a list that is no list", { ...NO_CALL, [DEMAND]: ["0", { calling_zones: "", calling_circuits: {} }] }],
+      ["a room not known", { ...NO_CALL, [ENTITIES.control_state]: ["idle", { unknown_zones: ["climate.living_b"] }] }],
+      ["unknown_zones missing", { ...NO_CALL, [ENTITIES.control_state]: ["idle", {}] }],
+      ["unknown_zones a string", { ...NO_CALL, [ENTITIES.control_state]: ["idle", { unknown_zones: "none" }] }],
+      ["Control state unavailable", { ...NO_CALL, [ENTITIES.control_state]: ["unavailable", { unknown_zones: [] }] }],
+    ];
+    for (const [name, setup] of cases) {
+      const shown = await boilerNow(setup);
+      expect(shown.drawingText, name).not.toContain("no room calls");
+      expect(shown.drawingText, name).not.toMatch(NEVER);
+      expect(shown.root.textContent ?? "", name).not.toMatch(/NaN|undefined|\[object/);
+    }
+    // VT's helper not picked at all.
+    const notPicked = await boilerNow(NO_CALL, { installation: PUMPED });
+    expect(notPicked.drawingText).not.toContain("no room calls");
+  });
+
+  describe("the line that says why the boiler stands", () => {
+    it.each(Object.entries(REASONS))("says %s in the strong line once the plugin's texts are loaded", async (reason, sentence) => {
+      const before = await boilerNow(standing(reason));
+      expect(before.strong).toBe(NOT_HEATING);
+      const shown = await boilerNow(standing(reason), { texts: PLUGIN_TEXTS.en });
+      expect(shown.strong).toBe(sentence);
+      // The drawing says the pump's words, the sentence is not put inside the boiler.
+      expect(shown.drawingText).toContain("idle · the pump runs");
+      expect(shown.drawingText).not.toContain(sentence);
+    });
+
+    it("says it in Polish, from the plugin's Polish texts", async () => {
+      for (const reason of Object.keys(REASONS)) {
+        const shown = await boilerNow(standing(reason), { language: "pl", texts: PLUGIN_TEXTS.pl });
+        expect(shown.strong, reason).toBe(PLUGIN_TEXTS.pl(reasonKey(reason)));
+        expect(shown.strong, reason).toBeTruthy();
+        expect(shown.strong, reason).not.toBe(REASONS[reason as keyof typeof REASONS]);
+        expect(shown.root.textContent ?? "", reason).not.toMatch(NEVER);
+      }
+    });
+
+    it("keeps 'The boiler is not heating' where the texts are not loaded or lack the reason", async () => {
+      for (const texts of [null, () => "", (key: string) => (key.endsWith("below_threshold") ? "" : "x")]) {
+        const shown = await boilerNow(standing("below_threshold"), { texts });
+        expect(shown.strong).toBe(NOT_HEATING);
+      }
+    });
+
+    describe("the widget's own loader of the plugin's texts (loadBackendTranslation)", () => {
+      const DOMAIN = "vtherm_smart_boiler";
+      /** The element's `hass` as the dashboard hands it on a change: a new object. */
+      const withHass = async (
+        shown: Awaited<ReturnType<typeof boilerNow>>,
+        change: { language?: string; load?: Loader },
+      ) => {
+        const { host, element } = shown;
+        const language = change.language ?? host.hass.language;
+        (element as unknown as { hass: unknown }).hass = {
+          ...host.hass,
+          language,
+          locale: { language },
+          ...(change.load ? { loadBackendTranslation: change.load } : {}),
+        };
+        return shown.again();
+      };
+
+      it("asks for the plugin's entity texts, and says the sentence once they have arrived", async () => {
+        let arrive!: (texts: Texts) => void;
+        const load = vi.fn<Loader>(() => new Promise<Texts>((resolve) => { arrive = resolve; }));
+        const shown = await boilerNow(standing("below_threshold"), { load });
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(load).toHaveBeenCalledWith("entity", DOMAIN);
+        // While the texts are on their way: the plain line, never an empty one or a raw code.
+        expect(shown.strong).toBe(NOT_HEATING);
+        arrive(PLUGIN_TEXTS.en);
+        const after = await shown.again();
+        expect(after.strong).toBe(REASONS.below_threshold);
+        expect(after.root.textContent ?? "").not.toMatch(NEVER);
+        expect(load).toHaveBeenCalledTimes(1);
+      });
+
+      it("says each of the three reasons from the loaded texts, and 'The boiler is not heating' for the others", async () => {
+        const load = vi.fn<Loader>(async () => PLUGIN_TEXTS.en);
+        for (const [reason, sentence] of Object.entries(REASONS)) {
+          expect((await boilerNow(standing(reason), { load })).strong, reason).toBe(sentence);
+        }
+        for (const reason of ["no_demand", "not_controlling", "waiting_data", "gremlins", undefined]) {
+          const shown = await boilerNow(standing(reason), { load });
+          expect(shown.strong, String(reason)).toBe(NOT_HEATING);
+        }
+      });
+
+      it("says 'The boiler is not heating' where loading the texts fails: no crash, no unhandled rejection", async () => {
+        const unhandled: unknown[] = [];
+        const watch = (reason: unknown) => void unhandled.push(reason);
+        // Node's `process`, which the page's types do not know.
+        const nodeProcess = (globalThis as unknown as { process: { on(e: string, f: (r: unknown) => void): void; off(e: string, f: (r: unknown) => void): void } }).process;
+        nodeProcess.on("unhandledRejection", watch);
+        try {
+          const load = vi.fn<Loader>(() => Promise.reject(new Error("no texts")));
+          const shown = await boilerNow(standing("below_threshold"), { load });
+          expect(load).toHaveBeenCalledTimes(1);
+          expect(shown.strong).toBe(NOT_HEATING);
+          expect(shown.drawingText).toContain("idle · the pump runs");
+          expect(shown.root.textContent ?? "").not.toMatch(NEVER);
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          expect((await shown.again()).strong).toBe(NOT_HEATING);
+        } finally {
+          nodeProcess.off("unhandledRejection", watch);
+        }
+        expect(unhandled).toEqual([]);
+      });
+
+      it.each([
+        ["nothing", undefined],
+        ["null", null],
+      ])("says 'The boiler is not heating' where Home Assistant resolves with %s", async (_, value) => {
+        const load = vi.fn(async () => value) as unknown as Loader;
+        const shown = await boilerNow(standing("below_threshold"), { load });
+        expect(shown.strong).toBe(NOT_HEATING);
+        expect(shown.root.textContent ?? "").not.toMatch(NEVER);
+      });
+
+      it("takes no texts where Home Assistant has no loader: the plain line, nothing asked", async () => {
+        const shown = await boilerNow(standing("below_threshold"));
+        expect(shown.strong).toBe(NOT_HEATING);
+      });
+
+      it("asks again when the language changes, and says the sentence in the new language", async () => {
+        const load = vi.fn<Loader>(async () => PLUGIN_TEXTS.en);
+        const shown = await boilerNow(standing("below_threshold"), { load });
+        expect(shown.strong).toBe(REASONS.below_threshold);
+        expect(load).toHaveBeenCalledTimes(1);
+        // The same language again, with a new `hass`: not asked again.
+        await withHass(shown, {});
+        expect(load).toHaveBeenCalledTimes(1);
+        // Polish: asked once more, and the Polish sentence is the line.
+        const polish = vi.fn<Loader>(async () => PLUGIN_TEXTS.pl);
+        const after = await withHass(shown, { language: "pl", load: polish });
+        expect(polish).toHaveBeenCalledTimes(1);
+        expect(polish).toHaveBeenCalledWith("entity", DOMAIN);
+        expect(after.strong).toBe(PLUGIN_TEXTS.pl(reasonKey("below_threshold")));
+        expect(after.strong).toBeTruthy();
+        expect(after.strong).not.toBe(REASONS.below_threshold);
+        expect(after.root.textContent ?? "").not.toMatch(NEVER);
+      });
+
+      it("goes back to 'The boiler is not heating' where the new language's texts fail to load", async () => {
+        const shown = await boilerNow(standing("below_threshold"), { load: async () => PLUGIN_TEXTS.en });
+        expect(shown.strong).toBe(REASONS.below_threshold);
+        const after = await withHass(shown, { language: "pl", load: () => Promise.reject(new Error("no texts")) });
+        expect(after.strong).not.toBe(REASONS.below_threshold);
+        expect(after.strong).not.toMatch(NEVER);
+        expect(after.strong).toBeTruthy();
+      });
+    });
+
+    it("says nothing where the burner is lit, or the boiler is called", async () => {
+      const lit = await boilerNow(standing("below_threshold", { [FLAME]: "on" }), { texts: PLUGIN_TEXTS.en });
+      expect(lit.strong).toBe("The burner is lit");
+      const called = await boilerNow(standing("below_threshold", { [CALL]: ["on", { call_reason: "below_threshold" }] }), { texts: PLUGIN_TEXTS.en });
+      expect(called.strong).not.toContain(REASONS.below_threshold);
+    });
+
+    it("says nothing where no room calls, or the count is missing or no number", async () => {
+      for (const count of [["0", { calling_zones: [], calling_circuits: [] }], ["unknown"], ["unavailable"], ["abc"], ["-1", { calling_circuits: ["1"] }]] as [string, Record<string, unknown>?][]) {
+        for (const reason of Object.keys(REASONS)) {
+          const shown = await boilerNow(standing(reason, { [DEMAND]: count as [string, Record<string, unknown>] }), { texts: PLUGIN_TEXTS.en });
+          expect(shown.strong, `${count[0]} ${reason}`).toBe(NOT_HEATING);
+        }
+      }
+    });
+
+    it("says nothing for a reason that is not one of the three, and never a raw word", async () => {
+      for (const reason of [undefined, null, 7, ["below_threshold"], "", "gremlins", "no_demand", "not_controlling", "waiting_data", "BELOW_THRESHOLD"]) {
+        const shown = await boilerNow(standing(reason), { texts: (key) => key.split(".").pop() ?? "" });
+        expect(shown.strong, JSON.stringify(reason)).toBe(NOT_HEATING);
+        expect(shown.root.textContent ?? "", JSON.stringify(reason)).not.toMatch(/gremlins|NaN|undefined/);
+      }
+    });
+
+    it("takes the Heat call's reason where Control state says another", async () => {
+      const setup = standing("below_threshold", { [ENTITIES.control_state]: ["idle", { unknown_zones: [], call_reason: "boiler_fault" }] });
+      expect((await boilerNow(setup, { texts: PLUGIN_TEXTS.en })).strong).toBe(REASONS.below_threshold);
+      const other = standing("no_demand", { [ENTITIES.control_state]: ["idle", { unknown_zones: [], call_reason: "below_threshold" }] });
+      expect((await boilerNow(other, { texts: PLUGIN_TEXTS.en })).strong).toBe(NOT_HEATING);
+    });
+
+    it("leaves the cut-off's sentence first where VT calls and the cut-off holds", async () => {
+      const holding = standing("outdoor_cutoff", {
+        [ENTITIES.control_state]: ["idle", {
+          unknown_zones: [], call_reason: "outdoor_cutoff", outdoor_cutoff: "holding",
+          outdoor_cutoff_since: "2026-12-18T08:00:00+00:00", outdoor_cutoff_threshold: 20, outdoor_cutoff_band: 1,
+          curve_outdoor_now: 25.3, outdoor_source: "sensor",
+        }],
+      });
+      const shown = await boilerNow(holding, { texts: PLUGIN_TEXTS.en });
+      expect(shown.strong).toMatch(/held off above/i);
+      expect(shown.strong).not.toContain(REASONS.below_threshold);
+      expect(shown.drawingText).toContain("VT calls · held off, warm outdoors");
+    });
   });
 });

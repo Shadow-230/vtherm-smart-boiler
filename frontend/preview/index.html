@@ -33,6 +33,12 @@
   Assistant's fields are not loaded; a circuit without a name, a long entity name).
   ?cutoff=holding (W33: 22.5 °C outdoors, the outdoor cut-off at 20 °C holding central heating off
   while VT calls — control idle, the heat call off for that reason, the burner unlit).
+  W45 (Boiler now once the rooms stop calling): ?calling=none (no room calls and VT's central boiler
+  no more, the heat call still on: the hold of VT's "off"), ?calling=first (the bedroom alone, on
+  the first circuit), ?unknown=1 (the bathroom, on the radiators, not known now),
+  ?vt=on|off|unavailable (the helper VT's central boiler switches, whatever the others set),
+  ?reason=below_threshold|activation_delay|boiler_fault|no_demand (the heat call off for that
+  reason, VT's helper off; the flame as ?flame says, so with ?flame=0).
   The journal holds a long burn and "rooms keep calling" with their evidence (I16.2).
   ?dashboard=1 (plan-u-dashboard-ui.md, U6): the same sample handed to the VTherm Dashboard's own
   frontend instead of the page — only where the browser tests' server serves it (frontend/e2e/).
@@ -95,11 +101,22 @@
   const alone = query.get("alone");
   // W33, ?cutoff=holding: the outdoor cut-off holds central heating off while VT calls.
   const cutoff = !off && query.get("cutoff") === "holding";
+  // W45: the rooms that call now, the one not known, VT's helper and why the heat call is off.
+  const callingNow = { none: [], first: [zones[1]] }[query.get("calling")] ?? [zones[0], zones[1]];
+  const unknownZones = query.get("unknown") ? [zones[4]] : [];
+  const reason = off || cutoff ? null : query.get("reason");
+  const reasonWords = {
+    below_threshold: ["pokoje wołają, kocioł centralny VT nie", "rooms call, VT's central boiler does not"],
+    activation_delay: ["kocioł centralny VT czeka na opóźnienie włączenia", "VT's central boiler waits its activation delay"],
+    boiler_fault: ["kocioł zgłasza usterkę", "the boiler reports a fault"],
+    no_demand: ["żaden pokój nie woła", "no room calls"],
+  }[reason] ?? ["", ""];
+  const vtHelper = query.get("vt") ?? (off || reason || query.get("calling") === "none" ? "off" : "on");
   const states = Object.fromEntries([
     off
       ? entity("sensor.control_state", "disabled", {
           reasons_text: lang === "pl" ? "sterowanie wyłączone" : "control is off",
-          target: null, curve_outdoor: null, curve_outdoor_now: T(summer ? 26 : 3.4),
+          target: null, curve_outdoor: null, curve_outdoor_now: T(summer ? 26 : 3.4), unknown_zones: unknownZones,
         })
       : cutoff
       ? entity("sensor.control_state", "idle", {
@@ -107,11 +124,16 @@
           reasons_text: lang === "pl" ? "ogrzewanie wstrzymane powyżej progu zewnętrznego" : "heating held off above the outdoor threshold",
           target: null, curve_outdoor: T(22.5), curve_outdoor_now: T(22.5), outdoor_source: "sensor", curve_room: 21,
           outdoor_cutoff: "holding", outdoor_cutoff_since: "2026-10-14T09:30:00+00:00",
-          outdoor_cutoff_threshold: T(20), outdoor_cutoff_band: f ? 1.8 : 1,
+          outdoor_cutoff_threshold: T(20), outdoor_cutoff_band: f ? 1.8 : 1, unknown_zones: unknownZones,
+        })
+      : reason
+      ? entity("sensor.control_state", reason === "boiler_fault" ? "boiler_fault" : "idle", {
+          reasons: [reason], call_reason: reason, reasons_text: reasonWords[lang === "pl" ? 0 : 1],
+          target: null, curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21, unknown_zones: unknownZones,
         })
       : entity("sensor.control_state", "heating", {
           reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
-          target: T(41.1), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21,
+          target: T(41.1), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21, unknown_zones: unknownZones,
           ...(plugmix
             ? { mixing_circuits: [{ circuit: "floor", drive: "target", target: T(29.6), mixed_water: T(29.1), command: mixState === "off" ? null : T(29.6), read_back: T(29.6), state: mixState, safety: null, valve_not_closing: false, drive_failed: false }] }
             : {}),
@@ -134,7 +156,9 @@
     off
       ? entity("sensor.control_setpoint", "unknown", { unit_of_measurement: U, requested: null, read_back: T(42.0) })
       : entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
-    entity("binary_sensor.boiler_called", cutoff ? "off" : "on", cutoff ? { call_reason: "outdoor_cutoff" } : undefined),
+    entity("binary_sensor.boiler_called", cutoff || reason ? "off" : "on", cutoff ? { call_reason: "outdoor_cutoff" } : reason ? { call_reason: reason } : undefined),
+    // W45: the helper VT's central boiler switches; the page reads it now, not only in its history.
+    entity("input_boolean.vt_boiler", vtHelper),
     entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
     entity("sensor.return", "34.2", { unit_of_measurement: "°C" }),
     entity("sensor.outdoor", summer ? "26.0" : cutoff ? "22.5" : "3.8", { unit_of_measurement: "°C" }),
@@ -158,10 +182,10 @@
     entity("switch.dhw_enable", "on", { friendly_name: lang === "pl" ? "C.w.u. włącz" : "Hot water on" }),
     // I22.2: the plugin's own request, on while one is.
     entity("binary_sensor.hot_water_request", query.get("request") === "on" ? "on" : "off"),
-    ...(query.get("rooms") === "0" ? [] : [entity("sensor.calling", "2", {
-      calling_zones: [zones[0], zones[1]],
+    ...(query.get("rooms") === "0" ? [] : [entity("sensor.calling", String(callingNow.length), {
+      calling_zones: callingNow,
       // ?circuits=4|5: the ground floor's rooms call too.
-      calling_circuits: [...circuitsOf([zones[0], zones[1]]), ...(query.get("circuits") ? ["ground"] : [])],
+      calling_circuits: [...circuitsOf(callingNow), ...(query.get("circuits") && !query.get("calling") ? ["ground"] : [])],
     })]),
     entity("sensor.starts_per_hour", "1.6", { unit_of_measurement: "/h" }),
     entity("sensor.median_burn", "17", { unit_of_measurement: "min" }),

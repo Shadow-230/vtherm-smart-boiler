@@ -410,6 +410,12 @@ by author and year.
   building RC thermal models. *Energy and Buildings* 369, 117997.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Unmeasured heat gains absorbed by a room model.
+- U.S. Nuclear Regulatory Commission (2020). *Human-System Interface Design Review Guidelines*,
+  NUREG-0700, Rev. 3, 1.1-15, 5.2-3 and 5.2-4: a display shows the equipment's actual status, apart
+  from what is demanded; it gives no false indication of the plant's status; information that is
+  not validated is shown as such. Guidance for control rooms, used by analogy for the boiler's
+  drawing: moving water is not drawn where every circuit is known closed, and is drawn as before
+  where a circuit is not known.
 
 ## Airing and windows
 

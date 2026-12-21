@@ -1774,9 +1774,16 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   where the plugin knows which way the boiler sends the water. A boiler with a tank and no
   hot-water signal does not tell it, so nothing moves there. While the signal is off or not known,
   no water is drawn moving.
-- The boiler's own pipes move while it burns for heating, even where no room is open.
 - Water goes into a circuit only where a room device in it is open, as the plugin counts the rooms
-  (**Calling for heat**).
+  (**Calling for heat**). The boiler's own pipes move only as far as the last circuit the water
+  goes into. Where no room the plugin counts calls, and every circuit is known closed, no pipe
+  moves and only the pump's green mark shows that it runs. A circuit is known closed where the
+  plugin closed its mixing valve for safety, or where the rooms are known and none of its rooms
+  calls.
+- Where the plugin does not see a circuit's rooms, the boiler's own pipes still move while it
+  burns for heating, as far as the last circuit of the installation. That is so with **Monitoring
+  only**, with a room not known, and while only a room split between two circuits calls.
+- The water of a room's valve that is still closing is not drawn.
 - The plugin counts rooms only under control. So with control off (**Monitoring only**) a circuit
   reads that the plugin does not see its rooms wherever the burner may heat, and **takes no heat**
   where the burner is known to be off.
@@ -1789,9 +1796,19 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   - **takes no heat** (hot water is heated, or the burner is known to be off);
   - **the plugin does not see whether this circuit takes heat** or **the plugin does not see this
     circuit's rooms now**, where a signal or the rooms are not known.
-- The boiler itself says **burning · heating**, **burning · hot water**, **called · the burner is
-  not lit**, **hot water · the burner is not lit**, **burning · heating or hot water not
-  reported** or **the plugin does not see the burner**.
+- The boiler itself says **burning · heating**, **burning · no room calls**, **burning · hot
+  water**, **called · the burner is not lit**, **idle · the pump runs**, **hot water · the burner
+  is not lit**, **burning · heating or hot water not reported**.
+  Where it cannot see the burner, it says **the plugin does not see the burner**.
+  - **burning · no room calls** is said while the burner heats and the plugin knows that no room
+    calls: **Calling for heat** is 0, no room is unknown, and VT's central boiler helper is off. It
+    is said only for now, not for a past moment. With no helper picked, or one that is not
+    available, the boiler says **burning · heating**, because a room the plugin does not see might
+    call.
+  - **idle · the pump runs** is said while the burner is not lit, the boiler is not called and
+    the pump signal is on. While the outdoor cut-off holds heating off, its own words stand
+    instead. A pump may run for other reasons too, such as frost protection, so the words do not say
+    why.
 - For a past moment the drawing uses what was recorded: the circuits that were calling and, for a
   circuit that feeds both radiators and a floor, which kind of room called. History from before the
   plugin recorded this shows the circuit's supply only, not which branch.
@@ -2036,7 +2053,11 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
     the burner not lit, or not seen by the plugin. The group also holds a line "Control: …" with
     the state of control, the burner's modulation, the curve's water now, and a line with the
     alarms and warnings. In the "Control: …" line, **Calls the boiler for heat** is shown where
-    control passes a call on: it is the command, not a sign that the boiler heats;
+    control passes a call on: it is the command, not a sign that the boiler heats. Where rooms
+    call, the boiler is not called and the burner does not show a flame, the group's first line
+    says why. There are three reasons: VT's
+    central boiler does not call, it waits its activation delay, or the boiler reports a fault.
+    The Overview says the same in its flame's detail;
   - **Water**: the flow and the return, the water pressure, hot water;
   - **Outdoor and rooms**: the outdoor temperature, and how many rooms call of how many there are
     (each room once);
@@ -3313,8 +3334,9 @@ terminals hold nothing, the boiler's electric power only for a relay.
   setpoint entity for the setpoint, the heating switch for heating on/off. It then shows the
   value as unverified.
 - **Pump running** — OpenTherm has no standard pump bit, so many boilers do not report it. Without it,
-  the installation's drawing shows the water moving while the burner burns, but only where it knows
-  what the burner heats, the radiators or the hot water. A boiler with hot water and no hot-water
+  while the burner burns, the installation's drawing shows the water moving into the circuits where
+  a room is open, or into the hot water. It does so only where it knows what the burner heats, the
+  radiators or the hot water. A boiler with hot water and no hot-water
   or heating-active signal does not tell what the burner heats, so no water is drawn moving there.
   With the pump signal, it decides too: the water also shows moving while the pump runs on after a
   burn, and none while it is off or not known. With a relay, the field is there only at the advanced
