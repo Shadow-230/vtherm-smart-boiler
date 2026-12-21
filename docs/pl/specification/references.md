@@ -113,8 +113,13 @@ znaczą więcej niż jedno”.
 | `W39-O1` | prośba właściciela, na którą odpowiada plan W39 | plan-w39-deploy-from-github.md |
 | `W40`, `W40.n` | odrzucony czujnik zewnętrzny nie może wracać do krzywej grzewczej; `W40.n` to jeden krok | [plan-w40-outdoor-day-mean.md](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
 | `W40-D1` do `W40-D4` | decyzja dla właściciela w planie W40 | plan-w40-outdoor-day-mean.md |
-| `W41` do `W44` | pozostałe usterki w kodzie, które znalazło sprawdzenie dokumentów z 2026-12-21: najniższa wartość sterownika mieszania powyżej maksimum obiegu, przytrzymany napęd mieszający w jednostce, która tylko oddaje sterowanie, przestarzałe komentarze w kodzie, polska etykieta porównania dzień do dnia na stronie | [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”, grupa G |
-| `W45` | „Kocioł teraz”, gdy pokoje przestają wołać: bez płynącej wody rysowanej w ślepą rurę, napis przy kotle, gdy płomień jeszcze się pali i gdy pompa jeszcze pracuje, oraz powód, dla którego kocioł stoi, choć pokoje wołają | [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”, grupa H |
+| `W41`, `W41.n` | zawór mieszający, któremu nie da się kazać zamknąć: najniższa wartość jego sterownika leży powyżej maksimum obiegu; `W41.n` to jeden krok | [plan-w41-mixing-range.md](../../en/development/plans/plan-w41-mixing-range.md) |
+| `W41-D1`, `W41-D2` | decyzja dla właściciela w planie W41 | plan-w41-mixing-range.md |
+| `W42`, `W42.n` | zawór mieszający zostawiony tak, jak ustawiła go wtyczka, po nieudanym oddaniu albo zmianie nazwy encji; `W42.n` to jeden krok | [plan-w42-mixing-hand-back.md](../../en/development/plans/plan-w42-mixing-hand-back.md) |
+| `W42-D1` | decyzja właściciela w planie W42 | plan-w42-mixing-hand-back.md |
+| `W43`, `W44`, `W43.n`, `W44.n` | dwie małe usterki, które znalazło sprawdzenie dokumentów z 2026-12-21: przestarzałe komentarze w kodzie, polska etykieta porównania dzień do dnia na stronie; `.n` to jeden krok, `W43-D1` to decyzja właściciela | [plan-0.3.md](../../en/development/plans/plan-0.3.md), „Work items”, grupa G |
+| `W45`, `W45.n` | „Kocioł teraz”, gdy pokoje przestają wołać: bez płynącej wody rysowanej w ślepą rurę, napis przy kotle, gdy płomień jeszcze się pali i gdy pompa jeszcze pracuje, oraz powód, dla którego kocioł stoi, choć pokoje wołają; `W45.n` to jeden krok | [plan-w45-boiler-now-no-call.md](../../en/development/plans/plan-w45-boiler-now-no-call.md) |
+| `W45-D1` | decyzja właściciela w planie W45 | plan-w45-boiler-now-no-call.md |
 | `VD1` do `VD8` | kroki wtyczki w VTherm Dashboard | [plan-vd-vtherm-dashboard.md](../../en/development/plans/plan-vd-vtherm-dashboard.md) |
 | `U1` do `U8` (wygląd) | kroki wyglądu wtyczki w VTherm Dashboard i na stronie Kocioł | [plan-u-dashboard-ui.md](../../en/development/plans/plan-u-dashboard-ui.md) |
 | `T1` do `T4` (panel) | testy tego wyglądu: montaż tak jak robi to gospodarz, prawdziwy panel, nasza własna strona, stanowisko testowe | plan-u-dashboard-ui.md, tabela testów |

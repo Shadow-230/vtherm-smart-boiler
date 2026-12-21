@@ -23,11 +23,11 @@ until the owner names its release.
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
 | Next release | W40 | A rejected outdoor sensor must not come back into the heating curve; waits for the owner's decisions | [`plan-w40-outdoor-day-mean.md`](plans/plan-w40-outdoor-day-mean.md) |
-| Next release | W41 | A mixing valve's controller whose lowest value is above the circuit's maximum: nothing to write when the valve must close for too-hot water | in `plan-0.3.md` |
-| Next release | W42 | A held mixing drive of a unit that only hands back: traced in the code first, a fix only if the fault is confirmed | in `plan-0.3.md` |
-| Next release | W43 | The code's stale comments, one with a value of the author's own floor; comments only | in `plan-0.3.md` |
+| Next release | W41 | A mixing valve's controller whose lowest value is above the circuit's maximum: nothing to write when the valve must close for too-hot water; the plan waits for the owner's decisions | [`plan-w41-mixing-range.md`](plans/plan-w41-mixing-range.md) |
+| Next release | W42 | A mixing valve left as the plugin set it: its hand-back failed while its circuit or control left the settings, or its entity was renamed; traced in the code, confirmed in part; the plan waits for the owner's decision | [`plan-w42-mixing-hand-back.md`](plans/plan-w42-mixing-hand-back.md) |
+| Next release | W43 | The code's stale comments, and those that carry the author's own house; comments only; one small decision of the owner | in `plan-0.3.md` |
 | Next release | W44 | The Polish label of the page's day-to-day comparison, and the Polish guide's two places that follow it | in `plan-0.3.md` |
-| Next release | W45 | "Boiler now" once the rooms stop calling: no moving water drawn into a dead end, the boiler's words for a flame still lit and for the pump running on, and why the boiler stands while rooms call; the page only, a short step plan first | in `plan-0.3.md` |
+| Next release | W45 | "Boiler now" once the rooms stop calling: no moving water drawn into a dead end, the boiler's words for a flame still lit and for the pump running on, and why the boiler stands while rooms call; the page only; the plan waits for the owner's decision | [`plan-w45-boiler-now-no-call.md`](plans/plan-w45-boiler-now-no-call.md) |
 | 0.3 | 0.3 | The plan of 0.3 and after: the boiler's data (0.3), where the starts come from (0.4), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.3 | W24 | The boiler's electrical power and current, from a smart plug or from the boiler | in `plan-0.3.md` |
 | 0.3 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in `plan-0.3.md` |

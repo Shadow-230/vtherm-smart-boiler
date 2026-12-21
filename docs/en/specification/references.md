@@ -113,8 +113,13 @@ that mean more than one thing" below.
 | `W39-O1` | the owner's request that plan W39 answers | plan-w39-deploy-from-github.md |
 | `W40`, `W40.n` | a rejected outdoor sensor must not come back into the heating curve; `W40.n` is one step | [plan-w40-outdoor-day-mean.md](../development/plans/plan-w40-outdoor-day-mean.md) |
 | `W40-D1` to `W40-D4` | a decision for the owner in plan W40 | plan-w40-outdoor-day-mean.md |
-| `W41` to `W44` | the other faults the documents' check of 2026-12-21 found in the code: a mixing controller's lowest value above the circuit's maximum, a held mixing drive of a unit that only hands back, the code's stale comments, the Polish label of the page's day-to-day comparison | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items", group G |
-| `W45` | "Boiler now" once the rooms stop calling: no moving water drawn into a dead end, the boiler's words for a flame still lit and for the pump running on, and why the boiler stands while rooms call | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items", group H |
+| `W41`, `W41.n` | a mixing valve that cannot be told to close: its controller's lowest value is above the circuit's maximum; `W41.n` is one step | [plan-w41-mixing-range.md](../development/plans/plan-w41-mixing-range.md) |
+| `W41-D1`, `W41-D2` | a decision for the owner in plan W41 | plan-w41-mixing-range.md |
+| `W42`, `W42.n` | a mixing valve left as the plugin set it, after a hand-back that failed or a renamed entity; `W42.n` is one step | [plan-w42-mixing-hand-back.md](../development/plans/plan-w42-mixing-hand-back.md) |
+| `W42-D1` | the owner's decision in plan W42 | plan-w42-mixing-hand-back.md |
+| `W43`, `W44`, `W43.n`, `W44.n` | two small faults the documents' check of 2026-12-21 found: the code's stale comments, the Polish label of the page's day-to-day comparison; `.n` is one step, `W43-D1` the owner's decision | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items", group G |
+| `W45`, `W45.n` | "Boiler now" once the rooms stop calling: no moving water drawn into a dead end, the boiler's words for a flame still lit and for the pump running on, and why the boiler stands while rooms call; `W45.n` is one step | [plan-w45-boiler-now-no-call.md](../development/plans/plan-w45-boiler-now-no-call.md) |
+| `W45-D1` | the owner's decision in plan W45 | plan-w45-boiler-now-no-call.md |
 | `VD1` to `VD8` | the steps of the plugin in the VTherm Dashboard | [plan-vd-vtherm-dashboard.md](../development/plans/plan-vd-vtherm-dashboard.md) |
 | `U1` to `U8` (look) | the steps of the plugin's look in the VTherm Dashboard and on the Boiler page | [plan-u-dashboard-ui.md](../development/plans/plan-u-dashboard-ui.md) |
 | `T1` to `T4` (dashboard) | the tests of that look: mount as the host does, the real dashboard, our own page, the bench | plan-u-dashboard-ui.md, the table of tests |

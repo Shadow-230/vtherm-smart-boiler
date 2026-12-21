@@ -76,18 +76,21 @@ the water temperature after them).
   the function, only central heating, hot water as before, a release of its own). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
   the strike of 2026-10-10 on summer/winter switching; its step plan comes first.
 - **The next release — the faults the documents' check found (the owner, 2026-12-21):** W40, W41,
-  W42, W43 and W44 (group G), in this order of work. W40, a rejected outdoor sensor coming back
-  into the heating curve, comes first: it has its step plan,
-  [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md), and waits for the owner's
-  decisions. W41 (a mixing controller's lowest value above the circuit's maximum) and W42 (a held
-  mixing drive of a unit that only hands back) get their step plans first. W43 (stale comments in
-  the code) and W44 (the Polish label of the page's day-to-day comparison) are small and need
-  none; they may go together. The owner gave this release no number. The rule of 0.3 and 0.4,
-  "read and count only, nothing changes what is written to a boiler", holds for their own items:
-  these fixes are the next release's, whatever its number. Beside them W45 (group H): what "Boiler
-  now" draws and says once the rooms stop calling, a fault the owner saw on the page on
-  2026-12-21. It changes the page only and gets a short step plan first. The owner asked for it
-  and named no release: it stands with the next release until the owner says otherwise.
+  W42, W43 and W44 (group G), and beside them W45 (group H): what "Boiler now" draws and says once
+  the rooms stop calling, a fault the owner saw on the page on 2026-12-21. The owner asked for W45
+  and named no release: it stands with the next release until the owner says otherwise. The owner
+  gave this release no number. The rule of 0.3 and 0.4, "read and count only, nothing changes what
+  is written to a boiler", holds for their own items: these fixes are the next release's, whatever
+  its number. The plans are ready (the owner asked for them on 2026-12-21); each waits for the
+  owner's decisions (🔒), and nothing is built before them. The order of work, one pull request
+  open at a time:
+
+  | Pull request | Items | Plan | Decisions |
+  |---|---|---|---|
+  | 1 | W40, a rejected outdoor sensor coming back into the heating curve | [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md) | W40-D1 to W40-D4 |
+  | 2 | W41, a mixing valve that cannot be told to close, and W42, one left as the plugin set it: the same files, W41 first | [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md) | W41-D1, W41-D2, W42-D1 |
+  | 3 | W45, "Boiler now" once the rooms stop calling: the page only, so it may be built beside the first two | [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md) | W45-D1 |
+  | 4 | W43, the code's stale comments, and W44, the Polish label of the page's day-to-day comparison: last, as W43's comments stand in files the others change | group G below | W43-D1 |
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
@@ -445,7 +448,7 @@ build: the code's matters". There the file and line references are. The owner's 
 2026-12-21: they go into the plan for the next release; the session that corrected the documents
 builds none of them. Each one on the control path (W40, W41, W42) gets a step plan first, with the
 owner's decisions, Opus for the coder and negative tests at its input boundaries. Order of work:
-W40, W41, W42; W43 and W44 are small and may go together.
+"The next release" above.
 
 - **W40 A rejected outdoor sensor comes back into the heating curve (serious).** The plugin leaves
   an outdoor sensor out of the curve when it finds it stuck, or reading too warm. Where the
@@ -464,22 +467,65 @@ W40, W41, W42; W43 and W44 are small and may go together.
   entity; nothing catches one whose range changes later. Then only the boiler's cap protects, 3
   minutes later. In a house: an underfloor loop may get too-hot water for three minutes more. To
   trace first: what the drive does when there is nothing to write, and where the entity's range is
-  read again while running. No step plan yet.
+  read again while running. Traced since; plan: [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), which waits for the
+  owner's decisions W41-D1 and W41-D2.
 - **W42 A held mixing drive of a unit that only hands back.** Such a unit is built with no mixing
   drives, so a drive stored as held and left out of the options at the next start may be neither
   restored nor handed back. Whether "a restart hands back what the last run took" covers it is not
   settled. To trace in the code first: the control store's record of a drive's hold, the start of
   a unit that only hands back with such a record, and the removal of a circuit while its valve is
-  held. A fix only if the fault is confirmed. No step plan yet.
-- **W43 The code's stale comments.** Comments that say what is no longer so: a source's range of
-  hours, an item "to confirm" that was closed, the bench said to deploy the dashboard, and "the
-  holds never light the burner" without the case of an unknown flame. One comment carries a value
-  of the author's own floor, against the rule on installation data. Comments only: no behaviour
-  changes. The list, with its places, is in plan DR's section above. Small: no step plan.
+  held. A fix only if the fault is confirmed. Traced on 2026-12-21, confirmed in part: the
+  ordinary ends of control are sound; the valve is left where a hand-back fails while the settings
+  stop naming it, and where its entity is renamed. Plan: [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md),
+  which waits for the owner's decision W42-D1.
+- **W43 The code's stale comments.** Comments that say what is no longer so, and comments that
+  carry the author's own house, against the rule on installation data. No value and no behaviour
+  changes. Checked on `qas` 6d564213; plan DR's list had the first places, the rest were found on
+  2026-12-21. Steps:
+  - **W43.1 The source's hours.** "20–70 h, Kull et al. 2017" becomes "1.9 to 94 h", as the scope
+    and the literature say, and the underfloor circuit's slower outdoor mean rests on Kull et al.
+    2020 and Siemens: `core/curve.py:221`, `core/long_run.py:97`; in the tests
+    `tests/core/test_curve.py:399`, `tests/sim/test_control_loop.py:694`.
+  - **W43.2 K4 is closed** (2026-12-08; its values and blocks stay). Said to wait for it still:
+    `core/relay.py:99`, `core/lowest_water.py:38`, `control_config.py:10`, `:20`, `:1397`, `:3252`,
+    `config_flow.py:3743`. The short mark "(provisional, K4)" beside a value stays everywhere: it
+    names the plugin's own choices, as the scope explains.
+  - **W43.3 The holds and the burner.** "The holds never light the burner" gets its condition,
+    "where the flame is known": `core/controller.py:92`, `core/off_hold.py:7`,
+    `devenv/j4/run.py:2065`; the section titles at `tests/core/test_controller.py:4149` and
+    `tests/integration/test_control.py:1559`.
+  - **W43.4 The bench sends no dashboard** (J-6): `devenv/j4/vt_dashboard.py:4` and `:12-13`,
+    `devenv/j4/run.py:1436`. The runner's files change by their comments only.
+  - **W43.5 The author's house out of the code and the scope.** The numbers go, the reasons stay;
+    in the tests only the words go ("the owner's case"), the figures stay as test data:
+    `core/long_run.py:12`, `:97`, `:117`; `core/off_hold.py:62`; `core/controller.py:259`; the
+    scope's row on the room left out after a window closes, in English and Polish; in the tests
+    `tests/core/test_long_run.py:84` and `:620`, `tests/core/test_zone_call.py:43` and `:150`,
+    `tests/core/test_rooms_cannot_call.py:59`, `tests/integration/test_rooms_cannot_call.py:55`,
+    `tests/integration/test_features.py:646`, `tests/core/test_controller.py:4153`.
+  - 🔒 **W43-D1** The longest wait after a window closes in an underfloor room is 6 h
+    (`UNDERFLOOR_WINDOW_HOLD_S`), and its only stated basis is the author's floor. It serves the
+    long-burn diagnosis, not control. (a) Recommended: the value stays, its reason becomes the
+    plugin's own choice — a floor answers slowly, the same 6 h over which such a room is judged.
+    (b) The value is worked out anew from the literature, a work item of its own.
+  - Who: the coder for the plugin, the main session for the tests' and the runner's comments, the
+    docs writer for the scope's row. Checks: `ruff`, `mypy`, the core tests, the test files
+    touched, `tests/test_docs.py`. J4 impact: none by behaviour; the runner's files change, so the
+    test instance is deployed again before J4 runs there. No changelog item.
 - **W44 The Polish label of the page's day-to-day comparison.** It says "Wczoraj wobec
-  przedwczoraj", and the Polish guide follows it in two places, while the code compares the last 24
-  hours with the 24 hours before. The label and the guide's two places are put right together, and
-  the page is built again. A change of the page's texts. Small: no step plan.
+  przedwczoraj" (yesterday against the day before), while the code compares the last 24 hours with
+  the 24 hours before (`core/analysis.py`, `_report`). The English, "Use against yesterday", and
+  the Polish name of the plugin's own sensor for the same figure, "Zużycie wobec wczoraj", are
+  right. Steps:
+  - **W44.1** `custom_components/vtherm_smart_boiler/frontend/translations/pl.json`, key `change`:
+    "Zużycie wobec wczoraj", as the sensor says; the page built again (only its panel module holds
+    the label).
+  - **W44.2** The Polish guide's two places (`docs/pl/user-guide/user-guide.md:1656`, `:1668`):
+    "zmiana wobec wczoraj według przyczyn". The English guide is right as it is.
+  - Checks: `tests/test_translations.py`, `tests/test_frontend.py`, `npm test`,
+    `tests/test_docs.py`. No picture in the docs shows the label. J4 impact: none. Changelog, under
+    **Fixed**: "**Page's use comparison in Polish**: the label says "Zużycie wobec wczoraj", as the
+    sensor does. Before, it said yesterday against the day before; the figures were right."
 
 ### H. "Boiler now" once the rooms stop calling (the owner, 2026-12-21)
 
@@ -520,7 +566,9 @@ W40, W41, W42; W43 and W44 are small and may go together.
   The page only: nothing changes in control or in what is written to a boiler. The same drawing is
   shown in the VTherm Dashboard, so it changes there too. With it go the texts in English and
   Polish, the page's tests and its browser tests, and the guide's section on "Boiler now" with its
-  pictures. A short step plan first.
+  pictures. Its short step plan:
+  [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md), which waits for the owner's
+  decision W45-D1.
 
 ## Before 0.3, and beside it
 
